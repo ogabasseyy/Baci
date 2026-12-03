@@ -36,6 +36,7 @@ vi.mock('@/app/api/chat/ogabassey-model-providers', () => ({
     { name: 'openai:gpt-5.4-mini', model: {} },
   ],
   OGABASSEY_MODEL_PROVIDER_OPTIONS: { openai: {} },
+  buildOgabasseyOpenAIProviderOptions: () => ({}),
 }));
 
 import { generateChatAutoReply } from './chat-auto-reply';

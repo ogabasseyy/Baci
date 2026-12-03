@@ -131,17 +131,28 @@ describe('generateChatAutoReply', () => {
     }
   });
 
-  it('uses the same GPT-6 Luna provider as the existing Ogabassey chat', async () => {
+  it('uses the same GPT-6 Luna provider with Responses API options, promptCacheKey, and read-only tools', async () => {
     await generateChatAutoReply(input);
     expect(mocks.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         chain: [openai],
+        maxOutputTokens: 1000,
         providerOptions: {
           openai: expect.objectContaining({
             reasoningEffort: 'none',
+            forceReasoning: true,
             store: false,
+            serviceTier: 'default',
+            promptCacheKey: `ekaette:chatwoot:v1:${MERCHANT}`,
           }),
         },
+        tools: expect.objectContaining({
+          searchCatalog: expect.any(Object),
+          getProductVariantsAndStock: expect.any(Object),
+          getDeliveryEstimate: expect.any(Object),
+        }),
+        stopWhen: expect.any(Function),
+        prepareStep: expect.any(Function),
       })
     );
   });
@@ -628,11 +639,21 @@ describe('Ekaette staging product research', () => {
     });
     const fetchMock = vi.fn().mockResolvedValue(
       Response.json({
+        id: 'resp_research_chat_1',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
         status: 'completed',
         output: [
-          { type: 'web_search_call', status: 'completed' },
+          {
+            type: 'web_search_call',
+            id: 'ws_chat_1',
+            status: 'completed',
+            action: { type: 'search', query: 'iPhone 13 MagSafe' },
+          },
           {
             type: 'message',
+            id: 'msg_chat_1',
+            role: 'assistant',
             content: [
               {
                 type: 'output_text',
@@ -640,6 +661,9 @@ describe('Ekaette staging product research', () => {
                 annotations: [
                   {
                     type: 'url_citation',
+                    start_index: 0,
+                    end_index: answer.length,
+                    title: 'Apple Support',
                     url: 'https://support.apple.com/en-us/111872?utm_source=openai',
                   },
                 ],
@@ -647,6 +671,7 @@ describe('Ekaette staging product research', () => {
             ],
           },
         ],
+        usage: { input_tokens: 40, output_tokens: 15 },
       })
     );
     vi.stubGlobal('fetch', fetchMock);
@@ -663,17 +688,28 @@ describe('Ekaette staging product research', () => {
       model: 'gpt-6-luna',
       store: false,
       max_tool_calls: 1,
+      reasoning: { effort: 'none' },
       tools: [
         { type: 'web_search', filters: { allowed_domains: ['apple.com'] } },
       ],
     });
-    expect(request.input).toContain('iPhone 13 (128GB, Used)');
-    expect(request.input).not.toContain('@example.invalid');
+    const serializedInput = JSON.stringify(request.input);
+    expect(serializedInput).toContain('iPhone 13 (128GB, Used)');
+    expect(serializedInput).not.toContain('@example.invalid');
     expect(result).toMatchObject({
       ok: true,
       reply: {
         reply: `${answer}\nSource: https://support.apple.com/en-us/111872`,
       },
+      specHighlights: [
+        {
+          productName: 'iPhone 13 (128GB, Used)',
+          productSlug: 'iphone-13',
+          topic: 'MagSafe support',
+          summary: answer,
+          source: 'https://support.apple.com/en-us/111872',
+        },
+      ],
     });
     expect(mocks.generate).toHaveBeenCalledOnce();
   });
@@ -902,6 +938,69 @@ describe('Ekaette staging product research', () => {
     expect(result).toMatchObject({
       ok: true,
       cards: [{ slug: 'iphone-16' }],
+    });
+  });
+
+  it('assembles a comparisonCard when multi-product recommendations return 2+ cards', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+    mocks.search.mockResolvedValueOnce({
+      products: [
+        {
+          id: 'p-13',
+          name: 'iPhone 13',
+          slug: 'iphone-13',
+          brand: 'Apple',
+          category: 'Smartphones',
+          price: 385_000,
+          stock: 3,
+          has_variants: true,
+        },
+        {
+          id: 'p-s24',
+          name: 'Samsung Galaxy S24',
+          slug: 'samsung-galaxy-s24',
+          brand: 'Samsung',
+          category: 'Smartphones',
+          price: 690_000,
+          stock: 2,
+          has_variants: false,
+        },
+      ],
+      total: 2,
+    });
+    mocks.generate.mockResolvedValueOnce({
+      object: {
+        ...reply,
+        reply:
+          'Here is a quick comparison:\n- iPhone 13: starts from ₦385,000\n- Samsung Galaxy S24: ₦690,000',
+        intent: 'recommend',
+        productSlugs: ['iphone-13', 'samsung-galaxy-s24'],
+        suggestions: ['compare_products'],
+      },
+    });
+
+    const result = await generateChatAutoReply({
+      ...input,
+      question: 'Compare iPhone 13 and Samsung Galaxy S24',
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      cards: [{ slug: 'iphone-13' }, { slug: 'samsung-galaxy-s24' }],
+      comparisonCard: {
+        title: 'Compare options',
+        items: [
+          expect.objectContaining({
+            slug: 'iphone-13',
+            priceLabel: 'From ₦385,000',
+          }),
+          expect.objectContaining({
+            slug: 'samsung-galaxy-s24',
+            priceLabel: '₦690,000',
+          }),
+        ],
+      },
+      suggestions: ['compare_products'],
     });
   });
 });

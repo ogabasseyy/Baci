@@ -234,6 +234,10 @@ export async function runChatAutoReply(
           followUps: { for_message_id: event.id, actions: result.suggestions },
         }
       : {}),
+    ...(result.specHighlights?.length
+      ? { specHighlights: result.specHighlights }
+      : {}),
+    ...(result.deliveryQuote ? { deliveryQuote: result.deliveryQuote } : {}),
   });
   // A rejected reply (an expired bot credential, say) must not leave the
   // customer pending with nobody queued: a person takes it from here.
@@ -252,6 +256,9 @@ export async function runChatAutoReply(
         cards,
         ...(result.cartAction
           ? { cartAction: { for_message_id: event.id, ...result.cartAction } }
+          : {}),
+        ...(result.comparisonCard
+          ? { comparisonCard: result.comparisonCard }
           : {}),
       });
       if (!cardSent) {

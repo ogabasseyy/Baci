@@ -1,4 +1,12 @@
-import { generateObject, type ModelMessage } from 'ai';
+import {
+  generateObject,
+  generateText,
+  type ModelMessage,
+  Output,
+  type PrepareStepFunction,
+  type StopCondition,
+  type ToolSet,
+} from 'ai';
 import type { ZodType } from 'zod';
 import {
   clearProviderCooldown,
@@ -12,11 +20,11 @@ import {
 } from './text-provider-chain';
 
 // Generic chain executor for structured (JSON) generation. Uses
-// `output: 'no-schema'` (loose JSON mode) and validates in-code with the
-// caller's Zod schema instead of handing providers a strict JSON schema —
-// the providers' strict structured-output modes reject schemas in
-// incompatible ways (Cerebras rejects string `minLength` and empty `{}`
-// sub-schemas, Groq rejects the `propertyNames` emitted by record types),
+// `output: 'no-schema'` (or `Output.json()` when tools are attached) and
+// validates in-code with the caller's Zod schema instead of handing providers
+// a strict JSON schema — the providers' strict structured-output modes reject
+// schemas in incompatible ways (Cerebras rejects string `minLength` and empty
+// `{}` sub-schemas, Groq rejects the `propertyNames` emitted by record types),
 // while loose JSON mode is universally supported. The in-code safeParse is
 // the gate: off-shape JSON counts as a failed attempt and falls through to
 // the next provider. Same walk semantics as generate-text-with-chain: one
@@ -40,6 +48,12 @@ export interface GenerateObjectWithChainOptions<T> {
   system?: string;
   prompt?: string;
   messages?: ModelMessage[];
+  /** Optional read-only tools for multi-step structured generation via `generateText` + `Output.json()`. */
+  tools?: ToolSet;
+  /** Creates isolated tool callbacks for each provider attempt. */
+  createToolsForAttempt?: (providerName: string) => ToolSet;
+  stopWhen?: StopCondition<ToolSet> | StopCondition<ToolSet>[];
+  prepareStep?: PrepareStepFunction<ToolSet>;
   temperature?: number;
   maxOutputTokens?: number;
   perProviderTimeoutMs?: number;
@@ -119,21 +133,50 @@ export async function generateObjectWithChain<T>(
     options.onProviderAttempt?.(provider.name);
     try {
       const timeoutSignal = AbortSignal.timeout(attemptTimeoutMs);
-      const { object: raw } = await generateObject({
-        model: provider.model,
-        output: 'no-schema',
-        system: options.system,
-        ...(options.messages
-          ? { messages: options.messages }
-          : { prompt: options.prompt ?? '' }),
-        temperature: options.temperature,
-        maxOutputTokens: options.maxOutputTokens,
-        abortSignal: options.abortSignal
-          ? AbortSignal.any([options.abortSignal, timeoutSignal])
-          : timeoutSignal,
-        maxRetries: 0,
-        providerOptions: options.providerOptions ?? DEFAULT_PROVIDER_OPTIONS,
-      });
+      const abortSignal = options.abortSignal
+        ? AbortSignal.any([options.abortSignal, timeoutSignal])
+        : timeoutSignal;
+      const tools = options.createToolsForAttempt
+        ? options.createToolsForAttempt(provider.name)
+        : options.tools;
+      const providerOptions =
+        options.providerOptions ?? DEFAULT_PROVIDER_OPTIONS;
+
+      let raw: unknown;
+      if (tools) {
+        const result = await generateText({
+          model: provider.model,
+          output: Output.json(),
+          system: options.system,
+          ...(options.messages
+            ? { messages: options.messages }
+            : { prompt: options.prompt ?? '' }),
+          tools,
+          ...(options.stopWhen ? { stopWhen: options.stopWhen } : {}),
+          ...(options.prepareStep ? { prepareStep: options.prepareStep } : {}),
+          temperature: options.temperature,
+          maxOutputTokens: options.maxOutputTokens,
+          abortSignal,
+          maxRetries: 0,
+          providerOptions,
+        });
+        raw = result.output;
+      } else {
+        const result = await generateObject({
+          model: provider.model,
+          output: 'no-schema',
+          system: options.system,
+          ...(options.messages
+            ? { messages: options.messages }
+            : { prompt: options.prompt ?? '' }),
+          temperature: options.temperature,
+          maxOutputTokens: options.maxOutputTokens,
+          abortSignal,
+          maxRetries: 0,
+          providerOptions,
+        });
+        raw = result.object;
+      }
 
       const parsed = options.schema.safeParse(raw);
       if (!parsed.success) {

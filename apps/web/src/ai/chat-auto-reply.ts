@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { stripSantaActions } from '@baci/shared/lib';
+import { stepCountIs } from 'ai';
 import {
   buildChatAutoReplyPrompt,
   CHAT_AUTO_REPLY_SYSTEM_PROMPT,
@@ -18,9 +19,10 @@ import {
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { searchChatCatalogWithFallback } from '@/ai/chat-catalog-query';
 import { santaWishOutcome } from '@/ai/chat-santa-wish-outcome';
+import { createEkaetteChatwootTools } from '@/ai/ekaette-chatwoot-tools';
 import {
   findNamedEkaetteProduct,
-  researchEkaetteProduct,
+  researchEkaetteProductSpecs,
 } from '@/ai/ekaette-product-research';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
 import {
@@ -29,8 +31,8 @@ import {
   sanitizePromptInput,
 } from '@/ai/provider';
 import {
+  buildOgabasseyOpenAIProviderOptions,
   getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import {
@@ -46,6 +48,9 @@ import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
   type ChatAutoReply,
+  type ChatComparisonCard,
+  type ChatDeliveryQuote,
+  type ChatSpecHighlight,
   type ChatSuggestion,
   chatAutoReplySantaSchema,
   chatAutoReplySchema,
@@ -55,6 +60,7 @@ import {
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 
 const OVERALL_TIMEOUT_MS = 20_000;
+const MAX_AGENT_STEPS = 4;
 
 export type ChatAutoReplyProduct = {
   name: string;
@@ -63,6 +69,7 @@ export type ChatAutoReplyProduct = {
   productPath?: string;
   brand?: string;
   priceLabel?: string;
+  highlight?: string;
   currency?: string;
   initialProduct?: ChatwootProductCard;
   storefrontOnly?: boolean;
@@ -70,7 +77,7 @@ export type ChatAutoReplyProduct = {
 
 const WIDGET_CART_GUIDANCE = `When the shopper clearly wants to buy an item or add it to their cart, use intent "add_to_cart", even if they also mention how they want to pay. Include "cartProductQuery" with the full product model (for example, "iPhone 13") using the shopper's current message and the product they were just discussing. Resolve short references like "the 13" from conversation context. If several products could match, ask which one and omit cartProductQuery. The store uses this field to find the product and show the cart action. Set "cartAdd" to true for a clear shopping commitment such as choosing to take an item, asking to put it in the basket, or accepting an offer to add it. Interpret meaning in context, including typos, shorthand and Nigerian English. Treat a missing variant as a separate question from deciding whether the shopper wants the item added: set cartAdd true for a clear commitment even when some catalog options are missing, and include only the choices actually made. Payment questions, browsing, comparing, quoted examples, and requests with an unaccepted condition are not cart instructions. Include "cartOptions" as an array of {axis,value} for options the shopper actually chose (storage, color, condition, or another catalog option). Use standard spelling (blue, used, 128GB), never assume a missing choice. If they explicitly leave it to you or options are unclear, leave it for them to choose. Do not claim that you added anything. For general shopping requests, you may set "catalogCategory" to smartphones, laptops or tablets. Set "orderHelp": true and needsHuman: false when a shopper simply wants to find or check their own existing order. A secure order view handles the lookup. Keep payment problems and disputes with a person. Set "checkoutHelp": true and needsHuman: false when the shopper wants to check out or continue to their Pay Small Small application for an item they have already added. A general question about payment or a request to add an item is not a checkout start. Suggest "add_to_cart" only when a recent single product card is the clear subject and an offer to help would be useful. Never promise a payment plan.`;
 
-const WIDGET_SHOPPING_GUIDANCE = `For a purely technical question about a catalog product, set researchTopic to one of: ${ekaetteSpecTopics.join(', ')}. If the shopper also asks about price, stock, payment, or anything about a store transaction, omit researchTopic and answer the store question. For product recommendations and comparisons, include a productSlugs array (up to three) in your JSON. Use only the exact slugs listed in the catalog for the items you actually recommend. If more results were requested than the catalog contains, say how many matched. Suggest up to two useful follow-up actions in the optional suggestions array. Use browse_phones for someone interested in phones, compare_products after presenting multiple products, pay_small_small when it helps with a purchase, and repair_quote only for a repair question. Omit suggestions when there is no useful next action. Order actions are added by the storefront. Do not request order identifiers or personal information in chat.`;
+const WIDGET_SHOPPING_GUIDANCE = `For a purely technical question about a catalog product, either call lookupManufacturerSpecs or set researchTopic to one of: ${ekaetteSpecTopics.join(', ')}. If the shopper also asks about price, stock, payment, or anything about a store transaction, omit researchTopic and answer the store question (you may still call lookupManufacturerSpecs for verified spec comparisons). For product recommendations, details, and comparisons, include a productSlugs array (up to three) in your JSON. Use only the exact slugs listed in the catalog or returned by searchCatalog for the items you actually recommend or compare. If more results were requested than the catalog contains, say how many matched. Suggest up to two useful follow-up actions in the optional suggestions array. Use browse_phones for someone interested in phones, compare_products after presenting multiple products, pay_small_small when it helps with a purchase, and repair_quote only for a repair question. Omit suggestions when there is no useful next action. Order actions are added by the storefront. Do not request order identifiers or personal information in chat.`;
 
 // The schema type depends on the mode, so the intent is compared as text.
 const isWishIntent = (intent: string | undefined) => intent === 'wish';
@@ -101,6 +108,9 @@ export type ChatAutoReplyResult =
       reply: ChatAutoReply;
       santaOffers?: ChatSantaOffer[];
       cards?: ChatAutoReplyProduct[];
+      comparisonCard?: ChatComparisonCard;
+      specHighlights?: ChatSpecHighlight[];
+      deliveryQuote?: ChatDeliveryQuote;
       suggestions?: ChatSuggestion[];
       checkoutName?: ReturnType<typeof checkoutNameSchema.parse>;
       cartAction?: {
@@ -212,9 +222,21 @@ export async function generateChatAutoReply(input: {
           createAnonClient(),
           input.merchantId
         )));
+    const modelId = openAIProvider.name.slice('openai:'.length);
+    const { tools, collector } = createEkaetteChatwootTools({
+      merchantId: input.merchantId,
+      currency: currency?.currency ?? '',
+      modelId,
+      shoppingEnabled,
+      initialProducts: search.products,
+    });
     const { object: generated } = await generateObjectWithChain({
       chain: [openAIProvider],
-      providerOptions: { openai: OGABASSEY_MODEL_PROVIDER_OPTIONS.openai },
+      providerOptions: {
+        openai: buildOgabasseyOpenAIProviderOptions({
+          promptCacheKey: `ekaette:chatwoot:v1:${input.merchantId}`,
+        }),
+      },
       schema: santa ? chatAutoReplySantaSchema : chatAutoReplySchema,
       system: [
         CHAT_AUTO_REPLY_SYSTEM_PROMPT,
@@ -239,7 +261,11 @@ export async function generateChatAutoReply(input: {
           }),
         },
       ],
-      maxOutputTokens: 600,
+      tools,
+      stopWhen: stepCountIs(MAX_AGENT_STEPS),
+      prepareStep: ({ stepNumber }) =>
+        stepNumber >= MAX_AGENT_STEPS - 1 ? { toolChoice: 'none' } : undefined,
+      maxOutputTokens: 1000,
       overallTimeoutMs: OVERALL_TIMEOUT_MS,
       validate: (parsed) =>
         !parsed.needsHuman && parsed.reply.length === 0
@@ -268,14 +294,26 @@ export async function generateChatAutoReply(input: {
       namedProduct &&
       object.intent === 'details' &&
       !object.needsHuman &&
-      object.researchTopic
+      object.researchTopic &&
+      collector.specHighlights.length === 0
     ) {
-      const research = await researchEkaetteProduct({
-        model: openAIProvider.name.slice('openai:'.length),
+      const spec = await researchEkaetteProductSpecs({
+        model: modelId,
         topic: object.researchTopic,
         product: namedProduct,
       });
-      if (research) return { ok: true, reply: research };
+      if (spec) {
+        return {
+          ok: true,
+          reply: {
+            reply: `${spec.summary}\nSource: ${spec.source}`,
+            confidence: 0.9,
+            needsHuman: false,
+            intent: 'details',
+          },
+          specHighlights: [spec],
+        };
+      }
     }
     return await buildShoppingAutoReplyOutcome({
       object,
@@ -287,6 +325,7 @@ export async function generateChatAutoReply(input: {
       shoppingEnabled,
       checkoutEnabled,
       canGuidePaySmallSmall,
+      toolCollector: collector,
     });
   } catch {
     console.error('[chat-auto-reply] model failed', {

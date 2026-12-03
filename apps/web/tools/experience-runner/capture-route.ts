@@ -20,7 +20,10 @@ export async function captureExperience(
     locale?: string;
     assetsDigest: string;
   },
-  execute: typeof runLocalQualification = runLocalQualification
+  execute: (
+    kind: 'capture',
+    payload: unknown
+  ) => ReturnType<typeof runLocalQualification> = runLocalQualification
 ) {
   if (![360, 390, 768, 1280, 1440].includes(input.width))
     throw Error('INVALID_VIEWPORT');

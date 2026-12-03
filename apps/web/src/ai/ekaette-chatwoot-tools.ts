@@ -99,6 +99,7 @@ export function createEkaetteChatwootTools(input: {
     description:
       'Search the live store catalog by keyword, optional category, and optional price range. Use this for product comparisons, finding accessories, or checking another model not listed in the initial snippet.',
     inputSchema: searchCatalogToolInputSchema,
+    strict: false,
     execute: async (params) => {
       if (!input.currency) {
         return {

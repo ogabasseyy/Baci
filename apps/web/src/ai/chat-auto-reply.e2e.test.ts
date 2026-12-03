@@ -206,6 +206,10 @@ describe('Ekaette Chatwoot Responses API end-to-end flow', () => {
       reasoning: { effort: 'none' },
       prompt_cache_key: `ekaette:chatwoot:v1:${MERCHANT_ID}`,
       max_output_tokens: 1000,
+      tools: expect.arrayContaining([
+        expect.objectContaining({ name: 'searchCatalog', strict: false }),
+        expect.objectContaining({ name: 'getDeliveryEstimate', strict: false }),
+      ]),
     });
     const secondInput = JSON.stringify(openAiBodies[1]?.input ?? []);
     expect(secondInput).toContain('call_search');

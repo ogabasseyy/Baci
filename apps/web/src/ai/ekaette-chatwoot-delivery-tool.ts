@@ -47,6 +47,7 @@ export function createDeliveryEstimateTool(input: {
     description:
       'Look up store shipping rates and configured delivery timelines for a Nigerian state (e.g. Lagos, Abuja/FCT, Rivers). Never invent a fee, carrier, or timeline if none is returned.',
     inputSchema: getDeliveryEstimateToolInputSchema,
+    strict: false,
     execute: async ({ state, subtotal }) => {
       if (input.currency !== 'NGN') {
         return {

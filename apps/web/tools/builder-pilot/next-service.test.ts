@@ -2,16 +2,17 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const app = vi.hoisted(() => {
+const { app, open } = vi.hoisted(() => {
   const handler = vi.fn();
-  return {
+  const app = {
     close: vi.fn(),
     prepare: vi.fn(),
     handler,
     getRequestHandler: () => handler,
   };
+  return { app, open: vi.fn(() => app) };
 });
-vi.mock('next', () => ({ default: () => app }));
+vi.mock('next', () => ({ default: open }));
 
 import { openPilotNext } from './next-service';
 
@@ -35,6 +36,14 @@ it('passes only the dedicated HTTPS origin to Next and closes with the pilot', a
   vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
   vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'builder-mcp.usebaci.com');
   const pilot = await openPilotNext();
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({
+      dev: false,
+      hostname: 'builder-mcp.usebaci.com',
+      port: 443,
+      httpServer: expect.objectContaining({ listening: false }),
+    })
+  );
   const response = {
     writeHead: vi.fn(),
     end: vi.fn(),

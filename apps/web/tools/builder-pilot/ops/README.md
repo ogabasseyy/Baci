@@ -1,17 +1,31 @@
 # Contabo builder pilot
 
-Run the pilot from its own checked release under `/opt/baci-builder-pilot`. Keep runtime state under `/var/lib/baci-builder-pilot`, with writable subdirectories for the specific service that uses them. The rehearsal account is `baci-builder-pilot`, a non-login system user.
+Stage the reviewed release under `/opt/baci-builder-pilot/releases` and switch the root-owned `/opt/baci-builder-pilot/current` symlink only after artifact verification. The production Next build must use `NEXT_PUBLIC_ROOT_DOMAIN=builder-mcp.usebaci.com` and the same Supabase project URL and publishable key as the runtime. Use Node at `/opt/baci-ci-node/bin/node`.
 
-Place `auth.json`, `runtime.json`, and `origin.key` under the root-only `/etc/baci-builder-pilot` directory. Store each with mode `0600` and give each service only the inputs it needs through systemd credentials. Assemble configuration by selecting the required fields from the prior registration files on the host. Keep the existing registration files and Supabase CA intact. Verify the registered upstream callback against the public broker callback before startup.
+The root-owned state directory is `/var/lib/baci-builder-pilot`. The non-login `baci-builder-pilot` account owns its private config, artifacts, runner config and jobs subdirectories. The separate non-login `baci-builder-verifier` account owns only its verifier config subdirectory. Keep the jobs directory empty before starting the runner. All credential files passed directly to the Node processes must have mode `0600` and their service account as owner.
 
-`pilot.caddy` is a separate ingress fragment. The MCP and broker services bind only to ports 18790 and 18791 on IPv4 loopback. The resource-only origin on port 18792 receives no browser cookies or authorization. Set `BACI_BUILDER_OUTPUT_ORIGIN_KEY` in Caddy's service environment from the dedicated origin credential and install the same value as a Cloudflare Worker secret. Keep it out of the Caddyfile, shell command lines, and logs. The separate Cloudflare Worker serves the sandbox resources. Enable the pilot fragment only after confirming listener readiness, callback registration, DNS and certificates, and the origin's keyed request and cookie handling. Preserve the Caddy configuration for the existing chat service.
+## Operator inputs
 
-Run the offline rehearsal as the pilot account:
+Put `auth-input.json` under root-only `/etc/baci-builder-pilot` with mode `0600`. It takes the dedicated synthetic `actorUserId` and `merchantId`, the exact ChatGPT `callback`, Supabase `publishableKey`, and `connectionTtlSeconds`. Run `node --import tsx tools/builder-pilot/ops/generate-auth-config.mjs` from the staged `apps/web` directory as root. It selects fields from the existing upstream and broker registrations and installs newly generated signing, cookie and vault configuration. It copies the existing Supabase CA and creates the root-only `web.env` for Next's public project settings. Verify the operator's upstream OAuth registration has the exact `https://builder-auth.usebaci.com/upstream/callback` before startup.
+
+Use the same project and verified session-pooler endpoint as the broker for the verifier login. The verifier has its own login, `baci_experience_verifier_login`, granted only the `baci_experience_verifier` role, without inheritance or admin privileges. The verifier runtime validates the session, memberships and query deadlines before accepting work. Have the database operator provision that login through their authorized workflow, preserving the existing NOLOGIN role and its grants. Store the resulting connection URL in root-only `verifier-registration.json` as the single `databaseUrl` field under `/etc/baci-builder-pilot`. Use the full pooler username with the matching project reference when applicable. Do not place passwords on a shell command line. The verifier uses the same verified Supabase CA as the broker, installed separately from runner TLS trust.
+
+Install the reviewed toolchain pin as root-owned `/opt/baci-experience-builder-pilot/pin.json` after inventorying the exact private compiler and browser rootfs copies and checking them against the trusted toolchain. Then run `node --import tsx tools/builder-pilot/ops/generate-runtime-config.mjs` from the staged web app as root. It installs matching per-service runtime configuration and independent signing keys. Both generators reject existing output files. Rotate credentials in a coordinated service maintenance window.
+
+## Private runner
+
+The runner listens on `127.0.0.1:18794`, the TLS relay on `127.0.0.1:18795`, and the verifier on `127.0.0.1:18796`. Resolve `builder-runner.baci.internal` to IPv4 loopback locally. Use a dedicated CA and server certificate with that exact SAN. Configure the TLS relay via its packaged unit. Install the public CA as `runner-ca.crt` in the web and verifier config directories. Use fresh certificates before the current 30-day rehearsal trust expires.
+
+Run the basic offline sandbox rehearsal as the pilot account:
 
 ```sh
 runuser -u baci-builder-pilot -- /opt/baci-builder-pilot/rehearse-rootless.sh
 ```
 
-The script uses the installed RootlessKit and gVisor binaries to check an offline, non-root OCI guest with a read-only root. RootlessKit uses the host network only for its wrapper. gVisor configures the guest with loopback only. The smoke invocation ignores OCI cgroups. Qualify job lifecycle and resource limits with the selected runner service before accepting builder jobs.
+The smoke runs a non-root OCI guest with a read-only root and loopback only. The outer RootlessKit wrapper uses the host network; runsc disables guest networking. The runner unit enforces memory, swap, CPU and process limits around the one-at-a-time guest. Qualify the signed end-to-end build and independent verification against the exact staged release.
 
-For rollback, remove the pilot ingress import and validate and reload the retained Caddy configuration. Stop the pilot units and disable the Worker relay. Keep private artifact and authorization storage, revocation state, and restrictive database grants. Roll back to an earlier artifact only after checking its storage and authorization compatibility.
+## Public routing and rollback
+
+`pilot-closed.caddy` provisions the three exact hostnames while returning generic HTTP 503 responses. Verify each dedicated A record and public TLS issuance while the vhosts are closed. `pilot.caddy` enables only the required public broker, MCP and owner-preview paths. The browser execution relay on port 18792 is authorized by a separate origin key. Set `BACI_BUILDER_OUTPUT_ORIGIN_KEY` in Caddy's service environment and install the same value as the separate Cloudflare Worker secret. Keep it out of the Caddyfile, shell command lines and logs. Enable the active fragment only after listener readiness, exact callbacks, and the origin's keyed request and cookie-handling checks pass.
+
+For rollback, restore the closed fragment, validate and reload Caddy, then stop the pilot units and disable the Worker relay. Preserve the existing Caddy chat configuration, private artifacts and authorization storage, revocation state, and restrictive database grants. Use an earlier artifact only after checking storage and authorization compatibility.

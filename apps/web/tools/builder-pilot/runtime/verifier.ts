@@ -20,8 +20,8 @@ import { createIndependentBuildVerifier } from './build-verifier';
 import { createVerifierCaptureRecorder } from './capture-recorder';
 import { startPilotLoopback } from './loopback';
 import {
+  initializeVerifierDatabaseSession,
   verifierDatabaseDeadlines,
-  verifyVerifierDatabaseDeadlines,
 } from './verifier-database-role';
 import {
   isPrivatePort,
@@ -86,13 +86,12 @@ export async function startBuilderPilotVerifier(settings: {
     ssl: { rejectUnauthorized: true, ca: settings.databaseCa },
     max: 2,
     ...verifierDatabaseDeadlines,
-    options: '-c role=baci_experience_verifier',
+    onConnect: initializeVerifierDatabaseSession,
   });
   pool.on('error', () => {
-    // pg drops failed idle connections and revalidates sessions on startup.
+    // pg drops failed idle connections and initializes their replacements.
   });
   try {
-    await verifyVerifierDatabaseDeadlines(pool);
     const recordCapture = await createVerifierCaptureRecorder(pool);
     const verify = createIndependentBuildVerifier({
       execute,

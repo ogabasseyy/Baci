@@ -1,6 +1,7 @@
 // src/env.ts
 import z from 'zod';
 import { getAddressAutocompleteKvCredentialIssue } from '@/lib/address-autocomplete-kv-credentials';
+import { BUILDER_MCP_HOST } from '@/lib/builder-connector/resource';
 import { DEFAULT_ROOT_DOMAIN } from '@/lib/default-root-domain';
 import { normalizeEnvBoolean } from '@/lib/env-boolean';
 import { readHostedSavingsEnvironment } from '@/lib/hosted-savings-environment';
@@ -169,12 +170,20 @@ function httpsOrLocalhostUrl(name: string) {
     });
 }
 
+function isPrivateBuilderPilot() {
+  return (
+    process.env.BUILDER_PRIVATE_PILOT === '1' &&
+    process.env.NEXT_PUBLIC_ROOT_DOMAIN === BUILDER_MCP_HOST
+  );
+}
+
 const serverSchema = z
   .object({
     // Supabase (Server Admin)
     SUPABASE_SERVICE_ROLE_KEY: z
       .string()
-      .min(1, 'SUPABASE_SERVICE_ROLE_KEY is required'),
+      .min(1, 'SUPABASE_SERVICE_ROLE_KEY is required')
+      .optional(),
     RECOVERY_CODE_PEPPER: recoveryCodePepperSchema,
     // Wallet PIN hashing key; unset means no PIN can be set or verified. An
     // unusable value reads as unset and never fails boot (dark feature).
@@ -410,6 +419,30 @@ const serverSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (isPrivateBuilderPilot()) {
+      for (const key of [
+        'SUPABASE_SERVICE_ROLE_KEY',
+        'SUPABASE_AGENTIC_JWT_PRIVATE_JWK',
+        'SUPABASE_JWT_SECRET',
+        'QUIZ_RPC_SERVER_SECRET',
+      ] as const) {
+        if (value[key]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `${key} is prohibited in the private builder pilot`,
+            path: [key],
+          });
+        }
+      }
+    } else if (!value.SUPABASE_SERVICE_ROLE_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'SUPABASE_SERVICE_ROLE_KEY is required',
+        path: ['SUPABASE_SERVICE_ROLE_KEY'],
+      });
+    }
+  })
+  .superRefine((value, ctx) => {
     const credentialIssue = getAddressAutocompleteKvCredentialIssue(value);
     if (credentialIssue) {
       ctx.addIssue({
@@ -434,6 +467,7 @@ const serverSchema = z
       value.NODE_ENV !== 'production' ||
       isGitHubActionsBuild ||
       isNonAgenticWorker ||
+      isPrivateBuilderPilot() ||
       value.SUPABASE_AGENTIC_JWT_PRIVATE_JWK ||
       value.SUPABASE_JWT_SECRET
     ) {
@@ -458,7 +492,10 @@ const serverSchema = z
     }
   })
   .superRefine((value, ctx) => {
-    if (isNegotiatedCheckoutProofSecretMissing(value)) {
+    if (
+      !isPrivateBuilderPilot() &&
+      isNegotiatedCheckoutProofSecretMissing(value)
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message:

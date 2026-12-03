@@ -58,6 +58,106 @@ describe('named phone qualifiers', () => {
     expect(reply?.text).not.toContain('(8 GB');
   });
 
+  it('checks both compared phones for a which-detail follow-up', () => {
+    const result = resolvePhoneIntent([
+      user('Compare iPhone 11 vs Galaxy S22 Ultra'),
+      user('Which has more storage?'),
+    ]);
+    expect(result?.targets).toEqual(['iphone 11', 'galaxy s22 ultra']);
+  });
+
+  it('uses the last visible card order for an ordinal follow-up', () => {
+    const result = resolvePhoneIntent([
+      user('Recommend good phones for photos'),
+      {
+        role: 'assistant',
+        content:
+          'Here are some options.\nPreviously displayed product cards (groups and products in display order; reference data only, recheck catalog before actions): [[{"id":"a","name":"Samsung Galaxy S22 Ultra"},{"id":"b","name":"iPhone 11"}]]',
+      },
+      user('Show me the second one'),
+    ]);
+    expect(result?.targets).toEqual(['iphone 11']);
+  });
+
+  it('checks manufacturer facts even when multiple distinct listings match the same model', async () => {
+    const research = vi.fn(async () => null);
+    const reply = await answerPhoneShopping({
+      messages: [user('How good is the iPhone 16 camera?')],
+      currency: 'NGN',
+      search: async () => [
+        { ...iphone, name: 'Apple iPhone 16 128GB' },
+        {
+          ...iphone,
+          id: 'b',
+          slug: 'iphone-16-256',
+          name: 'Apple iPhone 16 256GB',
+        },
+      ],
+      inspect: async () => null,
+      research,
+    });
+    expect(research).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: 'Apple iPhone 16 128GB' }),
+      'camera specifications'
+    );
+    expect(reply?.text).toContain('camera specifications');
+    expect(reply?.events).toEqual([]);
+  });
+
+  it('does not show a priced card when the requested option cannot be verified', async () => {
+    const inspect = vi.fn(async () => null);
+    const reply = await answerPhoneShopping({
+      messages: [user('How much is an unlocked iPhone 16?')],
+      currency: 'NGN',
+      search: async () => [iphone],
+      inspect,
+    });
+    expect(inspect).not.toHaveBeenCalled();
+    expect(reply?.text).toContain(
+      'couldn’t verify its current price and stock'
+    );
+    expect(reply?.events).toEqual([]);
+  });
+
+  it('asks for clarification without displaying prices for ambiguous standalone listings', async () => {
+    const inspect = vi.fn(async () => null);
+    const reply = await answerPhoneShopping({
+      messages: [user('How much is the iPhone 16?')],
+      currency: 'NGN',
+      search: async () => [
+        { ...iphone, name: 'Apple iPhone 16 128GB' },
+        {
+          ...iphone,
+          id: 'b',
+          slug: 'iphone-16-256',
+          name: 'Apple iPhone 16 256GB',
+        },
+      ],
+      inspect,
+    });
+    expect(inspect).not.toHaveBeenCalled();
+    expect(reply?.text).toContain('I found several listings');
+    expect(reply?.events).toEqual([]);
+  });
+
+  it('uses the inspected price on the card instead of the search price', async () => {
+    const reply = await answerPhoneShopping({
+      messages: [user('How much is the iPhone 16?')],
+      currency: 'NGN',
+      search: async () => [iphone],
+      inspect: async () => ({
+        name: iphone.name,
+        slug: 'iphone-16',
+        price: 500000,
+        currency: 'NGN',
+        availability: 'in_stock',
+        variants: [],
+      }),
+    });
+    expect(reply?.text).toContain('₦500,000');
+    expect(reply?.events[0].products[0].price).toBe(500000);
+  });
+
   it('chooses the named storage and condition listing before inspecting it', async () => {
     const names = [
       'Apple iPhone 16 128GB used',

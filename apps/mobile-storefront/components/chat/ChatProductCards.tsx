@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useUIStore } from '@/stores/ui-store';
 import { formatPrice } from '@/types/product';
+import { getChatDisplayProducts } from './get-chat-display-products';
 
 interface Props {
   events: StorefrontAgentUiEvent[];
@@ -13,16 +14,8 @@ interface Props {
 }
 
 export function ChatProductCards({ events, colors }: Props) {
-  const products = [
-    ...new Map(
-      events.flatMap((event) =>
-        event.products.map((product) => [product.id, product] as const)
-      )
-    ).values(),
-  ];
-  return products.map((product) => {
-    const slug = product.slug;
-    if (!slug || !/^[a-z0-9][a-z0-9_-]{0,254}$/i.test(slug)) return null;
+  return getChatDisplayProducts(events).map((product) => {
+    const { slug } = product;
     const needsSelection = requiresProductSelection({
       has_variants: product.hasVariants,
       has_condition_offers: product.hasConditionOffers,

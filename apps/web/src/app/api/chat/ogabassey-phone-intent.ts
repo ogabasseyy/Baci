@@ -1,3 +1,4 @@
+import { storefrontChatCardContext } from '@baci/shared/storefront';
 import {
   ACCESSORY_SIGNAL,
   LAPTOP_SIGNAL,
@@ -56,6 +57,35 @@ const DETAIL =
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 const UNSUPPORTED_REFINEMENT =
   /\b(?:dual.sim|single.sim|e.?sim|unlocked|wi.?fi.only|exclude|except|without|not|refurbished)\b/i;
+function displayedPhoneAt(
+  message: Message | undefined,
+  position: number | undefined
+): { model: string; name: string } | undefined {
+  if (message?.role !== 'assistant') return undefined;
+  const { prefix, maxMessageLength } = storefrontChatCardContext;
+  const marker = message.content.lastIndexOf(prefix);
+  if (marker < 0 || message.content.length > maxMessageLength) return undefined;
+  try {
+    const groups: unknown = JSON.parse(
+      message.content.slice(marker + prefix.length)
+    );
+    if (!Array.isArray(groups)) return undefined;
+    const cards = groups.flat();
+    const card =
+      position === undefined
+        ? cards.length === 1
+          ? cards[0]
+          : null
+        : cards.at(position);
+    if (!card || typeof card.name !== 'string') return undefined;
+    const name = card.name.slice(0, 200);
+    const models = namedPhones(name);
+    return models.length === 1 ? { model: models[0], name } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function resolvePhoneIntent(messages: Message[]) {
   if (messages.at(-1)?.role !== 'user') return null;
   const turns = messages
@@ -66,6 +96,16 @@ export function resolvePhoneIntent(messages: Message[]) {
   );
   const mentions = phoneMentions(latest);
   const models = [...new Set(mentions.map(({ model }) => model))];
+  const ordinal = /\b(?:first|former)\b/i.test(latest)
+    ? 0
+    : /\b(?:second|latter)\b/i.test(latest)
+      ? 1
+      : undefined;
+  const displayedPhone =
+    !models.length && REFERENCE.test(latest)
+      ? displayedPhoneAt(messages.at(-2), ordinal)
+      : undefined;
+  if (displayedPhone) models.push(displayedPhone.model);
   if (
     nonCatalogRequest.test(latest) ||
     ACCESSORY_SIGNAL.test(latest) ||
@@ -99,7 +139,7 @@ export function resolvePhoneIntent(messages: Message[]) {
     return null;
 
   let previous: string[] = [];
-  let inherited = parsePhoneOptions('');
+  let inherited = parsePhoneOptions(displayedPhone?.name ?? '');
   const comparisonWithReference =
     compare &&
     models.length === 1 &&
@@ -170,7 +210,7 @@ export function resolvePhoneIntent(messages: Message[]) {
     if (/\b(?:first|former)\b/i.test(latest)) targets = previous.slice(0, 1);
     else if (/\b(?:second|latter)\b/i.test(latest))
       targets = previous.slice(1, 2);
-    else if (compare || /\b(?:both|them|those)\b/i.test(latest))
+    else if (compare || /\b(?:both|them|those|which)\b/i.test(latest))
       targets = previous;
   }
 

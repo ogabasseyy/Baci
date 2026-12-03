@@ -1,5 +1,6 @@
 import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-agent-ui';
 import { stripSantaActions } from '@baci/shared/lib';
+import { appendStorefrontChatCardContext } from '@baci/shared/storefront';
 import type { Dispatch, SetStateAction } from 'react';
 import { CONFIG } from '@/lib/config';
 import { createLogger } from '@/lib/logger';
@@ -9,6 +10,7 @@ import {
   SANTA_MERCHANT_SLUG_HEADER,
   STOREFRONT_MERCHANT_SLUG_HEADER,
 } from './constants';
+import { getChatDisplayProducts } from './get-chat-display-products';
 import { readChatResponseText } from './read-chat-response';
 import { readShoppingChatReply } from './read-shopping-chat-reply';
 import { fulfilSantaCartActions } from './santa-cart';
@@ -56,7 +58,17 @@ export async function requestChatReply({
             .slice(-49)
             .map((m) => ({
               role: m.role === 'model' ? 'assistant' : 'user',
-              content: m.text.slice(0, 10_000),
+              content:
+                m.role === 'model'
+                  ? appendStorefrontChatCardContext(
+                      m.text,
+                      [
+                        getChatDisplayProducts(m.events ?? []).map(
+                          ({ id, name }) => ({ id, name })
+                        ),
+                      ].filter((group) => group.length)
+                    )
+                  : m.text.slice(0, 10_000),
             })),
           { role: 'user', content: messageText },
         ],

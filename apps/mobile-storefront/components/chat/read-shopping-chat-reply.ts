@@ -17,19 +17,27 @@ export async function readShoppingChatReply(response: {
     .toLowerCase();
   if (!text || mediaType !== storefrontAgentUiContract.mediaType)
     return { text, events: [] };
+  const incompleteReply = {
+    text: 'I received an incomplete reply. Please try again.',
+    events: [],
+  };
   let payload: unknown;
   try {
     payload = JSON.parse(text);
   } catch {
     // An intermediary can preserve the media type but replace the body.
     // Render readable plain text while keeping partial protocol JSON out of chat.
-    const fallback =
-      text.startsWith('{') || text.startsWith('[')
-        ? 'I received an incomplete reply. Please try again.'
-        : storefrontAgentUiContract.responseSchema.shape.text.parse(text);
-    return { text: fallback, events: [] };
+    if (text.startsWith('{') || text.startsWith('[') || text.startsWith('<'))
+      return incompleteReply;
+    const readable =
+      storefrontAgentUiContract.responseSchema.shape.text.safeParse(text);
+    return readable.success
+      ? { text: readable.data, events: [] }
+      : incompleteReply;
   }
-  const envelope = shoppingReplyEnvelope.parse(payload);
+  const parsedEnvelope = shoppingReplyEnvelope.safeParse(payload);
+  if (!parsedEnvelope.success) return incompleteReply;
+  const envelope = parsedEnvelope.data;
   if (envelope.version !== 1 || !Array.isArray(envelope.events)) {
     return { text: envelope.text, events: [] };
   }

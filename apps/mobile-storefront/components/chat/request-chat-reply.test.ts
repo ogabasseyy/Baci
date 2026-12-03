@@ -89,3 +89,32 @@ it('shows rich reply text without enabling cards when the storefront header is m
   expect(messages[0].events).toBeUndefined();
   expect((await request('ogabassey', true)).messages[0].events).toHaveLength(1);
 });
+
+it('keeps displayed card references in the next request without retaining price claims in the references', async () => {
+  const { messages } = await request('ogabassey', true);
+  const fetchReply = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    headers: new Headers(),
+    text: async () => 'The iPhone.',
+  });
+  global.fetch = fetchReply;
+  await requestChatReply({
+    createMessageId: (prefix) => prefix,
+    history: messages,
+    messageText: 'Which one is in stock?',
+    onReply: jest.fn(),
+    santaMode: false,
+    scrollToBottom: jest.fn(),
+    setIsLoading: jest.fn(),
+    setMessages: jest.fn(),
+  });
+  const body = JSON.parse(fetchReply.mock.calls[0][1].body);
+  expect(body.messages[0].content).toContain(
+    'Previously displayed product cards'
+  );
+  expect(body.messages[0].content).toContain(
+    '{"id":"iphone","name":"iPhone 11"}'
+  );
+  expect(body.messages[0].content).not.toContain('250000');
+});

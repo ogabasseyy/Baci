@@ -1,4 +1,5 @@
 export { isStablePublicMediaUrl } from '../storefront-release/is-stable-public-media-url';
+export { appendStorefrontChatCardContext } from './append-storefront-chat-card-context';
 export {
   type BuildOrderIdempotencyPayloadOptions,
   buildOrderIdempotencyPayload,
@@ -30,6 +31,7 @@ export {
 } from './launch-carousel';
 export * from './post-purchase-actions';
 export { prioritizeSmartphoneProducts } from './prioritize-smartphone-products';
+export { storefrontChatCardContext } from './storefront-chat-card-context';
 export {
   parseStrictUtcBoundary,
   STRICT_UTC_BOUNDARY_PATTERN,

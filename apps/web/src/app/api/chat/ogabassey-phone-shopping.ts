@@ -103,7 +103,7 @@ export async function answerPhoneShopping(input: {
       if (!matches.length && exactMatches.length) {
         return {
           line: `I couldn’t verify that configuration for ${model}.`,
-          products: exactMatches.slice(0, 3),
+          products: [],
         };
       }
       // More than one exact-model listing may carry a different condition or
@@ -117,8 +117,10 @@ export async function answerPhoneShopping(input: {
       }
       if (matches.length > 1) {
         return {
-          line: `Please check the available options on the ${product.name} product page for that request.`,
-          products: matches.slice(0, 3),
+          line: `I found several listings for ${model}. Please specify the storage, condition, or color so I can identify the right one.`,
+          productName: product.name,
+          spec: topic ? await input.research?.(product, topic) : undefined,
+          products: [],
         };
       }
       const [card, spec] = await Promise.all([
@@ -134,7 +136,20 @@ export async function answerPhoneShopping(input: {
         line:
           facts?.line ??
           `${product.name} is listed. I couldn’t verify its current price and stock. Open the product to check its options.`,
-        products: [product],
+        productName: product.name,
+        products:
+          facts?.min === undefined
+            ? []
+            : [
+                {
+                  ...product,
+                  price: facts.min,
+                  stock:
+                    product.stock === 0 && product.manage_stock
+                      ? null
+                      : product.stock,
+                },
+              ],
       };
     })
   );
@@ -144,7 +159,26 @@ export async function answerPhoneShopping(input: {
   });
   const lines = results.map(({ line }) => line);
   const [first, second] = results;
-  if (first?.facts?.min !== undefined && second?.facts?.min !== undefined) {
+  const comparingStorage =
+    /\b(?:which|compare|more|most|larger)\b/i.test(intent.latest) &&
+    /\bstorage\b/i.test(intent.latest);
+  if (comparingStorage && first && second) {
+    const firstMax = first.facts?.storage.at(-1);
+    const secondMax = second.facts?.storage.at(-1);
+    if (firstMax && secondMax) {
+      if (firstMax === secondMax) {
+        lines.push(`Both have an available ${firstMax} GB storage option.`);
+      } else {
+        const greater = firstMax > secondMax ? first : second;
+        lines.push(
+          `${greater.productName} has the larger available storage option of ${Math.max(firstMax, secondMax)} GB.`
+        );
+      }
+    }
+  } else if (
+    first?.facts?.min !== undefined &&
+    second?.facts?.min !== undefined
+  ) {
     const difference = first.facts.min - second.facts.min;
     if (difference) {
       const cheaper = difference < 0 ? first : second;
@@ -171,10 +205,8 @@ export async function answerPhoneShopping(input: {
         lines.push(
           `${result.spec.productName} — ${result.spec.summary}\nSource: ${result.spec.source}`
         );
-      } else if (result.products[0]) {
-        lines.push(
-          `I couldn’t verify ${topic} for ${result.products[0].name}.`
-        );
+      } else if (result.productName) {
+        lines.push(`I couldn’t verify ${topic} for ${result.productName}.`);
       }
     }
   } else if (second && collector.getEvents().length) {

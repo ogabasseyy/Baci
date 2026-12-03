@@ -109,7 +109,7 @@ describe('iOS shopping chat transport', () => {
     });
   });
 
-  it('rejects a malformed text field', async () => {
+  it('shows retry guidance for a malformed text field', async () => {
     await expect(
       readShoppingChatReply(
         response(
@@ -120,6 +120,9 @@ describe('iOS shopping chat transport', () => {
           })
         )
       )
-    ).rejects.toThrow();
+    ).resolves.toEqual({
+      text: 'I received an incomplete reply. Please try again.',
+      events: [],
+    });
   });
 });

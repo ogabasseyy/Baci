@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createJumiaPreflightShopsTransport } from './jumia-preflight-shops-transport';
+
+afterEach(() => void vi.restoreAllMocks());
 
 const staging = 'https://vendor-api-staging.jumia.com';
 const stagingUrl = `${staging}/shops`;
@@ -29,11 +31,11 @@ const shop = {
 };
 const encodedShop = JSON.stringify({ shops: [shop] });
 
-function credential() {
+function credential(tokenExpiresAt = Date.now() + 60_000) {
   return {
     ...scope,
     accessToken: 'synthetic.token-value',
-    tokenExpiresAt: Date.now() + 60_000,
+    tokenExpiresAt,
   };
 }
 
@@ -43,29 +45,21 @@ function budget(signal = new AbortController().signal) {
 
 function response(
   body: BodyInit = encodedShop,
-  {
-    url = stagingUrl,
-    redirected = false,
-    ...init
-  }: ResponseInit & {
-    url?: string;
-    redirected?: boolean;
-  } = {}
+  setup: ResponseInit & { url?: string; redirected?: boolean } = {}
 ) {
-  const reply = new Response(body, init);
-  Object.defineProperties(reply, {
+  const { url = stagingUrl, redirected = false, ...init } = setup;
+  return Object.defineProperties(new Response(body, init), {
     url: { value: url },
     redirected: { value: redirected },
   });
-  return reply;
 }
 
-function setup() {
+function setup(expiresAt?: number) {
   const send = vi.fn(async (_url: string, _init: RequestInit) => response());
   return {
     send,
     admit: vi.fn(() => true),
-    ...createJumiaPreflightShopsTransport(scope, credential(), send),
+    ...createJumiaPreflightShopsTransport(scope, credential(expiresAt), send),
   };
 }
 
@@ -84,9 +78,7 @@ describe('createJumiaPreflightShopsTransport', () => {
       { ...credential(), ...target },
       send
     );
-    const limit = budget();
-    const result = transport.observe(limit, admit);
-    expect(admit).toHaveBeenCalledOnce();
+    const result = transport.observe(budget(), admit);
     expect(send).toHaveBeenCalledExactlyOnceWith(`${origin}/shops`, {
       method: 'GET',
       redirect: 'manual',
@@ -101,7 +93,7 @@ describe('createJumiaPreflightShopsTransport', () => {
       send.mock.invocationCallOrder[0] ?? 0
     );
     await expect(result).resolves.toBe(true);
-    await expect(transport.observe(limit, admit)).resolves.toBe(false);
+    await expect(transport.observe(budget(), admit)).resolves.toBe(false);
     expect(admit).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledOnce();
   });
@@ -132,27 +124,23 @@ describe('createJumiaPreflightShopsTransport', () => {
   });
 
   it.each([
-    [scope, undefined, true],
-    [scope, credential(), false],
-    [
-      { ...scope, environment: undefined },
-      { ...credential(), environment: undefined },
-      true,
-    ],
-    [
-      { ...scope, origin: 'https://foreign.test' },
-      { ...credential(), origin: 'https://foreign.test' },
-      true,
-    ],
-  ])('rejects absent dependencies and unsupported destinations', async (target, prepared, hasSend) => {
+    { hasCredential: false },
+    { hasSend: false },
+    { patch: { environment: undefined } },
+    { patch: { origin: 'https://foreign.test' } },
+  ])('rejects absent dependencies and unsupported destinations: %j', async ({
+    hasCredential,
+    hasSend,
+    patch,
+  }) => {
     const { send, admit } = setup();
     const createUntyped = createJumiaPreflightShopsTransport as (
       ...args: unknown[]
     ) => ReturnType<typeof createJumiaPreflightShopsTransport>;
     const transport = createUntyped(
-      target,
-      prepared,
-      hasSend ? send : undefined
+      { ...scope, ...patch },
+      hasCredential === false ? undefined : { ...credential(), ...patch },
+      hasSend === false ? undefined : send
     );
     await expect(transport.observe(budget(), admit)).resolves.toBe(false);
     expect(admit).not.toHaveBeenCalled();
@@ -164,14 +152,13 @@ describe('createJumiaPreflightShopsTransport', () => {
     () => {
       throw new Error('synthetic quota failure');
     },
-    (() => Promise.resolve(true)) as unknown as () => boolean,
-    (() =>
-      Promise.reject(
-        new Error('invalid async quota port')
-      )) as unknown as () => boolean,
+    () => Promise.resolve(true),
+    () => Promise.reject(new Error('invalid async quota port')),
   ])('cannot send or reuse an observation denied by the synchronous quota callback', async (decision) => {
     const { send, observe, admit } = setup();
-    await expect(observe(budget(), decision)).resolves.toBe(false);
+    await expect(observe(budget(), decision as () => boolean)).resolves.toBe(
+      false
+    );
     await expect(observe(budget(), admit)).resolves.toBe(false);
     expect(admit).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
@@ -183,33 +170,36 @@ describe('createJumiaPreflightShopsTransport', () => {
     Number.NaN,
     Number.POSITIVE_INFINITY,
     Number.MAX_SAFE_INTEGER,
-  ])('does not admit a past or invalid deadline (%s)', async (deadline) => {
+    'aborted',
+  ])('does not admit an invalid budget (%s)', async (deadline) => {
     const { send, admit, observe } = setup();
-    await expect(observe({ ...budget(), deadline }, admit)).resolves.toBe(
-      false
-    );
+    const limit =
+      typeof deadline === 'number'
+        ? { ...budget(), deadline }
+        : budget(AbortSignal.abort());
+    await expect(observe(limit, admit)).resolves.toBe(false);
     expect(admit).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('does not send if cancellation occurs inside admission', async () => {
-    const { send, observe } = setup();
+  it.each([
+    'abort',
+    'clock rollback after token expiry',
+  ])('does not send when %s occurs during admission', async (reason) => {
+    const wall = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+    const monotonic = vi.spyOn(performance, 'now').mockReturnValue(100);
+    const { send, observe } = setup(10_025);
     const abort = new AbortController();
-    await expect(
-      observe(budget(abort.signal), () => {
-        abort.abort();
-        return true;
-      })
-    ).resolves.toBe(false);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('does not admit a previously aborted observation', async () => {
-    const { send, admit, observe } = setup();
-    await expect(observe(budget(AbortSignal.abort()), admit)).resolves.toBe(
-      false
-    );
-    expect(admit).not.toHaveBeenCalled();
+    const admit = vi.fn(() => {
+      if (reason === 'abort') abort.abort();
+      else {
+        wall.mockReturnValue(9000);
+        monotonic.mockReturnValue(155);
+      }
+      return true;
+    });
+    await expect(observe(budget(abort.signal), admit)).resolves.toBe(false);
+    expect(admit).toHaveBeenCalledOnce();
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -284,12 +274,23 @@ describe('createJumiaPreflightShopsTransport', () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
-  it('discards an interrupted stream without waiting for cancellation to settle', async () => {
-    const { send, admit, observe } = setup();
+  it.each([
+    'abort',
+    'expiry',
+  ])('discards a stream interrupted by %s', async (reason) => {
+    const wall = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+    const { send, admit, observe } = setup(11_000);
     const abort = new AbortController();
     const cancel = vi.fn(() => new Promise<void>(() => undefined));
     const stream = new ReadableStream<Uint8Array>(
-      { pull: () => abort.abort(), cancel },
+      {
+        pull(controller) {
+          if (reason === 'abort') abort.abort();
+          else wall.mockReturnValue(11_000);
+          controller.enqueue(new TextEncoder().encode(encodedShop));
+        },
+        cancel,
+      },
       { highWaterMark: 0 }
     );
     send.mockResolvedValue(response(stream));

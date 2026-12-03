@@ -96,25 +96,45 @@ export function createJumiaPreflightShopsTransport(
       if (!(callerSignal instanceof AbortSignal) || !Number.isFinite(deadline))
         return false;
 
+      // Sample monotonic time first so a pause between clocks cannot extend
+      // the token lifetime. A timer alone cannot preempt synchronous admission.
+      let lastNow = performance.now();
+      const initialWall = Date.now();
+      const tokenDeadline = lastNow + (tokenExpiresAt - initialWall);
+      if (
+        !Number.isFinite(lastNow) ||
+        lastNow < 0 ||
+        !Number.isSafeInteger(initialWall) ||
+        initialWall < 0 ||
+        !Number.isFinite(tokenDeadline) ||
+        tokenDeadline <= lastNow
+      )
+        return false;
+
       const timeout = new AbortController();
       const signal = AbortSignal.any([callerSignal, timeout.signal]);
-      let lastNow = -1;
       const remaining = () => {
         const now = performance.now();
-        const tokenRemaining = tokenExpiresAt - Date.now();
+        const wall = Date.now();
         if (
           signal.aborted ||
           !Number.isFinite(now) ||
-          now < 0 ||
           now < lastNow ||
           now >= deadline ||
           deadline - now > MAX_TIMER_MS ||
-          !(tokenRemaining > 0)
+          now >= tokenDeadline ||
+          !Number.isSafeInteger(wall) ||
+          wall < 0 ||
+          wall >= tokenExpiresAt
         ) {
           return 0;
         }
         lastNow = now;
-        return Math.min(deadline - now, tokenRemaining);
+        return Math.min(
+          deadline - now,
+          tokenDeadline - now,
+          tokenExpiresAt - wall
+        );
       };
       const delay = remaining();
       if (!delay) return false;

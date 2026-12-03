@@ -13,6 +13,10 @@ DECLARE
   v_order_pickup uuid := gen_random_uuid();
   v_order_lagos uuid := gen_random_uuid();
   v_order_abuja uuid := gen_random_uuid();
+  v_pickup_rate uuid := gen_random_uuid();
+  v_order_merchant_pickup uuid := gen_random_uuid();
+  v_order_carrier_station uuid := gen_random_uuid();
+  v_order_france uuid := gen_random_uuid();
   v_eval jsonb;
   v_ver_before bigint;
   v_ver_after bigint;
@@ -180,6 +184,7 @@ BEGIN
 
   -- 4. Order DB trigger enforcement:
   -- 4a. Door delivery to "Lagos State" succeeds (normalized to NG-LA via merchant country fallback)
+  SET CONSTRAINTS ALL DEFERRED;
   INSERT INTO public.orders (
     id, merchant_id, order_number, customer_name, customer_email,
     subtotal, total, currency, payment_method, payment_status, shipping_status,
@@ -192,6 +197,7 @@ BEGIN
   INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
   VALUES (v_order_lagos, v_prod, 'Test Charger', 1, 25000);
   SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
 
   -- 4b. Store Pickup succeeds even with an Abuja shipping_address
   INSERT INTO public.orders (
@@ -206,9 +212,11 @@ BEGIN
   INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
   VALUES (v_order_pickup, v_prod, 'Test Charger', 1, 25000);
   SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
 
   -- 4c. Door delivery to Abuja fails closed with pod_location_ineligible
   BEGIN
+    SET CONSTRAINTS ALL DEFERRED;
     INSERT INTO public.orders (
       id, merchant_id, order_number, customer_name, customer_email,
       subtotal, total, currency, payment_method, payment_status, shipping_status,
@@ -227,9 +235,11 @@ BEGIN
       RAISE;
     END IF;
   END;
+  SET CONSTRAINTS ALL DEFERRED;
 
   -- 4d. Mutating an existing pickup POD order to door delivery in Abuja fails closed
   BEGIN
+    SET CONSTRAINTS ALL DEFERRED;
     UPDATE public.orders
     SET delivery_method = 'door'
     WHERE id = v_order_pickup;
@@ -240,6 +250,66 @@ BEGIN
       RAISE;
     END IF;
   END;
+  SET CONSTRAINTS ALL DEFERRED;
+
+  -- 4e. Merchant store-pickup rate (pickup_station + kind='pickup' rate) bypasses location restrictions
+  INSERT INTO public.merchant_shipping_rates (id, merchant_id, zone_id, name, kind, currency, base_amount, active)
+  VALUES (v_pickup_rate, v_merchant, v_zone_lagos, 'Ikeja Store Pickup', 'pickup', 'NGN', 0, true);
+
+  INSERT INTO public.orders (
+    id, merchant_id, order_number, customer_name, customer_email,
+    subtotal, total, currency, payment_method, payment_status, shipping_status,
+    delivery_method, shipping_rate_id, shipping_address
+  ) VALUES (
+    v_order_merchant_pickup, v_merchant, 'POD-LOC-MP-' || left(v_order_merchant_pickup::text, 8),
+    'Merchant Pickup Buyer', 'mpickup@example.test', 25000, 25000, 'NGN', 'pay_on_delivery', 'unpaid', 'pending',
+    'pickup_station', v_pickup_rate, jsonb_build_object('state', 'FCT - Abuja', 'country', 'Nigeria')
+  );
+  INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
+  VALUES (v_order_merchant_pickup, v_prod, 'Test Charger', 1, 25000);
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
+
+  -- 4f. Carrier station pickup (pickup_station without a merchant pickup rate) does NOT bypass location restrictions
+  BEGIN
+    SET CONSTRAINTS ALL DEFERRED;
+    INSERT INTO public.orders (
+      id, merchant_id, order_number, customer_name, customer_email,
+      subtotal, total, currency, payment_method, payment_status, shipping_status,
+      delivery_method, shipping_address
+    ) VALUES (
+      v_order_carrier_station, v_merchant, 'POD-LOC-CS-' || left(v_order_carrier_station::text, 8),
+      'Carrier Station Buyer', 'cstation@example.test', 25000, 25000, 'NGN', 'pay_on_delivery', 'unpaid', 'pending',
+      'pickup_station', jsonb_build_object('state', 'FCT - Abuja', 'country', 'Nigeria')
+    );
+    INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
+    VALUES (v_order_carrier_station, v_prod, 'Test Charger', 1, 25000);
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'Expected carrier pickup_station POD order in Abuja to be rejected';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM <> 'pod_location_ineligible' THEN
+      RAISE;
+    END IF;
+  END;
+  SET CONSTRAINTS ALL DEFERRED;
+
+  -- 4g. Canonical camelCase countryCode ('FR') matches allowed country location even when country name is 'France'
+  INSERT INTO public.pay_on_delivery_locations (merchant_id, location_type, country_code)
+  VALUES (v_merchant, 'country', 'FR');
+
+  INSERT INTO public.orders (
+    id, merchant_id, order_number, customer_name, customer_email,
+    subtotal, total, currency, payment_method, payment_status, shipping_status,
+    delivery_method, shipping_address
+  ) VALUES (
+    v_order_france, v_merchant, 'POD-LOC-FR-' || left(v_order_france::text, 8),
+    'France Buyer', 'france@example.test', 25000, 25000, 'NGN', 'pay_on_delivery', 'unpaid', 'pending',
+    'door', jsonb_build_object('countryCode', 'FR', 'country', 'France', 'state', 'Ile-de-France')
+  );
+  INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
+  VALUES (v_order_france, v_prod, 'Test Charger', 1, 25000);
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
 
   -- 5. Indian ampersand state aliases normalize identically to shared resolver
   PERFORM 1

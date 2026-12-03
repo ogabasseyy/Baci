@@ -6,6 +6,12 @@ import { useRef } from 'react';
 export function resolvePodCheckoutDestination(
   delivery: {
     method: { selected?: string | null };
+    quotes?: {
+      selected?: {
+        provider?: string | null;
+        serviceTier?: string | null;
+      } | null;
+    };
     address: {
       isNewMode: boolean;
       selectedId?: string | number | null;
@@ -22,8 +28,12 @@ export function resolvePodCheckoutDestination(
     ? newState
     : delivery.address.addresses.find((a) => a.id === delivery.address.selectedId)
         ?.state || newState;
+  const isMerchantPickupQuote =
+    delivery.method.selected === 'pickup_station' &&
+    delivery.quotes?.selected?.provider === 'MERCHANT' &&
+    delivery.quotes?.selected?.serviceTier === 'pickup';
   return {
-    deliveryMethod: delivery.method.selected,
+    deliveryMethod: isMerchantPickupQuote ? 'pickup' : delivery.method.selected,
     country: merchantCountry,
     state: state || undefined,
   };

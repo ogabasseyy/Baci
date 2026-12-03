@@ -898,6 +898,7 @@ DECLARE
   v_reason text;
   v_dest_country text;
   v_dest_subdivision text;
+  v_effective_delivery_method text;
   v_location_eligible boolean;
 BEGIN
   SELECT * INTO v_order
@@ -982,14 +983,35 @@ BEGIN
   SELECT d.country_code, d.subdivision_code
   INTO v_dest_country, v_dest_subdivision
   FROM private.normalize_pay_on_delivery_destination_v1(
-    COALESCE(v_order.shipping_address ->> 'country_code', v_order.shipping_address ->> 'country'),
-    COALESCE(v_order.shipping_address ->> 'subdivision_code', v_order.shipping_address ->> 'state'),
+    COALESCE(
+      NULLIF(trim(v_order.shipping_address ->> 'countryCode'), ''),
+      NULLIF(trim(v_order.shipping_address ->> 'country_code'), ''),
+      NULLIF(trim(v_order.shipping_address ->> 'country'), '')
+    ),
+    COALESCE(
+      NULLIF(trim(v_order.shipping_address ->> 'subdivisionCode'), ''),
+      NULLIF(trim(v_order.shipping_address ->> 'subdivision_code'), ''),
+      NULLIF(trim(v_order.shipping_address ->> 'state'), '')
+    ),
     v_merchant_country
   ) AS d;
 
+  v_effective_delivery_method := lower(trim(COALESCE(v_order.delivery_method, '')));
+  IF v_effective_delivery_method = 'pickup_station'
+     AND v_order.shipping_rate_id IS NOT NULL
+     AND EXISTS (
+       SELECT 1
+       FROM public.merchant_shipping_rates AS r
+       WHERE r.id = v_order.shipping_rate_id
+         AND r.merchant_id = v_order.merchant_id
+         AND r.kind = 'pickup'
+     ) THEN
+    v_effective_delivery_method := 'pickup';
+  END IF;
+
   v_location_eligible := private.evaluate_pay_on_delivery_location_v1(
     v_order.merchant_id,
-    v_order.delivery_method,
+    v_effective_delivery_method,
     v_dest_country,
     v_dest_subdivision,
     true
@@ -1022,7 +1044,8 @@ BEGIN
      AND OLD.currency IS NOT DISTINCT FROM NEW.currency
      AND OLD.ad_tracking IS NOT DISTINCT FROM NEW.ad_tracking
      AND OLD.delivery_method IS NOT DISTINCT FROM NEW.delivery_method
-     AND OLD.shipping_address IS NOT DISTINCT FROM NEW.shipping_address THEN
+     AND OLD.shipping_address IS NOT DISTINCT FROM NEW.shipping_address
+     AND OLD.shipping_rate_id IS NOT DISTINCT FROM NEW.shipping_rate_id THEN
     RETURN NULL;
   END IF;
 
@@ -1037,5 +1060,5 @@ REVOKE ALL ON FUNCTION private.enforce_order_pay_on_delivery_catalog_rules()
 
 DROP TRIGGER IF EXISTS orders_enforce_pay_on_delivery_catalog_rules ON public.orders;
 CREATE TRIGGER orders_enforce_pay_on_delivery_catalog_rules
-  AFTER INSERT OR UPDATE OF merchant_id, payment_method, discount_amount, currency, ad_tracking, delivery_method, shipping_address ON public.orders
+  AFTER INSERT OR UPDATE OF merchant_id, payment_method, discount_amount, currency, ad_tracking, delivery_method, shipping_address, shipping_rate_id ON public.orders
   FOR EACH ROW EXECUTE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules();

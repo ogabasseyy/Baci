@@ -20,6 +20,8 @@ const quota = `${directory}/jumia-quota-client.ts`;
 const scheduler = `${directory}/jumia-preflight-scheduler-client.ts`;
 const tick = `${directory}/run-jumia-preflight-tick.ts`;
 const page = `${directory}/run-jumia-preflight-page.ts`;
+const signer = 'apps/web/src/lib/supabase/scoped-jwt.ts';
+const scoped = 'apps/web/src/lib/supabase/scoped.ts';
 const repoRoot = eventPipelineGovernedPaths.repoRoot();
 const currentSource = (path: string) =>
   readFileSync(join(repoRoot, path), 'utf8');
@@ -72,7 +74,7 @@ function withRepository(
         'apps/web/tools/events/fixtures/event-pipeline-path-inventory.tsv'
       )
     );
-    for (const path of [quota, scheduler, tick, page])
+    for (const path of [quota, scheduler, tick, page, signer, scoped])
       write(path, currentSource(path));
     git('add', '.');
     git(
@@ -196,6 +198,37 @@ it('does not exempt other repository tools from the unregistered capability boun
 
     expect(scan()).toContain(
       `${tool}: Jumia R3 unauthorized import of ${tick}`
+    );
+  });
+});
+
+it('checks test-named modules only when reached from a production path', () => {
+  withRepository((write, scan) => {
+    const bridge = 'apps/web/src/components/bridge.test.ts';
+    const relay = 'apps/web/src/components/relay.spec.ts';
+    write(bridge, "export * from './relay.spec.js';");
+    write(relay, "export * from '@/lib/jumia/run-jumia-preflight-tick';");
+    expect(scan()).toEqual([]);
+
+    const client = 'apps/web/src/components/checkout-preview.tsx';
+    write(client, "'use client'; import './bridge.test.js';");
+
+    expect(scan()).toContain(
+      `${relay}: Jumia R3 unauthorized import of ${tick}`
+    );
+  });
+});
+
+it('rejects canonical issuer dependencies from the tick or page, including relative emitted forms', () => {
+  withRepository((write, scan) => {
+    write(tick, `${currentSource(tick)}\nimport '../supabase/scoped-jwt.js';`);
+    write(page, `${currentSource(page)}\nimport '../supabase/scoped';`);
+
+    expect(scan()).toEqual(
+      expect.arrayContaining([
+        `${tick}: Jumia R3 unauthorized issuer dependency ../supabase/scoped-jwt.js`,
+        `${page}: Jumia R3 unauthorized issuer dependency ../supabase/scoped`,
+      ])
     );
   });
 });

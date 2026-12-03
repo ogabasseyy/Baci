@@ -14,6 +14,12 @@ const page = `${root}run-jumia-preflight-page.ts`;
 const tick = `${root}run-jumia-preflight-tick.ts`;
 const signerModule = '@/lib/supabase/scoped-jwt';
 const scopedModule = '@/lib/supabase/scoped';
+const issuerDependencies = new Set(
+  [signerModule, scopedModule].flatMap((alias) => [
+    alias,
+    `apps/web/src/${alias.slice(2)}.ts`,
+  ])
+);
 
 // Unregistered local code only; this grants no general RPC or signer authority.
 const issuers = new Map([
@@ -103,24 +109,21 @@ function hasClaims(
     [issuer.claim, issuer.context],
   ]);
   for (const property of payload.properties) {
-    if (ts.isShorthandPropertyAssignment(property)) {
-      if (property.name.text === 'role' || property.name.text === issuer.claim)
-        return false;
-      continue;
-    }
+    if (
+      !ts.isPropertyAssignment(property) &&
+      !ts.isShorthandPropertyAssignment(property)
+    )
+      return false;
+    const { name } = property;
+    if (!ts.isIdentifier(name) && !ts.isStringLiteral(name)) return false;
+    if (name.text !== 'role' && name.text !== issuer.claim) continue;
     if (
       !ts.isPropertyAssignment(property) ||
-      !(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
-    )
-      return false;
-    const name = property.name.text;
-    if (name !== 'role' && name !== issuer.claim) continue;
-    if (
       !ts.isStringLiteralLike(property.initializer) ||
-      property.initializer.text !== required.get(name)
+      property.initializer.text !== required.get(name.text)
     )
       return false;
-    required.delete(name);
+    required.delete(name.text);
   }
   return required.size === 0;
 }
@@ -169,9 +172,7 @@ function exactExports(file: ts.SourceFile, entry: string): boolean {
     ts.isFunctionDeclaration(declaration) &&
     declaration.name?.text === entry &&
     declaration.body !== undefined &&
-    !ts
-      .getModifiers(declaration)
-      ?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)
+    !(ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Default)
   );
 }
 
@@ -258,18 +259,20 @@ export function jumiaR3AuthorityFindings(
 ): string[] {
   const findings = new Set<string>();
   const graph = eventPipelineStaticModuleGraph.create(sources);
-  for (const [path, source] of sources) {
-    if (
-      isTestSourcePath(path) ||
-      path === 'apps/web/tools/events/jumia-r3-authority.ts'
-    )
+  // Follow additional test-named modules only when pulled into runtime code.
+  const reachable = new Set(
+    [...sources.keys()].filter((path) => !isTestSourcePath(path))
+  );
+  for (const path of reachable) {
+    const source = sources.get(path);
+    if (!source || path === 'apps/web/tools/events/jumia-r3-authority.ts')
       continue;
-    // Bounded static resolution, not a runtime dataflow proof.
     const mentionsJumia = /jumia|\\[ux]/.test(source);
     if (
       boundaries.has(path) ||
       mentionsJumia ||
-      /\b(?:import\s*\(|require\b)/.test(source)
+      isTestSourcePath(path) ||
+      /\b(?:import\s*\(|require\b)|\.(?:test|spec)|test-fixtures\b/.test(source)
     ) {
       for (const specifier of graph.moduleReferences(path)) {
         const target = analyticsDeliveryModuleGraph.resolveLocalModule(
@@ -277,17 +280,13 @@ export function jumiaR3AuthorityFindings(
           specifier,
           sources
         );
-        if (
-          target &&
-          boundaries.has(target) &&
-          (path !== tick || target === tick)
-        )
-          findings.add(`${path}: Jumia R3 unauthorized import of ${target}`);
-        if (
-          boundaries.has(path) &&
-          !issuers.has(path) &&
-          (specifier === signerModule || specifier === scopedModule)
-        )
+        if (target && isTestSourcePath(target)) reachable.add(target);
+        if (target && boundaries.has(target)) {
+          if (path !== tick || target === tick)
+            findings.add(`${path}: Jumia R3 unauthorized import of ${target}`);
+        }
+        const consumer = path === tick || path === page;
+        if (consumer && issuerDependencies.has(target ?? specifier))
           findings.add(
             `${path}: Jumia R3 unauthorized issuer dependency ${specifier}`
           );

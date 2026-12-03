@@ -10,6 +10,9 @@ const issuer = `${root}jumia-preflight-credential-rpc.ts`;
 const preparer = `${root}jumia-preflight-credential-preparation.ts`;
 const fence = `${root}jumia-preflight-credential-preparation-fence.ts`;
 const wire = `${root}jumia-single-https-attempt.ts`;
+const webBinder = `${root}bind-retained-jumia-web-client.ts`;
+const selfAuthorization =
+  'apps/web/src/app/api/marketplace/jumia/connect/retained-self-authorization.ts';
 const wireConsumers = new Set([
   issuer,
   `${root}jumia-quota-client.ts`,
@@ -17,6 +20,8 @@ const wireConsumers = new Set([
   `${root}jumia-preflight-scheduler-client.ts`,
   `${root}jumia-fresh-oauth-shops.ts`,
   `${root}jumia-retained-destination-shops.ts`,
+  webBinder,
+  selfAuthorization,
 ]);
 const rpc = 'read_jumia_preflight_scheduler_credential';
 const role = 'jumia_preflight_credential_reader';
@@ -37,7 +42,31 @@ const coordinatorDependencies = new Map([
 // independent review and a deliberate re-pin of the resulting bytes.
 const reviewedSources = new Map([
   [issuer, '3e258a956f1a91bdaa60e6021bd0c513f9b9b6e0b62a9620db605b917f0b1f5a'],
-  [wire, 'bd5bb5c5c984f72da669692edd5e3fc60e738daae8033f469875d2818d63c236'],
+  [wire, '143aa373d7e77e400c7c2351f6f3e0751c20ed959d6726035c221b20a481a58e'],
+  [
+    webBinder,
+    '92eff5c7622cb1d8c85519630b27c6bba1b86f0ef2bcd4f55ff66fcf6c00c0a6',
+  ],
+  [
+    selfAuthorization,
+    '8cc8b9cc97704208492ebb0ed00cf47c489258a44109a819ceae37104662764c',
+  ],
+  [
+    'apps/web/src/app/api/marketplace/jumia/connect/retained-discovery-claim.ts',
+    '9bbdf6c9de890dcca307a4937f268cd3a3ab4a0a4ae425e4721950a52c002650',
+  ],
+  [
+    `${root}create-retained-jumia-web-transport.ts`,
+    'cf0d7ef18f07fb36cb4b8082d0d8177400ccaec382f01e6885a05158936814aa',
+  ],
+  [
+    `${root}jumia-retained-transport.ts`,
+    'b5d6fb16061dda66ba1eb8e4740c261b4707c5c99aab6e05b863996bad9a40e5',
+  ],
+  [
+    `${root}jumia-retained-vendor-url.ts`,
+    '9148b05b20ee3864b8348bd9a6c547ed96be73f3b039fed48f12e527f81511db',
+  ],
   [
     `${root}jumia-quota-client.ts`,
     'da7f4ded16d5ea720340b622eed568c921144c7fd90a1202bdf6bb3aadab5ecc',
@@ -165,7 +194,10 @@ function refusedImport(
   if (target === wire)
     return (
       !wireConsumers.has(path) ||
-      specifier !== './jumia-single-https-attempt' ||
+      specifier !==
+        (path === selfAuthorization
+          ? '@/lib/jumia/jumia-single-https-attempt'
+          : './jumia-single-https-attempt') ||
       !hasOnlyNamedImport(file, specifier, 'sendJumiaSingleHttpsAttempt')
     );
   return (

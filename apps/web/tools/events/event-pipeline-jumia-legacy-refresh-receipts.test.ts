@@ -133,3 +133,88 @@ it('does not treat the unchanged legacy refresh arms as new diverging destinatio
     )
   ).toEqual([]);
 });
+
+const meteredDirectRefreshRoots = [
+  'actions/route.ts',
+  'consignment/get-jumia-consignment-stock.ts',
+  'consignment/route.ts',
+  'orders/[id]/items/route.ts',
+  'orders/route.ts',
+  'products/export/route.ts',
+  'products/feed-status/route.ts',
+  'products/import/route.ts',
+  'products/preflight/route.ts',
+  'products/stock/route.ts',
+  'products/update/route.ts',
+];
+const consignment = `${api}consignment/route.ts`;
+const stockHelper = `${api}consignment/get-jumia-consignment-stock.ts`;
+const connect = `${api}connect/route.ts`;
+const oldConnectClaim = [
+  connect,
+  `${api}connect/post.ts`,
+  `${api}connect/self-authorization-connect-request.ts`,
+  `${api}connect/validate-jumia-self-authorization-for-connect.ts`,
+  `${api}connect/claim-jumia-resumed-authorization.ts`,
+];
+const newMeteredLegacyPaths = [
+  ...[
+    ...meteredDirectRefreshRoots.map((path) => [`${api}${path}`]),
+    ...[
+      'attribute-sets/[attributeSetId]/route.ts',
+      'brands/route.ts',
+      'categories/route.ts',
+    ].map((path) => [`${api}${path}`, metadata]),
+    [consignment, stockHelper],
+  ].flatMap((prefix) =>
+    [[lease], [rotation, lease], [rotation]].map((branch) => [
+      ...prefix,
+      `${lib}client.ts`,
+      persistence,
+      ...branch,
+      ...tail,
+    ])
+  ),
+  [
+    consignment,
+    stockHelper,
+    `${lib}client.ts`,
+    `${lib}jumia-client-config.ts`,
+    ...tail,
+  ],
+  [...oldConnectClaim, ...tail],
+  [...oldConnectClaim, lease, ...tail],
+  [...oldConnectClaim.slice(1), ...tail],
+  [...oldConnectClaim.slice(1), lease, ...tail],
+];
+
+it('recognizes the 50 metered Web legacy paths, including the exact connect route and its authenticated handler', () => {
+  expect(newMeteredLegacyPaths).toHaveLength(50);
+  const sources = readFiles([...new Set(newMeteredLegacyPaths.flat())]);
+  const graph = eventPipelineStaticModuleGraph.create(sources);
+  const missing = newMeteredLegacyPaths.filter(
+    (path) =>
+      !path
+        .slice(0, -1)
+        .every((part, i) =>
+          graph
+            .moduleDependencies(path[0] ?? '', part)
+            .includes(path[i + 1] ?? '')
+        ) || !eventPipelineJumiaGraphReceipts.permits(path, sources)
+  );
+  expect(missing.map((path) => path.join(' -> '))).toEqual([]);
+});
+
+it('leaves the unchanged self-authorization claim private to the exact connect handler', () => {
+  const path = [...oldConnectClaim, lease, ...tail];
+  const claim = oldConnectClaim.at(-1) ?? '';
+  const sources = readFiles(path);
+  expect(eventPipelineJumiaGraphReceipts.permits(path.slice(2), sources)).toBe(
+    false
+  );
+  sources.set(
+    claim,
+    `${readSource(claim)}\nexport const unrelated = process.env.SUPABASE_SERVICE_ROLE_KEY;`
+  );
+  expect(eventPipelineJumiaGraphReceipts.permits(path, sources)).toBe(false);
+});

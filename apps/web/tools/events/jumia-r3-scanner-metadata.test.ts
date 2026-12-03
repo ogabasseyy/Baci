@@ -16,6 +16,18 @@ const cases = [
   },
 ];
 
+it('only credits binder edge policy data at its reviewed path and bytes', () => {
+  const filename = 'jumia-r3-web-binder-edges.ts';
+  const path = tools + filename;
+  const source = readFileSync(new URL(filename, import.meta.url), 'utf8');
+  expect(jumiaR3AuthorityFindings(new Map([[path, source]]))).toEqual([]);
+  expect(
+    jumiaR3AuthorityFindings(
+      new Map([[path, `${source}\nvoid import(specifier);`]])
+    )
+  ).toContain(`${path}: Jumia R3 unauthorized retained Web binder import`);
+});
+
 it.each(
   cases
 )('accepts the reviewed $filename manifest at its own path only', ({

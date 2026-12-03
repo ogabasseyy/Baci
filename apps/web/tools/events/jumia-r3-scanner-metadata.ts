@@ -6,11 +6,15 @@ import { frozenRouteHashFinding } from './event-pipeline-boundary-hash';
 const reviewed = new Map([
   [
     'apps/web/tools/events/jumia-r3-quota-authority.ts',
-    '155599a045cc5ec2b5c46664d3e0a3cfddf75ea7f538e4d0948561fe90548eb7',
+    'bf976e5c77e35d390175851669bb57df0cd00b8e9aa80a4c59289777e00791f9',
   ],
   [
     'apps/web/tools/events/jumia-r3-claim-scope-authority.ts',
-    'c3ab837e2206c7761c0cb212ffb9c6a9a55548c3f7161891962c516351cc0773',
+    '819a664a08e418c530e974f840ca2eaa3c9272d43e88e6c68b52d1f5eea2b84c',
+  ],
+  [
+    'apps/web/tools/events/jumia-r3-web-binder-edges.ts',
+    '4453f7ca143227c14ae74ab5cb0dfd9713d7bde60cc81d829ca4b7d8d097c215',
   ],
 ]);
 

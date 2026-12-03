@@ -171,19 +171,29 @@ function isBlockedIssuerImport(
   );
 }
 
-function importAliases(modules: readonly string[]): Set<string> {
-  return new Set(
-    modules.flatMap((alias) => [alias, `apps/web/src/${alias.slice(2)}.ts`])
-  );
-}
+const scopedModules = ['@/lib/supabase/scoped-jwt', '@/lib/supabase/scoped'];
+const issuerDependencies = new Set(
+  scopedModules.flatMap((alias) => [alias, `apps/web/src/${alias.slice(2)}.ts`])
+);
+const proofDependencies = new Set([
+  'server-only',
+  'node:crypto',
+  '@/env',
+  '@/lib/cron-secret-auth',
+  ...scopedModules,
+  '@/schemas/jumia/preflight-proof-rpc',
+  './jumia-preflight-proof-rpc-result',
+  './jumia-single-https-attempt',
+]);
 
 export const jumiaR3ClaimScopeAuthority = {
   checkLiteral,
   hasExactFields,
-  importAliases,
   isBlockedIssuerImport,
+  issuerDependencies,
   matches,
   policyFor,
+  proofDependencies,
   proofRpcPolicies,
   receiver,
 };

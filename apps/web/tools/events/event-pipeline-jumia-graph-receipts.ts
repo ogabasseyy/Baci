@@ -4,6 +4,7 @@ import { parseEventPipelineTypeScriptSource } from '../../src/lib/events/event-p
 import { frozenRouteHashFinding } from './event-pipeline-boundary-hash';
 import { eventPipelineJumiaLegacyRefreshReceipts } from './event-pipeline-jumia-legacy-refresh-receipts';
 import { findJumiaUnreviewedReceiptForks } from './event-pipeline-jumia-receipt-forks';
+import { eventPipelineJumiaWebMeterReceipts } from './event-pipeline-jumia-web-meter-receipts';
 import { serviceRoleCredentialAuthority } from './event-pipeline-service-role-credential-analysis';
 
 const web = 'apps/web/src';
@@ -37,6 +38,7 @@ const admin = `${web}/lib/supabase/admin.ts`;
 // use any other env binding, an additional signer or an unpinned relay.
 const sourcePins = new Map<string, string | undefined>([
   ...eventPipelineJumiaLegacyRefreshReceipts.sourcePins,
+  ...eventPipelineJumiaWebMeterReceipts.pins,
   [
     browserRoute,
     '8486e6e6b6a452b7f4088131a63e16c1c1f95644c0fc67715e39b7a8e86b47bc',
@@ -124,6 +126,7 @@ const dormantQuotaPrefixes = [
 ];
 
 const terminalBindings = new Map<string, readonly string[]>([
+  eventPipelineJumiaWebMeterReceipts.originTerminal,
   [
     signer,
     [
@@ -160,11 +163,15 @@ for (const prefix of [
   ...oauthPrefixes,
   ...dormantCronPrefixes,
   ...dormantQuotaPrefixes,
+  ...eventPipelineJumiaWebMeterReceipts.signerPrefixes,
 ]) {
   for (let start = 0; start < prefix.length; start++)
     approve([...prefix.slice(start), ...signerTail]);
 }
-for (const prefix of dormantCronPrefixes) {
+for (const prefix of [
+  ...dormantCronPrefixes,
+  ...eventPipelineJumiaWebMeterReceipts.originPrefixes,
+]) {
   for (let start = 0; start < prefix.length; start++)
     approve([...prefix.slice(start), env]);
 }
@@ -194,8 +201,9 @@ function hasExactTerminalImport(path: string, source: string): boolean {
         names.elements.some(
           (binding) =>
             !binding.isTypeOnly &&
-            !binding.propertyName &&
-            binding.name.text === name
+            (binding.propertyName
+              ? `${binding.propertyName.text}:${binding.name.text}`
+              : binding.name.text) === name
         )
       )
     );

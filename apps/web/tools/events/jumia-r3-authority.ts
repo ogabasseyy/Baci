@@ -11,6 +11,7 @@ import { jumiaR3CredentialAuthority } from './jumia-r3-credential-authority';
 import { jumiaR3IssuerInspection } from './jumia-r3-issuer-inspection';
 import { jumiaR3QuotaAuthority } from './jumia-r3-quota-authority';
 import { isReviewedJumiaScannerMetadata } from './jumia-r3-scanner-metadata';
+import { jumiaR3WebBinderEdges } from './jumia-r3-web-binder-edges';
 export const isR3Rpc = jumiaR3QuotaAuthority.isClassifiedRpc;
 const root = 'apps/web/src/lib/jumia/';
 // biome-ignore format: compact quota authority policy preserves the 300-line verifier gate.
@@ -23,23 +24,7 @@ const proofJob = `${root}run-jumia-preflight-proof-job.ts`;
 const proofSpecifier = './jumia-preflight-proof-rpc';
 const proofExport = 'createJumiaPreflightProofRpcPorts';
 const claimScopeRpc = 'resolve_jumia_preflight_claim_scope';
-const signerModule = '@/lib/supabase/scoped-jwt';
-const scopedModule = '@/lib/supabase/scoped';
-const proofDeps = new Set([
-  'server-only',
-  'node:crypto',
-  '@/env',
-  '@/lib/cron-secret-auth',
-  signerModule,
-  scopedModule,
-  '@/schemas/jumia/preflight-proof-rpc',
-  './jumia-preflight-proof-rpc-result',
-  './jumia-single-https-attempt',
-]);
-const issuerDependencies = jumiaR3ClaimScopeAuthority.importAliases([
-  signerModule,
-  scopedModule,
-]);
+const { issuerDependencies, proofDependencies } = jumiaR3ClaimScopeAuthority;
 const issuers = new Map([
   [
     quota,
@@ -95,6 +80,7 @@ function analyzeSource(
   const inspection = issuer && jumiaR3IssuerInspection.create(file);
   const add = (message: string) => findings.add(`${path}: Jumia R3 ${message}`);
   jumiaR3QuotaAuthority.checkSource(file, freshPresent, add);
+  jumiaR3WebBinderEdges.checkSource(file, add);
   if (
     jumiaR3CredentialAuthority.refusedSource(path, file) ||
     jumiaR3CredentialAuthority.hasSourceDrift(path, source)
@@ -197,6 +183,7 @@ function analyzeSource(
         )
           add('expected exact static proof issuer import');
         jumiaR3QuotaAuthority.checkImport(path, text, node.parent, add);
+        jumiaR3WebBinderEdges.checkImport(path, text, node.parent, add);
         reportAuthorityLiteral(text, inspectedRpcs.has(node));
       }
     }
@@ -256,7 +243,7 @@ export function jumiaR3AuthorityFindings(
           findings.add(
             `${path}: Jumia R3 unauthorized scheduler credential import ${specifier}`
           );
-        if (path === proof && !proofDeps.has(specifier))
+        if (path === proof && !proofDependencies.has(specifier))
           findings.add(
             `${path}: Jumia R3 unexpected proof issuer dependency ${specifier}`
           );

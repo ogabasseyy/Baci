@@ -16,6 +16,8 @@ const fresh = `${lib}/jumia-fresh-oauth-shops.ts`;
 const destination = `${api}/destination-context/route.ts`;
 const mobile = `${api}/connect/exchange/route.ts`;
 const browser = `${callback}/runtime-impl.ts`;
+const webBinder = `${lib}/bind-retained-jumia-web-client.ts`;
+const selfAuthorization = `${api}/connect/retained-self-authorization.ts`;
 const quotaExport = 'reserveJumiaRequestSlot';
 const quotaRpc = 'reserve_jumia_request_slot';
 const discovery = 'discoverFreshJumiaOAuthShops';
@@ -55,6 +57,8 @@ const edges = new Map<string, Edge>([
   [destination, quotaEdge('@/lib/jumia/jumia-quota-client')],
   [browser, freshEdge],
   [mobile, freshEdge],
+  [webBinder, quotaEdge(localQuotaSpecifier)],
+  [selfAuthorization, { ...freshEdge, names: [discovery] }],
   [`${lib}/run-jumia-preflight-page.ts`, quotaEdge(localQuotaSpecifier, true)],
   [`${lib}/run-jumia-preflight-tick.ts`, quotaEdge(localQuotaSpecifier)],
   [`${lib}/run-jumia-preflight-proof-job.ts`, quotaEdge(localQuotaSpecifier)],
@@ -167,7 +171,8 @@ function hasExactRelayExport(file: ts.SourceFile, alias: string): boolean {
 
 function checkSource(file: ts.SourceFile, freshPresent: boolean, add: Report) {
   const path = file.fileName;
-  if (!targets.has(path)) return;
+  if (!targets.has(path) && path !== webBinder && path !== selfAuthorization)
+    return;
   if (
     jumiaR3IssuerInspection.hasUseClient(file) ||
     ((path === browser || path === fresh) &&
@@ -210,7 +215,7 @@ function checkSource(file: ts.SourceFile, freshPresent: boolean, add: Report) {
   }
   const edge = edges.get(path);
   if (!edge) return;
-  if (edge === freshEdge && !freshPresent)
+  if (edge.target === fresh && !freshPresent)
     add('fresh quota transport is missing');
   const count = file.statements.filter((node) =>
     matchesImport(node, edge)
@@ -223,7 +228,8 @@ function checkSource(file: ts.SourceFile, freshPresent: boolean, add: Report) {
       file.text.includes('retainedDestinationQuotaEnabled'));
   const requiresImport =
     path === fresh ||
-    edge === freshEdge ||
+    path === webBinder ||
+    edge.target === fresh ||
     relay !== undefined ||
     destinationUsesQuota;
   if (count > 1 || (requiresImport && count !== 1))
@@ -237,8 +243,12 @@ function checkSource(file: ts.SourceFile, freshPresent: boolean, add: Report) {
 
 export const jumiaR3QuotaAuthority = {
   permitsNewIssuerImport: (path: string, target: string) =>
-    (path === fresh || path === destination) && target === quota,
-  consumes: (path: string) => targets.has(path) && path !== quota,
+    (path === fresh || path === destination || path === webBinder) &&
+    target === quota,
+  consumes: (path: string) =>
+    (targets.has(path) && path !== quota) ||
+    path === webBinder ||
+    path === selfAuthorization,
   checkImport,
   checkSource,
   fresh,

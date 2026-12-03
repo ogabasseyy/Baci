@@ -117,6 +117,7 @@ describe('Jumia credential read static scope', () => {
     for (const value of [
       role,
       rpc,
+      `rpc/${rpc}`,
       `https://supabase.example.test/rest/v1/rpc/${rpc}`,
     ]) {
       expect(jumiaR3CredentialAuthority.refusedLiteral(wrapper, value)).toBe(

@@ -43,6 +43,13 @@ it('rejects sibling RPC and REST calls and imports from a runtime route', () => 
   );
 });
 
+it('rejects a sibling REST path relative to its configured base', () => {
+  const route = 'apps/web/src/app/api/manual-jumia/route.ts';
+  expect(
+    findings(issuer, [[route, `fetch(new URL('rpc/${scopeRead}', restBase));`]])
+  ).toContain(`${route}: Jumia R3 unauthorized RPC ${scopeRead}`);
+});
+
 it.each([
   ["aud: 'authenticated'", "aud: 'jumia-preflight-proof'"],
   ["'resolve-claim-scope'", "'server-duplicate-preflight'"],

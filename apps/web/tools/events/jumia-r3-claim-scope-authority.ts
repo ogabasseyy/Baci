@@ -148,7 +148,9 @@ function checkLiteral(
 ): void {
   if (reservedRpcs.has(text) && !inspected) add(`unauthorized RPC ${text}`);
   for (const rpc of reservedRpcs) {
-    if (text.includes(`/rpc/${rpc}`)) add(`unauthorized RPC ${rpc}`);
+    const rpcPath = `rpc/${rpc}`;
+    if (text.startsWith(rpcPath) || text.includes(`/${rpcPath}`))
+      add(`unauthorized RPC ${rpc}`);
   }
   for (const [owner, { role }] of issuers) {
     if (text === role && path !== owner)

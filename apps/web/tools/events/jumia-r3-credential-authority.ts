@@ -198,9 +198,10 @@ function acceptsLegacyEdge(
 }
 
 function refusedLiteral(path: string, value: string): boolean {
+  const rpcPath = `rpc/${rpc}`;
   return (
-    (value.includes(`/rpc/${rpc}`) &&
-      !(path === issuer && value === `rest/v1/rpc/${rpc}`)) ||
+    ((value.startsWith(rpcPath) || value.includes(`/${rpcPath}`)) &&
+      !(path === issuer && value === `rest/v1/${rpcPath}`)) ||
     (path !== issuer && (value === rpc || value === role))
   );
 }

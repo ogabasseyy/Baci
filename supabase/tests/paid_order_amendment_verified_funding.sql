@@ -86,9 +86,13 @@ BEGIN
     now(),'Synthetic bound transfer before search',NULL,o);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   results := public.search_paid_order_amendment_replacements(o,(f->>'line')::uuid,'Replacement');
-  IF results @> jsonb_build_array(jsonb_build_object('id',equal_variant,'kind','variant'))
-    OR NOT results @> jsonb_build_array(jsonb_build_object('id',f->>'variant','kind','variant')) THEN
-    RAISE EXCEPTION 'An open incoming transfer did not exclude equal-price results while retaining upgrades';
+  IF results @> jsonb_build_array(jsonb_build_object('id',equal_variant,'kind','variant')) THEN
+    RAISE EXCEPTION 'An open incoming transfer left an equal-price result visible'
+      USING ERRCODE = 'P1001';
+  END IF;
+  IF NOT results @> jsonb_build_array(jsonb_build_object('id',f->>'variant','kind','variant')) THEN
+    RAISE EXCEPTION 'Matching incoming evidence did not retain its funded upgrade'
+      USING ERRCODE = 'P1002';
   END IF;
 END;
 $$;

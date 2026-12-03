@@ -106,6 +106,18 @@ function payload(url: string, body: unknown, status = 200) {
     value: url,
   });
 }
+function includeRemainingShop() {
+  const send = f.send.getMockImplementation();
+  f.send.mockImplementation(async (...args) => {
+    const response = await send?.(...args);
+    if (args[0] !== `${origin}/shops`) return response;
+    const [selectedShop] = await response.json();
+    return payload(args[0], [
+      selectedShop,
+      { ...selectedShop, id: 'remaining-shop', name: 'Remaining shop' },
+    ]);
+  });
+}
 describe('selected Self Authorization onboarding', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -241,6 +253,132 @@ describe('selected Self Authorization onboarding', () => {
     expect(f.selectRpc.mock.invocationCallOrder[0]).toBeLessThan(
       f.burn.mock.invocationCallOrder[1]
     );
+  });
+  it('reports a saved subset without offering a retry blocked by the new active grant', async () => {
+    const { claimJumiaResumedAuthorization } = await vi.importActual<
+      typeof import('./claim-jumia-resumed-authorization')
+    >('./claim-jumia-resumed-authorization');
+    f.claimLease.mockImplementation(claimJumiaResumedAuthorization);
+    let activeGrantHash: string | undefined;
+    f.selectRpc.mockImplementation(async (name, args) => {
+      if (name === 'find_jumia_authorization_metadata')
+        return {
+          data:
+            args.p_client_key_hash === activeGrantHash
+              ? [
+                  {
+                    id: 'auth',
+                    rotation_version: 1,
+                    token_expires_at: '2026-12-03T12:00:00Z',
+                    refresh_token_expires_at: '2026-12-04T12:00:00Z',
+                  },
+                ]
+              : [],
+          error: null,
+        };
+      if (name === 'persist_jumia_self_authorization_ordered') {
+        expect(args).toMatchObject({
+          p_merchant_id: 'scoped-merchant',
+          p_shop_ids: ['real-shop'],
+        });
+        activeGrantHash = args.p_client_key_hash;
+        return {
+          data: [
+            {
+              shop_id: 'real-shop',
+              integration_id: 'integration',
+              authorization_id: 'auth',
+              inserted: true,
+            },
+          ],
+          error: null,
+        };
+      }
+      throw new Error(`Unexpected RPC: ${name}`);
+    });
+    f.burn.mockResolvedValue('sealed');
+    f.claim.mockImplementation(async (_db, { discoveryId }) => ({
+      claimToken: discoveryId === replacement ? 'replacement-claim' : 'claim',
+      credentialCiphertext: 'sealed',
+    }));
+    includeRemainingShop();
+
+    const response = await post(selection);
+    const blocked = await post({
+      discoveryId: replacement,
+      selectedShopIds: ['remaining-shop'],
+    });
+
+    expect(blocked.status).toBe(503);
+    expect(await blocked.json()).toEqual({
+      error: expect.stringContaining(
+        'Stored Jumia authorization refresh is unavailable'
+      ),
+    });
+    expect(f.createRecovery).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      {
+        merchantId: 'scoped-merchant',
+        clientKeyHash: activeGrantHash,
+        credentialCiphertext: 'sealed-rotation',
+      }
+    );
+    expect(f.burn).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      discoveryId: selection.discoveryId,
+      claimToken: 'claim',
+      merchantId: 'scoped-merchant',
+      clientKeyHash: activeGrantHash,
+    });
+    expect(f.release).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        discoveryId: replacement,
+        claimToken: 'replacement-claim',
+        merchantId: 'scoped-merchant',
+      })
+    );
+    expect(f.send.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      [`${origin}/token`, 'POST'],
+      [`${origin}/shops`, 'GET'],
+    ]);
+    expect(f.reserve).toHaveBeenCalledOnce();
+    expect(f.consume).toHaveBeenCalledOnce();
+    expect(f.legacy).not.toHaveBeenCalled();
+    expect(response.headers.get('x-jumia-discovery-id')).toBeNull();
+    expect(response.headers.get('x-jumia-discovery-complete')).toBe('false');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      connected: [{ id: 'real-shop' }],
+      alreadyConnected: [],
+      retryable: false,
+      error: expect.stringMatching(/remaining shops/i),
+    });
+  });
+  it('keeps a resumable partial receipt when the selection only reports an existing OAuth mapping', async () => {
+    includeRemainingShop();
+    f.selectRpc.mockResolvedValue({
+      data: [
+        {
+          shop_id: 'real-shop',
+          integration_id: 'oauth-integration',
+          authorization_id: null,
+          inserted: false,
+        },
+      ],
+      error: null,
+    });
+
+    const response = await post(selection);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-jumia-discovery-complete')).toBe('false');
+    expect(response.headers.get('x-jumia-discovery-id')).toBe(replacement);
+    expect(await response.json()).toMatchObject({
+      connected: [],
+      alreadyConnected: [{ id: 'real-shop' }],
+    });
+    expect(f.burn).toHaveBeenCalledOnce();
   });
   it('returns the fresh recovery receipt if selection persistence has no acknowledgment', async () => {
     f.selectRpc.mockRejectedValue(new Error('unknown mapping outcome'));

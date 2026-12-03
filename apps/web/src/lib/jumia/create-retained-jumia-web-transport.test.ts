@@ -147,6 +147,7 @@ describe('bound retained Web operations', () => {
   ])('closes the actual quota fence on %s while reserving', async (failure) => {
     const expiry = Date.now() + 60_000;
     const { perform, reserve, controller, send } = harness('brands', expiry);
+    const lateConsume = vi.fn(() => true);
     reserve.mockImplementationOnce(async ({ isCurrent }) => {
       expect(isCurrent()).toBe(true);
       if (failure === 'abort') controller.abort();
@@ -155,11 +156,12 @@ describe('bound retained Web operations', () => {
           failure === 'expiry' ? expiry : expiry - 120_000
         );
       expect(isCurrent()).toBe(false);
-      return { consume: () => true };
+      return { consume: lateConsume };
     });
     await expect(
       perform('GET', '/catalog/brands?page=1', 'synthetic')
     ).rejects.toMatchObject({ phase: 'not-sent' });
+    expect(lateConsume).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
   it.each([

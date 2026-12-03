@@ -237,6 +237,7 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
     }
     const expectedRotationVersionRef: { current?: number } = {};
     const recoveryDiscoveryIdRef: { current?: string } = {};
+    let selectionHasStoredGrant = false;
     const retainedClaim = args.retained
       ? bindRetainedDiscoveryClaim(
           supabase,
@@ -253,7 +254,14 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
         encryptionKey,
         merchantId,
         existingShopIds,
-        rpc: async (name, rpcArgs) => supabase.rpc(name, rpcArgs),
+        rpc: async (name, rpcArgs) => {
+          const result = await supabase.rpc(name, rpcArgs);
+          if (retainedClaim && !result.error && Array.isArray(result.data))
+            selectionHasStoredGrant = result.data.some(
+              (row) => typeof row?.authorization_id === 'string'
+            );
+          return result;
+        },
         selectedShopIds: body.selectedShopIds,
         validate: (credentials) =>
           validateJumiaSelfAuthorizationForConnect({
@@ -291,6 +299,24 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
         encrypt: jumiaAuthorizationCrypto.encrypt,
         expectedRotationVersionRef,
       });
+      if (
+        selectionHasStoredGrant &&
+        response.ok &&
+        response.headers.get('x-jumia-discovery-complete') === 'false'
+      ) {
+        // Preserve the sealed replacement for reconciliation, but don't
+        // advertise a resume handle: selected mode refuses the stored grant
+        // before exchange until it has a durable refresh fence.
+        return NextResponse.json(
+          {
+            ...(await response.json()),
+            error:
+              'The selected Jumia shops were saved, but connecting the remaining shops is unavailable with the stored authorization.',
+            retryable: false,
+          },
+          { status: 409, headers: response.headers }
+        );
+      }
       const discoveryComplete = setJumiaDiscoveryRecoveryHeader(
         response,
         recoveryDiscoveryIdRef.current

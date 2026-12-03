@@ -163,14 +163,17 @@ export async function handleEmailFenceInTxn(
   previousValue?: unknown;
   nextExpiry: number;
 }> {
+  type CommittedFence = {
+    normalizedEmailHash: string;
+    revisionId?: string;
+    expiresAtMs?: number;
+  };
   type FenceVal =
     | string
-    | {
-        normalizedEmailHash: string;
-        revisionId?: string;
+    | (CommittedFence & {
         pending?: boolean;
-        expiresAtMs?: number;
-      };
+        previousCommitted?: CommittedFence;
+      });
   if (req.rollbackRevisionId) {
     const cur = await txn.get<FenceVal>(req.key);
     if (
@@ -178,7 +181,11 @@ export async function handleEmailFenceInTxn(
       cur !== null &&
       cur.revisionId === req.rollbackRevisionId
     ) {
-      await txn.delete(req.key);
+      if (cur.previousCommitted) {
+        await txn.put(req.key, { ...cur.previousCommitted, pending: false });
+      } else {
+        await txn.delete(req.key);
+      }
       return {
         outcome: { ok: true, created: false },
         mutated: true,
@@ -221,6 +228,22 @@ export async function handleEmailFenceInTxn(
       );
     }
   }
+  const previousCommitted: CommittedFence | undefined =
+    req.pending === true
+      ? typeof prev === 'string'
+        ? { normalizedEmailHash: prev }
+        : prev &&
+            prev.pending !== true &&
+            (typeof prev.expiresAtMs !== 'number' || nowMs < prev.expiresAtMs)
+          ? {
+              normalizedEmailHash: prev.normalizedEmailHash,
+              ...(prev.revisionId ? { revisionId: prev.revisionId } : {}),
+              ...(typeof prev.expiresAtMs === 'number'
+                ? { expiresAtMs: prev.expiresAtMs }
+                : {}),
+            }
+          : prev?.previousCommitted
+      : undefined;
   const nextVal: FenceVal = req.revisionId
     ? {
         normalizedEmailHash: req.normalizedEmailHash,
@@ -229,6 +252,7 @@ export async function handleEmailFenceInTxn(
         ...(typeof req.expiresAtMs === 'number'
           ? { expiresAtMs: req.expiresAtMs }
           : {}),
+        ...(previousCommitted ? { previousCommitted } : {}),
       }
     : req.normalizedEmailHash;
   await txn.put(req.key, nextVal);

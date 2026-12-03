@@ -147,6 +147,9 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
   };
 
   for (const row of data as LiveEdgeEventRow[]) {
+    // Track before dispatch so timed-out/uncertain requests are also rolled back
+    // by revisionId (which is idempotent when edge never received the request).
+    stagedRows.push(row);
     try {
       const res = await postReindex(fetchImpl, endpoint, coordinatorSecret, {
         action: 'reindex_email',
@@ -171,7 +174,6 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
         await rollback();
         return { ok: false, commit: NOOP, rollback: NOOP };
       }
-      stagedRows.push(row);
     } catch {
       logger.warn({
         event: 'quiz_edge_customer_email_reindex_failed',
@@ -185,4 +187,64 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
     }
   }
   return { ok: true, commit, rollback };
+}
+
+/**
+ * Orchestrates two-phase quiz edge email synchronization around a PostgreSQL
+ * customer update, committing staged claims on success and rolling back on error.
+ */
+export async function updateCustomerWithQuizEdgeEmailSync(params: {
+  supabase: SupabaseClient;
+  merchantId: string;
+  customerId: string;
+  existingEmail: string | null | undefined;
+  existingUpdatedAt: string;
+  nextEmail: string | null | undefined;
+  shouldSyncEmail: boolean;
+  updates: Record<string, unknown>;
+  selectColumns: string;
+  fetchImpl?: typeof fetch;
+}): Promise<
+  | { status: 200; customer: Record<string, unknown> }
+  | { status: 409 | 500 | 503; error: string }
+> {
+  const reindex = params.shouldSyncEmail
+    ? await reindexCustomerEmailOnQuizEdge({
+        supabase: params.supabase,
+        merchantId: params.merchantId,
+        customerId: params.customerId,
+        previousEmail: params.existingEmail,
+        nextEmail: params.nextEmail,
+        fetchImpl: params.fetchImpl,
+      })
+    : { ok: true, commit: NOOP, rollback: NOOP };
+  if (!reindex.ok) {
+    return {
+      status: 503,
+      error:
+        'Could not synchronize updated customer email with active live quiz events. Please retry.',
+    };
+  }
+  const { data: customer, error } = await params.supabase
+    .from('customers')
+    .update(params.updates)
+    .eq('id', params.customerId)
+    .eq('merchant_id', params.merchantId)
+    .eq('updated_at', params.existingUpdatedAt)
+    .select(params.selectColumns)
+    .maybeSingle();
+
+  if (error) {
+    await reindex.rollback();
+    return { status: 500, error: 'Internal server error' };
+  }
+  if (!customer) {
+    await reindex.rollback();
+    return {
+      status: 409,
+      error: 'Customer was updated by another request. Refresh and try again.',
+    };
+  }
+  await reindex.commit();
+  return { status: 200, customer: customer as Record<string, unknown> };
 }

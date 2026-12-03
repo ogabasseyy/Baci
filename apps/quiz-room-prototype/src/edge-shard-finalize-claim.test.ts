@@ -148,5 +148,36 @@ describe('edge-shard-finalize-claim', () => {
       rollbackRevisionId: 'rev-1',
     });
     expect(map.has('ef:ev:cust-1')).toBe(false);
+
+    // Serialized edit: commit Y, stage Z, then roll back Z -> restores Y.
+    await claimAtomicKeyInShard(storage, {
+      kind: 'email_fence',
+      key: 'ef:ev:cust-1',
+      normalizedEmailHash: 'email-y',
+      revisionId: 'rev-y',
+      pending: false,
+      nowMs: 1_000,
+      expiresAtMs: 31_000,
+    });
+    await claimAtomicKeyInShard(storage, {
+      kind: 'email_fence',
+      key: 'ef:ev:cust-1',
+      normalizedEmailHash: 'email-z',
+      revisionId: 'rev-z',
+      pending: true,
+      nowMs: 2_000,
+      expiresAtMs: 32_000,
+    });
+    await claimAtomicKeyInShard(storage, {
+      kind: 'email_fence',
+      key: 'ef:ev:cust-1',
+      normalizedEmailHash: '',
+      rollbackRevisionId: 'rev-z',
+    });
+    expect(map.get('ef:ev:cust-1')).toMatchObject({
+      normalizedEmailHash: 'email-y',
+      revisionId: 'rev-y',
+      pending: false,
+    });
   });
 });

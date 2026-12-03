@@ -11,7 +11,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
-import { reindexCustomerEmailOnQuizEdge } from '@/lib/quiz/quiz-edge-customer-email-reindex';
+import { updateCustomerWithQuizEdgeEmailSync } from '@/lib/quiz/quiz-edge-customer-email-reindex';
 import { createClient } from '@/lib/supabase/server';
 import { formatZodErrors, updateCustomerSchema } from '@/schemas/customers';
 
@@ -214,59 +214,24 @@ export async function PATCH(
       }
     }
 
-    let commitEdgeEmailFence: (() => Promise<void>) | null = null;
-    let rollbackEdgeEmailFence: (() => Promise<void>) | null = null;
-    if (body.email !== undefined) {
-      const reindexResult = await reindexCustomerEmailOnQuizEdge({
-        supabase,
-        merchantId,
-        customerId: id,
-        previousEmail: existingCustomer.email,
-        nextEmail: body.email,
-      });
-      if (!reindexResult.ok) {
-        return NextResponse.json(
-          {
-            error:
-              'Could not synchronize updated customer email with active live quiz events. Please retry.',
-          },
-          { status: 503 }
-        );
-      }
-      commitEdgeEmailFence = reindexResult.commit;
-      rollbackEdgeEmailFence = reindexResult.rollback;
-    }
-
-    const { data: customer, error } = await supabase
-      .from('customers')
-      .update(updates)
-      .eq('id', id)
-      .eq('merchant_id', merchantId)
-      .eq('updated_at', existingCustomer.updated_at)
-      .select(CUSTOMER_ADMIN_COLUMNS)
-      .maybeSingle();
-
-    if (error) {
-      await rollbackEdgeEmailFence?.();
+    const result = await updateCustomerWithQuizEdgeEmailSync({
+      supabase,
+      merchantId,
+      customerId: id,
+      existingEmail: existingCustomer.email,
+      existingUpdatedAt: existingCustomer.updated_at,
+      nextEmail: body.email,
+      shouldSyncEmail: body.email !== undefined,
+      updates,
+      selectColumns: CUSTOMER_ADMIN_COLUMNS,
+    });
+    if (result.status !== 200) {
       return NextResponse.json(
-        { error: 'Internal server error' },
-        { status: 500 }
+        { error: result.error },
+        { status: result.status }
       );
     }
-
-    if (!customer) {
-      await rollbackEdgeEmailFence?.();
-      return NextResponse.json(
-        {
-          error:
-            'Customer was updated by another request. Refresh and try again.',
-        },
-        { status: 409 }
-      );
-    }
-
-    await commitEdgeEmailFence?.();
-    return NextResponse.json({ customer });
+    return NextResponse.json({ customer: result.customer });
   } catch {
     return NextResponse.json(
       { error: 'Invalid request body' },

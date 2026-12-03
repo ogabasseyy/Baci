@@ -116,7 +116,7 @@ describe('reindexCustomerEmailOnQuizEdge', () => {
         new Response(JSON.stringify({ ok: true }), { status: 200 })
       )
       .mockResolvedValueOnce(new Response('boom', { status: 500 }))
-      .mockResolvedValueOnce(
+      .mockResolvedValue(
         new Response(JSON.stringify({ ok: true }), { status: 200 })
       );
     const res = await reindexCustomerEmailOnQuizEdge({
@@ -128,15 +128,17 @@ describe('reindexCustomerEmailOnQuizEdge', () => {
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
     expect(res.ok).toBe(false);
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
-    const rollbackBody = JSON.parse(
-      String((fetchImpl.mock.calls[2] as [string, RequestInit])[1].body)
+    // Rolls back BOTH event 1 and uncertain event 2 by revisionId.
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    const rollbackEventIds = [2, 3].map(
+      (idx) =>
+        JSON.parse(
+          String((fetchImpl.mock.calls[idx] as [string, RequestInit])[1].body)
+        ).eventId
     );
-    expect(rollbackBody).toMatchObject({
-      action: 'reindex_email',
-      eventId: '11111111-1111-4111-8111-111111111111',
-      customerId: 'cust-1',
-      rollbackFenceRevisionId: expect.any(String),
-    });
+    expect(rollbackEventIds).toEqual([
+      '11111111-1111-4111-8111-111111111111',
+      '22222222-2222-4222-8222-222222222222',
+    ]);
   });
 });

@@ -6,6 +6,7 @@ import { getCronSecret } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { createScopedClient } from '@/lib/supabase/scoped';
 import { signScopedSupabaseJwt } from '@/lib/supabase/scoped-jwt';
+import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 import { advanceSellerSkuLookup } from './advance-seller-sku-lookup';
 
 const environment = z.enum(['staging', 'production']);
@@ -24,7 +25,6 @@ function exactText(bytes: number) {
         Buffer.from(value).toString() === value
     );
 }
-const cursor = exactText(2048);
 const id = z.guid();
 const checkpoint = z
   .strictObject({
@@ -37,9 +37,9 @@ const checkpoint = z
       .readonly(),
     pageCap: z.literal(PAGE_CAP),
     successfulPages: z.int().min(0).lt(PAGE_CAP),
-    expectedCursor: cursor.nullable(),
+    expectedCursor: jumiaPreflightCursorSchema.nullable(),
     tokenHistory: z
-      .array(cursor)
+      .array(jumiaPreflightCursorSchema)
       .max(PAGE_CAP - 1)
       .readonly(),
   })
@@ -70,7 +70,10 @@ const claimSchema = z
   })
   .readonly();
 const transitionSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('continue'), nextCursor: cursor }),
+  z.strictObject({
+    kind: z.literal('continue'),
+    nextCursor: jumiaPreflightCursorSchema,
+  }),
   z.strictObject({
     kind: z.enum(['retry', 'defer']),
     delaySeconds: z.int().min(1).max(86400),

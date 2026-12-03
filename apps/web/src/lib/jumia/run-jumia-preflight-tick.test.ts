@@ -3,6 +3,7 @@ import {
   authorizationId,
   claim,
   claimCall,
+  continuing,
   epoch,
   finishCall,
   id,
@@ -140,6 +141,25 @@ it.each([
     claimCall,
     quotaCall,
     finishCall(transition),
+  ]);
+});
+
+it('finishes as blocked rather than retrying a page with an oversized continuation', async () => {
+  sendPage.mockImplementationOnce(async (admit) =>
+    admit()
+      ? {
+          kind: 'success',
+          body: { ...continuing, nextToken: `${'é'.repeat(1024)}x` },
+        }
+      : { kind: 'temporary-failure' }
+  );
+  expect(await runJumiaPreflightTick(setup().input)).toEqual({
+    kind: 'applied',
+  });
+  expect(rpc.mock.calls).toEqual([
+    claimCall,
+    quotaCall,
+    finishCall({ kind: 'blocked' }),
   ]);
 });
 

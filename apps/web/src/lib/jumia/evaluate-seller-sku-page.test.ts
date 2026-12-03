@@ -47,11 +47,44 @@ describe('evaluateSellerSkuPage', () => {
     ).toEqual({ status: 'continue', nextToken: ' next/+&= ' });
   });
 
+  it('preserves an opaque multibyte cursor at exactly 2048 UTF-8 bytes', () => {
+    const nextToken = ` ${'é'.repeat(1021)}😀 `;
+    expect(
+      evaluateSellerSkuPage(
+        { products: [], isLastPage: false, nextToken },
+        { shopId, sellerSku, seenTokens: new Set() }
+      )
+    ).toEqual({ status: 'continue', nextToken });
+  });
+
+  it.each([
+    ['2049 UTF-8 bytes', `${'é'.repeat(1024)}x`],
+    ['an embedded NUL', 'before\0after'],
+    ['an unpaired high surrogate', 'before\ud800after'],
+    ['an unpaired low surrogate', 'before\udc00after'],
+  ])('rejects a nonterminal cursor with %s', (_, nextToken) => {
+    expect(
+      evaluateSellerSkuPage(
+        { products: [], isLastPage: false, nextToken },
+        { shopId, sellerSku, seenTokens: new Set() }
+      )
+    ).toEqual({ status: 'inconclusive' });
+  });
+
   it('exhausts a valid empty terminal page without following an unused token', () => {
     expect(
       evaluateSellerSkuPage(
         { ...terminalPage(), nextToken: 'unused' },
         { shopId, sellerSku, seenTokens: new Set(['prior']) }
+      )
+    ).toEqual({ status: 'exhausted' });
+  });
+
+  it('ignores a terminal token that is not a usable continuation', () => {
+    expect(
+      evaluateSellerSkuPage(
+        { ...terminalPage(), nextToken: 'unused\0' },
+        { shopId, sellerSku, seenTokens: new Set() }
       )
     ).toEqual({ status: 'exhausted' });
   });

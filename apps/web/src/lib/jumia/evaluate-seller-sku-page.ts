@@ -1,4 +1,5 @@
 import { JumiaProductsResponseSchema } from '@/schemas/jumia/catalog';
+import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 
 type SellerSkuPageDecision =
   | { status: 'found' }
@@ -26,7 +27,9 @@ export function evaluateSellerSkuPage(
   const { products, isLastPage, nextToken } = result.data;
   const noMatch: SellerSkuPageDecision = isLastPage
     ? { status: 'exhausted' }
-    : nextToken?.trim() && !query.seenTokens.has(nextToken)
+    : nextToken !== null &&
+        jumiaPreflightCursorSchema.safeParse(nextToken).success &&
+        !query.seenTokens.has(nextToken)
       ? { status: 'continue', nextToken }
       : { status: 'inconclusive' };
   if (noMatch.status === 'inconclusive') return noMatch;

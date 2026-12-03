@@ -141,7 +141,25 @@ describe('createOrderDetailsReceiptActions', () => {
     expect(setIsGeneratingReceipt).toHaveBeenLastCalledWith(false);
   });
 
-  it('generates receipt html and opens the preview on a successful send flow', async () => {
+  it.each([
+    {
+      amountPaid: 0,
+      paymentStatus: 'pending',
+      invoiceTypeCode: '380',
+      title: 'Invoice',
+    },
+    {
+      amountPaid: 15000,
+      paymentStatus: 'paid',
+      invoiceTypeCode: '381',
+      title: 'Credit Note',
+    },
+  ] as const)('opens the $title preview for the stored invoice kind', async ({
+    amountPaid,
+    paymentStatus,
+    invoiceTypeCode,
+    title,
+  }) => {
     const setIsGeneratingReceipt = vi.fn();
     const setReceiptHtml = vi.fn();
     const setShowReceiptPreview = vi.fn();
@@ -154,8 +172,9 @@ describe('createOrderDetailsReceiptActions', () => {
         id: 'merchant-1',
       },
       order: {
-        amount_paid: 0,
-        balance: 15000,
+        amount_paid: amountPaid,
+        balance: 15000 - amountPaid,
+        invoice_type_code: invoiceTypeCode,
         created_at: '2024-01-01T00:00:00.000Z',
         customer_email: 'customer@example.com',
         customer_name: 'Ada',
@@ -164,7 +183,7 @@ describe('createOrderDetailsReceiptActions', () => {
         id: 'order-1',
         items: [],
         order_number: 'ORD-1',
-        payment_status: 'pending',
+        payment_status: paymentStatus,
         shipping_address: null,
         shipping_status: 'pending',
         total: 15000,
@@ -179,7 +198,9 @@ describe('createOrderDetailsReceiptActions', () => {
     await actions.handleSendReceipt();
 
     expect(setIsGeneratingReceipt).toHaveBeenNthCalledWith(1, true);
-    expect(setReceiptHtml).toHaveBeenCalledWith(expect.any(String));
+    expect(setReceiptHtml.mock.calls[0]?.[0]).toContain(
+      `class="doc-title">${title}</div>`
+    );
     expect(setShowReceiptPreview).toHaveBeenCalledWith(true);
     expect(setIsGeneratingReceipt).toHaveBeenLastCalledWith(false);
   });

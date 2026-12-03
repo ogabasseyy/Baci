@@ -7,6 +7,7 @@ import {
   type ReceiptOrder,
   type ReceiptPolicyLinks,
   resolveReceiptDocumentKind,
+  showMerchantBankDetails,
 } from '@baci/shared/receipt';
 import { Printer, X } from 'lucide-react';
 import type React from 'react';
@@ -24,6 +25,7 @@ interface ReceiptModalProps {
   documentKind?: ReceiptDocumentKind | null;
   storeUrl?: string;
   receiptPolicyLinks?: ReceiptPolicyLinks;
+  invoiceDownloadUrl?: string;
 }
 
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({
@@ -34,6 +36,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   documentKind,
   storeUrl,
   receiptPolicyLinks,
+  invoiceDownloadUrl,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -72,6 +75,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     storeUrl: kind === 'proforma' ? storeUrl : undefined,
     receiptPolicyLinks,
   });
+
+  const downloadForPaymentInstructions =
+    invoiceDownloadUrl &&
+    kind !== 'receipt' &&
+    orderData.balance > 0 &&
+    showMerchantBankDetails(orderData.currency) &&
+    !orderData.virtual_account?.account_number &&
+    !merchantData.bank_account_number;
 
   const handlePrint = () => {
     const iframe = iframeRef.current;
@@ -195,6 +206,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </button>
           </div>
         </div>
+
+        {downloadForPaymentInstructions ? (
+          <p className="px-4 py-2 text-sm text-[var(--store-muted-text,#6b7280)]">
+            The preview has no payment instructions. Check the{' '}
+            <a className="font-semibold underline" href={invoiceDownloadUrl}>
+              downloadable {documentLabel}
+            </a>{' '}
+            before making a transfer.
+          </p>
+        ) : null}
 
         {/* Shared HTML Receipt via iframe */}
         <div className="flex min-h-0 flex-1 flex-col items-center overflow-auto bg-[var(--store-muted-surface,#f9fafb)] p-3 md:p-5">

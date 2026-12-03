@@ -1,19 +1,34 @@
+import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyRateLimit } from '@/lib/rate-limit';
 import { loadPublicReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import { GET } from './route';
+
+vi.mock('@/lib/rate-limit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/rate-limit')>()),
+  applyRateLimit: vi.fn(),
+}));
 
 vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
   loadPublicReceiptPolicyLinks: vi.fn(),
 }));
 
 function requestPolicyLinks(slug: string) {
-  return GET(new Request('https://usebaci.com'), {
+  return GET(new NextRequest('https://usebaci.com'), {
     params: Promise.resolve({ slug }),
   });
 }
 
 describe('public receipt policy links', () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(applyRateLimit).mockResolvedValue({
+      allowed: true,
+      limit: 60,
+      remaining: 59,
+      resetTime: Date.now() + 60_000,
+    });
+  });
 
   it('returns the links for the requested store', async () => {
     const links = { warranty: 'https://store.example.com/warranty' };
@@ -23,6 +38,18 @@ describe('public receipt policy links', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(links);
     expect(loadPublicReceiptPolicyLinks).toHaveBeenCalledWith('store');
+  });
+
+  it('rejects rate-limited requests before reading merchant data', async () => {
+    vi.mocked(applyRateLimit).mockResolvedValueOnce({
+      allowed: false,
+      limit: 60,
+      remaining: 0,
+      resetTime: Date.now() + 60_000,
+    });
+
+    expect((await requestPolicyLinks('store')).status).toBe(429);
+    expect(loadPublicReceiptPolicyLinks).not.toHaveBeenCalled();
   });
 
   it('returns an empty object when there are no links', async () => {

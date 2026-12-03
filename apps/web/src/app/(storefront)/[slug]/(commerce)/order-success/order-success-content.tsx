@@ -260,14 +260,12 @@ export function OrderSuccessContent() {
                 />
               )}
 
-            {!isLoading && (
-              <OrderSuccessNavigationLink
-                href={getHref('/')}
-                primary={!hasRecoveryState && !isInvoice}
-              >
-                Continue Shopping
-              </OrderSuccessNavigationLink>
-            )}
+            <OrderSuccessNavigationLink
+              href={getHref('/')}
+              primary={!isLoading && !hasRecoveryState && !isInvoice}
+            >
+              Continue Shopping
+            </OrderSuccessNavigationLink>
 
             {hasValidatedOrder && customerSession.isAuthenticated ? (
               <Link

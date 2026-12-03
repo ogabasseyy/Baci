@@ -133,8 +133,8 @@ describe('storefront order success page', () => {
     render(<OrderSuccessPage />);
 
     expect(
-      screen.queryByRole('link', { name: /continue shopping/i })
-    ).not.toBeInTheDocument();
+      screen.getByRole('link', { name: /continue shopping/i })
+    ).not.toHaveClass('bg-store-primary');
 
     // Anonymous guest with a valid tracking token gets an immediate
     // token-authenticated proforma PDF download instead of bouncing to

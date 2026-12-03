@@ -16,6 +16,7 @@ export function useReceiptList() {
   const [searchQuery, setSearchQuery] = useState('');
   const [receipts, setReceipts] = useState<ReceiptListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<ReceiptOrder | null>(null);
   const [selectedDocumentKind, setSelectedDocumentKind] =
     useState<'proforma' | null>(null);
@@ -89,6 +90,7 @@ export function useReceiptList() {
   });
 
   const handleViewReceipt = (receipt: ReceiptListItem) => {
+    setSelectedOrderId(receipt.id);
     setSelectedOrder(receipt.rawOrder);
     setSelectedDocumentKind(receipt.documentKind);
     setIsModalOpen(true);
@@ -106,6 +108,10 @@ export function useReceiptList() {
     searchQuery,
     selectedDocumentKind,
     selectedOrder,
+    invoiceDownloadUrl:
+      selectedOrderId && m?.slug
+        ? `/api/storefront/account/orders/${encodeURIComponent(selectedOrderId)}/invoice?merchantSlug=${encodeURIComponent(m.slug)}`
+        : undefined,
     setIsModalOpen,
     setSearchQuery,
     shouldShowOgabasseyAppBanner,

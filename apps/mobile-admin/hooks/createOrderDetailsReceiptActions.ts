@@ -81,11 +81,16 @@ function getDocumentDetails(order: OrderDetailsRecord | undefined) {
     amountPaid: order?.amount_paid,
     storedTypeCode: order?.invoice_type_code,
   });
-  const kind = isPaid
-    ? 'receipt'
-    : invoiceTypeCode === '325'
-      ? 'proforma'
-      : 'invoice';
+  // Ordinary settled orders get receipts. An explicitly stored commercial
+  // subtype, such as a credit note, keeps its invoice identity after payment.
+  const hasCommercialSubtype =
+    invoiceTypeCode !== '380' && invoiceTypeCode !== '325';
+  const kind =
+    isPaid && !hasCommercialSubtype
+      ? 'receipt'
+      : !isPaid && invoiceTypeCode === '325'
+        ? 'proforma'
+        : 'invoice';
   return { kind, invoiceTypeCode } as const;
 }
 

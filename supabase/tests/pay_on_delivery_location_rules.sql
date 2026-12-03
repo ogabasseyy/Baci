@@ -270,6 +270,11 @@ BEGIN
   SET CONSTRAINTS ALL IMMEDIATE;
   SET CONSTRAINTS ALL DEFERRED;
 
+  -- Deleting a referenced merchant pickup rate (ON DELETE SET NULL) must not fail historical POD orders
+  DELETE FROM public.merchant_shipping_rates WHERE id = v_pickup_rate;
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
+
   -- 4f. Carrier station pickup (pickup_station without a merchant pickup rate) does NOT bypass location restrictions
   BEGIN
     SET CONSTRAINTS ALL DEFERRED;

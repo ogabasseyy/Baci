@@ -1006,13 +1006,18 @@ BEGIN
 
   v_effective_delivery_method := lower(trim(COALESCE(v_order.delivery_method, '')));
   IF v_effective_delivery_method = 'pickup_station'
-     AND v_order.shipping_rate_id IS NOT NULL
-     AND EXISTS (
-       SELECT 1
-       FROM public.merchant_shipping_rates AS r
-       WHERE r.id = v_order.shipping_rate_id
-         AND r.merchant_id = v_order.merchant_id
-         AND r.kind = 'pickup'
+     AND (
+       v_order.shipping_provider = 'MERCHANT_PICKUP'
+       OR (
+         v_order.shipping_rate_id IS NOT NULL
+         AND EXISTS (
+           SELECT 1
+           FROM public.merchant_shipping_rates AS r
+           WHERE r.id = v_order.shipping_rate_id
+             AND r.merchant_id = v_order.merchant_id
+             AND r.kind = 'pickup'
+         )
+       )
      ) THEN
     v_effective_delivery_method := 'pickup';
   END IF;
@@ -1053,7 +1058,10 @@ BEGIN
      AND OLD.ad_tracking IS NOT DISTINCT FROM NEW.ad_tracking
      AND OLD.delivery_method IS NOT DISTINCT FROM NEW.delivery_method
      AND OLD.shipping_address IS NOT DISTINCT FROM NEW.shipping_address
-     AND OLD.shipping_rate_id IS NOT DISTINCT FROM NEW.shipping_rate_id THEN
+     AND (
+       OLD.shipping_rate_id IS NOT DISTINCT FROM NEW.shipping_rate_id
+       OR (OLD.shipping_rate_id IS NOT NULL AND NEW.shipping_rate_id IS NULL)
+     ) THEN
     RETURN NULL;
   END IF;
 

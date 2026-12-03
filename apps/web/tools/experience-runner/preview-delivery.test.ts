@@ -36,10 +36,14 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
   });
   const launch = vault.consume('synthetic-owner', ref);
   const [file, stylesheet] = launch.resources;
+  const hostOrigins = [
+    'https://builder.baci.test',
+    'https://shop.merchant.test',
+  ];
   const serve = createProductionPreviewDelivery({
     vault,
     executionOrigin,
-    hostOrigins: ['https://builder.baci.test', 'https://shop.merchant.test'],
+    hostOrigins,
     sandboxDocument: true,
   });
   const response = await serve(new Request(file.url));
@@ -58,6 +62,22 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
   );
   expect(opaque.status).toBe(200);
   expect(opaque.headers.get('access-control-allow-origin')).toBe('null');
+  const embedder = new Request(file.url, {
+    headers: { origin: hostOrigins[0] },
+  });
+  const sandboxed = await serve(embedder);
+  expect(sandboxed.status).toBe(200);
+  expect(sandboxed.headers.has('access-control-allow-origin')).toBe(false);
+  const serveUnsandboxed = createProductionPreviewDelivery({
+    vault,
+    executionOrigin,
+    hostOrigins,
+  });
+  const unsandboxed = await serveUnsandboxed(embedder);
+  expect(unsandboxed.status).toBe(200);
+  expect(unsandboxed.headers.get('access-control-allow-origin')).toBe(
+    hostOrigins[0]
+  );
   const hostile = await serve(
     new Request(file.url, { headers: { origin: 'https://evil.test' } })
   );

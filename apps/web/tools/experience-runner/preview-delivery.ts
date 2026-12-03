@@ -29,6 +29,8 @@ export function createProductionPreviewDelivery(config: {
     const origin = request.headers.get('origin');
     if (origin && origin !== 'null' && !hostOrigins.includes(origin))
       return new Response(null, { status: 404, headers });
+    const corsOrigin =
+      origin === 'null' || !config.sandboxDocument ? origin : null;
     if (
       url.origin !== executionOrigin ||
       request.method !== 'GET' ||
@@ -56,10 +58,10 @@ export function createProductionPreviewDelivery(config: {
                 'Cross-Origin-Embedder-Policy': 'credentialless',
               }
             : {}),
-          // Sandboxed module/font requests carry the opaque Origin: null.
-          // Documents never grant CORS read access; ordinary foreign origins are rejected.
-          ...(file.mime !== 'text/html' && origin
-            ? { 'Access-Control-Allow-Origin': origin }
+          // Sandbox embedders can frame the document; only its opaque
+          // origin can read subresources. Legacy non-sandbox CORS is unchanged.
+          ...(file.mime !== 'text/html' && corsOrigin
+            ? { 'Access-Control-Allow-Origin': corsOrigin }
             : {}),
         },
       });

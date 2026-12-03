@@ -41,6 +41,19 @@ test('denies alternate hosts, routes, query shapes and methods before an upstrea
   }
   assert.equal(fetch.mock.callCount(), 0);
 });
+test('does not forward a private resource when any Fetch Metadata header is absent', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => Response.error());
+  for (const name of Object.keys(iframeHeaders)) {
+    const headers = new Headers(iframeHeaders);
+    headers.delete(name);
+    const result = await worker.fetch(
+      request(`/resource/${ticket}/index.html`, { headers }),
+      env
+    );
+    assert.equal(result.status, 404, name);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
 test('hides missing and malformed origin bindings behind the normal denial', async (t) => {
   const fetch = t.mock.method(
     globalThis,

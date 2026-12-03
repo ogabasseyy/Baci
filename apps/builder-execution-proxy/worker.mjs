@@ -109,10 +109,15 @@ export default {
       upstream.pathname = url.pathname;
       const headers = new Headers({
         'X-Baci-Execution-Origin-Key': env.EXECUTION_ORIGIN_KEY,
-        'Sec-Fetch-Dest': request.headers.get('sec-fetch-dest'),
-        'Sec-Fetch-Mode': request.headers.get('sec-fetch-mode'),
-        'Sec-Fetch-Site': request.headers.get('sec-fetch-site'),
       });
+      for (const name of [
+        'Sec-Fetch-Dest',
+        'Sec-Fetch-Mode',
+        'Sec-Fetch-Site',
+      ]) {
+        const value = request.headers.get(name);
+        if (value !== null) headers.set(name, value);
+      }
       if (browserOrigin === 'null') headers.set('Origin', 'null');
       const response = await fetch(upstream, {
         method: 'GET',

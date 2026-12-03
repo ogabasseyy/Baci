@@ -12,7 +12,10 @@ vi.mock('./cart-cross-tab-lock', () => ({
 function makeFixture() {
   const generationRef = { current: 1 };
   const ensureCart = vi.fn().mockResolvedValue({ ok: true });
-  const createCartProvisioning = vi.fn(() => ({ ensureCart }));
+  const createCartProvisioning = vi.fn(() => ({
+    ensureCart,
+    finishImportOp: vi.fn(),
+  }));
   const pending = Promise.withResolvers<{
     createCartProvisioning: typeof createCartProvisioning;
   }>();
@@ -24,7 +27,7 @@ function makeFixture() {
       linkRunRef: { current: 1 },
       cookieEpochRef: { current: { value: 'current-epoch' } },
     } as Parameters<typeof createDeferredCartProvisioning>[0],
-    loader as Parameters<typeof createDeferredCartProvisioning>[1]
+    loader
   );
   return {
     createCartProvisioning,

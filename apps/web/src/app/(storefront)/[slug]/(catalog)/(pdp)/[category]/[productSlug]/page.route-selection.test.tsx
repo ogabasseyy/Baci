@@ -160,13 +160,18 @@ describe('[category]/[productSlug] page route-selection indexing', () => {
   it('resolves Ogabassey metadata without reading request selection', async () => {
     mockGetCachedProductLcpHint.mockResolvedValue(categorizedProduct);
     mockNormalizeStorefrontProductVariants.mockReturnValue([]);
-    const searchParams = {
-      get then() {
-        throw new Error(
-          'Request search params must not block canonical metadata'
-        );
-      },
-    } as Promise<Record<string, string>>;
+    const searchParams = new Proxy(
+      Promise.resolve<Record<string, string>>({}),
+      {
+        get(_target, property) {
+          if (property === 'then') {
+            throw new Error(
+              'Request search params must not block canonical metadata'
+            );
+          }
+        },
+      }
+    );
     const metadata = await generateMetadata({
       params: Promise.resolve({
         slug: 'ogabassey.com',

@@ -2,6 +2,9 @@
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
 SET LOCAL request.method TO 'POST';
+-- Mirror the global postgres default from 20261030233000 before creating
+-- temporary helpers. Rollback keeps the narrower harness change in this suite.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 \ir jumia_preflight_observation_issuance_fixture.inc.sql
 
 CREATE FUNCTION pg_temp.scheduler_credential_claims(
@@ -14,6 +17,8 @@ CREATE FUNCTION pg_temp.scheduler_credential_claims(
     || CASE WHEN p_epoch IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('jumia_credential_read_epoch',p_epoch) END
   FROM (SELECT floor(extract(epoch FROM clock_timestamp())) t) fixture_clock
 $$;
+GRANT EXECUTE ON FUNCTION pg_temp.scheduler_credential_claims(text,uuid,uuid,uuid)
+  TO jumia_preflight_credential_reader;
 
 DO $test$
 DECLARE
@@ -24,7 +29,7 @@ DECLARE
   b uuid; e uuid; r uuid; obs uuid; other_obs uuid; claim_token uuid; jwt_id uuid:=gen_random_uuid();
   ticket jsonb; jwt jsonb; claim jsonb; bad jsonb; expected jsonb; lease timestamptz:=clock_timestamp()+interval '1 hour';
   proof_older_expiry timestamptz;
-  saved_state jsonb;
+  saved_state jsonb; rejected_envelope text;
   envelope text:='{"v":2,"iv":"AAAAAAAAAAAAAAAA","tag":"AAAAAAAAAAAAAAAAAAAAAA","data":"ZmFrZS1zeW50aGV0aWMtbm90LWEtYmVhcmVy"}';
   cipher text:=rtrim(translate(encode(convert_to(envelope,'UTF8'),'base64'),E'+/\n','-_'),'=');
 BEGIN
@@ -73,11 +78,15 @@ BEGIN
   SET LOCAL app.audit_actor_user_id TO DEFAULT;
   expected:=jsonb_build_object('credentialCiphertext',cipher,'merchantId',m,'clientKeyHash',repeat('d',64),'tokenExpiresAt',lease);
 
-  FOR mode IN SELECT unnest(ARRAY['legacy','malformed']) LOOP
+  FOR mode IN SELECT unnest(ARRAY['legacy','malformed','duplicate-key','escaped-duplicate-key']) LOOP
     BEGIN
-      UPDATE public.jumia_authorizations SET credential_ciphertext=CASE mode WHEN 'legacy' THEN
-        rtrim(translate(encode(convert_to(replace(envelope,'"v":2','"v":1'),'UTF8'),'base64'),E'+/\n','-_'),'=')
-        ELSE repeat('x',64) END WHERE id=a;
+      rejected_envelope:=CASE mode
+        WHEN 'legacy' THEN replace(envelope,'"v":2','"v":1')
+        WHEN 'duplicate-key' THEN replace(envelope,'"v":2','"v":1,"v":2')
+        WHEN 'escaped-duplicate-key' THEN replace(envelope,'"v":2',$json$"\u0076":1,"v":2$json$)
+        ELSE repeat('x',64) END;
+      UPDATE public.jumia_authorizations SET credential_ciphertext=
+        rtrim(translate(encode(convert_to(rejected_envelope,'UTF8'),'base64'),E'+/\n','-_'),'=') WHERE id=a;
       SET LOCAL SESSION AUTHORIZATION authenticator;
       SET LOCAL ROLE jumia_preflight_proof_writer;
       PERFORM set_config('request.jwt.claims',pg_temp.observation_claims('begin-enrollment',gen_random_uuid(),g),true);

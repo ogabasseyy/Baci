@@ -179,15 +179,19 @@ END $$;
 
 CREATE FUNCTION jumia_pf.scheduler_v2_ciphertext(p_ciphertext text) RETURNS boolean
 LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE envelope jsonb; n integer:=pg_catalog.octet_length(p_ciphertext);
+DECLARE decoded text; envelope jsonb; n integer:=pg_catalog.octet_length(p_ciphertext);
 BEGIN
   -- Outer shape only: Postgres has no decryption key and cannot authenticate
   -- the envelope. The server-only consumer must authenticate v2 AAD before
   -- projecting the access token; it must never export client/refresh fields.
   IF (n BETWEEN 32 AND 32768 AND n%4<>1 AND p_ciphertext COLLATE "C" ~ '^[A-Za-z0-9_-]+$') IS NOT TRUE
   THEN RETURN false; END IF;
-  envelope:=pg_catalog.convert_from(pg_catalog.decode(pg_catalog.translate(p_ciphertext,'-_','+/')
-    ||pg_catalog.repeat('=',(4-n%4)%4),'base64'),'UTF8')::jsonb;
+  decoded:=pg_catalog.convert_from(pg_catalog.decode(pg_catalog.translate(p_ciphertext,'-_','+/')
+    ||pg_catalog.repeat('=',(4-n%4)%4),'base64'),'UTF8');
+  -- We return the original bytes: reject ambiguous JSON before jsonb can
+  -- collapse duplicate members (including escaped aliases for the same key).
+  IF decoded IS NOT JSON OBJECT WITH UNIQUE KEYS THEN RETURN false; END IF;
+  envelope:=decoded::jsonb;
   RETURN (pg_catalog.jsonb_typeof(envelope)='object' AND envelope->'v'='2'::jsonb
     AND envelope - ARRAY['v','iv','tag','data']='{}'::jsonb
     AND pg_catalog.jsonb_typeof(envelope->'iv')='string' AND (envelope->>'iv') COLLATE "C" ~ '^[A-Za-z0-9_-]{16}$'

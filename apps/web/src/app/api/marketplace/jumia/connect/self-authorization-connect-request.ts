@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import type { z } from 'zod';
 import { jumiaAuthorizationCrypto } from '@/lib/jumia/authorization-crypto';
+import { findJumiaAuthorizationMetadata } from '@/lib/jumia/find-jumia-authorization-metadata';
 import { JumiaApiError } from '@/lib/jumia/jumia-api-error';
 import type { RetainedSelfAuthorizationOperations } from '@/lib/jumia/self-authorization';
 import {
@@ -237,7 +238,6 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
     }
     const expectedRotationVersionRef: { current?: number } = {};
     const recoveryDiscoveryIdRef: { current?: string } = {};
-    let selectionHasStoredGrant = false;
     const retainedClaim = args.retained
       ? bindRetainedDiscoveryClaim(
           supabase,
@@ -254,14 +254,7 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
         encryptionKey,
         merchantId,
         existingShopIds,
-        rpc: async (name, rpcArgs) => {
-          const result = await supabase.rpc(name, rpcArgs);
-          if (retainedClaim && !result.error && Array.isArray(result.data))
-            selectionHasStoredGrant = result.data.some(
-              (row) => typeof row?.authorization_id === 'string'
-            );
-          return result;
-        },
+        rpc: async (name, rpcArgs) => supabase.rpc(name, rpcArgs),
         selectedShopIds: body.selectedShopIds,
         validate: (credentials) =>
           validateJumiaSelfAuthorizationForConnect({
@@ -300,22 +293,33 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
         expectedRotationVersionRef,
       });
       if (
-        selectionHasStoredGrant &&
+        retainedClaim?.retired &&
         response.ok &&
         response.headers.get('x-jumia-discovery-complete') === 'false'
       ) {
-        // Preserve the sealed replacement for reconciliation, but don't
-        // advertise a resume handle: selected mode refuses the stored grant
-        // before exchange until it has a durable refresh fence.
-        return NextResponse.json(
-          {
-            ...(await response.json()),
-            error:
-              'The selected Jumia shops were saved, but connecting the remaining shops is unavailable with the stored authorization.',
-            retryable: false,
-          },
-          { status: 409, headers: response.headers }
-        );
+        // The write receipt can include an unlinked grant ID. Use the same
+        // active-link lookup as the pre-exchange gate before offering a resume.
+        const hasActiveGrant = await findJumiaAuthorizationMetadata({
+          clientKeyHash,
+          merchantId,
+          requireValidRows: true,
+          supabase,
+        })
+          .then((rows) => rows.length > 0)
+          .catch(() => null);
+        if (hasActiveGrant !== false) {
+          // Keep the sealed replacement for reconciliation, not for retry.
+          return NextResponse.json(
+            {
+              ...(await response.json()),
+              error: hasActiveGrant
+                ? 'The selected Jumia shops were saved, but connecting the remaining shops is unavailable with the stored authorization.'
+                : 'The shop selection was saved, but we could not confirm whether the remaining shops can be connected.',
+              retryable: false,
+            },
+            { status: hasActiveGrant ? 409 : 503, headers: response.headers }
+          );
+        }
       }
       const discoveryComplete = setJumiaDiscoveryRecoveryHeader(
         response,

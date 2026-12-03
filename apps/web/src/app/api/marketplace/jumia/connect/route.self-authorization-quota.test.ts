@@ -5,6 +5,7 @@ import { POST } from './route';
 const f = vi.hoisted(() => ({
   getUser: vi.fn(),
   selectRpc: vi.fn(),
+  retained: true,
   csrf: vi.fn(),
   manage: vi.fn(),
   feature: vi.fn(),
@@ -43,7 +44,9 @@ vi.mock('@/lib/merchant-feature-gates', () => ({
   merchantFeatureUpgradeResponse: () => Response.json({}, { status: 403 }),
 }));
 vi.mock('./retained-self-authorization-quota-enabled', () => ({
-  retainedSelfAuthorizationQuotaEnabled: true,
+  get retainedSelfAuthorizationQuotaEnabled() {
+    return f.retained;
+  },
 }));
 vi.mock('./load-existing-jumia-shop-ids', () => ({
   loadExistingJumiaShopIdsOrResponse: async () => new Set(),
@@ -118,9 +121,26 @@ function includeRemainingShop() {
     ]);
   });
 }
+function partialSelectionReceipt(
+  authorizationId: string | null,
+  inserted = false
+) {
+  return {
+    data: [
+      {
+        shop_id: 'real-shop',
+        integration_id: 'integration',
+        authorization_id: authorizationId,
+        inserted,
+      },
+    ],
+    error: null,
+  };
+}
 describe('selected Self Authorization onboarding', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    f.retained = true;
     vi.stubGlobal(
       'fetch',
       f.legacy.mockRejectedValue(new Error('unexpected legacy fetch'))
@@ -309,6 +329,19 @@ describe('selected Self Authorization onboarding', () => {
       selectedShopIds: ['remaining-shop'],
     });
 
+    const metadataScope = {
+      p_merchant_id: 'scoped-merchant',
+      p_client_key_hash: activeGrantHash,
+    };
+    expect(f.selectRpc.mock.calls).toEqual([
+      ['find_jumia_authorization_metadata', metadataScope],
+      [
+        'persist_jumia_self_authorization_ordered',
+        expect.objectContaining(metadataScope),
+      ],
+      ['find_jumia_authorization_metadata', metadataScope],
+      ['find_jumia_authorization_metadata', metadataScope],
+    ]);
     expect(blocked.status).toBe(503);
     expect(await blocked.json()).toEqual({
       error: expect.stringContaining(
@@ -355,19 +388,19 @@ describe('selected Self Authorization onboarding', () => {
       error: expect.stringMatching(/remaining shops/i),
     });
   });
-  it('keeps a resumable partial receipt when the selection only reports an existing OAuth mapping', async () => {
+  it.each([
+    ['an OAuth mapping', null],
+    [
+      'a different-client mapping and an orphan grant ID',
+      'orphan-authorization',
+    ],
+  ])('keeps a resumable partial receipt when the write reports %s but metadata shows no active grant', async (_mapping, authorizationId) => {
     includeRemainingShop();
-    f.selectRpc.mockResolvedValue({
-      data: [
-        {
-          shop_id: 'real-shop',
-          integration_id: 'oauth-integration',
-          authorization_id: null,
-          inserted: false,
-        },
-      ],
-      error: null,
-    });
+    f.selectRpc.mockImplementation(async (name) =>
+      name === 'find_jumia_authorization_metadata'
+        ? { data: [], error: null }
+        : partialSelectionReceipt(authorizationId)
+    );
 
     const response = await post(selection);
 
@@ -378,7 +411,72 @@ describe('selected Self Authorization onboarding', () => {
       connected: [],
       alreadyConnected: [{ id: 'real-shop' }],
     });
+    expect(f.selectRpc.mock.calls.map(([name]) => name)).toEqual([
+      'persist_jumia_self_authorization_ordered',
+      'find_jumia_authorization_metadata',
+    ]);
     expect(f.burn).toHaveBeenCalledOnce();
+  });
+  it.each([
+    {
+      label: 'read failure',
+      data: null,
+      error: { message: 'synthetic RPC failure' },
+    },
+    { label: 'malformed data', data: [{ id: 'unverified' }], error: null },
+  ])('withholds the resume handle when saved-selection eligibility is unconfirmed: $label', async ({
+    data,
+    error,
+  }) => {
+    includeRemainingShop();
+    f.selectRpc.mockImplementation(async (name) =>
+      name === 'find_jumia_authorization_metadata'
+        ? { data, error }
+        : partialSelectionReceipt('auth', true)
+    );
+
+    const response = await post(selection);
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('x-jumia-discovery-complete')).toBe('false');
+    expect(response.headers.get('x-jumia-discovery-id')).toBeNull();
+    const body = await response.json();
+    expect(body).toMatchObject({
+      connected: [{ id: 'real-shop' }],
+      retryable: false,
+      error: expect.stringMatching(/could not confirm/i),
+    });
+    expect(body.error).not.toContain('stored authorization');
+    expect(f.createRecovery).toHaveBeenCalledOnce();
+    expect(f.burn).toHaveBeenCalledOnce();
+    expect(f.send).toHaveBeenCalledTimes(2);
+    expect(f.reserve).toHaveBeenCalledOnce();
+    expect(f.legacy).not.toHaveBeenCalled();
+  });
+  it('preserves legacy partial selection without a new eligibility read', async () => {
+    f.retained = false;
+    includeRemainingShop();
+    const send = f.send.getMockImplementation();
+    f.legacy.mockImplementation((url: string) =>
+      send?.(url.replace('https://vendor-api.jumia.com', origin))
+    );
+    f.selectRpc.mockResolvedValue(partialSelectionReceipt('auth', true));
+
+    const response = await post(selection);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-jumia-discovery-complete')).toBe('false');
+    expect(response.headers.get('x-jumia-discovery-id')).toBe(replacement);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(f.selectRpc).toHaveBeenCalledExactlyOnceWith(
+      'persist_jumia_self_authorization_ordered',
+      expect.anything()
+    );
+    expect(f.release).toHaveBeenCalledOnce();
+    expect(f.burn).not.toHaveBeenCalled();
+    expect(f.legacy).toHaveBeenCalledTimes(2);
+    expect(f.reserve).not.toHaveBeenCalled();
+    expect(f.send).not.toHaveBeenCalled();
   });
   it('returns the fresh recovery receipt if selection persistence has no acknowledgment', async () => {
     f.selectRpc.mockRejectedValue(new Error('unknown mapping outcome'));

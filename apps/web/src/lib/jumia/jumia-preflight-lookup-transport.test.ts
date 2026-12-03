@@ -67,7 +67,7 @@ describe('createJumiaPreflightLookupTransport', () => {
       'https://vendor-api-staging.jumia.com/catalog/products?shopId=74a7e78e-a415-4b3e-b321-ca8d7abca372&sellerSku=Exact%2B%C3%89%26SKU%3DA',
       {
         method: 'GET',
-        redirect: 'error',
+        redirect: 'manual',
         cache: 'no-store',
         signal: limit.signal,
         headers: {

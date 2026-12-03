@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { expect, it, vi } from 'vitest';
 import {
   claimCall,
@@ -12,8 +14,12 @@ import {
   setup,
 } from './run-jumia-preflight-tick.test-fixtures';
 
-function prepareOneGet(outcome: () => Response) {
-  const outbound = vi.fn(async () => outcome());
+function prepareOneGet(
+  outcome: (url: string, options: RequestInit) => Response | Promise<Response>
+) {
+  const outbound = vi.fn(async (url: string, options: RequestInit) =>
+    outcome(url, options)
+  );
   preparePage.mockImplementationOnce(async (request, budget) => {
     const getPage = createJumiaPreflightLookupTransport(
       request,
@@ -79,6 +85,62 @@ it('schedules a durable retry after one admitted network rejection', async () =>
     finishCall({ kind: 'retry', delaySeconds: 30 }),
   ]);
   expect(outbound).toHaveBeenCalledTimes(1);
+});
+
+it('does not follow or charge a retry for a real Fetch redirect', async () => {
+  const visited: Array<string | undefined> = [];
+  const server = createServer((request, response) => {
+    visited.push(request.url);
+    if (request.url === '/redirect-target') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end('{"products":[],"isLastPage":true,"nextToken":null}');
+      return;
+    }
+    response.writeHead(302, {
+      Location: '/redirect-target',
+      'Retry-After': '76',
+    });
+    response.end();
+  });
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string')
+      throw Error('No loopback port');
+    const outbound = prepareOneGet(async (url, options) => {
+      const original = new URL(url);
+      const local = new URL(`http://127.0.0.1:${address.port}`);
+      local.pathname = original.pathname;
+      local.search = original.search;
+      const response = await fetch(local, options);
+      // Undo only the local test routing on the direct response's URL so the
+      // worker evaluates the real 302, not a foreign-origin response.
+      if (response.url === local.href) {
+        Object.defineProperty(response, 'url', { value: url });
+      }
+      return response;
+    });
+
+    await expect(runJumiaPreflightTick(setup().input)).resolves.toEqual({
+      kind: 'applied',
+    });
+    expect(visited).toEqual([
+      '/catalog/products?shopId=+exact+shop+&sellerSku=+SKU%2F+%2B+&token=+cursor+%2B%2F%25+',
+    ]);
+    expect(outbound).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls).toEqual([
+      claimCall,
+      quotaCall,
+      finishCall({ kind: 'defer', delaySeconds: 30 }),
+    ]);
+  } finally {
+    const closed = new Promise<void>((resolve) =>
+      server.close(() => resolve())
+    );
+    server.closeAllConnections();
+    await closed;
+  }
 });
 
 it.each([

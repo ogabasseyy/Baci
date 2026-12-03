@@ -59,7 +59,7 @@ it('waits past the quota permit lifetime before reserving for the exact prepared
   );
   expect(outbound).toHaveBeenCalledExactlyOnceWith(
     'https://vendor-api-staging.jumia.com/catalog/products?shopId=+exact+shop+&sellerSku=+SKU%2F+%2B+&token=+cursor+%2B%2F%25+',
-    expect.objectContaining({ method: 'GET', redirect: 'error' })
+    expect.objectContaining({ method: 'GET', redirect: 'manual' })
   );
   expect(rpc.mock.calls).toEqual([
     claimCall,

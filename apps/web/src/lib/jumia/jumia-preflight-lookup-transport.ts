@@ -231,7 +231,9 @@ export function createJumiaPreflightLookupTransport(
 
     const options: RequestInit = {
       method: 'GET',
-      redirect: 'error',
+      // Do not follow redirects, but keep their status distinguishable from
+      // retryable fetch rejections.
+      redirect: 'manual',
       cache: 'no-store',
       signal,
       headers: {

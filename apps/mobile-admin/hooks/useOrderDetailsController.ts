@@ -44,7 +44,6 @@ import {
   updateShipmentFulfillmentDetails,
 } from '@/lib/order-shipment';
 import { orderDetailsRouteParamsSchema } from '@/schemas/order-details-route-params';
-
 export function useOrderDetailsController() {
   const rawParams = useLocalSearchParams<{
     action?: string;
@@ -271,6 +270,7 @@ export function useOrderDetailsController() {
     handleShareReceiptPdf: receiptActions.handleShareReceiptPdf,
     handleShipOnCredit: paymentActions.handleShipOnCredit,
     handleShipmentFlowBack: shipmentActions.handleShipmentFlowBack,
+    handleGoBackToShipmentStep: shipmentActions.handleGoBackToShipmentStep,
     handleStatusUpdate: statusActions.handleStatusUpdate,
     handleSubmitSelfFulfillment: shipmentActions.handleSubmitSelfFulfillment,
     handleWhatsApp: contactActions.handleWhatsApp,

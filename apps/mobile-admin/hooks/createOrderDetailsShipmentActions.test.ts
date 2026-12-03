@@ -59,6 +59,37 @@ function makeActions(
 }
 
 describe('createOrderDetailsShipmentActions', () => {
+  it('opens an earlier detail item directly from Dispatch', () => {
+    const setShipmentFlowStep = vi.fn();
+    const setFulfillmentItemIndex = vi.fn();
+    const actions = makeActions({
+      requiresShipmentDetails: true,
+      showShipmentFlow: true,
+      shipmentFlowStep: 'rider',
+      setShipmentFlowStep,
+      setFulfillmentItemIndex,
+    });
+
+    actions.handleGoBackToShipmentStep(0);
+
+    expect(setShipmentFlowStep).toHaveBeenCalledWith('details');
+    expect(setFulfillmentItemIndex).toHaveBeenCalledWith(0);
+  });
+
+  it('cannot use the back-step action to skip ahead to Dispatch', () => {
+    const setShipmentFlowStep = vi.fn();
+    const actions = makeActions({
+      requiresShipmentDetails: true,
+      showShipmentFlow: true,
+      shipmentFlowStep: 'method',
+      setShipmentFlowStep,
+    });
+
+    actions.handleGoBackToShipmentStep(2);
+
+    expect(setShipmentFlowStep).not.toHaveBeenCalled();
+  });
+
   it('closes the booking flow and asks the merchant to check status once the sheet has gone when the shipment outcome is unconfirmed', async () => {
     vi.mocked(Alert.alert).mockClear();
     const setShowShipmentFlow = vi.fn();

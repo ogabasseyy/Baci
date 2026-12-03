@@ -233,8 +233,18 @@ vi.mock('react-native', () => {
         {children}
       </button>
     ),
-    ScrollView: ({ children }: { children?: ReactNode }) => (
-      <div>{children}</div>
+    ScrollView: ({
+      children,
+      decelerationRate,
+      testID,
+    }: {
+      children?: ReactNode;
+      decelerationRate?: string;
+      testID?: string;
+    }) => (
+      <div data-testid={testID} data-deceleration={decelerationRate}>
+        {children}
+      </div>
     ),
     StyleSheet: {
       absoluteFill: {},
@@ -368,8 +378,10 @@ describe('ShipmentFlowSheet', () => {
     expect(sheet).toHaveAttribute('data-drag-handle', 'true');
 
     rerender(<ShipmentFlowSheet {...defaultProps} step="method" />);
-    const scroll = screen.getByTestId('shipment-gorhom-scroll');
+    const scroll = screen.getByTestId('shipment-options-scroll');
+    expect(scroll).toHaveAttribute('data-deceleration', 'fast');
     expect(sheet).toHaveAttribute('data-index', '1');
+    expect(sheet).toHaveAttribute('data-content-pan', 'false');
     expect(scroll).not.toContainElement(
       screen.getByText('Choose Shipping Method')
     );
@@ -381,6 +393,42 @@ describe('ShipmentFlowSheet', () => {
     rerender(<ShipmentFlowSheet {...defaultProps} step="rider" />);
     expect(sheet).toHaveAttribute('data-index', '0');
     expect(screen.getByText('Dispatch Rider')).toBeInTheDocument();
+  });
+
+  it('lets the step circles navigate without performing a GIG booking', () => {
+    const onGoBackToStep = vi.fn();
+    const onContinueFromDetails = vi.fn();
+    const onContinueFromMethod = vi.fn();
+    const props = {
+      ...defaultProps,
+      onGoBackToStep,
+      onContinueFromDetails,
+      onContinueFromMethod,
+    };
+    const { rerender } = render(<ShipmentFlowSheet {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Step 2: Shipping/ }));
+    expect(onContinueFromDetails).toHaveBeenCalledOnce();
+
+    rerender(
+      <ShipmentFlowSheet {...props} step="method" selectedMode="provider" />
+    );
+    const dispatch = screen.getByRole('button', { name: /Step 3: Dispatch/ });
+    expect(dispatch).toBeDisabled();
+    fireEvent.click(dispatch);
+    expect(onContinueFromMethod).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Step 1: Details/ }));
+    expect(onGoBackToStep).toHaveBeenCalledWith(0);
+
+    rerender(
+      <ShipmentFlowSheet
+        {...props}
+        step="method"
+        selectedMode="self_fulfillment"
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Step 3: Dispatch/ }));
+    expect(onContinueFromMethod).toHaveBeenCalledOnce();
   });
 
   it('keeps the last Details field above Continue with the keyboard open', () => {

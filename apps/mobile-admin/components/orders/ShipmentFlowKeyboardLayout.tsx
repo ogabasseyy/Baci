@@ -3,7 +3,7 @@ import BottomSheet, {
   type BottomSheetFooterProps,
   useBottomSheetTimingConfigs,
 } from '@gorhom/bottom-sheet';
-import { createContext, type ReactNode, useContext } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,21 +12,26 @@ import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { RADIUS, SPACING } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import type { ShipmentFlowStep } from '@/lib/order-shipment';
+import { ShipmentFlowFooterHeightContext } from './ShipmentFlowFooterHeightContext';
 import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { styles } from './ShipmentFlowSheet.styles';
 
 const SHEET_SNAP_POINTS = ['60%', '88%'];
 
-const FooterContentContext = createContext<ReactNode>(null);
+const FooterContentContext = createContext<{
+  footer: ReactNode;
+  setHeight: (height: number) => void;
+}>({ footer: null, setHeight: () => undefined });
 
 function ShippingSheetFooter(props: BottomSheetFooterProps) {
   const { bottom } = useSafeAreaInsets();
   const { colors } = useTheme();
-  const footer = useContext(FooterContentContext);
+  const { footer, setHeight } = useContext(FooterContentContext);
 
   return (
     <BottomSheetFooter {...props} bottomInset={bottom}>
       <View
+        onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
         style={{
           backgroundColor: colors.card,
           paddingBottom: SPACING.xs,
@@ -53,6 +58,7 @@ export function ShipmentFlowKeyboardLayout({
   step: ShipmentFlowStep;
 }) {
   const insets = useSafeAreaInsets();
+  const [footerHeight, setFooterHeight] = useState(0);
   const snapAnimation = useBottomSheetTimingConfigs({ duration: 240 });
   const { colors } = useTheme();
 
@@ -60,7 +66,9 @@ export function ShipmentFlowKeyboardLayout({
     return (
       <GestureHandlerRootView style={styles.keyboardLayer}>
         <View style={StyleSheet.absoluteFill}>{backdrop}</View>
-        <FooterContentContext.Provider value={footer}>
+        <FooterContentContext.Provider
+          value={{ footer, setHeight: setFooterHeight }}
+        >
           <BottomSheet
             animateOnMount={false}
             animationConfigs={snapAnimation}
@@ -71,7 +79,7 @@ export function ShipmentFlowKeyboardLayout({
               borderTopRightRadius: RADIUS.xl,
               borderWidth: StyleSheet.hairlineWidth,
             }}
-            enableContentPanningGesture
+            enableContentPanningGesture={step !== 'method'}
             enableHandlePanningGesture
             enableDynamicSizing={false}
             enableOverDrag={false}
@@ -87,7 +95,9 @@ export function ShipmentFlowKeyboardLayout({
             topInset={insets.top}
           >
             <ShipmentFlowInputContext.Provider value={SheetTextInput}>
-              {children}
+              <ShipmentFlowFooterHeightContext.Provider value={footerHeight}>
+                {children}
+              </ShipmentFlowFooterHeightContext.Provider>
             </ShipmentFlowInputContext.Provider>
           </BottomSheet>
         </FooterContentContext.Provider>

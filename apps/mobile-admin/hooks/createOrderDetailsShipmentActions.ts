@@ -119,6 +119,25 @@ export function createOrderDetailsShipmentActions({
     closeShipmentFlow();
   };
 
+  const handleGoBackToShipmentStep = (index: number) => {
+    if (!showShipmentFlow || !Number.isInteger(index) || index < 0) return;
+    const detailsCount = requiresShipmentDetails
+      ? Math.max(fulfillmentDetails.items.length, 1)
+      : 0;
+    const currentIndex =
+      shipmentFlowStep === 'details'
+        ? fulfillmentItemIndex
+        : detailsCount + (shipmentFlowStep === 'rider' ? 1 : 0);
+    if (index >= currentIndex) return;
+
+    if (index < detailsCount) {
+      setFulfillmentItemIndex(index);
+      setShipmentFlowStep('details');
+    } else {
+      setShipmentFlowStep('method');
+    }
+  };
+
   const openShipmentFlow = () => {
     if (!order) {
       return;
@@ -262,6 +281,7 @@ export function createOrderDetailsShipmentActions({
   return {
     closeShipmentFlow,
     handleShipmentFlowBack,
+    handleGoBackToShipmentStep,
     handleSubmitSelfFulfillment,
     openShipmentFlow,
     proceedFromFulfillmentDetails,

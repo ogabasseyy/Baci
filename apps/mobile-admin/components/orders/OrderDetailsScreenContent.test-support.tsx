@@ -87,6 +87,7 @@ export function createController(
     handleShareReceiptPdf: vi.fn(),
     handleShipOnCredit: vi.fn(),
     handleShipmentFlowBack: vi.fn(),
+    handleGoBackToShipmentStep: vi.fn(),
     handleStatusUpdate: vi.fn(),
     handleSubmitSelfFulfillment: vi.fn(),
     handleWhatsApp: vi.fn(),

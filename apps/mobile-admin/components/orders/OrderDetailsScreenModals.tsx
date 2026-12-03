@@ -98,6 +98,7 @@ export function OrderDetailsScreenModals({
         onRiderPhoneChange={controller.setRiderPhone}
         onSelectSavedRider={controller.setRiderPhone}
         onStepBack={controller.handleShipmentFlowBack}
+        onGoBackToStep={controller.handleGoBackToShipmentStep}
         orderNumber={order.order_number}
         providerLabel={controller.providerLabel}
         requiresFulfillment={controller.requiresShipmentDetails}

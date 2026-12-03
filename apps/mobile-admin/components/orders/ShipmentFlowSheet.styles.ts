@@ -29,6 +29,7 @@ export const styles = StyleSheet.create({
     gap: SPACING.md,
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.lg,
+    paddingBottom: SPACING.lg,
   },
   dismissRegion: {
     flex: 1,

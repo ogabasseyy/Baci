@@ -40,6 +40,7 @@ export interface ShipmentFlowSheetProps {
   onRiderPhoneChange: (value: string) => void;
   onSelectSavedRider: (phone: string) => void;
   onStepBack: () => void;
+  onGoBackToStep?: (index: number) => void;
   orderNumber: string;
   providerLabel: string | null;
   requiresFulfillment: boolean;

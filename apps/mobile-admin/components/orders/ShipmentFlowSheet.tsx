@@ -45,6 +45,7 @@ export function ShipmentFlowSheet({
   onRiderPhoneChange,
   onSelectSavedRider,
   onStepBack,
+  onGoBackToStep,
   orderNumber,
   providerLabel,
   requiresFulfillment,
@@ -92,9 +93,7 @@ export function ShipmentFlowSheet({
   const currentStepIndex =
     step === 'details'
       ? Math.min(fulfillmentItemIndex, Math.max(detailStepCount - 1, 0))
-      : detailStepCount +
-        steps.slice(detailStepCount).findIndex((item) => item.id === step);
-  const showBack = currentStepIndex > 0;
+      : detailStepCount + Number(step === 'rider');
   const primaryActionLabel = getShipmentFlowPrimaryActionLabel({
     detailStepCount,
     externalWaybill,
@@ -111,12 +110,10 @@ export function ShipmentFlowSheet({
     }
   }, [visible]);
   const handleRequestClose = () => {
-    if (isBusy) return;
-    onClose();
+    if (!isBusy) onClose();
   };
   const handleBack = () => {
-    if (isBusy) return;
-    onStepBack();
+    if (!isBusy) onStepBack();
   };
   const handlePrimaryAction = async () => {
     if (isRecoveryBlocking) return;
@@ -157,6 +154,16 @@ export function ShipmentFlowSheet({
       <ShipmentFlowProgress
         colors={colors}
         currentStepIndex={currentStepIndex}
+        onBackToStep={isBusy ? undefined : onGoBackToStep}
+        onNextStep={
+          !isBusy &&
+          (step === 'details' ||
+            (step === 'method' &&
+              selectedMode === 'self_fulfillment' &&
+              !isRecoveryBlocking))
+            ? handlePrimaryAction
+            : undefined
+        }
         steps={steps}
       />
     </>
@@ -177,7 +184,7 @@ export function ShipmentFlowSheet({
       onPrimaryAction={() => void handlePrimaryAction()}
       primaryActionLabel={primaryActionLabel}
       selectedMode={selectedMode}
-      showBack={showBack}
+      showBack={currentStepIndex > 0}
       step={step}
     />
   );
@@ -229,7 +236,7 @@ export function ShipmentFlowSheet({
           ]}
         >
           {isIos ? <View style={styles.keyboardSheet}>{header}</View> : header}
-          <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos}>
+          <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos} step={step}>
             {step === 'details' ? (
               <ShipmentFlowDetailsStep
                 fulfillmentDetails={fulfillmentDetails}

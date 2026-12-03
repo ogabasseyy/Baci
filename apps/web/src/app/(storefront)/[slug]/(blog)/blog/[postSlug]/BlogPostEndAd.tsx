@@ -27,7 +27,7 @@ export function OgabasseyBlogEndAd({
         deferInteractionActivationUntilNextPaint
         placementKey="BLOG_SIDEBAR"
         slotInstance={`blog-post-end-${postId}`}
-        slotTargeting={{ slot_position: 'blog_post_end' }}
+        slotTargeting={{ slot_position: 'blog_end' }}
         timeoutMs={0}
       />
     </div>

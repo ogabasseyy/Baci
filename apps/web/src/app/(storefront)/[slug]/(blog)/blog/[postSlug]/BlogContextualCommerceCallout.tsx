@@ -10,14 +10,15 @@ interface BlogContextualCommerceCalloutProps {
 }
 
 const PHONE_SIGNAL_REGEX =
-  /\b(iphone|samsung|galaxy|pixel|xiaomi|redmi|poco|tecno|infinix|smartphone|phone|imei|ios|android|used[- ]iphone|carrier|sim)\b/i;
+  /\b(iphone|samsung|galaxy|pixel|xiaomi|redmi|poco|tecno|infinix|itel|oppo|vivo|oneplus|smartphone|phones?|imei|ios|android|esim|carrier[- ]lock)\b/i;
+const HARDWARE_UPGRADE_SIGNAL_REGEX =
+  /\b(macbook|laptop|ipad|tablet|airpods|playstation|ps5|xbox|starlink|upgrade|trade[- ]in|swap|buying[- ]guide|worth[- ]buying)\b/i;
 const REPAIR_SIGNAL_REGEX =
-  /\b(battery|screen|display|charging|speaker|camera[- ]glass|repair|overheat|water|checklist|used)\b/i;
+  /\b(repair|fix|fixing|broken|cracked|screen[- ]replacement|battery[- ]replacement|battery[- ]health|battery[- ]drain|charging[- ]port|not[- ]charging|overheating|water[- ]damage|speaker[- ]issue|diagnostics?)\b/i;
 
 /**
- * Pure server-rendered contextual buyer utility bar for OgaBassey editorial
- * guides. Zero client JS, zero viewport prefetch competition, and static SSR
- * geometry (`0.00` CLS).
+ * Pure server-rendered contextual buyer utility bar for OgaBassey device and
+ * troubleshooting guides. Returns null on non-device/industry news posts.
  */
 export function BlogContextualCommerceCallout({
   basePath,
@@ -32,7 +33,14 @@ export function BlogContextualCommerceCallout({
 
   const combinedText = `${title} ${slug.replace(/-/g, ' ')} ${category ?? ''}`;
   const isPhoneTopic = PHONE_SIGNAL_REGEX.test(combinedText);
+  const isHardwareUpgradeTopic =
+    HARDWARE_UPGRADE_SIGNAL_REGEX.test(combinedText);
   const showRepairLink = REPAIR_SIGNAL_REGEX.test(combinedText);
+
+  if (!isPhoneTopic && !isHardwareUpgradeTopic && !showRepairLink) {
+    return null;
+  }
+
   const imeiHref = asRoute(joinRouteBasePath(basePath, '/imei-check'));
   const swapHref = asRoute(joinRouteBasePath(basePath, '/swap'));
   const repairsHref = asRoute(joinRouteBasePath(basePath, '/repairs'));

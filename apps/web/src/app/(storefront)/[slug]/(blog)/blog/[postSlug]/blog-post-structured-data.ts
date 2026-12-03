@@ -181,7 +181,7 @@ export function buildBlogPostStructuredData({
     category: post.category ?? undefined,
     readingTime:
       resolveBlogReadingTimeMinutes({
-        content,
+        content: post.content ?? content,
         reading_time_minutes: post.reading_time_minutes,
         word_count: post.word_count,
       }) ?? undefined,

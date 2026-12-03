@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizeForSafeHtml } from '@/components/ui/sanitized-html';
+import { parseHtmlTagAttributes, scanHtmlTokens } from './html-tag-scanner';
 import {
   prepareSanitizedBlogHtmlHeadings,
   splitSanitizedBlogHtmlForInlineAds,
@@ -35,13 +36,40 @@ describe('prepareSanitizedBlogHtmlHeadings', () => {
     expect(html).toContain('id="night-mode"');
     expect(html).toContain('id="camera-quality-zoom-2"');
   });
+
+  it('never breaks attribute quotes or introduces event handlers when title contains id=... or >', () => {
+    const raw = sanitizeForSafeHtml(
+      '<h2 title="id=x onmouseover=alert(1)// a > b">Safe Heading</h2>',
+      { normalizeHeadingHierarchy: true }
+    );
+
+    const { headings, html } = prepareSanitizedBlogHtmlHeadings(raw);
+    const tokens = scanHtmlTokens(html);
+    const openHeading = tokens.find(
+      (token) => token.tagName === 'h2' && !token.isClosing
+    );
+    const attrs = parseHtmlTagAttributes(openHeading?.attrSlice ?? '');
+
+    expect(headings).toEqual([
+      { id: 'safe-heading', level: 2, text: 'Safe Heading' },
+    ]);
+    expect(attrs).toEqual([
+      { name: 'title', value: 'id=x onmouseover=alert(1)// a > b' },
+      { name: 'id', value: 'safe-heading' },
+      { name: 'class', value: 'scroll-mt-24' },
+    ]);
+  });
 });
 
 describe('splitSanitizedBlogHtmlForInlineAds', () => {
-  it('splits long sanitized HTML cleanly at top-level </p> boundaries without breaking nested blockquotes or tables', () => {
+  it('splits long sanitized HTML cleanly at top-level </p> boundaries without breaking nested blockquotes, tables, or > inside attributes', () => {
+    expect(
+      scanHtmlTokens('<p title="5 > 3 comparison">Paragraph 1</p>')
+    ).toHaveLength(2);
+
     const raw = sanitizeForSafeHtml(
       [
-        '<p>Paragraph 1</p>',
+        '<p title="5 > 3 comparison">Paragraph 1</p>',
         '<blockquote><p>Quoted paragraph should not count as top-level split</p></blockquote>',
         '<p>Paragraph 2</p>',
         '<p>Paragraph 3</p>',
@@ -53,22 +81,33 @@ describe('splitSanitizedBlogHtmlForInlineAds', () => {
     const chunks = splitSanitizedBlogHtmlForInlineAds(raw, true);
 
     expect(chunks).toHaveLength(2);
+    expect(chunks[0]).toContain(
+      '<p title="5 &gt; 3 comparison">Paragraph 1</p>'
+    );
     expect(chunks[0]).toContain('<p>Paragraph 3</p>');
     expect(chunks[0]).not.toContain('<p>Paragraph 4</p>');
     expect(chunks[1]).toContain('<table>');
     expect(chunks[1]).toContain('<p>Paragraph 4</p>');
   });
 
-  it('unwraps a single outer wrapper div so WordPress/imported wrappers still receive inline ad splits', () => {
-    const raw = sanitizeForSafeHtml(
+  it('unwraps a single outer wrapper div while preserving wrapper class and deduplicating wrapper id', () => {
+    const plainWrapped = sanitizeForSafeHtml(
       '<div><p>P1</p><p>P2</p><p>P3</p><p>P4</p><p>P5</p></div>'
     );
+    expect(splitSanitizedBlogHtmlForInlineAds(plainWrapped, true)).toEqual([
+      '<p>P1</p><p>P2</p><p>P3</p>',
+      '<p>P4</p><p>P5</p>',
+    ]);
 
-    const chunks = splitSanitizedBlogHtmlForInlineAds(raw, true);
-
-    expect(chunks).toHaveLength(2);
-    expect(chunks[0]).toBe('<p>P1</p><p>P2</p><p>P3</p>');
-    expect(chunks[1]).toBe('<p>P4</p><p>P5</p>');
+    const attributedWrapped = sanitizeForSafeHtml(
+      '<div id="wp-body" class="wp-entry"><p>P1</p><p>P2</p><p>P3</p><p>P4</p><p>P5</p></div>'
+    );
+    expect(splitSanitizedBlogHtmlForInlineAds(attributedWrapped, true)).toEqual(
+      [
+        '<div id="wp-body" class="wp-entry"><p>P1</p><p>P2</p><p>P3</p></div>',
+        '<div class="wp-entry"><p>P4</p><p>P5</p></div>',
+      ]
+    );
   });
 
   it('returns a single chunk when disabled or fewer than 5 top-level blocks exist', () => {

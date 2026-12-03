@@ -1,5 +1,36 @@
 import { calculateReadingTime } from './blog-utils';
 
+const MAX_CONTENT_TRAVERSAL_DEPTH = 16;
+
+function collectStructuredContentText(
+  node: unknown,
+  chunks: string[],
+  depth = 0
+): void {
+  if (!node || depth > MAX_CONTENT_TRAVERSAL_DEPTH) {
+    return;
+  }
+  if (typeof node === 'string') {
+    chunks.push(node);
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      collectStructuredContentText(item, chunks, depth + 1);
+    }
+    return;
+  }
+  if (typeof node === 'object') {
+    const record = node as Record<string, unknown>;
+    if (typeof record.text === 'string' && record.text.trim()) {
+      chunks.push(record.text);
+    }
+    if (Array.isArray(record.content)) {
+      collectStructuredContentText(record.content, chunks, depth + 1);
+    }
+  }
+}
+
 export function resolveBlogReadingTimeMinutes({
   content,
   reading_time_minutes,
@@ -28,6 +59,16 @@ export function resolveBlogReadingTimeMinutes({
   if (typeof content === 'string' && content.trim().length > 0) {
     const computed = calculateReadingTime(content);
     return computed > 0 ? computed : null;
+  }
+
+  if (content && typeof content === 'object') {
+    const textChunks: string[] = [];
+    collectStructuredContentText(content, textChunks);
+    const plainText = textChunks.join(' ').trim();
+    if (plainText.length > 0) {
+      const computed = calculateReadingTime(plainText);
+      return computed > 0 ? computed : null;
+    }
   }
 
   return null;

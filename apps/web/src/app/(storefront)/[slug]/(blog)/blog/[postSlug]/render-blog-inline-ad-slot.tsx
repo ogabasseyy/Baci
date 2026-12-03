@@ -23,7 +23,7 @@ export function renderOgabasseyBlogInlineAdSlot(
       placementKey="BLOG_SIDEBAR"
       slotInstance={slotInstance}
       slotTargeting={{
-        slot_position: `blog_in_article_${slotIndex + 1}`,
+        slot_position: `blog_mid_${slotIndex + 1}`,
       }}
       timeoutMs={0}
     />

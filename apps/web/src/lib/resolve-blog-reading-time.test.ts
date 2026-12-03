@@ -26,15 +26,34 @@ describe('resolveBlogReadingTimeMinutes', () => {
     ).toBe(10);
   });
 
-  it('falls back to content word count when both reading_time_minutes and word_count are empty', () => {
-    const fourHundredWords = `<p>${Array.from({ length: 400 }, () => 'phone').join(' ')}</p>`;
+  it('falls back to HTML string or TipTap JSON content when reading_time_minutes and word_count are empty', () => {
+    const fourHundredWords = Array.from({ length: 400 }, () => 'phone').join(
+      ' '
+    );
     expect(
       resolveBlogReadingTimeMinutes({
-        content: fourHundredWords,
+        content: `<p>${fourHundredWords}</p>`,
         reading_time_minutes: null,
         word_count: null,
       })
     ).toBe(2);
+
+    expect(
+      resolveBlogReadingTimeMinutes({
+        content: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [{ type: 'text', text: fourHundredWords }],
+            },
+          ],
+        },
+        reading_time_minutes: null,
+        word_count: null,
+      })
+    ).toBe(2);
+
     expect(
       resolveBlogReadingTimeMinutes({
         content: null,

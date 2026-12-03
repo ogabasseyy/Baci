@@ -1,23 +1,16 @@
 import { render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { BlogContextualCommerceCallout } from './BlogContextualCommerceCallout';
 
-vi.mock('next/link', () => ({
-  default: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
-}));
-
 describe('BlogContextualCommerceCallout', () => {
-  it('renders IMEI checker, Swap trade-in, and Repairs links on Ogabassey phone/battery guides', () => {
+  it('renders IMEI checker, Swap trade-in, and Repairs links on Ogabassey phone battery/repair guides', () => {
     render(
       <BlogContextualCommerceCallout
         basePath="/ogabassey"
         category="Smartphones"
         enabled={true}
-        slug="the-ultimate-checklist-for-buying-a-used-iphone-in-2025"
-        title="The Ultimate Checklist for Buying a Used iPhone (Battery & Carrier Check)"
+        slug="used-iphone-battery-health-guide"
+        title="How to Check Used iPhone Battery Health Before Buying"
       />
     );
 
@@ -32,7 +25,29 @@ describe('BlogContextualCommerceCallout', () => {
     ).toHaveAttribute('href', '/ogabassey/repairs');
   });
 
-  it('renders Swap and All Products links on laptop/gaming buying guides without phone-only IMEI link', () => {
+  it('renders IMEI and Swap without Repair on general phone display reviews', () => {
+    render(
+      <BlogContextualCommerceCallout
+        basePath=""
+        category="Smartphones"
+        enabled={true}
+        slug="samsung-galaxy-s25-display-review"
+        title="Samsung Galaxy S25 Display & Camera Water Resistance Review"
+      />
+    );
+
+    expect(
+      screen.getByRole('link', { name: /Check IMEI & Lock Status/i })
+    ).toHaveAttribute('href', '/imei-check');
+    expect(
+      screen.getByRole('link', { name: /Swap or Trade In Your Device/i })
+    ).toHaveAttribute('href', '/swap');
+    expect(
+      screen.queryByRole('link', { name: /Book Certified Repair/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders Swap without phone-only IMEI link on laptop buying guides', () => {
     render(
       <BlogContextualCommerceCallout
         basePath=""
@@ -51,8 +66,19 @@ describe('BlogContextualCommerceCallout', () => {
     ).toHaveAttribute('href', '/swap');
   });
 
-  it('renders nothing when disabled for non-Ogabassey merchants', () => {
-    const { container } = render(
+  it('renders nothing on unrelated software/industry news or non-Ogabassey merchants', () => {
+    const { container: newsContainer } = render(
+      <BlogContextualCommerceCallout
+        basePath="/ogabassey"
+        category="Tech News"
+        enabled={true}
+        slug="openai-developer-api-pricing-announcement"
+        title="OpenAI Announces New Cloud API Pricing Tiers"
+      />
+    );
+    expect(newsContainer).toBeEmptyDOMElement();
+
+    const { container: otherStoreContainer } = render(
       <BlogContextualCommerceCallout
         basePath="/other-store"
         category="Smartphones"
@@ -61,7 +87,6 @@ describe('BlogContextualCommerceCallout', () => {
         title="iPhone Guide"
       />
     );
-
-    expect(container).toBeEmptyDOMElement();
+    expect(otherStoreContainer).toBeEmptyDOMElement();
   });
 });

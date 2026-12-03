@@ -62,13 +62,16 @@ vi.mock(
     DeferredAdUnit: ({
       placementKey,
       slotInstance,
+      slotTargeting,
     }: {
       placementKey: string;
       slotInstance?: string;
+      slotTargeting?: Record<string, string>;
     }) => (
       <div
         data-placement={placementKey}
         data-slot-instance={slotInstance}
+        data-slot-position={slotTargeting?.slot_position ?? ''}
         data-testid="blog-deferred-ad-unit"
       />
     ),
@@ -129,6 +132,9 @@ describe('BlogPostBody Ogabassey article ad placements', () => {
       'BLOG_SIDEBAR',
       'SIDEBAR_HALF_PAGE',
     ]);
+    expect(
+      adUnits.map((unit) => unit.getAttribute('data-slot-position'))
+    ).toEqual(['blog_mid_1', 'blog_end', 'blog_sidebar']);
     const sidebarRail = screen.getByRole('complementary', {
       name: /sponsored sidebar/i,
     });

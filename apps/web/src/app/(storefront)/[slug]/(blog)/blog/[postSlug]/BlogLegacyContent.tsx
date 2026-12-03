@@ -36,7 +36,8 @@ export function BlogLegacyContent({
 
   const chunks = splitSanitizedBlogHtmlForInlineAds(
     preparedHtml,
-    Boolean(renderInArticleAdSlot)
+    Boolean(renderInArticleAdSlot),
+    { trustedPriorityImageSources }
   );
 
   if (chunks.length <= 1) {

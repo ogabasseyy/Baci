@@ -36,7 +36,7 @@ export function OgabasseyBlogPostAdLayout({
             deferInteractionActivationUntilNextPaint
             placementKey="SIDEBAR_HALF_PAGE"
             slotInstance={`blog-post-rail-${postId}`}
-            slotTargeting={{ slot_position: 'blog_rail' }}
+            slotTargeting={{ slot_position: 'blog_sidebar' }}
             timeoutMs={0}
           />
         </div>

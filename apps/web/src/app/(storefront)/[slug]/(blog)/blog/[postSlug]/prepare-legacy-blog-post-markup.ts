@@ -21,5 +21,7 @@ export function prepareLegacyBlogPostMarkup({
     normalizeSeoAnchors: true,
     trustedPriorityImageSources,
   });
-  return prepareSanitizedBlogHtmlHeadings(sanitized);
+  return prepareSanitizedBlogHtmlHeadings(sanitized, {
+    trustedPriorityImageSources,
+  });
 }

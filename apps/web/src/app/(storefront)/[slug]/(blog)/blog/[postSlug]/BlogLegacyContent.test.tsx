@@ -62,4 +62,16 @@ describe('BlogLegacyContent', () => {
       ads[1].compareDocumentPosition(p12) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
+
+  it('preserves sanitization in JSDOM when heading attributes contain id=... payloads', () => {
+    const { container } = render(
+      <BlogLegacyContent html='<h2 title="id=x onmouseover=alert(1)//">Heading</h2><p>Body</p>' />
+    );
+
+    const heading = container.querySelector('h2');
+    expect(heading).not.toBeNull();
+    expect(heading?.getAttribute('id')).toBe('heading');
+    expect(heading?.getAttribute('onmouseover')).toBeNull();
+    expect(heading?.getAttribute('title')).toBe('id=x onmouseover=alert(1)//');
+  });
 });

@@ -48,6 +48,11 @@ function statement([operation, args]: Call): [string, unknown[]] {
         'SELECT jumia_order_private.finish_work_window(p_lease => $1::uuid,p_upper => $2::timestamptz) AS result',
         [args.p_lease, args.p_upper],
       ];
+    case 'record_native_order_read_pressure':
+      return [
+        'SELECT jumia_order_private.record_native_order_read_pressure(p_lease => $1::uuid) AS result',
+        [args.p_lease],
+      ];
     default:
       throw unconfirmed();
   }
@@ -79,6 +84,7 @@ function scalar(response: Result | null, operation: Call[0]) {
   const value = singleDataField(response, 'SELECT', 'result');
   if (
     operation === 'finish_work_window' ||
+    operation === 'record_native_order_read_pressure' ||
     operation === 'verify_completed_work_member_sample'
   ) {
     if (typeof value !== 'boolean') throw unconfirmed();

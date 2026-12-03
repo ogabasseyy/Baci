@@ -136,24 +136,18 @@ it.each([
       },
       empty
     );
-  } else {
-    j.reply(itemsPage);
-    // Stop after proving exactly 1,000 can start the per-order work.
-    j.ports.persistCanonicalOrderAndItems.mockRejectedValueOnce(
-      Error('synthetic stop')
-    );
   }
   expect(await j.run()).toEqual({ failed: true, stockHeld: 0 });
   const paths = j.ports.sendVendorRead.mock.calls.map(
     ([u]) => new URL(u).pathname
   );
-  expect(paths).toEqual([
-    ...Array.from({ length: 10 }, () => '/orders'),
-    count === 1001 ? '/orders' : '/orders/items',
-  ]);
-  expect(j.ports.persistCanonicalOrderAndItems).toHaveBeenCalledTimes(
+  expect(paths).toEqual(
+    Array.from({ length: count === 1001 ? 11 : 10 }, () => '/orders')
+  );
+  expect(j.ports.recordNativeOrderReadPressure).toHaveBeenCalledTimes(
     count === 1000 ? 1 : 0
   );
+  expect(j.ports.persistCanonicalOrderAndItems).not.toHaveBeenCalled();
   expect(j.ports.write_jumia_order_scheduler_cache).not.toHaveBeenCalled();
   expect(j.ports.claimOrderNotification).not.toHaveBeenCalled();
   expect(j.ports.attestOrderWindow).toHaveBeenCalledTimes(1);

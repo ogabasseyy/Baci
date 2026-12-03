@@ -51,6 +51,7 @@ function sqlDefaults(...[operation, args]: Parameters<ExecuteJumiaOrderSql>) {
     case 'import_work_member_with_cache':
       return Promise.resolve({ canonicalId, jumiaOrderId: order.id });
     case 'finish_work_window':
+    case 'record_native_order_read_pressure':
     case 'verify_completed_work_member_sample':
       return Promise.resolve(true);
   }

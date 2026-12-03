@@ -1,90 +1,27 @@
 import 'server-only';
-import type { JumiaOrder, JumiaOrderItem } from '@/schemas/jumia';
 import type { JumiaEnvironment } from './helpers';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
+import { JUMIA_ORDER_READ_SPACING_MS } from './jumia-order-read-spacing';
 import {
   buildJumiaCacheRow,
-  type JumiaCacheRow,
   readOrderSyncEnabled,
   readStockSyncEnabled,
 } from './order-sync-mappers';
 import { getOrderItems } from './orders';
-import type {
-  JumiaWebOrderCredential,
-  JumiaWebOrderCredentialScope,
-} from './web-order-sync-credential';
+import type { JumiaWebOrderSyncPorts } from './web-order-sync-ports';
 import {
   isJumiaOrderUuid,
-  type SelectActiveJumiaOrderIntegrations,
   selectWebOrderSyncRows,
 } from './web-order-sync-selection';
-import {
-  createJumiaWebOrderSyncTransport,
-  type JumiaWebOrderSyncTransportPorts,
-} from './web-order-sync-transport';
-import {
-  type AttestJumiaOrderWindow,
-  getAttestedJumiaWindowOrders,
-} from './web-order-sync-window';
+import { createJumiaWebOrderSyncTransport } from './web-order-sync-transport';
+import { getAttestedJumiaWindowOrders } from './web-order-sync-window';
 
 type WebJobScope = { environment: JumiaEnvironment; signal: AbortSignal };
 type Selection = Awaited<ReturnType<typeof selectWebOrderSyncRows>>[number];
-/** No generic DB, caller-selected operations, production defaults, or notification replay.
- * Each implementation must revalidate its live lease (including tenant/shop,
- * grant revision, original cursor and the observed order) at the point of use. */
-type OrderPorts = Pick<
-  JumiaWebOrderSyncTransportPorts,
-  'reserveVendorSlot' | 'sendVendorRead'
-> & {
-  selectActiveIntegrations: SelectActiveJumiaOrderIntegrations;
-  loadCredential: (
-    scope: JumiaWebOrderCredentialScope,
-    signal: AbortSignal,
-    leaseId: string,
-    version: string
-  ) => Promise<JumiaWebOrderCredential | null>;
-  attestOrderWindow: AttestJumiaOrderWindow;
-  /** Read-only exact comparison against committed canonical/cache/delivery. */
-  verifyCompletedOrderItems: (
-    leaseId: string,
-    order: JumiaOrder,
-    items: JumiaOrderItem[],
-    signal: AbortSignal
-  ) => Promise<boolean>;
-  /** Future atomic persistence of the exact external order plus items. */
-  persistCanonicalOrderAndItems: (
-    leaseId: string,
-    order: JumiaOrder,
-    items: JumiaOrderItem[],
-    signal: AbortSignal
-  ) => Promise<{ canonicalId: string; jumiaOrderId: string } | null>;
-  write_jumia_order_scheduler_cache: (
-    args: { p_lease_id: string; p_cache: JumiaCacheRow },
-    signal: AbortSignal
-  ) => Promise<boolean>;
-  /** A confirmed earlier delivery or a durable one-shot claim. Only the claim
-   * holder can send. Unknown receipt/partial delivery must stay held across runs. */
-  claimOrderNotification: (
-    leaseId: string,
-    jumiaOrderId: string,
-    canonicalId: string,
-    signal: AbortSignal
-  ) => Promise<
-    | { status: 'delivered' }
-    | {
-        status: 'claimed';
-        sendAndRecordOnce: (signal: AbortSignal) => Promise<boolean>;
-      }
-    | null
-  >;
-  finish_jumia_order_scheduler_cursor: (
-    args: { p_lease_id: string; p_last_sync_at: string },
-    signal: AbortSignal
-  ) => Promise<boolean>;
-};
 
 async function processSelection(
   selected: Selection,
-  ports: OrderPorts,
+  ports: JumiaWebOrderSyncPorts,
   signal: AbortSignal,
   createClient: ReturnType<typeof createJumiaWebOrderSyncTransport>
 ) {
@@ -98,9 +35,10 @@ async function processSelection(
     checkpoint,
     expiresAt,
   } = selected;
+  const now = createJumiaDeadlineClock();
   const requireLive = () => {
     signal.throwIfAborted();
-    if (Date.now() >= expiresAt) throw Error('Expired Jumia order lease');
+    if (now() >= expiresAt) throw Error('Expired Jumia order lease');
   };
   requireLive();
   const credential = await ports.loadCredential(
@@ -139,9 +77,15 @@ async function processSelection(
     requireLive,
   });
   if (orders === null) return false;
-  // Spend the available budget on pending work first. Before finish, also
-  // sample all members completed before this lease's traversal; listing
-  // equality does not establish that their provider items are unchanged.
+  requireLive();
+  if (
+    orders.length > 1 &&
+    now() + (orders.length - 1) * JUMIA_ORDER_READ_SPACING_MS >= expiresAt
+  ) {
+    await ports.recordNativeOrderReadPressure(leaseId, signal);
+    return false;
+  }
+  // Pending first; before finish sample completed items without redelivery.
   const ordered = [
     ...orders.filter(({ status }) => status === 'pending'),
     ...orders.filter(({ status }) => status === 'completed'),
@@ -194,8 +138,7 @@ async function processSelection(
       undefined,
       canonical.canonicalId
     );
-    // The SQL write preserves an existing notification marker, atomically
-    // rejects foreign ownership, and rechecks that the canonical ID is ours.
+    // SQL preserves the marker and rechecks exact canonical ownership.
     if (
       (await ports.write_jumia_order_scheduler_cache(
         { p_lease_id: leaseId, p_cache: cache },
@@ -219,8 +162,7 @@ async function processSelection(
       return false;
   }
   requireLive();
-  // One invocation only; a thrown/lost/stale acknowledgement is never
-  // retried as either success or an error stamp. SQL must also attest the page.
+  // Never retry a lost or stale finish acknowledgment.
   return (
     (await ports.finish_jumia_order_scheduler_cursor(
       { p_lease_id: leaseId, p_last_sync_at: checkpoint },
@@ -231,7 +173,7 @@ async function processSelection(
 
 export async function runJumiaWebOrderSync(
   { environment, signal }: WebJobScope,
-  ports: OrderPorts
+  ports: JumiaWebOrderSyncPorts
 ) {
   if (
     (environment !== 'staging' && environment !== 'production') ||
@@ -241,6 +183,7 @@ export async function runJumiaWebOrderSync(
         'selectActiveIntegrations',
         'loadCredential',
         'attestOrderWindow',
+        'recordNativeOrderReadPressure',
         'verifyCompletedOrderItems',
         'persistCanonicalOrderAndItems',
         'write_jumia_order_scheduler_cache',
@@ -264,8 +207,7 @@ export async function runJumiaWebOrderSync(
     throw Error('Jumia Web order selection unavailable');
   }
   let failed = false;
-  // Share pacing across the batch; each selected client gets the earlier
-  // lease deadline. The storage role has no OAuth refresh authority.
+  // Share pacing across the batch and respect each selected lease deadline.
   const createClient = createJumiaWebOrderSyncTransport(environment, signal, {
     reserveVendorSlot: ports.reserveVendorSlot,
     sendVendorRead: ports.sendVendorRead,

@@ -253,35 +253,26 @@ it.each([
   expect(ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
 });
 
-it('does not finish or redeliver a dense window when final comparison exhausts quota', async () => {
-  const source = Array.from({ length: 1000 }, (_, index) => ({
+it('resumes a window that fits the lease, then compares all delivered items without redelivery', async () => {
+  const source = Array.from({ length: 120 }, (_, index) => ({
     ...order,
     id: `dense-order-${index}`,
   }));
   const memberIds = source.map((member) => member.id);
   const job = setupDenseWindow(source);
-  for (let tick = 1; tick <= 6; tick++) {
-    expect(await job.runTick(tick, 200)).toEqual({
+  for (let tick = 1; tick <= 3; tick++) {
+    expect(await job.runTick(tick, 42)).toEqual({
       failed: true,
       stockHeld: 0,
     });
-    expect(job.completed.size).toBe(Math.min(tick * 190, 1_000));
+    expect(job.completed.size).toBe(tick * 40);
     expect(job.finish).not.toHaveBeenCalled();
   }
-  expect(job.itemReads).toEqual([...memberIds, ...memberIds.slice(0, 140)]);
+  expect(await job.runTick(4, 122)).toEqual({ failed: false, stockHeld: 0 });
+  expect(job.finish).toHaveBeenCalledOnce();
+  expect(job.itemReads).toEqual([...memberIds, ...memberIds]);
   expect(job.settled).toEqual(memberIds);
   expect(job.listedTokens).toEqual(
-    Array.from({ length: 6 }, () => [
-      null,
-      '100',
-      '200',
-      '300',
-      '400',
-      '500',
-      '600',
-      '700',
-      '800',
-      '900',
-    ]).flat()
+    Array.from({ length: 4 }, () => [null, '100']).flat()
   );
 });

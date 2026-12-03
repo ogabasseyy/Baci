@@ -12,6 +12,7 @@ import {
   buildJumiaProviderCacheFrame,
   formatJumiaOrderTimestamp,
 } from './order-sync-mappers';
+import { awaitJumiaOrderCommit } from './web-order-commit-call';
 import type { runJumiaWebOrderSync } from './web-order-sync';
 import {
   isBoundedJumiaStorageKey,
@@ -25,10 +26,12 @@ import {
   pinJumiaOrderWindow,
   readJumiaOrderWindowReadyReceipt,
 } from './web-order-sync-window';
+import { createJumiaOrderWindowControlPorts } from './web-order-window-control-ports';
 
 type Ports = Pick<
   Parameters<typeof runJumiaWebOrderSync>[1],
   | 'attestOrderWindow'
+  | 'recordNativeOrderReadPressure'
   | 'verifyCompletedOrderItems'
   | 'persistCanonicalOrderAndItems'
   | 'finish_jumia_order_scheduler_cursor'
@@ -61,6 +64,11 @@ export type ExecuteJumiaOrderSql = (
         AbortSignal,
       ]
     | ['finish_work_window', FinishArgs, AbortSignal]
+    | [
+        'record_native_order_read_pressure',
+        Readonly<{ p_lease: string }>,
+        AbortSignal,
+      ]
 ) => Promise<unknown>;
 const uuid = z.custom<string>(isJumiaOrderUuid);
 const storageKey = z.custom<string>(isBoundedJumiaStorageKey);
@@ -116,10 +124,6 @@ const heldReceipt = z.strictObject({
 const importReceipt = z.strictObject({
   canonicalId: uuid,
   jumiaOrderId: storageKey,
-});
-const finishRequest = z.strictObject({
-  p_lease_id: uuid,
-  p_last_sync_at: utcSecond,
 });
 const vendorOrder = JumiaOrdersResponseSchema.shape.orders.element;
 const vendorItems =
@@ -214,35 +218,19 @@ function buildImportArgs(
   });
 }
 
-async function committed(
-  execute: ExecuteJumiaOrderSql,
-  ...call: Parameters<ExecuteJumiaOrderSql>
-) {
-  const signal = call[2];
-  if (signal.aborted) return null;
-  const aborted = Promise.withResolvers<null>();
-  const onAbort = () => aborted.resolve(null);
-  signal.addEventListener('abort', onAbort, { once: true });
-  try {
-    if (signal.aborted) return null;
-    const raw = await Promise.race([execute(...call), aborted.promise]);
-    return signal.aborted ? null : raw;
-  } finally {
-    signal.removeEventListener('abort', onAbort);
-  }
-}
 /** Exact private storage ports. SQL proves live ownership and finish, and
  * compares fresh completed-member samples without reopening delivery. */
 export function createJumiaWebOrderDurablePorts(
   execute: ExecuteJumiaOrderSql
 ): Ports {
   return {
+    ...createJumiaOrderWindowControlPorts(execute),
     async attestOrderWindow(input, signal) {
       if (signal.aborted) return null;
       try {
         const window = parseWindow(input);
         if (!window) return null;
-        const raw = await committed(
+        const raw = await awaitJumiaOrderCommit(
           execute,
           'attest_work_window',
           Object.freeze({ p_request: window }),
@@ -263,7 +251,7 @@ export function createJumiaWebOrderDurablePorts(
       try {
         const args = buildImportArgs(leaseId, order, items);
         if (!args) return null;
-        const raw = await committed(
+        const raw = await awaitJumiaOrderCommit(
           execute,
           'import_work_member_with_cache',
           args,
@@ -282,36 +270,13 @@ export function createJumiaWebOrderDurablePorts(
       try {
         const args = buildImportArgs(leaseId, order, items);
         return args
-          ? (await committed(
+          ? (await awaitJumiaOrderCommit(
               execute,
               'verify_completed_work_member_sample',
               args,
               signal
             )) === true
           : false;
-      } catch {
-        return false;
-      }
-    },
-    async finish_jumia_order_scheduler_cursor(input, signal) {
-      if (signal.aborted) return false;
-      try {
-        const parsed = finishRequest.safeParse(input);
-        if (
-          !parsed.success ||
-          Date.parse(parsed.data.p_last_sync_at) > Date.now()
-        )
-          return false;
-        const raw = await committed(
-          execute,
-          'finish_work_window',
-          Object.freeze({
-            p_lease: parsed.data.p_lease_id,
-            p_upper: parsed.data.p_last_sync_at,
-          }),
-          signal
-        );
-        return raw === true;
       } catch {
         return false;
       }

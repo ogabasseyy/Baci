@@ -9,6 +9,7 @@ import {
 import { JumiaApiError } from './jumia-api-error';
 import { parseBoundedUniqueJumiaJson } from './jumia-bounded-unique-json';
 import { createJumiaDeadlineClock } from './jumia-deadline-clock';
+import { JUMIA_ORDER_READ_SPACING_MS } from './jumia-order-read-spacing';
 import {
   discardJumiaPreflightBody,
   readBoundedJumiaPreflightText,
@@ -21,9 +22,6 @@ import {
 } from './web-order-sync-credential';
 
 const REQUEST_TIMEOUT_MS = 30_000;
-// Smooth a single job's read burst below the quota's padded 4/1.25s and
-// 200/60.25s windows. This is pacing, not admission; every attempt reserves.
-const READ_SPACING_MS = 325;
 type Send = (url: string, init: RequestInit) => Promise<Response>;
 
 export type JumiaWebOrderSyncTransportPorts = JumiaWebOAuthRefreshPorts & {
@@ -135,7 +133,7 @@ export function createJumiaWebOrderSyncTransport(
     };
     try {
       const waitMs = Math.ceil(
-        READ_SPACING_MS - (performance.now() - lastReservationAt)
+        JUMIA_ORDER_READ_SPACING_MS - (performance.now() - lastReservationAt)
       );
       if (waitMs > 0) await delay(waitMs, undefined, { signal });
       if (!remaining()) throw notAttempted();

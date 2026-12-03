@@ -1,22 +1,18 @@
 import 'server-only';
 import type { JumiaOrder, JumiaOrderItem } from '@/schemas/jumia';
-import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 import type { JumiaEnvironment } from './helpers';
-import { getJumiaOrderQueryFilters } from './order-query-filters';
 import {
   buildJumiaCacheRow,
-  getJumiaSyncLowerBound,
   type JumiaCacheRow,
   readOrderSyncEnabled,
   readStockSyncEnabled,
 } from './order-sync-mappers';
-import { getOrderItems, getOrders, MAX_PAGES } from './orders';
+import { getOrderItems } from './orders';
 import type {
   JumiaWebOrderCredential,
   JumiaWebOrderCredentialScope,
 } from './web-order-sync-credential';
 import {
-  isBoundedJumiaStorageKey,
   isJumiaOrderUuid,
   type SelectActiveJumiaOrderIntegrations,
   selectWebOrderSyncRows,
@@ -25,10 +21,12 @@ import {
   createJumiaWebOrderSyncTransport,
   type JumiaWebOrderSyncTransportPorts,
 } from './web-order-sync-transport';
+import {
+  type AttestJumiaOrderWindow,
+  getPendingJumiaWindowOrders,
+} from './web-order-sync-window';
 
 type WebJobScope = { environment: JumiaEnvironment; signal: AbortSignal };
-// The SQL finish operation cannot attest a larger lease manifest.
-const MAX_ORDER_LEASE_MEMBERS = 1_000;
 type Selection = Awaited<ReturnType<typeof selectWebOrderSyncRows>>[number];
 /** No generic DB, caller-selected operations, production defaults, or notification replay.
  * Each implementation must revalidate its live lease (including tenant/shop,
@@ -44,6 +42,7 @@ type OrderPorts = Pick<
     leaseId: string,
     version: string
   ) => Promise<JumiaWebOrderCredential | null>;
+  attestOrderWindow: AttestJumiaOrderWindow;
   /** Future atomic persistence of the exact external order plus items. */
   persistCanonicalOrderAndItems: (
     leaseId: string,
@@ -113,59 +112,20 @@ async function processSelection(
   )
     return false;
   const client = createClient({ ...credential, scope }, signal);
-  const upperMs = Date.parse(checkpoint);
-  const lower = getJumiaSyncLowerBound(row.last_sync_at, upperMs);
-  const lowerMs = Date.parse(lower);
-  const filters = {
-    updatedAfter: lower,
-    updatedBefore: checkpoint,
-    size: 100,
-    ...getJumiaOrderQueryFilters(scope),
-  };
-  const orders: JumiaOrder[] = [];
-  const seenPageTokens = new Set<string>();
-  let nextToken: string | undefined;
-  for (let pages = 1; ; pages++) {
-    requireLive();
-    const page = await getOrders(client, { ...filters, nextToken });
-    if (orders.length + page.orders.length > MAX_ORDER_LEASE_MEMBERS)
-      return false;
-    orders.push(...page.orders);
-    if (page.isLastPage) {
-      if (page.nextToken !== null) return false;
-      break;
-    }
-    if (
-      !page.nextToken ||
-      !jumiaPreflightCursorSchema.safeParse(page.nextToken).success ||
-      seenPageTokens.has(page.nextToken) ||
-      pages >= MAX_PAGES
-    )
-      return false;
-    seenPageTokens.add(page.nextToken);
-    nextToken = page.nextToken;
-  }
-  requireLive();
-  const orderIds = new Set<string>();
-  for (const order of orders) {
-    const updatedMs = Date.parse(order.updatedAt);
-    if (
-      !Number.isFinite(updatedMs) ||
-      updatedMs < lowerMs ||
-      updatedMs > upperMs ||
-      // Date.parse honors offsets but truncates sub-millisecond precision.
-      // Both SQL bounds are whole seconds; only equality at the upper bound
-      // can incorrectly admit an instant with a positive fractional part.
-      (updatedMs === upperMs && /\.\d*[1-9]/.test(order.updatedAt)) ||
-      !isBoundedJumiaStorageKey(order.id) ||
-      orderIds.has(order.id) ||
-      order.country.code !== scope.countryCode ||
-      order.shopIds.length !== 1 ||
-      order.shopIds[0] !== scope.shopId
-    )
-      return false;
-    orderIds.add(order.id);
-  }
+  const orders = await getPendingJumiaWindowOrders({
+    client,
+    binding: {
+      leaseId,
+      credentialVersion,
+      scope,
+      priorCursor: row.last_sync_at,
+      updatedBefore: checkpoint,
+    },
+    attest: ports.attestOrderWindow,
+    signal,
+    requireLive,
+  });
+  if (orders === null) return false;
   for (const order of orders) {
     requireLive();
     const { items, orderNumber } = await getOrderItems(client, order.id);
@@ -248,6 +208,7 @@ export async function runJumiaWebOrderSync(
       [
         'selectActiveIntegrations',
         'loadCredential',
+        'attestOrderWindow',
         'persistCanonicalOrderAndItems',
         'write_jumia_order_scheduler_cache',
         'claimOrderNotification',

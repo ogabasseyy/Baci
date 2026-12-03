@@ -5,6 +5,7 @@ import {
   empty,
   itemsPage,
   listing,
+  readyWindow,
   row,
   selection,
   setup,
@@ -70,6 +71,45 @@ it.each([
   expect(await j.run()).toEqual({ failed: false, stockHeld: 0 });
   expect(j.ports.finish_jumia_order_scheduler_cursor).toHaveBeenCalledTimes(1);
 });
+it('holds unbounded timestamp evidence before submitting the manifest or reading items', async () => {
+  const j = setup();
+  j.reply(
+    {
+      ...listing,
+      orders: [
+        { ...order, updatedAt: `2026-04-25T08:02:00.${'0'.repeat(256)}Z` },
+      ],
+    },
+    itemsPage
+  );
+  expect(await j.run()).toEqual({ failed: true, stockHeld: 0 });
+  expect(j.ports.sendVendorRead).toHaveBeenCalledTimes(1);
+  expect(j.ports.attestOrderWindow).not.toHaveBeenCalled();
+});
+it.each([
+  ['missing fingerprint', undefined],
+  ['malformed fingerprint', 'v1:sha256:abc'],
+  ['unsupported fingerprint version', `v2:sha256:${'0'.repeat(64)}`],
+  ['different fingerprint', `v1:sha256:${'0'.repeat(64)}`],
+] as const)('holds an otherwise ready listing with a %s before any item effects', async (_name, value) => {
+  const j = setup();
+  j.reply(listing, itemsPage);
+  j.ports.attestOrderWindow.mockImplementationOnce(async (window) => {
+    const receipt = readyWindow(window);
+    const member = { ...receipt.members[0] };
+    if (value === undefined)
+      Reflect.deleteProperty(member, 'listingFingerprint');
+    else Object.assign(member, { listingFingerprint: value });
+    return { ...receipt, members: [member] };
+  });
+
+  expect(await j.run()).toEqual({ failed: true, stockHeld: 0 });
+  expect(j.ports.sendVendorRead).toHaveBeenCalledOnce();
+  expect(j.ports.persistCanonicalOrderAndItems).not.toHaveBeenCalled();
+  expect(j.ports.write_jumia_order_scheduler_cache).not.toHaveBeenCalled();
+  expect(j.ports.claimOrderNotification).not.toHaveBeenCalled();
+  expect(j.ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
+});
 it.each([
   1000, 1001,
 ])('enforces the SQL member limit while listing %i orders', async (count) => {
@@ -111,6 +151,9 @@ it.each([
   );
   expect(j.ports.write_jumia_order_scheduler_cache).not.toHaveBeenCalled();
   expect(j.ports.claimOrderNotification).not.toHaveBeenCalled();
+  expect(j.ports.attestOrderWindow).toHaveBeenCalledTimes(
+    count === 1000 ? 1 : 0
+  );
   expect(j.ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
 });
 it.each([
@@ -162,6 +205,7 @@ it('requires neither OAuth refresh material nor any token-sending capability for
   });
 });
 it.each([
+  'attestOrderWindow',
   'write_jumia_order_scheduler_cache',
   'finish_jumia_order_scheduler_cursor',
   'claimOrderNotification',
@@ -171,9 +215,13 @@ it.each([
   const from = vi.fn();
   const rpc = vi.fn();
   const ports = { ...job.ports, [name]: undefined, supabase: { from, rpc } };
-  await expect(runJumiaWebOrderSync(job.scope, ports)).rejects.toThrow(
-    'unavailable'
-  );
+  await expect(
+    // Exercise the runtime check with a deliberately broken typed adapter.
+    runJumiaWebOrderSync(
+      job.scope,
+      ports as Parameters<typeof runJumiaWebOrderSync>[1]
+    )
+  ).rejects.toThrow('unavailable');
   expect(job.ports.selectActiveIntegrations).not.toHaveBeenCalled();
   expect(job.ports.sendVendorRead).not.toHaveBeenCalled();
   expect(from).not.toHaveBeenCalled();

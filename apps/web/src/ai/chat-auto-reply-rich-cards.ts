@@ -51,16 +51,46 @@ export function formatCardVariantHighlight(
   return summary ? summary.slice(0, 120) : undefined;
 }
 
+function formatMoneyLabel(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat('en-NG', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toLocaleString('en-NG')}`;
+  }
+}
+
+function formatInspectedPriceLabel(
+  inspected: ChatwootProductCard
+): string | undefined {
+  const inStock = inspected.variants.filter(
+    (v) => v.availability === 'in_stock'
+  );
+  const pricedVariants = inStock.length > 0 ? inStock : inspected.variants;
+  const prices = pricedVariants
+    .map((v) => v.price)
+    .filter((price) => Number.isFinite(price) && price > 0);
+  const amount = prices.length > 0 ? Math.min(...prices) : inspected.price;
+  if (!Number.isFinite(amount) || amount <= 0) return undefined;
+  const formatted = formatMoneyLabel(amount, inspected.currency);
+  return inspected.variants.length > 0 ? `From ${formatted}` : formatted;
+}
+
 export function enrichChatAutoReplyCard(
   card: ChatAutoReplyProduct,
   inspected?: ChatwootProductCard
 ): ChatAutoReplyProduct {
   if (!inspected) return card;
   const highlight = formatCardVariantHighlight(inspected);
+  const priceLabel = formatInspectedPriceLabel(inspected) ?? card.priceLabel;
   const fitsSnapshot =
     Buffer.byteLength(JSON.stringify(inspected)) <= MAX_SNAPSHOT_BYTES;
   return {
     ...card,
+    ...(priceLabel ? { priceLabel } : {}),
     ...(inspected.image && !card.imageUrl ? { imageUrl: inspected.image } : {}),
     ...(highlight ? { highlight } : {}),
     ...(fitsSnapshot ? { initialProduct: inspected } : {}),
@@ -105,11 +135,15 @@ export function buildComparisonCard(input: {
     const variantSummary =
       card.highlight ?? formatCardVariantHighlight(inspected);
     const specSummary = specBySlug.get(card.slug.toLowerCase());
+    const priceLabel =
+      (inspected ? formatInspectedPriceLabel(inspected) : undefined) ??
+      card.priceLabel ??
+      'Check options';
     return {
       slug: card.slug,
       name: card.name.slice(0, 120),
       ...(card.brand ? { brand: card.brand.slice(0, 80) } : {}),
-      priceLabel: (card.priceLabel ?? 'Check options').slice(0, 80),
+      priceLabel: priceLabel.slice(0, 80),
       availability,
       ...(variantSummary
         ? { variantSummary: variantSummary.slice(0, 180) }

@@ -168,6 +168,47 @@ describe('chat-auto-reply-rich-cards', () => {
     ]);
   });
 
+  it('uses inspected in-stock variant prices instead of stale parent catalog price', () => {
+    const inspectedOnlyExpensive: ChatwootProductCard = {
+      ...inspectedIphone,
+      price: 385000,
+      variants: [
+        {
+          id: 'v-sold-out',
+          attributes: { storage: '128GB' },
+          price: 385000,
+          availability: 'out_of_stock',
+          condition: 'used',
+        },
+        {
+          id: 'v-in-stock',
+          attributes: { storage: '256GB' },
+          price: 495000,
+          availability: 'in_stock',
+          condition: 'new',
+        },
+      ],
+    };
+    const enriched = enrichChatAutoReplyCard(
+      {
+        name: 'iPhone 13',
+        slug: 'iphone-13',
+        priceLabel: 'From ₦385,000',
+      },
+      inspectedOnlyExpensive
+    );
+    expect(enriched.priceLabel).toBe('From ₦495,000');
+
+    const comparison = buildComparisonCard({
+      cards: [
+        { name: 'iPhone 13', slug: 'iphone-13', priceLabel: 'From ₦385,000' },
+        { name: 'Pixel 9', slug: 'pixel-9', priceLabel: '₦980,000' },
+      ],
+      inspectedProducts: new Map([['iphone-13', inspectedOnlyExpensive]]),
+    });
+    expect(comparison?.items[0]?.priceLabel).toBe('From ₦495,000');
+  });
+
   it('returns undefined when fewer than 2 products are present', () => {
     expect(
       buildComparisonCard({

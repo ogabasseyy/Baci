@@ -63,6 +63,17 @@ const galaxyS24: ChatProductResult = {
 };
 
 const execCtx = { toolCallId: 'tc-1', messages: [] };
+const makeTools = (
+  initialProducts: readonly ChatProductResult[] = [iphone13],
+  shoppingEnabled = true
+) =>
+  createEkaetteChatwootTools({
+    merchantId: MERCHANT_ID,
+    currency: 'NGN',
+    modelId: 'gpt-6-luna',
+    shoppingEnabled,
+    initialProducts,
+  });
 
 describe('createEkaetteChatwootTools', () => {
   beforeEach(() => {
@@ -75,13 +86,7 @@ describe('createEkaetteChatwootTools', () => {
       total: 1,
     });
 
-    const { tools, collector } = createEkaetteChatwootTools({
-      merchantId: MERCHANT_ID,
-      currency: 'NGN',
-      modelId: 'gpt-6-luna',
-      shoppingEnabled: true,
-      initialProducts: [iphone13],
-    });
+    const { tools, collector } = makeTools([iphone13]);
 
     const result = await tools.searchCatalog.execute?.(
       { query: 'Galaxy S24', maxPrice: 800000 },
@@ -209,13 +214,7 @@ describe('createEkaetteChatwootTools', () => {
       ],
     });
 
-    const { tools, collector } = createEkaetteChatwootTools({
-      merchantId: MERCHANT_ID,
-      currency: 'NGN',
-      modelId: 'gpt-6-luna',
-      shoppingEnabled: true,
-      initialProducts: [],
-    });
+    const { tools, collector } = makeTools([]);
 
     const result = await tools.getDeliveryEstimate.execute?.(
       { state: 'Lagos', subtotal: 385000 },
@@ -259,13 +258,7 @@ describe('createEkaetteChatwootTools', () => {
         source: 'https://www.samsung.com/us/smartphones/galaxy-s24/specs/',
       });
 
-    const { tools, collector } = createEkaetteChatwootTools({
-      merchantId: MERCHANT_ID,
-      currency: 'NGN',
-      modelId: 'gpt-6-luna',
-      shoppingEnabled: true,
-      initialProducts: [iphone13, galaxyS24],
-    });
+    const { tools, collector } = makeTools([iphone13, galaxyS24]);
 
     const result = await tools.lookupManufacturerSpecs?.execute?.(
       {
@@ -286,13 +279,7 @@ describe('createEkaetteChatwootTools', () => {
   });
 
   it('omits lookupManufacturerSpecs when shoppingEnabled is false', () => {
-    const { tools } = createEkaetteChatwootTools({
-      merchantId: MERCHANT_ID,
-      currency: 'NGN',
-      modelId: 'gpt-6-luna',
-      shoppingEnabled: false,
-      initialProducts: [iphone13],
-    });
+    const { tools } = makeTools([iphone13], false);
 
     expect(tools.lookupManufacturerSpecs).toBeUndefined();
     expect(tools.searchCatalog).toBeDefined();

@@ -202,19 +202,15 @@ export async function runChatAutoReply(
     WORK_DEADLINE_MS,
     null
   );
-  if (!work) {
-    return handOver(binding, event, 'the assistant took too long');
-  }
+  if (!work) return handOver(binding, event, 'the assistant took too long');
   const { generated: result, latest } = work;
   // A later customer message has its own run; skip if superseded.
   if (latest === false) return 'skipped';
   // If history could not be read, hand over rather than leaving them pending.
-  if (latest === null) {
+  if (latest === null)
     return handOver(binding, event, 'the chat could not be read');
-  }
-  if (!result.ok) {
+  if (!result.ok)
     return handOver(binding, event, 'the assistant was unavailable');
-  }
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);
 
@@ -223,21 +219,19 @@ export async function runChatAutoReply(
   const sent = await postAssistantMessage(binding, {
     conversationId,
     content: result.reply.reply,
-    ...(result.santaOffers?.length
-      ? { contentAttributes: { [CHAT_SANTA_OFFERS_KEY]: result.santaOffers } }
-      : {}),
-    ...(result.checkoutName
-      ? { checkoutName: { for_message_id: event.id, ...result.checkoutName } }
-      : {}),
-    ...(result.suggestions?.length
-      ? {
-          followUps: { for_message_id: event.id, actions: result.suggestions },
-        }
-      : {}),
-    ...(result.specHighlights?.length
-      ? { specHighlights: result.specHighlights }
-      : {}),
-    ...(result.deliveryQuote ? { deliveryQuote: result.deliveryQuote } : {}),
+    contentAttributes: result.santaOffers?.length
+      ? { [CHAT_SANTA_OFFERS_KEY]: result.santaOffers }
+      : undefined,
+    checkoutName: result.checkoutName
+      ? { for_message_id: event.id, ...result.checkoutName }
+      : undefined,
+    followUps: result.suggestions?.length
+      ? { for_message_id: event.id, actions: result.suggestions }
+      : undefined,
+    specHighlights: result.specHighlights?.length
+      ? result.specHighlights
+      : undefined,
+    deliveryQuote: result.deliveryQuote,
   });
   // A rejected reply (an expired bot credential, say) must not leave the
   // customer pending with nobody queued: a person takes it from here.
@@ -254,12 +248,10 @@ export async function runChatAutoReply(
         conversationId,
         content: cards.map((card) => card.name).join(', '),
         cards,
-        ...(result.cartAction
-          ? { cartAction: { for_message_id: event.id, ...result.cartAction } }
-          : {}),
-        ...(result.comparisonCard
-          ? { comparisonCard: result.comparisonCard }
-          : {}),
+        cartAction: result.cartAction
+          ? { for_message_id: event.id, ...result.cartAction }
+          : undefined,
+        comparisonCard: result.comparisonCard,
       });
       if (!cardSent) {
         return handOver(binding, event, 'the product cards could not be sent');

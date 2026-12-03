@@ -9,6 +9,7 @@ import type {
 import { projectChatProductCard } from './project-chat-product-card';
 
 const MAX_SNAPSHOT_BYTES = 24_000;
+const UTF8_ENCODER = new TextEncoder();
 
 export function formatCardVariantHighlight(
   product: ChatwootProductCard | undefined
@@ -88,7 +89,7 @@ export function enrichChatAutoReplyCard(
   const highlight = formatCardVariantHighlight(inspected);
   const priceLabel = formatInspectedPriceLabel(inspected) ?? card.priceLabel;
   const fitsSnapshot =
-    Buffer.byteLength(JSON.stringify(inspected)) <= MAX_SNAPSHOT_BYTES;
+    UTF8_ENCODER.encode(JSON.stringify(inspected)).length <= MAX_SNAPSHOT_BYTES;
   return {
     ...card,
     ...(priceLabel ? { priceLabel } : {}),

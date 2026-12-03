@@ -155,8 +155,21 @@ export async function handleQuizCheckIn(
       'get_quiz_edge_pass_subject_v1',
       { p_event_id: eventId }
     );
-    if (projection.error)
+    if (projection.error) {
+      if (
+        projection.error.code === '42501' &&
+        projection.error.message === 'verified_email_required'
+      ) {
+        return NextResponse.json(
+          {
+            code: 'QUIZ_VERIFIED_EMAIL_REQUIRED',
+            error: 'Verify your email before joining the quiz.',
+          },
+          { status: 403 }
+        );
+      }
       return quizRpcClientErrorResponse(projection.error) ?? rpcErrorResponse();
+    }
     if (projection.data !== null) {
       const subject = quizEdgePassSubjectSchema.safeParse(projection.data);
       if (

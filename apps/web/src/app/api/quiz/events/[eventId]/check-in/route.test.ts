@@ -286,6 +286,15 @@ describe('player pass prewarming', () => {
       expect(await (await issue()).json()).toEqual({ enabled: false });
       expect(mocks.rpc).toHaveBeenCalledTimes(1);
       mocks.rpc.mockResolvedValue({
+        data: null,
+        error: { code: '42501', message: 'verified_email_required' },
+      });
+      const emailRequired = await issue();
+      expect(emailRequired.status).toBe(403);
+      expect(await emailRequired.json()).toMatchObject({
+        code: 'QUIZ_VERIFIED_EMAIL_REQUIRED',
+      });
+      mocks.rpc.mockResolvedValue({
         data: {
           eventId: EVENT_ID,
           userId: USER_ID,

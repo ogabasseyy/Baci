@@ -32,6 +32,24 @@ export interface IssueWorkerPreviewSessionInput {
   dispatchTimeoutMs?: number;
 }
 
+type WorkerPreviewSessionIdentity = Omit<
+  IssueWorkerPreviewSessionInput,
+  'declaredAssets' | 'dispatchTimeoutMs'
+>;
+
+function matchesSessionIdentity(
+  entry: WorkerPreviewSessionEntry,
+  identity: WorkerPreviewSessionIdentity
+): boolean {
+  return (
+    entry.merchantId === identity.merchantId &&
+    entry.merchantSlug === identity.merchantSlug &&
+    entry.ownerUserId === identity.ownerUserId &&
+    entry.buildDigest === identity.buildDigest &&
+    entry.sourceDigest === identity.sourceDigest
+  );
+}
+
 const DEFAULT_IDLE_TTL_MS = 15 * 60_000;
 const DEFAULT_MAX_SESSIONS_PER_MERCHANT = 4;
 const DEFAULT_MAX_SESSIONS_TOTAL = 16;
@@ -132,11 +150,7 @@ export function createWorkerPreviewSessionRegistry(deps: {
       if (
         existing &&
         !existing.harness.isDisposed() &&
-        existing.merchantId === input.merchantId &&
-        existing.merchantSlug === input.merchantSlug &&
-        existing.ownerUserId === input.ownerUserId &&
-        existing.buildDigest === input.buildDigest &&
-        existing.sourceDigest === input.sourceDigest
+        matchesSessionIdentity(existing, input)
       ) {
         existing.lastAccessedAt = currentTime;
         sessions.delete(key);
@@ -216,14 +230,14 @@ export function createWorkerPreviewSessionRegistry(deps: {
         pending.delete(settled);
       }
     },
-    getSession(merchantId: string, buildId: string) {
+    getSession(identity: WorkerPreviewSessionIdentity) {
       const currentTime = now();
       for (const h of pruneIdle(currentTime)) {
         void h.close().catch(() => undefined);
       }
-      const key = keyOf(merchantId, buildId);
+      const key = keyOf(identity.merchantId, identity.buildId);
       const found = sessions.get(key);
-      if (!found || found.merchantId !== merchantId) return undefined;
+      if (!found || !matchesSessionIdentity(found, identity)) return undefined;
       if (found.harness.isDisposed()) {
         sessions.delete(key);
         return undefined;

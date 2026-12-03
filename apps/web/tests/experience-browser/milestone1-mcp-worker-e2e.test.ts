@@ -12,6 +12,7 @@ import {
   startPortableMcpTestCluster,
 } from './milestone1-mcp-harness.test-support';
 import {
+  ACTOR_A_ID,
   ACTOR_B_ID,
   MERCHANT_A_ID,
   PRODUCT_ORBIT_ID,
@@ -165,10 +166,18 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         (await cluster.vault.read(jsTicket, 'app.js')).bytes
       ).toString('utf8');
 
-      const activeSession = cluster.previewRegistry.getSession(
-        MERCHANT_A_ID,
-        build2.buildId
+      const jobSource = cluster.store.jobs.get(
+        (job2.value as { jobId: string }).jobId
       );
+      if (!jobSource) throw new Error('Missing Worker preview build job');
+      const activeSession = cluster.previewRegistry.getSession({
+        merchantId: MERCHANT_A_ID,
+        merchantSlug: 'orbit-gadgets',
+        ownerUserId: ACTOR_A_ID,
+        buildId: build2.buildId,
+        buildDigest: build2.buildDigest,
+        sourceDigest: jobSource.source_digest,
+      });
       if (!activeSession) throw new Error('Missing Worker preview session');
       const pdpRes = await activeSession.harness.fetch(
         new Request(

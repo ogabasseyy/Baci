@@ -144,10 +144,23 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
       parsedPreviewUrl2.searchParams.get('preview_token') ?? '';
     expect(previewToken2).toMatch(/^prv_/);
 
-    const activeSession = cluster.previewRegistry.getSession(
-      merchantA,
-      build2.buildId
-    );
+    const jobSource = await cluster.clientA
+      .from('experience_jobs')
+      .select('source_digest')
+      .eq('merchant_id', merchantA)
+      .eq('id', (job2.value as { jobId: string }).jobId)
+      .single();
+    if (jobSource.error || !jobSource.data) {
+      throw new Error('Missing Worker preview build job');
+    }
+    const activeSession = cluster.previewRegistry.getSession({
+      merchantId: merchantA,
+      merchantSlug: 'orbit-gadgets',
+      ownerUserId: cluster.actorA,
+      buildId: build2.buildId,
+      buildDigest: build2.buildDigest,
+      sourceDigest: jobSource.data.source_digest as string,
+    });
     if (!activeSession) throw new Error('Missing Worker preview session');
     const activeHarness = activeSession.harness;
 

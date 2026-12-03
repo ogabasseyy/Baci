@@ -222,13 +222,16 @@ describe('worker-preview execution deadline', () => {
         }),
       } as never,
     });
-    const s1 = await registry.issueSession({
+    const lookup = {
       merchantId: '11111111-1111-4111-8111-111111111111',
       merchantSlug: 'orbit-gadgets',
       ownerUserId: 'owner-1',
       buildId: 'build-retry',
       buildDigest: 'b'.repeat(64),
       sourceDigest: conditionalRelease.sourceDigest,
+    };
+    const s1 = await registry.issueSession({
+      ...lookup,
       dispatchTimeoutMs: 250,
     });
     const timedOut = await s1.harness.fetch(
@@ -238,9 +241,7 @@ describe('worker-preview execution deadline', () => {
     );
     expect(timedOut.status).toBe(504);
     expect(s1.harness.isDisposed()).toBe(true);
-    expect(
-      registry.getSession('11111111-1111-4111-8111-111111111111', 'build-retry')
-    ).toBeUndefined();
+    expect(registry.getSession(lookup)).toBeUndefined();
 
     const s2 = await registry.issueSession({
       merchantId: '11111111-1111-4111-8111-111111111111',

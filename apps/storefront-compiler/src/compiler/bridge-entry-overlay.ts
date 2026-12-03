@@ -108,6 +108,7 @@ export function buildDeclaredAssetsMap(
         declaredAssetIds.has(origId) ||
         !origId.startsWith('catalog-product-') ||
         !/^[a-z0-9-]{1,80}$/.test(origId) ||
+        !/^m-catprod-[a-f0-9]{16}(?:-[1-9][0-9]*)?$/.test(mappedId) ||
         !declaredAssetIds.has(mappedId)
       ) {
         throw new StorefrontCompilerError(

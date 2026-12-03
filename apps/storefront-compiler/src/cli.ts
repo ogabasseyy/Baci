@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { compileStorefrontWorker } from './compiler/compile-storefront';
 
-/** Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB envelope; paired with oci-policy 2048 MiB / 60s runsc limits. */
+/** Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB envelope; paired with OCI build resource limits and the runner transport ceiling of two active jobs. */
 export const MAX_STDIN_BYTES = 26 * 1024 * 1024;
 export const STDIN_READ_TIMEOUT_MS = 15_000;
 

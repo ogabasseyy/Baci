@@ -105,6 +105,8 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
         digest: sha256Hex([readFileSync(inputReal, 'utf8')]),
       });
     }
+    // Only on a cache miss, parse the emitted JavaScript without rebundling:
+    // the TypeScript bundle metadata can list an export erased from the JS.
     const jsProbe = buildSync({
       stdin: { contents: emittedJs, loader: 'js' },
       bundle: false,

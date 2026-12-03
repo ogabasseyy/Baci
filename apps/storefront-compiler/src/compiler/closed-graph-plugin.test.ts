@@ -186,6 +186,16 @@ describe('closed-graph-plugin', () => {
       })
     ).toThrow(/Invalid assetIdAliases entry/);
     expect(() =>
+      buildDeclaredAssetsMap(new Set(['catalog-product-other']), {
+        'catalog-product-hero': 'catalog-product-other',
+      })
+    ).toThrow(/Invalid assetIdAliases entry/);
+    expect(() =>
+      buildDeclaredAssetsMap(new Set(['merchant-hero']), {
+        'catalog-product-hero': 'merchant-hero',
+      })
+    ).toThrow(/Invalid assetIdAliases entry/);
+    expect(() =>
       buildDeclaredAssetsMap(new Set(['catalog-product-hero', remapped]), {
         'catalog-product-hero': remapped,
       })

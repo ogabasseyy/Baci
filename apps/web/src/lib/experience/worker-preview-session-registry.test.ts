@@ -121,7 +121,17 @@ describe('worker-preview-session-registry concurrency', () => {
 
     // Touch b1 so b2 is LRU, then issuing b3 evicts & disposes b2
     clock = 3_000;
-    expect(registry.getSession(merchantId, 'b1')).toBe(s1);
+    const lookup = { ...baseReq, buildId: 'b1' };
+    expect(registry.getSession(lookup)).toBe(s1);
+    for (const identity of [
+      { merchantId: 'other-merchant' },
+      { merchantSlug: 'other-slug' },
+      { ownerUserId: 'other-owner' },
+      { buildDigest: 'e'.repeat(64) },
+      { sourceDigest: 'f'.repeat(64) },
+    ]) {
+      expect(registry.getSession({ ...lookup, ...identity })).toBeUndefined();
+    }
     clock = 4_000;
     const s3 = await registry.issueSession({ ...baseReq, buildId: 'b3' });
     expect(s2.harness.isDisposed()).toBe(true);
@@ -130,7 +140,7 @@ describe('worker-preview-session-registry concurrency', () => {
 
     // Advance past idleTtlMs -> both s1 and s3 expire and dispose
     clock = 10_000;
-    expect(registry.getSession(merchantId, 'b1')).toBeUndefined();
+    expect(registry.getSession(lookup)).toBeUndefined();
     expect(s1.harness.isDisposed()).toBe(true);
     expect(s3.harness.isDisposed()).toBe(true);
     await registry.closeAll();

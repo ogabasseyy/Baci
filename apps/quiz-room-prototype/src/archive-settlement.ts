@@ -107,9 +107,9 @@ export class ArchiveSettlement {
       awards = state.awards,
       part?: Step['part'],
       exclusionCursor?: string
-    ) =>
-      this.db.exec(
-        'UPDATE settlement_archive_job SET state=? WHERE event=? AND state=?',
+    ) => {
+      const updated = this.db.exec(
+        'UPDATE settlement_archive_job SET state=? WHERE event=? AND state=? RETURNING id',
         JSON.stringify({
           phase,
           cursor,
@@ -121,6 +121,10 @@ export class ArchiveSettlement {
         event.eventId,
         row.state
       );
+      // A stale step must roll back any writes in its checkpoint transaction.
+      if (updated.rows.length !== 1)
+        throw new Error('Archive settlement step changed');
+    };
     const sealFor = (room: string) => {
       const entry = this.db.exec<{ manifest: string }>(
         'SELECT manifest FROM settlement_archive_seals WHERE room=?',
@@ -227,22 +231,24 @@ export class ArchiveSettlement {
         awardAttemptIds: unknown;
       };
       const excluded = ids(result.excludedAttemptIds);
-      if (excluded.length) {
-        rank.exclude(excluded);
-        rank.prepare();
-      }
-      if (result.committed === true) {
-        save('publish', 0, ids(result.awardAttemptIds));
-        return;
-      }
-      if (
-        !Number.isSafeInteger(result.nextCursor) ||
-        result.nextCursor === null ||
-        result.nextCursor < 0 ||
-        (!excluded.length && result.nextCursor <= state.cursor)
-      )
-        throw new Error('Invalid candidate continuation');
-      save('award', result.nextCursor);
+      this.db.transactionSync(() => {
+        if (excluded.length) {
+          rank.exclude(excluded);
+          rank.prepare();
+        }
+        if (result.committed === true) {
+          save('publish', 0, ids(result.awardAttemptIds));
+          return;
+        }
+        if (
+          !Number.isSafeInteger(result.nextCursor) ||
+          result.nextCursor === null ||
+          result.nextCursor < 0 ||
+          (!excluded.length && result.nextCursor <= state.cursor)
+        )
+          throw new Error('Invalid candidate continuation');
+        save('award', result.nextCursor);
+      });
       return;
     }
     const meta = archiveResultMetadata(

@@ -4,6 +4,7 @@ import {
   orchestrateMaterializeShards,
 } from './materialize-shards-orchestrator';
 import type { PublishedShardEventMetadata } from './result-shard';
+import { readArchiveObject } from './room-archive';
 import { requireConfiguredSecret } from './ticket';
 
 interface Bindings {
@@ -51,11 +52,7 @@ export function archiveWorkerServices(
   return {
     secret,
     shards: shardCount,
-    async read(key: string) {
-      const object = await bucket.get(key);
-      if (!object) throw new Error('Missing sealed archive');
-      return object.text();
-    },
+    read: (key: string) => readArchiveObject(bucket, key),
     async rpc(name: string, body: Record<string, unknown>) {
       const res = await fetch(new URL(`/rest/v1/rpc/${name}`, url), {
         method: 'POST',

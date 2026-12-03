@@ -1,0 +1,17 @@
+# Quiz edge archive retention and deletion
+
+Keep live events on `v1_pg_admissions` until the retention and account-deletion decisions in the [live quiz production design](../superpowers/specs/2026-08-04-live-quiz-production-experience-design.md#open-approval-items) are approved for the R2 archive and the deletion procedure has been verified. The event column and preparation RPC default to `v1_pg_admissions`. Leave `admissionSettlementVersion` unset or explicitly select `v1_pg_admissions` in the Edge Rooms launch request. The equivalent direct RPC argument is `p_admission_settlement_version`. `v2_edge_manifest` is an explicit per-event choice, and the preparation RPC also requires the archive signing key to be provisioned. Existing live events keep their pinned settlement version.
+
+## Data and recovery
+
+`QUIZ_ARCHIVE_R2` stores a root and numbered NDJSON parts for each sealed room under `quiz-archive/v2/<eventId>/`. The parts contain per-player IDs, leaderboard usernames, outcomes, and attempt bundles with device hashes and answer transcripts. Treat the objects and any recovery copies as private player data. Restrict access to the Worker and authorized recovery operators.
+
+The Worker verifies a signed root and checksums for the parts before reading attempts. It excludes deleted or blocked attempts and aliases suppressed names when materializing results. Those changes affect results and leaderboard reads. The signed R2 objects remain intact. Settlement clears its temporary SQLite staging data, and the room and result shards have separate expiry rules. The repository defines no R2 expiry or account-deletion job for these objects.
+
+## Authorized cleanup
+
+1. Record the event ID, the deletion request or approved retention decision, and whether the event still needs the signed objects for settlement, reconciliation, or recovery. Check the event's terminal settlement and publication state before releasing the recovery copy. Escalate a request affecting an event still in recovery to the privacy and quiz operations owners.
+2. If the approved disposition is whole-event erasure and recovery no longer needs the archive, use the configured private bucket. List every page under the exact event prefix. Review the root and part keys, including incomplete room writes, before deleting those keys. Re-list the same prefix to verify it is empty. Apply the same approved disposition to any separately retained recovery copies.
+3. Record when the deletion was approved, completed, and verified. Include the event ID and object count without copying player data into the record. If objects remain, keep the request open and retry cleanup for the same event.
+
+Each part can contain multiple players, and rewriting a part changes its checksum chain. For a request covering one player, the current implementation has no supported selective R2 erase operation that preserves signed recovery. Escalate the request for an approved disposition. A suppressed leaderboard or an expired result shard does not complete R2 deletion.

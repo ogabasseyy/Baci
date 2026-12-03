@@ -43,3 +43,21 @@ describe('archive settlement RPC credentials', () => {
     );
   });
 });
+
+it('rejects oversized archive objects before reading their text', async () => {
+  const text = vi.fn(async () => 'unread');
+  const services = archiveWorkerServices(
+    {
+      ...bindings,
+      SUPABASE_ANON_KEY: 'project-anon-key',
+      QUIZ_ARCHIVE_R2: {
+        get: async () => ({ size: 10 * 1024 * 1024, text }),
+      } as unknown as R2Bucket,
+    },
+    1,
+    getShard
+  );
+
+  await expect(services.read('sealed-part')).rejects.toThrow(/size limit/);
+  expect(text).not.toHaveBeenCalled();
+});

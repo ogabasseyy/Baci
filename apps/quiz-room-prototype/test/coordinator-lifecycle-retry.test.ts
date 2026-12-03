@@ -108,6 +108,51 @@ describe('Coordinator lifecycle retries, batching, and early cancellation', () =
     storage.close();
   });
 
+  it('keeps archive progress in the sweep when lower-attempt retries fill the batch', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const archive = 'evt:archive';
+    const retryRooms = Array.from(
+      { length: 33 },
+      (_, index) => `evt:retry-${index}`
+    );
+    const now = 1750000000000;
+    const sealRoom = vi.fn(
+      async ({
+        eventId,
+        roomId,
+        persistedCloseAtMs,
+        mode,
+      }: Parameters<
+        import('../src/coordinator').CoordinatorRoomClient['sealRoom']
+      >[0]) => buildManifest(eventId, roomId, persistedCloseAtMs, mode)
+    );
+    const coord = new EventCoordinatorEngine({
+      storage,
+      roomClient: { sealRoom },
+    });
+    coord.freezeExpectedRooms({
+      eventId: 'evt',
+      endsAtMs: now - 1,
+      expectedRoomIds: [archive, ...retryRooms],
+      nowMs: now - 100,
+    });
+    storage.exec("UPDATE coordinator_room_seals SET status='retry',attempts=1");
+    storage.exec(
+      "UPDATE coordinator_room_seals SET status='archiving',attempts=8 WHERE room_id=?",
+      archive
+    );
+    await coord.sweepClose({
+      eventId: 'evt',
+      nowMs: now,
+      maxRoomsPerSweep: 32,
+    });
+    const selected = sealRoom.mock.calls.map(([params]) => params.roomId);
+    expect(selected).toHaveLength(32);
+    expect(selected).toContain(archive);
+    expect(selected.some((roomId) => retryRooms.includes(roomId))).toBe(true);
+    storage.close();
+  });
+
   it('retries partial early cancellations before endsAtMs with exponential backoff', async () => {
     const storage = new NodeSqliteAdapter(':memory:');
     let failSecondRoom = true;

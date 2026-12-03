@@ -429,16 +429,25 @@ export class EventCoordinatorEngine {
       ).rows;
 
       const limit = params.maxRoomsPerSweep ?? pendingRows.length;
-      const hasArchiveWork = pendingRows.some((r) => r.status === 'archiving');
+      const archivingRoom = pendingRows.find((r) => r.status === 'archiving');
+      const retryRoom = pendingRows.find((r) => r.status === 'retry');
       const pending = pendingRows.filter((r) => r.status !== 'retry');
+      let selected = archivingRoom || !pending.length ? pendingRows : pending;
+      if (archivingRoom && retryRoom && limit >= 2) {
+        // Give both queues a slot before filling the rest in attempt order.
+        selected = [
+          archivingRoom,
+          retryRoom,
+          ...selected.filter(
+            (room) => room !== archivingRoom && room !== retryRoom
+          ),
+        ];
+      }
       return {
         endsAtMs: meta.ends_at_ms,
         persistedCloseAtMs,
         sealMode: (meta.seal_mode as QuizRoomSealMode | null) ?? mode,
-        pendingRooms: (hasArchiveWork || !pending.length
-          ? pendingRows
-          : pending
-        ).slice(0, limit),
+        pendingRooms: selected.slice(0, limit),
       };
     });
 

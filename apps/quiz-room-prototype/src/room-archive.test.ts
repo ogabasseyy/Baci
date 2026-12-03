@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sha256Hex } from './crypto';
+import { sha256Hex, utf8ByteLength } from './crypto';
 import {
   finishRoomArchive,
   initialArchiveProgress,
@@ -15,7 +15,9 @@ describe('room archive', () => {
       },
       async get(key: string) {
         const value = data.get(key);
-        return value === undefined ? null : { text: async () => value };
+        return value === undefined
+          ? null
+          : { size: utf8ByteLength(value), text: async () => value };
       },
     };
     const seal = {
@@ -56,7 +58,9 @@ describe('room archive', () => {
           throw new Error('Lost read-back');
         }
         const value = data.get(key);
-        return value === undefined ? null : { text: async () => value };
+        return value === undefined
+          ? null
+          : { size: utf8ByteLength(value), text: async () => value };
       },
     };
     const seal = {

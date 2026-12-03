@@ -39,7 +39,9 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     },
     async get(key: string) {
       const value = storage.get(key);
-      return value === undefined ? null : { text: async () => value };
+      return value === undefined
+        ? null
+        : { size: Buffer.byteLength(value), text: async () => value };
     },
   };
   const now = Date.now();
@@ -311,6 +313,60 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   db.close();
 });
 
+it('rolls back exclusion writes from a concurrent stale settlement step', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  try {
+    const job = new ArchiveSettlement(db);
+    const eventId = 'event';
+    db.exec(
+      'INSERT INTO settlement_archive_job(id,event,state) VALUES(1,?,?)',
+      eventId,
+      JSON.stringify({ phase: 'exclusions', cursor: 0, awards: [] })
+    );
+    const snapshot = {
+      eventId,
+      expectedRoomIds: ['empty'],
+      endsAtMs: Date.now(),
+      allRoomsSealed: true,
+      manifestChecksumSha256: 'a'.repeat(64),
+    };
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const page = (blockedAttemptIds: string[]) => ({
+      blockedAttemptIds,
+      deletedCustomerIds: [],
+      blockedCustomerIds: [],
+      suppressedAttemptIds: [],
+      nextCursor: null,
+    });
+    const deps = {
+      secret: 'key',
+      shards: 1,
+      read: vi.fn(),
+      materialize: vi.fn(),
+      metadata: vi.fn(),
+      rpc: vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          await gate;
+          return page(['stale']);
+        })
+        .mockResolvedValueOnce(page(['winner'])),
+    };
+    const stale = job.advance(snapshot, deps);
+    await job.advance(snapshot, deps);
+    release();
+    await expect(stale).rejects.toThrow('Archive settlement step changed');
+    expect(db.exec('SELECT id FROM archive_exclusions').rows).toEqual([
+      { id: 'winner' },
+    ]);
+  } finally {
+    db.close();
+  }
+});
+
 it('publishes cancellation without requesting awards when the event is cancelled after its room seals', async () => {
   const db = new NodeSqliteAdapter(':memory:');
   const job = new ArchiveSettlement(db);
@@ -320,7 +376,7 @@ it('publishes cancellation without requesting awards when the event is cancelled
       body = value;
     },
     async get() {
-      return { text: async () => body };
+      return { size: Buffer.byteLength(body), text: async () => body };
     },
   };
   const seal: QuizRoomSealManifest = {
@@ -406,7 +462,8 @@ it('returns HTTP 202 after eight archived parts and finishes the ninth from the 
             if (!parts.has(key)) parts.set(key, body);
           },
           async get(key: string) {
-            return { text: async () => parts.get(key) ?? '' };
+            const value = parts.get(key) ?? '';
+            return { size: Buffer.byteLength(value), text: async () => value };
           },
         },
       },

@@ -1,16 +1,19 @@
 import type { ArchiveAttempt } from './archive-ranking';
 import type { QuizRoomSealManifest } from './contracts';
-import { hmacSha256Base64Url, sha256Hex } from './crypto';
+import { hmacSha256Base64Url, sha256Hex, utf8ByteLength } from './crypto';
 
 type Seal = Pick<
   QuizRoomSealManifest,
   'eventId' | 'roomId' | 'attemptCount' | 'roomChecksumSha256'
 >;
 interface ArchiveBucket {
-  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  get(key: string): Promise<Pick<R2ObjectBody, 'size' | 'text'> | null>;
   put(key: string, value: string, options: R2PutOptions): Promise<unknown>;
 }
 export const ARCHIVE_PAGE_SIZE = 32;
+// Room pages target 1 MiB of row data. Allow headroom for the chain header
+// and single-row pages, then apply the same limit to writes and R2 reads.
+const MAX_ARCHIVE_OBJECT_BYTES = 2 * 1024 * 1024;
 export interface ArchiveReceipt {
   archiveKey: string;
   archiveSha256: string;
@@ -49,7 +52,27 @@ function archiveKey(seal: Seal) {
 export function archivePartKey(key: string, part: number) {
   return `${key}.parts/${part}.ndjson`;
 }
+function assertArchiveObjectSize(bytes: number) {
+  if (
+    !Number.isSafeInteger(bytes) ||
+    bytes < 0 ||
+    bytes > MAX_ARCHIVE_OBJECT_BYTES
+  )
+    throw new Error('Room archive object exceeds size limit');
+}
+
+export async function readArchiveObject(
+  bucket: Pick<ArchiveBucket, 'get'>,
+  key: string
+) {
+  const stored = await bucket.get(key);
+  if (!stored) throw new Error('Missing sealed archive');
+  assertArchiveObjectSize(stored.size);
+  return stored.text();
+}
+
 async function writeVerified(bucket: ArchiveBucket, key: string, body: string) {
+  assertArchiveObjectSize(utf8ByteLength(body));
   const checksum = await sha256Hex(body);
   await bucket.put(key, body, {
     onlyIf: { etagDoesNotMatch: '*' },
@@ -57,8 +80,7 @@ async function writeVerified(bucket: ArchiveBucket, key: string, body: string) {
   });
   // A failed conditional put returns null when an earlier write already won.
   // Verify that same immutable object as part of the retry.
-  const stored = await bucket.get(key);
-  if (!stored || (await sha256Hex(await stored.text())) !== checksum)
+  if ((await sha256Hex(await readArchiveObject(bucket, key))) !== checksum)
     throw new Error('Room archive checksum mismatch');
   return checksum;
 }

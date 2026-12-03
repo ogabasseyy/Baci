@@ -11,9 +11,9 @@ import type { JumiaWebOrderCredentialScope } from './web-order-sync-credential';
 import { isBoundedJumiaStorageKey } from './web-order-sync-selection';
 
 // The SQL finish operation cannot attest a larger lease manifest.
-const MAX_ORDER_LEASE_MEMBERS = 1_000;
-const MAX_ORDER_LEASE_ITEMS = 10_000;
-const MAX_ITEMS_PER_ORDER = 128;
+export const MAX_ORDER_LEASE_MEMBERS = 1_000;
+export const MAX_ORDER_LEASE_ITEMS = 10_000;
+export const MAX_ITEMS_PER_ORDER = 128;
 
 type BoundWindow = Readonly<{
   leaseId: string;
@@ -75,7 +75,7 @@ const readyReceipt = z.strictObject({
   ),
 });
 
-function listingFingerprint(order: JumiaOrder): string {
+export function getJumiaOrderListingFingerprint(order: JumiaOrder): string {
   // Hash the entire parsed listing, including nested and optional fields, so
   // updating a mapper cannot silently leave a newly consumed field unbound.
   // v1 uses UTF-8 of a domain separator and stable JSON, not raw wire bytes.
@@ -84,6 +84,60 @@ function listingFingerprint(order: JumiaOrder): string {
     .update(stableStringify(order), 'utf8')
     .digest('hex');
   return `v1:sha256:${digest}`;
+}
+
+export function pinJumiaOrderWindow(window: OrderWindow): OrderWindow | null {
+  const upperMs = Date.parse(window.updatedBefore);
+  const lowerMs = Date.parse(window.updatedAfter);
+  const priorMs = Date.parse(window.priorCursor);
+  if (
+    !isBoundedJumiaStorageKey(window.priorCursor) ||
+    !Number.isFinite(priorMs) ||
+    !Number.isFinite(upperMs) ||
+    priorMs >= upperMs ||
+    upperMs > Date.now() ||
+    getJumiaSyncLowerBound(window.priorCursor, upperMs) !== window.updatedAfter
+  )
+    return null;
+  const ids = new Set<string>();
+  for (const { orderId, updatedAt } of window.members) {
+    const updatedMs = Date.parse(updatedAt);
+    if (
+      !isBoundedJumiaStorageKey(orderId) ||
+      !isBoundedJumiaStorageKey(updatedAt) ||
+      !Number.isFinite(updatedMs) ||
+      updatedMs < lowerMs ||
+      updatedMs > upperMs ||
+      // Date.parse can truncate a positive fractional part at the upper bound.
+      (updatedMs === upperMs && /\.\d*[1-9]/.test(updatedAt)) ||
+      ids.has(orderId)
+    )
+      return null;
+    ids.add(orderId);
+  }
+  return Object.freeze({
+    ...window,
+    scope: Object.freeze({ ...window.scope }),
+    members: Object.freeze(
+      window.members.map((member) => Object.freeze({ ...member }))
+    ),
+  });
+}
+
+export function getJumiaOrderWindowOverflowReason({ members }: OrderWindow) {
+  if (members.length > MAX_ORDER_LEASE_MEMBERS) return 'manifest_limit';
+  if (
+    members.some(
+      ({ totalItems }) => totalItems < 1 || totalItems > MAX_ITEMS_PER_ORDER
+    )
+  )
+    return 'member_item_limit';
+  if (
+    members.reduce((sum, { totalItems }) => sum + totalItems, 0) >
+    MAX_ORDER_LEASE_ITEMS
+  )
+    return 'item_budget';
+  return null;
 }
 
 function exactScope(
@@ -101,9 +155,8 @@ function exactScope(
   );
 }
 
-function pendingFromReceipt(
+export function readJumiaOrderWindowReadyReceipt(
   window: OrderWindow,
-  orders: JumiaOrder[],
   raw: unknown
 ) {
   if (
@@ -111,7 +164,7 @@ function pendingFromReceipt(
     typeof raw !== 'object' ||
     !('members' in raw) ||
     !Array.isArray(raw.members) ||
-    raw.members.length !== orders.length
+    raw.members.length !== window.members.length
   )
     return null;
   const receipt = readyReceipt.safeParse(raw);
@@ -127,22 +180,18 @@ function pendingFromReceipt(
   )
     return null;
 
-  const pending: JumiaOrder[] = [];
-  for (const [index, order] of orders.entries()) {
+  for (const [index, expected] of window.members.entries()) {
     const member = bound.members[index];
-    const expected = window.members[index];
     if (
       !member ||
-      !expected ||
       member.orderId !== expected.orderId ||
       member.updatedAt !== expected.updatedAt ||
       member.listingFingerprint !== expected.listingFingerprint ||
       member.totalItems !== expected.totalItems
     )
       return null;
-    if (member.status === 'pending') pending.push(order);
   }
-  return pending;
+  return bound;
 }
 
 export async function getPendingJumiaWindowOrders({
@@ -159,9 +208,10 @@ export async function getPendingJumiaWindowOrders({
   requireLive: () => void;
 }): Promise<JumiaOrder[] | null> {
   const { scope, priorCursor, updatedBefore } = binding;
-  const upperMs = Date.parse(updatedBefore);
-  const updatedAfter = getJumiaSyncLowerBound(priorCursor, upperMs);
-  const lowerMs = Date.parse(updatedAfter);
+  const updatedAfter = getJumiaSyncLowerBound(
+    priorCursor,
+    Date.parse(updatedBefore)
+  );
   const filters = {
     updatedAfter,
     updatedBefore,
@@ -197,55 +247,32 @@ export async function getPendingJumiaWindowOrders({
     nextToken = page.nextToken;
   }
 
-  const orderIds = new Set<string>();
   const members = [];
-  let childCount = 0;
-  let unsupportedChildCount = false;
   for (const order of orders) {
-    if (!isBoundedJumiaStorageKey(order.updatedAt)) return null;
-    const updatedMs = Date.parse(order.updatedAt);
     if (
-      !Number.isFinite(updatedMs) ||
-      updatedMs < lowerMs ||
-      updatedMs > upperMs ||
-      // Date.parse honors offsets but truncates sub-millisecond precision.
-      // Both SQL bounds are whole seconds; only equality at the upper bound
-      // can incorrectly admit an instant with a positive fractional part.
-      (updatedMs === upperMs && /\.\d*[1-9]/.test(order.updatedAt)) ||
       !isBoundedJumiaStorageKey(order.id) ||
-      orderIds.has(order.id) ||
+      !isBoundedJumiaStorageKey(order.updatedAt) ||
       order.country.code !== scope.countryCode ||
       order.shopIds.length !== 1 ||
       order.shopIds[0] !== scope.shopId
     )
       return null;
-    orderIds.add(order.id);
-    childCount += order.totalItems;
-    if (order.totalItems < 1 || order.totalItems > MAX_ITEMS_PER_ORDER)
-      unsupportedChildCount = true;
-    members.push(
-      Object.freeze({
-        orderId: order.id,
-        updatedAt: order.updatedAt,
-        listingFingerprint: listingFingerprint(order),
-        totalItems: order.totalItems,
-      })
-    );
+    members.push({
+      orderId: order.id,
+      updatedAt: order.updatedAt,
+      listingFingerprint: getJumiaOrderListingFingerprint(order),
+      totalItems: order.totalItems,
+    });
   }
 
-  const window = Object.freeze({
-    ...binding,
-    updatedAfter,
-    members: Object.freeze(members),
-  });
+  const window = pinJumiaOrderWindow({ ...binding, updatedAfter, members });
+  if (!window) return null;
   requireLive();
   const receipt = await attest(window, signal);
   requireLive();
-  if (
-    orders.length > MAX_ORDER_LEASE_MEMBERS ||
-    childCount > MAX_ORDER_LEASE_ITEMS ||
-    unsupportedChildCount
-  )
-    return null;
-  return pendingFromReceipt(window, orders, receipt);
+  if (getJumiaOrderWindowOverflowReason(window)) return null;
+  const ready = readJumiaOrderWindowReadyReceipt(window, receipt);
+  return ready
+    ? orders.filter((_, index) => ready.members[index]?.status === 'pending')
+    : null;
 }

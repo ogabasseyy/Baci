@@ -240,6 +240,21 @@ BEGIN
       RAISE;
     END IF;
   END;
+
+  -- 5. Indian ampersand state aliases normalize identically to shared resolver
+  PERFORM 1
+  FROM private.normalize_pay_on_delivery_destination_v1('India', 'Jammu & Kashmir', NULL)
+  WHERE country_code = 'IN' AND subdivision_code = 'IN-JK';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Expected Jammu & Kashmir to normalize to IN-JK';
+  END IF;
+
+  PERFORM 1
+  FROM private.normalize_pay_on_delivery_destination_v1('India', 'Andaman & Nicobar Islands', NULL)
+  WHERE country_code = 'IN' AND subdivision_code = 'IN-AN';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Expected Andaman & Nicobar Islands to normalize to IN-AN';
+  END IF;
 END;
 $$;
 

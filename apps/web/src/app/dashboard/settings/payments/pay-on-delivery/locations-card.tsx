@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  buildPayOnDeliveryLocationInputs,
   getPayOnDeliverySubdivisions,
   type PayOnDeliveryLocation,
   type PayOnDeliveryLocationInput,
@@ -35,6 +36,34 @@ interface PodLocationsCardProps {
 
 const EMPTY_LOCATIONS: readonly PayOnDeliveryLocation[] = [];
 const EMPTY_ZONES: readonly PayOnDeliveryShippingZoneOption[] = [];
+
+function LocationChip({
+  label,
+  checked,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const tone = checked
+    ? 'border-primary bg-primary text-primary-foreground'
+    : 'border-border bg-background hover:border-primary/50';
+  return (
+    <button
+      type="button"
+      aria-pressed={checked}
+      disabled={disabled}
+      onClick={onClick}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${tone}`}
+    >
+      {checked && <Check className="size-3" aria-hidden="true" />}
+      <span>{label}</span>
+    </button>
+  );
+}
 
 export function PodLocationsCard({
   locationMode = 'all',
@@ -81,35 +110,24 @@ export function PodLocationsCard({
   const toggleItem = (
     setter: React.Dispatch<React.SetStateAction<string[]>>,
     value: string
-  ) => {
+  ) =>
     setter((prev) =>
       prev.includes(value)
         ? prev.filter((item) => item !== value)
         : [...prev, value]
     );
-  };
+
+  const nextLocations = buildPayOnDeliveryLocationInputs(
+    locations,
+    selectedZoneIds,
+    selectedSubdivisions
+  );
 
   const handleSave = async () => {
-    await onSaveLocations({
-      locationMode: mode,
-      locations: [
-        ...selectedZoneIds.map((shippingZoneId) => ({
-          locationType: 'shipping_zone' as const,
-          shippingZoneId,
-          countryCode: null,
-          subdivisionCode: null,
-        })),
-        ...selectedSubdivisions.map((subdivisionCode) => ({
-          locationType: 'subdivision' as const,
-          shippingZoneId: null,
-          countryCode: subdivisionCode.slice(0, 2),
-          subdivisionCode,
-        })),
-      ],
-    });
+    await onSaveLocations({ locationMode: mode, locations: nextLocations });
   };
 
-  const totalSelected = selectedZoneIds.length + selectedSubdivisions.length;
+  const totalSelected = nextLocations.length;
 
   return (
     <Card>
@@ -199,28 +217,15 @@ export function PodLocationsCard({
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {activeZones.map((zone) => {
-                    const checked = selectedZoneIds.includes(zone.id);
-                    return (
-                      <button
-                        key={zone.id}
-                        type="button"
-                        aria-pressed={checked}
-                        disabled={saving}
-                        onClick={() => toggleItem(setSelectedZoneIds, zone.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                          checked
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border bg-background hover:border-primary/50'
-                        }`}
-                      >
-                        {checked && (
-                          <Check className="size-3.5" aria-hidden="true" />
-                        )}
-                        <span>{zone.name}</span>
-                      </button>
-                    );
-                  })}
+                  {activeZones.map((zone) => (
+                    <LocationChip
+                      key={zone.id}
+                      label={zone.name}
+                      checked={selectedZoneIds.includes(zone.id)}
+                      disabled={saving}
+                      onClick={() => toggleItem(setSelectedZoneIds, zone.id)}
+                    />
+                  ))}
                 </div>
               )}
             </div>
@@ -241,30 +246,17 @@ export function PodLocationsCard({
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto p-1">
-                  {filteredSubdivisions.map((sub) => {
-                    const checked = selectedSubdivisions.includes(sub.code);
-                    return (
-                      <button
-                        key={sub.code}
-                        type="button"
-                        aria-pressed={checked}
-                        disabled={saving}
-                        onClick={() =>
-                          toggleItem(setSelectedSubdivisions, sub.code)
-                        }
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                          checked
-                            ? 'border-primary bg-primary text-primary-foreground font-medium'
-                            : 'border-border bg-background hover:border-primary/50'
-                        }`}
-                      >
-                        {checked && (
-                          <Check className="size-3" aria-hidden="true" />
-                        )}
-                        <span>{sub.name}</span>
-                      </button>
-                    );
-                  })}
+                  {filteredSubdivisions.map((sub) => (
+                    <LocationChip
+                      key={sub.code}
+                      label={sub.name}
+                      checked={selectedSubdivisions.includes(sub.code)}
+                      disabled={saving}
+                      onClick={() =>
+                        toggleItem(setSelectedSubdivisions, sub.code)
+                      }
+                    />
+                  ))}
                 </div>
               </div>
             )}

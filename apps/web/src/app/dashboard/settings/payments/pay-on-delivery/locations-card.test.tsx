@@ -61,4 +61,61 @@ describe('PodLocationsCard', () => {
       });
     });
   });
+
+  it('preserves existing country locations when saving selected zones and states', async () => {
+    const onSaveLocations = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <PodLocationsCard
+        locationMode="selected"
+        locations={[
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            locationType: 'country',
+            shippingZoneId: null,
+            countryCode: 'GH',
+            subdivisionCode: null,
+            label: 'GH',
+            isActive: true,
+          },
+        ]}
+        shippingZones={[
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            name: 'Lagos Express',
+            isRestOfWorld: false,
+            active: true,
+            locationCount: 1,
+          },
+        ]}
+        merchantCountryCode="NG"
+        settingsVersion={3}
+        saving={false}
+        onSaveLocations={onSaveLocations}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lagos Express' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save locations/i }));
+
+    await waitFor(() => {
+      expect(onSaveLocations).toHaveBeenCalledWith({
+        locationMode: 'selected',
+        locations: [
+          {
+            locationType: 'country',
+            shippingZoneId: null,
+            countryCode: 'GH',
+            subdivisionCode: null,
+          },
+          {
+            locationType: 'shipping_zone',
+            shippingZoneId: '11111111-1111-4111-8111-111111111111',
+            countryCode: null,
+            subdivisionCode: null,
+          },
+        ],
+      });
+    });
+  });
 });

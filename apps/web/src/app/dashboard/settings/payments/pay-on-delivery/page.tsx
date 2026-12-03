@@ -195,6 +195,11 @@ export default function PayOnDeliverySettingsPage() {
     }, 'Failed to delete rule');
   };
 
+  const openEditor = (rule: PayOnDeliveryRule | null) => {
+    setEditingRule(rule);
+    setEditorOpen(true);
+  };
+
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12">
       <div className="space-y-1">
@@ -259,20 +264,18 @@ export default function PayOnDeliverySettingsPage() {
             settings={state.settings}
             rules={state.rules}
             busy={busy}
-            onAddRule={() => {
-              setEditingRule(null);
-              setEditorOpen(true);
-            }}
+            onAddRule={() => openEditor(null)}
             onAllowAllProducts={() => void handleAllowAllProducts()}
-            onEditRule={(rule) => {
-              setEditingRule(rule);
-              setEditorOpen(true);
-            }}
+            onEditRule={openEditor}
             onToggleRule={(rule, active) =>
               void handleUpsertRule({
-                ...rule,
                 ruleId: rule.id,
                 expectedRowVersion: rule.rowVersion,
+                targetType: rule.targetType,
+                targetId: rule.targetId,
+                effect: rule.effect,
+                minimumProductSubtotal: rule.minimumProductSubtotal,
+                maximumProductSubtotal: rule.maximumProductSubtotal,
                 active,
               })
             }

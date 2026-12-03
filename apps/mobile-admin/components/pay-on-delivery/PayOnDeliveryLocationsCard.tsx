@@ -1,4 +1,5 @@
 import {
+  buildPayOnDeliveryLocationInputs,
   getPayOnDeliverySubdivisions,
   type PayOnDeliveryLocation,
   type PayOnDeliveryLocationInput,
@@ -6,8 +7,9 @@ import {
   type PayOnDeliveryShippingZoneOption,
 } from '@baci/shared/contracts';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import { styles } from './PayOnDeliveryLocationsCard.styles';
 
 interface PayOnDeliveryLocationsCardProps {
   locationMode: PayOnDeliveryLocationMode;
@@ -76,20 +78,11 @@ export function PayOnDeliveryLocationsCard({
   const handleSave = () => {
     void onSaveLocations({
       locationMode: mode,
-      locations: [
-        ...selectedZoneIds.map((shippingZoneId) => ({
-          locationType: 'shipping_zone' as const,
-          shippingZoneId,
-          countryCode: null,
-          subdivisionCode: null,
-        })),
-        ...selectedSubdivisions.map((subdivisionCode) => ({
-          locationType: 'subdivision' as const,
-          shippingZoneId: null,
-          countryCode: subdivisionCode.slice(0, 2),
-          subdivisionCode,
-        })),
-      ],
+      locations: buildPayOnDeliveryLocationInputs(
+        locations,
+        selectedZoneIds,
+        selectedSubdivisions
+      ),
     });
   };
 
@@ -267,44 +260,3 @@ export function PayOnDeliveryLocationsCard({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { borderRadius: 14, borderWidth: 1, padding: 16, gap: 12 },
-  title: { fontSize: 16, fontWeight: '700' },
-  subtitle: { fontSize: 12 },
-  modeRow: { flexDirection: 'row', gap: 8 },
-  modeBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-  },
-  section: { gap: 12 },
-  group: { gap: 8 },
-  groupTitle: { fontSize: 13, fontWeight: '600' },
-  searchInput: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 13,
-  },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    minHeight: 34,
-    justifyContent: 'center',
-  },
-  saveBtn: {
-    minHeight: 44,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

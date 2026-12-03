@@ -275,4 +275,65 @@ describe('PayOnDeliverySettingsPage', () => {
       expect.objectContaining({ title: 'Rule removed elsewhere' })
     );
   });
+
+  it('projects only allowed upsert fields when toggling an existing rule', async () => {
+    const ruleId = '00000000-0000-4000-8000-000000000088';
+    const existingRule = {
+      id: ruleId,
+      targetType: 'all' as const,
+      targetId: null,
+      targetLabel: 'All products',
+      isTargetValid: true,
+      effect: 'allow' as const,
+      minimumProductSubtotal: '10000.00',
+      maximumProductSubtotal: '500000.00',
+      active: true,
+      rowVersion: 4,
+      updatedAt: '2026-12-02T00:00:00Z',
+    };
+    const state = {
+      settings: {
+        masterEnabled: true,
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        currency: 'NGN',
+        locationMode: 'all' as const,
+        settingsVersion: 6,
+        activeAllowRuleCount: 1,
+      },
+      rules: [existingRule],
+      locations: [],
+      shippingZones: [],
+      merchantCountryCode: 'NG',
+    };
+
+    mocks.fetchPodManagementState.mockResolvedValue(state);
+    mocks.upsertPodRule.mockResolvedValue({
+      ...state,
+      settings: { ...state.settings, settingsVersion: 7 },
+      rules: [{ ...existingRule, active: false, rowVersion: 5 }],
+    });
+
+    render(<PayOnDeliverySettingsPage />);
+    fireEvent.click(
+      await screen.findByRole('switch', {
+        name: /Toggle rule for All products/i,
+      })
+    );
+
+    await waitFor(() => {
+      expect(mocks.upsertPodRule).toHaveBeenCalledWith({
+        merchantId: MERCHANT_ID,
+        expectedSettingsVersion: 6,
+        ruleId,
+        expectedRowVersion: 4,
+        targetType: 'all',
+        targetId: null,
+        effect: 'allow',
+        minimumProductSubtotal: '10000.00',
+        maximumProductSubtotal: '500000.00',
+        active: false,
+      });
+    });
+  });
 });

@@ -35,7 +35,9 @@ function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
 }
 
 function buildTitle(item: RepairFeedItem): string {
-  return `${item.deviceBrand} ${item.deviceModel} ${item.serviceTypeName}`.trim();
+  const service =
+    `${item.deviceBrand} ${item.deviceModel} ${item.serviceTypeName}`.trim();
+  return item.partQuality ? `${service} – ${item.partQuality}` : service;
 }
 
 function buildEntry(

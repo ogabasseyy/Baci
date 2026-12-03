@@ -101,6 +101,29 @@ describe('generateRepairsFacebookFeed', () => {
     expect(xml).not.toContain('Starting price.');
   });
 
+  it('does not repeat an existing starting-price notice', () => {
+    const xml = generateRepairsFacebookFeed(
+      [
+        { ...baseItem, description: 'Starting price. Includes fitting.' },
+        {
+          ...baseItem,
+          quoteId: 'quote-2',
+          description:
+            'Starting price. Final quote is confirmed after inspection. Includes fitting.',
+        },
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(xml.match(/Starting price\./g)).toHaveLength(2);
+    expect(
+      xml.match(
+        /Final quote is confirmed after inspection\. Includes fitting\./g
+      )
+    ).toHaveLength(2);
+  });
+
   it('keeps the full part quality in long titles and bounds descriptions', () => {
     const quality = `Grade A ${'q'.repeat(112)}`;
     const xml = generateRepairsFacebookFeed(

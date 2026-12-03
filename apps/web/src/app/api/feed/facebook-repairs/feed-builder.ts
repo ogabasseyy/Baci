@@ -49,7 +49,10 @@ function buildItemDescription(
   const description =
     item.description || `${buildItemTitle(item)} from ${merchantName}.`;
   const listingDescription = item.isFromPrice
-    ? `Starting price. Final quote is confirmed after inspection. ${description}`
+    ? `Starting price. Final quote is confirmed after inspection. ${description.replace(
+        /^\s*Starting price[.:]\s*(?:Final quote is confirmed after inspection\.\s*)?/i,
+        ''
+      )}`
     : description;
   return limitText(listingDescription, META_DESCRIPTION_LIMIT);
 }

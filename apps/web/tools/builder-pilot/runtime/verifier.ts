@@ -176,10 +176,17 @@ export async function startBuilderPilotVerifier(settings: {
         )
           return reply(401);
         const now = Date.now();
-        const payload: unknown = JSON.parse(raw);
-        const parsed = (kind === 'build' ? buildMessage : captureMessage).parse(
-          payload
-        );
+        let payload: unknown;
+        try {
+          payload = JSON.parse(raw);
+        } catch {
+          return reply(400);
+        }
+        const decoded = (
+          kind === 'build' ? buildMessage : captureMessage
+        ).safeParse(payload);
+        if (!decoded.success) return reply(400);
+        const parsed = decoded.data;
         for (const [nonce, expiry] of nonces)
           if (expiry <= now) nonces.delete(nonce);
         if (

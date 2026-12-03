@@ -9,6 +9,14 @@ ticket and session. Browser-facing delivery supports GET only. The
 secret-protected origin can answer HEAD for its own diagnostics after the same
 ticket checks. Preview launch runs on the authenticated builder host.
 
+Asset URLs contain the manifest or catalog asset ID rather than the source
+filename. Declared IDs use lowercase ASCII letters, digits, and hyphens.
+The catalog preview generates IDs such as `catimg-<hash>` and appends a
+numeric suffix for collisions. The relay admits extensionless IDs and checks
+the response MIME and `nosniff`. It accepts uploaded PNG and WOFF2 assets
+and the raster MIME types retained by the catalog fetcher: AVIF, GIF, JPEG,
+PNG, and WebP.
+
 The Contabo origin needs a dedicated DNS record and a valid TLS certificate.
 Configure the origin-only Caddy virtual host to pass the dedicated
 `X-Baci-Execution-Origin-Key` to the private delivery listener with Host `baci-builder-output.ogabassey-ai.workers.dev`. Supply the
@@ -32,6 +40,18 @@ new resource URLs. The listener checks binding liveness and expiry on each
 read. Keep ticket URLs out of messages and evidence. Responses are private and
 uncached. Verify that both hosts suppress request paths and secret headers in
 logs and traffic exports before using real tickets.
+
+Use the existing [Cloudflare Worker Metrics](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
+view for aggregate request volume, subrequests, and invocation errors.
+A handled HTTP 404, 502, or 503 can still count as a successful invocation.
+For an HTTP-level check, use a synthetic frame and record only the status
+and time. A known valid synthetic preview should load. An expired or invalid
+ticket should return 404, as should an unauthenticated direct origin request.
+An unexpected 502 from the synthetic frame calls for checking origin reachability
+and the response policy using the local regression below. These checks provide
+health signals without retaining request paths or headers. Per-request forensic
+history and counts by rejection cause are unavailable with invocation logs,
+traces, and Logpush disabled.
 
 Run the local relay regression with
 `node --test apps/builder-execution-proxy/worker.test.mjs`. Before opening

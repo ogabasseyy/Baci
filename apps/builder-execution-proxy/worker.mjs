@@ -8,7 +8,16 @@ const resourceMimeTypes = {
   'app.js': ['text/javascript'],
   'app.css': ['text/css'],
 };
-const assetMimeTypes = ['image/png', 'font/woff2'];
+// Uploaded assets use PNG/WOFF2. Catalog previews retain the raster MIME
+// accepted by worker-preview-image-fetcher.ts.
+const assetMimeTypes = [
+  'image/avif',
+  'image/gif',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'font/woff2',
+];
 const resourceDestinations = { 'app.js': 'script', 'app.css': 'style' };
 
 const deliveryHeaders = [

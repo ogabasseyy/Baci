@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import worker from './worker.mjs';
 
@@ -93,6 +94,10 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
     ['app.js', 'text/javascript; charset=utf-8', 'script'],
     ['app.css', 'text/css', 'style'],
     ['assets/logo', 'image/png', 'image'],
+    ['assets/catimg-0123456789abcdef01234567', 'image/jpeg', 'image'],
+    ['assets/catimg-0123456789abcdef01234567-2', 'image/webp', 'image'],
+    ['assets/catimg-0123456789abcdef01234567-3', 'image/avif', 'image'],
+    ['assets/catimg-0123456789abcdef01234567-4', 'image/gif', 'image'],
     ['assets/font', 'font/woff2', 'font'],
   ]) {
     const fetch = t.mock.method(
@@ -136,7 +141,15 @@ test('denies alternate hosts, routes, query shapes and methods before an upstrea
     request('/internal/owner/preview'),
     request('/upstream/callback'),
     request(`${file}?path=%2F`),
-    request(`/resource/${ticket}/assets/foo%2Fbar`),
+    request(`/resource/${ticket}/assets/foo%2Fbar`, {
+      headers: opaqueCors('image'),
+    }),
+    request(`/resource/${ticket}/assets/logo-0123.png`, {
+      headers: opaqueCors('image'),
+    }),
+    request(`/resource/${ticket}/assets/font.woff2`, {
+      headers: opaqueCors('font'),
+    }),
     request(`/resource/${ticket}/other.js`),
   ];
   for (const input of invalid) {
@@ -516,4 +529,16 @@ test('requires matching Fetch Metadata even with an opaque Origin', async (t) =>
     404
   );
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('keeps request-level telemetry disabled for ticket URLs', () => {
+  const config = JSON.parse(
+    readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8')
+  );
+  assert.equal(config.logpush, false);
+  assert.equal(config.observability.enabled, false);
+  assert.equal(config.observability.logs.enabled, false);
+  assert.equal(config.observability.logs.invocation_logs, false);
+  assert.equal(config.observability.traces.enabled, false);
+  assert.equal(config.tail_consumers?.length ?? 0, 0);
 });

@@ -153,10 +153,10 @@ beforeEach(() => {
 
 function post(
   kind: VerifierKind,
-  payload: Record<string, unknown>,
+  payload: Record<string, unknown> | string,
   options: { omitSignature?: boolean; host?: string } = {}
 ) {
-  const body = JSON.stringify(payload);
+  const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
   return new Promise<{ status: number | undefined; body: string }>(
     (resolve, reject) => {
       const req = request(
@@ -265,17 +265,28 @@ it('passes only the signed capture selector and returns the verifier-produced re
 });
 
 it.each([
-  ['another owner', { actorUserId: otherId }],
-  ['another merchant', { merchantId: otherId }],
-  ['invalid version', { version: 2 }],
-  ['invalid nonce', { nonce: 'invalid' }],
-] as const)('rejects a signed envelope for %s before upstream work', async (_, overrides) => {
+  ['another owner', { actorUserId: otherId }, 403],
+  ['another merchant', { merchantId: otherId }, 403],
+  ['invalid version', { version: 2 }, 400],
+  ['invalid nonce', { nonce: 'invalid' }, 400],
+] as const)('rejects a signed envelope for %s before upstream work', async (_, overrides, status) => {
   expect(
-    (await post('build', { ...envelope(), ...build, ...overrides })).status
-  ).toBe(403);
+    await post('build', { ...envelope(), ...build, ...overrides })
+  ).toEqual({ status, body: '' });
   expect(boundary.getLinkedUser).not.toHaveBeenCalled();
   expect(boundary.verify).not.toHaveBeenCalled();
   expect(boundary.query).not.toHaveBeenCalled();
+});
+
+it('returns only an empty 400 for malformed signed JSON and checks signatures before parsing', async () => {
+  const malformed = '{"accessToken":"synthetic-credential"';
+  expect(await post('build', malformed)).toEqual({ status: 400, body: '' });
+  expect(await post('build', malformed, { omitSignature: true })).toEqual({
+    status: 401,
+    body: '',
+  });
+  expect(boundary.getLinkedUser).not.toHaveBeenCalled();
+  expect(boundary.verify).not.toHaveBeenCalled();
 });
 
 it('rejects a valid envelope when the linked token belongs to another owner', async () => {

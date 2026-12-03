@@ -16,7 +16,7 @@ The pilot accepts one existing synthetic store and its owner. Preserve the legac
 
 When refreshing the active Caddy fragment, retain the host-local OpenAI domain verification matcher, response and import. Keep its proof value on the host. Compare the effective configuration before reloading, then confirm the existing proof URL still returns its expected response without recording the value.
 
-The MCP proxy writes a single client IP from its immediate socket peer for rate limiting. The Node listener strips forwarded headers and restores only this validated IP for MCP requests. Keep the MCP ingress direct to Caddy unless a separate trusted proxy identity policy has been reviewed. Treat local access to port 18790 as trusted for rate-limit attribution. Keep direct access limited to the managed host and allow Caddy as the sole application caller. OAuth and merchant authorization are checked independently.
+The MCP proxy writes a single client IP from its immediate socket peer for rate limiting. The Node listener strips forwarded headers and restores only this validated IP for MCP requests. Use a DNS-only record for `builder-mcp.usebaci.com` so Caddy is the direct TLS terminator and the socket peer is the actual client. An upstream CDN or load balancer would make all of its clients share that proxy’s rate-limit budget. Review a trusted client identity policy before adding either. Treat local access to port 18790 as trusted for rate-limit attribution. Keep direct access limited to the managed host and allow Caddy as the sole application caller. OAuth and merchant authorization are checked independently.
 
 ## Operator inputs
 
@@ -27,6 +27,8 @@ Use the same project and verified session-pooler endpoint as the broker for the 
 Install the reviewed toolchain pin as root-owned `/opt/baci-experience-builder-pilot/pin.json` after inventorying the exact private compiler and browser rootfs copies and checking them against the trusted toolchain. Then run `node --import tsx tools/builder-pilot/ops/generate-runtime-config.mjs` from the staged web app as root. It installs matching per-service runtime configuration and independent signing keys. Both generators reject existing output files. Rotate credentials in a coordinated service maintenance window.
 
 ## Private runner
+
+The bounded verifier listener returns an empty HTTP 413 for an oversized body and HTTP 400 for invalid UTF-8 or an authenticated request with invalid JSON or schema. Signature and authorization failures retain their separate statuses. The web adapter continues to present a generic verifier failure to MCP callers. Use synthetic status probes to verify expected denials. Cloudflare’s aggregate Worker request and execution-error metrics can help diagnose relay availability. Keep payloads, ticket URLs, request headers and credentials out of traffic exports and logs.
 
 The runner listens on `127.0.0.1:18794`, the TLS relay on `127.0.0.1:18795`, and the verifier on `127.0.0.1:18796`. Resolve `builder-runner.baci.internal` to IPv4 loopback locally. Use a dedicated CA and server certificate with that exact SAN. Configure the TLS relay via its packaged unit. Install the public CA as `runner-ca.crt` in the web and verifier config directories. Use fresh certificates before the current 30-day rehearsal trust expires.
 

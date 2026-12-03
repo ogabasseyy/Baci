@@ -2,17 +2,30 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
 import { isValidPort } from './verifier-wire';
 
+class PilotInputError extends Error {
+  constructor(readonly status: 400 | 413) {
+    super('INVALID_PILOT_INPUT');
+  }
+}
+
 async function requestText(request: IncomingMessage, limit: number) {
+  if (Number(request.headers['content-length']) > limit)
+    throw new PilotInputError(413);
   const chunks: Buffer[] = [];
   let bytes = 0;
-  for await (const chunk of request) {
+  // Keep the socket available long enough to return a 413 on chunked input.
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > limit) throw Error('BODY_BUDGET');
+    if (bytes > limit) throw new PilotInputError(413);
     chunks.push(chunk);
   }
-  return new TextDecoder('utf-8', { fatal: true }).decode(
-    Buffer.concat(chunks)
-  );
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(
+      Buffer.concat(chunks)
+    );
+  } catch {
+    throw new PilotInputError(400);
+  }
 }
 
 export async function startPilotLoopback(settings: {
@@ -78,10 +91,17 @@ export async function startPilotLoopback(settings: {
         outgoing.end(
           result.body ? Buffer.from(await result.arrayBuffer()) : undefined
         );
-      } catch {
-        if (!outgoing.destroyed && !outgoing.headersSent)
-          outgoing.writeHead(403, { 'cache-control': 'no-store' }).end();
-        else outgoing.destroy();
+      } catch (error) {
+        if (!outgoing.destroyed && !outgoing.headersSent) {
+          const status = error instanceof PilotInputError ? error.status : 403;
+          incoming.resume();
+          outgoing
+            .writeHead(status, {
+              'cache-control': 'no-store',
+              connection: 'close',
+            })
+            .end();
+        } else outgoing.destroy();
       } finally {
         clearTimeout(deadline);
         controllers.delete(controller);

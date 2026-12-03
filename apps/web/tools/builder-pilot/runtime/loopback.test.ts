@@ -49,7 +49,7 @@ it('accepts only an exact POST route and dispatches bounded UTF-8 with no-store'
   ).toBe(404);
   expect(
     (await fetch(`${base}/v1/build`, { method: 'POST', body: 'abcde' })).status
-  ).toBe(403);
+  ).toBe(413);
   expect(
     (
       await fetch(`${base}/v1/build`, {
@@ -57,7 +57,7 @@ it('accepts only an exact POST route and dispatches bounded UTF-8 with no-store'
         body: new Uint8Array([0xff]),
       })
     ).status
-  ).toBe(403);
+  ).toBe(400);
   const result = await fetch(`${base}/v1/build`, {
     method: 'POST',
     headers: { 'x-fixture': 'synthetic' },
@@ -71,6 +71,32 @@ it('accepts only an exact POST route and dispatches bounded UTF-8 with no-store'
     fixture: 'synthetic',
   });
   expect(handle).toHaveBeenCalledTimes(1);
+});
+
+it('responds 413 with an empty no-store body on streamed overflow', async () => {
+  const handle = vi.fn();
+  const base = await start({
+    paths: ['/v1/build'],
+    maxConcurrent: 1,
+    inputLimit: 4,
+    handle,
+  });
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(3));
+      controller.enqueue(new Uint8Array(2));
+      controller.close();
+    },
+  });
+  const result = await fetch(`${base}/v1/build`, {
+    method: 'POST',
+    body,
+    duplex: 'half',
+  } as RequestInit);
+  expect(result.status).toBe(413);
+  expect(result.headers.get('cache-control')).toBe('no-store');
+  await expect(result.text()).resolves.toBe('');
+  expect(handle).not.toHaveBeenCalled();
 });
 
 it('streams requests, rejects excess concurrency, and aborts pending work on close', async () => {

@@ -1,8 +1,11 @@
 // @vitest-environment node
 import { once } from 'node:events';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { expect, it, vi } from 'vitest';
+import { createBuilderMcpHttpHandler } from './http';
+import { BUILDER_METADATA_PATH } from './metadata';
 import { createBuilderPilotMcpHttpHandler } from './pilot-http';
+import { pilotBuilderTools, pilotExperienceTools } from './pilot-tools';
 
 it('supports anonymous pilot discovery and gives both tool families the pilot authorization challenge', async () => {
   const verifyAccessToken = vi.fn();
@@ -66,6 +69,146 @@ it('supports anonymous pilot discovery and gives both tool families the pilot au
     }
     expect(verifyAccessToken).not.toHaveBeenCalled();
     expect(executeBuilderTool).not.toHaveBeenCalled();
+  } finally {
+    await handler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it('discovers exactly the pilot tools and rejects a hidden publication call', async () => {
+  const executeBuilderTool = vi.fn();
+  const handler = createBuilderPilotMcpHttpHandler({
+    experience: { enabled: true },
+    executeBuilderTool,
+    verifyAccessToken: vi.fn(),
+  });
+  const server = createServer((req, res) => {
+    void handler.handle(req, res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('fixture');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const rpc = async (method: string, params?: unknown) => {
+    const response = await fetch(`${origin}/builder/mcp`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        authorization: 'Bearer valid.outer.token',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    return response.json();
+  };
+
+  try {
+    const metadata = await fetch(`${origin}${BUILDER_METADATA_PATH}`);
+    expect(await metadata.json()).toMatchObject({
+      scopes_supported: ['storefront.read', 'storefront.write'],
+    });
+    const discovery = await rpc('tools/list');
+    expect(
+      discovery.result.tools.map((tool: { name: string }) => tool.name)
+    ).toEqual([...pilotBuilderTools, ...pilotExperienceTools]);
+    const result = await rpc('tools/call', {
+      name: 'publish_experience',
+      arguments: {},
+    });
+    expect(result.error).toEqual(
+      expect.objectContaining({ code: expect.any(Number) })
+    );
+    expect(executeBuilderTool).not.toHaveBeenCalled();
+  } finally {
+    await handler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it.each([
+  ['mcp.usebaci.com', 'auth.usebaci.com', 'builder-mcp.usebaci.com', false],
+  [
+    'builder-mcp.usebaci.com',
+    'builder-auth.usebaci.com',
+    'mcp.usebaci.com',
+    true,
+  ],
+])('isolates discovery and auth challenges for %s', async (host, issuer, otherHost, pilot) => {
+  const deps = { executeBuilderTool: vi.fn(), verifyAccessToken: vi.fn() };
+  const handler = pilot
+    ? createBuilderPilotMcpHttpHandler(deps)
+    : createBuilderMcpHttpHandler(deps);
+  const server = createServer((req, res) => {
+    void handler.handle(req, res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('fixture');
+  const get = (authority: string, path: string, origin?: string) =>
+    new Promise<{
+      status?: number;
+      challenge: string | undefined;
+      body: string;
+    }>((resolve, reject) => {
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port: address.port,
+          path,
+          headers: {
+            host: authority,
+            ...(origin ? { origin } : {}),
+          },
+        },
+        (res) => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            body += chunk;
+          });
+          res.once('error', reject);
+          res.once('end', () =>
+            resolve({
+              status: res.statusCode,
+              challenge: res.headers['www-authenticate'],
+              body,
+            })
+          );
+        }
+      );
+      req.once('error', reject);
+      req.end();
+    });
+  try {
+    const metadata = await get(host, BUILDER_METADATA_PATH, `https://${host}`);
+    expect(metadata.status).toBe(200);
+    expect(JSON.parse(metadata.body)).toMatchObject({
+      resource: `https://${host}/builder/mcp`,
+      authorization_servers: [`https://${issuer}`],
+      scopes_supported: pilot
+        ? ['storefront.read', 'storefront.write']
+        : ['storefront.read', 'storefront.write', 'storefront.publish'],
+    });
+    const wrongHost = await get(otherHost, BUILDER_METADATA_PATH);
+    expect(wrongHost.status).not.toBe(200);
+    expect(
+      (await get(host, BUILDER_METADATA_PATH, `https://${otherHost}`)).status
+    ).toBe(403);
+    expect(
+      (await get(host, BUILDER_METADATA_PATH, 'https://usebaci.com')).status
+    ).toBe(pilot ? 403 : 200);
+    expect(
+      (await get(host, BUILDER_METADATA_PATH, 'https://chatgpt.com')).status
+    ).toBe(200);
+    const challenge = await get(host, '/builder/mcp');
+    expect(challenge.status).toBe(401);
+    expect(challenge.challenge).toContain(
+      `resource_metadata="https://${host}${BUILDER_METADATA_PATH}"`
+    );
   } finally {
     await handler.close();
     server.closeAllConnections();

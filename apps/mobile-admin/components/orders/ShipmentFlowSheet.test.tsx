@@ -82,10 +82,12 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     children,
     keyboardBehavior,
     keyboardBlurBehavior,
+    footerComponent: Footer,
   }: {
     children: ReactNode;
     keyboardBehavior: string;
     keyboardBlurBehavior: string;
+    footerComponent?: () => ReactNode;
   }) => (
     <div
       data-testid="shipment-gorhom-sheet"
@@ -93,7 +95,22 @@ vi.mock('@gorhom/bottom-sheet', () => ({
       data-keyboard-blur={keyboardBlurBehavior}
     >
       {children}
+      {Footer ? <Footer /> : null}
     </div>
+  ),
+  BottomSheetFooter: ({
+    bottomInset,
+    children,
+  }: {
+    bottomInset: number;
+    children: ReactNode;
+  }) => (
+    <footer
+      data-testid="shipment-gorhom-footer"
+      data-bottom-inset={bottomInset}
+    >
+      {children}
+    </footer>
   ),
   BottomSheetScrollView: ({ children }: { children: ReactNode }) => (
     <div data-testid="shipment-gorhom-scroll">{children}</div>
@@ -279,6 +296,9 @@ describe('ShipmentFlowSheet', () => {
     expect(sheet).toHaveAttribute('data-keyboard-behavior', 'interactive');
     expect(sheet).toHaveAttribute('data-keyboard-blur', 'restore');
     const footer = screen.getByRole('button', { name: 'Continue' });
+    const keyboardFooter = screen.getByTestId('shipment-gorhom-footer');
+    expect(keyboardFooter).toHaveAttribute('data-bottom-inset', '34');
+    expect(keyboardFooter).toContainElement(footer);
     expect(sheet).toContainElement(footer);
     expect(screen.getByTestId('shipment-gorhom-scroll')).not.toContainElement(
       footer

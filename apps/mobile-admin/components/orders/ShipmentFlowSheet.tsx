@@ -188,6 +188,8 @@ export function ShipmentFlowSheet({
     >
       <ShipmentFlowKeyboardLayout
         isIos={isIos}
+        footer={footer}
+        step={step}
         backdrop={
           <Pressable
             accessibilityLabel="Cancel shipment flow"
@@ -207,7 +209,7 @@ export function ShipmentFlowSheet({
                   styles.sheet,
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ],
-            { paddingBottom: Math.max(insets.bottom, 16) },
+            !isIos && { paddingBottom: Math.max(insets.bottom, 16) },
           ]}
         >
           <ShipmentFlowHeader

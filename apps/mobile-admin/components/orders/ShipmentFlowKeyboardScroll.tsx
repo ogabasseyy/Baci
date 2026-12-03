@@ -14,16 +14,15 @@ export function ShipmentFlowKeyboardScroll({
 }) {
   if (isIos) {
     return (
-      <>
-        <BottomSheetScrollView
-          bounces={false}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </BottomSheetScrollView>
-        {footer}
-      </>
+      <BottomSheetScrollView
+        bounces={false}
+        enableFooterMarginAdjustment
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {children}
+      </BottomSheetScrollView>
     );
   }
 

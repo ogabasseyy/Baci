@@ -89,8 +89,10 @@ describe('handleEdgeOffloadRoute admin & attestation routes', () => {
   });
 
   it('forwards privacy-state atomically to /internal/privacy-state', async () => {
-    const coordFetch = vi.fn<typeof fetch>(
-      async () => new Response('{"applied":true}', { status: 200 })
+    const coordFetch = vi.fn<typeof fetch>(async (input) =>
+      String(input).includes('/internal/edge-claim-purge')
+        ? new Response(JSON.stringify({ deleted: false }), { status: 200 })
+        : new Response('{"applied":true}', { status: 200 })
     );
     const { deps } = createAdminDeps({
       getCoordinatorStub: () => ({ fetch: coordFetch }),
@@ -107,10 +109,11 @@ describe('handleEdgeOffloadRoute admin & attestation routes', () => {
     });
     const res = await handleEdgeOffloadRoute(req, new URL(req.url), deps);
     expect(res?.status).toBe(200);
-    expect(coordFetch).toHaveBeenCalledTimes(1);
-    expect(coordFetch.mock.calls[0]?.[0]).toBe(
-      'https://coord.internal/internal/privacy-state'
-    );
+    expect(
+      coordFetch.mock.calls.some(
+        (c) => c[0] === 'https://coord.internal/internal/privacy-state'
+      )
+    ).toBe(true);
   });
 
   it('rejects non-UUID or oversized eventId on attestation challenge and issues nonce for valid UUID', async () => {

@@ -19,6 +19,7 @@ export interface PreReservedEdgeAdmission {
   customerId: string;
   merchantId: string;
   coordinatorSecret: string;
+  edgeCheckInRequestId: string;
   reused: boolean;
 }
 
@@ -170,19 +171,34 @@ export async function preReserveOriginEdgeAdmission(params: {
         undefined)
       : undefined;
 
-  const synced = await syncOriginAdmissionToEdge({
-    edgeBaseUrl: params.edgeBaseUrl,
-    coordinatorSecret,
-    eventId: params.eventId,
-    merchantId: guardCtx.merchant_id,
-    customerId,
-    userId: params.userId,
-    deviceHash: params.deviceHash,
-    checkInRequestId: params.checkInRequestId,
-    normalizedEmailHash,
-    provisional: true,
-    retentionExpiresAtMs: Date.now() + 7 * 24 * 60 * 60 * 1000,
-  });
+  let edgeCheckInRequestId = params.checkInRequestId;
+  const attemptSync = (reqId: string) =>
+    syncOriginAdmissionToEdge({
+      edgeBaseUrl: params.edgeBaseUrl,
+      coordinatorSecret,
+      eventId: params.eventId,
+      merchantId: guardCtx.merchant_id,
+      customerId,
+      userId: params.userId,
+      deviceHash: params.deviceHash,
+      checkInRequestId: reqId,
+      normalizedEmailHash,
+      provisional: true,
+      retentionExpiresAtMs: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    });
+
+  let synced = await attemptSync(edgeCheckInRequestId);
+  if (
+    !synced.ok &&
+    synced.status === 409 &&
+    synced.code === 'QUIZ_ADMISSION_CONFLICT'
+  ) {
+    // Previous attempt with this client startRequestId was cancelled via
+    // cancelled_chk_req tombstone; rotate to a fresh edge reservation ID so the
+    // mobile client can recover while preserving delayed-request fencing.
+    edgeCheckInRequestId = crypto.randomUUID();
+    synced = await attemptSync(edgeCheckInRequestId);
+  }
   if (!synced.ok) {
     if (synced.status >= 500) {
       // Reconcile uncertain timeout/5xx pre-reservations before returning so a
@@ -192,7 +208,7 @@ export async function preReserveOriginEdgeAdmission(params: {
         coordinatorSecret,
         eventId: params.eventId,
         customerId,
-        checkInRequestId: params.checkInRequestId,
+        checkInRequestId: edgeCheckInRequestId,
         deviceHash: params.deviceHash,
         normalizedEmailHash,
       });
@@ -211,6 +227,7 @@ export async function preReserveOriginEdgeAdmission(params: {
       customerId,
       merchantId: guardCtx.merchant_id,
       coordinatorSecret,
+      edgeCheckInRequestId,
       reused: synced.reused,
     },
     normalizedEmailHash,

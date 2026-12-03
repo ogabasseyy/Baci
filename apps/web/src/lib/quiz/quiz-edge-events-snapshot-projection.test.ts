@@ -37,6 +37,7 @@ const BASE_ROW: SnapshotQuizEventRow = {
     prize_product_condition: 'new',
     prize_product_image_url: 'https://cdn.example.com/p.png',
     prize_variant_id: null,
+    edge_check_in_ready: true,
   },
 };
 
@@ -109,7 +110,7 @@ describe('quiz-edge-events-snapshot-projection', () => {
     expect(
       extractSnapshotEventEdgeMeta({
         ...BASE_ROW,
-        created_at: '2026-11-01T00:00:00.000Z',
+        settings: { ...BASE_ROW.settings, edge_check_in_ready: false },
       })
     ).toEqual({
       expectedRoomCount: 8,

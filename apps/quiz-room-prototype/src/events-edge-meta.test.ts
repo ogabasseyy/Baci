@@ -34,16 +34,19 @@ describe('events-edge-meta', () => {
         expectedRoomCount: 16,
         maxEntrants: null,
         prizeApproved: true,
+        edgeCheckInReady: false,
       },
       'evt-capped': {
         expectedRoomCount: 4,
         maxEntrants: 250,
         prizeApproved: false,
+        edgeCheckInReady: false,
       },
       'evt-bad-max': {
         expectedRoomCount: 2,
         maxEntrants: null,
         prizeApproved: false,
+        edgeCheckInReady: false,
       },
     });
   });

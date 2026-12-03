@@ -24,7 +24,7 @@ describe('edge-attestation', () => {
         expectedEventId: 'evt-1',
         nowMs: nowMs + 60_000,
       })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ issuedAtMs: nowMs });
 
     await expect(
       verifyEdgeAttestationChallenge(challenge.nonce, {

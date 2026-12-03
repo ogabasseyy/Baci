@@ -82,7 +82,14 @@ describe('handleEdgeCheckInPost production & snapshot guards', () => {
             new Response(
               JSON.stringify(
                 String(input).includes('/rest/v1/customers')
-                  ? [{ id: 'cust-1', email: null, date_of_birth: '1995-05-01' }]
+                  ? [
+                      {
+                        id: 'cust-1',
+                        email: null,
+                        date_of_birth: '1995-05-01',
+                        username: 'Ada',
+                      },
+                    ]
                   : { id: 'user-1', email: null }
               ),
               { status: 200 }

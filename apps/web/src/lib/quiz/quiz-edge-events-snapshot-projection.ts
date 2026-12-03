@@ -80,14 +80,6 @@ export function isLiveEventRegulatoryReady(row: SnapshotQuizEventRow): boolean {
   );
 }
 
-/**
- * Events created before edge admission indexing went live keep origin check-in
- * so pre-existing PostgreSQL admissions can never be bypassed on edge.
- */
-export const QUIZ_EDGE_CHECK_IN_CUTOFF_MS = Date.parse(
-  '2026-12-03T00:00:00.000Z'
-);
-
 export interface SnapshotEventEdgeMeta {
   expectedRoomCount: number;
   maxEntrants: number | null;
@@ -123,17 +115,13 @@ export function extractSnapshotEventEdgeMeta(
   ) {
     maxEntrants = rawMax;
   }
-  const createdAtMs =
-    typeof row.created_at === 'string'
-      ? Date.parse(row.created_at)
-      : Number.NaN;
   return {
     expectedRoomCount: roomCount,
     maxEntrants,
     prizeApproved: isLiveEventRegulatoryReady(row),
-    edgeCheckInReady:
-      Number.isFinite(createdAtMs) &&
-      createdAtMs >= QUIZ_EDGE_CHECK_IN_CUTOFF_MS,
+    // Explicit readiness marker set only after edge admission indexing is verified
+    // complete for the event (never inferred from created_at timestamps).
+    edgeCheckInReady: settings.edge_check_in_ready === true,
   };
 }
 

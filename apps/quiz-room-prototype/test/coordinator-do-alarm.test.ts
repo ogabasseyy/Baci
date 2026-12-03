@@ -37,6 +37,7 @@ function wrapCoordinatorStorage(ad: NodeSqliteAdapter) {
         },
       },
       transactionSync: <T>(fn: () => T) => ad.transactionSync(fn),
+      get: () => Promise.resolve(undefined),
       getAlarm: () => Promise.resolve(ad.getAlarm()),
       setAlarm: setAlarmSpy,
       deleteAlarm: () => {

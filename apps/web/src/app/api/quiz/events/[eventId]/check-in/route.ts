@@ -161,7 +161,7 @@ export async function POST(
         coordinatorSecret: preReservedEdge.coordinatorSecret,
         eventId,
         customerId: preReservedEdge.customerId,
-        checkInRequestId: parsedBody.data.checkInRequestId,
+        checkInRequestId: preReservedEdge.edgeCheckInRequestId,
         deviceHash,
         normalizedEmailHash,
       });
@@ -200,7 +200,9 @@ export async function POST(
       reserved: preReservedEdge,
       edgeBaseUrl,
       eventId,
-      checkInRequestId: parsedBody.data.checkInRequestId,
+      checkInRequestId:
+        preReservedEdge?.edgeCheckInRequestId ??
+        parsedBody.data.checkInRequestId,
       deviceHash,
       rawData: data,
     });
@@ -229,7 +231,7 @@ export async function POST(
       customerId: admission.customerId,
       admissionId: admission.admissionId,
       deviceHash,
-      checkInRequestId: parsedBody.data.checkInRequestId,
+      checkInRequestId: preReservedEdge.edgeCheckInRequestId,
       preReservedEmailHash: normalizedEmailHash,
       retentionExpiresAtMs:
         (Number.isFinite(endsAtMs) ? endsAtMs : Date.now()) +

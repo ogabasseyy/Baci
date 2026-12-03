@@ -264,7 +264,9 @@ describe('edge-admission-purge', () => {
         checkInRequestId: REQ_ID,
       })
     ).toEqual({ released: true });
-    expect(stores.get(custShard)?.map.size).toBe(0);
+    expect(stores.get(custShard)?.map.has(`cust:${EVENT_ID}:cust-1`)).toBe(
+      false
+    );
     expect(stores.get(devShard)?.map.size).toBe(0);
   });
 

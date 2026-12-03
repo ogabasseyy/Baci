@@ -2,6 +2,7 @@
 
 import { normalizeAnalyticsId } from './analytics-id';
 import { GoogleAnalytics } from './google-analytics';
+import { useIsStorefrontShellAnalyticsOwned } from './storefront-shell-analytics-context';
 
 export interface MerchantWithAnalytics {
   chatgpt_pixel_id?: string | null;
@@ -20,8 +21,15 @@ interface AnalyticsPixelProviderProps {
 export function AnalyticsPixelProvider({
   merchant,
 }: AnalyticsPixelProviderProps) {
+  const isShellOwned = useIsStorefrontShellAnalyticsOwned();
   const gaId = normalizeAnalyticsId(merchant?.google_analytics_id);
 
-  // Advertising pixels live in the persistent storefront shell, once per store.
+  // When inside the `[slug]` persistent storefront shell, `StorefrontBridgeHeadEffects`
+  // / `StorefrontShellFrame` already owns GA4 across all routes (including `/blog`).
+  // Standalone routes outside `[slug]` (such as `(storefront)/ogabassey`) render here.
+  if (isShellOwned) {
+    return null;
+  }
+
   return <>{gaId ? <GoogleAnalytics measurementId={gaId} /> : null}</>;
 }

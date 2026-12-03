@@ -1039,10 +1039,10 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           saveRetry: async (value) => {
             if (value) {
               await this.ctx.storage.put('archive-retry', value);
-              console.warn(
-                '[EventCoordinatorDO] Archive settlement deferred',
-                { eventId: archiveEvent, ...value }
-              );
+              console.warn('[EventCoordinatorDO] Archive settlement deferred', {
+                eventId: archiveEvent,
+                ...value,
+              });
             } else await this.ctx.storage.delete('archive-retry');
           },
           schedule: (at) => this.alarmController.scheduleEarlier(at),

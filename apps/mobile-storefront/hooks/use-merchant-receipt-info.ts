@@ -91,7 +91,8 @@ export function useMerchantReceiptInfo() {
 
       return { ...result.data, receipt_policy_links: receiptPolicyLinks };
     },
-    staleTime: 1000 * 60 * 60,
+    // Refresh receipt policy opt-ins when customers reopen a document.
+    staleTime: 60_000,
     networkMode: 'always',
     retry: false,
   });

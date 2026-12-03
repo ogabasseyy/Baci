@@ -40,7 +40,11 @@ export interface ReceiptPreviewOptions {
 
 export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const { data: merchantInfo } = useMerchantReceiptInfo();
+  const {
+    data: merchantInfo,
+    isStale: merchantInfoIsStale,
+    refetch: refreshMerchantInfo,
+  } = useMerchantReceiptInfo();
 
   // null disables the detail query while idle
   const { data: receiptDetail, isFetched: detailFetched } =
@@ -265,13 +269,18 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
 
     html = generateReceiptHtml(orderData, merchant, {
       documentKind,
-      receiptPolicyLinks: merchantInfo.receipt_policy_links,
+      receiptPolicyLinks: merchantInfoIsStale
+        ? undefined
+        : merchantInfo.receipt_policy_links,
     });
     isPaid = isPaidReceipt;
   }
 
-  const openPreview = (item: ReceiptListItem) => setSelectedOrderId(item.id);
-  const openPreviewByOrderId = (orderId: string) => setSelectedOrderId(orderId);
+  const openPreviewByOrderId = (orderId: string) => {
+    if (merchantInfoIsStale) void refreshMerchantInfo();
+    setSelectedOrderId(orderId);
+  };
+  const openPreview = (item: ReceiptListItem) => openPreviewByOrderId(item.id);
   const closePreview = () => setSelectedOrderId(null);
 
   return {

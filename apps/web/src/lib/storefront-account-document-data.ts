@@ -296,7 +296,10 @@ export async function getStorefrontAccountDocumentData({
   }
   const receiptPolicyLinks =
     includeReceiptPolicyLinks && bundle.order.receipt_eligible
-      ? await resolveReceiptPolicyLinks(merchantSlug, merchant.trust_profile)
+      ? await resolveReceiptPolicyLinks(
+          merchantSlug,
+          merchant.trust_profile
+        ).catch(() => undefined)
       : undefined;
   return {
     ...bundle,

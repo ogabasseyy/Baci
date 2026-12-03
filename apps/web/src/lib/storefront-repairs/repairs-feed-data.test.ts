@@ -68,7 +68,11 @@ describe('getRepairsFeedData', () => {
     await expect(getRepairsFeedData('merchant-1')).rejects.toThrow(dbError);
   });
 
-  it('maps active quotes with a device link and skips unlinked devices', async () => {
+  it.each([
+    ' ',
+    ' apple-iphone-12 ',
+    'iPhone 12',
+  ])('maps active quotes with a device link and skips an unusable slug (%j)', async (unusableSlug) => {
     mocks.createAnonClient.mockReturnValue(
       makeClient({
         repair_devices: {
@@ -85,7 +89,7 @@ describe('getRepairsFeedData', () => {
               id: 'device-without-slug',
               brand: 'Apple',
               model: 'iPhone 12',
-              slug: ' ',
+              slug: unusableSlug,
             },
           ],
           error: null,

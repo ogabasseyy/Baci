@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { createAnonClient } from '@/lib/supabase/anon';
+import { repairsDeviceDetailRouteParamsSchema } from '@/schemas/repair-catalog';
 
 /** Cache tag shared by every repairs-feed cache entry. */
 export const REPAIRS_FEED_CACHE_TAG = 'repairs-catalog-feed';
@@ -121,7 +122,15 @@ export async function getRepairsFeedData(
     throw deviceError;
   }
 
-  const devices = ((deviceRows ?? []) as Row[]).map(mapDevice);
+  const deviceSlugSchema =
+    repairsDeviceDetailRouteParamsSchema.shape.deviceSlug;
+  const devices = ((deviceRows ?? []) as Row[])
+    .map(mapDevice)
+    .filter((device) => {
+      const slug = deviceSlugSchema.safeParse(device.slug);
+      // The detail route looks up the normalized slug by exact database match.
+      return slug.success && slug.data === device.slug;
+    });
   if (devices.length === 0) {
     return { items: [] };
   }
@@ -178,7 +187,7 @@ export async function getRepairsFeedData(
     const serviceTypeName = typeNameById.get(
       asString(quoteRow.service_type_id)
     );
-    if (!device?.slug.trim() || !serviceTypeName) {
+    if (!device || !serviceTypeName) {
       continue;
     }
 

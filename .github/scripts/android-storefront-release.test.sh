@@ -193,7 +193,7 @@ mkdir -p "$fixture_root/gradle/app/build/outputs/bundle/release"
 python3 - "$fixture_root/gradle/app/build/outputs/bundle/release/app-release.aab" <<'PYTHON'
 import struct, sys, zipfile
 with zipfile.ZipFile(sys.argv[1], 'w') as archive:
-    for abi, machine, elf_class in [('armeabi-v7a', 40, 1), ('arm64-v8a', 183, 2), ('x86', 3, 1), ('x86_64', 62, 2)]:
+    for abi, machine, elf_class in [('armeabi-v7a', 40, 1), ('arm64-v8a', 183, 2)]:
         for library in ('libreactnative.so', 'libc++_shared.so', 'libhermesvm.so', 'libhermestooling.so', 'libsplashmotion.so'):
             header_size = 64 if elf_class == 2 else 52
             header_size_offset = 52 if elf_class == 2 else 40
@@ -225,6 +225,8 @@ PYTHON
   GRADLE_CAPTURE="$fixture_root/native-args" bash "$script" build-native
   GRADLE_CAPTURE="$fixture_root/bundle-args" bash "$script" build
 )
+grep -Fxq -- '-PreactNativeArchitectures=armeabi-v7a,arm64-v8a' "$fixture_root/native-args"
+grep -Fxq -- '-PreactNativeArchitectures=armeabi-v7a,arm64-v8a' "$fixture_root/bundle-args"
 rm "$fixture_root/gradle/app/build/outputs/bundle/release/app-release.aab"
 if (
   cd "$fixture_root/gradle"

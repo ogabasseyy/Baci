@@ -117,5 +117,23 @@ describe('PodLocationsCard', () => {
         ],
       });
     });
+
+    // Removing the country chip excludes GH on subsequent save
+    fireEvent.click(screen.getByRole('button', { name: 'GH ×' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save locations/i }));
+
+    await waitFor(() => {
+      expect(onSaveLocations).toHaveBeenLastCalledWith({
+        locationMode: 'selected',
+        locations: [
+          {
+            locationType: 'shipping_zone',
+            shippingZoneId: '11111111-1111-4111-8111-111111111111',
+            countryCode: null,
+            subdivisionCode: null,
+          },
+        ],
+      });
+    });
   });
 });

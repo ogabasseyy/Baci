@@ -186,6 +186,21 @@ describe('PayOnDeliveryLocationsCard', () => {
         },
       ],
     });
+
+    fireEvent.click(screen.getByText('GH ×'));
+    fireEvent.click(screen.getByText('Save Locations'));
+
+    expect(onSaveLocations).toHaveBeenLastCalledWith({
+      locationMode: 'selected',
+      locations: [
+        {
+          locationType: 'shipping_zone',
+          shippingZoneId: ZONE_ID,
+          countryCode: null,
+          subdivisionCode: null,
+        },
+      ],
+    });
   });
 
   it('disables mode switching and saving while busy', () => {

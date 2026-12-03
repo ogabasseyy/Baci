@@ -58,7 +58,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_pay_on_delivery_locations_subdivision
 ALTER TABLE public.pay_on_delivery_locations ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.pay_on_delivery_locations FROM PUBLIC, anon;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.pay_on_delivery_locations TO authenticated;
+GRANT SELECT ON TABLE public.pay_on_delivery_locations TO authenticated;
 
 DROP POLICY IF EXISTS "Merchants and staff can read pay_on_delivery_locations" ON public.pay_on_delivery_locations;
 CREATE POLICY "Merchants and staff can read pay_on_delivery_locations"
@@ -70,16 +70,6 @@ CREATE POLICY "Merchants and staff can read pay_on_delivery_locations"
   );
 
 DROP POLICY IF EXISTS "Merchants and staff can manage pay_on_delivery_locations" ON public.pay_on_delivery_locations;
-CREATE POLICY "Merchants and staff can manage pay_on_delivery_locations"
-  ON public.pay_on_delivery_locations
-  FOR ALL
-  TO authenticated
-  USING (
-    public.check_staff_permission((SELECT auth.uid()), merchant_id, 'settings', 'edit')
-  )
-  WITH CHECK (
-    public.check_staff_permission((SELECT auth.uid()), merchant_id, 'settings', 'edit')
-  );
 
 -- 3. Ownership & zone lifecycle triggers
 CREATE OR REPLACE FUNCTION private.validate_pay_on_delivery_location_ownership()
@@ -413,6 +403,7 @@ BEGIN
         (loc.location_type = 'country' AND loc.country_code = v_country)
         OR (
           loc.location_type = 'subdivision'
+          AND loc.country_code = v_country
           AND v_subdivision IS NOT NULL
           AND loc.subdivision_code = v_subdivision
         )
@@ -762,6 +753,23 @@ BEGIN
     OR pg_catalog.jsonb_array_length(p_locations) > 200
   ) THEN
     RAISE EXCEPTION 'pod_invalid_locations' USING ERRCODE = '22023';
+  END IF;
+
+  -- Lock referenced shipping zones in deterministic ID order before locking settings
+  -- to prevent lock-order deadlocks with concurrent shipping-zone deletions.
+  IF p_locations IS NOT NULL THEN
+    PERFORM 1
+    FROM public.merchant_shipping_zones AS z
+    WHERE z.merchant_id = p_merchant_id
+      AND z.id IN (
+        SELECT DISTINCT (elem ->> 'shippingZoneId')::uuid
+        FROM pg_catalog.jsonb_array_elements(p_locations) AS elem
+        WHERE pg_catalog.jsonb_typeof(elem) = 'object'
+          AND elem ->> 'locationType' = 'shipping_zone'
+          AND NULLIF(elem ->> 'shippingZoneId', '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+    ORDER BY z.id
+    FOR KEY SHARE;
   END IF;
 
   INSERT INTO public.pay_on_delivery_settings (merchant_id)

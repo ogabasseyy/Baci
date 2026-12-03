@@ -325,6 +325,25 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Expected Andaman & Nicobar Islands to normalize to IN-AN';
   END IF;
+
+  PERFORM 1
+  FROM private.normalize_pay_on_delivery_destination_v1('India', 'Andaman Nicobar', NULL)
+  WHERE country_code = 'IN' AND subdivision_code = 'IN-AN';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Expected Andaman Nicobar to normalize to IN-AN';
+  END IF;
+
+  PERFORM 1
+  FROM private.normalize_pay_on_delivery_destination_v1('Nigeria', 'NG LA', NULL)
+  WHERE country_code = 'NG' AND subdivision_code IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Expected space-separated NG LA not to resolve as a subdivision';
+  END IF;
+
+  -- Mismatched countryCode + subdivisionCode must not match a subdivision allowlist entry
+  IF private.evaluate_pay_on_delivery_location_v1(v_merchant, 'door', 'IN', 'NG-LA', true) THEN
+    RAISE EXCEPTION 'Expected mismatched country IN with NG-LA subdivision to be ineligible';
+  END IF;
 END;
 $$;
 

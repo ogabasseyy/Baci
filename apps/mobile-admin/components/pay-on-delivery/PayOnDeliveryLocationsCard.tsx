@@ -1,5 +1,6 @@
 import {
   buildPayOnDeliveryLocationInputs,
+  extractPayOnDeliveryLocationSelection,
   getPayOnDeliverySubdivisions,
   type PayOnDeliveryLocation,
   type PayOnDeliveryLocationInput,
@@ -37,26 +38,22 @@ export function PayOnDeliveryLocationsCard({
 }: PayOnDeliveryLocationsCardProps) {
   const { colors, shadows } = useTheme();
   const [mode, setMode] = useState<PayOnDeliveryLocationMode>(locationMode);
+  const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
   const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>([]);
   const [selectedSubdivisions, setSelectedSubdivisions] = useState<string[]>(
     []
   );
   const [search, setSearch] = useState('');
 
-  const zoneIdsKey = locations
-    .filter((loc) => loc.locationType === 'shipping_zone' && loc.shippingZoneId)
-    .map((loc) => loc.shippingZoneId as string)
-    .join(',');
-  const subdivisionsKey = locations
-    .filter((loc) => loc.locationType === 'subdivision' && loc.subdivisionCode)
-    .map((loc) => loc.subdivisionCode as string)
-    .join(',');
+  const { countriesKey, zoneIdsKey, subdivisionsKey } =
+    extractPayOnDeliveryLocationSelection(locations);
 
   useEffect(() => {
     setMode(locationMode);
+    setSelectedCountries(countriesKey ? countriesKey.split(',') : []);
     setSelectedZoneIds(zoneIdsKey ? zoneIdsKey.split(',') : []);
     setSelectedSubdivisions(subdivisionsKey ? subdivisionsKey.split(',') : []);
-  }, [locationMode, zoneIdsKey, subdivisionsKey]);
+  }, [locationMode, countriesKey, zoneIdsKey, subdivisionsKey]);
 
   const activeZones = shippingZones.filter((z) => z.active);
   const subdivisions = getPayOnDeliverySubdivisions(merchantCountryCode);
@@ -79,7 +76,7 @@ export function PayOnDeliveryLocationsCard({
     void onSaveLocations({
       locationMode: mode,
       locations: buildPayOnDeliveryLocationInputs(
-        locations,
+        selectedCountries,
         selectedZoneIds,
         selectedSubdivisions
       ),
@@ -142,6 +139,41 @@ export function PayOnDeliveryLocationsCard({
 
       {mode === 'selected' && (
         <View style={styles.section}>
+          {selectedCountries.length > 0 && (
+            <View style={styles.group}>
+              <Text style={[styles.groupTitle, { color: colors.text }]}>
+                Countries ({selectedCountries.length})
+              </Text>
+              <View style={styles.chipWrap}>
+                {selectedCountries.map((code) => (
+                  <Pressable
+                    key={code}
+                    disabled={busy}
+                    onPress={() => toggle(setSelectedCountries, code)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: true }}
+                    style={[
+                      styles.chip,
+                      {
+                        borderColor: colors.primary,
+                        backgroundColor: colors.primary,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: colors.textOnPrimary,
+                        fontSize: 12,
+                        fontWeight: '700',
+                      }}
+                    >
+                      {code} ×
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
           {activeZones.length > 0 && (
             <View style={styles.group}>
               <Text style={[styles.groupTitle, { color: colors.text }]}>

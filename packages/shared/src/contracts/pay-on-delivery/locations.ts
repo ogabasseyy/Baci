@@ -123,19 +123,42 @@ export type PayOnDeliveryDestinationInput = z.infer<
   typeof payOnDeliveryDestinationInputSchema
 >;
 
+export function extractPayOnDeliveryLocationSelection(
+  locations: readonly PayOnDeliveryLocation[]
+): { countriesKey: string; zoneIdsKey: string; subdivisionsKey: string } {
+  return {
+    countriesKey: locations
+      .filter((loc) => loc.locationType === 'country' && loc.countryCode)
+      .map((loc) => loc.countryCode as string)
+      .join(','),
+    zoneIdsKey: locations
+      .filter(
+        (loc) => loc.locationType === 'shipping_zone' && loc.shippingZoneId
+      )
+      .map((loc) => loc.shippingZoneId as string)
+      .join(','),
+    subdivisionsKey: locations
+      .filter(
+        (loc) => loc.locationType === 'subdivision' && loc.subdivisionCode
+      )
+      .map((loc) => loc.subdivisionCode as string)
+      .join(','),
+  };
+}
+
 export function buildPayOnDeliveryLocationInputs(
-  existingLocations: readonly PayOnDeliveryLocation[],
+  selectedCountryCodes: readonly string[],
   selectedZoneIds: readonly string[],
   selectedSubdivisions: readonly string[]
 ): PayOnDeliveryLocationInput[] {
-  const preservedCountries: PayOnDeliveryLocationInput[] = existingLocations
-    .filter((loc) => loc.locationType === 'country' && loc.countryCode)
-    .map((loc) => ({
+  const countryInputs: PayOnDeliveryLocationInput[] = selectedCountryCodes.map(
+    (countryCode) => ({
       locationType: 'country',
       shippingZoneId: null,
-      countryCode: loc.countryCode as string,
+      countryCode,
       subdivisionCode: null,
-    }));
+    })
+  );
   const zoneInputs: PayOnDeliveryLocationInput[] = selectedZoneIds.map(
     (shippingZoneId) => ({
       locationType: 'shipping_zone',
@@ -151,5 +174,5 @@ export function buildPayOnDeliveryLocationInputs(
       countryCode: subdivisionCode.slice(0, 2),
       subdivisionCode,
     }));
-  return [...preservedCountries, ...zoneInputs, ...subdivisionInputs];
+  return [...countryInputs, ...zoneInputs, ...subdivisionInputs];
 }

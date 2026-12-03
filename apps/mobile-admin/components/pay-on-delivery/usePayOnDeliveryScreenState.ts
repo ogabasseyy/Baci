@@ -8,7 +8,7 @@ import {
 } from '@baci/shared/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import {
   deleteMobilePodRule,
@@ -41,11 +41,31 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     null
   );
 
+  const lastSyncedRef = useRef<{
+    masterEnabled: boolean;
+    minimumProductSubtotal: string;
+    maximumProductSubtotal: string;
+  } | null>(null);
+
   useEffect(() => {
     if (!state) return;
-    setEnabled(state.settings.masterEnabled);
-    setMinSubtotal(state.settings.minimumProductSubtotal ?? '');
-    setMaxSubtotal(state.settings.maximumProductSubtotal ?? '');
+    const nextMin = state.settings.minimumProductSubtotal ?? '';
+    const nextMax = state.settings.maximumProductSubtotal ?? '';
+    const prev = lastSyncedRef.current;
+    if (!prev || prev.masterEnabled !== state.settings.masterEnabled) {
+      setEnabled(state.settings.masterEnabled);
+    }
+    if (!prev || prev.minimumProductSubtotal !== nextMin) {
+      setMinSubtotal(nextMin);
+    }
+    if (!prev || prev.maximumProductSubtotal !== nextMax) {
+      setMaxSubtotal(nextMax);
+    }
+    lastSyncedRef.current = {
+      masterEnabled: state.settings.masterEnabled,
+      minimumProductSubtotal: nextMin,
+      maximumProductSubtotal: nextMax,
+    };
     if (editingRule) {
       const refreshed =
         state.rules.find((rule) => rule.id === editingRule.id) ?? null;

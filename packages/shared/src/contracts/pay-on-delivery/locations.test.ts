@@ -14,6 +14,7 @@ describe('pay-on-delivery location contracts', () => {
     expect(normalizePayOnDeliveryCountryCode('UAE')).toBe('AE');
     expect(normalizePayOnDeliveryCountryCode('United Kingdom')).toBe('GB');
     expect(normalizePayOnDeliveryCountryCode('UK')).toBe('GB');
+    expect(normalizePayOnDeliveryCountryCode('constructor')).toBeNull();
     expect(normalizePayOnDeliveryCountryCode('')).toBeNull();
   });
 
@@ -26,8 +27,12 @@ describe('pay-on-delivery location contracts', () => {
       'NG-FC'
     );
     expect(resolvePayOnDeliverySubdivisionCode('NG', 'NG-RI')).toBe('NG-RI');
+    expect(resolvePayOnDeliverySubdivisionCode('NG', 'NG LA')).toBeNull();
     expect(resolvePayOnDeliverySubdivisionCode('IN', 'New Delhi')).toBe(
       'IN-DL'
+    );
+    expect(resolvePayOnDeliverySubdivisionCode('IN', 'Andaman Nicobar')).toBe(
+      'IN-AN'
     );
     expect(resolvePayOnDeliverySubdivisionCode('AE', 'Dubai')).toBe('AE-DU');
     expect(resolvePayOnDeliverySubdivisionCode('NG', 'Unknown')).toBeNull();

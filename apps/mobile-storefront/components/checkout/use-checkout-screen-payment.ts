@@ -7,6 +7,7 @@ import {
   CHECKOUT_MERCHANT_ID,
   CHECKOUT_MERCHANT_SLUG,
 } from './checkout-screen.constants';
+import { isPickupEligible } from './checkout-station-pickup';
 import { useCheckoutPaymentController } from './use-checkout-payment-controller';
 
 type CartItems = ReturnType<typeof useCartStore.getState>['items'];
@@ -74,6 +75,10 @@ export function useCheckoutScreenPayment({
   const shouldCheckDestination = Boolean(
     podEligible && !podLoading && deliveryMethod && items.length > 0
   );
+  const effectivePodDeliveryMethod =
+    deliveryMethod === 'pickup_station' && isPickupEligible(deliveryState ?? '')
+      ? 'pickup'
+      : deliveryMethod;
   const destinationPod = usePayOnDeliveryEligibility({
     merchantId,
     merchantSlug,
@@ -82,7 +87,7 @@ export function useCheckoutScreenPayment({
     discountAmount: appliedDiscountAmount,
     destination: shouldCheckDestination
       ? {
-          deliveryMethod,
+          deliveryMethod: effectivePodDeliveryMethod,
           country: merchantCountry || 'NG',
           state: deliveryState || undefined,
         }

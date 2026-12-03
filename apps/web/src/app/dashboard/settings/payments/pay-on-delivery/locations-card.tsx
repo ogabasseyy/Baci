@@ -2,6 +2,7 @@
 
 import {
   buildPayOnDeliveryLocationInputs,
+  extractPayOnDeliveryLocationSelection,
   getPayOnDeliverySubdivisions,
   type PayOnDeliveryLocation,
   type PayOnDeliveryLocationInput,
@@ -74,27 +75,21 @@ export function PodLocationsCard({
   onSaveLocations,
 }: PodLocationsCardProps) {
   const [mode, setMode] = useState<PayOnDeliveryLocationMode>(locationMode);
-  const zoneIdsKey = locations
-    .filter((l) => l.locationType === 'shipping_zone' && l.shippingZoneId)
-    .map((l) => l.shippingZoneId as string)
-    .join(',');
-  const subdivisionsKey = locations
-    .filter((l) => l.locationType === 'subdivision' && l.subdivisionCode)
-    .map((l) => l.subdivisionCode as string)
-    .join(',');
-  const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>(() =>
-    zoneIdsKey ? zoneIdsKey.split(',') : []
-  );
+  const { countriesKey, zoneIdsKey, subdivisionsKey } =
+    extractPayOnDeliveryLocationSelection(locations);
+  const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
+  const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>([]);
   const [selectedSubdivisions, setSelectedSubdivisions] = useState<string[]>(
-    () => (subdivisionsKey ? subdivisionsKey.split(',') : [])
+    []
   );
   const [stateSearch, setStateSearch] = useState('');
 
   useEffect(() => {
     setMode(locationMode);
+    setSelectedCountries(countriesKey ? countriesKey.split(',') : []);
     setSelectedZoneIds(zoneIdsKey ? zoneIdsKey.split(',') : []);
     setSelectedSubdivisions(subdivisionsKey ? subdivisionsKey.split(',') : []);
-  }, [locationMode, zoneIdsKey, subdivisionsKey]);
+  }, [locationMode, countriesKey, zoneIdsKey, subdivisionsKey]);
 
   const subdivisions = getPayOnDeliverySubdivisions(merchantCountryCode);
   const activeZones = shippingZones.filter((zone) => zone.active);
@@ -118,7 +113,7 @@ export function PodLocationsCard({
     );
 
   const nextLocations = buildPayOnDeliveryLocationInputs(
-    locations,
+    selectedCountries,
     selectedZoneIds,
     selectedSubdivisions
   );
@@ -196,6 +191,25 @@ export function PodLocationsCard({
                 Pickup orders will qualify for Pay on Delivery until you select
                 at least one location.
               </p>
+            )}
+
+            {selectedCountries.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-medium">
+                  Countries ({selectedCountries.length})
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {selectedCountries.map((code) => (
+                    <LocationChip
+                      key={code}
+                      label={`${code} ×`}
+                      checked={true}
+                      disabled={saving}
+                      onClick={() => toggleItem(setSelectedCountries, code)}
+                    />
+                  ))}
+                </div>
+              </div>
             )}
 
             <div className="space-y-2">

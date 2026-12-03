@@ -88,11 +88,19 @@ export async function POST(request: NextRequest) {
       normalizePayOnDeliveryCountryCode(destination?.country) ??
       null;
     if (destination && !resolvedCountryCode && destination.state) {
-      const { data: merchantRow } = await anonClient
+      const { data: merchantRow, error: merchantLookupError } = await anonClient
         .from('merchants')
         .select('country')
         .eq('id', storefront.merchantId)
         .maybeSingle();
+      if (merchantLookupError) {
+        logger.error({
+          message: 'Pay on Delivery merchant country lookup failed',
+          merchantId: storefront.merchantId,
+          error: merchantLookupError,
+        });
+        return jsonNoStore(unavailableResult(), 200);
+      }
       resolvedCountryCode =
         normalizePayOnDeliveryCountryCode(merchantRow?.country) ?? null;
     }

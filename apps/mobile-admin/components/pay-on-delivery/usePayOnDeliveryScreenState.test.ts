@@ -160,6 +160,43 @@ describe('usePayOnDeliveryScreenState', () => {
     expect(result.current.editorOpen).toBe(false);
   });
 
+  it('preserves unsaved subtotal edits when saving locations does not change saved subtotals', async () => {
+    let currentState = STATE_V1;
+    hoisted.useQuery.mockImplementation(() => ({
+      data: currentState,
+      isLoading: false,
+      isError: false,
+      refetch: hoisted.refetch,
+    }));
+    const updatedState = {
+      ...STATE_V1,
+      settings: {
+        ...STATE_V1.settings,
+        locationMode: 'selected' as const,
+        settingsVersion: 2,
+      },
+    };
+    hoisted.saveMobilePodSettings.mockResolvedValueOnce(updatedState);
+
+    const { result, rerender } = renderHook(() =>
+      usePayOnDeliveryScreenState('merchant-1')
+    );
+
+    act(() => {
+      result.current.setMinSubtotal('25000');
+    });
+    await act(async () => {
+      await result.current.handleSaveLocations({
+        locationMode: 'selected',
+        locations: [],
+      });
+    });
+
+    currentState = updatedState;
+    rerender();
+    expect(result.current.minSubtotal).toBe('25000');
+  });
+
   it('reuses an existing active all-products deny rule when invoking handleAllowAllProducts', async () => {
     const allDenyRule: PayOnDeliveryRule = {
       id: 'rule-all-deny',

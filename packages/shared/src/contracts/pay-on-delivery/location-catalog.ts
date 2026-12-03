@@ -91,7 +91,7 @@ const INDIA_SUBDIVISIONS: readonly PayOnDeliverySubdivision[] = [
   {
     code: 'IN-AN',
     name: 'Andaman and Nicobar Islands',
-    aliases: ['Andaman & Nicobar Islands'],
+    aliases: ['Andaman & Nicobar Islands', 'Andaman Nicobar'],
   },
   { code: 'IN-CH', name: 'Chandigarh' },
   {
@@ -145,29 +145,29 @@ const SUBDIVISIONS_BY_COUNTRY: Record<
   AE: UAE_SUBDIVISIONS,
 };
 
-const COUNTRY_NAME_TO_CODE: Record<string, string> = {
-  nigeria: 'NG',
-  ng: 'NG',
-  india: 'IN',
-  in: 'IN',
-  'united arab emirates': 'AE',
-  uae: 'AE',
-  ae: 'AE',
-  ghana: 'GH',
-  gh: 'GH',
-  kenya: 'KE',
-  ke: 'KE',
-  'south africa': 'ZA',
-  za: 'ZA',
-  'united kingdom': 'GB',
-  uk: 'GB',
-  gb: 'GB',
-  'united states': 'US',
-  usa: 'US',
-  us: 'US',
-  canada: 'CA',
-  ca: 'CA',
-};
+const COUNTRY_NAME_TO_CODE = new Map<string, string>([
+  ['nigeria', 'NG'],
+  ['ng', 'NG'],
+  ['india', 'IN'],
+  ['in', 'IN'],
+  ['united arab emirates', 'AE'],
+  ['uae', 'AE'],
+  ['ae', 'AE'],
+  ['ghana', 'GH'],
+  ['gh', 'GH'],
+  ['kenya', 'KE'],
+  ['ke', 'KE'],
+  ['south africa', 'ZA'],
+  ['za', 'ZA'],
+  ['united kingdom', 'GB'],
+  ['uk', 'GB'],
+  ['gb', 'GB'],
+  ['united states', 'US'],
+  ['usa', 'US'],
+  ['us', 'US'],
+  ['canada', 'CA'],
+  ['ca', 'CA'],
+]);
 
 const GENERIC_SUBDIVISION_SUFFIX = /\s+(?:state|province|region)$/;
 
@@ -190,7 +190,6 @@ function getSubdivisionLookup(countryCode: string): Map<string, string> {
   const lookup = new Map<string, string>();
   for (const sub of SUBDIVISIONS_BY_COUNTRY[country] ?? []) {
     lookup.set(normalizeLocationToken(sub.name), sub.code);
-    lookup.set(normalizeLocationToken(sub.code), sub.code);
     for (const alias of sub.aliases ?? []) {
       lookup.set(normalizeLocationToken(alias), sub.code);
     }
@@ -213,7 +212,7 @@ export function normalizePayOnDeliveryCountryCode(
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
-  return COUNTRY_NAME_TO_CODE[normalized] ?? null;
+  return COUNTRY_NAME_TO_CODE.get(normalized) ?? null;
 }
 
 export function getPayOnDeliverySubdivisions(

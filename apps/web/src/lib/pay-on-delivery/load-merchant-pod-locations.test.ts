@@ -78,4 +78,57 @@ describe('mapPayOnDeliveryLocationsAndZones', () => {
       },
     ]);
   });
+
+  it('marks inactive and missing shipping zones as inactive with fallback label', () => {
+    const inactiveZoneId = '00000000-0000-4000-8000-000000000041';
+    const missingZoneId = '00000000-0000-4000-8000-000000000042';
+    const result = mapPayOnDeliveryLocationsAndZones(
+      [
+        {
+          id: '00000000-0000-4000-8000-000000000004',
+          location_type: 'shipping_zone',
+          shipping_zone_id: inactiveZoneId,
+          country_code: null,
+          subdivision_code: null,
+        },
+        {
+          id: '00000000-0000-4000-8000-000000000005',
+          location_type: 'shipping_zone',
+          shipping_zone_id: missingZoneId,
+          country_code: null,
+          subdivision_code: null,
+        },
+      ],
+      [
+        {
+          id: inactiveZoneId,
+          name: 'Paused Zone',
+          is_rest_of_world: false,
+          active: false,
+        },
+      ],
+      []
+    );
+
+    expect(result.locations).toEqual([
+      {
+        id: '00000000-0000-4000-8000-000000000004',
+        locationType: 'shipping_zone',
+        shippingZoneId: inactiveZoneId,
+        countryCode: null,
+        subdivisionCode: null,
+        label: 'Paused Zone',
+        isActive: false,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000005',
+        locationType: 'shipping_zone',
+        shippingZoneId: missingZoneId,
+        countryCode: null,
+        subdivisionCode: null,
+        label: 'Removed shipping zone',
+        isActive: false,
+      },
+    ]);
+  });
 });

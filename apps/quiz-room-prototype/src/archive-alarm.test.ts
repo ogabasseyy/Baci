@@ -96,3 +96,30 @@ it('keeps a safe retry reason without copying provider diagnostics', async () =>
     expect.objectContaining({ reason: 'Archive settlement step failed' })
   );
 });
+
+it.each([
+  'Archive chain mismatch',
+  'Expected room archive missing',
+  'Invalid candidate continuation',
+  'Invalid settlement response',
+  'Missing archived event identity',
+  'Repeated exclusion cursor',
+  'Room archive seal disagrees with the coordinator',
+])('retains the Worker-owned retry reason %s', async (reason) => {
+  const saveRetry = vi.fn();
+
+  await continueArchiveSettlement({
+    clock: () => 5_000,
+    pending: () => true,
+    step: vi.fn().mockRejectedValue(new Error(reason)),
+    loadRetry: async () => undefined,
+    saveRetry,
+    schedule: vi.fn(),
+  });
+
+  expect(saveRetry).toHaveBeenCalledWith({
+    failures: 1,
+    retryAtMs: 6_000,
+    reason,
+  });
+});

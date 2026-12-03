@@ -7,20 +7,27 @@ export interface ArchiveRetry {
 // Store only Worker-owned diagnostic messages. Provider and storage exceptions
 // may include object keys, request data, or other private values.
 const SAFE_RETRY_REASONS = new Set([
+  'Archive chain mismatch',
   'Archive settlement bindings unavailable',
   'Archive settlement publication version changed',
   'Archive publication is not ready for activation',
   'Archive settlement step changed',
+  'Expected room archive missing',
   'Failed to mark archive results materialized',
   'Failed to write result shard',
   'Invalid archive part',
   'Invalid archive root',
+  'Invalid candidate continuation',
   'Invalid signed room seal',
+  'Invalid settlement response',
+  'Missing archived event identity',
   'Missing sealed archive',
+  'Repeated exclusion cursor',
   'Room archive checksum mismatch',
   'Room archive identity disagrees with the origin event',
   'Room archive object exceeds size limit',
   'Room archive part checksum mismatch',
+  'Room archive seal disagrees with the coordinator',
 ]);
 const SAFE_RPC_FAILURE =
   /^Settlement RPC failed: (get_quiz_edge_reconciliation_status_v2|read_quiz_edge_exclusions_v3|settle_quiz_edge_candidates_v3) [1-5][0-9]{2}$/;

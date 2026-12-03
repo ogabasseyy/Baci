@@ -72,27 +72,40 @@ BEGIN
   FROM generate_series(1,(SELECT quantity FROM public.order_items WHERE id = (f->>'line')::uuid)) i;
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
-  results := public.search_paid_order_amendment_replacements(o,(f->>'line')::uuid,'Replacement');
+  BEGIN
+    results := public.search_paid_order_amendment_replacements(o,(f->>'line')::uuid,'Replacement');
+  EXCEPTION WHEN OTHERS THEN
+    RAISE EXCEPTION 'Pre-evidence replacement search failed' USING ERRCODE = 'P1101';
+  END;
   IF NOT results @> jsonb_build_array(jsonb_build_object('id',equal_variant,'kind','variant'))
     OR NOT results @> jsonb_build_array(jsonb_build_object('id',f->>'variant','kind','variant')) THEN
-    RAISE EXCEPTION 'Enabled equal-price scenario did not return its stocked replacement';
+    RAISE EXCEPTION 'Enabled equal-price scenario did not return its stocked replacement'
+      USING ERRCODE = 'P1102';
   END IF;
   SELECT bank_account_id INTO STRICT bank_account
   FROM private.paid_order_amendment_config WHERE merchant_id = m;
   PERFORM set_config('request.jwt.claim.role','service_role',true);
   -- Match the upgrade delta so its exact bank evidence preserves the upgrade,
   -- while the open incoming transfer still excludes equal-price candidates.
-  PERFORM public.register_paid_order_bank_evidence(bank_account,'SEARCH-EXTRA-' || o,'incoming',2000000,
-    now(),'Synthetic bound transfer before search',NULL,o);
+  BEGIN
+    PERFORM public.register_paid_order_bank_evidence(bank_account,'SEARCH-EXTRA-' || o,'incoming',2000000,
+      now(),'Synthetic bound transfer before search',NULL,o);
+  EXCEPTION WHEN OTHERS THEN
+    RAISE EXCEPTION 'Bound incoming evidence registration failed' USING ERRCODE = 'P1103';
+  END;
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
-  results := public.search_paid_order_amendment_replacements(o,(f->>'line')::uuid,'Replacement');
+  BEGIN
+    results := public.search_paid_order_amendment_replacements(o,(f->>'line')::uuid,'Replacement');
+  EXCEPTION WHEN OTHERS THEN
+    RAISE EXCEPTION 'Post-evidence replacement search failed' USING ERRCODE = 'P1104';
+  END;
   IF results @> jsonb_build_array(jsonb_build_object('id',equal_variant,'kind','variant')) THEN
     RAISE EXCEPTION 'An open incoming transfer left an equal-price result visible'
-      USING ERRCODE = 'P1001';
+      USING ERRCODE = 'P1201';
   END IF;
   IF NOT results @> jsonb_build_array(jsonb_build_object('id',f->>'variant','kind','variant')) THEN
     RAISE EXCEPTION 'Matching incoming evidence did not retain its funded upgrade'
-      USING ERRCODE = 'P1002';
+      USING ERRCODE = 'P1202';
   END IF;
 END;
 $$;

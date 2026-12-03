@@ -28,6 +28,7 @@ vi.mock('../../providers/v2-theme-context', () => ({
 
 import { useCart } from '@/hooks/cart';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
+import { useV2Theme } from '../../providers/v2-theme-context';
 import { DeferredChatWidget } from './DeferredChatWidget';
 
 describe('DeferredChatWidget', () => {
@@ -58,6 +59,19 @@ describe('DeferredChatWidget', () => {
     ).toBeInTheDocument();
     expect(loadChatWidget).not.toHaveBeenCalled();
     expect(screen.queryByText('Loaded chat runtime')).not.toBeInTheDocument();
+  });
+
+  it('keeps the unloaded seasonal launcher free of late images', () => {
+    vi.mocked(useV2Theme).mockReturnValueOnce({
+      ...useV2Theme(),
+      theme: 'santa',
+    });
+
+    render(<DeferredChatWidget />);
+
+    const launcher = screen.getByRole('button', { name: 'Open AI chat assistant' });
+    expect(launcher.querySelector('img')).toBeNull();
+    expect(launcher).toHaveTextContent('AI');
   });
 
   it('loads the chat runtime only after the launcher is clicked', async () => {

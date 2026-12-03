@@ -7,7 +7,7 @@ export interface CoordinatorPrivacyOverlay {
   deletedCustomerIds: string[];
   publishedEvents: Record<
     string,
-    { publishedAtMs: number; eventStatus: 'completed' | 'cancelled' }
+    QuizControlStateSnapshot['publishedEvents'][string]
   >;
   updatedAtMs: number;
   revision: number;
@@ -81,6 +81,7 @@ export class CoordinatorPrivacyStore {
     retentionExpiresAtMs?: number;
     publishedStatus?: 'completed' | 'cancelled';
     publishedAtMs?: number;
+    publicationVersion?: string;
   }): QuizControlStateSnapshot {
     const mode = params.mode ?? 'append';
     const retentionExpiresAtMs =
@@ -104,15 +105,22 @@ export class CoordinatorPrivacyStore {
         mode === 'replace'
           ? Array.from(new Set(params.deletedCustomerIds))
           : Array.from(new Set([...prevDeleted, ...params.deletedCustomerIds]));
+      const priorPublication = prevPublished[params.eventId];
+      const publicationVersion =
+        params.publicationVersion ?? priorPublication?.publicationVersion;
       const nextPublished = params.publishedStatus
         ? {
             ...prevPublished,
             [params.eventId]: {
               publishedAtMs:
                 params.publishedAtMs ??
-                prevPublished[params.eventId]?.publishedAtMs ??
+                priorPublication?.publishedAtMs ??
                 params.updatedAtMs,
-              eventStatus: params.publishedStatus,
+              eventStatus:
+                priorPublication?.eventStatus === 'cancelled'
+                  ? 'cancelled'
+                  : params.publishedStatus,
+              ...(publicationVersion && { publicationVersion }),
             },
           }
         : prevPublished;

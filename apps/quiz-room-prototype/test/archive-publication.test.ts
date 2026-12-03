@@ -6,6 +6,7 @@ import {
   createEmptyControlState,
   QuizControlStateStore,
 } from '../src/control-state';
+import { CoordinatorPrivacyStore } from '../src/coordinator-privacy-store';
 import {
   type MaterializeShardsPayload,
   orchestrateMaterializeShards,
@@ -234,16 +235,16 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   for (let i = 0; i < 10 && resumed.pendingEvent(); i++)
     await resumed.advance(snapshot, deps);
   expect(resumed.committedVersion(eventId)).toBe(version);
-  control.applySnapshot({
-    ...createEmptyControlState(now + 1, 2),
-    publishedEvents: {
-      event: {
-        eventStatus: 'completed',
-        publishedAtMs: now,
-        publicationVersion: version,
-      },
-    },
+  const privacy = new CoordinatorPrivacyStore(db);
+  const authoritative = createEmptyControlState(now + 1, 2);
+  const published = privacy.applyOverlay(eventId, authoritative);
+  expect(published?.publishedEvents[eventId]).toEqual({
+    eventStatus: 'completed',
+    publishedAtMs: now,
+    publicationVersion: version,
   });
+  if (!published) throw new Error('Missing published control state');
+  control.applySnapshot(published);
   expect(await get('/api/quiz/attempts/a701/result')).toMatchObject({
     availability: 'final',
     rank: 700,
@@ -254,6 +255,23 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     currentPlayer: { rank: 700 },
   });
   expect(awards).toBe(1);
+  const cancelled = privacy.mergePrivacyState({
+    eventId,
+    authoritative,
+    updatedAtMs: now + 1,
+    suppressedAttemptIds: [],
+    deletedCustomerIds: [],
+    publishedStatus: 'cancelled',
+  });
+  expect(cancelled.publishedEvents[eventId]).toMatchObject({
+    eventStatus: 'cancelled',
+    publicationVersion: version,
+  });
+  expect(control.applySnapshot(cancelled)).toBe(true);
+  expect(await get('/api/quiz/attempts/a701/result')).toMatchObject({
+    availability: 'unavailable',
+    reason: 'event_cancelled',
+  });
   db.close();
 });
 

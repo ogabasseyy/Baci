@@ -1151,16 +1151,6 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             404
           );
         }
-        const published = this.archive.publishedEvent(eventId);
-        if (published)
-          return jsonResponse({
-            ...snapshot,
-            privacyRevision: (snapshot.privacyRevision ?? 0) + 1,
-            publishedEvents: {
-              ...snapshot.publishedEvents,
-              [eventId]: published,
-            },
-          });
         return jsonResponse(snapshot);
       }
       if (

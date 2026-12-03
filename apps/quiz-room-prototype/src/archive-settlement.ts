@@ -3,6 +3,7 @@ import { type ArchiveCursor, readArchivePage } from './archive-page-reader';
 import { ArchiveRanking } from './archive-ranking';
 import { archiveResultMetadata } from './archive-result-metadata';
 import type { QuizRoomSealManifest } from './contracts';
+import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
 import { hmacSha256Base64Url } from './crypto';
 import type { MaterializeShardsPayload } from './materialize-shards-validation';
 import type { PublishedShardEventMetadata } from './result-shard';
@@ -289,11 +290,22 @@ export class ArchiveSettlement {
       return;
     }
     this.db.transactionSync(() => {
+      const privacy = new CoordinatorPrivacyStore(this.db).mergePrivacyState({
+        eventId: event.eventId,
+        authoritative: null,
+        suppressedAttemptIds: [],
+        deletedCustomerIds: [],
+        updatedAtMs: first.persistedCloseAtMs,
+        retentionExpiresAtMs: meta.retentionExpiresAtMs,
+        publishedAtMs: first.persistedCloseAtMs,
+        publishedStatus: meta.eventStatus,
+        publicationVersion: version,
+      });
       save('done', 0);
       this.db.exec(
         "UPDATE settlement_archive_job SET state=json_set(state,'$.publishedAtMs',?,'$.eventStatus',?) WHERE event=?",
         first.persistedCloseAtMs,
-        meta.eventStatus,
+        privacy.publishedEvents[event.eventId]?.eventStatus ?? meta.eventStatus,
         event.eventId
       );
       // The signed R2 archive remains the recovery source. Remove the transient

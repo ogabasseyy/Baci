@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 
 const f = vi.hoisted(() => ({
   merchant: vi.fn(),
@@ -54,19 +55,23 @@ it('keeps canonical collection metadata bound to an existing published route and
   ).rejects.toThrow('NOT_FOUND');
 });
 
-it('applies the Ogabassey layout to an existing collection boundary', async () => {
-  f.merchant.mockResolvedValue({ id: 'm', slug: 'ogabassey' });
+it('applies the collection layout when the merchant uses the Ogabassey template', async () => {
+  f.merchant.mockResolvedValue({
+    id: 'm',
+    slug: 'example-electronics',
+    template_id: OGABASSEY_TEMPLATE_ID,
+  });
   f.head.mockResolvedValue({
     routes: [{ path: '/collections/[handle]', view: 'collection' }],
   });
   f.boundary.mockResolvedValue({
     title: 'Synthetic collection',
-    canonicalUrl: 'https://ogabassey.com/collections/all',
+    canonicalUrl: 'https://example-electronics.test/collections/all',
   });
 
   render(
     await ResolvedCollectionPage({
-      params: Promise.resolve({ slug: 'ogabassey', handle: 'all' }),
+      params: Promise.resolve({ slug: 'example-electronics', handle: 'all' }),
     })
   );
 

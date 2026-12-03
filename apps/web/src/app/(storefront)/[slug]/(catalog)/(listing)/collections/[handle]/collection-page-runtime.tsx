@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { ExperienceServerBoundary } from '@/components/storefront/experience/experience-server-boundary';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { resolveExperienceBoundary } from '@/lib/experience/route-data-revision';
@@ -46,7 +47,7 @@ export async function ResolvedCollectionPage({ params }: CollectionPageProps) {
       }
     />
   );
-  return merchant.slug === 'ogabassey' ? (
+  return merchant.template_id === OGABASSEY_TEMPLATE_ID ? (
     <div data-ogabassey-index="collection">{collection}</div>
   ) : (
     collection

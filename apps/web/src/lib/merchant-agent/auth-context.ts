@@ -38,12 +38,19 @@ export type ResolveMerchantAgentAuthResult =
   | { ok: true; context: MerchantAgentAuthContext }
   | { ok: false; response: NextResponse };
 
+export interface ResolveMerchantAgentAuthOptions {
+  skipRateLimit?: boolean;
+}
+
 export async function resolveMerchantAgentAuthContext(
-  request: NextRequest
+  request: NextRequest,
+  options: ResolveMerchantAgentAuthOptions = {}
 ): Promise<ResolveMerchantAgentAuthResult> {
   const hasBearer = getBearerTokenFromRequest(request) !== null;
+  const isReadOnlyMethod =
+    request.method === 'GET' || request.method === 'HEAD';
 
-  if (!hasBearer) {
+  if (!hasBearer && !isReadOnlyMethod) {
     const { valid, response } = await checkCsrfProtection(request);
     if (!valid) {
       return {
@@ -110,28 +117,33 @@ export async function resolveMerchantAgentAuthContext(
     };
   }
 
-  const rateLimit = await checkMerchantAgentRateLimit(
-    auth.user.id,
-    merchantContext.merchantId
-  );
-  if (!rateLimit.allowed) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        {
-          error: 'Too many requests. Please wait a moment.',
-          code: 'RATE_LIMITED',
-        },
-        {
-          status: 429,
-          headers: {
-            'Retry-After': String(
-              Math.max(1, Math.ceil((rateLimit.resetTime - Date.now()) / 1000))
-            ),
+  if (!options.skipRateLimit) {
+    const rateLimit = await checkMerchantAgentRateLimit(
+      auth.user.id,
+      merchantContext.merchantId
+    );
+    if (!rateLimit.allowed) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          {
+            error: 'Too many requests. Please wait a moment.',
+            code: 'RATE_LIMITED',
           },
-        }
-      ),
-    };
+          {
+            status: 429,
+            headers: {
+              'Retry-After': String(
+                Math.max(
+                  1,
+                  Math.ceil((rateLimit.resetTime - Date.now()) / 1000)
+                )
+              ),
+            },
+          }
+        ),
+      };
+    }
   }
 
   const { data: merchantRow } = await auth.supabase

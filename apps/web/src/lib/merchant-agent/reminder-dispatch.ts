@@ -274,68 +274,88 @@ export async function executeReminderApprovalDispatch(
     transportAdmitted = true;
   };
 
+  if (!recipientEmail) {
+    // Automated WhatsApp dispatch is not implemented; never mark an unsent
+    // reminder as accepted or log an `order_reminders` row. Release the claim
+    // cleanly and return the manual share URL so the merchant can share directly.
+    await completeReminderDispatch(ctx, {
+      approvalId: input.approvalId,
+      attemptId,
+      outcome: 'failed_before_dispatch',
+      providerMessageId: '',
+      receipt: null,
+    });
+    return {
+      status: 400,
+      body: {
+        outcome: 'invalid_operation',
+        errorCode: 'WHATSAPP_MANUAL_SHARE_ONLY',
+        message:
+          'Automated WhatsApp reminders are not enabled. Use the share link below to message the customer directly.',
+        paymentLink: orderCtx.paymentLink,
+        whatsappShareUrl: orderCtx.whatsappShareUrl,
+      },
+    };
+  }
+
   let providerMessageId = '';
   try {
-    if (recipientEmail) {
-      const emailData = {
-        orderNumber: orderCtx.orderNumber,
-        customerName: orderCtx.customerName,
-        items: orderCtx.items,
-        totalAmount: orderCtx.total,
-        amountPaid: orderCtx.amountPaid,
-        balanceDue: orderCtx.balanceDue,
-        paymentLink: orderCtx.paymentLink,
-        merchantName: ctx.businessName,
-        merchantUrl: orderCtx.merchantUrl,
-        currency: orderCtx.currency,
-        supportEmail: ctx.merchantMeta.supportEmail ?? undefined,
-        merchantTin: ctx.merchantMeta.taxIdentificationNumber ?? undefined,
-        merchantRcNumber: ctx.merchantMeta.cacRcNumber ?? undefined,
-        virtualAccount: orderCtx.dvaSummary,
-      };
+    const emailData = {
+      orderNumber: orderCtx.orderNumber,
+      customerName: orderCtx.customerName,
+      items: orderCtx.items,
+      totalAmount: orderCtx.total,
+      amountPaid: orderCtx.amountPaid,
+      balanceDue: orderCtx.balanceDue,
+      paymentLink: orderCtx.paymentLink,
+      merchantName: ctx.businessName,
+      merchantUrl: orderCtx.merchantUrl,
+      currency: orderCtx.currency,
+      supportEmail: ctx.merchantMeta.supportEmail ?? undefined,
+      merchantTin: ctx.merchantMeta.taxIdentificationNumber ?? undefined,
+      merchantRcNumber: ctx.merchantMeta.cacRcNumber ?? undefined,
+      virtualAccount: orderCtx.dvaSummary,
+    };
 
-      const sendResult = await sendEmail({
-        to: recipientEmail,
-        toName: orderCtx.customerName,
-        subject: `Payment Reminder - Order #${orderCtx.orderNumber}`,
-        textContent: generatePaymentReminderText(emailData),
-        htmlContent: generatePaymentReminderEmail(emailData),
-        replyTo: ctx.merchantMeta.supportEmail ?? undefined,
-        emailType: 'orders',
-        fromName: ctx.merchantMeta.emailSenderName || ctx.businessName,
+    const sendResult = await sendEmail({
+      to: recipientEmail,
+      toName: orderCtx.customerName,
+      subject: `Payment Reminder - Order #${orderCtx.orderNumber}`,
+      textContent: generatePaymentReminderText(emailData),
+      htmlContent: generatePaymentReminderEmail(emailData),
+      replyTo: ctx.merchantMeta.supportEmail ?? undefined,
+      emailType: 'orders',
+      fromName: ctx.merchantMeta.emailSenderName || ctx.businessName,
+      merchantId: ctx.merchantId,
+      clientReference: begin.client_reference,
+      maxAttemptsPerSender: 1,
+      beforeTransportDispatch: admitTransportDispatch,
+      auditContext: {
         merchantId: ctx.merchantId,
-        clientReference: begin.client_reference,
-        maxAttemptsPerSender: 1,
-        beforeTransportDispatch: admitTransportDispatch,
-        auditContext: {
-          merchantId: ctx.merchantId,
-          orderId: orderCtx.orderId,
-          customerId: orderCtx.customerId,
-          metadata: { trigger: 'merchant_agent_payment_reminder' },
-        },
-      });
-      // sendEmail catches throws from beforeTransportDispatch and returns a failure object;
-      // rethrow the captured typed admission error so 409 stale_state / RPC reconciliation run.
-      if (capturedAdmissionError) {
-        throw capturedAdmissionError;
-      }
-      if (!sendResult.success) {
-        const isDeliveryUnknown =
-          sendResult.deliveryOutcome === 'unknown' ||
-          sendResult.errorCode === ZEPTOMAIL_DELIVERY_OUTCOME_UNKNOWN_CODE;
-        const isConfirmedPreSendOrRejected =
-          !transportAdmitted ||
-          sendResult.errorCode === ZEPTOMAIL_REQUEST_NOT_SENT_CODE ||
-          (!isDeliveryUnknown && typeof sendResult.errorCode === 'string');
-        throw new ReminderTransportFailureError(
-          sendResult.error || 'Email send failed',
-          isDeliveryUnknown || !isConfirmedPreSendOrRejected
-        );
-      }
-      providerMessageId = sendResult.messageId ?? '';
-    } else {
-      await admitTransportDispatch();
+        orderId: orderCtx.orderId,
+        customerId: orderCtx.customerId,
+        metadata: { trigger: 'merchant_agent_payment_reminder' },
+      },
+    });
+    // sendEmail catches throws from beforeTransportDispatch and returns a failure object;
+    // rethrow the captured typed admission error so 409 stale_state / RPC reconciliation run.
+    if (capturedAdmissionError) {
+      throw capturedAdmissionError;
     }
+    if (!sendResult.success) {
+      const isDeliveryUnknown =
+        sendResult.deliveryOutcome === 'unknown' ||
+        sendResult.errorCode === ZEPTOMAIL_DELIVERY_OUTCOME_UNKNOWN_CODE;
+      const isConfirmedPreSendOrRejected =
+        !transportAdmitted ||
+        sendResult.errorCode === ZEPTOMAIL_REQUEST_NOT_SENT_CODE ||
+        (!isDeliveryUnknown && typeof sendResult.errorCode === 'string');
+      throw new ReminderTransportFailureError(
+        sendResult.error || 'Email send failed',
+        isDeliveryUnknown || !isConfirmedPreSendOrRejected
+      );
+    }
+    providerMessageId = sendResult.messageId ?? '';
   } catch (err) {
     const activeErr = capturedAdmissionError ?? err;
     if (activeErr instanceof DispatchAdmissionRejectedError) {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   adjustProductStockOrPriceInputSchema,
+  agentNavigateParamsSchema,
+  agentNavigateTargetSchema,
   agentScreenContextSchema,
   createAgentProductRequestSchema,
   createManualOrderRequestSchema,
@@ -8,6 +10,7 @@ import {
   executeApprovalRequestSchema,
   MERCHANT_AGENT_CONTRACT_VERSION,
   productListOutputSchema,
+  resolveAgentNavigateHref,
 } from './index';
 
 const SAMPLE_UUID = '11111111-1111-4111-8111-111111111111';
@@ -166,5 +169,41 @@ describe('merchant-agent shared contracts', () => {
     expect(invalidOrderResult.success).toBe(false);
     expect(validProductResult.success).toBe(true);
     expect(invalidProductResult.success).toBe(false);
+  });
+
+  it('requires a UUID entityId for parameterized navigation routes while allowing tab routes without one', () => {
+    expect(
+      agentNavigateTargetSchema.safeParse({
+        route: '/(admin)/(tabs)/orders',
+        label: 'View orders',
+      }).success
+    ).toBe(true);
+
+    expect(
+      agentNavigateTargetSchema.safeParse({
+        route: '/(admin)/order/[id]',
+        label: 'Open order',
+      }).success
+    ).toBe(false);
+
+    expect(
+      agentNavigateParamsSchema.safeParse({
+        route: '/(admin)/product/[id]',
+        entityId: '../../settings',
+      }).success
+    ).toBe(false);
+
+    expect(
+      resolveAgentNavigateHref({
+        route: '/(admin)/order/[id]',
+        entityId: SAMPLE_UUID,
+      })
+    ).toBe(`/(admin)/order/${SAMPLE_UUID}`);
+
+    expect(
+      resolveAgentNavigateHref({
+        route: '/(admin)/order/[id]',
+      })
+    ).toBeNull();
   });
 });

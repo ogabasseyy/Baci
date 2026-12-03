@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from 'react';
+import { useAgentStore } from '@/stores/agent-store';
+
 // Matches AdminFloatingTabBar geometry (`BAR_HORIZONTAL_MARGIN = 12`,
 // `BAR_HEIGHT = 62`, `paddingBottom = bottomInset + 8`).
 export const AGENT_BAR_HORIZONTAL_MARGIN = 12;
@@ -14,5 +17,18 @@ export function isMerchantAgentPilotEnabled(): boolean {
 }
 
 export function getAgentSearchBarClearance(): number {
-  return isMerchantAgentPilotEnabled() ? AGENT_SEARCH_BAR_CLEARANCE : 0;
+  if (!isMerchantAgentPilotEnabled()) return 0;
+  return useAgentStore.getState().eligibleMerchantId !== null
+    ? AGENT_SEARCH_BAR_CLEARANCE
+    : 0;
+}
+
+export function useAgentSearchBarClearance(): number {
+  const eligibleMerchantId = useSyncExternalStore(
+    useAgentStore.subscribe,
+    () => useAgentStore.getState().eligibleMerchantId,
+    () => useAgentStore.getState().eligibleMerchantId
+  );
+  if (!isMerchantAgentPilotEnabled()) return 0;
+  return eligibleMerchantId !== null ? AGENT_SEARCH_BAR_CLEARANCE : 0;
 }

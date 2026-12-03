@@ -53,12 +53,32 @@ export function sanitizeAgentMessagesForStorage(
   }));
 }
 
+const VALID_ROLES = new Set(['system', 'user', 'assistant']);
+
+function isValidPersistedMessage(value: unknown): value is UIMessage {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== 'string' || record.id.length === 0) return false;
+  if (typeof record.role !== 'string' || !VALID_ROLES.has(record.role)) {
+    return false;
+  }
+  if (!Array.isArray(record.parts)) return false;
+  return record.parts.every(
+    (part) =>
+      Boolean(part) &&
+      typeof part === 'object' &&
+      typeof (part as Record<string, unknown>).type === 'string'
+  );
+}
+
 export function loadPersistedAgentMessages(scopeKey: string): UIMessage[] {
   try {
     const raw = storage.getString(`${AGENT_STORAGE_PREFIX}${scopeKey}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as UIMessage[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const valid = parsed.filter(isValidPersistedMessage);
+    return valid.length === parsed.length ? valid : [];
   } catch {
     return [];
   }

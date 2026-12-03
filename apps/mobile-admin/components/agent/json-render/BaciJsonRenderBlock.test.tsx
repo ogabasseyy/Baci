@@ -111,5 +111,41 @@ describe('BaciJsonRenderBlock (@json-render/react-native)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Order' }));
     expect(onDismissSheet).toHaveBeenCalledTimes(1);
     expect(mockRouterPush).toHaveBeenCalledWith(`/(admin)/order/${orderId}`);
+    expect(screen.getByTestId('baci-json-render-provenance')).toBeTruthy();
+  });
+
+  it('ignores openScreen when a parameterized route has a missing or non-UUID entityId', () => {
+    const onDismissSheet = vi.fn();
+    const spec: Spec = {
+      root: 'bad-nav',
+      elements: {
+        'bad-nav': {
+          type: 'ActionButton',
+          props: { label: 'Bad Link', variant: 'outline' },
+          on: {
+            press: {
+              action: 'openScreen',
+              params: {
+                route: '/(admin)/order/[id]',
+                entityId: '../../settings',
+              },
+            },
+          },
+          children: [],
+        },
+      },
+    };
+
+    render(
+      <BaciJsonRenderBlock
+        onDismissSheet={onDismissSheet}
+        onQuickPrompt={vi.fn()}
+        spec={spec}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bad Link' }));
+    expect(onDismissSheet).not.toHaveBeenCalled();
+    expect(mockRouterPush).not.toHaveBeenCalled();
   });
 });

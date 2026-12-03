@@ -50,9 +50,50 @@ export const agentNavigateRouteSchema = z.enum([
 ]);
 export type AgentNavigateRoute = z.infer<typeof agentNavigateRouteSchema>;
 
-export const agentNavigateTargetSchema = z.object({
-  route: agentNavigateRouteSchema,
-  entityId: z.string().uuid().optional(),
-  label: z.string().trim().min(1).max(120),
-});
+const PARAMETERIZED_AGENT_ROUTES = new Set<AgentNavigateRoute>([
+  '/(admin)/order/[id]',
+  '/(admin)/product/[id]',
+]);
+
+function validateNavigationEntityId(
+  value: { route: AgentNavigateRoute; entityId?: string },
+  ctx: z.RefinementCtx
+): void {
+  if (PARAMETERIZED_AGENT_ROUTES.has(value.route) && !value.entityId) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['entityId'],
+      message: `entityId (UUID) is required for route ${value.route}`,
+    });
+  }
+}
+
+export const agentNavigateParamsSchema = z
+  .object({
+    route: agentNavigateRouteSchema,
+    entityId: z.string().uuid().optional(),
+  })
+  .superRefine(validateNavigationEntityId);
+export type AgentNavigateParams = z.infer<typeof agentNavigateParamsSchema>;
+
+export const agentNavigateTargetSchema = z
+  .object({
+    route: agentNavigateRouteSchema,
+    entityId: z.string().uuid().optional(),
+    label: z.string().trim().min(1).max(120),
+  })
+  .superRefine(validateNavigationEntityId);
 export type AgentNavigateTarget = z.infer<typeof agentNavigateTargetSchema>;
+
+export function resolveAgentNavigateHref(input: unknown): string | null {
+  const parsed = agentNavigateParamsSchema.safeParse(input);
+  if (!parsed.success) return null;
+  if (PARAMETERIZED_AGENT_ROUTES.has(parsed.data.route)) {
+    if (!parsed.data.entityId) return null;
+    return parsed.data.route.replace(
+      '[id]',
+      encodeURIComponent(parsed.data.entityId)
+    );
+  }
+  return parsed.data.route;
+}

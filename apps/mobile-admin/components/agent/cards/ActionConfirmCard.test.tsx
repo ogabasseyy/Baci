@@ -87,13 +87,42 @@ describe('ActionConfirmCard', () => {
     expect(apiClientMock).toHaveBeenCalledTimes(2);
     expect(apiClientMock.mock.calls[0]?.[1]?.body).toBe(
       JSON.stringify({
-        idempotencyKey: '44444444-4444-4444-8444-444444444444',
+        idempotencyKey: PROPOSAL.approvalId,
       })
     );
     expect(apiClientMock.mock.calls[1]?.[1]?.body).toBe(
       apiClientMock.mock.calls[0]?.[1]?.body
     );
     expect(invalidateQueriesMock).toHaveBeenCalled();
+  });
+
+  it('surfaces HTTP 410 expired approvals as Refresh & Re-Propose instead of Retry Approve', async () => {
+    const { NetworkError } = await import('@/lib/api-client');
+    apiClientMock.mockRejectedValueOnce(
+      new NetworkError('This approval expired. Ask Baci to propose again.', {
+        statusCode: 410,
+      })
+    );
+    const refreshSpy = vi.fn();
+
+    render(
+      <ActionConfirmCard
+        merchantId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        onRefreshProposal={refreshSpy}
+        proposal={PROPOSAL}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
+
+    const refreshBtn = await screen.findByRole('button', {
+      name: 'Refresh & Re-Propose',
+    });
+    expect(
+      screen.getByText('This approval expired. Ask Baci to propose again.')
+    ).toBeTruthy();
+    fireEvent.click(refreshBtn);
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
   });
 
   it('shows Refresh & Re-Propose on stale approval outcome', async () => {

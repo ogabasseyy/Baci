@@ -344,6 +344,19 @@ describe('approval-engine', () => {
   });
 
   it('distinguishes admission RPC error from claim rejection and reconciles before returning 503', async () => {
+    sendEmailMock.mockImplementation(
+      async (params: { beforeTransportDispatch?: () => Promise<void> }) => {
+        try {
+          await params.beforeTransportDispatch?.();
+        } catch (err) {
+          return {
+            success: false,
+            error: err instanceof Error ? err.message : 'aborted',
+          };
+        }
+        return { success: true, messageId: 'should-not-send' };
+      }
+    );
     const completeCalls: Record<string, unknown>[] = [];
     const ctx = makeCtx(async (fn, args) => {
       if (fn === 'execute_merchant_agent_db_approval') {
@@ -358,7 +371,7 @@ describe('approval-engine', () => {
             outcome: 'claimed',
             attempt_id: '55555555-5555-4555-8555-555555555555',
             client_reference: `agent-reminder:${APPROVAL_ID}`,
-            recipient_email: null,
+            recipient_email: 'ada@example.test',
           },
           error: null,
         };
@@ -455,6 +468,51 @@ describe('approval-engine', () => {
     expect(res.body.whatsappShareUrl).toBe(
       'https://wa.me/2348011111111?text=Reminder'
     );
+  });
+
+  it('does not mark an unsent WhatsApp-only reminder as accepted when customer email is absent', async () => {
+    const rpcCalls: Array<{ fn: string; args?: Record<string, unknown> }> = [];
+    const ctx = makeCtx(async (fn, args) => {
+      rpcCalls.push({ fn, args });
+      if (fn === 'execute_merchant_agent_db_approval') {
+        return {
+          data: { outcome: 'requires_reminder_dispatch', order_id: ORDER_ID },
+          error: null,
+        };
+      }
+      if (fn === 'begin_merchant_agent_reminder_dispatch') {
+        return {
+          data: {
+            outcome: 'claimed',
+            attempt_id: '55555555-5555-4555-8555-555555555555',
+            client_reference: `agent-reminder:${APPROVAL_ID}`,
+            recipient_email: null,
+          },
+          error: null,
+        };
+      }
+      if (fn === 'complete_merchant_agent_reminder_dispatch') {
+        return { data: { outcome: 'failed_before_dispatch' }, error: null };
+      }
+      return { data: {}, error: null };
+    });
+
+    const res = await executeMerchantAgentApproval(ctx, {
+      approvalId: APPROVAL_ID,
+      idempotencyKey: IDEM_KEY,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.outcome).toBe('invalid_operation');
+    expect(res.body.errorCode).toBe('WHATSAPP_MANUAL_SHARE_ONLY');
+    expect(res.body.whatsappShareUrl).toContain('wa.me/');
+    expect(sendEmailMock).not.toHaveBeenCalled();
+    expect(
+      rpcCalls.some((c) => c.fn === 'mark_merchant_agent_reminder_dispatched')
+    ).toBe(false);
+    const completeCall = rpcCalls.find(
+      (c) => c.fn === 'complete_merchant_agent_reminder_dispatch'
+    );
+    expect(completeCall?.args?.p_outcome).toBe('failed_before_dispatch');
   });
 
   it('signs fresh server proof on rejectMerchantAgentApproval', async () => {

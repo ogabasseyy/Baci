@@ -105,4 +105,76 @@ describe('useMerchantAgentChat scope isolation', () => {
     expect(setMessagesMock).toHaveBeenCalledWith([]);
     expect(clearErrorMock).toHaveBeenCalledTimes(1);
   });
+
+  it('binds each assistant message only to its originating turn photo', async () => {
+    const { resolveOriginatingPhotoForMessage } = await import(
+      './useMerchantAgentChat'
+    );
+    const photo1 = {
+      uri: 'file:///photo-1.jpg',
+      mediaType: 'image/jpeg',
+      dataUrl: 'data:image/jpeg;base64,PHOTO1',
+      fileName: 'photo-1.jpg',
+    };
+    const photo2 = {
+      uri: 'file:///photo-2.png',
+      mediaType: 'image/png',
+      dataUrl: 'data:image/png;base64,PHOTO2',
+      fileName: 'photo-2.png',
+    };
+    const map = new Map([
+      [photo1.dataUrl, photo1],
+      [photo2.dataUrl, photo2],
+    ]);
+    const messages = [
+      {
+        id: 'u1',
+        role: 'user' as const,
+        parts: [
+          { type: 'text' as const, text: 'List item 1' },
+          {
+            type: 'file' as const,
+            mediaType: photo1.mediaType,
+            url: photo1.dataUrl,
+          },
+        ],
+      },
+      {
+        id: 'a1',
+        role: 'assistant' as const,
+        parts: [{ type: 'text' as const, text: 'Draft 1' }],
+      },
+      {
+        id: 'u2',
+        role: 'user' as const,
+        parts: [
+          { type: 'text' as const, text: 'List item 2' },
+          {
+            type: 'file' as const,
+            mediaType: photo2.mediaType,
+            url: photo2.dataUrl,
+          },
+        ],
+      },
+      {
+        id: 'a2',
+        role: 'assistant' as const,
+        parts: [{ type: 'text' as const, text: 'Draft 2' }],
+      },
+      {
+        id: 'u3',
+        role: 'user' as const,
+        parts: [{ type: 'text' as const, text: 'Show orders' }],
+      },
+      {
+        id: 'a3',
+        role: 'assistant' as const,
+        parts: [{ type: 'text' as const, text: 'Orders list' }],
+      },
+    ];
+
+    expect(resolveOriginatingPhotoForMessage(messages, 1, map)).toEqual(photo1);
+    expect(resolveOriginatingPhotoForMessage(messages, 3, map)).toEqual(photo2);
+    expect(resolveOriginatingPhotoForMessage(messages, 5, map)).toBeNull();
+  });
 });

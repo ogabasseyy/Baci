@@ -8,6 +8,7 @@ import {
   orderListOutputSchema,
   productDraftSchema,
   productListOutputSchema,
+  resolveAgentNavigateHref,
 } from '@baci/shared/contracts';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -193,9 +194,8 @@ export function GenerativeBlockRenderer({
     const parsed = agentNavigateTargetSchema.safeParse(part.output);
     if (parsed.success) {
       const target = parsed.data;
-      const href = target.entityId
-        ? target.route.replace('[id]', target.entityId)
-        : target.route;
+      const href = resolveAgentNavigateHref(target);
+      if (!href) return null;
       return (
         <Pressable
           accessibilityRole="button"

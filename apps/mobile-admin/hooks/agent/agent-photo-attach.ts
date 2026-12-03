@@ -3,7 +3,36 @@ import { supabase } from '@/lib/supabase';
 import { readUploadBytes } from '@/lib/upload/readUploadBytes';
 import type { AttachedAgentPhoto } from '@/stores/agent-store';
 
-const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'heic'];
+const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'];
+const ALLOWED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+
+function normalizeImageMediaType(rawMimeType?: string | null): string {
+  const normalized = rawMimeType?.trim().toLowerCase() ?? '';
+  if (normalized === 'image/jpg') return 'image/jpeg';
+  if (ALLOWED_MIME_TYPES.has(normalized)) return normalized;
+  return 'image/jpeg';
+}
+
+function extensionForMediaType(mediaType: string): string {
+  switch (mediaType) {
+    case 'image/png':
+      return 'png';
+    case 'image/webp':
+      return 'webp';
+    case 'image/heic':
+      return 'heic';
+    case 'image/heif':
+      return 'heif';
+    default:
+      return 'jpg';
+  }
+}
 
 export interface UploadedAgentImageRef {
   idempotencyKey: string;
@@ -49,13 +78,14 @@ export async function pickAgentPhoto(
     throw new Error('Could not read the selected photo. Please try another.');
   }
 
-  const mediaType = asset.mimeType || 'image/jpeg';
-  const fileName = asset.fileName || `snap-${Date.now()}.jpg`;
+  const mediaType = normalizeImageMediaType(asset.mimeType);
+  const fileName =
+    asset.fileName || `snap-${Date.now()}.${extensionForMediaType(mediaType)}`;
 
   return {
     uri: asset.uri,
     mediaType,
-    dataUrl: `data:image/jpeg;base64,${asset.base64}`,
+    dataUrl: `data:${mediaType};base64,${asset.base64}`,
     fileName,
   };
 }

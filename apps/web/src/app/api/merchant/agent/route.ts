@@ -9,22 +9,51 @@ import { resolveMerchantAgentAuthContext } from '@/lib/merchant-agent/auth-conte
 import { buildMerchantAgentTools } from '@/lib/merchant-agent/build-tools';
 import { buildMerchantAgentSystemPrompt } from '@/lib/merchant-agent/system-prompt';
 
+const MAX_PARTS_PER_MESSAGE = 16;
+const MAX_TEXT_PART_CHARS = 8_000;
+const MAX_REASONING_PART_CHARS = 8_000;
+const MAX_TOTAL_TEXT_CHARS = 32_000;
+const MAX_FILE_PARTS_TOTAL = 1;
+const MAX_FILE_URL_CHARS = 2_200_000;
+
+const ALLOWED_IMAGE_MEDIA_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+
 const textPartSchema = z.object({
   type: z.literal('text'),
-  text: z.string(),
+  text: z.string().max(MAX_TEXT_PART_CHARS),
   state: z.enum(['streaming', 'done']).optional(),
 });
 
 const filePartSchema = z.object({
   type: z.literal('file'),
-  mediaType: z.string().min(1),
-  url: z.string().min(1),
-  filename: z.string().optional(),
+  mediaType: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine((value) => ALLOWED_IMAGE_MEDIA_TYPES.has(value), {
+      message: 'Unsupported attachment mediaType',
+    }),
+  url: z
+    .string()
+    .min(1)
+    .max(MAX_FILE_URL_CHARS)
+    .refine(
+      (value) =>
+        value.startsWith('data:image/') || value.startsWith('https://'),
+      { message: 'Unsupported attachment URL scheme' }
+    ),
+  filename: z.string().max(160).optional(),
 });
 
 const reasoningPartSchema = z.object({
   type: z.literal('reasoning'),
-  text: z.string(),
+  text: z.string().max(MAX_REASONING_PART_CHARS),
   state: z.enum(['streaming', 'done']).optional(),
 });
 
@@ -38,8 +67,8 @@ const toolPartSchema = z.looseObject({
     .refine((t) => t === 'dynamic-tool' || t.startsWith('tool-'), {
       message: 'Unsupported message part type',
     }),
-  toolCallId: z.string().min(1),
-  state: z.string().min(1),
+  toolCallId: z.string().min(1).max(128),
+  state: z.string().min(1).max(64),
 });
 
 const dataSpecPartSchema = z.looseObject({
@@ -56,15 +85,67 @@ const uiMessagePartSchema = z.union([
 ]);
 
 const uiMessageSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: z.string().min(1).max(128).optional(),
   role: z.enum(['system', 'user', 'assistant']),
-  parts: z.array(uiMessagePartSchema).min(1),
+  parts: z.array(uiMessagePartSchema).min(1).max(MAX_PARTS_PER_MESSAGE),
 });
 
-const chatRequestSchema = z.object({
-  messages: z.array(uiMessageSchema).min(1).max(32),
-  screenContext: agentScreenContextSchema.optional(),
-});
+const chatRequestSchema = z
+  .object({
+    messages: z.array(uiMessageSchema).min(1).max(32),
+    screenContext: agentScreenContextSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    let totalTextChars = 0;
+    let totalFileParts = 0;
+    for (const message of data.messages) {
+      for (const part of message.parts) {
+        if (
+          (part.type === 'text' || part.type === 'reasoning') &&
+          typeof part.text === 'string'
+        ) {
+          totalTextChars += part.text.length;
+        } else if (part.type === 'file') {
+          totalFileParts += 1;
+        }
+      }
+    }
+    if (totalTextChars > MAX_TOTAL_TEXT_CHARS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['messages'],
+        message: 'Total message text exceeds maximum allowed length',
+      });
+    }
+    if (totalFileParts > MAX_FILE_PARTS_TOTAL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['messages'],
+        message: 'At most one image attachment may be included per request',
+      });
+    }
+  });
+
+export async function GET(request: NextRequest) {
+  const resolved = await resolveMerchantAgentAuthContext(request, {
+    skipRateLimit: true,
+  });
+  if (!resolved.ok) {
+    return resolved.response;
+  }
+
+  return NextResponse.json(
+    {
+      enabled: true,
+      merchantId: resolved.context.merchantId,
+    },
+    {
+      headers: {
+        'Cache-Control': 'private, no-store',
+      },
+    }
+  );
+}
 
 export async function POST(request: NextRequest) {
   const resolved = await resolveMerchantAgentAuthContext(request);

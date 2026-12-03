@@ -285,7 +285,7 @@ export async function getMerchantDailyBriefing(
     }
   }
 
-  // 3. Low stock summary (STRICTLY gated by products:view, merchant-wide count baseline)
+  // 3. Low stock summary (STRICTLY gated by products:view, effective inventory & per-product thresholds)
   let lowStockSection: DailyBriefingOutput['lowStock'] = {
     authorized: false,
     scope: 'merchant_wide',
@@ -294,23 +294,13 @@ export async function getMerchantDailyBriefing(
 
   if (canViewProducts) {
     const defaultThreshold = 5;
-    const {
-      data: lowProducts,
-      count: lowStockCount,
-      error: lowStockError,
-    } = await ctx.supabase
-      .from('products')
-      .select('id, name, stock_quantity, stock, low_stock_threshold', {
-        count: 'exact',
-      })
-      .eq('merchant_id', ctx.merchantId)
-      .eq('manage_stock', true)
-      .neq('status', 'archived')
-      .lte('stock_quantity', defaultThreshold)
-      .order('stock_quantity', { ascending: true })
-      .limit(5);
+    const { data: lowStockSummary, error: lowStockError } =
+      await ctx.supabase.rpc('get_merchant_agent_low_stock_summary', {
+        p_merchant_id: ctx.merchantId,
+        p_branch_id: null,
+      });
 
-    if (lowStockError) {
+    if (lowStockError || !lowStockSummary) {
       lowStockSection = {
         authorized: true,
         unavailable: true,
@@ -318,14 +308,22 @@ export async function getMerchantDailyBriefing(
         branchName: null,
       };
     } else {
-      const rows = lowProducts ?? [];
+      const summary = lowStockSummary as {
+        count?: number;
+        sampleNames?: unknown;
+      };
+      const sampleNames = Array.isArray(summary.sampleNames)
+        ? summary.sampleNames
+            .filter((entry): entry is string => typeof entry === 'string')
+            .slice(0, 5)
+        : [];
       lowStockSection = {
         authorized: true,
         scope: 'merchant_wide',
         branchName: null,
-        count: lowStockCount ?? rows.length,
+        count: Number(summary.count ?? sampleNames.length),
         threshold: defaultThreshold,
-        sampleNames: rows.slice(0, 5).map((r) => r.name),
+        sampleNames,
       };
     }
   }

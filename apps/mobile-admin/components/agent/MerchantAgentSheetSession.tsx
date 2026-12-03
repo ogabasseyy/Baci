@@ -172,9 +172,9 @@ export function MerchantAgentSheetSession({
             </View>
           </View>
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <AgentMessageBubble
-            attachedPhoto={attachedPhoto}
+            attachedPhoto={chat.getOriginatingPhotoForMessage(index)}
             merchantId={merchantId}
             message={item}
             onDismissSheet={onDismiss}

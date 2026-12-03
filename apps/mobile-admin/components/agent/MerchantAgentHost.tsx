@@ -9,7 +9,12 @@ import { RADIUS } from '@/constants/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useMerchant } from '@/hooks/useMerchant';
 import { useTheme } from '@/hooks/useTheme';
-import { useAgentStore } from '@/stores/agent-store';
+import { clearPersistedAgentMessages } from '@/lib/agent-storage';
+import { apiClient } from '@/lib/api-client';
+import {
+  registerAgentStorageClearer,
+  useAgentStore,
+} from '@/stores/agent-store';
 import {
   AGENT_BAR_GAP_ABOVE_TAB_PILL,
   AGENT_BAR_HEIGHT,
@@ -31,7 +36,7 @@ const TAB_BAR_PATHS = new Set([
 ]);
 
 export function MerchantAgentHost() {
-  const enabled = isMerchantAgentPilotEnabled();
+  const buildEnabled = isMerchantAgentPilotEnabled();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -39,17 +44,62 @@ export function MerchantAgentHost() {
   const pathname = usePathname();
   const isOpen = useAgentStore((s) => s.isOpen);
   const screenContext = useAgentStore((s) => s.screenContext);
+  const eligibleMerchantId = useAgentStore((s) => s.eligibleMerchantId);
   const setOpen = useAgentStore((s) => s.setOpen);
   const setActiveScopeKey = useAgentStore((s) => s.setActiveScopeKey);
+  const setEligibleMerchantId = useAgentStore((s) => s.setEligibleMerchantId);
 
   const scopeKey =
     merchant?.id && user?.id ? `${merchant.id}:${user.id}` : null;
 
   useEffect(() => {
+    registerAgentStorageClearer(() => clearPersistedAgentMessages());
+  }, []);
+
+  useEffect(() => {
     setActiveScopeKey(scopeKey);
   }, [scopeKey, setActiveScopeKey]);
 
-  if (!enabled || !merchant?.id || !user?.id || !scopeKey) {
+  useEffect(() => {
+    if (!buildEnabled || !merchant?.id || !user?.id) {
+      setEligibleMerchantId(null);
+      return;
+    }
+
+    let cancelled = false;
+    const merchantId = merchant.id;
+    void apiClient<{ enabled?: boolean; merchantId?: string }>(
+      '/api/merchant/agent',
+      {
+        method: 'GET',
+        headers: { 'x-merchant-id': merchantId },
+      }
+    )
+      .then((res) => {
+        if (cancelled) return;
+        const allowed =
+          res?.enabled === true &&
+          (!res.merchantId || res.merchantId === merchantId);
+        setEligibleMerchantId(allowed ? merchantId : null);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEligibleMerchantId(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [buildEnabled, merchant?.id, user?.id, setEligibleMerchantId]);
+
+  if (
+    !buildEnabled ||
+    !merchant?.id ||
+    !user?.id ||
+    !scopeKey ||
+    eligibleMerchantId !== merchant.id
+  ) {
     return null;
   }
 

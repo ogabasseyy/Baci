@@ -1,6 +1,6 @@
 import { defineCatalog, defineSchema } from '@json-render/core';
 import { z } from 'zod';
-import { agentNavigateRouteSchema } from './context';
+import { agentNavigateParamsSchema } from './context';
 
 /**
  * Matches `@json-render/react-native`'s flat element-tree spec schema
@@ -190,12 +190,9 @@ export const merchantAgentCatalog = defineCatalog(baciMobileUiSchema, {
         'Send a follow-up prompt to Baci Assistant (e.g. inspect an order or trigger a server-verified approval proposal).',
     },
     openScreen: {
-      params: z.object({
-        route: agentNavigateRouteSchema,
-        entityId: z.string().uuid().optional(),
-      }),
+      params: agentNavigateParamsSchema,
       description:
-        'Dismiss the assistant sheet and navigate to an allowlisted Baci mobile-admin screen.',
+        'Dismiss the assistant sheet and navigate to an allowlisted Baci mobile-admin screen (entityId UUID required for /order/[id] and /product/[id]).',
     },
   },
 });

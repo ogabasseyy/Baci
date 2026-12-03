@@ -24,6 +24,33 @@ export interface UseMerchantAgentChatParams {
   branchName?: string | null;
 }
 
+export function resolveOriginatingPhotoForMessage(
+  messages: readonly UIMessage[],
+  messageIndex: number,
+  sentPhotosByDataUrl: ReadonlyMap<string, AttachedAgentPhoto>
+): AttachedAgentPhoto | null {
+  if (messageIndex <= 0 || messageIndex >= messages.length) return null;
+  for (let i = messageIndex - 1; i >= 0; i -= 1) {
+    const candidate = messages[i];
+    if (!candidate) continue;
+    if (candidate.role === 'assistant') return null;
+    if (candidate.role === 'user') {
+      const filePart = (candidate.parts ?? []).find(
+        (part) =>
+          part.type === 'file' &&
+          'url' in part &&
+          typeof part.url === 'string' &&
+          sentPhotosByDataUrl.has(part.url)
+      );
+      if (filePart && 'url' in filePart && typeof filePart.url === 'string') {
+        return sentPhotosByDataUrl.get(filePart.url) ?? null;
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * Account- and merchant-scoped chat hook mounted inside a keyed
  * `<MerchantAgentSheetSession key={scopeKey} />`.
@@ -49,6 +76,9 @@ export function useMerchantAgentChat({
   branchRef.current = { branchId, branchName };
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const sentPhotosByDataUrlRef = useRef<Map<string, AttachedAgentPhoto>>(
+    new Map()
+  );
   const [localError, setLocalError] = useState<string | null>(null);
   const [initialMessages] = useState<UIMessage[]>(() => {
     registerAgentStorageClearer(() => clearPersistedAgentMessages());
@@ -152,6 +182,10 @@ export function useMerchantAgentChat({
     setLocalError(null);
 
     try {
+      if (photo) {
+        sentPhotosByDataUrlRef.current.set(photo.dataUrl, photo);
+        useAgentStore.getState().setAttachedPhoto(null);
+      }
       const files = photo
         ? [
             {
@@ -182,11 +216,21 @@ export function useMerchantAgentChat({
   const clearConversation = () => {
     abortControllerRef.current?.abort();
     void chat.stop();
+    sentPhotosByDataUrlRef.current.clear();
     chat.setMessages([]);
     chat.clearError();
     clearPersistedAgentMessages(scopeKey);
     setLocalError(null);
   };
+
+  const getOriginatingPhotoForMessage = (
+    messageIndex: number
+  ): AttachedAgentPhoto | null =>
+    resolveOriginatingPhotoForMessage(
+      chat.messages,
+      messageIndex,
+      sentPhotosByDataUrlRef.current
+    );
 
   return {
     messages: chat.messages,
@@ -194,6 +238,7 @@ export function useMerchantAgentChat({
     error: localError ?? chat.error?.message ?? null,
     isBusy: chat.status === 'submitted' || chat.status === 'streaming',
     sendPrompt,
+    getOriginatingPhotoForMessage,
     stop: () => {
       abortControllerRef.current?.abort();
       void chat.stop();

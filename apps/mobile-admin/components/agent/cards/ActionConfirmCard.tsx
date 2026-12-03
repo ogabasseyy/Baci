@@ -3,8 +3,7 @@ import type {
   ExecuteApprovalResponse,
 } from '@baci/shared/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import * as Crypto from 'expo-crypto';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -33,8 +32,8 @@ export function ActionConfirmCard({
 }: ActionConfirmCardProps) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  // Stable per-card idempotency key guarantees safe retry after lost responses.
-  const idempotencyKeyRef = useRef<string>(Crypto.randomUUID());
+  // Deterministic per-approval UUID key guarantees retries reuse the same key across remounts.
+  const idempotencyKey = proposal.approvalId;
 
   const [phase, setPhase] = useState<
     | 'pending'
@@ -66,7 +65,7 @@ export function ActionConfirmCard({
         {
           method: 'POST',
           headers: { 'x-merchant-id': merchantId },
-          body: JSON.stringify({ idempotencyKey: idempotencyKeyRef.current }),
+          body: JSON.stringify({ idempotencyKey }),
         }
       );
 
@@ -109,7 +108,10 @@ export function ActionConfirmCard({
       setPhase('error');
       setStatusMessage(response.message || 'Could not apply this change.');
     } catch (err) {
-      if (err instanceof NetworkError && err.statusCode === 409) {
+      if (
+        err instanceof NetworkError &&
+        (err.statusCode === 409 || err.statusCode === 410)
+      ) {
         setPhase('stale');
         setStatusMessage(err.message);
         return;

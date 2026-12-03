@@ -16,7 +16,7 @@ import ReAnimated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getAgentSearchBarClearance } from '@/components/agent/agent-layout';
+import { useAgentSearchBarClearance } from '@/components/agent/agent-layout';
 import { CreateCategoryModal } from '@/components/product/CreateCategoryModal';
 import { ProductsSearchActions } from '@/components/product/ProductsSearchActions';
 import type { ProductsTab } from '@/components/product/ProductsSubTabs';
@@ -45,6 +45,7 @@ const INDEX_TO_TOP_TAB: TopTab[] = ['in_stock', 'on_website'];
 export default function ProductsScreen() {
   const { colors, shadows, isDark } = useTheme();
   const { merchant } = useMerchant();
+  const agentSearchBarClearance = useAgentSearchBarClearance();
   const currencySymbol = getCurrencySymbol(merchant?.payout_currency);
 
   const [topTab, setTopTab] = useState<TopTab>('in_stock');
@@ -222,7 +223,7 @@ export default function ProductsScreen() {
           styles.fab,
           {
             backgroundColor: colors.gold,
-            bottom: 125 + getAgentSearchBarClearance(),
+            bottom: 125 + agentSearchBarClearance,
           },
           shadows.lg,
           pressed && { transform: [{ scale: 0.95 }] },

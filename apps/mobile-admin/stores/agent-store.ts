@@ -28,12 +28,14 @@ interface AgentStoreState {
   pendingPrompt: string | null;
   attachedPhoto: AttachedAgentPhoto | null;
   activeScopeKey: string | null;
+  eligibleMerchantId: string | null;
   setOpen: (open: boolean) => void;
   openWithPrompt: (prompt: string) => void;
   consumePendingPrompt: () => string | null;
   setScreenContext: (context: AgentScreenContext | null) => void;
   setAttachedPhoto: (photo: AttachedAgentPhoto | null) => void;
   setActiveScopeKey: (scopeKey: string | null) => void;
+  setEligibleMerchantId: (merchantId: string | null) => void;
   reset: () => void;
 }
 
@@ -43,6 +45,7 @@ export const useAgentStore = create<AgentStoreState>((set, get) => ({
   pendingPrompt: null,
   attachedPhoto: null,
   activeScopeKey: null,
+  eligibleMerchantId: null,
 
   setOpen: (open) => set({ isOpen: open }),
 
@@ -69,18 +72,31 @@ export const useAgentStore = create<AgentStoreState>((set, get) => ({
         isOpen: false,
         pendingPrompt: null,
         attachedPhoto: null,
+        eligibleMerchantId: null,
       });
     }
   },
 
+  setEligibleMerchantId: (merchantId) =>
+    set({ eligibleMerchantId: merchantId }),
+
   reset: () => {
-    persistedHistoryClearer?.();
+    if (persistedHistoryClearer) {
+      persistedHistoryClearer();
+    } else {
+      void import('@/lib/agent-storage')
+        .then((mod) => mod.clearPersistedAgentMessages())
+        .catch(() => {
+          // Non-fatal in non-native test environments without MMKV
+        });
+    }
     set({
       isOpen: false,
       screenContext: null,
       pendingPrompt: null,
       attachedPhoto: null,
       activeScopeKey: null,
+      eligibleMerchantId: null,
     });
   },
 }));

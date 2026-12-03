@@ -56,6 +56,18 @@ function createDashboardMockCtx(
         error: null,
       };
     }
+    if (fn === 'get_merchant_agent_low_stock_summary') {
+      if (options.lowStockError) {
+        return { data: null, error: options.lowStockError };
+      }
+      return {
+        data: {
+          count: options.lowStockCount ?? 1,
+          sampleNames: ['Charger'],
+        },
+        error: null,
+      };
+    }
     if (options.revenueError) {
       return { data: null, error: options.revenueError };
     }

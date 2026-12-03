@@ -1,6 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, StyleSheet } from 'react-native';
-import { getAgentSearchBarClearance } from '@/components/agent/agent-layout';
+import { useAgentSearchBarClearance } from '@/components/agent/agent-layout';
 import { SPACING } from '@/constants/theme';
 import type { ThemeColors, ThemeShadows } from './types';
 
@@ -18,6 +18,7 @@ export function CreateOrderFab({
   shadows,
   onPress,
 }: CreateOrderFabProps) {
+  const agentSearchBarClearance = useAgentSearchBarClearance();
   return (
     <Pressable
       style={({ pressed }) => [
@@ -25,7 +26,7 @@ export function CreateOrderFab({
         {
           backgroundColor: colors.gold,
           position: 'absolute',
-          bottom: CREATE_ORDER_FAB_BOTTOM_OFFSET + getAgentSearchBarClearance(),
+          bottom: CREATE_ORDER_FAB_BOTTOM_OFFSET + agentSearchBarClearance,
           zIndex: CREATE_ORDER_FAB_Z_INDEX,
         },
         shadows.lg,

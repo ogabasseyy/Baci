@@ -51,7 +51,7 @@ vi.mock('@/lib/merchant-agent/approval-engine', () => ({
 }));
 
 import { POST as executePost } from './approvals/[approvalId]/execute/route';
-import { POST as agentPost } from './route';
+import { GET as agentGet, POST as agentPost } from './route';
 
 const PILOT_MERCHANT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const APPROVAL_ID = '22222222-2222-4222-8222-222222222222';
@@ -213,5 +213,102 @@ describe('Merchant Agent API route gates', () => {
     expect(res.headers.get('content-encoding')).toBe('none');
     expect(res.headers.get('content-type')).toBe('application/octet-stream');
     await res.body?.cancel();
+  });
+
+  it('exposes merchant-scoped pilot entitlement via GET without consuming chat rate limits', async () => {
+    const req = new NextRequest('http://localhost/api/merchant/agent', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer mobile-jwt' },
+    });
+    const res = await agentGet(req);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      enabled: true,
+      merchantId: PILOT_MERCHANT,
+    });
+    expect(rateLimitMock).not.toHaveBeenCalled();
+
+    getMerchantMock.mockResolvedValueOnce({
+      merchantId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      merchantSlug: 'non-pilot',
+      businessName: 'Non Pilot',
+      staffAccess: {
+        isOwner: true,
+        isStaff: false,
+        role: null,
+        permissions: { full_access: { all: true } },
+      },
+    });
+    const deniedRes = await agentGet(
+      new NextRequest('http://localhost/api/merchant/agent', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer mobile-jwt' },
+      })
+    );
+    expect(deniedRes.status).toBe(404);
+  });
+
+  it('rejects oversized text parts, excessive part counts, and invalid file attachments', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-openai');
+
+    const longTextRes = await agentPost(
+      new NextRequest('http://localhost/api/merchant/agent', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer mobile-jwt' },
+        body: JSON.stringify({
+          messages: [
+            {
+              id: 'm1',
+              role: 'user',
+              parts: [{ type: 'text', text: 'x'.repeat(8_001) }],
+            },
+          ],
+        }),
+      })
+    );
+    expect(longTextRes.status).toBe(400);
+
+    const tooManyPartsRes = await agentPost(
+      new NextRequest('http://localhost/api/merchant/agent', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer mobile-jwt' },
+        body: JSON.stringify({
+          messages: [
+            {
+              id: 'm1',
+              role: 'user',
+              parts: Array.from({ length: 17 }, () => ({
+                type: 'text',
+                text: 'hi',
+              })),
+            },
+          ],
+        }),
+      })
+    );
+    expect(tooManyPartsRes.status).toBe(400);
+
+    const badMimeRes = await agentPost(
+      new NextRequest('http://localhost/api/merchant/agent', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer mobile-jwt' },
+        body: JSON.stringify({
+          messages: [
+            {
+              id: 'm1',
+              role: 'user',
+              parts: [
+                {
+                  type: 'file',
+                  mediaType: 'application/pdf',
+                  url: 'data:application/pdf;base64,AAAA',
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+    expect(badMimeRes.status).toBe(400);
   });
 });

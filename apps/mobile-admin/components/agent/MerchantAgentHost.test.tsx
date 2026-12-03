@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import type { AgentScreenContext } from '@baci/shared/contracts';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { useSyncExternalStore } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,63 +9,88 @@ interface MockAgentState {
   isOpen: boolean;
   screenContext: AgentScreenContext | null;
   activeScopeKey: string | null;
+  eligibleMerchantId: string | null;
   setOpen: (open: boolean) => void;
   setScreenContext: (context: AgentScreenContext | null) => void;
   setActiveScopeKey: (scopeKey: string | null) => void;
+  setEligibleMerchantId: (merchantId: string | null) => void;
   reset: () => void;
 }
 
-const { mockPathname, mockSafeArea, mockStoreListeners, mockStoreRef } =
-  vi.hoisted(() => {
-    const listeners = new Set<() => void>();
-    const notify = () => {
-      for (const listener of listeners) {
-        listener();
-      }
-    };
+const {
+  apiClientMock,
+  mockPathname,
+  mockSafeArea,
+  mockStoreListeners,
+  mockStoreRef,
+} = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
 
-    const ref: { state: MockAgentState } = {
-      state: {
-        isOpen: false,
-        screenContext: null,
-        activeScopeKey: null,
-        setOpen: (open: boolean) => {
-          ref.state = { ...ref.state, isOpen: open };
-          notify();
-        },
-        setScreenContext: (context: AgentScreenContext | null) => {
-          ref.state = { ...ref.state, screenContext: context };
-          notify();
-        },
-        setActiveScopeKey: (scopeKey: string | null) => {
-          if (ref.state.activeScopeKey !== scopeKey) {
-            ref.state = {
-              ...ref.state,
-              activeScopeKey: scopeKey,
-              isOpen: false,
-            };
-            notify();
-          }
-        },
-        reset: () => {
+  const ref: { state: MockAgentState } = {
+    state: {
+      isOpen: false,
+      screenContext: null,
+      activeScopeKey: null,
+      eligibleMerchantId: null,
+      setOpen: (open: boolean) => {
+        ref.state = { ...ref.state, isOpen: open };
+        notify();
+      },
+      setScreenContext: (context: AgentScreenContext | null) => {
+        ref.state = { ...ref.state, screenContext: context };
+        notify();
+      },
+      setActiveScopeKey: (scopeKey: string | null) => {
+        if (ref.state.activeScopeKey !== scopeKey) {
           ref.state = {
             ...ref.state,
+            activeScopeKey: scopeKey,
             isOpen: false,
-            screenContext: null,
-            activeScopeKey: null,
+            eligibleMerchantId: null,
           };
           notify();
-        },
+        }
       },
-    };
+      setEligibleMerchantId: (merchantId: string | null) => {
+        if (ref.state.eligibleMerchantId !== merchantId) {
+          ref.state = { ...ref.state, eligibleMerchantId: merchantId };
+          notify();
+        }
+      },
+      reset: () => {
+        ref.state = {
+          ...ref.state,
+          isOpen: false,
+          screenContext: null,
+          activeScopeKey: null,
+          eligibleMerchantId: null,
+        };
+        notify();
+      },
+    },
+  };
 
-    return {
-      mockPathname: { current: '/' },
-      mockSafeArea: { bottom: 34 },
-      mockStoreListeners: listeners,
-      mockStoreRef: ref,
-    };
-  });
+  return {
+    apiClientMock: vi.fn(),
+    mockPathname: { current: '/' },
+    mockSafeArea: { bottom: 34 },
+    mockStoreListeners: listeners,
+    mockStoreRef: ref,
+  };
+});
+
+vi.mock('@/lib/api-client', () => ({
+  apiClient: apiClientMock,
+}));
+
+vi.mock('@/lib/agent-storage', () => ({
+  clearPersistedAgentMessages: vi.fn(),
+}));
 
 vi.mock('@/stores/agent-store', () => {
   const subscribe = (listener: () => void) => {
@@ -81,7 +106,10 @@ vi.mock('@/stores/agent-store', () => {
       () => selector(mockStoreRef.state)
     );
   useAgentStore.getState = () => mockStoreRef.state;
-  return { useAgentStore };
+  return {
+    useAgentStore,
+    registerAgentStorageClearer: vi.fn(),
+  };
 });
 
 vi.mock('expo-router', () => ({
@@ -168,10 +196,15 @@ describe('MerchantAgentHost', () => {
   const originalFlag = process.env.EXPO_PUBLIC_ENABLE_MERCHANT_AGENT;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     process.env.EXPO_PUBLIC_ENABLE_MERCHANT_AGENT = 'true';
     mockPathname.current = '/';
     mockSafeArea.bottom = 34;
     mockStoreRef.state.reset();
+    apiClientMock.mockResolvedValue({
+      enabled: true,
+      merchantId: 'merchant-1',
+    });
   });
 
   afterEach(() => {
@@ -182,7 +215,7 @@ describe('MerchantAgentHost', () => {
     }
   });
 
-  it('renders the floating search bar above the tab pill and opens AppSheetModal on tap', () => {
+  it('renders the floating search bar above the tab pill and opens AppSheetModal on tap for eligible merchants', async () => {
     mockStoreRef.state.setScreenContext({
       surface: 'mobile-admin',
       screen: 'home',
@@ -190,7 +223,9 @@ describe('MerchantAgentHost', () => {
 
     render(<MerchantAgentHost />);
 
-    const bar = screen.getByRole('button', { name: 'Ask Baci Assistant' });
+    const bar = await screen.findByRole('button', {
+      name: 'Ask Baci Assistant',
+    });
     expect(bar).toBeInTheDocument();
     expect(
       screen.getByText('Ask Baci about sales, orders, or stock...')
@@ -213,6 +248,25 @@ describe('MerchantAgentHost', () => {
     expect(
       screen.getByRole('button', { name: 'Ask Baci Assistant' })
     ).toBeInTheDocument();
+  });
+
+  it('stays hidden when the current merchant is not allowlisted by the server', async () => {
+    apiClientMock.mockRejectedValueOnce(new Error('Not found'));
+    render(<MerchantAgentHost />);
+
+    await waitFor(() => {
+      expect(apiClientMock).toHaveBeenCalledWith(
+        '/api/merchant/agent',
+        expect.objectContaining({
+          method: 'GET',
+          headers: { 'x-merchant-id': 'merchant-1' },
+        })
+      );
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Ask Baci Assistant' })
+    ).not.toBeInTheDocument();
+    expect(mockStoreRef.state.eligibleMerchantId).toBeNull();
   });
 
   it('hides the floating search bar on scan and customize routes', () => {

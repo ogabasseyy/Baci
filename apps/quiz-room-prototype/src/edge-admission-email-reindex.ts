@@ -101,7 +101,9 @@ export async function reindexCustomerEmailInShards(params: {
         crypto.randomUUID(),
       pending,
       nowMs: Date.now(),
-      expiresAtMs: Date.now() + 30_000,
+      // Pending fences stay fail-closed until commit or rollback; committed
+      // fences only need a 30s tail to reject in-flight pre-update check-ins.
+      expiresAtMs: pending ? params.retentionExpiresAtMs : Date.now() + 30_000,
       normalizedEmailHash: params.normalizedEmailHash ?? '',
       retentionExpiresAtMs: params.retentionExpiresAtMs,
     });

@@ -188,6 +188,21 @@ export async function handleUniqueOwnerClaimInTxn(
   if (existingOwner && existingOwner !== req.ownerId) {
     return conflict(req.conflictCode, req.conflictMessage, retAt);
   }
+  if (
+    existingOwner === req.ownerId &&
+    typeof rawExisting === 'object' &&
+    rawExisting !== null &&
+    typeof rawExisting.provisionalExpiresAtMs === 'number' &&
+    req.checkInRequestId &&
+    rawExisting.checkInRequestId &&
+    rawExisting.checkInRequestId !== req.checkInRequestId
+  ) {
+    return conflict(
+      'QUIZ_ADMISSION_IN_PROGRESS',
+      'Another check-in reservation for this player is already in progress',
+      retAt
+    );
+  }
   const created = !existingOwner;
   const valueToStore: string | ProvisionalOwnerRecord =
     typeof req.provisionalExpiresAtMs === 'number'

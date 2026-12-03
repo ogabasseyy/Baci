@@ -166,6 +166,19 @@ describe('generateReceiptHtml layout', () => {
     expect(html).not.toContain('<div class="doc-title">Invoice</div>');
   });
 
+  it('retains the merchant terms text when only the proforma return link is available', () => {
+    const html = generateReceiptHtml(
+      createReceiptOrder({ payment_status: 'unpaid' }),
+      createReceiptMerchant({ pages: { terms: 'Merchant terms sample' } }),
+      {
+        documentKind: 'proforma',
+        proformaPolicyLinks: { returns: 'https://shop.example.com/returns' },
+      }
+    );
+    expect(html).toContain('Merchant terms sample');
+    expect(html).toContain('href="https://shop.example.com/returns"');
+  });
+
   it('does not guess proforma policy links from the storefront URL', () => {
     const html = generateReceiptHtml(
       createReceiptOrder({ payment_status: 'unpaid' }),

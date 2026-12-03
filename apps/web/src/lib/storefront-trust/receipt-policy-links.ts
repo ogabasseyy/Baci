@@ -93,7 +93,9 @@ export async function loadPublicReceiptPolicyLinks(
 }
 
 export async function loadPublicProformaPolicyLinks(
-  slug: string
+  slug: string,
+  timeoutMs?: number
 ): Promise<ProformaPolicyLinks | undefined> {
-  return (await loadPublicDocumentPolicyLinks(slug)).proformaPolicyLinks;
+  return (await loadPublicDocumentPolicyLinks(slug, timeoutMs))
+    .proformaPolicyLinks;
 }

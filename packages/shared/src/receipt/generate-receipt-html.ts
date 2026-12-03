@@ -248,7 +248,8 @@ export function generateReceiptHtml(
     ),
     policyLinksHtml,
     termsHtml:
-      isProforma && policyLinksHtml
+      isProforma &&
+      renderProformaPolicyLinks({ terms: options.proformaPolicyLinks?.terms })
         ? ''
         : renderTermsHtml(
             merchant,

@@ -36,9 +36,11 @@ export function OrderSuccessInvoiceCta({
   merchantSlug?: string | null;
   order: OrderData | null;
 }) {
+  const canUseAccountDocument =
+    isAuthed && order?.account_document_eligible !== false;
   let proformaHref: string | undefined;
   if (isInvoice && order?.id && merchantSlug) {
-    if (isAuthed) {
+    if (canUseAccountDocument) {
       proformaHref = `/api/storefront/account/orders/${order.id}/invoice?merchantSlug=${encodeURIComponent(merchantSlug)}`;
     } else if (order.tracking_token) {
       proformaHref = `/api/storefront/orders/${order.id}/invoice?merchant_slug=${encodeURIComponent(merchantSlug)}&token=${encodeURIComponent(order.tracking_token)}`;
@@ -56,7 +58,7 @@ export function OrderSuccessInvoiceCta({
     </a>
   ) : null;
 
-  if (!isAuthed) {
+  if (!canUseAccountDocument) {
     const recipient = order?.customer_email || 'your email';
     // Only the proforma lane is delivery-gated: its artifacts build in
     // after(), after the first lookup. Other methods keep their existing

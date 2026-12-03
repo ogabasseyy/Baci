@@ -98,6 +98,30 @@ describe('OrderSuccessInvoiceCta', () => {
     );
   });
 
+  it('downloads the token-scoped proforma when the viewer is signed in to another account', () => {
+    render(
+      <OrderSuccessInvoiceCta
+        archiveHref={asRoute('/test-store/receipts')}
+        isAuthed
+        isDelivered
+        isInvoice
+        merchantSlug="test-store"
+        order={paidOrder({
+          account_document_eligible: false,
+          payment_status: 'unpaid',
+          tracking_token: 'order-token',
+        })}
+      />
+    );
+
+    expect(
+      screen.getByRole('link', { name: /download proforma invoice pdf/i })
+    ).toHaveAttribute(
+      'href',
+      '/api/storefront/orders/order-123/invoice?merchant_slug=test-store&token=order-token'
+    );
+  });
+
   it('falls back to the archive when the direct document is unavailable', () => {
     render(
       <OrderSuccessInvoiceCta

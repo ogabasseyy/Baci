@@ -88,7 +88,7 @@ describe('POST /api/orders — invoice payment email attachment', () => {
       'order-id',
       'ORD-123',
       'Test Customer',
-      1000,
+      1050,
       {
         currency: 'NGN',
         preferenceClient: supabase,
@@ -142,7 +142,7 @@ describe('POST /api/orders — invoice payment email attachment', () => {
     // Transfer instructions charge the outstanding balance (no credit
     // applied in this fixture, so the full order total).
     expect(generateOrderConfirmationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ amountDue: 1000 })
+      expect.objectContaining({ amountDue: 1050 })
     );
 
     // Assert DVA generation was automatically triggered

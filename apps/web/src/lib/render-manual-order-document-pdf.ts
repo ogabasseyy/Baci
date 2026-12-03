@@ -202,19 +202,20 @@ export async function renderManualOrderDocumentPdf({
         }[]
       )
     : null;
+  const policyTimeout =
+    renderDeadline === undefined
+      ? undefined
+      : Math.min(1500, renderDeadline - Date.now());
   const [logoDataUri, receiptPolicyLinks, proformaPolicyLinks] =
     await Promise.all([
       resolveReceiptLogoDataUri(receiptMerchant),
       pdfDocumentKind === 'receipt' && merchant.slug
-        ? loadPublicReceiptPolicyLinks(
-            merchant.slug,
-            renderDeadline === undefined
-              ? undefined
-              : Math.min(1500, renderDeadline - Date.now())
-          ).catch(() => undefined)
+        ? loadPublicReceiptPolicyLinks(merchant.slug, policyTimeout).catch(
+            () => undefined
+          )
         : undefined,
       pdfDocumentKind === 'proforma_invoice' && merchant.slug
-        ? loadPublicProformaPolicyLinks(merchant.slug)
+        ? loadPublicProformaPolicyLinks(merchant.slug, policyTimeout)
         : undefined,
     ]);
   const pdf = await generateReceiptBlob(receiptOrder, receiptMerchant, {

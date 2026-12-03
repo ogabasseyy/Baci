@@ -29,8 +29,8 @@ export function createInvoiceEmailSupabaseMock() {
         {
           id: 'order-id',
           order_number: 'ORD-123',
-          total: 1000,
-          subtotal: 1000,
+          total: 1050,
+          subtotal: 1050,
           shipping_fee: 0,
           customer_id: CUSTOMER_ID,
           tracking_token: 'track-invoice-1',

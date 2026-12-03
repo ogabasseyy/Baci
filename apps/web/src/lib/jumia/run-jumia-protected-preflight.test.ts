@@ -160,6 +160,37 @@ it('applies only the existing defer when the current claim revision rejects the 
   );
 });
 
+it.each([
+  ['during key read', false],
+  ['while quota is in flight', true],
+] as const)('honors an earlier traversal cutoff %s without a provider send', async (_when, reserveStarted) => {
+  // SQL can return a traversal expiry earlier than both the full claim lease
+  // and token TTL. Advance only the wall clock to that exact boundary.
+  const pageScopeExpiresAt = '2026-12-03T09:00:01.500000+00:00';
+  const expire = () => vi.setSystemTime(Date.parse(pageScopeExpiresAt));
+  const s = scenario('page', {
+    pageScopeExpiresAt,
+    ...(reserveStarted ? { onReserveReply: expire } : { onKeyRead: expire }),
+  });
+
+  await expect(s.run(s.input, s.local)).resolves.toEqual({ kind: 'applied' });
+
+  expect(s.events).toEqual([
+    rpc.claim,
+    rpc.scope,
+    rpc.credential,
+    'key',
+    ...(reserveStarted ? [rpc.reserve] : []),
+    rpc.finish,
+  ]);
+  expect(s.send).not.toHaveBeenCalled();
+  expect(s.dispatch).toHaveBeenCalledWith(
+    rpc.finish,
+    { p_claim: claim, p_transition: { kind: 'defer', delaySeconds: 30 } },
+    expect.anything()
+  );
+});
+
 it('stops without key access or finish if the caller cancels during the claim credential read', async () => {
   const s = scenario('page');
   s.setOnCredentialRead(() => s.controller.abort());

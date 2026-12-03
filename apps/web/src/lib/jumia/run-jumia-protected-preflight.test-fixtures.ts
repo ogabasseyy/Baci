@@ -97,7 +97,18 @@ const projection = {
   ),
 };
 
-function scenario(mode: Local['mode'] = 'accepted-proof') {
+function scenario(
+  mode: Local['mode'] = 'accepted-proof',
+  {
+    pageScopeExpiresAt = claim.deadline,
+    onKeyRead,
+    onReserveReply,
+  }: Readonly<{
+    pageScopeExpiresAt?: string;
+    onKeyRead?: () => void;
+    onReserveReply?: () => void;
+  }> = {}
+) {
   const controller = new AbortController();
   const input = {
     headers: new Headers({
@@ -128,8 +139,8 @@ function scenario(mode: Local['mode'] = 'accepted-proof') {
       ? { mode, selectEnrollmentIntegrationId, send }
       : { mode, send };
   const ticket = mode === 'enrollment' ? ENROLLMENT_TICKET : ACCEPTED_TICKET;
-  // The synthetic page lease ends before the traversal cutoff.
-  const scopeExpiresAt = mode === 'page' ? claim.deadline : ticket.expiresAt;
+  const scopeExpiresAt =
+    mode === 'page' ? pageScopeExpiresAt : ticket.expiresAt;
   const replies: Record<string, unknown> = {
     [rpc.candidate]: ACCEPTED_TICKET.scope,
     [rpc.begin]: ticket,
@@ -144,6 +155,7 @@ function scenario(mode: Local['mode'] = 'accepted-proof') {
   let onCredentialRead: (() => void) | undefined;
   mock.key.mockImplementation(() => {
     events.push('key');
+    onKeyRead?.();
     return key;
   });
   const dispatch = vi.fn(
@@ -156,6 +168,7 @@ function scenario(mode: Local['mode'] = 'accepted-proof') {
           ? { ...projection, scopeExpiresAt }
           : null;
       }
+      if (name === rpc.reserve) onReserveReply?.();
       return replies[name];
     }
   );

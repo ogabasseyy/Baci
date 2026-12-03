@@ -97,8 +97,8 @@ export async function handleEdgeOffloadRoute(
 
     const idKey = eventsSnapshotIdKey(snapshot.merchantId);
     const primary = await writeAlias(idKey, snapshot);
-    deleteCachedRawSnapshot(idKey);
     if (!primary.ok) return primary;
+    deleteCachedRawSnapshot(idKey);
     const receipt = await readSnapshotReceipt(primary);
     let stored: unknown = receipt.snapshot;
     if (!stored) {
@@ -122,8 +122,8 @@ export async function handleEdgeOffloadRoute(
     if (authoritativeSnapshot.merchantSlug) {
       const slugKey = eventsSnapshotSlugKey(authoritativeSnapshot.merchantSlug);
       const alias = await writeAlias(slugKey, authoritativeSnapshot);
-      deleteCachedRawSnapshot(slugKey);
       if (!alias.ok) return alias;
+      deleteCachedRawSnapshot(slugKey);
       slugMirrored = (await readSnapshotReceipt(alias)).mirrored;
     }
     if (

@@ -5,8 +5,32 @@ import {
   MERCHANT_ID,
 } from '../test/fixtures/edge-offload';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
+import { cacheRawSnapshot, getCachedRawSnapshot } from './events-edge-query';
 
 describe('snapshot publication routes', () => {
+  it('retains the last cached schedule if the primary write fails', async () => {
+    const now = Date.now();
+    const key = `events-snapshot:id:${MERCHANT_ID}`;
+    const previous = { merchantId: MERCHANT_ID, updatedAtMs: now, events: [] };
+    cacheRawSnapshot(key, previous, now);
+    const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
+    const { deps } = createDeps({
+      getCoordinatorStub: () => ({
+        fetch: async () => new Response(null, { status: 503 }),
+      }),
+    });
+    const res = await handleEdgeOffloadRoute(
+      new Request(url, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer coord-secret' },
+        body: JSON.stringify(previous),
+      }),
+      url,
+      deps
+    );
+    expect(res?.status).toBe(503);
+    expect(getCachedRawSnapshot(key, now)).toEqual(previous);
+  });
   it.each([
     'id',
     'slug',

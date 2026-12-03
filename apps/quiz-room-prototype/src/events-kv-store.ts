@@ -16,8 +16,11 @@ export interface QuizEventsKvNamespace {
 export interface QuizEventsKvEnv {
   QUIZ_EDGE_CONFIG_KV?: QuizEventsKvNamespace;
   QUIZ_EVENTS_KV_MIRROR_ENABLED?: string;
+  /** Requires both the namespace binding and an active mirror. Otherwise reads stay on the coordinator. */
   QUIZ_EVENTS_KV_READ_ENABLED?: string;
 }
+
+let warnedAboutDisabledReads = false;
 
 export function getEventsKvConfig(env: QuizEventsKvEnv) {
   const mirrorEnabled =
@@ -25,6 +28,16 @@ export function getEventsKvConfig(env: QuizEventsKvEnv) {
   const mirrorKv = mirrorEnabled ? env.QUIZ_EDGE_CONFIG_KV : undefined;
   const readKv =
     env.QUIZ_EVENTS_KV_READ_ENABLED === 'true' ? mirrorKv : undefined;
+  if (
+    env.QUIZ_EVENTS_KV_READ_ENABLED === 'true' &&
+    !readKv &&
+    !warnedAboutDisabledReads
+  ) {
+    warnedAboutDisabledReads = true;
+    console.warn(
+      'Quiz schedule KV reads require a namespace binding and enabled mirroring; using coordinator reads.'
+    );
+  }
   return { mirrorEnabled, mirrorKv, readKv };
 }
 

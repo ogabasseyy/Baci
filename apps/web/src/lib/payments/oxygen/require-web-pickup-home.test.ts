@@ -61,14 +61,6 @@ it('retains the existing delivery fallback for legacy callers', async () => {
   ).resolves.toBeUndefined();
 });
 
-it('does not change requests from existing native clients', async () => {
-  const { client, from } = fixture('mobile', 'pickup');
-  await expect(
-    assertWebBookingHomeAddress(client, 'workflow')
-  ).resolves.toBeUndefined();
-  expect(from).toHaveBeenCalledTimes(1);
-});
-
 it('does not need a fulfillment lookup for a confirmed address', async () => {
   const { client, from } = fixture('web', 'pickup');
   await expect(

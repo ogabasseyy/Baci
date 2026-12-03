@@ -10,11 +10,10 @@ import { OxygenActionPreflightError } from './action-preflight-error';
 async function needsWebHomeAddress(client: SupabaseClient, workflowId: string) {
   const workflow = await client
     .from('oxygen_workflows')
-    .select('created_channel, order_id, merchant_id, customer_id')
+    .select('order_id, merchant_id, customer_id')
     .eq('id', workflowId)
     .maybeSingle();
   if (workflow.error || !workflow.data) throw new Error('Workflow unavailable');
-  if (workflow.data.created_channel !== 'web') return false;
   const order = await client
     .from('orders')
     .select('delivery_method')

@@ -4,7 +4,10 @@ import {
 } from '@baci/shared/oxygen';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { authenticateApiRequest } from '@/lib/api-auth';
+import {
+  authenticateApiRequest,
+  getBearerTokenFromRequest,
+} from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import {
@@ -168,7 +171,9 @@ export async function POST(request: NextRequest) {
   const userClient = auth.supabase;
   try {
     const { command, workflowId } = input.submission;
-    if (command.action === 'book')
+    // The bearer action API preserves the installed app's booking contract
+    // even when its customer resumes a workflow created in web checkout.
+    if (command.action === 'book' && !getBearerTokenFromRequest(request))
       await assertWebBookingHomeAddress(
         userClient,
         workflowId,

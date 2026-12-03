@@ -8,7 +8,10 @@ const m = vi.hoisted(() => ({
   connect: vi.fn(),
   perform: vi.fn(),
 }));
-vi.mock('@/lib/api-auth', () => ({ authenticateApiRequest: m.auth }));
+vi.mock('@/lib/api-auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api-auth')>()),
+  authenticateApiRequest: m.auth,
+}));
 vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: m.csrf }));
 vi.mock('@/lib/rate-limit', () => ({
   checkOxygenProviderRateLimit: m.rate,
@@ -189,7 +192,14 @@ it('authenticates once and checks CSRF before counting either action budget', as
   expect(m.connect).not.toHaveBeenCalled();
 });
 
-it('rejects a web pickup booking without a confirmed home address before dispatch', async () => {
+it.each([
+  { createdChannel: 'web', authorization: '' },
+  { createdChannel: 'mobile', authorization: '' },
+  { createdChannel: 'web', authorization: 'Bearer' },
+])('requires a home address for cookie-authenticated pickup booking ($createdChannel, "$authorization")', async ({
+  createdChannel,
+  authorization,
+}) => {
   const from = vi.fn();
   const row = (data: object) => {
     const query = {
@@ -204,7 +214,7 @@ it('rejects a web pickup booking without a confirmed home address before dispatc
   from
     .mockReturnValueOnce(
       row({
-        created_channel: 'web',
+        created_channel: createdChannel,
         order_id: 'order',
         merchant_id: 'merchant',
         customer_id: 'customer',
@@ -213,10 +223,12 @@ it('rejects a web pickup booking without a confirmed home address before dispatc
     .mockReturnValueOnce(row({ delivery_method: 'pickup_station' }));
   m.auth.mockResolvedValue({ user: { id: 'customer' }, supabase: { from } });
   m.connect.mockReturnValue({ worker: vi.fn(), provider: {} });
+  const headers = new Headers({ 'content-type': 'application/json' });
+  if (authorization) headers.set('authorization', authorization);
   const response = await POST(
     new NextRequest('http://localhost/api/payments/oxygen/workflows/actions', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers,
       body: JSON.stringify({
         workflowId: '60000000-0000-4000-8000-000000000001',
         idempotencyKey: '60000000-0000-4000-8000-000000000002',
@@ -231,4 +243,39 @@ it('rejects a web pickup booking without a confirmed home address before dispatc
     error: expect.stringMatching(/confirm your home address/i),
   });
   expect(m.perform).not.toHaveBeenCalled();
+});
+
+it('keeps native plan booking and queued recovery compatible with a web-created application', async () => {
+  const from = vi.fn();
+  m.auth.mockResolvedValue({ user: { id: 'customer' }, supabase: { from } });
+  m.connect.mockReturnValue({ worker: vi.fn(), provider: {} });
+  m.perform.mockResolvedValue({ stage: 'booked', state: {} });
+  const command = { action: 'book', equityPercentage: 25, tenure: 3 };
+  const submission = {
+    workflowId: '60000000-0000-4000-8000-000000000001',
+    idempotencyKey: '60000000-0000-4000-8000-000000000002',
+    version: 1,
+    command,
+  };
+  const response = await POST(
+    new NextRequest('http://localhost/api/payments/oxygen/workflows/actions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer app-access-token',
+      },
+      body: JSON.stringify(submission),
+    })
+  );
+  expect(response.status).toBe(200);
+  expect(from).not.toHaveBeenCalled();
+  expect(m.perform).toHaveBeenCalledWith(
+    { from },
+    expect.any(Function),
+    {},
+    undefined,
+    undefined,
+    submission,
+    undefined
+  );
 });

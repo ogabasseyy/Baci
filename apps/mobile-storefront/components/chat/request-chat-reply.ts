@@ -81,12 +81,19 @@ export async function requestChatReply({
           throw new Error(`Chat service unavailable (${response.status})`);
         }
 
-        const { text, events } = santaMode
-          ? { text: await readChatResponseText(response), events: [] }
-          : await readShoppingChatReply(response);
         const merchantSlug = response.headers
           .get(SANTA_MERCHANT_SLUG_HEADER)
           ?.trim();
+        if (
+          !santaMode &&
+          merchantSlug &&
+          merchantSlug !== CONFIG.MERCHANT_SLUG.trim()
+        ) {
+          throw new Error('Chat storefront mismatch');
+        }
+        const { text, events } = santaMode
+          ? { text: await readChatResponseText(response), events: [] }
+          : await readShoppingChatReply(response);
         log.info('Chat response received', {
           endpoint,
           status: response.status,

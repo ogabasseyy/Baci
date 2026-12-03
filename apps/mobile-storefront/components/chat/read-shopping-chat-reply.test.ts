@@ -51,26 +51,55 @@ describe('iOS shopping chat transport', () => {
     });
   });
 
-  it('rejects unknown formats and never renders an arbitrary image scheme', async () => {
-    const events = [
-      {
-        type: 'present_products',
-        title: 'Products',
-        intent: 'details',
-        products: [{ ...product, imageUrl: 'file:///etc/passwd' }],
-      },
+  it('keeps a useful reply and valid cards when another card is invalid', async () => {
+    const event = {
+      type: 'present_products',
+      title: 'Products',
+      intent: 'details',
+    };
+    const products = [
+      product,
+      { ...product, imageUrl: 'file:///private/invalid' },
     ];
     await expect(
       readShoppingChatReply(
         response(
-          JSON.stringify({ version: 1, text: 'Here is a phone', events })
+          JSON.stringify({
+            version: 1,
+            text: 'Here is a phone',
+            events: [{ ...event, products }],
+          })
         )
       )
-    ).rejects.toThrow();
+    ).resolves.toEqual({
+      text: 'Here is a phone',
+      events: [{ ...event, products: [product] }],
+    });
+  });
+
+  it('keeps validated text without interpreting unknown event versions', async () => {
     await expect(
       readShoppingChatReply(
         response(
-          JSON.stringify({ version: 2, text: 'New protocol', events: [] })
+          JSON.stringify({
+            version: 2,
+            text: 'New protocol',
+            events: [{ type: 'open_url' }],
+          })
+        )
+      )
+    ).resolves.toEqual({ text: 'New protocol', events: [] });
+  });
+
+  it('rejects a malformed text field', async () => {
+    await expect(
+      readShoppingChatReply(
+        response(
+          JSON.stringify({
+            version: 1,
+            text: [],
+            events: [],
+          })
         )
       )
     ).rejects.toThrow();

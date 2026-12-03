@@ -63,6 +63,7 @@ export const storefrontAgentUiContract = {
   eventSchema,
   maxEvents: 3,
   maxProductsPerEvent: 6,
+  productSchema,
   mediaType: 'application/vnd.baci.storefront-agent-ui+json',
   responseSchema,
 } as const;

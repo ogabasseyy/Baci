@@ -157,6 +157,34 @@ describe('Ekaette named phone shopping', () => {
     expect(result?.text).toContain('In stock, ₦180,000.');
   });
 
+  it.each([
+    ['Tecno Camon 40 Pro 5G', 'tecno camon 40 pro 5g'],
+    ['Infinix Note 50 Pro', 'infinix note 50 pro'],
+    ['Xiaomi Redmi Note 14 Pro+', 'redmi note 14 pro plus'],
+    ['Realme C75', 'realme c75'],
+    ['itel A80', 'itel a80'],
+  ])('answers stock questions for %s', async (name, model) => {
+    const phone = { ...galaxy, slug: 'local-phone', name };
+    const search = vi.fn(async () => [phone]);
+    const reply = await answerPhoneShopping({
+      messages: [
+        user(`How much is the ${name}?`),
+        user('Is that one available?'),
+      ],
+      currency: 'NGN',
+      search,
+      inspect: async () => ({
+        ...card,
+        slug: phone.slug,
+        name,
+        price: 180000,
+        variants: [],
+      }),
+    });
+    expect(search).toHaveBeenCalledWith(model);
+    expect(reply?.text).toContain('In stock, ₦180,000.');
+  });
+
   it('chooses the cheaper phone on a comparison follow-up', async () => {
     const { reply } = run(
       user('Compare iPhone 11 vs Samsung Galaxy S22 Ultra'),

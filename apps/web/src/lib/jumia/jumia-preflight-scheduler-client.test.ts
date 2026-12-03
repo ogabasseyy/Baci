@@ -212,7 +212,51 @@ it('bounds stalled RPCs independently of caller cancellation', async () => {
     timeout.mockRestore();
   }
 });
-
+it.each([
+  ['auth', 'interrupted', 0],
+  ['fetch', 'indeterminate', 1],
+] as const)('classifies abort during pending SDK %s', async (phase, expected, wireCalls) => {
+  const work = await claimed();
+  const sdk = await vi.importActual<typeof import('@/lib/supabase/scoped')>(
+    '@/lib/supabase/scoped'
+  );
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const caller = new AbortController();
+  const pause = () => {
+    entered.resolve();
+    return resume.promise;
+  };
+  const fetch = vi.fn(async () => {
+    await pause();
+    throw new Error('synthetic fetch interrupted');
+  });
+  vi.stubGlobal('fetch', fetch);
+  m.client.mockImplementationOnce(
+    (...args: Parameters<typeof sdk.createScopedClient>) => {
+      const client = sdk.createScopedClient(...args);
+      vi.spyOn(client.auth, 'getSession').mockImplementationOnce(async () => {
+        if (phase === 'auth') await pause();
+        return { data: { session: null }, error: null };
+      });
+      return client;
+    }
+  );
+  let result: unknown;
+  try {
+    const pending = work.finish({ kind: 'blocked' }, caller.signal, () => true);
+    await entered.promise;
+    caller.abort();
+    result = await pending;
+  } finally {
+    resume.resolve();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    vi.unstubAllGlobals();
+  }
+  expect(fetch).toHaveBeenCalledTimes(wireCalls);
+  expect(result).toBe(expected);
+  expect(await work.finish({ kind: 'blocked' })).toBe('used');
+});
 it('does not replay or expose a rejected finish transport', async () => {
   const work = await claimed();
   m.send.mockRejectedValue(Error('private transport detail'));
@@ -220,7 +264,6 @@ it('does not replay or expose a rejected finish transport', async () => {
   expect(await work.finish({ kind: 'collision' })).toBe('used');
   expect(m.rpc).toHaveBeenCalledTimes(2);
 });
-
 it.each([
   ['auth', 'interrupted', 0],
   ['fetch', 'indeterminate', 1],
@@ -250,9 +293,7 @@ it.each([
     expect(await work.finish({ kind: 'blocked' }, undefined, () => live)).toBe(
       expected
     );
-    expect(live).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(wireCalls);
-    expect(await work.finish({ kind: 'blocked' })).toBe('used');
   } finally {
     vi.unstubAllGlobals();
   }

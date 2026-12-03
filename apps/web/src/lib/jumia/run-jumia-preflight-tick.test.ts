@@ -256,7 +256,7 @@ it('suppresses the GET when the lease is lost while quota is in flight', async (
   expect(getPage).not.toHaveBeenCalled();
 });
 
-it('bounds an unacknowledged finish by the lease, without resending it', async () => {
+it('bounds a pending finish before fetch by the lease without resending it', async () => {
   const shortLease = { ...claim, deadline: '2030-01-01T00:00:01.100999+00:00' };
   send
     .mockReset()
@@ -267,7 +267,7 @@ it('bounds an unacknowledged finish by the lease, without resending it', async (
   await vi.advanceTimersByTimeAsync(99);
   expect(send.mock.calls[2][0].aborted).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
-  expect(await pending).toEqual({ kind: 'indeterminate' });
+  expect(await pending).toEqual({ kind: 'interrupted' });
   expect(send.mock.calls[2][0].aborted).toBe(true);
   expect(rpc.mock.calls).toEqual([
     claimCall,

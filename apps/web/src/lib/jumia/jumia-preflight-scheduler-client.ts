@@ -177,7 +177,10 @@ async function dispatch(
       if (!allowed()) return refused ? interrupted : undefined;
       const execution = request.then((response) => response);
       const reply = await Promise.race([execution, aborted]);
-      if (refused && !attempted) return interrupted;
+      // Abort can win while SDK auth is pending. The guarded fetch will
+      // still refuse when auth resumes, so no dispatch is possible.
+      if (canDispatch && !attempted && (refused || signal.aborted))
+        return interrupted;
       if (signal.aborted || reply?.status !== 200 || reply.error !== null)
         return undefined;
       return reply.data;

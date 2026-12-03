@@ -5,9 +5,13 @@ import { withChatTenantHeader } from './chat-tenant';
 import { tryFastCatalogResponse } from './fast-catalog-response';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
-import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
+import {
+  getOgabasseyShoppingHistory,
+  resolveOgabasseyCommerceContext,
+} from './ogabassey-commerce-context';
 import { runOgabasseyConversation } from './ogabassey-conversation';
 import { buildOgabasseyOrderAction } from './ogabassey-order-action';
+import { tryOgabasseyPhoneResponse } from './ogabassey-phone-response';
 import {
   createClientClosedRequestResponse,
   createStaticChatFallbackResponse,
@@ -73,6 +77,18 @@ export async function tryOgabasseyPreferredResponse(
         ),
         tenant.merchantSlug
       );
+    }
+    const phoneHistory = commerceContext.isolateHistory
+      ? getOgabasseyShoppingHistory(messages)
+      : messages;
+    if (!resolveOgabasseyCommerceContext(phoneHistory).guarded) {
+      const phone = await tryOgabasseyPhoneResponse(
+        request,
+        phoneHistory,
+        tenant,
+        remainingRouteMs()
+      );
+      if (phone) return phone;
     }
   }
 

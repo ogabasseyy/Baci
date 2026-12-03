@@ -12,6 +12,7 @@
     "./types": "./src/types/index.ts",
     "./constants": "./src/constants/index.ts",
     "./contracts": "./src/contracts/index.ts",
+    "./contracts/storefront-agent-ui": "./src/contracts/storefront-agent-ui.ts",
     "./cart": "./src/cart/index.ts",
     "./imei": "./src/imei/index.ts",
     "./imei/report-history": "./src/imei/report-history.ts",

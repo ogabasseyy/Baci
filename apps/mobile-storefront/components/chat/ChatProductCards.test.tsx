@@ -1,0 +1,94 @@
+import type { StorefrontAgentUiEvent } from '@baci/shared/contracts/storefront-agent-ui';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { ChatProductCards } from './ChatProductCards';
+
+const mockPush = jest.fn();
+const mockCloseChat = jest.fn();
+jest.mock('expo-router', () => ({
+  router: { push: (...args: unknown[]) => mockPush(...args) },
+}));
+jest.mock('@/stores/ui-store', () => ({
+  useUIStore: { getState: () => ({ closeChat: mockCloseChat }) },
+}));
+
+const colors = { border: '#ddd', muted: '#eee', text: '#111' };
+const events: StorefrontAgentUiEvent[] = [
+  {
+    type: 'present_products',
+    intent: 'details',
+    title: 'Phone comparison',
+    products: [
+      {
+        id: '1',
+        slug: 'iphone-11',
+        name: 'iPhone 11',
+        category: 'Phones',
+        description: null,
+        brand: 'Apple',
+        stock: 0,
+        hasVariants: true,
+        manageStock: true,
+        price: 200000,
+        imageUrl: 'https://cdn.ogabassey.com/iphone.jpg',
+      },
+      {
+        id: '2',
+        slug: 'galaxy-s22-ultra',
+        name: 'Galaxy S22 Ultra',
+        category: 'Phones',
+        description: null,
+        brand: 'Samsung',
+        stock: 0,
+        hasVariants: false,
+        manageStock: true,
+        price: 300000,
+        imageUrl: null,
+      },
+    ],
+  },
+];
+
+describe('ChatProductCards', () => {
+  it('renders both products once, including missing image and stock states', () => {
+    render(
+      <ChatProductCards events={[...events, ...events]} colors={colors} />
+    );
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(
+      screen.getByRole('button', { name: 'View iPhone 11, View options' })
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', {
+        name: 'View Galaxy S22 Ultra, Out of stock',
+      })
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('₦200,000')).toBeNull();
+  });
+
+  it('closes chat and opens the native product page for variant selection', () => {
+    render(<ChatProductCards events={events} colors={colors} />);
+    fireEvent.press(
+      screen.getByRole('button', { name: 'View iPhone 11, View options' })
+    );
+    expect(mockCloseChat).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/product/[slug]',
+      params: { slug: 'iphone-11' },
+    });
+  });
+
+  it('omits products with unusable native slugs', () => {
+    render(
+      <ChatProductCards
+        events={[
+          {
+            ...events[0],
+            products: [{ ...events[0].products[0], slug: '../checkout' }],
+          },
+        ]}
+        colors={colors}
+      />
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

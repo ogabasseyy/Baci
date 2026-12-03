@@ -1,0 +1,98 @@
+import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+
+type Selection = { storage: number[]; colors: string[]; conditions: string[] };
+type Budget = { amount: number; exclusive: boolean };
+const CONDITION_LABEL = { new: 'new', used: 'used', open_box: 'open box' };
+
+export function summarizePhoneFacts(
+  card: ChatwootProductCard,
+  selection: Selection,
+  budget: Budget | undefined,
+  money: Intl.NumberFormat
+): { line: string; min?: number; storage: number[] } {
+  const variants = card.variants.length
+    ? card.variants
+    : [
+        {
+          attributes: {} as Record<string, string>,
+          availability: card.availability,
+          condition: card.condition,
+          price: card.price,
+        },
+      ];
+  const storageOf = (variant: (typeof variants)[number]) => {
+    const capacity = variant.attributes.storage?.match(/^(\d+)\s*([gt]b)$/i);
+    return capacity
+      ? Number(capacity[1]) * (capacity[2].toLowerCase() === 'tb' ? 1024 : 1)
+      : 0;
+  };
+  const candidates = variants.filter(
+    (variant) =>
+      (!selection.storage.length ||
+        selection.storage.includes(storageOf(variant))) &&
+      (!selection.colors.length ||
+        selection.colors.includes(
+          (variant.attributes.color ?? '').toLowerCase().replace('grey', 'gray')
+        )) &&
+      (!selection.conditions.length ||
+        (variant.condition && selection.conditions.includes(variant.condition)))
+  );
+  const selected = [
+    ...selection.storage.map((size) =>
+      size >= 1024 && size % 1024 === 0 ? `${size / 1024} TB` : `${size} GB`
+    ),
+    ...selection.colors,
+    ...selection.conditions.map((condition) => condition.replace('_', ' ')),
+  ];
+  const name = selected.length
+    ? `${card.name} (${selected.join(', ')})`
+    : card.name;
+  const available = candidates.filter(
+    (variant) => variant.availability === 'in_stock'
+  );
+  const eligible = budget
+    ? available.filter(({ price }) =>
+        budget.exclusive ? price < budget.amount : price <= budget.amount
+      )
+    : available;
+  if (!eligible.length) {
+    const reason = !candidates.length
+      ? 'I couldn’t verify that configuration in the catalog.'
+      : available.length && budget
+        ? `In stock, but no matching option meets your ${money.format(budget.amount)} budget.`
+        : 'Out of stock for the requested options.';
+    return { line: `${name} — ${reason}`, storage: [] };
+  }
+
+  const min = Math.min(...eligible.map(({ price }) => price));
+  const max = Math.max(...eligible.map(({ price }) => price));
+  const storage = [...new Set(eligible.map(storageOf).filter(Boolean))].sort(
+    (a, b) => a - b
+  );
+  const conditions = [
+    ...new Set(
+      eligible.flatMap(({ condition }) =>
+        condition ? [CONDITION_LABEL[condition]] : []
+      )
+    ),
+  ];
+  const colors = [
+    ...new Set(
+      eligible.flatMap(({ attributes }) =>
+        attributes.color ? [attributes.color] : []
+      )
+    ),
+  ].slice(0, 8);
+  const details = [
+    storage.length
+      ? `Storage: ${storage.map((size) => (size >= 1024 && size % 1024 === 0 ? `${size / 1024} TB` : `${size} GB`)).join(', ')}.`
+      : '',
+    conditions.length ? `Condition: ${conditions.join(', ')}.` : '',
+    colors.length ? `Colors: ${colors.join(', ')}.` : '',
+  ].filter(Boolean);
+  return {
+    line: `${name} — In stock, ${money.format(min)}${min < max ? `–${money.format(max)}` : ''}.${details.length ? ` ${details.join(' ')}` : ''}`,
+    min,
+    storage,
+  };
+}

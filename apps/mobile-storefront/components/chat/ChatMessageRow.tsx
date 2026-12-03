@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
+import { ChatProductCards } from './ChatProductCards';
 import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatMessage } from './types';
@@ -129,6 +130,9 @@ export function ChatMessageRow({
         >
           {isUser ? item.text : assistantMessageText(item.text)}
         </Text>
+        {!isUser && !santaMode && item.events?.length ? (
+          <ChatProductCards events={item.events} colors={colors} />
+        ) : null}
       </View>
     </View>
   );

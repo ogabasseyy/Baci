@@ -54,6 +54,27 @@ function isSensitiveContext(message: {
   );
 }
 
+function isolatesShoppingHistory(message: {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+}): boolean {
+  return (
+    COMMERCE_ACTION.test(message.content) ||
+    isLikelyPersonal(message.content) ||
+    (message.role === 'assistant' && isSensitiveContext(message))
+  );
+}
+
+export function getOgabasseyShoppingHistory(
+  messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>
+) {
+  const conversation = messages.filter((message) => message.role !== 'system');
+  const boundary = conversation
+    .slice(0, -1)
+    .findLastIndex(isolatesShoppingHistory);
+  return conversation.slice(boundary + 1);
+}
+
 export function resolveOgabasseyCommerceContext(
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>
 ): {
@@ -66,12 +87,7 @@ export function resolveOgabasseyCommerceContext(
   const conversation = messages.filter((message) => message.role !== 'system');
   const last = conversation.at(-1);
   const prior = conversation.slice(0, -1);
-  const isolateHistory = prior.some(
-    (message) =>
-      COMMERCE_ACTION.test(message.content) ||
-      isLikelyPersonal(message.content) ||
-      (message.role === 'assistant' && isSensitiveContext(message))
-  );
+  const isolateHistory = prior.some(isolatesShoppingHistory);
   const lastRisk = prior.findLastIndex(isSensitiveContext);
   const lastTopic = prior.findLastIndex(
     (message) => message.role === 'user' && isIndependentTopic(message.content)

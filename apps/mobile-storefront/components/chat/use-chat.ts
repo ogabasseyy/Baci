@@ -1,32 +1,14 @@
-import { stripSantaActions } from '@baci/shared/lib';
 import type { FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import {
-  type Dispatch,
-  type SetStateAction,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
 import { Platform } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
-import { CONFIG } from '@/lib/config';
-import { createLogger } from '@/lib/logger';
 import { useUIStore } from '@/stores/ui-store';
-import {
-  API_BASE_URL,
-  CHAT_REQUEST_TIMEOUT_MS,
-  SANTA_MERCHANT_SLUG_HEADER,
-  STOREFRONT_MERCHANT_SLUG_HEADER,
-} from './constants';
-import { readChatResponseText } from './read-chat-response';
-import { fulfilSantaCartActions } from './santa-cart';
+import { requestChatReply } from './request-chat-reply';
 import type { ChatMessage } from './types';
 import { resolveSuggestionRoute, SUGGESTIONS } from './types';
-
-const log = createLogger('ChatWidget');
 
 function createWelcomeMessage(santaMode: boolean): ChatMessage {
   return {
@@ -37,143 +19,6 @@ function createWelcomeMessage(santaMode: boolean): ChatMessage {
       : 'Hello! How can I help you today?',
     timestamp: new Date(),
   };
-}
-
-type RequestChatReplyArgs = {
-  createMessageId: (prefix: 'ai' | 'error') => string;
-  history: ChatMessage[];
-  messageText: string;
-  santaMode: boolean;
-  scrollToBottom: () => void;
-  setIsLoading: Dispatch<SetStateAction<boolean>>;
-  setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
-};
-
-// Module-scope helper: try/finally cannot live inside the component body
-// because React Compiler does not lower TryStatement finalizers yet.
-async function requestChatReply({
-  createMessageId,
-  history,
-  messageText,
-  santaMode,
-  scrollToBottom,
-  setIsLoading,
-  setMessages,
-}: RequestChatReplyArgs): Promise<void> {
-  try {
-    const endpoint = santaMode
-      ? `${API_BASE_URL}/api/chat/santa`
-      : `${API_BASE_URL}/api/chat`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(
-      () => controller.abort(),
-      CHAT_REQUEST_TIMEOUT_MS
-    );
-
-    try {
-      const requestBody = {
-        messages: [
-          ...history.map((m) => ({
-            role: m.role === 'model' ? 'assistant' : 'user',
-            content: m.text,
-          })),
-          { role: 'user', content: messageText },
-        ],
-      };
-
-      const sendRequest = async () => {
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'text/plain',
-            'Cache-Control': 'no-cache',
-            [STOREFRONT_MERCHANT_SLUG_HEADER]: CONFIG.MERCHANT_SLUG.trim(),
-          },
-          signal: controller.signal,
-          body: JSON.stringify(requestBody),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Chat service unavailable (${response.status})`);
-        }
-
-        const text = await readChatResponseText(response);
-        const merchantSlug = response.headers
-          .get(SANTA_MERCHANT_SLUG_HEADER)
-          ?.trim();
-        log.info('Chat response received', {
-          endpoint,
-          status: response.status,
-          length: text.length,
-        });
-
-        return { merchantSlug, text };
-      };
-
-      let chatReply = await sendRequest();
-
-      if (!chatReply.text) {
-        log.warn('Empty chat response, retrying once', { endpoint });
-        chatReply = await sendRequest();
-      }
-
-      if (!chatReply.text) {
-        throw new Error('Empty chat response');
-      }
-      const aiResponseText = chatReply.text;
-
-      // In Santa mode, fulfil any ADD_TO_CART wish before the directive is
-      // stripped from the displayed text. Fire-and-forget so the reply renders
-      // immediately; fulfilSantaCartActions surfaces its own success/error
-      // toast and ignores replies resolved for another storefront.
-      if (santaMode) {
-        void fulfilSantaCartActions({
-          expectedMerchantSlug: CONFIG.MERCHANT_SLUG.trim(),
-          resolvedMerchantSlug: chatReply.merchantSlug,
-          signal: controller.signal,
-          text: aiResponseText,
-        });
-      }
-
-      // Clean response text (sanitizeHtml not needed — RN <Text> doesn't execute HTML)
-      const displayText = stripSantaActions(aiResponseText);
-
-      const aiMessage: ChatMessage = {
-        id: createMessageId('ai'),
-        role: 'model',
-        text: displayText,
-        timestamp: new Date(),
-      };
-
-      setMessages((prev) => [...prev, aiMessage]);
-
-      if (Platform.OS === 'ios') {
-        Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Success
-        ).catch(() => undefined);
-      }
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  } catch (error) {
-    log.error('Chat error:', error);
-
-    const errorMessage: ChatMessage = {
-      id: createMessageId('error'),
-      role: 'model',
-      text: santaMode
-        ? "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!"
-        : "I'm having trouble connecting right now. Please try again later.",
-      timestamp: new Date(),
-    };
-
-    setMessages((prev) => [...prev, errorMessage]);
-  } finally {
-    setIsLoading(false);
-    scrollToBottom();
-  }
 }
 
 export function useChat(santaMode: boolean) {

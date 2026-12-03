@@ -52,12 +52,16 @@ function orderProductsByRankedIds<T extends { id: string }>(
 }
 
 export async function handleSearchProducts(
-  params: SearchProductsParams
+  params: SearchProductsParams,
+  resolvedTenant?: AgenticChatTenant,
+  signal?: AbortSignal
 ): Promise<{ products: ChatProductResult[]; total: number }> {
-  const tenant = await resolveChatCatalogTenant();
+  const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return { products: [], total: 0 };
 
-  const supabase = createChatCatalogSupabaseClient();
+  const supabase = signal
+    ? createPublicClient({ clientInfo: 'baci-chat-catalog', signal })
+    : createChatCatalogSupabaseClient();
   const merchantId = tenant.merchantId;
   const searchText = buildChatSearchText(params);
   let ranked: Awaited<ReturnType<typeof searchStorefrontProducts>> | null =

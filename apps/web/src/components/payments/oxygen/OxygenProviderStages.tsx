@@ -7,13 +7,12 @@ import {
 import type { OxygenCustomerPrefill } from '@/schemas/oxygen-customer-prefill';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import { OxygenAddressProgress } from './OxygenAddressProgress';
-import { OxygenBookingAddress } from './OxygenBookingAddress';
 import { OxygenCustomerForm } from './OxygenCustomerForm';
 import { OxygenGuidedVerification } from './OxygenGuidedVerification';
 import { OxygenLoanSummary } from './OxygenLoanSummary';
 import { OxygenPaymentReady } from './OxygenPaymentReady';
 import { OxygenPaymentRecovery } from './OxygenPaymentRecovery';
-import { OxygenPlanRequired } from './OxygenPlanRequired';
+import { OxygenPlanStage } from './OxygenPlanStage';
 import {
   type OxygenCheckoutProduct,
   OxygenProductSummary,
@@ -26,7 +25,6 @@ import type { submitOxygenVerificationForm } from './submit-oxygen-verification-
 import type { useOxygenApprovedPayment } from './use-oxygen-approved-payment';
 import type { useOxygenBookingProgress } from './use-oxygen-booking-progress';
 import type { useOxygenProvider } from './use-oxygen-provider';
-import { useOxygenResidentialContext } from './use-oxygen-residential-context';
 import type { useOxygenResidentialSubmission } from './use-oxygen-residential-submission';
 
 type Provider = ReturnType<typeof useOxygenProvider>;
@@ -109,10 +107,6 @@ export function OxygenProviderStages({
   } = actions;
   const s = snapshot.state;
   const showPlan = snapshot.stage === 'plan_required' && !activeLoanError;
-  const needsHome = showPlan && Boolean(s?.offers?.length) && !bookingAddress;
-  const home = useOxygenResidentialContext(
-    needsHome ? snapshot.workflowId : undefined
-  );
   return (
     <>
       {!snapshot.executionEnabled && (
@@ -144,46 +138,16 @@ export function OxygenProviderStages({
         error={error}
         submit={submit}
       />
-      {showPlan &&
-        (!s?.offers?.length ? (
-          <OxygenPlanRequired
-            state={s}
-            productAmount={productAmount}
-            disabled={disabled}
-            submit={submit}
-          />
-        ) : bookingAddress ? (
-          <>
-            <button
-              type="button"
-              className="min-h-11 text-sm font-semibold text-store-primary"
-              disabled={disabled}
-              onClick={() => onBookingAddressChange()}
-            >
-              Change home address
-            </button>
-            <OxygenPlanRequired
-              state={s}
-              productAmount={productAmount}
-              disabled={disabled}
-              submit={(command, ...options) => {
-                if (command.action !== 'book')
-                  return submit(command, ...options);
-                const { landmark: _, ...homeAddress } = bookingAddress;
-                return submit({ ...command, homeAddress }, ...options);
-              }}
-            />
-          </>
-        ) : home.ready ? (
-          <OxygenBookingAddress
-            address={home.address}
-            pickup={home.pickup}
-            disabled={disabled}
-            onConfirm={onBookingAddressChange}
-          />
-        ) : (
-          <p role="status">Preparing your address…</p>
-        ))}
+      {showPlan && (
+        <OxygenPlanStage
+          snapshot={snapshot}
+          address={bookingAddress}
+          onAddressChange={onBookingAddressChange}
+          productAmount={productAmount}
+          disabled={disabled}
+          submit={submit}
+        />
+      )}
       {s?.booking &&
         products &&
         !['payment_required', 'ready_for_activation'].includes(

@@ -48,7 +48,13 @@ it('lets delivery customers confirm their address without entering it again', ()
   const onConfirm = vi.fn();
   render(
     <OxygenBookingAddress
-      address={{ street: '12 Olumo Street', city: 'Ikeja', state: 'Lagos' }}
+      address={{
+        street: '12 Olumo Street',
+        city: 'Ikeja',
+        state: 'Lagos',
+        lga: 'Ikeja',
+        house_number: '12',
+      }}
       pickup={false}
       disabled={false}
       onConfirm={onConfirm}
@@ -61,4 +67,20 @@ it('lets delivery customers confirm their address without entering it again', ()
     expect.objectContaining({ street: '12 Olumo Street', city: 'Ikeja' })
   );
   expect(screen.queryByLabelText('Proof of address')).toBeNull();
+});
+
+it('asks only for missing details when the delivery address is incomplete', () => {
+  render(
+    <OxygenBookingAddress
+      address={{ street: 'Example Road', city: 'Ikeja', state: 'Lagos' }}
+      pickup={false}
+      disabled={false}
+      onConfirm={vi.fn()}
+    />
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Use this as my home address' })
+  ).toBeNull();
+  expect(screen.getByLabelText('House / flat number')).toBeVisible();
+  expect(screen.getByLabelText('Local government area (LGA)')).toBeVisible();
 });

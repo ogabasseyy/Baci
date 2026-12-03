@@ -244,7 +244,13 @@ it('keeps a confirmed home address out of the durable booking command', async ()
         action: 'book',
         equityPercentage: 25,
         tenure: 3,
-        homeAddress: { street: 'Example Road', city: 'Ikeja', state: 'Lagos' },
+        homeAddress: {
+          street: 'Example Road',
+          city: 'Ikeja',
+          state: 'Lagos',
+          lga: 'Ikeja',
+          house_number: '4',
+        },
       },
     }
   );

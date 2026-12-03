@@ -16,7 +16,9 @@ export async function bookOxygenPlan(
   const home = a.homeAddress;
   const address = home
     ? [
-        [home.house_number, home.street].filter(Boolean).join(' '),
+        home.street.startsWith(`${home.house_number} `)
+          ? home.street
+          : `${home.house_number} ${home.street}`,
         ...new Set([home.city, home.lga, home.state].filter(Boolean)),
       ].join(', ')
     : c.address;

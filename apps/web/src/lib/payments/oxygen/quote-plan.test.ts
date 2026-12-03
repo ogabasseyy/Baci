@@ -129,10 +129,28 @@ it('resumes a queued comparison booking with its durable key after reload', asyn
   await quoteOxygenPlan(user, connection, {
     ...input,
     idempotencyKey: durableKey,
+    homeAddress: {
+      street: '4 Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      lga: 'Ikeja',
+      house_number: '4',
+    },
   });
   expect(m.perform.mock.calls[0][5]).toMatchObject({
     idempotencyKey: durableKey,
-    command: { action: 'book', equityPercentage: 35, tenure: 6 },
+    command: {
+      action: 'book',
+      equityPercentage: 35,
+      tenure: 6,
+      homeAddress: {
+        street: '4 Example Road',
+        city: 'Ikeja',
+        state: 'Lagos',
+        lga: 'Ikeja',
+        house_number: '4',
+      },
+    },
   });
   expect(m.perform.mock.calls.map((call) => call[5].command.action)).toEqual([
     'book',

@@ -1,13 +1,16 @@
 'use client';
 
+import { oxygenBookingHomeAddressSchema } from '@baci/shared/oxygen';
 import { useState } from 'react';
 import { OxygenResidentialFields } from './OxygenResidentialFields';
 import { oxygenButtonClass } from './oxygen-checkout-styles';
 import {
+  bookingHomeAddress,
   type ResidentialAddress,
   residentialAddress,
   residentialKeys,
 } from './oxygen-residential-address';
+import { useOxygenResidentialContext } from './use-oxygen-residential-context';
 
 export function OxygenBookingAddress({
   address,
@@ -20,8 +23,11 @@ export function OxygenBookingAddress({
   disabled: boolean;
   onConfirm: (address: ResidentialAddress) => void;
 }) {
+  const candidate = residentialAddress(address);
   const canReuse =
-    !pickup && Boolean(address.street && address.city && address.state);
+    !pickup &&
+    oxygenBookingHomeAddressSchema.safeParse(bookingHomeAddress(candidate))
+      .success;
   const [different, setDifferent] = useState(false);
   const [error, setError] = useState('');
   if (canReuse && !different)
@@ -37,7 +43,7 @@ export function OxygenBookingAddress({
           type="button"
           className={oxygenButtonClass}
           disabled={disabled}
-          onClick={() => onConfirm(residentialAddress(address))}
+          onClick={() => onConfirm(candidate)}
         >
           Use this as my home address
         </button>
@@ -70,11 +76,8 @@ export function OxygenBookingAddress({
         );
         if (
           values.get('home_search_pending') === '1' ||
-          !entered.street ||
-          !entered.city ||
-          !entered.state ||
-          !entered.house_number ||
-          !entered.lga
+          !oxygenBookingHomeAddressSchema.safeParse(bookingHomeAddress(entered))
+            .success
         ) {
           setError('Select or enter your full home address to continue.');
           return;
@@ -88,7 +91,11 @@ export function OxygenBookingAddress({
           home address for Oxygen.
         </p>
       )}
-      <OxygenResidentialFields collectProof={false} disabled={disabled} />
+      <OxygenResidentialFields
+        initial={!pickup && !different ? address : undefined}
+        collectProof={false}
+        disabled={disabled}
+      />
       {error && <p role="alert">{error}</p>}
       <button type="submit" className={oxygenButtonClass} disabled={disabled}>
         Continue to payment plan
@@ -106,5 +113,23 @@ export function OxygenBookingAddress({
         </button>
       )}
     </form>
+  );
+}
+
+export function OxygenWorkflowBookingAddress({
+  workflowId,
+  ...props
+}: Omit<Parameters<typeof OxygenBookingAddress>[0], 'address' | 'pickup'> & {
+  workflowId: string;
+}) {
+  const context = useOxygenResidentialContext(workflowId);
+  return context.ready ? (
+    <OxygenBookingAddress
+      address={context.address}
+      pickup={context.pickup}
+      {...props}
+    />
+  ) : (
+    <p role="status">Preparing your address…</p>
   );
 }

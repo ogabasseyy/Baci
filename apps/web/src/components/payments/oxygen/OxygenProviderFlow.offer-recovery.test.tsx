@@ -59,6 +59,16 @@ it('refreshes older applications that have no saved per-period offers', async ()
     settlementEnabled: false,
   };
   mocks.fetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({
+        address: {
+          street: '4 Example Road',
+          city: 'Ikeja',
+          state: 'Lagos',
+          lga: 'Ikeja',
+          house_number: '4',
+        },
+      });
     if (url.endsWith('/actions') && opts?.method === 'POST') {
       return Response.json({
         ...snapshot,
@@ -81,6 +91,9 @@ it('refreshes older applications that have no saved per-period offers', async ()
     screen.queryByRole('button', { name: 'See full breakdown' })
   ).not.toBeInTheDocument();
   fireEvent.click(button);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Use this as my home address' })
+  );
   await screen.findByRole('button', { name: 'See full breakdown' });
   const post = mocks.fetch.mock.calls.find(
     ([url, opts]) => url.endsWith('/actions') && opts?.method === 'POST'

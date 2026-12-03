@@ -100,6 +100,7 @@ it('sends the confirmed residential address instead of the pickup label', async 
       homeAddress: {
         street: 'Olumo Street',
         house_number: '12',
+        lga: 'Ikeja',
         city: 'Ikeja',
         state: 'Lagos',
       },

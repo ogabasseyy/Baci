@@ -122,8 +122,42 @@ export async function finalizeOriginAdmissionInShards(params: {
     )
   );
 
-  const restorePromotedSiblings = () =>
+  const sealPromotedTargets = () =>
     Promise.allSettled(
+      promotionTargets.map((target) =>
+        postShardClaim(params.getCoordinatorStub, target.shardName, {
+          kind: 'unique_owner',
+          key: target.key,
+          ownerId: params.customerId,
+          conflictCode: target.conflictCode,
+          conflictMessage: target.conflictMessage,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+          sealPermanent: true,
+        })
+      )
+    );
+
+  const restorePromotedSiblings = async () => {
+    let stillProvisional = false;
+    try {
+      const latest = await readCommittedCustomerAdmissionWithRetry(
+        params.getCoordinatorStub,
+        custShard,
+        custKey
+      );
+      if (latest && latest.provisional === false) {
+        await sealPromotedTargets();
+        return;
+      }
+      stillProvisional =
+        latest === null ||
+        (latest.provisional === true &&
+          latest.checkInRequestId === params.checkInRequestId);
+    } catch {
+      stillProvisional = false;
+    }
+    if (!stillProvisional) return;
+    await Promise.allSettled(
       settledPromotes.map((res, idx) => {
         if (res.status !== 'fulfilled' || !res.value.previousProvisional) {
           return Promise.resolve();
@@ -142,6 +176,7 @@ export async function finalizeOriginAdmissionInShards(params: {
         });
       })
     );
+  };
 
   const failedIdx = settledPromotes.findIndex((r) => r.status === 'rejected');
   if (failedIdx !== -1) {
@@ -215,6 +250,11 @@ export async function finalizeOriginAdmissionInShards(params: {
       'Customer admission shard returned an invalid finalization response',
       503
     );
+  }
+  // Customer shard is now permanently committed: seal all promoted owner shards
+  // to irreversible bare strings so no late finalizer can ever downgrade them.
+  if (existing.provisional) {
+    await sealPromotedTargets();
   }
   return { finalized: true };
 }

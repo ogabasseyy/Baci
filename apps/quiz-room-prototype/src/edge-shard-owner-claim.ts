@@ -134,6 +134,28 @@ export async function handleUniqueOwnerClaimInTxn(
 }> {
   const rawExisting = await txn.get<string | ProvisionalOwnerRecord>(req.key);
 
+  if (req.sealPermanent) {
+    if (
+      typeof rawExisting === 'object' &&
+      rawExisting !== null &&
+      rawExisting.ownerId === req.ownerId &&
+      typeof rawExisting.provisionalExpiresAtMs !== 'number'
+    ) {
+      await txn.put(req.key, req.ownerId);
+      return {
+        outcome: { ok: true, created: false },
+        mutated: true,
+        previousValue: rawExisting,
+        nextExpiry: await bumpRetention(txn, retAt),
+      };
+    }
+    return {
+      outcome: { ok: true, created: false },
+      mutated: false,
+      nextExpiry: retAt,
+    };
+  }
+
   if (req.restoreProvisional) {
     const canRestoreFenced =
       req.expectedFinalizeAttemptId !== undefined
@@ -172,8 +194,15 @@ export async function handleUniqueOwnerClaimInTxn(
     if (existingOwner !== req.ownerId) {
       return conflict(req.conflictCode, req.conflictMessage, retAt);
     }
+    // Already sealed as irreversible permanent bare string: never retag or attach rollback provenance.
+    if (typeof rawExisting === 'string') {
+      return {
+        outcome: { ok: true, created: false },
+        mutated: false,
+        nextExpiry: await bumpRetention(txn, retAt),
+      };
+    }
     const isProvisionalObj =
-      typeof rawExisting === 'object' &&
       typeof rawExisting.provisionalExpiresAtMs === 'number';
     if (
       isProvisionalObj &&
@@ -194,9 +223,7 @@ export async function handleUniqueOwnerClaimInTxn(
             ? { checkInRequestId: rawExisting.checkInRequestId }
             : {}),
         }
-      : typeof rawExisting === 'object'
-        ? rawExisting.rollbackProvisional
-        : undefined;
+      : rawExisting.rollbackProvisional;
     const promotedValue: string | ProvisionalOwnerRecord = req.finalizeAttemptId
       ? {
           ownerId: req.ownerId,
@@ -204,8 +231,6 @@ export async function handleUniqueOwnerClaimInTxn(
           ...(rollbackProvisional ? { rollbackProvisional } : {}),
         }
       : req.ownerId;
-    // Always advance finalizedByAttemptId (preserving rollbackProvisional) so a
-    // concurrent finalizer fences out stalled rollbacks while retaining recovery.
     if (isProvisionalObj || req.finalizeAttemptId) {
       await txn.put(req.key, promotedValue);
     }

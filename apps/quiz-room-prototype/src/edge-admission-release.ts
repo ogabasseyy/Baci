@@ -1,9 +1,11 @@
 import { QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
 import { rollbackShardOwner } from './edge-admission-purge';
+import { postShardClaim } from './edge-control-state-cache';
 
 export interface StoredCustomerSummary {
   admissionId?: string;
+  userId?: string;
   deviceHash?: string;
   normalizedEmailHash?: string;
   normalizedEmailHashes?: string[];
@@ -162,3 +164,74 @@ export async function releaseOriginAdmissionFromShards(params: {
 
 export { finalizeOriginAdmissionInShards } from './edge-admission-finalize';
 export { cleanupReplacedProvisionalClaims } from './edge-control-state-cache';
+
+/**
+ * Reindexes a customer's email owner shards for a single event on edge, covering
+ * both origin-synced and edge-only admissions stored exclusively in Durable Objects.
+ */
+export async function reindexCustomerEmailInShards(params: {
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch };
+  eventId: string;
+  customerId: string;
+  normalizedEmailHash?: string;
+  clearEmailHash?: string;
+  retentionExpiresAtMs: number;
+}): Promise<{ updated: boolean }> {
+  const eventId = params.eventId.toLowerCase();
+  const custHash = await sha256Hex(`${eventId}:${params.customerId}`);
+  const custShard = `edge-adm-cust:${eventId}:${custHash.slice(0, 2)}`;
+  const custKey = `cust:${eventId}:${params.customerId}`;
+  const existing = await readCommittedCustomerAdmissionWithRetry(
+    params.getCoordinatorStub,
+    custShard,
+    custKey
+  );
+  if (!existing?.deviceHash) return { updated: false };
+
+  if (params.normalizedEmailHash) {
+    await postShardClaim(
+      params.getCoordinatorStub,
+      `edge-adm-email:${eventId}:${params.normalizedEmailHash.slice(0, 2)}`,
+      {
+        kind: 'unique_owner',
+        key: `email:${eventId}:${params.normalizedEmailHash}`,
+        ownerId: params.customerId,
+        conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+        conflictMessage:
+          'An account with this email is already admitted to this quiz',
+        retentionExpiresAtMs: params.retentionExpiresAtMs,
+      }
+    );
+  }
+  await postShardClaim(params.getCoordinatorStub, custShard, {
+    kind: 'customer_admission',
+    key: custKey,
+    deletionFenceKey: `deleted_cust:${eventId}:${params.customerId}`,
+    ...(params.clearEmailHash ? { clearEmailHash: params.clearEmailHash } : {}),
+    retentionExpiresAtMs: params.retentionExpiresAtMs,
+    record: {
+      admissionId: existing.admissionId ?? custHash,
+      customerId: params.customerId,
+      userId: existing.userId ?? params.customerId,
+      deviceHash: existing.deviceHash,
+      ...(params.normalizedEmailHash
+        ? { normalizedEmailHash: params.normalizedEmailHash }
+        : {}),
+      checkInRequestId: existing.checkInRequestId ?? custHash,
+      admittedAtMs: Date.now(),
+      ...(existing.provisional ? { provisional: true } : {}),
+    },
+  });
+  if (
+    params.clearEmailHash &&
+    params.clearEmailHash !== params.normalizedEmailHash
+  ) {
+    await rollbackShardOwner(
+      params.getCoordinatorStub,
+      `edge-adm-email:${eventId}:${params.clearEmailHash.slice(0, 2)}`,
+      `email:${eventId}:${params.clearEmailHash}`,
+      params.customerId
+    );
+  }
+  return { updated: true };
+}

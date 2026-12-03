@@ -281,11 +281,11 @@ describe('edge-admission-release & finalizeOriginAdmissionInShards', () => {
       cluster.shards
         .get(`edge-adm-dev:${EVENT_ID}:bb`)
         ?.map.get(`dev:${EVENT_ID}:${DEV_2}`)
-    ).toMatchObject({ ownerId: 'cust-1' });
+    ).toBe('cust-1');
     expect(
       cluster.shards
         .get(`edge-adm-email:${EVENT_ID}:ff`)
         ?.map.get(`email:${EVENT_ID}:${EMAIL_2}`)
-    ).toMatchObject({ ownerId: 'cust-1' });
+    ).toBe('cust-1');
   });
 });

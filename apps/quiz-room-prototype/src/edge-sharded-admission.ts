@@ -6,6 +6,7 @@ import {
   cleanupReplacedProvisionalClaims,
   finalizeOriginAdmissionInShards,
   readCommittedCustomerAdmissionWithRetry,
+  reindexCustomerEmailInShards,
   releaseOriginAdmissionFromShards,
 } from './edge-admission-release';
 import {
@@ -242,11 +243,28 @@ export async function admitAcrossShardedEdgeStores(params: {
   }
 }
 
+const edgeAdmissionReindexEmailBodySchema = z.object({
+  action: z.literal('reindex_email'),
+  eventId: z.string().trim().uuid(),
+  customerId: z.string().trim().min(1).max(128),
+  normalizedEmailHash: hex64.optional(),
+  clearEmailHash: hex64.optional(),
+  retentionExpiresAtMs: z.number().finite().positive(),
+});
+
 export async function handleEdgeAdmissionSyncPost(
   rawBody: unknown,
   getCoordinatorStub: (name: string) => { fetch: typeof fetch },
   jsonResponse: (data: unknown, status?: number) => Response
 ): Promise<Response> {
+  const reindexParsed = edgeAdmissionReindexEmailBodySchema.safeParse(rawBody);
+  if (reindexParsed.success) {
+    const res = await reindexCustomerEmailInShards({
+      getCoordinatorStub,
+      ...reindexParsed.data,
+    });
+    return jsonResponse({ ok: true, ...res });
+  }
   const releaseParsed = edgeAdmissionReleaseBodySchema.safeParse(rawBody);
   if (releaseParsed.success) {
     const released = await releaseOriginAdmissionFromShards({

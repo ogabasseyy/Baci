@@ -36,6 +36,7 @@ export type EdgeShardClaimRequest =
       requireProvisionalRequestId?: string;
       finalizeAttemptId?: string;
       expectedFinalizeAttemptId?: string;
+      sealPermanent?: boolean;
       restoreProvisional?: ProvisionalOwnerRecord;
       nowMs?: number;
     }

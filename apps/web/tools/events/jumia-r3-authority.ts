@@ -6,21 +6,37 @@ import { resolveLexicalModuleSpecifier } from './analytics-delivery-module-speci
 import { eventPipelineProductionSurface } from './event-pipeline-production-surface';
 import { isTestSourcePath } from './event-pipeline-source-path';
 import { eventPipelineStaticModuleGraph } from './event-pipeline-static-module-graph';
+import { jumiaR3IssuerInspection } from './jumia-r3-issuer-inspection';
 
 const root = 'apps/web/src/lib/jumia/';
 const quota = `${root}jumia-quota-client.ts`;
 const scheduler = `${root}jumia-preflight-scheduler-client.ts`;
 const page = `${root}run-jumia-preflight-page.ts`;
 const tick = `${root}run-jumia-preflight-tick.ts`;
+const proof = `${root}jumia-preflight-proof-rpc.ts`;
+const proofJob = `${root}run-jumia-preflight-proof-job.ts`;
+const proofSpecifier = './jumia-preflight-proof-rpc';
+const proofExport = 'createJumiaPreflightProofRpcPorts';
+const quotaSpecifier = './jumia-quota-client';
+const quotaExport = 'reserveJumiaRequestSlot';
 const signerModule = '@/lib/supabase/scoped-jwt';
 const scopedModule = '@/lib/supabase/scoped';
+const proofDeps = new Set([
+  'server-only',
+  'node:crypto',
+  '@/env',
+  '@/lib/cron-secret-auth',
+  signerModule,
+  scopedModule,
+  '@/schemas/jumia/preflight-proof-rpc',
+  './jumia-preflight-observation-ticket',
+]);
 const issuerDependencies = new Set(
   [signerModule, scopedModule].flatMap((alias) => [
     alias,
     `apps/web/src/${alias.slice(2)}.ts`,
   ])
 );
-
 // Unregistered local code only; this grants no general RPC or signer authority.
 const issuers = new Map([
   [
@@ -42,139 +58,49 @@ const issuers = new Map([
     },
   ],
 ]);
+const proofRpcPolicies = new Map([
+  [
+    'read_jumia_preflight_proof_candidate',
+    { contexts: ['read-anchored-candidate'] },
+  ],
+  [
+    'begin_jumia_preflight_shops_observation',
+    {
+      contexts: ['begin-enrollment', 'begin-accepted-proof'],
+      extraClaim: 'jumia_proof_target',
+    },
+  ],
+  [
+    'record_jumia_preflight_shops_observation',
+    {
+      contexts: ['observe-enrollment', 'observe-accepted-proof'],
+    },
+  ],
+  [
+    'stamp_jumia_preflight_proof',
+    {
+      contexts: ['stamp-receipt'],
+      extraClaim: 'jumia_proof_batch',
+    },
+  ],
+]);
+issuers.set(proof, {
+  rpcs: [...proofRpcPolicies.keys()],
+  role: 'jumia_preflight_proof_writer',
+  claim: 'jumia_proof_context',
+  context: '',
+});
 const boundaries = new Map([
-  [quota, 'reserveJumiaRequestSlot'],
+  [quota, quotaExport],
   [scheduler, 'createJumiaPreflightSchedulerClient'],
   [page, 'runJumiaPreflightPage'],
   [tick, 'runJumiaPreflightTick'],
+  [proof, proofExport],
+  [proofJob, 'runJumiaPreflightProofJob'],
 ]);
 const reservedRpcs = new Set([...issuers.values()].flatMap(({ rpcs }) => rpcs));
-type Issuer = NonNullable<ReturnType<typeof issuers.get>>;
-
-function checkerFor(file: ts.SourceFile): ts.TypeChecker {
-  const options = { noResolve: true, noLib: true, types: [] };
-  const host = ts.createCompilerHost(options);
-  host.getSourceFile = (path) => (path === file.fileName ? file : undefined);
-  return ts.createProgram([file.fileName], options, host).getTypeChecker();
-}
-
-function constValue(
-  checker: ts.TypeChecker,
-  expression: ts.Expression | undefined
-): ts.Expression | undefined {
-  if (!expression || !ts.isIdentifier(expression)) return expression;
-  const declaration = checker.getSymbolAtLocation(expression)?.valueDeclaration;
-  if (
-    !declaration ||
-    !ts.isVariableDeclaration(declaration) ||
-    !(ts.getCombinedNodeFlags(declaration.parent) & ts.NodeFlags.Const) ||
-    !declaration.initializer ||
-    declaration.initializer.pos >= expression.pos
-  )
-    return undefined;
-  return constValue(checker, declaration.initializer);
-}
-
-function importedCall(
-  checker: ts.TypeChecker,
-  call: ts.CallExpression,
-  specifier: string,
-  name: string
-): boolean {
-  const declaration = checker.getSymbolAtLocation(call.expression)
-    ?.declarations?.[0];
-  if (
-    !declaration ||
-    !ts.isImportSpecifier(declaration) ||
-    declaration.isTypeOnly ||
-    (declaration.propertyName ?? declaration.name).text !== name
-  )
-    return false;
-  const clause = declaration.parent.parent;
-  return (
-    !clause.isTypeOnly &&
-    ts.isImportDeclaration(clause.parent) &&
-    ts.isStringLiteral(clause.parent.moduleSpecifier) &&
-    clause.parent.moduleSpecifier.text === specifier
-  );
-}
-
-function hasClaims(
-  payload: ts.Expression | undefined,
-  issuer: Issuer
-): boolean {
-  if (!payload || !ts.isObjectLiteralExpression(payload)) return false;
-  const required = new Map([
-    ['role', issuer.role],
-    [issuer.claim, issuer.context],
-  ]);
-  for (const property of payload.properties) {
-    if (
-      !ts.isPropertyAssignment(property) &&
-      !ts.isShorthandPropertyAssignment(property)
-    )
-      return false;
-    const { name } = property;
-    if (!ts.isIdentifier(name) && !ts.isStringLiteral(name)) return false;
-    if (name.text !== 'role' && name.text !== issuer.claim) continue;
-    if (
-      !ts.isPropertyAssignment(property) ||
-      !ts.isStringLiteralLike(property.initializer) ||
-      property.initializer.text !== required.get(name.text)
-    )
-      return false;
-    required.delete(name.text);
-  }
-  return required.size === 0;
-}
-
-function usesIssuer(
-  checker: ts.TypeChecker,
-  receiver: ts.Expression | undefined,
-  issuer: Issuer
-): boolean {
-  const value = constValue(checker, receiver);
-  if (!value) return false;
-  if (ts.isConditionalExpression(value))
-    return (
-      usesIssuer(checker, value.whenTrue, issuer) &&
-      usesIssuer(checker, value.whenFalse, issuer)
-    );
-  if (
-    !ts.isCallExpression(value) ||
-    !importedCall(checker, value, scopedModule, 'createScopedClient')
-  )
-    return false;
-  const token = constValue(checker, value.arguments[0]);
-  return Boolean(
-    token &&
-      ts.isCallExpression(token) &&
-      importedCall(checker, token, signerModule, 'signScopedSupabaseJwt') &&
-      token.arguments.length === 1 &&
-      hasClaims(token.arguments[0], issuer)
-  );
-}
-
-function exactExports(file: ts.SourceFile, entry: string): boolean {
-  const exported = file.statements.filter(
-    (statement) =>
-      ts.isExportDeclaration(statement) ||
-      ts.isExportAssignment(statement) ||
-      (ts.canHaveModifiers(statement) &&
-        ts
-          .getModifiers(statement)
-          ?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword))
-  );
-  const declaration = exported[0];
-  return (
-    exported.length === 1 &&
-    declaration !== undefined &&
-    ts.isFunctionDeclaration(declaration) &&
-    declaration.name?.text === entry &&
-    declaration.body !== undefined &&
-    !(ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Default)
-  );
-}
+const exactProofImport = (node: ts.Node) =>
+  jumiaR3IssuerInspection.exactNamedImport(node, proofSpecifier, proofExport);
 
 function analyzeSource(
   path: string,
@@ -184,12 +110,22 @@ function analyzeSource(
   const entry = boundaries.get(path);
   const issuer = issuers.get(path);
   const file = parseEventPipelineTypeScriptSource(path, source);
-  const checker = issuer && checkerFor(file);
+  const inspection = issuer && jumiaR3IssuerInspection.create(file);
   const add = (message: string) => findings.add(`${path}: Jumia R3 ${message}`);
   const inspectedRpcs = new Set<ts.Expression>();
   const observedRpcs = new Set<string>();
+  const observedProofs = new Map<string, Set<string>>();
+  if (
+    path === proofJob &&
+    file.statements.filter(exactProofImport).length !== 1
+  )
+    add('expected exact static proof issuer import');
   if (entry) {
-    if (eventPipelineProductionSurface.isIndependent(path, source))
+    if (
+      eventPipelineProductionSurface.isIndependent(path, source) ||
+      ((path === proof || path === proofJob) &&
+        jumiaR3IssuerInspection.hasUseClient(file))
+    )
       add('unexpected runtime entrypoint');
     if (
       !file.statements.some(
@@ -201,7 +137,8 @@ function analyzeSource(
       )
     )
       add('expected server-only marker');
-    if (!exactExports(file, entry)) add('unreviewed export');
+    if (!jumiaR3IssuerInspection.exactExports(file, entry))
+      add('unreviewed export');
   }
 
   function visit(node: ts.Node): void {
@@ -213,7 +150,7 @@ function analyzeSource(
       const arg = node.arguments[0];
       const name = arg && resolveLexicalModuleSpecifier(arg, file, node);
       if (arg) inspectedRpcs.add(arg);
-      if (!name || !checker || !issuer?.rpcs.includes(name)) {
+      if (!name || !inspection || !issuer?.rpcs.includes(name)) {
         add(`unauthorized RPC ${name ?? '(unresolved)'}`);
       } else {
         observedRpcs.add(name);
@@ -223,8 +160,20 @@ function analyzeSource(
           ts.isElementAccessExpression(callee)
             ? callee.expression
             : undefined;
-        if (!usesIssuer(checker, receiver, issuer))
-          add(`${name} must use the scoped ${issuer.role} issuer`);
+        const policy = path === proof ? proofRpcPolicies.get(name) : undefined;
+        const contexts = inspection.check(receiver, {
+          role: issuer.role,
+          claim: issuer.claim,
+          ...(policy
+            ? { ...policy, audience: 'jumia-preflight-proof' }
+            : { contexts: [issuer.context] }),
+        });
+        if (!contexts) add(`${name} must use the scoped ${issuer.role} issuer`);
+        else if (policy) {
+          const seen = observedProofs.get(name) ?? new Set<string>();
+          for (const context of contexts) seen.add(context);
+          observedProofs.set(name, seen);
+        }
       }
     }
     if (
@@ -235,6 +184,27 @@ function analyzeSource(
     ) {
       const text = resolveLexicalModuleSpecifier(node, file, node);
       if (text) {
+        if (
+          path === proof &&
+          !jumiaR3IssuerInspection.proofDependencyIsExact(node.parent, text)
+        )
+          add(`unexpected proof issuer dependency ${text}`);
+        if (
+          path === proofJob &&
+          text === proofSpecifier &&
+          !exactProofImport(node.parent)
+        )
+          add('expected exact static proof issuer import');
+        if (
+          path === proofJob &&
+          text === quotaSpecifier &&
+          !jumiaR3IssuerInspection.exactNamedImport(
+            node.parent,
+            quotaSpecifier,
+            quotaExport
+          )
+        )
+          add('expected exact static quota issuer import');
         if (reservedRpcs.has(text) && !inspectedRpcs.has(node))
           add(`unauthorized RPC ${text}`);
         for (const rpc of reservedRpcs) {
@@ -251,6 +221,14 @@ function analyzeSource(
   visit(file);
   for (const rpc of issuer?.rpcs ?? []) {
     if (!observedRpcs.has(rpc)) add(`missing scoped RPC ${rpc}`);
+  }
+  if (path === proof) {
+    for (const [rpc, policy] of proofRpcPolicies)
+      for (const context of policy.contexts)
+        if (!observedProofs.get(rpc)?.has(context))
+          add(`missing proof purpose ${context} on ${rpc}`);
+    if (inspection?.hasUncreditedProofAuthority())
+      add('unused or generic proof issuer capability');
   }
 }
 
@@ -275,18 +253,41 @@ export function jumiaR3AuthorityFindings(
       /\b(?:import\s*\(|require\b)|\.(?:test|spec)|test-fixtures\b/.test(source)
     ) {
       for (const specifier of graph.moduleReferences(path)) {
-        const target = analyticsDeliveryModuleGraph.resolveLocalModule(
-          path,
-          specifier,
-          sources
-        );
+        const capability =
+          jumiaR3IssuerInspection.proofCapabilityFromSpecifier(specifier);
+        const target =
+          analyticsDeliveryModuleGraph.resolveLocalModule(
+            path,
+            specifier,
+            sources
+          ) ?? (capability ? `${root}${capability}.ts` : undefined);
+        if (path === proof && !proofDeps.has(specifier))
+          findings.add(
+            `${path}: Jumia R3 unexpected proof issuer dependency ${specifier}`
+          );
         if (target && isTestSourcePath(target)) reachable.add(target);
         if (target && boundaries.has(target)) {
-          if (path !== tick || target === tick)
+          const allowedTick =
+            path === tick &&
+            target !== tick &&
+            target !== proof &&
+            target !== proofJob;
+          const allowedProof =
+            path === proofJob &&
+            ((target === proof && specifier === proofSpecifier) ||
+              (target === quota && specifier === quotaSpecifier));
+          if (!allowedTick && !allowedProof)
             findings.add(`${path}: Jumia R3 unauthorized import of ${target}`);
         }
-        const consumer = path === tick || path === page;
-        if (consumer && issuerDependencies.has(target ?? specifier))
+        const consumer = path === tick || path === page || path === proofJob;
+        if (
+          consumer &&
+          (issuerDependencies.has(target ?? specifier) ||
+            (path === proofJob &&
+              /(?:^|\/)supabase\/scoped(?:-jwt)?(?:\.[cm]?[jt]s)?$/.test(
+                specifier
+              )))
+        )
           findings.add(
             `${path}: Jumia R3 unauthorized issuer dependency ${specifier}`
           );

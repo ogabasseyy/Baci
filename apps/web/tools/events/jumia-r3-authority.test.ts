@@ -20,16 +20,20 @@ const quota = `${directory}/jumia-quota-client.ts`;
 const scheduler = `${directory}/jumia-preflight-scheduler-client.ts`;
 const tick = `${directory}/run-jumia-preflight-tick.ts`;
 const page = `${directory}/run-jumia-preflight-page.ts`;
+const proof = `${directory}/jumia-preflight-proof-rpc.ts`;
+const job = `${directory}/run-jumia-preflight-proof-job.ts`;
+const proofRead = 'read_jumia_preflight_proof_candidate';
 const signer = 'apps/web/src/lib/supabase/scoped-jwt.ts';
 const scoped = 'apps/web/src/lib/supabase/scoped.ts';
 const repoRoot = eventPipelineGovernedPaths.repoRoot();
 const currentSource = (path: string) =>
   readFileSync(join(repoRoot, path), 'utf8');
 
-it('keeps all three R3 RPCs outside the real general production RPC closure', () => {
+it('keeps the R3 RPC issuers outside the real general production RPC closure', () => {
   const governed = eventPipelineGovernedPaths.collect(repoRoot);
   for (const [path, names] of [
     [quota, ['reserve_jumia_request_slot']],
+    [proof, [proofRead]],
     [
       scheduler,
       ['claim_jumia_export_preflight', 'finish_jumia_export_preflight'],
@@ -49,6 +53,7 @@ it('keeps all three R3 RPCs outside the real general production RPC closure', ()
   }
   expect(governed.productionPaths).not.toContain(tick);
   expect(governed.productionPaths).not.toContain(page);
+  expect(governed.productionPaths).not.toContain(job);
 });
 
 function withRepository(
@@ -241,5 +246,53 @@ it('rejects leaking a signer through the reviewed tick export surface', () => {
     );
 
     expect(scan()).toContain(`${tick}: Jumia R3 unreviewed export`);
+  });
+});
+
+it('rejects tracked and staged raw proof authority outside the issuer', () => {
+  withRepository((write, scan, stage) => {
+    const raw = `${directory}/direct-rpc.ts`;
+    write(raw, `const rpc = '${proofRead}'; db.rpc(rpc);`);
+    stage(raw);
+    write(raw, "fetch('/rest/v1/rpc/stamp_jumia_preflight_proof');");
+    write(
+      page,
+      `${currentSource(page)}\nconst role = 'jumia_preflight_proof_writer';`
+    );
+    expect(scan()).toEqual(
+      expect.arrayContaining([
+        `${raw}: Jumia R3 unauthorized RPC ${proofRead}`,
+        `${raw}: Jumia R3 unauthorized RPC stamp_jumia_preflight_proof`,
+        `${page}: Jumia R3 unauthorized issuer role jumia_preflight_proof_writer`,
+      ])
+    );
+  });
+});
+
+it('rejects proof issuer imports and transitive job registration outside their one approved edge', () => {
+  withRepository((write, scan) => {
+    const route = 'apps/web/src/app/api/cron/jumia-proof/route.ts';
+    const barrel = `${directory}/proof-barrel.ts`;
+    const tool = 'apps/web/tools/events/local-jumia-proof.ts';
+    write(
+      proof,
+      "import 'server-only'; export function createJumiaPreflightProofRpcPorts() {}"
+    );
+    write(
+      job,
+      "import 'server-only'; import { createJumiaPreflightProofRpcPorts } from './jumia-preflight-proof-rpc'; export function runJumiaPreflightProofJob() { return null; }"
+    );
+    write(route, "import '@/lib/jumia/proof-barrel';");
+    write(barrel, "export * from './run-jumia-preflight-proof-job.js';");
+    write(tool, "import '@/lib/jumia/jumia-preflight-proof-rpc';");
+    expect(scan()).toEqual(
+      expect.arrayContaining([
+        `${barrel}: Jumia R3 unauthorized import of ${job}`,
+        `${tool}: Jumia R3 unauthorized import of ${proof}`,
+      ])
+    );
+    expect(scan()).not.toContain(
+      `${job}: Jumia R3 unauthorized import of ${proof}`
+    );
   });
 });

@@ -130,6 +130,7 @@ export function CheckoutScreenView({
     items,
     merchant,
     podScope,
+    selectedQuote,
     step,
     subtotal,
     userId: user?.id,

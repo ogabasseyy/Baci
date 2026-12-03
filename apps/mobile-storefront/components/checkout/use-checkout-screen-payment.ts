@@ -7,7 +7,11 @@ import {
   CHECKOUT_MERCHANT_ID,
   CHECKOUT_MERCHANT_SLUG,
 } from './checkout-screen.constants';
-import { getPickupStationMode } from './checkout-station-pickup';
+import {
+  getPickupStationMode,
+  isProviderStationPickupQuote,
+} from './checkout-station-pickup';
+import type { ShippingQuote } from './types';
 import { useCheckoutPaymentController } from './use-checkout-payment-controller';
 
 type CartItems = ReturnType<typeof useCartStore.getState>['items'];
@@ -33,6 +37,7 @@ export function useCheckoutScreenPayment({
   podLoading: legacyPodLoading,
   podReasonMessage: legacyPodReasonMessage,
   podScope,
+  selectedQuote,
   step,
   subtotal,
   userId,
@@ -61,6 +66,7 @@ export function useCheckoutScreenPayment({
     podLoading?: boolean;
     podReasonMessage?: string | null;
   };
+  selectedQuote?: ShippingQuote;
   step: CheckoutStep;
   subtotal: number;
   userId?: string;
@@ -75,13 +81,22 @@ export function useCheckoutScreenPayment({
   const shouldCheckDestination = Boolean(
     podEligible && !podLoading && deliveryMethod && items.length > 0
   );
-  const effectivePodDeliveryMethod =
+  const isMerchantPickupRate =
+    selectedQuote?.provider === 'MERCHANT' &&
+    selectedQuote.serviceTier === 'pickup';
+  const isMerchantOfficePickup =
     deliveryMethod === 'pickup_station' &&
+    !isProviderStationPickupQuote(selectedQuote) &&
+    selectedQuote?.provider !== 'MERCHANT' &&
     getPickupStationMode({
       city: '',
       deliveryMethod,
       state: deliveryState ?? '',
-    }).usesMerchantPickup
+      stationPickupQuote: selectedQuote,
+    }).usesMerchantPickup;
+  const effectivePodDeliveryMethod =
+    deliveryMethod === 'pickup_station' &&
+    (isMerchantPickupRate || isMerchantOfficePickup)
       ? 'pickup'
       : deliveryMethod;
   const destinationPod = usePayOnDeliveryEligibility({

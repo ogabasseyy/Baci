@@ -50,5 +50,8 @@ export function useGiglSavedDeliveryAddress({
     },
   });
 
-  return enabled ? query.data : undefined;
+  return {
+    address: enabled ? query.data : undefined,
+    isLoading: enabled && query.isLoading,
+  };
 }

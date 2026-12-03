@@ -1,4 +1,5 @@
 import type { Order } from '@baci/shared';
+import type { ShipmentFlowGiglShipping } from '@/components/orders/ShipmentFlowGiglMethod';
 import { useGiglSavedAddressPreview } from '@/hooks/orders/useGiglSavedAddressPreview';
 import { useGiglSavedDeliveryAddress } from '@/hooks/orders/useGiglSavedDeliveryAddress';
 import { useOrderGiglPreviewPrefetch } from '@/hooks/orders/useOrderGiglPreviewPrefetch';
@@ -70,19 +71,20 @@ export function useOrderDetailsGiglShipping({
   // Saved non-wallet provider quotes must hide the wallet panel entirely so
   // Book uses canUseProvider instead of a disabled wallet hook state.
   const { beginAddressEdit, selectAddressPlace } = giglShippingState;
-  const savedAddress = useGiglSavedDeliveryAddress({
-    enabled: Boolean(
-      walletFlowApplicable &&
-        (showStatusModal || showShipmentFlow) &&
-        canEditOrderGiglAddress(order) &&
-        !initialAddress?.address?.trim() &&
-        !order?.shipping_address?.address_line1?.trim() &&
-        merchant?.id === order?.merchant_id
-    ),
-    customerId: order?.customer_id,
-    merchantId: merchant?.id,
-    userId,
-  });
+  const { address: savedAddress, isLoading: isLoadingSavedAddress } =
+    useGiglSavedDeliveryAddress({
+      enabled: Boolean(
+        walletFlowApplicable &&
+          (showStatusModal || showShipmentFlow) &&
+          canEditOrderGiglAddress(order) &&
+          !initialAddress?.address?.trim() &&
+          !order?.shipping_address?.address_line1?.trim() &&
+          merchant?.id === order?.merchant_id
+      ),
+      customerId: order?.customer_id,
+      merchantId: merchant?.id,
+      userId,
+    });
   const suggestedReceiver = savedAddress
     ? toCompleteOrderGiglReceiver({
         ...savedAddress,
@@ -102,41 +104,59 @@ export function useOrderDetailsGiglShipping({
           selectAddressPlace(savedAddress);
         }
       : undefined;
-  const suggestedQuote =
+  const canShowSavedDestination =
     !giglShippingState.quote &&
     !giglShippingState.isEditingAddress &&
-    !giglShippingState.addressDraft?.address?.trim()
-      ? savedPreview?.quote
-      : undefined;
-  const giglShipping = walletFlowApplicable
-    ? {
-        ...giglShippingState,
-        canEditPreviewAddress:
-          canEditOrderGiglAddress(order) &&
-          !giglShippingState.wallet?.boundChargeRecovery,
-        ...(suggestedQuote && suggestedReceiver
-          ? {
-              addressDraft: suggestedReceiver,
-              beginAddressEdit: editingSuggestedAddress,
-              missingFields: [],
-              error: savedPreview.refreshFailed
-                ? 'Could not refresh the GIG price. Showing the previous estimate.'
-                : null,
-              quote: suggestedQuote,
-              showsSavedAddressPreview: true,
-              refreshSavedAddressQuote: savedPreview.refresh,
-              isRefreshingSavedAddressQuote: savedPreview.isRefreshing,
-              confirmSavedAddress: editingSuggestedAddress
-                ? () => {
-                    editingSuggestedAddress();
-                    return giglShippingState.saveAddressAndRequestQuote();
-                  }
-                : undefined,
-            }
-          : {}),
-        useSavedAddress: editingSuggestedAddress,
-      }
+    !giglShippingState.addressDraft?.address?.trim();
+  const suggestedQuote = canShowSavedDestination
+    ? savedPreview?.quote
     : undefined;
+  const waitingForSavedDestination =
+    canShowSavedDestination &&
+    (isLoadingSavedAddress || (suggestedReceiver && savedPreview?.isLoading));
+  const giglShipping: ShipmentFlowGiglShipping | undefined =
+    walletFlowApplicable
+      ? {
+          ...giglShippingState,
+          canEditPreviewAddress:
+            canEditOrderGiglAddress(order) &&
+            !giglShippingState.wallet?.boundChargeRecovery,
+          ...(suggestedQuote && suggestedReceiver
+            ? {
+                addressDraft: suggestedReceiver,
+                beginAddressEdit: editingSuggestedAddress,
+                missingFields: [],
+                error: savedPreview.refreshFailed
+                  ? 'Could not refresh the GIG price. Showing the previous estimate.'
+                  : null,
+                quote: suggestedQuote,
+                showsSavedAddressPreview: true,
+                refreshSavedAddressQuote: savedPreview.refresh,
+                isRefreshingSavedAddressQuote: savedPreview.isRefreshing,
+                confirmSavedAddress: editingSuggestedAddress
+                  ? () => {
+                      editingSuggestedAddress();
+                      return giglShippingState.saveAddressAndRequestQuote();
+                    }
+                  : undefined,
+              }
+            : waitingForSavedDestination
+              ? {
+                  state: 'loading' as const,
+                  error: null,
+                  missingFields: [],
+                  beginAddressEdit: undefined,
+                  ...(suggestedReceiver
+                    ? {
+                        addressDraft: suggestedReceiver,
+                        showsSavedAddressPreview: true,
+                      }
+                    : {}),
+                }
+              : {}),
+          useSavedAddress: editingSuggestedAddress,
+        }
+      : undefined;
 
   return {
     effectiveProviderLabel: giglShipping ? 'GIG Logistics' : providerLabel,

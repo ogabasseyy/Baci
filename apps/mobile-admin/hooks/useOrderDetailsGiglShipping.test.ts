@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type HookInput = Parameters<typeof useOrderDetailsGiglShipping>[0];
 const buildMerchant = (overrides: Partial<HookInput['merchant']> = {}) =>
@@ -45,6 +45,12 @@ import { useOrderDetailsGiglShipping } from './useOrderDetailsGiglShipping';
 type OrderShipmentModule = typeof import('@/lib/order-shipment');
 
 describe('useOrderDetailsGiglShipping', () => {
+  beforeEach(() => {
+    savedAddressHook
+      .mockReset()
+      .mockReturnValue({ address: undefined, isLoading: false });
+    savedPreviewHook.mockReset().mockReturnValue(undefined);
+  });
   it('only enables the owner wallet flow during the shipment method step', () => {
     shippingHook.mockReturnValue({ quote: null });
     const order = {
@@ -73,6 +79,79 @@ describe('useOrderDetailsGiglShipping', () => {
     expect(result.current.isMerchantOwner).toBe(true);
   });
 
+  it('waits for saved address and price before offering manual entry', () => {
+    const savedAddress = {
+      address: '12 Example Road',
+      city: 'Port Harcourt',
+      state: 'Rivers',
+    };
+    const shipping = {
+      quote: null,
+      state: 'missing_address',
+      missingFields: ['address'],
+      addressDraft: { phone: '0801' },
+      beginAddressEdit: vi.fn(),
+      selectAddressPlace: vi.fn(),
+      saveAddressAndRequestQuote: vi.fn(),
+    };
+    shippingHook.mockReturnValue(shipping);
+    savedAddressHook.mockReturnValueOnce({
+      address: undefined,
+      isLoading: true,
+    });
+    const order = buildOrder({
+      merchant_id: 'merchant-1',
+      customer_id: 'customer-1',
+      customer_phone: '0801',
+      shipping_status: 'processing',
+    });
+
+    const { result, rerender } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order,
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+    expect(result.current.giglShipping).toMatchObject({
+      state: 'loading',
+      missingFields: [],
+      beginAddressEdit: undefined,
+    });
+
+    savedAddressHook.mockReturnValueOnce({
+      address: savedAddress,
+      isLoading: false,
+    });
+    savedPreviewHook.mockReturnValueOnce({ quote: undefined, isLoading: true });
+    rerender();
+    expect(result.current.giglShipping).toMatchObject({
+      state: 'loading',
+      addressDraft: { ...savedAddress, phone: '0801' },
+      missingFields: [],
+    });
+    expect(result.current.giglShipping?.confirmSavedAddress).toBeUndefined();
+
+    const quote = { id: 'preview-1', price: 5000 };
+    savedAddressHook.mockReturnValueOnce({
+      address: savedAddress,
+      isLoading: false,
+    });
+    savedPreviewHook.mockReturnValueOnce({ quote, isLoading: false });
+    rerender();
+    expect(result.current.giglShipping?.quote).toBe(quote);
+    expect(result.current.giglShipping?.confirmSavedAddress).toBeTypeOf(
+      'function'
+    );
+    expect(shipping.selectAddressPlace).not.toHaveBeenCalled();
+    expect(shipping.saveAddressAndRequestQuote).not.toHaveBeenCalled();
+  });
+
   it('shows the read-only saved-address price even when Self Fulfill is selected', () => {
     const quote = { id: 'preview-1', price: 5000 };
     const saveAddressAndRequestQuote = vi.fn();
@@ -82,7 +161,10 @@ describe('useOrderDetailsGiglShipping', () => {
       city: 'Port Harcourt',
       state: 'Rivers',
     };
-    savedAddressHook.mockReturnValueOnce(savedAddress);
+    savedAddressHook.mockReturnValueOnce({
+      address: savedAddress,
+      isLoading: false,
+    });
     savedPreviewHook.mockReturnValueOnce({ quote });
     shippingHook.mockReturnValue({
       quote: null,
@@ -130,7 +212,10 @@ describe('useOrderDetailsGiglShipping', () => {
       city: 'Port Harcourt',
       state: 'Rivers',
     };
-    savedAddressHook.mockReturnValueOnce(savedAddress);
+    savedAddressHook.mockReturnValueOnce({
+      address: savedAddress,
+      isLoading: false,
+    });
     shippingHook.mockReturnValue({
       quote: null,
       missingFields: ['address'],

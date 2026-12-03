@@ -70,7 +70,7 @@ describe('useGiglSavedDeliveryAddress', () => {
     const { result } = renderAddressHook();
 
     await waitFor(() =>
-      expect(result.current).toEqual({
+      expect(result.current.address).toEqual({
         address: 'Example Road',
         city: 'Port Harcourt',
         state: 'Rivers',
@@ -102,11 +102,12 @@ describe('useGiglSavedDeliveryAddress', () => {
     });
 
     const { result } = renderAddressHook();
-    await waitFor(() => expect(result.current).toBeNull());
+    await waitFor(() => expect(result.current.address).toBeNull());
   });
 
   it('skips customer lookup when the order is outside the recovery flow', () => {
-    renderAddressHook({ ...params, enabled: false });
+    const { result } = renderAddressHook({ ...params, enabled: false });
+    expect(result.current).toEqual({ address: undefined, isLoading: false });
     expect(db.from).not.toHaveBeenCalled();
   });
 });

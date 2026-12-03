@@ -51,7 +51,9 @@ export function ShipmentFlowGiglMethod({
       addressDraft={shipping.addressDraft}
       error={shipping.error}
       fundingAccount={shipping.fundingAccount}
-      missingFields={selected ? shipping.missingFields : []}
+      missingFields={
+        selected && shipping.state !== 'loading' ? shipping.missingFields : []
+      }
       onAddressFieldChange={shipping.updateAddressField}
       onEditAddress={editAddress}
       onRefreshQuote={refreshQuote ? () => void refreshQuote() : undefined}

@@ -108,7 +108,7 @@ vi.mock('@/hooks/orders/useGiglSavedAddressPreview', () => ({
 }));
 
 vi.mock('@/hooks/orders/useGiglSavedDeliveryAddress', () => ({
-  useGiglSavedDeliveryAddress: () => undefined,
+  useGiglSavedDeliveryAddress: () => ({ address: undefined, isLoading: false }),
 }));
 
 vi.mock('@/hooks/orders/useOrderGiglPreviewPrefetch', () => ({

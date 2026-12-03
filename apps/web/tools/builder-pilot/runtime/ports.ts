@@ -18,6 +18,7 @@ import {
 } from '../../experience-runner/runner-transport';
 import { createTransientOutputStore } from '../../experience-runner/transient-output-store';
 import { loadOwnerPreviewBootstrap } from './bootstrap';
+import { pilotVerifierDeadlines } from './verifier-deadlines';
 import {
   isValidPort,
   type VerifierKind,
@@ -53,7 +54,8 @@ export function createBuilderPilotRuntimePorts(settings: {
   const call = async (
     kind: VerifierKind,
     identity: BuilderIdentity,
-    selection: Record<string, unknown>
+    selection: Record<string, unknown>,
+    callerSignal?: AbortSignal
   ) => {
     controller.signal.throwIfAborted();
     const accessToken = await settings.resolveLinkedAccessToken(identity);
@@ -72,7 +74,8 @@ export function createBuilderPilotRuntimePorts(settings: {
     );
     const signal = AbortSignal.any([
       controller.signal,
-      AbortSignal.timeout(300000),
+      AbortSignal.timeout(pilotVerifierDeadlines[kind].client),
+      ...(callerSignal ? [callerSignal] : []),
     ]);
     return new Promise<string>((resolve, reject) => {
       const req = request(
@@ -114,12 +117,12 @@ export function createBuilderPilotRuntimePorts(settings: {
   };
 
   const recordVerifiedEvidence: ExperienceBuildDependencies['recordVerifiedEvidence'] =
-    async (receipt, inputCtx) => {
+    async (receipt, inputCtx, signal) => {
       const parsed = verifierReceipt.parse(receipt);
       const ctx = await requireExperienceOwner(inputCtx);
       if (!ctx.identity || ctx.merchantId !== parsed.merchantId)
         throw Error('VERIFIER_UNAVAILABLE');
-      await call('build', ctx.identity, parsed);
+      await call('build', ctx.identity, parsed, signal);
       await requireExperienceOwner(ctx);
     };
 

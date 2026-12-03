@@ -48,7 +48,8 @@ it('admits authenticated, scoped, validated calls and returns non-cacheable outp
   expect(f.execute).toHaveBeenCalledWith(
     expect.objectContaining({ actorUserId: id }),
     'get_experience_capabilities',
-    { storefrontId: id }
+    { storefrontId: id },
+    expect.any(AbortSignal)
   );
 });
 it.each([

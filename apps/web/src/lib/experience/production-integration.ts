@@ -68,15 +68,19 @@ export function createProductionPrivateExperience(
     (
       remoteExecute: ReturnType<typeof createRunnerExecutor>
     ): typeof remoteExecute =>
-    async (kind, payload) => {
+    async (kind, payload, signal) => {
       if (!active) throw Error('PROFILE_DISABLED');
-      const result = await remoteExecute(kind, payload);
+      const result = await remoteExecute(kind, payload, signal);
       if (!active) throw Error('PROFILE_DISABLED');
       return result;
     };
-  const execute = guarded(
+  const executeWithSignal = guarded(
     createRunnerExecutor({ ...settings.runner, lane: 'owner' })
   );
+  const execute = (
+    kind: Parameters<typeof executeWithSignal>[0],
+    payload: unknown
+  ) => executeWithSignal(kind, payload);
   const vault = createPreviewVault({
     origin: settings.executionOrigin,
     now: Date.now,
@@ -148,6 +152,7 @@ export function createProductionPrivateExperience(
           hostOrigin: canonicalOrigin,
           previewOrigin,
           execute,
+          ...(pilot ? { executePilot: executeWithSignal } : {}),
         },
         bootstrap: settings.bootstrap,
       });
@@ -252,15 +257,16 @@ export function createProductionExperienceIntegration(
   }
 ) {
   const runtime = createProductionPrivateExperience(settings);
+  const publishRender = runtime.guarded(
+    createRunnerExecutor({ ...settings.runner, lane: 'public-render' })
+  );
   const published = createProductionStorefront({
     client: settings.publicClient,
     artifactDirectory: settings.artifactDirectory,
     executionOrigin: settings.executionOrigin,
     canonicalBase: settings.canonicalBase,
     catalogImages: settings.catalogImages,
-    execute: runtime.guarded(
-      createRunnerExecutor({ ...settings.runner, lane: 'public-render' })
-    ),
+    execute: (kind, payload) => publishRender(kind, payload),
   });
   const composition: ExperienceCompositionSettings = {
     profile: 'production',

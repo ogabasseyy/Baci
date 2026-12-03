@@ -56,6 +56,7 @@ function fixture() {
     attempt_nonce: attemptNonce,
     status: 'running',
     expires_at: new Date(Date.now() + 60000).toISOString(),
+    lease_expires_at: new Date(Date.now() + 60000).toISOString(),
   };
   const loadJob = vi.fn(() => job);
   const grant = vi.fn(async () => ({ data: true, error: null }));
@@ -215,6 +216,18 @@ it('refuses to record if the attempt changes while qualifying the build', async 
 
   await expect(f.run()).rejects.toThrow('BUILD_FAILED');
   expect(f.loadJob).toHaveBeenCalledTimes(2);
+  expect(f.record).not.toHaveBeenCalled();
+});
+
+it('refuses to record after the durable attempt lease expires', async () => {
+  const f = fixture();
+  f.loadJob.mockReturnValueOnce(f.job).mockReturnValueOnce({
+    ...f.job,
+    lease_expires_at: new Date(Date.now() - 1000).toISOString(),
+  });
+
+  await expect(f.run()).rejects.toThrow('BUILD_FAILED');
+  expect(f.execute).toHaveBeenCalledTimes(17);
   expect(f.record).not.toHaveBeenCalled();
 });
 

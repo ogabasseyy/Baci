@@ -1,7 +1,12 @@
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import type { createOpaqueVault } from './opaque-vault.ts';
-import { type BuilderPilotTarget, builderPilotScopes } from './pilot-policy.ts';
+import {
+  type BuilderPilotTarget,
+  builderPilotScopes,
+  matchesPilotConnection,
+  type ReadEnrolledPilotTarget,
+} from './pilot-policy.ts';
 import {
   createProviderAdapter,
   providerLookupKey,
@@ -60,7 +65,8 @@ export function createAuthStorage(
   pool: Pool,
   vault: ReturnType<typeof createSessionVault>,
   opaque: ReturnType<typeof createOpaqueVault>,
-  pilot?: BuilderPilotTarget
+  pilot?: BuilderPilotTarget,
+  readEnrolledTarget?: ReadEnrolledPilotTarget
 ) {
   async function readConnection(id: string) {
     const r = await pool.query(
@@ -134,9 +140,13 @@ export function createAuthStorage(
       return r.rows[0] ? parseConnection(r.rows[0]) : null;
     },
     async createConnection(row: NewConnection, tokens: UpstreamTokens) {
+      const pilotQualification =
+        pilot && (await matchesPilotConnection(row, pilot, readEnrolledTarget));
       await transaction(pool, async (c) => {
         await c.query(
-          'INSERT INTO builder_authorization.connections(id,actor_user_id,provider_grant_id,grant_version,scopes,allowed_merchant_ids,allow_create_store,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+          pilotQualification
+            ? 'INSERT INTO builder_authorization.connections(id,actor_user_id,provider_grant_id,grant_version,scopes,allowed_merchant_ids,allow_create_store,expires_at,pilot_qualification) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true)'
+            : 'INSERT INTO builder_authorization.connections(id,actor_user_id,provider_grant_id,grant_version,scopes,allowed_merchant_ids,allow_create_store,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
           [
             row.connectionId,
             row.actorUserId,

@@ -278,6 +278,10 @@ test('pilot edit discovery selects only an existing-store connection for the con
         }
       );
     }
+    const stamped = await fixture.pool.query(
+      'SELECT count(*)::int AS count FROM builder_authorization.connections WHERE pilot_qualification'
+    );
+    assert.equal(stamped.rows[0]?.count, 1);
     const expected = '20000000-0000-4000-8000-000000000005';
     assert.deepEqual(await pilot.listActiveEditConnections(null, 1), [
       expected,

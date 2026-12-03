@@ -70,7 +70,11 @@ export function createRunnerExecutor(config: {
   const key = Uint8Array.from(config.key);
   validateConfig(key, config.toolchainDigest);
   const now = config.now ?? Date.now;
-  return async (kind: QualificationKind, payload: unknown) => {
+  return async (
+    kind: QualificationKind,
+    payload: unknown,
+    signal?: AbortSignal
+  ) => {
     if (config.lane === 'public-render' && kind !== 'prerender')
       throw Error('INVALID_PUBLIC_RUNNER_KIND');
     const request = experienceRunnerRequest.parse({
@@ -93,7 +97,10 @@ export function createRunnerExecutor(config: {
       redirect: 'error',
       credentials: 'omit',
       cache: 'no-store',
-      signal: AbortSignal.timeout(75000),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(75_000),
+        ...(signal ? [signal] : []),
+      ]),
       headers: {
         'Content-Type': 'application/json',
         'X-Baci-Runner-Signature': signature(key, 'request', body),

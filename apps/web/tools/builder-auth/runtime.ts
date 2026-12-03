@@ -107,7 +107,8 @@ export async function createBuilderAuthRuntime(settings: {
     settings.pool,
     createSessionVault(settings.vault),
     createOpaqueVault(settings.vault.activeKeyId, settings.vault.keys),
-    pilot
+    pilot,
+    readEnrolledTarget
   );
   const onboardingFlow = onboarding
     ? createBuilderOnboarding({

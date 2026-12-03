@@ -33,6 +33,7 @@ export async function startPilotLoopback(settings: {
   paths: readonly string[];
   maxConcurrent: number;
   inputLimit?: number;
+  deadlineMs?(path: string): number;
   handle(request: Request, raw: string): Promise<Response>;
 }) {
   if (!isValidPort(settings.port)) throw Error('INVALID_PILOT_PORT');
@@ -55,10 +56,13 @@ export async function startPilotLoopback(settings: {
     }
     const controller = new AbortController();
     controllers.add(controller);
-    const deadline = setTimeout(() => {
-      controller.abort();
-      outgoing.destroy();
-    }, 290000);
+    const deadline = setTimeout(
+      () => {
+        controller.abort();
+        outgoing.destroy();
+      },
+      settings.deadlineMs?.(incoming.url ?? '') ?? 290_000
+    );
     outgoing.once('close', () => {
       if (!outgoing.writableEnded) controller.abort();
     });

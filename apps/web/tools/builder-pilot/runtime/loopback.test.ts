@@ -143,3 +143,37 @@ it('fails before binding an invalid port', async () => {
     })
   ).rejects.toThrow('INVALID_PILOT_PORT');
 });
+
+it('keeps build and capture time budgets independent on the same listener', async () => {
+  const aborted = Promise.withResolvers<void>();
+  const base = await start({
+    paths: ['/v1/build', '/v1/capture'],
+    maxConcurrent: 2,
+    inputLimit: 16,
+    deadlineMs: (path) => (path === '/v1/build' ? 2000 : 50),
+    async handle(request) {
+      if (request.url.endsWith('/v1/capture')) {
+        await new Promise<void>((resolve) =>
+          request.signal.addEventListener('abort', () => resolve(), {
+            once: true,
+          })
+        );
+        aborted.resolve();
+      } else {
+        await aborted.promise;
+      }
+      return new Response(null, { status: 204 });
+    },
+  });
+  const build = fetch(`${base}/v1/build`, {
+    method: 'POST',
+    body: 'synthetic',
+  });
+  await expect(
+    fetch(`${base}/v1/capture`, {
+      method: 'POST',
+      body: 'synthetic',
+    })
+  ).rejects.toThrow();
+  expect((await build).status).toBe(204);
+});

@@ -61,7 +61,8 @@ export function createExperienceToolDispatcher(
   return async (
     identity: BuilderIdentity,
     name: ExperienceToolName,
-    raw: unknown
+    raw: unknown,
+    signal?: AbortSignal
   ): Promise<ExperienceToolResult> => {
     try {
       const parsed = experienceToolInputs[name].parse(raw);
@@ -80,7 +81,7 @@ export function createExperienceToolDispatcher(
       if (error || !data || data.user_id !== identity.actorUserId)
         return experienceError('NOT_FOUND');
       const ctx = await requireExperienceOwner(
-        { supabase: client, merchantId: data.id, identity },
+        { supabase: client, merchantId: data.id, identity, signal },
         policy.scopes.includes('storefront.write')
           ? 'storefront.write'
           : policy.scopes.includes('storefront.publish')

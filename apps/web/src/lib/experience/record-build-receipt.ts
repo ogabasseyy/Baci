@@ -8,7 +8,8 @@ export async function recordBuildReceipt(
   ctx: ExperienceContext,
   job: { id: string; attempt_nonce: string },
   deps: Pick<ExperienceBuildDependencies, 'recordVerifiedEvidence'>,
-  receipt: Omit<VerifierReceipt, 'merchantId' | 'jobId' | 'attemptNonce'>
+  receipt: Omit<VerifierReceipt, 'merchantId' | 'jobId' | 'attemptNonce'>,
+  signal?: AbortSignal
 ) {
   const { workerBuildDigest, ...details } = receipt;
   await deps.recordVerifiedEvidence(
@@ -19,6 +20,7 @@ export async function recordBuildReceipt(
       ...details,
       ...(workerBuildDigest === undefined ? {} : { workerBuildDigest }),
     },
-    ctx
+    ctx,
+    ...(signal ? [signal] : [])
   );
 }

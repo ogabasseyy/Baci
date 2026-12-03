@@ -26,7 +26,11 @@ import { packPrivateBuild } from '../../experience-runner/private-build-payload'
 
 /** Separately trusted verifier: re-reads source and independently runs qualification. */
 export function createIndependentBuildVerifier(settings: {
-  execute: typeof runLocalQualification;
+  execute(
+    kind: Parameters<typeof runLocalQualification>[0],
+    payload: unknown,
+    signal?: AbortSignal
+  ): ReturnType<typeof runLocalQualification>;
   bootstrap(
     ctx: OwnerRequestContext,
     manifest: ExperienceManifest,
@@ -48,7 +52,7 @@ export function createIndependentBuildVerifier(settings: {
     signal?.throwIfAborted();
     const execute: typeof runLocalQualification = async (kind, payload) => {
       signal?.throwIfAborted();
-      const result = await settings.execute(kind, payload);
+      const result = await settings.execute(kind, payload, signal);
       signal?.throwIfAborted();
       return result;
     };
@@ -67,7 +71,8 @@ export function createIndependentBuildVerifier(settings: {
       row.status === 'running' &&
       row.attempt_nonce === input.attemptNonce &&
       row.source_digest === job.source_digest &&
-      Date.parse(row.expires_at) > Date.now();
+      Date.parse(row.expires_at) > Date.now() &&
+      Date.parse(row.lease_expires_at ?? '') > Date.now();
     if (!currentAttempt(job)) throw Error('BUILD_FAILED');
     signal?.throwIfAborted();
     const merchant = await ctx.supabase

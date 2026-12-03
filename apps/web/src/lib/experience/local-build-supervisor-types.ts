@@ -30,7 +30,8 @@ export type ExperienceBuildDependencies = {
   transient: TransientOutputStore;
   recordVerifiedEvidence: (
     receipt: VerifierReceipt,
-    ctx: ExperienceContext
+    ctx: ExperienceContext,
+    signal?: AbortSignal
   ) => Promise<void>;
   bootstrap:
     | PublicBootstrap
@@ -39,4 +40,9 @@ export type ExperienceBuildDependencies = {
         manifest: ExperienceManifest
       ) => Promise<PublicBootstrap>);
   execute?: typeof runLocalQualification;
+  executePilot?(
+    kind: Parameters<typeof runLocalQualification>[0],
+    payload: unknown,
+    signal: AbortSignal
+  ): ReturnType<typeof runLocalQualification>;
 } & BuildPerformanceDependencies;

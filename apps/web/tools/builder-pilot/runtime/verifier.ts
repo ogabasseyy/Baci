@@ -23,6 +23,7 @@ import {
   initializeVerifierDatabaseSession,
   verifierDatabaseDeadlines,
 } from './verifier-database-role';
+import { pilotVerifierDeadlines } from './verifier-deadlines';
 import { createVerifierTargetMatcher } from './verifier-target';
 import {
   isValidPort,
@@ -148,7 +149,8 @@ export async function startBuilderPilotVerifier(settings: {
           previewOrigin: settings.previewOrigin,
           bootstrap: loadOwnerPreviewBootstrap,
           record: recordCapture,
-          capture: (input) => captureExperience(input, execute),
+          capture: (input) =>
+            captureExperience(input, (kind, payload) => execute(kind, payload)),
         });
         captureWorkers.set(hostOrigin, worker);
       }
@@ -161,6 +163,9 @@ export async function startBuilderPilotVerifier(settings: {
       port: settings.port,
       paths: ['/v1/build', '/v1/capture'],
       inputLimit: 16384,
+      deadlineMs: (path) =>
+        pilotVerifierDeadlines[path === '/v1/build' ? 'build' : 'capture']
+          .server,
       maxConcurrent: 4,
       async handle(request, raw) {
         const reply = (status: number) => new Response(null, { status });

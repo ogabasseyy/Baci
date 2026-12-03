@@ -38,6 +38,35 @@ function setup() {
   };
 }
 describe('trusted runner control plane', () => {
+  it('cancels the in-flight runner transport when its verifier disconnects', async () => {
+    const caller = new AbortController();
+    const entered = Promise.withResolvers<void>();
+    const run = createRunnerExecutor({
+      endpoint,
+      key,
+      toolchainDigest,
+      now,
+      fetch: async (_url, init) => {
+        const signal = init?.signal;
+        if (!signal) throw Error('Missing runner signal');
+        entered.resolve();
+        await new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        );
+        signal.throwIfAborted();
+        throw Error('Expected cancellation');
+      },
+    });
+    const pending = expect(
+      run('capture', {}, caller.signal)
+    ).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    await entered.promise;
+    caller.abort();
+    await pending;
+  });
+
   it('reserves owner capacity while distinct public renders are in flight', async () => {
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {

@@ -6,6 +6,7 @@ import {
 import { getQuizInternalCoordinatorSecret } from '@/lib/quiz/quiz-edge-config';
 import {
   hashNormalizedQuizEmail,
+  releaseOriginAdmissionOnEdge,
   syncOriginAdmissionToEdge,
 } from '@/lib/quiz/quiz-player-pass';
 
@@ -183,6 +184,17 @@ export async function preReserveOriginEdgeAdmission(params: {
     retentionExpiresAtMs: Date.now() + 7 * 24 * 60 * 60 * 1000,
   });
   if (!synced.ok) {
+    if (synced.status >= 500) {
+      // Reconcile uncertain timeout/5xx pre-reservations before returning so a
+      // 7-day provisional reservation never strands the customer when no PG row exists.
+      await releaseOriginAdmissionOnEdge({
+        edgeBaseUrl: params.edgeBaseUrl,
+        coordinatorSecret,
+        eventId: params.eventId,
+        customerId,
+        checkInRequestId: params.checkInRequestId,
+      });
+    }
     return {
       ok: false,
       response: NextResponse.json(

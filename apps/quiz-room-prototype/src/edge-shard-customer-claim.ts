@@ -156,6 +156,19 @@ export async function handleCustomerAdmissionInTxn(
     }
   }
 
+  if (
+    req.record.provisional === true &&
+    (await txn.get<number>(
+      `cancelled_chk_req:${req.record.checkInRequestId}`
+    )) !== undefined
+  ) {
+    return fail(
+      'QUIZ_ADMISSION_CONFLICT',
+      'Check-in reservation was already cancelled; please retry',
+      409,
+      retAt
+    );
+  }
   const existing = await txn.get<StoredEdgeAdmission>(req.key);
   const existingExpiredProvisional =
     existing?.provisional === true &&

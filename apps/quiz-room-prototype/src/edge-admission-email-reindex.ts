@@ -38,13 +38,9 @@ export async function reindexCustomerEmailInShards(params: {
     : null;
 
   if (params.rollbackFenceRevisionId) {
-    await postShardClaim(params.getCoordinatorStub, custShard, {
-      kind: 'email_fence',
-      key: fenceKey,
-      rollbackRevisionId: params.rollbackFenceRevisionId,
-      normalizedEmailHash: '',
-      retentionExpiresAtMs: params.retentionExpiresAtMs,
-    });
+    // Keep the pending fence locked while rolling back the staged email owner
+    // and marking staleEmailHashes so no subsequent edit B can adopt/race
+    // cleanup before this revision finishes tearing down.
     if (newEmailShard && newEmailKey) {
       await rollbackShardOwner(
         params.getCoordinatorStub,
@@ -77,6 +73,14 @@ export async function reindexCustomerEmailInShards(params: {
         }).catch(() => undefined);
       }
     }
+    // Persist cancelled_ef_rev tombstone and release pending fence LAST.
+    await postShardClaim(params.getCoordinatorStub, custShard, {
+      kind: 'email_fence',
+      key: fenceKey,
+      rollbackRevisionId: params.rollbackFenceRevisionId,
+      normalizedEmailHash: '',
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+    });
     return { updated: false };
   }
 

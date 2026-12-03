@@ -128,6 +128,16 @@ export async function purgeAtomicKeyInShard(
       }
       nextFenceRetention = targetRet;
     }
+    if (
+      !readOnly &&
+      requireProvisionalRequestId !== undefined &&
+      expectedOwnerId === undefined &&
+      key.startsWith('cust:')
+    ) {
+      // Persist cancellation tombstone so a delayed pre-reservation for this
+      // abandoned checkInRequestId cannot recreate a 7d lock after release.
+      await txn.put(`cancelled_chk_req:${requireProvisionalRequestId}`, 1);
+    }
     const previous = await txn.get<unknown>(key);
     if (previous === undefined) return { deleted: false };
     if (readOnly) return { deleted: false, previous };

@@ -76,8 +76,13 @@ function hasConflictingOrderShop(body: unknown, requestedShopId: string) {
 
 export function createJumiaWebOrderSyncTransport(
   environment: JumiaEnvironment,
-  jobSignal: AbortSignal,
-  ports: JumiaWebOrderSyncTransportPorts
+  defaultSignal: AbortSignal,
+  ports:
+    | JumiaWebOrderSyncTransportPorts
+    | Pick<
+        JumiaWebOrderSyncTransportPorts,
+        'reserveVendorSlot' | 'sendVendorRead'
+      >
 ) {
   const origin = getJumiaBaseUrl(environment);
   let lastReservationAt = Number.NEGATIVE_INFINITY;
@@ -114,7 +119,13 @@ export function createJumiaWebOrderSyncTransport(
     }
   }
 
-  return (initialState: JumiaWebOrderCredential): JumiaOrderReadClient => {
+  return (
+    initialState: JumiaWebOrderCredential,
+    leaseSignal?: AbortSignal
+  ): JumiaOrderReadClient => {
+    const jobSignal = leaseSignal
+      ? AbortSignal.any([defaultSignal, leaseSignal])
+      : defaultSignal;
     let credential = initialState;
     function currentToken() {
       const { accessToken } = credential;
@@ -126,6 +137,8 @@ export function createJumiaWebOrderSyncTransport(
 
     async function refresh() {
       if (jobSignal.aborted) throw notAttempted();
+      if (!('prepareOAuthRefresh' in ports))
+        throw new JumiaApiError(503, 'Credential refresh held');
       credential = await refreshJumiaWebOAuthCredential(
         credential,
         jobSignal,

@@ -1,18 +1,22 @@
 import 'server-only';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { JumiaOrder, JumiaOrderItem } from '@/schemas/jumia';
 import type { JumiaEnvironment } from './helpers';
-import { syncJumiaOrderIntegrations } from './order-sync-engine';
-import { readStockSyncEnabled } from './order-sync-mappers';
+import { getJumiaOrderQueryFilters } from './order-query-filters';
 import {
-  createJumiaOrderNotifier,
-  type JumiaMerchantNotificationSender,
-} from './order-sync-operations';
+  buildJumiaCacheRow,
+  getJumiaSyncLowerBound,
+  type JumiaCacheRow,
+  readOrderSyncEnabled,
+  readStockSyncEnabled,
+} from './order-sync-mappers';
+import { getAllOrders, getOrderItems } from './orders';
 import type {
   JumiaWebOrderCredential,
   JumiaWebOrderCredentialScope,
 } from './web-order-sync-credential';
 import {
-  getWebOrderSyncShop,
+  isBoundedJumiaStorageKey,
+  isJumiaOrderUuid,
   type SelectActiveJumiaOrderIntegrations,
   selectWebOrderSyncRows,
 } from './web-order-sync-selection';
@@ -22,102 +26,248 @@ import {
 } from './web-order-sync-transport';
 
 type WebJobScope = { environment: JumiaEnvironment; signal: AbortSignal };
+type Selection = Awaited<ReturnType<typeof selectWebOrderSyncRows>>[number];
+/** No generic DB, caller-selected operations, production defaults, or notification replay.
+ * Each implementation must revalidate its live lease (including tenant/shop,
+ * grant revision, original cursor and the observed order) at the point of use. */
+type OrderPorts = Pick<
+  JumiaWebOrderSyncTransportPorts,
+  'reserveVendorSlot' | 'sendVendorRead'
+> & {
+  selectActiveIntegrations: SelectActiveJumiaOrderIntegrations;
+  loadCredential: (
+    scope: JumiaWebOrderCredentialScope,
+    signal: AbortSignal,
+    leaseId: string,
+    version: string
+  ) => Promise<JumiaWebOrderCredential | null>;
+  /** Future atomic persistence of the exact external order plus items. */
+  persistCanonicalOrderAndItems: (
+    leaseId: string,
+    order: JumiaOrder,
+    items: JumiaOrderItem[],
+    signal: AbortSignal
+  ) => Promise<{ canonicalId: string; jumiaOrderId: string } | null>;
+  write_jumia_order_scheduler_cache: (
+    args: { p_lease_id: string; p_cache: JumiaCacheRow },
+    signal: AbortSignal
+  ) => Promise<boolean>;
+  /** A confirmed earlier delivery or a durable one-shot claim. Only the claim
+   * holder can send. Unknown receipt/partial delivery must stay held across runs. */
+  claimOrderNotification: (
+    leaseId: string,
+    jumiaOrderId: string,
+    canonicalId: string,
+    signal: AbortSignal
+  ) => Promise<
+    | { status: 'delivered' }
+    | {
+        status: 'claimed';
+        sendAndRecordOnce: (signal: AbortSignal) => Promise<boolean>;
+      }
+    | null
+  >;
+  finish_jumia_order_scheduler_cursor: (
+    args: { p_lease_id: string; p_last_sync_at: string },
+    signal: AbortSignal
+  ) => Promise<boolean>;
+};
 
-/** No default database, credential, quota, or network implementation. */
+async function processSelection(
+  selected: Selection,
+  ports: OrderPorts,
+  signal: AbortSignal,
+  createClient: ReturnType<typeof createJumiaWebOrderSyncTransport>
+) {
+  const { row, scope, leaseId, credentialVersion, checkpoint, expiresAt } =
+    selected;
+  // Reopening a seven-day initial lookback under a new lease can age out
+  // an unconfirmed import. Bootstrap requires a separately durable floor.
+  if (row.last_sync_at === null) return false;
+  const requireLive = () => {
+    signal.throwIfAborted();
+    if (Date.now() >= expiresAt) throw Error('Expired Jumia order lease');
+  };
+  requireLive();
+  const credential = await ports.loadCredential(
+    scope,
+    signal,
+    leaseId,
+    credentialVersion
+  );
+  requireLive();
+  if (
+    !credential?.scope ||
+    !Number.isSafeInteger(credential.tokenExpiresAt) ||
+    credential.version !== credentialVersion ||
+    credential.scope.integrationId !== scope.integrationId ||
+    credential.scope.merchantId !== scope.merchantId ||
+    credential.scope.shopId !== scope.shopId ||
+    credential.scope.countryCode !== scope.countryCode ||
+    credential.scope.marketplaceKey !== scope.marketplaceKey ||
+    credential.scope.authorizationId !== scope.authorizationId ||
+    credential.scope.environment !== scope.environment
+  )
+    return false;
+  const client = createClient({ ...credential, scope }, signal);
+  const upperMs = Date.parse(checkpoint);
+  const lower = getJumiaSyncLowerBound(row.last_sync_at, upperMs);
+  const lowerMs = Date.parse(lower);
+  const orders = await getAllOrders(client, {
+    updatedAfter: lower,
+    updatedBefore: checkpoint,
+    size: 100,
+    ...getJumiaOrderQueryFilters(scope),
+  });
+  requireLive();
+  const orderIds = new Set<string>();
+  for (const order of orders) {
+    const updatedMs = Date.parse(order.updatedAt);
+    if (
+      !Number.isFinite(updatedMs) ||
+      updatedMs < lowerMs ||
+      updatedMs > upperMs ||
+      !isBoundedJumiaStorageKey(order.id) ||
+      orderIds.has(order.id) ||
+      order.country.code !== scope.countryCode ||
+      order.shopIds.length !== 1 ||
+      order.shopIds[0] !== scope.shopId
+    )
+      return false;
+    orderIds.add(order.id);
+  }
+  for (const order of orders) {
+    requireLive();
+    const { items, orderNumber } = await getOrderItems(client, order.id);
+    requireLive();
+    if (
+      orderNumber !== order.number ||
+      !items.length ||
+      items.length !== order.totalItems ||
+      new Set(items.map((item) => item.id)).size !== items.length ||
+      items.some(
+        (item) =>
+          item.shopId !== scope.shopId ||
+          item.country.code !== scope.countryCode
+      )
+    )
+      return false;
+    const canonical = await ports.persistCanonicalOrderAndItems(
+      leaseId,
+      order,
+      items,
+      signal
+    );
+    requireLive();
+    if (
+      !canonical ||
+      canonical.jumiaOrderId !== order.id ||
+      !isJumiaOrderUuid(canonical.canonicalId)
+    )
+      return false;
+    const cache = buildJumiaCacheRow(
+      row,
+      order,
+      items,
+      undefined,
+      canonical.canonicalId
+    );
+    // The SQL write preserves an existing notification marker, atomically
+    // rejects foreign ownership, and rechecks that the canonical ID is ours.
+    if (
+      (await ports.write_jumia_order_scheduler_cache(
+        { p_lease_id: leaseId, p_cache: cache },
+        signal
+      )) !== true
+    )
+      return false;
+    requireLive();
+    const claim = await ports.claimOrderNotification(
+      leaseId,
+      order.id,
+      canonical.canonicalId,
+      signal
+    );
+    requireLive();
+    if (
+      claim?.status !== 'delivered' &&
+      (claim?.status !== 'claimed' ||
+        (await claim.sendAndRecordOnce(signal)) !== true)
+    )
+      return false;
+  }
+  requireLive();
+  // One invocation only; a thrown/lost/stale acknowledgement is never
+  // retried as either success or an error stamp. SQL must also attest the page.
+  return (
+    (await ports.finish_jumia_order_scheduler_cursor(
+      { p_lease_id: leaseId, p_last_sync_at: checkpoint },
+      signal
+    )) === true
+  );
+}
+
 export async function runJumiaWebOrderSync(
   { environment, signal }: WebJobScope,
-  ports: JumiaWebOrderSyncTransportPorts & {
-    selectActiveIntegrations: SelectActiveJumiaOrderIntegrations;
-    // Remaining order/cache/notification work still uses this client.
-    supabase: SupabaseClient;
-    loadCredential: (
-      scope: JumiaWebOrderCredentialScope,
-      signal: AbortSignal
-    ) => Promise<JumiaWebOrderCredential | null>;
-    sendNotification: JumiaMerchantNotificationSender;
-  }
+  ports: OrderPorts
 ) {
   if (
     (environment !== 'staging' && environment !== 'production') ||
     signal.aborted ||
-    typeof ports.selectActiveIntegrations !== 'function' ||
-    typeof ports.loadCredential !== 'function' ||
-    typeof ports.sendNotification !== 'function' ||
-    typeof ports.prepareOAuthRefresh !== 'function' ||
-    typeof ports.reserveVendorSlot !== 'function' ||
-    typeof ports.sendVendorRead !== 'function' ||
-    typeof ports.sendTokenRefresh !== 'function'
-  ) {
-    throw new Error('Jumia Web order sync is unavailable');
-  }
-  const createReadClient = createJumiaWebOrderSyncTransport(
-    environment,
-    signal,
-    ports
-  );
-  let selected: Awaited<ReturnType<typeof selectWebOrderSyncRows>>;
+    (
+      [
+        'selectActiveIntegrations',
+        'loadCredential',
+        'persistCanonicalOrderAndItems',
+        'write_jumia_order_scheduler_cache',
+        'claimOrderNotification',
+        'finish_jumia_order_scheduler_cursor',
+        'reserveVendorSlot',
+        'sendVendorRead',
+      ] as const
+    ).some((name) => typeof ports[name] !== 'function')
+  )
+    throw Error('Jumia Web order sync is unavailable');
+  let selections: Selection[];
   try {
-    selected = await selectWebOrderSyncRows(
+    selections = await selectWebOrderSyncRows(
       ports.selectActiveIntegrations,
       environment,
       signal
     );
   } catch {
     if (signal.aborted) return { failed: true, stockHeld: 0 };
-    throw new Error('Jumia Web order selection unavailable');
+    throw Error('Jumia Web order selection unavailable');
   }
-  const { integrations, result } = await syncJumiaOrderIntegrations(
-    ports.supabase,
-    {
-      selected,
-      signal,
-      notifySyncedJumiaOrder: createJumiaOrderNotifier(ports.sendNotification),
-      createClient: async (_db, merchantId, integrationId, selected) => {
-        if (signal.aborted)
-          throw new Error('Order read not attempted: cancelled');
-        const shopId = getWebOrderSyncShop(selected);
-        if (shopId === null) {
-          throw new Error('Invalid Jumia connection scope');
-        }
-        const scope: JumiaWebOrderCredentialScope = Object.freeze({
-          merchantId,
-          integrationId,
-          shopId,
-          countryCode: selected.country_code ?? null,
-          marketplaceKey: selected.marketplace_key ?? null,
-          authorizationId: selected.jumia_authorization_id ?? null,
-          environment,
-        });
-        const credential = await ports
-          .loadCredential(scope, signal)
-          .catch(() => {
-            throw new Error('Jumia order-sync credential unavailable');
-          });
-        if (
-          !credential?.scope ||
-          !credential.version?.trim() ||
-          credential.scope.integrationId !== scope.integrationId ||
-          credential.scope.merchantId !== scope.merchantId ||
-          credential.scope.shopId !== scope.shopId ||
-          credential.scope.countryCode !== scope.countryCode ||
-          credential.scope.marketplaceKey !== scope.marketplaceKey ||
-          credential.scope.authorizationId !== scope.authorizationId ||
-          credential.scope.environment !== scope.environment
-        ) {
-          throw new Error(
-            'Loaded Jumia credential does not match order sync scope'
-          );
-        }
-        return createReadClient({ ...credential, scope });
-      },
+  let failed = false;
+  // Share pacing across the batch; each selected client gets the earlier
+  // lease deadline. The storage role has no OAuth refresh authority.
+  const createClient = createJumiaWebOrderSyncTransport(environment, signal, {
+    reserveVendorSlot: ports.reserveVendorSlot,
+    sendVendorRead: ports.sendVendorRead,
+  });
+  for (const selection of selections) {
+    if (signal.aborted) break;
+    if (!readOrderSyncEnabled(selection.row.sync_config)) continue;
+    try {
+      const remaining = selection.expiresAt - Date.now();
+      if (
+        remaining <= 0 ||
+        !(await processSelection(
+          selection,
+          ports,
+          AbortSignal.any([signal, AbortSignal.timeout(remaining)]),
+          createClient
+        ))
+      )
+        failed = true;
+    } catch {
+      failed = true;
     }
-  );
-
-  // OAuth stock is retained in Edge; self-authorized stock is retained in
-  // the direct VPS worker. Neither can be retired using this order-only job.
-  // No stock mutation can run without a durable ambiguous-attempt fence.
-  const stockHeld = integrations.filter((integration) =>
-    readStockSyncEnabled(integration.sync_config)
-  ).length;
-  return { failed: signal.aborted || result.errors.length > 0, stockHeld };
+  }
+  return {
+    failed: failed || signal.aborted,
+    stockHeld: selections.filter((s) => readStockSyncEnabled(s.row.sync_config))
+      .length,
+  };
 }

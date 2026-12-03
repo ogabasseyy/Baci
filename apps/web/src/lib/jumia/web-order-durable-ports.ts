@@ -29,6 +29,7 @@ import {
 type Ports = Pick<
   Parameters<typeof runJumiaWebOrderSync>[1],
   | 'attestOrderWindow'
+  | 'verifyCompletedOrderItems'
   | 'persistCanonicalOrderAndItems'
   | 'finish_jumia_order_scheduler_cursor'
 >;
@@ -54,7 +55,11 @@ export type ExecuteJumiaOrderSql = (
         Readonly<{ p_request: WindowRequest }>,
         AbortSignal,
       ]
-    | ['import_work_member_with_cache', ImportArgs, AbortSignal]
+    | [
+        'import_work_member_with_cache' | 'verify_completed_work_member_sample',
+        ImportArgs,
+        AbortSignal,
+      ]
     | ['finish_work_window', FinishArgs, AbortSignal]
 ) => Promise<unknown>;
 const uuid = z.custom<string>(isJumiaOrderUuid);
@@ -226,9 +231,8 @@ async function committed(
     signal.removeEventListener('abort', onAbort);
   }
 }
-/** Exact private storage ports, not a lease issuer, grant reader, cache
- * writer or notification sender. SQL still proves live ownership and finish;
- * this bridge adds no provider item-content or OAuth authority. */
+/** Exact private storage ports. SQL proves live ownership and finish, and
+ * compares fresh completed-member samples without reopening delivery. */
 export function createJumiaWebOrderDurablePorts(
   execute: ExecuteJumiaOrderSql
 ): Ports {
@@ -271,6 +275,22 @@ export function createJumiaWebOrderDurablePorts(
           : null;
       } catch {
         return null;
+      }
+    },
+    async verifyCompletedOrderItems(leaseId, order, items, signal) {
+      if (signal.aborted) return false;
+      try {
+        const args = buildImportArgs(leaseId, order, items);
+        return args
+          ? (await committed(
+              execute,
+              'verify_completed_work_member_sample',
+              args,
+              signal
+            )) === true
+          : false;
+      } catch {
+        return false;
       }
     },
     async finish_jumia_order_scheduler_cursor(input, signal) {

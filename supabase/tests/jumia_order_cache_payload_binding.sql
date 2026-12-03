@@ -184,6 +184,27 @@ BEGIN
   ASSERT public.write_jumia_order_scheduler_notification(sibling,order_key,canon,attempt)='{"status":"delivered"}'::jsonb;
   SET LOCAL ROLE NONE;
   SET LOCAL SESSION AUTHORIZATION DEFAULT;
+  IF to_regprocedure('jumia_order_private.verify_completed_work_member_sample(uuid,text,text,jsonb,jsonb,jsonb)') IS NULL THEN
+    RAISE EXCEPTION 'missing native completed-member sample verification';
+  END IF;
+  FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role','authenticator','jumia_order_scheduler'] LOOP
+    ASSERT NOT has_function_privilege(role_name,
+      'jumia_order_private.verify_completed_work_member_sample(uuid,text,text,jsonb,jsonb,jsonb)','EXECUTE');
+  END LOOP;
+  SELECT concat(o.xmin,o.ctid,c.xmin,c.ctid,j.xmin,j.ctid) INTO row_versions
+    FROM public.orders o JOIN public.order_items c ON c.order_id=o.id JOIN public.jumia_orders j ON j.baci_order_id=o.id
+    WHERE o.id=canon;
+  ASSERT jumia_order_private.verify_completed_work_member_sample(sibling,order_key,listing,project,lines,frame);
+  ASSERT NOT jumia_order_private.verify_completed_work_member_sample(l,order_key,listing,project,lines,frame);
+  ASSERT NOT jumia_order_private.verify_completed_work_member_sample(sibling,'absent-order',listing,project,lines,frame);
+  ASSERT NOT jumia_order_private.verify_completed_work_member_sample(sibling,order_key,'v1:sha256:'||repeat('b',64),project,lines,frame);
+  ASSERT NOT jumia_order_private.verify_completed_work_member_sample(sibling,order_key,listing,project,lines,
+    jsonb_set(frame,'{items,0,itemPrice}','3')), 'changed fresh provider item price bypassed the completed receipt';
+  ASSERT NOT jumia_order_private.verify_completed_work_member_sample(sibling,order_key,listing,project,lines,
+    jsonb_set(frame,'{items,0,status}','"shipped"')), 'changed fresh provider item status bypassed the completed receipt';
+  ASSERT (SELECT concat(o.xmin,o.ctid,c.xmin,c.ctid,j.xmin,j.ctid)
+    FROM public.orders o JOIN public.order_items c ON c.order_id=o.id JOIN public.jumia_orders j ON j.baci_order_id=o.id
+    WHERE o.id=canon)=row_versions,'completed item comparison rewrote an order, child, or cache row';
   ASSERT jumia_order_private.finish_work_window(sibling,upper_bound);
   COMMIT;
 

@@ -18,7 +18,7 @@ vi.mock('@/env', () => ({}));
 // Exercise the real driver and transport without wall-clock sleep or networking.
 vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }));
 
-it('binds the exact fresh listing and scope before skipping a completed member', async () => {
+it('binds the exact fresh listing before comparing a completed member without rewriting it', async () => {
   const job = setup();
   const other = {
     ...order,
@@ -34,7 +34,8 @@ it('binds the exact fresh listing and scope before skipping a completed member',
       orders: [Object.fromEntries(Object.entries(order).reverse())],
     },
     { ...listing, orders: [other] },
-    { ...itemsPage, orderId: other.id }
+    { ...itemsPage, orderId: other.id },
+    itemsPage
   );
   job.ports.attestOrderWindow.mockImplementationOnce(async (window) =>
     readyWindow(window, new Set([order.id]))
@@ -84,7 +85,7 @@ it('binds the exact fresh listing and scope before skipping a completed member',
     job.ports.sendVendorRead.mock.calls.map(([url]) =>
       new URL(url).searchParams.get('orderId')
     )
-  ).toEqual([null, null, 'next-order']);
+  ).toEqual([null, null, 'next-order', order.id]);
   expect(job.ports.claimOrderNotification).toHaveBeenCalledExactlyOnceWith(
     leaseId,
     'next-order',
@@ -162,14 +163,14 @@ it.each([
 
 it('still requires independent storage finish when every member is attested completed', async () => {
   const job = setup();
-  job.reply(listing);
+  job.reply(listing, itemsPage);
   job.ports.attestOrderWindow.mockImplementationOnce(async (window) =>
     readyWindow(window, new Set([order.id]))
   );
   job.ports.finish_jumia_order_scheduler_cursor.mockResolvedValueOnce(false);
 
   expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
-  expect(job.ports.sendVendorRead).toHaveBeenCalledTimes(1);
+  expect(job.ports.sendVendorRead).toHaveBeenCalledTimes(2);
   expect(job.ports.finish_jumia_order_scheduler_cursor).toHaveBeenCalledOnce();
 });
 
@@ -252,7 +253,7 @@ it.each([
   expect(ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
 });
 
-it('rewalks a full 1,000-member window across renewed leases without re-reading or redelivering a completed member', async () => {
+it('does not finish or redeliver a dense window when final comparison exhausts quota', async () => {
   const source = Array.from({ length: 1000 }, (_, index) => ({
     ...order,
     id: `dense-order-${index}`,
@@ -261,13 +262,13 @@ it('rewalks a full 1,000-member window across renewed leases without re-reading 
   const job = setupDenseWindow(source);
   for (let tick = 1; tick <= 6; tick++) {
     expect(await job.runTick(tick, 200)).toEqual({
-      failed: tick < 6,
+      failed: true,
       stockHeld: 0,
     });
     expect(job.completed.size).toBe(Math.min(tick * 190, 1_000));
-    expect(job.finish).toHaveBeenCalledTimes(tick < 6 ? 0 : 1);
+    expect(job.finish).not.toHaveBeenCalled();
   }
-  expect(job.itemReads).toEqual(memberIds);
+  expect(job.itemReads).toEqual([...memberIds, ...memberIds.slice(0, 140)]);
   expect(job.settled).toEqual(memberIds);
   expect(job.listedTokens).toEqual(
     Array.from({ length: 6 }, () => [

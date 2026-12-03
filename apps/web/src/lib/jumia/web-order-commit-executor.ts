@@ -31,8 +31,9 @@ function statement([operation, args]: Call): [string, unknown[]] {
         [JSON.stringify(args.p_request)],
       ];
     case 'import_work_member_with_cache':
+    case 'verify_completed_work_member_sample':
       return [
-        'SELECT jumia_order_private.import_work_member_with_cache(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb) AS result',
+        `SELECT jumia_order_private.${operation}(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb) AS result`,
         [
           args.p_lease,
           args.p_order,
@@ -76,7 +77,10 @@ function singleDataField(
 
 function scalar(response: Result | null, operation: Call[0]) {
   const value = singleDataField(response, 'SELECT', 'result');
-  if (operation === 'finish_work_window') {
+  if (
+    operation === 'finish_work_window' ||
+    operation === 'verify_completed_work_member_sample'
+  ) {
     if (typeof value !== 'boolean') throw unconfirmed();
   } else if (value !== null && !isObject(value)) {
     throw unconfirmed();

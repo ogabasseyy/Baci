@@ -23,7 +23,7 @@ import {
 } from './web-order-sync-transport';
 import {
   type AttestJumiaOrderWindow,
-  getPendingJumiaWindowOrders,
+  getAttestedJumiaWindowOrders,
 } from './web-order-sync-window';
 
 type WebJobScope = { environment: JumiaEnvironment; signal: AbortSignal };
@@ -43,6 +43,13 @@ type OrderPorts = Pick<
     version: string
   ) => Promise<JumiaWebOrderCredential | null>;
   attestOrderWindow: AttestJumiaOrderWindow;
+  /** Read-only exact comparison against committed canonical/cache/delivery. */
+  verifyCompletedOrderItems: (
+    leaseId: string,
+    order: JumiaOrder,
+    items: JumiaOrderItem[],
+    signal: AbortSignal
+  ) => Promise<boolean>;
   /** Future atomic persistence of the exact external order plus items. */
   persistCanonicalOrderAndItems: (
     leaseId: string,
@@ -112,7 +119,7 @@ async function processSelection(
   )
     return false;
   const client = createClient({ ...credential, scope }, signal);
-  const orders = await getPendingJumiaWindowOrders({
+  const orders = await getAttestedJumiaWindowOrders({
     client,
     binding: {
       leaseId,
@@ -126,7 +133,14 @@ async function processSelection(
     requireLive,
   });
   if (orders === null) return false;
-  for (const order of orders) {
+  // Spend the available budget on pending work first. Before finish, also
+  // sample all members completed before this lease's traversal; listing
+  // equality does not establish that their provider items are unchanged.
+  const ordered = [
+    ...orders.filter(({ status }) => status === 'pending'),
+    ...orders.filter(({ status }) => status === 'completed'),
+  ];
+  for (const { order, status } of ordered) {
     requireLive();
     const { items, orderNumber } = await getOrderItems(client, order.id);
     requireLive();
@@ -142,6 +156,18 @@ async function processSelection(
       )
     )
       return false;
+    if (status === 'completed') {
+      if (
+        (await ports.verifyCompletedOrderItems(
+          leaseId,
+          order,
+          items,
+          signal
+        )) !== true
+      )
+        return false;
+      continue;
+    }
     const canonical = await ports.persistCanonicalOrderAndItems(
       leaseId,
       order,
@@ -209,6 +235,7 @@ export async function runJumiaWebOrderSync(
         'selectActiveIntegrations',
         'loadCredential',
         'attestOrderWindow',
+        'verifyCompletedOrderItems',
         'persistCanonicalOrderAndItems',
         'write_jumia_order_scheduler_cache',
         'claimOrderNotification',

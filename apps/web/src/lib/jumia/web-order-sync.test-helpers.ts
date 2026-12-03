@@ -83,6 +83,7 @@ export function setup() {
     prepareOAuthRefresh: vi.fn(async () => null),
     sendTokenRefresh: vi.fn<typeof fetch>(),
     sendVendorRead,
+    verifyCompletedOrderItems: vi.fn(async () => true),
     persistCanonicalOrderAndItems: vi.fn<
       Ports['persistCanonicalOrderAndItems']
     >(async () => ({

@@ -48,6 +48,16 @@ const attestSql =
   'SELECT jumia_order_private.attest_work_window(p_request => $1::jsonb) AS result';
 const importSql =
   'SELECT jumia_order_private.import_work_member_with_cache(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb) AS result';
+const sampleSql =
+  'SELECT jumia_order_private.verify_completed_work_member_sample(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb) AS result';
+const sampleValues = [
+  lease,
+  order.id,
+  listingFingerprint,
+  JSON.stringify(projection),
+  JSON.stringify(lines),
+  JSON.stringify(frame),
+];
 const finishSql =
   'SELECT jumia_order_private.finish_work_window(p_lease => $1::uuid,p_upper => $2::timestamptz) AS result';
 const result = (command: string, rows: unknown[] = []) => ({ command, rows });
@@ -121,15 +131,14 @@ it.each([
   [
     ['import_work_member_with_cache', importArgs],
     importSql,
-    [
-      lease,
-      order.id,
-      listingFingerprint,
-      JSON.stringify(projection),
-      JSON.stringify(lines),
-      JSON.stringify(frame),
-    ],
+    sampleValues,
     canonical,
+  ],
+  [
+    ['verify_completed_work_member_sample', importArgs],
+    sampleSql,
+    sampleValues,
+    true,
   ],
   [
     ['finish_work_window', { p_lease: lease, p_upper: upper }],
@@ -170,6 +179,7 @@ it.each([
 it.each([
   [['attest_work_window', { p_request: window }], null],
   [['import_work_member_with_cache', importArgs], null],
+  [['verify_completed_work_member_sample', importArgs], false],
   [['finish_work_window', { p_lease: lease, p_upper: upper }], false],
 ] as const)('commits a correctly typed held result for %j', async (call, value) => {
   const job = setup();

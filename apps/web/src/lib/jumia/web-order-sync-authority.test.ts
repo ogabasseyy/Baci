@@ -118,11 +118,15 @@ it.each([
     ...order,
     id: i === 0 ? order.id : `order-${i}`,
   }));
-  j.reply({
-    orders,
-    isLastPage: count === 1000,
-    nextToken: count === 1000 ? null : 'overflow',
-  });
+  // Exercise a 1,000-member window, not an oversized single provider response.
+  for (let offset = 0; offset < 1000; offset += 100) {
+    const isLastPage = count === 1000 && offset === 900;
+    j.reply({
+      orders: orders.slice(offset, offset + 100),
+      isLastPage,
+      nextToken: isLastPage ? null : `page-${offset + 100}`,
+    });
+  }
   if (count === 1001) {
     j.reply(
       {
@@ -143,9 +147,10 @@ it.each([
   const paths = j.ports.sendVendorRead.mock.calls.map(
     ([u]) => new URL(u).pathname
   );
-  expect(paths).toEqual(
-    count === 1001 ? ['/orders', '/orders'] : ['/orders', '/orders/items']
-  );
+  expect(paths).toEqual([
+    ...Array.from({ length: 10 }, () => '/orders'),
+    count === 1001 ? '/orders' : '/orders/items',
+  ]);
   expect(j.ports.persistCanonicalOrderAndItems).toHaveBeenCalledTimes(
     count === 1000 ? 1 : 0
   );

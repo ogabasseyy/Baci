@@ -39,6 +39,9 @@ def main():
             migration = MIGRATIONS / '20261203188000_jumia_order_cache_payload_binding.sql'
             if migration.exists():
                 args.extend(['-f', migration])
+            sample = MIGRATIONS / '20261203190000_jumia_completed_order_sample.sql'
+            if sample.exists():
+                args.extend(['-f', sample])
             args.extend(['-f', HERE / 'jumia_order_cache_payload_binding.sql'])
             if migration.exists():
                 args.extend(['-f', HERE / 'jumia_order_durable_window.sql',

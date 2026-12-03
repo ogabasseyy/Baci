@@ -194,7 +194,7 @@ export function readJumiaOrderWindowReadyReceipt(
   return bound;
 }
 
-export async function getPendingJumiaWindowOrders({
+export async function getAttestedJumiaWindowOrders({
   client,
   binding,
   attest,
@@ -206,7 +206,7 @@ export async function getPendingJumiaWindowOrders({
   attest: AttestJumiaOrderWindow;
   signal: AbortSignal;
   requireLive: () => void;
-}): Promise<JumiaOrder[] | null> {
+}): Promise<{ order: JumiaOrder; status: 'pending' | 'completed' }[] | null> {
   const { scope, priorCursor, updatedBefore } = binding;
   const updatedAfter = getJumiaSyncLowerBound(
     priorCursor,
@@ -272,7 +272,12 @@ export async function getPendingJumiaWindowOrders({
   requireLive();
   if (getJumiaOrderWindowOverflowReason(window)) return null;
   const ready = readJumiaOrderWindowReadyReceipt(window, receipt);
-  return ready
-    ? orders.filter((_, index) => ready.members[index]?.status === 'pending')
-    : null;
+  if (!ready) return null;
+  const attested: { order: JumiaOrder; status: 'pending' | 'completed' }[] = [];
+  for (const [index, order] of orders.entries()) {
+    const member = ready.members[index];
+    if (!member) return null;
+    attested.push({ order, status: member.status });
+  }
+  return attested;
 }

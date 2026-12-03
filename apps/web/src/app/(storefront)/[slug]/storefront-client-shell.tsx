@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { useState } from 'react';
+import { StorefrontShellAnalyticsProvider } from '@/components/analytics/storefront-shell-analytics-context';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
 import { OgabasseyLayoutProviders } from '@/components/storefront/ogabassey/storefront-layout-providers';
 import type { StorefrontAppearance } from '@/components/storefront/storefront-appearance';
@@ -96,7 +97,9 @@ export function StorefrontClientShell({
                   headerSlot={headerSlot}
                   shellSnapshot={shellSnapshot}
                 >
-                  {children}
+                  <StorefrontShellAnalyticsProvider>
+                    {children}
+                  </StorefrontShellAnalyticsProvider>
                 </StorefrontRouteChromeBody>
               </ChatwootWidget>
             </OgabasseyLayoutProviders>

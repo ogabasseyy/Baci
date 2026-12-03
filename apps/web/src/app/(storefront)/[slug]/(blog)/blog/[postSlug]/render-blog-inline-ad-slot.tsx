@@ -3,18 +3,28 @@ import { DeferredAdUnit } from '@/components/storefront/ogabassey/components/def
 
 export function renderOgabasseyBlogInlineAdSlot(
   postId: string,
-  enabled: boolean
+  enabled: boolean,
+  slotIndex = 0
 ): ReactNode | undefined {
   if (!enabled) {
     return undefined;
   }
 
+  const slotInstance =
+    slotIndex > 0
+      ? `blog-post-inline-${postId}-${slotIndex + 1}`
+      : `blog-post-inline-${postId}`;
+
   return (
     <DeferredAdUnit
       activateOnInteraction
       activateOnScroll
+      deferInteractionActivationUntilNextPaint
       placementKey="BLOG_SIDEBAR"
-      slotInstance={`blog-post-inline-${postId}`}
+      slotInstance={slotInstance}
+      slotTargeting={{
+        slot_position: `blog_mid_${slotIndex + 1}`,
+      }}
       timeoutMs={0}
     />
   );

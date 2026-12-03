@@ -38,7 +38,6 @@ const OGABASSEY_BLOG_CATEGORIES = [
   'Product Guides',
 ] as const;
 
-
 function formatDate(dateString: string): string {
   const date = new Date(dateString);
 
@@ -52,7 +51,8 @@ function formatDate(dateString: string): string {
 function getCategoryLabels(
   categories: OgabasseyBlogProps['categories']
 ): string[] {
-  const labels = categories?.map((category) => category.name).filter(Boolean) ?? [];
+  const labels =
+    categories?.map((category) => category.name).filter(Boolean) ?? [];
   return Array.from(new Set([...OGABASSEY_BLOG_CATEGORIES, ...labels]));
 }
 
@@ -60,17 +60,6 @@ function blogHref(basePath: string, path = ''): string {
   return joinRouteBasePath(basePath, `/blog${path}`);
 }
 
-// Emit the canonical /blog/category/<slug> path (via the shared routing
-// helper) instead of the legacy ?category= query form, which 308s to it —
-// Semrush flagged ~1,700 internal redirect links from these chips alone.
-//
-// Clean paths are emitted ONLY for labels backed by published posts: the
-// clean category route validates against get_public_blog_categories and
-// notFound()s unknown slugs, so a hard-coded chip with no posts (e.g.
-// Mobile Gadgets on a store without them) keeps the ?category= query form,
-// which the listing renders as an empty filter (200, no redirect). basePath
-// is normalized through joinRouteBasePath first because it can arrive as an
-// absolute store URL, a bare merchant slug, or empty.
 function blogCategoryHref(
   basePath: string,
   category: string,
@@ -115,6 +104,12 @@ export function OgabasseyV2Blog({
       ? posts
       : posts.filter((post) => post.category === activeCategory);
   const featuredPost = posts.find((post) => post.featured) || posts[0];
+  const gridPosts = filteredPosts.filter(
+    (post) =>
+      hideFeaturedStory ||
+      post.id !== featuredPost?.id ||
+      activeCategory !== 'All'
+  );
 
   if (posts.length === 0) {
     return (
@@ -129,7 +124,9 @@ export function OgabasseyV2Blog({
         </div>
         <div className="mx-auto max-w-[1400px] px-4 md:px-6">
           <div className="rounded-2xl border border-gray-100 bg-white p-12 text-center">
-            <h2 className="mb-4 font-bold text-2xl text-gray-900">No posts yet</h2>
+            <h2 className="mb-4 font-bold text-2xl text-gray-900">
+              No posts yet
+            </h2>
             <p className="mb-6 text-gray-500">
               Check back soon for expert reviews, tips, and guides!
             </p>
@@ -171,7 +168,8 @@ export function OgabasseyV2Blog({
                 The Ogabassey Blog
               </h1>
               <p className="mx-auto w-full text-gray-500 text-lg leading-relaxed md:text-xl">
-                Tech reviews, sustainability guides, and the latest from the world of gadgets.
+                Tech reviews, sustainability guides, and the latest from the
+                world of gadgets.
               </p>
             </div>
           )}
@@ -181,13 +179,13 @@ export function OgabasseyV2Blog({
           !isSearching &&
           activeCategory === 'All' &&
           featuredPost && (
-          <BlogFeaturedStory
-            basePath={basePath}
-            featuredPost={featuredPost}
-            imageSrc={getBlogListingImageSrc(featuredPost.featured_image_url)}
-            publishedDateLabel={formatDate(featuredPost.published_at)}
-          />
-        )}
+            <BlogFeaturedStory
+              basePath={basePath}
+              featuredPost={featuredPost}
+              imageSrc={getBlogListingImageSrc(featuredPost.featured_image_url)}
+              publishedDateLabel={formatDate(featuredPost.published_at)}
+            />
+          )}
 
         <div className="sticky top-20 z-30 -mx-4 mb-10 border-gray-200/50 border-b bg-gray-50/95 px-4 pt-2 pb-6 backdrop-blur-xs md:mx-0 md:px-0">
           <div className="hide-scrollbar flex items-center gap-2 overflow-x-auto md:gap-3">
@@ -197,7 +195,9 @@ export function OgabasseyV2Blog({
             {categories.map((cat) => (
               <Link
                 key={cat}
-                href={asRoute(blogCategoryHref(basePath, cat, publishedCategories))}
+                href={asRoute(
+                  blogCategoryHref(basePath, cat, publishedCategories)
+                )}
                 prefetch={false}
                 className={`whitespace-nowrap rounded-lg border px-4 py-2 font-bold text-sm transition-all ${
                   activeCategory === cat
@@ -213,14 +213,14 @@ export function OgabasseyV2Blog({
         </div>
 
         <div className="mb-12 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-          {filteredPosts
-            .filter(
-              (post) =>
-                hideFeaturedStory ||
-                post.id !== featuredPost?.id ||
-                activeCategory !== 'All'
-            )
-            .map((post, index) => (
+          {gridPosts.map((post, index) => {
+            const shouldRenderGridAd =
+              showOgabasseyBlogAds &&
+              (gridPosts.length >= 6
+                ? index === 5 || index === 11 || index === 17
+                : gridPosts.length >= 2 && index === gridPosts.length - 1);
+
+            return (
               <Fragment key={post.id}>
                 <BlogPostCard
                   href={blogHref(basePath, `/${post.slug}`)}
@@ -228,20 +228,23 @@ export function OgabasseyV2Blog({
                   post={post}
                   publishedDateLabel={formatDate(post.published_at)}
                 />
-                {showOgabasseyBlogAds && (index === 5 || index === 11) && (
+                {shouldRenderGridAd && (
                   <div className="col-span-1 -mx-4 hidden justify-center min-[300px]:flex sm:mx-0 md:col-span-2 lg:col-span-3">
                     <DeferredAdUnit
                       activateOnInteraction
                       activateOnScroll
+                      deferInteractionActivationUntilNextPaint
                       placementKey="BLOG_SIDEBAR"
                       refreshKey={activeCategory}
                       slotInstance={`blog-grid-${index + 1}`}
+                      slotTargeting={{ slot_position: 'blog_grid' }}
                       timeoutMs={0}
                     />
                   </div>
                 )}
               </Fragment>
-            ))}
+            );
+          })}
         </div>
 
         <div className="mb-16 flex flex-col items-center gap-8 rounded-3xl border border-green-100 bg-linear-to-br from-green-50 to-emerald-50 p-8 shadow-lg md:flex-row md:p-12">
@@ -249,10 +252,14 @@ export function OgabasseyV2Blog({
             <Battery size={40} />
           </div>
           <div className="flex-1 text-center md:text-left">
-            <h3 className="mb-3 font-black text-2xl text-gray-900">Extend Your Tech&apos;s Life</h3>
+            <h3 className="mb-3 font-black text-2xl text-gray-900">
+              Extend Your Tech&apos;s Life
+            </h3>
             <p className="text-gray-600 text-lg">
-              Keeping your phone battery between 20% and 80% can double its lifespan. Read more tips in our{' '}
-              <span className="font-bold text-green-700">Tips and Tricks</span> section.
+              Keeping your phone battery between 20% and 80% can double its
+              lifespan. Read more tips in our{' '}
+              <span className="font-bold text-green-700">Tips and Tricks</span>{' '}
+              section.
             </p>
           </div>
           <Link

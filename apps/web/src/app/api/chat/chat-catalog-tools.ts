@@ -25,6 +25,9 @@ export function createReadOnlyCatalogTools(
     searchProducts: {
       description: TOOL_DESCRIPTIONS.searchProducts,
       inputSchema: searchProductsSchema,
+      // Optional category/minPrice/maxPrice filters must remain non-strict
+      // under OpenAI Responses API function-calling normalization.
+      strict: false,
       execute: async (params: SearchProductsParams) => {
         const result = await handleSearchProducts(params);
         options.onToolResult?.('searchProducts', result);

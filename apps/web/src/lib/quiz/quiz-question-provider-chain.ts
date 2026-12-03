@@ -1,8 +1,8 @@
 import { generateText } from 'ai';
 import { getCopilotTextProviderChain } from '@/ai/copilot-provider-chain';
 import {
+  buildOgabasseyModelProviderOptions,
   getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
 import { logger } from '@/lib/logger';
 
@@ -132,7 +132,9 @@ export async function runQuizQuestionProviderChain<TResult>({
         abortSignal: attemptSignal,
         maxOutputTokens,
         maxRetries: 0,
-        providerOptions: OGABASSEY_MODEL_PROVIDER_OPTIONS,
+        providerOptions: buildOgabasseyModelProviderOptions({
+          promptCacheKey: 'baci:quiz-questions:v1',
+        }),
         temperature,
       });
 

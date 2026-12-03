@@ -14,6 +14,7 @@ import { buildBlogVideoMetadata } from '@/lib/blog-video-metadata';
 import type { JsonLdGraphData, JsonLdGraphNode } from '@/lib/json-ld-types';
 import type { resolveBlogCatalogPrices } from '@/lib/resolve-blog-catalog-prices';
 import { resolveBlogPostKeywords } from '@/lib/resolve-blog-post-keywords';
+import { resolveBlogReadingTimeMinutes } from '@/lib/resolve-blog-reading-time';
 import {
   generateBlogPostSchema,
   generateBreadcrumbSchema,
@@ -178,7 +179,12 @@ export function buildBlogPostStructuredData({
     wordCount: post.word_count ?? undefined,
     keywords: resolveBlogPostKeywords(post),
     category: post.category ?? undefined,
-    readingTime: post.reading_time_minutes ?? undefined,
+    readingTime:
+      resolveBlogReadingTimeMinutes({
+        content: post.content ?? content,
+        reading_time_minutes: post.reading_time_minutes,
+        word_count: post.word_count,
+      }) ?? undefined,
     blogId: `${blogIndexUrl}#blog`,
   });
 

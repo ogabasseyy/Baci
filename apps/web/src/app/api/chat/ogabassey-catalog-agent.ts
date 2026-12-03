@@ -31,8 +31,8 @@ import {
   resolveOgabasseyCommerceContext,
 } from './ogabassey-commerce-context';
 import {
+  buildOgabasseyModelProviderOptions,
   getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
   OGABASSEY_NEGOTIATION,
   OGABASSEY_UNVERIFIED_COMMERCE_ACTION,
   OGABASSEY_UNVERIFIED_MUTATION_ACTION,
@@ -212,7 +212,9 @@ export async function runOgabasseyCatalogAgent(options: {
         providers.length,
         PER_PROVIDER_TIMEOUT_MS
       ),
-      providerOptions: OGABASSEY_MODEL_PROVIDER_OPTIONS,
+      providerOptions: buildOgabasseyModelProviderOptions({
+        promptCacheKey: 'ogabassey:catalog-agent:v1',
+      }),
       stopWhen: catalogAgentStopWhen,
       system:
         `${buildStorefrontDisplayData(options.merchantName)} ` +

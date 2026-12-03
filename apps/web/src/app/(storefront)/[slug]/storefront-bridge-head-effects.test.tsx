@@ -18,12 +18,18 @@ vi.mock('react-dom', async (importOriginal) => {
 });
 vi.mock('@/components/analytics/analytics-merchant-settings', () => ({
   buildMerchantAnalyticsSettings: () => ({
+    google_analytics_id: 'G-ACME123',
     facebook_pixel_id: 'fb-1',
     twitter_pixel_id: 'tw-1',
     twitter_event_ids: { purchase: 'p-1' },
     tiktok_pixel_id: 'tt-1',
     snapchat_pixel_id: 'sc-1',
   }),
+}));
+vi.mock('@/components/analytics/google-analytics', () => ({
+  GoogleAnalytics: ({ measurementId }: { measurementId: string }) => (
+    <div data-testid="google-analytics">{measurementId}</div>
+  ),
 }));
 vi.mock('@/components/analytics/chatgpt-pixel', () => ({
   ChatgptPixel: () => <div data-testid="chatgpt-pixel" />,
@@ -112,6 +118,9 @@ describe('StorefrontBridgeHeadEffects', () => {
 
     expect(mockPrefetchDNS).toHaveBeenCalledTimes(1);
     expect(mockPreconnect).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('google-analytics')).toHaveTextContent(
+      'G-ACME123'
+    );
     expect(screen.getByTestId('chatgpt-pixel')).toBeInTheDocument();
     expect(screen.getByTestId('facebook-pixel')).toBeInTheDocument();
     expect(screen.getByTestId('chrome-footer')).toBeInTheDocument();

@@ -6,6 +6,7 @@ declare namespace googletag {
     getId(): string;
     get(name: string): string | null;
     set(name: string, value: string): Slot;
+    setTargeting?(key: string, value: string | string[]): Slot;
   }
 
   interface SizeMappingBuilder {

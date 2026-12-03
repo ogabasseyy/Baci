@@ -14,6 +14,7 @@ vi.mock('@/ai/copilot-provider-chain', () => ({
 vi.mock('@/app/api/chat/ogabassey-model-providers', () => ({
   getOgabasseyPreferredProviders: getOgabasseyPreferredProvidersMock,
   OGABASSEY_MODEL_PROVIDER_OPTIONS: MOCK_PROVIDER_OPTIONS,
+  buildOgabasseyModelProviderOptions: () => MOCK_PROVIDER_OPTIONS,
 }));
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },

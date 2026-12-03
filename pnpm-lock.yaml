@@ -962,6 +962,9 @@ importers:
       '@ai-sdk/groq':
         specifier: ^3.0.47
         version: 3.0.47(zod@4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))
+      '@ai-sdk/openai':
+        specifier: 3.0.71
+        version: 3.0.71(zod@4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))
       '@ai-sdk/openai-compatible':
         specifier: 2.0.56
         version: 2.0.56(zod@4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))
@@ -14146,6 +14149,12 @@ snapshots:
       '@ai-sdk/provider': 3.0.10
       '@ai-sdk/provider-utils': 4.0.33(zod@3.25.76(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))
       zod: 3.25.76(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71)
+
+  '@ai-sdk/openai@3.0.71(zod@4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))':
+    dependencies:
+      '@ai-sdk/provider': 3.0.10
+      '@ai-sdk/provider-utils': 4.0.33(zod@4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))
+      zod: 4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71)
 
   '@ai-sdk/provider-utils@3.0.28(zod@3.25.76(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))':
     dependencies:

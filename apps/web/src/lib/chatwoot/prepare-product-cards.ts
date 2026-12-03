@@ -21,7 +21,9 @@ export async function prepareChatwootProductCards(
 
     return await Promise.all(
       cards.map(async (card) => {
-        if (card.storefrontOnly || !card.currency) return card;
+        if (card.storefrontOnly || !card.currency || card.initialProduct) {
+          return card;
+        }
         try {
           const snapshot = await readStorefrontPdpCoreSnapshot(client, {
             merchantId,

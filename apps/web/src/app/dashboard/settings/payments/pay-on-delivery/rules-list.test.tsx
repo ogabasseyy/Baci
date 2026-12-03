@@ -9,6 +9,7 @@ import { PodRulesList } from './rules-list';
 const SETTINGS: PayOnDeliverySettings = {
   masterEnabled: true,
   currency: 'NGN',
+  locationMode: 'all',
   minimumProductSubtotal: null,
   maximumProductSubtotal: null,
   settingsVersion: 1,

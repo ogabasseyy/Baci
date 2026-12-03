@@ -12,6 +12,7 @@ import {
 } from '@/lib/cached-data';
 import { getCachedStorefrontProductIndex } from '@/lib/cached-storefront-product-index';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
+import { getKnownOgaBasseyMerchantId } from '@/lib/ogabassey-route-identity';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
 import {
@@ -38,6 +39,16 @@ interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+function loadProductsListing(merchantId: string, page: number) {
+  return Promise.all([
+    getStorefrontCategories(merchantId),
+    getCachedStorefrontProductIndex(merchantId, {
+      page,
+      limit: STOREFRONT_PRODUCTS_PER_PAGE,
+    }),
+  ]);
+}
+
 export async function ProductsPageContent({ params, searchParams }: PageProps) {
   const { slug } = await params;
   const resolvedSearchParams = await searchParams;
@@ -51,7 +62,15 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
     notFound();
   }
 
-  const merchant = await getRequestScopedMerchant(slug);
+  const merchantPromise = getRequestScopedMerchant(slug);
+  const knownMerchantId = getKnownOgaBasseyMerchantId(slug);
+  const listingPromise = knownMerchantId
+    ? loadProductsListing(knownMerchantId, currentPage)
+    : null;
+  // The early public read may finish before publication and identity checks.
+  // Only use that result when the request resolves to the same merchant.
+  void listingPromise?.catch(() => undefined);
+  const merchant = await merchantPromise;
 
   if (!merchant) {
     notFound();
@@ -63,13 +82,10 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
 
   const showMaintainedLinkModules = merchant.id === OGABASSEY_MERCHANT_ID;
 
-  const [categoryResult, currentProductIndex] = await Promise.all([
-    getStorefrontCategories(merchant.id),
-    getCachedStorefrontProductIndex(merchant.id, {
-      page: currentPage,
-      limit: STOREFRONT_PRODUCTS_PER_PAGE,
-    }),
-  ]);
+  const [categoryResult, currentProductIndex] = await (merchant.id ===
+    knownMerchantId && listingPromise
+    ? listingPromise
+    : loadProductsListing(merchant.id, currentPage));
   const { categories } = categoryResult;
   const totalPages = Math.max(1, currentProductIndex.totalPages || 1);
 

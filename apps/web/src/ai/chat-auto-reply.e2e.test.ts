@@ -52,10 +52,12 @@ describe('Ekaette Chatwoot Responses API end-to-end flow', () => {
     vi.clearAllMocks();
     resetProviderCooldowns();
     vi.stubEnv('OPENAI_API_KEY', 'sk-e2e-test-key');
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', 'sk-e2e-backup-key');
     vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
     mocks.tenant.mockResolvedValue(E2E_TENANT);
     mocks.currency.mockResolvedValue({ currency: 'NGN', country: 'NG' });
     mocks.searchProducts
+      .mockReset()
       .mockResolvedValueOnce({ products: [E2E_IPHONE_13], total: 1 })
       .mockResolvedValueOnce({ products: [E2E_GALAXY_S24], total: 1 });
     mocks.readPdpSnapshot.mockResolvedValue(E2E_PDP_SNAPSHOT);
@@ -67,14 +69,31 @@ describe('Ekaette Chatwoot Responses API end-to-end flow', () => {
     vi.unstubAllGlobals();
   });
 
-  it('executes multi-step OpenAI Responses tool calls and posts enriched Chatwoot cards and attributes', async () => {
+  it.each([
+    false,
+    true,
+  ])('posts the comparison and cards when primary key is rejected: %s', async (rejectPrimary) => {
     let openAiStep = 0;
+    const openAiAuthorizations: Array<string | null> = [];
     const openAiBodies: Record<string, unknown>[] = [];
     const postedChatwootBodies: Record<string, unknown>[] = [];
 
     const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === 'https://api.openai.com/v1/responses') {
+        const authorization = new Headers(init?.headers).get('authorization');
+        openAiAuthorizations.push(authorization);
+        if (rejectPrimary && authorization === 'Bearer sk-e2e-test-key') {
+          return Response.json(
+            {
+              error: {
+                message: 'Primary test key rejected',
+                type: 'invalid_request_error',
+              },
+            },
+            { status: 401 }
+          );
+        }
         openAiStep += 1;
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         openAiBodies.push(body);
@@ -198,6 +217,15 @@ describe('Ekaette Chatwoot Responses API end-to-end flow', () => {
     });
 
     expect(outcome).toBe('replied');
+    expect(openAiAuthorizations).toEqual(
+      rejectPrimary
+        ? [
+            'Bearer sk-e2e-test-key',
+            'Bearer sk-e2e-backup-key',
+            'Bearer sk-e2e-backup-key',
+          ]
+        : ['Bearer sk-e2e-test-key', 'Bearer sk-e2e-test-key']
+    );
     expect(openAiStep).toBe(2);
     expect(openAiBodies[0]).toMatchObject({
       model: 'gpt-6-luna',

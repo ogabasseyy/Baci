@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildOgabasseyModelProviderOptions,
   buildOgabasseyOpenAIProviderOptions,
@@ -8,6 +8,10 @@ import {
 } from './ogabassey-model-providers';
 
 describe('ogabassey-model-providers', () => {
+  beforeEach(() => {
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });

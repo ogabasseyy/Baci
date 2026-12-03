@@ -139,7 +139,7 @@ describe('buildImmediateInvoiceArtifacts', () => {
     expect(result.attachments?.[0]?.mime_type).toBe('application/pdf');
   });
 
-  it('defers notification delivery for retry when PiggyVest account attachment is still pending', async () => {
+  it('skips competing Paystack DVA when PiggyVest is pending or payment_received without suppressing the invoice email', async () => {
     mockedLoadItems.mockResolvedValue([
       {
         id: 'item-1',
@@ -154,10 +154,15 @@ describe('buildImmediateInvoiceArtifacts', () => {
       },
     ]);
     mockedProvisionPiggyvest.mockResolvedValueOnce({ outcome: 'pending' });
+    const pendingResult = await buildImmediateInvoiceArtifacts(baseContext());
+    expect(pendingResult.attachments?.[0]?.mime_type).toBe('application/pdf');
+    expect(mockedProvisionDva).not.toHaveBeenCalled();
 
-    await expect(buildImmediateInvoiceArtifacts(baseContext())).rejects.toThrow(
-      'PIGGYVEST_INVOICE_ACCOUNT_PENDING'
-    );
+    mockedProvisionPiggyvest.mockResolvedValueOnce({
+      outcome: 'payment_received',
+    });
+    const receivedResult = await buildImmediateInvoiceArtifacts(baseContext());
+    expect(receivedResult.attachments?.[0]?.mime_type).toBe('application/pdf');
     expect(mockedProvisionDva).not.toHaveBeenCalled();
   });
 });

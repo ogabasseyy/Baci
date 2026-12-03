@@ -35,10 +35,7 @@ export async function buildImmediateInvoiceArtifacts(
   ctx: ImmediateOrderNotificationContext
 ): Promise<ImmediateInvoiceArtifacts> {
   const { order, orderNum, merchant } = ctx;
-  // No admin client (AGENTS.md): reads go through the proof-bound
-  // get_invoice_artifact_order_items RPC, DVA persistence through the
-  // proof-bound reserve RPC, and the reminder through the proof-bound
-  // insert_invoice_reminder RPC — all on the request-scoped client.
+  // No admin client (AGENTS.md): all RPCs run on the request-scoped client.
   const requestSupabase = ctx.supabase;
   let attachments:
     | Array<{ name: string; content: string; mime_type: string }>
@@ -88,13 +85,17 @@ export async function buildImmediateInvoiceArtifacts(
       if (piggyvestOutcome.outcome === 'active') {
         invoiceVirtualAccount = piggyvestOutcome.virtualAccount;
         invoiceAccountExpiresAt = piggyvestOutcome.expiresAt;
-      } else if (piggyvestOutcome.outcome === 'pending') {
+      } else if (piggyvestOutcome.outcome === 'payment_received') {
         logger.info({
-          message:
-            'Storefront PiggyVest invoice account still pending webhook attachment; deferring invoice notification for retry',
+          message: 'PiggyVest payment already received; skipping Paystack DVA',
           orderId: order.id,
         });
-        throw new Error('PIGGYVEST_INVOICE_ACCOUNT_PENDING');
+      } else if (piggyvestOutcome.outcome === 'pending') {
+        logger.warn({
+          message:
+            'PiggyVest account still pending; sending invoice without Paystack DVA',
+          orderId: order.id,
+        });
       } else {
         const invoiceOutcome = await provisionInvoiceMethodDva({
           persistAssignment: (assignment) =>
@@ -163,6 +164,12 @@ export async function buildImmediateInvoiceArtifacts(
       amountPaid,
       shippingAddress: ctx.shippingAddress,
     });
+    const parsedExpiry = invoiceAccountExpiresAt
+      ? new Date(invoiceAccountExpiresAt)
+      : null;
+    if (parsedExpiry && !Number.isNaN(parsedExpiry.getTime())) {
+      peppolInvoiceData.due_date = parsedExpiry;
+    }
     let peppolInvoiceXml: string | null = null;
 
     // Peppol UBL is a commercial-invoice artifact: proforma (325)
@@ -212,7 +219,7 @@ export async function buildImmediateInvoiceArtifacts(
           peppolInvoiceData.invoice_type_code === '325'
             ? 'proforma_invoice'
             : 'invoice',
-        dueDate: invoiceAccountExpiresAt ?? peppolInvoiceData.due_date,
+        dueDate: peppolInvoiceData.due_date,
         firsCsid: peppolInvoiceData.firs_csid,
         firsIrn: peppolInvoiceData.firs_irn,
         invoiceTypeCode: peppolInvoiceData.invoice_type_code,

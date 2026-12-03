@@ -95,6 +95,22 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
     expect(mocks.reservePiggyvestDisposableAccount).not.toHaveBeenCalled();
   });
 
+  it('preserves payment_received guard without falling back to Paystack DVA', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { outcome: 'ineligible', reason: 'payment_received' },
+      error: null,
+    });
+    const result = await provisionOgabasseyPiggyvestInvoiceAccount({
+      supabase: { rpc },
+      merchantId: OGABASSEY_MERCHANT_ID,
+      orderId: ORDER_ID,
+      trackingToken: TOKEN,
+    });
+
+    expect(result).toEqual({ outcome: 'payment_received' });
+    expect(mocks.reservePiggyvestDisposableAccount).not.toHaveBeenCalled();
+  });
+
   it('reserves a 72h disposable account and polls the same order proof and reference', async () => {
     const rpc = vi
       .fn()

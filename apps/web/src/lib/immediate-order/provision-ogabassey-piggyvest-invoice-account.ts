@@ -13,8 +13,8 @@ import {
 
 const ACCOUNT_LABEL = 'Ogabassey';
 const WORKER_PROOF_VERSION = 'storefront-piggyvest-invoice:v1';
-const DEFAULT_POLL_ATTEMPTS = 9;
-const DEFAULT_POLL_INTERVAL_MS = 500;
+const DEFAULT_POLL_ATTEMPTS = 20;
+const DEFAULT_POLL_INTERVAL_MS = 1000;
 
 interface StorefrontPiggyvestRpcClient {
   rpc: (
@@ -29,6 +29,7 @@ export type OgabasseyPiggyvestInvoiceProvisionResult =
       virtualAccount: NonNullable<ReceiptOrder['virtual_account']>;
       expiresAt: string;
     }
+  | { outcome: 'payment_received' }
   | { outcome: 'pending' }
   | { outcome: 'fallback' };
 
@@ -270,7 +271,9 @@ export async function provisionOgabasseyPiggyvestInvoiceAccount({
 
   const result = parsed.data;
   if (result.outcome === 'ineligible') {
-    return { outcome: 'fallback' };
+    return result.reason === 'payment_received'
+      ? { outcome: 'payment_received' }
+      : { outcome: 'fallback' };
   }
   if (result.outcome === 'active') {
     return toActiveResult(result);

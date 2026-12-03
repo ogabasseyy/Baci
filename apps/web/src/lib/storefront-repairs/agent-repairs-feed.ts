@@ -34,12 +34,6 @@ function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
   return `${normalizedBaseUrl}/repairs/${deviceSlug}?${REPAIRS_FEED_UTM_QUERY}`;
 }
 
-function buildTitle(item: RepairFeedItem): string {
-  const service =
-    `${item.deviceBrand} ${item.deviceModel} ${item.serviceTypeName}`.trim();
-  return item.partQuality ? `${service} – ${item.partQuality}` : service;
-}
-
 function buildEntry(
   item: RepairFeedItem,
   merchant: AgentRepairsFeedMerchant,
@@ -48,19 +42,25 @@ function buildEntry(
   const currency = merchant.payout_currency || 'NGN';
   const imageLink =
     item.productImageUrl || item.deviceImageUrl || merchant.logo_url || null;
+  const partQuality = item.partQuality?.trim();
+  const deviceBrand = item.deviceBrand.trim();
+  const deviceModel = item.deviceModel.trim();
+  const serviceType = item.serviceTypeName.trim();
+  const device = [deviceBrand, deviceModel].filter(Boolean).join(' ');
+  const service = [device, serviceType].filter(Boolean).join(' ');
 
   return {
     id: item.quoteId,
     type: 'repair_service',
-    title: buildTitle(item),
-    service_type: item.serviceTypeName,
-    device: `${item.deviceBrand} ${item.deviceModel}`.trim(),
-    device_brand: item.deviceBrand,
-    device_model: item.deviceModel,
+    title: [service, partQuality].filter(Boolean).join(' – '),
+    service_type: serviceType,
+    device,
+    device_brand: deviceBrand,
+    device_model: deviceModel,
     price: item.price,
     price_currency: currency,
     is_from_price: item.isFromPrice,
-    ...(item.partQuality ? { part_quality: item.partQuality } : {}),
+    ...(partQuality ? { part_quality: partQuality } : {}),
     availability: 'in_stock',
     link: buildDeviceLink(baseUrl, item.deviceSlug),
     ...(imageLink ? { image_link: imageLink } : {}),

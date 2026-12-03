@@ -47,13 +47,15 @@ function buildItemDescription(
   merchantName: string
 ): string {
   const description =
-    item.description || `${buildItemTitle(item)} from ${merchantName}.`;
-  const listingDescription = item.isFromPrice
-    ? `Starting price. Final quote is confirmed after inspection. ${description.replace(
-        /^\s*Starting price[.:]\s*(?:Final quote is confirmed after inspection\.\s*)?/i,
-        ''
-      )}`
-    : description;
+    item.description?.trim() || `${buildItemTitle(item)} from ${merchantName}.`;
+  const hasStartingPriceNotice =
+    /^(?:starting (?:prices?|at)|prices? (?:starts? at|from))\b/i.test(
+      description
+    );
+  const listingDescription =
+    item.isFromPrice && !hasStartingPriceNotice
+      ? `Starting price. Final quote is confirmed after inspection. ${description}`
+      : description;
   return limitText(listingDescription, META_DESCRIPTION_LIMIT);
 }
 

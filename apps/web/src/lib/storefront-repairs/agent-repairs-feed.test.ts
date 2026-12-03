@@ -74,7 +74,7 @@ describe('generateAgentRepairsFeed', () => {
   it('distinguishes quotes for the same repair by part quality', () => {
     const lines = generateAgentRepairsFeed(
       [
-        { ...baseItem, partQuality: 'Aftermarket OLED (Grade B)' },
+        { ...baseItem, partQuality: '  Aftermarket OLED (Grade B)  ' },
         { ...baseItem, quoteId: 'quote-2', partQuality: 'Original screen' },
       ],
       merchant,
@@ -92,6 +92,18 @@ describe('generateAgentRepairsFeed', () => {
         part_quality: 'Original screen',
       },
     ]);
+  });
+
+  it('omits blank grades and title segments', () => {
+    const [line] = generateAgentRepairsFeed(
+      [{ ...baseItem, deviceBrand: ' ', partQuality: '   ' }],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    const entry = JSON.parse(line);
+    expect(entry.title).toBe('iPhone 13 Screen Replacement');
+    expect(entry.part_quality).toBeUndefined();
   });
 
   it('omits optional fields when no image or description is available', () => {

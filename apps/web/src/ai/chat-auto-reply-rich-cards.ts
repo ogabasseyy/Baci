@@ -1,4 +1,6 @@
+import { requiresProductSelection } from '@baci/shared/lib';
 import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
+import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import type {
   ChatComparisonCard,
@@ -64,9 +66,20 @@ export function enrichChatAutoReplyCard(
   };
 }
 
+function resolveCatalogAvailability(
+  product: ChatProductResult | undefined
+): 'in_stock' | 'out_of_stock' | 'check_options' {
+  if (!product) return 'check_options';
+  if (requiresProductSelection(product)) return 'check_options';
+  if (product.manage_stock === false) return 'in_stock';
+  if (product.stock === null) return 'check_options';
+  return product.stock > 0 ? 'in_stock' : 'out_of_stock';
+}
+
 export function buildComparisonCard(input: {
   cards: readonly ChatAutoReplyProduct[];
   inspectedProducts?: ReadonlyMap<string, ChatwootProductCard>;
+  catalogProducts?: ReadonlyMap<string, ChatProductResult>;
   specHighlights?: readonly ChatSpecHighlight[];
 }): ChatComparisonCard | undefined {
   if (input.cards.length < 2) return undefined;
@@ -81,13 +94,13 @@ export function buildComparisonCard(input: {
   }
 
   const items = input.cards.slice(0, 3).map((card) => {
-    const inspected = input.inspectedProducts?.get(card.slug.toLowerCase());
+    const slugKey = card.slug.toLowerCase();
+    const inspected = input.inspectedProducts?.get(slugKey);
+    const catalogProduct = input.catalogProducts?.get(slugKey);
     const availability: 'in_stock' | 'out_of_stock' | 'check_options' =
       inspected
         ? inspected.availability
-        : card.priceLabel?.startsWith('From ')
-          ? 'check_options'
-          : 'in_stock';
+        : resolveCatalogAvailability(catalogProduct);
     const variantSummary =
       card.highlight ?? formatCardVariantHighlight(inspected);
     const specSummary = specBySlug.get(card.slug.toLowerCase());

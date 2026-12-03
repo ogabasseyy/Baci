@@ -6,30 +6,21 @@ import { z } from 'zod';
 import { withLookupDeadline } from '@/ai/chat-auto-reply-shopping';
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import type { ChatProductResult } from '@/ai/chat-product-result';
-import {
-  type EkaetteProductSpecResult,
-  researchEkaetteProductSpecs,
-} from '@/ai/ekaette-product-research';
-import { loadPublicMerchantRates } from '@/app/api/shipping/quotes/load-public-merchant-rates';
+import { createDeliveryEstimateTool } from '@/ai/ekaette-chatwoot-delivery-tool';
+import { createManufacturerSpecsTool } from '@/ai/ekaette-chatwoot-specs-tool';
 import {
   type ChatwootProductCard,
   projectChatwootProductCard,
 } from '@/lib/chatwoot/product-card-projection';
-import {
-  getSubdivisions,
-  resolveSubdivisionCode,
-} from '@/lib/shipping/merchant-rates/subdivisions';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
-import {
-  type ChatDeliveryQuote,
-  type ChatSpecHighlight,
-  ekaetteSpecTopics,
+import type {
+  ChatDeliveryQuote,
+  ChatSpecHighlight,
 } from '@/schemas/chat-auto-reply';
 import { chatwootProductSlugSchema } from '@/schemas/chatwoot-product-slug';
 
 const VARIANT_LOOKUP_BUDGET_MS = 3_500;
-const DELIVERY_LOOKUP_BUDGET_MS = 4_000;
 const MAX_TOOL_RESULTS = 6;
 const MAX_VARIANTS_RETURNED = 12;
 
@@ -45,13 +36,6 @@ function stockStatusOf(product: ChatProductResult): string {
   if (product.manage_stock === false) return 'in_stock';
   if (product.stock === null) return 'unknown';
   return product.stock > 0 ? 'in_stock' : 'out_of_stock';
-}
-
-function timelineForState(stateName: string): string {
-  if (stateName.toLowerCase() === 'lagos') {
-    return 'Within Lagos: same-day delivery via GIG Logistics (exact fee confirmed at checkout).';
-  }
-  return `Outside Lagos (${stateName}): 1–3 working days within Nigeria; international orders take 3–14 days.`;
 }
 
 function formatVariantSummary(card: ChatwootProductCard) {
@@ -109,7 +93,7 @@ export function createEkaetteChatwootTools(input: {
 
   const searchCatalog = tool({
     description:
-      'Search the live store catalog by keyword, optional category, and optional NGN price range. Use this for product comparisons, finding accessories, or checking another model not listed in the initial snippet.',
+      'Search the live store catalog by keyword, optional category, and optional price range. Use this for product comparisons, finding accessories, or checking another model not listed in the initial snippet.',
     inputSchema: z.object({
       query: z
         .string()
@@ -132,6 +116,13 @@ export function createEkaetteChatwootTools(input: {
         .describe('Maximum price in store currency'),
     }),
     execute: async (params) => {
+      if (!input.currency) {
+        return {
+          error:
+            'Merchant currency is unavailable; hand off to a person to confirm pricing.',
+          products: [],
+        };
+      }
       try {
         const result = await withLookupDeadline(handleSearchProducts(params));
         rememberProducts(result.products);
@@ -214,151 +205,23 @@ export function createEkaetteChatwootTools(input: {
     },
   });
 
-  const getDeliveryEstimate = tool({
-    description:
-      'Look up store shipping rates and verified delivery timelines for a Nigerian state (e.g. Lagos, Abuja/FCT, Rivers). Never invent a fee if no rate is returned.',
-    inputSchema: z.object({
-      state: z
-        .string()
-        .trim()
-        .min(2)
-        .max(100)
-        .describe('Nigerian destination state (e.g. "Lagos", "Abuja", "Oyo")'),
-      subtotal: z
-        .number()
-        .nonnegative()
-        .optional()
-        .describe('Optional order value in store currency for tiered rates'),
-    }),
-    execute: async ({ state, subtotal }) => {
-      if (input.currency !== 'NGN') {
-        return {
-          available: false,
-          reason: 'merchant_currency_not_ngn',
-        };
-      }
-      const code = resolveSubdivisionCode('NG', state);
-      const subdivision = getSubdivisions('NG').find((s) => s.code === code);
-      if (!subdivision) {
-        return {
-          available: false,
-          reason: 'unknown_nigerian_state',
-          timelineNote:
-            'Within Lagos: same-day via GIG Logistics; outside Lagos (Nigeria): 1–3 working days; outside Nigeria: 3–14 days.',
-        };
-      }
-      try {
-        const rates = await withLookupDeadline(
-          loadPublicMerchantRates(input.merchantId, {
-            receiverCountryCode: 'NG',
-            receiverState: subdivision.name,
-            merchantCurrency: input.currency,
-            ...(subtotal !== undefined ? { cartSubtotal: subtotal } : {}),
-          }),
-          DELIVERY_LOOKUP_BUDGET_MS
-        );
-        const timelineNote = timelineForState(subdivision.name);
-        if (rates.loadFailed) {
-          return {
-            available: false,
-            state: subdivision.name,
-            timelineNote,
-            reason: 'rate_lookup_unavailable',
-          };
-        }
-        const options = rates.quotes
-          .filter(
-            (q) =>
-              q.currency === 'NGN' && Number.isFinite(q.price) && q.price >= 0
-          )
-          .slice(0, 6)
-          .map((q) => ({
-            displayName: q.displayName,
-            price: q.price,
-            currency: 'NGN',
-            ...(q.deliveryRange ? { deliveryRange: q.deliveryRange } : {}),
-            ...(q.isStationPickup ? { isPickup: true } : {}),
-          }));
-        collector.deliveryQuote = {
-          state: subdivision.name,
-          currency: 'NGN',
-          options,
-          timelineNote,
-        };
-        return {
-          available: true,
-          state: subdivision.name,
-          currency: 'NGN',
-          options,
-          timelineNote,
-        };
-      } catch {
-        return {
-          available: false,
-          state: subdivision.name,
-          timelineNote: timelineForState(subdivision.name),
-          reason: 'rate_lookup_unavailable',
-        };
-      }
-    },
-  });
-
   const tools: ToolSet = {
     searchCatalog,
     getProductVariantsAndStock,
-    getDeliveryEstimate,
+    getDeliveryEstimate: createDeliveryEstimateTool({
+      merchantId: input.merchantId,
+      currency: input.currency,
+      onDeliveryQuote: (quote) => {
+        collector.deliveryQuote = quote;
+      },
+    }),
   };
 
   if (input.shoppingEnabled) {
-    tools.lookupManufacturerSpecs = tool({
-      description:
-        'Look up official manufacturer technical specifications for 1 to 3 catalog products (supports single-product spec questions and multi-product spec comparisons). Uses only official brand domains.',
-      inputSchema: z.object({
-        productSlugs: z
-          .array(z.string().trim().min(1).max(160))
-          .min(1)
-          .max(3)
-          .describe('1 to 3 exact catalog product slugs to research'),
-        topic: z
-          .enum(ekaetteSpecTopics)
-          .describe('The technical specification topic to verify'),
-      }),
-      execute: async ({ productSlugs, topic }) => {
-        const uniqueSlugs = [...new Set(productSlugs)].slice(0, 3);
-        const targets = uniqueSlugs
-          .map((slug) => collector.discoveredProducts.get(slug.toLowerCase()))
-          .filter((p): p is ChatProductResult => Boolean(p));
-        if (targets.length === 0) {
-          return {
-            specs: [],
-            note: 'Search the catalog first so only verified store products are researched.',
-          };
-        }
-        const results = await Promise.all(
-          targets.map((product) =>
-            researchEkaetteProductSpecs({
-              model: input.modelId,
-              topic,
-              product,
-            })
-          )
-        );
-        const verified = results.filter(
-          (item): item is EkaetteProductSpecResult => item !== null
-        );
-        for (const spec of verified) {
-          if (
-            !collector.specHighlights.some(
-              (existing) =>
-                existing.productName === spec.productName &&
-                existing.topic === spec.topic
-            )
-          ) {
-            collector.specHighlights.push(spec);
-          }
-        }
-        return { specs: verified };
-      },
+    tools.lookupManufacturerSpecs = createManufacturerSpecsTool({
+      modelId: input.modelId,
+      discoveredProducts: collector.discoveredProducts,
+      specHighlights: collector.specHighlights,
     });
   }
 

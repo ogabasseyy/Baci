@@ -104,10 +104,68 @@ describe('chat-auto-reply-rich-cards', () => {
           name: 'Samsung Galaxy S24',
           brand: 'Samsung',
           priceLabel: '₦690,000',
-          availability: 'in_stock',
+          availability: 'check_options',
         },
       ],
     });
+  });
+
+  it('preserves out_of_stock and in_stock from catalogProducts when uninspected', () => {
+    const card = buildComparisonCard({
+      cards: [
+        {
+          name: 'Sold Out Phone',
+          slug: 'sold-out-phone',
+          priceLabel: '₦400,000',
+        },
+        {
+          name: 'In Stock Phone',
+          slug: 'in-stock-phone',
+          priceLabel: '₦500,000',
+        },
+      ],
+      catalogProducts: new Map([
+        [
+          'sold-out-phone',
+          {
+            id: '1',
+            name: 'Sold Out Phone',
+            slug: 'sold-out-phone',
+            brand: 'Apple',
+            category: 'Smartphones',
+            description: 'Sold out',
+            price: 400000,
+            stock: 0,
+            status: 'active',
+            image_url: null,
+            has_variants: false,
+            has_condition_offers: false,
+          },
+        ],
+        [
+          'in-stock-phone',
+          {
+            id: '2',
+            name: 'In Stock Phone',
+            slug: 'in-stock-phone',
+            brand: 'Samsung',
+            category: 'Smartphones',
+            description: 'Available',
+            price: 500000,
+            stock: 5,
+            status: 'active',
+            image_url: null,
+            has_variants: false,
+            has_condition_offers: false,
+          },
+        ],
+      ]),
+    });
+
+    expect(card?.items.map((item) => item.availability)).toEqual([
+      'out_of_stock',
+      'in_stock',
+    ]);
   });
 
   it('returns undefined when fewer than 2 products are present', () => {

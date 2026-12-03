@@ -286,9 +286,20 @@ export async function buildShoppingAutoReplyOutcome(input: {
             : [];
         })
       : [];
+  const catalogBySlug = new Map(
+    [...listedProducts.entries()].map(([slug, item]) => [
+      slug.toLowerCase(),
+      item,
+    ])
+  );
   const comparisonCard =
     cards.length >= 2
-      ? buildComparisonCard({ cards, inspectedProducts, specHighlights })
+      ? buildComparisonCard({
+          cards,
+          inspectedProducts,
+          catalogProducts: catalogBySlug,
+          specHighlights,
+        })
       : undefined;
   const draft =
     cards.some((card) => !card.storefrontOnly) &&

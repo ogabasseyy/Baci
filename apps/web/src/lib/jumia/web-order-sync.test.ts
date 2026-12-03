@@ -119,6 +119,46 @@ describe('dormant Web order leases', () => {
     expect(p.sendTokenRefresh).not.toHaveBeenCalled();
   });
   it.each([
+    { resource: 'listing', status: 206 },
+    { resource: 'items', status: 206 },
+    { resource: 'listing', status: 200, contentRange: 'bytes 0-63/128' },
+    { resource: 'items', status: 200, contentRange: 'bytes 0-63/128' },
+  ])('holds a partial $resource response (HTTP $status) before import', async ({
+    resource,
+    status,
+    contentRange,
+  }) => {
+    const job = setup();
+    const { sendVendorRead } = job.ports;
+    const partial = Response.json(
+      resource === 'listing' ? listing : itemsPage,
+      {
+        status,
+        headers: contentRange ? { 'Content-Range': contentRange } : undefined,
+      }
+    );
+    if (resource === 'listing') {
+      sendVendorRead.mockResolvedValueOnce(partial);
+      job.reply(itemsPage);
+    } else {
+      job.reply(listing);
+      sendVendorRead.mockResolvedValueOnce(partial);
+    }
+
+    const result = await job.run();
+
+    expect(
+      sendVendorRead.mock.calls.map(([url]) => new URL(url).pathname)
+    ).toEqual(
+      resource === 'listing' ? ['/orders'] : ['/orders', '/orders/items']
+    );
+    expect(job.ports.persistCanonicalOrderAndItems).not.toHaveBeenCalled();
+    expect(
+      job.ports.finish_jumia_order_scheduler_cursor
+    ).not.toHaveBeenCalled();
+    expect(result).toEqual({ failed: true, stockHeld: 0 });
+  });
+  it.each([
     { page: { ...listing, nextToken: undefined }, readCount: 1 },
     { page: { ...listing, nextToken: 'still-more' }, readCount: 1 },
     { page: { ...listing, isLastPage: false, nextToken: null }, readCount: 1 },

@@ -102,7 +102,6 @@ export function projectJumiaOperationalShopScope(
       !descriptor.safeParse(shop.name).success ||
       !descriptor.safeParse(shop.email).success ||
       !Array.isArray(shop.businessClients) ||
-      !shop.businessClients.length ||
       shop.businessClients.length > remaining
     )
       return null;

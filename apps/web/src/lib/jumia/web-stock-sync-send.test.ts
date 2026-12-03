@@ -9,6 +9,7 @@ const uuid = (n: number) =>
   `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const attemptId = uuid(5);
 const feedId = uuid(10);
+const exactSku = '  Écran-新  ';
 const scope = {
   merchantId: uuid(1),
   integrationId: uuid(2),
@@ -25,13 +26,13 @@ const original = {
   scope,
   state: 'new',
   mappings: [
-    { mappingId: uuid(6), sellerSku: 'SKU-A', id: uuid(16), stock: 0 },
+    { mappingId: uuid(6), sellerSku: exactSku, id: uuid(16), stock: 0 },
     { mappingId: uuid(7), sellerSku: 'SKU-B', id: uuid(17), stock: 4 },
   ],
 } as const satisfies NewWork;
-
 function setup(work: NewWork = original) {
   const time = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  const monotonic = vi.spyOn(performance, 'now').mockReturnValue(0);
   const abort = new AbortController();
   const { leaseId, batchId, expiresAt, scope } = work;
   const identity = { leaseId, batchId };
@@ -48,8 +49,7 @@ function setup(work: NewWork = original) {
     permitId: uuid(9),
     expiresAt: NOW + 60_000,
   };
-  const { proofId, permitId } = permit;
-  const claim = { ...identity, proofId, permitId, attemptId };
+  const claim = { ...identity, proofId: uuid(8), permitId: uuid(9), attemptId };
   const accepted = { ...identity, attemptId, feedId };
   const lease = { ...identity, scope, expiresAt };
   let durable: Work = work;
@@ -77,9 +77,8 @@ function setup(work: NewWork = original) {
     }),
   };
   const run = () => runJumiaWebStockSend(ports, abort.signal);
-  return { abort, time, ports, proof, permit, claim, run };
+  return { abort, time, monotonic, ports, proof, permit, claim, run };
 }
-
 afterEach(() => vi.restoreAllMocks());
 function afterPort(
   job: ReturnType<typeof setup>,
@@ -124,7 +123,7 @@ it.each([
       ...admission,
       claim,
       products: [
-        { sellerSku: 'SKU-A', id: uuid(16), stock: 0 },
+        { sellerSku: '  Écran-新  ', id: uuid(16), stock: 0 },
         { sellerSku: 'SKU-B', id: uuid(17), stock: 4 },
       ],
     },
@@ -149,7 +148,6 @@ it.each(
   });
   await holdsBefore(job, 'reserveStockPostPermit');
 });
-
 it.each([
   { shopId: 'other' },
   { integrationId: uuid(101) },
@@ -166,7 +164,6 @@ it.each([
   });
   await holdsBefore(job, 'reserveStockPostPermit');
 });
-
 it.each([
   'reserveStockPostPermit',
   'commitStockAttempt',
@@ -226,35 +223,36 @@ it.each([
   afterPort(job, phase, () => job.abort.abort());
   await holdsBefore(job, 'sendStockFeedOnce');
 });
-
 it('does not load pending work on a pre-aborted invocation', async () => {
   const job = setup();
   job.abort.abort();
   await holdsBefore(job, 'loadLeaseWork');
 });
-
-it('does not send if the permit expires during the durable claim', async () => {
+it.each([
+  ['reserveStockPostPermit', 'commitStockAttempt'],
+  ['commitStockAttempt', 'sendStockFeedOnce'],
+] as const)('holds after permit expiry and wall rewind during %s', async (during, next) => {
   const job = setup();
-  afterPort(job, 'commitStockAttempt', () => {
-    job.time.mockReturnValue(job.permit.expiresAt);
+  afterPort(job, during, () => {
+    job.monotonic.mockReturnValue(job.permit.expiresAt - NOW);
+    job.time.mockReturnValue(NOW - 10_000);
   });
-  await holdsBefore(job, 'sendStockFeedOnce');
-  expect(job.ports.commitStockAttempt).toHaveBeenCalledTimes(1);
+  await holdsBefore(job, next);
+  expect(job.ports[during]).toHaveBeenCalledTimes(1);
 });
-
 it.each([
   [original.expiresAt, 'held', 0],
   [NOW + 90_000, 'accepted', 1],
 ] as const)('handles an in-flight receipt at %s as %s', async (at, result, records) => {
   const job = setup();
   afterPort(job, 'sendStockFeedOnce', () => {
-    job.time.mockReturnValue(at);
+    job.monotonic.mockReturnValue(at - NOW);
+    job.time.mockReturnValue(NOW - 10_000);
   });
   expect(await job.run()).toBe(result);
   expect(job.ports.sendStockFeedOnce).toHaveBeenCalledTimes(1);
   expect(job.ports.recordStockAcceptance).toHaveBeenCalledTimes(records);
 });
-
 it('refuses a non-UUID provider receipt, and does not re-send the unknown work', async () => {
   const job = setup();
   job.ports.sendStockFeedOnce.mockResolvedValueOnce({ feedId: 'not-a-uuid' });
@@ -283,11 +281,13 @@ it.each([
   { scope: { ...scope, connectionType: 'legacy' } },
   { mappings: [] },
   { mappings: tooMany },
-  { mappings: [first, { ...second, sellerSku: 'SKU-A' }] },
+  { mappings: [first, { ...second, sellerSku: exactSku }] },
   { mappings: [first, { ...second, mappingId: uuid(6) }] },
   ...invalidStocks.map((stock) => ({ mappings: [{ ...first, stock }] })),
   { mappings: [{ ...first, sellerSku: 7 }] },
-  { mappings: [{ ...first, sellerSku: ' SKU-A' }] },
+  { mappings: [{ ...first, sellerSku: ' \t ' }] },
+  { mappings: [{ ...first, sellerSku: 'é'.repeat(129) }] },
+  { mappings: [{ ...first, sellerSku: 'SKU-\ud800' }] },
   { mappings: [{ ...first, id: 'not-a-uuid' }] },
   { mappings: [{ ...first, mappingId: 'bad' }] },
 ])('holds before proof or quota on malformed lease work: %j', async (change) => {

@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 import type { runJumiaWebOrderSync } from './web-order-sync';
 import {
   isBoundedJumiaStorageKey,
@@ -39,6 +40,7 @@ type Ports = Readonly<{
 }>;
 
 const deliveryReceipt = z.strictObject({ status: z.literal('delivered') });
+const MAX_TIMER_MS = 2_147_483_647;
 const claimReceipt = z.discriminatedUnion('status', [
   deliveryReceipt,
   z.strictObject({
@@ -69,6 +71,7 @@ export function createJumiaWebOrderNotificationDelivery({
     };
 
     try {
+      const now = createJumiaDeadlineClock();
       const raw = await writeReceipt(
         'notification_claim',
         Object.freeze({ ...binding, p_attempt_id: null }),
@@ -80,7 +83,7 @@ export function createJumiaWebOrderNotificationDelivery({
       if (receipt.data.status === 'delivered') return receipt.data;
 
       const { attemptId, expiresAt } = receipt.data;
-      if (Date.now() >= expiresAt) return null;
+      if (now() >= expiresAt) return null;
       let consumed = false;
 
       return {
@@ -88,14 +91,23 @@ export function createJumiaWebOrderNotificationDelivery({
         async sendAndRecordOnce(sendSignal) {
           if (consumed) return false;
           consumed = true;
-          const signal =
-            claimSignal === sendSignal
-              ? sendSignal
-              : AbortSignal.any([claimSignal, sendSignal]);
-          const isLive = () => !signal.aborted && Date.now() < expiresAt;
-          if (!isLive()) return false;
+          const remaining = Math.floor(expiresAt - now());
+          if (claimSignal.aborted || sendSignal.aborted || remaining < 1)
+            return false;
+          const deadline = new AbortController();
+          const signal = AbortSignal.any([
+            claimSignal,
+            sendSignal,
+            deadline.signal,
+          ]);
+          const timer = setTimeout(
+            () => deadline.abort(),
+            Math.min(remaining, MAX_TIMER_MS)
+          );
+          const isLive = () => !signal.aborted && now() < expiresAt;
 
           try {
+            if (!isLive()) return false;
             const acknowledged = await sendNotification(
               Object.freeze({ leaseId, jumiaOrderId, canonicalId }),
               signal
@@ -111,6 +123,8 @@ export function createJumiaWebOrderNotificationDelivery({
           } catch {
             // A missing send or confirmation acknowledgment permits no retry.
             return false;
+          } finally {
+            clearTimeout(timer);
           }
         },
       };

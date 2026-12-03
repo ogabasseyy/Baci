@@ -18,16 +18,13 @@ const binding = {
   p_order_id: jumiaOrderId,
   p_baci_order_id: canonicalId,
 };
+type Ports = Parameters<typeof createJumiaWebOrderNotificationDelivery>[0];
+type ReceiptRpc = Ports['write_jumia_order_scheduler_notification'];
 
 function setup(reply: unknown = claimed) {
-  const rpc =
-    vi.fn<
-      Parameters<
-        typeof createJumiaWebOrderNotificationDelivery
-      >[0]['write_jumia_order_scheduler_notification']
-    >();
+  const rpc = vi.fn<ReceiptRpc>();
   rpc.mockResolvedValueOnce(reply).mockResolvedValue(delivered);
-  const send = vi.fn(async (): Promise<unknown> => true);
+  const send = vi.fn<Ports['sendNotification']>(async () => true);
   const controller = new AbortController();
   const claim = () =>
     createJumiaWebOrderNotificationDelivery({
@@ -45,20 +42,23 @@ async function requireClaim(fixture: ReturnType<typeof setup>) {
 
 describe('Jumia Web order notification delivery', () => {
   beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(now));
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
 
   it('uses the exact signed operations and one bound send even when the closure races', async () => {
     const fixture = setup();
-    const {
-      rpc,
-      send,
-      controller: { signal },
-    } = fixture;
+    const { rpc, send, controller } = fixture;
+    const { signal } = controller;
     const pending = Promise.withResolvers<unknown>();
     send.mockReturnValueOnce(pending.promise);
     const sendAndRecordOnce = await requireClaim(fixture);
 
     const first = sendAndRecordOnce(signal);
+    const senderSignal = send.mock.calls[0]?.[1];
+    expect(senderSignal).toBeInstanceOf(AbortSignal);
+    expect(senderSignal).not.toBe(signal);
     await expect(sendAndRecordOnce(signal)).resolves.toBe(false);
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
       'notification_claim',
@@ -67,7 +67,7 @@ describe('Jumia Web order notification delivery', () => {
     );
     expect(send).toHaveBeenCalledExactlyOnceWith(
       { leaseId, jumiaOrderId, canonicalId },
-      signal
+      senderSignal
     );
     pending.resolve(true);
 
@@ -76,7 +76,7 @@ describe('Jumia Web order notification delivery', () => {
       2,
       'notification_confirm',
       { ...binding, p_attempt_id: attemptId },
-      signal
+      senderSignal
     );
     await expect(sendAndRecordOnce(signal)).resolves.toBe(false);
     expect(rpc).toHaveBeenCalledTimes(2);
@@ -135,30 +135,59 @@ describe('Jumia Web order notification delivery', () => {
     expect(fixture.rpc).toHaveBeenCalledTimes(2);
   });
 
-  it('never sends an expired claim', async () => {
-    const fixture = setup();
-    const sendAndRecordOnce = await requireClaim(fixture);
-    vi.mocked(Date.now).mockReturnValue(claimed.expiresAt);
-    await expect(sendAndRecordOnce(fixture.controller.signal)).resolves.toBe(
-      false
-    );
-    expect(fixture.send).not.toHaveBeenCalled();
-    expect(fixture.rpc).toHaveBeenCalledTimes(1);
+  it('never exposes a claim expired during RPC wait even after wall-clock rewind', async () => {
+    const { claim, rpc, send } = setup();
+    const monotonic = vi.spyOn(performance, 'now').mockReturnValue(0);
+    rpc.mockReset().mockImplementationOnce(async () => {
+      monotonic.mockReturnValue(1_000);
+      vi.mocked(Date.now).mockReturnValue(now - 5_000);
+      return claimed;
+    });
+    await expect(claim()).resolves.toBeNull();
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it('does not confirm after the claim expires during a send', async () => {
+  it('gives an in-flight sender an abortable budget shortened by claim wait', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const fixture = setup();
-    fixture.send.mockImplementationOnce(async () => {
-      vi.mocked(Date.now).mockReturnValue(claimed.expiresAt);
-      return true;
+    let at = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => at);
+    fixture.rpc.mockReset().mockImplementationOnce(async () => {
+      at = 350;
+      return claimed;
     });
     const sendAndRecordOnce = await requireClaim(fixture);
-    await expect(sendAndRecordOnce(fixture.controller.signal)).resolves.toBe(
-      false
-    );
+    const pending = Promise.withResolvers<unknown>();
+    fixture.send.mockReturnValueOnce(pending.promise);
+    const result = sendAndRecordOnce(fixture.controller.signal);
+    const senderSignal = fixture.send.mock.calls[0]?.[1];
+    expect(senderSignal?.aborted).toBe(false);
+    at = 1_000;
+    await vi.advanceTimersByTimeAsync(650);
+    expect(senderSignal?.aborted).toBe(true);
+    pending.resolve(true);
+    await expect(result).resolves.toBe(false);
     expect(fixture.rpc).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    false,
+    true,
+  ])('never confirms after a wall expiry (in-flight: %s)', async (inFlight) => {
+    const fixture = setup();
+    const sendAndRecordOnce = await requireClaim(fixture);
+    const expire = () => {
+      vi.mocked(Date.now).mockReturnValue(claimed.expiresAt);
+      return true;
+    };
+    if (inFlight) fixture.send.mockImplementationOnce(async () => expire());
+    else expire();
+    await expect(sendAndRecordOnce(fixture.controller.signal)).resolves.toBe(
+      false
+    );
+    expect(fixture.send).toHaveBeenCalledTimes(inFlight ? 1 : 0);
+    expect(fixture.rpc).toHaveBeenCalledTimes(1);
+  });
   it('does not start a claim for an already-aborted caller', async () => {
     const { claim, controller, rpc } = setup();
     controller.abort();
@@ -210,13 +239,7 @@ describe('Jumia Web order notification delivery', () => {
   ] as const)('uses the persistent receipt after losing %s and recreating the adapter', async (lost) => {
     // The store models one logical delivery shared by separately leased workers.
     let receipt: 'none' | 'held' | 'delivered' = 'none';
-    const rpc: Parameters<
-      typeof createJumiaWebOrderNotificationDelivery
-    >[0]['write_jumia_order_scheduler_notification'] = async (
-      operation,
-      args,
-      signal
-    ) => {
+    const rpc: ReceiptRpc = async (operation, args, signal) => {
       if (
         signal.aborted ||
         args.p_order_id !== jumiaOrderId ||

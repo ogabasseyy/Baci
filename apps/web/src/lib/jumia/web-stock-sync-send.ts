@@ -1,4 +1,5 @@
 import 'server-only';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 
 type Scope = Readonly<{
   environment: 'staging' | 'production';
@@ -81,16 +82,20 @@ function isUuid(value: unknown): value is string {
   );
 }
 
-function isBoundedKey(value: unknown): value is string {
+function isBoundedText(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     value.length > 0 &&
     value.length <= MAX_KEY_BYTES &&
-    value.trim() === value &&
+    value.trim().length > 0 &&
     !value.includes('\0') &&
     Buffer.byteLength(value, 'utf8') <= MAX_KEY_BYTES &&
     Buffer.from(value, 'utf8').toString('utf8') === value
   );
+}
+
+function isBoundedKey(value: unknown): value is string {
+  return isBoundedText(value) && value.trim() === value;
 }
 
 function snapshotScope({
@@ -141,7 +146,7 @@ function snapshotMappings(
     if (
       !isUuid(mappingId) ||
       mappingIds.has(mappingId) ||
-      !isBoundedKey(sellerSku) ||
+      !isBoundedText(sellerSku) ||
       skus.has(sellerSku) ||
       !isUuid(id) ||
       !Number.isSafeInteger(stock) ||
@@ -213,27 +218,23 @@ export async function runJumiaWebStockSend(
   ports: Ports,
   signal: AbortSignal
 ): Promise<'held' | 'accepted' | 'reconcile'> {
-  const live = (...deadlines: number[]) => {
-    const now = Date.now();
-    return (
-      !signal.aborted &&
-      deadlines.every(
-        (deadline) => Number.isSafeInteger(deadline) && now < deadline
-      )
-    );
-  };
+  const now = createJumiaDeadlineClock();
+  const live = (deadline: number) =>
+    !signal.aborted && Number.isSafeInteger(deadline) && now() < deadline;
   try {
-    if (!live()) return 'held';
+    if (signal.aborted) return 'held';
     const loaded = await ports.loadLeaseWork(signal);
-    if (!live() || !loaded) return 'held';
+    if (signal.aborted || !loaded) return 'held';
     const { leaseId, batchId, expiresAt, state } = loaded;
     const scope = snapshotScope(loaded.scope);
+    const observedAt = now();
     if (
       !scope ||
       !isUuid(leaseId) ||
       !isUuid(batchId) ||
-      !live(expiresAt) ||
-      expiresAt - Date.now() > MAX_LEASE_MS
+      !Number.isSafeInteger(expiresAt) ||
+      expiresAt <= observedAt ||
+      expiresAt - observedAt > MAX_LEASE_MS
     )
       return 'held';
     if (state === 'accepted')
@@ -248,13 +249,15 @@ export async function runJumiaWebStockSend(
     const proven = await ports.proveSingleActiveMarketplace(work, signal);
     if (!live(expiresAt)) return 'held';
     const proof = proofFor(work, proven);
-    if (!proof || !live(expiresAt, proof.expiresAt)) return 'held';
+    if (!proof || !Number.isSafeInteger(proof.expiresAt)) return 'held';
+    const proveBy = Math.min(expiresAt, proof.expiresAt);
+    if (!live(proveBy)) return 'held';
     const reserved = await ports.reserveStockPostPermit(work, proof, signal);
-    if (!live(expiresAt, proof.expiresAt)) return 'held';
+    if (!live(proveBy)) return 'held';
     const permit = permitFor(proof, reserved);
-    if (!permit || !live(expiresAt, proof.expiresAt, permit.expiresAt))
-      return 'held';
-    const sendBy = Math.min(expiresAt, proof.expiresAt, permit.expiresAt);
+    if (!permit || !Number.isSafeInteger(permit.expiresAt)) return 'held';
+    const sendBy = Math.min(proveBy, permit.expiresAt);
+    if (!live(sendBy)) return 'held';
     const admission = Object.freeze({ work, proof, permit });
     const committed = await ports.commitStockAttempt(admission, signal);
     if (!live(sendBy)) return 'held';

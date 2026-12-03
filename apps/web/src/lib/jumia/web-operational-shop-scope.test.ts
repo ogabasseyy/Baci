@@ -32,6 +32,11 @@ const shops = (...clients: unknown[]) => [
     email: 'synthetic@example.test',
   },
 ];
+const siblingShop = {
+  id: '22222222-2222-4222-8222-222222222222',
+  name: 'Synthetic sibling',
+  email: 'sibling@example.test',
+};
 
 describe('Jumia operational shop evidence', () => {
   it('allows exact shop-wide OAuth orders for multiple active countries, but not stock', () => {
@@ -54,6 +59,23 @@ describe('Jumia operational shop evidence', () => {
         stockMarketplace: { marketplaceKey: ng.code, countryCode: 'NG' },
       });
     }
+  });
+
+  it.each([
+    oauth,
+    selfAuthorization,
+  ])('keeps $connectionType scope when an unrelated shop has no business clients', (selection) => {
+    expect(
+      projectJumiaOperationalShopScope(
+        200,
+        [{ ...siblingShop, businessClients: [] }, ...shops(ng)],
+        selection
+      )
+    ).toEqual({
+      shopId,
+      orderCountries: ['NG'],
+      stockMarketplace: { marketplaceKey: ng.code, countryCode: 'NG' },
+    });
   });
 
   it('accepts a complete shops envelope without treating pagination metadata as completeness', () => {
@@ -123,6 +145,9 @@ describe('Jumia operational shop evidence', () => {
     [200, shops({ ...ng, countryCode: 'XX' }), oauth],
     [200, shops({ ...ng, shortCode: undefined }), oauth],
     [200, [{ ...shops(ng)[0], name: undefined }], oauth],
+    [200, [...shops(ng), siblingShop], oauth],
+    [200, [...shops(ng), { ...siblingShop, businessClients: [null] }], oauth],
+    [200, [...shops(), { ...siblingShop, businessClients: [ng] }], oauth],
     [200, { shops: shops(ng), nextToken: 'partial' }, oauth],
     [200, shops(ng), { ...oauth, shopId: 'oauth' }],
     [

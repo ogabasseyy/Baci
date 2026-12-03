@@ -187,12 +187,17 @@ export function createJumiaWebOrderSyncTransport(
           signal = requestSignal();
           response = await sendReadAttempt(url, currentToken(), signal);
         }
-        if (!response.ok || signal.aborted) {
+        if (response.status !== 200 || signal.aborted) {
           discard(response);
           throw new JumiaApiError(
             response.status,
             'Order read failed after dispatch'
           );
+        }
+        // A range response cannot establish a full listing or item set.
+        if (response.headers.has('content-range')) {
+          discard(response);
+          throw new JumiaApiError(502, 'Invalid order read response');
         }
         try {
           const body: unknown = await response.json();

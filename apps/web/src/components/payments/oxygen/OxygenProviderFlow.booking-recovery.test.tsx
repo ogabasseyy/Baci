@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { testBookingHomeAddress } from '@/lib/payments/oxygen/booking-home-address.test-support';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), capture: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ fetchWithCsrf: mocks.fetch }));
@@ -44,10 +45,14 @@ afterEach(() => {
   }
 });
 
+const confirmHome = async () =>
+  fireEvent.click(await screen.findByText('Use this as my home address'));
 it('shows a bank statement requirement after a rejected booking without claiming identity is unverified', async () => {
   mocks.fetch.mockClear();
   const id = '60000000-0000-4000-8000-000000000001';
   mocks.fetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({ address: testBookingHomeAddress });
     if (url.endsWith('/actions') && opts?.method === 'POST')
       return Response.json(
         {
@@ -78,6 +83,7 @@ it('shows a bank statement requirement after a rejected booking without claiming
     return Response.json({ workflow: { id } });
   });
   render(<OxygenProviderFlow orderId={id} productAmount={396000} />);
+  await confirmHome();
   await waitFor(() =>
     expect(
       screen.getByRole('button', { name: 'See full breakdown' })
@@ -112,6 +118,8 @@ it('shows one safe waiting state for an uncertain booking and refreshes without 
   const id = '60000000-0000-4000-8000-000000000001';
   let bookingSent = false;
   mocks.fetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({ address: testBookingHomeAddress });
     if (url.endsWith('/actions') && opts?.method === 'POST') {
       bookingSent = true;
       return Response.json(
@@ -143,6 +151,7 @@ it('shows one safe waiting state for an uncertain booking and refreshes without 
     });
   });
   render(<OxygenProviderFlow orderId={id} productAmount={396000} />);
+  await confirmHome();
   fireEvent.click(
     await screen.findByRole('button', { name: 'See full breakdown' })
   );
@@ -175,6 +184,8 @@ it('shows one safe waiting state for an uncertain booking and refreshes without 
 it('does not call an unconfirmed code incorrect when the provider check is unavailable', async () => {
   const id = '60000000-0000-4000-8000-000000000001';
   mocks.fetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({ address: testBookingHomeAddress });
     if (url.endsWith('/actions') && opts?.method === 'POST')
       return Response.json({}, { status: 503 });
     return Response.json(
@@ -209,6 +220,8 @@ it('shows the safe active-loan reason and support action without offering anothe
   mocks.fetch.mockClear();
   const id = '60000000-0000-4000-8000-000000000001';
   mocks.fetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({ address: testBookingHomeAddress });
     if (url.endsWith('/actions') && opts?.method === 'POST')
       return Response.json(
         {
@@ -245,6 +258,7 @@ it('shows the safe active-loan reason and support action without offering anothe
       merchantSlug="shop"
     />
   );
+  await confirmHome();
   await waitFor(() =>
     expect(
       screen.getByRole('button', { name: 'See full breakdown' })

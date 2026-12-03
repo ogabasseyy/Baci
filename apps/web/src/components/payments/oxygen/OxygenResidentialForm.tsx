@@ -5,6 +5,7 @@ import { OxygenResidentialFields } from './OxygenResidentialFields';
 import type { SubmitOxygenForm } from './OxygenVerificationForms';
 import { oxygenButtonClass } from './oxygen-checkout-styles';
 import {
+  type ResidentialAddress,
   type ResidentialProof,
   residentialAddress,
   residentialKeys,
@@ -13,15 +14,19 @@ import { useOxygenResidentialContext } from './use-oxygen-residential-context';
 export function OxygenResidentialForm({
   workflowId,
   prepared,
+  confirmedAddress,
   busy,
   submit,
 }: {
   workflowId?: string;
   prepared?: ResidentialProof;
+  confirmedAddress?: ResidentialAddress;
   busy: boolean;
   submit: SubmitOxygenForm;
 }) {
-  const context = useOxygenResidentialContext(workflowId);
+  const context = useOxygenResidentialContext(
+    confirmedAddress ? undefined : workflowId
+  );
   const [file, setFile] = useState<File | null>(prepared?.file ?? null);
   const [sending, setSending] = useState(false);
   const lock = useRef(false);
@@ -89,7 +94,12 @@ export function OxygenResidentialForm({
       }}
     >
       <OxygenResidentialFields
-        initial={enteredAddress ?? prepared?.address ?? context.address}
+        initial={
+          enteredAddress ??
+          prepared?.address ??
+          confirmedAddress ??
+          context.address
+        }
         checkout={
           !prepared && context.fromCheckout && Boolean(context.address.street)
         }

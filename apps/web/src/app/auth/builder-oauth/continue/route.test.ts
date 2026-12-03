@@ -18,11 +18,11 @@ vi.mock('../onboarding-flow', () => ({
 const { GET } = await import('./route');
 const { continuationCookie } = await import('../continuation');
 
-function request(kind: string, value: string, rsc = false) {
+function request(kind: string, value: string, rsc = false, intent?: string) {
   return new NextRequest('https://usebaci.com/auth/builder-oauth/continue', {
     headers: {
       ...(rsc ? { RSC: '1' } : {}),
-      cookie: `${continuationCookie}=${encodeURIComponent(JSON.stringify({ kind, value }))}`,
+      cookie: `${continuationCookie}=${encodeURIComponent(JSON.stringify({ kind, value, intent }))}`,
     },
   });
 }
@@ -79,4 +79,37 @@ it('leaves the continuation cookie for the document after a Next RSC request', a
   expect(response.status).toBe(204);
   expect(response.headers.get('set-cookie')).toBeNull();
   expect(await response.text()).toBe('');
+});
+
+it('rejects a mismatched signed onboarding state, expires the cookie, and permits a fresh valid continuation', async () => {
+  const callback =
+    'https://builder-auth.usebaci.com/upstream/callback?code=test';
+  const mismatched = await GET(
+    request(
+      'onboarding-callback',
+      `${callback}&state=wrong`,
+      false,
+      'signed-intent'
+    )
+  );
+  expect(mismatched.status).toBe(400);
+  expect(mismatched.headers.get('set-cookie')).toContain('Max-Age=0');
+  expect(await mismatched.text()).not.toContain('http-equiv="refresh"');
+
+  const cleared = await GET(
+    new NextRequest('https://usebaci.com/auth/builder-oauth/continue')
+  );
+  expect(cleared.status).toBe(400);
+  expect(await cleared.text()).toContain('start the connection again');
+
+  const restarted = await GET(
+    request(
+      'onboarding-callback',
+      `${callback}&state=state`,
+      false,
+      'signed-intent'
+    )
+  );
+  expect(restarted.status).toBe(200);
+  expect(await restarted.text()).toContain('code=test&amp;state=state');
 });

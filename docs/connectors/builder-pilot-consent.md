@@ -22,6 +22,10 @@ The route uses the signed-in user's Supabase session. It needs no client secret 
 
 When Supabase returns pending authorization details, the consent route checks the client ID, owner, scope, request ID, and exact callback. An auto-approved response can contain just a redirect URL. The consent route validates the signed-in pilot owner and the callback, then the broker alone establishes the code's client binding. The broker requires its browser-bound transaction, checks state and PKCE, and exchanges the code with its configured Supabase client credentials. GoTrue rejects an exchange if the authorization code belongs to a different OAuth client. [GoTrue code exchange client check](https://github.com/supabase/auth/blob/v2.197.0/internal/api/oauthserver/handlers.go#L340-L368)
 
+## Browser continuation
+
+The apex consent form uses a short-lived, host-only cookie to deliver a same-origin result document. That document opens the fixed broker callback in a new GET, which keeps the browser's form security policy in place. The legacy consent page receives only the opaque GoTrue authorization ID. The broker's separate browser cookie binds the exact expected OAuth state, PKCE verifier and nonce to the grant attempt. The broker consumes that transaction before completing the provider exchange and checks that the linked access-token identity matches the ID-token subject. A state mismatch or an absent or consumed transaction requires a fresh connection. The new-merchant continuation also checks the state against its signed onboarding intent before navigating.
+
 During setup, verify that `https://builder-auth.usebaci.com/upstream/callback` is registered only on the dedicated upstream Supabase OAuth client and that the web and broker client IDs refer to that same registration. Do not reuse the callback in other OAuth client registrations. The browser may reach the broker before an incorrectly bound code is rejected there.
 
 ## Verify

@@ -43,7 +43,9 @@ export async function exerciseBroker(isPilot: boolean) {
       }
       const verifier = randomBytes(32).toString('base64url');
       const authPath = `/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code', scope: 'openid offline_access storefront.read storefront.write', state: 'outer-state', nonce: 'outer-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource, prompt: 'consent' })}`;
-      async function authorize(failure?: 'changed-target' | 'create' | 'deny') {
+      async function authorize(
+        failure?: 'changed-target' | 'create' | 'deny' | 'upstream-state'
+      ) {
         const start = await send(authPath);
         assert.equal(start.status, 303);
         const interaction = requireString(start.location);
@@ -56,9 +58,20 @@ export async function exerciseBroker(isPilot: boolean) {
           [...jar.values()].some((c) => c.path.startsWith('/interaction/')),
           'real provider cookie is path-scoped'
         );
-        const innerReturn = await send(
-          `/upstream/callback?code=synthetic&state=${upstreamState()}`
-        );
+        const currentState = upstreamState();
+        const callbackPath = `/upstream/callback?code=synthetic&state=${currentState}`;
+        if (failure === 'upstream-state') {
+          const wrong = await send(
+            '/upstream/callback?code=synthetic&state=wrong'
+          );
+          assert.equal(wrong.status, 400);
+          assert.equal(wrong.location, undefined);
+          const replay = await send(callbackPath);
+          assert.equal(replay.status, 400);
+          assert.equal(replay.location, undefined);
+          return null;
+        }
+        const innerReturn = await send(callbackPath);
         assert.equal(innerReturn.status, 303);
         assert.equal(innerReturn.referrerPolicy, 'no-referrer');
         assert.match(
@@ -140,6 +153,7 @@ export async function exerciseBroker(isPilot: boolean) {
       if (pilot) {
         assert.equal(await authorize('create'), null);
         assert.equal(await authorize('deny'), null);
+        assert.equal(await authorize('upstream-state'), null);
       }
       const tokens = await authorize();
       assert(tokens);

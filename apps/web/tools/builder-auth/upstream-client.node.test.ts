@@ -31,7 +31,7 @@ test('only configured HTTPS upstream endpoints with no query credentials or alte
     );
 });
 
-test('exchanges a matching callback only at the configured upstream client and rejects a refused grant', async () => {
+test('rejects a mismatched callback state locally and exchanges only at the configured upstream client', async () => {
   const issuer = 'https://project.supabase.co/auth/v1';
   const redirectUri = 'https://builder-auth.usebaci.com/upstream/callback';
   const tokenEndpoint = `${issuer}/oauth/token`;
@@ -61,6 +61,14 @@ test('exchanges a matching callback only at the configured upstream client and r
   const callback = new URL(redirectUri);
   callback.searchParams.set('state', transaction.state);
   callback.searchParams.set('code', 'fixture-code-for-another-client');
+
+  const invalidState = new URL(callback);
+  invalidState.searchParams.set('state', 'different-browser-transaction');
+  await assert.rejects(
+    upstream.complete(invalidState, transaction),
+    /Reconnect Baci/
+  );
+  assert.equal(exchanges.length, 0);
 
   await assert.rejects(
     upstream.complete(callback, transaction),

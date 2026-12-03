@@ -79,11 +79,21 @@ describe('researchEkaetteProduct', () => {
   it('returns a grounded reply with a sanitized manufacturer source URL', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
+        id: 'resp_research_1',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
         status: 'completed',
         output: [
-          { type: 'web_search_call', status: 'completed' },
+          {
+            type: 'web_search_call',
+            id: 'ws_1',
+            status: 'completed',
+            action: { type: 'search', query: 'iPhone 13 MagSafe' },
+          },
           {
             type: 'message',
+            id: 'msg_1',
+            role: 'assistant',
             content: [
               {
                 type: 'output_text',
@@ -91,6 +101,9 @@ describe('researchEkaetteProduct', () => {
                 annotations: [
                   {
                     type: 'url_citation',
+                    start_index: 0,
+                    end_index: 54,
+                    title: 'iPhone 13 Tech Specs',
                     url: 'https://support.apple.com/en-us/111872?utm_source=test#top',
                   },
                 ],
@@ -98,11 +111,12 @@ describe('researchEkaetteProduct', () => {
             ],
           },
         ],
+        usage: { input_tokens: 40, output_tokens: 20 },
       })
     );
 
     const result = await researchEkaetteProduct({
-      model: 'gpt-4.1-mini',
+      model: 'gpt-6-luna',
       topic: 'MagSafe support',
       product: makeProduct(),
     });
@@ -114,16 +128,35 @@ describe('researchEkaetteProduct', () => {
       needsHuman: false,
       intent: 'details',
     });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('https://api.openai.com/v1/responses');
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({
+      model: 'gpt-6-luna',
+      store: false,
+      max_tool_calls: 1,
+      reasoning: { effort: 'none' },
+      service_tier: 'default',
+      prompt_cache_key: 'ekaette:product-research:v1',
+      tools: [
+        { type: 'web_search', filters: { allowed_domains: ['apple.com'] } },
+      ],
+    });
   });
 
   it('rejects answers whose citations point outside the manufacturer domain', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
+        id: 'resp_research_2',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
         status: 'completed',
         output: [
-          { type: 'web_search_call', status: 'completed' },
+          { type: 'web_search_call', id: 'ws_2', status: 'completed' },
           {
             type: 'message',
+            id: 'msg_2',
+            role: 'assistant',
             content: [
               {
                 type: 'output_text',
@@ -131,6 +164,9 @@ describe('researchEkaetteProduct', () => {
                 annotations: [
                   {
                     type: 'url_citation',
+                    start_index: 0,
+                    end_index: 22,
+                    title: 'Random Blog',
                     url: 'https://random-blog.example.com/iphone-13',
                   },
                 ],
@@ -138,6 +174,7 @@ describe('researchEkaetteProduct', () => {
             ],
           },
         ],
+        usage: { input_tokens: 40, output_tokens: 20 },
       })
     );
 

@@ -27,6 +27,7 @@ describe('read-only catalog tools', () => {
       'getProductDetails',
       'searchProducts',
     ]);
+    expect(tools.searchProducts.strict).toBe(false);
     await expect(
       tools.searchProducts.execute({ query: 'phone' })
     ).resolves.toBe(JSON.stringify(products));

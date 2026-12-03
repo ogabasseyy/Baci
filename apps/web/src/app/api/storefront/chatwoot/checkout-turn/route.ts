@@ -2,8 +2,8 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
 import { sanitizePromptInput } from '@/ai/provider';
 import {
+  buildOgabasseyOpenAIProviderOptions,
   getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
 import { readCartJsonBody } from '@/lib/cart/request-context';
 import { checkCartQuota } from '@/lib/cart/request-quota';
@@ -214,7 +214,11 @@ export async function POST(request: NextRequest) {
   try {
     const { object } = await generateObjectWithChain({
       chain: [provider],
-      providerOptions: { openai: OGABASSEY_MODEL_PROVIDER_OPTIONS.openai },
+      providerOptions: {
+        openai: buildOgabasseyOpenAIProviderOptions({
+          promptCacheKey: `ekaette:checkout-turn:v1:${parsed.data.step}`,
+        }),
+      },
       maxOutputTokens: 400,
       overallTimeoutMs: 12_000,
       abortSignal: request.signal,

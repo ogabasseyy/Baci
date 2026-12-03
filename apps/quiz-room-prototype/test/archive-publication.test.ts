@@ -40,7 +40,6 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   const now = Date.now();
   const eventId = 'event';
   const version = 'a'.repeat(64);
-  // The SQL manifest pins zero-padded room IDs in numeric index order.
   const pinnedRoomIds = [
     `${eventId}:room-0000`,
     `${eventId}:room-0001`,
@@ -236,6 +235,12 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   expect(invalidContinuation).toBe(false);
   expect(shouldInterrupt).toBe(false);
   expect(job.committedVersion(eventId)).toBeNull();
+  expect(getShard('attempt-shard:0').getEventIdForAttempt('a701')).toBe(
+    eventId
+  );
+  expect(getShard(`${eventId}:shard:0`).getEventIdForAttempt('a1')).toBe(
+    eventId
+  );
   expect(await get('/api/quiz/attempts/a701/result')).toMatchObject({
     availability: 'pending',
   });

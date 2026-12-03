@@ -8,7 +8,11 @@ Keep live events on `v1_pg_admissions` until the retention and account-deletion 
 
 Archive RPCs require the project `SUPABASE_ANON_KEY` at the gateway and `QUIZ_BATCH_WORKER_JWT` for the restricted database role.
 
-The Worker verifies a signed root and checksums for the parts before reading attempts. It excludes deleted or blocked attempts and aliases suppressed names when materializing results. Those changes affect results and leaderboard reads. The signed R2 objects remain intact. Settlement clears its temporary SQLite staging data, and the room and result shards have separate expiry rules. The repository defines no R2 expiry or account-deletion job for these objects.
+The Worker verifies a signed root and checksums for the parts before reading attempts. It excludes deleted or blocked attempts and aliases suppressed names when materializing results. The private shard metadata retains player and attempt IDs to apply later privacy updates and recognize the caller’s own result. Leaderboard responses expose display names, rank and score fields, and an own-player flag. The signed R2 objects remain intact. Settlement clears its temporary SQLite staging data, and the room and result shards have separate expiry rules. The repository defines no R2 expiry or account-deletion job for these objects.
+
+## Publication visibility
+
+Archive settlement stages each result page in both the attempt and event shard namespaces. Once all record and metadata writes and the materialization checkpoint succeed, the coordinator commits the publication version. The authenticated final result, leaderboard, and origin leaderboard redirect all require shard metadata to match that coordinator version before returning final results. A page retry may leave data staged on one shard while final reads remain gated.
 
 ## Room manifest compatibility
 

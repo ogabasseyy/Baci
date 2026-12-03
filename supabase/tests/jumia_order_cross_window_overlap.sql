@@ -23,7 +23,9 @@ DECLARE
   shared_key text; external_key text; provider_title text; ship_state text; vendor_status text; paid numeric;
   wire_digest text; original_digest text; original_updated text; updated_text text; created_text text;
   raw_listing text; raw_item jsonb; observed_listing jsonb; observed_items jsonb;
-  binding jsonb; projection jsonb; cache jsonb; claims jsonb; result jsonb; send jsonb; issued numeric;
+  binding jsonb; projection jsonb; cache jsonb; frame jsonb; frame_items jsonb; claims jsonb; result jsonb; send jsonb; issued numeric;
+  bound_schema boolean:=to_regprocedure('jumia_order_private.import_work_member_with_cache(uuid,text,text,jsonb,jsonb,jsonb)') IS NOT NULL;
+  split_drift boolean;
   should_hold boolean; blockers text[]:='{}';
 BEGIN
   -- Create real scopes; all receipts come from the private/signed operations.
@@ -137,19 +139,38 @@ BEGIN
           'product',jsonb_build_object('name',provider_title),'paidPrice',paid);
         ASSERT raw_item->>'shopId'='overlap-shop' AND raw_item#>>'{country,code}'='NG';
         observed_items:=jsonb_build_array(jsonb_build_object('name',raw_item#>>'{product,name}','price',raw_item->'paidPrice',
-          'quantity',1,'line_id',1,'line_extension_amount',raw_item->'paidPrice',
-          'fulfillment_data',jsonb_build_object('source_platform','jumia','jumia_order_item_id',raw_item->>'id')));
+          'quantity',1,'line_id',1,'line_extension_amount',raw_item->'paidPrice','image_url',NULL,
+          'item_description',raw_item#>>'{product,name}','sellers_item_id','SKU',
+          'fulfillment_data',jsonb_build_object('source_platform','jumia','jumia_order_item_id',raw_item->>'id','seller_sku','SKU','status',vendor_status)));
         IF item_count=2 THEN
           observed_items:=observed_items||jsonb_build_array(jsonb_build_object('name','Other independently observed item','price',1,
-            'quantity',1,'line_id',2,'line_extension_amount',1,
-            'fulfillment_data',jsonb_build_object('source_platform','jumia','jumia_order_item_id',external_key||'-second')));
+            'quantity',1,'line_id',2,'line_extension_amount',1,'image_url',NULL,
+            'item_description','Other independently observed item','sellers_item_id','SKU-2',
+            'fulfillment_data',jsonb_build_object('source_platform','jumia','jumia_order_item_id',external_key||'-second',
+              'seller_sku','SKU-2','status',vendor_status)));
         END IF;
         projection:=jsonb_build_object('order_number','JUMIA-'||external_key,'customer_name','Overlap fixture',
           'customer_email',external_key||'@example.test','customer_phone','','shipping_status',ship_state,'payment_status','paid',
           'total',paid,'subtotal',paid,'shipping_fee',0,'tax_amount',0,'discount_amount',0,'currency','NGN',
-          'original_currency','NGN','original_total',paid,'notes','Synthetic order','shipping_address','{}'::jsonb,
+          'original_currency','NGN','original_total',paid,'notes','Synthetic order',
+          'shipping_address','{"address":"Fixture Road","address_line1":"Fixture Road","city":"Lagos","state":"Lagos","postal_code":"","country":"Nigeria"}'::jsonb,
           'created_at',created_text,'updated_at',updated_text,'jumia_order_number',external_key,'jumia_status',vendor_status,'expected_item_count',item_count);
-        result:=jumia_order_private.import_work_member(lease_key,external_key,wire_digest,projection,observed_items);
+        SELECT jsonb_agg(jsonb_build_object('id',it#>'{fulfillment_data,jumia_order_item_id}',
+          'product',jsonb_build_object('name',it->'name','sellerSku',it->'sellers_item_id','imageUrl',NULL),
+          'status',it#>'{fulfillment_data,status}','itemPrice',it->'price','paidPrice',it->'price') ORDER BY x.n)
+          INTO frame_items FROM jsonb_array_elements(observed_items) WITH ORDINALITY x(it,n);
+        frame:=jsonb_build_object('jumia_order_number',external_key,'status',vendor_status,'customer_name','Overlap fixture',
+          'customer_phone','','shipping_address','{"firstName":"Fixture","lastName":"Overlap","address":"Fixture Road","city":"Lagos",
+            "postalCode":"","ward":"","region":"Lagos","countryName":"Nigeria"}'::jsonb,
+          'items',frame_items,'total_amount',paid,'currency','NGN','created_at_jumia',created_text);
+        -- This negative control simulates an old owner-only split import already
+        -- present during migration; it still cannot take the new cache authority.
+        split_drift:=pass=2 AND member=1 AND f.scenario='drift_after_import';
+        IF bound_schema AND NOT split_drift THEN
+          result:=jumia_order_private.import_work_member_with_cache(lease_key,external_key,wire_digest,projection,observed_items,frame);
+        ELSE
+          result:=jumia_order_private.import_work_member(lease_key,external_key,wire_digest,projection,observed_items);
+        END IF;
         canonical:=(result->>'canonicalId')::uuid;
         IF pass=2 AND member=1 AND should_hold THEN
           ASSERT result IS NULL,'legacy/conflicting evidence was blessed: '||f.scenario;
@@ -192,28 +213,34 @@ BEGIN
             FROM public.orders o JOIN public.order_items c ON c.order_id=o.id WHERE o.id=canonical;
           COMMIT;
           PERFORM set_config('app.audit_actor_user_id',f.owner_id::text,true);
-          ASSERT jumia_order_private.attest_work_window(binding)#>>'{members,0,status}'='pending';
-          ASSERT jumia_order_private.import_work_member(lease_key,external_key,wire_digest,projection,observed_items)=result;
+          ASSERT jumia_order_private.attest_work_window(binding)#>>'{members,0,status}'
+            =CASE WHEN bound_schema AND NOT split_drift THEN 'completed' ELSE 'pending' END;
+          IF bound_schema AND NOT split_drift THEN
+            ASSERT jumia_order_private.import_work_member_with_cache(lease_key,external_key,wire_digest,projection,observed_items,frame)=result;
+          ELSE
+            ASSERT jumia_order_private.import_work_member(lease_key,external_key,wire_digest,projection,observed_items)=result;
+          END IF;
           ASSERT EXISTS(SELECT FROM public.orders WHERE id=canonical AND xmin=current_order_xmin)
             AND EXISTS(SELECT FROM public.order_items WHERE order_id=canonical AND xmin=current_child_xmin);
-          IF f.scenario='drift_after_import' THEN
+          IF split_drift THEN
             COMMIT;
             UPDATE public.jumia_orders SET status='concurrent-legacy-edit' WHERE jumia_order_id=shared_key;
             COMMIT;
             PERFORM set_config('app.audit_actor_user_id',f.owner_id::text,true);
+            IF bound_schema THEN
+              ASSERT jumia_order_private.import_work_member_with_cache(lease_key,external_key,wire_digest,projection,observed_items,frame) IS NULL;
+            END IF;
           END IF;
         END IF;
-        cache:=jsonb_build_object('merchant_id',f.merchant_id,'jumia_order_id',external_key,'jumia_order_number',external_key,
-          'jumia_shop_id','overlap-shop','marketplace_key','overlap-market','status',vendor_status,'customer_name','Overlap fixture',
-          'customer_phone','','shipping_address','{}'::jsonb,'items',observed_items,'total_amount',paid,'currency','NGN',
-          'created_at_jumia',created_text,'baci_order_id',canonical,'notification_sent',false);
+        cache:=frame||jsonb_build_object('merchant_id',f.merchant_id,'jumia_order_id',external_key,
+          'jumia_shop_id','overlap-shop','marketplace_key','overlap-market','baci_order_id',canonical,'notification_sent',false);
         issued:=floor(extract(epoch FROM clock_timestamp()));
         claims:=jsonb_build_object('role','jumia_order_scheduler','aud','jumia-order-storage','lease',lease_key,
           'environment','staging','order_id',external_key,'canonical_id',canonical,'iat',issued,'exp',issued+15);
         PERFORM set_config('request.jwt.claims',(claims||'{"operation":"cache"}'::jsonb)::text,true);
         SET LOCAL SESSION AUTHORIZATION authenticator;
         SET LOCAL ROLE jumia_order_scheduler;
-        IF pass=2 AND member=1 AND f.scenario='drift_after_import' THEN
+        IF split_drift THEN
           ASSERT NOT public.write_jumia_order_scheduler_cache(lease_key,cache),'signed cache write overwrote committed legacy drift';
           SET LOCAL ROLE NONE;
           SET LOCAL SESSION AUTHORIZATION DEFAULT;
@@ -261,7 +288,7 @@ BEGIN
         SET LOCAL SESSION AUTHORIZATION DEFAULT;
         IF pass=2 AND member=1 THEN
           ASSERT (SELECT attempt_id=original_attempt FROM jumia_order_private.notification_receipt WHERE order_id=external_key);
-          ASSERT (SELECT status=vendor_status AND total_amount=paid AND items#>>'{0,price}'=paid::text AND xmin=current_cache_xmin
+          ASSERT (SELECT status=vendor_status AND total_amount=paid AND items#>>'{0,paidPrice}'=paid::text AND xmin=current_cache_xmin
             FROM public.jumia_orders WHERE jumia_order_id=external_key),'lost ACK rewrote cache or fresh provider fields were dropped';
         END IF;
       END LOOP;

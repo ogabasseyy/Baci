@@ -8,7 +8,10 @@ import {
   buildJumiaCanonicalFields,
   buildJumiaImportItemFields,
 } from './order-sync-import-fields';
-import { formatJumiaOrderTimestamp } from './order-sync-mappers';
+import {
+  buildJumiaProviderCacheFrame,
+  formatJumiaOrderTimestamp,
+} from './order-sync-mappers';
 import type { runJumiaWebOrderSync } from './web-order-sync';
 import {
   isBoundedJumiaStorageKey,
@@ -30,14 +33,15 @@ type Ports = Pick<
   | 'finish_jumia_order_scheduler_cursor'
 >;
 type WindowRequest = Parameters<Ports['attestOrderWindow']>[0];
+type FinishArgs = Readonly<{ p_lease: string; p_upper: string }>;
+type ImportLine = ReturnType<typeof buildJumiaImportItemFields>[number];
 type ImportArgs = Readonly<{
   p_lease: string;
   p_order: string;
   p_listing: string;
   p_projection: Readonly<ReturnType<typeof buildJumiaCanonicalFields>>;
-  p_items: readonly Readonly<
-    ReturnType<typeof buildJumiaImportItemFields>[number]
-  >[];
+  p_items: readonly Readonly<ImportLine>[];
+  p_cache_frame: Readonly<ReturnType<typeof buildJumiaProviderCacheFrame>>;
 }>;
 /** Trusted injected transport for these exact jumia_order_private operations.
  * Return the decoded scalar result only after commit. Busy, canceled, rolled
@@ -46,18 +50,13 @@ type ImportArgs = Readonly<{
 export type ExecuteJumiaOrderSql = (
   ...call:
     | [
-        operation: 'attest_work_window',
-        args: Readonly<{ p_request: WindowRequest }>,
-        signal: AbortSignal,
+        'attest_work_window',
+        Readonly<{ p_request: WindowRequest }>,
+        AbortSignal,
       ]
-    | [operation: 'import_work_member', args: ImportArgs, signal: AbortSignal]
-    | [
-        operation: 'finish_work_window',
-        args: Readonly<{ p_lease: string; p_upper: string }>,
-        signal: AbortSignal,
-      ]
+    | ['import_work_member_with_cache', ImportArgs, AbortSignal]
+    | ['finish_work_window', FinishArgs, AbortSignal]
 ) => Promise<unknown>;
-
 const uuid = z.custom<string>(isJumiaOrderUuid);
 const storageKey = z.custom<string>(isBoundedJumiaStorageKey);
 const namedScope = storageKey.refine(
@@ -135,11 +134,9 @@ function parseWindow(input: WindowRequest): WindowRequest | null {
     return null;
   return pinJumiaOrderWindow(parsed.data);
 }
-
 function isCanonicalMoney(value: number) {
   return Number.isFinite(value) && value >= 0 && value <= MAX_CANONICAL_MONEY;
 }
-
 function buildImportArgs(
   leaseId: Parameters<Ports['persistCanonicalOrderAndItems']>[0],
   orderInput: Parameters<Ports['persistCanonicalOrderAndItems']>[1],
@@ -176,6 +173,7 @@ function buildImportArgs(
     return null;
   const projection = buildJumiaCanonicalFields(order, items);
   const lines = buildJumiaImportItemFields(items);
+  const cache = buildJumiaProviderCacheFrame(order, items);
   if (
     ![
       projection.total,
@@ -187,13 +185,15 @@ function buildImportArgs(
     ].every(isCanonicalMoney) ||
     lines.some((item) => !item.name.trim() || !isCanonicalMoney(item.price)) ||
     Buffer.byteLength(JSON.stringify(projection), 'utf8') > 32_768 ||
-    Buffer.byteLength(JSON.stringify(lines), 'utf8') > 524_288
+    Buffer.byteLength(JSON.stringify(lines), 'utf8') > 524_288 ||
+    Buffer.byteLength(JSON.stringify(cache), 'utf8') > 524_288
   )
     return null;
   return Object.freeze({
     p_lease: leaseId,
     p_order: order.id,
     p_listing: getJumiaOrderListingFingerprint(order),
+    p_cache_frame: Object.freeze(cache),
     p_projection: Object.freeze({
       ...projection,
       shipping_address: Object.freeze(projection.shipping_address),
@@ -261,7 +261,7 @@ export function createJumiaWebOrderDurablePorts(
         if (!args) return null;
         const raw = await committed(
           execute,
-          'import_work_member',
+          'import_work_member_with_cache',
           args,
           signal
         );

@@ -30,15 +30,16 @@ function statement([operation, args]: Call): [string, unknown[]] {
         'SELECT jumia_order_private.attest_work_window(p_request => $1::jsonb) AS result',
         [JSON.stringify(args.p_request)],
       ];
-    case 'import_work_member':
+    case 'import_work_member_with_cache':
       return [
-        'SELECT jumia_order_private.import_work_member(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb) AS result',
+        'SELECT jumia_order_private.import_work_member_with_cache(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb) AS result',
         [
           args.p_lease,
           args.p_order,
           args.p_listing,
           JSON.stringify(args.p_projection),
           JSON.stringify(args.p_items),
+          JSON.stringify(args.p_cache_frame),
         ],
       ];
     case 'finish_work_window':
@@ -55,18 +56,26 @@ function isObject(value: unknown): value is object {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function scalar(response: Result | null, operation: Call[0]) {
+function singleDataField(
+  response: Result | null,
+  command: string,
+  key: string
+) {
   if (
-    response?.command !== 'SELECT' ||
+    response?.command !== command ||
     !Array.isArray(response.rows) ||
     response.rows.length !== 1
   )
     throw unconfirmed();
   const row: unknown = response.rows[0];
   if (!isObject(row) || Reflect.ownKeys(row).length !== 1) throw unconfirmed();
-  const data = Object.getOwnPropertyDescriptor(row, 'result');
+  const data = Object.getOwnPropertyDescriptor(row, key);
   if (!data || !Object.hasOwn(data, 'value')) throw unconfirmed();
-  const value: unknown = data.value;
+  return data.value as unknown;
+}
+
+function scalar(response: Result | null, operation: Call[0]) {
+  const value = singleDataField(response, 'SELECT', 'result');
   if (operation === 'finish_work_window') {
     if (typeof value !== 'boolean') throw unconfirmed();
   } else if (value !== null && !isObject(value)) {
@@ -135,6 +144,12 @@ export function createJumiaWebOrderCommitExecutor(
         throw unconfirmed();
       const durability = await query(DURABILITY);
       if (!hasTag(durability, 'SET') || active.getTransactionStatus() !== 'T')
+        throw unconfirmed();
+      const fsync = await query('SHOW fsync');
+      if (
+        singleDataField(fsync, 'SHOW', 'fsync') !== 'on' ||
+        active.getTransactionStatus() !== 'T'
+      )
         throw unconfirmed();
       const selected = await query(sql, values);
       if (active.getTransactionStatus() !== 'T') throw unconfirmed();

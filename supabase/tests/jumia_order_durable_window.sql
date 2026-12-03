@@ -9,7 +9,8 @@ DECLARE
   u uuid:=gen_random_uuid(); m uuid:=gen_random_uuid(); i uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); oauth uuid:=gen_random_uuid();
   l uuid; renewed uuid; final_lease uuid; canonical uuid; result jsonb; request jsonb; items jsonb; projection jsonb;
   old_lease uuid; too_many_orders jsonb; too_many_items jsonb; at_item_limit jsonb;
-  payload jsonb; claims jsonb; attempt uuid; issued numeric;
+  payload jsonb; cache_frame jsonb; claims jsonb; attempt uuid; issued numeric;
+  bound_schema boolean:=to_regprocedure('jumia_order_private.import_work_member_with_cache(uuid,text,text,jsonb,jsonb,jsonb)') IS NOT NULL;
   parent_xmin xid; child_id uuid; child_xmin xid;
   upper_cursor timestamptz:=date_trunc('second',clock_timestamp())-interval '1 second';
   prior timestamptz:=upper_cursor-interval '1 hour';
@@ -114,10 +115,12 @@ BEGIN
   projection:=jsonb_build_object('order_number','JUMIA-'||i,'customer_name','Fixture','customer_email',i||'@example.test',
     'customer_phone','','shipping_status','pending','payment_status','unpaid','total',1,'subtotal',1,'shipping_fee',0,
     'tax_amount',0,'discount_amount',0,'currency','NGN','original_currency','NGN','original_total',1,
-    'notes','Synthetic import','shipping_address','{}'::jsonb,'created_at',seen_at,'updated_at',seen_at,
+    'notes','Synthetic import','shipping_address','{"address":"","address_line1":"","city":"","state":"","postal_code":"","country":""}'::jsonb,
+    'created_at',seen_at,'updated_at',seen_at,
     'jumia_order_number','1','jumia_status','pending','expected_item_count',1);
-  items:=jsonb_build_array(jsonb_build_object('name','Synthetic item','price',1,'quantity',1,
-    'line_id',1,'line_extension_amount',1,'fulfillment_data',jsonb_build_object('source_platform','jumia','jumia_order_item_id','line-1')));
+  items:='[{"name":"Synthetic item","price":1,"quantity":1,"line_id":1,"line_extension_amount":1,
+    "image_url":null,"item_description":"Synthetic item","sellers_item_id":"SKU",
+    "fulfillment_data":{"source_platform":"jumia","jumia_order_item_id":"line-1","seller_sku":"SKU","status":"pending"}}]'::jsonb;
   ASSERT jumia_order_private.attest_work_window(jsonb_set(request,'{members,0,totalItems}','2')) IS NULL,
     'same digest hid a changed exact planned item count';
   ASSERT jumia_order_private.attest_work_window(request)#>>'{members,0,status}'='pending';
@@ -155,35 +158,50 @@ BEGIN
   ASSERT jumia_order_private.attest_work_window(request)#>>'{members,0,status}'='pending';
   ASSERT jumia_order_private.import_work_member(renewed,external_key,fingerprint,projection,items)=result;
 
-  payload:=jsonb_build_object('merchant_id',m,'jumia_order_id',external_key,'jumia_order_number','1','jumia_shop_id','work-shop',
-    'marketplace_key','work-market','status','new','customer_name','Fixture','customer_phone','','shipping_address','{}'::jsonb,
-    'items','[{"id":"line-1"}]'::jsonb,'total_amount',1,'currency','NGN','created_at_jumia',seen_at,'baci_order_id',canonical,
-    'notification_sent',false);
+  cache_frame:=jsonb_build_object('jumia_order_number','1','status','pending','customer_name','Fixture','customer_phone','',
+    'shipping_address','{"firstName":"Fixture","lastName":"","address":"","city":"","postalCode":"","ward":"","region":"","countryName":""}'::jsonb,
+    'items','[{"id":"line-1","product":{"name":"Synthetic item","sellerSku":"SKU","imageUrl":null},
+      "status":"pending","itemPrice":1,"paidPrice":1}]'::jsonb,'total_amount',1,'currency','NGN','created_at_jumia',seen_at);
+  payload:=cache_frame||jsonb_build_object('merchant_id',m,'jumia_order_id',external_key,'jumia_shop_id','work-shop',
+    'marketplace_key','work-market','baci_order_id',canonical,'notification_sent',false);
   issued:=floor(extract(epoch FROM clock_timestamp()));
   claims:=jsonb_build_object('role','jumia_order_scheduler','aud','jumia-order-storage','lease',renewed,'environment','staging',
     'order_id',external_key,'canonical_id',canonical,'iat',issued,'exp',issued+15);
   PERFORM set_config('request.jwt.claims',(claims||'{"operation":"cache"}'::jsonb)::text,true);
   SET LOCAL SESSION AUTHORIZATION authenticator;
   SET LOCAL ROLE jumia_order_scheduler;
-  ASSERT public.write_jumia_order_scheduler_cache(renewed,payload),'exact import could not enter existing cache path';
+  IF bound_schema THEN
+    ASSERT NOT public.write_jumia_order_scheduler_cache(renewed,payload),'unbound native cache was independently writable';
+    SET LOCAL ROLE NONE;
+    SET LOCAL SESSION AUTHORIZATION DEFAULT;
+    ASSERT jumia_order_private.import_work_member_with_cache(renewed,external_key,fingerprint,projection,items,cache_frame)=result;
+    SET LOCAL SESSION AUTHORIZATION authenticator;
+    SET LOCAL ROLE jumia_order_scheduler;
+  END IF;
+  ASSERT public.write_jumia_order_scheduler_cache(renewed,payload),'exact scoped cache could not be acknowledged';
   SET LOCAL ROLE NONE;
   SET LOCAL SESSION AUTHORIZATION DEFAULT;
 
-  INSERT INTO public.order_items(order_id,name,price,quantity) VALUES(canonical,'Unattested child',1,1);
-  PERFORM set_config('request.jwt.claims',(claims||'{"operation":"notification_claim"}'::jsonb)::text,true);
-  SET LOCAL SESSION AUTHORIZATION authenticator;
-  SET LOCAL ROLE jumia_order_scheduler;
-  ASSERT public.write_jumia_order_scheduler_notification(renewed,external_key,canonical,NULL) IS NULL,
-    'a changed physical child set earned a send permit';
-  SET LOCAL ROLE NONE;
-  SET LOCAL SESSION AUTHORIZATION DEFAULT;
-  ASSERT jumia_order_private.attest_work_window(request) IS NULL, 'extra FK child did not hold the window';
-  ASSERT jumia_order_private.import_work_member(renewed,external_key,fingerprint,projection,items) IS NULL;
-  ASSERT NOT jumia_order_private.finish_work_window(renewed,upper_cursor);
-  ASSERT (SELECT last_sync_at=prior FROM public.marketplace_integrations WHERE id=i);
-  -- Remove only the never-attested test row; the exact originally imported tuples still exist.
-  DELETE FROM public.order_items WHERE order_id=canonical AND name='Unattested child';
+  BEGIN
+    INSERT INTO public.order_items(order_id,name,price,quantity) VALUES(canonical,'Unattested child',1,1);
+    PERFORM set_config('request.jwt.claims',(claims||'{"operation":"notification_claim"}'::jsonb)::text,true);
+    SET LOCAL SESSION AUTHORIZATION authenticator;
+    SET LOCAL ROLE jumia_order_scheduler;
+    ASSERT public.write_jumia_order_scheduler_notification(renewed,external_key,canonical,NULL) IS NULL,
+      'a changed physical child set earned a send permit';
+    SET LOCAL ROLE NONE;
+    SET LOCAL SESSION AUTHORIZATION DEFAULT;
+    ASSERT jumia_order_private.attest_work_window(request) IS NULL, 'extra FK child did not hold the window';
+    ASSERT jumia_order_private.import_work_member(renewed,external_key,fingerprint,projection,items) IS NULL;
+    ASSERT NOT jumia_order_private.finish_work_window(renewed,upper_cursor);
+    ASSERT (SELECT last_sync_at=prior FROM public.marketplace_integrations WHERE id=i);
+    -- Roll back the entire probe. A compensating DELETE can produce a new
+    -- parent tuple via the production tax trigger and is not the old receipt.
+    RAISE SQLSTATE 'U1001';
+  EXCEPTION WHEN SQLSTATE 'U1001' THEN NULL;
+  END;
   ASSERT jumia_order_private.attest_work_window(request)#>>'{members,0,status}'='pending';
+  PERFORM set_config('request.jwt.claims',(claims||'{"operation":"notification_claim"}'::jsonb)::text,true);
   SET LOCAL SESSION AUTHORIZATION authenticator;
   SET LOCAL ROLE jumia_order_scheduler;
   attempt:=(public.write_jumia_order_scheduler_notification(renewed,external_key,canonical,NULL)->>'attemptId')::uuid;

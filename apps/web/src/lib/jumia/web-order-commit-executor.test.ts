@@ -4,6 +4,7 @@ import {
   buildJumiaCanonicalFields,
   buildJumiaImportItemFields,
 } from './order-sync-import-fields';
+import { buildJumiaProviderCacheFrame } from './order-sync-mappers';
 import { createJumiaWebOrderCommitExecutor } from './web-order-commit-executor';
 import type { ExecuteJumiaOrderSql } from './web-order-durable-ports';
 
@@ -40,12 +41,13 @@ const canonical = {
 };
 const projection = buildJumiaCanonicalFields(order, [item]);
 const lines = buildJumiaImportItemFields([item]);
+const frame = buildJumiaProviderCacheFrame(order, [item]);
 const begin = 'BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE';
 const durability = "SET LOCAL synchronous_commit = 'on'";
 const attestSql =
   'SELECT jumia_order_private.attest_work_window(p_request => $1::jsonb) AS result';
 const importSql =
-  'SELECT jumia_order_private.import_work_member(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb) AS result';
+  'SELECT jumia_order_private.import_work_member_with_cache(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb) AS result';
 const finishSql =
   'SELECT jumia_order_private.finish_work_window(p_lease => $1::uuid,p_upper => $2::timestamptz) AS result';
 const result = (command: string, rows: unknown[] = []) => ({ command, rows });
@@ -80,9 +82,10 @@ function setup(initial: WireStatus = 'I') {
     setState: (next: WireStatus) => {
       state = next;
     },
-    start: () => {
+    start: (fsync: 'on' | 'off' = 'on') => {
       reply('BEGIN', 'T');
       reply('SET', 'T');
+      reply('SHOW', 'T', [{ fsync }]);
     },
     finish: () =>
       execute(
@@ -99,8 +102,15 @@ const importArgs = {
   p_listing: listingFingerprint,
   p_projection: projection,
   p_items: lines,
+  p_cache_frame: frame,
 };
-
+it('does not issue work when PostgreSQL reports fsync off', async () => {
+  const job = setup();
+  job.start('off');
+  await expect(job.finish()).rejects.toThrow('unconfirmed');
+  expect(job.query.mock.calls).toEqual([[begin], [durability], ['SHOW fsync']]);
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
+});
 it.each([
   [
     ['attest_work_window', { p_request: window }],
@@ -109,7 +119,7 @@ it.each([
     { ...window, status: 'ready' },
   ],
   [
-    ['import_work_member', importArgs],
+    ['import_work_member_with_cache', importArgs],
     importSql,
     [
       lease,
@@ -117,6 +127,7 @@ it.each([
       listingFingerprint,
       JSON.stringify(projection),
       JSON.stringify(lines),
+      JSON.stringify(frame),
     ],
     canonical,
   ],
@@ -144,6 +155,7 @@ it.each([
   expect(job.query.mock.calls).toEqual([
     [begin],
     [durability],
+    ['SHOW fsync'],
     [sql, values],
     ['COMMIT'],
   ]);
@@ -157,7 +169,7 @@ it.each([
 
 it.each([
   [['attest_work_window', { p_request: window }], null],
-  [['import_work_member', importArgs], null],
+  [['import_work_member_with_cache', importArgs], null],
   [['finish_work_window', { p_lease: lease, p_upper: upper }], false],
 ] as const)('commits a correctly typed held result for %j', async (call, value) => {
   const job = setup();
@@ -166,7 +178,7 @@ it.each([
   job.reply('COMMIT', 'I');
   expect(await job.execute(...call, job.controller.signal)).toBe(value);
   expect(job.query.mock.calls.at(-1)).toEqual(['COMMIT']);
-  expect(job.query).toHaveBeenCalledTimes(4);
+  expect(job.query).toHaveBeenCalledTimes(5);
   expect(job.dispose).toHaveBeenCalledExactlyOnceWith('reuse');
 });
 
@@ -201,6 +213,7 @@ it.each([
   expect(job.query.mock.calls.map(([sql]) => sql)).toEqual([
     begin,
     durability,
+    'SHOW fsync',
     finishSql,
   ]);
   expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
@@ -224,11 +237,16 @@ it.each([
       kind === 'extra commit rows' ? [{}] : []
     );
   await expect(
-    job.execute('import_work_member', importArgs, job.controller.signal)
+    job.execute(
+      'import_work_member_with_cache',
+      importArgs,
+      job.controller.signal
+    )
   ).rejects.toThrow(/^Jumia order transaction unconfirmed$/);
   expect(job.query.mock.calls.map(([sql]) => sql)).toEqual([
     begin,
     durability,
+    'SHOW fsync',
     importSql,
     'COMMIT',
   ]);
@@ -272,7 +290,7 @@ it.each([
   if (phase === 'select') pending.reject(Error('late synthetic failure'));
   else pending.resolve(result('COMMIT'));
   await new Promise<void>((resolve) => setImmediate(resolve));
-  expect(job.query).toHaveBeenCalledTimes(phase === 'select' ? 3 : 4);
+  expect(job.query).toHaveBeenCalledTimes(phase === 'select' ? 4 : 5);
   expect(job.acquire).toHaveBeenCalledOnce();
   expect(job.dispose).toHaveBeenCalledTimes(1);
 });

@@ -18,7 +18,6 @@ import {
 
 vi.mock('@/env', () => ({}));
 vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }));
-
 const fingerprint =
   'v1:sha256:7c229c4cd9b312d28717ef54fa5d7a7aa5624a484dfe5eb1a8abc807d2b745ee';
 const window = {
@@ -45,12 +44,11 @@ const window = {
     },
   ],
 };
-
 function sqlDefaults(...[operation, args]: Parameters<ExecuteJumiaOrderSql>) {
   switch (operation) {
     case 'attest_work_window':
       return Promise.resolve(readyWindow(args.p_request));
-    case 'import_work_member':
+    case 'import_work_member_with_cache':
       return Promise.resolve({ canonicalId, jumiaOrderId: order.id });
     case 'finish_work_window':
       return Promise.resolve(true);
@@ -62,7 +60,6 @@ it('composes the real dormant driver through the exact three SQL operations', as
   const job = setup();
   job.reply(listing, itemsPage);
   const ports = createJumiaWebOrderDurablePorts(execute);
-
   expect(
     await runJumiaWebOrderSync(job.scope, { ...job.ports, ...ports })
   ).toEqual({ failed: false, stockHeld: 0 });
@@ -74,11 +71,16 @@ it('composes the real dormant driver through the exact three SQL operations', as
   );
   expect(execute).toHaveBeenNthCalledWith(
     2,
-    'import_work_member',
+    'import_work_member_with_cache',
     {
       p_lease: leaseId,
       p_order: 'jumia-order-1',
       p_listing: fingerprint,
+      p_cache_frame: expect.objectContaining({
+        status: 'ready_to_ship',
+        total_amount: 250_000,
+        items: [expect.objectContaining({ paidPrice: 245_000 })],
+      }),
       p_projection: {
         order_number: 'JUMIA-12345',
         customer_name: 'Ada Lovelace',
@@ -140,7 +142,6 @@ it('composes the real dormant driver through the exact three SQL operations', as
   expect(execute).toHaveBeenCalledTimes(3);
   expect(job.ports.claimOrderNotification).toHaveBeenCalledOnce();
 });
-
 it.each([
   'unconfirmed commit',
   'late fulfillment',
@@ -150,7 +151,8 @@ it.each([
   const started = Promise.withResolvers<AbortSignal>();
   const pending = Promise.withResolvers<unknown>();
   const execute = vi.fn<ExecuteJumiaOrderSql>((...call) => {
-    if (call[0] !== 'import_work_member') return sqlDefaults(...call);
+    if (call[0] !== 'import_work_member_with_cache')
+      return sqlDefaults(...call);
     started.resolve(call[2]);
     return pending.promise;
   });
@@ -174,12 +176,11 @@ it.each([
   expect(remove).toHaveBeenCalledExactlyOnceWith('abort', expect.any(Function));
   expect(execute.mock.calls.map(([operation]) => operation)).toEqual([
     'attest_work_window',
-    'import_work_member',
+    'import_work_member_with_cache',
   ]);
   expect(job.ports.write_jumia_order_scheduler_cache).not.toHaveBeenCalled();
   expect(job.ports.claimOrderNotification).not.toHaveBeenCalled();
 });
-
 it('refuses mismatched receipt scope and an unsupported OAuth-shaped request', async () => {
   const signal = new AbortController().signal;
   const execute = vi.fn<ExecuteJumiaOrderSql>(async () => ({

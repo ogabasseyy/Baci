@@ -104,19 +104,14 @@ export function resolveJumiaOrderMarketplaceKey(
     : integration.marketplace_key?.trim() || 'default';
 }
 
-export function buildJumiaCacheRow(
-  integration: MarketplaceIntegrationRow,
+/** Provider data only. The protected import binds tenant/order IDs and
+ * notification state independently, never from this projection. */
+export function buildJumiaProviderCacheFrame(
   order: JumiaOrder,
-  items: JumiaOrderItem[] | null,
-  existing: ExistingJumiaOrderRow | undefined,
-  baciOrderId: string
+  items: readonly JumiaOrderItem[] | null
 ) {
   return {
-    merchant_id: integration.merchant_id,
-    jumia_order_id: order.id,
     jumia_order_number: sanitizeText(order.number, 120),
-    jumia_shop_id: integration.shop_id || JUMIA_DEFAULT_SHOP_ID,
-    marketplace_key: resolveJumiaOrderMarketplaceKey(integration),
     status: sanitizeText(order.status, 80),
     customer_name: getCustomerName(order),
     customer_phone: '',
@@ -137,6 +132,27 @@ export function buildJumiaCacheRow(
     total_amount: order.totalAmount.value,
     currency: order.totalAmount.currency,
     created_at_jumia: order.createdAt,
+  };
+}
+
+export function buildJumiaCacheRow(
+  integration: MarketplaceIntegrationRow,
+  order: JumiaOrder,
+  items: JumiaOrderItem[] | null,
+  existing: ExistingJumiaOrderRow | undefined,
+  baciOrderId: string
+) {
+  const { jumia_order_number, ...provider } = buildJumiaProviderCacheFrame(
+    order,
+    items
+  );
+  return {
+    merchant_id: integration.merchant_id,
+    jumia_order_id: order.id,
+    jumia_order_number,
+    jumia_shop_id: integration.shop_id || JUMIA_DEFAULT_SHOP_ID,
+    marketplace_key: resolveJumiaOrderMarketplaceKey(integration),
+    ...provider,
     baci_order_id: baciOrderId,
     notification_sent: existing?.notification_sent ?? false,
   };

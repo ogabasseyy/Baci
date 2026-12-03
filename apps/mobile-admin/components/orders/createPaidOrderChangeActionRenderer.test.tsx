@@ -26,6 +26,7 @@ vi.mock('react-native', () => ({
     </button>
   ),
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
 it('disables a busy action while preserving its selected state and key', () => {

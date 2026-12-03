@@ -1,16 +1,18 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { oxygenActiveLoanMessage } from '@/lib/payments/oxygen/booking-rejection';
 import { oxygenCustomerStep } from '@/lib/payments/oxygen/customer-step';
 import { trackOxygenJourney } from '@/lib/payments/oxygen/journey-events';
 import { OxygenApplicationLoading } from './OxygenApplicationLoading';
 import { OxygenBookedPlanReview } from './OxygenBookedPlanReview';
+import { OxygenBookingHomeScope } from './OxygenBookingHomeScope';
 import { OxygenCompletedApplication } from './OxygenCompletedApplication';
 import { OxygenPendingConfirmation } from './OxygenPendingConfirmation';
 import { OxygenProductSummary } from './OxygenProductSummary';
 import { OxygenProviderStages } from './OxygenProviderStages';
 import { OxygenSignIn } from './OxygenSignIn';
 import { OxygenWorkflowError } from './OxygenWorkflowError';
+import { OxygenBookingHomeContext } from './oxygen-booking-home-context';
 import { shouldReviewOxygenBooking } from './oxygen-booking-review';
 import { canRefreshSavedOxygenOffers } from './oxygen-offer-refresh';
 import type { OxygenProviderFlowProps } from './oxygen-provider-flow-types';
@@ -26,7 +28,11 @@ import { useOxygenSavedUpdates } from './use-oxygen-saved-updates';
 import { useOxygenSelfieHandoff } from './use-oxygen-selfie-handoff';
 
 export function OxygenProviderFlow(props: OxygenProviderFlowProps) {
-  return <OxygenProviderSession key={props.orderId} {...props} />;
+  return (
+    <OxygenBookingHomeScope key={props.orderId}>
+      <OxygenProviderSession {...props} />
+    </OxygenBookingHomeScope>
+  );
 }
 function OxygenProviderSession({
   orderId,
@@ -66,6 +72,7 @@ function OxygenProviderSession({
   const s = snapshot?.state;
   const [acceptedPlanReference, setAcceptedPlanReference] = useState<string>();
   const acceptance = useOxygenPlanAcceptance();
+  const [bookingAddress, confirmHome] = useContext(OxygenBookingHomeContext);
   const reviewBookedPlan = shouldReviewOxygenBooking(
     snapshot,
     acceptedPlanReference
@@ -241,6 +248,8 @@ function OxygenProviderSession({
       {snapshot && (
         <OxygenProviderStages
           snapshot={snapshot}
+          bookingAddress={bookingAddress}
+          onBookingAddressChange={confirmHome}
           flow={{
             orderId,
             productAmount,

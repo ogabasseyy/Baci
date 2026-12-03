@@ -7928,10 +7928,15 @@ describe('POST /api/orders — invoice payment method email attachment', () => {
     };
     expect(receiptOrder.shipping_address?.country).toBe('CA');
     expect(receiptOrder.shipping_address?.postal_code).toBe('M5V 3L9');
-    expect(receiptOrder.items?.[0]).toMatchObject({
-      description: expect.stringContaining('Includes device assurance fee'),
-      line_extension_amount: 1050,
-    });
+    expect(receiptOrder.items).toMatchObject([
+      { line_extension_amount: 1000 },
+      {
+        product_name: 'Ogabassey Assurance',
+        line_extension_amount: 50,
+        vat_category_code: 'O',
+        vat_amount: 0,
+      },
+    ]);
     expect(pdfOptions.documentDate).toBeInstanceOf(Date);
     expect(pdfOptions.dueDate).toBeInstanceOf(Date);
     expect(pdfOptions.dueDate.getTime()).toBe(

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-02T23:06:40+00:00",
-  "source_revision": "731a9f68c132a8d7cf53589da452c95e40430be5",
-  "evidence_digest": "c1de86870f0012433c7759bf1fb967e527f84c617d5b12d94d30f97df820f7fd",
-  "claims_digest": "07ee36789aa026057ae8374a7c8d9411f11e642ff83e5ba144397837db8973f8",
-  "review_scope": "Source evidence only. Re-reviewed payment configuration and checkout payment availability (apps/mobile-admin/app/(admin)/payment-methods.tsx, apps/web/src/components/storefront/ogabassey/pages/checkout/components/payment-step-availability.ts) after adding merchant-customizable Pay on Delivery catalog/subtotal rules and grouped checkout eligibility gating. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-03T03:36:28+00:00",
+  "source_revision": "8e973e4edfc2442166041e23b2379e2b84b7b8ef",
+  "evidence_digest": "0e2402ad5f1c4de80652561ecf68af14ae3bf27366aec64a1f3c1cc77e180b6c",
+  "claims_digest": "85a13c070e2526e0000e03651a58fe586982bb819b58bb91367ba68d71a4835b",
+  "review_scope": "Source evidence only. Re-reviewed the full-code storefront MCP claim against the builder tool registry, disabled production composition, preview delivery, runner qualification package and Linux OCI child output limits. The runner now applies its existing per-kind output ceilings to stdout and stderr. The synthetic qualification evidence and production activation restrictions are unchanged.",
   "capabilities": [
     {
       "id": "payments",

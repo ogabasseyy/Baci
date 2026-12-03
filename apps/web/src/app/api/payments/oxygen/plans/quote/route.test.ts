@@ -108,8 +108,11 @@ it('rejects a new pickup quote without a confirmed home address', async () => {
     )
     .mockReturnValueOnce(row({ delivery_method: 'pickup' }));
   m.auth.mockResolvedValue({ user: { id: 'customer' }, supabase: { from } });
-  expect(
-    (await POST(request({ ...input, homeAddress: undefined }))).status
-  ).toBe(422);
+  const response = await POST(request({ ...input, homeAddress: undefined }));
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({
+    code: 'OXYGEN_ACTION_NOT_DISPATCHED',
+    dispatchState: 'not_dispatched',
+  });
   expect(m.quote).not.toHaveBeenCalled();
 });

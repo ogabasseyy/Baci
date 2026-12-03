@@ -63,8 +63,12 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof OxygenActionPreflightError)
       return NextResponse.json(
-        { error: error.message },
-        { status: 422, headers }
+        {
+          code: error.code,
+          error: error.message,
+          dispatchState: 'not_dispatched',
+        },
+        { status: 409, headers }
       );
     return NextResponse.json(
       {

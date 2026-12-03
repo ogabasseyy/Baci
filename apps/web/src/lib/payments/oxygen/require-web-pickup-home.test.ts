@@ -6,7 +6,7 @@ vi.mock('server-only', () => ({}));
 import { testBookingHomeAddress } from './booking-home-address.test-support';
 import { assertWebBookingHomeAddress } from './require-web-pickup-home';
 
-function fixture(channel: string, method: string) {
+function fixture(channel: string, method: string | null) {
   const from = vi.fn();
   for (const data of [
     {
@@ -33,6 +33,7 @@ it.each([
   'pickup',
   'pickup_station',
   'airport',
+  null,
 ])('requires an owned web %s order to supply a home address', async (method) => {
   const { client } = fixture('web', method);
   await expect(
@@ -40,6 +41,24 @@ it.each([
   ).rejects.toMatchObject({
     code: 'OXYGEN_ACTION_NOT_DISPATCHED',
   });
+});
+
+it('rejects an incomplete home address at the preflight boundary', async () => {
+  const { client, from } = fixture('web', 'pickup');
+  await expect(
+    assertWebBookingHomeAddress(client, 'workflow', {
+      ...testBookingHomeAddress,
+      street: '',
+    })
+  ).rejects.toMatchObject({ code: 'OXYGEN_ACTION_NOT_DISPATCHED' });
+  expect(from).not.toHaveBeenCalled();
+});
+
+it('retains the existing delivery fallback for legacy callers', async () => {
+  const { client } = fixture('web', 'door');
+  await expect(
+    assertWebBookingHomeAddress(client, 'workflow')
+  ).resolves.toBeUndefined();
 });
 
 it('does not change requests from existing native clients', async () => {

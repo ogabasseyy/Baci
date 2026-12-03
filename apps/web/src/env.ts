@@ -1,7 +1,10 @@
 // src/env.ts
 import z from 'zod';
 import { getAddressAutocompleteKvCredentialIssue } from '@/lib/address-autocomplete-kv-credentials';
-import { BUILDER_PILOT_MCP_HOST } from '@/lib/builder-connector/resource';
+import {
+  assertPrivateBuilderPilotServerEnvironment,
+  isPrivateBuilderPilot,
+} from '@/lib/builder-connector/private-pilot-environment';
 import { DEFAULT_ROOT_DOMAIN } from '@/lib/default-root-domain';
 import { normalizeEnvBoolean } from '@/lib/env-boolean';
 import { readHostedSavingsEnvironment } from '@/lib/hosted-savings-environment';
@@ -168,13 +171,6 @@ function httpsOrLocalhostUrl(name: string) {
     .refine(isAllowedLlmServerUrl, {
       message: `${name} must use HTTPS (except for http:// on loopback)`,
     });
-}
-
-function isPrivateBuilderPilot() {
-  return (
-    process.env.BUILDER_PRIVATE_PILOT === '1' &&
-    process.env.NEXT_PUBLIC_ROOT_DOMAIN === BUILDER_PILOT_MCP_HOST
-  );
 }
 
 const serverSchema = z
@@ -861,26 +857,7 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
       }
     : {};
 
-  if (privatePilot) {
-    // Only NODE_ENV is configurable from the web server environment in the
-    // pilot. The broker and preview runtime load their own dedicated config.
-    const disallowed = Object.entries({
-      ...serverEnv,
-      BACI_WORKER_PROFILE: process.env.BACI_WORKER_PROFILE,
-      MYCOVER_SECRET_KEY: process.env.MYCOVER_SECRET_KEY,
-      PIGGYVEST_API_BASE_URL: process.env.PIGGYVEST_API_BASE_URL,
-      PVB_SECRET_KEY: process.env.PVB_SECRET_KEY,
-    }).flatMap(([key, value]) =>
-      key !== 'NODE_ENV' && value !== undefined
-        ? [`${key} is prohibited in the private builder pilot`]
-        : []
-    );
-    if (disallowed.length > 0) {
-      throw new Error(
-        `❌ Invalid environment variables: ${disallowed.join(', ')}`
-      );
-    }
-  }
+  if (privatePilot) assertPrivateBuilderPilotServerEnvironment(serverEnv);
 
   // Validate client side
   const parsedClient = clientSchema.safeParse(clientEnv);

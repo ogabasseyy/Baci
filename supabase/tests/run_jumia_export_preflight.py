@@ -10,7 +10,8 @@ import subprocess
 import tempfile
 import uuid
 
-from run_jumia_preflight_proof_expiry import bounded_worker_order, proof_expiry_checks, real_receipt_races
+from run_jumia_preflight_proof_expiry import (bounded_worker_order, proof_expiry_checks,
+                                             real_receipt_races, rejection_fences, stale_cold_shortlist)
 
 HERE = Path(__file__).resolve().parent
 VERSIONS = ("20261022133541", "20261202222529", "20261203020137", "20261203020138",
@@ -145,7 +146,7 @@ def test(sql, holder, proof_only=False, proof_check="all"):
         " ALTER DEFAULT PRIVILEGES IN SCHEMA jumia_pf GRANT ALL ON TABLES"
         " TO anon, authenticated, service_role;")
     for suffix in ("jumia_preflight_connection_proof", "jumia_preflight_first_acquisition_fences",
-                   "jumia_preflight_cold_start_recovery"):
+                   "jumia_preflight_cold_start_recovery", "jumia_preflight_rejected_cold_receipts"):
         migration, = (HERE.parent / "migrations").glob(f"*_{suffix}.sql")
         sql(migration.read_text())
     if proof_only:
@@ -162,6 +163,9 @@ def test(sql, holder, proof_only=False, proof_check="all"):
             real_receipt_races(sql, holder, seed, worker, send, line, CLAIM)
         if proof_check in ("all", "recovery-order"):
             bounded_worker_order(sql, seed, worker, CLAIM)
+        if proof_check in ("all", "recovery-stale-shortlist"):
+            stale_cold_shortlist(sql, seed, worker, CLAIM)
+            rejection_fences(sql, holder, seed, worker, send, line, CLAIM)
         if proof_check in ("all", "race", "queue"):
             proof_expiry_checks(sql, holder, seed, worker, send, line, CLAIM, proof_check)
         return
@@ -238,7 +242,8 @@ def main():
     args = argparse.ArgumentParser()
     args.add_argument("--proof-only", action="store_true")
     args.add_argument("--proof-check", default="all",
-                      choices=("all", "scope", "race", "queue", "recovery", "recovery-race", "recovery-order"))
+                      choices=("all", "scope", "race", "queue", "recovery", "recovery-race", "recovery-order",
+                               "recovery-stale-shortlist"))
     options = args.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     with tempfile.TemporaryDirectory(prefix="jumia-pf-", dir="/tmp") as socket:

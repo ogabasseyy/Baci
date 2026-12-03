@@ -169,6 +169,26 @@ BEGIN
     FROM jumia_pf.proof_receipt WHERE id=old_id),'original evidence remains immutable';
   ASSERT NOT EXISTS (SELECT FROM jumia_pf.reservation WHERE batch_id=b),'proof replacement does not claim or reserve';
 
+  BEGIN
+    UPDATE public.products SET sku='COLD-DRIFTED' WHERE id=p;
+    issued:=floor(extract(epoch FROM clock_timestamp()));
+    SET LOCAL SESSION AUTHORIZATION authenticator;
+    SET LOCAL ROLE jumia_preflight_worker;
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('role','jumia_preflight_worker',
+      'jumia_preflight_context','server-duplicate-preflight','jti',gen_random_uuid(), 'iat',issued,'exp',issued+15)::text,true);
+    ASSERT public.claim_jumia_export_preflight('production') IS NULL,'locked source drift cannot acquire the scope';
+    RESET SESSION AUTHORIZATION;
+    ASSERT (SELECT rejected_cold_receipt_id=new_id AND NOT acquired AND NOT invalidated
+      FROM jumia_pf.destination WHERE batch_id=b),'only this exact receipt was retired from cold claim';
+    ASSERT NOT EXISTS (SELECT FROM jumia_pf.reservation WHERE batch_id=b);
+    UPDATE public.products SET sku='COLD-RECOVERY' WHERE id=p;
+    SET LOCAL SESSION AUTHORIZATION authenticator;
+    SET LOCAL ROLE jumia_preflight_worker;
+    ASSERT public.claim_jumia_export_preflight('production') IS NULL,'restored source cannot reuse a retired receipt';
+    RESET SESSION AUTHORIZATION;
+    RAISE SQLSTATE 'P5001';
+  EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
+
   issued:=floor(extract(epoch FROM clock_timestamp()));
   SET LOCAL SESSION AUTHORIZATION authenticator;
   SET LOCAL ROLE jumia_preflight_worker;

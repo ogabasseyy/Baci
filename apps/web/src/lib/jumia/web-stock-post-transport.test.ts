@@ -216,49 +216,79 @@ it('does not record an otherwise valid ID from a ranged response', async () => {
 });
 
 it.each([
-  true,
-  false,
-])('the real commit store gates the coordinator wire (ack: %s)', async (ack) => {
+  'ack',
+  'lost',
+  'release unknown',
+])('the real commit store gates the coordinator wire (%s)', async (outcome) => {
   const job = mockJob();
   const events: string[] = [];
-  const store = createJumiaWebStockCommitStore(async () => ({
-    query: async (sql, parameters) => {
-      const command = sql.split(' ')[0];
-      events.push(command);
-      if (command === 'COMMIT' && !ack)
-        throw Error('synthetic lost COMMIT response');
-      if (command !== 'SELECT') return { command, rows: [] };
-      const [batchId, leaseId, proofId, authorityId, permitId, , , wireSha256] =
-        parameters ?? [];
-      return {
-        command,
-        rows: [
-          {
-            receipt: {
-              status: 'provisional',
-              batchId,
-              leaseId,
-              proofId,
-              authorityId,
-              permitId,
-              wireSha256,
-              attemptId,
+  const ack = outcome !== 'lost';
+  const authorized = outcome === 'ack';
+  // Model the existing 182000 receipt surviving a lost client acknowledgment.
+  // Deliberately keep the loaded work stale for the next coordinator run.
+  let committed = false;
+  const store = createJumiaWebStockCommitStore(async () => {
+    let state: 'I' | 'T' = 'I';
+    return {
+      getTransactionStatus: () => state,
+      query: async (sql, parameters) => {
+        const command = sql.split(' ')[0];
+        events.push(command);
+        if (command === 'BEGIN') state = 'T';
+        if (command === 'SHOW') return { command, rows: [{ fsync: 'on' }] };
+        if (command === 'ROLLBACK') state = 'I';
+        if (command === 'COMMIT') {
+          state = 'I';
+          committed = true;
+          if (!ack) throw Error('synthetic lost COMMIT response');
+        }
+        if (command !== 'SELECT') return { command, rows: [] };
+        if (committed) return { command, rows: [{ receipt: null }] };
+        const tuple = parameters ?? [];
+        return {
+          command,
+          rows: [
+            {
+              receipt: {
+                status: 'provisional',
+                batchId: tuple[0],
+                leaseId: tuple[1],
+                proofId: tuple[2],
+                authorityId: tuple[3],
+                permitId: tuple[4],
+                wireSha256: tuple[7],
+                attemptId,
+              },
             },
-          },
-        ],
-      };
-    },
-    dispose: (disposition) => events.push(disposition),
-  }));
+          ],
+        };
+      },
+      dispose: (disposition) => {
+        events.push(disposition);
+        return outcome !== 'release unknown';
+      },
+    };
+  });
   job.commitExactFrame.mockImplementation(store.commitExactFrame);
   job.send.mockImplementationOnce(async () => {
     events.push('wire');
     return Response.json({ feedId }, { status: 201 });
   });
-  expect(await job.run()).toBe(ack ? 'accepted' : 'held');
+  expect(await job.run()).toBe(authorized ? 'accepted' : 'held');
+  expect(committed).toBe(true);
+  const steps = ['BEGIN', 'SET', 'SHOW', 'SELECT'];
+  if (!ack) {
+    const restarted = mockJob();
+    restarted.commitExactFrame.mockImplementation(store.commitExactFrame);
+    expect(await restarted.run()).toBe('held');
+    expect(restarted.send).not.toHaveBeenCalled();
+    expect(restarted.recordStockAcceptance).not.toHaveBeenCalled();
+  }
+  expect(job.send).toHaveBeenCalledTimes(authorized ? 1 : 0);
+  expect(job.recordStockAcceptance).toHaveBeenCalledTimes(authorized ? 1 : 0);
   expect(events).toEqual(
     ack
-      ? ['BEGIN', 'SET', 'SELECT', 'COMMIT', 'reuse', 'wire']
-      : ['BEGIN', 'SET', 'SELECT', 'COMMIT', 'discard']
+      ? [...steps, 'COMMIT', 'reuse', ...(authorized ? ['wire'] : [])]
+      : [...steps, 'COMMIT', 'discard', ...steps, 'ROLLBACK', 'reuse']
   );
 });

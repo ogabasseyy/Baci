@@ -12,15 +12,19 @@ type Frame = Readonly<{
 type Result = Readonly<{ command: string; rows: readonly unknown[] }>;
 type Disposition = 'reuse' | 'discard';
 type Session = Readonly<{
-  /** Raw node-postgres result; never synthesize or normalize command tags. */
+  /** Raw result for this exact statement, resolved only after ReadyForQuery. */
   query: (text: string, values?: unknown[]) => Promise<Result>;
-  /** Discard destroys the physical session; it must not return to the pool. */
-  dispose: (disposition: Disposition) => void;
+  /** The latest raw PostgreSQL ReadyForQuery status. */
+  getTransactionStatus: () => 'I' | 'T' | 'E' | null;
+  /** Return true synchronously only after handing back the idle session or
+   * physically destroying it for discard. Never pool a discarded session. */
+  dispose: (disposition: Disposition) => boolean;
 }>;
 type AcquireSession = (signal: AbortSignal) => Promise<Session | null>;
 
 const BEGIN = 'BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE';
 const ENFORCE_DURABILITY = "SET LOCAL synchronous_commit = 'on'";
+const SHOW_FSYNC = 'SHOW fsync';
 const SELECT =
   'SELECT jumia_stock_private.commit_source_stock_attempt($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::numeric,$7::numeric,$8::text) AS receipt';
 const QUOTA_TTL_SECONDS = 15;
@@ -34,7 +38,8 @@ function record(value: unknown): value is object {
 }
 
 function dataField(value: object, key: string): unknown {
-  return Object.getOwnPropertyDescriptor(value, key)?.value;
+  const field = Object.getOwnPropertyDescriptor(value, key);
+  return field && Object.hasOwn(field, 'value') ? field.value : undefined;
 }
 
 function exactAttempt(value: unknown, frame: Frame): string | null {
@@ -59,11 +64,36 @@ function noRowTag(result: Result | null, command: string): boolean {
   );
 }
 
-function dispose(session: Session, disposition: Disposition): void {
+function scalar(
+  result: Result | null,
+  command: 'SHOW' | 'SELECT',
+  column: 'fsync' | 'receipt'
+) {
+  if (
+    result?.command !== command ||
+    !Array.isArray(result.rows) ||
+    result.rows.length !== 1
+  )
+    return undefined;
+  const row = result.rows[0];
+  return record(row) && Reflect.ownKeys(row).length === 1
+    ? dataField(row, column)
+    : undefined;
+}
+
+function dispose(session: Session, disposition: Disposition) {
   try {
-    session.dispose(disposition);
+    const acknowledged: unknown = session.dispose(disposition);
+    if (acknowledged === true) return true;
+    // A nonconforming driver may return a promise or thenable. Drain any
+    // eventual rejection, but never wait for or accept a late release.
+    void Promise.resolve()
+      .then(() => acknowledged)
+      .catch(() => undefined);
+    return false;
   } catch {
-    // Never surface driver errors or attempt to hand off a session twice.
+    // Never surface driver errors, authorize a send, or hand off twice.
+    return false;
   }
 }
 
@@ -99,6 +129,7 @@ export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
       let session: Session | null = null;
       let disposition: Disposition = 'discard';
       let confirmedAttempt: string;
+      let disposed = false;
       try {
         if (signal.aborted) return null;
         const acquisition = acquireSession(signal).then((acquired) => {
@@ -110,7 +141,8 @@ export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
           return acquired;
         });
         const active = await Promise.race([acquisition, aborted.promise]);
-        if (!active || signal.aborted) return null;
+        if (active?.getTransactionStatus() !== 'I' || signal.aborted)
+          return null;
         const issued = Math.floor(Date.now() / 1_000);
         const expires = issued + QUOTA_TTL_SECONDS;
         if (
@@ -120,19 +152,30 @@ export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
         )
           return null;
 
-        const begin = await Promise.race([
-          active.query(BEGIN),
-          aborted.promise,
-        ]);
-        if (!noRowTag(begin, 'BEGIN') || signal.aborted) return null;
+        const query = async (
+          sql: string,
+          expectedState: 'I' | 'T',
+          values?: unknown[]
+        ) => {
+          if (signal.aborted) return null;
+          const result = await Promise.race([
+            values ? active.query(sql, values) : active.query(sql),
+            aborted.promise,
+          ]);
+          return !signal.aborted &&
+            active.getTransactionStatus() === expectedState
+            ? (result ?? null)
+            : null;
+        };
+        if (!noRowTag(await query(BEGIN, 'T'), 'BEGIN')) return null;
         // Do not inherit a pooled session's asynchronous commit setting.
-        const durability = await Promise.race([
-          active.query(ENFORCE_DURABILITY),
-          aborted.promise,
-        ]);
-        if (!noRowTag(durability, 'SET') || signal.aborted) return null;
-        const selected = await Promise.race([
-          active.query(SELECT, [
+        if (!noRowTag(await query(ENFORCE_DURABILITY, 'T'), 'SET')) return null;
+        // Preflight blocks unsafe sessions before admission. SQL 182000 also
+        // checks fsync at the write, so preflight cannot replace that check.
+        if (scalar(await query(SHOW_FSYNC, 'T'), 'SHOW', 'fsync') !== 'on')
+          return null;
+        const receipt = scalar(
+          await query(SELECT, 'T', [
             batchId,
             leaseId,
             proofId,
@@ -142,33 +185,20 @@ export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
             expires,
             wireSha256,
           ]),
-          aborted.promise,
-        ]);
-        if (selected?.command !== 'SELECT' || signal.aborted) return null;
-        const row =
-          Array.isArray(selected.rows) && selected.rows.length === 1
-            ? selected.rows[0]
-            : null;
-        const attemptId =
-          record(row) && Reflect.ownKeys(row).length === 1
-            ? exactAttempt(dataField(row, 'receipt'), frame)
-            : null;
-        if (signal.aborted) return null;
-        if (!attemptId) {
-          const rolledBack = await Promise.race([
-            active.query('ROLLBACK'),
-            aborted.promise,
-          ]);
-          if (noRowTag(rolledBack, 'ROLLBACK') && !signal.aborted)
+          'SELECT',
+          'receipt'
+        );
+        if (receipt === null) {
+          // Only an exact SQL NULL is a known refusal. Malformed or uncertain
+          // responses discard the connection without issuing more SQL.
+          if (noRowTag(await query('ROLLBACK', 'I'), 'ROLLBACK'))
             disposition = 'reuse';
           return null;
         }
 
-        const committed = await Promise.race([
-          active.query('COMMIT'),
-          aborted.promise,
-        ]);
-        if (!noRowTag(committed, 'COMMIT') || signal.aborted) return null;
+        const attemptId = exactAttempt(receipt, frame);
+        if (!attemptId || !noRowTag(await query('COMMIT', 'I'), 'COMMIT'))
+          return null;
         disposition = 'reuse';
         confirmedAttempt = attemptId;
       } catch {
@@ -176,9 +206,9 @@ export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
         return null;
       } finally {
         signal.removeEventListener('abort', cancel);
-        if (session) dispose(session, disposition);
+        if (session) disposed = dispose(session, disposition);
       }
-      return signal.aborted
+      return !disposed || signal.aborted
         ? null
         : Object.freeze({
             ...frame,

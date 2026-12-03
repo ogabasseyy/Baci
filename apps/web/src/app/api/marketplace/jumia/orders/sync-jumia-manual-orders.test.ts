@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 
 const mocks = vi.hoisted(() => ({
   getAllOrders: vi.fn(),
@@ -165,6 +166,36 @@ describe('syncJumiaManualOrders', () => {
 
     expect(result).toEqual({ synced: 0, newOrders: 0 });
     expect(upserted).toHaveLength(0);
+  });
+
+  it.each([
+    new JumiaRetainedTransportError({ phase: 'not-sent', reason: 'admission' }),
+    new JumiaRetainedTransportError({
+      phase: 'attempted',
+      reason: 'transport',
+    }),
+  ])('does not move the sync timestamp on retained item failure: $reason', async (failure) => {
+    const upserted: Record<string, unknown>[] = [];
+    const integrationUpdates: Record<string, unknown>[] = [];
+    const supabase = supabaseMock({
+      scopeRows: [{ marketplace_key: 'Jumia Nigeria' }],
+      upserted,
+      integrationUpdates,
+    });
+    mocks.getOrderItems.mockRejectedValueOnce(failure);
+
+    await expect(
+      syncJumiaManualOrders({
+        supabase: supabase as never,
+        merchantId: 'merchant-1',
+        integrationId: 'integration-1',
+        jumiaClient: jumiaClient as never,
+      })
+    ).rejects.toBe(failure);
+
+    expect(upserted).toHaveLength(0);
+    expect(integrationUpdates).toHaveLength(0);
+    expect(mocks.notifyJumiaOrder).not.toHaveBeenCalled();
   });
 
   it('aborts before fetching when the scope lookup fails', async () => {

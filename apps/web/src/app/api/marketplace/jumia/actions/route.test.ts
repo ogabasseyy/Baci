@@ -1,14 +1,19 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 
 const m = vi.hoisted(() => ({
   pack: vi.fn(),
+  bind: vi.fn(),
   providers: vi.fn(),
   user: vi.fn(),
   client: vi.fn(),
   orderItems: vi.fn(),
   cancel: vi.fn(),
   syncStatus: vi.fn(),
+}));
+vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
+  bindRetainedJumiaWebClient: m.bind,
 }));
 vi.mock('@/lib/jumia/fulfillment', () => ({
   packOrderV2: m.pack,
@@ -156,6 +161,60 @@ describe('Jumia actions all-items detection', () => {
       error: 'Unable to verify order items with Jumia. Try again.',
     });
     expect(m.cancel).not.toHaveBeenCalled();
+    expect(m.syncStatus).not.toHaveBeenCalled();
+  });
+
+  it('preserves quota denial during explicit item verification without cancelling', async () => {
+    const jumiaClient = { shopId: 'shop-1' };
+    m.user.mockResolvedValue({ data: { user: { id: 'U' } } });
+    m.client.mockResolvedValue(jumiaClient);
+    m.bind.mockImplementationOnce((client, scope, signal) => {
+      expect(client).toBe(jumiaClient);
+      expect(scope).toBe('actions');
+      expect(signal).toBe(request.signal);
+      m.orderItems.mockRejectedValueOnce(
+        new JumiaRetainedTransportError({
+          phase: 'not-sent',
+          reason: 'admission',
+        })
+      );
+    });
+    const { POST } = await import('./route');
+    const request = new NextRequest('http://localhost', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'cancel',
+        integrationId: INTEGRATION_ID,
+        orderId: 'ORDER-1',
+        itemIds: ['ITEM-1'],
+      }),
+    });
+    m.orderItems.mockResolvedValue({ items: [{ id: 'ITEM-1' }] });
+    m.cancel.mockResolvedValue({ success: { total: 1 }, error: { total: 0 } });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(503);
+    expect(m.cancel).not.toHaveBeenCalled();
+    expect(m.syncStatus).not.toHaveBeenCalled();
+  });
+
+  it('warns operators to verify Jumia when cancellation acknowledgment is lost', async () => {
+    m.cancel.mockRejectedValueOnce(
+      new JumiaRetainedTransportError({
+        phase: 'attempted',
+        reason: 'transport',
+      })
+    );
+
+    const response = await postCancel(['ITEM-1', 'ITEM-2']);
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error:
+        'Jumia did not confirm this action. Check Jumia before trying again.',
+    });
+    expect(m.cancel).toHaveBeenCalledTimes(1);
     expect(m.syncStatus).not.toHaveBeenCalled();
   });
 });

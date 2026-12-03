@@ -7,9 +7,11 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import { JumiaClient } from '@/lib/jumia/client';
 import { cancelItems, printLabels, readyToShip } from '@/lib/jumia/fulfillment';
 import { JumiaApiError } from '@/lib/jumia/helpers';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { getOrderItems } from '@/lib/jumia/orders';
 import { logger } from '@/lib/logger';
 import { createClient } from '@/lib/supabase/server';
@@ -124,6 +126,7 @@ export async function POST(request: NextRequest) {
       }
       throw err;
     }
+    bindRetainedJumiaWebClient(jumiaClient, 'actions', request.signal);
 
     // Get item IDs if not provided
     // Track whether the caller targeted all items (eligible for order-level status update)
@@ -258,6 +261,18 @@ export async function POST(request: NextRequest) {
     }
   } catch (error: unknown) {
     logger.error({ message: 'Jumia Action Error', error });
+    if (
+      error instanceof JumiaRetainedTransportError &&
+      error.phase === 'attempted'
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Jumia did not confirm this action. Check Jumia before trying again.',
+        },
+        { status: error.status }
+      );
+    }
     // ZodError check retained as defense-in-depth for any downstream schema parsing
     const rawStatus =
       error instanceof z.ZodError

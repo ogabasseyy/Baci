@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { JumiaClient } from '@/lib/jumia/client';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { getOrderItems } from '@/lib/jumia/orders';
 import { logger } from '@/lib/logger';
 
@@ -43,6 +44,12 @@ export async function resolveJumiaActionTargetItems(
         orderItems.items.every((item) => suppliedIds.has(item.id)),
     };
   } catch (error: unknown) {
+    if (
+      error instanceof JumiaRetainedTransportError &&
+      error.phase === 'not-sent'
+    ) {
+      throw error;
+    }
     logger.warn({ message: 'Jumia all-items check failed', error });
     return {
       ok: false,

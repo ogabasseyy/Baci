@@ -4,6 +4,7 @@ import {
   getUserAccess,
   hasPermission,
 } from '@/lib/api-auth';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import {
   JumiaApiError,
   JumiaClient,
@@ -117,6 +118,7 @@ export async function GET(
       throw err;
     }
 
+    bindRetainedJumiaWebClient(jumiaClient, 'order-items', request.signal);
     const orderItems = await getOrderItems(jumiaClient, id);
 
     return NextResponse.json({

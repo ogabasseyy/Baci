@@ -29,10 +29,9 @@ const repoRoot = eventPipelineGovernedPaths.repoRoot();
 const currentSource = (path: string) =>
   readFileSync(join(repoRoot, path), 'utf8');
 
-it('keeps the R3 RPC issuers outside the real general production RPC closure', () => {
+it('keeps scheduler and proof RPC issuers outside the general production RPC closure', () => {
   const governed = eventPipelineGovernedPaths.collect(repoRoot);
   for (const [path, names] of [
-    [quota, ['reserve_jumia_request_slot']],
     [proof, [proofRead]],
     [
       scheduler,

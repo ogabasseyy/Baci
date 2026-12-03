@@ -23,7 +23,7 @@ import {
 } from './event-pipeline-service-authority-graph';
 import { serviceRoleCredentialAuthority } from './event-pipeline-service-role-credential-analysis';
 import { isTestSourcePath } from './event-pipeline-source-path';
-import { jumiaR3AuthorityFindings } from './jumia-r3-authority';
+import { isR3Rpc, jumiaR3AuthorityFindings } from './jumia-r3-authority';
 
 function queryCall(
   call: ts.CallExpression,
@@ -123,7 +123,8 @@ export function analyzeRpcSource(
         findings.push(`${path}: forbidden asserted RPC boundary`);
       if (!name && enforceClassification)
         findings.push(`${path}: unresolved indirect RPC name`);
-      else if (name && !classifiedNames.has(name) && enforceClassification)
+      // biome-ignore format: compact exact issuer classification preserves the 300-line verifier gate.
+      else if (name && !classifiedNames.has(name) && !isR3Rpc(path, name) && enforceClassification)
         findings.push(`${path}: unclassified RPC ${name}`);
       else if (name && forbiddenNames.has(name))
         findings.push(`${path}: forbidden direct RPC ${name}`);

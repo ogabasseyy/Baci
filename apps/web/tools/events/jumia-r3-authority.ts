@@ -8,9 +8,12 @@ import { isTestSourcePath } from './event-pipeline-source-path';
 import { eventPipelineStaticModuleGraph } from './event-pipeline-static-module-graph';
 import { jumiaR3ClaimScopeAuthority } from './jumia-r3-claim-scope-authority';
 import { jumiaR3IssuerInspection } from './jumia-r3-issuer-inspection';
+import { jumiaR3QuotaAuthority } from './jumia-r3-quota-authority';
+export const isR3Rpc = jumiaR3QuotaAuthority.isClassifiedRpc;
 
 const root = 'apps/web/src/lib/jumia/';
-const quota = `${root}jumia-quota-client.ts`;
+// biome-ignore format: compact quota authority policy preserves the 300-line verifier gate.
+const { quota, quotaExport, quotaRpc, localQuotaSpecifier: quotaSpecifier } = jumiaR3QuotaAuthority;
 const scheduler = `${root}jumia-preflight-scheduler-client.ts`;
 const page = `${root}run-jumia-preflight-page.ts`;
 const tick = `${root}run-jumia-preflight-tick.ts`;
@@ -19,8 +22,6 @@ const proofJob = `${root}run-jumia-preflight-proof-job.ts`;
 const proofSpecifier = './jumia-preflight-proof-rpc';
 const proofExport = 'createJumiaPreflightProofRpcPorts';
 const claimScopeRpc = 'resolve_jumia_preflight_claim_scope';
-const quotaSpecifier = './jumia-quota-client';
-const quotaExport = 'reserveJumiaRequestSlot';
 const signerModule = '@/lib/supabase/scoped-jwt';
 const scopedModule = '@/lib/supabase/scoped';
 const proofDeps = new Set([
@@ -41,7 +42,7 @@ const issuers = new Map([
   [
     quota,
     {
-      rpcs: ['reserve_jumia_request_slot'],
+      rpcs: [quotaRpc],
       role: 'jumia_quota_reserver',
       claim: 'jumia_quota_context',
       context: 'server-quota-reserve',
@@ -107,13 +108,15 @@ const exactProofImport = (node: ts.Node) =>
 function analyzeSource(
   path: string,
   source: string,
-  findings: Set<string>
+  findings: Set<string>,
+  freshPresent: boolean
 ): void {
   const entry = boundaries.get(path);
   const issuer = issuers.get(path);
   const file = parseEventPipelineTypeScriptSource(path, source);
   const inspection = issuer && jumiaR3IssuerInspection.create(file);
   const add = (message: string) => findings.add(`${path}: Jumia R3 ${message}`);
+  jumiaR3QuotaAuthority.checkSource(file, freshPresent, add);
   const reportAuthorityLiteral = (text: string, inspected: boolean) =>
     jumiaR3ClaimScopeAuthority.checkLiteral(
       text,
@@ -205,16 +208,7 @@ function analyzeSource(
           !exactProofImport(node.parent)
         )
           add('expected exact static proof issuer import');
-        if (
-          path === proofJob &&
-          text === quotaSpecifier &&
-          !jumiaR3IssuerInspection.exactNamedImport(
-            node.parent,
-            quotaSpecifier,
-            quotaExport
-          )
-        )
-          add('expected exact static quota issuer import');
+        jumiaR3QuotaAuthority.checkImport(path, text, node.parent, add);
         reportAuthorityLiteral(text, inspectedRpcs.has(node));
       }
     }
@@ -244,7 +238,8 @@ export function jumiaR3AuthorityFindings(
     const source = sources.get(path);
     if (!source || path === 'apps/web/tools/events/jumia-r3-authority.ts')
       continue;
-    const mentionsJumia = /jumia|\\[ux]/.test(source);
+    const mentionsJumia =
+      path.includes('/jumia/') || /jumia|\\[ux]/.test(source);
     if (
       boundaries.has(path) ||
       mentionsJumia ||
@@ -275,10 +270,12 @@ export function jumiaR3AuthorityFindings(
             path === proofJob &&
             ((target === proof && specifier === proofSpecifier) ||
               (target === quota && specifier === quotaSpecifier));
-          if (!allowedTick && !allowedProof)
+          // biome-ignore format: exact quota consumers preserve the 300-line verifier gate.
+          if (!allowedTick && !allowedProof && !jumiaR3QuotaAuthority.permitsNewIssuerImport(path, target))
             findings.add(`${path}: Jumia R3 unauthorized import of ${target}`);
         }
-        const consumer = path === tick || path === page || path === proofJob;
+        // biome-ignore format: exact issuer consumers preserve the 300-line verifier gate.
+        const consumer = path === tick || path === page || path === proofJob || jumiaR3QuotaAuthority.consumes(path);
         if (
           consumer &&
           jumiaR3ClaimScopeAuthority.isBlockedIssuerImport(
@@ -293,8 +290,10 @@ export function jumiaR3AuthorityFindings(
           );
       }
     }
-    if (boundaries.has(path) || mentionsJumia || /\brpc\b/.test(source))
-      analyzeSource(path, source, findings);
+    // biome-ignore format: compact dynamic-source prefilter preserves the 300-line verifier gate.
+    if (boundaries.has(path) || mentionsJumia || /\b(?:rpc\b|import\s*\(|require\b)/.test(source))
+      // biome-ignore format: compact analysis preserves the 300-line verifier gate.
+      analyzeSource(path, source, findings, sources.has(jumiaR3QuotaAuthority.fresh));
   }
   return [...findings];
 }

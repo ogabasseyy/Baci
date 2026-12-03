@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createJumiaOrderSyncPost } from './job-handler';
 import { POST } from './route';
 
-vi.mock('@/env', () => ({
-  getCronSecret: () => 'synthetic-secret',
-}));
+vi.mock('@/env', () => {
+  throw new Error(
+    'disabled order-sync route must not import environment secrets'
+  );
+});
 
 const url = 'https://web.example.test/api/cron/jumia-order-sync';
 const authorization = 'Bearer synthetic-secret';

@@ -8,6 +8,7 @@ import {
   eventsKvFailureCodes,
   type QuizEventsKvNamespace,
   readEventsSnapshotFromKv,
+  scheduleRetryHeaders,
 } from './events-kv-store';
 import { requireConfiguredSecret, verifyAdmissionTicket } from './ticket';
 
@@ -29,7 +30,6 @@ export const resetRawSnapshotCacheForTests = (): void => {
   rawSnapshotCache.clear();
   deletedCustomersCache.clear();
 };
-
 export const deleteCachedRawSnapshot = (key: string): void => {
   rawSnapshotCache.delete(key);
 };
@@ -239,12 +239,7 @@ export async function handleEdgeEventsGet(
             code: eventsKvFailureCodes[kvResult.status],
           },
           kvResult.status === 'unavailable' ? 503 : 404,
-          {
-            'Cache-Control': 'no-store',
-            'Retry-After': '60',
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Expose-Headers': 'Retry-After',
-          }
+          scheduleRetryHeaders
         );
       }
       snapshot = kvResult.snapshot;
@@ -254,6 +249,12 @@ export async function handleEdgeEventsGet(
         .fetch('https://coord.internal/internal/events-snapshot-raw', {
           method: 'GET',
         });
+      if (res.status === 404) {
+        const headers = new Headers(res.headers);
+        for (const [name, value] of Object.entries(scheduleRetryHeaders))
+          headers.set(name, value);
+        return new Response(res.body, { status: res.status, headers });
+      }
       if (!res.ok) return res;
       snapshot = (await res.json()) as QuizEventsSnapshot;
       if (!isEventsSnapshotFresh(snapshot, nowMs)) {
@@ -262,7 +263,8 @@ export async function handleEdgeEventsGet(
             error: 'No fresh cached quiz events snapshot',
             code: 'QUIZ_SNAPSHOT_STALE',
           },
-          404
+          404,
+          scheduleRetryHeaders
         );
       }
     }

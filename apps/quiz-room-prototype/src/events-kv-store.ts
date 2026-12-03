@@ -121,3 +121,10 @@ export function parseStoredEventsSnapshot(
   }
   return snapshot;
 }
+
+export const scheduleRetryHeaders = {
+  'Cache-Control': 'no-store',
+  'Retry-After': '60',
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Expose-Headers': 'Retry-After',
+};

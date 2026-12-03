@@ -207,6 +207,25 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     expect(
       stubCalls.filter((c) => c.stubName.startsWith('events-snapshot:'))
     ).toHaveLength(0);
+    const missingOnCoordinator = await handleEdgeOffloadRoute(
+      new Request(eventsUrl, {
+        headers: { 'X-Baci-Quiz-Ticket': validTicket },
+      }),
+      eventsUrl,
+      {
+        ...deps,
+        eventsKv: undefined,
+        getCoordinatorStub: () => ({
+          fetch: async () => new Response('missing', { status: 404 }),
+        }),
+      }
+    );
+    expect(missingOnCoordinator?.status).toBe(404);
+    expect(
+      missingOnCoordinator?.headers.get('Access-Control-Expose-Headers')
+    ).toBe('Retry-After');
+    expect(missingOnCoordinator?.headers.get('Retry-After')).toBe('60');
+    expect(missingOnCoordinator?.headers.get('Cache-Control')).toBe('no-store');
     // During seeding only the coordinator writes to KV. Reads still use DO.
     stubCalls.length = 0;
     resetRawSnapshotCacheForTests();

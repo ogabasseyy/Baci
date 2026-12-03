@@ -141,7 +141,45 @@ export async function finalizePostCommitEdgeAdmission(params: {
     params.merchantId
   );
   if (!skipped) {
-    if (error) return { ok: false, response: rpcErrorResponse() };
+    if (error) {
+      // PostgreSQL already committed: durably retain the edge admission before
+      // returning an error so the 30s provisional reservation never expires.
+      if (params.customerId !== params.reserved.customerId) {
+        if (!params.reserved.reused) {
+          await releaseOriginAdmissionOnEdge({
+            edgeBaseUrl: params.edgeBaseUrl,
+            coordinatorSecret: params.reserved.coordinatorSecret,
+            eventId: params.eventId,
+            customerId: params.reserved.customerId,
+            checkInRequestId: params.checkInRequestId,
+          });
+        }
+        await syncOriginAdmissionToEdge({
+          edgeBaseUrl: params.edgeBaseUrl,
+          coordinatorSecret: params.reserved.coordinatorSecret,
+          eventId: params.eventId,
+          merchantId: params.merchantId,
+          customerId: params.customerId,
+          userId: params.userId,
+          admissionId: params.admissionId,
+          deviceHash: params.deviceHash,
+          checkInRequestId: params.checkInRequestId,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+        });
+      } else {
+        await finalizeOriginAdmissionOnEdge({
+          edgeBaseUrl: params.edgeBaseUrl,
+          coordinatorSecret: params.reserved.coordinatorSecret,
+          eventId: params.eventId,
+          customerId: params.reserved.customerId,
+          checkInRequestId: params.checkInRequestId,
+          admissionId: params.admissionId,
+          deviceHash: params.deviceHash,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+        });
+      }
+      return { ok: false, response: rpcErrorResponse() };
+    }
     const currentEmailHash =
       row &&
       typeof row === 'object' &&

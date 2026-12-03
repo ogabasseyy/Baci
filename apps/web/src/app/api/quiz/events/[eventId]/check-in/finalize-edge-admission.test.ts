@@ -79,4 +79,50 @@ describe('finalizePostCommitEdgeAdmission email removal', () => {
       })
     );
   });
+
+  it('finalizes the committed edge reservation even when post-commit customer reread fails', async () => {
+    mocks.finalizeOriginAdmissionOnEdge.mockResolvedValueOnce(true);
+    const errChain = {
+      eq: () => errChain,
+      is: () => errChain,
+      order: () => errChain,
+      limit: () => errChain,
+      maybeSingle: async () => ({
+        data: null,
+        error: { message: 'transient supabase error' },
+      }),
+    };
+
+    const res = await finalizePostCommitEdgeAdmission({
+      supabase: {
+        rpc: vi.fn(),
+        from: vi.fn().mockReturnValue({ select: () => errChain }),
+      },
+      reserved: {
+        customerId: CUSTOMER_ID,
+        merchantId: MERCHANT_ID,
+        coordinatorSecret: 'coord-secret',
+        reused: false,
+      },
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      merchantId: MERCHANT_ID,
+      userId: USER_ID,
+      customerId: CUSTOMER_ID,
+      admissionId: '55555555-5555-4555-8555-555555555555',
+      deviceHash: DEVICE_HASH,
+      checkInRequestId: REQ_ID,
+      preReservedEmailHash: OLD_EMAIL_HASH,
+      retentionExpiresAtMs: 9_999_999,
+    });
+
+    expect(res.ok).toBe(false);
+    expect(mocks.finalizeOriginAdmissionOnEdge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: CUSTOMER_ID,
+        checkInRequestId: REQ_ID,
+        retentionExpiresAtMs: 9_999_999,
+      })
+    );
+  });
 });

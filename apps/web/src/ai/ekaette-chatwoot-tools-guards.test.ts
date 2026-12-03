@@ -3,6 +3,7 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 
 const mocks = vi.hoisted(() => ({
   searchProducts: vi.fn(),
+  readPdpSnapshot: vi.fn(),
   loadMerchantRates: vi.fn(),
   researchSpecs: vi.fn(),
 }));
@@ -12,7 +13,7 @@ vi.mock('@/ai/chat-catalog-handlers', () => ({
   handleSearchProducts: mocks.searchProducts,
 }));
 vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
-  readStorefrontPdpCoreSnapshot: vi.fn(),
+  readStorefrontPdpCoreSnapshot: mocks.readPdpSnapshot,
 }));
 vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: () => ({}),
@@ -207,5 +208,48 @@ describe('createEkaetteChatwootTools safety guards', () => {
     );
 
     expect(collector.specHighlights).toHaveLength(3);
+  });
+
+  it('includes parent condition in getProductVariantsAndStock for non-variant products', async () => {
+    mocks.readPdpSnapshot.mockResolvedValueOnce({
+      status: 'found',
+      value: {
+        kind: 'product',
+        product: {
+          id: '22222222-2222-4222-8222-222222222222',
+          merchant_id: MERCHANT_ID,
+          slug: 'iphone-14-single',
+          name: 'iPhone 14',
+          price: 620000,
+          status: 'active',
+          condition: 'open_box',
+          has_variants: false,
+          has_condition_offers: false,
+          manage_stock: true,
+          stock: 3,
+          images: ['https://cdn.example.test/iphone-14.avif'],
+          product_variants: [],
+        },
+      },
+    });
+
+    const { tools } = createEkaetteChatwootTools({
+      merchantId: MERCHANT_ID,
+      currency: 'NGN',
+      modelId: 'gpt-6-luna',
+      shoppingEnabled: true,
+      initialProducts: [],
+    });
+
+    const result = await tools.getProductVariantsAndStock.execute?.(
+      { slug: 'iphone-14-single' },
+      execCtx
+    );
+
+    expect(result).toMatchObject({
+      found: true,
+      conditions: ['open_box'],
+      priceRange: { min: 620000, max: 620000 },
+    });
   });
 });

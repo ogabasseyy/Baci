@@ -53,6 +53,10 @@ export const chatSpecHighlightSchema = z.object({
   source: z.string().trim().min(1).max(240),
 });
 export type ChatSpecHighlight = z.infer<typeof chatSpecHighlightSchema>;
+export const chatSpecHighlightsListSchema = z
+  .array(chatSpecHighlightSchema)
+  .min(1)
+  .max(3);
 
 export const chatComparisonItemSchema = z.object({
   slug: z.string().trim().min(1).max(160),

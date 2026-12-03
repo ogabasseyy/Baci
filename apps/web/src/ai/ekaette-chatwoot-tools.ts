@@ -46,9 +46,10 @@ function formatVariantSummary(card: ChatwootProductCard) {
   const outOfStockCount = card.variants.length - inStock.length;
   const conditions = [
     ...new Set(
-      card.variants
-        .map((v) => v.condition)
-        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      [
+        ...(card.condition ? [card.condition] : []),
+        ...card.variants.map((v) => v.condition),
+      ].filter((c): c is NonNullable<typeof c> => Boolean(c))
     ),
   ];
   const prices = (inStock.length ? inStock : card.variants).map((v) => v.price);

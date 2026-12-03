@@ -1,8 +1,7 @@
-import { z } from 'zod';
 import {
   chatComparisonCardSchema,
   chatDeliveryQuoteSchema,
-  chatSpecHighlightSchema,
+  chatSpecHighlightsListSchema,
 } from '@/schemas/chat-auto-reply';
 import {
   type MerchantInboxConversation,
@@ -85,8 +84,6 @@ function cardTitles(attributes: unknown): string[] {
     .filter((title) => title.length > 0);
 }
 
-const specHighlightsListSchema = z.array(chatSpecHighlightSchema).min(1).max(3);
-
 function extractRichEkaetteAttachments(
   attributes: unknown
 ): Pick<
@@ -98,7 +95,7 @@ function extractRichEkaetteAttachments(
   const comparison = chatComparisonCardSchema.safeParse(
     record.ekaette_comparison_card
   );
-  const specs = specHighlightsListSchema.safeParse(
+  const specs = chatSpecHighlightsListSchema.safeParse(
     record.ekaette_spec_highlights
   );
   const delivery = chatDeliveryQuoteSchema.safeParse(

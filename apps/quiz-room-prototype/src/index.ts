@@ -128,6 +128,18 @@ function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers: mergedHeaders });
 }
 
+function withPublicationRetryGuidance(response: Response): Response {
+  if (response.status !== 503) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Cache-Control', 'no-store');
+  if (!headers.has('Retry-After')) headers.set('Retry-After', '60');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 function errorResponse(error: unknown): Response {
   if (error instanceof QuizRoomError) {
     return jsonResponse(
@@ -1138,10 +1150,11 @@ function getShardCount(env: WorkerEnv): number {
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const isSchedulePublication =
+      request.method === 'POST' && path === '/api/quiz/admin/events-snapshot';
     try {
-      const url = new URL(request.url);
-      const path = url.pathname;
-
       const demoRes = await handleDemoWorkerRoute(request, url, {
         QUIZ_TICKET_SECRET: env.QUIZ_TICKET_SECRET,
         QUIZ_JWT_SECRET: env.QUIZ_JWT_SECRET,
@@ -1508,7 +1521,11 @@ export default {
         supabaseUrl: env.SUPABASE_URL,
         ticketSecret: env.QUIZ_TICKET_SECRET,
       });
-      if (offloadRes) return offloadRes;
+      if (offloadRes) {
+        return isSchedulePublication
+          ? withPublicationRetryGuidance(offloadRes)
+          : offloadRes;
+      }
 
       if (
         request.method === 'POST' &&
@@ -2013,7 +2030,10 @@ export default {
 
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {
-      return errorResponse(error);
+      const response = errorResponse(error);
+      return isSchedulePublication
+        ? withPublicationRetryGuidance(response)
+        : response;
     }
   },
 

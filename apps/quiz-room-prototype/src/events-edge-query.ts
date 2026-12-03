@@ -1,6 +1,11 @@
 import { QuizRoomError } from './contracts';
 import { projectEventsSnapshotAtTime } from './events-edge-cache';
-import { eventsSnapshotIdKey, eventsSnapshotSlugKey } from './events-kv-store';
+import {
+  eventsSnapshotIdKey,
+  eventsSnapshotSlugKey,
+  getSnapshotRevision,
+  scheduleRetryHeaders,
+} from './events-kv-store';
 import {
   clearScheduleCache,
   type EventsReaderDeps,
@@ -135,6 +140,7 @@ export async function handleEdgeEventsGet(
     deps.getCoordinatorStub
   );
   const callerKey = eventsSnapshotIdKey(caller.merchantId);
+  let canonicalRevision: number | undefined;
   if (stubKey !== callerKey) {
     if (!stubKey.startsWith('events-snapshot:slug:')) throw forbiddenStore();
     // Verify the slug against the caller's own schedule before probing an alias.
@@ -146,18 +152,28 @@ export async function handleEdgeEventsGet(
       eventsSnapshotSlugKey(canonical.merchantSlug) !== stubKey
     )
       throw forbiddenStore();
+    canonicalRevision = getSnapshotRevision(canonical);
   }
   const snapshot = await loadSchedule(stubKey, nowMs, deps);
   if (snapshot instanceof Response) return snapshot;
   if (caller.merchantId !== snapshot.merchantId) throw forbiddenStore();
+  const revision = getSnapshotRevision(snapshot);
+  if (canonicalRevision !== undefined && revision !== canonicalRevision) {
+    return deps.jsonResponse(
+      {
+        error: 'Schedule aliases are updating',
+        code: 'QUIZ_SNAPSHOT_REVISION_MISMATCH',
+      },
+      503,
+      scheduleRetryHeaders
+    );
+  }
   const headers: Record<string, string> = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Expose-Headers':
       'X-Baci-Quiz-Has-Test-Events, X-Baci-Quiz-Snapshot-Version',
     'Cache-Control': 'no-store',
-    'X-Baci-Quiz-Snapshot-Version': String(
-      snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs
-    ),
+    'X-Baci-Quiz-Snapshot-Version': String(revision),
   };
   if (snapshot.hasActiveTestEvents) {
     headers['X-Baci-Quiz-Has-Test-Events'] = '1';

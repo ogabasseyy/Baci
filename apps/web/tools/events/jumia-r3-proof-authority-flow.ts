@@ -1,4 +1,11 @@
+import { createHash } from 'node:crypto';
 import ts from '@typescript/typescript6';
+
+// Review boundary: pin the exact UTF-8 text of the proof dispatch declaration,
+// including its owned fetch and every use of the SDK request. Re-review those
+// semantics before updating this receipt. Quota and worker dispatch are not pinned here.
+const reviewedDispatchSha256 =
+  '48d71fa9889a2299f8b7b26cae173457d0964b8b9275d70797a4ae4829b804bb';
 
 // The proof issuer is deliberately not a generic dataflow problem. Its one
 // allowed shape is an inline dispatch callback with single-use local authority.
@@ -107,6 +114,8 @@ export function createJumiaR3ProofAuthorityFlow(
       !ts.isFunctionDeclaration(dispatch) ||
       dispatch.parent !== file ||
       dispatch.name?.text !== 'dispatch' ||
+      createHash('sha256').update(dispatch.getText(file)).digest('hex') !==
+        reviewedDispatchSha256 ||
       !dispatchOwnsFetch(dispatch)
     )
       return false;

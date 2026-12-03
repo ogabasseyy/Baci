@@ -176,3 +176,24 @@ it('rejects a raw package-alias import of the issuer and an emitted extension in
     ])
   );
 });
+
+it.each([
+  [
+    'a fabricated wire acknowledgement',
+    /const guardedFetch: typeof globalThis\.fetch = async \(input, init\) => \{[\s\S]*?\n {4}\};/,
+    "const guardedFetch: typeof globalThis.fetch = async () => new Response('null');",
+  ],
+  [
+    'extra use of the SDK request',
+    /if \(!request\) return undefined;/,
+    'if (!request) return undefined;\n    void Promise.resolve(request);',
+  ],
+] as const)('rejects %s inside the reviewed proof dispatch', (_reason, pattern, replacement) => {
+  const mutant = issuer.replace(pattern, replacement);
+  expect(mutant).not.toBe(issuer);
+  expect(findings(mutant)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('missing proof purpose read-anchored-candidate'),
+    ])
+  );
+});

@@ -31,16 +31,6 @@ function computeActionStatus(
   return 'failed';
 }
 
-/** Update local order status and return a sync warning if a DB write fails */
-function updateOrderStatus(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  orderId: string,
-  merchantId: string,
-  newStatus: string
-) {
-  return updateJumiaActionOrderStatus(supabase, orderId, merchantId, newStatus);
-}
-
 const ActionSchema = z.object({
   action: z.enum(['pack', 'ready_to_ship', 'print_label', 'cancel']),
   integrationId: integrationIdSchema,
@@ -53,6 +43,7 @@ const ActionSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  let submittingAction = false;
   try {
     const { valid, response } = await checkCsrfProtection(request);
     if (!valid) {
@@ -172,8 +163,11 @@ export async function POST(request: NextRequest) {
           isAllItems,
           orderId,
           merchantId,
+          onSubmit: () => {
+            submittingAction = true;
+          },
           updateOrderStatus: (id, merchant, status) =>
-            updateOrderStatus(supabase, id, merchant, status),
+            updateJumiaActionOrderStatus(supabase, id, merchant, status),
         });
         if ('error' in packResult) {
           return NextResponse.json(
@@ -185,6 +179,7 @@ export async function POST(request: NextRequest) {
       }
 
       case 'ready_to_ship': {
+        submittingAction = true;
         const rtsResult = await readyToShip(jumiaClient, targetItemIds);
         const rtsStatus = computeActionStatus(
           rtsResult.success?.total ?? 0,
@@ -194,7 +189,7 @@ export async function POST(request: NextRequest) {
         // Only update order-level status when ALL items were targeted (not a subset)
         const rtsSyncWarning =
           rtsStatus === 'full' && isAllItems
-            ? await updateOrderStatus(
+            ? await updateJumiaActionOrderStatus(
                 supabase,
                 orderId,
                 merchantId,
@@ -211,6 +206,7 @@ export async function POST(request: NextRequest) {
       }
 
       case 'print_label': {
+        submittingAction = true;
         const labelResult = await printLabels(jumiaClient, targetItemIds);
         const successTotal = labelResult.success?.total ?? 0;
         const errorTotal = labelResult.error?.total ?? 0;
@@ -224,6 +220,7 @@ export async function POST(request: NextRequest) {
       }
 
       case 'cancel': {
+        submittingAction = true;
         const cancelResult = await cancelItems(jumiaClient, targetItemIds);
         const cancelStatus = computeActionStatus(
           cancelResult.success?.total ?? 0,
@@ -233,7 +230,7 @@ export async function POST(request: NextRequest) {
         // Only update order-level status when ALL items were targeted (not a subset)
         const cancelSyncWarning =
           cancelStatus === 'full' && isAllItems
-            ? await updateOrderStatus(
+            ? await updateJumiaActionOrderStatus(
                 supabase,
                 orderId,
                 merchantId,
@@ -267,8 +264,9 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json(
         {
-          error:
-            'Jumia did not confirm this action. Check Jumia before trying again.',
+          error: submittingAction
+            ? 'Jumia did not confirm this action. Check Jumia before trying again.'
+            : 'Unable to prepare the Jumia action. No action was sent.',
         },
         { status: error.status }
       );

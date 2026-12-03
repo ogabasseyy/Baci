@@ -218,3 +218,71 @@ describe('Jumia actions all-items detection', () => {
     expect(m.syncStatus).not.toHaveBeenCalled();
   });
 });
+
+describe('Jumia actions retained recovery', () => {
+  const attemptedFailure = () =>
+    new JumiaRetainedTransportError({
+      phase: 'attempted',
+      reason: 'transport',
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m.user.mockResolvedValue({ data: { user: { id: 'U' } } });
+    m.client.mockResolvedValue({});
+    m.orderItems.mockResolvedValue({ items: [{ id: 'ITEM-1' }] });
+    m.providers.mockResolvedValue({
+      orderItems: [
+        {
+          id: 'ITEM-1',
+          shipmentProviders: [{ id: 'SP-1', trackingCodeRequired: false }],
+        },
+      ],
+    });
+    m.pack.mockResolvedValue({ success: { total: 1, packages: [] } });
+  });
+
+  async function postImplicitPack() {
+    const { POST } = await import('./route');
+    return POST(
+      new NextRequest('http://localhost', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'pack',
+          integrationId: '550e8400-e29b-41d4-a716-446655440000',
+          orderId: 'ORDER-1',
+        }),
+      })
+    );
+  }
+
+  it.each([
+    ['implicit order-items lookup', m.orderItems],
+    ['shipment-provider discovery', m.providers],
+  ])('reports no action was sent when %s fails', async (_label, read) => {
+    read.mockRejectedValueOnce(attemptedFailure());
+
+    const response = await postImplicitPack();
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: 'Unable to prepare the Jumia action. No action was sent.',
+    });
+    expect(m.pack).not.toHaveBeenCalled();
+    expect(m.syncStatus).not.toHaveBeenCalled();
+  });
+
+  it('warns operators to verify Jumia when the pack acknowledgment is lost', async () => {
+    m.pack.mockRejectedValueOnce(attemptedFailure());
+
+    const response = await postImplicitPack();
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error:
+        'Jumia did not confirm this action. Check Jumia before trying again.',
+    });
+    expect(m.pack).toHaveBeenCalledTimes(1);
+    expect(m.syncStatus).not.toHaveBeenCalled();
+  });
+});

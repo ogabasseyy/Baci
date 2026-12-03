@@ -18,6 +18,7 @@ export async function executePackAction(args: {
   isAllItems: boolean;
   orderId: string;
   merchantId: string;
+  onSubmit?: () => void;
   updateOrderStatus: (
     orderId: string,
     merchantId: string,
@@ -40,16 +41,15 @@ export async function executePackAction(args: {
       error:
         'trackingCode is required for the selected shipment provider' as const,
     };
-  const result = await packOrderV2(
-    args.client,
-    args.targetItemIds
-      .filter((id) => selection.providerByItem.has(id))
-      .map((id) => ({
-        orderItems: id,
-        shipmentProviderId: selection.providerByItem.get(id) as string,
-        trackingCode: args.trackingCode,
-      }))
-  );
+  const packages = args.targetItemIds
+    .filter((id) => selection.providerByItem.has(id))
+    .map((id) => ({
+      orderItems: id,
+      shipmentProviderId: selection.providerByItem.get(id) as string,
+      trackingCode: args.trackingCode,
+    }));
+  args.onSubmit?.();
+  const result = await packOrderV2(args.client, packages);
   // Items without a shipment provider are never submitted to Jumia; they count
   // as failures so the result cannot report "full" for a partial pack.
   const failedItems =

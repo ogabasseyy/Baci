@@ -6,6 +6,20 @@ import { experienceError } from '../src/schemas/experience-tool-results';
 import { isExperienceTool } from '../src/schemas/experience-tools';
 
 const MAX_RESPONSE = 131072;
+// Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB JSON envelope.
+const EXPERIENCE_SOURCE_REQUEST_BYTES = 26 * 1024 * 1024;
+const EXPERIENCE_CHUNK_REQUEST_BYTES = 131072;
+
+function resolveBackendRequestBudget(tool: ConnectorToolName): number {
+  if (tool === 'begin_experience_upload' || tool === 'read_experience') {
+    return EXPERIENCE_SOURCE_REQUEST_BYTES;
+  }
+  if (tool === 'write_experience_chunk') {
+    return EXPERIENCE_CHUNK_REQUEST_BYTES;
+  }
+  return BUILDER_REQUEST_BYTES;
+}
+
 /** Fixed Baci origin/path only. Config supplies fetch plumbing, never an argument-selected URL. */
 export function createBuilderBackendClient(
   deps: { fetchImpl?: typeof fetch } = {}
@@ -24,7 +38,10 @@ export function createBuilderBackendClient(
     )
       throw new Error('Invalid backend request');
     const body = JSON.stringify(input);
-    if (new TextEncoder().encode(body).byteLength > BUILDER_REQUEST_BYTES)
+    if (
+      new TextEncoder().encode(body).byteLength >
+      resolveBackendRequestBudget(tool)
+    )
       throw new Error('Invalid backend request');
     const response = await (deps.fetchImpl ?? fetch)(
       `https://usebaci.com/api/integrations/chatgpt/builder/${tool}`,
@@ -39,10 +56,14 @@ export function createBuilderBackendClient(
         redirect: 'manual',
         cache: 'no-store',
         signal: AbortSignal.any([
-          // Finalization includes compilation and multiple bounded browser samples.
-          // Other tools retain their short admission/read budget.
+          // Finalization includes compilation and multiple bounded browser samples;
+          // source upload/patch tools allow up to 60s for 4 MiB manifests; other tools keep 25s.
           AbortSignal.timeout(
-            tool === 'finalize_experience_build' ? 300000 : 25000
+            tool === 'finalize_experience_build'
+              ? 300000
+              : tool === 'begin_experience_upload' || tool === 'read_experience'
+                ? 60000
+                : 25000
           ),
           ...(signal ? [signal] : []),
         ]),

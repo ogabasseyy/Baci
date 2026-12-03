@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T00:44:41+01:00",
-  "source_revision": "1fd2947e2f4969931eabae8c4cef7b89832c5158",
-  "evidence_digest": "01e60ea97ded5a9c5a907b6e442a55543f951847e1b7f004fcd0e7fe5821e724",
-  "claims_digest": "231d52d6e78671006914467223cebf919759b19b161ade758e934956c45ea23b",
-  "review_scope": "Source evidence only. After syncing to main at 3b84a7017f975923ceb5cc88b601503fb59eee5c, re-reviewed the paid-order item replacement capability and current payment configuration / Pay on Delivery eligibility evidence. The Change items pilot remains disabled; no production capability was promoted and no real order or payment was touched.",
+  "reviewed_at": "2026-12-03T03:45:17+00:00",
+  "source_revision": "edc96ef34d3f91febe072bef3187bf121c6e7144",
+  "evidence_digest": "59988c91b0a6143c8d8c5860161542849221078959abdc55b2a37d630613809e",
+  "claims_digest": "0525a2873906c9ee6ad4a12832412baed7a2ba79d69479fec0f9bf851628cf87",
+  "review_scope": "Source evidence only. Re-reviewed the full-code storefront MCP claim and its per-kind Linux OCI output ceilings against the synced source. Preserved the paid-order change and Pay on Delivery evidence brought in from main. Production activation and payment pilot restrictions still apply.",
   "capabilities": [
     {
       "id": "payments",

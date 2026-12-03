@@ -12,6 +12,12 @@ it('requires signed-envelope fields and rejects unknown lanes or executable conf
     payload: {},
   };
   expect(experienceRunnerRequest.safeParse(envelope).success).toBe(true);
+  expect(
+    experienceRunnerRequest.safeParse({
+      ...envelope,
+      kind: 'storefront-worker-build',
+    }).success
+  ).toBe(true);
   for (const extra of [
     { lane: 'admin' },
     { nonce: 'short' },

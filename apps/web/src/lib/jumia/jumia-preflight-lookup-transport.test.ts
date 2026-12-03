@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createJumiaPreflightLookupTransport } from './jumia-preflight-lookup-transport';
 import { runJumiaPreflightPage } from './run-jumia-preflight-page';
 
+vi.mock('@/env', () => ({ getJumiaEnvironment: () => undefined }));
+
 const shopId = '74a7e78e-a415-4b3e-b321-ca8d7abca372';
 const sellerSku = 'Exact+É&SKU=A';
 const query = { shopId, sellerSku, cursor: null };
@@ -12,6 +14,8 @@ const destination = {
 };
 const credential = { ...destination, accessToken: 'synthetic.token-value' };
 const finalPage = { products: [], nextToken: null, isLastPage: true };
+const oneMiB = 1_048_576;
+const encoder = new TextEncoder();
 
 function budget(signal = new AbortController().signal) {
   return { deadline: performance.now() + 10_000, signal };
@@ -21,17 +25,16 @@ function setup() {
   const send = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   send.mockImplementation(async () => Response.json(finalPage));
   const scope = { ...destination, ...query };
-  return { send, scope };
+  return {
+    send,
+    scope,
+    getPage: createJumiaPreflightLookupTransport(scope, credential, send),
+  };
 }
 
 describe('createJumiaPreflightLookupTransport', () => {
   it('dispatches a bodyless staging GET immediately with the exact authorized shop and SKU', async () => {
-    const { send, scope } = setup();
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
+    const { send, getPage } = setup();
     const limit = budget();
     const result = getPage(query, limit);
     expect(send).toHaveBeenCalledExactlyOnceWith(
@@ -161,13 +164,8 @@ describe('createJumiaPreflightLookupTransport', () => {
   it.each([
     202, 206, 302, 401, 429, 503,
   ])('treats HTTP %d as an attempted upstream failure without replay', async (status) => {
-    const { send, scope } = setup();
+    const { send, getPage } = setup();
     send.mockResolvedValueOnce(Response.json(finalPage, { status }));
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
     await expect(getPage(query, budget())).resolves.toEqual({
       kind: 'temporary-failure',
       phase: 'attempted',
@@ -177,15 +175,10 @@ describe('createJumiaPreflightLookupTransport', () => {
   });
 
   it('rejects a response delivered after an unexpected redirect', async () => {
-    const { send, scope } = setup();
+    const { send, getPage } = setup();
     const response = Response.json(finalPage);
     Object.defineProperty(response, 'redirected', { value: true });
     send.mockResolvedValueOnce(response);
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
     await expect(getPage(query, budget())).resolves.toEqual({
       kind: 'temporary-failure',
       phase: 'attempted',
@@ -194,13 +187,8 @@ describe('createJumiaPreflightLookupTransport', () => {
   });
 
   it('does not let the same transport dispatch a second time after an HTTP failure', async () => {
-    const { send, scope } = setup();
+    const { send, getPage } = setup();
     send.mockResolvedValueOnce(Response.json(finalPage, { status: 401 }));
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
     await expect(getPage(query, budget())).resolves.toMatchObject({
       phase: 'attempted',
     });
@@ -215,13 +203,8 @@ describe('createJumiaPreflightLookupTransport', () => {
     () => new Response('not-json'),
     () => Response.json({ products: [] }),
   ])('distinguishes malformed responses from an empty final page', async (response) => {
-    const { send, scope } = setup();
+    const { send, getPage } = setup();
     send.mockResolvedValueOnce(response());
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
     await expect(getPage(query, budget())).resolves.toEqual({
       kind: 'temporary-failure',
       phase: 'attempted',
@@ -230,13 +213,8 @@ describe('createJumiaPreflightLookupTransport', () => {
   });
 
   it('reports a transport rejection without returning underlying error detail', async () => {
-    const { send, scope } = setup();
+    const { send, getPage } = setup();
     send.mockRejectedValueOnce(new Error('synthetic provider secret'));
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
     await expect(getPage(query, budget())).resolves.toEqual({
       kind: 'temporary-failure',
       phase: 'attempted',
@@ -246,17 +224,12 @@ describe('createJumiaPreflightLookupTransport', () => {
   });
 
   it('does not forward a page returned after cancellation', async () => {
-    const { send, scope } = setup();
+    const { send, getPage } = setup();
     const controller = new AbortController();
     send.mockImplementationOnce(async () => {
       controller.abort();
       return Response.json(finalPage);
     });
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
     await expect(getPage(query, budget(controller.signal))).resolves.toEqual({
       kind: 'temporary-failure',
       phase: 'attempted',
@@ -265,15 +238,10 @@ describe('createJumiaPreflightLookupTransport', () => {
   });
 
   it('treats an ambiguous response as defer, never absence, in the real page runner', async () => {
-    const { send, scope } = setup();
+    const { send, getPage } = setup();
     const lookup = { shopId, sellerSku, bindingId: 'synthetic-run' };
     send.mockResolvedValueOnce(
       Response.json({ products: [], isLastPage: true })
-    );
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
     );
     await expect(
       runJumiaPreflightPage(
@@ -292,5 +260,150 @@ describe('createJumiaPreflightLookupTransport', () => {
       )
     ).resolves.toEqual({ kind: 'defer' });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('response resource limits', () => {
+  const attempted = (reason: string) => ({
+    kind: 'temporary-failure',
+    phase: 'attempted',
+    reason,
+  });
+
+  it('accepts a complete page at the decoded byte ceiling', async () => {
+    const { send, getPage } = setup();
+    const json = JSON.stringify(finalPage);
+    const body = json.padEnd(oneMiB, ' ');
+    send.mockResolvedValueOnce(new Response(body));
+    await expect(getPage(query, budget())).resolves.toEqual({
+      kind: 'success',
+      body: finalPage,
+    });
+  });
+
+  it.each([
+    ['no Content-Length', undefined],
+    [
+      'gzip wire length',
+      { 'content-length': '12', 'content-encoding': 'gzip' },
+    ],
+  ] as const)('cancels excess decoded chunks with %s', async (_caseName, headers) => {
+    const { send, getPage } = setup();
+    const json = JSON.stringify(finalPage);
+    const queue = [
+      encoder.encode(json.padEnd(oneMiB, ' ')),
+      encoder.encode(' '),
+    ];
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          const chunk = queue.shift();
+          if (chunk) controller.enqueue(chunk);
+          else controller.close();
+        },
+        cancel,
+      },
+      { highWaterMark: 0 }
+    );
+    send.mockResolvedValueOnce(new Response(body, { headers }));
+    await expect(getPage(query, budget())).resolves.toEqual(
+      attempted('malformed')
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(body.locked).toBe(false);
+  });
+
+  it.each([
+    'length',
+    'status',
+    'origin',
+  ] as const)('cancels a rejected %s without reading the body', async (caseName) => {
+    const { send, getPage } = setup();
+    const cancel = vi.fn(() =>
+      Promise.reject(new Error('synthetic cleanup failure'))
+    );
+    const pull = vi.fn(
+      (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        controller.enqueue(encoder.encode(JSON.stringify(finalPage)));
+        controller.close();
+      }
+    );
+    const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
+    const response = new Response(body, {
+      status: caseName === 'status' ? 503 : 200,
+      headers: caseName === 'length' ? { 'content-length': '1048577' } : {},
+    });
+    if (caseName === 'origin')
+      Object.defineProperty(response, 'url', {
+        value: 'https://example.test/catalog/products',
+      });
+    send.mockResolvedValueOnce(response);
+    await expect(getPage(query, budget())).resolves.toEqual(
+      attempted(caseName === 'length' ? 'malformed' : 'upstream')
+    );
+    expect(pull).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    'caller abort',
+    'elapsed deadline',
+  ])('cancels and unlocks a silent stream on %s', async (mode) => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    const { send, getPage } = setup();
+    const caller = new AbortController();
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        stream = controller;
+      },
+      cancel,
+    });
+    send.mockResolvedValueOnce(new Response(body));
+    const settled = vi.fn();
+    const result = getPage(query, {
+      signal: caller.signal,
+      deadline: performance.now() + 25,
+    }).then(settled);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      if (mode === 'caller abort') caller.abort();
+      await vi.advanceTimersByTimeAsync(mode === 'elapsed deadline' ? 26 : 0);
+      expect(settled).toHaveBeenCalledExactlyOnceWith(attempted('deadline'));
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(body.locked).toBe(false);
+    } finally {
+      if (!cancel.mock.calls.length) stream.close();
+      await result;
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects invalid UTF-8 rather than accepting replacement characters', async () => {
+    const { send, getPage } = setup();
+    const prefix = encoder.encode(
+      '{"products":[],"nextToken":null,"isLastPage":true,"extra":"'
+    );
+    const suffix = encoder.encode('"}');
+    const bytes = new Uint8Array([...prefix, 0xff, ...suffix]);
+    send.mockResolvedValueOnce(new Response(bytes));
+    await expect(getPage(query, budget())).resolves.toEqual(
+      attempted('malformed')
+    );
+  });
+
+  it('bounds JSON structure before schema validation can amplify errors', async () => {
+    const { send, getPage } = setup();
+    send.mockResolvedValueOnce(
+      Response.json({
+        ...finalPage,
+        extra: Array.from({ length: 8193 }, () => null),
+      })
+    );
+    await expect(getPage(query, budget())).resolves.toEqual(
+      attempted('malformed')
+    );
   });
 });

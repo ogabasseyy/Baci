@@ -179,4 +179,67 @@ describe('edge-shard-claim alarm compensation & provisional email reindex fence'
       code: 'QUIZ_ADMISSION_CONFLICT',
     });
   });
+
+  it('serializes overlapping finalizers with a customer-shard leader lease and generation-fences email_fence rollback', async () => {
+    const { storage, map } = makeStorage({
+      'cust:lease': {
+        admissionId: 'adm-1',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'a'.repeat(64),
+        checkInRequestId: 'req-1',
+        admittedAtMs: 1_000,
+        provisional: true,
+        provisionalExpiresAtMs: 31_000,
+      },
+    });
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'finalize_admission',
+        key: 'cust:lease',
+        checkInRequestId: 'req-1',
+        finalizeAttemptId: 'att-A',
+        claimFinalizerLeaseMs: 15_000,
+        nowMs: 1_000,
+        retentionExpiresAtMs: 999_999,
+      })
+    ).toMatchObject({ ok: true });
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'finalize_admission',
+        key: 'cust:lease',
+        checkInRequestId: 'req-1',
+        finalizeAttemptId: 'att-B',
+        claimFinalizerLeaseMs: 15_000,
+        nowMs: 5_000,
+        retentionExpiresAtMs: 999_999,
+      })
+    ).toMatchObject({
+      ok: false,
+      status: 409,
+      code: 'QUIZ_ADMISSION_CONFLICT',
+    });
+
+    await claimAtomicKeyInShard(storage, {
+      kind: 'email_fence',
+      key: 'ef:1',
+      normalizedEmailHash: 'email-y',
+      revisionId: 'rev-1',
+      expiresAtMs: 50_000,
+    });
+    await claimAtomicKeyInShard(storage, {
+      kind: 'email_fence',
+      key: 'ef:1',
+      normalizedEmailHash: '',
+      rollbackRevisionId: 'rev-wrong',
+    });
+    expect(map.has('ef:1')).toBe(true);
+    await claimAtomicKeyInShard(storage, {
+      kind: 'email_fence',
+      key: 'ef:1',
+      normalizedEmailHash: '',
+      rollbackRevisionId: 'rev-1',
+    });
+    expect(map.has('ef:1')).toBe(false);
+  });
 });

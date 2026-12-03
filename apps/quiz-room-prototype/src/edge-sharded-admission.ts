@@ -248,6 +248,8 @@ const edgeAdmissionReindexEmailBodySchema = z.object({
   customerId: z.string().trim().min(1).max(128),
   normalizedEmailHash: hex64.optional(),
   clearEmailHash: hex64.optional(),
+  fenceRevisionId: z.string().trim().min(1).max(128).optional(),
+  rollbackFenceRevisionId: z.string().trim().min(1).max(128).optional(),
   retentionExpiresAtMs: z.number().finite().positive(),
 });
 
@@ -282,11 +284,7 @@ export async function handleEdgeAdmissionSyncPost(
   }
   const parsed = edgeAdmissionSyncBodySchema.safeParse(rawBody);
   if (!parsed.success) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'Invalid edge admission sync payload',
-      400
-    );
+    throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid sync payload', 400);
   }
   const result = await admitAcrossShardedEdgeStores({
     getCoordinatorStub,

@@ -17,6 +17,8 @@ export async function reindexCustomerEmailInShards(params: {
   customerId: string;
   normalizedEmailHash?: string;
   clearEmailHash?: string;
+  fenceRevisionId?: string;
+  rollbackFenceRevisionId?: string;
   retentionExpiresAtMs: number;
 }): Promise<{ updated: boolean }> {
   const eventId = params.eventId.toLowerCase();
@@ -24,11 +26,23 @@ export async function reindexCustomerEmailInShards(params: {
   const custShard = `edge-adm-cust:${eventId}:${custHash.slice(0, 2)}`;
   const custKey = `cust:${eventId}:${params.customerId}`;
   const fenceKey = `email_fence:${eventId}:${params.customerId}`;
+  if (params.rollbackFenceRevisionId) {
+    await postShardClaim(params.getCoordinatorStub, custShard, {
+      kind: 'email_fence',
+      key: fenceKey,
+      rollbackRevisionId: params.rollbackFenceRevisionId,
+      normalizedEmailHash: '',
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+    });
+    return { updated: false };
+  }
   const writeFence = (requireAbsent: boolean) =>
     postShardClaim(params.getCoordinatorStub, custShard, {
       kind: 'email_fence',
       key: fenceKey,
       ...(requireAbsent ? { customerKey: custKey } : {}),
+      revisionId: params.fenceRevisionId ?? crypto.randomUUID(),
+      expiresAtMs: Date.now() + 30_000,
       normalizedEmailHash: params.normalizedEmailHash ?? '',
       retentionExpiresAtMs: params.retentionExpiresAtMs,
     });

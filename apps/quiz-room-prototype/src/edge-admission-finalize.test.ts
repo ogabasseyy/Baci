@@ -97,6 +97,9 @@ describe('edge-admission-finalize & malformed release responses', () => {
           });
         }
         if (name.startsWith('edge-adm-cust:')) {
+          if (body.claimFinalizerLeaseMs) {
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
           return new Response(
             JSON.stringify({ code: 'QUIZ_CUSTOMER_DELETED', error: 'deleted' }),
             { status: 403 }
@@ -239,6 +242,9 @@ describe('edge-admission-finalize & malformed release responses', () => {
             }),
             { status: 409 }
           );
+        }
+        if (body.claimFinalizerLeaseMs) {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
         }
         return new Response('unexpected', { status: 500 });
       }) as unknown as typeof fetch,

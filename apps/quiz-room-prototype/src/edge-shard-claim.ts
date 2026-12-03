@@ -7,6 +7,7 @@ import {
 import type { StoredEdgeAdmission } from './edge-admission-store';
 import {
   handleCustomerAdmissionInTxn,
+  handleEmailFenceInTxn,
   handleFinalizeAdmissionInTxn,
 } from './edge-shard-customer-claim';
 import { handleUniqueOwnerClaimInTxn } from './edge-shard-owner-claim';
@@ -59,6 +60,9 @@ export type EdgeShardClaimRequest =
       key: string;
       customerKey?: string;
       normalizedEmailHash: string;
+      revisionId?: string;
+      rollbackRevisionId?: string;
+      expiresAtMs?: number;
       retentionExpiresAtMs?: number;
     }
   | {
@@ -68,6 +72,9 @@ export type EdgeShardClaimRequest =
       admissionId?: string;
       deviceHash?: string;
       promotedEmailHashes?: string[];
+      finalizeAttemptId?: string;
+      claimFinalizerLeaseMs?: number;
+      nowMs?: number;
       deletionFenceKey?: string;
       retentionExpiresAtMs: number;
     }
@@ -164,31 +171,7 @@ export async function claimAtomicKeyInShard(
           };
         }
         if (req.kind === 'email_fence') {
-          if (req.customerKey) {
-            const existing = await txn.get<StoredEdgeAdmission>(
-              req.customerKey
-            );
-            if (existing?.deviceHash) {
-              return {
-                outcome: {
-                  ok: false as const,
-                  code: 'QUIZ_ADMISSION_CONFLICT',
-                  error: 'Admission created concurrently during email reindex',
-                  status: 409,
-                },
-                mutated: false,
-                nextExpiry: retAt,
-              };
-            }
-          }
-          const prev = await txn.get<string>(req.key);
-          await txn.put(req.key, req.normalizedEmailHash);
-          return {
-            outcome: { ok: true as const, created: prev === undefined },
-            mutated: true,
-            ...(prev !== undefined ? { previousValue: prev } : {}),
-            nextExpiry: await bumpTracked(txn, retAt),
-          };
+          return handleEmailFenceInTxn(txn, req, retAt, bumpTracked);
         }
         if (req.kind === 'finalize_admission') {
           return handleFinalizeAdmissionInTxn(txn, req, retAt, bumpTracked);

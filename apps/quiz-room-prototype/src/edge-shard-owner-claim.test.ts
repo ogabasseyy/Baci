@@ -6,23 +6,17 @@ import { claimAtomicKeyInShard } from './edge-shard-claim';
 function makeStorage(initial: Record<string, unknown> = {}) {
   const map = new Map<string, unknown>(Object.entries(initial));
   const ops = {
-    async get<T>(key: string) {
-      return map.get(key) as T | undefined;
-    },
-    async put(key: string, value: unknown) {
+    get: async <T>(key: string) => map.get(key) as T | undefined,
+    put: async (key: string, value: unknown) => {
       map.set(key, value);
     },
-    async delete(key: string) {
-      return map.delete(key);
-    },
+    delete: async (key: string) => map.delete(key),
   };
   const storage: CoordinatorEdgeStorageLike = {
     ...ops,
     transaction: (fn) => fn(ops),
-    async getAlarm() {
-      return null;
-    },
-    async setAlarm() {},
+    getAlarm: async () => null,
+    setAlarm: async () => {},
   };
   return { storage, map };
 }
@@ -234,6 +228,9 @@ describe('edge-shard-owner-claim generation-atomic promotion and restore', () =>
             }),
             { status: 200 }
           );
+        }
+        if (body.claimFinalizerLeaseMs) {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
         }
         return new Response(
           JSON.stringify({

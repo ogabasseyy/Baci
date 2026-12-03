@@ -73,12 +73,13 @@ describe('reindexCustomerEmailOnQuizEdge', () => {
       customerId: 'cust-1',
       normalizedEmailHash: hashNormalizedQuizEmail('new@example.com'),
       clearEmailHash: hashNormalizedQuizEmail('old@example.com'),
+      fenceRevisionId: expect.any(String),
       retentionExpiresAtMs:
         Date.parse('2026-12-10T10:00:00.000Z') + 7 * 24 * 60 * 60 * 1000,
     });
   });
 
-  it('returns false when the edge reindex endpoint fails so caller can fail closed', async () => {
+  it('returns ok: false and rolls back earlier events when a later event fails', async () => {
     const chain = {
       select: () => chain,
       eq: () => chain,
@@ -88,12 +89,24 @@ describe('reindexCustomerEmailOnQuizEdge', () => {
             id: '11111111-1111-4111-8111-111111111111',
             ends_at: '2026-12-10T10:00:00.000Z',
           },
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            ends_at: '2026-12-10T10:00:00.000Z',
+          },
         ],
         error: null,
       }),
     };
-    const fetchImpl = vi.fn(async () => new Response('boom', { status: 500 }));
-    const ok = await reindexCustomerEmailOnQuizEdge({
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), { status: 200 })
+      )
+      .mockResolvedValueOnce(new Response('boom', { status: 500 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), { status: 200 })
+      );
+    const res = await reindexCustomerEmailOnQuizEdge({
       supabase: { from: () => chain } as unknown as SupabaseClient,
       merchantId: 'merch-1',
       customerId: 'cust-1',
@@ -101,6 +114,16 @@ describe('reindexCustomerEmailOnQuizEdge', () => {
       nextEmail: 'new@example.com',
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
-    expect(ok).toBe(false);
+    expect(res.ok).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    const rollbackBody = JSON.parse(
+      String((fetchImpl.mock.calls[2] as [string, RequestInit])[1].body)
+    );
+    expect(rollbackBody).toMatchObject({
+      action: 'reindex_email',
+      eventId: '11111111-1111-4111-8111-111111111111',
+      customerId: 'cust-1',
+      rollbackFenceRevisionId: expect.any(String),
+    });
   });
 });

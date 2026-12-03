@@ -103,6 +103,35 @@ export async function finalizeOriginAdmissionInShards(params: {
   ];
 
   const finalizeAttemptId = crypto.randomUUID();
+  if (existing.provisional) {
+    const leaseRes = await params
+      .getCoordinatorStub(custShard)
+      .fetch('https://coord.internal/internal/edge-claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'finalize_admission',
+          key: custKey,
+          deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
+          checkInRequestId: params.checkInRequestId,
+          finalizeAttemptId,
+          claimFinalizerLeaseMs: 15_000,
+          nowMs: Date.now(),
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+        }),
+      });
+    if (!leaseRes.ok) {
+      throw new QuizRoomError(
+        'QUIZ_ADMISSION_FINALIZE_FAILED',
+        `Failed to acquire finalizer lease (${leaseRes.status})`,
+        leaseRes.status === 403 ||
+          leaseRes.status === 404 ||
+          leaseRes.status === 409
+          ? leaseRes.status
+          : 503
+      );
+    }
+  }
   const settledPromotes = await Promise.allSettled(
     promotionTargets.map((target) =>
       postShardClaim(params.getCoordinatorStub, target.shardName, {
@@ -199,6 +228,7 @@ export async function finalizeOriginAdmissionInShards(params: {
         key: custKey,
         deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
         checkInRequestId: params.checkInRequestId,
+        finalizeAttemptId,
         promotedEmailHashes: activeEmails,
         ...(params.admissionId ? { admissionId: params.admissionId } : {}),
         deviceHash: params.deviceHash ?? existing.deviceHash,

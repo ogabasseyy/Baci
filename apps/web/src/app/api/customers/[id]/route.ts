@@ -214,15 +214,16 @@ export async function PATCH(
       }
     }
 
+    let rollbackEdgeEmailFence: (() => Promise<void>) | null = null;
     if (body.email !== undefined) {
-      const reindexed = await reindexCustomerEmailOnQuizEdge({
+      const reindexResult = await reindexCustomerEmailOnQuizEdge({
         supabase,
         merchantId,
         customerId: id,
         previousEmail: existingCustomer.email,
         nextEmail: body.email,
       });
-      if (!reindexed) {
+      if (!reindexResult.ok) {
         return NextResponse.json(
           {
             error:
@@ -231,6 +232,7 @@ export async function PATCH(
           { status: 503 }
         );
       }
+      rollbackEdgeEmailFence = reindexResult.rollback;
     }
 
     const { data: customer, error } = await supabase
@@ -243,6 +245,7 @@ export async function PATCH(
       .maybeSingle();
 
     if (error) {
+      await rollbackEdgeEmailFence?.();
       return NextResponse.json(
         { error: 'Internal server error' },
         { status: 500 }
@@ -250,6 +253,7 @@ export async function PATCH(
     }
 
     if (!customer) {
+      await rollbackEdgeEmailFence?.();
       return NextResponse.json(
         {
           error:

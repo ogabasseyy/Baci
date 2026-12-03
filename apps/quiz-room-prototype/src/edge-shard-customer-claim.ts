@@ -13,7 +13,10 @@ export function collectEmailHashes(record: StoredEdgeAdmission): string[] {
   return Array.from(set).filter(Boolean);
 }
 
-export { handleFinalizeAdmissionInTxn } from './edge-shard-owner-claim';
+export {
+  handleEmailFenceInTxn,
+  handleFinalizeAdmissionInTxn,
+} from './edge-shard-finalize-claim';
 
 function fail(code: string, error: string, status: number, retAt: number) {
   return {
@@ -111,7 +114,22 @@ export async function handleCustomerAdmissionInTxn(
     );
   }
   if (req.emailFenceKey) {
-    const fencedEmail = await txn.get<string>(req.emailFenceKey);
+    const fence = await txn.get<
+      | string
+      | {
+          normalizedEmailHash: string;
+          revisionId?: string;
+          expiresAtMs?: number;
+        }
+    >(req.emailFenceKey);
+    const fencedEmail =
+      typeof fence === 'string'
+        ? fence
+        : fence &&
+            (typeof fence.expiresAtMs !== 'number' ||
+              req.record.admittedAtMs < fence.expiresAtMs)
+          ? fence.normalizedEmailHash
+          : undefined;
     if (
       fencedEmail !== undefined &&
       (req.record.normalizedEmailHash ?? '') !== fencedEmail

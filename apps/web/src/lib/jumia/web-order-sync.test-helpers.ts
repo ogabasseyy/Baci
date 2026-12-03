@@ -165,7 +165,8 @@ export function setupDenseWindow(source: readonly (typeof order)[]) {
       window.members.some(
         (member, index) =>
           member.orderId !== source[index]?.id ||
-          member.updatedAt !== source[index]?.updatedAt
+          member.updatedAt !== source[index]?.updatedAt ||
+          member.totalItems !== source[index]?.totalItems
       )
     )
       return Promise.resolve({ status: 'held' });

@@ -151,10 +151,74 @@ it.each([
   );
   expect(j.ports.write_jumia_order_scheduler_cache).not.toHaveBeenCalled();
   expect(j.ports.claimOrderNotification).not.toHaveBeenCalled();
-  expect(j.ports.attestOrderWindow).toHaveBeenCalledTimes(
-    count === 1000 ? 1 : 0
+  expect(j.ports.attestOrderWindow).toHaveBeenCalledTimes(1);
+  expect(j.ports.attestOrderWindow.mock.calls[0]?.[0].members).toHaveLength(
+    count
   );
   expect(j.ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
+});
+it('reports exact aggregate item pressure before any provider item read, even if the adapter replies ready', async () => {
+  const j = setup();
+  j.reply({
+    ...listing,
+    orders: Array.from({ length: 79 }, (_, index) => ({
+      ...order,
+      id: `heavy-${index}`,
+      totalItems: 128,
+    })),
+  });
+
+  expect(await j.run()).toEqual({ failed: true, stockHeld: 0 });
+  expect(
+    j.ports.attestOrderWindow.mock.calls[0]?.[0].members[78]
+  ).toMatchObject({
+    orderId: 'heavy-78',
+    totalItems: 128,
+  });
+  expect(j.ports.sendVendorRead).toHaveBeenCalledOnce();
+  expect(j.ports.persistCanonicalOrderAndItems).not.toHaveBeenCalled();
+  expect(j.ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
+});
+it('holds a ready receipt whose child count does not match a listing member', async () => {
+  const j = setup();
+  j.reply(listing, itemsPage);
+  j.ports.attestOrderWindow.mockImplementationOnce(async (window) => {
+    const receipt = readyWindow(window);
+    return { ...receipt, members: [{ ...receipt.members[0], totalItems: 2 }] };
+  });
+  expect(await j.run()).toEqual({ failed: true, stockHeld: 0 });
+  expect(j.ports.sendVendorRead).toHaveBeenCalledOnce();
+  expect(j.ports.persistCanonicalOrderAndItems).not.toHaveBeenCalled();
+});
+it.each([
+  ['valid overflow', 'next-1000', true, 1],
+  ['malformed token', ' ', true, 0],
+  ['cyclic token', 'next-1', true, 0],
+  ['valid token without overflow', 'next-1000', false, 0],
+] as const)('holds at the final permitted page with %s without requesting another page', async (_label, tail, extra, attestations) => {
+  const job = setup();
+  job.reply(
+    ...Array.from({ length: 1_000 }, (_, index) => ({
+      orders: [
+        { ...order, id: `page-order-${index + 1}` },
+        ...(index === 999 && extra
+          ? [{ ...order, id: 'page-order-1001' }]
+          : []),
+      ],
+      isLastPage: false,
+      nextToken: index === 999 ? tail : `next-${index + 1}`,
+    }))
+  );
+  expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+  expect(job.ports.sendVendorRead).toHaveBeenCalledTimes(1_000);
+  expect(job.ports.attestOrderWindow).toHaveBeenCalledTimes(attestations);
+  if (attestations) {
+    const members = job.ports.attestOrderWindow.mock.calls[0]?.[0].members;
+    expect(members).toHaveLength(1_001);
+    expect(members?.at(-1)?.orderId).toBe('page-order-1001');
+  }
+  expect(job.ports.persistCanonicalOrderAndItems).not.toHaveBeenCalled();
+  expect(job.ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
 });
 it.each([
   'rejected',
@@ -191,6 +255,7 @@ it.each([
 });
 
 vi.mock('@/env', () => ({}));
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }));
 it('requires neither OAuth refresh material nor any token-sending capability for a leased self grant', async () => {
   const job = setup();
   const {

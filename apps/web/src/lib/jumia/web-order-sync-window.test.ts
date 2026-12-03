@@ -67,12 +67,14 @@ it('binds the exact fresh listing and scope before skipping a completed member',
           updatedAt: '2026-04-25T08:02:00.000Z',
           listingFingerprint:
             'v1:sha256:7c229c4cd9b312d28717ef54fa5d7a7aa5624a484dfe5eb1a8abc807d2b745ee',
+          totalItems: 1,
         },
         {
           orderId: 'next-order',
           updatedAt: '2026-04-25T09:02:00+01:00',
           listingFingerprint:
             'v1:sha256:fd833461d7992e377d052608fd461b7c449dc4f015b0126b769f1b22466185d7',
+          totalItems: 1,
         },
       ],
     },

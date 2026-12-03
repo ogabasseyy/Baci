@@ -12,6 +12,8 @@ import { isBoundedJumiaStorageKey } from './web-order-sync-selection';
 
 // The SQL finish operation cannot attest a larger lease manifest.
 const MAX_ORDER_LEASE_MEMBERS = 1_000;
+const MAX_ORDER_LEASE_ITEMS = 10_000;
+const MAX_ITEMS_PER_ORDER = 128;
 
 type BoundWindow = Readonly<{
   leaseId: string;
@@ -27,17 +29,19 @@ type OrderWindow = BoundWindow &
       orderId: string;
       updatedAt: string;
       listingFingerprint: string;
+      totalItems: number;
     }>[];
   }>;
 
 /** The durable scheduler must bind the complete fresh manifest to the exact
- * live lease, immutable window, scope and grant revision. It can return ready
+ * live lease, immutable window, scope and grant revision. A validated prefix
+ * of exactly 1,001 distinct members can establish overflow only. It can return ready
  * only with a verdict for each supplied member, in request order. A completed
  * verdict requires independently proven unchanged canonical/items and cache
  * revisions, a persisted delivered receipt, and evidence attached to the
  * current lease for SQL finish. Compare the versioned listing fingerprint
- * exactly to rule out visible listing changes; neither it nor updatedAt
- * proves child item state is unchanged. Hold any changed or unproven member
+ * exactly to rule out visible listing changes; neither it, an exact count,
+ * nor updatedAt proves provider child item state is unchanged. Hold any changed or unproven member
  * that cannot safely be processed as pending. */
 export type AttestJumiaOrderWindow = (
   window: OrderWindow,
@@ -65,6 +69,7 @@ const readyReceipt = z.strictObject({
       orderId: z.string(),
       updatedAt: z.string(),
       listingFingerprint: z.string().regex(/^v1:sha256:[0-9a-f]{64}$/),
+      totalItems: z.int().min(1).max(MAX_ITEMS_PER_ORDER),
       status: z.enum(['pending', 'completed']),
     })
   ),
@@ -131,7 +136,8 @@ function pendingFromReceipt(
       !expected ||
       member.orderId !== expected.orderId ||
       member.updatedAt !== expected.updatedAt ||
-      member.listingFingerprint !== expected.listingFingerprint
+      member.listingFingerprint !== expected.listingFingerprint ||
+      member.totalItems !== expected.totalItems
     )
       return null;
     if (member.status === 'pending') pending.push(order);
@@ -170,9 +176,10 @@ export async function getPendingJumiaWindowOrders({
   for (let pages = 1; ; pages++) {
     requireLive();
     const page = await getOrders(client, { ...filters, nextToken });
-    if (orders.length + page.orders.length > MAX_ORDER_LEASE_MEMBERS)
-      return null;
-    orders.push(...page.orders);
+    // One extra distinct member proves overflow, not traversal completion.
+    orders.push(
+      ...page.orders.slice(0, MAX_ORDER_LEASE_MEMBERS + 1 - orders.length)
+    );
     if (page.isLastPage) {
       if (page.nextToken !== null) return null;
       break;
@@ -180,16 +187,20 @@ export async function getPendingJumiaWindowOrders({
     if (
       !page.nextToken ||
       !jumiaPreflightCursorSchema.safeParse(page.nextToken).success ||
-      seenPageTokens.has(page.nextToken) ||
-      pages >= MAX_PAGES
+      seenPageTokens.has(page.nextToken)
     )
       return null;
+    // The read cap prevents another request, not reporting validated overflow.
+    if (orders.length > MAX_ORDER_LEASE_MEMBERS) break;
+    if (pages >= MAX_PAGES) return null;
     seenPageTokens.add(page.nextToken);
     nextToken = page.nextToken;
   }
 
   const orderIds = new Set<string>();
   const members = [];
+  let childCount = 0;
+  let unsupportedChildCount = false;
   for (const order of orders) {
     if (!isBoundedJumiaStorageKey(order.updatedAt)) return null;
     const updatedMs = Date.parse(order.updatedAt);
@@ -209,11 +220,15 @@ export async function getPendingJumiaWindowOrders({
     )
       return null;
     orderIds.add(order.id);
+    childCount += order.totalItems;
+    if (order.totalItems < 1 || order.totalItems > MAX_ITEMS_PER_ORDER)
+      unsupportedChildCount = true;
     members.push(
       Object.freeze({
         orderId: order.id,
         updatedAt: order.updatedAt,
         listingFingerprint: listingFingerprint(order),
+        totalItems: order.totalItems,
       })
     );
   }
@@ -226,5 +241,11 @@ export async function getPendingJumiaWindowOrders({
   requireLive();
   const receipt = await attest(window, signal);
   requireLive();
+  if (
+    orders.length > MAX_ORDER_LEASE_MEMBERS ||
+    childCount > MAX_ORDER_LEASE_ITEMS ||
+    unsupportedChildCount
+  )
+    return null;
   return pendingFromReceipt(window, orders, receipt);
 }

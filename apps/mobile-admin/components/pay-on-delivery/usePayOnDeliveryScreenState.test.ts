@@ -68,12 +68,16 @@ const STATE_V1: PayOnDeliveryManagementState = {
   settings: {
     masterEnabled: true,
     currency: 'NGN',
+    locationMode: 'all',
     minimumProductSubtotal: '15000.00',
     maximumProductSubtotal: '500000.00',
     settingsVersion: 2,
     activeAllowRuleCount: 1,
   },
   rules: [RULE_V1],
+  locations: [],
+  shippingZones: [],
+  merchantCountryCode: 'NG',
 };
 
 describe('usePayOnDeliveryScreenState', () => {
@@ -171,6 +175,7 @@ describe('usePayOnDeliveryScreenState', () => {
       updatedAt: '2026-12-02T00:00:00Z',
     };
     const stateWithAllDeny: PayOnDeliveryManagementState = {
+      ...STATE_V1,
       settings: { ...STATE_V1.settings, activeAllowRuleCount: 0 },
       rules: [allDenyRule],
     };

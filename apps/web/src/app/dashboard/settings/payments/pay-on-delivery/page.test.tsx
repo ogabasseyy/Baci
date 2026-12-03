@@ -204,15 +204,20 @@ describe('PayOnDeliverySettingsPage', () => {
         minimumProductSubtotal: null,
         maximumProductSubtotal: null,
         currency: 'NGN',
+        locationMode: 'all' as const,
         settingsVersion: 2,
         activeAllowRuleCount: 1,
       },
       rules: [
         { ...initialRule, rowVersion: 2, minimumProductSubtotal: '12000.00' },
       ],
+      locations: [],
+      shippingZones: [],
+      merchantCountryCode: 'NG',
     };
 
     mocks.fetchPodManagementState.mockResolvedValue({
+      ...refreshedState,
       settings: { ...refreshedState.settings, settingsVersion: 1 },
       rules: [initialRule],
     });
@@ -224,6 +229,7 @@ describe('PayOnDeliverySettingsPage', () => {
       // Second edit attempt conflicts because the rule was deleted elsewhere
       .mockRejectedValueOnce(
         new PodApiConflictError('Conflict', {
+          ...refreshedState,
           settings: {
             ...refreshedState.settings,
             settingsVersion: 3,

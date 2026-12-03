@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArchiveExclusions } from './archive-exclusions';
 import type { ArchiveAttempt } from './archive-ranking';
 import { quizPublicLeaderboardAlias } from './crypto';
@@ -60,6 +60,34 @@ describe('ArchiveExclusions', () => {
         ),
       },
     ]);
+  });
+
+  it('looks up exclusions for a full archive page in one bounded query', async () => {
+    const page = Array.from({ length: 32 }, (_, i) =>
+      attempt(`attempt-${i}`, `customer-${i}`)
+    );
+    exclusions.storePage({
+      deletedCustomerIds: ['customer-1'],
+      blockedCustomerIds: ['customer-3'],
+      blockedAttemptIds: ['attempt-5'],
+      suppressedAttemptIds: ['attempt-5', 'attempt-6'],
+      nextCursor: null,
+    });
+    const exec = vi.spyOn(db, 'exec');
+
+    const ranked = await exclusions.eligible('event', page);
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(ranked.map((row) => row.attemptId)).toEqual(
+      page
+        .filter((_, index) => ![1, 3, 5].includes(index))
+        .map((row) => row.attemptId)
+    );
+    expect(
+      ranked.find((row) => row.attemptId === 'attempt-6')?.leaderboardUsername
+    ).toBe(await quizPublicLeaderboardAlias('event', 'customer-6'));
+
+    await expect(exclusions.eligible('event', [])).resolves.toEqual([]);
+    expect(exec).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a malformed page without storing its earlier valid entries', async () => {

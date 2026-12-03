@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  accessSync,
+  constants,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -38,7 +44,35 @@ function attempt(
   };
 }
 
-test('sealed room ranking matches the deployed SQL ranking definition on identical eligible attempts', () => {
+function postgresBinDirectory(): string | undefined {
+  const override = process.env.PG_BIN?.trim();
+  if (override) return override;
+  const detected = spawnSync('pg_config', ['--bindir'], { encoding: 'utf8' });
+  if (detected.status === 0) return detected.stdout.trim() || undefined;
+}
+
+test('sealed room ranking matches the deployed SQL ranking definition on identical eligible attempts', (t) => {
+  if (process.getuid?.() === 0) {
+    t.skip('PostgreSQL initdb requires an unprivileged local user');
+    return;
+  }
+  const bin = postgresBinDirectory();
+  if (!bin) {
+    t.skip(
+      'Install a local PostgreSQL server or set PG_BIN to its binary directory'
+    );
+    return;
+  }
+  for (const binary of ['initdb', 'pg_ctl', 'postgres', 'psql']) {
+    try {
+      accessSync(join(bin, binary), constants.X_OK);
+    } catch {
+      t.skip(
+        `PostgreSQL binary ${binary} is unavailable in ${bin}; set PG_BIN to the server binary directory`
+      );
+      return;
+    }
+  }
   const rooms = [
     [attempt(1, 10, 12, 1800, true), attempt(7, 20, 10, 2900)],
     [
@@ -47,9 +81,6 @@ test('sealed room ranking matches the deployed SQL ranking definition on identic
       attempt(3, 30, 7, 2000),
     ],
   ];
-  const bin = execFileSync('pg_config', ['--bindir'], {
-    encoding: 'utf8',
-  }).trim();
   const dir = mkdtempSync(join(tmpdir(), 'quiz-pg-'));
   const data = join(dir, 'data');
   let running = false;

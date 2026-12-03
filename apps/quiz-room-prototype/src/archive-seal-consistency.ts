@@ -12,17 +12,17 @@ export function loadArchiveSeals(
   event: ArchiveSealEvent,
   validateAll: boolean
 ) {
-  const sealFor = (room: string) => {
+  function readSeal(room: string) {
     const entry = db.exec<{ manifest: string }>(
       'SELECT manifest FROM settlement_archive_seals WHERE room=?',
       room
     ).rows[0];
     if (!entry) throw new Error('Expected room archive missing');
     return JSON.parse(entry.manifest) as QuizRoomSealManifest;
-  };
+  }
   const firstRoom = event.expectedRoomIds[0];
   if (!firstRoom) throw new Error('Expected room archive missing');
-  const first = sealFor(firstRoom);
+  const first = readSeal(firstRoom);
   const identity = first.archiveEvent;
   if (!identity) throw new Error('Missing archived event identity');
   const { merchantId, mode } = identity;
@@ -46,11 +46,16 @@ export function loadArchiveSeals(
     }
   }
 
+  function sealFor(roomId: string) {
+    const seal = roomId === firstRoom ? first : readSeal(roomId);
+    assertSeal(seal, roomId);
+    return seal;
+  }
+
   assertSeal(first, firstRoom);
   if (validateAll) {
     // Room receipts are immutable once recorded. Scan the pinned set before settlement.
-    for (const roomId of event.expectedRoomIds.slice(1))
-      assertSeal(sealFor(roomId), roomId);
+    for (const roomId of event.expectedRoomIds.slice(1)) sealFor(roomId);
   }
   return { first, sealFor };
 }

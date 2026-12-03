@@ -62,6 +62,10 @@ it.each([
     expect(() => loadArchiveSeals(db, event, true)).toThrow(
       'Room archive seal disagrees with the coordinator'
     );
+    const resumed = loadArchiveSeals(db, event, false);
+    expect(() => resumed.sealFor('second')).toThrow(
+      'Room archive seal disagrees with the coordinator'
+    );
   } finally {
     db.close();
   }

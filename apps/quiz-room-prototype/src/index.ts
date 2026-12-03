@@ -47,6 +47,7 @@ import {
   orchestrateMaterializeShards,
   parseMaterializeShardsPayload,
 } from './materialize-shards-orchestrator';
+import { persistRoomArchiveReceipt } from './persist-room-archive-receipt';
 import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
@@ -919,38 +920,14 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
                 502
               );
             }
-            if (manifest.archive) {
-              const apiKey = requireConfiguredSecret(
-                env.SUPABASE_ANON_KEY,
-                'SUPABASE_ANON_KEY'
-              );
-              const archiveRes = await fetch(
-                new URL('record_quiz_room_archive_v2', sealUrl),
-                {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${env.QUIZ_BATCH_WORKER_JWT}`,
-                    apikey: apiKey,
-                  },
-                  body: JSON.stringify({
-                    p_event_id: eventId,
-                    p_room_id: roomId,
-                    p_room_checksum_sha256: manifest.roomChecksumSha256,
-                    p_archive_key: manifest.archive.archiveKey,
-                    p_archive_sha256: manifest.archive.archiveSha256,
-                    p_attempt_count: manifest.attemptCount,
-                    p_seal_signature: manifest.archive.signature,
-                  }),
-                }
-              );
-              if (!archiveRes.ok)
-                throw new QuizRoomError(
-                  'QUIZ_ARCHIVE_PERSIST_FAILED',
-                  'Failed to persist room archive seal',
-                  502
-                );
-            }
+            await persistRoomArchiveReceipt({
+              sealUrl,
+              workerJwt: env.QUIZ_BATCH_WORKER_JWT,
+              gatewayKey: env.SUPABASE_ANON_KEY,
+              eventId,
+              roomId,
+              manifest,
+            });
           }
           if (manifest.archive) {
             this.archive.record(manifest);

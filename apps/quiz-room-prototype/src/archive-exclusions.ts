@@ -40,16 +40,33 @@ export class ArchiveExclusions {
     eventId: string,
     rows: ArchiveAttempt[]
   ): Promise<ArchiveAttempt[]> {
+    if (!rows.length) return [];
+    const matches = this.db.exec<{
+      kind: 'customer' | 'attempt' | 'suppress';
+      id: string;
+    }>(
+      `SELECT kind,id FROM archive_exclusions
+       WHERE (kind='customer' AND id IN (SELECT value FROM json_each(?)))
+          OR (kind IN ('attempt','suppress') AND id IN (SELECT value FROM json_each(?)))`,
+      JSON.stringify(rows.map((row) => row.customerId)),
+      JSON.stringify(rows.map((row) => row.attemptId))
+    ).rows;
+    const matchedIds = {
+      customer: new Set<string>(),
+      attempt: new Set<string>(),
+      suppress: new Set<string>(),
+    };
+    for (const { kind, id } of matches) matchedIds[kind].add(id);
+
     const eligible: ArchiveAttempt[] = [];
     for (const row of rows) {
-      const matches = this.db.exec<{ kind: string }>(
-        "SELECT kind FROM archive_exclusions WHERE (kind='customer' AND id=?) OR (kind IN ('attempt','suppress') AND id=?)",
-        row.customerId,
-        row.attemptId
-      ).rows;
-      if (matches.some((r) => r.kind !== 'suppress')) continue;
+      if (
+        matchedIds.customer.has(row.customerId) ||
+        matchedIds.attempt.has(row.attemptId)
+      )
+        continue;
       eligible.push(
-        matches.length
+        matchedIds.suppress.has(row.attemptId)
           ? {
               ...row,
               leaderboardUsername: await quizPublicLeaderboardAlias(

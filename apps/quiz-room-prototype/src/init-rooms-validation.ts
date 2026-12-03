@@ -1,16 +1,24 @@
-import {
-  type QuizEventConfig,
-  type QuizEventStatus,
-  type QuizMode,
-  type QuizQuestionOption,
-  type QuizQuestionSlot,
-  type QuizQuestionVariant,
-  QuizRoomError,
+import type {
+  QuizEventConfig,
+  QuizEventStatus,
+  QuizMode,
+  QuizQuestionOption,
+  QuizQuestionSlot,
+  QuizQuestionVariant,
 } from './contracts';
-import { isArchiveRoomId } from './room-archive';
+import {
+  invalid,
+  requireBoundedArray,
+  requireInt,
+  requireNonEmptyString,
+} from './init-rooms-input';
+import {
+  MAX_ID_LENGTH,
+  MAX_INIT_ROOMS,
+  parseManifestSettlementConfig,
+  parseProvisionedRoomIds,
+} from './init-rooms-manifest';
 
-const MAX_INIT_ROOMS = 256;
-const MAX_ID_LENGTH = 128;
 const MAX_SLOTS = 200;
 const MAX_VARIANTS_PER_SLOT = 50;
 const MAX_OPTIONS_PER_VARIANT = 20;
@@ -36,36 +44,8 @@ function isQuizEventStatus(value: unknown): value is QuizEventStatus {
   return typeof value === 'string' && EVENT_STATUSES.some((s) => s === value);
 }
 
-function invalid(message: string): never {
-  throw new QuizRoomError('QUIZ_INVALID_INPUT', message, 400);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function requireNonEmptyString(
-  value: unknown,
-  field: string,
-  maxLen?: number
-): string {
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    invalid(`${field} must be a non-empty string`);
-  }
-  const trimmed = value.trim();
-  if (maxLen !== undefined && trimmed.length > maxLen) {
-    invalid(`${field} exceeds max length (${maxLen})`);
-  }
-  return trimmed;
-}
-
-function requireInt(value: unknown, field: string, min: 0 | 1): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
-    invalid(
-      `${field} must be a ${min === 1 ? 'positive' : 'non-negative'} integer`
-    );
-  }
-  return value;
 }
 
 function requireFiniteNumber(value: unknown, field: string): number {
@@ -82,18 +62,6 @@ function optionalPositiveFiniteNumber(
   if (value === undefined) return undefined;
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
     invalid(`${field} must be a positive finite number`);
-  }
-  return value;
-}
-
-function requireBoundedArray(
-  value: unknown,
-  field: string,
-  max: number,
-  noun: string
-): readonly unknown[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > max) {
-    invalid(`${field} must be an array of 1 to ${max} ${noun}`);
   }
   return value;
 }
@@ -220,31 +188,8 @@ function parseEventConfig(raw: unknown): QuizEventConfig {
     'config.flushTickMs'
   );
 
-  const version = raw.admissionSettlementVersion;
-  if (
-    version !== undefined &&
-    version !== 'v1_pg_admissions' &&
-    version !== 'v2_edge_manifest'
-  )
-    invalid('Unknown admission settlement version');
-  const settlement: Partial<QuizEventConfig> = {};
-  if (version !== undefined) settlement.admissionSettlementVersion = version;
-  if (version === 'v2_edge_manifest') {
-    settlement.expectedRoomIds = requireBoundedArray(
-      raw.expectedRoomIds,
-      'manifest expectedRoomIds',
-      MAX_INIT_ROOMS,
-      'rooms'
-    ).map((id) => requireNonEmptyString(id, 'manifest roomId', MAX_ID_LENGTH));
-    settlement.maxEntrants =
-      raw.maxEntrants === null
-        ? null
-        : requireInt(raw.maxEntrants, 'maxEntrants', 1);
-    if (raw.deviceCap !== 1) invalid('deviceCap must be 1 for edge admission');
-    settlement.deviceCap = 1;
-  }
   const parsed: QuizEventConfig = {
-    ...settlement,
+    ...parseManifestSettlementConfig(raw),
     eventId: requireNonEmptyString(
       raw.eventId,
       'config.eventId',
@@ -299,43 +244,5 @@ export function parseInitRoomsPayload(raw: unknown): ParsedInitRoomsPayload {
     'strings'
   );
   const config = parseEventConfig(raw.config);
-  const eventPrefix = `${config.eventId}:`;
-  const seen = new Set<string>();
-  const roomIds: string[] = [];
-  for (let i = 0; i < rawRoomIds.length; i++) {
-    const trimmed = requireNonEmptyString(
-      rawRoomIds[i],
-      `roomIds[${i}]`,
-      MAX_ID_LENGTH
-    );
-    if (!trimmed.startsWith(eventPrefix)) {
-      invalid(
-        `roomIds[${i}] must be scoped to config.eventId (${config.eventId}:...)`
-      );
-    }
-    if (
-      config.admissionSettlementVersion === 'v2_edge_manifest' &&
-      !isArchiveRoomId(trimmed)
-    ) {
-      invalid('Room ID cannot be used as a manifest archive key');
-    }
-    if (!seen.has(trimmed)) {
-      seen.add(trimmed);
-      roomIds.push(trimmed);
-    }
-  }
-  if (config.admissionSettlementVersion === 'v2_edge_manifest') {
-    if (
-      rawRoomIds.length !== roomIds.length ||
-      JSON.stringify(roomIds) !== JSON.stringify(config.expectedRoomIds)
-    ) {
-      invalid('Expected room manifest must exactly match provisioned rooms');
-    }
-    // The candidate proof uses the coordinator's sorted room manifest.
-    const coordinatorOrder = [...roomIds].sort();
-    if (roomIds.some((id, index) => id !== coordinatorOrder[index])) {
-      invalid('Expected room manifest must use coordinator room order');
-    }
-  }
-  return { roomIds, config };
+  return { roomIds: parseProvisionedRoomIds(rawRoomIds, config), config };
 }

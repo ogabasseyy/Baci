@@ -5,119 +5,17 @@ import {
   QuizBatchPacker,
   QuizBatchReassembler,
 } from '../src/batch-packer';
-import type {
-  QuizAttemptBundle,
-  QuizEventConfig,
-  QuizRoomSealManifest,
-} from '../src/contracts';
+import type { QuizAttemptBundle, QuizRoomSealManifest } from '../src/contracts';
 import {
   createEmptyControlState,
   QuizControlStateStore,
 } from '../src/control-state';
 import { EventCoordinatorEngine } from '../src/coordinator';
-import { quizAnswerKeyHash } from '../src/crypto';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { QuizRoomEngine } from '../src/room-do';
-
-async function buildConfig(endsAtMs: number): Promise<QuizEventConfig> {
-  const correctHash = await quizAnswerKeyHash('opt-a');
-  const slots = Array.from({ length: 10 }, (_, idx) => {
-    const slotNum = idx + 1;
-    const slotId = `00000000-0000-4000-8000-${String(slotNum).padStart(12, '0')}`;
-    return {
-      id: slotId,
-      slotIndex: slotNum,
-      active: true,
-      variants: [
-        {
-          id: `10000000-0000-4000-8000-${String(slotNum).padStart(12, '0')}`,
-          slotId,
-          prompt: `Q${slotNum}?`,
-          options: [
-            { id: 'opt-a', label: 'A' },
-            { id: 'opt-b', label: 'B' },
-          ],
-          answerKeyHash: correctHash,
-          active: true,
-        },
-      ],
-    };
-  });
-
-  return {
-    eventId: 'evt-closure-001',
-    merchantId: 'merch-ogabassey',
-    mode: 'live',
-    contractVersion: 2,
-    rulesVersion: 'live-v1',
-    questionCount: 10,
-    timePerQuestionSeconds: 10,
-    maxAttempts: 1,
-    startsAtMs: endsAtMs - 120_000,
-    endsAtMs,
-    status: 'active',
-    slots,
-  };
-}
+import { buildConfig } from './fixtures/room-closure-config';
 
 describe('BatchPacker (<64KB split/duplicate/underfilled) and Coordinator room closure', () => {
-  it('archives the v2 answer transcript while skipping the legacy queue', async () => {
-    const endsAtMs = Date.now() + 30000;
-    const config = {
-      ...(await buildConfig(endsAtMs)),
-      admissionSettlementVersion: 'v2_edge_manifest' as const,
-    };
-    const storage = new NodeSqliteAdapter(':memory:');
-    const room = new QuizRoomEngine({
-      roomId: 'r',
-      storage,
-      controlState: new QuizControlStateStore({
-        ...createEmptyControlState(endsAtMs - 30000, 1),
-      }),
-      hooks: {
-        onPublishBatches: () => {
-          throw new Error('Legacy queue used');
-        },
-      },
-    });
-    room.initialize(config);
-    const ticket = {
-      userId: 'u',
-      customerId: 'c',
-      merchantId: config.merchantId,
-      eventId: config.eventId,
-      roomId: 'r',
-      deviceHash: 'a'.repeat(64),
-      leaderboardUsername: 'P',
-      expiresAtMs: endsAtMs + 1000,
-    };
-    const attempt = room.startAttempt({
-      ticket,
-      integrityTier: 'strong',
-      acceptedRulesVersion: config.rulesVersion,
-      termsAccepted: true,
-      startRequestId: 'req',
-      appVersion: '2',
-      platform: 'ios',
-      nowMs: endsAtMs - 10000,
-    });
-    await room.submitAnswer({
-      ticket,
-      attemptId: attempt.attemptId,
-      questionId: attempt.question?.id ?? '',
-      answer: 'opt-a',
-      receivedAtMs: endsAtMs - 9000,
-    });
-    const seal = await room.seal(endsAtMs);
-    expect(seal.batchCount).toBe(0);
-    const [row] = (await room.getSealedArchivePage('')) ?? [];
-    expect(row).toMatchObject({
-      attemptId: attempt.attemptId,
-      bundle: { answers: [expect.objectContaining({ rawAnswer: 'opt-a' })] },
-    });
-    storage.close();
-  });
-
   it('packs < 64,000 byte messages, flushes underfilled tail, deduplicates, and deterministically splits oversized transcripts', async () => {
     const packer = new QuizBatchPacker({
       eventId: 'evt-pack-1',

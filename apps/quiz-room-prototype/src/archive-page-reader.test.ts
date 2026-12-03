@@ -170,6 +170,38 @@ describe('readArchivePage', () => {
     expect(read).toHaveBeenCalledExactlyOnceWith(archive.archiveKey);
   });
 
+  it.each([
+    '{"previous":',
+    'null',
+    '{}',
+    '{"previous":"bad-digest"}',
+  ])('classifies an authenticated malformed part header (%s)', async (header) => {
+    const { seal, archive, data, read, secret, second } =
+      await archiveFixture();
+    const part = [header, JSON.stringify(second), ''].join('\n');
+    data.set(archivePartKey(archive.archiveKey, 2), part);
+    const root = JSON.stringify({
+      parts: 2,
+      count: 2,
+      lastHash: await sha256Hex(part),
+    });
+    const checksum = await sha256Hex(root);
+    data.set(archive.archiveKey, root);
+    seal.archive = {
+      ...archive,
+      archiveSha256: checksum,
+      signature: await hmacSha256Base64Url(
+        archiveSignaturePayload(seal, archive.archiveKey, checksum),
+        secret
+      ),
+    };
+
+    await expect(
+      readArchivePage(seal, 'event', 'room', undefined, { read, secret })
+    ).rejects.toThrow('Invalid archive part');
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects a modified part before decoding it', async () => {
     const { seal, archive, data, read, secret } = await archiveFixture();
     data.set(archivePartKey(archive.archiveKey, 2), 'corrupted-part');

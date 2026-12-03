@@ -8,6 +8,7 @@ import {
 } from './room-archive';
 
 import { archiveAttemptSchema } from './schemas/archive-attempt';
+import { archivePartHeaderSchema } from './schemas/archive-part-header';
 import { archiveRootSchema } from './schemas/archive-root';
 
 function parseArchiveJson(body: string, errorMessage: string): unknown {
@@ -88,14 +89,16 @@ export async function readArchivePage(
   const [header, ...lines] = body.trimEnd().split('\n');
   if (!header || !lines.length || lines.length > ARCHIVE_PAGE_SIZE)
     throw new Error('Invalid archive part');
-  const { previous } = JSON.parse(header) as { previous: string | null };
+  const decoded = archivePartHeaderSchema.safeParse(
+    parseArchiveJson(header, 'Invalid archive part')
+  );
+  if (!decoded.success) throw new Error('Invalid archive part');
+  const { previous } = decoded.data;
   const remaining = part.remaining - lines.length;
   if (
     part.number === 1
       ? remaining !== 0 || previous !== null
-      : remaining <= 0 ||
-        typeof previous !== 'string' ||
-        !/^[0-9a-f]{64}$/.test(previous)
+      : remaining <= 0 || previous === null
   )
     throw new Error('Archive chain mismatch');
   const rows = lines.map(parseArchiveAttempt);

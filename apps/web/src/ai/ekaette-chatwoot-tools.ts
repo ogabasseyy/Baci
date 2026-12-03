@@ -193,7 +193,7 @@ export function createEkaetteChatwootTools(input: {
       merchantId: input.merchantId,
       currency: input.currency,
       onDeliveryQuote: (quote) => {
-        collector.deliveryQuote = quote;
+        collector.deliveryQuote = quote ?? null;
       },
     }),
   };

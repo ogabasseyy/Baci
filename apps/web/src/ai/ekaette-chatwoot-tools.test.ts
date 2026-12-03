@@ -253,7 +253,7 @@ describe('createEkaetteChatwootTools', () => {
       state: 'Rivers',
       reason: 'rate_lookup_unavailable',
     });
-    expect(collector.deliveryQuote).toBeUndefined();
+    expect(collector.deliveryQuote).toBeNull();
   });
 
   it('runs multi-product official manufacturer spec lookups for comparisons', async () => {

@@ -78,7 +78,13 @@ export async function handleUniqueOwnerClaimInTxn(
               req.expectedFinalizeGeneration)
         : rawExisting === req.ownerId;
     if (canRestoreFenced) {
-      await txn.put(req.key, req.restoreProvisional);
+      const restoredVal =
+        typeof rawExisting === 'object' &&
+        rawExisting !== null &&
+        rawExisting.rollbackProvisional
+          ? rawExisting.rollbackProvisional
+          : req.restoreProvisional;
+      await txn.put(req.key, restoredVal);
       return {
         outcome: { ok: true, created: false },
         mutated: true,

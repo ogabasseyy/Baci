@@ -174,14 +174,15 @@ export async function handleEmailFenceInTxn(
         pending?: boolean;
         previousCommitted?: CommittedFence;
       });
+  const noop = {
+    outcome: { ok: true as const, created: false },
+    mutated: false,
+    nextExpiry: retAt,
+  };
   if (req.rollbackRevisionId) {
     await txn.put(`cancelled_ef_rev:${req.rollbackRevisionId}`, 1);
     const cur = await txn.get<FenceVal>(req.key);
-    if (
-      typeof cur === 'object' &&
-      cur !== null &&
-      cur.revisionId === req.rollbackRevisionId
-    ) {
+    if (typeof cur === 'object' && cur?.revisionId === req.rollbackRevisionId) {
       if (cur.previousCommitted) {
         await txn.put(req.key, { ...cur.previousCommitted, pending: false });
       } else {
@@ -194,11 +195,7 @@ export async function handleEmailFenceInTxn(
         nextExpiry: await bumpRetention(txn, retAt),
       };
     }
-    return {
-      outcome: { ok: true, created: false },
-      mutated: false,
-      nextExpiry: await bumpRetention(txn, retAt),
-    };
+    return { ...noop, nextExpiry: await bumpRetention(txn, retAt) };
   }
   const nowMs = req.nowMs ?? Date.now();
   if (
@@ -226,6 +223,15 @@ export async function handleEmailFenceInTxn(
     );
   }
   const prev = await txn.get<FenceVal>(req.key);
+  if (
+    req.pending === false &&
+    req.revisionId &&
+    typeof prev === 'object' &&
+    prev?.revisionId &&
+    prev.revisionId !== req.revisionId
+  ) {
+    return noop;
+  }
   if (
     req.pending === true &&
     typeof prev === 'object' &&

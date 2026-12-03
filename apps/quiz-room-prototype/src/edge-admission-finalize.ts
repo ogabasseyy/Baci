@@ -195,9 +195,11 @@ export async function finalizeOriginAdmissionInShards(params: {
     if (!stillProvisional) return;
     await Promise.allSettled(
       settledPromotes.map((res, idx) => {
-        if (res.status !== 'fulfilled' || !res.value.previousProvisional) {
-          return Promise.resolve();
-        }
+        const restoreProvisional =
+          res.status === 'fulfilled'
+            ? res.value.previousProvisional
+            : { ownerId: params.customerId };
+        if (!restoreProvisional) return Promise.resolve();
         const target = promotionTargets[idx];
         if (!target) return Promise.resolve();
         return postShardClaim(params.getCoordinatorStub, target.shardName, {
@@ -209,7 +211,7 @@ export async function finalizeOriginAdmissionInShards(params: {
           retentionExpiresAtMs: params.retentionExpiresAtMs,
           expectedFinalizeAttemptId: finalizeAttemptId,
           expectedFinalizeGeneration: finalizeGeneration,
-          restoreProvisional: res.value.previousProvisional,
+          restoreProvisional,
         });
       })
     );

@@ -67,8 +67,16 @@ describe('getEdgeQuizAttestationHeaders', () => {
     jest.useRealTimers();
   });
 
-  const VALID_EDGE_NONCE =
-    'bqc1.eyJ1c2VySWQiOiJ1c2VyLTEiLCJldmVudElkIjoiMTExMTExMTEtMTExMS00MTExLTgxMTEtMTExMTExMTExMTExIiwiaWF0IjoxNzY0NjEyMDAwMDAwfQ.abcdef0123456789_-ABCDEF0123456789_-abcdef0';
+  const VALID_EDGE_NONCE = [
+    'bqc1',
+    Buffer.from(
+      JSON.stringify({
+        userId: 'user-1',
+        eventId: '11111111-1111-4111-8111-111111111111',
+      })
+    ).toString('base64url'),
+    'abcdef0123456789_-ABCDEF0123456789_-abcdef0',
+  ].join('.');
 
   it('fetches a signed bqc1 edge challenge then mints a fresh token and returns both headers', async () => {
     const mockFetch = global.fetch as jest.Mock;

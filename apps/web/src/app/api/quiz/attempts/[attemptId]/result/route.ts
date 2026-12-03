@@ -86,12 +86,21 @@ export async function GET(
             userId: auth.user.id,
           })
         );
-        // No metadata or commit yet. If publication committed between the two
-        // shard reads, retry only when the event shard confirms this attempt.
+        const headers = { 'Cache-Control': 'private, no-store' };
+        // The shard can be awaiting publication or unreachable. Without a
+        // valid response neither the attempt nor its state is confirmed.
+        if (!terminal.success)
+          return NextResponse.json(
+            {
+              code: 'QUIZ_MANIFEST_RESULT_RETRY',
+              error: 'Quiz result recovery is temporarily unavailable',
+            },
+            { status: 503, headers: { ...headers, 'Retry-After': '5' } }
+          );
+        // The event's publication may have committed between shard reads.
         if (
-          !terminal.success ||
-          (terminal.data.availability === 'pending_results' &&
-            terminal.data.attemptId === parsedParams.data.attemptId)
+          terminal.data.availability === 'pending_results' &&
+          terminal.data.attemptId === parsedParams.data.attemptId
         )
           return NextResponse.json(
             {
@@ -99,7 +108,7 @@ export async function GET(
               availability: 'pending',
               availableAt: null,
             },
-            { headers: { 'Cache-Control': 'private, no-store' } }
+            { headers }
           );
       }
     }

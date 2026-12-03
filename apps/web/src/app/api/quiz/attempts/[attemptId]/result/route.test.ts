@@ -114,9 +114,20 @@ describe('v2 quiz result route', () => {
   });
 
   it.each([
-    ['before commit', null, true],
-    ['after commit', { availability: 'unavailable' }, false],
-  ])('classifies a missing result page %s within authorized event scope', async (_label, active, pending) => {
+    ['transport failure', null, 503, false],
+    ['invalid terminal response', { availability: 'invalid' }, 503, false],
+    ['after commit', { availability: 'unavailable' }, 200, false],
+    [
+      'commit race with owned attempt',
+      {
+        availability: 'pending_results',
+        attemptId: ATTEMPT_ID,
+        submittedAt: AVAILABLE_AT,
+      },
+      200,
+      true,
+    ],
+  ])('classifies a missing result page with %s within authorized event scope', async (_label, active, status, pending) => {
     const eventId = '33333333-3333-4333-8333-333333333333';
     const scope = { customerId: USER_ID, merchantId: eventId };
     const missing = {
@@ -148,6 +159,16 @@ describe('v2 quiz result route', () => {
       eventId,
       userId: USER_ID,
     });
+    expect(response.status).toBe(status);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    if (status === 503) {
+      expect(response.headers.get('retry-after')).toBe('5');
+      expect(await response.json()).toEqual({
+        code: 'QUIZ_MANIFEST_RESULT_RETRY',
+        error: 'Quiz result recovery is temporarily unavailable',
+      });
+      return;
+    }
     expect(await response.json()).toEqual(
       pending
         ? { attemptId: ATTEMPT_ID, availability: 'pending', availableAt: null }

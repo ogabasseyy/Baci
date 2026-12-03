@@ -99,8 +99,30 @@ describe('generateRepairsFacebookFeed', () => {
       'https://ogabassey.com'
     );
 
-    expect(xml).toContain('<g:description>Includes fitting.</g:description>');
+    expect(xml).toContain(
+      '<g:description>Includes fitting. View repair details and book online.</g:description>'
+    );
     expect(xml).not.toContain('Starting price.');
+  });
+
+  it('keeps generated fixed-price descriptions long enough for Meta', () => {
+    const xml = generateRepairsFacebookFeed(
+      [
+        {
+          ...baseItem,
+          isFromPrice: false,
+          deviceBrand: 'LG',
+          deviceModel: 'TV',
+          serviceTypeName: 'Repair',
+        },
+      ],
+      { ...merchant, business_name: 'X' },
+      'https://ogabassey.com'
+    );
+
+    expect(xml).toContain(
+      '<g:description>LG TV Repair from X. View repair details and book online.</g:description>'
+    );
   });
 
   it('does not repeat an existing starting-price notice', () => {
@@ -143,7 +165,7 @@ describe('generateRepairsFacebookFeed', () => {
     expect(xml).toContain('<g:description>Includes fitting. Starting at');
     expect(xml).toContain('<g:description>From ₦25,000 including fitting.');
     expect(xml).toContain(
-      '<g:description>Starting from ₦25,000.</g:description>'
+      '<g:description>Starting from ₦25,000. View repair details and book online.</g:description>'
     );
     expect(xml.match(/Starting price/gi)).toHaveLength(3);
   });

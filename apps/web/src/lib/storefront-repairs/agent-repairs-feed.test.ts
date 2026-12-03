@@ -113,7 +113,7 @@ describe('generateAgentRepairsFeed', () => {
       [
         {
           ...baseItem,
-          description: null,
+          description: '   ',
           productId: null,
           productImageUrl: null,
           deviceImageUrl: null,

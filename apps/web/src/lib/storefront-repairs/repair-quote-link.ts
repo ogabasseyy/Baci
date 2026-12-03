@@ -10,6 +10,7 @@ export function buildRepairQuoteFeedLink(
 ): string {
   const origin = baseUrl.replace(/\/+$/, '');
   const query = `utm_source=${source}&utm_medium=feed&utm_campaign=repairs_catalog`;
+  // Browsers percent-decode the fragment before looking up the card's DOM ID.
   const anchor = encodeURIComponent(repairQuoteAnchor(quoteId));
   return `${origin}/repairs/${encodeURIComponent(deviceSlug)}?${query}#${anchor}`;
 }

@@ -36,6 +36,7 @@ function buildEntry(
   const imageLink =
     item.productImageUrl || item.deviceImageUrl || merchant.logo_url || null;
   const partQuality = item.partQuality?.trim();
+  const description = item.description?.trim();
   const deviceBrand = item.deviceBrand.trim();
   const deviceModel = item.deviceModel.trim();
   const serviceType = item.serviceTypeName.trim();
@@ -62,7 +63,7 @@ function buildEntry(
       'agent'
     ),
     ...(imageLink ? { image_link: imageLink } : {}),
-    ...(item.description ? { description: item.description } : {}),
+    ...(description ? { description } : {}),
     merchant_name: merchant.business_name,
     ...(item.productId ? { related_product_id: item.productId } : {}),
   };

@@ -14,6 +14,7 @@ export interface RepairsFeedMerchant {
 const REPAIRS_GOOGLE_PRODUCT_CATEGORY =
   'Service > Repair & Installation Service';
 const META_TITLE_LIMIT = 150;
+const META_DESCRIPTION_MINIMUM = 30;
 const META_DESCRIPTION_LIMIT = 5000;
 const META_CUSTOM_LABEL_LIMIT = 100;
 
@@ -52,6 +53,9 @@ function buildItemDescription(
     item.isFromPrice && !hasStartingPriceNotice
       ? `Starting price. Final quote is confirmed after inspection. ${description}`
       : description;
+  if (Array.from(listingDescription).length < META_DESCRIPTION_MINIMUM) {
+    return `${listingDescription} View repair details and book online.`;
+  }
   return limitText(listingDescription, META_DESCRIPTION_LIMIT);
 }
 

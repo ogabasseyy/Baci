@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T05:01:00+00:00",
-  "source_revision": "320f5d87972613a0b8605e8d54c68cf5b789437e",
-  "evidence_digest": "ec1ff62285c4e25c9c54039c78d3bae09bdfa43ab80b68bfe18b973f656b7a9d",
-  "claims_digest": "c395281cd92a861a40b86c3e2bff3f265a4f83918ddaa9f6894bd8460b82dfcd",
+  "reviewed_at": "2026-12-03T05:09:30+00:00",
+  "source_revision": "c81ee82685355112db6fe67c6ef5697f3edd5ea4",
+  "evidence_digest": "1c2695ef8f761cbc3a4bd680a4cd5979d224a7d574901a8f47d12be102619619",
+  "claims_digest": "9b92807ff223ec5f01a628a260adf625b0837d74de712ef5e38eec44db5d3a84",
   "review_scope": "Source evidence only. Re-reviewed payment configuration and Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after adding merchant-customizable Pay on Delivery location and shipping-zone rules with Store Pickup bypass, preserving full-code storefront MCP and paid-order change evidence from main. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

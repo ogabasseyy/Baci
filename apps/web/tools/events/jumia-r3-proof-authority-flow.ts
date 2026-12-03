@@ -80,7 +80,9 @@ export function createJumiaR3ProofAuthorityFlow(
     )
       return false;
     const fetch = args.properties.find(
-      (field) => field.name.text === 'guardedFetch'
+      (field): field is ts.ShorthandPropertyAssignment =>
+        ts.isShorthandPropertyAssignment(field) &&
+        field.name.text === 'guardedFetch'
     );
     const owner = variable(fetch?.name);
     const block = owner?.parent.parent.parent;

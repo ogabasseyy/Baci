@@ -7,17 +7,20 @@ const publicPolicyUrl = z.url({ protocol: /^https?$/ }).pipe(
   }, 'Policy links must not include credentials')
 );
 
+// An invalid optional URL must not hide the other published policies.
+const optionalPolicyUrl = publicPolicyUrl.optional().catch(undefined);
+
 export const DocumentPolicyLinksSchema = z.object({
   receiptPolicyLinks: z
     .object({
-      warranty: publicPolicyUrl.optional(),
-      returns: publicPolicyUrl.optional(),
+      warranty: optionalPolicyUrl,
+      returns: optionalPolicyUrl,
     })
     .optional(),
   proformaPolicyLinks: z
     .object({
-      terms: publicPolicyUrl.optional(),
-      returns: publicPolicyUrl.optional(),
+      terms: optionalPolicyUrl,
+      returns: optionalPolicyUrl,
     })
     .optional(),
 });

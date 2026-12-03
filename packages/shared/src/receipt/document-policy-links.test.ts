@@ -18,11 +18,20 @@ describe('DocumentPolicyLinksSchema', () => {
     '/returns',
     'javascript:alert(1)',
     'https://user:secret@store.example/returns',
-  ])('rejects an unsafe policy URL (%s)', (url) => {
-    expect(
-      DocumentPolicyLinksSchema.safeParse({
-        receiptPolicyLinks: { returns: url },
-      }).success
-    ).toBe(false);
+  ])('omits unsafe policy URL %s without discarding valid links', (url) => {
+    const links = DocumentPolicyLinksSchema.parse({
+      receiptPolicyLinks: {
+        warranty: 'https://store.example/warranty',
+        returns: url,
+      },
+      proformaPolicyLinks: { terms: 'https://store.example/terms' },
+    });
+    expect(links.receiptPolicyLinks?.returns).toBeUndefined();
+    expect(links.receiptPolicyLinks?.warranty).toBe(
+      'https://store.example/warranty'
+    );
+    expect(links.proformaPolicyLinks?.terms).toBe(
+      'https://store.example/terms'
+    );
   });
 });

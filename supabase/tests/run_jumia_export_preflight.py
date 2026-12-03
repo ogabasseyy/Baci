@@ -155,6 +155,9 @@ def test(sql, holder, proof_only=False, proof_check="all"):
         migration, = (HERE.parent / "migrations").glob(f"*_{suffix}.sql")
         sql(migration.read_text())
     if proof_only:
+        if proof_check in ("all", "intent-e2e"):
+            sql(test_path=HERE / "jumia_preflight_intent_e2e.sql")
+            print("Authenticated R2 acceptance to R3 proof, scope and worker completion passed")
         if proof_check in ("all", "claim-scope"):
             sql(test_path=HERE / "jumia_preflight_claim_scope.sql")
             print("Claim scope metadata: exact worker snapshot, anchored acquisition and expiry fences passed")
@@ -263,7 +266,7 @@ def main():
     args.add_argument("--proof-only", action="store_true")
     args.add_argument("--proof-check", default="all",
                       choices=("all", "scope", "race", "queue", "recovery", "recovery-race", "recovery-order",
-                               "recovery-stale-shortlist", "issuance", "anchored", "claim-scope"))
+                               "recovery-stale-shortlist", "issuance", "anchored", "claim-scope", "intent-e2e"))
     options = args.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     with tempfile.TemporaryDirectory(prefix="jumia-pf-", dir="/tmp") as socket:

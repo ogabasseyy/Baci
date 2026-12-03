@@ -6,6 +6,18 @@ const fetchMock = vi.fn<typeof fetch>();
 afterEach(() => fetchMock.mockReset());
 
 describe('validateJumiaSelfAuthorization', () => {
+  it('refuses a retained exchange without a persistence callback before consuming rotating credentials', async () => {
+    const exchange = vi
+      .fn()
+      .mockRejectedValue(new Error('unexpected exchange'));
+    await expect(
+      validateJumiaSelfAuthorization(
+        { clientId: 'synthetic', refreshToken: 'synthetic' },
+        { retained: { exchange, shops: vi.fn() } } as never
+      )
+    ).rejects.toThrow('rotation persistence');
+    expect(exchange).not.toHaveBeenCalled();
+  });
   it('exchanges the supplied pair and discovers shops', async () => {
     fetchMock
       .mockResolvedValueOnce(

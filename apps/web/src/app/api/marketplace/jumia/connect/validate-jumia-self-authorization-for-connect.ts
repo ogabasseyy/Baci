@@ -1,7 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { JumiaAuthorizationDecryptionError } from '@/lib/jumia/authorization-crypto';
 import { releaseJumiaAuthorizationRefreshLease } from '@/lib/jumia/jumia-authorization-refresh-lease';
-import { validateJumiaSelfAuthorization } from '@/lib/jumia/self-authorization';
+import {
+  type RetainedSelfAuthorizationOperations,
+  validateJumiaSelfAuthorization,
+} from '@/lib/jumia/self-authorization';
 import type { JumiaSelfAuthorizationCredentials } from '@/schemas/jumia/self-authorization';
 import { claimJumiaResumedAuthorization } from './claim-jumia-resumed-authorization';
 import { persistRotatedJumiaCredentials } from './persist-rotated-jumia-credentials';
@@ -16,6 +19,7 @@ export async function validateJumiaSelfAuthorizationForConnect(args: {
   discoveryId?: string;
   encryptionKey: string;
   merchantId: string;
+  retained?: RetainedSelfAuthorizationOperations;
   onCredentialsRotated: (value: {
     credentialCiphertext: string;
     expectedRotationVersion?: number;
@@ -70,6 +74,7 @@ export async function validateJumiaSelfAuthorizationForConnect(args: {
   let credentialsRotated = false;
   try {
     const result = await validateJumiaSelfAuthorization(submittedCredentials, {
+      ...(args.retained && { retained: args.retained }),
       onCredentialsRotated: async ({
         credentials,
         accessTokenExpiresAt,

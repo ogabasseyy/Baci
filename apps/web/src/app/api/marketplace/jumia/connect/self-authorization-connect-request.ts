@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import type { z } from 'zod';
 import { jumiaAuthorizationCrypto } from '@/lib/jumia/authorization-crypto';
 import { JumiaApiError } from '@/lib/jumia/jumia-api-error';
+import type { RetainedSelfAuthorizationOperations } from '@/lib/jumia/self-authorization';
 import {
   claimJumiaSelfAuthorizationDiscovery,
   createJumiaSelfAuthorizationDiscovery,
@@ -35,6 +36,7 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
   encryptionKey: string;
   merchantId: string;
   supabase: SupabaseClient;
+  retained?: RetainedSelfAuthorizationOperations;
 }): Promise<NextResponse> {
   const { body, encryptionKey, merchantId, supabase } = args;
   try {
@@ -83,6 +85,7 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
       >;
       try {
         validated = await validateJumiaSelfAuthorizationForConnect({
+          retained: args.retained,
           clientKeyHash,
           discoveryId: discoveryClaim ? body.discoveryId : undefined,
           encryptionKey,
@@ -133,7 +136,12 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
                 retryable: true,
               }),
             },
-            { status: 502 }
+            {
+              status:
+                args.retained && error instanceof JumiaApiError
+                  ? error.status
+                  : 502,
+            }
           );
         }
         throw error;
@@ -229,6 +237,7 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
         selectedShopIds: body.selectedShopIds,
         validate: (credentials) =>
           validateJumiaSelfAuthorizationForConnect({
+            retained: args.retained,
             clientKeyHash,
             discoveryId: body.discoveryId,
             encryptionKey,
@@ -248,6 +257,10 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
                 expectedRotationVersionRef,
                 recoveryDiscoveryIdRef,
               });
+              // The UI reads a recovery ID on error, including when the
+              // claimed original was successfully updated in place.
+              if (args.retained)
+                recoveryDiscoveryIdRef.current ??= body.discoveryId;
             },
             submittedCredentials: credentials,
             supabase,
@@ -284,6 +297,21 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
         claimToken: discoveryClaim.claimToken,
         supabase,
       });
+      if (
+        args.retained &&
+        recoveryDiscoveryIdRef.current &&
+        error instanceof JumiaApiError
+      ) {
+        const response = NextResponse.json(
+          { error: error.message },
+          { status: error.status }
+        );
+        setJumiaDiscoveryRecoveryHeader(
+          response,
+          recoveryDiscoveryIdRef.current
+        );
+        return response;
+      }
       throw error;
     }
   } catch (error) {

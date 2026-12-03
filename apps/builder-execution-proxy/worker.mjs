@@ -3,6 +3,13 @@ const origin = 'https://builder-output-origin.usebaci.com';
 const privatePath =
   /^\/resource\/[a-f0-9]{64}\/(index\.html|app\.(?:js|css)|assets\/[a-z0-9-]{1,80})$/;
 
+const resourceMimeTypes = {
+  'index.html': ['text/html'],
+  'app.js': ['text/javascript'],
+  'app.css': ['text/css'],
+};
+const assetMimeTypes = ['image/png', 'font/woff2'];
+
 const deliveryHeaders = [
   'access-control-allow-origin',
   'content-security-policy',
@@ -23,15 +30,20 @@ function unavailable(status) {
   });
 }
 
+function hasSafeResourceHeaders(response, resource) {
+  const contentType = response.headers.get('content-type');
+  if (!contentType || contentType.includes(',')) return false;
+  const mime = contentType.split(';', 1)[0].trim().toLowerCase();
+  const allowedTypes = resourceMimeTypes[resource] ?? assetMimeTypes;
+  return (
+    allowedTypes.includes(mime) &&
+    response.headers.get('x-content-type-options')?.toLowerCase() === 'nosniff'
+  );
+}
+
 function hasDocumentSandbox(response) {
-  const contentType = response.headers.get('content-type')?.split(';')[0];
   const policy = response.headers.get('content-security-policy');
-  if (
-    contentType?.trim().toLowerCase() !== 'text/html' ||
-    !policy ||
-    policy.includes(',')
-  )
-    return false;
+  if (!policy || policy.includes(',')) return false;
   const sandbox = policy
     .split(';')
     .map((directive) => directive.trim().toLowerCase().split(/\s+/))
@@ -46,6 +58,7 @@ function hasDocumentSandbox(response) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const match = privatePath.exec(url.pathname);
     if (
       request.method !== 'GET' ||
       url.origin !== executionOrigin ||
@@ -54,11 +67,12 @@ export default {
       // Inbound HTTP has no fragment, but a synthetic Request can carry one.
       url.hash ||
       url.search ||
-      !privatePath.test(url.pathname)
+      !match
     ) {
       return unavailable(404);
     }
-    const isDocument = url.pathname.endsWith('/index.html');
+    const resource = match[1];
+    const isDocument = resource === 'index.html';
     const browserOrigin = request.headers.get('Origin');
     // Private assets are read by the opaque sandbox. Document navigation
     // has no Origin header and remains subject to the delivery CSP.
@@ -91,7 +105,10 @@ export default {
           return unavailable(503);
         return unavailable(502);
       }
-      if (isDocument && !hasDocumentSandbox(response)) {
+      if (
+        !hasSafeResourceHeaders(response, resource) ||
+        (isDocument && !hasDocumentSandbox(response))
+      ) {
         await response.body?.cancel();
         return unavailable(502);
       }

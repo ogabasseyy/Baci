@@ -25,6 +25,8 @@ test('forwards private output and browser Origin without caller credentials', as
           'Cache-Control': 'public, max-age=300',
           'CDN-Cache-Control': 'public, max-age=300',
           'Content-Security-Policy': csp,
+          'Content-Type': 'image/png',
+          'X-Content-Type-Options': 'nosniff',
           'Cross-Origin-Resource-Policy': 'cross-origin',
           'Permissions-Policy': 'payment=()',
           'Referrer-Policy': 'no-referrer',
@@ -71,10 +73,12 @@ test('forwards private output and browser Origin without caller credentials', as
   assert.equal(await output.text(), 'widget');
 });
 
-test('preserves the declared MIME type and nosniff for scripts and styles', async (t) => {
+test('preserves the allowed MIME types and nosniff', async (t) => {
   for (const [file, mime] of [
-    ['app.js', 'application/javascript'],
+    ['app.js', 'text/javascript; charset=utf-8'],
     ['app.css', 'text/css'],
+    ['assets/logo', 'image/png'],
+    ['assets/font', 'font/woff2'],
   ]) {
     const fetch = t.mock.method(
       globalThis,
@@ -184,7 +188,11 @@ test('keeps private output CORS scoped to the opaque sandbox', async (t) => {
     'fetch',
     async () =>
       new Response('synthetic', {
-        headers: { 'Access-Control-Allow-Origin': '*' },
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Content-Type': 'text/javascript',
+          'X-Content-Type-Options': 'nosniff',
+        },
       })
   );
   const file = `/resource/${ticket}/app.js`;
@@ -211,6 +219,7 @@ test('serves private documents only with the expected opaque sandbox policy', as
       new Response('synthetic HTML', {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': contentSecurityPolicy,
         },
       })
@@ -233,6 +242,7 @@ test('serves private documents only with the expected opaque sandbox policy', as
         new Response('synthetic HTML', {
           headers: {
             'Content-Type': 'text/html',
+            'X-Content-Type-Options': 'nosniff',
             'Content-Security-Policy': policy,
           },
         })
@@ -253,4 +263,37 @@ test('rejects published output and launch shells before contacting the origin', 
     assert.equal((await worker.fetch(request(path), env)).status, 404);
   }
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('rejects upstream success without the path-specific MIME and nosniff', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => Response.error());
+  for (const [file, mime, options] of [
+    ['assets/logo', 'image/png', null],
+    ['assets/logo', 'image/png', 'nosniff, nosniff'],
+    ['assets/logo', 'text/html', 'nosniff'],
+    ['assets/logo', 'image/svg+xml', 'nosniff'],
+    ['assets/logo', 'application/octet-stream', 'nosniff'],
+    ['assets/font', null, 'nosniff'],
+    ['app.js', 'text/css', 'nosniff'],
+    ['app.js', 'text/javascript; charset=utf-8, text/html', 'nosniff'],
+    ['app.css', 'text/javascript', 'nosniff'],
+    ['index.html', 'text/html', null],
+  ]) {
+    const headers = new Headers({
+      'Content-Security-Policy': "default-src 'none'; sandbox allow-scripts",
+    });
+    if (mime) headers.set('Content-Type', mime);
+    if (options) headers.set('X-Content-Type-Options', options);
+    fetch.mock.mockImplementationOnce(
+      async () => new Response(new Uint8Array([1, 2, 3]), { headers })
+    );
+    const result = await worker.fetch(
+      request(`/resource/${ticket}/${file}`),
+      env
+    );
+    assert.equal(result.status, 502, `${file}: ${mime}, ${options}`);
+    assert.equal(result.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(result.headers.get('Content-Type'), null);
+    assert.equal(await result.text(), '');
+  }
 });

@@ -22,7 +22,7 @@ function kvStatus(error: unknown): string | undefined {
       return String(value);
   }
   return 'message' in error && typeof error.message === 'string'
-    ? /\b([45]\d\d)\b/.exec(error.message)?.[1]
+    ? /^KV (?:PUT|GET) failed:\s*([45]\d\d)\b/i.exec(error.message)?.[1]
     : undefined;
 }
 

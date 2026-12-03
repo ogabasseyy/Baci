@@ -23,7 +23,9 @@ export function createInMemoryKv(options?: { failKeyOnce?: string }) {
       if (options?.failKeyOnce === key && !failedOnce) {
         failedOnce = true;
         return Promise.reject(
-          new Error(`Simulated partial KV write failure for ${key}`)
+          new Error(
+            `Simulated partial KV write failure at offset 429 for ${key}`
+          )
         );
       }
       store.set(key, value);

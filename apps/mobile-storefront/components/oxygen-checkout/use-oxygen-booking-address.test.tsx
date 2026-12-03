@@ -4,7 +4,7 @@ import { useOxygenBookingAddress } from './use-oxygen-booking-address';
 it('hides an outstanding confirmation when the application or version changes', () => {
   const dispatch = jest.fn();
   const { result, rerender } = renderHook(
-    ({ scope, version }) =>
+    ({ scope, version }: { scope: string; version: number }) =>
       useOxygenBookingAddress(scope, version, false, undefined),
     { initialProps: { scope: 'first', version: 1 } }
   );

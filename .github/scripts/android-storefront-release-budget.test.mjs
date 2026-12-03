@@ -66,7 +66,7 @@ test('cold native compilation and app packaging have independent budgets', () =>
   );
   assert.match(nativeStep, /android-storefront-release\.sh" build-native/);
   assert.doesNotMatch(nativeStep, /KEYSTORE|KEY_PASSWORD|SENTRY_AUTH_TOKEN/);
-  assert.match(workflow, /runs-on: baci-private-ci/);
+  assert.match(workflow, /runs-on: baci-android/);
 });
 
 test('configures runner-owned Gradle storage before setup-gradle', () => {

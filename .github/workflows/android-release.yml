@@ -56,11 +56,12 @@ env:
 jobs:
   build-and-deploy:
     name: Build AAB & Upload to Play Store
-    runs-on: baci-private-ci
-    # Serialize Android native builds on the dedicated CI runners so they never
-    # block or cancel Web production deploys on baci-deploy.
+    runs-on: baci-android
+    # Both Android releases and production share one four-core VPS.
+    # A shared group is the only mutual exclusion GitHub offers; a waiting run
+    # replaces an older pending one, and refuse-superseded guards stale builds.
     concurrency:
-      group: android-native-build
+      group: production-prebuilt-deploy
       cancel-in-progress: false
         # Patched React Native and Hermes compile from source for four ABIs.
     # Allow the cold build and subsequent upload to finish on the Android runner.

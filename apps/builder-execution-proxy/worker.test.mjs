@@ -15,6 +15,15 @@ const iframeHeaders = {
   'Sec-Fetch-Site': 'cross-site',
 };
 
+function opaqueCors(destination) {
+  return {
+    ...opaqueOrigin,
+    'Sec-Fetch-Mode': 'cors',
+    'Sec-Fetch-Dest': destination,
+    'Sec-Fetch-Site': 'cross-site',
+  };
+}
+
 function request(path, init) {
   return new Request(executionOrigin + path, init);
 }
@@ -45,7 +54,7 @@ test('forwards private output and browser Origin without caller credentials', as
   const path = `/resource/${ticket}/assets/logo`;
   const input = request(path, {
     headers: {
-      Origin: 'null',
+      ...opaqueCors('image'),
       Cookie: 'user=sensitive',
       Authorization: 'Bearer sensitive',
       'X-Baci-Execution-Origin-Key': 'caller-supplied',
@@ -80,11 +89,11 @@ test('forwards private output and browser Origin without caller credentials', as
 });
 
 test('preserves the allowed MIME types and nosniff', async (t) => {
-  for (const [file, mime] of [
-    ['app.js', 'text/javascript; charset=utf-8'],
-    ['app.css', 'text/css'],
-    ['assets/logo', 'image/png'],
-    ['assets/font', 'font/woff2'],
+  for (const [file, mime, destination] of [
+    ['app.js', 'text/javascript; charset=utf-8', 'script'],
+    ['app.css', 'text/css', 'style'],
+    ['assets/logo', 'image/png', 'image'],
+    ['assets/font', 'font/woff2', 'font'],
   ]) {
     const fetch = t.mock.method(
       globalThis,
@@ -93,6 +102,7 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
         new Response('synthetic output', {
           headers: {
             'Content-Type': mime,
+            'Access-Control-Allow-Origin': 'null',
             'X-Content-Type-Options': 'nosniff',
             'Cross-Origin-Embedder-Policy': 'credentialless',
           },
@@ -100,11 +110,12 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
     );
     const response = await worker.fetch(
       request(`/resource/${ticket}/${file}`, {
-        headers: opaqueOrigin,
+        headers: opaqueCors(destination),
       }),
       env
     );
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'null');
     assert.equal(response.headers.get('Content-Type'), mime);
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
     assert.equal(response.headers.get('Cross-Origin-Embedder-Policy'), null);
@@ -155,7 +166,7 @@ test('fails closed on upstream redirects and transport errors', async (t) => {
       })
   );
   const input = request(`/resource/${ticket}/app.js`, {
-    headers: opaqueOrigin,
+    headers: opaqueCors('script'),
   });
   const redirected = await worker.fetch(input, env);
   assert.equal(redirected.status, 502);
@@ -187,7 +198,7 @@ test('distinguishes upstream capacity from auth denials without forwarding detai
         })
     );
     const result = await worker.fetch(
-      request(`/resource/${ticket}/app.js`, { headers: opaqueOrigin }),
+      request(`/resource/${ticket}/app.js`, { headers: opaqueCors('script') }),
       env
     );
     assert.equal(result.status, expected);
@@ -217,7 +228,7 @@ test('keeps private output CORS scoped to the opaque sandbox', async (t) => {
   assert.equal((await worker.fetch(foreign, env)).status, 404);
   assert.equal(fetch.mock.callCount(), 0);
   const privateOutput = await worker.fetch(
-    request(file, { headers: opaqueOrigin }),
+    request(file, { headers: opaqueCors('script') }),
     env
   );
   assert.equal(privateOutput.status, 200);
@@ -306,16 +317,21 @@ test('rejects published output and launch shells before contacting the origin', 
 
 test('rejects upstream success without the path-specific MIME and nosniff', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', () => Response.error());
-  for (const [file, mime, options] of [
+  for (const [file, mime, options, destination = 'image'] of [
     ['assets/logo', 'image/png', null],
     ['assets/logo', 'image/png', 'nosniff, nosniff'],
     ['assets/logo', 'text/html', 'nosniff'],
     ['assets/logo', 'image/svg+xml', 'nosniff'],
     ['assets/logo', 'application/octet-stream', 'nosniff'],
-    ['assets/font', null, 'nosniff'],
-    ['app.js', 'text/css', 'nosniff'],
-    ['app.js', 'text/javascript; charset=utf-8, text/html', 'nosniff'],
-    ['app.css', 'text/javascript', 'nosniff'],
+    ['assets/font', null, 'nosniff', 'font'],
+    ['app.js', 'text/css', 'nosniff', 'script'],
+    [
+      'app.js',
+      'text/javascript; charset=utf-8, text/html',
+      'nosniff',
+      'script',
+    ],
+    ['app.css', 'text/javascript', 'nosniff', 'style'],
     ['index.html', 'text/html', null],
   ]) {
     const headers = new Headers({
@@ -328,7 +344,8 @@ test('rejects upstream success without the path-specific MIME and nosniff', asyn
     );
     const result = await worker.fetch(
       request(`/resource/${ticket}/${file}`, {
-        headers: file === 'index.html' ? iframeHeaders : opaqueOrigin,
+        headers:
+          file === 'index.html' ? iframeHeaders : opaqueCors(destination),
       }),
       env
     );
@@ -448,5 +465,55 @@ test('rejects HTML reads outside cross-site iframe navigation', async (t) => {
       404
     );
   }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('requires matching Fetch Metadata even with an opaque Origin', async (t) => {
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response('synthetic', {
+        headers: {
+          'Content-Type': 'text/javascript',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      })
+  );
+  const path = `/resource/${ticket}/app.js`;
+  for (const metadata of [
+    {},
+    {
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Dest': 'font',
+      'Sec-Fetch-Site': 'cross-site',
+    },
+    {
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Dest': 'script',
+      'Sec-Fetch-Site': 'same-origin',
+    },
+    {
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'script',
+      'Sec-Fetch-Site': 'cross-site',
+    },
+  ]) {
+    const response = await worker.fetch(
+      request(path, { headers: { ...opaqueOrigin, ...metadata } }),
+      env
+    );
+    assert.equal(response.status, 404);
+  }
+  const corsWithoutOrigin = {
+    'Sec-Fetch-Mode': 'cors',
+    'Sec-Fetch-Dest': 'script',
+    'Sec-Fetch-Site': 'cross-site',
+  };
+  assert.equal(
+    (await worker.fetch(request(path, { headers: corsWithoutOrigin }), env))
+      .status,
+    404
+  );
   assert.equal(fetch.mock.callCount(), 0);
 });

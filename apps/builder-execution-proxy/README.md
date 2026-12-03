@@ -19,9 +19,8 @@ and the listener validates and removes the key before delivery.
 
 The Worker serves HTML only for cross-site iframe navigation and requires the
 document CSP to include `sandbox allow-scripts`. The listener controls
-`frame-ancestors`. Subresource CORS grants apply only to the
-opaque sandbox. Browser subresources that omit Origin must carry Fetch Metadata
-matching the requested resource.
+`frame-ancestors`. Browser subresources must carry Fetch Metadata matching the
+requested resource. CORS requests must also send the sandbox's opaque Origin.
 Fetch Metadata restricts browser request context. The delivery ticket and live
 session checks authorize the read. Responses are private and uncached. Verify
 that both hosts suppress request paths and secret headers in logs and traffic

@@ -53,3 +53,16 @@ it.each([
   expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   expect(window.location.hash).toBe('');
 });
+
+it('excludes both credentials from native form submission before hydration', () => {
+  render(<PilotLoginClient redirectTo="#private-preview" />);
+  const email = screen.getByLabelText<HTMLInputElement>('Email');
+  const password = screen.getByLabelText<HTMLInputElement>('Password');
+  fireEvent.change(email, { target: { value: 'owner@example.test' } });
+  fireEvent.change(password, { target: { value: 'synthetic' } });
+  const form = email.form;
+  if (!form) throw Error('Expected a login form');
+  expect(password.form).toBe(form);
+  expect(form.method).toBe('post');
+  expect(Array.from(new FormData(form).entries())).toEqual([]);
+});

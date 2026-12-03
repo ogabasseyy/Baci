@@ -51,6 +51,16 @@ function hasFetchContext(request, mode, destination) {
   );
 }
 
+function hasSubresourceContext(request, resource, browserOrigin) {
+  const destination = resourceDestinations[resource] ?? 'image';
+  if (hasFetchContext(request, 'no-cors', destination)) return true;
+  if (browserOrigin !== 'null') return false;
+  return (
+    hasFetchContext(request, 'cors', destination) ||
+    (resource.startsWith('assets/') && hasFetchContext(request, 'cors', 'font'))
+  );
+}
+
 function hasDocumentSandbox(response) {
   const policy = response.headers.get('content-security-policy');
   if (!policy || policy.includes(',')) return false;
@@ -84,21 +94,14 @@ export default {
     const resource = match[1];
     const isDocument = resource === 'index.html';
     const browserOrigin = request.headers.get('Origin');
-    // Opaque CORS requests send Origin: null. Browser no-CORS subresources
-    // omit it and carry Fetch Metadata. The delivery listener validates the ticket.
+    // Both CORS and no-CORS subresources carry Fetch Metadata. Opaque CORS
+    // requests also send Origin: null. The delivery listener validates the ticket.
     if (browserOrigin !== null && browserOrigin !== 'null')
       return unavailable(404);
     if (isDocument) {
       if (!hasFetchContext(request, 'navigate', 'iframe'))
         return unavailable(404);
-    } else if (
-      browserOrigin === null &&
-      !hasFetchContext(
-        request,
-        'no-cors',
-        resourceDestinations[resource] ?? 'image'
-      )
-    ) {
+    } else if (!hasSubresourceContext(request, resource, browserOrigin)) {
       return unavailable(404);
     }
     if (

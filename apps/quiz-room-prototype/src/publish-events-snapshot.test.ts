@@ -34,6 +34,52 @@ describe('snapshot publication routes', () => {
   it.each([
     'id',
     'slug',
+  ])('preserves only the warm %s alias on a mirror failure', async (failed) => {
+    const now = Date.now();
+    const previous = {
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'store',
+      updatedAtMs: now,
+      events: [],
+    };
+    const keys = {
+      id: `events-snapshot:id:${MERCHANT_ID}`,
+      slug: 'events-snapshot:slug:store',
+    };
+    for (const key of Object.values(keys)) cacheRawSnapshot(key, previous, now);
+    const { deps } = createDeps({
+      eventsKv: { get: vi.fn(), put: vi.fn() },
+      getCoordinatorStub: (key) => ({
+        fetch: async () =>
+          Response.json({
+            applied: true,
+            snapshot: previous,
+            mirrored: key !== keys[failed as keyof typeof keys],
+          }),
+      }),
+    });
+    const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
+    await expect(
+      handleEdgeOffloadRoute(
+        new Request(url, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer coord-secret' },
+          body: JSON.stringify(previous),
+        }),
+        url,
+        deps
+      )
+    ).rejects.toMatchObject({ code: 'QUIZ_SNAPSHOT_MIRROR_FAILED' });
+    for (const [alias, key] of Object.entries(keys)) {
+      expect(getCachedRawSnapshot(key, now)).toEqual(
+        alias === failed ? previous : undefined
+      );
+      expect(getCachedRawSnapshot(key, now + 2000)).toBeUndefined();
+    }
+  });
+  it.each([
+    'id',
+    'slug',
   ])('returns 503 for an unreadable %s receipt', async (alias) => {
     const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
     const snapshot = {

@@ -32,3 +32,10 @@ writer can confirm a write without returning the canonical snapshot. If its raw
 snapshot has expired, publication returns HTTP 503 until the coordinator is
 upgraded or a newer canonical schedule arrives. Retrying preserves the original
 publication timestamp.
+
+A failed mirror preserves the last regional in-memory entry for that alias until
+its original two-second expiry. A successful sibling alias is invalidated
+independently. The publisher obtains each slug from the merchant record before
+writing the ID coordinator. A newer canonical publication may transfer a slug
+to another merchant. A delayed earlier revision cannot reclaim it, and every
+list response checks the ticket merchant against the merchant in the snapshot.

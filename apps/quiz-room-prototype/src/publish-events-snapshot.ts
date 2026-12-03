@@ -50,7 +50,7 @@ export async function publishEventsSnapshot(
   const idKey = eventsSnapshotIdKey(snapshot.merchantId);
   const primary = await writeAlias(idKey, snapshot);
   if (!primary.ok) return primary;
-  deleteCachedRawSnapshot(idKey);
+  if (!deps.eventsKv) deleteCachedRawSnapshot(idKey);
   const receipt = await readSnapshotReceipt(primary);
   let stored: unknown = receipt.snapshot;
   if (!stored) {
@@ -76,12 +76,14 @@ export async function publishEventsSnapshot(
       503
     );
   }
+  if (deps.eventsKv && receipt.mirrored === true)
+    deleteCachedRawSnapshot(idKey);
   let slugMirrored: boolean | undefined = true;
   if (authoritativeSnapshot.merchantSlug) {
     const slugKey = eventsSnapshotSlugKey(authoritativeSnapshot.merchantSlug);
     const alias = await writeAlias(slugKey, authoritativeSnapshot);
     if (!alias.ok) return alias;
-    deleteCachedRawSnapshot(slugKey);
+    if (!deps.eventsKv) deleteCachedRawSnapshot(slugKey);
     const slugReceipt = await readSnapshotReceipt(alias);
     slugMirrored = slugReceipt.mirrored;
     if (slugReceipt.snapshot !== undefined || !slugReceipt.applied) {
@@ -100,6 +102,8 @@ export async function publishEventsSnapshot(
       )
         slugMirrored = false;
     }
+    if (deps.eventsKv && slugMirrored === true)
+      deleteCachedRawSnapshot(slugKey);
   }
   if (
     receipt.mirrored === false ||

@@ -4,6 +4,8 @@ import type { MerchantData } from '@/hooks/merchant/types';
 import { AccessFooterIntro } from './access-footer-intro';
 import { AccessStoreReviews } from './access-store-reviews';
 
+vi.mock('next/link', () => import('../pages/home-link.test-support'));
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('connected store reviews', () => {

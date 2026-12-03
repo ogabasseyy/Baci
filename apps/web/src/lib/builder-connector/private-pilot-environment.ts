@@ -10,7 +10,7 @@ export function isPrivateBuilderPilot() {
 /** The pilot's broker and preview runtime load their own dedicated config. */
 export function assertPrivateBuilderPilotServerEnvironment(
   serverEnv: Readonly<Record<string, string | undefined>>,
-  environment: NodeJS.ProcessEnv = process.env
+  environment: Readonly<Record<string, string | undefined>> = process.env
 ) {
   const disallowed = Object.entries({
     ...serverEnv,

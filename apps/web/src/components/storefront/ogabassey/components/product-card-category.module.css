@@ -27,7 +27,7 @@
 
 .media {
   border-radius: 0.85rem;
-  background: color-mix(in srgb, var(--card-paper) 40%, #eadbcb);
+  background: color-mix(in srgb, var(--card-paper) 40%, var(--store-secondary, var(--card-paper)));
   /* Product photos retain their own background and color. */
   isolation: isolate;
 }

@@ -87,7 +87,7 @@ describe('Ogabassey wishlist', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Account wishlist' }));
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
       'href',
-      '/ogabassey/account/login'
+      '/ogabassey/account/login?redirect=%2Fogabassey%2Fwishlist'
     );
     firstView.unmount();
 

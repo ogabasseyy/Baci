@@ -17,7 +17,10 @@ export function SavedPage({ accountWishlist }: { accountWishlist: ReactNode }) {
   const { savedItems, toggleSaved, isHydrated } = useV2Saved();
   const [view, setView] = useState<'device' | 'account'>('device');
   const browseHref = asRoute(joinRouteBasePath(basePath, '/products'));
-  const loginHref = asRoute(joinRouteBasePath(basePath, '/account/login'));
+  const wishlistHref = joinRouteBasePath(basePath, '/wishlist');
+  const loginHref = asRoute(
+    `${joinRouteBasePath(basePath, '/account/login')}?${new URLSearchParams({ redirect: wishlistHref })}`
+  );
 
   return (
     <div className="oga-wishlist">

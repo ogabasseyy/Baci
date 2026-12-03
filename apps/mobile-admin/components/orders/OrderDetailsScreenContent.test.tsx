@@ -70,17 +70,18 @@ vi.mock('@/components/ui/ReceiptPreviewModal', () => ({
 vi.mock('@/components/ui/SuccessModal', () => ({
   SuccessModal: () => null,
 }));
-vi.mock('./PaidOrderChangeItems', () => ({
-  PaidOrderChangeItems: ({ deferWorkspace }: { deferWorkspace: boolean }) => {
-    changeItemsMock(deferWorkspace);
-    return null;
-  },
-}));
 vi.mock('./OrderDetailsFooterBar', () => ({
   OrderDetailsFooterBar: () => null,
 }));
 vi.mock('./OrderDetailsItemsAndPaymentSection', () => ({
-  OrderDetailsItemsAndPaymentSection: () => null,
+  OrderDetailsItemsAndPaymentSection: ({
+    amendment,
+  }: {
+    amendment?: { deferWorkspace: boolean };
+  }) => {
+    if (amendment) changeItemsMock(amendment.deferWorkspace);
+    return null;
+  },
 }));
 vi.mock('./OrderDetailsOverviewSection', () => ({
   OrderDetailsOverviewSection: ({

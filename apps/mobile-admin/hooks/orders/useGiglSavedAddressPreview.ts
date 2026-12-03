@@ -12,10 +12,15 @@ export function useGiglSavedAddressPreview({
   cacheScope: string;
   receiver?: OrderGiglReceiver;
 }) {
-  const { data } = useQuery(
+  const { data, isRefetchError, isRefetching, refetch } = useQuery(
     orderGiglPreviewQueryOptions(
       orderId && receiver ? { orderId, cacheScope, receiver } : null
     )
   );
-  return data && isOrderGiglQuoteFresh(data.quote) ? data.quote : undefined;
+  return {
+    quote: data && isOrderGiglQuoteFresh(data.quote) ? data.quote : undefined,
+    refresh: () => refetch({ cancelRefetch: false }),
+    isRefreshing: isRefetching,
+    refreshFailed: isRefetchError,
+  };
 }

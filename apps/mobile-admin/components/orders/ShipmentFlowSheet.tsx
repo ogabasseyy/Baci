@@ -230,7 +230,9 @@ export function ShipmentFlowSheet({
                       shipping={giglShipping}
                       selected={selectedMode === 'provider'}
                       onSelect={() => {
-                        if (!recoveryBusy) onModeChange('provider');
+                        if (recoveryBusy) return false;
+                        onModeChange('provider');
+                        return true;
                       }}
                     />
                   )

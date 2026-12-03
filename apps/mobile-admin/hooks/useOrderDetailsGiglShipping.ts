@@ -106,19 +106,26 @@ export function useOrderDetailsGiglShipping({
     !giglShippingState.quote &&
     !giglShippingState.isEditingAddress &&
     !giglShippingState.addressDraft?.address?.trim()
-      ? savedPreview
+      ? savedPreview?.quote
       : undefined;
   const giglShipping = walletFlowApplicable
     ? {
         ...giglShippingState,
+        canEditPreviewAddress:
+          canEditOrderGiglAddress(order) &&
+          !giglShippingState.wallet?.boundChargeRecovery,
         ...(suggestedQuote && suggestedReceiver
           ? {
               addressDraft: suggestedReceiver,
               beginAddressEdit: editingSuggestedAddress,
               missingFields: [],
-              error: null,
+              error: savedPreview.refreshFailed
+                ? 'Could not refresh the GIG price. Showing the previous estimate.'
+                : null,
               quote: suggestedQuote,
               showsSavedAddressPreview: true,
+              refreshSavedAddressQuote: savedPreview.refresh,
+              isRefreshingSavedAddressQuote: savedPreview.isRefreshing,
               confirmSavedAddress: editingSuggestedAddress
                 ? () => {
                     editingSuggestedAddress();

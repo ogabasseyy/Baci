@@ -83,7 +83,7 @@ describe('useOrderDetailsGiglShipping', () => {
       state: 'Rivers',
     };
     savedAddressHook.mockReturnValueOnce(savedAddress);
-    savedPreviewHook.mockReturnValueOnce(quote);
+    savedPreviewHook.mockReturnValueOnce({ quote });
     shippingHook.mockReturnValue({
       quote: null,
       missingFields: ['address'],
@@ -219,7 +219,7 @@ describe('useOrderDetailsGiglShipping', () => {
         preview: true,
       })
     );
-    expect(result.current.giglShipping).toEqual({ quote: null });
+    expect(result.current.giglShipping).toMatchObject({ quote: null });
   });
 
   it('keeps a precomputed quote available immediately while Self Fulfill is selected', () => {
@@ -330,7 +330,7 @@ describe('useOrderDetailsGiglShipping', () => {
     );
 
     expect(result.current.providerBookingAvailable).toBe(true);
-    expect(result.current.giglShipping).toEqual({
+    expect(result.current.giglShipping).toMatchObject({
       quote: { id: 'q1' },
       wallet: { canBook: true },
     });

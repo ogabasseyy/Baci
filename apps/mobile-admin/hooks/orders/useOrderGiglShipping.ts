@@ -287,7 +287,7 @@ export function useOrderGiglShipping({
     quote,
     refreshBalance,
     refreshFundingAccount,
-    requestQuote: () => requestQuote(),
+    requestQuote: () => requester.refreshPreview(orderId, requestQuote),
     saveAddressAndRequestQuote: () => requestQuote(undefined, true),
     reset,
     startFunding,

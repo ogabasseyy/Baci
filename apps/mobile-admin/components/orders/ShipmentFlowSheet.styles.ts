@@ -201,13 +201,9 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   optionCard: {
-    alignItems: 'center',
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    flexDirection: 'row',
-    gap: SPACING.md,
     marginBottom: SPACING.md,
-    padding: SPACING.md,
   },
   optionIconWrap: {
     alignItems: 'center',

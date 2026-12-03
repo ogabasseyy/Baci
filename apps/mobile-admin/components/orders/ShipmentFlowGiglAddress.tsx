@@ -73,7 +73,7 @@ export function ShipmentFlowGiglAddress({
     missingFields.length === 0 &&
     address;
   const showEdit =
-    selected &&
+    (selected || showSummary) &&
     onEditAddress &&
     missingFields.length < Object.keys(FIELD_LABELS).length;
   // A numbered street mistakenly entered as the city needs merchant review.
@@ -205,7 +205,6 @@ const panelStyles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 10,
   },
   destination: { flex: 1, gap: 4 },
   editButton: {

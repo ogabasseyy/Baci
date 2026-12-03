@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { SHIPPING_PROVIDER_LABELS } from '@/constants/shipping-provider-labels';
 import type { useOrderGiglShipping } from '@/hooks/orders/useOrderGiglShipping';
 import { ShipmentFlowGiglPanel } from './ShipmentFlowGiglPanel';
@@ -7,14 +8,17 @@ export type ShipmentFlowGiglShipping = Omit<
   'isEditingAddress'
 > & {
   useSavedAddress?: () => void;
+  canEditPreviewAddress?: boolean;
   showsSavedAddressPreview?: boolean;
+  refreshSavedAddressQuote?: () => Promise<unknown>;
+  isRefreshingSavedAddressQuote?: boolean;
   confirmSavedAddress?: () => Promise<unknown>;
 };
 
 interface Props {
   shipping: ShipmentFlowGiglShipping;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: () => boolean;
 }
 
 export function ShipmentFlowGiglMethod({
@@ -22,6 +26,26 @@ export function ShipmentFlowGiglMethod({
   selected,
   onSelect,
 }: Props) {
+  const [editOnSelection, setEditOnSelection] = useState(false);
+  const beginAddressEdit = shipping.beginAddressEdit;
+  useEffect(() => {
+    if (!selected || !editOnSelection || !beginAddressEdit) return;
+    setEditOnSelection(false);
+    beginAddressEdit();
+  }, [selected, editOnSelection, beginAddressEdit]);
+  const editAddress = selected
+    ? beginAddressEdit
+    : shipping.canEditPreviewAddress &&
+        shipping.quote &&
+        shipping.addressDraft.address
+      ? () => {
+          if (onSelect()) setEditOnSelection(true);
+        }
+      : undefined;
+  const refreshQuote =
+    shipping.refreshSavedAddressQuote ??
+    (!selected ? shipping.requestQuote : undefined);
+
   return (
     <ShipmentFlowGiglPanel
       addressDraft={shipping.addressDraft}
@@ -29,7 +53,9 @@ export function ShipmentFlowGiglMethod({
       fundingAccount={shipping.fundingAccount}
       missingFields={selected ? shipping.missingFields : []}
       onAddressFieldChange={shipping.updateAddressField}
-      onEditAddress={shipping.beginAddressEdit}
+      onEditAddress={editAddress}
+      onRefreshQuote={refreshQuote ? () => void refreshQuote() : undefined}
+      isRefreshingQuote={shipping.isRefreshingSavedAddressQuote}
       onFundWallet={() => void shipping.startFunding()}
       onPlaceSelect={shipping.selectAddressPlace}
       onRefreshFundingAccount={() => void shipping.refreshFundingAccount()}

@@ -79,6 +79,24 @@ vi.mock('@/hooks/useTheme', () => ({
 }));
 
 describe('ShipmentFlowMethodStep', () => {
+  it('keeps the selected method first when switching between self fulfillment and the provider', () => {
+    const props = {
+      canUseProvider: true,
+      onModeChange: vi.fn(),
+      providerLabel: 'Topship',
+    };
+    const { rerender } = render(
+      <ShipmentFlowMethodStep {...props} selectedMode="self_fulfillment" />
+    );
+    expect(screen.getAllByRole('radio')[0]).toHaveAccessibleName(
+      /^Self Fulfill/
+    );
+    rerender(<ShipmentFlowMethodStep {...props} selectedMode="provider" />);
+    expect(screen.getAllByRole('radio')[0]).toHaveAccessibleName(
+      /^Use Topship/
+    );
+  });
+
   it('renders the injected GIGL panel instead of the provider fallback option', () => {
     const onModeChange = vi.fn();
 

@@ -1,5 +1,6 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
 import * as Clipboard from 'expo-clipboard';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { OrderGiglShippingState } from '@/hooks/orders/useOrderGiglShipping';
 import { useTheme } from '@/hooks/useTheme';
 import { formatMerchantPrice } from '@/lib/format-merchant-currency';
@@ -27,7 +28,9 @@ function getQuoteSummary(
   address: Partial<OrderGiglReceiver>
 ): string {
   const days = `${quote.estimatedDays} day${quote.estimatedDays === 1 ? '' : 's'}`;
-  const place = address.city?.trim() || address.state?.trim();
+  const place = address.address?.trim()
+    ? undefined
+    : address.city?.trim() || address.state?.trim();
   return [quote.serviceTier || quote.displayName, days, place]
     .filter(Boolean)
     .join(' · ');
@@ -51,6 +54,7 @@ interface Props {
   onRefreshFundingAccount: () => void;
   onModeChange: () => void;
   onRetryQuote: () => void;
+  onRefreshQuote?: () => void;
   onTransferred: () => void;
   onUseSavedAddress?: () => void;
   /** Merchant-facing provider name, e.g. "GIG" — shown as "Ship with …". */
@@ -58,6 +62,7 @@ interface Props {
   quote: OrderGiglQuote | null;
   selected: boolean;
   showsSavedAddressPreview?: boolean;
+  isRefreshingQuote?: boolean;
   state: OrderGiglShippingState;
   wallet: {
     availableBalance: number;
@@ -79,12 +84,14 @@ export function ShipmentFlowGiglPanel({
   onRefreshFundingAccount,
   onModeChange,
   onRetryQuote,
+  onRefreshQuote,
   onTransferred,
   onUseSavedAddress,
   providerName,
   quote,
   selected,
   showsSavedAddressPreview,
+  isRefreshingQuote = false,
   state,
   wallet,
 }: Props) {
@@ -109,29 +116,60 @@ export function ShipmentFlowGiglPanel({
   return (
     <View>
       <ShipmentOptionCard
-        badge={providerName}
         colors={colors}
         description={description}
         details={details}
-        disabled={loading}
+        disabled={loading && !quote}
+        footer={
+          missingFields.length ||
+          addressDraft.address ||
+          (selected && onEditAddress) ? (
+            <ShipmentFlowGiglAddress
+              addressDraft={addressDraft}
+              loading={loading}
+              missingFields={missingFields}
+              onAddressFieldChange={onAddressFieldChange}
+              onEditAddress={onEditAddress}
+              onPlaceSelect={onPlaceSelect}
+              onRetryQuote={onRetryQuote}
+              onUseSavedAddress={onUseSavedAddress}
+              showsSavedAddressPreview={
+                showsSavedAddressPreview || Boolean(quote)
+              }
+              selected={selected}
+            />
+          ) : undefined
+        }
         icon="paper-plane-outline"
         onPress={onModeChange}
         price={price}
         selected={selected}
         title={`Ship with ${providerName}`}
-      />
-
-      <ShipmentFlowGiglAddress
-        addressDraft={addressDraft}
-        loading={loading}
-        missingFields={missingFields}
-        onAddressFieldChange={onAddressFieldChange}
-        onEditAddress={onEditAddress}
-        onPlaceSelect={onPlaceSelect}
-        onRetryQuote={onRetryQuote}
-        onUseSavedAddress={onUseSavedAddress}
-        showsSavedAddressPreview={showsSavedAddressPreview}
-        selected={selected}
+        trailingAction={
+          quote && onRefreshQuote ? (
+            <Pressable
+              accessibilityLabel={`Refresh ${providerName} quote`}
+              accessibilityRole="button"
+              accessibilityState={{
+                busy: isRefreshingQuote || loading,
+                disabled: isRefreshingQuote || loading,
+              }}
+              disabled={isRefreshingQuote || loading}
+              onPress={onRefreshQuote}
+              style={panelStyles.refreshButton}
+            >
+              <Ionicons
+                name="refresh-outline"
+                size={20}
+                color={
+                  isRefreshingQuote || loading
+                    ? colors.textMuted
+                    : colors.primary
+                }
+              />
+            </Pressable>
+          ) : undefined
+        }
       />
 
       {selected &&
@@ -214,6 +252,12 @@ export function ShipmentFlowGiglPanel({
 }
 
 const panelStyles = StyleSheet.create({
+  refreshButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 44,
+  },
   account: {
     borderRadius: 12,
     borderWidth: 1,

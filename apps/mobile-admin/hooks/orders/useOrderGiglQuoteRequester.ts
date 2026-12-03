@@ -1,12 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type RefObject, useRef } from 'react';
 import type { OrderGiglStoredAddressSource } from '@/lib/order-gigl-address-save-plan';
+import { getOrderGiglPreviewQueryKey } from '@/lib/order-gigl-preview-cache';
 import {
   readCachedOrderGiglPreview,
   requestOrderGiglQuote,
 } from '@/lib/order-gigl-quote-request';
 import type { OrderGiglReceiver } from '@/lib/order-gigl-shipping';
-import { getOrderGiglAddressSignature } from '@/lib/order-gigl-shipping-state';
+import {
+  getOrderGiglAddressSignature,
+  toCompleteOrderGiglReceiver,
+} from '@/lib/order-gigl-shipping-state';
 import { getOrderGiglInitialAddress } from '@/lib/order-shipment';
 
 interface SavedAddress {
@@ -146,6 +150,21 @@ export function useOrderGiglQuoteRequester({
         orderId,
         queryClient,
       }),
+    refreshPreview: async <T>(orderId: string, refresh: () => Promise<T>) => {
+      const receiver = toCompleteOrderGiglReceiver(addressRef.current);
+      if (receiver && previewCacheScope !== undefined) {
+        await queryClient.invalidateQueries({
+          queryKey: getOrderGiglPreviewQueryKey({
+            cacheScope: previewCacheScope,
+            orderId,
+            receiver,
+          }),
+          exact: true,
+          refetchType: 'none',
+        });
+      }
+      return refresh();
+    },
     fetch: fetchQuote,
   };
 }

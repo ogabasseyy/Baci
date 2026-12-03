@@ -227,28 +227,31 @@ export async function finalizeOriginAdmissionInShards(params: {
     );
   }
 
-  const res = await params
-    .getCoordinatorStub(custShard)
-    .fetch('https://coord.internal/internal/edge-claim', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: 'finalize_admission',
-        key: custKey,
-        deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
-        checkInRequestId: params.checkInRequestId,
-        finalizeAttemptId,
-        promotedEmailHashes: activeEmails,
-        ...(params.admissionId ? { admissionId: params.admissionId } : {}),
-        deviceHash: params.deviceHash ?? existing.deviceHash,
-        retentionExpiresAtMs: params.retentionExpiresAtMs,
-      }),
-    });
+  let res: Response;
+  try {
+    res = await params
+      .getCoordinatorStub(custShard)
+      .fetch('https://coord.internal/internal/edge-claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'finalize_admission',
+          key: custKey,
+          deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
+          checkInRequestId: params.checkInRequestId,
+          finalizeAttemptId,
+          promotedEmailHashes: activeEmails,
+          ...(params.admissionId ? { admissionId: params.admissionId } : {}),
+          deviceHash: params.deviceHash ?? existing.deviceHash,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+        }),
+      });
+  } catch (fetchErr) {
+    await restorePromotedSiblings();
+    throw fetchErr;
+  }
   if (!res.ok) {
-    if (res.status === 409) {
-      // Customer shard rejected due to in-progress release or superseding
-      // reservation: downgrade our own promoted claims back to provisional
-      // using finalizeAttemptId fencing so concurrent finalizers are preserved.
+    if (res.status === 409 || res.status >= 500) {
       await restorePromotedSiblings();
     } else if (res.status === 403 || res.status === 404) {
       const rollbackResults = await Promise.allSettled(
@@ -264,7 +267,7 @@ export async function finalizeOriginAdmissionInShards(params: {
       if (rollbackResults.some((r) => r.status === 'rejected')) {
         throw new QuizRoomError(
           'QUIZ_ADMISSION_FINALIZE_FAILED',
-          'Failed to roll back promoted claims after deletion fence',
+          'Rollback failed',
           503
         );
       }
@@ -285,9 +288,10 @@ export async function finalizeOriginAdmissionInShards(params: {
     typeof body.deviceHash !== 'string' ||
     !Array.isArray(body.normalizedEmailHashes)
   ) {
+    await restorePromotedSiblings();
     throw new QuizRoomError(
       'QUIZ_ADMISSION_FINALIZE_FAILED',
-      'Customer admission shard returned an invalid finalization response',
+      'Invalid finalize response',
       503
     );
   }

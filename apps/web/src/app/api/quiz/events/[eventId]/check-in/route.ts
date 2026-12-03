@@ -155,13 +155,15 @@ export async function POST(
   const { reserved: preReservedEdge, normalizedEmailHash } = preReserve;
 
   const releaseIfNeeded = async () => {
-    if (preReservedEdge && !preReservedEdge.reused) {
+    if (preReservedEdge) {
       const released = await releaseOriginAdmissionOnEdge({
         edgeBaseUrl,
         coordinatorSecret: preReservedEdge.coordinatorSecret,
         eventId,
         customerId: preReservedEdge.customerId,
         checkInRequestId: parsedBody.data.checkInRequestId,
+        deviceHash,
+        normalizedEmailHash,
       });
       if (!released) {
         logger.error({

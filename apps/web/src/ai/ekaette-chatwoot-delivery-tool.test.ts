@@ -33,7 +33,7 @@ describe('createDeliveryEstimateTool', () => {
       reason: 'merchant_currency_not_ngn',
     });
     expect(mocks.loadMerchantRates).not.toHaveBeenCalled();
-    expect(onDeliveryQuote).not.toHaveBeenCalled();
+    expect(onDeliveryQuote).toHaveBeenLastCalledWith(undefined);
   });
 
   it('returns unconfirmed timeline note for unknown Nigerian states', async () => {
@@ -50,7 +50,7 @@ describe('createDeliveryEstimateTool', () => {
       reason: 'unknown_nigerian_state',
       timelineNote: 'Delivery timeline will be confirmed at checkout.',
     });
-    expect(onDeliveryQuote).not.toHaveBeenCalled();
+    expect(onDeliveryQuote).toHaveBeenLastCalledWith(undefined);
   });
 
   it('derives timelineNote from returned shipping options and reports quote via callback', async () => {
@@ -151,7 +151,7 @@ describe('createDeliveryEstimateTool', () => {
       timelineNote: 'Delivery timeline will be confirmed at checkout.',
       reason: 'rate_lookup_unavailable',
     });
-    expect(onDeliveryQuote).not.toHaveBeenCalled();
+    expect(onDeliveryQuote).toHaveBeenLastCalledWith(undefined);
   });
 
   it('excludes pickup readiness ranges from delivery timelineNote', async () => {
@@ -224,6 +224,6 @@ describe('createDeliveryEstimateTool', () => {
       timelineNote: 'Delivery timeline will be confirmed at checkout.',
       reason: 'no_shipping_options',
     });
-    expect(onDeliveryQuote).not.toHaveBeenCalled();
+    expect(onDeliveryQuote).toHaveBeenLastCalledWith(undefined);
   });
 });

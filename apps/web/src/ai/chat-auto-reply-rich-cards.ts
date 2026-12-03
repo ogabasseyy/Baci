@@ -204,7 +204,11 @@ export function resolveAutoReplyCardsAndComparison(input: {
   const picks = selected.length
     ? selected
     : input.namedProduct
-      ? [input.namedProduct]
+      ? [
+          (input.namedProduct.slug
+            ? listedProducts.get(input.namedProduct.slug)
+            : undefined) ?? input.namedProduct,
+        ]
       : input.preferCatalogFallback
         ? input.catalogProducts.slice(0, 3)
         : [];

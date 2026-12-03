@@ -239,6 +239,21 @@ describe('createEkaetteChatwootTools', () => {
       currency: 'NGN',
       options: [{ displayName: 'Lagos Same-Day Delivery', price: 4500 }],
     });
+
+    mocks.loadMerchantRates.mockResolvedValueOnce({
+      quotes: [],
+      loadFailed: true,
+    });
+    const failed = await tools.getDeliveryEstimate.execute?.(
+      { state: 'Rivers', subtotal: 385000 },
+      execCtx
+    );
+    expect(failed).toMatchObject({
+      available: false,
+      state: 'Rivers',
+      reason: 'rate_lookup_unavailable',
+    });
+    expect(collector.deliveryQuote).toBeUndefined();
   });
 
   it('runs multi-product official manufacturer spec lookups for comparisons', async () => {

@@ -41,7 +41,7 @@ function buildTimelineNote(
 export function createDeliveryEstimateTool(input: {
   merchantId: string;
   currency: string;
-  onDeliveryQuote: (quote: ChatDeliveryQuote) => void;
+  onDeliveryQuote: (quote: ChatDeliveryQuote | undefined) => void;
 }) {
   return tool({
     description:
@@ -50,6 +50,7 @@ export function createDeliveryEstimateTool(input: {
     strict: false,
     execute: async ({ state, subtotal }) => {
       if (input.currency !== 'NGN') {
+        input.onDeliveryQuote(undefined);
         return {
           available: false,
           reason: 'merchant_currency_not_ngn',
@@ -58,6 +59,7 @@ export function createDeliveryEstimateTool(input: {
       const code = resolveSubdivisionCode('NG', state);
       const subdivision = getSubdivisions('NG').find((s) => s.code === code);
       if (!subdivision) {
+        input.onDeliveryQuote(undefined);
         return {
           available: false,
           reason: 'unknown_nigerian_state',
@@ -75,6 +77,7 @@ export function createDeliveryEstimateTool(input: {
           DELIVERY_LOOKUP_BUDGET_MS
         );
         if (rates.loadFailed) {
+          input.onDeliveryQuote(undefined);
           return {
             available: false,
             state: subdivision.name,
@@ -106,6 +109,7 @@ export function createDeliveryEstimateTool(input: {
           })
           .slice(0, 6);
         if (options.length === 0) {
+          input.onDeliveryQuote(undefined);
           return {
             available: false,
             state: subdivision.name,
@@ -126,6 +130,7 @@ export function createDeliveryEstimateTool(input: {
           ...quote,
         };
       } catch {
+        input.onDeliveryQuote(undefined);
         return {
           available: false,
           state: subdivision.name,

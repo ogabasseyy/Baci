@@ -33,7 +33,7 @@ const manifest = parseExperienceManifest({
   capabilities: [],
 });
 
-function fixture(readAllowed = true) {
+function fixture(readAllowed = true, payoutCurrency: string | null = 'USD') {
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
     switch (url.pathname) {
@@ -46,8 +46,15 @@ function fixture(readAllowed = true) {
         return Response.json(readAllowed);
       case '/rest/v1/merchants':
         expect(url.searchParams.get('id')).toBe(`eq.${merchantId}`);
+        if (url.searchParams.get('select') !== 'id,slug,payout_currency') {
+          return Response.json({ code: 'PGRST204' }, { status: 400 });
+        }
         return Response.json([
-          { id: merchantId, slug: 'synthetic', currency: 'NGN' },
+          {
+            id: merchantId,
+            slug: 'synthetic',
+            payout_currency: payoutCurrency,
+          },
         ]);
       case '/rest/v1/experience_catalog_generations':
         expect(url.searchParams.get('merchant_id')).toBe(`eq.${merchantId}`);
@@ -107,7 +114,7 @@ it('builds a product preview from the authorized owner catalog', async () => {
 
   expect(bootstrap).toMatchObject({
     merchantSlug: 'synthetic',
-    currency: 'NGN',
+    currency: 'USD',
     route: {
       routeId: 'product',
       canonicalPath: '/products/sample-mug',
@@ -119,7 +126,7 @@ it('builds a product preview from the authorized owner catalog', async () => {
           id: product.id,
           name: product.name,
           price: product.price,
-          currency: 'NGN',
+          currency: 'USD',
         },
       ],
     },
@@ -153,4 +160,11 @@ it('rejects an unknown route before requesting owner or catalog data', async () 
   ).rejects.toThrow('NOT_FOUND');
   expect(getUser).not.toHaveBeenCalled();
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('uses the same NGN fallback as the storefront when payout currency is unset', async () => {
+  const { ctx } = fixture(true, null);
+  const bootstrap = await loadOwnerPreviewBootstrap(ctx, manifest, 'home');
+  expect(bootstrap.currency).toBe('NGN');
+  expect(bootstrap.catalog.products[0]?.currency).toBe('NGN');
 });

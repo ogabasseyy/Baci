@@ -23,12 +23,12 @@ export async function loadOwnerPreviewBootstrap(
   const owner = await requireExperienceOwner(ctx, 'storefront.read');
   const merchant = await owner.supabase
     .from('merchants')
-    .select('id, slug, currency')
+    .select('id, slug, payout_currency')
     .eq('id', owner.merchantId)
     .maybeSingle();
-  if (merchant.error || !merchant.data || !merchant.data.currency)
-    throw Error('CATALOG_UNAVAILABLE');
-  const { currency, slug } = merchant.data;
+  if (merchant.error || !merchant.data) throw Error('CATALOG_UNAVAILABLE');
+  const { payout_currency, slug } = merchant.data;
+  const currency = payout_currency ?? 'NGN';
   // Owner preview deliberately includes the owner's active products before publication.
   const catalog = await loadExperienceCatalog(
     owner.supabase,

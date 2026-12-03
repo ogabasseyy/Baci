@@ -1,5 +1,10 @@
-import type { ReceiptOrder } from '@baci/shared';
-import { generateReceiptHtml } from '@baci/shared';
+import {
+  ASSURANCE_LINE_NAME,
+  generateReceiptHtml,
+  type ReceiptOrder,
+  resolveInvoiceTypeCode,
+  sumAssuranceFeeTotals,
+} from '@baci/shared';
 import { Alert } from 'react-native';
 import type { OrderDetailsRecord } from '@/components/orders/order-details.types';
 import { supabase } from '@/lib/supabase';
@@ -66,6 +71,24 @@ function getOrderReceiptDate(order: OrderDetailsRecord | undefined) {
     : new Date();
 }
 
+function getDocumentDetails(order: OrderDetailsRecord | undefined) {
+  const isPaid = order?.payment_status === 'paid';
+  const invoiceTypeCode = resolveInvoiceTypeCode({
+    paymentMethod: order?.payment_method,
+    isPaid,
+    wasPaid: order?.payment_status === 'refunded',
+    paymentStatus: order?.payment_status,
+    amountPaid: order?.amount_paid,
+    storedTypeCode: order?.invoice_type_code,
+  });
+  const kind = isPaid
+    ? 'receipt'
+    : invoiceTypeCode === '325'
+      ? 'proforma'
+      : 'invoice';
+  return { kind, invoiceTypeCode } as const;
+}
+
 export function createOrderDetailsReceiptActions({
   isGeneratingReceipt,
   merchant,
@@ -76,6 +99,7 @@ export function createOrderDetailsReceiptActions({
   setShowReceiptPreview,
   storeUrl,
 }: CreateOrderDetailsReceiptActionsParams) {
+  const document = getDocumentDetails(order);
   const handleSendReceipt = async () => {
     if (!order || !merchant || isGeneratingReceipt) {
       return;
@@ -103,7 +127,10 @@ export function createOrderDetailsReceiptActions({
         fulfillment_details: order.fulfillment_details ?? null,
         is_credit_order: order.is_credit_order ?? false,
         items: (order.items ?? []).map((item) => ({
+          condition: item.condition,
           description: item.details ?? null,
+          line_extension_amount: item.line_extension_amount,
+          sellers_item_id: item.sellers_item_id,
           fulfillment_details: resolveReceiptItemFulfillmentDetails(
             order.fulfillment_details,
             item
@@ -122,6 +149,15 @@ export function createOrderDetailsReceiptActions({
         total: Number(order.total) || 0,
         virtual_account: virtualAccount,
       };
+
+      const assuranceTotal = sumAssuranceFeeTotals(order.items ?? []);
+      if (assuranceTotal > 0) {
+        receiptOrder.items.push({
+          product_name: ASSURANCE_LINE_NAME,
+          quantity: 1,
+          price: assuranceTotal,
+        });
+      }
 
       let merchantPages = resolveMerchantPages(merchant.pages);
       try {
@@ -152,6 +188,8 @@ export function createOrderDetailsReceiptActions({
 
       setReceiptHtml(
         generateReceiptHtml(receiptOrder, receiptMerchant, {
+          documentKind: document.kind,
+          invoiceTypeCode: document.invoiceTypeCode,
           storeUrl,
           svgXml,
         })
@@ -181,7 +219,11 @@ export function createOrderDetailsReceiptActions({
       }
 
       const documentType =
-        order?.payment_status === 'paid' ? 'Receipt' : 'Invoice';
+        document.kind === 'receipt'
+          ? 'Receipt'
+          : document.kind === 'proforma'
+            ? 'Proforma-Invoice'
+            : 'Invoice';
       const businessName = (merchant?.business_name || 'Baci').replace(
         /[^a-zA-Z0-9]/g,
         '-'

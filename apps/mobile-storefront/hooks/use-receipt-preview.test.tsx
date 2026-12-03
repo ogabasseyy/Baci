@@ -258,6 +258,28 @@ describe('useReceiptPreview document kind', () => {
     expect(preview.result.current.documentKind).toBe('receipt');
   });
 
+  it('keeps the modal and printed document labelled Invoice for a paid invoice request', () => {
+    mockReceiptDetail = {
+      ...unpaidProformaDetail('NGN'),
+      payment_status: 'paid',
+      invoice_issue_date: '2026-03-04',
+      customer_phone: '+2348000000123',
+    };
+    const preview = renderHook(() =>
+      useReceiptPreview({ documentKind: 'invoice' })
+    );
+    act(() => {
+      preview.result.current.openPreviewByOrderId('order-1');
+    });
+
+    expect(preview.result.current.documentKind).toBe('invoice');
+    expect(preview.result.current.html).toContain(
+      '<div class="doc-title">Invoice</div>'
+    );
+    expect(preview.result.current.html).toContain('4 Mar 2026');
+    expect(preview.result.current.html).toContain('Phone: +2348000000123');
+  });
+
   it('reports the effective kind the artifact was built with', () => {
     // Derived proforma: modal chrome must read proforma, not commercial.
     mockReceiptDetail = unpaidProformaDetail('NGN');

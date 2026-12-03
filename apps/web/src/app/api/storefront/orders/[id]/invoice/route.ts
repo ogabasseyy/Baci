@@ -12,6 +12,7 @@ import {
   buildImmediateInvoiceShippingAddress,
   getImmediateInvoiceDueDate,
 } from '@/lib/immediate-order/order-item-primitives';
+import { resolveInvoiceStoreUrl } from '@/lib/invoice-store-url';
 import { logger } from '@/lib/logger';
 import { createRateLimitResponse } from '@/lib/rate-limit';
 import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
@@ -267,6 +268,7 @@ export async function GET(
     };
 
     const blob = await generateReceiptBlob(receiptOrder, receiptMerchant, {
+      storeUrl: await resolveInvoiceStoreUrl(merchantSlug),
       documentKind: 'proforma_invoice',
       dueDate,
       logoDataUri,

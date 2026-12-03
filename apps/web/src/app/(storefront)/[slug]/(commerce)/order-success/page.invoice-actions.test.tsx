@@ -132,6 +132,10 @@ describe('storefront order success page', () => {
 
     render(<OrderSuccessPage />);
 
+    expect(
+      screen.queryByRole('link', { name: /continue shopping/i })
+    ).not.toBeInTheDocument();
+
     // Anonymous guest with a valid tracking token gets an immediate
     // token-authenticated proforma PDF download instead of bouncing to
     // /receipts login, alongside the accurate delivery status notice.
@@ -146,6 +150,15 @@ describe('storefront order success page', () => {
       'href',
       '/api/storefront/orders/order-123/invoice?merchant_slug=test-store&token=track-token-123'
     );
+    expect(
+      screen.getByRole('link', { name: /download proforma invoice pdf/i })
+    ).toHaveClass('bg-store-primary');
+    expect(
+      screen.getByRole('link', { name: /continue shopping/i })
+    ).not.toHaveClass('bg-store-primary');
+    expect(
+      screen.queryByRole('link', { name: /track my order/i })
+    ).not.toBeInTheDocument();
   });
 
   it('links Continue Shopping to "/" on custom domains where basePath is empty', async () => {
@@ -265,7 +278,7 @@ describe('storefront order success page', () => {
     expect(screen.queryByText(/was sent to/i)).toBeNull();
   });
 
-  it('keeps the archive download link for authenticated invoice orders', async () => {
+  it('offers the direct download for authenticated proforma orders with a tracking token', async () => {
     mockCustomerSessionStatus = 'authenticated';
     mockSearchParams.mockReturnValue(
       new URLSearchParams({
@@ -296,7 +309,10 @@ describe('storefront order success page', () => {
       await screen.findByRole('link', {
         name: /download proforma invoice pdf/i,
       })
-    ).toHaveAttribute('href', '/test-store/receipts');
+    ).toHaveAttribute(
+      'href',
+      '/api/storefront/orders/order-123/invoice?merchant_slug=test-store&token=track-token-123'
+    );
     expect(screen.queryByText(/was sent to/i)).toBeNull();
   });
 });

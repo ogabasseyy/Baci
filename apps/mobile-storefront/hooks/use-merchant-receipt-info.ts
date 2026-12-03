@@ -1,9 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
+import { EXPO_PUBLIC_API_URL } from '@/env';
 import { withSupabaseRetry } from '@/lib/api';
 import { CONFIG } from '@/lib/config';
+import { fetchWithTimeout } from '@/lib/fetch-with-timeout';
 import { createLogger } from '@/lib/logger';
 import { supabase } from '@/lib/supabase';
-import { MerchantReceiptInfoSchema } from '@/schemas/receipt';
+import {
+  MerchantReceiptInfoSchema,
+  ReceiptPolicyLinksSchema,
+} from '@/schemas/receipt';
 import type { MerchantReceiptInfo } from '@/types/receipt';
 
 const log = createLogger('Receipts');
@@ -31,21 +36,40 @@ function normalizeLegacyBrandColors(data: unknown): unknown {
   };
 }
 
+async function fetchReceiptPolicyLinks(signal: AbortSignal) {
+  const origin = EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+  const slug = encodeURIComponent(MERCHANT_SLUG);
+  try {
+    const response = await fetchWithTimeout(
+      `${origin}/api/storefront/${slug}/receipt-policy-links`,
+      { signal, timeout: 1500 }
+    );
+    if (!response.ok) return undefined;
+    const parsed = ReceiptPolicyLinksSchema.safeParse(await response.json());
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function useMerchantReceiptInfo() {
   return useQuery<MerchantReceiptInfo>({
     queryKey: ['merchant_receipt_info', MERCHANT_SLUG],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       log.info('Fetching merchant receipt info for:', MERCHANT_SLUG);
 
-      const { data, error } = await withSupabaseRetry(
-        async () =>
-          await supabase
-            .rpc('get_storefront_receipt_merchant_info', {
-              p_slug: MERCHANT_SLUG,
-            })
-            .maybeSingle(),
-        { maxRetries: 3 }
-      );
+      const [{ data, error }, receiptPolicyLinks] = await Promise.all([
+        withSupabaseRetry(
+          async () =>
+            await supabase
+              .rpc('get_storefront_receipt_merchant_info', {
+                p_slug: MERCHANT_SLUG,
+              })
+              .maybeSingle(),
+          { maxRetries: 3 }
+        ),
+        fetchReceiptPolicyLinks(signal),
+      ]);
 
       if (error) throw error;
       if (!data) throw new Error('Merchant not found');
@@ -65,7 +89,7 @@ export function useMerchantReceiptInfo() {
         throw result.error;
       }
 
-      return result.data;
+      return { ...result.data, receipt_policy_links: receiptPolicyLinks };
     },
     staleTime: 1000 * 60 * 60,
     networkMode: 'always',

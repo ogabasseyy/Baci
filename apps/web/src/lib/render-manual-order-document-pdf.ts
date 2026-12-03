@@ -15,6 +15,7 @@ import {
   resolveReceiptLogoDataUri,
 } from '@/lib/receipt-pdf-generator';
 import { selectReceiptCompletionDate } from '@/lib/resolve-manual-document-receipt-date';
+import { loadPublicReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import type { manualDocumentMerchantSchema } from '@/schemas/manual-order-document-merchant';
 import type { manualDocumentOrderSchema } from '@/schemas/manual-order-document-order';
 
@@ -198,10 +199,21 @@ export async function renderManualOrderDocumentPdf({
         }[]
       )
     : null;
-  const logoDataUri = await resolveReceiptLogoDataUri(receiptMerchant);
+  const [logoDataUri, receiptPolicyLinks] = await Promise.all([
+    resolveReceiptLogoDataUri(receiptMerchant),
+    pdfDocumentKind === 'receipt' && merchant.slug
+      ? loadPublicReceiptPolicyLinks(
+          merchant.slug,
+          renderDeadline === undefined
+            ? undefined
+            : Math.min(1500, renderDeadline - Date.now())
+        ).catch(() => undefined)
+      : undefined,
+  ]);
   const pdf = await generateReceiptBlob(receiptOrder, receiptMerchant, {
     buyerReference: order.buyer_reference,
     documentKind: pdfDocumentKind,
+    ...(receiptPolicyLinks ? { receiptPolicyLinks } : {}),
     dueDate: order.payment_due_date,
     firsCsid: order.firs_csid,
     firsIrn: order.firs_irn,

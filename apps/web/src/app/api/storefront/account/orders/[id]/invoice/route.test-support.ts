@@ -10,6 +10,10 @@ const { mockGeneratePeppolInvoiceXml, mockResolveReceiptLogoDataUri } =
     ),
   }));
 
+vi.mock('@/lib/domain-cache-simple', () => ({
+  getCustomDomainForSlug: vi.fn().mockResolvedValue('ogabassey.com'),
+}));
+
 vi.mock('@/lib/api-auth', () => ({
   authenticateApiRequest: vi.fn(),
 }));

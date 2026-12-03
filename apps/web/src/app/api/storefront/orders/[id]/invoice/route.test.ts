@@ -8,6 +8,10 @@ const mockGenerateReceiptBlob = vi.fn();
 const mockResolveReceiptLogoDataUri = vi.fn();
 const mockCheckGuestInvoiceRateLimit = vi.fn();
 
+vi.mock('@/lib/domain-cache-simple', () => ({
+  getCustomDomainForSlug: vi.fn().mockResolvedValue('ogabassey.com'),
+}));
+
 vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => ({
     rpc: (...args: unknown[]) => mockRpc(...args),
@@ -88,7 +92,16 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
             postalCode: '100001',
             countryCode: 'NG',
           },
-          items: [{ product_name: 'Phone', quantity: 1, price: 2500 }],
+          items: [
+            {
+              product_name: 'Phone',
+              condition: 'open_box',
+              variant_name: '256GB / Blue',
+              fulfillment_data: { imei: '000000000000000' },
+              quantity: 1,
+              price: 2500,
+            },
+          ],
           payment_accounts: [
             {
               account_name: 'Ogabassey / Ada',
@@ -221,9 +234,17 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
       expect.objectContaining({
         order_number: 'ORD-261202-00NP-N',
         billing_company_name: 'Access Bank Plc',
+        customer_phone: '+2348091234567',
         total: 3080,
         gift_wrapping_fee: 500,
         balance: 3080,
+        items: [
+          expect.objectContaining({
+            product_name: 'Phone',
+            condition: 'open_box',
+            variant_name: '256GB / Blue',
+          }),
+        ],
         shipping_address: expect.objectContaining({
           address_line1: '14 Admiralty Way',
           city: 'Lagos',
@@ -242,8 +263,15 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
       }),
       expect.objectContaining({
         documentKind: 'proforma_invoice',
+        storeUrl: 'https://ogabassey.com',
         dueDate: expect.any(String),
       })
     );
+    expect(
+      mockGenerateReceiptBlob.mock.calls[0][0].items[0]
+    ).not.toHaveProperty('fulfillment_details');
+    expect(
+      mockGenerateReceiptBlob.mock.calls[0][0].items[0]
+    ).not.toHaveProperty('fulfillment_data');
   });
 });

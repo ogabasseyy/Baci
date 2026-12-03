@@ -2,6 +2,8 @@ import type { ReceiptMerchant, ReceiptOrder } from '@baci/shared';
 import { useEffect, useState } from 'react';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { buildStoreUrl } from '@/lib/store-url';
+import { getEnabledReceiptPolicyLinks } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import {
   fetchReceiptListItems,
   type ReceiptListItem,
@@ -47,6 +49,11 @@ export function useReceiptList() {
   // Derive merchant receipt data from context during render
   const m = merchantContext?.merchant;
   const shouldShowOgabasseyAppBanner = m?.slug === 'ogabassey';
+  const storeUrl = m?.slug
+    ? buildStoreUrl({ slug: m.slug, custom_domain: m.custom_domain })
+    : undefined;
+  const receiptPolicyLinks =
+    m && storeUrl ? getEnabledReceiptPolicyLinks(m, storeUrl) : undefined;
   const merchantReceiptData: ReceiptMerchant | null = m
     ? {
         business_name: m.business_name || null,
@@ -56,9 +63,10 @@ export function useReceiptList() {
         support_email: m.support_email || null,
         support_phone: m.support_phone || null,
         business_address: m.business_address || null,
-        cac_rc_number: null,
-        tax_identification_number: null,
-        legal_entity_name: null,
+        cac_rc_number: m.cac_rc_number ?? null,
+        tax_identification_number: m.tax_identification_number ?? null,
+        legal_entity_name: m.legal_entity_name ?? null,
+        registered_address: m.registered_address,
         brand_colors: m.brand_colors,
         vat_registration_status: m.vat_registration_status || null,
         vat_rate: m.vat_rate ?? null,
@@ -93,6 +101,8 @@ export function useReceiptList() {
     isLoading,
     isModalOpen,
     merchantReceiptData,
+    receiptPolicyLinks,
+    storeUrl,
     searchQuery,
     selectedDocumentKind,
     selectedOrder,

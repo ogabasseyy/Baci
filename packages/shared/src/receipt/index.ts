@@ -62,6 +62,7 @@ export {
   type ReceiptSortable,
   selectReceiptDisplayDate,
 } from './receipt-sort';
+export { resolveReceiptDocumentKind } from './receipt-status';
 export { resolveInvoiceTypeCode } from './resolve-invoice-type-code';
 export { sanitizeSvg } from './sanitize-svg';
 export { showMerchantBankDetails } from './show-merchant-bank-details';
@@ -71,4 +72,5 @@ export type {
   ReceiptMerchant,
   ReceiptOptions,
   ReceiptOrder,
+  ReceiptPolicyLinks,
 } from './types';

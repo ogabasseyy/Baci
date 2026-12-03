@@ -199,7 +199,13 @@ export const ReceiptDetailSchema = z.object({
 // MERCHANT RECEIPT INFO
 // ============================================
 
+export const ReceiptPolicyLinksSchema = z.object({
+  warranty: z.string().optional(),
+  returns: z.string().optional(),
+});
+
 export const MerchantReceiptInfoSchema = z.object({
+  receipt_policy_links: ReceiptPolicyLinksSchema.optional(),
   business_name: z.string().nullable(),
   logo_url: z.string().nullable(),
   email: z.string(),

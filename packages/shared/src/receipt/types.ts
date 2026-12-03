@@ -152,7 +152,13 @@ export interface ReceiptOrder {
 
 export type ReceiptDocumentKind = 'receipt' | 'invoice' | 'proforma';
 
+export interface ReceiptPolicyLinks {
+  warranty?: string;
+  returns?: string;
+}
+
 export interface ReceiptOptions {
+  receiptPolicyLinks?: ReceiptPolicyLinks;
   invoiceTypeCode?: string | null;
   complianceNote?: string;
   qrCodeDataUri?: string;

@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { buildPdfContentDisposition } from '@/lib/download-filename';
 import { mergeReceiptItemsWithInvoiceMetadata } from '@/lib/invoice-receipt-item-metadata';
+import { resolveInvoiceStoreUrl } from '@/lib/invoice-store-url';
 import { logger } from '@/lib/logger';
 import { generatePeppolInvoiceXml } from '@/lib/peppol-ubl-invoice';
 import { checkRateLimit } from '@/lib/rate-limiter';
@@ -150,6 +151,10 @@ export async function GET(
       ),
     };
     const blob = await generateReceiptBlob(receiptOrder, data.receiptMerchant, {
+      storeUrl:
+        data.invoiceData.invoice_type_code === '325'
+          ? await resolveInvoiceStoreUrl(parsedQuery.data.merchantSlug)
+          : undefined,
       buyerReference: data.invoiceData.buyer_reference,
       documentDate: data.invoiceData.issue_date,
       documentKind:

@@ -6,6 +6,46 @@ import type { ReceiptOrder } from './types';
 const { createReceiptMerchant, createReceiptOrder } = receiptTestFactory;
 
 describe('generateReceiptHtml', () => {
+  it('keeps the receipt frame without printing missing optional fields', () => {
+    const html = generateReceiptHtml(
+      createReceiptOrder({ shipping_fee: 0, tax_amount: 0 }),
+      createReceiptMerchant(),
+      { documentKind: 'receipt' }
+    );
+
+    expect(html).toContain('class="billing-document"');
+    expect(html).not.toContain('<span>Shipping</span>');
+    expect(html).not.toContain('<span>VAT</span>');
+    expect(html).not.toContain('>Warranty Policy</a>');
+  });
+
+  it('shows only the selected safe policy links on a receipt', () => {
+    const order = createReceiptOrder({ payment_status: 'paid' });
+    const merchant = createReceiptMerchant();
+    const receiptPolicyLinks = {
+      warranty: 'https://example.com/warranty',
+      returns: 'javascript:alert(1)',
+    };
+
+    const receipt = generateReceiptHtml(order, merchant, {
+      documentKind: 'receipt',
+      receiptPolicyLinks,
+    });
+    expect(receipt).toContain(
+      'href="https://example.com/warranty">Warranty Policy'
+    );
+    expect(receipt).not.toContain('>Return Policy</a>');
+
+    const invoice = generateReceiptHtml(order, merchant, {
+      documentKind: 'invoice',
+      receiptPolicyLinks,
+    });
+    expect(invoice).not.toContain('>Warranty Policy</a>');
+    expect(generateReceiptHtml(order, merchant)).not.toContain(
+      '>Warranty Policy</a>'
+    );
+  });
+
   it('uses the selected transaction date instead of the creation date', () => {
     const html = generateReceiptHtml(
       createReceiptOrder({
@@ -62,13 +102,69 @@ describe('generateReceiptHtml', () => {
     expect(html).not.toContain('00:30');
   });
 
+  it('keeps paid invoice and receipt labels distinct and prints the buyer phone below the address', () => {
+    const order = createReceiptOrder({
+      payment_method: 'invoice',
+      customer_phone: '  +2348000000123  ',
+      shipping_address: { address_line1: '1 Example Avenue', city: 'Ikeja' },
+    });
+    const merchant = createReceiptMerchant();
+    const invoice = generateReceiptHtml(order, merchant, {
+      documentKind: 'invoice',
+    });
+    const receipt = generateReceiptHtml(order, merchant, {
+      documentKind: 'receipt',
+    });
+    expect(invoice).toContain('<div class="doc-title">Invoice</div>');
+    expect(invoice).toContain('<div class="info-label">Invoice Info</div>');
+    expect(invoice).not.toContain('Receipt Info');
+    expect(receipt).toContain('<div class="doc-title">Receipt</div>');
+    expect(receipt).toContain('<div class="info-label">Receipt Info</div>');
+    expect(receipt).not.toContain('Invoice Info');
+    expect(receipt).not.toContain('<div class="info-name">Invoice</div>');
+    expect(receipt).toContain('<div class="info-name">Verified</div>');
+    for (const html of [invoice, receipt]) {
+      expect(html).toMatch(
+        /1 Example Avenue[\s\S]*Ikeja[\s\S]*Phone: \+2348000000123/
+      );
+    }
+    const withoutPhone = generateReceiptHtml(
+      { ...order, customer_phone: ' ' },
+      merchant
+    );
+    expect(withoutPhone).not.toContain('Phone:');
+  });
+
+  it('highlights the total on a paid receipt and the balance on an unpaid invoice', () => {
+    const merchant = createReceiptMerchant();
+    const paid = generateReceiptHtml(createReceiptOrder(), merchant);
+    const unpaid = generateReceiptHtml(
+      createReceiptOrder({
+        payment_status: 'unpaid',
+        amount_paid: 0,
+        balance: 500000,
+      }),
+      merchant,
+      { documentKind: 'proforma' }
+    );
+
+    expect(paid).toContain(
+      'class="sum-row sum-total sum-highlight"><span>Total</span>'
+    );
+    expect(unpaid).toContain(
+      'class="sum-row sum-due sum-highlight"><span>Balance Due</span>'
+    );
+  });
+
   it('includes the variant label in receipt item rows', () => {
     const html = generateReceiptHtml(
       createReceiptOrder(),
       createReceiptMerchant()
     );
 
-    expect(html).toContain('Samsung Galaxy S22 Ultra (Black / 256GB)');
+    expect(html).toContain('<div>Samsung Galaxy S22 Ultra</div>');
+    expect(html).toContain('variant-chip--option">Black</span>');
+    expect(html).toContain('variant-chip--capacity">256GB</span>');
   });
 
   it('includes the selected condition alongside variant labels in receipt item rows', () => {
@@ -85,7 +181,9 @@ describe('generateReceiptHtml', () => {
       createReceiptMerchant()
     );
 
-    expect(html).toContain('13&quot; MacBook Air M2 (2022) (Open Box / 512GB)');
+    expect(html).toContain('<div>13&quot; MacBook Air M2 (2022)</div>');
+    expect(html).toContain('variant-chip--condition">Open Box</span>');
+    expect(html).toContain('variant-chip--capacity">512GB</span>');
   });
 
   it('does not duplicate the condition when the variant label already contains it', () => {
@@ -102,8 +200,10 @@ describe('generateReceiptHtml', () => {
       createReceiptMerchant()
     );
 
-    expect(html).toContain('13&quot; MacBook Air M2 (2022) (Open Box / 512GB)');
-    expect(html).not.toContain('Open Box / Open Box / 512GB');
+    expect(html).toContain('<div>13&quot; MacBook Air M2 (2022)</div>');
+    expect(html).toContain('variant-chip--condition">Open Box</span>');
+    expect(html).toContain('variant-chip--capacity">512GB</span>');
+    expect(html.match(/>Open Box<\/span>/g)).toHaveLength(1);
   });
 
   it('does not double-escape merchant names in the logo fallback', () => {
@@ -119,7 +219,7 @@ describe('generateReceiptHtml', () => {
     expect(html).not.toContain('&amp;#039;');
   });
 
-  it('includes saved IMEI and serial number details on the receipt', () => {
+  it('prefers one IMEI ticket when both device identifiers are saved', () => {
     const html = generateReceiptHtml(
       createReceiptOrder({
         fulfillment_details: {
@@ -133,9 +233,11 @@ describe('generateReceiptHtml', () => {
     expect(html).not.toContain('Fulfillment Details');
     expect(html).toContain('IMEI');
     expect(html).toContain('353456789012345');
-    expect(html).toContain('S/N');
-    expect(html).toContain('SN-123');
-    expect(html).toContain('cell-fulfillment-grid');
+    expect(html).not.toContain('SN-123');
+    expect(html).toContain('class="device-id-ticket"');
+    expect(html).toContain(
+      'class="device-id-ticket-outline" aria-hidden="true"'
+    );
   });
 
   it('falls back to legacy serial_number when serialNumber is blank', () => {
@@ -155,7 +257,7 @@ describe('generateReceiptHtml', () => {
     expect(html).not.toContain('Fulfillment Details');
   });
 
-  it('renders fulfillment identifiers as item chips under the matching line item', () => {
+  it('renders a serial-number ticket on the matching line item', () => {
     const html = generateReceiptHtml(
       createReceiptOrder({
         items: [
@@ -186,7 +288,7 @@ describe('generateReceiptHtml', () => {
         row.includes('Hp pen')
       ) ?? '';
 
-    expect(budsRow).toContain('cell-fulfillment-grid');
+    expect(budsRow).toContain('class="device-id-ticket"');
     expect(budsRow).toContain('fulfillment-key">S/N');
     expect(budsRow).toContain('fulfillment-val">5CG3274K21');
     expect(penRow).not.toContain('5CG3274K21');
@@ -249,7 +351,7 @@ describe('generateReceiptHtml', () => {
         row.includes('Samsung Galaxy S22 Ultra')
       ) ?? '';
     expect(itemRow).toContain('IMEI: 222222222222222');
-    expect(itemRow).toContain('S/N: ITEM-SERIAL');
+    expect(itemRow).not.toContain('S/N: ITEM-SERIAL');
     expect(itemRow).not.toContain('IMEI: 111111111111111');
     expect(itemRow).not.toContain('S/N: ORDER-SERIAL');
   });
@@ -391,15 +493,22 @@ describe('generateReceiptHtml', () => {
     expect(html).not.toContain('Verified imported payment');
   });
 
-  it('renders tax identification only once in the footer', () => {
+  it('renders each merchant registration number once in the header', () => {
     const html = generateReceiptHtml(
       createReceiptOrder(),
       createReceiptMerchant({
+        cac_rc_number: 'RC123456',
         tax_identification_number: '2522599781276',
       })
     );
 
-    expect(html.match(/TIN: 2522599781276/g) ?? []).toHaveLength(1);
+    const header = html
+      .split('<div class="header">')[1]
+      ?.split('<div class="doc-meta">')[0];
+    for (const detail of ['RC: RC123456', 'TIN: 2522599781276']) {
+      expect(header).toContain(detail);
+      expect(html.split(detail)).toHaveLength(2);
+    }
   });
 
   it('labels unpaid receipt payment methods as pending', () => {
@@ -500,12 +609,40 @@ describe('generateReceiptHtml', () => {
         payment_method: 'invoice',
         payment_status: 'unpaid',
       }),
-      createReceiptMerchant(),
-      { documentKind: 'proforma' }
+      createReceiptMerchant({
+        support_email: 'support@example.com',
+        social_media: { instagram: 'example.shop', tiktok: 'exampleshop' },
+        cac_rc_number: 'SAMPLE-RC',
+        tax_identification_number: 'SAMPLE-TIN',
+      }),
+      { documentKind: 'proforma', storeUrl: 'https://shop.example.com' }
     );
 
     expect(html).toContain('<div class="doc-title">Proforma Invoice</div>');
     expect(html).toContain('Proforma Info');
+    expect(html).toContain('End of items');
+    expect(html).toContain(
+      'href="https://shop.example.com/terms">Terms &amp; Conditions</a>'
+    );
+    expect(html).toContain(
+      'href="https://shop.example.com/returns">Return Policy</a>'
+    );
+    expect(html).toMatch(/<thead><tr><td>\s*<div class="header">/);
+    expect(html).toMatch(
+      /<tfoot><tr><td><div class="billing-page-end">\s*<div class="footer-area">[\s\S]*Powered by Baci[\s\S]*<\/tfoot>/
+    );
+    const footer = html.split('<tfoot>')[1]?.split('</tfoot>')[0];
+    for (const detail of [
+      'mailto:support@example.com',
+      '@example.shop',
+      '@exampleshop',
+      'Terms &amp; Conditions',
+      'Return Policy',
+    ]) {
+      expect(footer).toContain(detail);
+    }
+    expect(footer).not.toContain('SAMPLE-RC');
+    expect(footer).not.toContain('SAMPLE-TIN');
     expect(html).not.toContain('<div class="doc-title">Invoice</div>');
   });
 

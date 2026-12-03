@@ -42,6 +42,7 @@ export function getReceiptStyles({
   }
 
   @page { size: A4; margin: 0; }
+  @page billing { size: A4; margin: 10px 0; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 210mm; background: #faf6f0; }
   body {
@@ -84,6 +85,7 @@ export function getReceiptStyles({
   .logo-fallback { font-family: ${SANS_STACK}; font-size: 20px; font-weight: 900; color: ${bannerFg}; letter-spacing: -0.4px; line-height: 1.2; }
   .logo-frame-verified + .logo-fallback { display: none; }
   .merchant-contact { margin-top: 4px; font-size: 11.5px; color: ${bannerMuted}; line-height: 1.45; }
+  .merchant-registration strong { display: block; overflow-wrap: anywhere; }
   .merchant-contact strong { color: ${bannerFg}; font-weight: 700; }
 
   .doc-meta { text-align: right; flex-shrink: 0; }
@@ -156,6 +158,10 @@ export function getReceiptStyles({
   .items-table tbody tr.zebra td { background: #fdfbf8; }
   .cell-num { width: 30px; color: #a1a1aa; text-align: center; font-weight: 800; font-size: 12px; }
   .cell-item { font-weight: 800; color: #18181b; word-break: break-word; }
+  .variant-chip { display: inline-block; padding: 2px 8px; border: 1px solid; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .variant-chip--condition { background: #fff3d8; border-color: #f0d7a1; color: #74430c; }
+  .variant-chip--capacity { background: #e8f3ff; border-color: #bdd9f4; color: #164a76; }
+  .variant-chip--option { background: #f1eafa; border-color: #daceee; color: #513678; }
   .cell-item-description { margin-top: 3px; font-size: 11.5px; line-height: 1.4; font-weight: 500; color: #71717a; }
   .cell-line-meta { margin-top: 3px; font-size: 11px; line-height: 1.4; font-weight: 500; color: #71717a; }
   .cell-qty { text-align: center; white-space: nowrap; padding-right: 12px; font-weight: 700; color: #3f3f46; }
@@ -170,9 +176,8 @@ export function getReceiptStyles({
   .sum-total { font-size: 16px; font-weight: 900; color: #18181b; padding: 4px 4px; }
   .sum-total span:last-child { font-family: ${MONO_STACK}; font-size: 16px; font-weight: 900; color: #18181b; }
   .sum-paid { padding-top: 6px; }
-  .sum-due {
-    font-size: 14.5px;
-    font-weight: 900;
+  .sum-due { font-size: 14.5px; font-weight: 900; }
+  .sum-highlight {
     margin-top: 8px;
     padding: 10px 14px;
     background: #faf6f0;
@@ -187,7 +192,13 @@ export function getReceiptStyles({
   .section-label { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.4px; color: ${brandPrimary}; margin-bottom: 10px; }
   .cell-fulfillment-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .fulfillment-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-  .fulfillment-item { display: inline-flex; align-items: center; gap: 6px; border: 1px solid ${brandCardBorder}; border-radius: 999px; background: ${brandLight}; padding: 3px 10px; }
+  .device-id-ticket { position: relative; display: flex; align-items: baseline; width: max-content; max-width: 100%; margin: 9px auto 1px 0; padding-block: 6px; }
+  .device-id-ticket-outline { position: absolute; inset: 0; width: 100%; height: 100%; fill: ${brandLight}; stroke: ${brandCardBorder}; stroke-width: 1; }
+  .device-id-ticket .fulfillment-key,
+  .device-id-ticket .fulfillment-val { position: relative; display: block; font-size: 10px; line-height: 1.2; }
+  .device-id-ticket .fulfillment-key { padding-inline: 15px 10px; }
+  .device-id-ticket .fulfillment-key::after { content: ''; position: absolute; inset-block: -2px; right: 0; border-right: 1px dashed ${brandPrimary}; }
+  .device-id-ticket .fulfillment-val { min-width: 0; padding-inline: 10px 15px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .fulfillment-key { font-size: 9px; font-weight: 900; color: ${brandPrimary}; text-transform: uppercase; letter-spacing: 0.6px; }
   .fulfillment-val { font-family: ${MONO_STACK}; font-size: 11px; font-weight: 700; color: #18181b; }
 
@@ -223,7 +234,13 @@ export function getReceiptStyles({
   .footer-area { margin-top: 20px; padding-top: 16px; text-align: center; border-top: 1.5px dashed #e4ddd3; }
   .footer-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; font-size: 11px; color: #52525b; margin-bottom: 8px; }
   .footer-row a { color: ${brandPrimary}; text-decoration: none; font-weight: 700; }
-  .footer-item { display: inline-flex; align-items: center; gap: 4px; background: #faf6f0; border: 1px solid #e4ddd3; border-radius: 999px; padding: 4px 10px; }
+  .receipt-policies a { text-decoration: underline; text-underline-offset: 2px; }
+  .receipt-policies .footer-sep { display: inline; }
+  .footer-contacts { gap: 5px; font-size: 10.5px; }
+  .footer-item { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; background: #faf6f0; border: 1px solid #e4ddd3; border-radius: 999px; padding: 2px 7px; overflow-wrap: anywhere; }
+  .footer-item svg { width: 11px; height: 11px; }
+  .footer-item > :is(.footer-icon, .footer-email-icon) { flex-shrink: 0; }
+  .footer-item > :is(a, span) { min-width: 0; }
   .footer-icon { display: inline-flex; align-items: center; }
   .footer-email-icon { display: inline-flex; align-items: center; color: ${brandPrimary}; }
   .footer-sep { display: none; }
@@ -235,5 +252,80 @@ export function getReceiptStyles({
   .terms-link { font-size: 9.5px; margin-top: 4px; }
   .terms-link a { color: ${brandPrimary}; text-decoration: none; font-weight: 700; }
   .powered { font-size: 10px; color: #a1a1aa; font-weight: 800; text-transform: uppercase; letter-spacing: 2px; margin-top: 8px; }
+
+  .billing-pages { width: 100%; border-spacing: 0; }
+  .end-of-items { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: #71717a; font-size: 10px; }
+  .end-of-items::before, .end-of-items::after { content: ''; flex: 1; border-top: 1px dashed #e4ddd3; }
+  .billing-pages > :is(thead, tbody, tfoot) > tr > td { vertical-align: top; }
+  .billing-page-end .footer-area { margin-inline: 26px; padding-bottom: 12px; }
+  .print-page-end, .print-watermark { display: none; }
+
+  @media print {
+    .billing-pages > thead { display: table-header-group; break-inside: avoid; }
+    /* Reserve the actual footer height on every page, including when a
+       merchant's contact and social links wrap onto additional lines. */
+    .billing-pages > tfoot {
+      display: table-footer-group;
+      break-inside: avoid;
+      visibility: hidden;
+    }
+    .billing-pages > tfoot > tr > td { padding-bottom: 5px; }
+    .print-page-end {
+      display: flow-root;
+      position: fixed;
+      z-index: 2;
+      left: 20px;
+      width: calc(210mm - 40px);
+      bottom: 5px;
+    }
+    .billing-pages.ticket { border: 0; box-shadow: none; background: transparent; }
+    .billing-pages .header { border: 2px solid #18181b; }
+    .billing-document { page: billing; }
+    .billing-document::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      bottom: 5px;
+      left: 20px;
+      width: calc(210mm - 40px);
+      border-inline: 2px solid #18181b;
+      border-radius: 22px;
+      box-shadow: 5px 0 0 ${brandPrimary};
+      background: #fff;
+    }
+    .billing-page-end {
+      display: flow-root;
+      background: #fff;
+      border: 2px solid #18181b;
+      border-top: 0;
+      border-radius: 0 0 22px 22px;
+      box-shadow: 5px 5px 0 ${brandPrimary};
+    }
+    .billing-document .page { padding-block: 0; background: transparent; }
+    .items-wrapper > .watermark { display: none; }
+    .print-watermark {
+      display: block;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      z-index: 2;
+    }
+    .billing-document .print-watermark { top: calc(50% + 25px); }
+    .billing-document .header { padding-block: 12px; }
+    .billing-document .content { padding-block: 12px; }
+    .billing-document .info-grid { margin-bottom: 8px; }
+    .billing-document .ticket-divider { margin-bottom: 10px; }
+    .billing-document .items-table { margin-bottom: 10px; }
+    .billing-document .items-table th,
+    .billing-document .items-table td { padding-block: 6px; }
+    .billing-document .section-block { margin-bottom: 10px; }
+    .billing-document .section-label { margin-bottom: 6px; }
+    .billing-document .summary { margin-bottom: 10px; }
+    .billing-document .sum-row { padding-block: 3px; }
+    .billing-document .section-label:has(+ .bank-grid) { break-after: avoid; }
+    .billing-document .bank-card { padding-block: 8px; }
+    .billing-document .bank-row { padding-block: 2px; }
+    .billing-document .footer-area { margin-top: 8px; padding-top: 8px; }
+  }
 `;
 }

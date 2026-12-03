@@ -1,6 +1,7 @@
 import { isDeviceReceiptItemName, type ReceiptOrder } from '@baci/shared';
 import { buildImmediateInvoiceMerchant } from '@/lib/build-immediate-invoice-merchant';
 import { mergeReceiptItemsWithInvoiceMetadata } from '@/lib/invoice-receipt-item-metadata';
+import { resolveInvoiceStoreUrl } from '@/lib/invoice-store-url';
 import { logger } from '@/lib/logger';
 import { persistPaystackDvaAssignment } from '@/lib/payments/persist-paystack-dva-assignment';
 import {
@@ -211,6 +212,10 @@ export async function buildImmediateInvoiceArtifacts(
       receiptMerchant,
       {
         buyerReference: peppolInvoiceData.buyer_reference,
+        storeUrl:
+          peppolInvoiceData.invoice_type_code === '325'
+            ? await resolveInvoiceStoreUrl(merchant.slug)
+            : undefined,
         complianceNote: peppolInvoiceXml
           ? PEPPOL_BIS_BILLING_COMPLIANCE_NOTE
           : undefined,

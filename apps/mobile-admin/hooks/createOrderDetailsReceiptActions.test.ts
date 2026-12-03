@@ -225,9 +225,7 @@ describe('createOrderDetailsReceiptActions', () => {
     expect(setReceiptHtml).toHaveBeenCalledWith(
       expect.stringContaining('353456789012345')
     );
-    expect(setReceiptHtml).toHaveBeenCalledWith(
-      expect.stringContaining('SN-123')
-    );
+    expect(setReceiptHtml.mock.calls[0]?.[0]).not.toContain('SN-123');
   });
 
   it('attaches item-level fulfillment identifiers to receipt line items', async () => {
@@ -301,7 +299,7 @@ describe('createOrderDetailsReceiptActions', () => {
       ) ?? '';
 
     expect(budsRow).toContain('5CG3274K21');
-    expect(budsRow).toContain('cell-fulfillment-grid');
+    expect(budsRow).toContain('device-id-ticket');
     expect(penRow).not.toContain('5CG3274K21');
   });
 

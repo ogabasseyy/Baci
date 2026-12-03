@@ -91,7 +91,7 @@ describe('OrderSuccessInvoiceCta', () => {
     );
 
     expect(
-      screen.getByRole('link', { name: /download proforma invoice pdf/i })
+      screen.getByRole('link', { name: /view proforma invoice/i })
     ).toHaveAttribute('href', '/test-store/receipts');
   });
 

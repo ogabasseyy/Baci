@@ -260,12 +260,14 @@ export function OrderSuccessContent() {
                 />
               )}
 
-            <OrderSuccessNavigationLink
-              href={getHref('/')}
-              primary={!hasRecoveryState}
-            >
-              Continue Shopping
-            </OrderSuccessNavigationLink>
+            {!isLoading && (
+              <OrderSuccessNavigationLink
+                href={getHref('/')}
+                primary={!hasRecoveryState && !isInvoice}
+              >
+                Continue Shopping
+              </OrderSuccessNavigationLink>
+            )}
 
             {hasValidatedOrder && customerSession.isAuthenticated ? (
               <Link
@@ -274,7 +276,7 @@ export function OrderSuccessContent() {
               >
                 View My Orders
               </Link>
-            ) : hasValidatedOrder && order?.tracking_token ? (
+            ) : hasValidatedOrder && !isInvoice && order?.tracking_token ? (
               <OrderSuccessTrackLink
                 slug={merchant?.slug}
                 href={getHref(

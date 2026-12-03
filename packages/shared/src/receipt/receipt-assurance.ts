@@ -54,9 +54,12 @@ export function reconcileAssuranceTaxSubtotals(
   // non-positive gap means "nothing to reconcile". A genuine 0.01
   // shortfall must still be folded in (skipping it would leave the
   // document a cent short).
+  const unreconciledAmount = Number(
+    (documentTaxExclusive - existingTaxable).toFixed(2)
+  );
   const gap = hasTaxableCategory
-    ? Number(assuranceTotal.toFixed(2))
-    : Number((documentTaxExclusive - existingTaxable).toFixed(2));
+    ? Math.min(Number(assuranceTotal.toFixed(2)), unreconciledAmount)
+    : unreconciledAmount;
   if (gap <= 0) return;
 
   const existing = taxSubtotals.find(

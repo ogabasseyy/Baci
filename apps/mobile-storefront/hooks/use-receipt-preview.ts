@@ -16,6 +16,7 @@ import type {
 import {
   generateReceiptHtml,
   resolveInvoiceTypeCode,
+  resolveReceiptDocumentKind,
   showMerchantBankDetails,
 } from '@baci/shared';
 import { ASSURANCE_LINE_NAME, isManualOrderRecord } from '@baci/shared/receipt';
@@ -126,6 +127,29 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
       (!isManualOrder &&
         normalizeStatus(receiptDetail.payment_status) === 'paid') ||
       isManualReceipt;
+    // Archive callers open by order id without an explicit kind: derive
+    // it from the loaded order through the shared server rule so a
+    // never-paid invoice keeps its proforma labeling instead of falling
+    // back to the generic commercial "Invoice" — while an explicit
+    // stored type code (e.g. 381) survives the derivation untouched.
+    // Matches the success-screen classification: only invoices with no
+    // prior-payment evidence (never paid, refunded, partially paid, or
+    // wallet/savings credited) are proforma.
+    const resolvedTypeCode = resolveInvoiceTypeCode({
+      paymentMethod: receiptDetail.payment_method,
+      isPaid: isPaidReceipt,
+      wasPaid: normalizeStatus(receiptDetail.payment_status) === 'refunded',
+      paymentStatus: receiptDetail.payment_status,
+      amountPaid: receiptDetail.amount_paid,
+      storedTypeCode: receiptDetail.invoice_type_code,
+    });
+    const derivedDocumentKind =
+      options.documentKind ??
+      (resolvedTypeCode === '325' ? 'proforma' : undefined);
+    documentKind = resolveReceiptDocumentKind(
+      isPaidReceipt,
+      derivedDocumentKind
+    );
     // Same NGN-only rule as the web document builders: a
     // foreign-currency preview must not print the untyped naira account
     // beside a dollar-denominated balance. The renderer prefers the
@@ -134,17 +158,17 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
     // Paid receipts are dated by the completing payment like the emailed
     // PDF and account download — never by a stale invoice issue date.
     // Shared with the receipts list so both date from one selector.
-    const completionDate = isPaidReceipt
-      ? selectReceiptCompletionDate(receiptDetail.transactions)
-      : null;
+    const completionDate =
+      documentKind === 'receipt'
+        ? selectReceiptCompletionDate(receiptDetail.transactions)
+        : null;
     const showBankDetails = showMerchantBankDetails(receiptDetail.currency);
     const orderData: ReceiptOrder = {
       order_number: receiptDetail.order_number,
       created_at: receiptDetail.created_at,
       transaction_date: completionDate ?? receiptDetail.transaction_date,
-      invoice_issue_date: isPaidReceipt
-        ? null
-        : receiptDetail.invoice_issue_date,
+      invoice_issue_date:
+        documentKind === 'receipt' ? null : receiptDetail.invoice_issue_date,
       // Null currency displays as NGN, the generator's own default.
       currency: receiptDetail.currency ?? 'NGN',
       total: receiptDetail.total,
@@ -250,30 +274,11 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
       pages: merchantInfo.pages,
     };
 
-    // Archive callers open by order id without an explicit kind: derive
-    // it from the loaded order through the shared server rule so a
-    // never-paid invoice keeps its proforma labeling instead of falling
-    // back to the generic commercial "Invoice" — while an explicit
-    // stored type code (e.g. 381) survives the derivation untouched.
-    // Matches the success-screen classification: only invoices with no
-    // prior-payment evidence (never paid, refunded, partially paid, or
-    // wallet/savings credited) are proforma.
-    const resolvedTypeCode = resolveInvoiceTypeCode({
-      paymentMethod: receiptDetail.payment_method,
-      isPaid: isPaidReceipt,
-      wasPaid: normalizeStatus(receiptDetail.payment_status) === 'refunded',
-      paymentStatus: receiptDetail.payment_status,
-      amountPaid: receiptDetail.amount_paid,
-      storedTypeCode: receiptDetail.invoice_type_code,
-    });
-    const derivedDocumentKind =
-      options.documentKind ??
-      (resolvedTypeCode === '325' ? 'proforma' : undefined);
     html = generateReceiptHtml(orderData, merchant, {
-      documentKind: derivedDocumentKind,
+      documentKind,
+      receiptPolicyLinks: merchantInfo.receipt_policy_links,
     });
     isPaid = isPaidReceipt;
-    documentKind = isPaid ? 'receipt' : (derivedDocumentKind ?? 'invoice');
   }
 
   const openPreview = (item: ReceiptListItem) => setSelectedOrderId(item.id);

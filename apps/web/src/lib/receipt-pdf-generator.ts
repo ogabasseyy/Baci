@@ -22,6 +22,8 @@ interface GenerateReceiptPdfOptions {
   renderDeadline?: number;
   logoDataUri?: string | null;
   paymentTerms?: string | null;
+  storeUrl?: string;
+  receiptPolicyLinks?: ReceiptOptions['receiptPolicyLinks'];
   taxSubtotals?: ReceiptOrder['tax_subtotals'];
 }
 
@@ -78,6 +80,8 @@ export async function generateReceiptBlob(
     documentKind: kind,
     invoiceTypeCode: options.invoiceTypeCode,
     complianceNote: options.complianceNote,
+    storeUrl: options.storeUrl,
+    receiptPolicyLinks: options.receiptPolicyLinks,
   };
   // Only capped, allowlisted logo bytes may reach the isolated browser.
   const html = generateReceiptHtml(

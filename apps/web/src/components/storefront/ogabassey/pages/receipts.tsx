@@ -66,6 +66,8 @@ export const OgabasseyV2Receipts: React.FC = () => {
     isLoading,
     isModalOpen,
     merchantReceiptData,
+    receiptPolicyLinks,
+    storeUrl,
     searchQuery,
     selectedDocumentKind,
     selectedOrder,
@@ -268,6 +270,8 @@ export const OgabasseyV2Receipts: React.FC = () => {
         orderData={selectedOrder}
         merchantData={merchantReceiptData}
         documentKind={selectedDocumentKind}
+        receiptPolicyLinks={receiptPolicyLinks}
+        storeUrl={storeUrl}
       />
     </div>
   );

@@ -9,6 +9,12 @@ const nullableStringField = z.string().nullable().optional();
 const nullableIntegerField = z.int().nonnegative().nullable().optional();
 
 export const MerchantTrustProfileDraftSchema = z.strictObject({
+  receipt_policy_links: z
+    .strictObject({
+      warranty: z.boolean().optional(),
+      returns: z.boolean().optional(),
+    })
+    .optional(),
   founded_year: nullableIntegerField,
   customer_service: z
     .strictObject({

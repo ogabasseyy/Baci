@@ -96,17 +96,37 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
   const stagedRows: LiveEdgeEventRow[] = [];
 
   const rollback = async () => {
-    await Promise.allSettled(
-      stagedRows.map((row) =>
-        postReindex(fetchImpl, endpoint, coordinatorSecret, {
-          action: 'reindex_email',
-          eventId: row.id.toLowerCase(),
+    await Promise.all(
+      stagedRows.map(async (row) => {
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          try {
+            const res = await postReindex(
+              fetchImpl,
+              endpoint,
+              coordinatorSecret,
+              {
+                action: 'reindex_email',
+                eventId: row.id.toLowerCase(),
+                customerId: params.customerId,
+                ...(newEmailHash ? { normalizedEmailHash: newEmailHash } : {}),
+                rollbackFenceRevisionId: fenceRevisionId,
+                retentionExpiresAtMs: retentionForRow(row),
+              }
+            );
+            if (res.ok) return;
+          } catch {
+            // Retry transient rollback failure while fence stays locked.
+          }
+        }
+        logger.error({
+          event: 'quiz_edge_customer_email_rollback_failed',
+          message:
+            'Failed to roll back staged quiz edge email claim after 3 attempts; pending fence remains locked for reconciliation',
+          merchantId: params.merchantId,
           customerId: params.customerId,
-          ...(newEmailHash ? { normalizedEmailHash: newEmailHash } : {}),
-          rollbackFenceRevisionId: fenceRevisionId,
-          retentionExpiresAtMs: retentionForRow(row),
-        })
-      )
+          eventId: row.id,
+        });
+      })
     );
   };
 

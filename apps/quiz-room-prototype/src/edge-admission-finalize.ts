@@ -185,11 +185,7 @@ export async function finalizeOriginAdmissionInShards(params: {
         await sealPromotedTargets().catch(() => undefined);
         return;
       }
-      stillProvisional =
-        latest === null ||
-        latest.provisional === false ||
-        (latest.provisional === true &&
-          latest.checkInRequestId === params.checkInRequestId);
+      stillProvisional = true;
     } catch {
       stillProvisional = false;
     }

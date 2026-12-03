@@ -49,13 +49,15 @@ export async function reindexCustomerEmailInShards(params: {
       retentionExpiresAtMs: params.retentionExpiresAtMs,
     });
     if (newEmailShard && newEmailKey) {
+      // Do not release the pending fence or acknowledge rollback until the
+      // staged email owner is confirmed deleted (throws 503 on shard outage).
       await rollbackShardOwner(
         params.getCoordinatorStub,
         newEmailShard,
         newEmailKey,
         params.customerId,
         `email-reindex:${params.rollbackFenceRevisionId}`
-      ).catch(() => undefined);
+      );
     }
     if (params.normalizedEmailHash) {
       const existingOnRollback = await readCommittedCustomerAdmissionWithRetry(

@@ -210,7 +210,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         {downloadForPaymentInstructions ? (
           <p className="px-4 py-2 text-sm text-[var(--store-muted-text,#6b7280)]">
             The preview has no payment instructions. Check the{' '}
-            <a className="font-semibold underline" href={invoiceDownloadUrl}>
+            <a
+              className="font-semibold underline"
+              href={invoiceDownloadUrl}
+              rel="noreferrer"
+              referrerPolicy="no-referrer"
+            >
               downloadable {documentLabel}
             </a>{' '}
             before making a transfer.

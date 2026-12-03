@@ -12,6 +12,10 @@ import {
   buildImmediateInvoiceShippingAddress,
   getImmediateInvoiceDueDate,
 } from '@/lib/immediate-order/order-item-primitives';
+import {
+  buildAssuranceReceiptItem,
+  sumAssuranceFees,
+} from '@/lib/insurance-assurance-line';
 import { resolveInvoiceStoreUrl } from '@/lib/invoice-store-url';
 import { logger } from '@/lib/logger';
 import { createRateLimitResponse } from '@/lib/rate-limit';
@@ -83,7 +87,9 @@ function isCancelledStatus(value: string | null | undefined): boolean {
 
 function normalizeItems(rawItems: unknown): ReceiptOrder['items'] {
   if (!Array.isArray(rawItems)) return [];
-  return rawItems.map((entry) => {
+  // Guest tracking exposes a reduced item projection. SKU and fulfillment
+  // identifiers stay on the authenticated order-document path.
+  const items = rawItems.map((entry) => {
     const item = (entry ?? {}) as TrackingOrderItemRow;
     const quantity = Math.max(1, toNumber(item.quantity, 1));
     const price = toNumber(item.price, 0);
@@ -93,9 +99,15 @@ function normalizeItems(rawItems: unknown): ReceiptOrder['items'] {
       Number.isFinite(Number(item.line_extension_amount))
         ? Number(item.line_extension_amount)
         : undefined;
-    const lineExtensionAmount =
-      explicitExtension ??
-      (assuranceFee > 0 ? price * quantity + assuranceFee : undefined);
+    const productAmount = Math.round(price * quantity * 100);
+    const hasBundledPremium =
+      assuranceFee > 0 &&
+      explicitExtension !== undefined &&
+      Math.round(explicitExtension * 100) ===
+        productAmount + Math.round(assuranceFee * 100);
+    const lineExtensionAmount = hasBundledPremium
+      ? productAmount / 100
+      : explicitExtension;
     return {
       product_name: item.product_name || item.name || 'Item',
       variant_name: item.variant_name ?? null,
@@ -108,6 +120,10 @@ function normalizeItems(rawItems: unknown): ReceiptOrder['items'] {
         : {}),
     };
   });
+  const assuranceTotal = sumAssuranceFees(items);
+  return assuranceTotal > 0
+    ? [...items, buildAssuranceReceiptItem(assuranceTotal)]
+    : items;
 }
 
 export async function GET(

@@ -157,8 +157,8 @@ export function TrustSettingsForm({
                 Receipt policy links
               </legend>
               <p className="text-sm text-muted-foreground">
-                Show links to published store policies on paid receipts. These
-                settings apply to receipts only.
+                Each link appears on paid receipts after its policy is
+                published. These settings apply to receipts only.
               </p>
               <label className="flex w-fit items-center gap-2 text-sm">
                 <input

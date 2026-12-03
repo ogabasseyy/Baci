@@ -37,9 +37,9 @@ function normalizeLegacyBrandColors(data: unknown): unknown {
 }
 
 async function fetchReceiptPolicyLinks(signal: AbortSignal) {
-  const origin = EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
-  const slug = encodeURIComponent(MERCHANT_SLUG);
   try {
+    const origin = EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+    const slug = encodeURIComponent(MERCHANT_SLUG);
     const response = await fetchWithTimeout(
       `${origin}/api/storefront/${slug}/receipt-policy-links`,
       { signal, timeout: 1500 }

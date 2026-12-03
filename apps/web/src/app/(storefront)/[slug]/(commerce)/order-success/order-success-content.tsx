@@ -132,6 +132,8 @@ export function OrderSuccessContent() {
   const hasRecoveryState = !isLoading && !hasValidatedOrder;
   const hasExpiredLinkState =
     hasRecoveryState && Boolean(orderId) && !orderToken && !lookupEmail;
+  // Keep the unpaid proforma confirmation focused on its download. The
+  // tracking action remains for paid and partially paid invoice orders.
   const { isCancelled, isInvoice, isInvoiceMethod } =
     resolveInvoicePresentation({
       order,

@@ -15,9 +15,24 @@ interface PostHogRecordingController {
 }
 
 const COMPRESSION_FLUSH_GRACE_MS = 5000;
+const MAX_NON_CHECKOUT_WINDOWS = 10;
+
+interface NonCheckoutRecordingWindow {
+  start: number;
+  end: number;
+}
 
 let activeCheckoutSessionRecording: boolean | undefined;
 let lastCheckoutStoppedAt: number | undefined;
+let registeredRecordingController: PostHogRecordingController | undefined;
+let isStoppingLateRecorder = false;
+const nonCheckoutRecordingWindows: NonCheckoutRecordingWindow[] = [];
+
+export function registerPostHogRecordingController(
+  controller: PostHogRecordingController | undefined
+): void {
+  registeredRecordingController = controller;
+}
 
 export function resolvePostHogSurfaceLocation(
   options: PostHogSurfaceOptions = {}
@@ -65,7 +80,10 @@ export function setActiveCheckoutSessionRecording(
   value: boolean | undefined
 ): void {
   activeCheckoutSessionRecording = value;
-  if (value !== false) {
+  if (value === undefined) {
+    lastCheckoutStoppedAt = undefined;
+    nonCheckoutRecordingWindows.length = 0;
+  } else if (value === true) {
     lastCheckoutStoppedAt = undefined;
   }
 }
@@ -75,8 +93,23 @@ export function syncPostHogSessionRecording(
   previousSessionRecording: boolean | undefined,
   nextSessionRecording: boolean
 ): void {
+  registerPostHogRecordingController(posthogInstance);
+
   if (previousSessionRecording !== true && nextSessionRecording === true) {
+    if (
+      previousSessionRecording === false &&
+      lastCheckoutStoppedAt !== undefined
+    ) {
+      nonCheckoutRecordingWindows.push({
+        start: lastCheckoutStoppedAt,
+        end: Date.now(),
+      });
+      if (nonCheckoutRecordingWindows.length > MAX_NON_CHECKOUT_WINDOWS) {
+        nonCheckoutRecordingWindows.shift();
+      }
+    }
     lastCheckoutStoppedAt = undefined;
+    activeCheckoutSessionRecording = true;
     posthogInstance.startSessionRecording?.();
     return;
   }
@@ -89,12 +122,59 @@ export function syncPostHogSessionRecording(
 export function stopCheckoutSessionRecording(
   posthogInstance: PostHogRecordingController
 ): void {
+  registerPostHogRecordingController(posthogInstance);
   lastCheckoutStoppedAt = Date.now();
   try {
     posthogInstance.stopSessionRecording?.();
   } finally {
     activeCheckoutSessionRecording = false;
   }
+}
+
+function stopLateRecorderSafely(
+  posthogInstance: PostHogRecordingController | undefined
+): void {
+  if (isStoppingLateRecorder || !posthogInstance?.stopSessionRecording) {
+    return;
+  }
+
+  isStoppingLateRecorder = true;
+  try {
+    posthogInstance.stopSessionRecording();
+  } finally {
+    isStoppingLateRecorder = false;
+  }
+}
+
+function hasNonCheckoutSnapshotEntries(capture: CaptureResult): boolean {
+  const pathname = capture.properties?.$pathname;
+  if (typeof pathname === 'string' && !isCheckoutPathname(pathname)) {
+    return true;
+  }
+
+  if (nonCheckoutRecordingWindows.length === 0) {
+    return false;
+  }
+
+  const snapshotData = capture.properties?.$snapshot_data;
+  if (!Array.isArray(snapshotData) || snapshotData.length === 0) {
+    return false;
+  }
+
+  return snapshotData.some((entry) => {
+    if (
+      typeof entry !== 'object' ||
+      entry === null ||
+      typeof (entry as { timestamp?: unknown }).timestamp !== 'number'
+    ) {
+      return false;
+    }
+
+    const ts = (entry as { timestamp: number }).timestamp;
+    return nonCheckoutRecordingWindows.some(
+      (window) => ts > window.start && ts < window.end
+    );
+  });
 }
 
 function isPreStopBufferedSnapshot(capture: CaptureResult): boolean {
@@ -135,14 +215,26 @@ function isPreStopBufferedSnapshot(capture: CaptureResult): boolean {
  */
 export function dropLateCheckoutSnapshot(
   capture: CaptureResult | null,
-  posthogInstance?: PostHogRecordingController
+  posthogInstance:
+    | PostHogRecordingController
+    | undefined = registeredRecordingController
 ): CaptureResult | null {
+  if (capture?.event !== '$snapshot') {
+    return capture;
+  }
+
+  if (hasNonCheckoutSnapshotEntries(capture)) {
+    if (activeCheckoutSessionRecording === false) {
+      stopLateRecorderSafely(posthogInstance);
+    }
+    return null;
+  }
+
   if (
-    capture?.event === '$snapshot' &&
     activeCheckoutSessionRecording === false &&
     !isPreStopBufferedSnapshot(capture)
   ) {
-    posthogInstance?.stopSessionRecording?.();
+    stopLateRecorderSafely(posthogInstance);
     return null;
   }
 

@@ -1,6 +1,9 @@
 import type { CaptureResult, PostHogConfig, Properties } from 'posthog-js';
 import { buildCheckoutReplayConfig } from '@/lib/posthog/checkout-replay-config';
-import { dropLateCheckoutSnapshot } from '@/lib/posthog/checkout-replay-lifecycle';
+import {
+  dropLateCheckoutSnapshot,
+  registerPostHogRecordingController,
+} from '@/lib/posthog/checkout-replay-lifecycle';
 import { dropRecoveredChunkExceptionCapture } from '@/lib/posthog/chunk-recovery-exception-filter';
 import {
   getPostHogProxyPath,
@@ -607,6 +610,7 @@ export function buildPostHogClientConfig(
         env
       ),
     loaded(posthog) {
+      registerPostHogRecordingController(posthog);
       posthog.register({
         app_surface: 'web',
         deployment_environment:

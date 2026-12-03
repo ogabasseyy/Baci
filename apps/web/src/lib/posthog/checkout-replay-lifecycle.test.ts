@@ -2,10 +2,14 @@ import type { CaptureResult } from 'posthog-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   dropLateCheckoutSnapshot,
+  registerPostHogRecordingController,
   setActiveCheckoutSessionRecording,
+  stopCheckoutSessionRecording,
+  syncPostHogSessionRecording,
 } from './checkout-replay-lifecycle';
 
 afterEach(() => {
+  registerPostHogRecordingController(undefined);
   setActiveCheckoutSessionRecording(undefined);
 });
 
@@ -99,6 +103,75 @@ describe('dropLateCheckoutSnapshot', () => {
         dropLateCheckoutSnapshot(postStopDestination, { stopSessionRecording })
       ).toBeNull();
       expect(stopSessionRecording).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops the registered controller when dropLateCheckoutSnapshot is called without an explicit controller', () => {
+    const stopSessionRecording = vi.fn();
+    registerPostHogRecordingController({ stopSessionRecording });
+    setActiveCheckoutSessionRecording(false);
+
+    const result = dropLateCheckoutSnapshot({
+      event: '$snapshot',
+      properties: {},
+    } as CaptureResult);
+
+    expect(result).toBeNull();
+    expect(stopSessionRecording).toHaveBeenCalledOnce();
+  });
+
+  it('rejects non-checkout interval snapshots even after recording is re-enabled on checkout re-entry', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-03T12:00:00.000Z'));
+      const controller = {
+        startSessionRecording: vi.fn(),
+        stopSessionRecording: vi.fn(),
+      };
+
+      setActiveCheckoutSessionRecording(true);
+      stopCheckoutSessionRecording(controller);
+      const stoppedAt = Date.now();
+
+      await vi.advanceTimersByTimeAsync(1500);
+
+      syncPostHogSessionRecording(controller, false, true);
+
+      expect(controller.stopSessionRecording).toHaveBeenCalledOnce();
+      expect(controller.startSessionRecording).toHaveBeenCalledOnce();
+
+      // Even if a buffered account-page snapshot flushes after re-enabling, drop it.
+      const lateAccountSnapshot = {
+        event: '$snapshot',
+        properties: {
+          $pathname: '/checkout',
+          $snapshot_data: [{ timestamp: stoppedAt + 500, type: 2 }],
+        },
+      } as unknown as CaptureResult;
+      expect(dropLateCheckoutSnapshot(lateAccountSnapshot)).toBeNull();
+
+      // Also drop snapshots tagged with a non-checkout pathname even when active.
+      const nonCheckoutPathSnapshot = {
+        event: '$snapshot',
+        properties: {
+          $pathname: '/account',
+          $snapshot_data: [{ timestamp: Date.now() + 50, type: 2 }],
+        },
+      } as unknown as CaptureResult;
+      expect(dropLateCheckoutSnapshot(nonCheckoutPathSnapshot)).toBeNull();
+
+      const freshCheckoutSnapshot = {
+        event: '$snapshot',
+        properties: {
+          $pathname: '/checkout',
+          $snapshot_data: [{ timestamp: Date.now() + 100, type: 2 }],
+        },
+      } as unknown as CaptureResult;
+      expect(dropLateCheckoutSnapshot(freshCheckoutSnapshot)).toBe(
+        freshCheckoutSnapshot
+      );
     } finally {
       vi.useRealTimers();
     }

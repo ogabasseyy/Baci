@@ -7,6 +7,7 @@ import {
   isCheckoutPostHogSurface,
   isLightweightPostHogSurface,
   type PostHogSurfaceOptions,
+  registerPostHogRecordingController,
   setActiveCheckoutSessionRecording,
   stopCheckoutSessionRecording,
   syncPostHogSessionRecording,
@@ -146,12 +147,12 @@ export function initializePostHogBrowser(
       if (previousSessionRecording === true && sessionRecording === false) {
         stopCheckoutSessionRecording(posthog);
       } else {
-        setActiveCheckoutSessionRecording(sessionRecording);
         syncPostHogSessionRecording(
           posthog,
           previousSessionRecording,
           sessionRecording
         );
+        setActiveCheckoutSessionRecording(sessionRecording);
       }
       maybeReloadPostHogRemoteConfig(previousLightweight, lightweight);
       maybeReloadPostHogFeatureFlags(previousLightweight, lightweight);
@@ -169,6 +170,7 @@ export function initializePostHogBrowser(
 
   try {
     lastConfiguredPostHogLightweight = lightweight;
+    registerPostHogRecordingController(posthog);
     setActiveCheckoutSessionRecording(sessionRecording);
     posthog.init(projectToken, {
       ...initConfig,

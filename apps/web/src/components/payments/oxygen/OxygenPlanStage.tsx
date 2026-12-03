@@ -1,7 +1,7 @@
 'use client';
 
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
-import { OxygenWorkflowBookingAddress } from './OxygenBookingAddress';
+import { OxygenBookingAddress } from './OxygenBookingAddress';
 import { OxygenPlanRequired } from './OxygenPlanRequired';
 import type { SubmitOxygenForm } from './OxygenVerificationForms';
 import {
@@ -29,7 +29,7 @@ export function OxygenPlanStage({
   if (!state.offers?.length) return <OxygenPlanRequired {...plan} />;
   if (!address)
     return (
-      <OxygenWorkflowBookingAddress
+      <OxygenBookingAddress
         workflowId={snapshot.workflowId}
         disabled={disabled}
         onConfirm={onAddressChange}

@@ -9,10 +9,10 @@ import { OxygenDownPayment } from './OxygenDownPayment';
 import { OxygenLoanSummary } from './OxygenLoanSummary';
 import { OxygenTenurePicker } from './OxygenTenurePicker';
 import { OxygenUnavailablePlanRecovery } from './OxygenUnavailablePlanRecovery';
-import { useOxygenAddressAction } from './oxygen-booking-home-scope';
 import { oxygenButtonClass } from './oxygen-checkout-styles';
 import { bookingHomeAddress } from './oxygen-residential-address';
 import { oxygenPlanLimits } from './plan-limits';
+import { useOxygenAddressAction } from './use-oxygen-address-action';
 import { useOxygenSavedPlans } from './use-oxygen-saved-plans';
 
 export function OxygenSavedPlans({

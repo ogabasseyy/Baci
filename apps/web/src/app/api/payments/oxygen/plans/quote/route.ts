@@ -3,7 +3,9 @@ import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { ensureActionRateLimit } from '@/lib/ensure-action-rate-limit';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
+import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import { quoteOxygenPlan } from '@/lib/payments/oxygen/quote-plan';
+import { assertWebBookingHomeAddress } from '@/lib/payments/oxygen/require-web-pickup-home';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
 import { oxygenPlanQuoteSchema } from '@/schemas/oxygen-plan-quote';
 export const maxDuration = 120;
@@ -49,11 +51,21 @@ export async function POST(request: NextRequest) {
       { status: 503, headers }
     );
   try {
+    await assertWebBookingHomeAddress(
+      auth.supabase,
+      input.data.workflowId,
+      input.data.homeAddress
+    );
     return NextResponse.json(
       await quoteOxygenPlan(auth.supabase, connection, input.data),
       { headers }
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof OxygenActionPreflightError)
+      return NextResponse.json(
+        { error: error.message },
+        { status: 422, headers }
+      );
     return NextResponse.json(
       {
         error:

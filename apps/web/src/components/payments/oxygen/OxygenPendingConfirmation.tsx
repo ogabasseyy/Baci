@@ -10,12 +10,12 @@ import { OxygenQueuedAddressRecovery } from './OxygenQueuedAddressRecovery';
 import { OxygenSavedPlans } from './OxygenSavedPlans';
 import { OxygenSelfieButton } from './OxygenSelfieButton';
 import type { SubmitOxygenForm } from './OxygenVerificationForms';
-import { useOxygenAddressAction } from './oxygen-booking-home-scope';
 import { pendingReadRecovery } from './oxygen-read-recovery';
 import {
   bookingHomeAddress,
   type ResidentialAddress,
 } from './oxygen-residential-address';
+import { useOxygenAddressAction } from './use-oxygen-address-action';
 import type { useOxygenProvider } from './use-oxygen-provider';
 
 type Props = {

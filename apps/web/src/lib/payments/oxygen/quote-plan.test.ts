@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from 'vitest';
+import { testBookingHomeAddress } from './booking-home-address.test-support';
 
 vi.mock('server-only', () => ({}));
 const m = vi.hoisted(() => ({ read: vi.fn(), perform: vi.fn() }));
@@ -129,13 +130,7 @@ it('resumes a queued comparison booking with its durable key after reload', asyn
   await quoteOxygenPlan(user, connection, {
     ...input,
     idempotencyKey: durableKey,
-    homeAddress: {
-      street: '4 Example Road',
-      city: 'Ikeja',
-      state: 'Lagos',
-      lga: 'Ikeja',
-      house_number: '4',
-    },
+    homeAddress: testBookingHomeAddress,
   });
   expect(m.perform.mock.calls[0][5]).toMatchObject({
     idempotencyKey: durableKey,
@@ -143,13 +138,7 @@ it('resumes a queued comparison booking with its durable key after reload', asyn
       action: 'book',
       equityPercentage: 35,
       tenure: 6,
-      homeAddress: {
-        street: '4 Example Road',
-        city: 'Ikeja',
-        state: 'Lagos',
-        lga: 'Ikeja',
-        house_number: '4',
-      },
+      homeAddress: testBookingHomeAddress,
     },
   });
   expect(m.perform.mock.calls.map((call) => call[5].command.action)).toEqual([

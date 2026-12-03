@@ -62,6 +62,7 @@ export function OxygenVerificationForms({
   if (stage === 'booked')
     return (
       <OxygenResidentialForm
+        key={confirmedAddress ? JSON.stringify(confirmedAddress) : workflowId}
         workflowId={workflowId}
         prepared={residentialProof}
         confirmedAddress={confirmedAddress}

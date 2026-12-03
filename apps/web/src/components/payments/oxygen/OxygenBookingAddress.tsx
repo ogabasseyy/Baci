@@ -13,16 +13,21 @@ import {
 import { useOxygenResidentialContext } from './use-oxygen-residential-context';
 
 export function OxygenBookingAddress({
-  address,
-  pickup,
+  address: suppliedAddress,
+  pickup: suppliedPickup,
+  workflowId,
   disabled,
   onConfirm,
 }: {
-  address: Record<string, string>;
-  pickup: boolean;
+  address?: Record<string, string>;
+  pickup?: boolean;
+  workflowId?: string;
   disabled: boolean;
   onConfirm: (address: ResidentialAddress) => void;
 }) {
+  const context = useOxygenResidentialContext(workflowId);
+  const address = suppliedAddress ?? context.address;
+  const pickup = suppliedPickup ?? context.pickup;
   const candidate = residentialAddress(address);
   const canReuse =
     !pickup &&
@@ -30,12 +35,19 @@ export function OxygenBookingAddress({
       .success;
   const [different, setDifferent] = useState(false);
   const [error, setError] = useState('');
+  if (!context.ready) return <p role="status">Preparing your address…</p>;
   if (canReuse && !different)
     return (
       <section aria-label="Home address for Oxygen" className="space-y-3">
         <h3 className="font-bold">Confirm your home address</h3>
         <p>
-          {[address.house_number, address.street, address.city, address.state]
+          {[
+            address.house_number,
+            address.street,
+            address.city,
+            address.lga !== address.city ? address.lga : '',
+            address.state,
+          ]
             .filter(Boolean)
             .join(', ')}
         </p>
@@ -113,23 +125,5 @@ export function OxygenBookingAddress({
         </button>
       )}
     </form>
-  );
-}
-
-export function OxygenWorkflowBookingAddress({
-  workflowId,
-  ...props
-}: Omit<Parameters<typeof OxygenBookingAddress>[0], 'address' | 'pickup'> & {
-  workflowId: string;
-}) {
-  const context = useOxygenResidentialContext(workflowId);
-  return context.ready ? (
-    <OxygenBookingAddress
-      address={context.address}
-      pickup={context.pickup}
-      {...props}
-    />
-  ) : (
-    <p role="status">Preparing your address…</p>
   );
 }

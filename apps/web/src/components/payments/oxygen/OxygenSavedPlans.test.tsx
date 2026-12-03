@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { testBookingHomeAddress } from '@/lib/payments/oxygen/booking-home-address.test-support';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ fetchWithCsrf: mocks.fetch }));
@@ -216,23 +217,11 @@ it('shows all eligible months, retrieves an uncached tenure once and reuses it a
   mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
     if (url.includes('/residential-context?'))
       return Response.json({
-        address: {
-          street: '4 Example Road',
-          city: 'Ikeja',
-          state: 'Lagos',
-          lga: 'Ikeja',
-          house_number: '4',
-        },
+        address: testBookingHomeAddress,
       });
     if (url.endsWith('/quote')) {
       expect(JSON.parse(String(options?.body))).toMatchObject({
-        homeAddress: {
-          street: '4 Example Road',
-          city: 'Ikeja',
-          state: 'Lagos',
-          lga: 'Ikeja',
-          house_number: '4',
-        },
+        homeAddress: testBookingHomeAddress,
       });
       quotes++;
       plans = [...plans, six];

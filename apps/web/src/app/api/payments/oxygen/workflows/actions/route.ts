@@ -31,6 +31,7 @@ import {
 } from '@/lib/payments/oxygen/payment-origin-error';
 import { performOxygenPaymentRecovery } from '@/lib/payments/oxygen/payment-recovery';
 import { OxygenProviderFailure } from '@/lib/payments/oxygen/provider';
+import { assertWebBookingHomeAddress } from '@/lib/payments/oxygen/require-web-pickup-home';
 import { restoreOxygenEligibilityRecovery } from '@/lib/payments/oxygen/restore-eligibility-recovery';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
 import { readOxygenRuntimeRequest } from '@/lib/payments/oxygen/runtime-request';
@@ -166,6 +167,13 @@ export async function POST(request: NextRequest) {
     );
   const userClient = auth.supabase;
   try {
+    const { command, workflowId } = input.submission;
+    if (command.action === 'book')
+      await assertWebBookingHomeAddress(
+        userClient,
+        workflowId,
+        command.homeAddress
+      );
     let snapshot = await performOxygenAction(
       userClient,
       connection.worker,

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { testBookingHomeAddress } from '@/lib/payments/oxygen/booking-home-address.test-support';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), capture: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ fetchWithCsrf: mocks.fetch }));
@@ -61,13 +62,7 @@ it('refreshes older applications that have no saved per-period offers', async ()
   mocks.fetch.mockImplementation(async (url: string, opts?: RequestInit) => {
     if (url.includes('/residential-context?'))
       return Response.json({
-        address: {
-          street: '4 Example Road',
-          city: 'Ikeja',
-          state: 'Lagos',
-          lga: 'Ikeja',
-          house_number: '4',
-        },
+        address: testBookingHomeAddress,
       });
     if (url.endsWith('/actions') && opts?.method === 'POST') {
       return Response.json({

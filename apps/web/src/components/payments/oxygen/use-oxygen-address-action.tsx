@@ -1,40 +1,25 @@
 'use client';
 
-import { createContext, type ReactNode, useContext, useState } from 'react';
-import { OxygenWorkflowBookingAddress } from './OxygenBookingAddress';
+import { useContext, useState } from 'react';
+import { OxygenBookingAddress } from './OxygenBookingAddress';
+import { OxygenBookingHomeContext } from './oxygen-booking-home-context';
 import type { ResidentialAddress } from './oxygen-residential-address';
-
-type HomeState = [
-  ResidentialAddress | undefined,
-  (address?: ResidentialAddress) => void,
-];
-const HomeContext = createContext<HomeState | null>(null);
-
-export function OxygenBookingHomeScope({ children }: { children: ReactNode }) {
-  const state = useState<ResidentialAddress>();
-  return <HomeContext.Provider value={state}>{children}</HomeContext.Provider>;
-}
-
-export function useOxygenBookingHome(): HomeState {
-  const shared = useContext(HomeContext);
-  const local = useState<ResidentialAddress>();
-  return shared ?? local;
-}
 
 /** Ask again on a reopened checkout before creating or resuming another quote. */
 export function useOxygenAddressAction(workflowId: string | undefined) {
-  const [address, confirm] = useOxygenBookingHome();
+  const [address, confirm] = useContext(OxygenBookingHomeContext);
   const [pending, setPending] =
     useState<(address: ResidentialAddress) => void>();
   return {
     run(action: (address: ResidentialAddress) => void) {
+      if (!workflowId) return;
       if (address) action(address);
-      else setPending(() => action);
+      else setPending((current) => current ?? action);
     },
     prompt:
       workflowId && pending ? (
         <div className="space-y-4">
-          <OxygenWorkflowBookingAddress
+          <OxygenBookingAddress
             workflowId={workflowId}
             disabled={false}
             onConfirm={(value) => {

@@ -28,6 +28,13 @@ const input = {
   idempotencyKey: id,
   equityPercentage: 37.25,
   tenure: 6,
+  homeAddress: {
+    street: 'Example',
+    city: 'Ikeja',
+    state: 'Lagos',
+    lga: 'Ikeja',
+    house_number: '4',
+  },
 };
 const request = (body: unknown = input) =>
   new NextRequest('http://localhost/api/payments/oxygen/plans/quote', {
@@ -76,4 +83,33 @@ it('bounds input, rate-limits quotes and hides provider details', async () => {
   const response = await POST(request());
   expect(response.status).toBe(409);
   expect(await response.text()).not.toContain('private');
+});
+
+it('rejects a new pickup quote without a confirmed home address', async () => {
+  const from = vi.fn();
+  const row = (data: object) => {
+    const query = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn().mockResolvedValue({ data }),
+    };
+    query.select.mockReturnValue(query);
+    query.eq.mockReturnValue(query);
+    return query;
+  };
+  from
+    .mockReturnValueOnce(
+      row({
+        created_channel: 'web',
+        order_id: 'order',
+        merchant_id: 'merchant',
+        customer_id: 'customer',
+      })
+    )
+    .mockReturnValueOnce(row({ delivery_method: 'pickup' }));
+  m.auth.mockResolvedValue({ user: { id: 'customer' }, supabase: { from } });
+  expect(
+    (await POST(request({ ...input, homeAddress: undefined }))).status
+  ).toBe(422);
+  expect(m.quote).not.toHaveBeenCalled();
 });

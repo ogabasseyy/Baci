@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkoutResidentialSuggestion } from '@/lib/payments/oxygen/checkout-residential-suggestion';
 import { readOxygenResidentialDraft } from '@/lib/payments/oxygen/draft-store';
+import { isOxygenPickup } from '@/lib/payments/oxygen/is-oxygen-pickup';
 
 const headers = {
   'Cache-Control': 'no-store',
@@ -64,9 +65,7 @@ export async function GET(request: NextRequest) {
             order.data.shipping_address
           ),
       source: fromDraft ? 'saved' : 'checkout',
-      pickup: ['pickup', 'pickup_station', 'airport'].includes(
-        order.data.delivery_method ?? ''
-      ),
+      pickup: isOxygenPickup(order.data.delivery_method),
     },
     { headers }
   );

@@ -172,7 +172,9 @@ export function resolveCompilerPackageRoot(
       );
     }
   }
-  // Local monorepo fallback outside pinned sandbox roots (production always runs inside /opt/experience).
+  // Workspace fallback for developer tools and tests outside the pinned sandbox.
+  // It uses the workspace SDK as installed. The production qualification runner
+  // always starts in /opt/experience and requires the SDK export proof above.
   for (
     let dir = startReal;
     dir !== path.dirname(dir);

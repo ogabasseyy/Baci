@@ -120,6 +120,7 @@ it('normal-auth HTTP upload -> real offline build -> private preview -> owner ap
       }),
     });
     const gateway = createExperienceGateway({
+      metadataUrl: BUILDER_METADATA_URL,
       authenticate: async () => identity,
       execute: dispatcher,
     });

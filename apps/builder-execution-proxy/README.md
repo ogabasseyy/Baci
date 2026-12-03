@@ -31,8 +31,8 @@ the same empty, uncached 404 for a missing or malformed origin binding and
 an invalid ticket.
 
 The Worker serves HTML only for cross-site iframe navigation and requires the
-document CSP to include `sandbox allow-scripts`. The listener controls
-`frame-ancestors`. Browser subresources must carry Fetch Metadata matching the
+document CSP to include `sandbox allow-scripts` and pin `frame-ancestors` to
+`https://builder-mcp.usebaci.com`. Browser subresources must carry Fetch Metadata matching the
 requested resource. CORS requests must also send the sandbox's opaque Origin.
 Fetch Metadata restricts browser request context. The delivery ticket and live
 session checks authorize the read. Each URL is a bearer credential for one

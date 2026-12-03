@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { sourceDigest } from '@baci/shared/experience';
+import { BUILDER_METADATA_URL } from '@/lib/builder-connector/resource';
 import { createBuilderBackendClient } from '../../builder-mcp-server/backend-client';
 import { createBuilderMcpHttpHandler } from '../../builder-mcp-server/http';
 import type { BuilderIdentity } from '../../src/lib/builder-connector/types';
@@ -185,6 +186,7 @@ export async function startPortableMcpTestCluster() {
   });
 
   const gateway = createExperienceGateway({
+    metadataUrl: BUILDER_METADATA_URL,
     authenticate: (req) => {
       const token =
         req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';

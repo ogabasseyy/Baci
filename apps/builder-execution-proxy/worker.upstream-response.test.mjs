@@ -162,8 +162,9 @@ test('distinguishes upstream capacity from auth denials without forwarding detai
     assert.equal(result.headers.get('Retry-After'), null);
   }
 });
-test('serves private documents only with the expected opaque sandbox policy', async (t) => {
-  const contentSecurityPolicy = "default-src 'none'; sandbox allow-scripts";
+test('serves private documents only with the expected sandbox and preview embedder', async (t) => {
+  const contentSecurityPolicy =
+    "default-src 'none'; sandbox allow-scripts; frame-ancestors https://builder-mcp.usebaci.com";
   const fetch = t.mock.method(
     globalThis,
     'fetch',
@@ -196,6 +197,10 @@ test('serves private documents only with the expected opaque sandbox policy', as
     "default-src 'none'",
     'sandbox allow-scripts allow-same-origin',
     'sandbox allow-scripts; sandbox allow-scripts',
+    'sandbox allow-scripts',
+    'sandbox allow-scripts; frame-ancestors *',
+    'sandbox allow-scripts; frame-ancestors https://builder-mcp.usebaci.com https://unrelated.example',
+    'sandbox allow-scripts; frame-ancestors https://builder-mcp.usebaci.com; frame-ancestors *',
   ]) {
     fetch.mock.mockImplementationOnce(
       async () =>

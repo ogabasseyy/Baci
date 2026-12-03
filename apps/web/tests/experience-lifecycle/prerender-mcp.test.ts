@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PublicBootstrap } from '@baci/shared/experience';
 import { expect, it, vi } from 'vitest';
+import { BUILDER_METADATA_URL } from '@/lib/builder-connector/resource';
 
 vi.mock('server-only', () => ({}));
 
@@ -135,6 +136,7 @@ it('normal-auth MCP upload/build/preview retains and serves full prerender HTML 
       }),
     });
     const gateway = createExperienceGateway({
+      metadataUrl: BUILDER_METADATA_URL,
       authenticate: async () => identity,
       execute: dispatcher,
     });

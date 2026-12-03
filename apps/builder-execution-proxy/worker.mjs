@@ -1,5 +1,6 @@
 const executionOrigin = 'https://baci-builder-output.ogabassey-ai.workers.dev';
 const origin = 'https://builder-output-origin.usebaci.com';
+const previewOrigin = 'https://builder-mcp.usebaci.com';
 const privatePath =
   /^\/resource\/[a-f0-9]{64}\/(index\.html|app\.(?:js|css)|assets\/[a-z0-9-]{1,80})$/;
 
@@ -70,17 +71,21 @@ function hasSubresourceContext(request, resource, browserOrigin) {
   );
 }
 
-function hasDocumentSandbox(response) {
+function hasDocumentPolicy(response) {
   const policy = response.headers.get('content-security-policy');
   if (!policy || policy.includes(',')) return false;
-  const sandbox = policy
+  const directives = policy
     .split(';')
-    .map((directive) => directive.trim().toLowerCase().split(/\s+/))
-    .filter(([directive]) => directive === 'sandbox');
+    .map((directive) => directive.trim().toLowerCase().split(/\s+/));
+  const sandbox = directives.filter(([name]) => name === 'sandbox');
+  const ancestors = directives.filter(([name]) => name === 'frame-ancestors');
   return (
     sandbox.length === 1 &&
     sandbox[0].length === 2 &&
-    sandbox[0][1] === 'allow-scripts'
+    sandbox[0][1] === 'allow-scripts' &&
+    ancestors.length === 1 &&
+    ancestors[0].length === 2 &&
+    ancestors[0][1] === previewOrigin
   );
 }
 
@@ -143,7 +148,7 @@ export default {
       if (
         !hasSafeResourceHeaders(response, resource) ||
         (isDocument &&
-          (!hasDocumentSandbox(response) ||
+          (!hasDocumentPolicy(response) ||
             response.headers.get('cross-origin-embedder-policy') !==
               'credentialless'))
       ) {

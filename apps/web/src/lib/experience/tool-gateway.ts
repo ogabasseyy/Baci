@@ -1,4 +1,3 @@
-import { BUILDER_METADATA_URL } from '@/lib/builder-connector/resource';
 import type { BuilderIdentity } from '@/lib/builder-connector/types';
 import { createBuilderThrottle } from '@/lib/builder-gateway/throttle';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
@@ -13,7 +12,7 @@ import {
 } from '@/schemas/experience-tools';
 import { experienceToolPolicy } from './tool-policy';
 export function createExperienceGateway(deps: {
-  metadataUrl?: string;
+  metadataUrl: string;
   authenticate(request: Request): Promise<BuilderIdentity>;
   execute(
     identity: BuilderIdentity,
@@ -30,7 +29,7 @@ export function createExperienceGateway(deps: {
           'Cache-Control': 'no-store',
           ...(status === 401 || status === 403
             ? {
-                'WWW-Authenticate': `Bearer resource_metadata="${deps.metadataUrl ?? BUILDER_METADATA_URL}", scope="${isExperienceTool(name) ? experienceToolPolicy[name].scopes.join(' ') : 'storefront.read'}", error="${status === 403 ? 'insufficient_scope' : 'invalid_token'}"`,
+                'WWW-Authenticate': `Bearer resource_metadata="${deps.metadataUrl}", scope="${isExperienceTool(name) ? experienceToolPolicy[name].scopes.join(' ') : 'storefront.read'}", error="${status === 403 ? 'insufficient_scope' : 'invalid_token'}"`,
               }
             : {}),
         },

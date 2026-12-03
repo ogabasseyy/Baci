@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { BUILDER_METADATA_URL } from '@/lib/builder-connector/resource';
 import type { BuilderIdentity } from '@/lib/builder-connector/types';
 import { createExperienceGateway } from './tool-gateway';
 
@@ -19,7 +20,11 @@ function fixture(scopes = ['storefront.read']) {
   return {
     authenticate,
     execute,
-    gateway: createExperienceGateway({ authenticate, execute }),
+    gateway: createExperienceGateway({
+      metadataUrl: BUILDER_METADATA_URL,
+      authenticate,
+      execute,
+    }),
   };
 }
 function request(

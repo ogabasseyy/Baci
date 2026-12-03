@@ -31,6 +31,7 @@ export {
   ASSURANCE_TAX_EXEMPTION_REASON,
   type AssuranceTaxSubtotalRow,
   buildAssuranceReceiptItem,
+  getReceiptProductExtension,
   itemizeReceiptAssurance,
   reconcileAssuranceTaxSubtotals,
   sumAssuranceFeeTotals,

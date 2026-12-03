@@ -20,7 +20,9 @@ import type { ImmediateInvoiceOrderItem } from './persisted-invoice-items';
  * Receipt-order view for the invoice PDF: canonical persisted items
  * shaped into receipt lines. Extracted from
  * buildImmediateInvoiceArtifacts so the artifact orchestrator stays
- * focused on provisioning, rendering, and persistence.
+ * focused on provisioning, rendering, and persistence. The orchestrator
+ * merges the canonical invoice extensions, tax and seller metadata by
+ * line ID before rendering and passes the invoice VAT subtotals to the PDF.
  */
 export function buildInvoiceReceiptOrder(input: {
   ctx: ImmediateOrderNotificationContext;

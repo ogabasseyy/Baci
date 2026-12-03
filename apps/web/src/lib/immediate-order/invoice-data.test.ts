@@ -46,11 +46,23 @@ describe('buildImmediatePeppolInvoiceData', () => {
     expect(invoice.currency).toBe('NGN');
   });
 
-  it('itemizes the recorded Assurance premium once outside VAT', () => {
+  it.each([
+    undefined,
+    null,
+    20000,
+    20800,
+  ])('itemizes Assurance once with stored extension %s', (extension) => {
     const input = baseInput();
     const invoice = buildImmediatePeppolInvoiceData({
       ...input,
-      items: [{ ...input.items[0], has_assurance: true, assurance_fee: 800 }],
+      items: [
+        {
+          ...input.items[0],
+          has_assurance: true,
+          assurance_fee: 800,
+          line_extension_amount: extension,
+        },
+      ],
       merchant: {
         ...input.merchant,
         vat_registration_status: 'registered',

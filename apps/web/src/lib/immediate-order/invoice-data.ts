@@ -4,6 +4,7 @@ import {
   type ReceiptFulfillmentDetails,
   type ReceiptOrder,
 } from '@baci/shared';
+import { getReceiptProductExtension } from '@baci/shared/receipt';
 import {
   buildAssuranceInvoiceLineItem,
   reconcileAssuranceTaxSubtotal,
@@ -30,15 +31,14 @@ import {
 import type { ImmediateInvoiceOrderItem } from './persisted-invoice-items';
 
 function getOrderItemLineExtensionAmount(item: ImmediateInvoiceOrderItem) {
-  const persistedLineExtensionAmount = toFiniteNumber(
-    item.line_extension_amount
+  return roundCurrency(
+    getReceiptProductExtension({
+      price: getOrderItemUnitPrice(item),
+      quantity: item.quantity,
+      line_extension_amount: item.line_extension_amount ?? undefined,
+      assurance_fee: item.assurance_fee,
+    })
   );
-
-  if (persistedLineExtensionAmount !== null) {
-    return roundCurrency(persistedLineExtensionAmount);
-  }
-
-  return roundCurrency(item.quantity * getOrderItemUnitPrice(item));
 }
 
 function allocateLineTax(input: {

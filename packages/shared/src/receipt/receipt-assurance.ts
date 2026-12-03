@@ -49,6 +49,24 @@ export function buildAssuranceReceiptItem(
   };
 }
 
+export function getReceiptProductExtension(
+  item: Pick<
+    ReceiptOrder['items'][number],
+    'price' | 'quantity' | 'line_extension_amount' | 'assurance_fee'
+  >
+): number {
+  const productAmount = Math.round(item.price * item.quantity * 100);
+  const extension = item.line_extension_amount;
+  if (extension == null) return productAmount / 100;
+
+  // Some older writers folded the premium into the stored extension.
+  // Preserve other explicit prices and negotiated line totals.
+  const premium = Math.round(sumAssuranceFeeTotals([item]) * 100);
+  return premium > 0 && Math.round(extension * 100) === productAmount + premium
+    ? productAmount / 100
+    : extension;
+}
+
 export function itemizeReceiptAssurance(
   items: ReceiptOrder['items']
 ): ReceiptOrder['items'] {
@@ -56,17 +74,11 @@ export function itemizeReceiptAssurance(
   if (assuranceTotal <= 0) return items;
 
   const productItems = items.map((item) => {
-    const premium = sumAssuranceFeeTotals([item]);
     const extension = item.line_extension_amount;
-    if (premium <= 0 || extension == null) return item;
-
-    // Some older writers folded the premium into the stored extension.
-    // Preserve other explicit prices and negotiated line totals.
-    const productAmount = Math.round(item.price * item.quantity * 100);
-    const bundled =
-      Math.round(extension * 100) === productAmount + Math.round(premium * 100);
-    return bundled
-      ? { ...item, line_extension_amount: productAmount / 100 }
+    if (extension == null) return item;
+    const productExtension = getReceiptProductExtension(item);
+    return productExtension !== extension
+      ? { ...item, line_extension_amount: productExtension }
       : item;
   });
 

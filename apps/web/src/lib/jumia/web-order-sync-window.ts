@@ -5,10 +5,12 @@ import { stableStringify } from '@/lib/stable-stringify';
 import type { JumiaOrder } from '@/schemas/jumia';
 import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 import { getJumiaOrderQueryFilters } from './order-query-filters';
-import { getJumiaSyncLowerBound } from './order-sync-mappers';
 import { getOrders, type JumiaOrderReadClient, MAX_PAGES } from './orders';
 import type { JumiaWebOrderCredentialScope } from './web-order-sync-credential';
-import { isBoundedJumiaStorageKey } from './web-order-sync-selection';
+import {
+  isBoundedJumiaStorageKey,
+  validJumiaIssuedOrderRange,
+} from './web-order-sync-selection';
 
 // The SQL finish operation cannot attest a larger lease manifest.
 export const MAX_ORDER_LEASE_MEMBERS = 1_000;
@@ -20,11 +22,11 @@ type BoundWindow = Readonly<{
   credentialVersion: string;
   scope: JumiaWebOrderCredentialScope;
   priorCursor: string;
+  updatedAfter: string;
   updatedBefore: string;
 }>;
 type OrderWindow = BoundWindow &
   Readonly<{
-    updatedAfter: string;
     members: readonly Readonly<{
       orderId: string;
       updatedAt: string;
@@ -89,14 +91,12 @@ export function getJumiaOrderListingFingerprint(order: JumiaOrder): string {
 export function pinJumiaOrderWindow(window: OrderWindow): OrderWindow | null {
   const upperMs = Date.parse(window.updatedBefore);
   const lowerMs = Date.parse(window.updatedAfter);
-  const priorMs = Date.parse(window.priorCursor);
   if (
-    !isBoundedJumiaStorageKey(window.priorCursor) ||
-    !Number.isFinite(priorMs) ||
-    !Number.isFinite(upperMs) ||
-    priorMs >= upperMs ||
-    upperMs > Date.now() ||
-    getJumiaSyncLowerBound(window.priorCursor, upperMs) !== window.updatedAfter
+    !validJumiaIssuedOrderRange(
+      window.priorCursor,
+      window.updatedAfter,
+      window.updatedBefore
+    )
   )
     return null;
   const ids = new Set<string>();
@@ -207,18 +207,15 @@ export async function getAttestedJumiaWindowOrders({
   signal: AbortSignal;
   requireLive: () => void;
 }): Promise<{ order: JumiaOrder; status: 'pending' | 'completed' }[] | null> {
-  const { scope, priorCursor, updatedBefore } = binding;
-  const updatedAfter = getJumiaSyncLowerBound(
-    priorCursor,
-    Date.parse(updatedBefore)
-  );
+  const { scope, priorCursor, updatedAfter, updatedBefore } = binding;
   const filters = {
     updatedAfter,
     updatedBefore,
     size: 100,
     ...getJumiaOrderQueryFilters(scope),
   };
-  if (!isBoundedJumiaStorageKey(priorCursor)) return null;
+  if (!validJumiaIssuedOrderRange(priorCursor, updatedAfter, updatedBefore))
+    return null;
   const orders: JumiaOrder[] = [];
   const seenPageTokens = new Set<string>();
   // Never carry a provider token across leases; each re-attestation starts here.
@@ -265,7 +262,7 @@ export async function getAttestedJumiaWindowOrders({
     });
   }
 
-  const window = pinJumiaOrderWindow({ ...binding, updatedAfter, members });
+  const window = pinJumiaOrderWindow({ ...binding, members });
   if (!window) return null;
   requireLive();
   const receipt = await attest(window, signal);

@@ -11,13 +11,13 @@ import {
   setup,
 } from './web-order-sync.test-helpers';
 
-it('holds a never-synced cursor instead of moving its rolling lookback on every retry', async () => {
+it('cannot bootstrap without an issued cursor anchor', async () => {
   const j = setup();
   j.ports.selectActiveIntegrations.mockResolvedValueOnce([
-    { ...selection(), row: { ...row, last_sync_at: null } },
+    { ...selection(), priorCursor: null },
   ] as unknown as ReturnType<typeof selection>[]);
   j.reply(empty);
-  expect(await j.run()).toEqual({ failed: true, stockHeld: 0 });
+  await expect(j.run()).rejects.toThrow('selection unavailable');
   expect(j.ports.loadCredential).not.toHaveBeenCalled();
   expect(j.ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
 });

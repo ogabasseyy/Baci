@@ -1,15 +1,23 @@
 import 'server-only';
 import { z } from 'zod';
 import type { JumiaEnvironment } from './helpers';
-import type { MarketplaceIntegrationRow } from './order-sync-mappers';
+import {
+  getJumiaSyncLowerBound,
+  type MarketplaceIntegrationRow,
+} from './order-sync-mappers';
 
 /** The future selector must attest these fields from one DB-issued lease.
  * This validation checks shape and batch consistency, not DB ownership. */
 type Selection = Readonly<{
-  row: MarketplaceIntegrationRow & { platform: 'jumia'; is_active: true };
+  row: Omit<MarketplaceIntegrationRow, 'last_sync_at'> & {
+    platform: 'jumia';
+    is_active: true;
+  };
   environment: JumiaEnvironment;
   leaseId: string;
   credentialVersion: string;
+  priorCursor: string;
+  updatedAfter: string;
   checkpoint: string;
   expiresAt: number;
 }>;
@@ -23,6 +31,7 @@ export type SelectActiveJumiaOrderIntegrations = (
 ) => Promise<readonly Selection[]>;
 
 const MAX_LEASE_MS = 5 * 60_000;
+const MAX_WINDOW_MS = 24 * 60 * 60_000;
 const cursorTimestamp = z.iso.datetime({ offset: true });
 
 export function isJumiaOrderUuid(value: unknown): value is string {
@@ -56,16 +65,40 @@ function isSyncConfig(value: unknown): boolean {
     (!('stock' in value) || typeof value.stock === 'boolean')
   );
 }
-function validCheckpoint(value: string, prior: string | null, now: number) {
+function utcSecond(value: string) {
+  if (typeof value !== 'string') return Number.NaN;
   const ms = Date.parse(value);
-  return (
-    typeof value === 'string' &&
-    Number.isFinite(ms) &&
+  return Number.isFinite(ms) &&
     new Date(ms).toISOString().replace('.000Z', 'Z') === value &&
-    !value.includes('.') &&
-    ms <= now &&
-    (prior === null ||
-      (cursorTimestamp.safeParse(prior).success && Date.parse(prior) < ms))
+    !value.includes('.')
+    ? ms
+    : Number.NaN;
+}
+
+/** Storage pins both endpoints. The first native floor can clamp the normal
+ * overlap, so neither the integration cursor nor a recomputed lower bound
+ * has authority to widen it. SQL verifies exact equality to the live lease. */
+export function validJumiaIssuedOrderRange(
+  priorCursor: string,
+  updatedAfter: string,
+  updatedBefore: string,
+  now = Date.now()
+) {
+  if (
+    !isBoundedJumiaStorageKey(priorCursor) ||
+    !cursorTimestamp.safeParse(priorCursor).success
+  )
+    return false;
+  const prior = Date.parse(priorCursor);
+  const lower = utcSecond(updatedAfter);
+  const upper = utcSecond(updatedBefore);
+  return (
+    prior >= 0 &&
+    lower >= Date.parse(getJumiaSyncLowerBound(priorCursor)) &&
+    lower <= prior &&
+    upper > prior &&
+    upper <= now &&
+    upper - prior <= MAX_WINDOW_MS
   );
 }
 
@@ -90,6 +123,8 @@ export async function selectWebOrderSyncRows(
       environment: selectedEnvironment,
       leaseId,
       credentialVersion,
+      priorCursor,
+      updatedAfter,
       checkpoint,
       expiresAt,
     } = entry;
@@ -101,7 +136,6 @@ export async function selectWebOrderSyncRows(
       marketplace_key,
       connection_method,
       jumia_authorization_id,
-      last_sync_at,
       sync_config,
       platform,
       is_active,
@@ -121,7 +155,7 @@ export async function selectWebOrderSyncRows(
       country_code !== 'NG' ||
       orderSyncScope !== undefined ||
       !isSyncConfig(sync_config) ||
-      !validCheckpoint(checkpoint, last_sync_at, now) ||
+      !validJumiaIssuedOrderRange(priorCursor, updatedAfter, checkpoint, now) ||
       !Number.isSafeInteger(expiresAt) ||
       expiresAt <= now ||
       expiresAt - now > MAX_LEASE_MS ||
@@ -142,6 +176,8 @@ export async function selectWebOrderSyncRows(
     return Object.freeze({
       leaseId,
       credentialVersion,
+      priorCursor,
+      updatedAfter,
       checkpoint,
       expiresAt,
       row: Object.freeze({
@@ -152,7 +188,8 @@ export async function selectWebOrderSyncRows(
         marketplace_key,
         connection_method,
         jumia_authorization_id,
-        last_sync_at,
+        // Shape for the shared cache mapper only; never read a legacy cursor.
+        last_sync_at: null,
         sync_config: structuredClone(sync_config),
       }),
       scope: Object.freeze({

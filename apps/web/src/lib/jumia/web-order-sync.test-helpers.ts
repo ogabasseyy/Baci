@@ -25,6 +25,8 @@ export function selection() {
     environment: 'staging' as const,
     leaseId,
     credentialVersion: '1',
+    priorCursor: row.last_sync_at,
+    updatedAfter: '2026-04-25T06:50:00Z',
     checkpoint,
     expiresAt: Date.now() + 60_000,
   };

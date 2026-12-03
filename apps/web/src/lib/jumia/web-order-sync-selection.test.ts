@@ -22,8 +22,13 @@ it.each([
   { checkpoint: 'not-a-date' },
   { checkpoint: '2026-04-24T00:00:00Z' },
   { checkpoint: '2026-04-25T07:00:00Z' },
-  { row: { ...row, last_sync_at: '1' } },
-  { row: { ...row, last_sync_at: 'bad' } },
+  { priorCursor: '1' },
+  { priorCursor: 'bad' },
+  { priorCursor: `2026-04-25T07:00:00.${'0'.repeat(300)}Z` },
+  { updatedAfter: '2026-04-25T06:49:59Z' },
+  { updatedAfter: '2026-04-25T07:00:01Z' },
+  { updatedAfter: '2026-04-25T06:50:00.000Z' },
+  { checkpoint: '2026-04-26T07:00:01Z' },
   { row: { ...row, sync_config: { orders: 'false' } } },
 ])('rejects malformed or unsupported selection %j before opening any credential', async (patch) => {
   const job = setup();
@@ -32,6 +37,7 @@ it.each([
   ]);
   await expect(job.run()).rejects.toThrow('selection unavailable');
   expect(job.ports.loadCredential).not.toHaveBeenCalled();
+  expect(job.ports.sendVendorRead).not.toHaveBeenCalled();
   expect(job.ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
 });
 it.each([

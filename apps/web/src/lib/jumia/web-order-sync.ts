@@ -88,11 +88,16 @@ async function processSelection(
   signal: AbortSignal,
   createClient: ReturnType<typeof createJumiaWebOrderSyncTransport>
 ) {
-  const { row, scope, leaseId, credentialVersion, checkpoint, expiresAt } =
-    selected;
-  // Reopening a seven-day initial lookback under a new lease can age out
-  // an unconfirmed import. Bootstrap requires a separately durable floor.
-  if (row.last_sync_at === null) return false;
+  const {
+    row,
+    scope,
+    leaseId,
+    credentialVersion,
+    priorCursor,
+    updatedAfter,
+    checkpoint,
+    expiresAt,
+  } = selected;
   const requireLive = () => {
     signal.throwIfAborted();
     if (Date.now() >= expiresAt) throw Error('Expired Jumia order lease');
@@ -125,7 +130,8 @@ async function processSelection(
       leaseId,
       credentialVersion,
       scope,
-      priorCursor: row.last_sync_at,
+      priorCursor,
+      updatedAfter,
       updatedBefore: checkpoint,
     },
     attest: ports.attestOrderWindow,

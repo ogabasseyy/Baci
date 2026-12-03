@@ -11,26 +11,16 @@ type Work = Extract<
   Awaited<ReturnType<Scheduler['claim']>>,
   { kind: 'claimed' }
 >;
-type Target = Readonly<
-  Pick<
-    Work['claim'],
-    'environment' | 'integrationId' | 'authorizationId' | 'businessClientCode'
-  >
->;
-type PageGet = Parameters<typeof runJumiaPreflightPage>[2]['getPage'];
+type PreparePage = Parameters<typeof runJumiaPreflightPage>[2]['preparePage'];
 type Budget = Parameters<typeof runJumiaPreflightPage>[1];
 type PageTransition = Awaited<ReturnType<typeof runJumiaPreflightPage>>;
 type FinishTransition = Parameters<Work['finish']>[0];
 type Input = Readonly<{
   headers: Headers;
-  environment: Target['environment'];
+  environment: Work['claim']['environment'];
   budget: Budget;
-  /** Already prepared safe-read boundary: match the exact target or refuse it.
-   * Dispatch at most one GET; no credential refresh, redirection or retry. */
-  getPage: (
-    target: Target,
-    ...args: Parameters<PageGet>
-  ) => ReturnType<PageGet>;
+  /** Bounded exact preparation, then a single safe GET with no redirect or retry. */
+  preparePage: PreparePage;
 }>;
 type Result = {
   kind:
@@ -127,34 +117,28 @@ export async function runJumiaPreflightTick(input: Input): Promise<Result> {
     leaseTimer = setTimeout(() => timeout.abort(), Math.ceil(leaseRemaining));
 
     const {
+      merchantId,
       environment,
       integrationId,
       authorizationId,
       businessClientCode,
       checkpoint,
     } = claim;
-    const target = Object.freeze({
-      environment,
-      integrationId,
-      authorizationId,
-      businessClientCode,
-    });
     const transition = await runJumiaPreflightPage(
-      { scope: checkpoint.scope, checkpoint },
+      {
+        merchantId,
+        environment,
+        integrationId,
+        authorizationId,
+        businessClientCode,
+        checkpoint,
+        scope: checkpoint.scope,
+      },
       { deadline, signal },
       {
-        reserve: (budget) =>
-          remaining() ? reserveJumiaRequestSlot(budget) : Promise.resolve(null),
-        getPage: (query, budget, admit) =>
-          remaining()
-            ? input.getPage(
-                target,
-                query,
-                budget,
-                // The transport can prepare before invoking this synchronously.
-                () => canDispatch() && admit() && canDispatch()
-              )
-            : Promise.resolve({ kind: 'temporary-failure' }),
+        reserve: reserveJumiaRequestSlot,
+        preparePage: input.preparePage,
+        isCurrent: canDispatch,
       }
     );
     if (!remaining()) return { kind: 'interrupted' };

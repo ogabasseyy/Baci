@@ -1,29 +1,48 @@
 import 'server-only';
 
 import { advanceSellerSkuLookup } from './advance-seller-sku-lookup';
+import type { JumiaEnvironment } from './helpers';
 import type { reserveJumiaRequestSlot } from './jumia-quota-client';
 
 type LookupDefer = Extract<
   Parameters<typeof advanceSellerSkuLookup>[0],
   { kind: 'defer' }
 >;
-type TrustedClaim = Readonly<Pick<LookupDefer, 'scope' | 'checkpoint'>>;
-type PageBudget = Readonly<{ deadline: number; signal: AbortSignal }>;
-type PageQuery = Readonly<{
-  shopId: string;
-  sellerSku: string;
-  cursor: string | null;
+type Connection = Readonly<{
+  merchantId: string;
+  integrationId: string;
+  authorizationId: string;
+  environment: JumiaEnvironment;
+  businessClientCode: string;
 }>;
-type Dependencies = Readonly<{
-  reserve: (budget: PageBudget) => ReturnType<typeof reserveJumiaRequestSlot>;
-  /** One exact GET. Admit only after preparation, immediately before send. */
-  getPage: (
-    query: PageQuery,
-    budget: PageBudget,
+type TrustedClaim = Connection &
+  Readonly<Pick<LookupDefer, 'scope' | 'checkpoint'>>;
+type PageBudget = Readonly<{ deadline: number; signal: AbortSignal }>;
+type PageRequest = Connection &
+  Readonly<{
+    shopId: string;
+    sellerSku: string;
+    cursor: string | null;
+  }>;
+type PreparedPage = Readonly<{
+  kind: 'prepared';
+  request: PageRequest;
+  /** Admit synchronously and dispatch the prepared GET immediately on approval. */
+  send: (
     admit: () => boolean
   ) => Promise<
     { kind: 'success'; body: unknown } | { kind: 'temporary-failure' }
   >;
+}>;
+type Dependencies = Readonly<{
+  reserve: (budget: PageBudget) => ReturnType<typeof reserveJumiaRequestSlot>;
+  /** Resolve and verify the exact connection, then build one GET without sending. */
+  preparePage: (
+    request: PageRequest,
+    budget: PageBudget
+  ) => Promise<PreparedPage | { kind: 'not-prepared' }>;
+  /** Coordinator's synchronous lease fence, in addition to the page deadline. */
+  isCurrent?: () => boolean;
 }>;
 type PageTransition =
   | { kind: 'continue'; nextCursor: string }
@@ -33,15 +52,29 @@ type PageTransition =
 // treating an unrepresentable deadline as valid.
 const MAX_TIMER_MS = 2_147_483_647;
 
+function matchesRequest(expected: PageRequest, actual: PageRequest): boolean {
+  return (
+    actual?.merchantId === expected.merchantId &&
+    actual.integrationId === expected.integrationId &&
+    actual.authorizationId === expected.authorizationId &&
+    actual.environment === expected.environment &&
+    actual.businessClientCode === expected.businessClientCode &&
+    actual.shopId === expected.shopId &&
+    actual.sellerSku === expected.sellerSku &&
+    actual.cursor === expected.cursor
+  );
+}
+
 /**
  * Runs exactly one preflight page for worker-owned, already-claimed work.
- * The coordinator must bind the injected transport to the authorized claim
- * and apply every result through the original claim's DB finish fence.
+ * The preparer must attest to the connection it actually resolved, including
+ * checking the protected epoch. The coordinator applies every result through
+ * the original claim's DB finish fence.
  */
 export async function runJumiaPreflightPage(
   claim: TrustedClaim,
   callerBudget: PageBudget,
-  { reserve, getPage }: Dependencies
+  { reserve, preparePage, isCurrent }: Dependencies
 ): Promise<PageTransition> {
   const { deadline, signal: callerSignal } = callerBudget ?? {};
   let lastNow = performance.now();
@@ -83,12 +116,22 @@ export async function runJumiaPreflightPage(
     expectedCursor: cursor,
     tokenHistory: [...tokenHistory],
   };
-  const query = Object.freeze({ shopId, sellerSku, cursor });
+  const request = Object.freeze({
+    merchantId: claim.merchantId,
+    integrationId: claim.integrationId,
+    authorizationId: claim.authorizationId,
+    environment: claim.environment,
+    businessClientCode: claim.businessClientCode,
+    shopId,
+    sellerSku,
+    cursor,
+  });
 
   const timeout = new AbortController();
   const signal = AbortSignal.any([callerSignal, timeout.signal]);
   const budget = Object.freeze({ deadline, signal });
   const remaining = () => {
+    if (isCurrent?.() === false) return 0;
     const now = performance.now();
     if (
       signal.aborted ||
@@ -112,8 +155,26 @@ export async function runJumiaPreflightPage(
   const timer = setTimeout(() => timeout.abort(), Math.ceil(delay));
   let admissionClosed = false;
   try {
+    const prepared = await Promise.race([
+      preparePage(request, budget),
+      aborted,
+    ]);
+    if (prepared?.kind !== 'prepared') return { kind: 'defer' };
+    const dispatch = prepared.send;
+    if (
+      typeof dispatch !== 'function' ||
+      !matchesRequest(request, prepared.request) ||
+      !remaining()
+    ) {
+      return { kind: 'defer' };
+    }
     const permit = await Promise.race([reserve(budget), aborted]);
-    if (!remaining() || typeof permit?.consume !== 'function') {
+    if (
+      typeof permit?.consume !== 'function' ||
+      prepared.send !== dispatch ||
+      !matchesRequest(request, prepared.request) ||
+      !remaining()
+    ) {
       return { kind: 'defer' };
     }
     let admitted = false;
@@ -121,12 +182,16 @@ export async function runJumiaPreflightPage(
       if (admissionClosed) return false;
       admissionClosed = true;
       admitted =
+        matchesRequest(request, prepared.request) &&
         Boolean(remaining()) &&
         permit.consume() === true &&
         Boolean(remaining());
       return admitted;
     };
-    const reply = await Promise.race([getPage(query, budget, admit), aborted]);
+    const pending = dispatch(admit);
+    // Once dispatch yields, it is too late to request admission.
+    admissionClosed = true;
+    const reply = await Promise.race([pending, aborted]);
     if (!remaining() || !admitted || reply?.kind !== 'success') {
       return { kind: 'defer' };
     }
@@ -157,5 +222,6 @@ export async function runJumiaPreflightPage(
     admissionClosed = true;
     clearTimeout(timer);
     signal.removeEventListener('abort', onAbort);
+    timeout.abort();
   }
 }

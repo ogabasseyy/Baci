@@ -260,6 +260,11 @@ describe('createJumiaPreflightLookupTransport', () => {
     await expect(
       runJumiaPreflightPage(
         {
+          merchantId: 'synthetic-merchant',
+          integrationId: 'synthetic-integration',
+          authorizationId: 'synthetic-authorization',
+          environment: 'staging',
+          businessClientCode: 'NG-JUMIA',
           scope: lookup,
           checkpoint: {
             scope: lookup,
@@ -270,7 +275,14 @@ describe('createJumiaPreflightLookupTransport', () => {
           },
         },
         budget(),
-        { reserve: async () => ({ consume: () => true }), getPage }
+        {
+          reserve: async () => ({ consume: () => true }),
+          preparePage: async (request, limit) => ({
+            kind: 'prepared',
+            request,
+            send: (admit) => getPage(request, limit, admit),
+          }),
+        }
       )
     ).resolves.toEqual({ kind: 'defer' });
     expect(send).toHaveBeenCalledTimes(1);

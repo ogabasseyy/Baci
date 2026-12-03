@@ -112,7 +112,8 @@ export class CoordinatorEventsSnapshotWriter {
         // This alias has one serialized writer. One full same-key window
         // covers a collision with its preceding publication or a DO restart.
         if (kvStatus(error) !== '429') throw error;
-        await new Promise<void>((resolve) => setTimeout(resolve, 1050));
+        const delayMs = 1050 + Math.floor(Math.random() * 100);
+        await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
         const latest =
           await this.storage.get<QuizEventsSnapshot>('events_snapshot');
         if (!isDeepStrictEqual(latest, snapshot)) return false;

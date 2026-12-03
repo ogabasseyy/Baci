@@ -20,7 +20,9 @@ export interface QuizEventsKvEnv {
   QUIZ_EVENTS_KV_READ_ENABLED?: string;
 }
 
-let warnedAboutDisabledReads = false;
+const WARNING_INTERVAL_MS = 5 * 60_000;
+let nextWarningAtMs = 0;
+let suppressedWarnings = 0;
 
 export function getEventsKvConfig(env: QuizEventsKvEnv) {
   const mirrorEnabled =
@@ -28,15 +30,18 @@ export function getEventsKvConfig(env: QuizEventsKvEnv) {
   const mirrorKv = mirrorEnabled ? env.QUIZ_EDGE_CONFIG_KV : undefined;
   const readKv =
     env.QUIZ_EVENTS_KV_READ_ENABLED === 'true' ? mirrorKv : undefined;
-  if (
-    env.QUIZ_EVENTS_KV_READ_ENABLED === 'true' &&
-    !readKv &&
-    !warnedAboutDisabledReads
-  ) {
-    warnedAboutDisabledReads = true;
-    console.warn(
-      'Quiz schedule KV reads require a namespace binding and enabled mirroring; using coordinator reads.'
-    );
+  if (env.QUIZ_EVENTS_KV_READ_ENABLED === 'true' && !readKv) {
+    const now = Date.now();
+    if (now >= nextWarningAtMs) {
+      console.warn(
+        'Quiz schedule KV reads require a namespace binding and enabled mirroring; using coordinator reads.',
+        { suppressedWarnings }
+      );
+      nextWarningAtMs = now + WARNING_INTERVAL_MS;
+      suppressedWarnings = 0;
+    } else {
+      suppressedWarnings++;
+    }
   }
   return { mirrorEnabled, mirrorKv, readKv };
 }

@@ -22,6 +22,23 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     resetRawSnapshotCacheForTests();
   });
 
+  it('reports recurring misconfiguration without logging each request', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      const env = { QUIZ_EVENTS_KV_READ_ENABLED: 'true' };
+      getEventsKvConfig(env);
+      getEventsKvConfig(env);
+      expect(warn).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(300_000);
+      getEventsKvConfig(env);
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
+  });
+
   it('keeps coordinator reads and writes available when the namespace binding is absent', () => {
     expect(
       getEventsKvConfig({

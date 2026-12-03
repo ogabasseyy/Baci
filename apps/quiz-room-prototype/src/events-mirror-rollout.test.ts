@@ -113,6 +113,7 @@ it('completes an admin publish within the ten-second budget when both aliases th
   vi.useFakeTimers();
   try {
     const started = Date.now();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const kv = createInMemoryKv();
     const seen = new Set<string>();
     const put = kv.put;
@@ -135,8 +136,9 @@ it('completes an admin publish within the ten-second budget when both aliases th
     await vi.runAllTimersAsync();
     expect((await result)?.status).toBe(200);
     expect(kv.store.size).toBe(2);
-    expect(Date.now() - started).toBe(2100);
+    expect(Date.now() - started).toBe(2200);
   } finally {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   }
 });

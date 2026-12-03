@@ -11,13 +11,19 @@ import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { useV2Saved } from '../providers/v2-saved-context';
 import './saved-page.css';
 
-export function SavedPage({ accountWishlist }: { accountWishlist: ReactNode }) {
+export function SavedPage({
+  accountWishlist,
+  initialView = 'device',
+}: {
+  accountWishlist: ReactNode;
+  initialView?: 'device' | 'account';
+}) {
   const { isAuthenticated, isLoading } = useCustomerAuth();
   const basePath = useMerchantSafe()?.basePath ?? '';
   const { savedItems, toggleSaved, isHydrated } = useV2Saved();
-  const [view, setView] = useState<'device' | 'account'>('device');
+  const [view, setView] = useState(initialView);
   const browseHref = asRoute(joinRouteBasePath(basePath, '/products'));
-  const wishlistHref = joinRouteBasePath(basePath, '/wishlist');
+  const wishlistHref = joinRouteBasePath(basePath, '/wishlist?view=account');
   const loginHref = asRoute(
     `${joinRouteBasePath(basePath, '/account/login')}?${new URLSearchParams({ redirect: wishlistHref })}`
   );

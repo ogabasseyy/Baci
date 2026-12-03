@@ -41,11 +41,11 @@ function SaveProduct() {
   );
 }
 
-function renderSavedPage() {
+function renderSavedPage(initialView?: 'account') {
   return render(
     <V2SavedProvider>
       <SaveProduct />
-      <SavedPage accountWishlist={<p>Account items</p>} />
+      <SavedPage accountWishlist={<p>Account items</p>} initialView={initialView} />
     </V2SavedProvider>
   );
 }
@@ -87,13 +87,12 @@ describe('Ogabassey wishlist', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Account wishlist' }));
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
       'href',
-      '/ogabassey/account/login?redirect=%2Fogabassey%2Fwishlist'
+      '/ogabassey/account/login?redirect=%2Fogabassey%2Fwishlist%3Fview%3Daccount'
     );
     firstView.unmount();
 
     auth.isAuthenticated = true;
-    renderSavedPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Account wishlist' }));
+    renderSavedPage('account');
     expect(screen.getByText('Account items')).toBeInTheDocument();
   });
 });

@@ -65,7 +65,22 @@ async function purgeSingleDeletedCustomer(
         normalizedEmailHashes?: string[];
       }
     | undefined;
-  if (!prev) return;
+
+  const deleteEmailFence = async () => {
+    const res = await getCoordinatorStub(custShard).fetch(
+      'https://coord.internal/internal/edge-claim-purge',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: `email_fence:${eventId}:${customerId}` }),
+      }
+    );
+    await assertPurgeResponseOk(res, 'Failed to delete customer email fence');
+  };
+  if (!prev) {
+    await deleteEmailFence();
+    return;
+  }
 
   const deviceHashes = new Set<string>(prev.staleDeviceHashes ?? []);
   if (prev.deviceHash) deviceHashes.add(prev.deviceHash);
@@ -124,6 +139,7 @@ async function purgeSingleDeletedCustomer(
     delRes,
     'Failed to delete customer admission shard'
   );
+  await deleteEmailFence();
 }
 
 /**

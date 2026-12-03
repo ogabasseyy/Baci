@@ -165,6 +165,25 @@ describe('edge-admission-privacy-purge & indefinite retention', () => {
     ]);
   });
 
+  it('removes email_fence on customer shard during privacy purge even when no admission exists', async () => {
+    const purgedKeys: string[] = [];
+    const getCoordinatorStub = () => ({
+      fetch: vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        if (!body.readOnly && body.key) purgedKeys.push(String(body.key));
+        return new Response(JSON.stringify({ deleted: !body.readOnly }), {
+          status: 200,
+        });
+      }) as unknown as typeof fetch,
+    });
+    await purgeDeletedCustomersFromAdmissionShards({
+      getCoordinatorStub,
+      eventId: EVENT_ID,
+      deletedCustomerIds: ['cust-1'],
+    });
+    expect(purgedKeys).toContain(`email_fence:${EVENT_ID}:cust-1`);
+  });
+
   it('reindexCustomerEmailInShards rejects provisional reservations with 409 and rolls back new email claim on 403 deletion fence', async () => {
     await expect(
       reindexCustomerEmailInShards({

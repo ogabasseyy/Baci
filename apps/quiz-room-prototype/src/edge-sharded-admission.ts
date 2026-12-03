@@ -106,8 +106,16 @@ export async function admitAcrossShardedEdgeStores(params: {
     ? `email:${params.eventId}:${params.normalizedEmailHash}`
     : null;
 
+  // Origin pre-reservations (provisional: true with retentionExpiresAtMs) stay
+  // fail-closed for the full retention window so a post-commit finalization
+  // outage can never expose the device/email to another customer after 30s;
+  // RPC rollbacks still delete them explicitly via releaseOriginAdmissionFromShards.
+  const provisionalExpiresAtMs =
+    params.provisional && typeof params.retentionExpiresAtMs === 'number'
+      ? params.retentionExpiresAtMs
+      : params.nowMs + PROVISIONAL_TTL_MS;
   const provOpts = {
-    provisionalExpiresAtMs: params.nowMs + PROVISIONAL_TTL_MS,
+    provisionalExpiresAtMs,
     checkInRequestId: params.checkInRequestId,
     nowMs: params.nowMs,
   };
@@ -166,7 +174,7 @@ export async function admitAcrossShardedEdgeStores(params: {
           checkInRequestId: params.checkInRequestId,
           admittedAtMs: params.nowMs,
           provisional: true,
-          provisionalExpiresAtMs: params.nowMs + PROVISIONAL_TTL_MS,
+          provisionalExpiresAtMs,
         },
       }
     );

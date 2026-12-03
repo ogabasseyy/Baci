@@ -7,8 +7,9 @@ import {
 } from '@/lib/builder-connector/authenticate';
 import { builderError } from '@/lib/builder-connector/errors';
 import {
-  BUILDER_ISSUER,
-  BUILDER_RESOURCE,
+  BUILDER_PILOT_ISSUER,
+  BUILDER_PILOT_METADATA_URL,
+  BUILDER_PILOT_RESOURCE,
 } from '@/lib/builder-connector/resource';
 import type { BuilderIdentity } from '@/lib/builder-connector/types';
 import { createExperienceEvidenceReader } from '@/lib/experience/evidence-read';
@@ -46,8 +47,9 @@ export function createBuilderPilotGateway(settings: {
   const merchantId = z.uuid().parse(settings.merchantId);
   const authenticateCanonical = createBuilderAuthenticator({
     key: createLocalJWKSet(settings.jwks),
-    issuer: BUILDER_ISSUER,
-    audience: BUILDER_RESOURCE,
+    issuer: BUILDER_PILOT_ISSUER,
+    audience: BUILDER_PILOT_RESOURCE,
+    exactAudience: true,
     readConnection: settings.authRuntime.readConnection,
   });
   const assertPilotIdentity = (identity: BuilderIdentity) => {
@@ -76,6 +78,7 @@ export function createBuilderPilotGateway(settings: {
   };
   const list = createListStorefrontsService({ resolveUserClient });
   const legacy = createBuilderGateway({
+    metadataUrl: BUILDER_PILOT_METADATA_URL,
     authenticate,
     async execute(identity, tool, input) {
       if (tool !== 'list_storefronts') return builderError('NOT_FOUND');
@@ -107,6 +110,7 @@ export function createBuilderPilotGateway(settings: {
       dispatcher: Omit<ExperienceDispatcherDependencies, 'resolveUserClient'>
     ) {
       const experience = createExperienceGateway({
+        metadataUrl: BUILDER_PILOT_METADATA_URL,
         authenticate,
         execute: createExperienceToolDispatcher({
           ...dispatcher,
@@ -126,7 +130,7 @@ export function createBuilderPilotGateway(settings: {
           ) {
             return experienceError('NOT_FOUND');
           }
-          const request = new Request(BUILDER_RESOURCE, {
+          const request = new Request(BUILDER_PILOT_RESOURCE, {
             method: 'POST',
             headers: {
               authorization: `Bearer ${token}`,
@@ -144,7 +148,7 @@ export function createBuilderPilotGateway(settings: {
       return {
         async verifyAccessToken(token: string) {
           await authenticate(
-            new Request(BUILDER_RESOURCE, {
+            new Request(BUILDER_PILOT_RESOURCE, {
               headers: { authorization: `Bearer ${token}` },
             })
           );
@@ -154,7 +158,7 @@ export function createBuilderPilotGateway(settings: {
           enabled: true,
           async readImage(token, evidenceId, signal) {
             const response = await readEvidence(
-              new Request(BUILDER_RESOURCE, {
+              new Request(BUILDER_PILOT_RESOURCE, {
                 headers: { authorization: `Bearer ${token}` },
                 signal,
               }),

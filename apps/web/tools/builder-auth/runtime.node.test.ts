@@ -138,3 +138,62 @@ test('a persistent interrupted-refresh marker requires reconnect after restart w
     await db.close();
   }
 });
+
+test('runtime keeps the production builder and dedicated pilot OAuth endpoints separate', async () => {
+  const settings: Parameters<typeof createBuilderAuthRuntime>[0] = {
+    pool: {
+      query: async () => {
+        throw Error('Reached database validation');
+      },
+    } as never,
+    provider: {
+      issuer: 'https://auth.usebaci.com',
+      resource: 'https://mcp.usebaci.com/builder/mcp',
+      callback: 'https://chatgpt.com/approved-callback',
+      clientId: 'builder-fixture',
+      cookieKeys: ['fixture-cookie-key-with-more-than-32-bytes'],
+      jwks: { keys: [] },
+    },
+    vault: { activeKeyId: 'fixture', keys: new Map() },
+    upstream: {
+      issuer: 'https://upstream.example.invalid/auth/v1',
+      clientId: 'dedicated-client',
+      clientSecret: 'dedicated-secret',
+      redirectUri: 'https://auth.usebaci.com/upstream/callback',
+    },
+    supabase: {
+      url: 'https://upstream.example.invalid',
+      anonKey: 'public-key',
+    },
+    connectionTtlSeconds: 3600,
+    authenticateDisconnect: async () => actor,
+  };
+  const pilot = { actorUserId: actor, merchantId: connectionId };
+  const dedicated = {
+    ...settings.provider,
+    issuer: 'https://builder-auth.usebaci.com',
+    resource: 'https://builder-mcp.usebaci.com/builder/mcp',
+  };
+  await assert.rejects(
+    createBuilderAuthRuntime(settings),
+    /Reached database validation/
+  );
+  await assert.rejects(
+    createBuilderAuthRuntime({ ...settings, provider: dedicated, pilot }),
+    /Reached database validation/
+  );
+  for (const provider of [
+    dedicated,
+    { ...settings.provider, issuer: dedicated.issuer },
+    { ...settings.provider, resource: dedicated.resource },
+  ]) {
+    await assert.rejects(
+      createBuilderAuthRuntime({ ...settings, provider }),
+      /Invalid builder pilot issuer or resource/
+    );
+  }
+  await assert.rejects(
+    createBuilderAuthRuntime({ ...settings, pilot }),
+    /Invalid builder pilot issuer or resource/
+  );
+});

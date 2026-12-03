@@ -1,7 +1,7 @@
 // src/env.ts
 import z from 'zod';
 import { getAddressAutocompleteKvCredentialIssue } from '@/lib/address-autocomplete-kv-credentials';
-import { BUILDER_MCP_HOST } from '@/lib/builder-connector/resource';
+import { BUILDER_PILOT_MCP_HOST } from '@/lib/builder-connector/resource';
 import { DEFAULT_ROOT_DOMAIN } from '@/lib/default-root-domain';
 import { normalizeEnvBoolean } from '@/lib/env-boolean';
 import { readHostedSavingsEnvironment } from '@/lib/hosted-savings-environment';
@@ -173,7 +173,7 @@ function httpsOrLocalhostUrl(name: string) {
 function isPrivateBuilderPilot() {
   return (
     process.env.BUILDER_PRIVATE_PILOT === '1' &&
-    process.env.NEXT_PUBLIC_ROOT_DOMAIN === BUILDER_MCP_HOST
+    process.env.NEXT_PUBLIC_ROOT_DOMAIN === BUILDER_PILOT_MCP_HOST
   );
 }
 
@@ -419,22 +419,7 @@ const serverSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (isPrivateBuilderPilot()) {
-      for (const key of [
-        'SUPABASE_SERVICE_ROLE_KEY',
-        'SUPABASE_AGENTIC_JWT_PRIVATE_JWK',
-        'SUPABASE_JWT_SECRET',
-        'QUIZ_RPC_SERVER_SECRET',
-      ] as const) {
-        if (value[key]) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `${key} is prohibited in the private builder pilot`,
-            path: [key],
-          });
-        }
-      }
-    } else if (!value.SUPABASE_SERVICE_ROLE_KEY) {
+    if (!isPrivateBuilderPilot() && !value.SUPABASE_SERVICE_ROLE_KEY) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'SUPABASE_SERVICE_ROLE_KEY is required',
@@ -672,7 +657,11 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
   > &
   z.infer<typeof clientSchema> => {
   const isServer = typeof window === 'undefined';
-  const staging = isServer ? readHostedSavingsEnvironment(process.env) : null;
+  const privatePilot = isServer && isPrivateBuilderPilot();
+  const staging =
+    isServer && !privatePilot
+      ? readHostedSavingsEnvironment(process.env)
+      : null;
   if (staging) {
     return {
       ...clientSchema.parse(staging),
@@ -871,6 +860,27 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
         LLM_CHAT_MODEL: process.env.LLM_CHAT_MODEL,
       }
     : {};
+
+  if (privatePilot) {
+    // Only NODE_ENV is configurable from the web server environment in the
+    // pilot. The broker and preview runtime load their own dedicated config.
+    const disallowed = Object.entries({
+      ...serverEnv,
+      BACI_WORKER_PROFILE: process.env.BACI_WORKER_PROFILE,
+      MYCOVER_SECRET_KEY: process.env.MYCOVER_SECRET_KEY,
+      PIGGYVEST_API_BASE_URL: process.env.PIGGYVEST_API_BASE_URL,
+      PVB_SECRET_KEY: process.env.PVB_SECRET_KEY,
+    }).flatMap(([key, value]) =>
+      key !== 'NODE_ENV' && value !== undefined
+        ? [`${key} is prohibited in the private builder pilot`]
+        : []
+    );
+    if (disallowed.length > 0) {
+      throw new Error(
+        `❌ Invalid environment variables: ${disallowed.join(', ')}`
+      );
+    }
+  }
 
   // Validate client side
   const parsedClient = clientSchema.safeParse(clientEnv);

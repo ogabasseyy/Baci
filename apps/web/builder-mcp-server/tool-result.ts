@@ -8,7 +8,8 @@ import { builderWireOutputs } from './contracts';
 /** Validate before text formatting: neither unknown fields nor raw exceptions cross MCP. */
 export function builderToolResult(
   tool: ImplementedBuilderTool,
-  value: unknown
+  value: unknown,
+  metadataUrl?: string
 ): CallToolResult {
   const parsed = builderWireOutputs[tool].safeParse(value);
   const record = parsed.success
@@ -26,7 +27,7 @@ export function builderToolResult(
       error.code === 'CONNECTION_REVOKED' ||
       error.code === 'INSUFFICIENT_SCOPE'
     )
-      return builderAuthChallenge(error.code, tool);
+      return builderAuthChallenge(error.code, tool, metadataUrl);
     const safe =
       error.code === 'STALE_DRAFT'
         ? builderError(error.code, error.currentVersion ?? '')

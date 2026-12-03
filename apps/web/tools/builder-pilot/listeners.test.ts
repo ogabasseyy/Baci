@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createServer, request } from 'node:http';
 import { expect, it, vi } from 'vitest';
-import { BUILDER_MCP_HOST } from '../../src/lib/builder-connector/resource';
+import { BUILDER_PILOT_MCP_HOST } from '../../src/lib/builder-connector/resource';
 import { listenPilot } from './listeners';
 
 const executionOrigin = 'https://baci-builder-output.ogabassey-ai.workers.dev';
@@ -104,17 +104,19 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
   });
   try {
     expect((await get(auth.port, authHost, '/jwks')).body).toBe('auth');
-    expect((await get(auth.port, BUILDER_MCP_HOST, '/jwks')).status).toBe(404);
+    expect((await get(auth.port, BUILDER_PILOT_MCP_HOST, '/jwks')).status).toBe(
+      404
+    );
     expect((await get(auth.port, authHost, '/disconnect', 'POST')).status).toBe(
       404
     );
 
-    expect((await get(web.port, BUILDER_MCP_HOST, '/builder/mcp')).body).toBe(
-      'mcp'
-    );
+    expect(
+      (await get(web.port, BUILDER_PILOT_MCP_HOST, '/builder/mcp')).body
+    ).toBe('mcp');
     const next = await get(
       web.port,
-      BUILDER_MCP_HOST,
+      BUILDER_PILOT_MCP_HOST,
       '/builder/experience/preview?merchant=private',
       'GET',
       {
@@ -124,7 +126,7 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
       }
     );
     expect(JSON.parse(next.body)).toMatchObject({
-      'x-forwarded-host': BUILDER_MCP_HOST,
+      'x-forwarded-host': BUILDER_PILOT_MCP_HOST,
       'x-forwarded-proto': 'https',
     });
     expect(JSON.parse(next.body)).not.toHaveProperty('x-middleware-subrequest');
@@ -134,9 +136,11 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
       '/_next/static/../server',
       '/_next/static/%2e%2e/server',
     ])
-      expect((await get(web.port, BUILDER_MCP_HOST, path)).status).toBe(404);
+      expect((await get(web.port, BUILDER_PILOT_MCP_HOST, path)).status).toBe(
+        404
+      );
     expect(
-      (await get(web.port, BUILDER_MCP_HOST, '/login', 'POST')).status
+      (await get(web.port, BUILDER_PILOT_MCP_HOST, '/login', 'POST')).status
     ).toBe(404);
     expect(deps.nextHandler).toHaveBeenCalledOnce();
 

@@ -1,6 +1,6 @@
 import {
-  BUILDER_ISSUER,
-  BUILDER_RESOURCE,
+  BUILDER_PILOT_ISSUER,
+  BUILDER_PILOT_RESOURCE,
 } from '../../src/lib/builder-connector/resource.ts';
 import { builderPilotSchema } from '../../src/schemas/builder-pilot.ts';
 /** Parses only trusted operator input. It never exposes configuration values in errors. */
@@ -79,8 +79,8 @@ export function parseProductionAuthConfig(input: unknown) {
       databaseUrl: config.databaseUrl,
       pilot: config.pilot,
       provider: {
-        issuer: BUILDER_ISSUER,
-        resource: BUILDER_RESOURCE,
+        issuer: BUILDER_PILOT_ISSUER,
+        resource: BUILDER_PILOT_RESOURCE,
         callback: config.callback,
         clientId: config.clientId,
         cookieKeys: config.cookieKeys,
@@ -89,7 +89,7 @@ export function parseProductionAuthConfig(input: unknown) {
       vault: { activeKeyId: config.vault.activeKeyId, keys },
       upstream: {
         ...config.upstream,
-        redirectUri: `${BUILDER_ISSUER}/upstream/callback`,
+        redirectUri: `${BUILDER_PILOT_ISSUER}/upstream/callback`,
       },
       supabase: { url: supabase.origin, anonKey: config.supabase.anonKey },
       connectionTtlSeconds: config.connectionTtlSeconds,

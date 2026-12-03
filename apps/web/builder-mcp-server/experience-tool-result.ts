@@ -17,7 +17,8 @@ export async function experienceMcpToolResult(
     token: string;
     readImage: ReturnType<typeof createExperienceEvidenceClient>;
     signal?: AbortSignal;
-  }
+  },
+  metadataUrl = BUILDER_METADATA_URL
 ): Promise<CallToolResult> {
   const parsed = experienceWireOutput.safeParse(value);
   const result = parsed.success ? parsed.data : experienceError('UNAVAILABLE');
@@ -54,7 +55,7 @@ export async function experienceMcpToolResult(
       ? {
           _meta: {
             'mcp/www_authenticate': [
-              `Bearer resource_metadata="${BUILDER_METADATA_URL}", scope="${experienceToolPolicy[name].scopes.join(' ')}", error="${envelope.code === 'INSUFFICIENT_SCOPE' ? 'insufficient_scope' : 'invalid_token'}"`,
+              `Bearer resource_metadata="${metadataUrl}", scope="${experienceToolPolicy[name].scopes.join(' ')}", error="${envelope.code === 'INSUFFICIENT_SCOPE' ? 'insufficient_scope' : 'invalid_token'}"`,
             ],
           },
         }

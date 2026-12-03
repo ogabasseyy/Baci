@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
 import { createBuilderPilotMcpHttpHandler } from '../../builder-mcp-server/pilot-http';
 import {
-  BUILDER_MCP_HOST,
-  BUILDER_MCP_ORIGIN,
+  BUILDER_PILOT_MCP_HOST,
+  BUILDER_PILOT_MCP_ORIGIN,
 } from '../../src/lib/builder-connector/resource';
 import { createBuilderPilotGateway } from '../../src/lib/builder-gateway/pilot';
 import {
@@ -26,7 +26,7 @@ export async function startPilot() {
   if (
     process.env.BUILDER_PRIVATE_PILOT !== '1' ||
     process.env.NODE_ENV !== 'production' ||
-    process.env.NEXT_PUBLIC_ROOT_DOMAIN !== BUILDER_MCP_HOST
+    process.env.NEXT_PUBLIC_ROOT_DOMAIN !== BUILDER_PILOT_MCP_HOST
   )
     throw Error('PILOT_DISABLED');
   const config = parseProductionAuthConfig(
@@ -68,7 +68,7 @@ export async function startPilot() {
     });
     const ports = createBuilderPilotRuntimePorts({
       ...runtime,
-      previewOrigin: BUILDER_MCP_ORIGIN,
+      previewOrigin: BUILDER_PILOT_MCP_ORIGIN,
       resolveLinkedAccessToken: auth.authRuntime.resolveLinkedAccessToken,
     });
     life.add(ports.close);
@@ -76,7 +76,7 @@ export async function startPilot() {
       ...ports,
       ...target,
       artifactDirectory,
-      hostOrigin: BUILDER_MCP_ORIGIN,
+      hostOrigin: BUILDER_PILOT_MCP_ORIGIN,
       executionOrigin: 'https://baci-builder-output.ogabassey-ai.workers.dev',
       canonicalBase(slug) {
         if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug))

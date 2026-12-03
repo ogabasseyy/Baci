@@ -5,7 +5,7 @@ import {
 } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import next from 'next';
-import { BUILDER_MCP_HOST as pilotHost } from '../../src/lib/builder-connector/resource';
+import { BUILDER_PILOT_MCP_HOST as pilotHost } from '../../src/lib/builder-connector/resource';
 
 const webDirectory = fileURLToPath(new URL('../../', import.meta.url));
 

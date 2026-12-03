@@ -57,10 +57,11 @@ export function getBuilderCapabilities(
 }
 export function builderAuthChallenge(
   code: Extract<BuilderErrorCode, 'CONNECTION_REVOKED' | 'INSUFFICIENT_SCOPE'>,
-  tool: BuilderToolName
+  tool: BuilderToolName,
+  metadataUrl = BUILDER_METADATA_URL
 ) {
   const error = builderError(code);
-  const challenge = `Bearer resource_metadata="${BUILDER_METADATA_URL}", error_description="Reconnect Baci or authorize the requested permissions.", error="${code === 'INSUFFICIENT_SCOPE' ? 'insufficient_scope' : 'invalid_token'}", scope="${builderToolPolicy[tool].scopes.join(' ')}"`;
+  const challenge = `Bearer resource_metadata="${metadataUrl}", error_description="Reconnect Baci or authorize the requested permissions.", error="${code === 'INSUFFICIENT_SCOPE' ? 'insufficient_scope' : 'invalid_token'}", scope="${builderToolPolicy[tool].scopes.join(' ')}"`;
   return {
     isError: true as const,
     content: [{ type: 'text' as const, text: error.error }],

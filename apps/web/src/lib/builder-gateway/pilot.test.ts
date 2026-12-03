@@ -3,6 +3,9 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { expect, it, vi } from 'vitest';
 import {
   BUILDER_ISSUER,
+  BUILDER_PILOT_ISSUER,
+  BUILDER_PILOT_METADATA_URL,
+  BUILDER_PILOT_RESOURCE,
   BUILDER_RESOURCE,
 } from '@/lib/builder-connector/resource';
 import { createBuilderPilotGateway } from './pilot';
@@ -38,11 +41,14 @@ async function fixture() {
   });
   const dispatcher = { finalizeBuild: vi.fn(), preview: vi.fn() };
   const mcp = gateway.createMcpDependencies(dispatcher);
-  const mint = (audience = BUILDER_RESOURCE) =>
+  const mint = (
+    audience: string | string[] = BUILDER_PILOT_RESOURCE,
+    issuer = BUILDER_PILOT_ISSUER
+  ) =>
     new SignJWT({ connectionId, grantVersion: 1, scope: row.scopes.join(' ') })
       .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt' })
       .setSubject(ownerId)
-      .setIssuer(BUILDER_ISSUER)
+      .setIssuer(issuer)
       .setAudience(audience)
       .setExpirationTime('1m')
       .sign(privateKey);
@@ -63,7 +69,15 @@ it('rechecks the live grant and admits only the configured owner and merchant', 
   const token = await mint();
   await expect(mcp.verifyAccessToken(token)).resolves.toBeUndefined();
   await expect(
-    mcp.verifyAccessToken(await mint('https://mcp.usebaci.com/builder/mcp'))
+    mcp.verifyAccessToken(await mint(BUILDER_RESOURCE))
+  ).rejects.toThrow();
+  await expect(
+    mcp.verifyAccessToken(await mint(BUILDER_PILOT_RESOURCE, BUILDER_ISSUER))
+  ).rejects.toThrow();
+  await expect(
+    mcp.verifyAccessToken(
+      await mint([BUILDER_PILOT_RESOURCE, BUILDER_RESOURCE])
+    )
   ).rejects.toThrow();
   for (const changes of [
     { actorUserId: otherId },
@@ -99,7 +113,7 @@ it('blocks direct prohibited tool names and refuses a different storefront befor
   expect(
     (
       await gateway.legacyGateway(
-        new Request(BUILDER_RESOURCE),
+        new Request(BUILDER_PILOT_RESOURCE),
         'create_storefront_draft'
       )
     ).status
@@ -117,4 +131,16 @@ it('blocks direct prohibited tool names and refuses a different storefront befor
   expect(readConnection).toHaveBeenCalledOnce();
   expect(resolveLinkedAccessToken).not.toHaveBeenCalled();
   expect(dispatcher.preview).not.toHaveBeenCalled();
+});
+
+it('uses pilot discovery for gateway auth challenges', async () => {
+  const { gateway } = await fixture();
+  const response = await gateway.legacyGateway(
+    new Request(BUILDER_PILOT_RESOURCE, { method: 'POST' }),
+    'list_storefronts'
+  );
+  expect(response.status).toBe(401);
+  expect(response.headers.get('www-authenticate')).toContain(
+    BUILDER_PILOT_METADATA_URL
+  );
 });

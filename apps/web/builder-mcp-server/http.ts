@@ -6,6 +6,10 @@ import {
 import {
   BUILDER_MCP_HOST,
   BUILDER_MCP_PATH,
+  BUILDER_PILOT_ISSUER,
+  BUILDER_PILOT_MCP_HOST,
+  BUILDER_PILOT_METADATA_URL,
+  BUILDER_PILOT_RESOURCE,
 } from '../src/lib/builder-connector/resource';
 import { builderAuthChallenge } from '../src/lib/builder-connector/tool-policy';
 import {
@@ -28,12 +32,6 @@ import {
 import type { BuilderMcpDependencies } from './registry';
 import { createBuilderMcpServer } from './server';
 
-const allowedOrigins = new Set([
-  'https://chatgpt.com',
-  'https://usebaci.com',
-  `https://${BUILDER_MCP_HOST}`,
-]);
-
 export function createBuilderMcpHttpHandler(
   deps: Pick<
     BuilderMcpDependencies,
@@ -51,8 +49,23 @@ export function createBuilderMcpHttpHandler(
     maxPerKey: 120,
     maxPerIp: 120,
   });
+  const host = deps.pilot ? BUILDER_PILOT_MCP_HOST : BUILDER_MCP_HOST;
+  const resource = deps.pilot ? BUILDER_PILOT_RESOURCE : BUILDER_RESOURCE;
+  const protectedResource = deps.pilot
+    ? {
+        ...builderProtectedResource,
+        resource: BUILDER_PILOT_RESOURCE,
+        authorization_servers: [BUILDER_PILOT_ISSUER],
+        scopes_supported: ['storefront.read', 'storefront.write'],
+      }
+    : builderProtectedResource;
+  const allowedOrigins = new Set([
+    'https://chatgpt.com',
+    'https://usebaci.com',
+    `https://${host}`,
+  ]);
   const validHost = hostHeaderValidation([
-    BUILDER_MCP_HOST,
+    host,
     '127.0.0.1',
     'localhost',
     '[::1]',
@@ -67,9 +80,11 @@ export function createBuilderMcpHttpHandler(
   const challenge = (res: ServerResponse) => {
     res.setHeader(
       'www-authenticate',
-      builderAuthChallenge('CONNECTION_REVOKED', 'list_storefronts')._meta[
-        'mcp/www_authenticate'
-      ][0]
+      builderAuthChallenge(
+        'CONNECTION_REVOKED',
+        'list_storefronts',
+        deps.pilot ? BUILDER_PILOT_METADATA_URL : undefined
+      )._meta['mcp/www_authenticate'][0]
     );
     reply(res, 401, 'Reconnect Baci to continue.');
   };
@@ -86,8 +101,8 @@ export function createBuilderMcpHttpHandler(
         return;
       }
       if (!validHost(req, res)) return;
-      const url = new URL(req.url ?? '/', BUILDER_RESOURCE);
-      if (url.origin !== new URL(BUILDER_RESOURCE).origin || url.search) {
+      const url = new URL(req.url ?? '/', resource);
+      if (url.origin !== new URL(resource).origin || url.search) {
         reply(res, 404, 'Not found');
         return;
       }
@@ -110,16 +125,7 @@ export function createBuilderMcpHttpHandler(
       }
       if (url.pathname === BUILDER_METADATA_PATH && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify(
-            deps.pilot
-              ? {
-                  ...builderProtectedResource,
-                  scopes_supported: ['storefront.read', 'storefront.write'],
-                }
-              : builderProtectedResource
-          )
-        );
+        res.end(JSON.stringify(protectedResource));
         return;
       }
       if (url.pathname !== BUILDER_MCP_PATH) {

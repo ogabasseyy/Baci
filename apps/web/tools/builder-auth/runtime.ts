@@ -2,8 +2,8 @@ import type { IncomingMessage } from 'node:http';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import {
-  BUILDER_ISSUER,
-  BUILDER_RESOURCE,
+  BUILDER_PILOT_ISSUER,
+  BUILDER_PILOT_RESOURCE,
 } from '../../src/lib/builder-connector/resource.ts';
 import { createLinkedEditRunner } from './edit-runner.ts';
 import { createOpaqueVault } from './opaque-vault.ts';
@@ -40,8 +40,9 @@ export async function createBuilderAuthRuntime(settings: {
         merchantId: z.uuid().parse(settings.pilot.merchantId),
       }
     : undefined;
-  const canonicalIssuer = settings.provider.issuer === BUILDER_ISSUER;
-  const canonicalResource = settings.provider.resource === BUILDER_RESOURCE;
+  const canonicalIssuer = settings.provider.issuer === BUILDER_PILOT_ISSUER;
+  const canonicalResource =
+    settings.provider.resource === BUILDER_PILOT_RESOURCE;
   if (
     pilot
       ? !canonicalIssuer || !canonicalResource

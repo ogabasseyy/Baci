@@ -3,7 +3,7 @@ import type {
   PublicBootstrap,
 } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BUILDER_MCP_ORIGIN } from '@/lib/builder-connector/resource';
+import { BUILDER_PILOT_MCP_ORIGIN } from '@/lib/builder-connector/resource';
 import { captureExperience } from '../../../tools/experience-runner/capture-route';
 import { createProductionPreviewDelivery } from '../../../tools/experience-runner/preview-delivery';
 import { createRunnerExecutor } from '../../../tools/experience-runner/runner-transport';
@@ -249,7 +249,7 @@ export function createProductionExperiencePilot(
     }
 ) {
   if (
-    settings.hostOrigin !== BUILDER_MCP_ORIGIN ||
+    settings.hostOrigin !== BUILDER_PILOT_MCP_ORIGIN ||
     settings.executionOrigin !==
       'https://baci-builder-output.ogabassey-ai.workers.dev'
   )

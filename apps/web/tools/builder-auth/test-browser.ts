@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { request as httpsRequest } from 'node:https';
-export function createTestBrowser(issuer: string) {
+export function createTestBrowser(issuer: string, transportOrigin = issuer) {
   const jar = new Map<string, { value: string; path: string }>();
   function send(path: string, form?: Record<string, string>) {
     const url = new URL(path, issuer);
@@ -9,12 +9,13 @@ export function createTestBrowser(issuer: string) {
       (resolve, reject) => {
         const body = form ? new URLSearchParams(form).toString() : undefined;
         const req = httpsRequest(
-          url,
+          new URL(url.pathname + url.search, transportOrigin),
           {
             rejectUnauthorized: false,
             agent: false,
             method: form ? 'POST' : 'GET',
             headers: {
+              host: url.host,
               cookie: [...jar]
                 .filter(([, c]) => url.pathname.startsWith(c.path))
                 .map(([name, c]) => `${name}=${c.value}`)

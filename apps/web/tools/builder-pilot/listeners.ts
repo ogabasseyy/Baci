@@ -9,10 +9,10 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { createBuilderPilotMcpHttpHandler } from '../../builder-mcp-server/pilot-http';
 import {
-  BUILDER_ISSUER,
-  BUILDER_MCP_HOST,
   BUILDER_MCP_PATH,
   BUILDER_METADATA_PATH,
+  BUILDER_PILOT_ISSUER,
+  BUILDER_PILOT_MCP_HOST,
 } from '../../src/lib/builder-connector/resource';
 import type { createProductionExperiencePilot } from '../../src/lib/experience/production-integration';
 import { acceptBuilderPilotIngress } from '../builder-auth/pilot-ingress';
@@ -38,7 +38,7 @@ type PilotListeners = {
 type ListenerPorts = { auth: number; web: number; output: number };
 
 const loopback = '127.0.0.1';
-const brokerHost = new URL(BUILDER_ISSUER).host;
+const brokerHost = new URL(BUILDER_PILOT_ISSUER).host;
 const brokerRoutes = new Set([
   '/.well-known/openid-configuration',
   '/.well-known/oauth-authorization-server',
@@ -157,7 +157,7 @@ export async function listenPilot(
     const path = requestPath(request);
     if (
       request.socket.remoteAddress !== loopback ||
-      request.headers.host !== BUILDER_MCP_HOST
+      request.headers.host !== BUILDER_PILOT_MCP_HOST
     ) {
       deny(response);
       return;
@@ -166,7 +166,7 @@ export async function listenPilot(
       return deps.mcp.handle(request, response);
     if (
       !allowsNext(path, request.method) ||
-      !acceptBuilderPilotIngress(request, BUILDER_MCP_HOST)
+      !acceptBuilderPilotIngress(request, BUILDER_PILOT_MCP_HOST)
     ) {
       deny(response);
       return;

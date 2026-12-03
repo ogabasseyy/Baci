@@ -4,8 +4,8 @@ import { createServer, get } from 'node:http';
 import { test } from 'node:test';
 import { exportJWK, generateKeyPair } from 'jose';
 import {
-  BUILDER_ISSUER,
-  BUILDER_RESOURCE,
+  BUILDER_PILOT_ISSUER,
+  BUILDER_PILOT_RESOURCE,
 } from '../../src/lib/builder-connector/resource.ts';
 import { createBuilderProvider } from './provider.ts';
 import { createBuilderAuthHandler } from './server.ts';
@@ -44,8 +44,8 @@ test('dedicated pilot discovery works through the loopback TLS ingress', async (
   const keys = await generateKeyPair('ES256', { extractable: true });
   const provider = createBuilderProvider(
     {
-      issuer: BUILDER_ISSUER,
-      resource: BUILDER_RESOURCE,
+      issuer: BUILDER_PILOT_ISSUER,
+      resource: BUILDER_PILOT_RESOURCE,
       callback: 'https://chatgpt.com/connector_platform_oauth_redirect',
       clientId: 'builder-pilot-client',
       cookieKeys: ['fixture-cookie-key-with-more-than-32-bytes'],
@@ -66,8 +66,8 @@ test('dedicated pilot discovery works through the loopback TLS ingress', async (
     provider,
     storage: {} as never,
     upstream: {} as never,
-    issuer: BUILDER_ISSUER,
-    resource: BUILDER_RESOURCE,
+    issuer: BUILDER_PILOT_ISSUER,
+    resource: BUILDER_PILOT_RESOURCE,
     supabase: { url: 'https://fixture.supabase.co', anonKey: 'public-fixture' },
     connectionTtlSeconds: 600,
     pilot: { actorUserId: 'test-owner', merchantId: 'test-store' },
@@ -87,7 +87,7 @@ test('dedicated pilot discovery works through the loopback TLS ingress', async (
       (resolve, reject) => {
         get(
           target,
-          { headers: { host: new URL(BUILDER_ISSUER).host } },
+          { headers: { host: new URL(BUILDER_PILOT_ISSUER).host } },
           async (response) => {
             try {
               assert.equal(response.statusCode, 200);
@@ -102,9 +102,12 @@ test('dedicated pilot discovery works through the loopback TLS ingress', async (
         ).on('error', reject);
       }
     );
-    assert.equal(metadata.issuer, BUILDER_ISSUER);
-    assert.equal(metadata.authorization_endpoint, `${BUILDER_ISSUER}/auth`);
-    assert.equal(metadata.token_endpoint, `${BUILDER_ISSUER}/token`);
+    assert.equal(metadata.issuer, BUILDER_PILOT_ISSUER);
+    assert.equal(
+      metadata.authorization_endpoint,
+      `${BUILDER_PILOT_ISSUER}/auth`
+    );
+    assert.equal(metadata.token_endpoint, `${BUILDER_PILOT_ISSUER}/token`);
     assert.deepEqual(metadata.token_endpoint_auth_methods_supported, ['none']);
     assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
     assert(Array.isArray(metadata.scopes_supported));

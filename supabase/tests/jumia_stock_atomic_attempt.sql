@@ -61,7 +61,8 @@ BEGIN
 
   INSERT INTO jumia_stock_private.batch(id,lease_id,proof_id,lease_until,proof_until,environment,merchant_id,integration_id,
     shop_id,marketplace_key,connection_type,credential_revision,payload_sha256)
-    SELECT second_batch,second_lease,second_proof,lease_until,proof_until,environment,merchant_id,integration_id,
+    SELECT second_batch,second_lease,second_proof,clock_timestamp()+interval '300 milliseconds',
+      clock_timestamp()+interval '280 milliseconds',environment,merchant_id,integration_id,
       shop_id,marketplace_key,connection_type,credential_revision,payload_sha256
     FROM jumia_stock_private.batch WHERE id=b;
   second_attempt:=jumia_stock_private.claim_attempt(second_batch,second_lease,second_proof,gen_random_uuid(),n,n+15);
@@ -69,9 +70,7 @@ BEGIN
   ASSERT NOT jumia_stock_private.record_acceptance(second_batch,second_lease,second_attempt,feed),
     'an accepted feed must not be attributed to a second batch';
   ASSERT (SELECT state='unknown' AND feed_id IS NULL FROM jumia_stock_private.batch WHERE id=second_batch);
-  -- Age only this synthetic fixture; no caller has this direct write.
-  UPDATE jumia_stock_private.batch SET lease_until=attempted_at+interval '1 microsecond',
-    proof_until=attempted_at+interval '1 microsecond' WHERE id=second_batch;
+  PERFORM pg_sleep_until((SELECT lease_until FROM jumia_stock_private.batch WHERE id=second_batch));
   ASSERT NOT jumia_stock_private.record_acceptance(second_batch,second_lease,second_attempt,gen_random_uuid()),
     'an expired lease must not settle a previous attempt';
   ASSERT (SELECT state='unknown' AND feed_id IS NULL FROM jumia_stock_private.batch WHERE id=second_batch);

@@ -33,6 +33,9 @@ type Claim = PermitKey & Readonly<{ attemptId: string }>;
 type Acceptance = BatchKey & Readonly<{ attemptId: string; feedId: string }>;
 type Admission = Readonly<{ work: NewWork; proof: Proof; permit: Permit }>;
 
+export type { Lease as JumiaStockLease, Mapping as JumiaStockLeaseMapping };
+export { isUuid as isStockWorkUuid, snapshotMappings, snapshotScope };
+
 /** Trusted scheduler adapters must recheck live authority at each boundary.
  * The immutable batch survives lease turnover; unknown is never loaded as new.
  * One physical POST may atomically consume its bound permit once, with no
@@ -72,7 +75,6 @@ const MAX_BATCH_ROWS = 100;
 const MAX_KEY_BYTES = 256;
 const MAX_LEASE_MS = 5 * 60_000;
 const MAX_GRANT_REVISION = 9223372036854775807n;
-
 function isUuid(value: unknown): value is string {
   return (
     typeof value === 'string' &&
@@ -81,7 +83,6 @@ function isUuid(value: unknown): value is string {
     /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
   );
 }
-
 function isBoundedText(value: unknown): value is string {
   return (
     typeof value === 'string' &&
@@ -97,7 +98,6 @@ function isBoundedText(value: unknown): value is string {
 function isBoundedKey(value: unknown): value is string {
   return isBoundedText(value) && value.trim() === value;
 }
-
 function snapshotScope({
   environment,
   merchantId,

@@ -34,6 +34,10 @@ let postHogLoadedStateCheckAttempts = 0;
 let postHogLoadedStateCheckTimer:
   | ReturnType<typeof globalThis.setTimeout>
   | undefined;
+let postHogStopReplayAttempts = 0;
+let postHogStopReplayTimer:
+  | ReturnType<typeof globalThis.setTimeout>
+  | undefined;
 type PageviewExtraProperties = Record<string, string | undefined> | object;
 
 interface PendingPostHogPageview {
@@ -82,17 +86,61 @@ function isCheckoutPostHogSurface(
   return pathname ? isCheckoutPathname(pathname, { hostname }) : false;
 }
 
+function clearPendingReplayStop() {
+  if (postHogStopReplayTimer !== undefined) {
+    globalThis.clearTimeout(postHogStopReplayTimer);
+    postHogStopReplayTimer = undefined;
+  }
+  postHogStopReplayAttempts = 0;
+}
+
+function scheduleInflightReplayStopCheck() {
+  if (
+    postHogStopReplayTimer !== undefined ||
+    lastConfiguredPostHogSessionRecording === true ||
+    postHogStopReplayAttempts >= POSTHOG_LOADED_STATE_CHECK_ATTEMPTS
+  ) {
+    return;
+  }
+
+  postHogStopReplayTimer = globalThis.setTimeout(() => {
+    postHogStopReplayTimer = undefined;
+    if (lastConfiguredPostHogSessionRecording === true) {
+      postHogStopReplayAttempts = 0;
+      return;
+    }
+
+    if (posthog.sessionRecordingStarted?.()) {
+      posthog.stopSessionRecording?.();
+      postHogStopReplayAttempts = 0;
+      return;
+    }
+
+    postHogStopReplayAttempts += 1;
+    scheduleInflightReplayStopCheck();
+  }, POSTHOG_LOADED_STATE_CHECK_INTERVAL_MS);
+}
+
+function stopSessionRecordingAndGuardInflightStart() {
+  clearPendingReplayStop();
+  posthog.stopSessionRecording?.();
+  if (!posthog.sessionRecordingStarted?.()) {
+    scheduleInflightReplayStopCheck();
+  }
+}
+
 function syncPostHogSessionRecording(
   previousSessionRecording: boolean | undefined,
   nextSessionRecording: boolean
 ) {
   if (previousSessionRecording !== true && nextSessionRecording === true) {
+    clearPendingReplayStop();
     posthog.startSessionRecording?.();
     return;
   }
 
   if (previousSessionRecording === true && nextSessionRecording === false) {
-    posthog.stopSessionRecording?.();
+    stopSessionRecordingAndGuardInflightStart();
   }
 }
 
@@ -238,7 +286,7 @@ export function initializePostHogBrowser(
       refresh: () => initializePostHogBrowser(env, logger),
       stop: () => {
         lastConfiguredPostHogSessionRecording = false;
-        posthog.stopSessionRecording?.();
+        stopSessionRecordingAndGuardInflightStart();
       },
     });
     postHogLoadedStateCheckAttempts = 0;

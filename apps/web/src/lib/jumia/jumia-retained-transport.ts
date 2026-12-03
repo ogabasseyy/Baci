@@ -2,6 +2,7 @@ import 'server-only';
 import type { z } from 'zod';
 import { getJumiaBaseUrl, type JumiaEnvironment } from './helpers';
 import { JumiaApiError } from './jumia-api-error';
+import { jumiaRetainedVendorUrl } from './jumia-retained-vendor-url';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -103,85 +104,6 @@ function connectionOrigin(connection: Connection) {
   return getJumiaBaseUrl(connection.environment);
 }
 
-const FIXED_OPERATIONS = new Map<string, readonly string[]>([
-  ['GET /shops', []],
-  ['GET /catalog/products', ['token', 'status', 'shopId', 'sellerSku']],
-  ['GET /catalog/categories', ['page']],
-  ['GET /catalog/brands', ['page']],
-  ['GET /catalog/stock', ['nextToken', 'sellerSku']],
-  [
-    'GET /orders',
-    [
-      'status',
-      'createdAfter',
-      'createdBefore',
-      'updatedAfter',
-      'updatedBefore',
-      'country',
-      'shopId',
-      'sort',
-      'size',
-      'nextToken',
-    ],
-  ],
-  ['GET /orders/items', ['orderId']],
-  ['GET /orders/shipment-providers', ['orderItemId']],
-  ['GET /consignment-stock', ['businessClientCode', 'sku']],
-  ['POST /v2/orders/pack', []],
-  ['POST /orders/ready-to-ship', []],
-  ['PUT /orders/cancel', []],
-  ['POST /orders/print-labels', []],
-  ['POST /consignment-order', []],
-  // Existing retained endpoints, not new feed or stock send entrypoints.
-  ['POST /feeds/products/create', []],
-  ['POST /feeds/products/update', []],
-  ['POST /feeds/products/stock', []],
-  ['POST /feeds/products/status', []],
-  ['POST /feeds/products/price', []],
-]);
-
-// Single safe ID segments only, with no dot normalization, escapes or slashes.
-const ID_OPERATION =
-  /^(?:GET \/(?:catalog\/attribute-sets|feeds)|PATCH \/consignment-order)\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/u;
-
-function vendorUrl(
-  origin: string,
-  scope: Connection,
-  method: JumiaRetainedRequestMethod,
-  path: string
-): string {
-  if (!path.startsWith('/') || path.startsWith('//') || /[\s\\#]/u.test(path)) {
-    throw notSent('input');
-  }
-  const requestUrl = new URL(`${origin}${path}`);
-  const operation = `${method} ${path.split('?', 1)[0]}`;
-  const allowed =
-    FIXED_OPERATIONS.get(operation) ??
-    (ID_OPERATION.test(operation) ? [] : undefined);
-  if (
-    !allowed ||
-    requestUrl.origin !== origin ||
-    requestUrl.href !== `${origin}${path}`
-  ) {
-    throw notSent('input');
-  }
-  const seen = new Set<string>();
-  for (const [key, value] of requestUrl.searchParams) {
-    if (
-      !allowed.includes(key) ||
-      value.trim() === '' ||
-      (key !== 'orderItemId' && seen.has(key)) ||
-      (key === 'shopId' && value !== scope.shopId) ||
-      (key === 'country' &&
-        scope.countryCode !== null &&
-        value !== scope.countryCode)
-    )
-      throw notSent('input');
-    seen.add(key);
-  }
-  return requestUrl.href;
-}
-
 function discard(response: Response) {
   void response.body?.cancel().catch(() => undefined);
 }
@@ -216,8 +138,15 @@ async function sendOnce(
 export function createJumiaRetainedTransport(
   loaded: Connection,
   ports: JumiaRetainedTransportPorts,
-  readJson: (response: Response) => Promise<unknown> = (response) =>
-    response.json()
+  readJson: (
+    response: Response,
+    method: JumiaRetainedRequestMethod
+  ) => Promise<unknown> = (response) => response.json(),
+  validatePrepared?: (
+    method: JumiaRetainedRequestMethod,
+    url: string,
+    serialized: string | undefined
+  ) => void
 ) {
   const scope = { ...ports.connection };
   const origin = connectionOrigin(scope);
@@ -257,10 +186,11 @@ export function createJumiaRetainedTransport(
       throw notSent('input');
     }
     try {
-      url = vendorUrl(origin, scope, method, path);
+      url = jumiaRetainedVendorUrl(origin, scope, method, path);
       if (body !== undefined) {
         serialized = JSON.stringify(body);
       }
+      validatePrepared?.(method, url, serialized);
     } catch {
       throw notSent('input');
     }
@@ -290,7 +220,7 @@ export function createJumiaRetainedTransport(
     // No await or request construction between consumption and outbound fetch.
     const response = await sendOnce(sendVendorAttempt, url, init);
     try {
-      const json = await readJson(response);
+      const json = await readJson(response, method);
       const parsed = schema ? schema.parse(json) : json;
       if (signal.aborted) throw attempted('cancelled');
       return parsed;

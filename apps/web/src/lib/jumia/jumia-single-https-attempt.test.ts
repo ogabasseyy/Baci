@@ -165,6 +165,57 @@ describe('single HTTPS request transport', () => {
     await expect(pending).rejects.toThrow();
   });
 
+  it.each([
+    ['PUT', 'https://vendor-api.jumia.com/orders/cancel', 421],
+    [
+      'PATCH',
+      'https://vendor-api-staging.jumia.com/consignment-order/PO-123',
+      307,
+    ],
+  ] as const)('performs one fixed %s even for a retryable/redirect response', async (method, target, status) => {
+    const seen: string[] = [];
+    const local = await listen((incoming, out) => {
+      seen.push(`${incoming.method} ${incoming.url}`);
+      out.writeHead(status, { Location: '/elsewhere' }).end();
+    });
+    requestBoundary.mockImplementation(
+      (
+        url: URL,
+        options: RequestOptions,
+        onResponse: (msg: IncomingMessage) => void
+      ) => {
+        expect(url.href).toBe(target);
+        const fixture = new URL(local);
+        fixture.protocol = 'http:';
+        fixture.pathname = url.pathname;
+        return loopbackRequest(fixture, options, onResponse);
+      }
+    );
+    const result = await sendJumiaSingleHttpsAttempt(target, {
+      ...requestInit(),
+      method,
+      body: '{}',
+    });
+    expect(result.status).toBe(status);
+    await result.body?.cancel();
+    expect(seen).toEqual([`${method} ${new URL(target).pathname}`]);
+  });
+
+  it.each([
+    ['PUT', 'https://other.invalid/orders/cancel'],
+    ['PUT', 'https://vendor-api.jumia.com/orders/cancel?x=y'],
+    ['PUT', 'https://vendor-api.jumia.com/orders/ready-to-ship'],
+    ['PATCH', 'https://vendor-api.jumia.com/consignment-order/%2Fabc'],
+    ['PATCH', 'https://vendor-api.jumia.com/consignment-order/..'],
+    ['PATCH', 'https://vendor-api.jumia.com:8080/consignment-order/abc'],
+    ['DELETE', 'https://vendor-api.jumia.com/orders/cancel'],
+  ])('rejects unrelated %s %s before opening a socket', async (method, url) => {
+    await expect(
+      sendJumiaSingleHttpsAttempt(url, { ...requestInit(), method, body: '{}' })
+    ).rejects.toThrow();
+    expect(requestBoundary).not.toHaveBeenCalled();
+  });
+
   it('rejects an aborted signal, non-TLS URL, overridden host, and unbounded POST before a socket', async () => {
     const origin = 'https://127.0.0.1:1';
     const aborted = new AbortController();

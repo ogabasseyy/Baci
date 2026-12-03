@@ -3,8 +3,8 @@ import { Buffer } from 'node:buffer';
 import type { IncomingMessage } from 'node:http';
 import { request } from 'node:https';
 import { Readable } from 'node:stream';
+import { JUMIA_MAX_WIRE_BODY_BYTES } from './jumia-wire-limits';
 
-const MAX_POST_BODY_BYTES = 512 * 1024;
 const WIRE_HEADERS = new Set([
   'connection',
   'content-length',
@@ -17,6 +17,22 @@ const WIRE_HEADERS = new Set([
   'transfer-encoding',
   'upgrade',
 ]);
+
+function fixedJumiaMutation(method: string | undefined, url: URL): boolean {
+  if (
+    (url.origin !== 'https://vendor-api.jumia.com' &&
+      url.origin !== 'https://vendor-api-staging.jumia.com') ||
+    url.href !== url.origin + url.pathname
+  )
+    return false;
+  return (
+    (method === 'PUT' && url.pathname === '/orders/cancel') ||
+    (method === 'PATCH' &&
+      /^\/consignment-order\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/u.test(
+        url.pathname
+      ))
+  );
+}
 
 class SingleAttemptResponse extends Response {
   constructor(
@@ -75,7 +91,9 @@ export function sendJumiaSingleHttpsAttempt(
       redirect !== 'error' ||
       !(signal instanceof AbortSignal) ||
       signal.aborted ||
-      (method !== 'GET' && method !== 'POST') ||
+      (method !== 'GET' &&
+        method !== 'POST' &&
+        !fixedJumiaMutation(method, target)) ||
       (method === 'GET' ? body != null : typeof body !== 'string')
     ) {
       throw new Error('Invalid single HTTPS request');
@@ -89,7 +107,7 @@ export function sendJumiaSingleHttpsAttempt(
     const postBody = typeof body === 'string' ? body : undefined;
     if (postBody !== undefined) {
       const bytes = Buffer.byteLength(postBody);
-      if (bytes > MAX_POST_BODY_BYTES)
+      if (bytes > JUMIA_MAX_WIRE_BODY_BYTES)
         throw new Error('HTTPS request too large');
       values.set('content-length', String(bytes));
     }

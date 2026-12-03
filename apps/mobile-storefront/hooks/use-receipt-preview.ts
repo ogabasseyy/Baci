@@ -226,9 +226,13 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
       // reconcile with the displayed total. (ASSURANCE_LINE_NAME is the
       // shared canonical name; mobile cannot import apps/web.)
       items: itemizeReceiptAssurance(
-        (Array.isArray(receiptDetail.items) ? receiptDetail.items : []).filter(
-          (item) => item != null && typeof item === 'object'
-        )
+        (Array.isArray(receiptDetail.items) ? receiptDetail.items : [])
+          .filter((item) => item != null && typeof item === 'object')
+          .map((item) => ({
+            ...item,
+            line_id: item.line_id ?? undefined,
+            line_extension_amount: item.line_extension_amount ?? undefined,
+          }))
       ),
       transactions: receiptDetail.transactions,
     };

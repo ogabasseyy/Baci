@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import uuid
 
+from run_jumia_preflight_observation_races import observation_races
 from run_jumia_preflight_proof_expiry import (bounded_worker_order, proof_expiry_checks,
                                              real_receipt_races, rejection_fences, stale_cold_shortlist)
 
@@ -141,15 +142,20 @@ def test(sql, holder, proof_only=False, proof_check="all"):
         sql(migration.read_text())
     sql("ALTER TABLE public.marketplace_integrations ADD access_token text,"
         " ADD refresh_token text, ADD token_expires_at timestamptz;"
+        " ALTER TABLE public.jumia_authorizations ADD rotation_version bigint NOT NULL DEFAULT 1;"
         " ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS"
         " TO anon, authenticated, service_role;"
         " ALTER DEFAULT PRIVILEGES IN SCHEMA jumia_pf GRANT ALL ON TABLES"
         " TO anon, authenticated, service_role;")
     for suffix in ("jumia_preflight_connection_proof", "jumia_preflight_first_acquisition_fences",
-                   "jumia_preflight_cold_start_recovery", "jumia_preflight_rejected_cold_receipts"):
+                   "jumia_preflight_cold_start_recovery", "jumia_preflight_rejected_cold_receipts",
+                   "jumia_preflight_observation_issuance"):
         migration, = (HERE.parent / "migrations").glob(f"*_{suffix}.sql")
         sql(migration.read_text())
     if proof_only:
+        if proof_check in ("all", "issuance"):
+            sql(test_path=HERE / "jumia_preflight_observation_issuance.sql")
+            print("Protected enrollment, prospective batch anchors and receipt issuance passed")
         if proof_check in ("all", "recovery"):
             sql((HERE / "jumia_preflight_cold_start_recovery.sql").read_text())
             print("Cold-start recovery: fresh exact receipt, immutable history, and unchanged worker authority")
@@ -168,6 +174,8 @@ def test(sql, holder, proof_only=False, proof_check="all"):
             rejection_fences(sql, holder, seed, worker, send, line, CLAIM)
         if proof_check in ("all", "race", "queue"):
             proof_expiry_checks(sql, holder, seed, worker, send, line, CLAIM, proof_check)
+        if proof_check in ("all", "issuance"):
+            observation_races(sql, holder, seed, send, line)
         return
     print(sql((HERE / "jumia_export_preflight.sql").read_text()))
     a, merchant, user, _ = seed(sql, "a")
@@ -243,7 +251,7 @@ def main():
     args.add_argument("--proof-only", action="store_true")
     args.add_argument("--proof-check", default="all",
                       choices=("all", "scope", "race", "queue", "recovery", "recovery-race", "recovery-order",
-                               "recovery-stale-shortlist"))
+                               "recovery-stale-shortlist", "issuance"))
     options = args.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     with tempfile.TemporaryDirectory(prefix="jumia-pf-", dir="/tmp") as socket:
@@ -255,8 +263,9 @@ def main():
                              "-o", f"-k {socket} -c listen_addresses=''"], check=True, env=env)
         cmd = ["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-h", socket, "-U", "postgres", "-d", "postgres"]
 
-        def sql(statement):
-            return subprocess.check_output(cmd, input=statement, text=True, env=env, timeout=15).strip()
+        def sql(statement=None, *, test_path=None):
+            command = cmd + ["-f", str(test_path)] if test_path else cmd
+            return subprocess.check_output(command, input=statement, text=True, env=env, timeout=15).strip()
 
         @contextmanager
         def holder():

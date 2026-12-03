@@ -14,7 +14,7 @@ export function useOxygenAddressAction(workflowId: string | undefined) {
     run(action: (address: ResidentialAddress) => void) {
       if (!workflowId) return;
       if (address) action(address);
-      else setPending((current) => current ?? action);
+      else setPending((current: typeof pending) => current ?? action);
     },
     prompt:
       workflowId && pending ? (

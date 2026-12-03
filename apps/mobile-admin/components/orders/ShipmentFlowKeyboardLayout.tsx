@@ -6,6 +6,10 @@ import BottomSheet, {
 import { createContext, type ReactNode, useContext } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareModalContainer } from '@/components/ui/KeyboardAwareModalContainer';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
@@ -14,7 +18,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { styles } from './ShipmentFlowSheet.styles';
 
-const MAX_SHEET_HEIGHT_RATIO = 0.78;
+const MAX_SHEET_HEIGHT_RATIO = 0.82;
 const EXPANDED_SNAP_POINT = ['100%'];
 
 const FooterContentContext = createContext<ReactNode>(null);
@@ -52,6 +56,19 @@ export function ShipmentFlowKeyboardLayout({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const sheetPosition = useSharedValue(height);
+  const availableHeight = height - insets.top;
+  const scrollViewportStyle = useAnimatedStyle(() => {
+    // Gorhom reserves the expanded height even when the sheet is compact.
+    // Restrict scrolling to the part of the sheet that is actually visible.
+    const visibleHeight = height - sheetPosition.get();
+    return {
+      maxHeight:
+        visibleHeight > 0
+          ? Math.min(availableHeight, visibleHeight)
+          : availableHeight,
+    };
+  });
   const snapAnimation = useBottomSheetTimingConfigs({ duration: 240 });
   const { colors } = useTheme();
 
@@ -62,6 +79,7 @@ export function ShipmentFlowKeyboardLayout({
         <FooterContentContext.Provider value={footer}>
           <BottomSheet
             animateOnMount={false}
+            animatedPosition={sheetPosition}
             animationConfigs={snapAnimation}
             backgroundStyle={{
               backgroundColor: colors.card,
@@ -70,7 +88,8 @@ export function ShipmentFlowKeyboardLayout({
               borderTopRightRadius: RADIUS.xl,
               borderWidth: StyleSheet.hairlineWidth,
             }}
-            enableContentPanningGesture
+            enableContentPanningGesture={false}
+            enableHandlePanningGesture
             enableDynamicSizing
             enableOverDrag={false}
             footerComponent={ShippingSheetFooter}
@@ -81,12 +100,17 @@ export function ShipmentFlowKeyboardLayout({
             keyboardBlurBehavior="restore"
             maxDynamicContentSize={Math.max(
               1,
-              (height - insets.top) * MAX_SHEET_HEIGHT_RATIO
+              availableHeight * MAX_SHEET_HEIGHT_RATIO
             )}
             topInset={insets.top}
           >
             <ShipmentFlowInputContext.Provider value={SheetTextInput}>
-              {children}
+              <Animated.View
+                style={[styles.keyboardLayer, scrollViewportStyle]}
+                testID="shipment-scroll-viewport"
+              >
+                {children}
+              </Animated.View>
             </ShipmentFlowInputContext.Provider>
           </BottomSheet>
         </FooterContentContext.Provider>

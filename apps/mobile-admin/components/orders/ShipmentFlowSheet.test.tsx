@@ -6,6 +6,7 @@ import { ShipmentFlowSheet } from './ShipmentFlowSheet';
 
 const runtimeState = vi.hoisted(() => ({
   isIos: true,
+  sheetTop: 420,
 }));
 
 vi.mock('./ShipmentFlowSheetPresence', () => ({
@@ -86,6 +87,7 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     maxDynamicContentSize,
     snapPoints,
     enableContentPanningGesture,
+    enableHandlePanningGesture,
     enableOverDrag,
     animationConfigs,
     handleComponent,
@@ -98,6 +100,7 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     maxDynamicContentSize?: number;
     snapPoints?: string[];
     enableContentPanningGesture?: boolean;
+    enableHandlePanningGesture?: boolean;
     enableOverDrag?: boolean;
     animationConfigs?: { duration: number };
     handleComponent?: unknown;
@@ -111,6 +114,7 @@ vi.mock('@gorhom/bottom-sheet', () => ({
       data-max-height={maxDynamicContentSize}
       data-snap-points={snapPoints?.join(',')}
       data-content-pan={enableContentPanningGesture}
+      data-handle-pan={enableHandlePanningGesture}
       data-overdrag={enableOverDrag}
       data-snap-duration={animationConfigs?.duration}
       data-drag-handle={handleComponent !== null}
@@ -142,6 +146,26 @@ vi.mock('@gorhom/bottom-sheet', () => ({
   }: {
     accessibilityLabel?: string;
   }) => <input aria-label={accessibilityLabel} data-testid="gorhom-input" />,
+}));
+
+vi.mock('react-native-reanimated', () => ({
+  default: {
+    View: ({
+      children,
+      style,
+      testID,
+    }: {
+      children: ReactNode;
+      style: Record<string, unknown>[];
+      testID: string;
+    }) => (
+      <div data-testid={testID} data-max-height={style.at(-1)?.maxHeight}>
+        {children}
+      </div>
+    ),
+  },
+  useAnimatedStyle: (build: () => object) => build(),
+  useSharedValue: () => ({ get: () => runtimeState.sheetTop }),
 }));
 
 vi.mock('react-native-gesture-handler', () => ({
@@ -344,11 +368,16 @@ describe('ShipmentFlowSheet', () => {
     const scroll = screen.getByTestId('shipment-gorhom-scroll');
 
     expect(sheet).toHaveAttribute('data-fit-content', 'true');
-    expect(sheet).toHaveAttribute('data-max-height', '624');
+    expect(sheet).toHaveAttribute('data-max-height', '656');
     expect(sheet).toHaveAttribute('data-snap-points', '100%');
     expect(sheet).toHaveAttribute('data-overdrag', 'false');
     expect(sheet).toHaveAttribute('data-snap-duration', '240');
-    expect(sheet).toHaveAttribute('data-content-pan', 'true');
+    expect(sheet).toHaveAttribute('data-content-pan', 'false');
+    expect(sheet).toHaveAttribute('data-handle-pan', 'true');
+    expect(screen.getByTestId('shipment-scroll-viewport')).toHaveAttribute(
+      'data-max-height',
+      '388'
+    );
     expect(sheet).toHaveAttribute('data-drag-handle', 'true');
     expect(scroll).toContainElement(screen.getByText(title));
     expect(scroll).not.toContainElement(

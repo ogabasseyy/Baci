@@ -158,6 +158,9 @@ def test(sql, holder, proof_only=False, proof_check="all"):
         if proof_check in ("all", "claim-scope"):
             sql(test_path=HERE / "jumia_preflight_claim_scope.sql")
             print("Claim scope metadata: exact worker snapshot, anchored acquisition and expiry fences passed")
+        if proof_check == "claim-scope":
+            # Independent sessions need committed seeds; keep them in their own
+            # fresh cluster so older empty-receipt and discovery fixtures stay isolated.
             verify_claim_scope_locks(sql, holder, seed, worker, send, line, CLAIM)
         if proof_check in ("all", "anchored"):
             sql(test_path=HERE / "jumia_preflight_anchored_candidate.sql")

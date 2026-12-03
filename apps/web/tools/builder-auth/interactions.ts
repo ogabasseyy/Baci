@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type Provider from 'oidc-provider';
 import { builderInteractionMerchantId } from '../../src/schemas/builder-interaction-pending.ts';
-import { writeConsentPage } from './consent-page.ts';
 import { createInteractionGrantFinalizer } from './interaction-grant.ts';
 import {
   createInteractionState,
@@ -15,6 +14,7 @@ import { type BuilderPilotTarget, builderPilotScopes } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
 import { getLinkedUser, getOwnedMerchant } from './user-client.ts';
+import { writeConsentPage } from './write-consent-page.ts';
 
 export { readForm } from './interaction-state.ts';
 

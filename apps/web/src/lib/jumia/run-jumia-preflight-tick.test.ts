@@ -72,6 +72,8 @@ it.each([
   [reply(null), 'idle'],
   [{ ...reply(null), error: 'private' }, 'unavailable'],
   [reply({ ...claim, authorizationId: null }), 'unavailable'],
+  [reply({ ...claim, environment: 'production' }), 'unavailable'],
+  [reply({ ...claim, epoch: id }), 'unavailable'],
 ] as const)('stops after a claim that does not authorize work (%#)', async (response, kind) => {
   send.mockReset().mockResolvedValueOnce(response);
   expect(await runJumiaPreflightTick(setup().input)).toEqual({ kind });
@@ -94,7 +96,8 @@ it('uses one quota grant for one exact GET and finishes the same claim', async (
       sellerSku: ' SKU/ + ',
       cursor: ' cursor +/% ',
     },
-    { deadline: 2000, signal: expect.any(AbortSignal) }
+    { deadline: 2000, signal: expect.any(AbortSignal) },
+    claim
   );
   expect(rpc.mock.calls).toEqual([
     claimCall,

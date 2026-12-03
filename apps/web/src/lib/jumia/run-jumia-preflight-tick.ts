@@ -11,7 +11,10 @@ type Work = Extract<
   Awaited<ReturnType<Scheduler['claim']>>,
   { kind: 'claimed' }
 >;
-type PreparePage = Parameters<typeof runJumiaPreflightPage>[2]['preparePage'];
+type PagePrepare = Parameters<typeof runJumiaPreflightPage>[2]['preparePage'];
+type PreparePage = (
+  ...args: [...Parameters<PagePrepare>, claim: Work['claim']]
+) => ReturnType<PagePrepare>;
 type Budget = Parameters<typeof runJumiaPreflightPage>[1];
 type PageTransition = Awaited<ReturnType<typeof runJumiaPreflightPage>>;
 type FinishTransition = Parameters<Work['finish']>[0];
@@ -125,6 +128,7 @@ export async function runJumiaPreflightTick(input: Input): Promise<Result> {
       businessClientCode,
       checkpoint,
     } = claim;
+    const { preparePage } = input;
     const transition = await runJumiaPreflightPage(
       {
         merchantId,
@@ -138,7 +142,8 @@ export async function runJumiaPreflightTick(input: Input): Promise<Result> {
       { deadline, signal },
       {
         reserve: reserveJumiaRequestSlot,
-        preparePage: input.preparePage,
+        // The scheduler schema freezes the claim and its nested checkpoint.
+        preparePage: (request, budget) => preparePage(request, budget, claim),
         isCurrent: canDispatch,
       }
     );

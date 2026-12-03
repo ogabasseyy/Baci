@@ -55,7 +55,8 @@ it('waits past the quota permit lifetime before reserving for the exact prepared
       sellerSku: ' SKU/ + ',
       cursor: ' cursor +/% ',
     },
-    { deadline: 2000, signal: expect.any(AbortSignal) }
+    { deadline: 2000, signal: expect.any(AbortSignal) },
+    claim
   );
   expect(outbound).toHaveBeenCalledExactlyOnceWith(
     'https://vendor-api-staging.jumia.com/catalog/products?shopId=+exact+shop+&sellerSku=+SKU%2F+%2B+&token=+cursor+%2B%2F%25+',
@@ -66,6 +67,98 @@ it('waits past the quota permit lifetime before reserving for the exact prepared
     quotaCall,
     finishCall({ kind: 'continue', nextCursor: ' next ' }),
   ]);
+});
+
+it('passes the exact immutable worker claim to preparation and finishes that same claim', async () => {
+  const issued = {
+    ...claim,
+    batchId: '44444444-4444-4444-8444-444444444444',
+    itemId: '55555555-5555-4555-8555-555555555555',
+    claimToken: '66666666-6666-4666-8666-666666666666',
+    generation: 7,
+    deadline: '2030-01-01T00:00:02.123456+00:00',
+    checkpoint: {
+      ...claim.checkpoint,
+      scope: {
+        ...claim.checkpoint.scope,
+        bindingId: '77777777-7777-4777-8777-777777777777',
+      },
+      successfulPages: 2,
+      tokenHistory: [' earlier ', ' cursor +/% '],
+    },
+  };
+  send
+    .mockReset()
+    .mockResolvedValueOnce(reply(issued))
+    .mockResolvedValueOnce(reply({ granted: true }))
+    .mockResolvedValueOnce(reply(true));
+  const { input } = setup();
+  // If incoming input happens to carry similar data, it is not worker authority.
+  const callerInput = { ...input, claim: { ...issued, generation: 99 } };
+  const mutationResults: boolean[] = [];
+  preparePage.mockImplementationOnce(async (request, _budget, snapshot) => {
+    if (snapshot) {
+      mutationResults.push(
+        Reflect.set(snapshot, 'generation', 99),
+        Reflect.set(snapshot, 'epoch', 'invented'),
+        Reflect.set(snapshot.checkpoint, 'expectedCursor', 'foreign'),
+        Reflect.set(snapshot.checkpoint.scope, 'shopId', 'foreign'),
+        Reflect.set(snapshot.checkpoint.tokenHistory, 0, 'foreign')
+      );
+    }
+    return { kind: 'prepared', request, send: sendPage };
+  });
+
+  await expect(runJumiaPreflightTick(callerInput)).resolves.toEqual({
+    kind: 'applied',
+  });
+  expect(preparePage).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      merchantId: issued.merchantId,
+      integrationId: issued.integrationId,
+      authorizationId: issued.authorizationId,
+      environment: issued.environment,
+      shopId: issued.checkpoint.scope.shopId,
+      sellerSku: issued.checkpoint.scope.sellerSku,
+      cursor: issued.checkpoint.expectedCursor,
+    }),
+    { deadline: 1123, signal: expect.any(AbortSignal) },
+    issued
+  );
+  expect(mutationResults).toEqual([false, false, false, false, false]);
+  expect(rpc.mock.calls).toEqual([
+    claimCall,
+    quotaCall,
+    [
+      'finish_jumia_export_preflight',
+      {
+        p_claim: issued,
+        p_transition: { kind: 'continue', nextCursor: ' next ' },
+      },
+    ],
+  ]);
+});
+
+it('does not reserve or send when preparation returns a different authorization', async () => {
+  const { input } = setup();
+  preparePage.mockImplementationOnce(async (request) => ({
+    kind: 'prepared',
+    request: { ...request, authorizationId: claim.integrationId },
+    send: sendPage,
+  }));
+  send
+    .mockReset()
+    .mockResolvedValueOnce(reply(claim))
+    .mockResolvedValueOnce(reply(true));
+
+  await expect(runJumiaPreflightTick(input)).resolves.toEqual({
+    kind: 'applied',
+  });
+  expect(rpc.mock.calls).toEqual([
+    claimCall,
+    finishCall({ kind: 'defer', delaySeconds: 30 }),
+  ]);
+  expect(sendPage).not.toHaveBeenCalled();
 });
 
 it.each([

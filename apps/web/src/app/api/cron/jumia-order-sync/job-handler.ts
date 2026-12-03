@@ -3,6 +3,7 @@ import { constantTimeEqual } from '@/lib/constant-time-equal';
 import type { JumiaEnvironment } from '@/lib/jumia/helpers';
 
 const path = '/api/cron/jumia-order-sync';
+const ORDER_SYNC_BUDGET_MS = 30_000;
 
 type WebOrderSyncJob = (scope: {
   environment: JumiaEnvironment;
@@ -47,15 +48,28 @@ export function createJumiaOrderSyncPost(config: {
       )
         return unavailable();
 
-      const { failed, stockHeld } = await config.run({
-        environment,
-        signal: request.signal,
-      });
-      const incomplete = failed || stockHeld > 0;
-      return Response.json(
-        { status: incomplete ? 'incomplete' : 'complete', stockHeld },
-        { status: incomplete ? 503 : 200 }
-      );
+      const startedAt = performance.now();
+      const budget = new AbortController();
+      const signal = AbortSignal.any([request.signal, budget.signal]);
+      const timer = setTimeout(() => budget.abort(), ORDER_SYNC_BUDGET_MS);
+      try {
+        // Cancellation stops new work; the job still owns in-flight cleanup.
+        const { failed, stockHeld } = await config.run({ environment, signal });
+        const elapsed = performance.now() - startedAt;
+        const incomplete =
+          signal.aborted ||
+          !Number.isFinite(elapsed) ||
+          elapsed < 0 ||
+          elapsed >= ORDER_SYNC_BUDGET_MS ||
+          failed ||
+          stockHeld > 0;
+        return Response.json(
+          { status: incomplete ? 'incomplete' : 'complete', stockHeld },
+          { status: incomplete ? 503 : 200 }
+        );
+      } finally {
+        clearTimeout(timer);
+      }
     } catch {
       // This scheduler response never exposes provider or tenant data.
       return unavailable();

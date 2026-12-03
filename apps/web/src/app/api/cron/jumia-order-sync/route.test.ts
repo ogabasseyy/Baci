@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createJumiaOrderSyncPost } from './job-handler';
 import { POST } from './route';
 
@@ -38,6 +38,11 @@ function configure(
 }
 
 describe('fixed Jumia order-sync cron', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
   it('ships disabled and stops before reading configuration or constructing a job', async () => {
     expect((await POST(request())).status).toBe(503);
     const getCronSecret = vi.fn(() => {
@@ -103,8 +108,83 @@ describe('fixed Jumia order-sync cron', () => {
     expect(reply.status).toBe(200);
     expect(run).toHaveBeenCalledExactlyOnceWith({
       environment: 'staging',
-      signal: input.signal,
+      signal: expect.any(AbortSignal),
     });
+  });
+
+  it('aborts after 30 seconds and waits for the job to settle before returning incomplete', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const completion = Promise.withResolvers<{
+      failed: boolean;
+      stockHeld: number;
+    }>();
+    const run = vi.fn(({ signal }: { signal: AbortSignal }) => {
+      expect(signal.aborted).toBe(false);
+      return completion.promise;
+    });
+    const { handler } = configure({ run });
+    let responded = false;
+    const reply = handler(request()).then((result) => {
+      responded = true;
+      return result;
+    });
+    const signal = run.mock.calls[0]?.[0].signal;
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal?.aborted).toBe(true);
+    expect(responded).toBe(false);
+
+    completion.resolve({ failed: false, stockHeld: 0 });
+    const result = await reply;
+    expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({ status: 'incomplete', stockHeld: 0 });
+  });
+
+  it('rejects late success even when the deadline timer has not run', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(100);
+    const { handler } = configure({
+      run: async () => {
+        now.mockReturnValue(30_100);
+        return { failed: false, stockHeld: 0 };
+      },
+    });
+
+    const result = await handler(request());
+    expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({ status: 'incomplete', stockHeld: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('propagates request cancellation without claiming a finished job', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const controller = new AbortController();
+    const completion = Promise.withResolvers<{
+      failed: boolean;
+      stockHeld: number;
+    }>();
+    const run = vi.fn((_scope: { signal: AbortSignal }) => completion.promise);
+    const { handler } = configure({ run });
+    let responded = false;
+    const reply = handler(request({ signal: controller.signal })).then(
+      (result) => {
+        responded = true;
+        return result;
+      }
+    );
+
+    controller.abort();
+    expect(run.mock.calls[0]?.[0].signal.aborted).toBe(true);
+    await Promise.resolve();
+    expect(responded).toBe(false);
+
+    completion.resolve({ failed: false, stockHeld: 0 });
+    const result = await reply;
+    expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({ status: 'incomplete', stockHeld: 0 });
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('surfaces a stock cutover hold or order failure without returning merchant or provider details', async () => {

@@ -297,6 +297,35 @@ describe('Web Jumia order-sync composition', () => {
     expect(job.supabase.from).not.toHaveBeenCalledWith('orders');
   });
 
+  it('stops the whole filtered listing before imports when a later page excludes the requested shop', async () => {
+    const job = setup({ processOrder: true });
+    const otherShopOrder = {
+      ...order,
+      id: 'synthetic-foreign-order',
+      shopIds: ['synthetic-foreign-shop'],
+    };
+    job.sendVendorRead
+      .mockResolvedValueOnce(Response.json(firstPage))
+      .mockResolvedValueOnce(
+        Response.json({ orders: [otherShopOrder], isLastPage: true })
+      )
+      .mockResolvedValueOnce(Response.json(orderItems));
+
+    const result = await job.run();
+
+    expect(
+      job.sendVendorRead.mock.calls.map(([url]) => new URL(url).pathname)
+    ).toEqual(['/orders', '/orders']);
+    expect(result).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.sendTokenRefresh).not.toHaveBeenCalled();
+    expect(job.supabase.from).not.toHaveBeenCalledWith('orders');
+    expect(job.supabase.from).not.toHaveBeenCalledWith('jumia_orders');
+    expect(job.sendNotification).not.toHaveBeenCalled();
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_error: 'Jumia API Error (502): Invalid order read response',
+    });
+  });
+
   it('does not advance past an order whose item request was denied', async () => {
     const job = setup({ processOrder: true });
     job.reserveVendorSlot

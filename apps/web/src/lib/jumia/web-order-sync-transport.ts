@@ -52,6 +52,28 @@ function orderUrl(origin: string, path: string): URL {
   return url;
 }
 
+function hasConflictingOrderShop(body: unknown, requestedShopId: string) {
+  if (
+    typeof body !== 'object' ||
+    body === null ||
+    !('orders' in body) ||
+    !Array.isArray(body.orders)
+  ) {
+    return false;
+  }
+
+  // Empty lists carry no shop evidence; one explicit mismatch rejects the page.
+  return body.orders.some(
+    (order: unknown) =>
+      typeof order === 'object' &&
+      order !== null &&
+      'shopIds' in order &&
+      Array.isArray(order.shopIds) &&
+      order.shopIds.length > 0 &&
+      !order.shopIds.includes(requestedShopId)
+  );
+}
+
 export function createJumiaWebOrderSyncTransport(
   environment: JumiaEnvironment,
   jobSignal: AbortSignal,
@@ -157,7 +179,15 @@ export function createJumiaWebOrderSyncTransport(
           )
             throw new Error('Order item response does not match request');
           const parsed = schema.safeParse(body);
-          if (parsed.success) return parsed.data;
+          const requestedShopId =
+            url.pathname === '/orders' ? url.searchParams.get('shopId') : null;
+          if (
+            parsed.success &&
+            (!requestedShopId ||
+              !hasConflictingOrderShop(body, requestedShopId))
+          ) {
+            return parsed.data;
+          }
         } catch {
           // Never attach untrusted response details to the logged error.
         }

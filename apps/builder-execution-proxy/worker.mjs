@@ -9,6 +9,7 @@ const resourceMimeTypes = {
   'app.css': ['text/css'],
 };
 const assetMimeTypes = ['image/png', 'font/woff2'];
+const resourceDestinations = { 'app.js': 'script', 'app.css': 'style' };
 
 const deliveryHeaders = [
   'access-control-allow-origin',
@@ -39,6 +40,15 @@ function hasSafeResourceHeaders(response, resource) {
   return (
     allowedTypes.includes(mime) &&
     response.headers.get('x-content-type-options')?.toLowerCase() === 'nosniff'
+  );
+}
+
+function isBrowserSubresource(request, resource) {
+  return (
+    request.headers.get('sec-fetch-mode') === 'no-cors' &&
+    request.headers.get('sec-fetch-site') === 'cross-site' &&
+    request.headers.get('sec-fetch-dest') ===
+      (resourceDestinations[resource] ?? 'image')
   );
 }
 
@@ -75,10 +85,15 @@ export default {
     const resource = match[1];
     const isDocument = resource === 'index.html';
     const browserOrigin = request.headers.get('Origin');
-    // Private assets are read by the opaque sandbox. Document navigation
-    // has no Origin header and remains subject to the delivery CSP.
-    if (browserOrigin !== null && browserOrigin !== 'null')
-      return unavailable(404);
+    // Opaque CORS requests send Origin: null. Browser no-CORS subresources
+    // omit it and carry Fetch Metadata. The delivery listener validates the ticket.
+    if (browserOrigin !== 'null') {
+      if (
+        browserOrigin !== null ||
+        (!isDocument && !isBrowserSubresource(request, resource))
+      )
+        return unavailable(404);
+    }
     if (
       typeof env.EXECUTION_ORIGIN_KEY !== 'string' ||
       !/^[A-Za-z0-9_-]{43}$/.test(env.EXECUTION_ORIGIN_KEY)

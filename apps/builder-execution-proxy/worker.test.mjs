@@ -8,6 +8,7 @@ const key = 's'.repeat(43);
 const env = { EXECUTION_ORIGIN_KEY: key };
 const digest = 'a'.repeat(64);
 const ticket = 'b'.repeat(64);
+const opaqueOrigin = { Origin: 'null' };
 
 function request(path, init) {
   return new Request(executionOrigin + path, init);
@@ -93,7 +94,7 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
         })
     );
     const response = await worker.fetch(
-      request(`/resource/${ticket}/${file}`),
+      request(`/resource/${ticket}/${file}`, { headers: opaqueOrigin }),
       env
     );
     assert.equal(response.status, 200);
@@ -143,7 +144,9 @@ test('fails closed on upstream redirects and transport errors', async (t) => {
         headers: { Location: 'https://other.example/possible-secret' },
       })
   );
-  const input = request(`/resource/${ticket}/app.js`);
+  const input = request(`/resource/${ticket}/app.js`, {
+    headers: opaqueOrigin,
+  });
   const redirected = await worker.fetch(input, env);
   assert.equal(redirected.status, 502);
   assert.equal(redirected.headers.get('Location'), null);
@@ -174,7 +177,7 @@ test('distinguishes upstream capacity from auth denials without forwarding detai
         })
     );
     const result = await worker.fetch(
-      request(`/resource/${ticket}/app.js`),
+      request(`/resource/${ticket}/app.js`, { headers: opaqueOrigin }),
       env
     );
     assert.equal(result.status, expected);
@@ -203,14 +206,12 @@ test('keeps private output CORS scoped to the opaque sandbox', async (t) => {
   });
   assert.equal((await worker.fetch(foreign, env)).status, 404);
   assert.equal(fetch.mock.callCount(), 0);
-  for (const init of [undefined, { headers: { Origin: 'null' } }]) {
-    const privateOutput = await worker.fetch(request(file, init), env);
-    assert.equal(privateOutput.status, 200);
-    assert.equal(
-      privateOutput.headers.get('Access-Control-Allow-Origin'),
-      null
-    );
-  }
+  const privateOutput = await worker.fetch(
+    request(file, { headers: opaqueOrigin }),
+    env
+  );
+  assert.equal(privateOutput.status, 200);
+  assert.equal(privateOutput.headers.get('Access-Control-Allow-Origin'), null);
 });
 test('serves private documents only with the expected opaque sandbox policy', async (t) => {
   const contentSecurityPolicy = "default-src 'none'; sandbox allow-scripts";
@@ -307,7 +308,7 @@ test('rejects upstream success without the path-specific MIME and nosniff', asyn
       async () => new Response(new Uint8Array([1, 2, 3]), { headers })
     );
     const result = await worker.fetch(
-      request(`/resource/${ticket}/${file}`),
+      request(`/resource/${ticket}/${file}`, { headers: opaqueOrigin }),
       env
     );
     assert.equal(result.status, 502, `${file}: ${mime}, ${options}`);
@@ -315,4 +316,85 @@ test('rejects upstream success without the path-specific MIME and nosniff', asyn
     assert.equal(result.headers.get('Content-Type'), null);
     assert.equal(await result.text(), '');
   }
+});
+
+test('rejects asset requests without sandbox subresource context', async (t) => {
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response('synthetic', {
+        headers: {
+          'Content-Type': 'image/png',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      })
+  );
+  const file = `/resource/${ticket}/assets/logo`;
+  for (const headers of [
+    {},
+    {
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Site': 'none',
+    },
+    {
+      'Sec-Fetch-Mode': 'no-cors',
+      'Sec-Fetch-Dest': 'script',
+      'Sec-Fetch-Site': 'cross-site',
+    },
+    { 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'image' },
+    {
+      'Sec-Fetch-Mode': 'no-cors',
+      'Sec-Fetch-Dest': 'image',
+      'Sec-Fetch-Site': 'none',
+    },
+  ]) {
+    assert.equal(
+      (await worker.fetch(request(file, { headers }), env)).status,
+      404
+    );
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('admits GET browser subresources that omit Origin and keeps HEAD private', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => Response.error());
+  for (const [file, mime, destination] of [
+    ['app.js', 'text/javascript', 'script'],
+    ['app.css', 'text/css', 'style'],
+    ['assets/logo', 'image/png', 'image'],
+  ]) {
+    const headers = {
+      'Sec-Fetch-Mode': 'no-cors',
+      'Sec-Fetch-Dest': destination,
+      'Sec-Fetch-Site': 'cross-site',
+    };
+    const path = `/resource/${ticket}/${file}`;
+    const denied = await worker.fetch(
+      request(path, { method: 'HEAD', headers }),
+      env
+    );
+    assert.equal(denied.status, 404);
+    fetch.mock.mockImplementationOnce(
+      async () =>
+        new Response(new Uint8Array([1]), {
+          headers: {
+            'Content-Type': mime,
+            'X-Content-Type-Options': 'nosniff',
+            'Access-Control-Allow-Origin': 'null',
+          },
+        })
+    );
+    const allowed = await worker.fetch(request(path, { headers }), env);
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.headers.get('Access-Control-Allow-Origin'), null);
+    assert.deepEqual(
+      Object.fromEntries(fetch.mock.calls.at(-1).arguments[1].headers),
+      {
+        'x-baci-execution-origin-key': key,
+      }
+    );
+  }
+  assert.equal(fetch.mock.callCount(), 3);
 });

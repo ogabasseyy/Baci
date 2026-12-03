@@ -5,7 +5,9 @@ The browser loads ticket-bound preview output at
 requests for `/resource/<ticket>/index.html`, its script and stylesheet, and
 allowlisted asset paths to the fixed TLS origin
 `https://builder-output-origin.usebaci.com`. The delivery listener validates the
-ticket and session. Preview launch runs on the authenticated builder host.
+ticket and session. Browser-facing delivery supports GET only. The
+secret-protected origin can answer HEAD for its own diagnostics after the same
+ticket checks. Preview launch runs on the authenticated builder host.
 
 The Contabo origin needs a dedicated DNS record and a valid TLS certificate.
 Configure the origin-only Caddy virtual host to pass the dedicated
@@ -16,9 +18,12 @@ credential. The worker forwards only that key and the opaque browser Origin,
 and the listener validates and removes the key before delivery.
 
 The Worker requires an HTML document CSP with `sandbox allow-scripts`. The
-listener controls `frame-ancestors`. CORS is restricted to the opaque sandbox
-for subresources and the response is always private and uncached. Verify that
-both hosts suppress request paths and secret headers in logs and traffic
+listener controls `frame-ancestors`. Subresource CORS grants apply only to the
+opaque sandbox. Browser subresources that omit Origin must carry Fetch Metadata
+matching the requested resource.
+Fetch Metadata restricts browser request context. The delivery ticket and live
+session checks authorize the read. Responses are private and uncached. Verify
+that both hosts suppress request paths and secret headers in logs and traffic
 exports before using real tickets.
 
 Run the local relay regression with

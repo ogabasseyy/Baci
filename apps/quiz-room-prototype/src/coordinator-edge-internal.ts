@@ -122,12 +122,13 @@ export async function handleCoordinatorEdgeInternalRoute(
     const body = await deps.readJsonBody<{ updatedAtMs?: unknown } | null>(
       request
     );
+    const nowMs = Date.now();
     const updatedAtMs = body?.updatedAtMs;
     const snapshot = parseEventsSnapshotPayload(
       body,
       typeof updatedAtMs === 'number' && Number.isFinite(updatedAtMs)
-        ? updatedAtMs
-        : Date.now()
+        ? Math.min(nowMs, updatedAtMs)
+        : nowMs
     );
     return deps.jsonResponse(await deps.eventsSnapshotWriter.publish(snapshot));
   }

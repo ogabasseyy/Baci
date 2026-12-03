@@ -14,6 +14,7 @@ import {
 import {
   eventsSnapshotIdKey,
   eventsSnapshotSlugKey,
+  parseStoredEventsSnapshot,
   type QuizEventsKvNamespace,
 } from './events-kv-store';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
@@ -96,16 +97,24 @@ export async function handleEdgeOffloadRoute(
       mirrored?: boolean;
       snapshot?: QuizEventsSnapshot;
     };
-    let authoritativeSnapshot = receipt.snapshot;
-    if (!authoritativeSnapshot) {
+    let stored: unknown = receipt.snapshot;
+    if (!stored) {
       // During a rolling deploy the prior coordinator returns only a receipt.
       const raw = await deps
         .getCoordinatorStub(idKey)
         .fetch('https://coord.internal/internal/events-snapshot-raw');
       if (!raw.ok) return raw;
-      authoritativeSnapshot = (await raw.json()) as QuizEventsSnapshot;
+      stored = await raw.json().catch(() => undefined);
     }
 
+    const authoritativeSnapshot = parseStoredEventsSnapshot(stored, idKey);
+    if (!authoritativeSnapshot) {
+      throw new QuizRoomError(
+        'QUIZ_SNAPSHOT_INVALID',
+        'Invalid coordinator snapshot',
+        503
+      );
+    }
     let slugMirrored: boolean | undefined = true;
     if (authoritativeSnapshot.merchantSlug) {
       const slugKey = eventsSnapshotSlugKey(authoritativeSnapshot.merchantSlug);

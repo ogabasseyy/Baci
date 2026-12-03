@@ -7,6 +7,33 @@ import {
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
 
 describe('snapshot publication routes', () => {
+  it('refuses a legacy response with a mismatched merchant before publishing the slug', async () => {
+    const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ applied: false }))
+      .mockResolvedValueOnce(
+        Response.json({
+          merchantId: 'other',
+          merchantSlug: 'store',
+          updatedAtMs: Date.now(),
+          events: [],
+        })
+      );
+    const { deps } = createDeps({ getCoordinatorStub: () => ({ fetch }) });
+    await expect(
+      handleEdgeOffloadRoute(
+        new Request(url, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer coord-secret' },
+          body: JSON.stringify({ merchantId: MERCHANT_ID, events: [] }),
+        }),
+        url,
+        deps
+      )
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
   it('fans out events snapshot writes to id and slug stubs and requires coordinator auth', async () => {
     const { deps, coordFetches } = createDeps();
     const unauthReq = new Request(

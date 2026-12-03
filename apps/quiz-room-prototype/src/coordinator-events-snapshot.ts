@@ -6,7 +6,7 @@ import {
   eventsSnapshotSlugKey,
   getSnapshotRevision,
   type QuizEventsKvNamespace,
-  readEventsSnapshotFromKv,
+  readStoredEventsSnapshot,
 } from './events-kv-store';
 
 export class CoordinatorEventsSnapshotWriter {
@@ -71,17 +71,15 @@ export class CoordinatorEventsSnapshotWriter {
     let operation = 'verify';
     try {
       if (mirroredRevision === revision) {
-        const stored = await readEventsSnapshotFromKv(
-          this.kv,
-          this.key,
-          snapshot.updatedAtMs
-        );
+        // Verify identity and revision independently of age. Retrying the same
+        // publication must never extend the schedule's reader freshness.
+        const stored = await readStoredEventsSnapshot(this.kv, this.key);
         if (
-          stored.status === 'hit' &&
-          stored.snapshot.merchantId === snapshot.merchantId &&
-          stored.snapshot.merchantSlug === snapshot.merchantSlug &&
-          stored.snapshot.updatedAtMs === snapshot.updatedAtMs &&
-          getSnapshotRevision(stored.snapshot) === revision
+          stored &&
+          stored.merchantId === snapshot.merchantId &&
+          stored.merchantSlug === snapshot.merchantSlug &&
+          stored.updatedAtMs === snapshot.updatedAtMs &&
+          getSnapshotRevision(stored) === revision
         )
           return true;
       }

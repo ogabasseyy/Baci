@@ -52,14 +52,32 @@ export async function readEventsSnapshotFromKv(
   stubKey: string,
   nowMs: number
 ): Promise<KvSnapshotReadResult> {
+  const snapshot = await readStoredEventsSnapshot(kv, stubKey);
+  if (!snapshot) return { status: 'not_found' };
+  return isEventsSnapshotFresh(snapshot, nowMs)
+    ? { status: 'hit', snapshot }
+    : { status: 'stale' };
+}
+
+export async function readStoredEventsSnapshot(
+  kv: QuizEventsKvNamespace,
+  stubKey: string
+) {
   const text = await kv.get(stubKey, 'text');
-  if (text === null) return { status: 'not_found' };
+  if (text === null) return undefined;
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return { status: 'not_found' };
+    return undefined;
   }
+  return parseStoredEventsSnapshot(raw, stubKey);
+}
+
+export function parseStoredEventsSnapshot(
+  raw: unknown,
+  stubKey: string
+): QuizEventsSnapshot | undefined {
   if (
     !raw ||
     typeof raw !== 'object' ||
@@ -67,22 +85,20 @@ export async function readEventsSnapshotFromKv(
     typeof raw.updatedAtMs !== 'number' ||
     !Number.isFinite(raw.updatedAtMs)
   ) {
-    return { status: 'not_found' };
+    return undefined;
   }
   let snapshot: QuizEventsSnapshot;
   try {
     snapshot = parseEventsSnapshotPayload(raw, raw.updatedAtMs);
   } catch {
-    return { status: 'not_found' };
+    return undefined;
   }
   if (
     stubKey !== eventsSnapshotIdKey(snapshot.merchantId) &&
     (!snapshot.merchantSlug ||
       stubKey !== eventsSnapshotSlugKey(snapshot.merchantSlug))
   ) {
-    return { status: 'not_found' };
+    return undefined;
   }
-  return isEventsSnapshotFresh(snapshot, nowMs)
-    ? { status: 'hit', snapshot }
-    : { status: 'stale' };
+  return snapshot;
 }

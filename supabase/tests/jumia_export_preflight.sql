@@ -84,11 +84,53 @@ BEGIN
   claim:=public.claim_jumia_export_preflight('production');
   ASSERT claim#>>'{checkpoint,expectedCursor}'=' A ';
   ASSERT NOT public.finish_jumia_export_preflight(claim,'{"kind":"continue","nextCursor":" A "}');
+  DECLARE
+    retry_claim jsonb;
+    spent_claim jsonb:=claim;
+    retry_transition CONSTANT jsonb:='{"kind":"retry","delaySeconds":60}';
   BEGIN
     ASSERT public.finish_jumia_export_preflight(claim,'{"kind":"defer","delaySeconds":60}');
+    ASSERT NOT public.finish_jumia_export_preflight(claim,retry_transition),'deferred claim replay';
     ASSERT public.claim_jumia_export_preflight('production') IS NULL;
     RESET ROLE;
-    ASSERT (SELECT tokens=ARRAY[' A '] AND failures=0 FROM jumia_pf.reservation WHERE batch_id=b);
+    ASSERT (SELECT tokens=ARRAY[' A '] AND failures=0 FROM jumia_pf.reservation WHERE batch_id=b),
+      'defer must preserve the cursor and not charge a failure';
+
+    FOR attempt IN 1..5 LOOP
+      -- Advance only the fixture's due time; claim and finish still use the real clock and lease.
+      UPDATE jumia_pf.reservation SET due=clock_timestamp()-interval '1 second' WHERE batch_id=b;
+      SET LOCAL ROLE jumia_preflight_worker;
+      retry_claim:=public.claim_jumia_export_preflight('production');
+      ASSERT retry_claim IS NOT NULL AND retry_claim->>'itemId'=claim->>'itemId'
+        AND retry_claim->>'claimToken'<>spent_claim->>'claimToken'
+        AND retry_claim->'checkpoint'=claim->'checkpoint',
+        format('retry %s must acquire a fresh lease with the unchanged checkpoint',attempt);
+      ASSERT NOT public.finish_jumia_export_preflight(spent_claim,retry_transition),'stale claim replay';
+      ASSERT public.finish_jumia_export_preflight(retry_claim,retry_transition),
+        format('retry %s must finish with its exact claim',attempt);
+      ASSERT NOT public.finish_jumia_export_preflight(retry_claim,retry_transition),'spent retry claim replay';
+      ASSERT public.claim_jumia_export_preflight('production') IS NULL,'retry cannot be reclaimed immediately';
+      RESET ROLE;
+
+      ASSERT (SELECT failures=attempt AND tokens=ARRAY[' A '] FROM jumia_pf.reservation WHERE batch_id=b),
+        format('retry %s must charge exactly once and preserve the cursor',attempt);
+      IF attempt<5 THEN
+        ASSERT (SELECT duplicate_check_status='queued' FROM public.jumia_product_export_batch_items WHERE batch_id=b)
+          AND (SELECT status='preflight' FROM public.jumia_product_export_batches WHERE id=b)
+          AND (SELECT completed IS NULL FROM jumia_pf.reservation WHERE batch_id=b),
+          format('retry %s must remain pending',attempt);
+      ELSE
+        ASSERT (SELECT duplicate_check_status='failed' FROM public.jumia_product_export_batch_items WHERE batch_id=b)
+          AND (SELECT status='preflight_blocked' FROM public.jumia_product_export_batches WHERE id=b)
+          AND (SELECT completed IS NOT NULL FROM jumia_pf.reservation WHERE batch_id=b),
+          'fifth retry must fail and block the batch';
+      END IF;
+      spent_claim:=retry_claim;
+    END LOOP;
+
+    UPDATE jumia_pf.reservation SET due=clock_timestamp()-interval '1 second' WHERE batch_id=b;
+    SET LOCAL ROLE jumia_preflight_worker;
+    ASSERT public.claim_jumia_export_preflight('production') IS NULL,'failed item stays unclaimable after due time';
     RAISE SQLSTATE 'P5001';
   EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
   ASSERT public.finish_jumia_export_preflight(claim,'{"kind":"reset"}');
@@ -170,5 +212,5 @@ BEGIN
   RESET ROLE;
 END $test$;
 SELECT '1..1';
-SELECT 'ok 1 - scheduler authority, atomic ownership, checkpoint fences and cancellation';
+SELECT 'ok 1 - scheduler authority, atomic ownership, checkpoint fences, retry cap and cancellation';
 ROLLBACK;

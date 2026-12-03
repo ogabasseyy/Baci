@@ -167,7 +167,7 @@ export { cleanupReplacedProvisionalClaims } from './edge-control-state-cache';
 
 /**
  * Reindexes a customer's email owner shards for a single event on edge, covering
- * both origin-synced and edge-only admissions stored exclusively in Durable Objects.
+ * both origin-synced and edge-only committed admissions stored in Durable Objects.
  */
 export async function reindexCustomerEmailInShards(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -186,42 +186,85 @@ export async function reindexCustomerEmailInShards(params: {
     custShard,
     custKey
   );
-  if (!existing?.deviceHash) return { updated: false };
+  // Skip absent or provisional reservations (in-flight origin check-in re-reads email post-commit).
+  if (!existing?.deviceHash || existing.provisional) return { updated: false };
 
-  if (params.normalizedEmailHash) {
-    await postShardClaim(
+  const nowMs = Date.now();
+  const reindexAttemptId = crypto.randomUUID();
+  const newEmailShard = params.normalizedEmailHash
+    ? `edge-adm-email:${eventId}:${params.normalizedEmailHash.slice(0, 2)}`
+    : null;
+  const newEmailKey = params.normalizedEmailHash
+    ? `email:${eventId}:${params.normalizedEmailHash}`
+    : null;
+
+  let newEmailCreated = false;
+  if (newEmailShard && newEmailKey) {
+    const claim = await postShardClaim(
       params.getCoordinatorStub,
-      `edge-adm-email:${eventId}:${params.normalizedEmailHash.slice(0, 2)}`,
+      newEmailShard,
       {
         kind: 'unique_owner',
-        key: `email:${eventId}:${params.normalizedEmailHash}`,
+        key: newEmailKey,
         ownerId: params.customerId,
         conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
         conflictMessage:
           'An account with this email is already admitted to this quiz',
+        provisionalExpiresAtMs: nowMs + 30_000,
+        checkInRequestId: reindexAttemptId,
+        nowMs,
         retentionExpiresAtMs: params.retentionExpiresAtMs,
       }
     );
+    newEmailCreated = Boolean(claim.created);
   }
-  await postShardClaim(params.getCoordinatorStub, custShard, {
-    kind: 'customer_admission',
-    key: custKey,
-    deletionFenceKey: `deleted_cust:${eventId}:${params.customerId}`,
-    ...(params.clearEmailHash ? { clearEmailHash: params.clearEmailHash } : {}),
-    retentionExpiresAtMs: params.retentionExpiresAtMs,
-    record: {
-      admissionId: existing.admissionId ?? custHash,
-      customerId: params.customerId,
-      userId: existing.userId ?? params.customerId,
-      deviceHash: existing.deviceHash,
-      ...(params.normalizedEmailHash
-        ? { normalizedEmailHash: params.normalizedEmailHash }
+
+  try {
+    await postShardClaim(params.getCoordinatorStub, custShard, {
+      kind: 'customer_admission',
+      key: custKey,
+      deletionFenceKey: `deleted_cust:${eventId}:${params.customerId}`,
+      ...(params.clearEmailHash
+        ? { clearEmailHash: params.clearEmailHash }
         : {}),
-      checkInRequestId: existing.checkInRequestId ?? custHash,
-      admittedAtMs: Date.now(),
-      ...(existing.provisional ? { provisional: true } : {}),
-    },
-  });
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+      record: {
+        admissionId: existing.admissionId ?? custHash,
+        customerId: params.customerId,
+        userId: existing.userId ?? params.customerId,
+        deviceHash: existing.deviceHash,
+        ...(params.normalizedEmailHash
+          ? { normalizedEmailHash: params.normalizedEmailHash }
+          : {}),
+        checkInRequestId: existing.checkInRequestId ?? custHash,
+        admittedAtMs: nowMs,
+      },
+    });
+  } catch (error) {
+    if (newEmailCreated && newEmailShard && newEmailKey) {
+      await rollbackShardOwner(
+        params.getCoordinatorStub,
+        newEmailShard,
+        newEmailKey,
+        params.customerId,
+        reindexAttemptId
+      ).catch(() => undefined);
+    }
+    throw error;
+  }
+
+  if (newEmailShard && newEmailKey) {
+    await postShardClaim(params.getCoordinatorStub, newEmailShard, {
+      kind: 'unique_owner',
+      key: newEmailKey,
+      ownerId: params.customerId,
+      conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+      conflictMessage:
+        'An account with this email is already admitted to this quiz',
+      requireProvisionalRequestId: reindexAttemptId,
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+    });
+  }
   if (
     params.clearEmailHash &&
     params.clearEmailHash !== params.normalizedEmailHash

@@ -5,6 +5,7 @@ import {
   ensureShardAlarmAt,
   purgeAtomicKeyInShard,
 } from './edge-admission-purge';
+import { reindexCustomerEmailInShards } from './edge-admission-release';
 import { cleanupReplacedProvisionalClaims } from './edge-control-state-cache';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
@@ -162,5 +163,75 @@ describe('edge-admission-privacy-purge & indefinite retention', () => {
         requireProvisionalRequestId: 'req-old',
       },
     ]);
+  });
+
+  it('reindexCustomerEmailInShards skips provisional reservations and rolls back new email claim on 403 deletion fence', async () => {
+    const provRes = await reindexCustomerEmailInShards({
+      getCoordinatorStub: () => ({
+        fetch: vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                deleted: false,
+                previous: { deviceHash: DEV_HASH, provisional: true },
+              }),
+              { status: 200 }
+            )
+        ) as unknown as typeof fetch,
+      }),
+      eventId: EVENT_ID,
+      customerId: 'cust-1',
+      normalizedEmailHash: 'e'.repeat(64),
+      retentionExpiresAtMs: 9_999_999,
+    });
+    expect(provRes).toEqual({ updated: false });
+
+    const rolledBack: unknown[] = [];
+    await expect(
+      reindexCustomerEmailInShards({
+        getCoordinatorStub: (name) => ({
+          fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+            const body = JSON.parse(String(init?.body ?? '{}'));
+            if (String(input).endsWith('/internal/edge-claim-purge')) {
+              if (body.readOnly) {
+                return new Response(
+                  JSON.stringify({
+                    deleted: false,
+                    previous: { deviceHash: DEV_HASH, provisional: false },
+                  }),
+                  { status: 200 }
+                );
+              }
+              rolledBack.push(body);
+              return new Response(JSON.stringify({ deleted: true }), {
+                status: 200,
+              });
+            }
+            if (name.startsWith('edge-adm-cust:')) {
+              return new Response(
+                JSON.stringify({
+                  code: 'QUIZ_CUSTOMER_DELETED',
+                  error: 'deleted',
+                }),
+                { status: 403 }
+              );
+            }
+            return new Response(JSON.stringify({ ok: true, created: true }), {
+              status: 200,
+            });
+          }) as unknown as typeof fetch,
+        }),
+        eventId: EVENT_ID,
+        customerId: 'cust-1',
+        normalizedEmailHash: 'e'.repeat(64),
+        retentionExpiresAtMs: 9_999_999,
+      })
+    ).rejects.toMatchObject({ code: 'QUIZ_CUSTOMER_DELETED', status: 403 });
+    expect(rolledBack).toHaveLength(1);
+    expect(rolledBack[0]).toMatchObject({
+      key: `email:${EVENT_ID}:${'e'.repeat(64)}`,
+      expectedOwnerId: 'cust-1',
+      requireProvisionalRequestId: expect.any(String),
+    });
   });
 });

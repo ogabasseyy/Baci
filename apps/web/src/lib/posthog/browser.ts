@@ -1,15 +1,19 @@
 import posthog from 'posthog-js';
 import { markPostHogBrowserInitialized } from '@/lib/posthog/browser-state';
 import { connectClientEventSink } from '@/lib/posthog/capture-client-event';
-import { isCheckoutPathname } from '@/lib/posthog/checkout-path';
+import { connectCheckoutRecorder } from '@/lib/posthog/checkout-recording-boundary';
 import {
-  connectCheckoutRecorder,
-  isRecordableCheckoutDeclared,
-} from '@/lib/posthog/checkout-recording-boundary';
+  getActiveCheckoutSessionRecording,
+  isCheckoutPostHogSurface,
+  isLightweightPostHogSurface,
+  type PostHogSurfaceOptions,
+  setActiveCheckoutSessionRecording,
+  stopCheckoutSessionRecording,
+  syncPostHogSessionRecording,
+} from '@/lib/posthog/checkout-replay-lifecycle';
 import { buildPostHogClientConfig } from '@/lib/posthog/client-config';
 import type { PostHogEnv } from '@/lib/posthog/config';
 import { pendingClientExceptionQueue } from '@/lib/posthog/pending-client-exception-queue';
-import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
 import {
   clearPendingPostHogWebVitals,
   drainPendingPostHogWebVitals,
@@ -26,16 +30,11 @@ const POSTHOG_LOADED_STATE_CHECK_ATTEMPTS = 40;
 
 let hasInitializedPostHogBrowser = false;
 let lastConfiguredPostHogLightweight: boolean | undefined;
-let lastConfiguredPostHogSessionRecording: boolean | undefined;
 let isPostHogReadyForCapture = false;
 let isPostHogBrowserDisabled = false;
 let lastCapturedPostHogPageviewUrl: string | undefined;
 let postHogLoadedStateCheckAttempts = 0;
 let postHogLoadedStateCheckTimer:
-  | ReturnType<typeof globalThis.setTimeout>
-  | undefined;
-let postHogStopReplayAttempts = 0;
-let postHogStopReplayTimer:
   | ReturnType<typeof globalThis.setTimeout>
   | undefined;
 type PageviewExtraProperties = Record<string, string | undefined> | object;
@@ -50,99 +49,7 @@ function isPostHogDevelopmentMode(env: PostHogEnv): boolean {
   return (env.NODE_ENV ?? POSTHOG_NODE_ENV) === 'development';
 }
 
-export interface InitializePostHogBrowserOptions {
-  lightweight?: boolean;
-  pathname?: string;
-  hostname?: string;
-}
-
-function resolveSurfaceLocation(options: InitializePostHogBrowserOptions = {}) {
-  const location =
-    typeof globalThis.location === 'undefined'
-      ? undefined
-      : globalThis.location;
-
-  return {
-    pathname: options.pathname || location?.pathname,
-    hostname: options.hostname || location?.hostname,
-  };
-}
-
-function isLightweightPostHogSurface(
-  options: InitializePostHogBrowserOptions = {}
-): boolean {
-  if (options.lightweight !== undefined) {
-    return options.lightweight;
-  }
-
-  const { pathname, hostname } = resolveSurfaceLocation(options);
-  return pathname ? isPublicBlogPathname(pathname, { hostname }) : false;
-}
-
-function isCheckoutPostHogSurface(
-  options: InitializePostHogBrowserOptions = {}
-): boolean {
-  const { pathname, hostname } = resolveSurfaceLocation(options);
-  return pathname ? isCheckoutPathname(pathname, { hostname }) : false;
-}
-
-function clearPendingReplayStop() {
-  if (postHogStopReplayTimer !== undefined) {
-    globalThis.clearTimeout(postHogStopReplayTimer);
-    postHogStopReplayTimer = undefined;
-  }
-  postHogStopReplayAttempts = 0;
-}
-
-function scheduleInflightReplayStopCheck() {
-  if (
-    postHogStopReplayTimer !== undefined ||
-    lastConfiguredPostHogSessionRecording === true ||
-    postHogStopReplayAttempts >= POSTHOG_LOADED_STATE_CHECK_ATTEMPTS
-  ) {
-    return;
-  }
-
-  postHogStopReplayTimer = globalThis.setTimeout(() => {
-    postHogStopReplayTimer = undefined;
-    if (lastConfiguredPostHogSessionRecording === true) {
-      postHogStopReplayAttempts = 0;
-      return;
-    }
-
-    if (posthog.sessionRecordingStarted?.()) {
-      posthog.stopSessionRecording?.();
-      postHogStopReplayAttempts = 0;
-      return;
-    }
-
-    postHogStopReplayAttempts += 1;
-    scheduleInflightReplayStopCheck();
-  }, POSTHOG_LOADED_STATE_CHECK_INTERVAL_MS);
-}
-
-function stopSessionRecordingAndGuardInflightStart() {
-  clearPendingReplayStop();
-  posthog.stopSessionRecording?.();
-  if (!posthog.sessionRecordingStarted?.()) {
-    scheduleInflightReplayStopCheck();
-  }
-}
-
-function syncPostHogSessionRecording(
-  previousSessionRecording: boolean | undefined,
-  nextSessionRecording: boolean
-) {
-  if (previousSessionRecording !== true && nextSessionRecording === true) {
-    clearPendingReplayStop();
-    posthog.startSessionRecording?.();
-    return;
-  }
-
-  if (previousSessionRecording === true && nextSessionRecording === false) {
-    stopSessionRecordingAndGuardInflightStart();
-  }
-}
+export type InitializePostHogBrowserOptions = PostHogSurfaceOptions;
 
 type PostHogBrowserClientConfig = ReturnType<typeof buildPostHogClientConfig>;
 
@@ -220,15 +127,12 @@ export function initializePostHogBrowser(
   const lightweight = isLightweightPostHogSurface(options);
   // A checkout path alone is not enough: the store's checkout must have declared
   // itself recordable (server-decided, see shouldRecordCheckout).
-  const sessionRecording =
-    !lightweight &&
-    isRecordableCheckoutDeclared() &&
-    isCheckoutPostHogSurface(options);
+  const sessionRecording = !lightweight && isCheckoutPostHogSurface(options);
 
   if (hasInitializedPostHogBrowser) {
     if (
       lastConfiguredPostHogLightweight !== lightweight ||
-      lastConfiguredPostHogSessionRecording !== sessionRecording
+      getActiveCheckoutSessionRecording() !== sessionRecording
     ) {
       const clientConfig = buildPostHogClientConfig(env, projectToken, {
         lightweight,
@@ -236,11 +140,15 @@ export function initializePostHogBrowser(
       });
       const { loaded: _loaded, ...runtimeConfig } = clientConfig;
       const previousLightweight = lastConfiguredPostHogLightweight;
-      const previousSessionRecording = lastConfiguredPostHogSessionRecording;
+      const previousSessionRecording = getActiveCheckoutSessionRecording();
       posthog.set_config(runtimeConfig);
       lastConfiguredPostHogLightweight = lightweight;
-      lastConfiguredPostHogSessionRecording = sessionRecording;
-      syncPostHogSessionRecording(previousSessionRecording, sessionRecording);
+      setActiveCheckoutSessionRecording(sessionRecording);
+      syncPostHogSessionRecording(
+        posthog,
+        previousSessionRecording,
+        sessionRecording
+      );
       maybeReloadPostHogRemoteConfig(previousLightweight, lightweight);
       maybeReloadPostHogFeatureFlags(previousLightweight, lightweight);
     }
@@ -257,7 +165,7 @@ export function initializePostHogBrowser(
 
   try {
     lastConfiguredPostHogLightweight = lightweight;
-    lastConfiguredPostHogSessionRecording = sessionRecording;
+    setActiveCheckoutSessionRecording(sessionRecording);
     posthog.init(projectToken, {
       ...initConfig,
       loaded(posthogInstance) {
@@ -281,13 +189,9 @@ export function initializePostHogBrowser(
     hasInitializedPostHogBrowser = true;
     markPostHogBrowserInitialized();
     connectCheckoutRecorder({
-      isRecordingConfigured: () =>
-        lastConfiguredPostHogSessionRecording === true,
+      isRecordingConfigured: () => getActiveCheckoutSessionRecording() === true,
       refresh: () => initializePostHogBrowser(env, logger),
-      stop: () => {
-        lastConfiguredPostHogSessionRecording = false;
-        stopSessionRecordingAndGuardInflightStart();
-      },
+      stop: () => stopCheckoutSessionRecording(posthog),
     });
     postHogLoadedStateCheckAttempts = 0;
     flushPendingPostHogPageviewsIfClientLoaded();
@@ -296,7 +200,7 @@ export function initializePostHogBrowser(
   } catch (error) {
     isPostHogReadyForCapture = false;
     lastConfiguredPostHogLightweight = undefined;
-    lastConfiguredPostHogSessionRecording = undefined;
+    setActiveCheckoutSessionRecording(undefined);
     throw error;
   }
 }

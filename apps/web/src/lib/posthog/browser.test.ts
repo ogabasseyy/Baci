@@ -508,45 +508,6 @@ describe('initializePostHogBrowser', () => {
     }
   });
 
-  it('reapplies stopSessionRecording if an inflight recorder finishes loading after leaving checkout', async () => {
-    vi.useFakeTimers();
-    const env = {
-      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
-    };
-    try {
-      vi.stubGlobal('location', {
-        hostname: 'ogabassey.com',
-        pathname: '/checkout',
-        href: 'https://ogabassey.com/checkout',
-      });
-      const { initializePostHogBrowser } = await importBrowserInitializer();
-      (
-        await import('@/lib/posthog/checkout-recording-boundary')
-      ).declareRecordableCheckout();
-
-      initializePostHogBrowser(env, console, {
-        lightweight: false,
-        pathname: '/checkout',
-        hostname: 'ogabassey.com',
-      });
-
-      mocks.posthogSessionRecordingStarted.mockReturnValue(false);
-      initializePostHogBrowser(env, console, {
-        lightweight: false,
-        pathname: '/orders',
-        hostname: 'ogabassey.com',
-      });
-      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledTimes(1);
-
-      mocks.posthogSessionRecordingStarted.mockReturnValue(true);
-      await vi.advanceTimersByTimeAsync(250);
-      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-      vi.unstubAllGlobals();
-    }
-  });
-
   it('enables session recording on initial load of a checkout route', async () => {
     const env = {
       NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',

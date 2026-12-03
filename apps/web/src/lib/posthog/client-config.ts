@@ -1,5 +1,6 @@
 import type { CaptureResult, PostHogConfig, Properties } from 'posthog-js';
 import { buildCheckoutReplayConfig } from '@/lib/posthog/checkout-replay-config';
+import { dropLateCheckoutSnapshot } from '@/lib/posthog/checkout-replay-lifecycle';
 import { dropRecoveredChunkExceptionCapture } from '@/lib/posthog/chunk-recovery-exception-filter';
 import {
   getPostHogProxyPath,
@@ -601,7 +602,7 @@ export function buildPostHogClientConfig(
     ],
     before_send: (capture) =>
       sanitizePostHogCapture(
-        dropRecoveredChunkExceptionCapture(capture),
+        dropLateCheckoutSnapshot(dropRecoveredChunkExceptionCapture(capture)),
         projectToken,
         env
       ),

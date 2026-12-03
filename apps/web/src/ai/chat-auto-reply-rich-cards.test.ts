@@ -224,6 +224,30 @@ describe('chat-auto-reply-rich-cards', () => {
       }
     );
     expect(fractional.priceLabel).toBe('From ₦495,000.5');
+
+    const zeroPriced = enrichChatAutoReplyCard(
+      { name: 'Free Promo', slug: 'free-promo', priceLabel: 'From ₦500,000' },
+      {
+        ...inspectedOnlyExpensive,
+        variants: [
+          {
+            id: 'v-free',
+            attributes: { storage: 'Promo' },
+            price: 0,
+            availability: 'in_stock',
+            condition: 'new',
+          },
+          {
+            id: 'v-paid',
+            attributes: { storage: '256GB' },
+            price: 500000,
+            availability: 'in_stock',
+            condition: 'new',
+          },
+        ],
+      }
+    );
+    expect(zeroPriced.priceLabel).toBe('From ₦0');
   });
 
   it('returns undefined when fewer than 2 products are present', () => {

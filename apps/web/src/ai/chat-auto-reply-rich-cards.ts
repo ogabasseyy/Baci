@@ -73,9 +73,9 @@ function formatInspectedPriceLabel(
   const pricedVariants = inStock.length > 0 ? inStock : inspected.variants;
   const prices = pricedVariants
     .map((v) => v.price)
-    .filter((price) => Number.isFinite(price) && price > 0);
+    .filter((price) => Number.isFinite(price) && price >= 0);
   const amount = prices.length > 0 ? Math.min(...prices) : inspected.price;
-  if (!Number.isFinite(amount) || amount <= 0) return undefined;
+  if (!Number.isFinite(amount) || amount < 0) return undefined;
   const formatted = formatMoneyLabel(amount, inspected.currency);
   return inspected.variants.length > 0 ? `From ${formatted}` : formatted;
 }

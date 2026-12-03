@@ -3,6 +3,38 @@ builder-auth.usebaci.com {
 		output discard
 	}
 	@broker path /.well-known/openid-configuration /.well-known/oauth-authorization-server /auth /token /jwks /token/revocation /session/end /interaction/* /upstream/callback
+	@resume {
+		method GET
+		path_regexp resume ^/auth/[A-Za-z0-9_-]{43}$
+	}
+	handle @resume {
+		reverse_proxy 127.0.0.1:18791 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
+	@onboardingCancel {
+		method GET
+		path /onboarding/cancel
+	}
+	handle @onboardingCancel {
+		reverse_proxy 127.0.0.1:18791 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
+	@onboardingReceipt {
+		method POST
+		path /onboarding/receipt
+	}
+	handle @onboardingReceipt {
+		request_body {
+			max_size 8KB
+		}
+		reverse_proxy 127.0.0.1:18791 {
+			header_up -Cookie
+			header_up -Authorization
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
 	handle @broker {
 		reverse_proxy 127.0.0.1:18791 {
 			header_up -X-Baci-Execution-Origin-Key

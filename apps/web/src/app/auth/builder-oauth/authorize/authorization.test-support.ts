@@ -6,6 +6,7 @@ const {
   approveAuthorization,
   denyAuthorization,
   getOrigin,
+  setCookie,
   notFound,
   redirect,
 } = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const {
   approveAuthorization: vi.fn(),
   denyAuthorization: vi.fn(),
   getOrigin: vi.fn(),
+  setCookie: vi.fn(),
   notFound: vi.fn(() => {
     throw Error('not-found');
   }),
@@ -29,10 +31,12 @@ export {
   getOrigin,
   getUser,
   redirect,
+  setCookie,
 };
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
+  cookies: async () => ({ set: setCookie }),
   headers: async () => new Headers({ origin: getOrigin() }),
 }));
 vi.mock('next/navigation', () => ({ notFound, redirect }));

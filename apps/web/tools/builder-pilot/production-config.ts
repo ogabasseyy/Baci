@@ -62,6 +62,13 @@ export function parseProductionAuthConfig(input: unknown) {
         config.signingKeys.length ||
       new Set(Object.values(config.vault.keys)).size !== keys.size ||
       config.cookieKeys.includes(config.upstream.clientSecret) ||
+      (config.onboarding &&
+        [
+          config.upstream.clientSecret,
+          ...config.cookieKeys,
+          ...Object.values(config.vault.keys),
+          ...config.signingKeys.map((key) => key.d),
+        ].includes(config.onboarding.key)) ||
       config.signingKeys.some(
         (key) =>
           config.cookieKeys.includes(key.d) ||
@@ -78,6 +85,7 @@ export function parseProductionAuthConfig(input: unknown) {
     return {
       databaseUrl: config.databaseUrl,
       pilot: config.pilot,
+      ...(config.onboarding ? { onboarding: config.onboarding } : {}),
       provider: {
         issuer: BUILDER_PILOT_ISSUER,
         resource: BUILDER_PILOT_RESOURCE,

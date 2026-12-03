@@ -142,3 +142,35 @@ test('accepts the runtime connection lifetime ceiling and rejects higher values'
     );
   }
 });
+
+test('accepts a dedicated enrollment key and rejects reuse of a vault key', async () => {
+  const config = await fixture();
+  const onboarding = {
+    enrollmentId: '33333333-3333-4333-8333-333333333333',
+    notBefore: Date.now() - 60_000,
+    email: 'pilot@example.test',
+    businessName: 'Pilot Studio',
+    requestedSlug: 'pilot-studio',
+    key: randomBytes(32).toString('base64url'),
+  };
+  assert.deepEqual(
+    parseProductionAuthConfig({ ...config, onboarding }).onboarding,
+    onboarding
+  );
+  assert.throws(
+    () =>
+      parseProductionAuthConfig({
+        ...config,
+        onboarding: { ...onboarding, notBefore: Date.now() + 600_000 },
+      }),
+    /INVALID_AUTH_CONFIG/
+  );
+  assert.throws(
+    () =>
+      parseProductionAuthConfig({
+        ...config,
+        onboarding: { ...onboarding, key: config.vault.keys.v1 },
+      }),
+    /INVALID_AUTH_CONFIG/
+  );
+});

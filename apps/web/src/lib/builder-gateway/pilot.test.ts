@@ -15,7 +15,11 @@ const merchantId = '62222222-2222-4222-8222-222222222222';
 const connectionId = '53333333-3333-4333-8333-333333333333';
 const otherId = '44444444-4444-4444-8444-444444444444';
 
-async function fixture() {
+async function fixture(
+  readEnrolledTarget?: Parameters<
+    typeof createBuilderPilotGateway
+  >[0]['readEnrolledTarget']
+) {
   const { publicKey, privateKey } = await generateKeyPair('ES256', {
     extractable: true,
   });
@@ -35,6 +39,7 @@ async function fixture() {
   const gateway = createBuilderPilotGateway({
     ownerId,
     merchantId,
+    readEnrolledTarget,
     jwks: { keys: [await exportJWK(publicKey)] },
     supabase: { url: 'https://example.invalid', anonKey: 'unused' },
     authRuntime: { readConnection, resolveLinkedAccessToken },
@@ -43,11 +48,12 @@ async function fixture() {
   const mcp = gateway.createMcpDependencies(dispatcher);
   const mint = (
     audience: string | string[] = BUILDER_PILOT_RESOURCE,
-    issuer = BUILDER_PILOT_ISSUER
+    issuer = BUILDER_PILOT_ISSUER,
+    subject = ownerId
   ) =>
     new SignJWT({ connectionId, grantVersion: 1, scope: row.scopes.join(' ') })
       .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt' })
-      .setSubject(ownerId)
+      .setSubject(subject)
       .setIssuer(issuer)
       .setAudience(audience)
       .setExpirationTime('1m')
@@ -143,4 +149,44 @@ it('uses pilot discovery for gateway auth challenges', async () => {
   expect(response.headers.get('www-authenticate')).toContain(
     BUILDER_PILOT_METADATA_URL
   );
+});
+
+it('adds only the exact enrolled pair after its private store allocation', async () => {
+  const enrolledMerchant = '35555555-5555-4555-8555-555555555555';
+  const readTarget = vi
+    .fn<
+      NonNullable<
+        Parameters<typeof createBuilderPilotGateway>[0]['readEnrolledTarget']
+      >
+    >()
+    .mockResolvedValue(null);
+  const { mcp, mint, readConnection, row } = await fixture(readTarget);
+  const token = await mint(
+    BUILDER_PILOT_RESOURCE,
+    BUILDER_PILOT_ISSUER,
+    otherId
+  );
+  const enrolled = {
+    actorUserId: otherId,
+    allowedMerchantIds: [enrolledMerchant],
+  };
+  readConnection.mockResolvedValue({ ...row, ...enrolled });
+  await expect(mcp.verifyAccessToken(token)).rejects.toThrow('Reconnect Baci');
+  readTarget.mockResolvedValue({
+    actorUserId: otherId,
+    merchantId: enrolledMerchant,
+  });
+  await expect(mcp.verifyAccessToken(token)).resolves.toBeUndefined();
+  readConnection.mockResolvedValue({
+    ...row,
+    ...enrolled,
+    allowedMerchantIds: [merchantId],
+  });
+  await expect(mcp.verifyAccessToken(token)).rejects.toThrow('Reconnect Baci');
+  readConnection.mockResolvedValue({
+    ...row,
+    ...enrolled,
+    allowCreateStore: true,
+  });
+  await expect(mcp.verifyAccessToken(token)).rejects.toThrow('Reconnect Baci');
 });

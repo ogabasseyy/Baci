@@ -36,7 +36,7 @@ export async function GET(request?: NextRequest) {
     ) {
       return Response.json({ active: false }, { status: 503, headers });
     }
-    runtime?.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
+    await runtime?.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });
@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
       { status: 400, headers }
     );
   try {
-    runtime.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
+    await runtime.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });

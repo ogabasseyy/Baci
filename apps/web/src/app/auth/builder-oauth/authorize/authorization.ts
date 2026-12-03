@@ -10,12 +10,13 @@ import {
 // The registered upstream client returns exclusively to the dedicated broker.
 export const SITE_ORIGIN = 'https://usebaci.com';
 export const AUTHORIZATION_PATH = '/auth/builder-oauth/authorize';
-const BUILDER_CALLBACK = 'https://builder-auth.usebaci.com/upstream/callback';
+export const BUILDER_CALLBACK =
+  'https://builder-auth.usebaci.com/upstream/callback';
 type BuilderCallback = `${typeof BUILDER_CALLBACK}${string}`;
 
 type OAuth = Awaited<ReturnType<typeof createClient>>['auth']['oauth'];
 
-export async function readBuilderConsent(
+export function readBuilderConsent(
   oauth: OAuth,
   authorizationId: string,
   actorUserId: string
@@ -28,22 +29,40 @@ export async function readBuilderConsent(
     clientId: process.env.BACI_BUILDER_UPSTREAM_OAUTH_CLIENT_ID,
     ownerId: process.env.BACI_BUILDER_UPSTREAM_OAUTH_OWNER_ID,
   });
-  if (!bindings.success || bindings.data.ownerId !== actorUserId) return null;
+  if (!bindings.success || bindings.data.ownerId !== actorUserId)
+    return Promise.resolve(null);
+  return readDedicatedBuilderConsent(
+    oauth,
+    authorizationId,
+    actorUserId,
+    bindings.data.clientId
+  );
+}
 
+export async function readDedicatedBuilderConsent(
+  oauth: OAuth,
+  authorizationId: string,
+  actorUserId: string,
+  clientId: string
+): Promise<
+  | { kind: 'pending' }
+  | { kind: 'approved'; destination: BuilderCallback }
+  | null
+> {
   const { data, error } = await oauth.getAuthorizationDetails(authorizationId);
   if (error || !data) return null;
   const details = upstreamAuthorizationConsent.safeParse(data);
   if (
     details.success &&
     details.data.authorization_id === authorizationId &&
-    details.data.client.id === bindings.data.clientId &&
+    details.data.client.id === clientId &&
     details.data.user.id === actorUserId &&
     details.data.redirect_uri === BUILDER_CALLBACK
   )
     return { kind: 'pending' };
 
-  // GoTrue can return an auto-approved code without client metadata. This
-  // route pins the pilot owner and callback. Only the broker verifies the
+  // GoTrue can return an auto-approved code without client metadata.
+  // Callers pin the actor and callback. Only the broker verifies the
   // code's client binding, by exchanging it as the dedicated Supabase client.
   // Keep the callback exclusive to that upstream OAuth registration.
   const approved = upstreamApprovedRedirect.safeParse(data);

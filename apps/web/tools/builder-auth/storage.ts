@@ -104,18 +104,24 @@ export function createAuthStorage(
   return {
     providerAdapter,
     readConnection,
-    async listActiveEditConnections(after: string | null, limit: number) {
+    async listActiveEditConnections(
+      after: string | null,
+      limit: number,
+      enrolled?: BuilderPilotTarget | null
+    ) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 20)
         throw new Error('Invalid connection limit');
       if (after !== null) z.uuid().parse(after);
       const rows = await pool.query<{ id: string }>(
-        "SELECT id FROM builder_authorization.connections WHERE status='active' AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'storefront.write'=ANY(scopes) AND ($1::uuid IS NULL OR id>$1) AND ($3::uuid IS NULL OR (actor_user_id=$3 AND allowed_merchant_ids=ARRAY[$4::uuid] AND NOT allow_create_store AND 'storefront.read'=ANY(scopes) AND scopes <@ $5::text[])) ORDER BY id LIMIT $2",
+        "SELECT id FROM builder_authorization.connections WHERE status='active' AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'storefront.write'=ANY(scopes) AND ($1::uuid IS NULL OR id>$1) AND ($3::uuid IS NULL OR (((actor_user_id=$3 AND allowed_merchant_ids=ARRAY[$4::uuid]) OR (actor_user_id=$6 AND allowed_merchant_ids=ARRAY[$7::uuid])) AND NOT allow_create_store AND 'storefront.read'=ANY(scopes) AND scopes <@ $5::text[])) ORDER BY id LIMIT $2",
         [
           after,
           limit,
           pilot?.actorUserId ?? null,
           pilot?.merchantId ?? null,
           builderPilotScopes,
+          enrolled?.actorUserId ?? null,
+          enrolled?.merchantId ?? null,
         ]
       );
       return rows.rows.map((row) => row.id);
@@ -259,6 +265,17 @@ export function createAuthStorage(
       await pool.query(
         "INSERT INTO builder_authorization.transactions(id_hash,browser_hash,sealed,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')",
         [idHash, browserHash, opaque.seal(value, `transaction:${idHash}`)]
+      );
+    },
+    async putOnboardingReceipt(marker: string, receipt: string, value: string) {
+      await pool.query(
+        "INSERT INTO builder_authorization.transactions(id_hash,browser_hash,sealed,expires_at) VALUES($1,$1,$2,now()+interval '10 minutes'),($3,$3,$4,now()+interval '10 minutes')",
+        [
+          marker,
+          opaque.seal(true, `transaction:${marker}`),
+          receipt,
+          opaque.seal(value, `transaction:${receipt}`),
+        ]
       );
     },
     async takeTransaction(idHash: string, browserHash: string) {

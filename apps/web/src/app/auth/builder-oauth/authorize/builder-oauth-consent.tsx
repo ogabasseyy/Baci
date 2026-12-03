@@ -17,7 +17,7 @@ export async function BuilderOAuthConsent({
   const params = await searchParams;
   if (params.cancelled === '1' && params.authorization_id === undefined) {
     return (
-      <main className="mx-auto max-w-md space-y-6 px-6 py-16">
+      <main id="main-content" className="mx-auto max-w-md space-y-6 px-6 py-16">
         <h1 className="text-2xl font-semibold">
           Baci Storefront Builder reconnect stopped
         </h1>
@@ -58,7 +58,7 @@ export async function BuilderOAuthConsent({
   if (consent.kind === 'approved') redirect(consent.destination);
 
   return (
-    <main className="mx-auto max-w-md space-y-6 px-6 py-16">
+    <main id="main-content" className="mx-auto max-w-md space-y-6 px-6 py-16">
       <h1 className="text-2xl font-semibold">
         Connect Baci Storefront Builder
       </h1>

@@ -16,9 +16,26 @@ const privateKey = z.strictObject({
   alg: z.literal('ES256'),
   kid: z.string().min(1).max(100),
 });
+export const pilotEnrollmentSchema = z.strictObject({
+  enrollmentId: z.uuid(),
+  notBefore: z
+    .number()
+    .int()
+    .positive()
+    .refine((value) => value <= Date.now()),
+  email: z
+    .email()
+    .max(254)
+    .refine((email) => email === email.toLowerCase()),
+  businessName: z.string().trim().min(2).max(200),
+  requestedSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/),
+});
+export type PilotEnrollment = z.infer<typeof pilotEnrollmentSchema>;
+
 export const builderPilotSchema = z.strictObject({
   databaseUrl: z.string().min(1).max(4096),
   pilot: z.strictObject({ actorUserId: z.uuid(), merchantId: z.uuid() }),
+  onboarding: pilotEnrollmentSchema.extend({ key: bytes32 }).optional(),
   clientId: z.literal('baci-chatgpt-builder-v1'),
   callback: z.string().url(),
   cookieKeys: z.array(z.string().min(32).max(256)).min(1).max(3),

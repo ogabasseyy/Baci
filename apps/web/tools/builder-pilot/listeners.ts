@@ -143,7 +143,18 @@ export async function listenPilot(
 
   const auth = serve((request, response) => {
     const path = requestPath(request);
-    if (!brokerRoutes.has(path) && !path.startsWith('/interaction/')) {
+    const receipt =
+      request.method === 'POST' && request.url === '/onboarding/receipt';
+    const cancel = request.method === 'GET' && path === '/onboarding/cancel';
+    const resume =
+      request.method === 'GET' && /^\/auth\/[A-Za-z0-9_-]{43}$/.test(path);
+    if (
+      !receipt &&
+      !cancel &&
+      !resume &&
+      !brokerRoutes.has(path) &&
+      !path.startsWith('/interaction/')
+    ) {
       deny(response);
       return;
     }

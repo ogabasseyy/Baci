@@ -12,7 +12,13 @@ Run `pnpm exec tsc -p tsconfig.builder-pilot.json` from `apps/web`. Check the se
 
 The normal Supabase consent route at `https://usebaci.com/auth/builder-oauth/authorize` is deployed separately with the platform release. Verify that route before repeating the full ChatGPT browser flow through discovery, consent, private edit, build, and preview. Local tests cover the isolated contracts and cannot establish live acceptance.
 
-The pilot accepts one existing synthetic store and its owner. Preserve the legacy builder and commerce registrations. Register the exact ChatGPT callback shown for the dedicated public PKCE client. Verify issuer discovery, protected-resource metadata and consent before testing upload, build, revision and authenticated preview. Stop before publication or checkout submission. Keep reviewer credentials and ticket URLs out of logs and evidence.
+The default pilot accepts one existing synthetic store and its owner. An optional enrollment adds one verified synthetic email for new-merchant testing. Preserve the legacy builder and commerce registrations. Register the exact ChatGPT callback shown for the dedicated public PKCE client. Verify issuer discovery, protected-resource metadata and consent before testing upload, build, revision and authenticated preview. Stop before publication or checkout submission. Keep reviewer credentials and ticket URLs out of logs and evidence.
+
+### New-merchant rehearsal
+
+Configure the optional `onboarding` object with a fresh synthetic email, a new enrollment UUID, business name, requested private slug, a fixed enrollment start time (`notBefore`, Unix milliseconds), and a separate 32-byte base64url signing key. Keep the start time and enrollment UUID stable across retries. The production apex needs the same email and key in its server-only `BACI_BUILDER_ONBOARDING_EMAIL` and `BACI_BUILDER_ONBOARDING_KEY` settings. Preserve the existing broker signing, vault, cookie and upstream OAuth credentials when updating an installed pilot.
+
+Start the connection from the private ChatGPT draft. Declining on the branded Baci screen must return to the client before an email or store is created. On approval, verify the new email and follow the callback back to ChatGPT. Confirm tool discovery, read the linked store, build and edit a private preview, then reconnect and verify the same store is returned. Record the verified store count and publication state without recording email codes, private links or signed intents. A direct MCP probe covers a different entry point and cannot establish that ChatGPT completed the flow.
 
 When refreshing the active Caddy fragment, retain the host-local OpenAI domain verification matcher, response and import. Keep its proof value on the host. Compare the effective configuration before reloading, then confirm the existing proof URL still returns its expected response without recording the value.
 

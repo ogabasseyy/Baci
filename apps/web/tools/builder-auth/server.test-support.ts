@@ -61,9 +61,17 @@ export async function exerciseBroker(isPilot: boolean) {
         );
         assert.equal(innerReturn.status, 303);
         assert.equal(innerReturn.referrerPolicy, 'no-referrer');
+        assert.match(
+          innerReturn.contentSecurityPolicy ?? '',
+          /form-action 'self';/
+        );
         const consent = await send(requireString(innerReturn.location));
         assert.equal(consent.status, 200);
         assert.equal(consent.referrerPolicy, 'strict-origin');
+        assert.match(
+          consent.contentSecurityPolicy ?? '',
+          /form-action 'self' https:\/\/chatgpt\.com;/
+        );
         assert(!consent.text.includes('dedicated-upstream'));
         assert(!consent.text.includes('refreshToken'));
         if (pilot) {

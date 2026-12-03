@@ -5,6 +5,7 @@ type BrowserResponse = {
   status: number;
   location?: string;
   referrerPolicy?: string;
+  contentSecurityPolicy?: string;
   text: string;
 };
 
@@ -64,6 +65,8 @@ export function createTestBrowser(issuer: string, transportOrigin = issuer) {
             resolve({
               status: res.statusCode ?? 500,
               location: res.headers.location,
+              contentSecurityPolicy:
+                res.headers['content-security-policy']?.toString(),
               referrerPolicy: res.headers['referrer-policy']?.toString(),
               text,
             })

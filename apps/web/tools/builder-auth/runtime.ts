@@ -6,10 +6,12 @@ import {
   BUILDER_PILOT_RESOURCE,
 } from '../../src/lib/builder-connector/resource.ts';
 import { createLinkedEditRunner } from './edit-runner.ts';
+import { createBuilderOnboarding } from './onboarding-receipt.ts';
 import { createOpaqueVault } from './opaque-vault.ts';
 import {
   type BuilderPilotTarget,
-  matchesBuilderPilotTarget,
+  matchesPilotConnection,
+  type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import { createBuilderProvider, type ProviderSettings } from './provider.ts';
 import { createBuilderAuthHandler } from './server.ts';
@@ -32,6 +34,14 @@ export async function createBuilderAuthRuntime(settings: {
   supabase: { url: string; anonKey: string };
   connectionTtlSeconds: number;
   pilot?: BuilderPilotTarget;
+  readEnrolledTarget?: ReadEnrolledPilotTarget;
+  onboarding?: {
+    key: string;
+    email: string;
+    enrollmentId: string;
+    notBefore: number;
+    provision: (actorUserId: string, accessToken: string) => Promise<string>;
+  };
   authenticateDisconnect: (request: IncomingMessage) => Promise<string>;
 }) {
   const pilot = settings.pilot
@@ -49,6 +59,18 @@ export async function createBuilderAuthRuntime(settings: {
       : canonicalIssuer || canonicalResource
   )
     throw new Error('Invalid builder pilot issuer or resource');
+  const { onboarding, readEnrolledTarget } = settings;
+  if (onboarding && (!pilot || !readEnrolledTarget))
+    throw new Error('Invalid builder onboarding binding');
+  if (
+    onboarding &&
+    (settings.provider.cookieKeys.includes(onboarding.key) ||
+      settings.provider.jwks.keys.some(
+        (jwk) => 'd' in jwk && jwk.d === onboarding.key
+      ) ||
+      settings.upstream.clientSecret === onboarding.key)
+  )
+    throw new Error('Builder keys must be separate');
   const check = await settings.pool.query<{
     role: string;
     member: boolean;
@@ -76,7 +98,8 @@ export async function createBuilderAuthRuntime(settings: {
       settings.provider.jwks.keys.some(
         (jwk) => 'd' in jwk && jwk.d === encoded
       ) ||
-      settings.upstream.clientSecret === encoded
+      settings.upstream.clientSecret === encoded ||
+      onboarding?.key === encoded
     )
       throw new Error('Builder keys must be separate');
   }
@@ -86,11 +109,29 @@ export async function createBuilderAuthRuntime(settings: {
     createOpaqueVault(settings.vault.activeKeyId, settings.vault.keys),
     pilot
   );
+  const onboardingFlow = onboarding
+    ? createBuilderOnboarding({
+        storage,
+        issuer: settings.provider.issuer,
+        webOrigin: 'https://usebaci.com',
+        key: onboarding.key,
+        email: onboarding.email,
+        enrollmentId: onboarding.enrollmentId,
+        notBefore: onboarding.notBefore,
+      })
+    : undefined;
   const upstream = await createUpstreamOAuth(settings.upstream);
-  const provider = createBuilderProvider(settings.provider, storage, pilot);
+  const provider = createBuilderProvider(
+    settings.provider,
+    storage,
+    pilot,
+    settings.readEnrolledTarget
+  );
   const readConnection: typeof storage.readConnection = async (id) => {
     const row = await storage.readConnection(id);
-    return row && (!pilot || matchesBuilderPilotTarget(row, pilot))
+    return row &&
+      (!pilot ||
+        (await matchesPilotConnection(row, pilot, settings.readEnrolledTarget)))
       ? row
       : null;
   };
@@ -115,13 +156,45 @@ export async function createBuilderAuthRuntime(settings: {
     connectionTtlSeconds: settings.connectionTtlSeconds,
     authenticateDisconnect: settings.authenticateDisconnect,
     pilot,
+    ...(onboarding && onboardingFlow && readEnrolledTarget
+      ? {
+          createOnboardingStart: onboardingFlow.createOnboardingStart,
+          handleOnboardingReceipt: onboardingFlow.handleReceipt,
+          verifyApprovedOnboarding: async ({
+            subject,
+            accessToken,
+            state,
+            clientId,
+          }) => {
+            if (
+              !(await onboardingFlow.takeApprovedReceipt({
+                subject,
+                state,
+                clientId,
+              }))
+            )
+              return null;
+            const merchantId = await onboarding.provision(subject, accessToken);
+            const target = await readEnrolledTarget();
+            return target?.actorUserId === subject &&
+              target.merchantId === merchantId
+              ? merchantId
+              : null;
+          },
+        }
+      : {}),
   });
   return {
     handler,
     readConnection,
     resolveLinkedAccessToken,
     editRunner: createLinkedEditRunner({
-      listConnections: storage.listActiveEditConnections,
+      listConnections: async (after, limit) =>
+        storage.listActiveEditConnections(
+          after,
+          limit,
+          await settings.readEnrolledTarget?.()
+        ),
       readConnection,
       resolveLinkedAccessToken,
       resolveUser: (token) => getLinkedUser(settings.supabase, token),

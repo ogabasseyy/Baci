@@ -27,6 +27,10 @@ import {
   pilotExperienceTools,
 } from '../../../builder-mcp-server/pilot-tools';
 import type { BuilderMcpDependencies } from '../../../builder-mcp-server/registry';
+import {
+  createPilotTargetMatcher,
+  type ReadEnrolledPilotTarget,
+} from '../../../tools/builder-auth/pilot-policy';
 import { type BuilderGatewayHandler, createBuilderGateway } from './gateway';
 
 export function createBuilderPilotGateway(settings: {
@@ -42,9 +46,15 @@ export function createBuilderPilotGateway(settings: {
   supabase: Parameters<typeof createBuilderUserClientResolver>[0]['supabase'];
   ownerId: string;
   merchantId: string;
+  readEnrolledTarget?: ReadEnrolledPilotTarget;
 }) {
   const ownerId = z.uuid().parse(settings.ownerId);
   const merchantId = z.uuid().parse(settings.merchantId);
+  const matchesTarget = createPilotTargetMatcher({
+    ownerId,
+    merchantId,
+    readEnrolledTarget: settings.readEnrolledTarget,
+  });
   const authenticateCanonical = createBuilderAuthenticator({
     key: createLocalJWKSet(settings.jwks),
     issuer: BUILDER_PILOT_ISSUER,
@@ -52,28 +62,33 @@ export function createBuilderPilotGateway(settings: {
     exactAudience: true,
     readConnection: settings.authRuntime.readConnection,
   });
-  const assertPilotIdentity = (identity: BuilderIdentity) => {
+  const assertPilotIdentity = async (identity: BuilderIdentity) => {
     if (
-      identity.actorUserId !== ownerId ||
       identity.allowedMerchantIds.length !== 1 ||
-      identity.allowedMerchantIds[0] !== merchantId ||
       identity.allowCreateStore ||
       identity.scopes.has('storefront.publish')
     ) {
       throw new BuilderAuthenticationError();
     }
+    if (
+      !(await matchesTarget(
+        identity.actorUserId,
+        identity.allowedMerchantIds[0]
+      ))
+    )
+      throw new BuilderAuthenticationError();
   };
   const authenticate = async (request: Request) => {
     const identity = await authenticateCanonical(request);
-    assertPilotIdentity(identity);
+    await assertPilotIdentity(identity);
     return identity;
   };
   const resolveLinkedUser = createBuilderUserClientResolver({
     supabase: settings.supabase,
     resolveLinkedAccessToken: settings.authRuntime.resolveLinkedAccessToken,
   });
-  const resolveUserClient: typeof resolveLinkedUser = (identity) => {
-    assertPilotIdentity(identity);
+  const resolveUserClient: typeof resolveLinkedUser = async (identity) => {
+    await assertPilotIdentity(identity);
     return resolveLinkedUser(identity);
   };
   const list = createListStorefrontsService({ resolveUserClient });
@@ -86,7 +101,11 @@ export function createBuilderPilotGateway(settings: {
         identity,
         builderInputSchemas.list_storefronts.parse(input)
       );
-      if (result.stores.some((store) => store.storefrontId !== merchantId)) {
+      if (
+        result.stores.some(
+          (store) => store.storefrontId !== identity.allowedMerchantIds[0]
+        )
+      ) {
         throw new DraftServiceError('NOT_FOUND');
       }
       return result;

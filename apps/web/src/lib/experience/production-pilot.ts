@@ -1,4 +1,5 @@
 import { BUILDER_PILOT_MCP_ORIGIN } from '@/lib/builder-connector/resource';
+import type { ReadEnrolledPilotTarget } from '../../../tools/builder-auth/pilot-policy';
 import { installExperienceExecutionOrigin } from './execution-origin-runtime';
 import { installPilotExperienceOwnerRuntime } from './owner-runtime';
 import {
@@ -15,6 +16,7 @@ export function createProductionExperiencePilot(
   > & {
     merchantId: string;
     ownerId: string;
+    readEnrolledTarget?: ReadEnrolledPilotTarget;
     remoteCapture: NonNullable<PrivateExperienceSettings['remoteCapture']>;
   }
 ) {

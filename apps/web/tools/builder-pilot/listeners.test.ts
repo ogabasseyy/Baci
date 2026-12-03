@@ -104,6 +104,27 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
   });
   try {
     expect((await get(auth.port, authHost, '/jwks')).body).toBe('auth');
+    const resume = `/auth/${'r'.repeat(43)}`;
+    expect((await get(auth.port, authHost, resume)).body).toBe('auth');
+    expect((await get(auth.port, authHost, resume, 'POST')).status).toBe(404);
+    expect((await get(auth.port, authHost, `${resume}/extra`)).status).toBe(
+      404
+    );
+    expect(
+      (await get(auth.port, authHost, '/onboarding/cancel?state=test')).body
+    ).toBe('auth');
+    expect(
+      (await get(auth.port, authHost, '/onboarding/cancel', 'POST')).status
+    ).toBe(404);
+    expect(
+      (await get(auth.port, authHost, '/onboarding/receipt', 'POST')).body
+    ).toBe('auth');
+    expect((await get(auth.port, authHost, '/onboarding/receipt')).status).toBe(
+      404
+    );
+    expect(
+      (await get(auth.port, authHost, '/onboarding/receipt?x=1', 'POST')).status
+    ).toBe(404);
     expect((await get(auth.port, BUILDER_PILOT_MCP_HOST, '/jwks')).status).toBe(
       404
     );

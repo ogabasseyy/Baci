@@ -8,7 +8,8 @@ type ConnectionScope =
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
-  matchesBuilderPilotTarget,
+  matchesPilotConnection,
+  type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 export interface ProviderSettings {
@@ -28,7 +29,8 @@ function https(value: string) {
 export function createBuilderProvider(
   settings: ProviderSettings,
   storage: AuthStorage,
-  pilot?: BuilderPilotTarget
+  pilot?: BuilderPilotTarget,
+  readEnrolledTarget?: ReadEnrolledPilotTarget
 ) {
   if (
     https(settings.issuer).pathname !== '/' ||
@@ -81,7 +83,8 @@ export function createBuilderProvider(
         row.revokedAt ||
         Date.parse(row.expiresAt) <= Date.now() ||
         row.actorUserId !== token.accountId ||
-        (pilot && !matchesBuilderPilotTarget(row, pilot)) ||
+        (pilot &&
+          !(await matchesPilotConnection(row, pilot, readEnrolledTarget))) ||
         [...token.scopes].some(
           (scope) => !row.scopes.includes(scope as ConnectionScope)
         )

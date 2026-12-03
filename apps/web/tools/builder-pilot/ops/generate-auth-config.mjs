@@ -46,6 +46,7 @@ function generate() {
     callback,
     publishableKey,
     connectionTtlSeconds,
+    onboarding,
   } = readJSON(operatorDir, 'auth-input.json');
   const { databaseUrl } = readJSON(priorDir, 'broker-db-registration.json');
   const { issuer, clientId, clientSecret } = readJSON(
@@ -59,6 +60,7 @@ function generate() {
   const auth = {
     databaseUrl,
     pilot: { actorUserId, merchantId },
+    ...(onboarding === undefined ? {} : { onboarding }),
     clientId: 'baci-chatgpt-builder-v1',
     callback,
     cookieKeys: [randomBytes(32).toString('base64url')],

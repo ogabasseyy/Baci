@@ -1,0 +1,40 @@
+.page {
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  padding: clamp(1rem, 5vw, 4rem);
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.page > main {
+  width: 100%;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--background);
+  box-shadow: 0 1rem 3rem color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+
+.page h1 {
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.page p {
+  line-height: 1.55;
+}
+
+.page input,
+.page button {
+  min-height: 2.75rem;
+}
+
+@media (max-height: 38rem) {
+  .page {
+    align-content: start;
+  }
+}

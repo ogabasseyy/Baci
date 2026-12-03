@@ -17,7 +17,7 @@ export async function getLinkedUser(
   });
   const { data, error } = await client.auth.getUser();
   if (error || !data.user) throw new Error('Reconnect Baci to continue.');
-  return { actorUserId: data.user.id, client };
+  return { actorUserId: data.user.id, client, user: data.user };
 }
 export async function getOwnedMerchant(
   config: { url: string; anonKey: string; fetchImpl?: typeof fetch },

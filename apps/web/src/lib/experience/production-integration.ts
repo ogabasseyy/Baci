@@ -3,6 +3,10 @@ import type {
   PublicBootstrap,
 } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  type BuilderPilotAdmission,
+  createPilotTargetMatcher,
+} from '../../../tools/builder-auth/pilot-policy';
 import { captureExperience } from '../../../tools/experience-runner/capture-route';
 import { createProductionPreviewDelivery } from '../../../tools/experience-runner/preview-delivery';
 import { createRunnerExecutor } from '../../../tools/experience-runner/runner-transport';
@@ -46,14 +50,9 @@ export interface PrivateExperienceSettings {
   remoteCapture?: ReturnType<typeof createPrivateExperienceCapture>;
 }
 
-interface PilotOwner {
-  merchantId: string;
-  ownerId: string;
-}
-
 export function createProductionPrivateExperience(
   settings: PrivateExperienceSettings,
-  pilot?: PilotOwner
+  pilot?: BuilderPilotAdmission
 ) {
   const previewOrigin = settings.previewOrigin ?? settings.hostOrigin;
   productionDeliveryOrigins({
@@ -97,15 +96,21 @@ export function createProductionPrivateExperience(
       capture: ReturnType<typeof createPrivateExperienceCapture>;
     }
   >();
+  const matchesTarget = createPilotTargetMatcher(pilot);
   const pipelineFor = async (
     input: OwnerRequestContext,
     scope: 'storefront.read' | 'storefront.write' = 'storefront.write'
   ) => {
     if (!active) throw Error('PROFILE_DISABLED');
-    if (pilot && input.merchantId !== pilot.merchantId)
+    if (
+      pilot &&
+      !pilot.readEnrolledTarget &&
+      input.merchantId !== pilot.merchantId
+    )
       throw Error('NOT_FOUND');
     const owner = await requireExperienceOwner(input, scope);
-    if (pilot && owner.actorUserId !== pilot.ownerId) throw Error('NOT_FOUND');
+    if (!(await matchesTarget(owner.actorUserId, owner.merchantId)))
+      throw Error('NOT_FOUND');
     const merchant = await owner.supabase
       .from('merchants')
       .select('slug')
@@ -118,6 +123,12 @@ export function createProductionPrivateExperience(
       !/^[a-z0-9][a-z0-9-]{0,99}$/.test(merchant.data.slug)
     )
       throw Error('NOT_FOUND');
+    if (
+      pilot?.readEnrolledTarget &&
+      !(await matchesTarget(owner.actorUserId, owner.merchantId))
+    )
+      throw Error('NOT_FOUND');
+    if (!active) throw Error('PROFILE_DISABLED');
     const canonicalBase = settings.canonicalBase(merchant.data.slug);
     const canonicalOrigin = new URL(canonicalBase).origin;
     productionDeliveryOrigins({
@@ -186,14 +197,11 @@ export function createProductionPrivateExperience(
   const owner: ExperienceOwnerRuntime = {
     ...(pilot
       ? {
-          assertPreviewScope(merchantId: string, actorUserId: string) {
+          async assertPreviewScope(merchantId: string, actorUserId: string) {
             if (!active) throw Error('PROFILE_DISABLED');
-            if (
-              merchantId !== pilot.merchantId ||
-              actorUserId !== pilot.ownerId
-            ) {
+            if (!(await matchesTarget(actorUserId, merchantId)))
               throw Error('NOT_FOUND');
-            }
+            if (!active) throw Error('PROFILE_DISABLED');
           },
         }
       : {}),

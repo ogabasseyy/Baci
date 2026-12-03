@@ -1,7 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PerformanceReader } from './performance-read';
 export interface ExperienceOwnerRuntime {
-  assertPreviewScope?(merchantId: string, actorUserId: string): void;
+  assertPreviewScope?(
+    merchantId: string,
+    actorUserId: string
+  ): void | Promise<void>;
   readPerformance?: PerformanceReader;
   approval?: {
     load(client: SupabaseClient, approvalId: string): Promise<unknown>;

@@ -1,6 +1,10 @@
 import { X509Certificate } from 'node:crypto';
 import { createPilotAuthPool } from '../builder-auth/pilot-pool.ts';
 import { createBuilderAuthRuntime } from '../builder-auth/runtime.ts';
+import {
+  createEnrolledPilotStore,
+  type ProvisionPilotDraft,
+} from './enrolled-store.ts';
 import type { parseProductionAuthConfig } from './production-config.ts';
 import {
   authDatabaseDeadlines,
@@ -17,7 +21,8 @@ const defaultDependencies = {
 export async function openPilotAuth(
   config: AuthConfig,
   ca: string,
-  deps = defaultDependencies
+  deps = defaultDependencies,
+  provisionDraft?: ProvisionPilotDraft
 ) {
   try {
     if (!new X509Certificate(ca).ca) throw Error();
@@ -41,9 +46,40 @@ export async function openPilotAuth(
   }
   try {
     await deps.verifyRole(pool);
+    const onboarding = config.onboarding;
+    if (onboarding && !provisionDraft)
+      throw Error('MISSING_PILOT_DRAFT_PROVISIONER');
+    const enrolled =
+      onboarding && provisionDraft
+        ? createEnrolledPilotStore(
+            pool,
+            config.supabase,
+            {
+              enrollmentId: onboarding.enrollmentId,
+              notBefore: onboarding.notBefore,
+              email: onboarding.email,
+              businessName: onboarding.businessName,
+              requestedSlug: onboarding.requestedSlug,
+            },
+            config.pilot.actorUserId,
+            provisionDraft
+          )
+        : undefined;
     const authRuntime = await deps.createRuntime({
       pool,
       pilot: config.pilot,
+      ...(onboarding && enrolled
+        ? {
+            readEnrolledTarget: enrolled.readTarget,
+            onboarding: {
+              key: onboarding.key,
+              enrollmentId: onboarding.enrollmentId,
+              notBefore: onboarding.notBefore,
+              email: onboarding.email,
+              provision: enrolled.provision,
+            },
+          }
+        : {}),
       provider: config.provider,
       upstream: config.upstream,
       supabase: config.supabase,
@@ -55,6 +91,7 @@ export async function openPilotAuth(
     });
     return {
       authRuntime,
+      readEnrolledTarget: enrolled?.readTarget,
       jwks: {
         keys: config.provider.jwks.keys.map(({ kty, crv, x, y, alg, kid }) => ({
           kty,

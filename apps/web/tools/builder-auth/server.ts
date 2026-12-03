@@ -1,7 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
-import { createInteractionHandler, readForm } from './interactions.ts';
+import {
+  type CreateOnboardingStart,
+  createInteractionHandler,
+  readForm,
+  type VerifyApprovedOnboarding,
+} from './interactions.ts';
 import { validateConsentPost } from './linking.ts';
 import { acceptBuilderPilotIngress } from './pilot-ingress.ts';
 import type { BuilderPilotTarget } from './pilot-policy.ts';
@@ -17,6 +22,12 @@ export function createBuilderAuthHandler(deps: {
   supabase: { url: string; anonKey: string; fetchImpl?: typeof fetch };
   connectionTtlSeconds: number;
   pilot?: BuilderPilotTarget;
+  createOnboardingStart?: CreateOnboardingStart;
+  verifyApprovedOnboarding?: VerifyApprovedOnboarding;
+  handleOnboardingReceipt?: (
+    req: IncomingMessage,
+    res: ServerResponse
+  ) => Promise<void>;
   /** Returns a normal Baci owner after cookie authentication + CSRF verification. */
   authenticateDisconnect: (req: IncomingMessage) => Promise<string>;
 }) {
@@ -38,6 +49,15 @@ export function createBuilderAuthHandler(deps: {
     }
     try {
       const path = new URL(req.url ?? '/', deps.issuer).pathname;
+      if (
+        path === '/onboarding/receipt' &&
+        req.method === 'POST' &&
+        deps.pilot &&
+        deps.handleOnboardingReceipt
+      ) {
+        await deps.handleOnboardingReceipt(req, res);
+        return;
+      }
       if (path === '/disconnect' && req.method === 'POST') {
         validateConsentPost(
           req.headers.origin,

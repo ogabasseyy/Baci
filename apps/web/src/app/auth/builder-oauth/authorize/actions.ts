@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { upstreamAuthorizationDecision } from '@/schemas/builder-upstream-oauth';
+import { continueBuilderOAuth } from '../continuation';
 import {
   AUTHORIZATION_PATH,
   parseBuilderCallback,
@@ -38,7 +39,11 @@ export async function decideBuilderOAuthAuthorization(formData: FormData) {
     // Stopping a reconnect discards this redirect. Existing grants are managed
     // separately and this action never follows the approval URL on a stop.
     if (decision === 'deny') redirect(`${AUTHORIZATION_PATH}?cancelled=1`);
-    redirect(consent.destination);
+    await continueBuilderOAuth({
+      kind: 'callback',
+      value: consent.destination,
+    });
+    return;
   }
 
   const options = { skipBrowserRedirect: true };
@@ -49,5 +54,5 @@ export async function decideBuilderOAuthAuthorization(formData: FormData) {
   const destination = parseBuilderCallback(data?.redirect_url, decision);
   if (error || !destination) notFound();
 
-  redirect(destination);
+  await continueBuilderOAuth({ kind: 'callback', value: destination });
 }

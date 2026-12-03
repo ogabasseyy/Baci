@@ -18,6 +18,7 @@ import { openPilotNext } from './next-service';
 import { readPrivateAuthConfig } from './private-config-file';
 import { assertPrivateDirectory } from './private-directory';
 import { parseProductionAuthConfig } from './production-config';
+import { provisionPrivatePilotStore } from './provision-private-store';
 import { createBuilderPilotRuntimePorts } from './runtime/ports';
 
 const root = '/var/lib/baci-builder-pilot';
@@ -53,12 +54,15 @@ export async function startPilot() {
   try {
     const auth = await openPilotAuth(
       config,
-      await readFile(`${directory}/ca.crt`, 'utf8')
+      await readFile(`${directory}/ca.crt`, 'utf8'),
+      undefined,
+      provisionPrivatePilotStore
     );
     life.add(auth.close);
     const target = {
       ownerId: config.pilot.actorUserId,
       merchantId: config.pilot.merchantId,
+      readEnrolledTarget: auth.readEnrolledTarget,
     };
     const gateway = createBuilderPilotGateway({
       ...target,

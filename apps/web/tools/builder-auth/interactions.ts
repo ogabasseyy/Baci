@@ -1,49 +1,36 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type Provider from 'oidc-provider';
-import { z } from 'zod';
-import { renderConsentPage } from './consent-page.ts';
+import { builderInteractionMerchantId } from '../../src/schemas/builder-interaction-pending.ts';
+import { writeConsentPage } from './consent-page.ts';
+import { createInteractionGrantFinalizer } from './interaction-grant.ts';
+import {
+  createInteractionState,
+  getOnboardingScope,
+  type PendingInteraction,
+  readForm,
+} from './interaction-state.ts';
 import { buildConsentDecision, validateConsentPost } from './linking.ts';
 import { type BuilderPilotTarget, builderPilotScopes } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
 import { getLinkedUser, getOwnedMerchant } from './user-client.ts';
 
-const hash = (s: string) => createHash('sha256').update(s).digest('hex');
-const cookieName = '__Host-baci-builder-link';
-const pendingSchema = z.object({
-  uid: z.string(),
-  transaction: z.unknown(),
-  subject: z.string().optional(),
-  tokens: z
-    .object({
-      accessToken: z.string(),
-      refreshToken: z.string(),
-      expiresAt: z.number(),
-    })
-    .optional(),
-  csrf: z.string().optional(),
-  stage: z.enum(['upstream', 'consent']),
-  consentMerchantId: z.string().nullable().optional(),
-});
-function browserSecret(req: IncomingMessage) {
-  return req.headers.cookie
-    ?.split(';')
-    .map((s) => s.trim())
-    .find((s) => s.startsWith(`${cookieName}=`))
-    ?.slice(cookieName.length + 1);
-}
-export async function readForm(req: IncomingMessage) {
-  let size = 0;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    const b = Buffer.from(chunk);
-    size += b.length;
-    if (size > 8192) throw new Error('Request too large');
-    chunks.push(b);
-  }
-  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-}
+export { readForm } from './interaction-state.ts';
+
+export type VerifyApprovedOnboarding = (input: {
+  subject: string;
+  accessToken: string;
+  state: string;
+  clientId: string;
+}) => Promise<string | null>;
+
+export type CreateOnboardingStart = (input: {
+  state: string;
+  clientId: string;
+  authorizationUrl: string;
+}) => URL;
+
 export function createInteractionHandler(deps: {
   provider: Provider;
   storage: AuthStorage;
@@ -53,6 +40,8 @@ export function createInteractionHandler(deps: {
   supabase: { url: string; anonKey: string; fetchImpl?: typeof fetch };
   connectionTtlSeconds: number;
   pilot?: BuilderPilotTarget;
+  createOnboardingStart?: CreateOnboardingStart;
+  verifyApprovedOnboarding?: VerifyApprovedOnboarding;
 }) {
   if (
     !Number.isSafeInteger(deps.connectionTtlSeconds) ||
@@ -61,30 +50,33 @@ export function createInteractionHandler(deps: {
   )
     throw new Error('Invalid connection lifetime');
   const { provider, storage, upstream } = deps;
-  const put = async (res: ServerResponse, value: unknown) => {
-    const secret = randomBytes(32).toString('base64url');
-    await storage.putTransaction(
-      hash(secret),
-      hash(`browser:${secret}`),
-      value
-    );
-    res.setHeader(
-      'set-cookie',
-      `${cookieName}=${secret}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`
-    );
-  };
-  const take = async (req: IncomingMessage) => {
-    const secret = browserSecret(req);
-    if (!secret) throw new Error('Reconnect Baci to continue.');
-    return pendingSchema.parse(
-      await storage.takeTransaction(hash(secret), hash(`browser:${secret}`))
-    );
-  };
+  const { put, take, clear } = createInteractionState(storage);
+  const { finishConsent, declineConsent } = createInteractionGrantFinalizer(
+    deps,
+    clear
+  );
   return async function handle(
     req: IncomingMessage,
     res: ServerResponse
   ): Promise<boolean> {
     const url = new URL(req.url ?? '/', deps.issuer);
+    if (url.pathname === '/onboarding/cancel' && req.method === 'GET') {
+      const pending = await take(req);
+      if (
+        !deps.createOnboardingStart ||
+        pending.stage !== 'upstream' ||
+        !pending.onboardingClientId ||
+        !pending.onboardingState ||
+        url.searchParams.get('state') !== pending.onboardingState
+      )
+        throw new Error('Reconnect Baci to continue.');
+      await put(res, { ...pending, stage: 'cancelled' });
+      res.writeHead(303, {
+        location: `/interaction/${encodeURIComponent(pending.uid)}`,
+      });
+      res.end();
+      return true;
+    }
     if (url.pathname === '/upstream/callback' && req.method === 'GET') {
       const pending = await take(req);
       if (pending.stage !== 'upstream') throw new Error('Invalid callback');
@@ -96,15 +88,26 @@ export function createInteractionHandler(deps: {
         deps.supabase,
         tokens.accessToken
       );
+      if (actorUserId !== subject)
+        throw new Error('Reconnect Baci to continue.');
+      const onboardingState =
+        deps.pilot && subject !== deps.pilot.actorUserId
+          ? pending.onboardingState
+          : undefined;
       if (
-        actorUserId !== subject ||
-        (deps.pilot && subject !== deps.pilot.actorUserId)
+        deps.pilot &&
+        subject !== deps.pilot.actorUserId &&
+        (!onboardingState ||
+          url.searchParams.get('state') !== onboardingState ||
+          !pending.onboardingClientId ||
+          !deps.verifyApprovedOnboarding)
       )
         throw new Error('Reconnect Baci to continue.');
       await put(res, {
         ...pending,
         subject,
         tokens,
+        onboardingState,
         csrf: randomBytes(32).toString('base64url'),
         stage: 'consent',
       });
@@ -134,9 +137,11 @@ export function createInteractionHandler(deps: {
       )
     )
       throw new Error('Invalid builder scope');
-    let pending: z.infer<typeof pendingSchema>;
+    const onboardingScope = getOnboardingScope(details.params.scope);
+    const clientId = String(details.params.client_id ?? '');
+    let pending: PendingInteraction;
     if (req.method === 'GET') {
-      let existing: z.infer<typeof pendingSchema> | undefined;
+      let existing: PendingInteraction | undefined;
       try {
         existing = await take(req);
       } catch {
@@ -145,11 +150,33 @@ export function createInteractionHandler(deps: {
       if (
         !existing ||
         existing.uid !== details.uid ||
-        existing.stage !== 'consent'
+        existing.stage === 'upstream'
       ) {
         const { url: location, transaction } = await upstream.begin();
-        await put(res, { uid: details.uid, transaction, stage: 'upstream' });
-        res.writeHead(303, { location: location.href });
+        const start =
+          deps.pilot &&
+          deps.verifyApprovedOnboarding &&
+          onboardingScope &&
+          clientId
+            ? deps.createOnboardingStart?.({
+                state: transaction.state,
+                clientId,
+                authorizationUrl: location.href,
+              })
+            : undefined;
+        await put(res, {
+          uid: details.uid,
+          transaction,
+          stage: 'upstream',
+          ...(start
+            ? {
+                onboardingClientId: clientId,
+                onboardingState: transaction.state,
+                onboardingScope,
+              }
+            : {}),
+        });
+        res.writeHead(303, { location: (start ?? location).href });
         res.end();
         return true;
       }
@@ -158,15 +185,67 @@ export function createInteractionHandler(deps: {
       // Never restart a mutation or accept consent belonging to another flow.
       pending = await take(req);
     }
+    if (pending.stage === 'cancelled') {
+      if (
+        req.method !== 'GET' ||
+        !deps.pilot ||
+        pending.uid !== details.uid ||
+        !onboardingScope ||
+        pending.onboardingScope !== onboardingScope ||
+        pending.onboardingClientId !== clientId
+      )
+        throw new Error('Reconnect Baci to continue.');
+      await declineConsent(req, res);
+      return true;
+    }
     if (
       pending.uid !== details.uid ||
       pending.stage !== 'consent' ||
       !pending.tokens ||
       !pending.subject ||
       !pending.csrf ||
-      (deps.pilot && pending.subject !== deps.pilot.actorUserId)
+      (deps.pilot &&
+        pending.subject !== deps.pilot.actorUserId &&
+        !pending.onboardingState)
     )
       throw new Error('Reconnect Baci to continue.');
+    if (pending.onboardingState) {
+      if (
+        req.method !== 'GET' ||
+        !deps.pilot ||
+        !deps.verifyApprovedOnboarding ||
+        !onboardingScope ||
+        pending.onboardingScope !== onboardingScope ||
+        pending.onboardingClientId !== clientId
+      )
+        throw new Error('Reconnect Baci to continue.');
+
+      const merchantId = builderInteractionMerchantId.safeParse(
+        await deps.verifyApprovedOnboarding({
+          subject: pending.subject,
+          accessToken: pending.tokens.accessToken,
+          state: pending.onboardingState,
+          clientId,
+        })
+      ).data;
+      if (
+        !merchantId ||
+        (await getOwnedMerchant(
+          deps.supabase,
+          pending.tokens.accessToken,
+          pending.subject,
+          merchantId
+        )) !== merchantId
+      )
+        throw new Error('Reconnect Baci to continue.');
+
+      await finishConsent(req, res, details, pending.subject, pending.tokens, {
+        scopes: ['storefront.read', 'storefront.write'],
+        allowedMerchantIds: [merchantId],
+        allowCreateStore: false,
+      });
+      return true;
+    }
     const ownedMerchantId =
       (await getOwnedMerchant(
         deps.supabase,
@@ -186,11 +265,7 @@ export function createInteractionHandler(deps: {
     };
     if (req.method === 'GET') {
       await put(res, { ...pending, consentMerchantId: ownedMerchantId });
-      // Native form POSTs need the broker Origin for the consent check.
-      // Keep the interaction path out of the browser's Referer.
-      res.setHeader('referrer-policy', 'strict-origin');
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(renderConsentPage(state, url.pathname));
+      writeConsentPage(res, state, url.pathname, details.params.redirect_uri);
       return true;
     }
     if (req.method !== 'POST') throw new Error('Method not allowed');
@@ -202,51 +277,18 @@ export function createInteractionHandler(deps: {
     if (pending.consentMerchantId !== ownedMerchantId)
       throw new Error('Consent target changed');
     const decision = buildConsentDecision(state, await readForm(req));
-    res.setHeader(
-      'set-cookie',
-      `${cookieName}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
-    );
     if (!decision) {
-      await provider.interactionFinished(
-        req,
-        res,
-        { error: 'access_denied', error_description: 'Connection declined' },
-        { mergeWithLastSubmission: false }
-      );
+      await declineConsent(req, res);
       return true;
     }
-    // New dedicated grant on every consent. No existing browser refresh token is used.
-    const grant = new provider.Grant({
-      accountId: pending.subject,
-      clientId: String(details.params.client_id),
-    });
-    grant.addOIDCScope(String(details.params.scope ?? ''));
-    grant.addResourceScope(deps.resource, decision.scopes.join(' '));
-    const grantId = await grant.save();
-    try {
-      await storage.createConnection(
-        {
-          connectionId: randomUUID(),
-          actorUserId: pending.subject,
-          providerGrantId: grantId,
-          grantVersion: 1,
-          ...decision,
-          expiresAt: new Date(
-            Date.now() + deps.connectionTtlSeconds * 1000
-          ).toISOString(),
-        },
-        pending.tokens
-      );
-      await provider.interactionFinished(
-        req,
-        res,
-        { login: { accountId: pending.subject }, consent: { grantId } },
-        { mergeWithLastSubmission: false }
-      );
-    } catch {
-      await new storage.providerAdapter('Grant').revokeByGrantId(grantId);
-      throw new Error('Reconnect Baci to continue.');
-    }
+    await finishConsent(
+      req,
+      res,
+      details,
+      pending.subject,
+      pending.tokens,
+      decision
+    );
     return true;
   };
 }

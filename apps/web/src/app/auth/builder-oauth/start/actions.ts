@@ -1,0 +1,138 @@
+'use server';
+
+import { headers } from 'next/headers';
+import { notFound, redirect } from 'next/navigation';
+import { ensureActionRateLimit } from '@/lib/ensure-action-rate-limit';
+import { SITE_ORIGIN } from '../authorize/authorization';
+import { continueBuilderOAuth } from '../continuation';
+import {
+  authorizeVerifiedOnboarding,
+  buildBuilderEmailVerification,
+  clearOnboardingFlow,
+  ONBOARDING_PATH,
+  readApprovedIntent,
+  readIntent,
+  saveApprovedIntent,
+} from '../onboarding-flow';
+import { createBuilderOnboardingClient } from '../onboarding-session';
+
+const verifyPath = `${ONBOARDING_PATH}?stage=verify` as const;
+
+async function sendVerificationEmail(email: string, createNewUser: boolean) {
+  const allowed = await ensureActionRateLimit('builder-onboarding-send', {
+    requests: 3,
+    windowMs: 900_000,
+  });
+  if (!allowed) return 'rate-limit';
+  const supabase = createBuilderOnboardingClient();
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: {
+      shouldCreateUser: createNewUser,
+      emailRedirectTo: `${SITE_ORIGIN}${verifyPath}`,
+    },
+  });
+  return error ? 'delivery' : null;
+}
+
+export async function approveBuilderOnboarding(form: FormData) {
+  if ((await headers()).get('origin') !== SITE_ORIGIN) notFound();
+  const flow = readIntent(form.get('intent'));
+  const email = form.get('email');
+  if (
+    !flow ||
+    typeof email !== 'string' ||
+    email.trim().toLowerCase() !== flow.email ||
+    form.getAll('intent').length !== 1 ||
+    form.getAll('email').length !== 1
+  )
+    notFound();
+  const error = await sendVerificationEmail(flow.email, true);
+  if (error) redirect(`${ONBOARDING_PATH}?error=${error}`);
+
+  await saveApprovedIntent(flow);
+  redirect(verifyPath);
+}
+
+export async function resendBuilderOnboardingEmail() {
+  if ((await headers()).get('origin') !== SITE_ORIGIN) notFound();
+  const flow = await readApprovedIntent();
+  if (!flow) notFound();
+
+  const error = await sendVerificationEmail(flow.email, false);
+  if (error) redirect(`${verifyPath}&error=${error}`);
+  redirect(`${verifyPath}&resent=1`);
+}
+
+export async function verifyBuilderOnboardingEmail(form: FormData) {
+  if ((await headers()).get('origin') !== SITE_ORIGIN) notFound();
+  const flow = await readApprovedIntent();
+  if (!flow) notFound();
+  const code = form.get('code');
+  const credential =
+    typeof code === 'string'
+      ? buildBuilderEmailVerification(flow.email, code)
+      : null;
+  if (!credential || form.getAll('code').length !== 1)
+    redirect(`${verifyPath}&error=code`);
+
+  const allowed = await ensureActionRateLimit('builder-onboarding-verify', {
+    requests: 8,
+    windowMs: 900_000,
+  });
+  if (!allowed) redirect(`${verifyPath}&error=rate-limit`);
+
+  const supabase = createBuilderOnboardingClient();
+  const {
+    data: { user, session },
+    error,
+  } = await supabase.auth.verifyOtp(credential);
+  if (
+    error ||
+    !session ||
+    !user?.email_confirmed_at ||
+    user.email?.toLowerCase() !== flow.email
+  )
+    redirect(`${verifyPath}&error=code`);
+  const createdAt = Date.parse(user.created_at);
+  if (
+    !Number.isFinite(createdAt) ||
+    createdAt < flow.intent.notBefore ||
+    createdAt > Date.now() + 30_000 ||
+    user.id === process.env.BACI_BUILDER_UPSTREAM_OAUTH_OWNER_ID
+  ) {
+    await clearOnboardingFlow();
+    redirect(`${ONBOARDING_PATH}?error=connection`);
+  }
+
+  const destination = await authorizeVerifiedOnboarding(
+    flow,
+    supabase,
+    user.id
+  );
+  if (!destination) redirect(`${verifyPath}&error=connection`);
+  await clearOnboardingFlow();
+  await continueBuilderOAuth({
+    kind: 'onboarding-callback',
+    value: destination,
+    intent: flow.token,
+  });
+}
+
+export async function continueExistingBuilderAccount(form: FormData) {
+  if ((await headers()).get('origin') !== SITE_ORIGIN) notFound();
+  const flow = readIntent(form.get('intent'));
+  if (!flow || form.getAll('intent').length !== 1) notFound();
+  await clearOnboardingFlow();
+  await continueBuilderOAuth({ kind: 'existing', value: flow.token });
+}
+
+export async function declineBuilderOnboarding(form: FormData) {
+  if ((await headers()).get('origin') !== SITE_ORIGIN) notFound();
+  const flow = form.has('intent')
+    ? readIntent(form.get('intent'))
+    : await readApprovedIntent();
+  if (!flow || form.getAll('intent').length > 1) notFound();
+  await clearOnboardingFlow();
+  await continueBuilderOAuth({ kind: 'cancel', value: flow.token });
+}

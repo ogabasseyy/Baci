@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveInvoiceStoreUrl } from '@/lib/invoice-store-url';
-import { resolveReceiptPolicyLinks } from './receipt-policy-links';
+import { createPublicClient } from '@/lib/supabase/public';
+import {
+  loadPublicDocumentPolicyLinks,
+  resolveReceiptPolicyLinks,
+} from './receipt-policy-links';
 
 vi.mock('@/lib/invoice-store-url', () => ({
   resolveInvoiceStoreUrl: vi.fn(async () => 'https://merchant.example.com'),
 }));
+
+vi.mock('@/lib/supabase/public', () => ({ createPublicClient: vi.fn() }));
 
 describe('resolveReceiptPolicyLinks', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -30,4 +36,32 @@ describe('resolveReceiptPolicyLinks', () => {
       })
     ).toEqual({ returns: 'https://merchant.example.com/returns' });
   });
+});
+
+it('omits optional public links when domain resolution exceeds the deadline', async () => {
+  vi.useFakeTimers();
+  try {
+    const row = {
+      slug: 'ogabassey',
+      trust_profile: { receipt_policy_links: { warranty: true } },
+    };
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
+    };
+    vi.mocked(createPublicClient).mockReturnValueOnce({
+      from: () => query,
+    } as unknown as ReturnType<typeof createPublicClient>);
+    const resolveDomain = vi.mocked(resolveInvoiceStoreUrl);
+    resolveDomain.mockClear();
+    resolveDomain.mockReturnValueOnce(new Promise(() => {}));
+
+    const links = loadPublicDocumentPolicyLinks(row.slug, 50);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(resolveDomain).toHaveBeenCalledWith(row.slug);
+    await expect(links).resolves.toEqual({});
+  } finally {
+    vi.useRealTimers();
+  }
 });

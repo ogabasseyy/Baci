@@ -1,4 +1,4 @@
-import type { MerchantTrustProfileDraft } from '@baci/shared';
+import { type MerchantTrustProfileDraft, withDeadline } from '@baci/shared';
 import type {
   DocumentPolicyLinks,
   ProformaPolicyLinks,
@@ -34,23 +34,32 @@ export async function loadPublicDocumentPolicyLinks(
   if (timeoutMs <= 0) return {};
 
   try {
+    const deadline = Date.now() + timeoutMs;
     const supabase = createPublicClient({
       clientInfo: 'baci-document-policy-links',
       timeoutMs,
     });
-    const { data, error } = await supabase
-      .from('merchants')
-      .select('slug, template_id, pages, trust_profile')
-      .eq('slug', slug)
-      .eq('is_published', true)
-      .maybeSingle();
+    const { data, error } = await withDeadline(
+      Promise.resolve(
+        supabase
+          .from('merchants')
+          .select('slug, template_id, pages, trust_profile')
+          .eq('slug', slug)
+          .eq('is_published', true)
+          .maybeSingle()
+      ),
+      deadline
+    );
     if (error || !data) return {};
 
     const receipt = getEnabledReceiptPolicyLinks(data);
     const proforma = getPublishedProformaPolicyLinks(data);
     if (!receipt && !proforma) return {};
 
-    const base = await resolveInvoiceStoreUrl(data.slug);
+    const base = await withDeadline(
+      resolveInvoiceStoreUrl(data.slug),
+      deadline
+    );
     const absolute = (path?: string) => (path ? `${base}${path}` : undefined);
     return {
       ...(receipt

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T06:45:10+00:00",
-  "source_revision": "a6c682c42b31f6026d487b53637fde3777cc1752",
-  "evidence_digest": "4ea2d2389b5c948f4da020dd73096c2b7ec1f739245a6ef3bee165376ebca616",
-  "claims_digest": "30341ee59a3c5d66a827e833fea2d9098da2da83d6681bc6e45d84925784bb60",
+  "reviewed_at": "2026-12-03T06:51:16+00:00",
+  "source_revision": "77bb2f2fa1b3d3a2695a5a3c0659e6bb415b0a8a",
+  "evidence_digest": "09fe55d1af9ff5dc10033afb516cf7b822e977b11fe739dedc0c9e9a0a580485",
+  "claims_digest": "3ab16e1c6d78b1000ffb4532cd15e284fd376af57c05c45c456d91cd63d27117",
   "review_scope": "Source evidence only. Re-reviewed the private storefront MCP pilot, its owner and merchant authorization, isolated build verification, and credentialless iframe document delivery through the dedicated preview relay. Production access still requires verification. Payment pilot restrictions still apply.",
   "capabilities": [
     {

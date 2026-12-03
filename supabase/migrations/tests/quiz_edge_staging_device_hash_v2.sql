@@ -34,10 +34,10 @@ INSERT INTO public.quiz_events(
   '88000000-0000-4000-8000-000000000020',
   '88000000-0000-4000-8000-000000000010',
   'edge-device-hash-proof', 'Edge device hash proof', 'completed',
-  pg_catalog.clock_timestamp() - interval '10 minutes',
-  pg_catalog.clock_timestamp() - interval '1 minute',
+  pg_catalog.now() - interval '10 minutes',
+  pg_catalog.now() - interval '1 minute',
   540, true, 'live', 2, 'edge_rooms', 1,
-  pg_catalog.clock_timestamp() - interval '30 seconds',
+  pg_catalog.now() - interval '30 seconds',
   'live-v2', 'free_skill_competition', 'Nigeria', 'migration-proof-ref'
 );
 
@@ -54,7 +54,7 @@ INSERT INTO public.quiz_event_admissions(
   '88000000-0000-4000-8000-000000000002',
   '88000000-0000-4000-8000-000000000020:room-0000', 0,
   pg_catalog.repeat('b', 64), 'legacyadm', 'live-v2',
-  pg_catalog.clock_timestamp() - interval '9 minutes',
+  pg_catalog.now() - interval '9 minutes',
   '88000000-0000-4000-8000-000000000042', '2.11.0', 'android', 'device'
 );
 
@@ -64,7 +64,7 @@ INSERT INTO private.quiz_edge_room_seals(
 ) VALUES (
   '88000000-0000-4000-8000-000000000020',
   '88000000-0000-4000-8000-000000000020:room-0000',
-  pg_catalog.clock_timestamp() - interval '30 seconds',
+  pg_catalog.now() - interval '30 seconds',
   'completed', 3, 0, ARRAY['batch-device-hash-1'], 1, pg_catalog.repeat('c', 64)
 );
 

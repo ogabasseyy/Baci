@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "c5068aa974adbb0866553cde1f2a47eea35e8242",
+  "originMainSha": "65d8e38cee6fddab87ccd736be4466bedf461ff0",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "43860660b80517830252740109c93694695ceeeb015227ed4da49a1b28041194",
-  "routingProxyInputSha256": "a55e4c93ad8b79aa8cc6f7120b91ba00f7ea48cc67dea2e51da02edc5acaf35d",
+  "routeTreeSha256": "ce14c5f41731aa18b542800185e589ce5211aa90fbc5c3ca890f84d8cb0912dd",
+  "routingProxyInputSha256": "546b2df275aa57369ce581e152ca85aab11b19de21e78b73bb90e9f5b8e54f50",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -6318,6 +6318,18 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(customer)/account/notifications/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/account/notifications",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(customer)/account/notifications/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/page.tsx",
       "methods": [
         "GET",
@@ -8039,6 +8051,22 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(customer)/account/notifications/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/account/notifications",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(customer)/account/notifications/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/page.tsx:slug-prefixed",
       "methods": [
         "GET",
@@ -9612,5 +9640,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "eb5e16f7766b6d9531bc2af16499f9054666874e8cedd57e5ace659f7a76ceff"
+  "inventorySha256": "1b3bf2d81ecf99ce74eed485031ba2ad3764011910a0a79db3371d63bf74407e"
 }

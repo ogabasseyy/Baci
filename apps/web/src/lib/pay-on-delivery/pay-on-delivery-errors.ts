@@ -17,6 +17,7 @@ const ORDER_SQL_TO_REASON: Record<string, PayOnDeliveryReasonCode> = {
   pod_subtotal_below_minimum: 'POD_PRODUCT_SUBTOTAL_BELOW_MINIMUM',
   pod_subtotal_above_maximum: 'POD_PRODUCT_SUBTOTAL_ABOVE_MAXIMUM',
   pod_currency_unsupported: 'POD_CURRENCY_UNSUPPORTED',
+  pod_location_ineligible: 'POD_LOCATION_INELIGIBLE',
 };
 
 export const PAY_ON_DELIVERY_ORDER_SQL_ERRORS =
@@ -105,11 +106,18 @@ export function mapPayOnDeliveryManagementRpcError(
     };
   }
 
-  if (code === '23514' || message === 'pod_rule_target_invalid') {
+  if (
+    code === '23514' ||
+    message === 'pod_rule_target_invalid' ||
+    message === 'pod_location_zone_mismatch' ||
+    message === 'pod_invalid_location_mode' ||
+    message === 'pod_invalid_locations'
+  ) {
     return {
       status: 400,
       code: 'POD_RULE_INVALID',
-      error: 'The selected rule target or subtotal bounds are invalid.',
+      error:
+        'The selected rule target, location, or subtotal bounds are invalid.',
     };
   }
 

@@ -24,6 +24,27 @@ const mockUseCheckoutPaymentController = jest.fn(
     }) as never
 );
 
+const mockUsePayOnDeliveryEligibility = jest.fn(
+  (..._args: unknown[]) =>
+    ({
+      eligibility: null,
+      failed: false,
+      loading: false,
+    }) as {
+      eligibility: {
+        eligible: boolean;
+        reasonCode: string | null;
+      } | null;
+      failed: boolean;
+      loading: boolean;
+    }
+);
+
+jest.mock('@/hooks/usePayOnDeliveryEligibility', () => ({
+  usePayOnDeliveryEligibility: (...args: unknown[]) =>
+    mockUsePayOnDeliveryEligibility(...args),
+}));
+
 jest.mock('./use-checkout-payment-controller', () => ({
   useCheckoutPaymentController: (...args: unknown[]) =>
     mockUseCheckoutPaymentController(...args),
@@ -125,6 +146,137 @@ describe('useCheckoutScreenPayment', () => {
 
     expect(mockUseCheckoutPaymentController).toHaveBeenCalledWith(
       expect.objectContaining({ appliedDiscountCode: 'SAVE10' })
+    );
+  });
+
+  it('classifies merchant office pickup as pickup and allows POD', () => {
+    mockUsePayOnDeliveryEligibility.mockReturnValue({
+      eligibility: { eligible: true, reasonCode: null },
+      failed: false,
+      loading: false,
+    });
+
+    renderHook(() =>
+      useCheckoutScreenPayment({
+        ...baseProps,
+        deliveryMethod: 'pickup_station',
+        deliveryState: 'Lagos',
+        merchant: {
+          id: 'merchant-1',
+          slug: 'ogabassey',
+          country: 'NG',
+          payout_currency: 'NGN',
+        },
+        podScope: { podEligible: true, podLoading: false },
+      })
+    );
+
+    expect(mockUsePayOnDeliveryEligibility).toHaveBeenCalledWith(
+      expect.objectContaining({
+        podMasterEnabled: true,
+        destination: {
+          deliveryMethod: 'pickup',
+          country: 'NG',
+          state: 'Lagos',
+        },
+      })
+    );
+    expect(mockUseCheckoutPaymentController).toHaveBeenCalledWith(
+      expect.objectContaining({ podEligible: true, podLoading: false })
+    );
+  });
+
+  it('classifies configured merchant pickup rates as pickup and allows POD', () => {
+    mockUsePayOnDeliveryEligibility.mockReturnValue({
+      eligibility: { eligible: true, reasonCode: null },
+      failed: false,
+      loading: false,
+    });
+
+    renderHook(() =>
+      useCheckoutScreenPayment({
+        ...baseProps,
+        deliveryMethod: 'pickup_station',
+        deliveryState: 'Abuja',
+        merchant: {
+          id: 'merchant-1',
+          slug: 'ogabassey',
+          country: 'NG',
+          payout_currency: 'NGN',
+        },
+        podScope: { podEligible: true, podLoading: false },
+        selectedQuote: {
+          id: 'mrate_00000000-0000-4000-8000-000000000001',
+          provider: 'MERCHANT',
+          serviceTier: 'pickup',
+          carrierName: 'Store Pickup',
+          displayName: 'Store Pickup',
+          price: 0,
+          estimatedDays: 0,
+        },
+      })
+    );
+
+    expect(mockUsePayOnDeliveryEligibility).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destination: {
+          deliveryMethod: 'pickup',
+          country: 'NG',
+          state: 'Abuja',
+        },
+      })
+    );
+    expect(mockUseCheckoutPaymentController).toHaveBeenCalledWith(
+      expect.objectContaining({ podEligible: true })
+    );
+  });
+
+  it('preserves pickup_station for carrier station quotes in Lagos and surfaces POD location ineligibility', () => {
+    mockUsePayOnDeliveryEligibility.mockReturnValue({
+      eligibility: { eligible: false, reasonCode: 'POD_LOCATION_INELIGIBLE' },
+      failed: false,
+      loading: false,
+    });
+
+    renderHook(() =>
+      useCheckoutScreenPayment({
+        ...baseProps,
+        deliveryMethod: 'pickup_station',
+        deliveryState: 'Lagos',
+        merchant: {
+          id: 'merchant-1',
+          slug: 'ogabassey',
+          country: 'NG',
+          payout_currency: 'NGN',
+        },
+        podScope: { podEligible: true, podLoading: false },
+        selectedQuote: {
+          id: 'quote-gigl-1',
+          provider: 'GIGL',
+          serviceTier: 'standard',
+          carrierName: 'GIGL',
+          displayName: 'GIGL Hub Pickup',
+          price: 2500,
+          estimatedDays: 2,
+          isStationPickup: true,
+        },
+      })
+    );
+
+    expect(mockUsePayOnDeliveryEligibility).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destination: {
+          deliveryMethod: 'pickup_station',
+          country: 'NG',
+          state: 'Lagos',
+        },
+      })
+    );
+    expect(mockUseCheckoutPaymentController).toHaveBeenCalledWith(
+      expect.objectContaining({
+        podEligible: false,
+        podReasonMessage: expect.stringMatching(/delivery location/i),
+      })
     );
   });
 });

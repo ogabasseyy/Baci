@@ -121,7 +121,7 @@ export function fetchFinalizedEdgeEventsPage(
   let query = untyped
     .from('quiz_events')
     .select(
-      'id, merchant_id, mode, status, finalization_state, ends_at, updated_at, results_published_at, question_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
+      'id, merchant_id, mode, status, finalization_state, admission_settlement_version, ends_at, updated_at, results_published_at, question_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
     )
     .eq('backend_mode', 'edge_rooms')
     .in('status', ['completed', 'cancelled'])

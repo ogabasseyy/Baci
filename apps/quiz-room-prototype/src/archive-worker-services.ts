@@ -76,5 +76,20 @@ export function archiveWorkerServices(
     async metadata(shard: number, meta: PublishedShardEventMetadata) {
       await write(`${meta.eventId}:shard:${shard}`, meta, [], true);
     },
+    async markMaterialized(eventId: string, participantCount: number) {
+      const response = await getShard('shard:0').fetch(
+        'https://shard.internal/internal/mark-materialized',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            eventId,
+            nextOffset: participantCount,
+            completed: true,
+          }),
+        }
+      );
+      if (!response.ok)
+        throw new Error('Failed to mark archive results materialized');
+    },
   };
 }

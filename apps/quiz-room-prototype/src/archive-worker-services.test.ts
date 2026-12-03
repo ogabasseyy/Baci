@@ -61,3 +61,29 @@ it('rejects oversized archive objects before reading their text', async () => {
   await expect(services.read('sealed-part')).rejects.toThrow(/size limit/);
   expect(text).not.toHaveBeenCalled();
 });
+
+it('requires shard zero to acknowledge the archive completion marker', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
+  const shard = vi.fn(() => ({ fetch }));
+  const services = archiveWorkerServices(
+    { ...bindings, SUPABASE_ANON_KEY: 'project-anon-key' },
+    2,
+    shard
+  );
+
+  await expect(services.markMaterialized('event', 700)).rejects.toThrow(
+    'Failed to mark archive results materialized'
+  );
+  expect(shard).toHaveBeenCalledExactlyOnceWith('shard:0');
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    'https://shard.internal/internal/mark-materialized',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        eventId: 'event',
+        nextOffset: 700,
+        completed: true,
+      }),
+    }
+  );
+});

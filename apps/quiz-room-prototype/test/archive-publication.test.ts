@@ -212,6 +212,15 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     },
     metadata: async (n: number, meta: PublishedShardEventMetadata) =>
       getShard(`event:shard:${n}`).materializeResultsBatch(meta, []),
+    markMaterialized: vi.fn(async (id: string, participantCount: number) => {
+      expect(job.committedVersion(id)).toBeNull();
+      getShard('shard:0').recordMaterializationProgress(
+        id,
+        participantCount,
+        true,
+        now
+      );
+    }),
   };
   const get = async (path: string) => {
     const jwt = await signBearerJwt(
@@ -273,6 +282,10 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   for (let i = 0; i < 10 && resumed.pendingEvent(); i++)
     await resumed.advance(snapshot, deps);
   expect(resumed.committedVersion(eventId)).toBe(version);
+  expect(deps.markMaterialized).toHaveBeenCalledExactlyOnceWith(eventId, 700);
+  expect(getShard('shard:0').isEventMaterialized(eventId)).toMatchObject({
+    materialized: true,
+  });
   const privacy = new CoordinatorPrivacyStore(db);
   const authoritative = createEmptyControlState(now + 1, 2);
   const published = privacy.applyOverlay(eventId, authoritative);
@@ -347,6 +360,7 @@ it('rolls back exclusion writes from a concurrent stale settlement step', async 
       read: vi.fn(),
       materialize: vi.fn(),
       metadata: vi.fn(),
+      markMaterialized: vi.fn(),
       rpc: vi
         .fn()
         .mockImplementationOnce(async () => {
@@ -417,6 +431,7 @@ it('publishes cancellation without requesting awards when the event is cancelled
     read: async () => body,
     rpc,
     metadata,
+    markMaterialized: vi.fn(),
     materialize: vi.fn(),
   };
   for (let n = 0; n < 10 && job.pendingEvent(); n++)

@@ -157,7 +157,11 @@ export async function syncFinalizedEdgeQuizShards(
         cursorId = nextCursor;
         continue;
       }
-      if (event.status === 'cancelled') {
+      // Archive settlement owns the shard writes even after Postgres has committed the award.
+      if (
+        event.status === 'cancelled' ||
+        event.admission_settlement_version === 'v2_edge_manifest'
+      ) {
         cursorId = nextCursor;
         continue;
       }

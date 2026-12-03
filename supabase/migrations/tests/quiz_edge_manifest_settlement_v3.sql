@@ -4,12 +4,17 @@ BEGIN;
 SET LOCAL session_replication_role=replica;
 SET LOCAL request.jwt.claim.role='quiz_edge_batch_worker';
 SET LOCAL request.jwt.claims='{"role":"quiz_edge_batch_worker"}';
-CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid);
+CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid,award_id uuid);
 CREATE OR REPLACE FUNCTION private.transfer_quiz_prize_to_winner_v2(p_event_id uuid,p_attempt_id uuid,p_customer_id uuid)
 RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v_award uuid;
 BEGIN
-  INSERT INTO pg_temp.award_transfers VALUES(p_event_id,p_attempt_id);
-  RETURN p_attempt_id;
+  INSERT INTO public.quiz_awards (
+    event_id, attempt_id, customer_id, award_type, status, award_source, claim_expires_at
+  ) VALUES (p_event_id,p_attempt_id,p_customer_id,'store_credit','approved',
+    'ranked_product_v2',clock_timestamp()+interval '1 hour') RETURNING id INTO v_award;
+  INSERT INTO pg_temp.award_transfers VALUES(p_event_id,p_attempt_id,v_award);
+  RETURN v_award;
 END;
 $$;
 INSERT INTO private.quiz_edge_archive_signing_keys VALUES(true,repeat('x',32))
@@ -18,7 +23,7 @@ DO $$
 DECLARE
   e uuid:='a8400000-0000-4000-8000-000000000001'; m uuid:='a8400000-0000-4000-8000-000000000002';
   c uuid:='a8400000-0000-4000-8000-000000000003'; a uuid:='a8400000-0000-4000-8000-000000000004';
-  banned uuid:=gen_random_uuid(); actor uuid:=gen_random_uuid(); removed uuid:=gen_random_uuid(); soft uuid:=gen_random_uuid();
+  player uuid:=gen_random_uuid(); banned uuid:=gen_random_uuid(); actor uuid:=gen_random_uuid(); removed uuid:=gen_random_uuid(); soft uuid:=gen_random_uuid();
   blocked uuid:=gen_random_uuid(); hidden uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); page jsonb; after_key text;
   seen_blocked uuid[]:='{}'; seen_customers uuid[]:='{}'; seen_deleted uuid[]:='{}'; seen_hidden uuid[]:='{}';
   rooms text[]:=ARRAY[e::text||':room-0000',e::text||':room-0001']; room text; key text; signature text;
@@ -31,11 +36,11 @@ BEGIN
       now()-interval '1 minute',60,true,'live',2,'instant-v2','edge_rooms',2,'v2_edge_manifest',60,
       'free_skill_competition','Nigeria','synthetic fixture evidence',to_timestamp(1700000001));
   INSERT INTO private.quiz_edge_event_manifests VALUES(e,'v2_edge_manifest',rooms);
-  INSERT INTO public.customers(id,merchant_id,email,first_name,last_name) VALUES(c,m,'manifest@example.invalid','Quiz','Fixture');
+  INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id) VALUES(c,m,'manifest@example.invalid','Quiz','Fixture',player);
   INSERT INTO public.quiz_prize_reservations(id,event_id,merchant_id,product_id,inventory_kind,state)
     VALUES(gen_random_uuid(),e,m,gen_random_uuid(),'unlimited','reserved');
   UPDATE public.quiz_runtime_control_v2 SET production_phase=true,production_approved=true,updated_at=clock_timestamp() WHERE singleton;
-  INSERT INTO auth.users(id,banned_until) VALUES(actor,now()+interval '1 day');
+  INSERT INTO auth.users(id,banned_until) VALUES(player,NULL),(actor,now()+interval '1 day');
   INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id,deleted_at) VALUES
     (banned,m,'banned@example.invalid','Banned','Fixture',actor,NULL),(soft,m,'soft@example.invalid','Deleted','Fixture',NULL,now());
   INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id,customer_id) VALUES(m,removed),(gen_random_uuid(),other);
@@ -109,11 +114,29 @@ BEGIN
     IF SQLERRM <> 'quiz_live_score_publication_not_ready' THEN RAISE; END IF;
   END;
   IF EXISTS(SELECT 1 FROM pg_temp.award_transfers) OR EXISTS(SELECT 1 FROM private.quiz_edge_award_receipts WHERE event_id=e)
-    OR EXISTS(SELECT 1 FROM public.quiz_attempts WHERE id=a) THEN RAISE EXCEPTION 'blocked transaction leaked settlement state'; END IF;
+    OR EXISTS(SELECT 1 FROM public.quiz_attempts WHERE id=a)
+    OR EXISTS(SELECT 1 FROM public.quiz_event_results_v2 WHERE attempt_id=a) THEN RAISE EXCEPTION 'blocked transaction leaked settlement state'; END IF;
   UPDATE private.quiz_test_publication_control_v2 SET score_repair_ready=true WHERE singleton;
   response:=public.settle_quiz_edge_candidates_v3(e,v,rooms,candidates,0,true,private.quiz_edge_candidate_proof_v3(e,v,rooms,0,true,candidates));
   IF response->'awardAttemptIds' IS DISTINCT FROM jsonb_build_array(a) OR response IS DISTINCT FROM public.settle_quiz_edge_candidates_v3(e,v,rooms,candidates,0,true,private.quiz_edge_candidate_proof_v3(e,v,rooms,0,true,candidates))
     OR (SELECT count(*) FROM pg_temp.award_transfers)<>1 THEN RAISE EXCEPTION 'award replay failed'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.quiz_event_results_v2
+    WHERE event_id=e AND attempt_id=a AND customer_id=c AND rank=1 AND score=10
+      AND total_time_seconds=0.1 AND total_time_milliseconds=100
+      AND submitted_at=to_timestamp(1700000000.1) AND attempt_status='scored'
+  ) THEN RAISE EXCEPTION 'missing canonical winner result'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', player::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims',
+    jsonb_build_object('sub',player,'role','authenticated')::text,true);
+  response:=public.get_quiz_attempt_result_v2(a);
+  IF response->>'availability' IS DISTINCT FROM 'final'
+    OR response->'rank' IS DISTINCT FROM '1'::jsonb
+    OR response#>>'{claimMetadata,awardId}' IS DISTINCT FROM
+      (SELECT award_id::text FROM pg_temp.award_transfers)
+  THEN RAISE EXCEPTION 'canonical winner result lacks claim metadata'; END IF;
 END;
 $$;
 ROLLBACK;

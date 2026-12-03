@@ -30,6 +30,7 @@ interface Services {
   rpc(name: string, body: Record<string, unknown>): Promise<unknown>;
   materialize(payload: MaterializeShardsPayload): Promise<void>;
   metadata(shard: number, meta: PublishedShardEventMetadata): Promise<void>;
+  markMaterialized(eventId: string, participantCount: number): Promise<void>;
   shards: number;
 }
 
@@ -295,6 +296,7 @@ export class ArchiveSettlement {
       save('metadata', state.cursor + 1);
       return;
     }
+    await deps.markMaterialized(event.eventId, meta.participantCount);
     this.db.transactionSync(() => {
       const privacy = new CoordinatorPrivacyStore(this.db).mergePrivacyState({
         eventId: event.eventId,

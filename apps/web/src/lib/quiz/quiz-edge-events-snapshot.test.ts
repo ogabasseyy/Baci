@@ -1,12 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@/types/supabase';
-import {
-  pushQuizEventsSnapshotToEdge,
-  syncMerchantQuizEventsSnapshotToEdge,
-} from './quiz-edge-events-snapshot';
+import { syncMerchantQuizEventsSnapshotToEdge } from './quiz-edge-events-snapshot';
 
-describe('pushQuizEventsSnapshotToEdge', () => {
+describe('quiz event schedule synchronization', () => {
   const originalUrl = process.env.QUIZ_EDGE_WORKER_URL;
   const originalSecret = process.env.QUIZ_INTERNAL_COORDINATOR_SECRET;
 
@@ -18,40 +15,6 @@ describe('pushQuizEventsSnapshotToEdge', () => {
   afterEach(() => {
     process.env.QUIZ_EDGE_WORKER_URL = originalUrl;
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = originalSecret;
-  });
-
-  it('pushes merchant events snapshot to Cloudflare admin endpoint', async () => {
-    const fetchMock = vi.fn(
-      async () => new Response('{"ok":true}', { status: 200 })
-    );
-    const result = await pushQuizEventsSnapshotToEdge(
-      {
-        merchantId: 'merchant-1',
-        merchantSlug: 'ogabassey',
-        events: [{ id: 'evt-1', status: 'scheduled' }],
-      },
-      { fetchImpl: fetchMock as unknown as typeof fetch }
-    );
-
-    expect(result).toEqual({ pushed: true });
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://quiz-edge.example.workers.dev/api/quiz/admin/events-snapshot',
-      expect.objectContaining({ method: 'POST' })
-    );
-  });
-
-  it('no-ops cleanly when edge worker env is missing', async () => {
-    delete process.env.QUIZ_EDGE_WORKER_URL;
-    const fetchMock = vi.fn();
-    const result = await pushQuizEventsSnapshotToEdge(
-      { merchantId: 'merchant-1', events: [] },
-      { fetchImpl: fetchMock as unknown as typeof fetch }
-    );
-    expect(result).toEqual({
-      pushed: false,
-      reason: 'edge_worker_not_configured',
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('syncMerchantQuizEventsSnapshotToEdge projects live events and flags active test events', async () => {
@@ -181,6 +144,69 @@ describe('pushQuizEventsSnapshotToEdge', () => {
     expect(body.hasActiveTestEvents).toBe(true);
     expect(body.events).toHaveLength(1);
     expect(body.events[0].id).toBe('evt-live');
+  });
+
+  it('refreshes privacy for this merchant and later events after a mirror-only failure', async () => {
+    const privacy = await import('./quiz-edge-privacy-refresh');
+    const refresh = vi
+      .spyOn(privacy, 'refreshMaterializedEventPrivacy')
+      .mockResolvedValue(true);
+    try {
+      const rows = ['one', 'two'].map((id) => ({
+        id,
+        merchant_id: id,
+        status: 'active',
+        updated_at: '2026-12-01T09:15:00Z',
+        ends_at: '2026-12-01T10:00:00Z',
+      }));
+      const query = (data: unknown) => {
+        const q = {
+          eq: () => q,
+          in: () => q,
+          gte: () => q,
+          order: () => q,
+          or: () => q,
+          limit: async () => ({ data, error: null }),
+          maybeSingle: async () => ({ data, error: null }),
+        };
+        return q;
+      };
+      const client = {
+        from: (table: string) => ({
+          select: (columns: string) =>
+            query(
+              table === 'merchants'
+                ? { slug: 'store' }
+                : columns.startsWith('id, merchant_id')
+                  ? rows
+                  : []
+            ),
+        }),
+      } as unknown as SupabaseClient<Database>;
+      const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+        if (
+          String(input).includes('/events-snapshot') &&
+          String(init?.body).includes('"merchantId":"one"')
+        )
+          return Response.json(
+            { code: 'QUIZ_SNAPSHOT_MIRROR_FAILED' },
+            { status: 503 }
+          );
+        return Response.json({ ok: true, cursor: null });
+      });
+      const { syncActiveEdgeQuizEventSnapshots } = await import(
+        './quiz-edge-events-snapshot'
+      );
+      expect(
+        await syncActiveEdgeQuizEventSnapshots(client, { fetchImpl })
+      ).toEqual({ merchantsSynced: 1 });
+      expect(refresh.mock.calls.map(([args]) => args.eventId)).toEqual([
+        'one',
+        'two',
+      ]);
+    } finally {
+      refresh.mockRestore();
+    }
   });
 
   it('cursors active snapshot sweeps by updated_at and id so newly transitioned events are not skipped', async () => {

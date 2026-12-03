@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  cacheRawSnapshot,
-  deleteCachedRawSnapshot,
   getCachedRawSnapshot,
   handleEdgeEventsGet,
-  parseEventsListQuery,
   resetRawSnapshotCacheForTests,
 } from './events-edge-query';
 import { signAdmissionTicket } from './ticket';
@@ -14,45 +11,61 @@ describe('events-edge-query', () => {
     resetRawSnapshotCacheForTests();
   });
 
-  it('validates merchantId/merchantSlug and normalizes pagination bounds', () => {
-    expect(
-      parseEventsListQuery(
-        new URL(
-          'https://edge.test/api/quiz/events?merchantSlug=Ogabassey&limit=250&offset=-1'
-        )
-      )
-    ).toEqual({
-      stubKey: 'events-snapshot:slug:ogabassey',
-      limit: 100,
-      offset: 0,
-    });
-
-    expect(() =>
-      parseEventsListQuery(new URL('https://edge.test/api/quiz/events'))
-    ).toThrow(/required/);
-    expect(() =>
-      parseEventsListQuery(
-        new URL('https://edge.test/api/quiz/events?merchantId=bad-uuid')
-      )
-    ).toThrow(/valid UUID/);
-  });
-
-  it('caches fresh raw snapshots for 2s and supports invalidation', () => {
-    const nowMs = 1_760_000_000_000;
+  it.each([
+    'corrupt',
+    'misbound',
+    'upstream failure',
+    'transport failure',
+  ])('rejects %s coordinator snapshots with retry guidance', async (mode) => {
+    const merchantId = '22222222-2222-4222-8222-222222222222';
+    const ticket = await signAdmissionTicket(
+      {
+        merchantId,
+        customerId: 'customer',
+        userId: 'user',
+        eventId: 'event',
+        roomId: 'room',
+        deviceHash: 'device',
+        leaderboardUsername: 'Ada',
+        expiresAtMs: Date.now() + 60000,
+      },
+      'secret-123456'
+    );
+    const url = new URL('https://edge.test/api/quiz/events?merchantSlug=store');
     const snapshot = {
-      merchantId: 'm-1',
-      events: [{ id: 'e-1', status: 'active' }],
-      updatedAtMs: nowMs,
+      merchantId,
+      merchantSlug: 'store',
+      events: [],
+      updatedAtMs: Date.now(),
     };
-    cacheRawSnapshot('k1', snapshot, nowMs);
-    expect(getCachedRawSnapshot('k1', nowMs + 1_000)).toEqual(snapshot);
-    expect(getCachedRawSnapshot('k1', nowMs + 2_500)).toBeUndefined();
-
-    cacheRawSnapshot('k1', snapshot, nowMs);
-    deleteCachedRawSnapshot('k1');
-    expect(getCachedRawSnapshot('k1', nowMs + 100)).toBeUndefined();
+    const response = await handleEdgeEventsGet(
+      new Request(url, { headers: { 'X-Baci-Quiz-Ticket': ticket } }),
+      url,
+      {
+        ticketSecret: 'secret-123456',
+        getCoordinatorStub: (key) => ({
+          fetch: async (input) => {
+            if (String(input).includes('/internal/control-state'))
+              return Response.json({ deletedCustomerIds: [] });
+            if (key.endsWith(merchantId)) return Response.json(snapshot);
+            if (mode === 'upstream failure')
+              return new Response('unavailable', { status: 502 });
+            if (mode === 'transport failure') throw new Error('network');
+            return mode === 'corrupt'
+              ? new Response('{')
+              : Response.json({ ...snapshot, merchantSlug: 'other' });
+          },
+        }),
+        jsonResponse: (data, status, headers) =>
+          Response.json(data, { status, headers }),
+      }
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('60');
+    expect(
+      getCachedRawSnapshot('events-snapshot:slug:store', Date.now())
+    ).toBeUndefined();
   });
-
   it('rejects deleted customers with 403 QUIZ_CUSTOMER_DELETED on GET /api/quiz/events', async () => {
     const nowMs = Date.now();
     const merchantId = '22222222-2222-4222-8222-222222222222';

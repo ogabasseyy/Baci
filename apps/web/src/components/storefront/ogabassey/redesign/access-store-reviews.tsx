@@ -1,35 +1,61 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GooglePlacesReviewsResponse } from '@/lib/google-places-reviews';
 
 /** Mounted by the existing deferred footer, outside the critical product path. */
 export function AccessStoreReviews({ placeId }: { placeId: string }) {
+  const section = useRef<HTMLElement>(null);
   const [result, setResult] = useState<GooglePlacesReviewsResponse | null>(
     null
   );
   useEffect(() => {
     const controller = new AbortController();
+    let requested = false;
     setResult(null);
-    void fetch(
-      `/api/google-places/reviews?${new URLSearchParams({ placeId })}`,
-      { signal: controller.signal }
-    )
-      .then(async (response) => {
-        if (!response.ok) return;
-        const data: GooglePlacesReviewsResponse = await response.json();
-        if (!controller.signal.aborted && Array.isArray(data.reviews))
-          setResult(data);
-      })
-      .catch(() => {
-        /* Keep the Google Maps link available when the provider is unavailable. */
-      });
-    return () => controller.abort();
+    const loadReviews = () => {
+      if (requested || controller.signal.aborted) return;
+      requested = true;
+      void fetch(
+        `/api/google-places/reviews?${new URLSearchParams({ placeId })}`,
+        { signal: controller.signal }
+      )
+        .then(async (response) => {
+          if (!response.ok) return;
+          const data: GooglePlacesReviewsResponse = await response.json();
+          if (!controller.signal.aborted && Array.isArray(data.reviews))
+            setResult(data);
+        })
+        .catch(() => {
+          /* Keep the Google Maps link available when the provider is unavailable. */
+        });
+    };
+
+    const element = section.current;
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      loadReviews();
+      return () => controller.abort();
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        loadReviews();
+      },
+      { rootMargin: '200px 0px' }
+    );
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      controller.abort();
+    };
   }, [placeId]);
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=Ogabassey&query_place_id=${encodeURIComponent(placeId)}`;
   return (
     <section
+      ref={section}
       className="oa-store-reviews"
       aria-label="Store reviews from Google"
     >

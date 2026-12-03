@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { AccessFooterIntro } from './access-footer-intro';
@@ -9,6 +9,29 @@ vi.mock('next/link', () => import('../pages/home-link.test-support'));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('connected store reviews', () => {
+  it('only fetches when the shopper approaches the review section', async () => {
+    let notify: IntersectionObserverCallback | undefined;
+    const observer = { observe: vi.fn(), disconnect: vi.fn() };
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) {
+        notify = callback;
+        return observer;
+      }
+    });
+    const fetch = vi.fn().mockResolvedValue({ ok: false });
+    vi.stubGlobal('fetch', fetch);
+    render(<AccessStoreReviews placeId="ChIJ-test" />);
+    expect(observer.observe).toHaveBeenCalledWith(screen.getByRole('region', { name: 'Store reviews from Google' }));
+    expect(fetch).not.toHaveBeenCalled();
+    await act(async () => {
+      notify?.([{ isIntersecting: false } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
+      expect(fetch).not.toHaveBeenCalled();
+      notify?.([{ isIntersecting: true } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(observer.disconnect).toHaveBeenCalled();
+  });
+
   it('uses the merchant place ID, preserves attribution and includes lower-rated feedback', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

@@ -233,6 +233,18 @@ export class LiveRankIndexEngine {
     this.schemaInitialized = true;
   }
 
+  private mutateEvent<T>(eventId: string, operation: () => T): T {
+    this.ensureSchemaSync();
+    try {
+      return this.storage.transactionSync(operation);
+    } catch (error) {
+      // The next operation rebuilds the working ranges and locators from
+      // committed submissions and the last published snapshot.
+      this.eventStates.delete(eventId);
+      throw error;
+    }
+  }
+
   getBillingCounters(): BillingCounters {
     const sql = this.storage.getBillingTotals();
     return {
@@ -599,7 +611,7 @@ export class LiveRankIndexEngine {
     if (!this.isSubmissionEligible(submission)) {
       return { accepted: false, replacedPreviousBest: false };
     }
-    return this.storage.transactionSync(() =>
+    return this.mutateEvent(submission.eventId, () =>
       this.recordSubmissionInTxSync(submission)
     );
   }
@@ -631,7 +643,7 @@ export class LiveRankIndexEngine {
         400
       );
     }
-    return this.storage.transactionSync(() => {
+    return this.mutateEvent(eventId, () => {
       let acceptedCount = 0;
       let replacedCount = 0;
       for (const submission of submissions) {
@@ -651,7 +663,7 @@ export class LiveRankIndexEngine {
    * Removes a blocked, disqualified, or revoked attempt from the live rank index.
    */
   removeAttempt(eventId: string, attemptId: string): boolean {
-    return this.storage.transactionSync(() => {
+    return this.mutateEvent(eventId, () => {
       const state = this.loadOrInitEventStateSync(eventId);
       const customerId = state.attemptToCustomer.get(attemptId);
       if (!customerId) return false;
@@ -677,7 +689,7 @@ export class LiveRankIndexEngine {
    * nothing changed since the previous version.
    */
   publishSnapshot(eventId: string, nowMs = Date.now()): LiveRankPublishResult {
-    return this.storage.transactionSync(() =>
+    return this.mutateEvent(eventId, () =>
       this.publishSnapshotInTxSync(eventId, nowMs)
     );
   }

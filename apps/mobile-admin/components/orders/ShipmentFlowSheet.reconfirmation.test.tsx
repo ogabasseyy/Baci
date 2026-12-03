@@ -70,8 +70,8 @@ vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('@/config/runtime-platform', () => ({
   isRuntimePlatform: () => false,
 }));
-vi.mock('@/components/ui/KeyboardAwareModalContainer', () => ({
-  KeyboardAwareModalContainer: ({ children }: { children: ReactNode }) => (
+vi.mock('./ShipmentFlowKeyboardLayout', () => ({
+  ShipmentFlowKeyboardLayout: ({ children }: { children: ReactNode }) => (
     <section>{children}</section>
   ),
 }));

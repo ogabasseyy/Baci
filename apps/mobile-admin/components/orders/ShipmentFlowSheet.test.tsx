@@ -77,6 +77,20 @@ vi.mock('@react-native-vector-icons/ionicons', () => ({
   __esModule: true,
 }));
 
+vi.mock('react-native-keyboard-controller', () => ({
+  KeyboardAvoidingView: ({
+    behavior,
+    children,
+  }: {
+    behavior: string;
+    children: ReactNode;
+  }) => (
+    <div data-testid="native-keyboard" data-behavior={behavior}>
+      {children}
+    </div>
+  ),
+}));
+
 vi.mock('@/components/ui/KeyboardAwareModalContainer', () => ({
   KeyboardAwareModalContainer: ({
     children,
@@ -238,24 +252,25 @@ describe('ShipmentFlowSheet', () => {
     expect(onContinueFromMethod).not.toHaveBeenCalled();
   });
 
-  it('rests the iOS sheet on top of the keyboard instead of floating high', () => {
+  it('uses the native keyboard animation without an outer scroll view on iOS', () => {
     render(<ShipmentFlowSheet {...defaultProps} />);
 
-    expect(screen.getByTestId('keyboard-aware-container')).toHaveAttribute(
-      'data-keyboard-offset',
-      '0'
+    expect(screen.getByTestId('native-keyboard')).toHaveAttribute(
+      'data-behavior',
+      'padding'
     );
+    expect(
+      screen.queryByTestId('keyboard-aware-container')
+    ).not.toBeInTheDocument();
   });
 
-  it('keeps the existing Android keyboard offset', () => {
+  it('keeps the existing Android keyboard container', () => {
     runtimeState.isIos = false;
 
     render(<ShipmentFlowSheet {...defaultProps} />);
 
-    expect(screen.getByTestId('keyboard-aware-container')).toHaveAttribute(
-      'data-keyboard-offset',
-      '24'
-    );
+    expect(screen.getByTestId('keyboard-aware-container')).toBeInTheDocument();
+    expect(screen.queryByTestId('native-keyboard')).not.toBeInTheDocument();
   });
 
   it('closes when the outside cancel region is tapped', () => {

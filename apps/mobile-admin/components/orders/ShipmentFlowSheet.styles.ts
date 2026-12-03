@@ -22,6 +22,10 @@ export const styles = StyleSheet.create({
   sheetLayer: {
     flex: 1,
   },
+  keyboardLayer: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
   dismissRegion: {
     flex: 1,
     width: '100%',
@@ -113,6 +117,9 @@ export const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 0,
+  },
+  shrinkingContent: {
+    flexShrink: 1,
   },
   infoCard: {
     borderRadius: RADIUS.lg,

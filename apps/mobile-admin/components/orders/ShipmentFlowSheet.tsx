@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAwareModalContainer } from '@/components/ui/KeyboardAwareModalContainer';
 import { isRuntimePlatform } from '@/config/runtime-platform';
 import { useTheme } from '@/hooks/useTheme';
 import { CheckoutShippingRecoveryPanel } from './CheckoutShippingRecoveryPanel';
 import { ShipmentFlowFooter } from './ShipmentFlowFooter';
 import { ShipmentFlowGiglMethod } from './ShipmentFlowGiglMethod';
 import { ShipmentFlowHeader } from './ShipmentFlowHeader';
+import { ShipmentFlowKeyboardLayout } from './ShipmentFlowKeyboardLayout';
 import { ShipmentFlowProgress } from './ShipmentFlowProgress';
 import {
   getShipmentFlowPrimaryActionLabel,
@@ -23,8 +23,6 @@ import {
 } from './ShipmentFlowSheetSections';
 import { ShipmentIdentifierScanner } from './ShipmentIdentifierScanner';
 
-const IOS_SHIPMENT_KEYBOARD_VERTICAL_OFFSET = 0;
-const DEFAULT_SHIPMENT_KEYBOARD_VERTICAL_OFFSET = 24;
 export function ShipmentFlowSheet({
   recoveryOrder,
   canUseProvider,
@@ -77,9 +75,7 @@ export function ShipmentFlowSheet({
   const [activeScanField, setActiveScanField] = useState<
     'imei' | 'serialNumber' | null
   >(null);
-  const keyboardVerticalOffset = isRuntimePlatform('ios')
-    ? IOS_SHIPMENT_KEYBOARD_VERTICAL_OFFSET
-    : DEFAULT_SHIPMENT_KEYBOARD_VERTICAL_OFFSET;
+  const isIos = isRuntimePlatform('ios');
   const detailStepCount = requiresFulfillment
     ? Math.max(fulfillmentDetails.items.length, 1)
     : 0;
@@ -169,11 +165,7 @@ export function ShipmentFlowSheet({
       onShow={onPresented}
       visible={visible}
     >
-      <KeyboardAwareModalContainer
-        align="end"
-        contentContainerStyle={styles.keyboardContent}
-        keyboardVerticalOffset={keyboardVerticalOffset}
-      >
+      <ShipmentFlowKeyboardLayout isIos={isIos}>
         <Pressable
           accessibilityLabel="Cancel shipment flow"
           accessibilityRole="button"
@@ -206,9 +198,12 @@ export function ShipmentFlowSheet({
           />
           <ScrollView
             bounces={false}
+            keyboardDismissMode={isIos ? 'interactive' : 'none'}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
-            style={styles.content}
+            style={
+              isIos ? [styles.content, styles.shrinkingContent] : styles.content
+            }
           >
             {step === 'details' ? (
               <ShipmentFlowDetailsStep
@@ -285,7 +280,7 @@ export function ShipmentFlowSheet({
             step={step}
           />
         </View>
-      </KeyboardAwareModalContainer>
+      </ShipmentFlowKeyboardLayout>
     </ShipmentFlowSheetPresence>
   );
 }

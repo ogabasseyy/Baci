@@ -54,8 +54,8 @@ vi.mock('@react-native-vector-icons/ionicons', () => ({
   default: () => null,
   __esModule: true,
 }));
-vi.mock('@/components/ui/KeyboardAwareModalContainer', () => ({
-  KeyboardAwareModalContainer: ({ children }: { children?: ReactNode }) => (
+vi.mock('./ShipmentFlowKeyboardLayout', () => ({
+  ShipmentFlowKeyboardLayout: ({ children }: { children?: ReactNode }) => (
     <section>{children}</section>
   ),
 }));

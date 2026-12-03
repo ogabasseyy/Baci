@@ -1,4 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { OrderGiglExternalWaybill } from '@/hooks/orders/useOrderGiglExternalWaybill';
 import { useTheme } from '@/hooks/useTheme';
@@ -119,6 +120,48 @@ function PreviewCard({ preview }: { preview: GiglExternalWaybillPreview }) {
   );
 }
 
+function WaybillInput({
+  editable,
+  onChangeText,
+  value,
+}: {
+  editable: boolean;
+  onChangeText: (value: string) => void;
+  value: string;
+}) {
+  const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
+
+  return (
+    <View
+      style={[
+        styles.inputOutline,
+        {
+          backgroundColor: colors.inputBg,
+          borderColor: focused && editable ? colors.primary : colors.border,
+        },
+      ]}
+    >
+      <TextInput
+        accessibilityLabel="GIG waybill number"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        editable={editable}
+        onBlur={() => setFocused(false)}
+        onChangeText={onChangeText}
+        onFocus={() => setFocused(true)}
+        placeholder="e.g. 1349639588"
+        placeholderTextColor={colors.textMuted}
+        returnKeyType="done"
+        selectionColor={colors.primary}
+        style={[styles.input, { color: colors.text }]}
+        underlineColorAndroid="transparent"
+        value={value}
+      />
+    </View>
+  );
+}
+
 export function ShipmentFlowGiglWaybillPanel({
   externalWaybill,
   onSelect,
@@ -131,18 +174,9 @@ export function ShipmentFlowGiglWaybillPanel({
   const footer = selected ? (
     <View style={styles.body}>
       <Text style={{ color: colors.text }}>GIG waybill number</Text>
-      <TextInput
-        accessibilityLabel="GIG waybill number"
-        autoCapitalize="characters"
-        autoCorrect={false}
+      <WaybillInput
         editable={!busy}
         onChangeText={setWaybill}
-        placeholder="e.g. 1349639588"
-        placeholderTextColor={colors.textMuted}
-        style={[
-          styles.input,
-          { borderColor: colors.border, color: colors.text },
-        ]}
         value={waybill}
       />
       {state === 'checking' ? (
@@ -179,10 +213,14 @@ const styles = StyleSheet.create({
   body: { gap: 8 },
   card: { borderRadius: 12, borderWidth: 1, gap: 8, padding: 12 },
   input: {
+    fontSize: 16,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  inputOutline: {
     borderRadius: 10,
     borderWidth: 1,
-    minHeight: 44,
-    paddingHorizontal: 12,
   },
   message: { fontSize: 13, lineHeight: 18 },
   row: { alignItems: 'center', flexDirection: 'row', gap: 8 },

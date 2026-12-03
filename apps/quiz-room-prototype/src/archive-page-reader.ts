@@ -8,6 +8,16 @@ import {
   archiveSignaturePayload,
 } from './room-archive';
 
+const archiveRootSchema = z
+  .object({
+    parts: z.int().positive(),
+    count: z.int().positive(),
+    lastHash: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .refine(
+    ({ parts, count }) => parts <= count && count <= parts * ARCHIVE_PAGE_SIZE
+  );
+
 const archiveAttemptSchema = z
   .object({
     attemptId: z.string().min(1),
@@ -34,16 +44,20 @@ const archiveAttemptSchema = z
   })
   .refine((row) => row.score <= row.totalQuestions);
 
-function parseArchiveAttempt(line: string): ArchiveAttempt {
-  let parsed: unknown;
+function parseArchiveJson(body: string, errorMessage: string): unknown {
   try {
-    parsed = JSON.parse(line);
+    return JSON.parse(body);
   } catch {
-    throw new Error('Invalid archive part');
+    throw new Error(errorMessage);
   }
+}
+
+function parseArchiveAttempt(line: string): ArchiveAttempt {
   // Only the declared ranking fields are projected. The stored bundle remains
   // in R2 and never enters the settlement SQLite rows.
-  const result = archiveAttemptSchema.safeParse(parsed);
+  const result = archiveAttemptSchema.safeParse(
+    parseArchiveJson(line, 'Invalid archive part')
+  );
   if (!result.success) throw new Error('Invalid archive part');
   return result.data;
 }
@@ -90,18 +104,12 @@ export async function readArchivePage(
     if (seal.attemptCount === 0 && body === '') {
       return { rows: [], next: undefined };
     }
-    const header = JSON.parse(body) as {
-      parts: number;
-      count: number;
-      lastHash: string;
-    };
-    if (
-      header.count !== seal.attemptCount ||
-      !Number.isSafeInteger(header.parts) ||
-      header.parts < 1 ||
-      !/^[0-9a-f]{64}$/.test(header.lastHash)
-    )
+    const root = archiveRootSchema.safeParse(
+      parseArchiveJson(body, 'Invalid archive root')
+    );
+    if (!root.success || root.data.count !== seal.attemptCount)
       throw new Error('Invalid archive root');
+    const header = root.data;
     part = {
       number: header.parts,
       hash: header.lastHash,

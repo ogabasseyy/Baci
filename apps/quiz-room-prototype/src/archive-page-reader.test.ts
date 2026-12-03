@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { readArchivePage } from './archive-page-reader';
 import type { ArchiveAttempt } from './archive-ranking';
 import type { QuizRoomSealManifest } from './contracts';
+import { hmacSha256Base64Url, sha256Hex } from './crypto';
 import {
   archivePartKey,
+  archiveSignaturePayload,
   finishRoomArchive,
   initialArchiveProgress,
   writeArchivePart,
@@ -142,6 +144,30 @@ describe('readArchivePage', () => {
         leaderboardUsername: '',
       },
     ]);
+  });
+
+  it.each([
+    '{"parts":',
+    'null',
+    JSON.stringify({ parts: 1, count: 2, lastHash: ['a'.repeat(64)] }),
+    JSON.stringify({ parts: 3, count: 2, lastHash: 'a'.repeat(64) }),
+  ])('classifies malformed signed roots and does not fetch parts (%s)', async (root) => {
+    const { seal, archive, data, read, secret } = await archiveFixture();
+    const checksum = await sha256Hex(root);
+    data.set(archive.archiveKey, root);
+    seal.archive = {
+      ...archive,
+      archiveSha256: checksum,
+      signature: await hmacSha256Base64Url(
+        archiveSignaturePayload(seal, archive.archiveKey, checksum),
+        secret
+      ),
+    };
+
+    await expect(
+      readArchivePage(seal, 'event', 'room', undefined, { read, secret })
+    ).rejects.toThrow('Invalid archive root');
+    expect(read).toHaveBeenCalledExactlyOnceWith(archive.archiveKey);
   });
 
   it('rejects a modified part before decoding it', async () => {

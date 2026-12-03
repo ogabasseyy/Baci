@@ -69,10 +69,8 @@ describe('archive ranking', () => {
     ]);
 
     ranking.exclude(['winner', 'missing']);
-    ranking.prepare();
     ranking.add([winner, alternate]);
     ranking.exclude(['winner']);
-    ranking.prepare();
 
     expect(ranking.count()).toBe(2);
     // This reuses the prior numeric offset after the old anchor was discarded.

@@ -91,6 +91,8 @@ export class ArchiveRanking {
           row.customer
         );
       }
+      // The prior keyset anchors no longer represent the new rank positions.
+      this.prepare();
     });
   }
 

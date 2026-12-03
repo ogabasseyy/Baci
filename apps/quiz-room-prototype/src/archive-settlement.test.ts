@@ -168,3 +168,34 @@ it('does not publish a cancelled tombstone for rooms that disagree on the sealed
     db.close();
   }
 });
+
+it('validates older pinned checkpoints without a seal consistency receipt', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  try {
+    const job = new ArchiveSettlement(db);
+    job.record(await signedSeal());
+    const second = await signedSeal('room-2');
+    job.record({ ...second, persistedCloseAtMs: seal.persistedCloseAtMs + 1 });
+    db.exec(
+      'UPDATE settlement_archive_job SET state=? WHERE event=?',
+      JSON.stringify({
+        phase: 'cancelled_metadata',
+        cursor: 0,
+        awards: [],
+        version: event.manifestChecksumSha256,
+      }),
+      event.eventId
+    );
+    const deps = services();
+
+    await expect(
+      job.advance(
+        { ...event, expectedRoomIds: [seal.roomId, second.roomId] },
+        deps
+      )
+    ).rejects.toThrow('Room archive seal disagrees with the coordinator');
+    expect(deps.metadata).not.toHaveBeenCalled();
+  } finally {
+    db.close();
+  }
+});

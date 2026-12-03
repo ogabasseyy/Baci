@@ -34,6 +34,7 @@ type Step = {
     | 'cancelled_metadata'
     | 'done';
   version?: string;
+  sealsValidated?: true;
   cursor: number;
   awards: string[];
   part?: ArchiveCursor;
@@ -129,6 +130,7 @@ export class ArchiveSettlement {
           cursor,
           awards,
           version,
+          sealsValidated: true,
           part,
           exclusionCursor,
         }),
@@ -139,14 +141,17 @@ export class ArchiveSettlement {
       if (updated.rows.length !== 1)
         throw new Error('Archive settlement step changed');
     };
-    const { first, sealFor } = loadArchiveSeals(this.db, event, !state.version);
+    const beginCancellation = state.phase.startsWith('cancelled_')
+      ? !state.sealsValidated
+      : event.cancelled || event.sealMode === 'cancelled';
+    const { first, sealFor } = loadArchiveSeals(
+      this.db,
+      event,
+      !state.sealsValidated || !!beginCancellation
+    );
     const rank = new ArchiveRanking(this.db);
     const exclusions = new ArchiveExclusions(this.db);
-    if (
-      (event.cancelled || event.sealMode === 'cancelled') &&
-      state.phase !== 'cancelled_receipts' &&
-      state.phase !== 'cancelled_metadata'
-    ) {
+    if (beginCancellation) {
       save('cancelled_receipts', 0, []);
       return;
     }
@@ -212,7 +217,6 @@ export class ArchiveSettlement {
       this.db.transactionSync(() => {
         if (decision.excludedAttemptIds.length) {
           rank.exclude(decision.excludedAttemptIds);
-          rank.prepare();
         }
         if (decision.awardAttemptIds)
           save('publish', 0, decision.awardAttemptIds);

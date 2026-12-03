@@ -14,6 +14,12 @@ import {
 } from '@/lib/jumia/jumia-client-config';
 import { refreshJumiaClientAccessToken } from '@/lib/jumia/jumia-client-token-persistence';
 import { waitForJumiaRequestSlot } from '@/lib/jumia/jumia-rate-limiter';
+import {
+  createJumiaRetainedTransport,
+  type JumiaRetainedRequestMethod,
+  JumiaRetainedTransportError,
+  type JumiaRetainedTransportPorts,
+} from '@/lib/jumia/jumia-retained-transport';
 import type { JumiaCredentialServiceClient } from '@/lib/supabase/service';
 import type { JumiaShop } from '@/schemas/jumia';
 import { JumiaShopsResponseSchema } from '@/schemas/jumia';
@@ -21,7 +27,6 @@ import { JumiaShopsResponseSchema } from '@/schemas/jumia';
 export { JumiaApiError, jumiaErrorResponse } from '@/lib/jumia/helpers';
 
 const REQUEST_TIMEOUT_MS = 30_000;
-type JumiaRequestMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
 
 export class JumiaClient {
   readonly integrationId: string;
@@ -39,6 +44,9 @@ export class JumiaClient {
   private environment: JumiaEnvironment;
   private supabase: SupabaseClient | null;
   private credentialClient: JumiaCredentialServiceClient | null;
+  private retainedTransport:
+    | ReturnType<typeof createJumiaRetainedTransport>
+    | undefined;
 
   constructor(config: {
     integrationId: string;
@@ -56,6 +64,8 @@ export class JumiaClient {
     environment?: JumiaEnvironment;
     supabase?: SupabaseClient;
     credentialClient?: JumiaCredentialServiceClient;
+    /** Source-only opt-in for a trusted caller with an already-bound connection. */
+    retainedTransport?: JumiaRetainedTransportPorts;
   }) {
     this.integrationId = config.integrationId;
     this.merchantId = config.merchantId;
@@ -72,25 +82,46 @@ export class JumiaClient {
     this.authorizationRotationVersion = config.authorizationRotationVersion;
     this.tokenExpiresAt = config.tokenExpiresAt;
     this.refreshTokenExpiresAt = config.refreshTokenExpiresAt ?? null;
-    this.environment = config.environment ?? getJumiaEnvironment();
+    this.environment =
+      config.environment ??
+      config.retainedTransport?.connection.environment ??
+      getJumiaEnvironment();
     this.supabase = config.supabase ?? null;
     this.credentialClient = config.credentialClient ?? null;
+    if (config.retainedTransport) {
+      this.retainedTransport = createJumiaRetainedTransport(
+        {
+          integrationId: this.integrationId,
+          merchantId: this.merchantId,
+          shopId: this.shopId,
+          countryCode: this.countryCode,
+          marketplaceKey: this.marketplaceKey,
+          authorizationId: this.authorizationId,
+          environment: this.environment,
+        },
+        config.retainedTransport
+      );
+    }
   }
 
   static async forIntegration(
     supabase: SupabaseClient,
     merchantId: string,
     integrationId: string,
-    options?: { credentialClient?: JumiaCredentialServiceClient }
+    options?: {
+      credentialClient?: JumiaCredentialServiceClient;
+      retainedTransport?: JumiaRetainedTransportPorts;
+    }
   ): Promise<JumiaClient> {
-    return new JumiaClient(
-      await loadJumiaIntegrationConfig(
+    return new JumiaClient({
+      ...(await loadJumiaIntegrationConfig(
         supabase,
         merchantId,
         integrationId,
         options
-      )
-    );
+      )),
+      retainedTransport: options?.retainedTransport,
+    });
   }
 
   static async forMerchant(
@@ -114,6 +145,14 @@ export class JumiaClient {
   }
 
   async refreshAccessToken(): Promise<void> {
+    if (this.retainedTransport) {
+      // Do not join the legacy refresh flight or replay an ambiguous refresh.
+      // Metered refresh requires a separately reviewed durable refresh fence.
+      throw new JumiaRetainedTransportError({
+        phase: 'not-sent',
+        reason: 'credential',
+      });
+    }
     const updates = await refreshJumiaClientAccessToken(
       {
         integrationId: this.integrationId,
@@ -153,6 +192,15 @@ export class JumiaClient {
   }
 
   async getValidToken(): Promise<string> {
+    if (
+      this.retainedTransport &&
+      !Number.isFinite(this.tokenExpiresAt?.getTime())
+    ) {
+      throw new JumiaRetainedTransportError({
+        phase: 'not-sent',
+        reason: 'credential',
+      });
+    }
     if (this.needsRefresh()) await this.refreshAccessToken();
     if (!this.accessToken) {
       throw new JumiaApiError(401, 'No access token available');
@@ -169,24 +217,27 @@ export class JumiaClient {
   }
 
   async request(
-    method: JumiaRequestMethod,
+    method: JumiaRetainedRequestMethod,
     path: string,
     schema?: undefined,
     body?: unknown
   ): Promise<unknown>;
   async request<TSchema extends z.ZodType>(
-    method: JumiaRequestMethod,
+    method: JumiaRetainedRequestMethod,
     path: string,
     schema: TSchema,
     body?: unknown
   ): Promise<z.infer<TSchema>>;
   async request<TSchema extends z.ZodType>(
-    method: JumiaRequestMethod,
+    method: JumiaRetainedRequestMethod,
     path: string,
     schema?: TSchema,
     body?: unknown
   ): Promise<unknown> {
     const token = await this.getValidToken();
+    if (this.retainedTransport) {
+      return this.retainedTransport(method, path, token, schema, body);
+    }
     const url = `${this.apiBase}${path}`;
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,

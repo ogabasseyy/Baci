@@ -24,23 +24,27 @@ export function bindRetainedSelfAuthorization(
   const tokenUrl = `${getJumiaBaseUrl(environment)}/token`;
   let exchanged = false;
   let fresh: { token: string; started: number; expires: number } | undefined;
+  function assertCurrentClient(clientId: string) {
+    if (clientId !== expectedClientId || requestSignal.aborted)
+      throw new JumiaApiError(409, 'Jumia authorization is no longer current');
+  }
   return {
-    async exchange(credentials) {
-      if (
-        exchanged ||
-        credentials.clientId !== expectedClientId ||
-        requestSignal.aborted
-      )
+    assertCurrentClient,
+    async exchange(credentials, beforeExchange) {
+      assertCurrentClient(credentials.clientId);
+      if (exchanged)
         throw new JumiaApiError(
           409,
           'Jumia authorization is no longer current'
         );
       // Once a rotating exchange begins, finish reading/persisting even if
       // the browser leaves. The caller signal still prevents the later GET.
+      exchanged = true;
+      await beforeExchange?.();
+      assertCurrentClient(credentials.clientId);
       const signal = AbortSignal.timeout(10_000);
       const started = performance.now();
       const deadline = started + 10_000;
-      exchanged = true;
       try {
         const response = await sendJumiaSingleHttpsAttempt(tokenUrl, {
           method: 'POST',

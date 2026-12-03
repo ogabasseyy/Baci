@@ -42,12 +42,15 @@ type ValidationDependencies =
   | LegacyDependencies
   | {
       retained: RetainedSelfAuthorizationOperations;
+      beforeRetainedExchange?: () => Promise<void>;
       onCredentialsRotated: RotationPersistence;
     };
 
 export type RetainedSelfAuthorizationOperations = Readonly<{
+  assertCurrentClient(clientId: string): void;
   exchange(
-    credentials: JumiaSelfAuthorizationCredentials
+    credentials: JumiaSelfAuthorizationCredentials,
+    beforeExchange?: () => Promise<void>
   ): Promise<JumiaSelfAuthorizationTokenResponse>;
   shops(accessToken: string, expiresAt: Date): Promise<JumiaShop[]>;
 }>;
@@ -123,7 +126,7 @@ async function parseJumiaJson<T>(
 
 function legacyOperations(
   dependencies: LegacyDependencies
-): RetainedSelfAuthorizationOperations {
+): Pick<RetainedSelfAuthorizationOperations, 'exchange' | 'shops'> {
   const fetchImplementation = dependencies.fetch ?? fetch;
   const baseUrl = dependencies.baseUrl ?? getJumiaBaseUrl();
   return {
@@ -198,7 +201,10 @@ export async function validateJumiaSelfAuthorization(
   const operations = dependencies.retained
     ? dependencies.retained
     : legacyOperations(dependencies);
-  const tokens = await operations.exchange(submitted);
+  const tokens = await operations.exchange(
+    submitted,
+    dependencies.retained ? dependencies.beforeRetainedExchange : undefined
+  );
   const credentials = {
     clientId: submitted.clientId,
     refreshToken: tokens.refresh_token,

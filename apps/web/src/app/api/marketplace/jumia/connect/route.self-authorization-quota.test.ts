@@ -4,6 +4,7 @@ import { POST } from './route';
 
 const f = vi.hoisted(() => ({
   getUser: vi.fn(),
+  selectRpc: vi.fn(),
   csrf: vi.fn(),
   manage: vi.fn(),
   feature: vi.fn(),
@@ -12,6 +13,9 @@ const f = vi.hoisted(() => ({
   preserve: vi.fn(),
   claim: vi.fn(),
   release: vi.fn(),
+  burn: vi.fn(),
+  releaseLease: vi.fn(),
+  createRecovery: vi.fn(),
   decrypt: vi.fn(),
   send: vi.fn(),
   reserve: vi.fn(),
@@ -20,7 +24,7 @@ const f = vi.hoisted(() => ({
 }));
 vi.mock('next/headers', () => ({ cookies: async () => ({}) }));
 vi.mock('@/lib/supabase/server', () => ({
-  createClient: () => ({ auth: { getUser: f.getUser } }),
+  createClient: () => ({ auth: { getUser: f.getUser }, rpc: f.selectRpc }),
 }));
 vi.mock('@/env', () => ({
   getConfiguredAppUrl: vi.fn(),
@@ -47,6 +51,9 @@ vi.mock('./load-existing-jumia-shop-ids', () => ({
 vi.mock('./claim-jumia-resumed-authorization', () => ({
   claimJumiaResumedAuthorization: f.claimLease,
 }));
+vi.mock('@/lib/jumia/jumia-authorization-refresh-lease', () => ({
+  releaseJumiaAuthorizationRefreshLease: f.releaseLease,
+}));
 vi.mock('./persist-rotated-jumia-credentials', () => ({
   persistRotatedJumiaCredentials: f.persist,
 }));
@@ -54,6 +61,8 @@ vi.mock('@/lib/jumia/self-authorization-discovery-store', () => ({
   preserveJumiaSelfAuthorizationDiscoveryAfterRotation: f.preserve,
   claimJumiaSelfAuthorizationDiscovery: f.claim,
   releaseJumiaSelfAuthorizationDiscovery: f.release,
+  consumeJumiaSelfAuthorizationDiscovery: f.burn,
+  createJumiaSelfAuthorizationDiscovery: f.createRecovery,
 }));
 vi.mock('@/lib/jumia/authorization-crypto', () => ({
   jumiaAuthorizationCrypto: {
@@ -120,6 +129,11 @@ describe('selected Self Authorization onboarding', () => {
     f.decrypt.mockReturnValue({ clientId, refreshToken: 'synthetic-refresh' });
     f.persist.mockResolvedValue({ credentialCiphertext: 'sealed-rotation' });
     f.preserve.mockResolvedValue(replacement);
+    f.createRecovery.mockResolvedValue(replacement);
+    f.burn.mockImplementation(async () => {
+      f.claim.mockResolvedValue(null);
+      return 'sealed';
+    });
     f.consume.mockReturnValue(true);
     f.reserve.mockResolvedValue({ consume: f.consume });
     f.send.mockImplementation(async (url: string) => {
@@ -189,15 +203,52 @@ describe('selected Self Authorization onboarding', () => {
     expect(f.legacy).not.toHaveBeenCalled();
   });
 
-  it('returns the original selection ID when rotated recovery was updated in place', async () => {
-    f.preserve.mockResolvedValue(null);
+  it('returns only the fresh selection ID after confirmed rotation', async () => {
     f.reserve.mockResolvedValue(null);
     const response = await post(selection);
     expect(response.status).toBe(503);
-    expect(response.headers.get('x-jumia-discovery-id')).toBe(
-      selection.discoveryId
+    expect(response.headers.get('x-jumia-discovery-id')).toBe(replacement);
+    expect(f.burn).toHaveBeenCalledOnce();
+    expect(f.release).not.toHaveBeenCalled();
+  });
+  it('consumes the fresh recovery record only after a complete selection was saved', async () => {
+    f.burn.mockResolvedValue('sealed');
+    f.claim.mockImplementation(async (_db, { discoveryId }) => ({
+      claimToken: discoveryId === replacement ? 'replacement-claim' : 'claim',
+      credentialCiphertext: 'sealed',
+    }));
+    f.selectRpc.mockResolvedValue({
+      data: [
+        {
+          shop_id: 'real-shop',
+          integration_id: 'integration',
+          authorization_id: 'auth',
+          inserted: true,
+        },
+      ],
+      error: null,
+    });
+    const response = await post(selection);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-jumia-discovery-id')).toBeNull();
+    expect(f.selectRpc).toHaveBeenCalledOnce();
+    expect(
+      f.burn.mock.calls.map(([, row]) => [row.discoveryId, row.claimToken])
+    ).toEqual([
+      [selection.discoveryId, 'claim'],
+      [replacement, 'replacement-claim'],
+    ]);
+    expect(f.selectRpc.mock.invocationCallOrder[0]).toBeLessThan(
+      f.burn.mock.invocationCallOrder[1]
     );
-    expect(f.release).toHaveBeenCalledOnce();
+  });
+  it('returns the fresh recovery receipt if selection persistence has no acknowledgment', async () => {
+    f.selectRpc.mockRejectedValue(new Error('unknown mapping outcome'));
+    const response = await post(selection);
+    expect(response.ok).toBe(false);
+    expect(response.headers.get('x-jumia-discovery-id')).toBe(replacement);
+    expect(f.release).not.toHaveBeenCalled();
+    expect(f.burn).toHaveBeenCalledOnce();
   });
   it.each([
     'discovery',
@@ -213,7 +264,7 @@ describe('selected Self Authorization onboarding', () => {
       });
     else {
       expect(response.headers.get('x-jumia-discovery-id')).toBe(replacement);
-      expect(f.release).toHaveBeenCalledOnce();
+      expect(f.release).not.toHaveBeenCalled();
     }
     expect(f.send).toHaveBeenCalledOnce();
     expect(f.reserve).toHaveBeenCalledOnce();
@@ -265,6 +316,82 @@ describe('selected Self Authorization onboarding', () => {
     expect(f.send).toHaveBeenCalledOnce();
     expect(f.reserve).not.toHaveBeenCalled();
     expect(f.legacy).not.toHaveBeenCalled();
+  });
+  it.each([
+    'malformed',
+    'lost-ack',
+    'persistence',
+    'recovery',
+  ])('burns a resumed discovery before token dispatch and never reoffers the used ID on %s', async (failure) => {
+    const resume = {
+      operation: 'discover',
+      discoveryId: selection.discoveryId,
+    };
+    if (failure === 'malformed')
+      f.send.mockResolvedValue(payload(`${origin}/token`, {}));
+    if (failure === 'lost-ack') f.send.mockRejectedValue(new Error('lost ack'));
+    if (failure === 'persistence')
+      f.persist.mockRejectedValue(new Error('unknown save'));
+    if (failure === 'recovery')
+      f.createRecovery.mockRejectedValue(new Error('unknown recovery'));
+    const response = await post(resume);
+    expect(response.ok).toBe(false);
+    const body = await response.json();
+    expect(body.discoveryId).toBeUndefined();
+    expect(body.retryable).not.toBe(true);
+    expect(f.burn).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      discoveryId: selection.discoveryId,
+      claimToken: 'claim',
+      merchantId: 'scoped-merchant',
+      clientKeyHash: expect.any(String),
+    });
+    expect(f.burn.mock.invocationCallOrder[0]).toBeLessThan(
+      f.send.mock.invocationCallOrder[0]
+    );
+    expect(f.release).not.toHaveBeenCalled();
+    expect((await post(resume)).status).toBe(409);
+    expect(f.send).toHaveBeenCalledOnce();
+    expect(f.reserve).not.toHaveBeenCalled();
+  });
+  it.each([
+    'mismatched discovery',
+    'mismatched grant',
+    'matched grant',
+  ])('does not replace selected discovery credentials via a temporary grant lease: %s', async (reason) => {
+    if (reason === 'mismatched discovery')
+      f.decrypt.mockReturnValue({
+        clientId: 'different',
+        refreshToken: 'different',
+      });
+    f.claimLease.mockResolvedValue({
+      credentials: {
+        clientId: reason === 'mismatched grant' ? 'different' : clientId,
+        refreshToken: 'lease-winner',
+      },
+      authorizationId: 'auth',
+      authorizationRotationVersion: 3,
+      leaseToken: 'lease',
+    });
+    const response = await post(selection);
+    expect(response.status).toBe(reason === 'matched grant' ? 503 : 409);
+    expect(f.burn).not.toHaveBeenCalled();
+    expect(f.send).not.toHaveBeenCalled();
+    expect(f.reserve).not.toHaveBeenCalled();
+    expect(f.release).toHaveBeenCalledOnce();
+    if (reason === 'mismatched discovery')
+      expect(f.claimLease).not.toHaveBeenCalled();
+    else expect(f.releaseLease).toHaveBeenCalledOnce();
+  });
+  it('will not exchange if consuming a claimed discovery is ambiguous', async () => {
+    f.burn.mockRejectedValue(new Error('unknown consume receipt'));
+    const response = await post({
+      operation: 'discover',
+      discoveryId: selection.discoveryId,
+    });
+    expect(response.ok).toBe(false);
+    expect(await response.json()).not.toHaveProperty('discoveryId');
+    expect(f.send).not.toHaveBeenCalled();
+    expect(f.release).not.toHaveBeenCalled();
   });
   it('finishes rotation recovery after a browser abort during token exchange but does not discover shops', async () => {
     const controller = new AbortController();

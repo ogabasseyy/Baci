@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { JumiaAuthorizationDecryptionError } from '@/lib/jumia/authorization-crypto';
+import { JumiaApiError } from '@/lib/jumia/jumia-api-error';
 import { releaseJumiaAuthorizationRefreshLease } from '@/lib/jumia/jumia-authorization-refresh-lease';
 import {
   type RetainedSelfAuthorizationOperations,
@@ -20,6 +21,7 @@ export async function validateJumiaSelfAuthorizationForConnect(args: {
   encryptionKey: string;
   merchantId: string;
   retained?: RetainedSelfAuthorizationOperations;
+  beforeRetainedExchange?: () => Promise<void>;
   onCredentialsRotated: (value: {
     credentialCiphertext: string;
     expectedRotationVersion?: number;
@@ -27,6 +29,9 @@ export async function validateJumiaSelfAuthorizationForConnect(args: {
   submittedCredentials: JumiaSelfAuthorizationCredentials;
   supabase: SupabaseClient;
 }): Promise<ValidatedSelfAuthorization> {
+  // Check the actual decrypted discovery before any lease can substitute
+  // its own (otherwise valid) credentials for this request.
+  args.retained?.assertCurrentClient(args.submittedCredentials.clientId);
   // A fresh discovery whose credentials already back an active grant must
   // serialize its exchange with worker refreshes just like a resumed one.
   // Only an undecryptable stored grant (stale ciphertext no live refresh can
@@ -38,6 +43,7 @@ export async function validateJumiaSelfAuthorizationForConnect(args: {
   >;
   if (args.discoveryId) {
     authorizationLease = await claimJumiaResumedAuthorization({
+      ...(args.retained && { requireNoStoredGrant: true }),
       clientKeyHash: args.clientKeyHash,
       encryptionKey: args.encryptionKey,
       merchantId: args.merchantId,
@@ -46,13 +52,17 @@ export async function validateJumiaSelfAuthorizationForConnect(args: {
   } else {
     try {
       authorizationLease = await claimJumiaResumedAuthorization({
+        ...(args.retained && { requireNoStoredGrant: true }),
         clientKeyHash: args.clientKeyHash,
         encryptionKey: args.encryptionKey,
         merchantId: args.merchantId,
         supabase: args.supabase,
       });
     } catch (error) {
-      if (!(error instanceof JumiaAuthorizationDecryptionError)) {
+      if (
+        args.retained ||
+        !(error instanceof JumiaAuthorizationDecryptionError)
+      ) {
         throw error;
       }
       console.error(
@@ -73,8 +83,20 @@ export async function validateJumiaSelfAuthorizationForConnect(args: {
 
   let credentialsRotated = false;
   try {
+    if (args.retained && authorizationLease) {
+      args.retained.assertCurrentClient(
+        authorizationLease.credentials.clientId
+      );
+      throw new JumiaApiError(
+        503,
+        'Stored Jumia authorization refresh is unavailable'
+      );
+    }
     const result = await validateJumiaSelfAuthorization(submittedCredentials, {
-      ...(args.retained && { retained: args.retained }),
+      ...(args.retained && {
+        retained: args.retained,
+        beforeRetainedExchange: args.beforeRetainedExchange,
+      }),
       onCredentialsRotated: async ({
         credentials,
         accessTokenExpiresAt,

@@ -120,9 +120,11 @@ BEGIN
   WHERE id = (f->>'merchant')::uuid;
   UPDATE public.products SET name = 'Replacement Eligible'
   WHERE id = (SELECT product_id FROM public.product_variants WHERE id = (f->>'variant')::uuid);
+  -- Match the fixture's bound 2,000,000-minor-unit transfer so these upgrades stay eligible.
   WITH inserted_products AS (
     INSERT INTO public.products(id,merchant_id,name,price,status,taxable,has_variants,inventory_tracking_policy)
-    SELECT gen_random_uuid(),(f->>'merchant')::uuid,'Replacement Cap ' || lpad(i::text,2,'0'),140000,
+    SELECT gen_random_uuid(),(f->>'merchant')::uuid,'Replacement Cap ' || lpad(i::text,2,'0'),
+      (SELECT item.price + 20000 FROM public.order_items item WHERE item.id = (f->>'line')::uuid),
       'active',false,true,'serialized_strict'
     FROM generate_series(1,31) i
     UNION ALL

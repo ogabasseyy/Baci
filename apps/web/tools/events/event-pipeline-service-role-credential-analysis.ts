@@ -65,10 +65,10 @@ const defaultLedgers: CredentialReaderLedgers = {
       'd86b574dac4cf45c72cc54eb7ad1178af4bbb6064a5a3e73e9309ea73d20a221',
     'apps/web/src/app/api/shipping/webhooks/[provider]/route.ts':
       '2a2713042ae099e9deb7ac4be9e05631fbf72d18789689a26fa0e4896f2189d5',
-    // Refreshed after extracting defaultFalseBooleanStringSchema into
-    // schemas/default-false-boolean-string.ts; credential readers are unchanged.
+    // Reviewed the private Builder pilot environment. It prohibits the
+    // service-role key; the normal web runtime still requires it.
     'apps/web/src/env.ts':
-      '5bd18b813f9e192ec01e11c3fc32d40b8a22f207ce2216317a15a1f1981e87bd',
+      '7290a706644484b78c5b9ef557dd00387fee8b41cb011a9e37ac39f7243b8b0a',
     // Reviewed private-draft input parsing only (8a1c4cd48a); credential reads
     // unchanged. This fingerprint is not a service-role authorization renewal.
     'apps/web/src/scripts/process-ai-storefront-jobs.ts':

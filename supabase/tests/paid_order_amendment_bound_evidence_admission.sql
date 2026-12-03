@@ -5,7 +5,7 @@ BEGIN;
 DO $$
 DECLARE
   fixture jsonb;
-  order_id uuid;
+  v_order_id uuid;
   v_merchant_id uuid;
   quote jsonb;
   selection jsonb;
@@ -14,7 +14,7 @@ DECLARE
 BEGIN
   PERFORM set_config('request.jwt.claim.role','service_role',true);
   fixture := pg_temp.verified_funding_fixture('credit_direct');
-  order_id := (fixture->>'order')::uuid;
+  v_order_id := (fixture->>'order')::uuid;
   v_merchant_id := (fixture->>'merchant')::uuid;
   UPDATE private.paid_order_amendment_config
   SET staff_tender_enabled = true, version = version + 1
@@ -26,14 +26,14 @@ BEGIN
     'lineId',fixture->>'line',
     'replacement',jsonb_build_object('kind','variant','id',fixture->>'variant')
   );
-  candidates := public.search_paid_order_amendment_replacements(order_id,
+  candidates := public.search_paid_order_amendment_replacements(v_order_id,
     (fixture->>'line')::uuid,'Pop 20');
-  IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'true'
+  IF public.read_paid_order_amendment_workspace(v_order_id)->>'canStart' IS DISTINCT FROM 'true'
     OR jsonb_array_length(candidates) <> 1
     OR candidates#>>'{0,id}' IS DISTINCT FROM fixture->>'variant' THEN
     RAISE EXCEPTION 'Matching bound transfer did not preserve its replacement candidate';
   END IF;
-  quote := public.preview_paid_order_amendment(order_id,selection);
+  quote := public.preview_paid_order_amendment(v_order_id,selection);
   IF jsonb_array_length(quote->'bankEvidence') <> 1 OR quote ? 'canRecordStaffTopUp' THEN
     RAISE EXCEPTION 'Matching bound transfer was not the sole payment option';
   END IF;
@@ -44,19 +44,19 @@ BEGIN
   SET verified_cash_pos_enabled = false, staff_tender_enabled = true,
     bank_evidence_cutover = statement_timestamp() - interval '1 second'
   WHERE merchant_id = v_merchant_id;
-  candidates := public.search_paid_order_amendment_replacements(order_id,
+  candidates := public.search_paid_order_amendment_replacements(v_order_id,
     (fixture->>'line')::uuid,'Pop 20');
-  IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false'
+  IF public.read_paid_order_amendment_workspace(v_order_id)->>'canStart' IS DISTINCT FROM 'false'
     OR candidates IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'Disabled POS evidence left an unpayable replacement advertised';
   END IF;
-  quote := public.preview_paid_order_amendment(order_id,selection);
+  quote := public.preview_paid_order_amendment(v_order_id,selection);
   IF quote->'bankEvidence' IS DISTINCT FROM '[]'::jsonb
     OR quote ? 'canRecordStaffTopUp' THEN
     RAISE EXCEPTION 'Disabled POS evidence did not block the fallback staff tender';
   END IF;
   BEGIN
-    PERFORM public.confirm_paid_order_amendment(order_id,jsonb_build_object(
+    PERFORM public.confirm_paid_order_amendment(v_order_id,jsonb_build_object(
       'previewId',quote->>'previewId','customerAgreed',true,
       'reason','Synthetic disabled POS rejection','idempotencyKey','bound-evidence-disabled-pos',
       'staffTopUp',jsonb_build_object('method','pos','receiptReference','SECOND-REGISTER-123')));
@@ -66,11 +66,11 @@ BEGIN
   END;
   IF NOT EXISTS (
     SELECT 1 FROM private.paid_order_bank_evidence
-    WHERE id = (fixture->>'bankEvidenceId')::uuid AND bound_order_id = order_id
+    WHERE id = (fixture->>'bankEvidenceId')::uuid AND bound_order_id = v_order_id
       AND allocation IS NULL AND collection_method = 'pos'
   ) OR EXISTS (
     SELECT 1 FROM private.paid_order_bank_evidence
-    WHERE bound_order_id = order_id AND id <> (fixture->>'bankEvidenceId')::uuid
+    WHERE bound_order_id = v_order_id AND id <> (fixture->>'bankEvidenceId')::uuid
       AND collection_method = 'pos'
   ) THEN
     RAISE EXCEPTION 'Rejected staff tender allocated a duplicate POS receipt';
@@ -79,19 +79,19 @@ BEGIN
   UPDATE private.paid_order_bank_evidence
   SET amount_minor = 1500000
   WHERE id = (fixture->>'bankEvidenceId')::uuid;
-  candidates := public.search_paid_order_amendment_replacements(order_id,
+  candidates := public.search_paid_order_amendment_replacements(v_order_id,
     (fixture->>'line')::uuid,'Pop 20');
-  IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false'
+  IF public.read_paid_order_amendment_workspace(v_order_id)->>'canStart' IS DISTINCT FROM 'false'
     OR candidates IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'A mismatched bound transfer left an unpayable replacement advertised';
   END IF;
-  quote := public.preview_paid_order_amendment(order_id,selection);
+  quote := public.preview_paid_order_amendment(v_order_id,selection);
   IF quote->'bankEvidence' IS DISTINCT FROM '[]'::jsonb
     OR quote ? 'canRecordStaffTopUp' THEN
     RAISE EXCEPTION 'A mismatched bound transfer was offered as a payment option';
   END IF;
   BEGIN
-    PERFORM public.confirm_paid_order_amendment(order_id,jsonb_build_object(
+    PERFORM public.confirm_paid_order_amendment(v_order_id,jsonb_build_object(
       'previewId',quote->>'previewId','customerAgreed',true,
       'reason','Synthetic mismatch rejection','idempotencyKey','bound-evidence-mismatch'));
     RAISE EXCEPTION 'A mismatched bound transfer was accepted without matching tender';
@@ -105,7 +105,7 @@ BEGIN
   END IF;
 
   fixture := pg_temp.verified_funding_fixture('credit_direct');
-  order_id := (fixture->>'order')::uuid;
+  v_order_id := (fixture->>'order')::uuid;
   v_merchant_id := (fixture->>'merchant')::uuid;
   UPDATE private.paid_order_amendment_config SET staff_tender_enabled = true
   WHERE merchant_id = v_merchant_id;
@@ -122,18 +122,18 @@ BEGIN
     'lineId',fixture->>'line',
     'replacement',jsonb_build_object('kind','variant','id',fixture->>'variant')
   );
-  candidates := public.search_paid_order_amendment_replacements(order_id,
+  candidates := public.search_paid_order_amendment_replacements(v_order_id,
     (fixture->>'line')::uuid,'Pop 20');
-  IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false'
+  IF public.read_paid_order_amendment_workspace(v_order_id)->>'canStart' IS DISTINCT FROM 'false'
     OR candidates IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'Staff tender without an active bank account left a replacement advertised';
   END IF;
-  quote := public.preview_paid_order_amendment(order_id,selection);
+  quote := public.preview_paid_order_amendment(v_order_id,selection);
   IF quote ? 'canRecordStaffTopUp' OR quote->'bankEvidence' IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'Staff tender without an active bank account was offered as a payment option';
   END IF;
   BEGIN
-    PERFORM public.confirm_paid_order_amendment(order_id,jsonb_build_object(
+    PERFORM public.confirm_paid_order_amendment(v_order_id,jsonb_build_object(
       'previewId',quote->>'previewId','customerAgreed',true,
       'reason','Synthetic missing-account rejection','idempotencyKey','bound-evidence-no-account'));
     RAISE EXCEPTION 'Staff tender without an active bank account was accepted';
@@ -144,13 +144,13 @@ BEGIN
   UPDATE private.paid_order_amendment_config SET bank_account_id = original_bank_account_id,
     bank_evidence_cutover = statement_timestamp() + interval '1 hour'
   WHERE merchant_id = v_merchant_id;
-  candidates := public.search_paid_order_amendment_replacements(order_id,
+  candidates := public.search_paid_order_amendment_replacements(v_order_id,
     (fixture->>'line')::uuid,'Pop 20');
-  IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false'
+  IF public.read_paid_order_amendment_workspace(v_order_id)->>'canStart' IS DISTINCT FROM 'false'
     OR candidates IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'Staff tender before its bank-evidence cutover left a replacement advertised';
   END IF;
-  quote := public.preview_paid_order_amendment(order_id,selection);
+  quote := public.preview_paid_order_amendment(v_order_id,selection);
   IF quote ? 'canRecordStaffTopUp' OR quote->'bankEvidence' IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'Staff tender before its bank-evidence cutover was offered as a payment option';
   END IF;

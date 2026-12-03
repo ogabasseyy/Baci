@@ -64,6 +64,8 @@ export type EdgeShardClaimRequest =
       customerKey?: string;
       normalizedEmailHash: string;
       revisionId?: string;
+      pending?: boolean;
+      nowMs?: number;
       rollbackRevisionId?: string;
       expiresAtMs?: number;
       retentionExpiresAtMs?: number;

@@ -58,12 +58,17 @@ export async function reindexCustomerEmailInShards(params: {
     return { updated: false };
   }
 
-  const writeFence = (requireAbsent: boolean) =>
+  const writeFence = (requireAbsent: boolean, pending: boolean) =>
     postShardClaim(params.getCoordinatorStub, custShard, {
       kind: 'email_fence',
       key: fenceKey,
       ...(requireAbsent ? { customerKey: custKey } : {}),
-      revisionId: params.fenceRevisionId ?? crypto.randomUUID(),
+      revisionId:
+        params.commitFenceRevisionId ??
+        params.fenceRevisionId ??
+        crypto.randomUUID(),
+      pending,
+      nowMs: Date.now(),
       expiresAtMs: Date.now() + 30_000,
       normalizedEmailHash: params.normalizedEmailHash ?? '',
       retentionExpiresAtMs: params.retentionExpiresAtMs,
@@ -75,7 +80,7 @@ export async function reindexCustomerEmailInShards(params: {
     custKey
   );
   if (!existing?.deviceHash) {
-    if (!params.commitFenceRevisionId) await writeFence(true);
+    await writeFence(!params.commitFenceRevisionId, Boolean(params.stageOnly));
     return { updated: false };
   }
   if (existing.provisional) {
@@ -91,7 +96,10 @@ export async function reindexCustomerEmailInShards(params: {
         checkInRequestId: existing.checkInRequestId,
       });
       if (released.released) {
-        if (!params.commitFenceRevisionId) await writeFence(true);
+        await writeFence(
+          !params.commitFenceRevisionId,
+          Boolean(params.stageOnly)
+        );
         return { updated: false };
       }
     }
@@ -120,7 +128,12 @@ export async function reindexCustomerEmailInShards(params: {
         conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
         conflictMessage:
           'An account with this email is already admitted to this quiz',
-        provisionalExpiresAtMs: nowMs + 30_000,
+        // Keep staged email claims fail-closed for the full event retention
+        // so a post-update commit timeout can never expose the email to another
+        // customer; rejected edits still remove it via rollbackFenceRevisionId.
+        provisionalExpiresAtMs: params.stageOnly
+          ? params.retentionExpiresAtMs
+          : nowMs + 30_000,
         checkInRequestId: reindexAttemptId,
         nowMs,
         retentionExpiresAtMs: params.retentionExpiresAtMs,
@@ -130,7 +143,20 @@ export async function reindexCustomerEmailInShards(params: {
   }
 
   if (params.stageOnly) {
-    await writeFence(false);
+    try {
+      await writeFence(false, true);
+    } catch (error) {
+      if (newEmailCreated && newEmailShard && newEmailKey) {
+        await rollbackShardOwner(
+          params.getCoordinatorStub,
+          newEmailShard,
+          newEmailKey,
+          params.customerId,
+          reindexAttemptId
+        ).catch(() => undefined);
+      }
+      throw error;
+    }
     return { updated: false };
   }
 
@@ -188,7 +214,7 @@ export async function reindexCustomerEmailInShards(params: {
     }
     if (!promoted) throw lastError;
   }
-  await writeFence(false).catch(() => undefined);
+  await writeFence(false, false).catch(() => undefined);
   return { updated: true };
 }
 

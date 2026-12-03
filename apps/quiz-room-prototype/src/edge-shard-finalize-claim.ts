@@ -168,6 +168,7 @@ export async function handleEmailFenceInTxn(
     | {
         normalizedEmailHash: string;
         revisionId?: string;
+        pending?: boolean;
         expiresAtMs?: number;
       };
   if (req.rollbackRevisionId) {
@@ -191,6 +192,24 @@ export async function handleEmailFenceInTxn(
       nextExpiry: retAt,
     };
   }
+  const nowMs = req.nowMs ?? Date.now();
+  const prev = await txn.get<FenceVal>(req.key);
+  if (
+    req.pending === true &&
+    typeof prev === 'object' &&
+    prev !== null &&
+    prev.pending === true &&
+    prev.revisionId &&
+    prev.revisionId !== req.revisionId &&
+    (typeof prev.expiresAtMs !== 'number' || nowMs < prev.expiresAtMs)
+  ) {
+    return failClaim(
+      'QUIZ_ADMISSION_CONFLICT',
+      'Concurrent email update already in progress',
+      409,
+      retAt
+    );
+  }
   if (req.customerKey) {
     const existing = await txn.get<StoredEdgeAdmission>(req.customerKey);
     if (existing?.deviceHash) {
@@ -202,11 +221,11 @@ export async function handleEmailFenceInTxn(
       );
     }
   }
-  const prev = await txn.get<FenceVal>(req.key);
   const nextVal: FenceVal = req.revisionId
     ? {
         normalizedEmailHash: req.normalizedEmailHash,
         revisionId: req.revisionId,
+        ...(typeof req.pending === 'boolean' ? { pending: req.pending } : {}),
         ...(typeof req.expiresAtMs === 'number'
           ? { expiresAtMs: req.expiresAtMs }
           : {}),

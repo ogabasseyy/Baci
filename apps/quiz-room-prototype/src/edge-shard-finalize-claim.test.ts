@@ -102,7 +102,7 @@ describe('edge-shard-finalize-claim', () => {
     });
   });
 
-  it('generation-fences email_fence rollback and expires stale pending fences', async () => {
+  it('generation-fences email_fence rollback and serializes overlapping pending email edits', async () => {
     const { storage, map } = makeStorage();
     await claimAtomicKeyInShard(storage, {
       kind: 'email_fence',
@@ -110,7 +110,27 @@ describe('edge-shard-finalize-claim', () => {
       customerKey: 'cust:ev:cust-1',
       normalizedEmailHash: 'email-y',
       revisionId: 'rev-1',
+      pending: true,
+      nowMs: 1_000,
       expiresAtMs: 31_000,
+    });
+
+    // Overlapping edit rev-2 is rejected while rev-1 is pending.
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'email_fence',
+        key: 'ef:ev:cust-1',
+        customerKey: 'cust:ev:cust-1',
+        normalizedEmailHash: 'email-z',
+        revisionId: 'rev-2',
+        pending: true,
+        nowMs: 2_000,
+        expiresAtMs: 32_000,
+      })
+    ).toMatchObject({
+      ok: false,
+      status: 409,
+      code: 'QUIZ_ADMISSION_CONFLICT',
     });
 
     await claimAtomicKeyInShard(storage, {

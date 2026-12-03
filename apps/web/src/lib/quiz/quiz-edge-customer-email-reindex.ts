@@ -111,18 +111,38 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
   };
 
   const commit = async () => {
-    await Promise.allSettled(
-      stagedRows.map((row) =>
-        postReindex(fetchImpl, endpoint, coordinatorSecret, {
-          action: 'reindex_email',
-          eventId: row.id.toLowerCase(),
+    await Promise.all(
+      stagedRows.map(async (row) => {
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          try {
+            const res = await postReindex(
+              fetchImpl,
+              endpoint,
+              coordinatorSecret,
+              {
+                action: 'reindex_email',
+                eventId: row.id.toLowerCase(),
+                customerId: params.customerId,
+                ...(newEmailHash ? { normalizedEmailHash: newEmailHash } : {}),
+                ...(oldEmailHash ? { clearEmailHash: oldEmailHash } : {}),
+                commitFenceRevisionId: fenceRevisionId,
+                retentionExpiresAtMs: retentionForRow(row),
+              }
+            );
+            if (res.ok) return;
+          } catch {
+            // Retry transient commit failure; staged claim stays fail-closed.
+          }
+        }
+        logger.error({
+          event: 'quiz_edge_customer_email_commit_failed',
+          message:
+            'Failed to promote staged quiz edge email claim after 3 attempts; staged claim remains fail-closed for event retention',
+          merchantId: params.merchantId,
           customerId: params.customerId,
-          ...(newEmailHash ? { normalizedEmailHash: newEmailHash } : {}),
-          ...(oldEmailHash ? { clearEmailHash: oldEmailHash } : {}),
-          commitFenceRevisionId: fenceRevisionId,
-          retentionExpiresAtMs: retentionForRow(row),
-        })
-      )
+          eventId: row.id,
+        });
+      })
     );
   };
 

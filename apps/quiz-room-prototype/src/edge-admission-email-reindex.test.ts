@@ -91,7 +91,9 @@ describe('edge-admission-email-reindex', () => {
       ])
     );
 
-    // Phase 1: stageOnly claims EMAIL_B provisionally without mutating custShard.
+    // Phase 1: stageOnly claims EMAIL_B with full event retention (fail-closed)
+    // without mutating custShard.
+    const retentionExpiresAtMs = Date.now() + 86_400_000;
     const staged = await reindexCustomerEmailInShards({
       getCoordinatorStub,
       eventId: EVENT_ID,
@@ -99,13 +101,17 @@ describe('edge-admission-email-reindex', () => {
       normalizedEmailHash: EMAIL_B,
       fenceRevisionId: 'rev-1',
       stageOnly: true,
-      retentionExpiresAtMs: Date.now() + 60_000,
+      retentionExpiresAtMs,
     });
     expect(staged).toEqual({ updated: false });
     const emailShardName = `edge-adm-email:${EVENT_ID}:${EMAIL_B.slice(0, 2)}`;
     expect(
       shards.get(emailShardName)?.get(`email:${EVENT_ID}:${EMAIL_B}`)
-    ).toMatchObject({ ownerId: 'cust-1', checkInRequestId: 'rev-1' });
+    ).toMatchObject({
+      ownerId: 'cust-1',
+      checkInRequestId: 'rev-1',
+      provisionalExpiresAtMs: retentionExpiresAtMs,
+    });
 
     // Phase 2B: rollback removes both email_fence and provisional EMAIL_B claim.
     await reindexCustomerEmailInShards({

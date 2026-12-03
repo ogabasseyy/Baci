@@ -110,6 +110,20 @@ export async function handleCustomerAdmissionInTxn(
       retAt
     );
   }
+  if (req.emailFenceKey) {
+    const fencedEmail = await txn.get<string>(req.emailFenceKey);
+    if (
+      fencedEmail !== undefined &&
+      (req.record.normalizedEmailHash ?? '') !== fencedEmail
+    ) {
+      return fail(
+        'QUIZ_EMAIL_CHANGED',
+        'Customer email was updated; retry check-in with updated profile',
+        409,
+        retAt
+      );
+    }
+  }
 
   const existing = await txn.get<StoredEdgeAdmission>(req.key);
   const existingExpiredProvisional =

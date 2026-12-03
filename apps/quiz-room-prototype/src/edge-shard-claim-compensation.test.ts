@@ -119,4 +119,64 @@ describe('edge-shard-claim alarm compensation & provisional email reindex fence'
       status: 409,
     });
   });
+
+  it('fences pre-admission email edits atomically and rejects stale check-ins with 409', async () => {
+    const { storage } = makeStorage();
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'email_fence',
+        key: 'email_fence:ev:cust-1',
+        customerKey: 'cust:ev:cust-1',
+        normalizedEmailHash: 'email-y',
+        retentionExpiresAtMs: 999_999,
+      })
+    ).toEqual({ ok: true, created: true });
+
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'customer_admission',
+        key: 'cust:ev:cust-1',
+        emailFenceKey: 'email_fence:ev:cust-1',
+        record: {
+          admissionId: 'adm-1',
+          customerId: 'cust-1',
+          userId: 'user-1',
+          deviceHash: 'a'.repeat(64),
+          normalizedEmailHash: 'email-x',
+          checkInRequestId: 'req-1',
+          admittedAtMs: 1_000,
+          provisional: true,
+          provisionalExpiresAtMs: 31_000,
+        },
+      })
+    ).toMatchObject({ ok: false, status: 409, code: 'QUIZ_EMAIL_CHANGED' });
+  });
+
+  it('rejects finalize_admission with 409 when provisional deviceHash was replaced during finalization', async () => {
+    const { storage } = makeStorage({
+      'cust:dev-race': {
+        admissionId: 'adm-1',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'b'.repeat(64),
+        checkInRequestId: 'req-1',
+        admittedAtMs: 2_000,
+        provisional: true,
+        provisionalExpiresAtMs: 32_000,
+      },
+    });
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'finalize_admission',
+        key: 'cust:dev-race',
+        checkInRequestId: 'req-1',
+        deviceHash: 'a'.repeat(64),
+        retentionExpiresAtMs: 999_999,
+      })
+    ).toMatchObject({
+      ok: false,
+      status: 409,
+      code: 'QUIZ_ADMISSION_CONFLICT',
+    });
+  });
 });

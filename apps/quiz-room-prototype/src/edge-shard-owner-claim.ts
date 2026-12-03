@@ -34,30 +34,16 @@ export async function handleFinalizeAdmissionInTxn(
 }> {
   if (
     req.deletionFenceKey &&
-    (await txn.get<number>(req.deletionFenceKey)) !== undefined
+    (await txn.get(req.deletionFenceKey)) !== undefined
   ) {
-    return failClaim(
-      'QUIZ_CUSTOMER_DELETED',
-      'Account is no longer eligible for this quiz',
-      403,
-      retAt
-    );
+    return failClaim('QUIZ_CUSTOMER_DELETED', 'Account ineligible', 403, retAt);
   }
   const existing = await txn.get<StoredEdgeAdmission>(req.key);
   if (!existing) {
-    return failClaim(
-      'QUIZ_ADMISSION_NOT_FOUND',
-      'No admission reservation found to finalize',
-      404,
-      retAt
-    );
+    return failClaim('QUIZ_ADMISSION_NOT_FOUND', 'No reservation', 404, retAt);
   }
   if (existing.releasing) {
-    return conflict(
-      'QUIZ_ADMISSION_CONFLICT',
-      'Provisional reservation is currently being released',
-      retAt
-    );
+    return conflict('QUIZ_ADMISSION_CONFLICT', 'Reservation releasing', retAt);
   }
   const staleEmails = new Set(existing.staleEmailHashes ?? []);
   const activeEmailHashes = collectEmailHashes(existing).filter(
@@ -68,7 +54,14 @@ export async function handleFinalizeAdmissionInTxn(
     if (existing.checkInRequestId !== req.checkInRequestId) {
       return conflict(
         'QUIZ_ADMISSION_CONFLICT',
-        'Provisional reservation was superseded by another request',
+        'Provisional reservation was superseded',
+        retAt
+      );
+    }
+    if (req.deviceHash && existing.deviceHash !== req.deviceHash) {
+      return conflict(
+        'QUIZ_ADMISSION_CONFLICT',
+        'Reservation device changed during finalization',
         retAt
       );
     }
@@ -77,7 +70,7 @@ export async function handleFinalizeAdmissionInTxn(
       if (activeEmailHashes.some((h) => !promotedSet.has(h))) {
         return conflict(
           'QUIZ_ADMISSION_CONFLICT',
-          'Reservation email set changed during finalization; retry',
+          'Reservation email set changed during finalization',
           retAt
         );
       }

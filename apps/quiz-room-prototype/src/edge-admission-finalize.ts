@@ -201,7 +201,7 @@ export async function finalizeOriginAdmissionInShards(params: {
         checkInRequestId: params.checkInRequestId,
         promotedEmailHashes: activeEmails,
         ...(params.admissionId ? { admissionId: params.admissionId } : {}),
-        ...(params.deviceHash ? { deviceHash: params.deviceHash } : {}),
+        deviceHash: params.deviceHash ?? existing.deviceHash,
         retentionExpiresAtMs: params.retentionExpiresAtMs,
       }),
     });

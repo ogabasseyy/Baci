@@ -152,9 +152,8 @@ export async function admitAcrossShardedEdgeStores(params: {
         kind: 'customer_admission',
         key: custKey,
         deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
-        ...(params.clearEmailHash
-          ? { clearEmailHash: params.clearEmailHash }
-          : {}),
+        emailFenceKey: `email_fence:${params.eventId}:${params.customerId}`,
+        clearEmailHash: params.clearEmailHash,
         retentionExpiresAtMs: params.retentionExpiresAtMs,
         record: {
           admissionId,

@@ -55,6 +55,13 @@ export type EdgeShardClaimRequest =
       retentionExpiresAtMs?: number;
     }
   | {
+      kind: 'email_fence';
+      key: string;
+      customerKey?: string;
+      normalizedEmailHash: string;
+      retentionExpiresAtMs?: number;
+    }
+  | {
       kind: 'finalize_admission';
       key: string;
       checkInRequestId: string;
@@ -68,6 +75,7 @@ export type EdgeShardClaimRequest =
       kind: 'customer_admission';
       key: string;
       deletionFenceKey?: string;
+      emailFenceKey?: string;
       clearEmailHash?: string;
       record: StoredEdgeAdmission;
       retentionExpiresAtMs?: number;
@@ -152,6 +160,33 @@ export async function claimAtomicKeyInShard(
               created: existing === undefined,
             },
             mutated: false,
+            nextExpiry: await bumpTracked(txn, retAt),
+          };
+        }
+        if (req.kind === 'email_fence') {
+          if (req.customerKey) {
+            const existing = await txn.get<StoredEdgeAdmission>(
+              req.customerKey
+            );
+            if (existing?.deviceHash) {
+              return {
+                outcome: {
+                  ok: false as const,
+                  code: 'QUIZ_ADMISSION_CONFLICT',
+                  error: 'Admission created concurrently during email reindex',
+                  status: 409,
+                },
+                mutated: false,
+                nextExpiry: retAt,
+              };
+            }
+          }
+          const prev = await txn.get<string>(req.key);
+          await txn.put(req.key, req.normalizedEmailHash);
+          return {
+            outcome: { ok: true as const, created: prev === undefined },
+            mutated: true,
+            ...(prev !== undefined ? { previousValue: prev } : {}),
             nextExpiry: await bumpTracked(txn, retAt),
           };
         }

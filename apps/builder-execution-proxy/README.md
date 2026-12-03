@@ -9,11 +9,12 @@ ticket and session. The Worker and public Caddy origin accept GET only.
 The secret-protected loopback listener can also answer HEAD diagnostics after
 the same ticket checks. Preview launch runs on the authenticated builder host.
 
-Asset URLs contain the manifest or catalog asset ID rather than the source
-filename. Declared IDs use lowercase ASCII letters, digits, and hyphens.
-The catalog preview generates IDs such as `catimg-<hash>` and appends a
-numeric suffix for collisions. The relay admits extensionless IDs and checks
-the response MIME and `nosniff`. It accepts uploaded PNG and WOFF2 assets
+Asset URLs use an extensionless ID. The relay, manifest and vault accept IDs
+of 1–80 lowercase ASCII letters, digits, or hyphens. Uploaded assets use a
+64-character lowercase hexadecimal digest. The catalog preview uses
+`catimg-<24 lowercase hexadecimal characters>` or `catimg-fallback`, with a
+numeric suffix on collisions. The ticket still binds the exact asset path.
+The relay checks response MIME and `nosniff`. It accepts uploaded PNG and WOFF2 assets
 and the raster MIME types retained by the catalog fetcher: AVIF, GIF, JPEG,
 PNG, and WebP.
 
@@ -22,8 +23,9 @@ Configure the origin-only Caddy virtual host to pass the dedicated
 `X-Baci-Execution-Origin-Key` to the private delivery listener with Host `baci-builder-output.ogabassey-ai.workers.dev`. Supply the
 same generated 32-byte base64url value through the Worker
 `EXECUTION_ORIGIN_KEY` secret binding and the private listener’s systemd
-credential. The worker forwards only that key and the opaque browser Origin,
-and the listener validates and removes the key before delivery. The output
+credential. The Worker forwards only that key, the validated Fetch Metadata,
+and the opaque browser Origin when present. The listener validates and removes
+the key before delivery. The output
 proxy intentionally passes this header for listener authentication. The broker
 and web proxy routes strip it. Caddy rejects HEAD before proxying. Direct GET
 without the key receives an empty 404 before ticket lookup. The Worker returns
@@ -40,7 +42,9 @@ resource path and one preview binding. Its lifetime ends at most ten minutes
 after launch creation, even when the frame opens later. A new launch issues
 new resource URLs. The listener checks binding liveness and expiry on each
 read. Keep ticket URLs out of messages and evidence. Responses are private and
-uncached. Verify that both hosts suppress request paths and secret headers in
+uncached. The relay sets `Referrer-Policy: no-referrer` and `Vary: Origin`
+and disables camera, microphone, geolocation and payment permissions on the
+response. Verify that both hosts suppress request paths and secret headers in
 logs and traffic exports before using real tickets.
 
 Use the existing [Cloudflare Worker Metrics](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)

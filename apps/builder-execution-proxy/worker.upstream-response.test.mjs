@@ -27,8 +27,10 @@ test('forwards private output and browser Origin without caller credentials', as
           'Content-Type': 'image/png',
           'X-Content-Type-Options': 'nosniff',
           'Cross-Origin-Resource-Policy': 'cross-origin',
-          'Permissions-Policy': 'payment=()',
-          'Referrer-Policy': 'no-referrer',
+          'Permissions-Policy': 'camera=*, microphone=*',
+          'Referrer-Policy': 'unsafe-url',
+          Vary: 'Authorization, Cookie',
+
           'Set-Cookie': 'forbidden=header',
           'X-Baci-Output-Digest': digest,
           'X-Baci-Execution-Origin-Key': key,
@@ -66,7 +68,11 @@ test('forwards private output and browser Origin without caller credentials', as
     'cross-origin'
   );
   assert.equal(output.headers.get('Referrer-Policy'), 'no-referrer');
-  assert.equal(output.headers.get('Permissions-Policy'), 'payment=()');
+  assert.equal(output.headers.get('Vary'), 'Origin');
+  assert.equal(
+    output.headers.get('Permissions-Policy'),
+    'camera=(), microphone=(), geolocation=(), payment=()'
+  );
   assert.equal(output.headers.get('X-Baci-Output-Digest'), digest);
   assert.equal(output.headers.get('Cache-Control'), 'private, no-store');
   assert.equal(output.headers.get('CDN-Cache-Control'), null);
@@ -79,12 +85,15 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
   for (const [file, mime, destination] of [
     ['app.js', 'text/javascript; charset=utf-8', 'script'],
     ['app.css', 'text/css', 'style'],
-    ['assets/logo', 'image/png', 'image'],
+    ['assets/a', 'image/png', 'image'],
+    [`assets/${'a'.repeat(64)}`, 'image/png', 'image'],
+    ['assets/catimg-fallback', 'image/png', 'image'],
+    ['assets/catimg-fallback-2', 'image/png', 'image'],
     ['assets/catimg-0123456789abcdef01234567', 'image/jpeg', 'image'],
     ['assets/catimg-0123456789abcdef01234567-2', 'image/webp', 'image'],
     ['assets/catimg-0123456789abcdef01234567-3', 'image/avif', 'image'],
     ['assets/catimg-0123456789abcdef01234567-4', 'image/gif', 'image'],
-    ['assets/font', 'font/woff2', 'font'],
+    [`assets/${'b'.repeat(64)}`, 'font/woff2', 'font'],
   ]) {
     const fetch = t.mock.method(
       globalThis,
@@ -178,6 +187,8 @@ test('serves private documents only with the expected sandbox and preview embedd
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': contentSecurityPolicy,
           'Cross-Origin-Embedder-Policy': 'credentialless',
+          'Referrer-Policy': 'unsafe-url',
+          Vary: '*',
         },
       })
   );
@@ -187,6 +198,8 @@ test('serves private documents only with the expected sandbox and preview embedd
     env
   );
   assert.equal(accepted.status, 200);
+  assert.equal(accepted.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal(accepted.headers.get('Vary'), 'Origin');
   assert.equal(
     accepted.headers.get('Content-Security-Policy'),
     contentSecurityPolicy

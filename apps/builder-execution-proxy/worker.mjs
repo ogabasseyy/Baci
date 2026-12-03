@@ -27,9 +27,6 @@ const deliveryHeaders = [
   'content-type',
   'cross-origin-embedder-policy',
   'cross-origin-resource-policy',
-  'permissions-policy',
-  'referrer-policy',
-  'vary',
   'x-baci-output-digest',
   'x-content-type-options',
   'x-robots-tag',
@@ -147,7 +144,15 @@ export default {
         await response.body?.cancel();
         return unavailable(502);
       }
-      const output = new Headers({ 'Cache-Control': 'private, no-store' });
+      // The response URL contains the private ticket. Set these policies at
+      // the browser-facing boundary rather than inheriting the origin values.
+      const output = new Headers({
+        'Cache-Control': 'private, no-store',
+        'Permissions-Policy':
+          'camera=(), microphone=(), geolocation=(), payment=()',
+        'Referrer-Policy': 'no-referrer',
+        Vary: 'Origin',
+      });
       for (const name of deliveryHeaders) {
         const value = response.headers.get(name);
         if (name === 'access-control-allow-origin') {

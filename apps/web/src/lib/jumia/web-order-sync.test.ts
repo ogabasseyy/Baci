@@ -45,10 +45,12 @@ function setup(
     expireCredential?: boolean;
   } = {}
 ) {
-  const list = createQuery(
-    { data: options.integrations ?? [integration], error: null },
-    { terminalEqCall: 2 }
-  );
+  const list = Object.assign(createQuery(null), {
+    abortSignal: async () => ({
+      data: options.integrations ?? [integration],
+      error: null,
+    }),
+  });
   const cursor = createQuery({ error: null }, { terminalEqCall: 1 });
   const cache = createQuery({ error: null }, { terminalUpsert: true });
   const marker = createQuery({

@@ -43,13 +43,18 @@ export async function syncJumiaOrderIntegrations(
     orderErrors: 0,
     errors: [],
   };
-  const { data, error } = await supabase
+  const discovery = supabase
     .from('marketplace_integrations')
     .select(
       'id, merchant_id, shop_id, country_code, marketplace_key, connection_method, jumia_authorization_id, last_sync_at, sync_config'
     )
     .eq('platform', JUMIA_EXTERNAL_SOURCE)
     .eq('is_active', true);
+  const { data, error } = await (signal
+    ? discovery.abortSignal(signal)
+    : discovery);
+
+  if (signal?.aborted) return { integrations: [], result };
 
   if (error)
     throw new Error(`Failed to load Jumia integrations: ${error.message}`);

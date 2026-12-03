@@ -114,7 +114,7 @@ BEGIN
   SELECT config.bank_account_id INTO STRICT original_bank_account_id
   FROM private.paid_order_amendment_config config WHERE config.merchant_id = v_merchant_id;
   UPDATE private.paid_order_amendment_config SET bank_account_id = NULL,
-    bank_evidence_cutover = statement_timestamp() - interval '1 second'
+    bank_evidence_cutover = NULL
   WHERE merchant_id = v_merchant_id;
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM set_config('request.jwt.claim.sub',fixture->>'actor',true);

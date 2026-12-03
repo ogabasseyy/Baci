@@ -46,7 +46,7 @@ flowchart LR
 | Legacy product URL | `/product/[productSlug]` | `(catalog)/(pdp)` | Routing. Validate legacy redirect and unknown product. |
 | Cart and wishlist | `/cart`, `/wishlist` | `(commerce)` | Redesigned locally. Populated and empty, cart drawer, quantity, remove, save and unsave, guest and signed-in sessions, stock or price changes. |
 | Digital gift cards | `/gift-cards`, `/gift-cards/buy/[giftCardSlug]` | `(commerce)` | Verify the provider-backed catalogue, country and currency, quote changes, wallet or provider payment, receipt and disabled service states using a test fixture. |
-| Seasonal catalog | `/black-friday` | `(catalog)` | Verify active promotions, expired or empty campaign state, and live pricing and stock links. |
+| Seasonal catalog | `/black-friday` | Storefront root | Verify active promotions, expired or empty campaign state, and live pricing and stock links. |
 | Checkout | `/checkout`, `/checkout/bnpl`, `/checkout/crypto` | `(commerce)` | Main checkout and dedicated BNPL and crypto screens redesigned locally. Mocked tests cover eligibility and provider states. Hosted handoffs still need an isolated browser run. |
 | Checkout return and confirmation | `/account/checkout-return`, `/checkout/success`, `/order-success` | `(customer)`, `(commerce)` | Redesigned locally. Credit Direct polling, cancelled and timeout states and the sign-in return were exercised with mocks. Verify matching and duplicate returns with test-provider data. |
 | Tracking | `/track-order` | `(commerce)` | Redesigned locally. Guest lookup, missing order, split fulfillment, pickup and courier timeline. |

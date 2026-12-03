@@ -31,6 +31,28 @@ function collectStructuredContentText(
   }
 }
 
+function tryParseStructuredJsonString(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+    if (parsed && typeof parsed === 'object') {
+      const record = parsed as Record<string, unknown>;
+      if (record.type === 'doc' || Array.isArray(record.content)) {
+        return parsed;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function resolveBlogReadingTimeMinutes({
   content,
   reading_time_minutes,
@@ -56,19 +78,27 @@ export function resolveBlogReadingTimeMinutes({
     return Math.max(1, Math.ceil(word_count / 200));
   }
 
-  if (typeof content === 'string' && content.trim().length > 0) {
-    const computed = calculateReadingTime(content);
-    return computed > 0 ? computed : null;
-  }
+  const structuredCandidate =
+    typeof content === 'string'
+      ? tryParseStructuredJsonString(content)
+      : content && typeof content === 'object'
+        ? content
+        : null;
 
-  if (content && typeof content === 'object') {
+  if (structuredCandidate) {
     const textChunks: string[] = [];
-    collectStructuredContentText(content, textChunks);
+    collectStructuredContentText(structuredCandidate, textChunks);
     const plainText = textChunks.join(' ').trim();
     if (plainText.length > 0) {
       const computed = calculateReadingTime(plainText);
       return computed > 0 ? computed : null;
     }
+    return null;
+  }
+
+  if (typeof content === 'string' && content.trim().length > 0) {
+    const computed = calculateReadingTime(content);
+    return computed > 0 ? computed : null;
   }
 
   return null;

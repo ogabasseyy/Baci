@@ -54,6 +54,26 @@ describe('resolveBlogReadingTimeMinutes', () => {
       })
     ).toBe(2);
 
+    const twentyOneTenWordParagraphs = {
+      type: 'doc',
+      content: Array.from({ length: 21 }, () => ({
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: Array.from({ length: 10 }, () => 'word').join(' '),
+          },
+        ],
+      })),
+    };
+    expect(
+      resolveBlogReadingTimeMinutes({
+        content: JSON.stringify(twentyOneTenWordParagraphs),
+        reading_time_minutes: null,
+        word_count: null,
+      })
+    ).toBe(2);
+
     expect(
       resolveBlogReadingTimeMinutes({
         content: null,

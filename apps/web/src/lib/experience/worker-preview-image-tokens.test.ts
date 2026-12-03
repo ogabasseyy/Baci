@@ -34,7 +34,7 @@ describe('worker-preview-image-tokens', () => {
     ]);
     const input =
       '<img src="https://cdn.example.com/img?a=1&amp;b=2" data-other="https://cdn.example.com/img?a=1&amp;b=200" />' +
-      '<script>{"u":"https://cdn.example.com/img?a=1\\u0026b=2"}</script>';
+      '<div data-state=\'{"u":"https://cdn.example.com/img?a=1\\u0026b=2"}\'></div>';
     const replaced = replaceCompleteUrlTokens(input, rewrites);
     expect(replaced).toContain(
       'src="https://preview.baci.test/resource/t/assets/a1"'

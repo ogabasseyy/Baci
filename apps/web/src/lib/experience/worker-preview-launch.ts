@@ -215,7 +215,8 @@ export async function consumeWorkerPreviewLaunch(
       rewritten = injectWorkerPreviewBootstrapState(
         rewritten,
         previewCatalog,
-        assetEntries
+        assetEntries,
+        bootstrap.currency
       );
       await requireExperienceOwner(ctx);
       return rewritten;

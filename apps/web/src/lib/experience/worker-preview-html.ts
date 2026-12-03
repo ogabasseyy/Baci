@@ -85,7 +85,8 @@ export function rewriteWorkerPreviewAssetUrls(
 export function injectWorkerPreviewBootstrapState(
   html: string,
   previewCatalog: EmbeddedPreviewCatalog,
-  assetEntries: Readonly<Record<string, string>> = {}
+  assetEntries: Readonly<Record<string, string>> = {},
+  currency?: string
 ): string {
   const markerIndex = html.indexOf(STATE_MARKER);
   if (markerIndex === -1) return html;
@@ -103,6 +104,7 @@ export function injectWorkerPreviewBootstrapState(
   );
   const sanitizedState: Record<string, unknown> = {
     ...parsed,
+    ...(typeof currency === 'string' && currency ? { currency } : {}),
     workerOrigin: null,
     previewCatalog,
     previewAssets,

@@ -69,8 +69,8 @@ describe('worker-preview-descriptions', () => {
       description: 'd'.repeat(15_000),
     }));
     const doc = serializeBoundedPreviewDocument(
-      '<script id="state" type="application/json">',
-      '</script>',
+      '<!--STATE_START-->',
+      '<!--STATE_END-->',
       {
         products: [products[0]],
         previewCatalog: {
@@ -85,8 +85,8 @@ describe('worker-preview-descriptions', () => {
       MAX_PREVIEW_DOCUMENT_BYTES
     );
     const json = doc
-      .replace('<script id="state" type="application/json">', '')
-      .replace('</script>', '');
+      .replace('<!--STATE_START-->', '')
+      .replace('<!--STATE_END-->', '');
     const parsed = JSON.parse(json) as {
       previewCatalog: { incomplete?: boolean; products: unknown[] };
     };

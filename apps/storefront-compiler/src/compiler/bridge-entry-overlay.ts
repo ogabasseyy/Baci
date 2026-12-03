@@ -62,13 +62,14 @@ function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
     },
     publicDataRevision: rev,
   };
+  const defaultCurrency = typeof props.currency === 'string' && props.currency ? props.currency : typeof detailObj?.currency === 'string' && detailObj.currency ? detailObj.currency : 'NGN';
   const catalog = props.catalog ?? {
     revision: rev,
     products: products.map((raw) => {
       const p = (raw ?? {}) as Record<string, unknown>;
       return {
         ...p,
-        currency: typeof p.currency === 'string' ? p.currency : 'NGN',
+        currency: typeof p.currency === 'string' && p.currency ? p.currency : defaultCurrency,
         image: typeof p.image === 'string' ? { assetId: p.image, alt: String(p.name ?? '') } : (p.image ?? null),
         variants: Array.isArray(p.variants) ? p.variants : [],
       };

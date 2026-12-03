@@ -147,9 +147,10 @@ export async function startWorkerPreviewHarness(
       ''
     );
     const matchedQuery = safeTokenEquals(options.previewToken, queryToken);
-    const authorized = bearerToken
-      ? safeTokenEquals(options.previewToken, bearerToken)
-      : matchedQuery || safeTokenEquals(options.previewToken, cookieToken);
+    const authorized =
+      safeTokenEquals(options.previewToken, bearerToken) ||
+      matchedQuery ||
+      safeTokenEquals(options.previewToken, cookieToken);
     if (!authorized) return jsonNoStore('Not Found', 404);
     if (options.isBindingActive && !(await options.isBindingActive())) {
       return jsonNoStore('Preview launch expired', 403);

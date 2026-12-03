@@ -118,13 +118,11 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
     const verified = REQUIRED_SDK_EXPORTS.every((sym) =>
       exportedNames.has(sym)
     );
-    if (verified) {
-      if (verifiedSandboxSdkCache.size >= MAX_VERIFIED_SDK_CACHE_ENTRIES) {
-        const oldestKey = verifiedSandboxSdkCache.keys().next().value;
-        if (oldestKey !== undefined) verifiedSandboxSdkCache.delete(oldestKey);
-      }
-      verifiedSandboxSdkCache.set(cacheKey, { pkgDigest, inputs, verified });
+    if (verifiedSandboxSdkCache.size >= MAX_VERIFIED_SDK_CACHE_ENTRIES) {
+      const oldestKey = verifiedSandboxSdkCache.keys().next().value;
+      if (oldestKey !== undefined) verifiedSandboxSdkCache.delete(oldestKey);
     }
+    verifiedSandboxSdkCache.set(cacheKey, { pkgDigest, inputs, verified });
     return verified;
   } catch {
     return false;

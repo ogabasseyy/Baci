@@ -28,9 +28,9 @@ describe('worker-preview-document-budget', () => {
   });
 
   it('degrades baseline preview state to fit MAX_PREVIEW_DOCUMENT_BYTES and throws BUILD_FAILED when markup alone exceeds cap', () => {
-    const nearCapPrefix = `<div id="root">${'m'.repeat(MAX_PREVIEW_DOCUMENT_BYTES - 30_000)}</div><script>`;
+    const nearCapPrefix = `<div id="root">${'m'.repeat(MAX_PREVIEW_DOCUMENT_BYTES - 30_000)}</div><!--STATE_START-->`;
     const buildDoc = (state: Record<string, unknown>) =>
-      `${nearCapPrefix}${JSON.stringify(state)}</script>`;
+      `${nearCapPrefix}${JSON.stringify(state)}<!--STATE_END-->`;
     const initialState = {
       products: [{ id: 'p1', extra: 'e'.repeat(60_000) }],
       previewAssets: { hero: 'u'.repeat(40_000) },

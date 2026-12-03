@@ -1,3 +1,4 @@
+import type { ReceiptDocumentKind } from '@baci/shared';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { FlashList } from '@shopify/flash-list';
 import {
@@ -34,6 +35,7 @@ interface ReceiptsViewProps {
   isPreviewOpen: boolean;
   isReceiptPaid: boolean;
   isRefreshing: boolean;
+  previewDocumentKind: ReceiptDocumentKind;
   onChangeSearch: (value: string) => void;
   onClearSearch: () => void;
   onClosePreview: () => void;
@@ -63,6 +65,7 @@ export function ReceiptsView({
   onPrefetch,
   onRefresh,
   onRetry,
+  previewDocumentKind,
   previewHtml,
   searchQuery,
 }: ReceiptsViewProps) {
@@ -241,6 +244,7 @@ export function ReceiptsView({
         html={previewHtml}
         onClose={onClosePreview}
         isPaid={isReceiptPaid}
+        documentType={previewDocumentKind}
       />
     </View>
   );

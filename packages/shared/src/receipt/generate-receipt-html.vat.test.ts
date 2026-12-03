@@ -193,7 +193,7 @@ describe('generateReceiptHtml VAT summary', () => {
         payment_status: 'unpaid',
         amount_paid: 0,
         balance: 104000,
-        subtotal: 100000,
+        subtotal: 104000,
         shipping_fee: 0,
         discount_amount: 0,
         items: [

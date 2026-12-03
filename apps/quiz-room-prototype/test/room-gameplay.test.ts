@@ -273,8 +273,17 @@ describe('QuizRoomEngine gameplay, deadlines, restarts, and SQLite counters', ()
       nowMs: 1_700_000_012_500,
     });
     // Still on Q2 with Q2's original issuedAt (clock NOT reset!)
+    expect(retryQ1.attemptId).toBe(s1.attemptId);
+    expect(retryQ1.question?.deadlineAt).toBe(q2.deadlineAt);
     expect(retryQ1.question?.id).toBe(q2.id);
     expect(retryQ1.question?.issuedAt).toBe(q2.issuedAt);
+
+    expect(() =>
+      room.resumeAttempt(
+        { ...ticket, deviceHash: 'different-device' },
+        1_700_000_013_000
+      )
+    ).toThrow('quiz_device_binding_required');
 
     // Resume check also returns Q2 without resetting clock
     const resumed = room.resumeAttempt(ticket, 1_700_000_013_000);
@@ -653,4 +662,53 @@ describe('QuizRoomEngine gameplay, deadlines, restarts, and SQLite counters', ()
     expect(bundles[0]?.score).toBe(1);
     storage.close();
   });
+});
+
+it('refuses a previously admitted player at room start after source expiry or customer revocation', async () => {
+  const config = await buildEventConfig({
+    admissionSettlementVersion: 'v2_edge_manifest',
+    expectedRoomIds: ['room-001'],
+    deviceCap: 1,
+    maxEntrants: 2,
+  });
+  const storage = new NodeSqliteAdapter(':memory:');
+  const nowMs = config.startsAtMs + 1000;
+  const controlState = new QuizControlStateStore({
+    ...createEmptyControlState(nowMs, 1),
+    sourceConfirmedAtMs: nowMs - 60001,
+  });
+  const ticket = makeTicket();
+  const room = new QuizRoomEngine({
+    roomId: ticket.roomId,
+    storage,
+    controlState,
+  });
+  try {
+    room.initialize(config);
+    const start = () =>
+      room.startAttempt({
+        ticket,
+        integrityTier: 'device',
+        termsAccepted: true,
+        acceptedRulesVersion: config.rulesVersion,
+        startRequestId: 'request',
+        appVersion: '1',
+        platform: 'ios',
+        nowMs,
+      });
+    expect(start).toThrow('source is stale');
+    controlState.applySnapshot({
+      ...createEmptyControlState(nowMs, 2),
+      sourceConfirmedAtMs: nowMs,
+      blockedCustomerKeys: [`${config.eventId}:${ticket.customerId}`],
+    });
+    expect(start).toThrow('Admission unavailable');
+    controlState.applySnapshot({
+      ...createEmptyControlState(nowMs, 3),
+      sourceConfirmedAtMs: nowMs,
+    });
+    expect(start().status).toBe('in_progress');
+  } finally {
+    storage.close();
+  }
 });

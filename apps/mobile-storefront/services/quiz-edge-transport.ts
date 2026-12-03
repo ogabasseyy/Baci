@@ -3,7 +3,6 @@ import {
   quizV2ActiveAttemptResponseSchema,
   quizV2AttemptResponseSchema,
 } from '@/schemas/quiz-schemas';
-import { getQuizAttestationHeaders } from './quiz-app-attestation';
 import { runWithEdgeAttestationRetry } from './quiz-edge-events';
 import {
   clearQuizEdgeSession,
@@ -13,14 +12,12 @@ import {
   quizEdgeCheckInResponseSchema,
   resolveQuizEdgeSessionForAttempt,
   saveQuizEdgeAttemptSession,
-  saveQuizEdgeSession,
 } from './quiz-edge-session';
 import {
   getQuizAppMetadata,
   QUIZ_CONTRACT_HEADER,
   QUIZ_CONTRACT_VERSION,
   QUIZ_REQUEST_TIMEOUT_MS,
-  requestQuizV2,
 } from './quiz-request';
 import {
   getQuizErrorCode,
@@ -37,6 +34,7 @@ import { QuizServiceError } from './quiz-types';
 
 export const QUIZ_TICKET_HEADER = 'X-Baci-Quiz-Ticket';
 
+export { checkInQuizEdgeEvent } from './quiz-edge-check-in';
 export {
   clearQuizEdgeSession,
   getQuizEdgeSession,
@@ -45,57 +43,6 @@ export {
   quizEdgeCheckInResponseSchema,
   resolveQuizEdgeSessionForAttempt,
 };
-
-export async function checkInQuizEdgeEvent(
-  input: StartQuizAttemptV2Input & { checkInRequestId: string }
-): Promise<QuizEdgeCheckInSession> {
-  if (input.mode === 'live' && !input.deviceFingerprint) {
-    throw new QuizServiceError(
-      'This app needs a device identity before a live quiz can start.',
-      'QUIZ_DEVICE_REQUIRED',
-      409
-    );
-  }
-  const { appVersion, platform } = getQuizAppMetadata();
-  const attestationHeaders =
-    input.mode === 'live'
-      ? await getQuizAttestationHeaders(input.eventId, {
-          baseUrl: input.baseUrl,
-          expectedUserId: input.expectedUserId,
-        })
-      : null;
-
-  const admitted = await requestQuizV2(
-    `/api/quiz/events/${encodeURIComponent(input.eventId)}/check-in`,
-    {
-      method: 'POST',
-      headers: attestationHeaders ?? undefined,
-      body: JSON.stringify({
-        acceptedRulesVersion: input.acceptedRulesVersion,
-        appVersion,
-        checkInRequestId: input.checkInRequestId,
-        expectedUserId: input.expectedUserId,
-        integrityTier: input.integrityTier,
-        platform,
-        termsAccepted: input.termsAccepted,
-      }),
-    },
-    quizEdgeCheckInResponseSchema,
-    {
-      baseUrl: input.baseUrl,
-      deviceFingerprint: input.deviceFingerprint,
-      expectedUserId: input.expectedUserId,
-    }
-  );
-
-  const session: QuizEdgeCheckInSession = {
-    ...admitted,
-    edgeBaseUrl: admitted.edgeBaseUrl.replace(/\/$/, ''),
-    expectedUserId: input.expectedUserId,
-  };
-  saveQuizEdgeSession(input.eventId, session);
-  return session;
-}
 
 async function fetchEdgeJson<T>(
   session: QuizEdgeCheckInSession,

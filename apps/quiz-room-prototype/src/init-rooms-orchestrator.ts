@@ -183,6 +183,9 @@ export async function orchestrateInitRooms(
           eventId: config.eventId,
           endsAtMs: config.endsAtMs,
           expectedRoomIds: roomIds,
+          ...(config.admissionSettlementVersion === 'v2_edge_manifest'
+            ? { sourceControlRequired: true }
+            : {}),
           configDigest,
           attemptId,
           nowMs: now(),

@@ -1,5 +1,8 @@
 export interface QuizControlStateSnapshot {
   version: number;
+  sourceConfirmedAtMs?: number;
+  sourceControlRequired?: boolean;
+  admissionClosed?: boolean;
   privacyRevision?: number;
   archiveModeration?: {
     eventId: string;

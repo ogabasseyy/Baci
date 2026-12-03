@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import { createLogger } from '@/lib/logger';
 import { quizAttestationChallengeResponseSchema } from '@/schemas/quiz-attestation-schemas';
 import { requestQuizV2 } from '@/services/quiz-request';
@@ -10,21 +11,21 @@ export const QUIZ_ATTESTATION_NONCE_HEADER = 'X-Baci-Quiz-Attestation-Nonce';
 /** Mints a one-time Firebase App Check token (Play Integrity / App Attest). */
 export type LimitedUseTokenProvider = () => Promise<string | null>;
 
-let registeredProvider: LimitedUseTokenProvider | null = null;
+const native = requireOptionalNativeModule<{
+  getLimitedUseToken(): Promise<string>;
+}>('BaciQuizAppCheck');
+let registeredProvider: LimitedUseTokenProvider | null =
+  native && process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED === 'true'
+    ? () => native.getLimitedUseToken()
+    : null;
 
-/**
- * Registers the native App Check token source (Firebase `getLimitedUseToken`).
- * Not wired yet: `@react-native-firebase/app-check` is blocked by pnpm's trust
- * check and needs an owner decision plus a native build. Until it is
- * registered no attestation is sent, and the server (monitor/enforce) decides.
- */
 export function registerQuizAttestationTokenProvider(
   provider: LimitedUseTokenProvider | null
 ): void {
   registeredProvider = provider;
 }
 
-async function defaultLimitedUseToken(): Promise<string | null> {
+export async function getQuizLimitedUseToken(): Promise<string | null> {
   return registeredProvider ? await registeredProvider() : null;
 }
 
@@ -37,11 +38,11 @@ async function defaultLimitedUseToken(): Promise<string | null> {
 export async function getQuizAttestationHeaders(
   eventId: string,
   options: { baseUrl?: string; expectedUserId?: string },
-  tokenProvider: LimitedUseTokenProvider = defaultLimitedUseToken
+  tokenProvider: LimitedUseTokenProvider = getQuizLimitedUseToken
 ): Promise<Record<string, string> | null> {
   // Nothing can attest until a provider is registered: skip the challenge
   // request so an unattestable start is never delayed by it.
-  if (tokenProvider === defaultLimitedUseToken && !registeredProvider) {
+  if (tokenProvider === getQuizLimitedUseToken && !registeredProvider) {
     return null;
   }
   try {

@@ -14,9 +14,10 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
     admissionSettlementVersion: 'v2_edge_manifest' as const,
   };
   const storage = new NodeSqliteAdapter(':memory:');
-  const control = new QuizControlStateStore(
-    createEmptyControlState(endsAtMs - 30000, 1)
-  );
+  const control = new QuizControlStateStore({
+    ...createEmptyControlState(endsAtMs - 30000, 1),
+    sourceConfirmedAtMs: endsAtMs - 30000,
+  });
   const room = new QuizRoomEngine({
     roomId: 'r',
     storage,

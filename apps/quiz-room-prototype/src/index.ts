@@ -36,8 +36,14 @@ import {
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
+import type { AdmissionBindings } from './edge-admission';
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
+import { assertAdmissionEligible } from './edge-check-in-auth';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
+import {
+  type AdmissionRoomConfig,
+  edgePlayerCheckIn,
+} from './edge-player-check-in';
 import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
 import { fetchOriginWinnerAward } from './fetch-origin-winner-award';
 import { handleManifestArchiveRead } from './handle-manifest-archive-read';
@@ -60,6 +66,7 @@ import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
+import { readSourceControl } from './source-control';
 import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
@@ -71,10 +78,17 @@ import {
   verifyInternalCoordinatorAuth,
 } from './ticket';
 
+export {
+  AppCheckJtiDO,
+  DeviceCapDO,
+  EmailAdmissionDO,
+} from './admission-claims';
+export { RoomSlotDO, SlotAllocatorDO } from './admission-slots';
 export type * from './batch-packer';
 export type * from './contracts';
 export type * from './control-state';
 export type * from './coordinator';
+export { CustomerAdmissionDO } from './customer-admission';
 export type * from './demo-config';
 export type * from './demo-finalizer';
 export type * from './demo-isp';
@@ -89,7 +103,10 @@ export type * from './room-do';
 export type * from './sqlite-adapter';
 export type * from './ticket';
 
-interface WorkerEnv extends QuizEventsKvEnv {
+interface WorkerEnv extends AdmissionBindings, QuizEventsKvEnv {
+  QUIZ_EDGE_ADMISSION_ENABLED?: string;
+  QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
+  QUIZ_APP_CHECK_APP_IDS?: string;
   QUIZ_ROOM: DurableObjectNamespace<QuizRoomDO>;
   LIVE_RANK_INDEX: DurableObjectNamespace<LiveRankIndexDO>;
   RESULT_SHARD: DurableObjectNamespace<ResultShardDO>;
@@ -181,6 +198,8 @@ async function readJsonBody<T>(request: Request): Promise<T> {
 export class QuizRoomDO extends DurableObject<WorkerEnv> {
   private readonly controlState: QuizControlStateStore;
   private readonly engine: QuizRoomEngine;
+  private admissionRefresh?: Promise<void>;
+  private admissionRefreshAfter = 0;
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -300,6 +319,27 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
     this.controlState.applySnapshot(snapshot);
   }
 
+  private refreshAdmissionControl(eventId: string) {
+    const nowMs = Date.now();
+    const confirmed = this.controlState.getSnapshot().sourceConfirmedAtMs;
+    if (confirmed && confirmed <= nowMs && nowMs - confirmed <= 30_000) return;
+    if (this.admissionRefresh) return this.admissionRefresh;
+    if (nowMs < this.admissionRefreshAfter) return;
+    this.admissionRefreshAfter = nowMs + 2000;
+    this.admissionRefresh = (async () => {
+      const res = await getWeurStub(this.env.EVENT_COORDINATOR, eventId).fetch(
+        `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`
+      );
+      if (res.ok)
+        this.controlState.applySnapshot(
+          await res.json<QuizControlStateSnapshot>()
+        );
+    })().finally(() => {
+      this.admissionRefresh = undefined;
+    });
+    return this.admissionRefresh;
+  }
+
   async alarm(): Promise<void> {
     await this.engine.onAlarm(Date.now());
   }
@@ -307,6 +347,20 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
   async fetch(request: Request): Promise<Response> {
     try {
       const url = new URL(request.url);
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/admission-context'
+      ) {
+        const config = this.engine.getAdmissionConfig();
+        const subject = await readJsonBody<{
+          eventId: string;
+          customerId: string;
+          userId: string;
+        }>(request);
+        await this.refreshAdmissionControl(config.eventId);
+        assertAdmissionEligible(this.controlState, subject, Date.now());
+        return jsonResponse(config);
+      }
       if (request.method === 'POST' && url.pathname === '/internal/init') {
         const config = await readJsonBody<QuizEventConfig>(request);
         const epochHeader = request.headers.get('X-Quiz-Provisioning-Epoch');
@@ -355,6 +409,8 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
           appVersion: string;
           platform: QuizPlatform;
         }>(request);
+        if (this.engine.usesEdgeAdmissions())
+          await this.refreshAdmissionControl(body.ticket.eventId);
         await this.refreshControlStateIfStale(body.ticket.eventId, Date.now());
         return jsonResponse(
           this.engine.startAttempt({ ...body, nowMs: Date.now() })
@@ -995,6 +1051,24 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
   }
 
   async alarm(): Promise<void> {
+    const sourceEvent = await this.ctx.storage.get<string>(
+      'source-control-event'
+    );
+    if (
+      sourceEvent &&
+      this.engine.isActiveUnsealedEvent(sourceEvent, Date.now())
+    ) {
+      try {
+        this.engine.recordSourceControl(
+          sourceEvent,
+          await readSourceControl(this.env, sourceEvent)
+        );
+      } catch {
+        console.warn(
+          '[EventCoordinatorDO] quiz source confirmation unavailable'
+        );
+      }
+    }
     await this.alarmController.runAlarm();
     await runCoordinatorArchiveAlarm({
       archive: this.archive,
@@ -1074,6 +1148,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           endsAtMs: number;
           expectedRoomIds: readonly string[];
           configDigest: string;
+          sourceControlRequired?: boolean;
           attemptId: string;
           nowMs?: number;
         }>(request);
@@ -1081,6 +1156,10 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           ...body,
           nowMs: body.nowMs ?? Date.now(),
         });
+        if (body.sourceControlRequired) {
+          await this.ctx.storage.put('source-control-event', body.eventId);
+          await this.alarmController.scheduleEarlier(Date.now() + 1);
+        }
         await this.alarmController.scheduleForEndsAt(body.endsAtMs);
         return jsonResponse({ ok: true });
       }
@@ -1121,14 +1200,18 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             400
           );
         }
-        const snapshot =
+        const current =
           await this.alarmController.readControlStateWithSelfHeal(eventId);
-        if (!snapshot) {
+        if (!current) {
           return jsonResponse(
             { error: 'Control state not initialized', code: 'NOT_FOUND' },
             404
           );
         }
+        const sourceControlRequired =
+          (await this.ctx.storage.get<string>('source-control-event')) ===
+          eventId;
+        const snapshot = { ...current, sourceControlRequired };
         return jsonResponse(snapshot);
       }
       if (
@@ -1269,6 +1352,35 @@ export default {
     const isSchedulePublication =
       request.method === 'POST' && path === '/api/quiz/admin/events-snapshot';
     try {
+      const checkIn = /^\/api\/quiz\/events\/([\w-]+)\/check-in$/.exec(path);
+      if (request.method === 'POST' && checkIn?.[1]) {
+        if (env.QUIZ_EDGE_ADMISSION_ENABLED !== 'true')
+          throw new QuizRoomError(
+            'QUIZ_EDGE_ADMISSION_DISABLED',
+            'Edge admission unavailable',
+            503
+          );
+        return await edgePlayerCheckIn(
+          request,
+          checkIn[1],
+          env,
+          async (roomId, subject) => {
+            const response = await getWeurStub(env.QUIZ_ROOM, roomId).fetch(
+              'https://room.internal/internal/admission-context',
+              { method: 'POST', body: JSON.stringify(subject) }
+            );
+            if (!response.ok)
+              throw new QuizRoomError(
+                response.status === 403
+                  ? 'QUIZ_FORBIDDEN'
+                  : 'QUIZ_CONTROL_STATE_STALE',
+                'Quiz admission context unavailable',
+                response.status === 403 ? 403 : 503
+              );
+            return response.json<AdmissionRoomConfig>();
+          }
+        );
+      }
       const demoRes = await handleDemoWorkerRoute(request, url, {
         QUIZ_TICKET_SECRET: env.QUIZ_TICKET_SECRET,
         QUIZ_JWT_SECRET: env.QUIZ_JWT_SECRET,

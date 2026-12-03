@@ -219,3 +219,52 @@ describe('quiz-edge-transport', () => {
     );
   });
 });
+
+it('renews an expired cached player pass once and completes admission on the worker', async () => {
+  const cache = jest
+    .spyOn(require('./quiz-player-pass'), 'readPlayerPass')
+    .mockResolvedValue({
+      pass: 'bqp1.old.sig',
+      expiresAtMs: Date.now() + 1000,
+      edgeBaseUrl: 'https://edge.test',
+    });
+  const bridge = jest
+    .spyOn(require('./quiz-player-pass'), 'admitWithPlayerPass')
+    .mockRejectedValueOnce(
+      new (require('./quiz-types').QuizServiceError)(
+        'Expired',
+        'QUIZ_PASS_INVALID',
+        401
+      )
+    )
+    .mockResolvedValueOnce(MOCK_CHECK_IN);
+  const old = process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+  process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = 'true';
+  try {
+    mockRequestQuizV2.mockReset().mockResolvedValue({
+      pass: 'bqp1.new.sig',
+      expiresAtMs: Date.now() + 1000,
+      edgeBaseUrl: 'https://edge.test',
+    });
+    const session = await checkInQuizEdgeEvent({
+      acceptedRulesVersion: 'live-v1',
+      checkInRequestId: 'request',
+      deviceFingerprint: 'a'.repeat(64),
+      eventId: EVENT_ID,
+      expectedUserId: USER_ID,
+      integrityTier: 'device',
+      mode: 'live',
+      startRequestId: 'start',
+      termsAccepted: true,
+    });
+    expect(session.admissionId).toBe(ADMISSION_ID);
+    expect(bridge).toHaveBeenCalledTimes(2);
+    expect(mockRequestQuizV2).toHaveBeenCalledTimes(1);
+  } finally {
+    cache.mockRestore();
+    bridge.mockRestore();
+    if (old === undefined)
+      delete process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = old;
+  }
+});

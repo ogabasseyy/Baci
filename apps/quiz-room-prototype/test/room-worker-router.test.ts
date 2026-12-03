@@ -501,6 +501,7 @@ describe('Worker HTTP router (src/index.ts)', () => {
     const coordAdapter = new NodeSqliteAdapter(':memory:');
 
     const wrapAdapter = (ad: NodeSqliteAdapter) => ({
+      get: () => Promise.resolve(undefined),
       sql: {
         exec: (query: string, ...bindings: unknown[]) => {
           const res = ad.exec(query, ...(bindings as never[]));
@@ -711,6 +712,7 @@ describe('Worker HTTP router (src/index.ts)', () => {
     let currentAlarm: number | null = null;
 
     const wrapAdapter = (adapter: NodeSqliteAdapter) => ({
+      get: () => Promise.resolve(undefined),
       sql: {
         exec: (q: string, ...b: unknown[]) => {
           const res = adapter.exec(q, ...(b as never[]));

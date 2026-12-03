@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'expo.modules.baciquizappcheck'
+version = '1.0.0'
+android {
+  namespace 'expo.modules.baciquizappcheck'
+}
+// Use the same official Firebase BOM as the installed RNFBApp package.
+def appPackage = new File(providers.exec {
+  workingDir rootDir
+  commandLine 'node', '--print', "require.resolve('@react-native-firebase/app/package.json')"
+}.standardOutput.asText.get().trim())
+def firebaseBom = new groovy.json.JsonSlurper().parse(appPackage).sdkVersions.android.firebase
+dependencies {
+  implementation platform("com.google.firebase:firebase-bom:${firebaseBom}")
+  implementation 'com.google.firebase:firebase-appcheck-playintegrity'
+}

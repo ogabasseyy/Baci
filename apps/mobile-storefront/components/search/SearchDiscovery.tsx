@@ -49,14 +49,13 @@ export function SearchDiscovery({
       .find(Boolean);
     return category ? [{ category, icon }] : [];
   });
-  const visibleCategories = (
-    shortcuts.length > 0
-      ? shortcuts
-      : categories.map((category) => ({
-          category,
-          icon: 'grid-outline' as const,
-        }))
-  ).slice(0, 4);
+  const shortcutSlugs = new Set(shortcuts.map(({ category }) => category.slug));
+  const visibleCategories = [
+    ...shortcuts,
+    ...categories
+      .filter(({ slug }) => !shortcutSlugs.has(slug))
+      .map((category) => ({ category, icon: 'grid-outline' as const })),
+  ].slice(0, 4);
 
   return (
     <ScrollView

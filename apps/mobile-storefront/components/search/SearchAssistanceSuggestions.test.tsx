@@ -71,6 +71,8 @@ it('keeps streamed feedback visible when the catalog suggestions hide', () => {
     <SearchAssistanceSuggestions {...props} assistance={pending} />
   );
   expect(screen.getByText('Checking the catalog…')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Cancel follow-up' }));
+  expect(assistance.dismiss).toHaveBeenCalledTimes(1);
   view.rerender(
     <SearchAssistanceSuggestions
       {...props}

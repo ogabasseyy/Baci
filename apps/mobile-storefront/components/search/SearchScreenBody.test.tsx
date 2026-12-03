@@ -100,6 +100,22 @@ describe('SearchScreenBody', () => {
     expect(screen.queryByText('Recent searches')).toBeNull();
     expect(screen.getByText('Explore categories')).toBeTruthy();
   });
+  it('fills remaining featured category slots from published categories', () => {
+    renderBody({
+      hasSearchQuery: false,
+      categories: [
+        ...categories,
+        { id: 'cat-2', name: 'Printers', slug: 'printers' },
+        { id: 'cat-3', name: 'Cameras', slug: 'cameras' },
+        { id: 'cat-4', name: 'Monitors', slug: 'monitors' },
+        { id: 'cat-5', name: 'Solar', slug: 'solar' },
+      ],
+    });
+    expect(screen.getAllByLabelText(/^Category:/)).toHaveLength(4);
+    for (const name of ['Phones', 'Printers', 'Cameras', 'Monitors']) {
+      expect(screen.getByLabelText(`Category: ${name}`)).toBeTruthy();
+    }
+  });
   it('blocks results behind invalid filters, offline, and loading states', () => {
     const invalid = renderBody({ invalidFilters: true });
     expect(invalid.getByRole('alert')).toBeTruthy();

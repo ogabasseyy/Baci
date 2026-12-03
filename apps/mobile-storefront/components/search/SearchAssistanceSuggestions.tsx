@@ -74,16 +74,16 @@ export default function SearchAssistanceSuggestions({
                   ? 'Follow-up unavailable'
                   : 'About these results'}
             </Text>
-            {!assistance.pending && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss suggestions"
-                onPress={assistance.dismiss}
-                style={styles.close}
-              >
-                <Ionicons name="close" size={20} color={colors.icon} />
-              </Pressable>
-            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                assistance.pending ? 'Cancel follow-up' : 'Dismiss suggestions'
+              }
+              onPress={assistance.dismiss}
+              style={styles.close}
+            >
+              <Ionicons name="close" size={20} color={colors.icon} />
+            </Pressable>
           </View>
           {assistance.error && (
             <Text

@@ -1,3 +1,4 @@
+import { MAX_SEARCH_ASSISTANCE_QUERY_LENGTH } from '@baci/shared/lib';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { TextInputInstance } from 'react-native';
@@ -188,7 +189,11 @@ export default function SearchResultsHeader({
                 onSubmitEditing={followUp?.onSend ?? onSubmitQuery}
                 returnKeyType={followUp ? 'send' : 'search'}
                 submitBehavior={followUp ? 'submit' : undefined}
-                maxLength={followUp ? 120 : MAX_SEARCH_QUERY_LENGTH}
+                maxLength={
+                  followUp
+                    ? MAX_SEARCH_ASSISTANCE_QUERY_LENGTH
+                    : MAX_SEARCH_QUERY_LENGTH
+                }
                 autoCapitalize="none"
                 autoCorrect={false}
               />

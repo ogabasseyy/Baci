@@ -175,6 +175,22 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     );
     expect(scheduleDoCalls).toHaveLength(0);
 
+    // Cold regional misses must also respect the zero-coordinator budget.
+    resetRawSnapshotCacheForTests();
+    kv.store.clear();
+    const miss = await handleEdgeOffloadRoute(
+      new Request(eventsUrl, {
+        headers: { 'X-Baci-Quiz-Ticket': validTicket },
+      }),
+      eventsUrl,
+      deps
+    );
+    expect(miss?.status).toBe(404);
+    expect(miss?.headers.get('Retry-After')).toBe('60');
+    expect(
+      stubCalls.filter((c) => c.stubName.startsWith('events-snapshot:'))
+    ).toHaveLength(0);
+
     // During seeding only the coordinator writes to KV. Reads still use DO.
     stubCalls.length = 0;
     resetRawSnapshotCacheForTests();

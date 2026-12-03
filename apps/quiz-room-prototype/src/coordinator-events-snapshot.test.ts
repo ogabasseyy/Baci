@@ -19,9 +19,7 @@ describe('CoordinatorEventsSnapshotWriter publication', () => {
   beforeEach(resetRawSnapshotCacheForTests);
   it('retries a same-key rate limit during the original publication', async () => {
     const kv = createInMemoryKv();
-    const put = vi
-      .spyOn(kv, 'put')
-      .mockRejectedValueOnce(new Error('KV PUT failed: 429 Too Many Requests'));
+    const put = vi.spyOn(kv, 'put').mockRejectedValueOnce({ status: 429 });
     const deps = makeDeps(kv, createInMemoryCoordinator(kv).getCoordinatorStub);
     const url = new URL('https://edge.example/api/quiz/admin/events-snapshot');
     const response = await handleEdgeOffloadRoute(
@@ -35,6 +33,9 @@ describe('CoordinatorEventsSnapshotWriter publication', () => {
     );
     expect(response?.status).toBe(200);
     expect(put).toHaveBeenCalledTimes(3);
+    expect(put.mock.calls.every((call) => call[2]?.expirationTtl === 600)).toBe(
+      true
+    );
     expect(kv.store.size).toBe(2);
   });
 

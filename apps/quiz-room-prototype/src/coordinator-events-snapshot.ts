@@ -9,6 +9,23 @@ import {
   readStoredEventsSnapshot,
 } from './events-kv-store';
 
+function kvStatus(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  for (const value of [
+    'status' in error && error.status,
+    'code' in error && error.code,
+  ]) {
+    if (
+      (typeof value === 'string' || typeof value === 'number') &&
+      /^[45]\d\d$/.test(String(value))
+    )
+      return String(value);
+  }
+  return 'message' in error && typeof error.message === 'string'
+    ? /\b([45]\d\d)\b/.exec(error.message)?.[1]
+    : undefined;
+}
+
 export class CoordinatorEventsSnapshotWriter {
   private pending: Promise<unknown> = Promise.resolve();
 
@@ -85,25 +102,20 @@ export class CoordinatorEventsSnapshotWriter {
       }
       operation = 'put';
       try {
-        await this.kv.put(this.key, serialized);
+        await this.kv.put(this.key, serialized, { expirationTtl: 600 });
       } catch (error) {
         // This alias has one serialized writer. One full same-key window
         // covers a collision with its preceding publication or a DO restart.
-        if (!(error instanceof Error && /\b429\b/.test(error.message)))
-          throw error;
+        if (kvStatus(error) !== '429') throw error;
         await new Promise<void>((resolve) => setTimeout(resolve, 1050));
-        await this.kv.put(this.key, serialized);
+        await this.kv.put(this.key, serialized, { expirationTtl: 600 });
       }
     } catch (error) {
-      const status =
-        error instanceof Error
-          ? /\b([45]\d\d)\b/.exec(error.message)?.[1]
-          : undefined;
       console.warn('Quiz schedule KV mirror failed', {
         alias: this.key,
         revision,
         operation,
-        status: status ?? 'unknown',
+        status: kvStatus(error) ?? 'unknown',
       });
       return false;
     }

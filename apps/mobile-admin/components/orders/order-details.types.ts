@@ -6,6 +6,9 @@ import type {
 import type { PaymentStatus, ShippingStatus } from '@/hooks/useOrders';
 
 export interface OrderDetailsItem {
+  assurance_fee?: number;
+  line_extension_amount?: number;
+  sellers_item_id?: string;
   condition?: string;
   display_condition?: string;
   offer_id?: string;
@@ -100,6 +103,7 @@ export interface OrderDetailsRecord {
   total: number;
   transaction_date?: string | null;
   invoice_issue_date?: string | null;
+  invoice_type_code?: string | null;
   updated_at: string;
   virtual_account?: {
     assignment_customer_email_source?: string | null;

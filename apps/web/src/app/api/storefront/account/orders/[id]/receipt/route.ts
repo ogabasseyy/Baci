@@ -85,6 +85,7 @@ export async function GET(
       userId: auth.user.id,
       merchantSlug: parsedQuery.data.merchantSlug,
       orderId: parsedParams.data.id,
+      includeReceiptPolicyLinks: true,
       ...(version.data === 'current'
         ? { view: 'fulfilled_receipt' as const }
         : { version: version.data }),
@@ -119,6 +120,9 @@ export async function GET(
       data.receiptMerchant,
       {
         documentKind: 'receipt',
+        ...(data.receiptPolicyLinks
+          ? { receiptPolicyLinks: data.receiptPolicyLinks }
+          : {}),
         logoDataUri,
         documentDate:
           (data.receiptCompletionDate ?? data.receiptOrder.transaction_date) ||

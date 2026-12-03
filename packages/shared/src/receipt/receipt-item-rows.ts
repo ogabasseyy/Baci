@@ -1,4 +1,5 @@
-import { formatOrderItemDisplayName } from '../lib/order-item-display';
+import { formatOrderItemDisplayOptionParts } from '../lib/order-item-display';
+import { normalizeCanonicalProductCondition } from '../lib/product-condition';
 import { escapeHtml } from './escape-html';
 import {
   getReceiptFulfillmentRowsFromDetails,
@@ -12,10 +13,9 @@ import {
 import {
   getReceiptItemDetailLines,
   getReceiptItemLineTotal,
-  getReceiptItemVatLines,
   type MoneyFormatter,
 } from './receipt-money';
-import type { ReceiptDocumentKind, ReceiptOrder } from './types';
+import type { ReceiptOrder } from './types';
 
 // Item-line rendering for the shared receipt HTML, split out so the
 // section module stays under the 300-line gate. Line math and labels
@@ -23,21 +23,9 @@ import type { ReceiptDocumentKind, ReceiptOrder } from './types';
 // too, so the preview can never disagree with the sent document.
 
 function renderReceiptItemMetaHtml(
-  item: ReceiptOrder['items'][number],
-  formatMoney: MoneyFormatter,
-  documentKind: ReceiptDocumentKind
+  item: ReceiptOrder['items'][number]
 ): string {
-  // Line math and labels come from the shared receipt-money helpers the
-  // emailed PDF consumes too, so the preview can never disagree with the
-  // sent document. VAT lines are invoice-only like the PDF's isInvoice
-  // gate: receipt previews must not show VAT detail the receipt
-  // artifact omits.
-  const lines = [
-    ...getReceiptItemDetailLines(item),
-    ...(documentKind === 'receipt'
-      ? []
-      : getReceiptItemVatLines(item, formatMoney)),
-  ];
+  const lines = getReceiptItemDetailLines(item);
   if (lines.length === 0) return '';
   return `<div class="cell-line-meta">${lines
     .map((line) => `<div>${escapeHtml(line)}</div>`)
@@ -46,11 +34,10 @@ function renderReceiptItemMetaHtml(
 
 export function renderItemRows(
   order: ReceiptOrder,
-  formatMoney: MoneyFormatter,
-  documentKind: ReceiptDocumentKind
+  formatMoney: MoneyFormatter
 ): string {
   if (order.items.length === 0) {
-    const fulfillmentHtml = renderFulfillmentRowsHtml(
+    const fulfillmentHtml = renderDeviceIdTicket(
       getReceiptFulfillmentRowsFromDetails(order.fulfillment_details)
     );
     return `<tr><td colspan="5" style="text-align:center;padding:16px;color:#9ca3af;">No items${fulfillmentHtml}</td></tr>`;
@@ -65,13 +52,13 @@ export function renderItemRows(
   return order.items
     .map((item, index) => {
       const baseName = item.product_name || item.name || 'Item';
-      const itemLabel = formatOrderItemDisplayName({
+      const optionParts = formatOrderItemDisplayOptionParts({
         baseName,
         condition: item.condition,
         variantName: item.variant_name,
       });
 
-      let fulfillmentHtml = '';
+      let fulfillmentRows: ReceiptFulfillmentRow[] = [];
       let fulfillmentSummary: string | null = null;
 
       const itemFulfillmentDetails = normalizeReceiptFulfillmentDetails(
@@ -95,8 +82,8 @@ export function renderItemRows(
 
       if (itemSummary) {
         fulfillmentSummary = itemSummary;
-        fulfillmentHtml = renderFulfillmentRowsHtml(
-          getReceiptFulfillmentRowsFromDetails(itemFulfillmentDetails)
+        fulfillmentRows = getReceiptFulfillmentRowsFromDetails(
+          itemFulfillmentDetails
         );
       } else if (order.fulfillment_details) {
         const shouldUseOrderFallback = shouldAttachFulfillmentToItem({
@@ -112,8 +99,8 @@ export function renderItemRows(
         // first item so single-line non-device invoices still show the data.
         if (orderSummary && shouldUseOrderFallback && !orderFallbackEmitted) {
           fulfillmentSummary = orderSummary;
-          fulfillmentHtml = renderFulfillmentRowsHtml(
-            getReceiptFulfillmentRowsFromDetails(order.fulfillment_details)
+          fulfillmentRows = getReceiptFulfillmentRowsFromDetails(
+            order.fulfillment_details
           );
           orderFallbackEmitted = true;
         }
@@ -123,7 +110,8 @@ export function renderItemRows(
         baseName,
         description: item.description,
         fulfillmentSummary,
-        itemLabel,
+        fulfillmentRows,
+        optionParts,
         variantName: item.variant_name ?? undefined,
       });
 
@@ -131,10 +119,11 @@ export function renderItemRows(
       <tr class="${index % 2 === 1 ? 'zebra' : ''}">
         <td class="cell-num">${index + 1}</td>
         <td class="cell-item">
-          <div>${escapeHtml(itemLabel)}</div>
+          <div>${escapeHtml(baseName)}</div>
+          ${renderVariantChips(optionParts)}
           ${descriptionHtml}
-          ${renderReceiptItemMetaHtml(item, formatMoney, documentKind)}
-          ${fulfillmentHtml}
+          ${renderReceiptItemMetaHtml(item)}
+          ${renderDeviceIdTicket(fulfillmentRows)}
         </td>
         <td class="cell-qty">${item.quantity}</td>
         <td class="cell-price">${formatMoney(item.price)}</td>
@@ -144,17 +133,29 @@ export function renderItemRows(
     .join('');
 }
 
-function renderFulfillmentRowsHtml(rows: ReceiptFulfillmentRow[]) {
-  if (rows.length === 0) {
-    return '';
-  }
+function renderVariantChips(parts: string[]) {
+  if (parts.length === 0) return '';
 
-  return `<div class="cell-fulfillment-grid">${rows
-    .map((row) => {
-      const accessibleLabel = `${row.label}: ${row.value}`;
-      return `<span class="fulfillment-item" aria-label="${escapeHtml(accessibleLabel)}"><span class="fulfillment-key">${escapeHtml(row.label)}</span><span class="fulfillment-val">${escapeHtml(row.value)}</span></span>`;
+  return `<div class="cell-fulfillment-grid">${parts
+    .map((label) => {
+      const type = normalizeCanonicalProductCondition(label)
+        ? 'condition'
+        : /^\d+(?:[.,]\d+)?\s*(?:TB|GB|MB)\b/i.test(label)
+          ? 'capacity'
+          : 'option';
+      return `<span class="variant-chip variant-chip--${type}">${escapeHtml(label)}</span>`;
     })
     .join('')}</div>`;
+}
+
+function renderDeviceIdTicket(rows: ReceiptFulfillmentRow[]) {
+  // Use one device identifier per printed item: IMEI where available, S/N
+  // otherwise. This is a display preference; the stored IDs are untouched.
+  const row = rows.find(({ label }) => label === 'IMEI') ?? rows[0];
+  if (!row) return '';
+
+  const accessibleLabel = `${row.label}: ${row.value}`;
+  return `<div class="device-id-ticket" aria-label="${escapeHtml(accessibleLabel)}"><svg class="device-id-ticket-outline" aria-hidden="true" viewBox="0 0 180 28" preserveAspectRatio="none"><path d="M8 1h164q7 0 7 7v1a5 5 0 0 0 0 10v1q0 7-7 7H8q-7 0-7-7v-1a5 5 0 0 0 0-10V8q0-7 7-7Z" vector-effect="non-scaling-stroke"/></svg><span class="fulfillment-key">${escapeHtml(row.label)}</span><span class="fulfillment-val">${escapeHtml(row.value)}</span></div>`;
 }
 
 function normalizeDescriptionComparison(value: string) {
@@ -165,20 +166,31 @@ function getItemDescriptionLines({
   baseName,
   description,
   fulfillmentSummary,
-  itemLabel,
+  fulfillmentRows,
+  optionParts,
   variantName,
 }: {
   baseName: string;
   description?: string | null;
   fulfillmentSummary: string | null;
-  itemLabel: string;
+  fulfillmentRows: ReceiptFulfillmentRow[];
+  optionParts: string[];
   variantName?: string;
 }): string[] {
   if (!description) {
     return [];
   }
 
-  const duplicateValues = [baseName, itemLabel, variantName, fulfillmentSummary]
+  const options = optionParts.join(' / ');
+  const duplicateValues = [
+    baseName,
+    options ? `${baseName} (${options})` : null,
+    options,
+    ...optionParts,
+    variantName,
+    fulfillmentSummary,
+    ...fulfillmentRows.map(({ label, value }) => `${label}: ${value}`),
+  ]
     .filter((value): value is string => Boolean(value?.trim()))
     .map(normalizeDescriptionComparison);
 

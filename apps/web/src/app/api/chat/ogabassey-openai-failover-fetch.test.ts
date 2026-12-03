@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { logger } from '@/lib/logger';
 import { createOpenAIFailoverFetch } from './ogabassey-openai-failover-fetch';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it('replays a Request body and preserves its headers with the backup key', async () => {
@@ -42,5 +44,32 @@ it('replays a Request body and preserves its headers with the backup key', async
       body,
       contentType: 'application/json',
     }))
+  );
+});
+
+it('logs the skip without retrying a streaming request body', async () => {
+  const debug = vi.spyOn(logger, 'debug');
+  const fetchMock = vi.fn<typeof fetch>(
+    async () => new Response(null, { status: 401 })
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  const body = new ReadableStream({
+    start(controller) {
+      controller.close();
+    },
+  });
+
+  const response = await createOpenAIFailoverFetch('test-backup')(
+    'https://api.openai.com/v1/responses',
+    { method: 'POST', body }
+  );
+
+  expect(response.status).toBe(401);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(debug).toHaveBeenCalledWith(
+    expect.objectContaining({
+      event: 'ogabassey_openai_key_failover_skipped',
+      reason: 'non_replayable_body',
+    })
   );
 });

@@ -74,7 +74,10 @@ export function buildOgabasseyModelProviderOptions(
   };
 }
 
-/** OpenAI credentials for the storefront chat and Ekaette’s product research. */
+/**
+ * OpenAI credentials for the storefront chat and Ekaette’s product research.
+ * When apiKey is supplied, the provider uses that credential exclusively.
+ */
 export function createOgabasseyOpenAIProvider(
   apiKey?: string,
   { allowOpenAIBackup = true }: { allowOpenAIBackup?: boolean } = {}

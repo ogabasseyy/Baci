@@ -26,6 +26,11 @@ export function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
       request?.bodyUsed ||
       request?.body?.locked
     ) {
+      logger.debug({
+        event: 'ogabassey_openai_key_failover_skipped',
+        message: 'OpenAI request body cannot be replayed',
+        reason: 'non_replayable_body',
+      });
       return fetch(input, init);
     }
 

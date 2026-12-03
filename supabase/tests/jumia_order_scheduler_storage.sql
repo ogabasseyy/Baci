@@ -1,5 +1,5 @@
--- Synthetic fixtures, no provider or deployment. The success receipt and lease
--- are issued by the fixture owner, never by the role under test.
+-- Synthetic fixtures, no provider or deployment. The delivery receipt and
+-- lease are issued by the fixture owner, never by the role under test.
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
 SET LOCAL request.method='POST';
@@ -26,14 +26,30 @@ END $$;
 CREATE TRIGGER order_finish_delay BEFORE UPDATE OF state ON jumia_order_private.lease
   FOR EACH ROW EXECUTE FUNCTION pg_temp.delay_order_finish();
 
+CREATE TEMP SEQUENCE order_notification_delay_seen;
+CREATE FUNCTION pg_temp.delay_order_notification() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF current_setting('test.order_notification_delay',true)='on' THEN
+    PERFORM nextval('pg_temp.order_notification_delay_seen');
+    PERFORM pg_sleep_until((SELECT expires_at FROM jumia_order_private.lease WHERE id=NEW.attempt_lease_id)
+      +interval '2 milliseconds');
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER order_notification_delay BEFORE INSERT OR UPDATE ON jumia_order_private.notification_receipt
+  FOR EACH ROW EXECUTE FUNCTION pg_temp.delay_order_notification();
+
 DO $test$
 DECLARE
   m uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); u uuid:=gen_random_uuid(); g uuid:=gen_random_uuid();
   a uuid:=gen_random_uuid(); sibling_grant uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); l uuid; original jsonb; payload jsonb; ext text;
   checkpoint timestamptz:=date_trunc('second',clock_timestamp())-interval '1 second';
   mode text; permitted boolean; role_name text; ok boolean; cursor_ok boolean; repeat_ok boolean;
+  second_order uuid; second_external text;
+  delivery_claim jsonb; delivery_attempt uuid;
   cache_rpc text:='public.write_jumia_order_scheduler_cache(uuid,jsonb)';
   cursor_rpc text:='public.finish_jumia_order_scheduler_cursor(uuid,timestamptz)';
+  notification_rpc text:='public.write_jumia_order_scheduler_notification(uuid,text,uuid,uuid)';
 BEGIN
   ASSERT to_regprocedure(cache_rpc) IS NOT NULL AND to_regprocedure(cursor_rpc) IS NOT NULL,
     'global order IDs lack a guarded cache write and lease-bound cursor';
@@ -42,9 +58,11 @@ BEGIN
     permitted:=role_name='jumia_order_scheduler';
     ASSERT has_function_privilege(role_name,cache_rpc,'EXECUTE')=permitted;
     ASSERT has_function_privilege(role_name,cursor_rpc,'EXECUTE')=permitted;
+    ASSERT has_function_privilege(role_name,notification_rpc,'EXECUTE')=permitted;
     ASSERT NOT has_schema_privilege(role_name,'jumia_order_private','USAGE');
     ASSERT NOT has_table_privilege(role_name,'jumia_order_private.lease','SELECT,INSERT,UPDATE,DELETE,TRUNCATE');
     ASSERT NOT has_table_privilege(role_name,'jumia_order_private.member','SELECT,INSERT,UPDATE,DELETE,TRUNCATE');
+    ASSERT NOT has_table_privilege(role_name,'jumia_order_private.notification_receipt','SELECT,INSERT,UPDATE,DELETE,TRUNCATE');
   END LOOP;
   ASSERT (SELECT NOT (rolcanlogin OR rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
     FROM pg_roles WHERE rolname='jumia_order_scheduler');
@@ -73,9 +91,12 @@ BEGIN
 
   FOREACH mode IN ARRAY ARRAY['foreign','legacy-scope','wrong-canonical','stale-cursor','stale-version','wrong-environment',
     'wrong-operation','rollback-request','expired','missing-member','unattested-empty','cache-reassigned',
-    'canonical-reassigned','notification-already-sent','replay','success','empty','initial-cursor','expires-during-finish',
+    'canonical-reassigned','notification-already-sent','notification-unconfirmed','notification-pending',
+    'notification-other-environment','notification-other-canonical','notification-mixed-page',
+    'replay','success','empty','initial-cursor','expires-during-finish','expires-during-claim','expires-during-confirm',
     'unregistered-member','unknown-lease','other-grant','null-country','distinct-country'] LOOP
     DELETE FROM jumia_order_private.lease WHERE integration_id=g;
+    PERFORM set_config('test.order_notification_delay','off',true);
     DELETE FROM public.marketplace_integrations WHERE merchant_id=m AND marketplace_key='sibling-market';
     UPDATE public.marketplace_integrations SET last_sync_at=CASE WHEN mode<>'initial-cursor' THEN checkpoint-interval '1 hour' END,
       sync_error='synthetic' WHERE id=g;
@@ -86,7 +107,8 @@ BEGIN
       upper_cursor,opened_at,expires_at,page_complete)
       SELECT l,m,g,a,'staging',i.shop_id,i.marketplace_key,i.country_code,j.rotation_version,i.xmin,j.xmin,
         i.last_sync_at,i.sync_config,checkpoint,clock_timestamp(),clock_timestamp()+
-          CASE WHEN mode='expires-during-finish' THEN interval '300 milliseconds' ELSE interval '2 minutes' END,
+          CASE WHEN mode IN ('expires-during-finish','expires-during-claim','expires-during-confirm')
+            THEN interval '500 milliseconds' ELSE interval '2 minutes' END,
         mode<>'unattested-empty' FROM public.marketplace_integrations i,public.jumia_authorizations j WHERE i.id=g AND j.id=a;
     IF mode NOT IN ('empty','unattested-empty','initial-cursor','expires-during-finish') THEN
       INSERT INTO public.orders(id,merchant_id,order_number,total,external_source,external_id,import_metadata)
@@ -142,19 +164,84 @@ BEGIN
           'replay after a receipt change must preserve the notification and hold for a fresh lease';
       END IF;
     END IF;
+    -- The synthetic owner stands in for a future delivery writer. A receipt
+    -- must not mutate the pinned cache row or trust the legacy sent flag.
+    SET LOCAL ROLE NONE;
+    SET LOCAL SESSION AUTHORIZATION DEFAULT;
+    IF mode NOT IN ('notification-unconfirmed','notification-already-sent','notification-pending','success','replay','empty',
+      'expires-during-claim','expires-during-confirm') THEN
+      INSERT INTO jumia_order_private.notification_receipt(environment,merchant_id,shop_id,marketplace_key,order_id,baci_order_id,
+        attempt_id,attempted_at,delivered_at,attempt_lease_id,attempt_expires_at)
+      VALUES(CASE WHEN mode='notification-other-environment' THEN 'production' ELSE 'staging' END,
+        m,'fixture-shop','fixture-market',ext,CASE WHEN mode='notification-other-canonical' THEN gen_random_uuid() ELSE b END,
+        gen_random_uuid(),checkpoint,checkpoint,l,checkpoint+interval '15 seconds');
+    END IF;
+    IF mode='notification-mixed-page' THEN
+      second_order:=gen_random_uuid(); second_external:=ext||'-second';
+      INSERT INTO public.orders(id,merchant_id,order_number,total,external_source,external_id,import_metadata)
+        VALUES(second_order,m,second_order::text,1,'jumia',second_external,jsonb_build_object('platform','jumia',
+          'shopId','fixture-shop','marketplaceKey','fixture-market','jumiaOrderId',second_external));
+      INSERT INTO jumia_order_private.member(lease_id,order_id,baci_order_id) VALUES(l,second_external,second_order);
+    END IF;
+    SET LOCAL SESSION AUTHORIZATION authenticator;
+    SET LOCAL ROLE jumia_order_scheduler;
     PERFORM set_config('request.headers','{}',true);
+    IF mode IN ('success','replay','notification-pending','expires-during-claim','expires-during-confirm') THEN
+      PERFORM set_config('request.jwt.claims',(pg_temp.order_storage_claim('notification_claim',l,ext)::jsonb
+        ||jsonb_build_object('canonical_id',b))::text,true);
+      IF mode='expires-during-claim' THEN PERFORM set_config('test.order_notification_delay','on',true); END IF;
+      delivery_claim:=public.write_jumia_order_scheduler_notification(l,ext,b,NULL);
+      IF mode='expires-during-claim' THEN
+        ASSERT delivery_claim IS NULL,'expired INSERT must not issue a permit';
+      ELSE
+      ASSERT delivery_claim->>'status'='claimed','only first claim releases a send permit';
+      delivery_attempt:=(delivery_claim->>'attemptId')::uuid;
+      ASSERT delivery_attempt IS NOT NULL AND (delivery_claim->>'expiresAt')::bigint>extract(epoch FROM clock_timestamp())*1000;
+      ASSERT public.write_jumia_order_scheduler_notification(l,ext,b,NULL) IS NULL,'pending claim must not replay';
+      ASSERT public.write_jumia_order_scheduler_notification(l,ext,b,delivery_attempt) IS NULL,'claim purpose must not settle';
+      IF mode<>'notification-pending' THEN
+        PERFORM set_config('request.jwt.claims',(pg_temp.order_storage_claim('notification_confirm',l,ext)::jsonb
+          ||jsonb_build_object('canonical_id',b))::text,true);
+        ASSERT public.write_jumia_order_scheduler_notification(l,ext,b,gen_random_uuid()) IS NULL,'wrong attempt must not settle';
+        IF mode='expires-during-confirm' THEN
+          PERFORM set_config('test.order_notification_delay','on',true);
+          ASSERT public.write_jumia_order_scheduler_notification(l,ext,b,delivery_attempt) IS NULL,
+            'expired settlement must not report delivery';
+        ELSE
+          ASSERT public.write_jumia_order_scheduler_notification(l,ext,b,delivery_attempt)='{"status":"delivered"}'::jsonb,
+            'the same lease may settle the attempt without mutating the cache';
+        END IF;
+      END IF;
+      END IF;
+    END IF;
+    IF mode='notification-mixed-page' THEN
+      PERFORM set_config('request.jwt.claims',pg_temp.order_storage_claim('cache',l,second_external),true);
+      ASSERT public.write_jumia_order_scheduler_cache(l,payload||jsonb_build_object(
+        'jumia_order_id',second_external,'baci_order_id',second_order)),'second member must have an intact cache';
+    END IF;
     PERFORM set_config('test.order_finish_delay',CASE WHEN mode='expires-during-finish' THEN 'on' ELSE 'off' END,true);
     PERFORM set_config('request.jwt.claims',pg_temp.order_storage_claim('finish',l),true);
     cursor_ok:=public.finish_jumia_order_scheduler_cursor(l,checkpoint);
     IF cursor_ok THEN ASSERT NOT public.finish_jumia_order_scheduler_cursor(l,checkpoint),'cursor replay'; END IF;
     SET LOCAL ROLE NONE;
     SET LOCAL SESSION AUTHORIZATION DEFAULT;
+    IF mode='expires-during-claim' THEN
+      ASSERT (SELECT is_called FROM pg_temp.order_notification_delay_seen),'claim INSERT must run before expiry';
+      ASSERT NOT EXISTS (SELECT FROM jumia_order_private.notification_receipt WHERE order_id=ext),
+        'expired claim INSERT must roll back';
+    ELSIF mode='expires-during-confirm' THEN
+      ASSERT (SELECT last_value=2 FROM pg_temp.order_notification_delay_seen),'confirmation UPDATE must run before expiry';
+      ASSERT (SELECT delivered_at IS NULL FROM jumia_order_private.notification_receipt WHERE order_id=ext),
+        'expired confirmation UPDATE must roll back';
+    END IF;
     IF mode='expires-during-finish' THEN
       ASSERT (SELECT is_called FROM pg_temp.order_finish_delay_seen),'cursor UPDATE must have run before the expiry check';
       ASSERT (SELECT state='failed' FROM jumia_order_private.lease WHERE id=l),'post-write expiry must durably fail the lease';
     END IF;
     ASSERT ok=(mode IN ('success','replay','cache-reassigned','canonical-reassigned','notification-already-sent',
-      'other-grant','null-country','distinct-country')),mode||' cache decision';
+      'other-grant','null-country','distinct-country','notification-unconfirmed','notification-pending',
+      'notification-other-environment','notification-other-canonical','notification-mixed-page','expires-during-claim',
+      'expires-during-confirm')),mode||' cache decision';
     ASSERT cursor_ok=(mode IN ('empty','success','replay','distinct-country')),mode||' cursor decision';
     ASSERT (SELECT (last_sync_at IS NOT DISTINCT FROM checkpoint)=cursor_ok AND sync_config->'unrelated'='123'::jsonb
       FROM public.marketplace_integrations WHERE id=g),mode||' cursor state';

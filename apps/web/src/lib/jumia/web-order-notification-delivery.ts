@@ -1,0 +1,122 @@
+import 'server-only';
+import { z } from 'zod';
+import type { runJumiaWebOrderSync } from './web-order-sync';
+import {
+  isBoundedJumiaStorageKey,
+  isJumiaOrderUuid,
+} from './web-order-sync-selection';
+
+type ClaimOrderNotification = Parameters<
+  typeof runJumiaWebOrderSync
+>[1]['claimOrderNotification'];
+
+type Binding = Readonly<{
+  p_lease_id: string;
+  p_order_id: string;
+  p_baci_order_id: string;
+}>;
+type ReceiptRequest<Attempt extends string | null> = Binding &
+  Readonly<{ p_attempt_id: Attempt }>;
+type ReceiptOperation =
+  | [operation: 'notification_claim', args: ReceiptRequest<null>]
+  | [operation: 'notification_confirm', args: ReceiptRequest<string>];
+
+type Ports = Readonly<{
+  /** Bind the signed operation, lease, external order and canonical order to
+   * these exact RPC args. Return only the decoded response to this one call. */
+  write_jumia_order_scheduler_notification: (
+    ...call: [...ReceiptOperation, signal: AbortSignal]
+  ) => Promise<unknown>;
+  /** Synthetic sender only. Literal true is an affirmative send receipt. */
+  sendNotification: (
+    scope: Readonly<{
+      leaseId: string;
+      jumiaOrderId: string;
+      canonicalId: string;
+    }>,
+    signal: AbortSignal
+  ) => Promise<unknown>;
+}>;
+
+const deliveryReceipt = z.strictObject({ status: z.literal('delivered') });
+const claimReceipt = z.discriminatedUnion('status', [
+  deliveryReceipt,
+  z.strictObject({
+    status: z.literal('claimed'),
+    attemptId: z.custom<string>(isJumiaOrderUuid),
+    expiresAt: z.int(),
+  }),
+]);
+
+/** No in-process decision may replay a durable RPC reservation. */
+export function createJumiaWebOrderNotificationDelivery({
+  write_jumia_order_scheduler_notification: writeReceipt,
+  sendNotification,
+}: Ports): ClaimOrderNotification {
+  return async (leaseId, jumiaOrderId, canonicalId, claimSignal) => {
+    if (
+      claimSignal.aborted ||
+      !isJumiaOrderUuid(leaseId) ||
+      !isBoundedJumiaStorageKey(jumiaOrderId) ||
+      !isJumiaOrderUuid(canonicalId)
+    )
+      return null;
+
+    const binding = {
+      p_lease_id: leaseId,
+      p_order_id: jumiaOrderId,
+      p_baci_order_id: canonicalId,
+    };
+
+    try {
+      const raw = await writeReceipt(
+        'notification_claim',
+        Object.freeze({ ...binding, p_attempt_id: null }),
+        claimSignal
+      );
+      if (claimSignal.aborted) return null;
+      const receipt = claimReceipt.safeParse(raw);
+      if (!receipt.success) return null;
+      if (receipt.data.status === 'delivered') return receipt.data;
+
+      const { attemptId, expiresAt } = receipt.data;
+      if (Date.now() >= expiresAt) return null;
+      let consumed = false;
+
+      return {
+        status: 'claimed',
+        async sendAndRecordOnce(sendSignal) {
+          if (consumed) return false;
+          consumed = true;
+          const signal =
+            claimSignal === sendSignal
+              ? sendSignal
+              : AbortSignal.any([claimSignal, sendSignal]);
+          const isLive = () => !signal.aborted && Date.now() < expiresAt;
+          if (!isLive()) return false;
+
+          try {
+            const acknowledged = await sendNotification(
+              Object.freeze({ leaseId, jumiaOrderId, canonicalId }),
+              signal
+            );
+            if (acknowledged !== true || !isLive()) return false;
+
+            const confirmed = await writeReceipt(
+              'notification_confirm',
+              Object.freeze({ ...binding, p_attempt_id: attemptId }),
+              signal
+            );
+            return isLive() && deliveryReceipt.safeParse(confirmed).success;
+          } catch {
+            // A missing send or confirmation acknowledgment permits no retry.
+            return false;
+          }
+        },
+      };
+    } catch {
+      // The storage write may have committed before its acknowledgment was lost.
+      return null;
+    }
+  };
+}

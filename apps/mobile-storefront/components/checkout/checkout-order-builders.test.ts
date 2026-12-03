@@ -442,6 +442,7 @@ describe('checkout order builders', () => {
       ),
     });
 
+    expect(request.delivery_method).toBe('pickup');
     expect(request.selected_quote_id).toBeUndefined();
     expect(request.shipping_provider).toBeUndefined();
     expect(request.shipping_address).toEqual(address);

@@ -6,6 +6,7 @@ import { PodSettingsForm } from './settings-form';
 const BASE_SETTINGS: PayOnDeliverySettings = {
   masterEnabled: false,
   currency: 'NGN',
+  locationMode: 'all',
   minimumProductSubtotal: '15000.00',
   maximumProductSubtotal: '500000.00',
   settingsVersion: 3,

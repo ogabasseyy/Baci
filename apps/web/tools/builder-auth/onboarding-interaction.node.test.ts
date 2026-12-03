@@ -17,6 +17,7 @@ function fixture(
     ownsStore?: boolean;
     scope?: string;
     clientId?: string;
+    accessTokenSubject?: string;
   } = {}
 ) {
   let location = '';
@@ -92,7 +93,7 @@ function fixture(
       fetchImpl: async (input: URL | RequestInfo) => {
         const url = new URL(String(input));
         if (url.pathname === '/auth/v1/user')
-          return Response.json({ id: subject });
+          return Response.json({ id: options.accessTokenSubject ?? subject });
         assert.equal(url.pathname, '/rest/v1/merchants');
         assert.equal(url.searchParams.get('user_id'), `eq.${subject}`);
         assert.equal(url.searchParams.get('id'), `eq.${merchantId}`);
@@ -182,6 +183,19 @@ test('rejects a fresh pilot actor without verified approval', async () => {
   const f = fixture({ approve: false });
   assert.equal(await f.run('/upstream/callback?state=verified-state'), true);
   await assert.rejects(f.run('/interaction/onboarding'), /Reconnect Baci/);
+  assert.deepEqual(f.connections, []);
+});
+
+test('rejects a callback when the upstream ID token and access token identify different actors', async () => {
+  const f = fixture({
+    accessTokenSubject: '00000000-0000-4000-8000-000000000009',
+  });
+  await assert.rejects(
+    f.run('/upstream/callback?state=verified-state'),
+    /Reconnect Baci/
+  );
+  assert.deepEqual(f.approvals, []);
+  assert.deepEqual(f.grants, []);
   assert.deepEqual(f.connections, []);
 });
 

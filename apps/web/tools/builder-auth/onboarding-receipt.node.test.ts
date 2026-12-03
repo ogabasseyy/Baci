@@ -139,6 +139,13 @@ test('claims only a valid, bound receipt once and rejects resubmission', async (
   assert.equal(
     await onboarding.takeApprovedReceipt({
       ...receiptInput,
+      subject: '00000000-0000-4000-8000-000000000009',
+    }),
+    false
+  );
+  assert.equal(
+    await onboarding.takeApprovedReceipt({
+      ...receiptInput,
       clientId: 'other',
     }),
     false

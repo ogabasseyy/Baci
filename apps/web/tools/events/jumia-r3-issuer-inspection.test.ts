@@ -90,6 +90,72 @@ it('catches extra generic or namespace access to the canonical proof issuer depe
   );
 });
 
+it.each([
+  'sendElsewhere(token);',
+  'const escaped = { token };',
+  'sendElsewhere(client);',
+  "void client.from('other');",
+  'client.rpc = otherRpc;',
+  "void client.rpc('read_jumia_preflight_proof_candidate', { p_environment: env });",
+  'sendElsewhere(guardedFetch);',
+] as const)('rejects an extra use of proof authority (%#)', (use) => {
+  const mutant = issuer.replace(
+    "return client.rpc('read_jumia_preflight_proof_candidate'",
+    `${use}\nreturn client.rpc('read_jumia_preflight_proof_candidate'`
+  );
+  expect(mutant).not.toBe(issuer);
+  expect(findings(mutant)).not.toEqual([]);
+});
+
+it.each([
+  [
+    'createScopedClient(token, guardedFetch)',
+    'createScopedClient(token, globalThis.fetch)',
+  ],
+  [
+    '({ iat, exp, current, guardedFetch }) => {',
+    '({ iat, exp, current }) => { const guardedFetch = globalThis.fetch;',
+  ],
+  [
+    'build({ iat, exp, current, guardedFetch })',
+    'build({ iat, exp, current, guardedFetch: globalThis.fetch })',
+  ],
+  [
+    '({ iat, exp, current, guardedFetch }) =>',
+    '({ iat, exp, current, guardedFetch = globalThis.fetch }) =>',
+  ],
+  [
+    'const data = await dispatch(',
+    'const dispatch = bypass; const data = await dispatch(',
+  ],
+] as const)('rejects a fetch without the exact dispatch-owned origin (%#)', (pattern, replacement) => {
+  const mutant = issuer.replace(pattern, replacement);
+  expect(mutant).not.toBe(issuer);
+  expect(findings(mutant)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('missing proof purpose read-anchored-candidate'),
+    ])
+  );
+});
+
+it('rejects forwarding a fetch closed over outside the dispatch function', () => {
+  const mutant = issuer
+    .replace(
+      'const guardedFetch: typeof globalThis.fetch',
+      'const unusedFetch: typeof globalThis.fetch'
+    )
+    .replace(
+      'async function dispatch(',
+      'const guardedFetch = () => globalThis.fetch();\nasync function dispatch('
+    );
+  expect(mutant).not.toBe(issuer);
+  expect(findings(mutant)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('missing proof purpose read-anchored-candidate'),
+    ])
+  );
+});
+
 it('rejects a raw package-alias import of the issuer and an emitted extension in the job', () => {
   const browser = 'apps/web/src/components/proof-preview.tsx';
   expect(

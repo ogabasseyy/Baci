@@ -6,10 +6,8 @@ import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { createScopedClient } from '@/lib/supabase/scoped';
 import { signScopedSupabaseJwt } from '@/lib/supabase/scoped-jwt';
 import { jumiaPreflightProofRpcSchemas } from '@/schemas/jumia/preflight-proof-rpc';
-import {
-  parseJumiaPreflightObservationTicket,
-  type JumiaPreflightObservationTicket as Ticket,
-} from './jumia-preflight-observation-ticket';
+import type { JumiaPreflightObservationTicket as Ticket } from './jumia-preflight-observation-ticket';
+import { proofRpcResult } from './jumia-preflight-proof-rpc-result';
 
 const RPC_TIMEOUT_MS = 5000;
 const JWT_SECONDS = 15;
@@ -72,12 +70,19 @@ async function dispatch(budget: Budget, build: Issue): Promise<unknown> {
     // The SDK can suspend while preparing auth. Recheck at the actual wire
     // boundary, and permit exactly one fetch without retries or redirects.
     let sent = false;
-    const guardedFetch: typeof globalThis.fetch = (input, init) => {
+    const guardedFetch: typeof globalThis.fetch = async (input, init) => {
       if (sent || !current()) {
         throw new DOMException('Request not dispatched', 'AbortError');
       }
       sent = true;
-      return globalThis.fetch(input, { ...init, signal, redirect: 'error' });
+      const response = await globalThis.fetch(input, {
+        ...init,
+        signal,
+        redirect: 'error',
+      });
+      return proofRpcResult.checkedResponse(response, signal, () =>
+        current() ? Math.max(0, expires - performance.now()) : 0
+      );
     };
     const request = build({ iat, exp, current, guardedFetch })
       ?.retry(false)
@@ -104,21 +109,6 @@ async function dispatch(budget: Budget, build: Issue): Promise<unknown> {
   } catch {
     return undefined;
   }
-}
-
-function canonicalTicket(value: unknown): Ticket | undefined {
-  const ticket = parseJumiaPreflightObservationTicket(value);
-  if (!ticket) return undefined;
-  const { scope } = ticket;
-  const ids = [
-    ticket.observationId,
-    scope.integrationId,
-    scope.merchantId,
-    scope.authorizationId,
-  ];
-  if (ticket.kind === 'accepted-proof')
-    ids.push(ticket.scope.batchId, ticket.scope.epochId);
-  return ids.every((value) => id.safeParse(value).success) ? ticket : undefined;
 }
 
 type Environment = z.infer<typeof environment>;
@@ -220,7 +210,7 @@ export function createJumiaPreflightProofRpcPorts(
         }
       );
       if (data === null) return null;
-      const ticket = canonicalTicket(data);
+      const ticket = proofRpcResult.canonicalTicket(data);
       if (ticket?.kind !== target.kind || ticket.scope.environment !== env)
         return undefined;
       const ticketTarget =
@@ -230,7 +220,7 @@ export function createJumiaPreflightProofRpcPorts(
       return ticketTarget === targetId ? ticket : undefined;
     },
     async recordObservation(input, budget) {
-      const ticket = canonicalTicket(input);
+      const ticket = proofRpcResult.canonicalTicket(input);
       if (!ticket) return undefined;
       const { observationId } = ticket;
       const env = ticket.scope.environment;

@@ -29,7 +29,7 @@ const proofDeps = new Set([
   signerModule,
   scopedModule,
   '@/schemas/jumia/preflight-proof-rpc',
-  './jumia-preflight-observation-ticket',
+  './jumia-preflight-proof-rpc-result',
 ]);
 const issuerDependencies = new Set(
   [signerModule, scopedModule].flatMap((alias) => [

@@ -1,4 +1,5 @@
 import ts from '@typescript/typescript6';
+import { createJumiaR3ProofAuthorityFlow } from './jumia-r3-proof-authority-flow';
 
 type Policy = Readonly<{
   role: string;
@@ -130,6 +131,9 @@ const combine = (
 
 function create(file: ts.SourceFile) {
   const checker = checkerFor(file);
+  let exactProofFlow:
+    | ReturnType<typeof createJumiaR3ProofAuthorityFlow>
+    | undefined;
   const credited = new Set<ts.CallExpression>();
   function tokens(
     input: ts.Expression | undefined,
@@ -165,10 +169,13 @@ function create(file: ts.SourceFile) {
     if (
       !value ||
       !ts.isCallExpression(value) ||
-      !imported(checker, value.expression, scopedModule, scopedName) ||
-      (policy.audience && value.arguments.length !== 2)
+      !imported(checker, value.expression, scopedModule, scopedName)
     )
       return undefined;
+    if (policy.audience) {
+      exactProofFlow ??= createJumiaR3ProofAuthorityFlow(checker, file);
+      if (!exactProofFlow(input, value)) return undefined;
+    }
     const result = tokens(value.arguments[0], policy);
     return (
       result && { contexts: result.contexts, calls: [...result.calls, value] }

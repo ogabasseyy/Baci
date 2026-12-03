@@ -10,7 +10,11 @@ const mock = vi.hoisted(() => ({
   execute: vi.fn(),
   wire: vi.fn(),
 }));
-vi.mock('@/env', () => ({ getCronSecret: () => 'synthetic' }));
+vi.mock('@/env', () => ({
+  getCronSecret: () => 'synthetic',
+  getSupabaseAnonKey: () => 'synthetic',
+  getSupabaseUrl: () => 'https://fixture.invalid',
+}));
 vi.mock('@/lib/cron-secret-auth', () => ({ hasValidCronSecret: mock.auth }));
 vi.mock('@/lib/supabase/scoped', () => ({ createScopedClient: mock.client }));
 vi.mock('@/lib/supabase/scoped-jwt', () => ({

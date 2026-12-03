@@ -68,12 +68,15 @@ function auditEvent(overrides: Partial<OrderAuditEvent>): OrderAuditEvent {
 }
 
 describe('OrderAuditTrailCard', () => {
+  const price = (amount: number) => `₦${amount.toLocaleString('en-NG')}`;
+
   it('renders latest audit events with readable field labels', () => {
     render(
       <OrderAuditTrailCard
         colors={colors}
         events={[auditEvent({})]}
         formatDate={() => 'Jun 26, 2026'}
+        formatPrice={price}
         isError={false}
         isLoading={false}
       />
@@ -109,7 +112,7 @@ describe('OrderAuditTrailCard', () => {
           },
         ]}
         formatDate={(date) => date}
-        formatPrice={(amount) => `₦${amount.toLocaleString('en-NG')}`}
+        formatPrice={price}
         isError={false}
         isLoading={false}
       />
@@ -157,6 +160,7 @@ describe('OrderAuditTrailCard', () => {
             },
           ]}
           formatDate={String}
+          formatPrice={price}
           isError={false}
           isLoading={false}
         />
@@ -184,6 +188,7 @@ describe('OrderAuditTrailCard', () => {
           },
         ]}
         formatDate={String}
+        formatPrice={price}
         isError={false}
         isLoading={false}
       />
@@ -208,6 +213,7 @@ describe('OrderAuditTrailCard', () => {
           },
         ]}
         formatDate={(date) => date}
+        formatPrice={price}
         isError={false}
         isLoading={false}
       />
@@ -231,6 +237,7 @@ describe('OrderAuditTrailCard', () => {
           { id: 'refund', amount: 5000, recordedAt: 'invalid' },
         ]}
         formatDate={formatDate}
+        formatPrice={price}
         isError={false}
         isLoading={false}
       />
@@ -238,7 +245,7 @@ describe('OrderAuditTrailCard', () => {
     expect(screen.getByText('Date unavailable')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Refund completed' })
-    ).toHaveAttribute('aria-description', '−5000, Date unavailable');
+    ).toHaveAttribute('aria-description', '−₦5,000, Date unavailable');
     expect(formatDate).not.toHaveBeenCalled();
   });
 
@@ -248,6 +255,7 @@ describe('OrderAuditTrailCard', () => {
         colors={colors}
         events={[]}
         formatDate={() => 'Jun 26, 2026'}
+        formatPrice={price}
         isError={false}
         isLoading={false}
       />
@@ -263,6 +271,7 @@ describe('OrderAuditTrailCard', () => {
         colors={colors}
         events={[]}
         formatDate={() => 'Jun 26, 2026'}
+        formatPrice={price}
         isError={false}
         isLoading={true}
       />
@@ -277,6 +286,7 @@ describe('OrderAuditTrailCard', () => {
         colors={colors}
         events={[]}
         formatDate={() => 'Jun 26, 2026'}
+        formatPrice={price}
         isError={true}
         isLoading={false}
       />

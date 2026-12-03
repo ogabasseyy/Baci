@@ -23,7 +23,7 @@ interface OrderAuditTrailCardProps {
   events: OrderAuditEvent[];
   amendmentPayments?: OrderAmendmentPayment[];
   amendmentRefunds?: OrderAmendmentRefund[];
-  formatPrice?: (amount: number) => string;
+  formatPrice: (amount: number) => string;
   isError: boolean;
   formatDate: (value: string) => string;
   isLoading: boolean;
@@ -40,7 +40,7 @@ export function OrderAuditTrailCard({
   events,
   amendmentPayments = [],
   amendmentRefunds = [],
-  formatPrice = String,
+  formatPrice,
   formatDate,
   isError,
   isLoading,

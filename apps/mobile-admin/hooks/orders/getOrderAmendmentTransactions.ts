@@ -42,6 +42,8 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
     const fields = metadata as Record<string, unknown>;
     const entry = { id, amount, recordedAt };
     const method = fields.payment_method;
+    // Top-up ledger rows come from bank evidence restricted to these three
+    // tenders. Credit Direct can fund the original payment or a verified refund.
     if (
       transaction.transaction_type === 'payment' &&
       (transaction.status === 'success' ||

@@ -91,6 +91,12 @@ BEGIN
         FROM public.jumia_product_export_batch_items WHERE batch_id=k ORDER BY seller_sku COLLATE "C";
       UPDATE jumia_pf.destination SET acquired=true WHERE batch_id=k;
     EXCEPTION WHEN unique_violation THEN
+      -- A long prefix or a wait for another owner can outlive either grant.
+      -- The caller catches this and skips without committing terminal evidence.
+      IF NOT jumia_pf.allowed() OR private.merchant_has_marketplace_sync_v1(
+        b.merchant_id,clock_timestamp()) IS NOT TRUE THEN
+        RAISE lock_not_available;
+      END IF;
       UPDATE public.jumia_product_export_batches SET status='preflight_blocked',updated_at=clock_timestamp()
         WHERE id=k;
       RETURN false;

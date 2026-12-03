@@ -62,4 +62,45 @@ describe('dropLateCheckoutSnapshot', () => {
     expect(flushedResult).toBe(snapshot);
     expect(dropLateCheckoutSnapshot(snapshot, {})).toBeNull();
   });
+
+  it('preserves delayed compression flushes from before stop while dropping post-stop destination snapshots', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-03T12:00:00.000Z'));
+      const stoppedAt = Date.now();
+      const { stopCheckoutSessionRecording } = await import(
+        './checkout-replay-lifecycle'
+      );
+      const stopSessionRecording = vi.fn();
+      setActiveCheckoutSessionRecording(true);
+      stopCheckoutSessionRecording({ stopSessionRecording });
+
+      await vi.advanceTimersByTimeAsync(150);
+
+      const preStopCompressed = {
+        event: '$snapshot',
+        properties: {
+          $pathname: '/checkout',
+          $snapshot_data: [{ timestamp: stoppedAt - 50, type: 3 }],
+        },
+      } as unknown as CaptureResult;
+      expect(
+        dropLateCheckoutSnapshot(preStopCompressed, { stopSessionRecording })
+      ).toBe(preStopCompressed);
+
+      const postStopDestination = {
+        event: '$snapshot',
+        properties: {
+          $pathname: '/orders',
+          $snapshot_data: [{ timestamp: stoppedAt + 100, type: 2 }],
+        },
+      } as unknown as CaptureResult;
+      expect(
+        dropLateCheckoutSnapshot(postStopDestination, { stopSessionRecording })
+      ).toBeNull();
+      expect(stopSessionRecording).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -88,6 +88,7 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
           headers: {
             'Content-Type': mime,
             'X-Content-Type-Options': 'nosniff',
+            'Cross-Origin-Embedder-Policy': 'credentialless',
           },
         })
     );
@@ -98,6 +99,7 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('Content-Type'), mime);
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(response.headers.get('Cross-Origin-Embedder-Policy'), null);
     fetch.mock.restore();
   }
 });
@@ -221,6 +223,7 @@ test('serves private documents only with the expected opaque sandbox policy', as
           'Content-Type': 'text/html; charset=utf-8',
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': contentSecurityPolicy,
+          'Cross-Origin-Embedder-Policy': 'credentialless',
         },
       })
   );
@@ -230,6 +233,10 @@ test('serves private documents only with the expected opaque sandbox policy', as
   assert.equal(
     accepted.headers.get('Content-Security-Policy'),
     contentSecurityPolicy
+  );
+  assert.equal(
+    accepted.headers.get('Cross-Origin-Embedder-Policy'),
+    'credentialless'
   );
   assert.equal(await accepted.text(), 'synthetic HTML');
   for (const policy of [
@@ -244,6 +251,7 @@ test('serves private documents only with the expected opaque sandbox policy', as
             'Content-Type': 'text/html',
             'X-Content-Type-Options': 'nosniff',
             'Content-Security-Policy': policy,
+            'Cross-Origin-Embedder-Policy': 'credentialless',
           },
         })
     );
@@ -251,6 +259,17 @@ test('serves private documents only with the expected opaque sandbox policy', as
     assert.equal(denied.status, 502);
     assert.equal(await denied.text(), '');
   }
+  fetch.mock.mockImplementationOnce(
+    async () =>
+      new Response('synthetic HTML', {
+        headers: {
+          'Content-Type': 'text/html',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': contentSecurityPolicy,
+        },
+      })
+  );
+  assert.equal((await worker.fetch(request(path), env)).status, 502);
 });
 
 test('rejects published output and launch shells before contacting the origin', async (t) => {

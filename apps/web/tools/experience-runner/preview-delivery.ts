@@ -53,6 +53,7 @@ export function createProductionPreviewDelivery(config: {
           ...(config.sandboxDocument && file.mime === 'text/html'
             ? {
                 'Content-Security-Policy': `${headers['Content-Security-Policy']}; sandbox allow-scripts`,
+                'Cross-Origin-Embedder-Policy': 'credentialless',
               }
             : {}),
           // Sandboxed module/font requests carry the opaque Origin: null.

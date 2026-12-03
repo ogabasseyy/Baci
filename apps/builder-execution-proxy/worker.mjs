@@ -14,6 +14,7 @@ const deliveryHeaders = [
   'access-control-allow-origin',
   'content-security-policy',
   'content-type',
+  'cross-origin-embedder-policy',
   'cross-origin-resource-policy',
   'permissions-policy',
   'referrer-policy',
@@ -107,7 +108,10 @@ export default {
       }
       if (
         !hasSafeResourceHeaders(response, resource) ||
-        (isDocument && !hasDocumentSandbox(response))
+        (isDocument &&
+          (!hasDocumentSandbox(response) ||
+            response.headers.get('cross-origin-embedder-policy') !==
+              'credentialless'))
       ) {
         await response.body?.cancel();
         return unavailable(502);
@@ -119,6 +123,7 @@ export default {
           if (isDocument || browserOrigin !== 'null' || value !== 'null')
             continue;
         }
+        if (name === 'cross-origin-embedder-policy' && !isDocument) continue;
         if (value !== null) output.set(name, value);
       }
       return new Response(response.body, {

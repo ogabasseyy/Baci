@@ -56,6 +56,10 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
   expect(hostile.headers.has('access-control-allow-origin')).toBe(false);
   const document = await serve(new Request(launch.src));
   expect(document.status).toBe(200);
+  expect(document.headers.get('cross-origin-embedder-policy')).toBe(
+    'credentialless'
+  );
+  expect(opaque.headers.has('cross-origin-embedder-policy')).toBe(false);
   expect(document.headers.has('access-control-allow-origin')).toBe(false);
   expect(document.headers.get('content-security-policy')).toContain(
     'sandbox allow-scripts'

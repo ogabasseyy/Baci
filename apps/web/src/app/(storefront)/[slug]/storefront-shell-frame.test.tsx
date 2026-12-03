@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnalyticsPixelProvider } from '@/components/analytics/analytics-pixel-provider';
@@ -128,14 +128,11 @@ describe('StorefrontShellFrame', () => {
     expect(screen.getByText('Checkout')).toBeInTheDocument();
   });
 
-  it('keeps the homepage pixels behind the paint gate while rendering the store immediately', async () => {
-    waitForPaint.mockClear();
-    const paint = Promise.withResolvers<void>();
-    waitForPaint.mockReturnValueOnce(paint.promise);
+  it('mounts configured pixels with the homepage before the paint wait finishes', () => {
+    waitForPaint.mockReturnValueOnce(new Promise<void>(() => undefined));
     render(
       <StorefrontShellFrame
         preloadHeroLcpImages={false}
-        deferPixelsUntilLcp
         shellSnapshot={{ ...shellSnapshot, chatgptPixelId: 'pixel-home' }}
       >
         <main>Homepage hero</main>
@@ -143,12 +140,8 @@ describe('StorefrontShellFrame', () => {
     );
 
     expect(screen.getByText('Homepage hero')).toBeVisible();
-    expect(screen.queryByTestId('chatgpt-pixel')).not.toBeInTheDocument();
-    expect(waitForPaint).toHaveBeenCalledTimes(1);
-    await act(async () => paint.resolve());
-    expect(await screen.findByTestId('chatgpt-pixel')).toHaveTextContent(
-      'pixel-home'
-    );
+    expect(screen.getByTestId('chatgpt-pixel')).toHaveTextContent('pixel-home');
+    expect(waitForPaint).not.toHaveBeenCalled();
   });
 
   it('calls notFound when the shell snapshot is missing', () => {

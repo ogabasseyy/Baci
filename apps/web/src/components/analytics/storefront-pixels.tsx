@@ -1,5 +1,3 @@
-'use client';
-
 import type { MerchantWithAnalytics } from './analytics-pixel-provider';
 import { ChatgptPixel } from './chatgpt-pixel';
 import { FacebookPixel } from './facebook-pixel';
@@ -7,10 +5,12 @@ import { SnapchatPixel } from './snapchat-pixel';
 import { TikTokPixel } from './tiktok-pixel';
 import { TwitterPixel } from './twitter-pixel';
 
-export interface StorefrontPixelsProps {
+interface StorefrontPixelsProps {
   settings: MerchantWithAnalytics | null;
 }
 
+// Render configured pixel owners with the shell. Each client component
+// schedules its own consent-aware vendor script.
 export function StorefrontPixels({ settings }: StorefrontPixelsProps) {
   return (
     <>

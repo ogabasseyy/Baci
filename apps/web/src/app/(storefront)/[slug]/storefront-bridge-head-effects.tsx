@@ -2,8 +2,8 @@ import { Suspense } from 'react';
 import * as ReactDOM from 'react-dom';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
 import { DeferredGoogleStoreWidget } from '@/components/analytics/deferred-google-store-widget';
-import { DeferredStorefrontPixels } from '@/components/analytics/deferred-storefront-pixels';
 import { GoogleAnalytics } from '@/components/analytics/google-analytics';
+import { StorefrontPixels } from '@/components/analytics/storefront-pixels';
 import { DeferredCookieConsent } from '@/components/storefront/deferred-cookie-consent';
 import { DeferredPageViewTracker } from '@/components/storefront/deferred-page-view-tracker';
 import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
@@ -24,10 +24,8 @@ import { StorefrontNativeChromeSlot } from './storefront-native-chrome-slot';
  * OgaBassey footer/overlay chrome for resolved tenants.
  */
 export function StorefrontBridgeHeadEffects({
-  deferPixelsUntilLcp = false,
   shellSnapshot,
 }: {
-  deferPixelsUntilLcp?: boolean;
   shellSnapshot: StorefrontShellSnapshot;
 }) {
   const { merchant, routingMode } = shellSnapshot;
@@ -61,10 +59,7 @@ export function StorefrontBridgeHeadEffects({
           measurementId={analyticsSettings.google_analytics_id}
         />
       ) : null}
-      <DeferredStorefrontPixels
-        deferUntilLcp={deferPixelsUntilLcp}
-        settings={pixelSettings}
-      />
+      <StorefrontPixels settings={pixelSettings} />
       <DeferredPageViewTracker merchantId={merchant.id} />
       <DeferredCookieConsent />
       {isOgabassey ? (

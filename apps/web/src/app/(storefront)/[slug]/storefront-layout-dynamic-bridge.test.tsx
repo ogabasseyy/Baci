@@ -128,7 +128,6 @@ describe('StorefrontLayoutDynamicBridge', () => {
       shellSnapshot,
     });
     expect(mockStorefrontBridgeHeadEffects).toHaveBeenCalledWith({
-      deferPixelsUntilLcp: false,
       shellSnapshot,
     });
   });

@@ -85,7 +85,6 @@ export async function StorefrontLayoutContent(props: {
   return (
     <StorefrontThemeFrame appearance={resolution.appearance}>
       <StorefrontShellFrame
-        deferPixelsUntilLcp={resolution.isCanonicalHome}
         // Page-level resource hints own LCP preloads. Keeping the shared
         // layout disabled prevents home hero hints from leaking onto nested routes.
         preloadHeroLcpImages={false}

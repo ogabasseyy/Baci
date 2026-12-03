@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
 import type React from 'react';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
-import { DeferredStorefrontPixels } from '@/components/analytics/deferred-storefront-pixels';
 import { GoogleAnalytics } from '@/components/analytics/google-analytics';
+import { StorefrontPixels } from '@/components/analytics/storefront-pixels';
 import { StorefrontShellAnalyticsProvider } from '@/components/analytics/storefront-shell-analytics-context';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
 import { DeferredCookieConsent } from '@/components/storefront/deferred-cookie-consent';
@@ -19,12 +19,10 @@ import type { getStorefrontShellSnapshot } from './storefront-shell-snapshot';
 
 export function StorefrontShellFrame({
   children,
-  deferPixelsUntilLcp = false,
   preloadHeroLcpImages,
   shellSnapshot,
 }: {
   children: React.ReactNode;
-  deferPixelsUntilLcp?: boolean;
   preloadHeroLcpImages: boolean;
   shellSnapshot: Awaited<ReturnType<typeof getStorefrontShellSnapshot>>;
 }) {
@@ -76,10 +74,7 @@ export function StorefrontShellFrame({
             measurementId={analyticsSettings.google_analytics_id}
           />
         ) : null}
-        <DeferredStorefrontPixels
-          deferUntilLcp={deferPixelsUntilLcp}
-          settings={pixelSettings}
-        />
+        <StorefrontPixels settings={pixelSettings} />
         <DeferredPageViewTracker merchantId={merchant.id} />
         <DeferredCookieConsent />
         {/*

@@ -107,6 +107,7 @@ for (const [src, dest] of [
     `${root}/node24/rootfs/opt/experience/tools/experience-runner/bundle-source-prerender.mjs`,
   ],
   [
+    // The root entry imports this module through the nested tools path.
     path.join(scratch, 'storefront-compiler-bridge.mjs'),
     `${root}/node24/rootfs/opt/experience/tools/experience-runner/storefront-compiler-bridge.mjs`,
   ],

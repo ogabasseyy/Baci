@@ -3,6 +3,28 @@ import { verifyCompiledWorkerRelease } from './verify-worker-release';
 import { buildValidSyntheticWorkerRelease } from './verify-worker-release.test-support';
 
 describe('verifyCompiledWorkerRelease', () => {
+  it('rejects a partially materialized CSS asset path', () => {
+    const placeholder = '/_baci/assets/styles.__CSSHASH12_.css';
+    const release = buildValidSyntheticWorkerRelease(
+      'two-css-references',
+      `const extraStylesheet = "${placeholder}";`
+    );
+    const workerCode = release.workerCode.replace(
+      release.assets.cssAssetPath,
+      placeholder
+    );
+    expect(() =>
+      verifyCompiledWorkerRelease({
+        ...release,
+        workerCode,
+        metrics: {
+          ...release.metrics,
+          workerRawBytes: Buffer.byteLength(workerCode, 'utf8'),
+        },
+      })
+    ).toThrow('BUILD_FAILED');
+  });
+
   it('verifies content-bound buildDigest and rejects tampered workerCode/clientCode/cssCode with reused digests', () => {
     const valid = buildValidSyntheticWorkerRelease('orbit');
     expect(verifyCompiledWorkerRelease(valid).buildDigest).toBe(

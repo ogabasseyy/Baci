@@ -69,7 +69,8 @@ export function verifyCompiledWorkerRelease(
     release.assets.clientAssetPath !== expectedClientPath ||
     release.assets.cssAssetPath !== expectedCssPath ||
     !release.workerCode.includes(expectedClientPath) ||
-    !release.workerCode.includes(expectedCssPath)
+    !release.workerCode.includes(expectedCssPath) ||
+    release.workerCode.includes(CSS_PATH_PLACEHOLDER)
   ) {
     throw new Error('BUILD_FAILED');
   }

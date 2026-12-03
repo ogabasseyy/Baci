@@ -115,6 +115,7 @@ export async function consumeWorkerPreviewLaunch(
       const previewToken = `prv_${randomBytes(24).toString('hex')}`;
       let harness: ActiveWorkerPreviewHarness;
       try {
+        // Owner previews render in-process with a server-only bearer.
         harness = await startWorkerPreviewHarness({
           merchantId: ctx.merchantId,
           merchantSlug,

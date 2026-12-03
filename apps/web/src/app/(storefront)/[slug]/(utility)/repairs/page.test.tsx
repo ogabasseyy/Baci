@@ -3,6 +3,11 @@ import { connection } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCachedMerchant } from '@/lib/cached-data';
 import { getRepairDevicesForMerchant } from '@/lib/repairs/repairs-catalog-data';
+import { getStoreRepairProducts } from '@/lib/repairs/store-repair-products';
+
+vi.mock('@/lib/repairs/store-repair-products', () => ({
+  getStoreRepairProducts: vi.fn(async () => []),
+}));
 
 vi.mock('next/server', () => ({ connection: vi.fn() }));
 
@@ -48,6 +53,27 @@ describe('RepairsPage static params', () => {
       business_type: 'electronics',
       feature_settings: { repairs_catalog_enabled: true },
     } as Awaited<ReturnType<typeof getCachedMerchant>>);
+  });
+
+  it('loads store products only when the real Ogabassey repair catalogue is empty', async () => {
+    const merchant = await getCachedMerchant('ogabassey');
+    vi.mocked(getCachedMerchant).mockResolvedValue({
+      ...merchant,
+      template_id: 'ogabassey',
+    } as Awaited<ReturnType<typeof getCachedMerchant>>);
+    vi.mocked(getRepairDevicesForMerchant).mockResolvedValue([]);
+    const page = RepairsPage({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+    const child = page.props.children[1].props.children;
+    await child.type(child.props);
+    expect(getStoreRepairProducts).toHaveBeenCalledWith('merchant-1');
+    vi.mocked(getStoreRepairProducts).mockClear();
+    vi.mocked(getRepairDevicesForMerchant).mockResolvedValue([
+      { brand: 'Apple', devices: [] },
+    ]);
+    await child.type(child.props);
+    expect(getStoreRepairProducts).not.toHaveBeenCalled();
   });
 
   it('waits for a real request before reading the uncached catalog', async () => {

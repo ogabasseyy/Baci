@@ -136,7 +136,11 @@ describe('OgabasseyStaticHomePageContent', () => {
         '[data-ogabassey-publication-safe-hero-fallback="true"]'
       )
     ).not.toBeInTheDocument();
-    expect(mockPreloadHeroResources).toHaveBeenCalledWith(SHELL_SLIDE.imageUrl);
+    expect(mockPreloadHeroResources).toHaveBeenCalledWith(
+      SHELL_SLIDE.imageUrl,
+      'low',
+      900
+    );
     expect(mockCriticalHero).not.toHaveBeenCalled();
     expect(mockResolveHeroShell).toHaveBeenCalledWith();
   });

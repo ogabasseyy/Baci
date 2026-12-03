@@ -31,6 +31,7 @@ import { OrderSuccessTrackLink } from './order-success-track-link';
 import { useBnplSettlement } from './use-bnpl-settlement';
 import { useInvoiceGeneratedCapture } from './use-invoice-generated-capture';
 import { usePayformeHandoffRefresh } from './use-payforme-handoff-refresh';
+import '@/components/storefront/ogabassey/pages/post-purchase.css';
 
 // Default to 5 days for delivery logic if not available
 const DELIVERY_ESTIMATE_MS = 5 * 24 * 60 * 60 * 1000;
@@ -182,7 +183,12 @@ export function OrderSuccessContent() {
   const googleCustomerReviewProducts = buildGoogleReviewProducts(order);
 
   return (
-    <div className="min-h-screen bg-store-secondary pb-20 pt-10">
+    <div
+      data-ogabassey-post-purchase={
+        merchant?.slug === 'ogabassey' ? 'order' : undefined
+      }
+      className="min-h-screen bg-store-secondary pb-20 pt-10"
+    >
       {/* Google Customer Reviews Opt-in */}
       {merchant && order?.customer_email && (
         <GoogleCustomerReviews
@@ -195,8 +201,8 @@ export function OrderSuccessContent() {
         />
       )}
 
-      <div className="max-w-xl mx-auto px-4">
-        <div className="bg-store-background rounded-3xl shadow-xl border border-store-border p-8 text-center">
+      <div className="oga-post-order-wrap max-w-xl mx-auto px-4">
+        <div className="oga-post-panel bg-store-background rounded-3xl shadow-xl border border-store-border p-8 text-center">
           <OrderSuccessStatusIcon
             hasExpiredLinkState={hasExpiredLinkState}
             hasValidatedOrder={hasValidatedOrder}
@@ -206,7 +212,9 @@ export function OrderSuccessContent() {
           <h1 className="text-3xl font-bold text-store-background-text mb-2">
             {heading}
           </h1>
-          <p className="text-store-background-text/60 mb-8">{description}</p>
+          <p className="oga-post-muted text-store-background-text/60 mb-8">
+            {description}
+          </p>
 
           {/* Payer handoff (Pay for Me only): copyable payment
               instructions the requester forwards — amount plus transfer
@@ -237,7 +245,7 @@ export function OrderSuccessContent() {
             show={hasValidatedOrder && !isCancelled}
           />
 
-          <div className="flex flex-col gap-3">
+          <div className="oga-post-order-actions flex flex-col gap-3">
             <OrderSuccessRecoveryAction
               getHref={getHref}
               hasExpiredLinkState={hasExpiredLinkState}

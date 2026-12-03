@@ -51,7 +51,10 @@ export async function StorefrontLayoutDynamicBridge({
         experienceState={experienceState}
         shellSnapshot={resolution.shellSnapshot}
       />
-      <StorefrontBridgeHeadEffects shellSnapshot={resolution.shellSnapshot} />
+      <StorefrontBridgeHeadEffects
+        deferPixelsUntilLcp={resolution.isCanonicalHome}
+        shellSnapshot={resolution.shellSnapshot}
+      />
     </>
   );
 }

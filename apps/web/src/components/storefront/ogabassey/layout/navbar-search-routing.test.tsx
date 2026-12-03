@@ -198,23 +198,20 @@ describe('OgabasseyNavbar', () => {
     ).toBeInTheDocument();
   });
 
-  it('pushes store-prefixed blog search routes on the blog page', async () => {
+  it('searches the product catalog from the global header on the blog page', async () => {
     const user = userEvent.setup();
     mocks.pathname = '/ogabassey/blog';
 
     render(<OgabasseyNavbar storeSlug="/ogabassey" />);
 
-    const input = screen.getByRole('searchbox', {
-      name: /search blog posts/i,
-    });
-
-    await user.clear(input);
-    await user.type(input, 'flash sale');
-    await user.keyboard('{Enter}');
-
-    expect(mocks.push).toHaveBeenCalledWith(
-      '/ogabassey/blog?search=flash%20sale'
+    await user.click(screen.getByRole('searchbox', { name: /search products/i }));
+    await screen.findByRole('button', { name: /select product/i });
+    await user.type(
+      screen.getByRole('searchbox', { name: /search products/i }),
+      'iphone{enter}'
     );
+
+    expect(mocks.push).toHaveBeenCalledWith('/ogabassey/search?q=iphone');
   });
 
   it('rejects invalid product URLs from search selection', async () => {

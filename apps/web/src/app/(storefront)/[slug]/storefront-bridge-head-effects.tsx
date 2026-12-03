@@ -1,14 +1,10 @@
 import { Suspense } from 'react';
 import * as ReactDOM from 'react-dom';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
-import { ChatgptPixel } from '@/components/analytics/chatgpt-pixel';
 import { DeferredGoogleStoreWidget } from '@/components/analytics/deferred-google-store-widget';
-import { FacebookPixel } from '@/components/analytics/facebook-pixel';
+import { DeferredStorefrontPixels } from '@/components/analytics/deferred-storefront-pixels';
 import { GoogleAnalytics } from '@/components/analytics/google-analytics';
-import { SnapchatPixel } from '@/components/analytics/snapchat-pixel';
-import { TikTokPixel } from '@/components/analytics/tiktok-pixel';
-import { TwitterPixel } from '@/components/analytics/twitter-pixel';
-import { CookieConsent } from '@/components/storefront/cookie-consent';
+import { DeferredCookieConsent } from '@/components/storefront/deferred-cookie-consent';
 import { DeferredPageViewTracker } from '@/components/storefront/deferred-page-view-tracker';
 import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
 import { StorefrontChromeRuntime } from '@/components/storefront/ogabassey/storefront-chrome-runtime';
@@ -28,14 +24,19 @@ import { StorefrontNativeChromeSlot } from './storefront-native-chrome-slot';
  * OgaBassey footer/overlay chrome for resolved tenants.
  */
 export function StorefrontBridgeHeadEffects({
+  deferPixelsUntilLcp = false,
   shellSnapshot,
 }: {
+  deferPixelsUntilLcp?: boolean;
   shellSnapshot: StorefrontShellSnapshot;
 }) {
   const { merchant, routingMode } = shellSnapshot;
   const merchantSlug = merchant.slug || '';
   const analyticsSettings = buildMerchantAnalyticsSettings(merchant);
-  const facebookPixelId = analyticsSettings?.facebook_pixel_id;
+  const pixelSettings = {
+    ...analyticsSettings,
+    chatgpt_pixel_id: shellSnapshot.chatgptPixelId,
+  };
   const isOgabassey = merchant.template_id === OGABASSEY_TEMPLATE_ID;
   const basePath = isOgabassey
     ? getOgabasseyBasePath(merchant.slug, routingMode)
@@ -55,29 +56,17 @@ export function StorefrontBridgeHeadEffects({
         merchantId={merchant.id}
         merchantSlug={merchantSlug}
       />
-      {shellSnapshot.chatgptPixelId ? (
-        <ChatgptPixel pixelId={shellSnapshot.chatgptPixelId} />
-      ) : null}
       {analyticsSettings?.google_analytics_id ? (
         <GoogleAnalytics
           measurementId={analyticsSettings.google_analytics_id}
         />
       ) : null}
-      {facebookPixelId ? <FacebookPixel pixelId={facebookPixelId} /> : null}
-      {analyticsSettings?.twitter_pixel_id ? (
-        <TwitterPixel
-          pixelId={analyticsSettings.twitter_pixel_id}
-          eventIds={analyticsSettings.twitter_event_ids}
-        />
-      ) : null}
-      {analyticsSettings?.tiktok_pixel_id ? (
-        <TikTokPixel pixelId={analyticsSettings.tiktok_pixel_id} />
-      ) : null}
-      {analyticsSettings?.snapchat_pixel_id ? (
-        <SnapchatPixel pixelId={analyticsSettings.snapchat_pixel_id} />
-      ) : null}
+      <DeferredStorefrontPixels
+        deferUntilLcp={deferPixelsUntilLcp}
+        settings={pixelSettings}
+      />
       <DeferredPageViewTracker merchantId={merchant.id} />
-      <CookieConsent />
+      <DeferredCookieConsent />
       {isOgabassey ? (
         <StorefrontNativeChromeSlot>
           <StorefrontSpeculationRules basePath={basePath} />

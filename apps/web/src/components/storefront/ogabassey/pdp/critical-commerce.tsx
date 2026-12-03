@@ -39,11 +39,11 @@ async function OgabasseyPdpResolvedCriticalCommerceControls({
 
   return (
     <>
-      <ProductOwnershipLinks cartHref={cartHref} />
       <OgabasseyPdpCriticalCommerceControls
         cartHref={cartHref}
         productName={productName}
       />
+      <ProductOwnershipLinks cartHref={cartHref} />
     </>
   );
 }
@@ -55,11 +55,11 @@ export function OgabasseyPdpCriticalCommerce({
 }: OgabasseyPdpCriticalCommerceProps) {
   const controls = cartHref ? (
     <>
-      <ProductOwnershipLinks cartHref={cartHref} />
       <OgabasseyPdpCriticalCommerceControls
         cartHref={cartHref}
         productName={product.name}
       />
+      <ProductOwnershipLinks cartHref={cartHref} />
     </>
   ) : cartBasePathPromise ? (
     <Suspense fallback={null}>

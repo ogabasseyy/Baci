@@ -1,3 +1,4 @@
+import { SavedPage } from '@/components/storefront/ogabassey/pages/saved-page';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { WishListPageClient } from './wishlist-client';
@@ -14,6 +15,20 @@ export async function WishListContent({
   }
   const merchantCountry = merchant?.country ?? null;
   const merchantPayoutCurrency = merchant?.payout_currency ?? null;
+
+  if (merchant?.slug === 'ogabassey') {
+    return (
+      <SavedPage
+        accountWishlist={
+          <WishListPageClient
+            embedded
+            merchantCountry={merchantCountry}
+            merchantPayoutCurrency={merchantPayoutCurrency}
+          />
+        }
+      />
+    );
+  }
 
   return (
     <WishListPageClient

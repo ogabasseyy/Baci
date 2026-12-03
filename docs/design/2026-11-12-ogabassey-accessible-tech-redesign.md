@@ -1,5 +1,7 @@
 # Ogabassey: technology within reach
 
+For all customer journeys and open design work, see the [Ogabassey storefront map](ogabassey-storefront-map.md).
+
 ## Brief
 
 Redesign the homepage around affordable access to smartphones, laptops and gadgets: premium pre-owned devices, flexible payments, saving towards a device, repair and reduced e-waste. Both light and dark mode are required. The owner reports a current performance score of 100; a production-build comparison is a release gate, not a result inferred from this implementation.

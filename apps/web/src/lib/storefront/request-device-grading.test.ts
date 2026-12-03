@@ -193,6 +193,19 @@ describe('requestDeviceGrading', () => {
     expect(mocks.fetchWithCsrf).not.toHaveBeenCalled();
   });
 
+  it('passes an optional storefront identifier without changing the legacy one-argument request', async () => {
+    mockFetchWithCsrf.mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: {} }),
+    });
+    await requestDeviceGrading(
+      new File(['video'], 'device.mp4', { type: 'video/mp4' }),
+      'ogabassey'
+    );
+    const request = mockFetchWithCsrf.mock.calls[0]?.[1] as RequestInit;
+    expect((request.body as FormData).get('merchantSlug')).toBe('ogabassey');
+  });
+
   it('throws the API error when grading is rejected', async () => {
     mocks.extractVideoFrames.mockResolvedValue([new Blob(['a'])]);
     mocks.fetchWithCsrf.mockResolvedValue({

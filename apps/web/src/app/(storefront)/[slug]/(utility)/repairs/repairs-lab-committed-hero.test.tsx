@@ -25,11 +25,8 @@ describe('RepairsLabCommittedHero', () => {
       screen.getByRole('heading', { name: 'Repair Lab' })
     ).toBeInTheDocument();
     expect(screen.getByText(/Don't Ditch It/i)).toBeInTheDocument();
-    expect(container.firstElementChild).toHaveClass(
-      'min-h-screen',
-      'bg-store-secondary'
-    );
-    expect(container.innerHTML).toContain('max-w-[1400px]');
+    expect(container.firstElementChild).not.toHaveClass('min-h-screen');
+    expect(container.innerHTML).not.toContain('max-w-[1400px]');
   });
 
   it('keeps repair and trade-in actions as links on the slug-prefixed route', async () => {

@@ -52,12 +52,12 @@ describe('OgabasseyV2AddressBook', () => {
       screen.queryByRole('button', { name: /set as default/i })
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /add new address/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add address/i }));
 
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
-  it('reveals action controls for keyboard users and gives them accessible names', () => {
+  it('keeps action controls reachable by keyboard and gives them accessible names', () => {
     render(
       <OgabasseyV2AddressBook
         addresses={addresses}
@@ -72,11 +72,11 @@ describe('OgabasseyV2AddressBook', () => {
       name: 'Edit Home address',
     });
     const deleteButton = screen.getByRole('button', {
-      name: 'Delete Home address',
+      name: 'Remove Home address',
     });
 
     expect(editButton).toHaveAttribute('title', 'Edit Home address');
-    expect(deleteButton).toHaveAttribute('title', 'Delete Home address');
+    expect(deleteButton).toHaveAttribute('title', 'Remove Home address');
 
     editButton.focus();
 
@@ -97,7 +97,7 @@ describe('OgabasseyV2AddressBook', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /add new/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add address/i }));
     fireEvent.click(screen.getByRole('button', { name: /set as default/i }));
 
     expect(onAdd).toHaveBeenCalledTimes(1);
@@ -120,7 +120,7 @@ describe('OgabasseyV2AddressBook', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Home address' }));
     fireEvent.click(
-      screen.getByRole('button', { name: 'Delete Home address' })
+      screen.getByRole('button', { name: 'Remove Home address' })
     );
 
     expect(onEdit).toHaveBeenCalledWith(addresses[0]);

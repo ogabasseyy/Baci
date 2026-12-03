@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import styles from '@/components/storefront/ogabassey/pages/checkout/components/payment-handoff.module.css';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { asRoute } from '@/lib/routes';
 import { isDomainIdentifier } from '@/lib/validation';
@@ -38,26 +39,33 @@ export function CheckoutReturn({
     }
   }, [isLoading, isAuthenticated, next, basePath, router]);
   return (
-    <main className="mx-auto max-w-md p-8 text-center" role="status">
-      {isLoading ? (
-        'Preparing your checkout…'
-      ) : isAuthenticated && !invalidDestination ? (
-        'Returning to checkout…'
-      ) : invalidDestination ? (
-        <p>
-          We couldn’t open that checkout.{' '}
-          <a className="underline" href={asRoute(`${basePath}/checkout`)}>
+    <div className={styles.screen}>
+      <section className={styles.panel} aria-labelledby="checkout-return-title">
+        <h1 className={styles.title} id="checkout-return-title">
+          Continue to checkout
+        </h1>
+        <p className={styles.description} role="status">
+          {isLoading
+            ? 'Preparing your checkout…'
+            : invalidDestination
+              ? 'We couldn’t open that checkout.'
+              : isAuthenticated
+                ? 'Returning to checkout…'
+                : 'We could not restore your checkout.'}
+        </p>
+        {!isLoading && invalidDestination ? (
+          <a className={styles.primary} href={asRoute(`${basePath}/checkout`)}>
             Return to checkout
           </a>
-        </p>
-      ) : (
-        <p>
-          We could not restore your checkout.{' '}
-          <a className="underline" href={asRoute(`${basePath}/account/login`)}>
+        ) : !isLoading && !isAuthenticated ? (
+          <a
+            className={styles.primary}
+            href={asRoute(`${basePath}/account/login`)}
+          >
             Sign in again
           </a>
-        </p>
-      )}
-    </main>
+        ) : null}
+      </section>
+    </div>
   );
 }

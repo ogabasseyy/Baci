@@ -20,3 +20,11 @@ it('disables a locked step and does not offer edit without an action', () => {
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
   expect(screen.queryByText('Edit')).not.toBeInTheDocument();
 });
+
+ it('announces whether a selectable checkout step is expanded', () => {
+  const { rerender } = render(<CheckoutStepCard number={1} title="Contact" active onSelect={vi.fn()} />);
+  expect(screen.getByRole('button', { name: /Contact/ })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: /Contact/ }).closest('section')).toHaveAttribute('data-active', 'true');
+  rerender(<CheckoutStepCard number={1} title="Contact" onSelect={vi.fn()} />);
+  expect(screen.getByRole('button', { name: /Contact/ })).toHaveAttribute('aria-expanded', 'false');
+});

@@ -35,6 +35,7 @@ const OGABASSEY_PRIORITY_PRERENDER_PRODUCTS = [
 // Keep fixed-configuration and selectable-variant PDPs available for preview
 // regression checks even when newer catalog entries displace them.
 const OGABASSEY_PREVIEW_QA_PRODUCTS = [
+  { category: 'smartphones', productSlug: 'iphone-14' },
   { category: 'tablets', productSlug: 'tecno-megapad-2' },
   { category: 'tablets', productSlug: 'ipad-10th-gen-2022' },
 ] as const;

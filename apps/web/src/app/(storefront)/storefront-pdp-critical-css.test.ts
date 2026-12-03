@@ -33,6 +33,11 @@ describe('critical PDP description geometry', () => {
     );
   });
 
+  it('keeps the desktop navbar geometry shared when the PDP styles arrive', () => {
+    const editorialCss = readStorefrontFile('storefront-pdp-editorial.css');
+    expect(editorialCss).not.toMatch(/\.ogabassey-navbar/);
+  });
+
   it('loads editorial colors with the critical PDP styles without depending on globals', () => {
     expect(readStorefrontFile('storefront-pdp-critical.css')).toMatch(
       /@import ["']\.\/storefront-pdp-design-tokens\.css["']/

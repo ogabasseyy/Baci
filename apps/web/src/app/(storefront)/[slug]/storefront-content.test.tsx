@@ -182,7 +182,7 @@ describe('StorefrontContent', () => {
     const result = await StorefrontContent({ merchant: mockMerchant });
 
     render(result as React.ReactElement);
-    expect(screen.getByText(/Products: \d+/)).toBeInTheDocument();
+    expect(await screen.findByText(/Products: \d+/)).toBeInTheDocument();
   });
 
   it('renders template Home component when template is resolved', async () => {
@@ -364,7 +364,7 @@ describe('StorefrontContent', () => {
     const result = await StorefrontContent({ merchant: mockMerchant });
     render(result as React.ReactElement);
 
-    expect(screen.getByText(/Products: \d+/)).toBeInTheDocument();
+    expect(await screen.findByText(/Products: \d+/)).toBeInTheDocument();
     consoleSpy.mockRestore();
   });
 

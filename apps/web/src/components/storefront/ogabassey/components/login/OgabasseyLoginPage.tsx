@@ -120,21 +120,13 @@ function OgabasseyLoginPageContent() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col relative overflow-hidden bg-[#FAFAFA]">
-      {/* Soft Red Gradient Background - Premium Brand Touch */}
-      <div className="absolute top-[-10%] right-[-10%] size-[50%] bg-[#D62027]/5 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-10%] left-[-10%] size-[50%] bg-[#D62027]/5 rounded-full blur-[120px] pointer-events-none" />
-
-      {/* Subtle primary accent line at top */}
-      <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#D62027]" />
-
-      {/* Header */}
+    <div className="account-sign-in min-h-screen flex flex-col">
       <LoginHeader />
 
       {/* Main content */}
       <main className="flex-1 flex items-center justify-center p-4 relative z-10">
         {/* Clean Card with subtle shadow */}
-        <div className="w-full max-w-md bg-white border border-gray-100 rounded-2xl p-8 shadow-xl">
+        <div className="account-sign-in-card w-full max-w-md border rounded-3xl p-5 sm:p-8">
           {/* Logo */}
           <div className="text-center mb-8">
             <OgabasseyLogo className="h-10 mx-auto mb-6 text-primary" />

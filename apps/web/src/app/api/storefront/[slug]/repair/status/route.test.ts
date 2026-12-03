@@ -95,6 +95,22 @@ describe('POST /api/storefront/[slug]/repair/status', () => {
     await expect(res.json()).resolves.toEqual({ found: false });
   });
 
+  it('returns a safe retryable error for a failed status service', async () => {
+    mocks.lookupRepairStatus.mockRejectedValueOnce(
+      new Error('private database detail')
+    );
+    const res = await POST(
+      buildRequest({ ticketNumber: 1042, email: 'ada@example.com' }) as never,
+      { params }
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    await expect(res.json()).resolves.toEqual({
+      error: 'Repair status temporarily unavailable. Please try again.',
+      code: 'REPAIR_STATUS_UNAVAILABLE',
+    });
+  });
+
   it('returns the repair status on a match', async () => {
     const result = {
       ticketNumber: 1042,

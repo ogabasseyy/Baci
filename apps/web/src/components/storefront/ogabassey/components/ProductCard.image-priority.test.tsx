@@ -70,6 +70,7 @@ describe('ProductCard imagePriority', () => {
         product={mockProduct}
         onAddToCart={vi.fn()}
         isAdded={false}
+        appearance="category"
         imagePriority={true}
       />
     );

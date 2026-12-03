@@ -2,18 +2,18 @@ import { BadgeCheck, Lock, ShieldAlert } from 'lucide-react';
 
 export const IMEI_CHECKER_PROOF_ITEMS = [
   {
-    body: "Don't become an accomplice. Stolen phones get blacklisted and become worthless. Check before you pay.",
+    body: 'A blacklist check can flag a reported lost or stolen device. Confirm proof of ownership before you pay.',
     icon: ShieldAlert,
-    title: '1 in 5 Used Phones Are Stolen',
+    title: 'Check the blacklist status',
   },
   {
-    body: "If Find My iPhone is ON, you can't use the phone. Period. Sellers hide this. We expose it.",
+    body: 'When supported by your selected check, review activation-lock signals and ask the owner to remove their account before handover.',
     icon: Lock,
-    title: 'iCloud Lock = Expensive Paperweight',
+    title: 'Review account locks',
   },
   {
-    body: 'Refurbished phones sold as new is rampant. Our check reveals when the device was actually activated.',
+    body: 'Compare the reported model and available warranty or activation details with the seller’s description. Coverage depends on the check you select.',
     icon: BadgeCheck,
-    title: '"Brand New" Often Isn\'t',
+    title: 'Know what you are buying',
   },
 ];

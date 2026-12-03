@@ -23,6 +23,21 @@ vi.mock('@/components/storefront/repairs/RepairDevicePicker', () => ({
 }));
 
 describe('OgabasseyV2Repairs', () => {
+  it('places device selection before repair benefits', () => {
+    render(<OgabasseyV2Repairs basePath="" groups={[]} />);
+    const selection = screen.getByRole('heading', { name: 'Select Your Device' });
+    const benefit = screen.getByRole('heading', { name: 'Extend Lifespan' });
+    expect(selection.compareDocumentPosition(benefit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('offers actionable assessments without invented prices or repair guarantees', () => {
+    render(<OgabasseyV2Repairs basePath="" />);
+    expect(screen.queryByText(/From ₦/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/2-3 years/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/keeping yours is safe/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /discuss .* repair/i })).toHaveLength(4);
+  });
+
   it('links repair and swap actions at the custom-domain root', () => {
     render(<OgabasseyV2Repairs basePath="" />);
 
@@ -43,9 +58,9 @@ describe('OgabasseyV2Repairs', () => {
     expect(
       screen.getByRole('link', { name: /trade-in instead/i })
     ).toHaveAttribute('href', '/ogabassey/swap');
-    expect(screen.getByRole('link', { name: /visit store/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /contact the store/i })).toHaveAttribute(
       'href',
-      '/ogabassey'
+      '/ogabassey/contact'
     );
   });
 

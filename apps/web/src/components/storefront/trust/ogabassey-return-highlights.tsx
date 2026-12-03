@@ -18,7 +18,7 @@ export function OgabasseyReturnHighlights({
 }) {
   return (
     <>
-      <section className="mt-8 rounded-2xl border border-store-border p-5">
+      <section className="oga-policy-checks mt-8 rounded-2xl border border-store-border p-5">
         <h2 className="text-lg font-semibold">Three checks before delivery</h2>
         <ol className="mt-4 space-y-4">
           {OGABASSEY_QUALITY_CHECKS.map(({ title, body }, index) => (
@@ -43,7 +43,7 @@ export function OgabasseyReturnHighlights({
           ))}
         </ol>
       </section>
-      <aside className="mt-6 rounded-2xl border border-store-border p-5">
+      <aside className="oga-policy-assurance mt-6 rounded-2xl border border-store-border p-5">
         <h2 className="flex items-center gap-2 font-semibold">
           <ShieldCheck size={18} aria-hidden="true" />
           Ogabassey Assurance

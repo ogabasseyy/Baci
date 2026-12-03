@@ -200,7 +200,7 @@ describe('CartSidebar', () => {
   it('shows the identity choice from the drawer for a guest', async () => {
     render(<CartSidebar />);
     fireEvent.click(screen.getByRole('button', { name: /proceed to checkout/i }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Let’s get you started');
+    expect(await screen.findByRole('dialog', { name: 'Let’s get you started' })).toHaveTextContent('Let’s get you started');
     expect(mockPush).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /continue as guest/i }));
     expect(mockPush).toHaveBeenCalledWith('/test-store/checkout');
@@ -220,7 +220,7 @@ describe('CartSidebar', () => {
     rerender(<CartSidebar />);
     await waitFor(() => expect(screen.getByRole('button', { name: /proceed to checkout/i })).toBeEnabled());
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Let’s get you started' })).not.toBeInTheDocument();
   });
 
   it('does not open identity for a stale guest lookup after reopening the cart', async () => {
@@ -234,7 +234,7 @@ describe('CartSidebar', () => {
     mockIsCartOpen = true;
     rerender(<CartSidebar />);
     await act(async () => { resolveLookup({ data: { user: null }, error: null }); await Promise.resolve(); });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Let’s get you started' })).not.toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -243,7 +243,7 @@ describe('CartSidebar', () => {
     render(<CartSidebar />);
     fireEvent.click(screen.getByRole('button', { name: /proceed to checkout/i }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/test-store/checkout'));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Let’s get you started' })).not.toBeInTheDocument();
   });
 
   it('takes a signed-in customer directly to checkout', () => {

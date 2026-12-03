@@ -62,7 +62,7 @@ function AuthenticatedWallet({
     }
   }
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 text-[var(--store-text)]">
+    <div className="wallet-savings wallet-savings-local mx-auto max-w-3xl space-y-6 px-4 py-8 text-[var(--store-text)]">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="text-2xl font-semibold">Your wallet and savings</h2>
         <button

@@ -46,6 +46,7 @@ vi.mock('@/lib/sanitize-json-ld', () => ({
 }));
 
 const priceBandPageModel = {
+  merchant: { slug: 'ogabassey' },
   canonicalUrl: 'https://ogabassey.com/smartphones/best-under/under-500k',
   metaTitle: 'Best Smartphones Under ₦500,000 | Ogabassey',
   metaDescription:
@@ -118,7 +119,7 @@ describe('PriceBandPageContent', () => {
   it('renders the heading, intro, and product cards', async () => {
     const { PriceBandPageContent } = await import('./price-band-page-content');
 
-    render(
+    const { container } = render(
       (await PriceBandPageContent({
         params: Promise.resolve({
           slug: 'ogabassey',
@@ -135,6 +136,9 @@ describe('PriceBandPageContent', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(/These are the strongest smartphone options/i)
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector('[data-ogabassey-index="price-band"]')
     ).toBeInTheDocument();
     expect(screen.getByText('Galaxy A56')).toBeInTheDocument();
     expect(screen.getByText('Refurbished')).toBeInTheDocument();
@@ -193,6 +197,7 @@ describe('PriceBandPageContent', () => {
     mockLoadPriceBandPage.mockResolvedValueOnce({
       ...priceBandPageModel,
       payoutCurrency: 'INR',
+      merchant: { slug: 'yodha' },
       products: [
         {
           ...priceBandPageModel.products[0],

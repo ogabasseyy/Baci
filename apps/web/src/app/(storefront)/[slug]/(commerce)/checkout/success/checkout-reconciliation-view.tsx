@@ -1,6 +1,5 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import { ArrowRight, HandCoins, Package } from 'lucide-react';
 import Link from 'next/link';
 import { asRoute } from '@/lib/routes';
@@ -9,6 +8,7 @@ interface CheckoutReconciliationViewProps {
   orderNumber: string | null;
   getHref: (path: string) => string;
   outcome?: keyof typeof copy;
+  editorial?: boolean;
 }
 
 const copy = {
@@ -54,6 +54,7 @@ export function CheckoutReconciliationView({
   orderNumber,
   getHref,
   outcome = 'reconciling',
+  editorial = false,
 }: CheckoutReconciliationViewProps) {
   const showOrderNumber =
     outcome !== 'verification_unavailable' && outcome !== 'access_required';
@@ -61,20 +62,14 @@ export function CheckoutReconciliationView({
   // state must honor merchant palettes and dark-mode storefronts like the
   // rest of the checkout flow.
   return (
-    <div className="min-h-screen bg-linear-to-b from-store-secondary to-store-background flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="bg-store-background border border-store-border rounded-3xl shadow-2xl p-8 max-w-md w-full text-center"
-      >
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', delay: 0.1 }}
-          className="size-20 bg-store-secondary rounded-full flex items-center justify-center mx-auto mb-6"
-        >
+    <div
+      data-ogabassey-post-purchase={editorial ? 'reconciliation' : undefined}
+      className="min-h-screen bg-linear-to-b from-store-secondary to-store-background flex items-center justify-center p-4"
+    >
+      <div className="oga-post-panel bg-store-background border border-store-border rounded-3xl shadow-2xl p-8 max-w-md w-full text-center">
+        <div className="size-20 bg-store-secondary rounded-full flex items-center justify-center mx-auto mb-6">
           <HandCoins className="size-10 text-store-primary" />
-        </motion.div>
+        </div>
 
         <h1 className="text-2xl font-bold text-store-background-text mb-3">
           {copy[outcome].title}
@@ -108,7 +103,7 @@ export function CheckoutReconciliationView({
           Contact our support team
           <ArrowRight className="size-5" />
         </Link>
-      </motion.div>
+      </div>
     </div>
   );
 }

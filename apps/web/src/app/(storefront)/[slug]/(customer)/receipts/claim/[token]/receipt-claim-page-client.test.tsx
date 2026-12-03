@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readReceiptClaimAppDownloadToken } from '@/lib/import-notifications/receipt-claim-app-download-storage';
@@ -247,6 +247,60 @@ describe('ReceiptClaimPageClient', () => {
       '/receipts'
     );
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('shows a terminal message for an expired claim', () => {
+    renderClient({
+      initialClaim: null,
+      initialError: 'Receipt claim link has expired',
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('has expired');
+    expect(screen.queryByText(/loading your/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Switch account' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('returns to the same claim through login after a successful account switch', async () => {
+    const logout = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(undefined);
+    mockUseCustomerAuth.mockReturnValue({
+      isAuthenticated: true,
+      isLoading: false,
+      logout,
+    });
+    mockUseMerchant.mockReturnValue({ basePath: '/ogabassey', loading: false });
+    mockFetchWithCsrf.mockResolvedValue(
+      createJsonResponse(
+        {
+          code: 'EMAIL_MISMATCH',
+          error:
+            'Sign in with the email address that received this document link',
+        },
+        { status: 403 }
+      )
+    );
+
+    renderClient();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Switch account' })
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not sign out'
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(
+        '/ogabassey/account/login?redirect=%2Fogabassey%2Freceipts%2Fclaim%2Fclaim-token'
+      )
+    );
+    expect(logout).toHaveBeenCalledTimes(2);
   });
 
   it('shows an error and does not navigate when redemption fails', async () => {

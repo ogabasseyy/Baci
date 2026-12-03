@@ -9,7 +9,7 @@ export function OrderSuccessOrderSummary({
   order: OrderData;
 }) {
   return (
-    <div className="text-left bg-store-secondary rounded-2xl p-6 mb-8 border border-store-border">
+    <div className="oga-post-order-summary text-left bg-store-secondary rounded-2xl p-6 mb-8 border border-store-border">
       <div className="flex justify-between items-center mb-4 pb-4 border-b border-store-border">
         <span className="text-sm font-medium text-store-secondary-text/60">
           Order Number

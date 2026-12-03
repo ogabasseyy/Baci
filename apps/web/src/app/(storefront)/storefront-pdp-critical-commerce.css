@@ -97,7 +97,7 @@
   }
 
   [data-ogabassey-pdp-commerce-variant-label] strong {
-    color: var(--store-primary, #d62027);
+    color: var(--store-background-text, #111827);
   }
 
   [data-ogabassey-pdp-commerce-variant-options] {
@@ -107,46 +107,45 @@
   }
 
   [data-ogabassey-pdp-commerce-variant-option] {
-    background: var(--store-surface, var(--store-background, #ffffff));
-    border: 1px solid
-      color-mix(in srgb, var(--store-background-text, #111827) 14%, transparent);
-    border-radius: 0.75rem;
-    color: color-mix(
+    background: color-mix(
       in srgb,
-      var(--store-background-text, #111827) 78%,
-      transparent
+      var(--store-background, #fff) 94%,
+      var(--ogabassey-gallery-accent)
     );
+    border: 1px solid
+      color-mix(in srgb, var(--store-background-text, #111827) 20%, transparent);
+    border-radius: 999px;
+    color: var(--store-background-text, #111827);
     font-size: 0.875rem;
-    font-weight: 800;
+    font-weight: 650;
     min-height: 2.75rem;
     padding: 0 0.875rem;
   }
 
+  @media (hover: hover) {
+    [data-ogabassey-pdp-commerce-variant-option]:not(
+        :disabled,
+        [data-selected="true"]
+      ):hover {
+      border-color: currentColor;
+    }
+  }
+
   [data-ogabassey-pdp-commerce-variant-option][data-selected="true"] {
-    background: color-mix(
-      in srgb,
-      var(--store-primary, #d62027) 7%,
-      transparent
-    );
-    border-color: var(--store-primary, #d62027);
-    box-shadow: 0 0 0 2px
-      color-mix(in srgb, var(--store-primary, #d62027) 16%, transparent);
-    color: var(--store-primary, #d62027);
+    background: var(--store-background-text, #111827);
+    border-color: var(--store-background-text, #111827);
+    color: var(--store-background, #fff);
   }
 
   [data-ogabassey-pdp-commerce-variant-option]:focus-visible {
-    border-color: var(--store-primary, #d62027);
-    box-shadow:
-      0 0 0 2px var(--store-background, #ffffff),
-      0 0 0 4px var(--store-primary, #d62027);
-    outline: 2px solid transparent;
+    outline: 2px solid var(--store-background-text, #111827);
     outline-offset: 2px;
   }
 
   [data-ogabassey-pdp-commerce-variant-option]:disabled {
     color: color-mix(
       in srgb,
-      var(--store-background-text, #111827) 24%,
+      var(--store-background-text, #111827) 40%,
       transparent
     );
     cursor: not-allowed;

@@ -127,7 +127,11 @@ describe('GamingGraphicsHubPage', () => {
   });
 
   it('renders the filtered category inventory below a single hub H1', async () => {
-    render(await GamingGraphicsHubRuntime(props));
+    const { container } = render(await GamingGraphicsHubRuntime(props));
+
+    expect(
+      container.querySelector('[data-ogabassey-index="graphics"]')
+    ).toBeInTheDocument();
 
     expect(
       await screen.findByRole('heading', {

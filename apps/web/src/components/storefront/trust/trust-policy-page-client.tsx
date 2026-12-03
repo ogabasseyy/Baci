@@ -6,6 +6,7 @@ import {
   OGABASSEY_WARRANTY_DETAILS,
   OGABASSEY_WARRANTY_SUMMARY,
 } from '@baci/shared/storefront/ogabassey-care';
+import { RotateCcw, ShieldCheck, Truck } from 'lucide-react';
 import type {
   MerchantTrustProfile,
   MerchantTrustProfileReturnFee,
@@ -16,11 +17,13 @@ import type {
 import { OgabasseyReturnHighlights } from './ogabassey-return-highlights';
 import { OgabasseyReturnShipping } from './ogabassey-return-shipping';
 import { getPolicyGuidance } from './trust-policy-guidance';
+import './trust-policy-editorial.css';
 
 export type TrustPolicyKind = 'returns' | 'shipping' | 'warranty';
 
 export interface TrustPolicyPageClientProps {
   ogabasseyCare?: boolean;
+  ogabasseyLayout?: boolean;
   kind: TrustPolicyKind;
   merchantName: string;
   contactHref?: string;
@@ -170,12 +173,19 @@ function getPolicyFacts(
   }
 }
 
+const policyIcons = {
+  shipping: Truck,
+  returns: RotateCcw,
+  warranty: ShieldCheck,
+};
+
 export function TrustPolicyPageClient({
   kind,
   merchantName,
   contactHref,
   trustProfile,
   ogabasseyCare = false,
+  ogabasseyLayout = false,
 }: TrustPolicyPageClientProps) {
   const isOgabasseyReturns = ogabasseyCare && kind === 'returns';
   const isOgabasseyWarranty = ogabasseyCare && kind === 'warranty';
@@ -189,35 +199,56 @@ export function TrustPolicyPageClient({
       ? []
       : getPolicyFacts(kind, trustProfile);
   const guidance = getPolicyGuidance(kind, merchantName, trustProfile);
+  const PolicyIcon = policyIcons[kind];
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
-      <section className="rounded-3xl border border-store-border bg-store-background p-6 shadow-sm sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-store-background-text/60">
-          {merchantName}
-        </p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-store-background-text sm:text-4xl">
-          {getPolicyTitle(kind)}
-        </h1>
-        {ogabasseyCare && kind === 'returns' && (
-          <p className="mt-4 leading-7 text-store-background-text/80">
-            {OGABASSEY_CARE_INTRO}
+    <main
+      className={
+        ogabasseyLayout
+          ? 'oga-policy'
+          : 'mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20'
+      }
+      data-policy={ogabasseyLayout ? kind : undefined}
+    >
+      <article
+        className={
+          ogabasseyLayout
+            ? 'oga-policy-document'
+            : 'rounded-3xl border border-store-border bg-store-background p-6 shadow-sm sm:p-8'
+        }
+      >
+        <header className="oga-policy-hero">
+          {ogabasseyLayout && (
+            <span className="oga-policy-icon">
+              <PolicyIcon size={24} aria-hidden="true" />
+            </span>
+          )}
+          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-store-background-text/60">
+            {merchantName}
           </p>
-        )}
-        {summary ? (
-          <p className="mt-4 text-base leading-7 text-store-background-text/70">
-            {summary}
-          </p>
-        ) : null}
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-store-background-text sm:text-4xl">
+            {getPolicyTitle(kind)}
+          </h1>
+          {ogabasseyCare && kind === 'returns' && (
+            <p className="mt-4 leading-7 text-store-background-text/80">
+              {OGABASSEY_CARE_INTRO}
+            </p>
+          )}
+          {summary ? (
+            <p className="mt-4 text-base leading-7 text-store-background-text/70">
+              {summary}
+            </p>
+          ) : null}
+        </header>
 
         {isOgabasseyReturns && (
           <OgabasseyReturnHighlights trustProfile={trustProfile} />
         )}
-        <section className="mt-6 rounded-2xl border border-store-border bg-store-background-text/5 p-4">
+        <section className="oga-policy-guidance mt-6 rounded-2xl border border-store-border bg-store-background-text/5 p-4">
           <h2 className="text-lg font-semibold text-store-background-text">
             {guidance.heading}
           </h2>
-          <div className="mt-3 space-y-3 text-sm leading-6 text-store-background-text/70 sm:text-base sm:leading-7">
+          <div className="oga-policy-guidance-copy mt-3 space-y-3 text-sm leading-6 text-store-background-text/70 sm:text-base sm:leading-7">
             {(ogabasseyCare
               ? kind === 'returns'
                 ? [OGABASSEY_RETURN_HELP]
@@ -232,7 +263,7 @@ export function TrustPolicyPageClient({
         {isOgabasseyReturns && <OgabasseyReturnShipping />}
 
         {facts.length > 0 && (
-          <dl className="mt-8 grid gap-4 sm:grid-cols-2">
+          <dl className="oga-policy-facts mt-8 grid gap-4 sm:grid-cols-2">
             {facts.map((fact) => (
               <div
                 key={fact.label}
@@ -250,7 +281,7 @@ export function TrustPolicyPageClient({
         )}
 
         {contactHref ? (
-          <div className="mt-8">
+          <div className="oga-policy-support mt-8">
             <a
               href={contactHref}
               className="inline-flex items-center rounded-full border border-store-border px-4 py-2 text-sm font-medium text-store-background-text transition-colors hover:border-store-primary hover:bg-store-background-text/10"
@@ -259,7 +290,7 @@ export function TrustPolicyPageClient({
             </a>
           </div>
         ) : null}
-      </section>
+      </article>
     </main>
   );
 }

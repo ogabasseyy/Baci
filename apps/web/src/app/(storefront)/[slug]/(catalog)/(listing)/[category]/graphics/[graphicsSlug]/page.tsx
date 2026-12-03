@@ -108,6 +108,7 @@ export async function GamingGraphicsHubRuntime(
         countryName={page.countryName}
         currentHub={page.hub}
         merchantName={page.merchant.business_name}
+        isOgabassey={page.merchant.slug === 'ogabassey'}
         productCount={page.productCount}
         storeUrl={storeUrl}
       />

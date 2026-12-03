@@ -197,6 +197,28 @@ describe('CartSidebar', () => {
     ];
   });
 
+  it('names the drawer, wraps keyboard focus and restores the opener', () => {
+    mockIsCartOpen = false;
+    const view = render(<><button type="button">Open cart</button><CartSidebar /></>);
+    const opener = screen.getByRole('button', { name: 'Open cart' });
+    opener.focus();
+    mockIsCartOpen = true;
+    view.rerender(<><button type="button">Open cart</button><CartSidebar /></>);
+    const drawer = screen.getByRole('dialog', { name: 'Your Cart' });
+    const close = screen.getByRole('button', { name: 'Close cart' });
+    const last = screen.getByRole('link', { name: 'View Full Cart' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(drawer, { key: 'Tab', shiftKey: true });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(drawer, { key: 'Tab' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(drawer, { key: 'Escape' });
+    expect(mockSetIsCartOpen).toHaveBeenCalledWith(false);
+    mockIsCartOpen = false;
+    view.rerender(<><button type="button">Open cart</button><CartSidebar /></>);
+    expect(opener).toHaveFocus();
+  });
+
   it('shows cart totals without the shipping placeholder', () => {
     render(<CartSidebar />);
     expect(screen.queryByText('Subtotal')).not.toBeInTheDocument();

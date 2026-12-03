@@ -49,6 +49,17 @@ describe('OgabasseyPdpCriticalCommerce', () => {
     ).toBeInTheDocument();
   });
 
+  it('puts Add to cart before ways to pay in reading and keyboard order', () => {
+    render(<OgabasseyPdpCriticalCommerce cartHref="/cart" product={criticalProduct} />);
+
+    const addToCart = screen.getByRole('button', { name: 'Add to cart' });
+    const financing = screen.getByText('Prefer to spread your payments?');
+
+    expect(addToCart.compareDocumentPosition(financing)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+
   it('omits the condition fact when the product condition is missing', () => {
     const productWithoutCondition = {
       ...criticalProduct,

@@ -3,7 +3,7 @@ import '@/app/(storefront)/storefront-chat.css';
 import { Sparkles, X } from 'lucide-react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import type React from 'react';
+import { type FC, useEffect, useId, useRef } from 'react';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
 import { asRoute } from '@/lib/routes';
@@ -24,7 +24,7 @@ const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
   'data-mobile-offset-product': '1rem',
   'data-mobile-offset-screen': '1rem',
 } as const;
-export const ChatWidget: React.FC<ChatWidgetProps> = ({
+export const ChatWidget: FC<ChatWidgetProps> = ({
   openOnMount = false,
 }) => {
   const { isCartOpen } = useCart();
@@ -51,6 +51,20 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     isSanta,
     storefrontSlug: merchant?.merchant?.slug,
   });
+  const panelId = useId();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const isPanelVisible = isOpen && !isCartOpen;
+
+  useEffect(() => {
+    if (isOpen) closeButtonRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
+
+  function closeChat() {
+    setIsOpen(false);
+    launcherRef.current?.focus({ preventScroll: true });
+  }
+
   const handleSuggestionClick = (label: string) => {
     const suggestion = SUGGESTIONS.find((entry) => entry.label === label);
     const navigationPath = suggestion
@@ -96,13 +110,24 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   return (
     <div
       className={anchorClasses}
+      data-chat-expanded={isPanelVisible || undefined}
       data-mobile-offset={mobileOffset}
       {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
     >
       {isOpen && (
         <div
           data-session-replay-block
-          className={`w-[calc(100vw-32px)] md:w-[400px] h-[400px] md:h-[500px] max-h-[70vh] bg-store-background rounded-2xl shadow-2xl border ${isSanta ? 'border-store-primary/20' : 'border-store-border'} overflow-hidden flex flex-col animate-in slide-in-from-bottom-5 fade-in duration-300 origin-bottom-right ring-1 ring-store-background-text/5`}
+          id={panelId}
+          role="dialog"
+          aria-labelledby={`${panelId}-title`}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.defaultPrevented) {
+              event.preventDefault();
+              event.stopPropagation();
+              closeChat();
+            }
+          }}
+          className={`ogabassey-chat-panel shadow-2xl ${isSanta ? 'border-store-primary/20' : 'border-store-border'} animate-in slide-in-from-bottom-5 fade-in duration-300 origin-bottom-right ring-1 ring-store-background-text/5`}
         >
           <div
             className={`relative flex items-center justify-between p-4 border-b ${
@@ -134,7 +159,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                 <Sparkles size={24} className="text-store-primary" />
               )}
               <div>
-                <h3 className="text-base font-semibold flex items-center gap-1">
+                <h3 id={`${panelId}-title`} className="text-base font-semibold flex items-center gap-1">
                   {isSanta ? (
                     <>
                       Santa AI{' '}
@@ -153,8 +178,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
-              className={`relative z-10 p-2 rounded-full ${isSanta ? 'hover:bg-store-primary/80' : 'hover:bg-store-background-text/5'} transition-colors`}
+              ref={closeButtonRef}
+              onClick={closeChat}
+              className={`relative z-10 min-h-11 min-w-11 p-2 rounded-full ${isSanta ? 'hover:bg-store-primary/80' : 'hover:bg-store-background-text/5'} transition-colors`}
               aria-label="Close chat"
             >
               <X size={20} />
@@ -162,7 +188,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
           </div>
 
           <div
-            className={`flex-1 overflow-y-auto p-4 scroll-smooth relative ${isSanta ? 'bg-store-primary/5' : 'bg-store-background'}`}
+            className={`ogabassey-chat-conversation p-4 relative ${isSanta ? 'bg-store-primary/5' : 'bg-store-background'}`}
           >
             <div className="space-y-6 relative z-10">
               <div className="text-center">
@@ -175,38 +201,40 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
 
               <ChatCartReview />
 
-              {messages.map((msg, idx) => (
-                <ChatMessageBubble
-                  key={idx}
-                  message={msg}
-                  index={idx}
-                  isSanta={isSanta}
-                  onAddToCart={handleAddSantaWishToCart}
-                />
-              ))}
+              <div role="log" aria-label="Conversation" aria-busy={isLoading} className="space-y-6">
+                {messages.map((msg, idx) => (
+                  <ChatMessageBubble
+                    key={idx}
+                    message={msg}
+                    index={idx}
+                    isSanta={isSanta}
+                    onAddToCart={handleAddSantaWishToCart}
+                  />
+                ))}
 
-              {isLoading && (
-                <div className="flex justify-start animate-in fade-in zoom-in duration-300">
-                  <div
-                    className={`rounded-2xl rounded-tl-none px-4 py-3 shadow-sm ${isSanta ? 'bg-store-background border border-store-primary/10' : 'bg-store-background border border-store-border'}`}
-                  >
-                    <div className="flex gap-1">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
-                        style={{ animationDelay: '0ms' }}
-                      />
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
-                        style={{ animationDelay: '150ms' }}
-                      />
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
-                        style={{ animationDelay: '300ms' }}
-                      />
+                {isLoading && (
+                  <div className="flex justify-start animate-in fade-in zoom-in duration-300">
+                    <div
+                      className={`rounded-2xl rounded-tl-none px-4 py-3 shadow-sm ${isSanta ? 'bg-store-background border border-store-primary/10' : 'bg-store-background border border-store-border'}`}
+                    >
+                      <div className="flex gap-1">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
+                          style={{ animationDelay: '0ms' }}
+                        />
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
+                          style={{ animationDelay: '150ms' }}
+                        />
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
+                          style={{ animationDelay: '300ms' }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
               <div ref={messagesEndRef} />
             </div>
           </div>
@@ -221,7 +249,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
             onSuggestionClick={handleSuggestionClick}
           />
           <div className="text-center mt-2">
-            <p className="text-[10px] text-gray-300">
+            <p className="text-xs text-store-background-text/75">
               AI can make mistakes. Check product details before buying.
             </p>
           </div>
@@ -253,7 +281,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                 setProactiveMsg(null);
               }}
               aria-label="Dismiss chat suggestion"
-              className="absolute -top-2 -left-2 bg-store-background-text/5 hover:bg-store-background-text/10 rounded-full p-1 transition-colors"
+              className="absolute -top-2 -left-2 inline-flex min-h-6 min-w-6 items-center justify-center bg-store-background hover:bg-store-background-text/10 rounded-full p-1 transition-colors"
             >
               <X size={10} className="text-store-background-text/70" />
             </button>
@@ -261,9 +289,13 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         )}
         <button
           type="button"
-          onClick={() => setIsOpen(!isOpen)}
+          ref={launcherRef}
+          onClick={() => isPanelVisible ? closeChat() : setIsOpen(true)}
           className={buttonClasses}
           aria-label="Toggle chat"
+          aria-haspopup="dialog"
+          aria-expanded={isPanelVisible}
+          aria-controls={isPanelVisible ? panelId : undefined}
         >
           {isOpen ? (
             <X size={28} />

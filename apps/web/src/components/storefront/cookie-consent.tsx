@@ -2,6 +2,7 @@
 
 import { Cookie, Settings2, Shield, X } from 'lucide-react';
 import Link from 'next/link';
+import { useEffect, useId, useRef } from 'react';
 import { ThemedButton } from '@/components/themed';
 import { Button } from '@/components/ui/button';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
@@ -29,32 +30,81 @@ export function CookieConsent() {
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath || '';
 
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const customizeRef = useRef<HTMLButtonElement>(null);
+  const closeDetailsRef = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const restoreCustomize = useRef(false);
+  const id = useId();
+
+  useEffect(() => {
+    if (showDetails) {
+      closeDetailsRef.current?.focus({ preventScroll: true });
+    } else if (restoreCustomize.current) {
+      restoreCustomize.current = false;
+      customizeRef.current?.focus({ preventScroll: true });
+    }
+  }, [showDetails]);
+
+  useEffect(() => {
+    if (!isClosing || !bannerRef.current?.contains(document.activeElement)) {
+      return;
+    }
+    if (previousFocus.current?.isConnected) {
+      previousFocus.current.focus({ preventScroll: true });
+    }
+  }, [isClosing]);
+
+  function closeDetails() {
+    restoreCustomize.current = true;
+    setShowDetails(false);
+  }
+
   if (!isVisible) return null;
 
   return (
     <div
+      ref={bannerRef}
+      onFocus={(event) => {
+        if (
+          event.relatedTarget instanceof HTMLElement &&
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          previousFocus.current = event.relatedTarget;
+        }
+      }}
+      onKeyDown={(event) => {
+        if (showDetails && event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeDetails();
+        }
+      }}
       className={cn(
         styles.banner,
         isClosing
-          ? 'animate-out fade-out slide-out-to-bottom-4 duration-200'
-          : 'animate-in slide-in-from-bottom-4 duration-500',
-        'will-change-transform'
+          ? 'animate-out fade-out duration-200'
+          : 'animate-in fade-in duration-200',
+        'will-change-opacity'
       )}
       style={{
         // Keep the delayed prompt out of document flow even before route CSS.
         position: 'fixed',
         bottom: '1rem',
-        left: 'max(1rem, calc((100% - 32rem) / 2))',
-        right: 'max(1rem, calc((100% - 32rem) / 2))',
+        // Move above the late-mounted chat launcher without shifting the banner layout.
+        translate: '0 calc(1rem - var(--storefront-consent-bottom, 1rem))',
+        left: 'max(1rem, calc((100% - 64rem) / 2))',
+        right: 'max(1rem, calc((100% - 64rem) / 2))',
         width: 'auto',
         // Below the cart drawer (z-60), above the mobile footer (z-40):
         // an open drawer must not be covered by the consent prompt.
         zIndex: 50,
-        contain: 'layout style paint',
+        contain: 'layout style',
       }}
       data-storefront-cookie-consent
       role="dialog"
       aria-label="Cookie consent"
+      aria-describedby={`${id}-description`}
     >
       <div
         style={{
@@ -80,11 +130,9 @@ export function CookieConsent() {
           </p>
         )}
         {!showDetails ? (
-          // Compact prompt
-          <div
-            className={cn(styles.content, 'flex flex-col items-start gap-3')}
-          >
-            <div className="flex w-full items-start gap-3">
+          // Simple View - Horizontal Floating Bar
+          <div className={styles.content}>
+            <div className={styles.summary}>
               <div className="hidden sm:flex items-center justify-center size-10 rounded-full bg-primary/10 shrink-0">
                 <Cookie className="size-5 text-primary" />
               </div>
@@ -92,7 +140,9 @@ export function CookieConsent() {
               <div className="flex-1 space-y-1">
                 <h3 className="font-semibold text-sm">We value your privacy</h3>
                 <div className="space-y-1 text-sm text-muted-foreground leading-snug">
-                  <p>We use cookies to improve your experience.</p>
+                  <p id={`${id}-description`}>
+                    We use cookies to improve your experience.
+                  </p>
                   <p>
                     Optional cookies are up to you.{' '}
                     <Link
@@ -107,8 +157,9 @@ export function CookieConsent() {
               </div>
             </div>
 
-            <div className="flex w-full flex-wrap items-center justify-end gap-2">
+            <div className={styles.actions}>
               <Button
+                ref={customizeRef}
                 variant="ghost"
                 size="sm"
                 onClick={() => setShowDetails(true)}
@@ -145,15 +196,19 @@ export function CookieConsent() {
                 </div>
                 <div>
                   <h3 className="font-semibold text-lg">Cookie Preferences</h3>
-                  <p className="text-sm text-muted-foreground">
+                  <p
+                    id={`${id}-description`}
+                    className="text-sm text-muted-foreground"
+                  >
                     Manage your cookie settings below. Necessary cookies are
                     always enabled.
                   </p>
                 </div>
               </div>
               <button
+                ref={closeDetailsRef}
                 type="button"
-                onClick={() => setShowDetails(false)}
+                onClick={closeDetails}
                 className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-muted"
                 aria-label="Close details"
               >
@@ -161,7 +216,12 @@ export function CookieConsent() {
               </button>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 max-h-[60vh] overflow-y-auto pr-2">
+            <div
+              className={cn(
+                styles.preferences,
+                'grid gap-3 sm:grid-cols-2 pr-2'
+              )}
+            >
               {/* Necessary Cookies */}
               <div className="flex items-start gap-3 p-3 rounded-xl bg-muted/50 border border-border/50">
                 <div className="flex items-center justify-center size-8 rounded-lg bg-green-500/10 shrink-0">
@@ -185,7 +245,7 @@ export function CookieConsent() {
               <div className="flex items-start gap-3 p-3 rounded-xl bg-muted/50 border border-border/50">
                 <input
                   type="checkbox"
-                  id="functional"
+                  id={`${id}-functional`}
                   checked={preferences.functional}
                   onChange={(e) =>
                     setPreferences((p) => ({
@@ -196,7 +256,7 @@ export function CookieConsent() {
                   className="mt-1 size-4 rounded border-gray-300 text-primary focus:ring-primary"
                 />
                 <label
-                  htmlFor="functional"
+                  htmlFor={`${id}-functional`}
                   className="flex-1 cursor-pointer select-none"
                 >
                   <span className="font-medium text-sm">Functional</span>
@@ -211,7 +271,7 @@ export function CookieConsent() {
               <div className="flex items-start gap-3 p-3 rounded-xl bg-muted/50 border border-border/50">
                 <input
                   type="checkbox"
-                  id="analytics"
+                  id={`${id}-analytics`}
                   checked={preferences.analytics}
                   onChange={(e) =>
                     setPreferences((p) => ({
@@ -222,7 +282,7 @@ export function CookieConsent() {
                   className="mt-1 size-4 rounded border-gray-300 text-primary focus:ring-primary"
                 />
                 <label
-                  htmlFor="analytics"
+                  htmlFor={`${id}-analytics`}
                   className="flex-1 cursor-pointer select-none"
                 >
                   <span className="font-medium text-sm">Analytics</span>
@@ -236,7 +296,7 @@ export function CookieConsent() {
               <div className="flex items-start gap-3 p-3 rounded-xl bg-muted/50 border border-border/50">
                 <input
                   type="checkbox"
-                  id="marketing"
+                  id={`${id}-marketing`}
                   checked={preferences.marketing}
                   onChange={(e) =>
                     setPreferences((p) => ({
@@ -247,7 +307,7 @@ export function CookieConsent() {
                   className="mt-1 size-4 rounded border-gray-300 text-primary focus:ring-primary"
                 />
                 <label
-                  htmlFor="marketing"
+                  htmlFor={`${id}-marketing`}
                   className="flex-1 cursor-pointer select-none"
                 >
                   <span className="font-medium text-sm">Marketing</span>
@@ -258,11 +318,11 @@ export function CookieConsent() {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-border/50 mt-4">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-border/50 mt-4">
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setShowDetails(false)}
+                onClick={closeDetails}
                 className="text-muted-foreground min-h-11"
               >
                 Cancel

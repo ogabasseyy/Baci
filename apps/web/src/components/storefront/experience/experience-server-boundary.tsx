@@ -2,8 +2,6 @@ import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/seo/json-ld';
 import { resolveExperienceBoundary } from '@/lib/experience/route-data-revision';
 import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
-import { ExperienceEngineFallback } from './ExperienceEngineFallback';
-import { ExperienceRouteBoundary } from './ExperienceRouteBoundary';
 import { ExperienceSemanticFallback } from './ExperienceSemanticFallback';
 export async function ExperienceServerBoundary({
   merchant,
@@ -17,10 +15,12 @@ export async function ExperienceServerBoundary({
   if (!getExperienceStorefrontRuntime()) return fallback;
   const data = await resolveExperienceBoundary(merchant, path);
   if (!data) return fallback;
-  const snapshot = await getExperienceStorefrontRuntime()?.snapshot?.(
-    merchant,
-    data
-  );
+  const [snapshot, { ExperienceRouteBoundary }, { ExperienceEngineFallback }] =
+    await Promise.all([
+      getExperienceStorefrontRuntime()?.snapshot?.(merchant, data),
+      import('./ExperienceRouteBoundary'),
+      import('./ExperienceEngineFallback'),
+    ]);
   const product =
     data.bootstrap.route.routeId === 'product'
       ? data.bootstrap.catalog.products.find((p) => p.canonicalPath === path)

@@ -281,6 +281,7 @@ export default function HomeScreen() {
       searchQuery={searchQuery}
       searchVisible={searchVisible}
       showSearchMinLengthHint={showSearchMinLengthHint}
+      showOgabasseyIntro={CONFIG.MERCHANT_SLUG === 'ogabassey'}
       selectedCategoryId={selectedCategoryId}
       shouldRenderDecorations={shouldRenderDecorations}
     />

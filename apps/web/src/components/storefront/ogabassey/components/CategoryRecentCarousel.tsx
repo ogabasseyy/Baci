@@ -148,13 +148,13 @@ export function CategoryRecentCarousel({
       return null;
     }
     return (
-      <section className="mx-auto mb-4 max-w-[1400px] px-4 md:px-6">
+      <section className="mx-auto mb-4 px-4 md:px-6">
         <div className="relative h-52 w-full overflow-hidden rounded-xl border border-store-border bg-store-background shadow-sm md:h-60 lg:h-64">
           <CdnFormatImage
             src={fallbackImage}
             alt={categoryName}
             fill
-            sizes="(max-width: 768px) 100vw, 1400px"
+            sizes="100vw"
             className="object-cover"
             loading="eager"
             fetchPriority="high"
@@ -191,7 +191,7 @@ export function CategoryRecentCarousel({
   return (
     // Layout wrapper only (no aria-label, so it isn't a second landmark); the
     // LaunchCarousel region below carries the accessible name.
-    <section className="mx-auto mb-4 max-w-[1400px] px-4 md:px-6">
+    <section className="mx-auto mb-4 px-4 md:px-6">
       <LaunchCarousel
         prioritizeFirstSlide
         regionLabel={`Just in: ${categoryName}`}

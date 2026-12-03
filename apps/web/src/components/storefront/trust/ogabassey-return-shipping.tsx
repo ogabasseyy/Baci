@@ -6,7 +6,7 @@ import { Truck } from 'lucide-react';
 
 export function OgabasseyReturnShipping() {
   return (
-    <section className="mt-6 space-y-3 rounded-2xl border border-store-border p-5">
+    <section className="oga-policy-return-shipping mt-6 space-y-3 rounded-2xl border border-store-border p-5">
       <h2 className="text-lg font-semibold">
         <Truck className="mr-2 inline-block" size={18} aria-hidden="true" />
         Return shipping and buybacks

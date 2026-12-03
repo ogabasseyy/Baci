@@ -122,6 +122,9 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
     expect(chatCss).toMatch(/\.ogabassey-chat-anchor/);
     expect(chatCss).toMatch(/\.ogabassey-chat-button/);
     expect(chatCss).toMatch(/\.ogabassey-chat-badge/);
+    expect(chatCss).toMatch(
+      /\.ogabassey-chat-panel\s*\{[^}]*\binline-size:\s*min\(calc\(100vw - 2rem\), 25rem\);/
+    );
     expect(deferredChat).not.toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-chat\.css['"]/
     );

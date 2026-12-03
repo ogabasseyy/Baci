@@ -16,14 +16,16 @@ vi.mock('next/link', () => ({
 vi.mock('../components/mobile-lcp-hero-image', () => ({
   MobileLcpHeroImage: ({
     alt,
+    belowIntro,
     src,
     shouldPrioritizeImage,
   }: {
     alt: string;
+    belowIntro?: boolean;
     src: string;
     shouldPrioritizeImage: boolean;
   }) => (
-    <img alt={alt} src={src} data-priority={String(shouldPrioritizeImage)} />
+    <img alt={alt} src={src} data-priority={belowIntro ? 'low' : String(shouldPrioritizeImage)} />
   ),
 }));
 const slide: LaunchProductSlide = {
@@ -84,6 +86,19 @@ describe('accessible tech homepage', () => {
     expect(
       screen.getByRole('link', { name: 'Give your device a second life' })
     ).toHaveAttribute('href', '/ogabassey/repairs');
+    const serviceNav = screen.getByRole('navigation', {
+      name: 'Device services and support',
+    });
+    const search = screen.getByRole('form', { name: 'Device search' });
+    expect(search.compareDocumentPosition(serviceNav)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(
+      within(serviceNav).getByRole('link', { name: 'Device Protection' })
+    ).toHaveAttribute('href', '/ogabassey#device-protection');
+    expect(
+      screen.getByRole('region', { name: 'Device Protection' })
+    ).toHaveTextContent('screen and liquid damage');
     const ownership = within(
       screen.getByRole('region', { name: 'More ways to make it yours.' })
     );
@@ -91,14 +106,22 @@ describe('accessible tech homepage', () => {
     expect(ownership.getByText(/3–6 months/)).toBeInTheDocument();
     expect(screen.getByText(/not all wallet balances/)).toBeInTheDocument();
   });
-  it('uses the published product and prioritises only its mobile LCP image', () => {
+  it('uses the published product without competing with the mobile intro', () => {
     render(<Hero slides={[slide]} />);
     expect(
       screen.getByRole('link', { name: 'A published device — Shop now' })
     ).toHaveAttribute('href', slide.href);
     expect(screen.getAllByAltText('Published phone')[0]).toHaveAttribute(
       'data-priority',
-      'true'
+      'low'
+    );
+    expect(screen.getAllByAltText('Published phone')[1]).toHaveAttribute(
+      'fetchpriority',
+      'low'
+    );
+    expect(screen.getAllByAltText('Published phone')[1]).toHaveAttribute(
+      'loading',
+      'lazy'
     );
     expect(screen.getByText('₦200,000')).toBeInTheDocument();
   });
@@ -106,11 +129,15 @@ describe('accessible tech homepage', () => {
     render(<Hero slides={[]} />);
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(document.querySelector('.oa-hero-illustration img')).toHaveAttribute(
+      'decoding',
+      'sync'
+    );
     expect(
       screen.getByRole('link', { name: 'Find your device' })
     ).toHaveAttribute('href', '/products');
     expect(
-      within(screen.getByRole('navigation')).getAllByRole('link')
+      within(screen.getByRole('navigation', { name: 'Shop device categories' })).getAllByRole('link')
     ).toHaveLength(4);
   });
   it('honours the upstream document heading and the alternate mobile layout', () => {

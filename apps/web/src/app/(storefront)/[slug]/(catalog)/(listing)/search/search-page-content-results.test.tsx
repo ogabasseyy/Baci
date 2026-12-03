@@ -171,7 +171,17 @@ describe('SearchPageContent results', () => {
       searchParams: Promise.resolve({ q: 'iphone', page: '1' }),
     });
 
-    render(result as React.ReactElement);
+    const reactErrors = vi.spyOn(console, 'error');
+    try {
+      render(result as React.ReactElement);
+      expect(
+        reactErrors.mock.calls.some(([message]) =>
+          String(message).includes('Encountered two children with the same key')
+        )
+      ).toBe(false);
+    } finally {
+      reactErrors.mockRestore();
+    }
 
     expect(
       screen.getByRole('heading', { name: /Search Results/i })

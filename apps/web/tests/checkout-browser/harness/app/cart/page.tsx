@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CartPageMobileCheckoutBar } from '@/components/storefront/ogabassey/pages/cart-page-mobile-checkout-bar';
+import { cartPageStyles } from '@/components/storefront/ogabassey/pages/cart-page-styles';
 import { CartPageSummaryPanel } from '@/components/storefront/ogabassey/pages/cart-page-summary-panel';
 import { useCart } from '@/hooks/cart';
 import '@/app/(storefront)/storefront-core.css';
@@ -32,7 +33,10 @@ export default function Cart() {
     router.push(manualQa ? '/checkout?qa=manual' : '/checkout');
   };
   return (
-    <main>
+    <main className="ogabassey-cart-page">
+      <style href="ogabassey-cart-page" precedence="high">
+        {cartPageStyles}
+      </style>
       <h1>Fixture cart</h1>
       {cart.map((item) => (
         <p key={item.cartItemId}>{item.name}</p>

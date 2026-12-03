@@ -2,8 +2,10 @@ import { Check, ShoppingCart } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import type React from 'react';
+import categoryStyles from './product-card-category.module.css';
 
 interface ProductCardQuickAddProps {
+  appearance?: 'category';
   handleCartClick: (event: React.MouseEvent) => void;
   isAdded: boolean;
   productHref: Route;
@@ -18,6 +20,7 @@ interface ProductCardQuickAddProps {
  * announced "Added to cart" confirmation.
  */
 export function ProductCardQuickAdd({
+  appearance,
   handleCartClick,
   isAdded,
   productHref,
@@ -25,6 +28,7 @@ export function ProductCardQuickAdd({
   requiresSelection,
   showPlusOne,
 }: ProductCardQuickAddProps) {
+  const category = appearance === 'category';
   return (
     <>
       {/* A thumb covers the small cart button on a phone, so the
@@ -48,7 +52,7 @@ export function ProductCardQuickAdd({
           href={productHref}
           prefetch={false}
           aria-label={`Choose options for ${productName}`}
-          className="absolute bottom-2 right-2 md:bottom-3 md:right-3 z-20 h-9 w-9 md:h-10 md:w-10 flex items-center justify-center rounded-full shadow-lg border border-gray-100 transition-all duration-300 pointer-events-auto active:scale-95 bg-white text-gray-900 md:hover:bg-primary md:hover:text-white md:hover:border-primary overflow-visible"
+          className={`absolute bottom-2 right-2 md:bottom-3 md:right-3 z-20 h-9 w-9 md:h-10 md:w-10 flex items-center justify-center rounded-full border transition-colors pointer-events-auto active:scale-95 overflow-visible ${category ? categoryStyles.cart : 'shadow-lg border-gray-100 bg-white text-gray-900 md:hover:bg-primary md:hover:text-white md:hover:border-primary'}`}
         >
           <ShoppingCart
             size={16}
@@ -68,7 +72,9 @@ export function ProductCardQuickAdd({
           className={`absolute bottom-2 right-2 md:bottom-3 md:right-3 z-20 h-9 w-9 md:h-10 md:w-10 flex items-center justify-center rounded-full shadow-lg border transition-all duration-300 pointer-events-auto active:scale-95 overflow-visible ${
             isAdded
               ? 'bg-primary text-white border-primary'
-              : 'bg-white text-gray-900 border-gray-100 md:hover:bg-primary md:hover:text-white md:hover:border-primary'
+              : category
+                ? categoryStyles.cart
+                : 'bg-white text-gray-900 border-gray-100 md:hover:bg-primary md:hover:text-white md:hover:border-primary'
           }`}
         >
           {isAdded ? (

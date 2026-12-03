@@ -1,5 +1,7 @@
 'use client';
 
+import './insurance-editorial.css';
+
 import {
   normalizeInsuranceCertificateUrl,
   normalizeInsuranceFlowUrl,
@@ -126,9 +128,12 @@ export function InsurancePolicyClient({
 
   if (error || !policy) {
     return (
-      <div className="flex flex-col items-center justify-center gap-y-4 py-12">
-        <AlertTriangle className="size-12 text-muted-foreground" />
-        <h2 className="text-xl font-semibold">Policy Not Found</h2>
+      <div className="oga-insurance oga-insurance-empty container mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-12">
+        <AlertTriangle
+          aria-hidden="true"
+          className="size-10 text-muted-foreground"
+        />
+        <h1 className="text-xl font-semibold">Policy Not Found</h1>
         <p className="text-muted-foreground text-center max-w-md">{error}</p>
         <Button onClick={() => router.back()}>Go Back</Button>
       </div>
@@ -139,8 +144,8 @@ export function InsurancePolicyClient({
   const certificateUrl = toSafeExternalUrl(policy.certificateUrl);
 
   return (
-    <div className="container max-w-3xl py-8 space-y-8">
-      <div>
+    <div className="oga-insurance container max-w-3xl py-8 space-y-8">
+      <div className="oga-insurance-heading">
         <h1 className="text-2xl font-bold tracking-tight">
           Standard Insurance Policy
         </h1>
@@ -167,40 +172,40 @@ export function InsurancePolicyClient({
           </Badge>
         </CardHeader>
         <CardContent className="grid gap-4 pt-4">
-          <div className="grid grid-cols-2 gap-4">
+          <dl className="oga-insurance-facts grid grid-cols-2 gap-4">
             <div>
-              <div className="text-sm font-medium text-muted-foreground">
+              <dt className="text-sm font-medium text-muted-foreground">
                 Start Date
-              </div>
-              <div className="font-semibold">
+              </dt>
+              <dd className="font-semibold">
                 {formatPolicyDate(policy.startDate)}
-              </div>
+              </dd>
             </div>
             <div>
-              <div className="text-sm font-medium text-muted-foreground">
+              <dt className="text-sm font-medium text-muted-foreground">
                 Expiry Date
-              </div>
-              <div className="font-semibold">
+              </dt>
+              <dd className="font-semibold">
                 {formatPolicyDate(policy.expiryDate)}
-              </div>
+              </dd>
             </div>
             <div>
-              <div className="text-sm font-medium text-muted-foreground">
+              <dt className="text-sm font-medium text-muted-foreground">
                 Coverage Amount
-              </div>
-              <div className="font-semibold">
+              </dt>
+              <dd className="font-semibold">
                 ₦{policy.coverage.toLocaleString(POLICY_LOCALE)}
-              </div>
+              </dd>
             </div>
             <div>
-              <div className="text-sm font-medium text-muted-foreground">
+              <dt className="text-sm font-medium text-muted-foreground">
                 Premium Paid
-              </div>
-              <div className="font-semibold">
+              </dt>
+              <dd className="font-semibold">
                 ₦{policy.premium.toLocaleString(POLICY_LOCALE)}
-              </div>
+              </dd>
             </div>
-          </div>
+          </dl>
 
           <Separator className="my-2" />
 
@@ -208,7 +213,7 @@ export function InsurancePolicyClient({
             <div className="text-sm font-medium text-muted-foreground mb-2">
               Insured Item
             </div>
-            <div className="flex items-center gap-2 p-3 border rounded-md bg-muted/40">
+            <div className="oga-insurance-device flex flex-wrap items-center gap-2 p-3 border rounded-md bg-muted/40">
               <ShieldCheck
                 className="size-5"
                 style={{ color: 'var(--store-primary)' }}
@@ -216,9 +221,11 @@ export function InsurancePolicyClient({
               <span className="font-medium">
                 {policy.itemsInsured?.product_name || 'Device'}
               </span>
-              <span className="text-xs text-muted-foreground ml-auto">
-                IMEI: {policy.itemsInsured?.imei}
-              </span>
+              {policy.itemsInsured?.imei && (
+                <span className="text-xs text-muted-foreground sm:ml-auto">
+                  IMEI: {policy.itemsInsured.imei}
+                </span>
+              )}
             </div>
           </div>
 
@@ -267,10 +274,10 @@ export function InsurancePolicyClient({
         />
       </Card>
 
-      <div className="rounded-lg border p-4 bg-muted/20">
-        <h3 className="font-semibold mb-2 flex items-center gap-2">
+      <div className="oga-insurance-notes rounded-lg border p-4 bg-muted/20">
+        <h2 className="font-semibold mb-2 flex items-center gap-2">
           <AlertTriangle className="size-4" /> Important Information
-        </h3>
+        </h2>
         <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1">
           <li>Claims must be reported within 48 hours of the incident.</li>
           <li>

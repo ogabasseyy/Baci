@@ -35,9 +35,11 @@ export function WalletContentSection(props: WalletContentSectionProps) {
     : { environment: 'staging' as const, status: 'unavailable' as const };
   return (
     <section aria-labelledby="wallet-page-title">
-      <h1 id="wallet-page-title" className="sr-only">
-        Wallet Balance
-      </h1>
+      {(stagingSelected || localSavings) && (
+        <h1 id="wallet-page-title" className="sr-only">
+          {stagingSelected ? 'Staging savings' : 'Wallet and savings'}
+        </h1>
+      )}
       {props.giftCardsHref && (
         <nav
           aria-label="Wallet Services"

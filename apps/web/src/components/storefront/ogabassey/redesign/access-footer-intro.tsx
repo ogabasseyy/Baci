@@ -19,7 +19,7 @@ export function AccessFooterIntro({
   return (
     <>
       <style href="ogabassey-access-footer" precedence="high">{`
-        .oa-footer-intro,.oa-store-reviews{max-width:1400px;margin:0 auto;padding:48px 24px;color:var(--store-background-text,#171717)}
+        .oa-footer-intro,.oa-store-reviews{padding:48px 16px;color:var(--store-background-text,#171717)}
         .oa-footer-intro{display:flex;gap:32px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--ogabassey-border,#ddd)}
         .oa-footer-intro h2,.oa-store-reviews h2{font-size:clamp(32px,4vw,56px);line-height:1.08;letter-spacing:-.045em;font-weight:800;margin:8px 0 16px}
         .oa-footer-intro p,.oa-store-reviews p{line-height:1.6}.oa-footer-kicker{font-size:11px;text-transform:uppercase;letter-spacing:.12em}
@@ -28,6 +28,7 @@ export function AccessFooterIntro({
         .oa-store-review-list{display:flex;gap:16px;overflow-x:auto;margin-top:24px;scroll-snap-type:x proximity;padding-bottom:12px}
         .oa-store-review-list article{flex:0 0 min(320px,85vw);padding:24px;border:1px solid var(--ogabassey-border,#ddd);border-radius:20px;scroll-snap-align:start;background:var(--ogabassey-surface,var(--store-background,#fff))}
         .oa-store-review-list blockquote{margin:16px 0;font-size:14px;line-height:1.6}.oa-store-review-list a{font-size:13px;text-decoration:underline;text-underline-offset:4px}
+        @media(min-width:768px){.oa-footer-intro,.oa-store-reviews{padding-inline:24px}}
         @media(max-width:640px){.oa-footer-intro{align-items:start;flex-direction:column}}
       `}</style>
       {showReviews ? <AccessStoreReviews placeId={placeId} /> : null}

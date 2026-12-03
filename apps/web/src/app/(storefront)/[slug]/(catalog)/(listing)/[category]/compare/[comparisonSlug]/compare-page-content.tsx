@@ -11,6 +11,7 @@ import { loadComparePage } from '@/lib/storefront-compare/load-compare-page';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isDomainIdentifier } from '@/lib/validation';
+import { CompareRouteStyles } from '../../../compare/compare-route-styles';
 import { CompareComparisonTable } from './compare-comparison-table';
 import { ComparePageBreadcrumb } from './compare-page-breadcrumb';
 import { CompareRelatedLinks } from './compare-related-links';
@@ -124,6 +125,7 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
 
   return (
     <>
+      <CompareRouteStyles />
       <JsonLd
         data={schemas.breadcrumb as unknown as JsonLdData<BreadcrumbList>}
       />
@@ -139,8 +141,8 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
         the global shadcn tokens — and establishes its own light surface so the
         content is readable on the dark storefront shell (matching the PDP).
       */}
-      <div className="min-h-[70vh] bg-store-background text-store-background-text">
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="compare-route min-h-[70vh]">
+        <div className="compare-wrap py-8">
           <ComparePageBreadcrumb
             breadcrumbItems={page.breadcrumbItems}
             fallbackTerminalName={page.heading}
@@ -170,7 +172,7 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
             </ul>
           </section>
 
-          <section className="mt-8 rounded-2xl border border-store-border bg-store-background-text/5 p-5">
+          <section className="compare-guide mt-8 rounded-2xl border border-store-border bg-store-background-text/5 p-5">
             <h2 className="text-xl font-semibold">
               How to use this comparison
             </h2>
@@ -204,7 +206,7 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
                 {page.faqItems.map((item) => (
                   <article
                     key={item.question}
-                    className="rounded-2xl border border-store-border p-4"
+                    className="compare-surface rounded-2xl border border-store-border p-5"
                   >
                     <h3 className="text-base font-medium text-store-background-text">
                       {item.question}
@@ -227,7 +229,7 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
                 {page.guideLinks.map((link) => (
                   <li
                     key={link.href}
-                    className="space-y-1 rounded-2xl border border-store-border p-4"
+                    className="compare-surface space-y-1 rounded-2xl border border-store-border p-4"
                   >
                     <a
                       href={link.href}

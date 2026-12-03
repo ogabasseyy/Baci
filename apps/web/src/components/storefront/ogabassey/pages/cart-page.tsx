@@ -30,6 +30,7 @@ import {
   CartPagePodSplitView,
   CartRemovedOnlineNotice,
 } from './cart-page-pod-split-view';
+import { cartPageStyles } from './cart-page-styles';
 import { CartPageSummaryPanel } from './cart-page-summary-panel';
 import { useCartPagePodSplit } from './use-cart-page-pod-split';
 
@@ -182,8 +183,11 @@ export const CartPage: React.FC<CartPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
-      <div className="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-6 w-full flex-1 flex flex-col">
+    <div className="ogabassey-cart-page">
+      <style href="ogabassey-cart-page" precedence="high">
+        {cartPageStyles}
+      </style>
+      <div className="ogabassey-cart-page__content">
         <CartPageHeader cartCount={displayCart.length} />
 
         <CartRemovedOnlineNotice
@@ -195,8 +199,8 @@ export const CartPage: React.FC<CartPageProps> = ({
         {displayCart.length === 0 ? (
           <CartPageEmptySection basePath={basePath || '/'} />
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-            <div className="lg:col-span-8 space-y-4">
+          <div className="ogabassey-cart-page__layout">
+            <div className="ogabassey-cart-page__items">
               {podSplit.isSplitPodCart ? (
                 <CartPagePodSplitView
                   displayCartTotal={displayCartTotal}

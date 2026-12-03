@@ -58,6 +58,12 @@ describe('Ogabassey account deletion guidance', () => {
       expect(
         screen.getByRole('link', { name: 'Privacy Policy' })
       ).toHaveAttribute('href', '/ogabassey/privacy');
+      expect(
+        screen.getByRole('link', { name: 'Email your deletion request' })
+      ).toHaveAttribute(
+        'href',
+        'mailto:privacy@ogabassey.com?subject=Account%20deletion%20request'
+      );
     } finally {
       vi.unstubAllEnvs();
     }

@@ -146,7 +146,9 @@ export function OgabasseyPdpCriticalShell({
         </nav>
         <div data-ogabassey-pdp-grid>
           <div data-ogabassey-pdp-image-frame>
-            <span data-ogabassey-pdp-image-eyebrow>Your next possibility</span>
+            {product.brand ? (
+              <span data-ogabassey-pdp-image-eyebrow>{product.brand}</span>
+            ) : null}
             <OgabasseyPdpCriticalProductImage
               alt={product.name}
               fallbackImage={fallbackImage || product.image}
@@ -154,7 +156,6 @@ export function OgabasseyPdpCriticalShell({
             <OgabasseyPdpCriticalConditionBadge
               fallbackCondition={product.condition}
             />
-            <span data-ogabassey-pdp-gallery-brand>{product.brand}</span>
             <div data-ogabassey-pdp-gallery-note>
               <span>Made for your next chapter.</span>
               <span>Keep good tech going.</span>

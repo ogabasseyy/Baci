@@ -9,12 +9,15 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { preload } from 'react-dom';
 import { asRoute } from '@/lib/routes';
 import { HeroBigImage } from '../components/hero-desktop-grid';
 import type { LaunchProductSlide } from '../components/LaunchCarousel';
 import { MobileLcpHeroImage } from '../components/mobile-lcp-hero-image';
 import { AccessBenefits } from './access-benefits';
+import { ACCESS_HERO_AVIF } from './access-hero-image';
 import { AccessHeroSearch } from './access-hero-search';
+import { AccessServiceNav } from './access-service-nav';
 import { AccessStyles } from './access-styles';
 
 interface AccessHomeHeroProps {
@@ -38,6 +41,14 @@ export function Hero({
   reserve = false,
   searchPlacement = 'below-description',
 }: AccessHomeHeroProps) {
+  if (!reserve) {
+    preload(ACCESS_HERO_AVIF, {
+      as: 'image',
+      type: 'image/avif',
+      fetchPriority: 'high',
+    });
+  }
+
   const slide = reserve ? undefined : slides[0];
   const Heading = omitDocumentHeading ? 'h2' : 'h1';
   const href = (path: string) => asRoute(`${basePath}${path}`);
@@ -78,6 +89,26 @@ export function Hero({
             {searchPlacement === 'below-description' && (
               <AccessHeroSearch basePath={basePath} reserve={reserve} />
             )}
+          </div>
+          <div className="oa-service-slot">
+            {reserve ? null : <AccessServiceNav basePath={basePath} />}
+          </div>
+          <div className="oa-hero-illustration" aria-hidden="true">
+            {!reserve && (
+              <picture>
+                <source type="image/avif" srcSet={ACCESS_HERO_AVIF} />
+                <img
+                  alt=""
+                  src="/ogabassey/mobile-hero-devices.webp"
+                  width={660}
+                  height={220}
+                  fetchPriority="high"
+                  decoding="sync"
+                />
+              </picture>
+            )}
+          </div>
+          <div className="oa-hero-actions">
             <div className="oa-actions">
               {action(
                 '/products',
@@ -130,6 +161,7 @@ export function Hero({
                   <>
                     <div className="oa-mobile-art">
                       <MobileLcpHeroImage
+                        belowIntro
                         alt={slide.imageAlt}
                         src={slide.imageUrl}
                         imageFit="contain"
@@ -137,7 +169,11 @@ export function Hero({
                       />
                     </div>
                     <div className="oa-desktop-art">
-                      <HeroBigImage alt={slide.imageAlt} src={slide.imageUrl} />
+                      <HeroBigImage
+                        alt={slide.imageAlt}
+                        belowIntro
+                        src={slide.imageUrl}
+                      />
                     </div>
                   </>
                 ) : (

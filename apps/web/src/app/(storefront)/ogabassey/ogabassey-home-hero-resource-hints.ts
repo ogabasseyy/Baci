@@ -28,7 +28,9 @@ import { ogabasseyHomeHeroResourceHintProjection } from '@/lib/ogabassey-home-he
  * in `ogabassey-pdp-product-resource-hints.ts`).
  */
 export function preloadOgabasseyHomeHeroResources(
-  src: string | null | undefined
+  src: string | null | undefined,
+  fetchPriority: 'high' | 'low' = 'high',
+  minimumViewportHeight?: number
 ): void {
   try {
     const candidate = src?.trim();
@@ -51,10 +53,12 @@ export function preloadOgabasseyHomeHeroResources(
 
     preload(projection.href, {
       as: projection.as,
-      fetchPriority: projection.fetchPriority,
+      fetchPriority,
       imageSizes: projection.imageSizes,
       imageSrcSet: projection.imageSrcSet,
-      media: projection.media,
+      media: minimumViewportHeight
+        ? `${projection.media} and (min-height: ${minimumViewportHeight}px)`
+        : projection.media,
       type: projection.type,
     });
   } catch (error) {

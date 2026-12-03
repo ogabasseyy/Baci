@@ -150,12 +150,16 @@ describe('hero search experiments', () => {
     const nav = within(
       screen.getByRole('navigation', { name: 'Device services and support' })
     );
+    expect(nav.getAllByRole('link')).toHaveLength(8);
     for (const [name, path] of [
       ['IMEI Checker', '/imei-check'],
-      ['Repairs', '/repairs'],
-      ['Swap / Trade-in', '/swap'],
-      ['Wallet', '/wallet'],
-      ['Blog', '/blog'],
+      ['Repair Lab', '/repairs'],
+      ['Swap/Trade', '/swap'],
+      ['Pay Small Small', '#ways-to-own'],
+      ['Save & Earn', '/wallet'],
+      ['Return Policy', '/returns'],
+      ['Device Protection', '#device-protection'],
+      ['SuperQuiz', '/quiz'],
     ]) {
       expect(nav.getByRole('link', { name })).toHaveAttribute(
         'href',

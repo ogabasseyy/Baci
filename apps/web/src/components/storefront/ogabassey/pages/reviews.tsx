@@ -1,19 +1,27 @@
 'use client';
 
-import { Loader2, Star, X } from 'lucide-react';
-import type React from 'react';
-import { useState, useEffect } from 'react';
+import { History, Loader2, Star } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
-import { EmptyState } from '../components/empty-state';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import type { StorefrontTransformedOrder, StorefrontTransformedOrderItem } from '@baci/shared';
+import type {
+  StorefrontTransformedOrder,
+  StorefrontTransformedOrderItem,
+} from '@baci/shared';
+import {
+  ReviewRatingDialog,
+  type ReviewRatingProduct,
+} from './review-rating-dialog';
 
-interface Product {
+interface Review {
   id: string;
-  name: string;
-  image: string;
-  price: string;
+  product_id: string;
+  rating: number;
+  status: string;
+  created_at: string;
+  body?: string | null;
+  products?: { name?: string; images?: string[] } | null;
 }
 
 // Module-scope helper: keeps try/catch out of the component body so React
@@ -24,7 +32,7 @@ async function fetchReviewPageData(
   customerEmail: string
 ): Promise<{
   orders: StorefrontTransformedOrder[] | null;
-  reviews: unknown[] | null;
+  reviews: Review[] | null;
 }> {
   try {
     // 1. Fetch Orders to find pending reviews
@@ -39,7 +47,7 @@ async function fetchReviewPageData(
     const reviewsRes = await fetch(
       `/api/reviews?merchantId=${merchantId}&customerEmail=${encodeURIComponent(customerEmail)}`
     );
-    const reviewsData = (await reviewsRes.json()) as { reviews?: unknown[] };
+    const reviewsData = (await reviewsRes.json()) as { reviews?: Review[] };
 
     return {
       orders: ordersData.orders ?? null,
@@ -51,132 +59,35 @@ async function fetchReviewPageData(
   }
 }
 
-
-
-interface RatingModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  product: Product | null;
-  onSubmit: (rating: number) => void;
-}
-
-const RatingModal: React.FC<RatingModalProps> = ({
-  isOpen,
-  onClose,
-  product,
-  onSubmit,
-}) => {
-  const [rating, setRating] = useState(0);
-  const [hoverRating, setHoverRating] = useState(0);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (!isOpen || !product) return null;
-
-  const handleSubmit = () => {
-    if (rating === 0) return;
-    setIsSubmitting(true);
-    // Simulate network request
-    setTimeout(() => {
-      setIsSubmitting(false);
-      onSubmit(rating);
-      onClose();
-      setRating(0); // Reset for next time
-    }, 1500);
-  };
-
+function ReviewEmptyState({ history = false }: { history?: boolean }) {
+  const Icon = history ? History : Star;
   return (
-    <div className="fixed inset-0 z-100 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-        onClick={onClose}
-        aria-label="Close modal"
-      />
-      <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl relative z-10 p-6 animate-in zoom-in-95 duration-200">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
-        >
-          <X size={20} />
-        </button>
-
-        <div className="text-center mb-6">
-          <div className="ogabassey-product-card-image-surface size-16 bg-gray-50 rounded-xl border border-gray-100 p-2 mx-auto mb-4 flex items-center justify-center relative">
-            <CdnFormatImage
-              src={product.image}
-              alt={product.name}
-              fill sizes="64px"
-              className="object-contain mix-blend-multiply p-2"
-            />
-          </div>
-          <h3 className="font-bold text-gray-900 text-lg mb-1">
-            {product.name}
-          </h3>
-          <p className="text-sm text-gray-500">
-            How would you rate this product?
-          </p>
-        </div>
-
-        {/* Star Rating Interaction */}
-        <div className="flex justify-center gap-2 mb-8">
-          {[1, 2, 3, 4, 5].map((star) => (
-            <button
-              key={star}
-              type="button"
-              onMouseEnter={() => setHoverRating(star)}
-              onMouseLeave={() => setHoverRating(0)}
-              onClick={() => setRating(star)}
-              className="transition-transform hover:scale-110 active:scale-95 focus:outline-hidden"
-            >
-              <Star
-                size={32}
-                className={`transition-colors duration-200 ${(hoverRating || rating) >= star
-                  ? 'fill-yellow-400 text-yellow-400 drop-shadow-xs'
-                  : 'text-gray-200 fill-gray-50'
-                  }`}
-                strokeWidth={1.5}
-              />
-            </button>
-          ))}
-        </div>
-
-        {/* Feedback Text */}
-        <div className="text-center text-sm font-bold text-gray-900 h-6 mb-6">
-          {(hoverRating || rating) === 1 && 'Poor 😞'}
-          {(hoverRating || rating) === 2 && 'Fair 😐'}
-          {(hoverRating || rating) === 3 && 'Good 🙂'}
-          {(hoverRating || rating) === 4 && 'Very Good 😄'}
-          {(hoverRating || rating) === 5 && 'Excellent! 🤩'}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={rating === 0 || isSubmitting}
-          className="w-full bg-red-600 hover:bg-red-700 disabled:bg-gray-200 disabled:text-gray-400 text-white font-bold py-3.5 rounded-xl transition-all shadow-lg hover:shadow-red-200 active:scale-[0.98] flex items-center justify-center gap-2"
-        >
-          {isSubmitting ? (
-            <Loader2 className="animate-spin" size={20} />
-          ) : (
-            'Submit Review'
-          )}
-        </button>
-      </div>
+    <div className="grid min-h-56 justify-items-center content-center rounded-2xl border border-dashed border-store-border bg-(--ogabassey-surface-muted) p-6 text-center">
+      <Icon aria-hidden="true" className="mb-3 size-6 text-store-primary" />
+      <h2 className="font-semibold">
+        {history ? 'No Review History' : 'No Pending Reviews'}
+      </h2>
+      <p className="mt-2 text-sm text-store-background-text/75">
+        {history
+          ? 'Your past reviews will appear here.'
+          : 'Delivered purchases that you can review will appear here.'}
+      </p>
     </div>
   );
-};
+}
 
-export const OgabasseyV2Reviews: React.FC = () => {
+export function OgabasseyV2Reviews() {
+  const rateTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [activeTab, setActiveTab] = useState<'pending' | 'history'>('pending');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const historyButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [selectedProduct, setSelectedProduct] =
+    useState<ReviewRatingProduct | null>(null);
 
   const { customer, isAuthenticated } = useCustomerAuth();
   const { merchant } = useMerchantSafe() || {};
 
   const [orders, setOrders] = useState<StorefrontTransformedOrder[]>([]);
-  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
 
   // Loading is derived instead of mirrored into state by the effect: we are
   // loading whenever the current auth/merchant/customer combination has not
@@ -200,7 +111,12 @@ export const OgabasseyV2Reviews: React.FC = () => {
 
   // Fetch data
   useEffect(() => {
-    if (!isAuthenticated || !merchant?.slug || !merchant?.id || !customer?.email) {
+    if (
+      !isAuthenticated ||
+      !merchant?.slug ||
+      !merchant?.id ||
+      !customer?.email
+    ) {
       return;
     }
 
@@ -223,7 +139,9 @@ export const OgabasseyV2Reviews: React.FC = () => {
   // Derive "Pending" items from Delivered orders
   // Flatten orders into items, filter only delivered, exclude items already reviewed
   const pendingItems = orders
-    .filter((o) => o.shipping_status === 'delivered' || o.status === 'Delivered') // Support both status fields
+    .filter(
+      (o) => o.shipping_status === 'delivered' || o.status === 'Delivered'
+    ) // Support both status fields
     .flatMap((order) =>
       (order.items ?? []).map((item) => ({
         ...item,
@@ -231,29 +149,25 @@ export const OgabasseyV2Reviews: React.FC = () => {
         orderId: order.id,
         // Ensure image structure matches Product interface
         image: item.image || item.product_image || '/placeholder.png',
-        price: item.price,
       }))
     )
+    .filter((item) => item.product_id)
     .filter((item) => {
       // Check if this product has already been reviewed by the user
       // Note: This check is simple; robust systems might allow re-reviewing different instances
-      return !reviews.some((r) => r.product_id === item.id || r.product_id === item.product_id);
+      return !reviews.some((r) => r.product_id === item.product_id);
     });
 
   const handleOpenRate = (item: StorefrontTransformedOrderItem) => {
-    // Map item to Product interface expected by modal
-    const productToRate: Product = {
-      id: item.id || item.product_id, // fallback
+    setSelectedProduct({
+      id: item.product_id,
       name: item.name,
       image: item.image || item.image_url || '/placeholder.png',
-      price: item.price?.toString() || '0',
-    };
-    setSelectedProduct(productToRate);
-    setIsModalOpen(true);
+    });
   };
 
   const handleRateSubmit = async (rating: number) => {
-    if (!selectedProduct || !merchant || !customer) return;
+    if (!selectedProduct || !merchant || !customer) return false;
 
     try {
       const res = await fetch('/api/reviews', {
@@ -263,14 +177,16 @@ export const OgabasseyV2Reviews: React.FC = () => {
           productId: selectedProduct.id,
           merchantId: merchant.id,
           customerEmail: customer.email,
-          customerName: `${customer.first_name || ''} ${customer.last_name || ''}`.trim() || 'Anonymous',
+          customerName:
+            `${customer.first_name || ''} ${customer.last_name || ''}`.trim() ||
+            'Anonymous',
           rating,
           body: 'Rated via Quick Rate', // Simple default or expand modal to capture text
         }),
       });
 
       if (res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as { review: Review };
         // Optimistically update UI
         const newReview = {
           ...data.review,
@@ -282,92 +198,107 @@ export const OgabasseyV2Reviews: React.FC = () => {
 
         setReviews((prev) => [newReview, ...prev]);
         setActiveTab('history');
+        return true;
       }
     } catch (err) {
       console.error('Failed to submit review', err);
     }
+    return false;
   };
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <Loader2 className="animate-spin text-gray-400" size={32} />
+      <div className="min-h-72 bg-store-background flex items-center justify-center">
+        <p
+          className="flex items-center gap-3 text-store-background-text"
+          role="status"
+        >
+          <Loader2
+            className="motion-safe:animate-spin"
+            size={24}
+            aria-hidden="true"
+          />{' '}
+          Loading your reviews…
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-          <Star className="text-red-600 fill-red-600" />
-          My Reviews
-        </h1>
-
-        <div className="flex border-b border-gray-200 mb-6">
+    <div className="min-h-[65vh] bg-store-background text-store-background-text pb-24 pt-8 md:pb-16 md:pt-14">
+      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
+        <header className="mb-8">
+          <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
+            My Reviews
+          </h1>
+          <p className="mt-3 text-store-background-text/75">
+            Rate products from delivered orders and see your past reviews.
+          </p>
+        </header>
+        <div
+          role="group"
+          aria-label="Review filters"
+          className="mb-6 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-store-border bg-(--ogabassey-surface-muted) p-1"
+        >
           <button
             type="button"
             onClick={() => setActiveTab('pending')}
-            className={`pb-3 px-6 font-medium text-sm transition-colors relative ${activeTab === 'pending' ? 'text-red-600' : 'text-gray-500 hover:text-gray-800'}`}
+            aria-pressed={activeTab === 'pending'}
+            className="min-h-11 rounded-lg px-4 text-sm font-semibold text-store-background-text/75 hover:bg-store-background aria-pressed:bg-store-background aria-pressed:text-store-primary aria-pressed:shadow-sm focus-visible:outline-2 focus-visible:outline-store-primary"
           >
             To Review ({pendingItems.length})
-            {activeTab === 'pending' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-red-600" />
-            )}
           </button>
           <button
             type="button"
+            ref={historyButtonRef}
             onClick={() => setActiveTab('history')}
-            className={`pb-3 px-6 font-medium text-sm transition-colors relative ${activeTab === 'history' ? 'text-red-600' : 'text-gray-500 hover:text-gray-800'}`}
+            aria-pressed={activeTab === 'history'}
+            className="min-h-11 rounded-lg px-4 text-sm font-semibold text-store-background-text/75 hover:bg-store-background aria-pressed:bg-store-background aria-pressed:text-store-primary aria-pressed:shadow-sm focus-visible:outline-2 focus-visible:outline-store-primary"
           >
             History ({reviews.length})
-            {activeTab === 'history' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-red-600" />
-            )}
           </button>
         </div>
 
         {activeTab === 'pending' ? (
           <div className="space-y-4">
             {pendingItems.length > 0 ? (
-              pendingItems.map((item, idx) => (
+              pendingItems.map((item) => (
                 <div
-                  // Use composite key if needed, or fallback
-                  key={`${item.id}-${idx}`}
-                  className="bg-white p-4 rounded-xl border border-gray-100 flex items-center gap-4 shadow-sm hover:shadow-md transition-all"
+                  key={`${item.orderId}-${item.id}`}
+                  className="flex flex-wrap items-center gap-4 rounded-2xl border border-store-border bg-(--ogabassey-surface) p-4 sm:flex-nowrap"
                 >
                   <div className="ogabassey-product-card-image-surface size-16 bg-gray-50 rounded-lg p-2 shrink-0 border border-gray-100 relative">
                     <CdnFormatImage
                       src={item.image}
                       alt={item.name}
-                      fill sizes="64px"
+                      fill
+                      sizes="64px"
                       className="object-contain mix-blend-multiply p-1"
                     />
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-bold text-gray-900 text-sm mb-1">
+                    <h3 className="font-bold text-store-background-text text-sm mb-1">
                       {item.name}
                     </h3>
-                    <p className="text-xs text-gray-500">
-                      Purchased on {new Date(item.orderDate).toLocaleDateString()}
+                    <p className="text-xs text-store-background-text/75">
+                      Purchased on{' '}
+                      {new Date(item.orderDate).toLocaleDateString()}
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleOpenRate(item)}
-                    className="bg-red-600 text-white text-xs font-bold px-4 py-2 rounded-lg hover:bg-red-700 transition-colors shadow-sm active:scale-95"
+                    onClick={(event) => {
+                      rateTriggerRef.current = event.currentTarget;
+                      handleOpenRate(item);
+                    }}
+                    className="min-h-11 shrink-0 rounded-lg bg-store-primary px-4 text-sm font-bold text-store-primary-text hover:bg-store-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
                   >
                     Rate Now
                   </button>
                 </div>
               ))
             ) : (
-              <EmptyState
-                variant="reviews"
-                title="No Pending Reviews"
-                description="You have reviewed all your purchases."
-                compact
-              />
+              <ReviewEmptyState />
             )}
           </div>
         ) : (
@@ -376,7 +307,7 @@ export const OgabasseyV2Reviews: React.FC = () => {
               reviews.map((review) => (
                 <div
                   key={review.id}
-                  className="bg-white p-6 rounded-xl border border-gray-100 space-y-4 shadow-sm"
+                  className="rounded-2xl border border-store-border bg-(--ogabassey-surface) p-4 sm:p-6"
                 >
                   <div className="flex items-start gap-4">
                     <div className="ogabassey-product-card-image-surface size-12 bg-gray-50 rounded-lg p-1 shrink-0 border border-gray-100 relative">
@@ -384,23 +315,29 @@ export const OgabasseyV2Reviews: React.FC = () => {
                         // Handle joined product data structure
                         src={review.products?.images?.[0] || '/placeholder.png'}
                         alt={review.products?.name || 'Product'}
-                        fill sizes="48px"
+                        fill
+                        sizes="48px"
                         className="object-contain mix-blend-multiply p-1"
                       />
                     </div>
                     <div className="flex-1">
-                      <div className="flex justify-between items-start">
-                        <h3 className="font-bold text-gray-900 text-sm">
+                      <div className="flex flex-wrap justify-between gap-x-3">
+                        <h3 className="font-bold text-store-background-text text-sm">
                           {review.products?.name || 'Product Name'}
                         </h3>
-                        <span className="text-xs text-gray-400">
+                        <span className="text-xs text-store-background-text/75">
                           {new Date(review.created_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1 my-1">
-                        {[...Array(5)].map((_, i) => (
+                      <div
+                        className="flex items-center gap-1 my-1"
+                        role="img"
+                        aria-label={`${review.rating} out of 5 stars`}
+                      >
+                        {[0, 1, 2, 3, 4].map((i) => (
                           <Star
                             key={i}
+                            aria-hidden="true"
                             size={14}
                             fill={i < review.rating ? '#FACC15' : 'none'}
                             className={
@@ -412,19 +349,22 @@ export const OgabasseyV2Reviews: React.FC = () => {
                         ))}
                       </div>
                       {review.body && (
-                        <p className="text-sm text-gray-600 mt-2">
+                        <p className="text-sm text-store-background-text/75 mt-2">
                           &quot;{review.body}&quot;
                         </p>
                       )}
 
                       {/* Status Badge */}
-                      <div className='mt-2'>
-                        <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${review.status === 'approved'
-                          ? 'bg-green-100 text-green-700'
-                          : review.status === 'rejected'
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-yellow-100 text-yellow-700'
-                          }`}>
+                      <div className="mt-2">
+                        <span
+                          className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
+                            review.status === 'approved'
+                              ? 'bg-green-100 text-green-700'
+                              : review.status === 'rejected'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-yellow-100 text-yellow-700'
+                          }`}
+                        >
                           {review.status}
                         </span>
                       </div>
@@ -433,24 +373,27 @@ export const OgabasseyV2Reviews: React.FC = () => {
                 </div>
               ))
             ) : (
-              <EmptyState
-                variant="history"
-                title="No Review History"
-                description="Your past reviews will appear here."
-                compact
-              />
+              <ReviewEmptyState history />
             )}
           </div>
         )}
       </div>
 
-      {/* Rating Modal */}
-      <RatingModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        product={selectedProduct}
-        onSubmit={handleRateSubmit}
-      />
+      {selectedProduct && (
+        <ReviewRatingDialog
+          onClose={() => setSelectedProduct(null)}
+          onRestoreFocus={() => {
+            const trigger = rateTriggerRef.current;
+            if (trigger?.isConnected) {
+              trigger.focus();
+            } else {
+              historyButtonRef.current?.focus();
+            }
+          }}
+          product={selectedProduct}
+          onSubmit={handleRateSubmit}
+        />
+      )}
     </div>
   );
-};
+}

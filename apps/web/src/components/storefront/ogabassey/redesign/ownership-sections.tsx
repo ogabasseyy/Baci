@@ -3,20 +3,20 @@ import {
   Leaf,
   ReceiptText,
   RefreshCw,
+  ShieldCheck,
   Smartphone,
   Wallet,
 } from 'lucide-react';
 import Link from 'next/link';
 import { asRoute } from '@/lib/routes';
-import { AccessStyles } from './access-styles';
 import { OwnershipCompare } from './ownership-compare';
 import { OWNERSHIP_STYLES } from './ownership-styles';
 
+/** Composed after the homepage hero or its styled streaming reserve. */
 export function OwnershipSections({ basePath = '' }: { basePath?: string }) {
   const href = (path: string) => asRoute(`${basePath}${path}`);
   return (
     <div className="oga-access">
-      <AccessStyles />
       <style href="ogabassey-ownership" precedence="high">
         {OWNERSHIP_STYLES}
       </style>
@@ -153,6 +153,21 @@ export function OwnershipSections({ basePath = '' }: { basePath?: string }) {
           <div data-ownership-compare>
             <OwnershipCompare basePath={basePath} />
           </div>
+        </section>
+        <section
+          className="oa-device-protection"
+          id="device-protection"
+          aria-labelledby="device-protection-title"
+        >
+          <h3 id="device-protection-title">Device Protection</h3>
+          <p>
+            Ogabassey Assurance is optional protection for eligible devices
+            against screen and liquid damage. Review availability and the fee
+            on the device in your cart before you pay.
+          </p>
+          <Link className="oa-textlink" href={href('/cart')} prefetch={false}>
+            Review your cart <ShieldCheck size={16} aria-hidden="true" />
+          </Link>
         </section>
         <section className="oa-planet" aria-labelledby="planet-title">
           <div className="oa-planet-symbol" aria-hidden="true">

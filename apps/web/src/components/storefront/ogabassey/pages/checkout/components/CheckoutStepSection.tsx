@@ -35,7 +35,8 @@ export function CheckoutStepSection({
   }, [active, focusOnActivate]);
   return (
     <div
-      className={`bg-white rounded-2xl shadow-sm border ${active ? 'border-store-primary ring-1 ring-store-primary/20' : 'border-gray-100'} transition-all duration-300`}
+      data-active={active}
+      className={`ogabassey-checkout-page__step bg-white rounded-2xl shadow-sm border ${active ? 'border-store-primary ring-1 ring-store-primary/20' : 'border-gray-100'} transition-all duration-300`}
     >
       <h2>
         <button

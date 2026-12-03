@@ -97,9 +97,9 @@ export default function RewardsPage() {
   // Loading state
   if (!merchantId) {
     return (
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
+      <div className="mx-auto w-full max-w-5xl px-4 py-10 text-store-background-text md:px-6 md:py-16">
         <h1 className="sr-only">Rewards</h1>
-        <div className="space-y-6">
+        <div role="status" aria-label="Loading rewards" className="space-y-6">
           <Skeleton className="h-10 w-48" />
           <Skeleton className="h-48 w-full" />
           <Skeleton className="h-64 w-full" />
@@ -119,16 +119,18 @@ export default function RewardsPage() {
     : 'Member';
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">My Rewards</h1>
+    <div className="mx-auto w-full max-w-5xl px-4 py-10 text-store-background-text md:px-6 md:py-16">
+      <header className="mb-8 border-store-border border-b pb-6">
+        <h1 className="mb-3 text-4xl font-bold tracking-tight md:text-5xl">
+          My Rewards
+        </h1>
         <p className="text-muted-foreground">
-          Earn points, unlock rewards, and enjoy exclusive member benefits
+          View your points, available rewards, and member benefits.
         </p>
-      </div>
+      </header>
 
       {showSkeleton ? (
-        <div className="space-y-6">
+        <div role="status" aria-label="Loading rewards" className="space-y-6">
           <Skeleton className="h-48 w-full" />
           <Skeleton className="h-64 w-full" />
         </div>
@@ -158,11 +160,11 @@ export default function RewardsPage() {
 
           {/* Tier Benefits */}
           {tierInfo && (
-            <Card>
+            <Card className="border-store-border bg-store-background-text/[0.025] shadow-none">
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="flex items-center gap-2">
-                    <Trophy className="size-5" />
+                    <Trophy aria-hidden="true" className="size-5" />
                     {displayTier} Member
                   </CardTitle>
                   <Badge
@@ -193,13 +195,19 @@ export default function RewardsPage() {
 
           {/* Tabs for Rewards and History */}
           <Tabs defaultValue="rewards">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="rewards" className="flex items-center gap-2">
-                <Gift className="size-4" />
+            <TabsList className="grid h-auto min-h-11 w-full grid-cols-2">
+              <TabsTrigger
+                value="rewards"
+                className="flex min-h-11 items-center gap-2"
+              >
+                <Gift aria-hidden="true" className="size-4" />
                 Rewards
               </TabsTrigger>
-              <TabsTrigger value="history" className="flex items-center gap-2">
-                <History className="size-4" />
+              <TabsTrigger
+                value="history"
+                className="flex min-h-11 items-center gap-2"
+              >
+                <History aria-hidden="true" className="size-4" />
                 History
               </TabsTrigger>
             </TabsList>

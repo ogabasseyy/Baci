@@ -22,6 +22,7 @@ interface BlogPostHero {
 interface BlogPostShellProps {
   /** `${basePath}/blog` — powers the breadcrumb and footer "back" links. */
   blogHref: string;
+  editorialTheme?: boolean;
   /** Rendered before the page chrome (draft banner, JSON-LD, view counter). */
   beforeChrome?: ReactNode;
   header: BlogPostHeaderProps;
@@ -41,6 +42,7 @@ interface BlogPostShellProps {
  */
 export function BlogPostShell({
   blogHref,
+  editorialTheme = false,
   beforeChrome,
   header,
   hero,
@@ -49,7 +51,13 @@ export function BlogPostShell({
   return (
     <>
       {beforeChrome}
-      <div className="min-h-screen bg-background">
+      <div
+        className={
+          editorialTheme
+            ? 'ogabassey-blog-article min-h-screen bg-background'
+            : 'min-h-screen bg-background'
+        }
+      >
         <div className="border-b border-border bg-background">
           <div className="container mx-auto px-4 py-4">
             <Link

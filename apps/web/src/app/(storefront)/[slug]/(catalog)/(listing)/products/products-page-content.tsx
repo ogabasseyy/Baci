@@ -31,6 +31,7 @@ import {
 } from '@/lib/validation';
 import { ProductIndexCard } from './product-index-card';
 import { ProductsPageDeferredLinkModules } from './products-page-deferred-link-modules';
+import '../ogabassey-index.css';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -153,8 +154,13 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
           <JsonLd data={collectionSchema} />
           <JsonLd data={breadcrumbSchema} />
 
-          <div className="min-h-screen bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-20 pt-6">
-            <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+          <div
+            data-ogabassey-index={
+              merchant.slug === 'ogabassey' ? 'products' : undefined
+            }
+            className="min-h-screen bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-20 pt-6"
+          >
+            <div className="oga-index-wrap mx-auto max-w-[1400px] px-4 md:px-6">
               <nav
                 aria-label="Breadcrumb"
                 className="flex items-center gap-2 text-sm text-store-background-text/55"
@@ -186,7 +192,7 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
                 </ol>
               </nav>
 
-              <div className="mt-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+              <div className="oga-index-heading mt-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                 <div className="space-y-2">
                   <h1 className="text-3xl font-bold text-store-background-text md:text-4xl">
                     Products
@@ -206,7 +212,7 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
               </div>
 
               {displayCategories.length > 0 && (
-                <section className="mt-8 rounded-3xl border border-store-background-text/10 bg-store-background p-5 shadow-sm">
+                <section className="oga-index-categories mt-8 rounded-3xl border border-store-background-text/10 bg-store-background p-5 shadow-sm">
                   <h2 className="text-lg font-semibold text-store-background-text">
                     Browse Categories
                   </h2>
@@ -226,7 +232,7 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
               )}
 
               {currentProductIndex.products.length === 0 ? (
-                <div className="mt-10 rounded-3xl border border-store-background-text/10 bg-store-background px-6 py-16 text-center shadow-sm">
+                <div className="oga-index-empty mt-10 rounded-3xl border border-store-background-text/10 bg-store-background px-6 py-16 text-center shadow-sm">
                   <h2 className="text-xl font-semibold text-store-background-text">
                     No products available
                   </h2>
@@ -247,7 +253,7 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
                     <div
                       role="group"
                       aria-labelledby="products-catalog-heading"
-                      className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4"
+                      className="oga-index-grid grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4"
                     >
                       {currentProductIndex.products.map((product, index) => (
                         <ProductIndexCard

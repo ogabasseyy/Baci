@@ -198,6 +198,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         {
           error:
             'Sign in with the email address that received this document link',
+          code: 'EMAIL_MISMATCH',
         },
         { status: 403 }
       );

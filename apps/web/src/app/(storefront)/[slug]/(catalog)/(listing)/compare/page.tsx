@@ -31,6 +31,7 @@ import { CompareHubIntroDescription } from './compare-hub-intro-description';
 import { buildCompareIndexSections } from './compare-index-discovery';
 import { CompareIndexFallback } from './compare-index-fallback';
 import { ComparePageContent } from './compare-page-content';
+import { CompareRouteStyles } from './compare-route-styles';
 
 interface CompareIndexPageProps {
   params: Promise<{ slug: string }>;
@@ -221,16 +222,15 @@ export async function CompareIndexRuntime(props: CompareIndexPageProps) {
   }
 
   return (
-    <div className="bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-20">
-      <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+    <div className="compare-route pb-20">
+      <div className="compare-wrap">
         <ComparePageContent omitIntro {...props} />
       </div>
     </div>
   );
 }
 
-const COMPARE_HUB_SHELL_CLASS =
-  'bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-4 pt-6';
+const COMPARE_HUB_SHELL_CLASS = 'compare-route pb-4 pt-6';
 
 async function CompareHubResolvedIntro({
   params,
@@ -257,8 +257,9 @@ async function CompareHubResolvedIntro({
 export default function CompareIndexPage(props: CompareIndexPageProps) {
   return (
     <main className={COMPARE_HUB_SHELL_CLASS}>
+      <CompareRouteStyles />
       <header data-compare-hub-chrome="">
-        <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+        <div className="compare-wrap">
           <nav
             aria-label="Breadcrumb"
             className="flex items-center gap-2 text-sm text-store-background-text/55"
@@ -286,8 +287,8 @@ export default function CompareIndexPage(props: CompareIndexPageProps) {
       </header>
       <Suspense
         fallback={
-          <div className="bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-20">
-            <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+          <div className="compare-route pb-20">
+            <div className="compare-wrap">
               <CompareIndexFallback hideChrome />
             </div>
           </div>

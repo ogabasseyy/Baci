@@ -19,6 +19,7 @@ export function OgabasseyHomeHeroPreloadLink({
 }: {
   src: string | null | undefined;
 }) {
-  preloadOgabasseyHomeHeroResources(src);
+  // The artwork starts below the intro and services on standard phones.
+  preloadOgabasseyHomeHeroResources(src, 'low', 900);
   return null;
 }

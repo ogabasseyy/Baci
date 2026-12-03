@@ -138,7 +138,7 @@ export const Footer: React.FC<FooterProps> = ({ merchant, storeSlug }) => {
       <h2 className="sr-only">{businessName} footer</h2>
       <GadgetPattern className="ogabassey-footer__pattern" opacity={0.1} />
 
-      <div className="max-w-[1400px] mx-auto px-6 lg:px-12 relative z-10">
+      <div className="relative z-10 px-4 md:px-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-6">
           {/* Column 1: Brand Info (Compact) */}
           <div className="space-y-4">

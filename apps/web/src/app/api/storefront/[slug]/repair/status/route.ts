@@ -64,18 +64,28 @@ export async function POST(
     );
   }
 
-  const supabase = createAnonClient();
-  const outcome = await lookupRepairStatus(
-    supabase,
-    merchantId,
-    parsed.data.ticketNumber,
-    parsed.data.email
-  );
-
-  // Same generic shape whether not-found or email-mismatch — no enumeration.
-  if (!outcome.found) {
-    return NextResponse.json({ found: false });
+  try {
+    const supabase = createAnonClient();
+    const outcome = await lookupRepairStatus(
+      supabase,
+      merchantId,
+      parsed.data.ticketNumber,
+      parsed.data.email
+    );
+    // Missing tickets and email mismatches remain indistinguishable.
+    return NextResponse.json(
+      outcome.found
+        ? { found: true, repair: outcome.result }
+        : { found: false },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch {
+    return NextResponse.json(
+      {
+        error: 'Repair status temporarily unavailable. Please try again.',
+        code: 'REPAIR_STATUS_UNAVAILABLE',
+      },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
-
-  return NextResponse.json({ found: true, repair: outcome.result });
 }

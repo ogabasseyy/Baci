@@ -1,6 +1,7 @@
 import { selectReceiptDisplayDate } from '@baci/shared/receipt';
-import { Download, FileText } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import Link from 'next/link';
+import { AccountDocumentDownload } from '@/app/(storefront)/[slug]/(customer)/receipts/account-document-download';
 import {
   formatArchiveDate,
   resolveArchiveDocumentKind,
@@ -60,12 +61,9 @@ export function ArchiveOrderCard({
               View Order
             </Link>
           </Button>
-          <Button asChild>
-            <a href={downloadHref}>
-              <Download className="mr-2 size-4" />
-              Download {downloadLabel}
-            </a>
-          </Button>
+          <AccountDocumentDownload className="w-full" href={downloadHref}>
+            Download {downloadLabel}
+          </AccountDocumentDownload>
         </div>
       </CardContent>
     </Card>

@@ -113,7 +113,11 @@ describe('OgabasseyStaticHomePageContent preload', () => {
   it('preloads the cached public asset without rendering shopping UI', async () => {
     render(await OgabasseyStaticHomePageContent({ pathPrefix: '' }));
 
-    expect(mockPreloadHeroResources).toHaveBeenCalledWith(SHELL_SLIDE.imageUrl);
+    expect(mockPreloadHeroResources).toHaveBeenCalledWith(
+      SHELL_SLIDE.imageUrl,
+      'low',
+      900
+    );
   });
 
   it('does not render a duplicate literal preload link alongside the preload hint', async () => {

@@ -1,11 +1,22 @@
-import type { ReactNode } from 'react';
-
-type CategoryProductLayoutProps = {
-  children: ReactNode;
-};
+import { type ReactNode, Suspense } from 'react';
+import {
+  type ProductParams,
+  ResponsiveProductImageHint,
+} from './responsive-product-image-hint';
 
 export default function CategoryProductLayout({
   children,
-}: CategoryProductLayoutProps) {
-  return <>{children}</>;
+  params,
+}: {
+  children: ReactNode;
+  params: ProductParams;
+}) {
+  return (
+    <>
+      <Suspense fallback={null}>
+        <ResponsiveProductImageHint params={params} />
+      </Suspense>
+      {children}
+    </>
+  );
 }

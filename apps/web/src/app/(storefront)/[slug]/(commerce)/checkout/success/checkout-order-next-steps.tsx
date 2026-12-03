@@ -9,7 +9,7 @@ export function CheckoutOrderNextSteps({ isInvoice }: { isInvoice: boolean }) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.7 }}
-      className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6"
+      className="oga-post-panel bg-white rounded-3xl shadow-sm border border-gray-100 p-6"
     >
       <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">
         What Happens Next?

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, jest } from '@jest/globals';
 import type { Href } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { MobileTemplateConfig } from '@/lib/templates';
 
@@ -43,6 +44,7 @@ const originalRequestIdleCallback = idleGlobal.requestIdleCallback;
 type MockBlock = { props?: { id?: string }; type: string };
 
 type MockHomeFeedListProps = {
+  intro?: ReactNode;
   blocks: MockBlock[];
   contentBottomPadding?: number;
   onScroll?: (event: unknown) => void;
@@ -221,6 +223,7 @@ jest.mock('@/hooks/use-permission-booster', () => ({
 jest.mock('@/lib/config', () => ({
   CONFIG: {
     BUSINESS_TYPE: 'gadgets',
+    MERCHANT_SLUG: 'ogabassey',
     TEMPLATE_ID: 'default',
   },
 }));

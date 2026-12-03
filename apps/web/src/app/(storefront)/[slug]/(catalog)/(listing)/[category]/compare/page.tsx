@@ -6,6 +6,8 @@ import type { BreadcrumbList, ItemList } from 'schema-dts';
 import { CatalogListingLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
 import {
   generateBreadcrumbSchema,
@@ -244,6 +246,15 @@ export async function CategoryCompareIndexRuntime({
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={itemListSchema} />
       <CompareIndexPageContent
+        builder={
+          data.merchant.template_id === OGABASSEY_TEMPLATE_ID
+            ? {
+                merchantId: data.merchant.id,
+                categorySlug: data.categorySlug,
+                currency: resolveMerchantCurrencyConfig(data.merchant),
+              }
+            : undefined
+        }
         categoryName={data.categoryName}
         categoryHref={`/${data.categorySlug}`}
         compareLinks={data.compareLinks}

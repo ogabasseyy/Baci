@@ -38,12 +38,20 @@ describe('HomeScreen', () => {
     render(<HomeScreen />);
 
     expect(screen.getByTestId('home-feed-list')).toBeTruthy();
-    // Hero + injected JustLaunched + CategoryRail + ProductGrid.
-    expect(screen.getAllByTestId('block-renderer')).toHaveLength(4);
+    // Header blocks render together, followed by the product grid and footer blocks.
+    expect(screen.getAllByTestId('block-renderer')).toHaveLength(3);
     expect(screen.getByText('JustLaunched')).toBeTruthy();
     expect(lastFeedProps()?.contentBottomPadding).toBe(
       getHomeContentBottomPadding(34, true)
     );
+  });
+
+  it('shows the Ogabassey concept for its production electronics template', () => {
+    mockGetTemplateConfig.mockReturnValue(
+      createTemplateConfig({ headerStyle: 'elite' })
+    );
+    render(<HomeScreen />);
+    expect(lastFeedProps()?.intro).toBeTruthy();
   });
 
   it('attributes the focused home performance surface', () => {

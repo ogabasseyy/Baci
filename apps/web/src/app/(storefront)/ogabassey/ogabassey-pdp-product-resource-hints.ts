@@ -17,6 +17,8 @@ import { getOgabasseyImagePreloadType } from './ogabassey-image-preload-type';
 
 type ProductResourceHintInput = {
   src: string | null | undefined;
+  fetchPriority?: 'high' | 'low';
+  media?: string;
 };
 
 /**
@@ -39,7 +41,11 @@ type ProductResourceHintInput = {
  * discover the fallback `<img>` inline in the shell. External (non-CDN) images
  * have no AVIF twin — preload the decodable fallback for everyone.
  */
-function preloadOgabasseyPdpHeroImage(src: string): void {
+function preloadOgabasseyPdpHeroImage(
+  src: string,
+  fetchPriority: 'high' | 'low',
+  media?: string
+): void {
   const {
     props: { srcSet, sizes },
   } = getImageProps({
@@ -74,7 +80,8 @@ function preloadOgabasseyPdpHeroImage(src: string): void {
   if (avifHref && avifSrcSet) {
     preload(avifHref, {
       as: 'image',
-      fetchPriority: 'high',
+      fetchPriority,
+      ...(media ? { media } : {}),
       imageSizes,
       imageSrcSet: avifSrcSet,
       type: 'image/avif',
@@ -84,7 +91,8 @@ function preloadOgabasseyPdpHeroImage(src: string): void {
 
   preload(fallbackHref, {
     as: 'image',
-    fetchPriority: 'high',
+    fetchPriority,
+    ...(media ? { media } : {}),
     imageSizes,
     imageSrcSet: fallbackSrcSet,
     type: getOgabasseyImagePreloadType(fallbackHref),
@@ -93,6 +101,8 @@ function preloadOgabasseyPdpHeroImage(src: string): void {
 
 export function preloadOgabasseyPdpProductResources({
   src,
+  fetchPriority = 'high',
+  media,
 }: ProductResourceHintInput): void {
   if (!src) {
     return;
@@ -112,12 +122,12 @@ export function preloadOgabasseyPdpProductResources({
   // Keep PDP image hints out of the page body. Next/Vercel resume can drift
   // when rendered <link> nodes precede the first critical-shell host node, so
   // this emits a react-dom preload() rather than a rendered <link>.
-  preloadOgabasseyPdpHeroImage(src);
+  preloadOgabasseyPdpHeroImage(src, fetchPriority, media);
 }
 
-export function OgabasseyPdpProductResourceHints({
-  src,
-}: ProductResourceHintInput): null {
-  preloadOgabasseyPdpProductResources({ src });
+export function OgabasseyPdpProductResourceHints(
+  input: ProductResourceHintInput
+): null {
+  preloadOgabasseyPdpProductResources(input);
   return null;
 }

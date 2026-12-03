@@ -226,13 +226,18 @@ describe('resolveProductStaticParams', () => {
 
       const params = await resolveProductStaticParams();
 
-      // One index page walked: priority + two QA products + 11 newest. The full
+      // One index page walked: priority + three QA products + 11 newest. The full
       // catalog would emit ~183k cold files that never finish the preview
       // finalize step; branch previews only need a representative sample.
       expect(mockGetCachedStorefrontProductIndex).toHaveBeenCalledTimes(1);
-      expect(params).toHaveLength(14);
+      expect(params).toHaveLength(15);
       expect(params).toEqual(
         expect.arrayContaining([
+          {
+            slug: OGABASSEY_DOMAIN,
+            category: 'smartphones',
+            productSlug: 'iphone-14',
+          },
           {
             slug: OGABASSEY_DOMAIN,
             category: 'tablets',

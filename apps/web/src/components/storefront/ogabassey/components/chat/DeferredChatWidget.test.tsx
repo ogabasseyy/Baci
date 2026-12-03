@@ -80,6 +80,29 @@ describe('DeferredChatWidget', () => {
     ).toBeInTheDocument();
   });
 
+  it('announces a failed runtime load and lets the shopper retry', async () => {
+    const loadChatWidget = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({
+        ChatWidget: () => <div>Loaded chat runtime</div>,
+      });
+
+    const user = userEvent.setup();
+    render(<DeferredChatWidget loadChatWidget={loadChatWidget} />);
+    const launcher = screen.getByRole('button', {
+      name: 'Open AI chat assistant',
+    });
+
+    await user.click(launcher);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Chat could not load. Try again.'
+    );
+    expect(launcher).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Loaded chat runtime')).toBeInTheDocument();
+  });
+
   it('keeps the launcher mounted but hidden while the cart is open', () => {
     vi.mocked(useCart).mockReturnValue({
       isCartOpen: true,

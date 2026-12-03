@@ -1,6 +1,49 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import type { ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { OgabasseyV2HelpSupport } from './help-support';
+
+vi.mock('next/link', () => ({
+  default: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+vi.mock('@/hooks/use-merchant-client', () => ({
+  useMerchantSafe: () => ({ basePath: '/demo-store' }),
+}));
+
+const merchant = {
+  business_name: 'Ogabassey',
+  address: '12 Example Road, Ikeja',
+  support_email: 'support@example.test',
+  support_phone: '+234 800 000 0000',
+  faq_items: [
+    { question: 'How do I track my order?', answer: 'Open your order details.' },
+    { question: 'What payments do you accept?', answer: 'See payment options at checkout.' },
+  ],
+};
+
+it('links tracking and returns to the current store and directions to the configured address', () => {
+  render(<OgabasseyV2HelpSupport merchant={merchant} />);
+  expect(screen.getByRole('link', { name: 'Track Order' })).toHaveAttribute('href', '/demo-store/track-order');
+  expect(screen.getByRole('link', { name: 'Returns' })).toHaveAttribute('href', '/demo-store/returns');
+  expect(screen.getByRole('link', { name: /support@example.test/ })).toHaveAttribute('href', 'mailto:support@example.test');
+  expect(screen.getByRole('link', { name: /234 800 000 0000/ })).toHaveAttribute('href', 'tel:+2348000000000');
+  const maps = new URL(screen.getByRole('link', { name: 'Get Directions' }).getAttribute('href') ?? '');
+  expect(maps.searchParams.get('query')).toContain(merchant.address);
+});
+
+it('filters from a topic without opening an unrelated FAQ', () => {
+  render(<OgabasseyV2HelpSupport merchant={merchant} />);
+  fireEvent.click(screen.getByRole('button', { name: merchant.faq_items[0].question }));
+  expect(screen.getByText(merchant.faq_items[0].answer)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Payments' }));
+  expect(screen.queryByText(merchant.faq_items[0].answer)).toBeNull();
+  expect(screen.queryByText(merchant.faq_items[1].answer)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: merchant.faq_items[1].question }));
+  expect(screen.getByText(merchant.faq_items[1].answer)).toBeVisible();
+});
 
 describe('Ogabassey help support contacts', () => {
   it('uses saved public contacts instead of merchant account contacts', () => {
@@ -15,13 +58,13 @@ describe('Ogabassey help support contacts', () => {
       />
     );
     expect(
-      screen.getByRole('link', { name: 'public@example.com' })
+      screen.getByRole('link', { name: /public@example\.com/ })
     ).toHaveAttribute('href', 'mailto:public@example.com');
     expect(
-      screen.getByRole('link', { name: '+234 916 944 9282' })
+      screen.getByRole('link', { name: /\+234 916 944 9282/ })
     ).toHaveAttribute('href', 'tel:+2349169449282');
     expect(
-      screen.queryByRole('link', { name: 'account@example.com' })
+      screen.queryByRole('link', { name: /account@example\.com/ })
     ).not.toBeInTheDocument();
   });
 
@@ -37,10 +80,10 @@ describe('Ogabassey help support contacts', () => {
       />
     );
     expect(
-      screen.getByRole('link', { name: 'legacy@example.com' })
+      screen.getByRole('link', { name: /legacy@example\.com/ })
     ).toHaveAttribute('href', 'mailto:legacy@example.com');
     expect(
-      screen.getByRole('link', { name: '+2348000000000' })
+      screen.getByRole('link', { name: /\+2348000000000/ })
     ).toHaveAttribute('href', 'tel:+2348000000000');
   });
 

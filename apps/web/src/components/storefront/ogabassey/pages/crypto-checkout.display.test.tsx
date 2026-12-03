@@ -171,6 +171,7 @@ describe('CryptoCheckoutPage', () => {
     // Assert - visual feedback shows copy was successful
     await waitFor(() => {
       expect(screen.getByTitle('Copied!')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Address copied');
     });
   });
 

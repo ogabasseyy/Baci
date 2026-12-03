@@ -171,13 +171,14 @@ export async function preReserveOriginEdgeAdmission(params: {
         undefined)
       : undefined;
 
+  const merchantId = guardCtx.merchant_id;
   let edgeCheckInRequestId = params.checkInRequestId;
   const attemptSync = (reqId: string) =>
     syncOriginAdmissionToEdge({
       edgeBaseUrl: params.edgeBaseUrl,
       coordinatorSecret,
       eventId: params.eventId,
-      merchantId: guardCtx.merchant_id,
+      merchantId,
       customerId,
       userId: params.userId,
       deviceHash: params.deviceHash,

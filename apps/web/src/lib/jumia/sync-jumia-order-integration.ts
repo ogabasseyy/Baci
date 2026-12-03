@@ -1,8 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { JumiaClient } from '@/lib/jumia/client';
 import { getJumiaOrderQueryFilters } from '@/lib/jumia/order-query-filters';
 import type { JumiaOrderSyncResult } from '@/lib/jumia/order-sync-result';
-import type { getAllOrders, getOrderItems } from '@/lib/jumia/orders';
+import type {
+  getAllOrders,
+  getOrderItems,
+  JumiaOrderReadClient,
+} from '@/lib/jumia/orders';
 import { logger } from '@/lib/logger';
 import {
   formatJumiaOrderTimestamp,
@@ -39,8 +42,9 @@ export type SyncJumiaOrderIntegrationDependencies = Readonly<{
   createClient: (
     supabase: SupabaseClient,
     merchantId: string,
-    integrationId: string
-  ) => Promise<JumiaClient>;
+    integrationId: string,
+    selected: MarketplaceIntegrationRow
+  ) => Promise<JumiaOrderReadClient>;
   getAllOrders: typeof getAllOrders;
   getOrderItems: typeof getOrderItems;
   buildExistingJumiaCacheEntry: typeof buildExistingJumiaCacheEntry;
@@ -73,7 +77,8 @@ export async function syncJumiaOrderIntegration(
   const client = await dependencies.createClient(
     supabase,
     integration.merchant_id,
-    integration.id
+    integration.id,
+    integration
   );
   const orderErrorsBefore = result.orderErrors;
   let syncedAnyOrder = false;

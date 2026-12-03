@@ -1,0 +1,436 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createJumiaOrderSyncPost } from '@/app/api/cron/jumia-order-sync/job-handler';
+import { notifyMerchant } from '@/lib/expo-push';
+import type { JumiaCredentialServiceClient } from '@/lib/supabase/service';
+import {
+  createQuery,
+  createSupabaseMock,
+  item,
+  order,
+} from './order-sync.test-helpers';
+import { runJumiaWebOrderSync } from './web-order-sync';
+
+vi.mock('@/lib/expo-push', () => ({ notifyMerchant: vi.fn() }));
+vi.mock('@/env', () => ({
+  getJumiaAuthorizationEncryptionKey: () => undefined,
+}));
+vi.mock('@/lib/logger', () => ({
+  logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+}));
+
+const integration = {
+  id: 'integration-1',
+  merchant_id: 'merchant-1',
+  shop_id: 'shop-1',
+  country_code: 'NG',
+  marketplace_key: 'oauth',
+  connection_method: 'oauth',
+  jumia_authorization_id: null,
+  last_sync_at: '2026-04-25T07:00:00.000Z',
+  sync_config: { orders: true },
+};
+
+const emptyPage = { orders: [], isLastPage: true };
+const firstPage = { orders: [order], isLastPage: false, nextToken: 'next+=&' };
+const orderItems = {
+  orderId: order.id,
+  orderNumber: order.number,
+  items: [item],
+};
+
+function setup(
+  options: {
+    credential?: Record<string, unknown>;
+    integrations?: Record<string, unknown>[];
+    refreshed?: boolean;
+    processOrder?: boolean;
+  } = {}
+) {
+  const list = createQuery(
+    { data: options.integrations ?? [integration], error: null },
+    { terminalEqCall: 2 }
+  );
+  const credential = createQuery({
+    data: {
+      ...integration,
+      access_token: 'synthetic-access',
+      refresh_token: 'synthetic-refresh',
+      token_expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+      ...options.credential,
+    },
+    error: null,
+  });
+  const persist = createQuery({ error: null }, { terminalEqCall: 2 });
+  const cursor = createQuery({ error: null }, { terminalEqCall: 1 });
+  const cache = createQuery({ error: null }, { terminalUpsert: true });
+  const marker = createQuery({
+    data: { jumia_order_id: order.id },
+    error: null,
+  });
+  const canonical = createQuery({
+    data: {
+      id: 'canonical-1',
+      external_id: order.id,
+      tracking_token: 'synthetic-tracking',
+    },
+    error: null,
+  });
+  const absent = () => createQuery({ data: [], error: null });
+  const supabase = createSupabaseMock(
+    {
+      marketplace_integrations: [
+        list,
+        credential,
+        ...(options.refreshed ? [persist] : []),
+        cursor,
+      ],
+      jumia_orders: options.processOrder ? [absent(), cache, marker] : [],
+      orders: options.processOrder ? [absent(), canonical] : [],
+      push_notification_attempts: options.processOrder
+        ? [
+            createQuery({ data: [], error: null }, { terminalIn: true }),
+            createQuery({ data: [], error: null }, { terminalEqCall: 3 }),
+          ]
+        : [],
+    },
+    options.processOrder ? { replace_order_items: [{ error: null }] } : {}
+  );
+
+  const events: string[] = [];
+  const sendVendorRead =
+    vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+  const sendTokenRefresh =
+    vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+  const reserveVendorSlot = vi.fn(async (_options: { signal: AbortSignal }) => {
+    events.push('reserve');
+    let used = false;
+    return {
+      consume: () => {
+        events.push('consume');
+        if (used) throw new Error('synthetic permit consumed twice');
+        used = true;
+        return true;
+      },
+    } as { consume: () => boolean } | null;
+  });
+  const controller = new AbortController();
+  const run = (
+    scope: Parameters<typeof runJumiaWebOrderSync>[0] = {
+      environment: 'staging',
+      signal: controller.signal,
+    }
+  ) =>
+    runJumiaWebOrderSync(scope, {
+      supabase,
+      credentialClient: createSupabaseMock({}) as JumiaCredentialServiceClient,
+      oauthClientId: 'synthetic-client-id',
+      reserveVendorSlot,
+      sendVendorRead,
+      sendTokenRefresh,
+    });
+  return {
+    run,
+    supabase,
+    credential,
+    cursor,
+    canonical,
+    cache,
+    marker,
+    persist,
+    events,
+    reserveVendorSlot,
+    sendVendorRead,
+    sendTokenRefresh,
+    controller,
+  };
+}
+
+describe('Web Jumia order-sync composition', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('Real network is forbidden in this fixture');
+      })
+    );
+  });
+
+  afterEach(() => {
+    const observed = vi.mocked(globalThis.fetch).mock.calls.length;
+    vi.unstubAllGlobals();
+    expect(observed).toBe(0);
+  });
+
+  it('charges each page and item read once and performs existing canonical/cache/notification work', async () => {
+    const job = setup({ processOrder: true });
+    const replies = [firstPage, emptyPage, orderItems];
+    job.sendVendorRead.mockImplementation(async (url) => {
+      job.events.push(new URL(url).pathname);
+      return Response.json(replies.shift());
+    });
+    vi.mocked(notifyMerchant).mockResolvedValue({
+      sent: 1,
+      failed: 0,
+      errors: [],
+    });
+    const handler = createJumiaOrderSyncPost({
+      enabled: () => true,
+      getCronSecret: () => 'synthetic-secret',
+      getEnvironment: () => 'staging',
+      run: job.run,
+    });
+
+    const response = await handler(
+      new Request('https://web.example.test/api/cron/jumia-order-sync', {
+        method: 'POST',
+        headers: { authorization: 'Bearer synthetic-secret' },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(job.events).toEqual([
+      'reserve',
+      'consume',
+      '/orders',
+      'reserve',
+      'consume',
+      '/orders',
+      'reserve',
+      'consume',
+      '/orders/items',
+    ]);
+    const [listing, continuation, items] = job.sendVendorRead.mock.calls;
+    const firstListing = new URL(listing?.[0] ?? '');
+    expect(`${firstListing.origin}${firstListing.pathname}`).toBe(
+      'https://vendor-api-staging.jumia.com/orders'
+    );
+    expect(Object.fromEntries(firstListing.searchParams)).toEqual({
+      updatedAfter: '2026-04-25T06:50:00Z',
+      updatedBefore: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
+      shopId: 'shop-1',
+      size: '100',
+    });
+    expect(new URL(continuation?.[0] ?? '').searchParams.get('nextToken')).toBe(
+      'next+=&'
+    );
+    expect(items?.[0]).toBe(
+      'https://vendor-api-staging.jumia.com/orders/items?orderId=jumia-order-1'
+    );
+    for (const [, init] of job.sendVendorRead.mock.calls) {
+      expect(init).toEqual(
+        expect.objectContaining({
+          method: 'GET',
+          redirect: 'error',
+          cache: 'no-store',
+        })
+      );
+      expect(new Headers(init.headers).get('authorization')).toBe(
+        'Bearer synthetic-access'
+      );
+    }
+    expect(job.sendTokenRefresh).not.toHaveBeenCalled();
+    expect(job.canonical.insert).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        merchant_id: 'merchant-1',
+        external_id: order.id,
+      })
+    );
+    expect(job.cache.upsert).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ baci_order_id: 'canonical-1' }),
+      { onConflict: 'jumia_order_id' }
+    );
+    expect(notifyMerchant).toHaveBeenCalledExactlyOnceWith(
+      'merchant-1',
+      'Jumia Order',
+      expect.stringContaining('Order #12345'),
+      expect.objectContaining({ order_id: 'canonical-1' }),
+      'orders',
+      undefined
+    );
+    expect(job.marker.update).toHaveBeenCalledExactlyOnceWith({
+      notification_sent: true,
+    });
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        last_sync_at: expect.any(String),
+        sync_error: null,
+      })
+    );
+  });
+
+  it('does not persist any listing cursor when quota denies a later page', async () => {
+    const job = setup();
+    job.reserveVendorSlot
+      .mockImplementationOnce(async () => ({ consume: () => true }))
+      .mockResolvedValueOnce(null);
+    job.sendVendorRead.mockResolvedValueOnce(Response.json(firstPage));
+
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.sendVendorRead).toHaveBeenCalledTimes(1);
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_error: expect.stringContaining('not attempted'),
+    });
+    expect(job.supabase.from).not.toHaveBeenCalledWith('orders');
+  });
+
+  it('does not advance past an order whose item request was denied', async () => {
+    const job = setup({ processOrder: true });
+    job.reserveVendorSlot
+      .mockImplementationOnce(async () => ({ consume: () => true }))
+      .mockResolvedValueOnce({ consume: () => false });
+    job.sendVendorRead.mockResolvedValueOnce(
+      Response.json({ orders: [order], isLastPage: true })
+    );
+
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.sendVendorRead).toHaveBeenCalledTimes(1);
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_config: expect.any(Object),
+      sync_error: expect.stringContaining('cursor not advanced'),
+    });
+    expect(job.canonical.insert).not.toHaveBeenCalled();
+  });
+
+  it('does not consume a permit or send after cancellation during reservation', async () => {
+    const job = setup();
+    const consume = vi.fn(() => true);
+    job.reserveVendorSlot.mockImplementationOnce(async () => {
+      job.controller.abort();
+      return { consume };
+    });
+
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(consume).not.toHaveBeenCalled();
+    expect(job.sendVendorRead).not.toHaveBeenCalled();
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_error: expect.stringContaining('not attempted'),
+    });
+  });
+
+  it('allows a single read reattempt after one separate unmetered token refresh', async () => {
+    const job = setup({ refreshed: true });
+    job.sendVendorRead
+      .mockImplementationOnce(async () => {
+        job.events.push('read-401');
+        return new Response('private upstream body', { status: 401 });
+      })
+      .mockImplementationOnce(async () => {
+        job.events.push('read-reattempt');
+        job.events.push(
+          job.persist.update.mock.calls.length === 1
+            ? 'persisted'
+            : 'not-persisted'
+        );
+        return new Response(null, { status: 401 });
+      });
+    job.sendTokenRefresh.mockImplementationOnce(async () => {
+      job.events.push('token');
+      return Response.json({
+        access_token: 'rotated-synthetic-access',
+        expires_in: 3600,
+        token_type: 'Bearer',
+      });
+    });
+
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.events).toEqual([
+      'reserve',
+      'consume',
+      'read-401',
+      'token',
+      'reserve',
+      'consume',
+      'read-reattempt',
+      'persisted',
+    ]);
+    expect(
+      new Headers(job.sendVendorRead.mock.calls[1]?.[1].headers).get(
+        'authorization'
+      )
+    ).toBe('Bearer rotated-synthetic-access');
+    expect(job.persist.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ access_token: 'rotated-synthetic-access' })
+    );
+    expect(job.sendTokenRefresh).toHaveBeenCalledExactlyOnceWith(
+      'https://vendor-api-staging.jumia.com/token',
+      expect.objectContaining({
+        method: 'POST',
+        redirect: 'error',
+        cache: 'no-store',
+      })
+    );
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_error: expect.not.stringContaining('private upstream body'),
+    });
+  });
+
+  it('does not send if the reloaded credential scope disagrees with the selected integration', async () => {
+    const job = setup({ credential: { shop_id: 'replacement-shop' } });
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.reserveVendorSlot).not.toHaveBeenCalled();
+    expect(job.sendVendorRead).not.toHaveBeenCalled();
+    expect(job.sendTokenRefresh).not.toHaveBeenCalled();
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_error: expect.stringContaining('scope'),
+    });
+  });
+
+  it('does not copy a rejected credential error into the integration cursor or retry the fetch', async () => {
+    const job = setup();
+    job.credential.single.mockRejectedValueOnce(
+      new Error('private credential details')
+    );
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.reserveVendorSlot).not.toHaveBeenCalled();
+    expect(job.sendVendorRead).not.toHaveBeenCalled();
+    expect(job.sendTokenRefresh).not.toHaveBeenCalled();
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_error: 'Jumia order-sync credential unavailable',
+    });
+  });
+
+  it('does not follow redirects or reattempt an indeterminate read failure', async () => {
+    const job = setup();
+    job.sendVendorRead.mockRejectedValueOnce(new Error('redirect blocked'));
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.reserveVendorSlot).toHaveBeenCalledTimes(1);
+    expect(job.sendVendorRead).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(
+        /^https:\/\/vendor-api-staging\.jumia\.com\/orders\?/
+      ),
+      expect.objectContaining({ redirect: 'error' })
+    );
+    expect(job.sendTokenRefresh).not.toHaveBeenCalled();
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_error: expect.stringContaining('failed after dispatch'),
+    });
+  });
+
+  it('explicitly holds retained OAuth and self-authorized stock instead of invoking stock or feed calls', async () => {
+    const job = setup({
+      integrations: [
+        { ...integration, sync_config: { orders: false, stock: true } },
+        {
+          ...integration,
+          id: 'integration-2',
+          connection_method: 'self_authorization',
+          sync_config: { orders: false, stock: true },
+        },
+        {
+          ...integration,
+          id: 'integration-3',
+          sync_config: { orders: false, stock: false },
+        },
+      ],
+    });
+
+    expect(await job.run()).toEqual({ failed: false, stockHeld: 2 });
+    expect(job.supabase.from).toHaveBeenCalledExactlyOnceWith(
+      'marketplace_integrations'
+    );
+    expect(job.reserveVendorSlot).not.toHaveBeenCalled();
+    expect(job.sendVendorRead).not.toHaveBeenCalled();
+    expect(job.sendTokenRefresh).not.toHaveBeenCalled();
+  });
+});

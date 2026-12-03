@@ -1,14 +1,13 @@
 import 'server-only';
-import { getImageProps } from 'next/image';
 import type { ComponentProps, CSSProperties } from 'react';
 import {
+  OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { CachedMerchant } from '@/lib/cached-data';
-import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
-import { buildOgabasseyAvifSrcSet } from '@/lib/ogabassey-image-format-sources';
+import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
 
 interface LcpSkeletonProps {
   merchant: CachedMerchant | null;
@@ -55,13 +54,10 @@ export function OgabasseyPdpProductLcpSkeleton({
   }
 
   const productImageAlt = productName?.trim() || 'Loading product';
-  const { props: imgProps } = getImageProps({
+  const { avifSource, imgProps } = getOgabasseyImageFormatProps({
     alt: productImageAlt,
     fill: true,
-    // Shared fallback loader → jpeg/png `<img>` tier; the AVIF `<source>` is
-    // derived from its srcSet so both tiers differ ONLY in the format token and
-    // stay byte-identical to the PDP resource-hint preload.
-    loader: ogabasseyFallbackImageLoader,
+    minSrcSetWidth: OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
     priority: true,
     quality: OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
     sizes: OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
@@ -74,9 +70,6 @@ export function OgabasseyPdpProductLcpSkeleton({
     quality: _quality,
     ...nativeImgProps
   } = imgProps as NativeImagePropsWithNextInternals;
-  // AVIF twin of the fallback srcSet. `null` for non-CDN sources (external
-  // merchants have no AVIF tier) — the skeleton then paints the bare `<img>`.
-  const avifSrcSet = buildOgabasseyAvifSrcSet(nativeImgProps.srcSet);
   const imageFrameStyle: CSSProperties = {
     alignItems: 'center',
     aspectRatio: '1 / 1',
@@ -123,10 +116,10 @@ export function OgabasseyPdpProductLcpSkeleton({
             style={imageFrameStyle}
           >
             <picture style={PICTURE_STYLE}>
-              {avifSrcSet ? (
+              {avifSource ? (
                 <source
                   sizes={nativeImgProps.sizes}
-                  srcSet={avifSrcSet}
+                  srcSet={avifSource.srcSet}
                   type="image/avif"
                 />
               ) : null}

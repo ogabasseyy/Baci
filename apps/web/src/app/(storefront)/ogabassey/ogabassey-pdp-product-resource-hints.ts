@@ -1,7 +1,7 @@
 import 'server-only';
-import { getImageProps } from 'next/image';
 import { preconnect, prefetchDNS, preload } from 'react-dom';
 import {
+  OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
@@ -12,7 +12,7 @@ import {
   rewriteOgabasseyTransformUrlFormat,
 } from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
-import { buildOgabasseyAvifSrcSet } from '@/lib/ogabassey-image-format-sources';
+import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
 import { getOgabasseyImagePreloadType } from './ogabassey-image-preload-type';
 
 type ProductResourceHintInput = {
@@ -47,14 +47,12 @@ function preloadOgabasseyPdpHeroImage(
   media?: string
 ): void {
   const {
-    props: { srcSet, sizes },
-  } = getImageProps({
+    avifSource,
+    imgProps: { srcSet, sizes },
+  } = getOgabasseyImageFormatProps({
     alt: '',
     fill: true,
-    // Explicit shared loader for candidate parity with the rendered
-    // `<picture>` — relying on the global loaderFile leaves room for the
-    // preload srcset to diverge from what the picture actually requests.
-    loader: ogabasseyFallbackImageLoader,
+    minSrcSetWidth: OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
     quality: OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
     sizes: OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
     src,
@@ -75,15 +73,13 @@ function preloadOgabasseyPdpHeroImage(
   // deduped fetch). `null` twins mean a non-CDN image with no AVIF tier: fall
   // back to preloading the decodable fallback for everyone.
   const avifHref = rewriteOgabasseyTransformUrlFormat(fallbackHref, 'avif');
-  const avifSrcSet = buildOgabasseyAvifSrcSet(fallbackSrcSet);
-
-  if (avifHref && avifSrcSet) {
+  if (avifHref && avifSource) {
     preload(avifHref, {
       as: 'image',
       fetchPriority,
       ...(media ? { media } : {}),
       imageSizes,
-      imageSrcSet: avifSrcSet,
+      imageSrcSet: avifSource.srcSet,
       type: 'image/avif',
     });
     return;

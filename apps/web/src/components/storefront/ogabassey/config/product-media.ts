@@ -15,6 +15,9 @@ export const OGABASSEY_PDP_PRIMARY_IMAGE_SIZES = `${OGABASSEY_PDP_PRIMARY_IMAGE_
 export const OGABASSEY_PDP_FULL_FRAME_IMAGE_SIZES =
   '(max-width: 767.98px) calc(100vw - 32px), (max-width: 1023px) calc(100vw - 48px), (max-width: 1439px) calc(52.38vw - 131px), 636px';
 
+// The narrowest supported gallery is wider than thumbnail-only candidates.
+export const OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH = 192;
+
 export const OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY = 35;
 
 export const OGABASSEY_PDP_PRIMARY_IMAGE_MOBILE_QUALITY = 30;

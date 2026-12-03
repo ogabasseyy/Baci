@@ -6,6 +6,7 @@ import { resolveVariantSelection } from '@baci/shared/lib';
 import { getVariantConnectivityDisclosure } from '@/lib/storefront-variant-disclosure';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
+  OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
@@ -96,6 +97,7 @@ export function OgabasseyPdpCriticalProductImage({
             : new Set(previous).add(image)
         )
       }
+      minSrcSetWidth={OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH}
       quality={OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY}
       sizes={OGABASSEY_PDP_PRIMARY_IMAGE_SIZES}
       src={image}

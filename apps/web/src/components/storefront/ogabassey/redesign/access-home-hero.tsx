@@ -14,7 +14,7 @@ import { HeroBigImage } from '../components/hero-desktop-grid';
 import type { LaunchProductSlide } from '../components/LaunchCarousel';
 import { MobileLcpHeroImage } from '../components/mobile-lcp-hero-image';
 import { AccessBenefits } from './access-benefits';
-import { ACCESS_HERO_AVIF, preloadAccessHeroIllustration } from './access-hero-image';
+import { ACCESS_HERO_AVIF, AccessHeroIllustrationPreload } from './access-hero-image';
 import { AccessHeroSearch } from './access-hero-search';
 import { AccessServiceNav } from './access-service-nav';
 import { AccessStyles } from './access-styles';
@@ -40,10 +40,6 @@ export function Hero({
   reserve = false,
   searchPlacement = 'below-description',
 }: AccessHomeHeroProps) {
-  if (!reserve) {
-    preloadAccessHeroIllustration();
-  }
-
   const slide = reserve ? undefined : slides[0];
   const Heading = omitDocumentHeading ? 'h2' : 'h1';
   const href = (path: string) => asRoute(`${basePath}${path}`);
@@ -63,6 +59,7 @@ export function Hero({
       data-ogabassey-access-hero="true"
       data-search-placement={searchPlacement}
     >
+      {!reserve && <AccessHeroIllustrationPreload />}
       <AccessStyles />
       <div className="oa-wrap">
         <section className="oa-hero" aria-label="Technology within reach">

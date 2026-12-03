@@ -62,6 +62,8 @@ export type EdgeShardClaimRequest =
       kind: 'email_fence';
       key: string;
       customerKey?: string;
+      requireCustomerKey?: string;
+      deletionFenceKey?: string;
       normalizedEmailHash: string;
       revisionId?: string;
       pending?: boolean;

@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
 import { rollbackShardOwner } from './edge-admission-purge';
@@ -55,14 +54,43 @@ export async function reindexCustomerEmailInShards(params: {
         params.rollbackFenceRevisionId
       ).catch(() => undefined);
     }
+    if (params.normalizedEmailHash) {
+      const existingOnRollback = await readCommittedCustomerAdmissionWithRetry(
+        params.getCoordinatorStub,
+        custShard,
+        custKey
+      ).catch(() => null);
+      if (existingOnRollback?.deviceHash && !existingOnRollback.provisional) {
+        await postShardClaim(params.getCoordinatorStub, custShard, {
+          kind: 'customer_admission',
+          key: custKey,
+          clearEmailHash: params.normalizedEmailHash,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+          record: {
+            admissionId: existingOnRollback.admissionId ?? custHash,
+            customerId: params.customerId,
+            userId: existingOnRollback.userId ?? params.customerId,
+            deviceHash: existingOnRollback.deviceHash,
+            checkInRequestId: existingOnRollback.checkInRequestId ?? custHash,
+            admittedAtMs: Date.now(),
+          },
+        }).catch(() => undefined);
+      }
+    }
     return { updated: false };
   }
 
-  const writeFence = (requireAbsent: boolean, pending: boolean) =>
+  const writeFence = (
+    requireAbsent: boolean,
+    pending: boolean,
+    requirePresent = false
+  ) =>
     postShardClaim(params.getCoordinatorStub, custShard, {
       kind: 'email_fence',
       key: fenceKey,
+      deletionFenceKey: `deleted_cust:${eventId}:${params.customerId}`,
       ...(requireAbsent ? { customerKey: custKey } : {}),
+      ...(requirePresent ? { requireCustomerKey: custKey } : {}),
       revisionId:
         params.commitFenceRevisionId ??
         params.fenceRevisionId ??
@@ -151,9 +179,25 @@ export async function reindexCustomerEmailInShards(params: {
       : Promise.resolve({ ok: true as const, created: false });
 
   if (params.stageOnly) {
-    await writeFence(false, true);
+    await writeFence(false, true, true);
     await upsertCustomerEmail();
-    await claimEmailOwner(params.retentionExpiresAtMs);
+    const stagedClaim = await claimEmailOwner(params.retentionExpiresAtMs);
+    // Post-claim fence verification: if privacy purge or rollback cancelled
+    // this revision while claiming newEmailShard, roll back immediately.
+    try {
+      await writeFence(false, true, true);
+    } catch (error) {
+      if (stagedClaim.created && newEmailShard && newEmailKey) {
+        await rollbackShardOwner(
+          params.getCoordinatorStub,
+          newEmailShard,
+          newEmailKey,
+          params.customerId,
+          reindexAttemptId
+        ).catch(() => undefined);
+      }
+      throw error;
+    }
     return { updated: false };
   }
 
@@ -225,58 +269,4 @@ export async function consumeAttestationTokenInShard(params: {
     }
   );
   return { consumed: true };
-}
-
-const hex64 = z
-  .string()
-  .trim()
-  .regex(/^[0-9a-f]{64}$/i)
-  .transform((s) => s.toLowerCase());
-const shortId = z.string().trim().min(1).max(128);
-
-const reindexEmailSchema = z.object({
-  action: z.literal('reindex_email'),
-  eventId: z.string().trim().uuid(),
-  customerId: shortId,
-  normalizedEmailHash: hex64.optional(),
-  clearEmailHash: hex64.optional(),
-  fenceRevisionId: shortId.optional(),
-  stageOnly: z.boolean().optional(),
-  commitFenceRevisionId: shortId.optional(),
-  rollbackFenceRevisionId: shortId.optional(),
-  retentionExpiresAtMs: z.number().finite().positive(),
-});
-
-const attestationTokenSchema = z.object({
-  action: z.literal('consume_attestation_token'),
-  tokenHash: hex64,
-  tokenIssuedAtMs: z.number().finite().nonnegative(),
-});
-
-export async function tryHandleEmailOrAttestationSync(
-  rawBody: unknown,
-  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
-  jsonResponse: (data: unknown, status?: number) => Response
-): Promise<Response | null> {
-  const att = attestationTokenSchema.safeParse(rawBody);
-  if (att.success) {
-    return jsonResponse({
-      ok: true,
-      ...(await consumeAttestationTokenInShard({
-        getCoordinatorStub,
-        ...att.data,
-      })),
-    });
-  }
-  const reindex = reindexEmailSchema.safeParse(rawBody);
-  if (reindex.success) {
-    return jsonResponse({
-      ok: true,
-      ...(await reindexCustomerEmailInShards({
-        getCoordinatorStub,
-        ...reindex.data,
-      })),
-    });
-  }
-  return null;
 }

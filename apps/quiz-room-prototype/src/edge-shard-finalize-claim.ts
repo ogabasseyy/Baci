@@ -202,6 +202,18 @@ export async function handleEmailFenceInTxn(
   }
   const nowMs = req.nowMs ?? Date.now();
   if (
+    req.deletionFenceKey &&
+    (await txn.get(req.deletionFenceKey)) !== undefined
+  ) {
+    return failClaim('QUIZ_CUSTOMER_DELETED', 'Account ineligible', 403, retAt);
+  }
+  if (req.requireCustomerKey) {
+    const existing = await txn.get<StoredEdgeAdmission>(req.requireCustomerKey);
+    if (!existing?.deviceHash) {
+      return failClaim('QUIZ_CUSTOMER_DELETED', 'Admission purged', 403, retAt);
+    }
+  }
+  if (
     req.pending === true &&
     req.revisionId &&
     (await txn.get<number>(`cancelled_ef_rev:${req.revisionId}`)) !== undefined

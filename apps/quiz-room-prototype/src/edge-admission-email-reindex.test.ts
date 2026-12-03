@@ -128,6 +128,13 @@ describe('edge-admission-email-reindex', () => {
     expect(
       shards.get(custShardName)?.has(`email_fence:${EVENT_ID}:cust-1`)
     ).toBe(false);
+    // Rolled-back staged email is marked stale so retries do not reclaim it,
+    // while remaining in normalizedEmailHashes for privacy purge discoverability.
+    expect(
+      shards.get(custShardName)?.get(`cust:${EVENT_ID}:cust-1`)
+    ).toMatchObject({
+      staleEmailHashes: [EMAIL_B],
+    });
   });
 
   it('records App Check token consumption once and rejects replay with 403', async () => {

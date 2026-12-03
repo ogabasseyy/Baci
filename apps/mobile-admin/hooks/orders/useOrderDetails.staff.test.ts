@@ -33,7 +33,15 @@ const supabaseMock = vi.hoisted(() => {
     } = {};
     const passthrough = () => () => chain;
 
-    for (const method of ['select', 'eq', 'in', 'limit', 'neq', 'order']) {
+    for (const method of [
+      'select',
+      'eq',
+      'in',
+      'or',
+      'limit',
+      'neq',
+      'order',
+    ]) {
       chain[method] = passthrough();
     }
 

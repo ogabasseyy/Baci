@@ -106,11 +106,13 @@ export const orderDetailsOverviewStyles = StyleSheet.create({
   receiptButton: {
     alignItems: 'center',
     borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
     gap: 6,
     justifyContent: 'center',
-    minWidth: 96,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   receiptButtonText: {
     fontSize: 12,

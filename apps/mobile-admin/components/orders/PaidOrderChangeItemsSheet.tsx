@@ -1,6 +1,5 @@
-import { formatOrderItemDisplayName } from '@baci/shared';
 import { useRef, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { AppSheetModal } from '@/components/ui/AppSheetModal';
 import { SPACING } from '@/constants/theme';
 import type { usePaidOrderAmendment } from '@/hooks/orders/usePaidOrderAmendment';
@@ -12,11 +11,14 @@ import {
   paidOrderAmendment,
 } from '@/lib/paid-order-amendment-api';
 import { generateUUID } from '@/utils/uuid';
-import { createPaidOrderChangeActionRenderer } from './createPaidOrderChangeActionRenderer';
 import type { OrderDetailsItem } from './order-details.types';
+import { PaidOrderChangeAction } from './PaidOrderChangeAction';
+import { PaidOrderChangeItemSelection } from './PaidOrderChangeItemSelection';
 import { PaidOrderChangeMessage } from './PaidOrderChangeMessage';
 import { PaidOrderChangePendingConfirmation } from './PaidOrderChangePendingConfirmation';
 import { PaidOrderChangePreview } from './PaidOrderChangePreview';
+import { PaidOrderChangeReasonField } from './PaidOrderChangeReasonField';
+import { PaidOrderChangeSheetHeader } from './PaidOrderChangeSheetHeader';
 import { PaidOrderChangeUnreadableNotice } from './PaidOrderChangeUnreadableNotice';
 import { paidOrderChangeInputStyle } from './paid-order-change-input-style';
 
@@ -41,17 +43,15 @@ export function PaidOrderChangeItemsSheet({
   const { colors } = useTheme();
   const [lineId, setLineId] = useState(items[0]?.id ?? '');
   const [search, setSearch] = useState('');
-  const [results, setResults] = useState<AmendmentReplacement[] | null>(null);
   const [preview, setPreview] = useState<AmendmentPreview | null>(null);
   const [reason, setReason] = useState('');
+  const [showPayment, setShowPayment] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const inFlight = useRef(false);
   const { pending, pendingUnreadable, pendingUnreadableReason } = amendment;
   const payment = usePaidOrderAmendmentPayment(preview);
-  const storageReadFailure = pendingUnreadableReason === 'storage-read';
-  const storageCleanupFailure = pendingUnreadableReason === 'storage-cleanup';
   const canInteractWithWorkspace =
     amendment.canStart && amendment.workspaceFresh;
 
@@ -85,7 +85,6 @@ export function PaidOrderChangeItemsSheet({
     }
     if (outcome === 'competing') {
       setMessage('Another change is already recorded for this order.');
-      setResults(null);
       setSearch('');
       setReason('');
       resetPreview();
@@ -96,26 +95,45 @@ export function PaidOrderChangeItemsSheet({
 
   function resetPreview() {
     setPreview(null);
+    setShowPayment(false);
     setAgreed(false);
     payment.reset();
   }
 
-  const action = createPaidOrderChangeActionRenderer(busy);
+  function selectReplacement(item: AmendmentReplacement) {
+    if (!canInteractWithWorkspace) return;
+    void run(async () => {
+      resetPreview();
+      setPreview(await paidOrderAmendment.preview(orderId, lineId, item));
+    });
+  }
 
+  const hasTopUp = (preview?.adjustmentMinor ?? 0) > 0;
+  const isTopUpReview = hasTopUp && !showPayment;
   const inputStyle = paidOrderChangeInputStyle(colors);
-
   return (
     <AppSheetModal
       visible
       accessibilityLabel="Change items"
+      sheetStyle={{ paddingBottom: SPACING.sm }}
       onClose={() => {
         if (!inFlight.current) onClose();
       }}
     >
-      <View style={{ gap: SPACING.sm }}>
-        <Text style={{ color: colors.text, fontSize: 21, fontWeight: '700' }}>
-          Change items
-        </Text>
+      <View style={{ gap: SPACING.md }}>
+        <PaidOrderChangeSheetHeader
+          title={
+            pending || pendingUnreadable
+              ? 'Check item change'
+              : preview
+                ? hasTopUp && showPayment
+                  ? 'Payment for this change'
+                  : 'Review replacement'
+                : 'Change items'
+          }
+          busy={busy}
+          onClose={onClose}
+        />
         {amendment.workspaceFresh === false &&
         !pending &&
         !pendingUnreadable ? (
@@ -138,8 +156,10 @@ export function PaidOrderChangeItemsSheet({
           <PaidOrderChangeUnreadableNotice
             colors={colors}
             disabled={busy}
-            storageReadFailure={storageReadFailure}
-            storageCleanupFailure={storageCleanupFailure}
+            storageReadFailure={pendingUnreadableReason === 'storage-read'}
+            storageCleanupFailure={
+              pendingUnreadableReason === 'storage-cleanup'
+            }
             onReload={() =>
               run(() => amendment.recoverUnreadableConfirmation())
             }
@@ -161,79 +181,36 @@ export function PaidOrderChangeItemsSheet({
           />
         ) : (
           <>
-            {items.length > 1 &&
-              items.map((item) =>
-                action(
-                  formatOrderItemDisplayName({
-                    baseName: item.name,
-                    variantName: item.variant_name,
-                    condition: item.display_condition ?? item.condition,
-                  }),
-                  () => {
-                    setLineId(item.id);
-                    setResults(null);
-                    resetPreview();
-                  },
-                  !canInteractWithWorkspace,
-                  lineId === item.id,
-                  item.id
-                )
-              )}
-            <TextInput
-              accessibilityLabel="Find a replacement"
-              placeholder="Find a replacement"
-              placeholderTextColor={colors.textMuted}
-              style={inputStyle}
-              value={search}
-              maxLength={80}
-              editable={!busy && canInteractWithWorkspace}
-              onChangeText={(value) => {
-                setSearch(value);
-                setResults(null);
-                resetPreview();
-              }}
-            />
-            {action(
-              'Search catalog',
-              () =>
-                void run(async () => {
+            {!preview && (
+              <PaidOrderChangeItemSelection
+                orderId={orderId}
+                items={items}
+                lineId={lineId}
+                search={search}
+                busy={busy}
+                disabled={!canInteractWithWorkspace}
+                onLineChange={(id) => {
+                  setLineId(id);
                   resetPreview();
-                  setResults(
-                    await paidOrderAmendment.search(
-                      orderId,
-                      lineId,
-                      search.trim()
-                    )
-                  );
-                }),
-              !canInteractWithWorkspace || !lineId || search.trim().length < 2
+                }}
+                onSearchChange={setSearch}
+                onSelect={selectReplacement}
+              />
             )}
-            {results?.length === 0 && (
-              <Text style={{ color: colors.textSecondary }}>
-                No matching replacements.
-              </Text>
-            )}
-            {results?.map((item) => (
-              <View key={item.id}>
-                {action(
-                  item.label,
-                  () =>
-                    void run(async () => {
-                      resetPreview();
-                      setPreview(
-                        await paidOrderAmendment.preview(orderId, lineId, item)
-                      );
-                    }),
-                  !canInteractWithWorkspace
-                )}
-              </View>
-            ))}
             {preview && (
               <>
+                {hasTopUp && showPayment && (
+                  <Text style={{ color: colors.textSecondary, fontSize: 15 }}>
+                    Extra payment {formatPrice(preview.adjustmentMinor / 100)}
+                  </Text>
+                )}
                 <PaidOrderChangePreview
+                  key={preview.previewId}
                   preview={preview}
+                  section={
+                    hasTopUp ? (showPayment ? 'payment' : 'comparison') : 'all'
+                  }
                   formatPrice={formatPrice}
-                  action={action}
                   inputStyle={inputStyle}
                   busy={busy}
                   canRefund={amendment.canRefund}
@@ -247,40 +224,69 @@ export function PaidOrderChangeItemsSheet({
                     receiptReference: payment.receiptReference,
                     setReceiptReference: payment.setReceiptReference,
                   }}
-                  reason={reason}
-                  setReason={setReason}
                 />
-                {action(
-                  agreed ? 'Customer agreed ✓' : 'Customer agreed',
-                  () => setAgreed(!agreed),
-                  !canInteractWithWorkspace,
-                  agreed
+                {isTopUpReview ? (
+                  <PaidOrderChangeAction
+                    label={`Continue to payment · ${formatPrice(preview.adjustmentMinor / 100)}`}
+                    variant="primary"
+                    onPress={() => setShowPayment(true)}
+                    disabled={busy || !canInteractWithWorkspace}
+                  />
+                ) : (
+                  <>
+                    <PaidOrderChangeReasonField
+                      reason={reason}
+                      onChange={setReason}
+                      disabled={busy || !canInteractWithWorkspace}
+                      customerAgreed={agreed}
+                      onToggleAgreement={() => setAgreed(!agreed)}
+                    />
+                    <PaidOrderChangeAction
+                      label={
+                        payment.canRecordStaffTopUp
+                          ? 'Record payment and confirm change'
+                          : 'Confirm change'
+                      }
+                      variant="primary"
+                      onPress={() => {
+                        if (!agreed) return;
+                        void run(async () =>
+                          showOutcome(
+                            await amendment.confirm({
+                              previewId: preview.previewId,
+                              idempotencyKey: generateUUID(),
+                              reason: reason.trim(),
+                              customerAgreed: agreed,
+                              ...payment.paymentFields,
+                            })
+                          )
+                        );
+                      }}
+                      disabled={
+                        busy ||
+                        !canInteractWithWorkspace ||
+                        !agreed ||
+                        !reason.trim() ||
+                        !payment.paymentReady ||
+                        (preview.adjustmentMinor < 0 && !amendment.canRefund)
+                      }
+                    />
+                  </>
                 )}
-                {action(
-                  payment.canRecordStaffTopUp
-                    ? 'Record payment and confirm change'
-                    : 'Confirm change',
-                  () => {
-                    if (!agreed) return;
-                    void run(async () =>
-                      showOutcome(
-                        await amendment.confirm({
-                          previewId: preview.previewId,
-                          idempotencyKey: generateUUID(),
-                          reason: reason.trim(),
-                          customerAgreed: agreed,
-                          ...payment.paymentFields,
-                        })
-                      )
-                    );
-                  },
-                  !amendment.canStart ||
-                    !amendment.workspaceFresh ||
-                    !agreed ||
-                    !reason.trim() ||
-                    !payment.paymentReady ||
-                    (preview.adjustmentMinor < 0 && !amendment.canRefund)
-                )}
+                <PaidOrderChangeAction
+                  label={
+                    hasTopUp && showPayment
+                      ? 'Back to replacement review'
+                      : 'Choose another replacement'
+                  }
+                  variant="quiet"
+                  onPress={
+                    hasTopUp && showPayment
+                      ? () => setShowPayment(false)
+                      : resetPreview
+                  }
+                  disabled={busy || !canInteractWithWorkspace}
+                />
               </>
             )}
           </>
@@ -288,7 +294,6 @@ export function PaidOrderChangeItemsSheet({
         {message ? (
           <PaidOrderChangeMessage message={message} color={colors.text} />
         ) : null}
-        {action('Close', onClose)}
       </View>
     </AppSheetModal>
   );

@@ -18,10 +18,11 @@ export function PaidOrderChangePendingConfirmation({
   return (
     <>
       <Text style={{ color: colors.text }}>
-        A confirmation needs to be checked.
+        Check whether the change was saved before trying again.
       </Text>
       <PaidOrderChangeAction
         label="Check confirmation status"
+        variant="primary"
         onPress={onCheck}
         disabled={disabled}
       />

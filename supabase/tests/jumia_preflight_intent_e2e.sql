@@ -120,7 +120,9 @@ DO $accept_prove_and_claim$
 DECLARE
   f pg_temp.jumia_intent_e2e%ROWTYPE; accepted record; replay record; b uuid; item uuid;
   observation_id uuid; receipt uuid; candidate jsonb; ticket jsonb; first_claim jsonb; next_claim jsonb;
-  fp text; expected_scope jsonb; metadata jsonb;
+  fp text; expected_scope jsonb; metadata jsonb; accepted_request jsonb;
+  mode text; new_ticket jsonb; new_observation uuid; new_epoch uuid; cancelled record;
+  claim_at_boundary jsonb; replacement_claim jsonb; expired_deadline timestamptz;
 BEGIN
   SELECT * INTO STRICT f FROM pg_temp.jumia_intent_e2e;
   PERFORM set_config('request.jwt.claim.sub',f.user_id::text,true);
@@ -129,8 +131,8 @@ BEGIN
   SELECT * INTO replay FROM public.create_jumia_product_export_batch_intent(f.request);
   ASSERT replay.batch_id=f.historical_batch AND replay.status='preflight' AND replay.total_items=1 AND replay.replayed,
     'same authenticated legacy key replays the original acceptance';
-  SELECT * INTO accepted FROM public.create_jumia_product_export_batch_intent(
-    f.request||jsonb_build_object('idempotencyKey','intent-e2e-after-enrollment'));
+  accepted_request:=f.request||jsonb_build_object('idempotencyKey','intent-e2e-after-enrollment');
+  SELECT * INTO accepted FROM public.create_jumia_product_export_batch_intent(accepted_request);
   b:=accepted.batch_id;
   ASSERT b IS NOT NULL AND b<>f.historical_batch AND accepted.status='preflight' AND accepted.total_items=1 AND NOT accepted.replayed,
     'new authenticated acceptance preserves the original response ABI';
@@ -174,13 +176,72 @@ BEGIN
   ASSERT NOT public.stamp_jumia_preflight_proof(receipt),'observe purpose is not stamp authority';
   PERFORM set_config('request.jwt.claims',pg_temp.e2e_proof_claims('stamp-receipt',observation_id,NULL,b),true);
   ASSERT NOT public.stamp_jumia_preflight_proof(observation_id),'observation UUID is not the receipt';
+  PERFORM set_config('request.jwt.claims',
+    (pg_temp.e2e_proof_claims('stamp-receipt',receipt,NULL,b)::jsonb||'{"iat":1,"exp":16}')::text,true);
+  ASSERT NOT public.stamp_jumia_preflight_proof(receipt),'expired signed purpose cannot stamp a live receipt';
   PERFORM set_config('request.jwt.claims',pg_temp.e2e_proof_claims('stamp-receipt',receipt,NULL,b),true);
   ASSERT public.stamp_jumia_preflight_proof(receipt),'exact returned receipt stamps only the accepted batch';
+  ASSERT public.stamp_jumia_preflight_proof(receipt),'exact unacquired receipt replay is a no-op while current';
   RESET SESSION AUTHORIZATION;
   ASSERT (SELECT d.proof_receipt_id=receipt AND NOT d.acquired AND NOT d.invalidated FROM jumia_pf.destination d WHERE d.batch_id=b);
   ASSERT (SELECT r.scope=candidate AND r.observed_at=(ticket->>'openedAt')::timestamptz
     AND r.expires_at=(ticket->>'expiresAt')::timestamptz FROM jumia_pf.proof_receipt r WHERE r.id=receipt);
   ASSERT NOT EXISTS (SELECT FROM jumia_pf.reservation WHERE batch_id=b),'proof and stamp do not reserve';
+
+  -- Change the real connection after R2 acceptance, while the exact stamped
+  -- proof is freshly eligible. Roll each case back to exercise the same batch.
+  FOR mode IN SELECT unnest(ARRAY['tuple-mismatch','same-id-rotation','expired-grant','tuple-aba']) LOOP
+    BEGIN
+      IF mode='same-id-rotation' THEN
+        UPDATE public.jumia_authorizations SET credential_ciphertext=repeat('y',64),rotation_version=rotation_version+1
+          WHERE id=f.grant_id;
+      ELSIF mode='expired-grant' THEN
+        UPDATE public.jumia_authorizations SET token_expires_at=clock_timestamp()-interval '1 second' WHERE id=f.grant_id;
+      ELSE
+        UPDATE public.marketplace_integrations SET marketplace_key='intent-e2e-away' WHERE id=f.integration_id;
+        IF mode='tuple-aba' THEN
+          UPDATE public.marketplace_integrations SET marketplace_key='intent-e2e-client' WHERE id=f.integration_id;
+        END IF;
+      END IF;
+      ASSERT (SELECT invalidated FROM jumia_pf.connection_epoch WHERE epoch_id=f.epoch_id),mode||' invalidated the accepted epoch';
+      IF mode='tuple-aba' THEN
+        SET LOCAL SESSION AUTHORIZATION authenticator;
+        SET LOCAL ROLE jumia_preflight_proof_writer;
+        PERFORM set_config('request.jwt.claims',pg_temp.e2e_proof_claims('begin-enrollment',gen_random_uuid(),f.integration_id),true);
+        new_ticket:=public.begin_jumia_preflight_shops_observation('production',f.integration_id);
+        ASSERT new_ticket->'scope'=expected_scope-ARRAY['batchId','epochId','requestFingerprint'],
+          'restored tuple really matches the original connection';
+        new_observation:=(new_ticket->>'observationId')::uuid;
+        PERFORM set_config('request.jwt.claims',pg_temp.e2e_proof_claims('observe-enrollment',new_observation),true);
+        new_epoch:=public.record_jumia_preflight_shops_observation(new_observation);
+        ASSERT new_epoch IS NOT NULL AND new_epoch<>f.epoch_id,'fresh confirmation creates a different epoch';
+        RESET SESSION AUTHORIZATION;
+      END IF;
+      PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',f.user_id)::text,true);
+      SET LOCAL ROLE authenticated;
+      SELECT * INTO replay FROM public.create_jumia_product_export_batch_intent(accepted_request);
+      ASSERT replay.batch_id=b AND replay.status='preflight' AND replay.total_items=1 AND replay.replayed,
+        mode||' exact R2 replay only returns the original acceptance';
+      RESET ROLE;
+      SET LOCAL SESSION AUTHORIZATION authenticator;
+      SET LOCAL ROLE jumia_preflight_proof_writer;
+      PERFORM set_config('request.jwt.claims',pg_temp.e2e_proof_claims('read-anchored-candidate',gen_random_uuid()),true);
+      ASSERT public.read_jumia_preflight_proof_candidate('production') IS NULL,mode||' cannot rediscover the batch';
+      PERFORM set_config('request.jwt.claims',pg_temp.e2e_proof_claims('begin-accepted-proof',gen_random_uuid(),b),true);
+      ASSERT public.begin_jumia_preflight_shops_observation('production',b) IS NULL,mode||' cannot open new batch proof';
+      PERFORM set_config('request.jwt.claims',pg_temp.e2e_proof_claims('stamp-receipt',receipt,NULL,b),true);
+      ASSERT NOT public.stamp_jumia_preflight_proof(receipt),mode||' cannot restamp the still-fresh receipt';
+      SET LOCAL ROLE jumia_preflight_worker;
+      PERFORM set_config('request.jwt.claims',pg_temp.e2e_worker_claims('server-duplicate-preflight'),true);
+      ASSERT public.claim_jumia_export_preflight('production') IS NULL,mode||' cannot acquire the old batch';
+      RESET SESSION AUTHORIZATION;
+      ASSERT (SELECT epoch_id=f.epoch_id FROM jumia_pf.batch_connection_epoch WHERE batch_id=b),mode||' original anchor unchanged';
+      ASSERT (SELECT proof_receipt_id=receipt AND NOT acquired FROM jumia_pf.destination WHERE batch_id=b),
+        mode||' proof unchanged and never acquired';
+      ASSERT NOT EXISTS (SELECT FROM jumia_pf.reservation WHERE batch_id=b),mode||' left no reservation';
+      RAISE SQLSTATE 'P5001';
+    EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
+  END LOOP;
 
   metadata:=jsonb_build_object('epochId',f.epoch_id,'grantRevision','9007199254740993','tokenExpiresAt',f.grant_expiry);
   SET LOCAL SESSION AUTHORIZATION authenticator;
@@ -197,6 +258,57 @@ BEGIN
   PERFORM set_config('request.jwt.claims',pg_temp.e2e_worker_claims('resolve-claim-scope',first_claim),true);
   ASSERT public.resolve_jumia_preflight_claim_scope(first_claim)=metadata,'exact in-flight claim resolves only safe grant metadata';
   ASSERT NOT public.finish_jumia_export_preflight(first_claim,'{"kind":"absent"}'),'scope purpose cannot finish an eligible claim';
+  RESET SESSION AUTHORIZATION;
+  -- Isolate each denial from the same known-healthy, live claim. For expiry,
+  -- match the shortened stored deadline rather than passing a stale snapshot.
+  FOR mode IN SELECT unnest(ARRAY['cancel-only','lease-expiry','live-claim-tuple-aba']) LOOP
+    BEGIN
+      claim_at_boundary:=first_claim;
+      CASE mode
+        WHEN 'cancel-only' THEN
+          PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',f.user_id)::text,true);
+          SET LOCAL ROLE authenticated;
+          SELECT * INTO cancelled FROM public.cancel_jumia_product_export_batch(f.merchant_id,b);
+          ASSERT cancelled.batch_id=b AND cancelled.status='cancelled' AND cancelled.cancelled_items=1,
+            'authenticated merchant can cancel an otherwise healthy live claim';
+          RESET ROLE;
+          ASSERT (SELECT NOT invalidated FROM jumia_pf.connection_epoch WHERE epoch_id=f.epoch_id)
+            AND (first_claim->>'deadline')::timestamptz>clock_timestamp(),'cancellation did not depend on stale epoch or lease';
+        WHEN 'lease-expiry' THEN
+          expired_deadline:=clock_timestamp()-interval '1 millisecond';
+          UPDATE public.jumia_product_export_batch_items SET preflight_claim_deadline=expired_deadline WHERE id=item;
+          claim_at_boundary:=first_claim||jsonb_build_object('deadline',expired_deadline);
+          ASSERT jumia_pf.snapshot(item)=claim_at_boundary,'expired request still matches the full stored claim';
+        WHEN 'live-claim-tuple-aba' THEN
+          UPDATE public.marketplace_integrations SET marketplace_key='intent-e2e-away' WHERE id=f.integration_id;
+          UPDATE public.marketplace_integrations SET marketplace_key='intent-e2e-client' WHERE id=f.integration_id;
+      END CASE;
+      SET LOCAL SESSION AUTHORIZATION authenticator;
+      SET LOCAL ROLE jumia_preflight_worker;
+      PERFORM set_config('request.jwt.claims',pg_temp.e2e_worker_claims('resolve-claim-scope',claim_at_boundary),true);
+      ASSERT public.resolve_jumia_preflight_claim_scope(claim_at_boundary) IS NULL,mode||' cannot resolve the obsolete claim';
+      PERFORM set_config('request.jwt.claims',pg_temp.e2e_worker_claims('server-duplicate-preflight'),true);
+      ASSERT NOT public.finish_jumia_export_preflight(claim_at_boundary,'{"kind":"absent"}'),mode||' cannot finish the obsolete claim';
+      IF mode='lease-expiry' THEN
+        replacement_claim:=public.claim_jumia_export_preflight('production');
+        ASSERT replacement_claim-ARRAY['claimToken','deadline','generation']=first_claim-ARRAY['claimToken','deadline','generation']
+          AND replacement_claim->>'claimToken'<>first_claim->>'claimToken' AND replacement_claim->'generation'='2'::jsonb,
+          'lease expiry permits a new claim, not completion of the expired claim';
+      ELSIF mode='cancel-only' THEN
+        ASSERT public.claim_jumia_export_preflight('production') IS NULL,'cancellation alone prevents reacquisition';
+      END IF;
+      RESET SESSION AUTHORIZATION;
+      IF mode='cancel-only' THEN
+        ASSERT NOT EXISTS (SELECT FROM jumia_pf.reservation WHERE batch_id=b),'authenticated cancellation released the exact reservation';
+      ELSIF mode='live-claim-tuple-aba' THEN
+        ASSERT (SELECT preflight_claim_token=(first_claim->>'claimToken')::uuid AND duplicate_check_status='checking'
+          FROM public.jumia_product_export_batch_items WHERE id=item),'rejected finish did not mutate the old claim';
+      END IF;
+      RAISE SQLSTATE 'P5001';
+    EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
+  END LOOP;
+  SET LOCAL SESSION AUTHORIZATION authenticator;
+  SET LOCAL ROLE jumia_preflight_worker;
   PERFORM set_config('request.jwt.claims',pg_temp.e2e_worker_claims('server-duplicate-preflight'),true);
   ASSERT public.finish_jumia_export_preflight(first_claim,'{"kind":"continue","nextCursor":"synthetic-e2e-next"}');
   ASSERT NOT public.finish_jumia_export_preflight(first_claim,'{"kind":"absent"}'),'continued claim is now spent';

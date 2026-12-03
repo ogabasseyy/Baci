@@ -15,6 +15,10 @@ import {
 import { refreshJumiaClientAccessToken } from '@/lib/jumia/jumia-client-token-persistence';
 import { waitForJumiaRequestSlot } from '@/lib/jumia/jumia-rate-limiter';
 import {
+  getJumiaRetainedDestinationShops,
+  type RetainedDestinationShopsOptions,
+} from '@/lib/jumia/jumia-retained-destination-shops';
+import {
   createJumiaRetainedTransport,
   type JumiaRetainedRequestMethod,
   JumiaRetainedTransportError,
@@ -343,5 +347,24 @@ export class JumiaClient {
       JumiaShopsResponseSchema
     );
     return response.shops;
+  }
+
+  getRetainedDestinationShops(
+    options: RetainedDestinationShopsOptions
+  ): Promise<JumiaShop[]> {
+    return getJumiaRetainedDestinationShops(
+      {
+        integrationId: this.integrationId,
+        merchantId: this.merchantId,
+        shopId: this.shopId,
+        countryCode: this.countryCode,
+        marketplaceKey: this.marketplaceKey,
+        authorizationId: this.authorizationId,
+        environment: this.environment,
+      },
+      this.accessToken,
+      this.tokenExpiresAt?.getTime(),
+      options
+    );
   }
 }

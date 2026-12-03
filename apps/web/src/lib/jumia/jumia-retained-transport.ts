@@ -215,7 +215,9 @@ async function sendOnce(
 /** Fixed GOP/GPM attempt after binding to an already-authorized retained integration. */
 export function createJumiaRetainedTransport(
   loaded: Connection,
-  ports: JumiaRetainedTransportPorts
+  ports: JumiaRetainedTransportPorts,
+  readJson: (response: Response) => Promise<unknown> = (response) =>
+    response.json()
 ) {
   const scope = { ...ports.connection };
   const origin = connectionOrigin(scope);
@@ -288,7 +290,7 @@ export function createJumiaRetainedTransport(
     // No await or request construction between consumption and outbound fetch.
     const response = await sendOnce(sendVendorAttempt, url, init);
     try {
-      const json: unknown = await response.json();
+      const json = await readJson(response);
       const parsed = schema ? schema.parse(json) : json;
       if (signal.aborted) throw attempted('cancelled');
       return parsed;

@@ -74,4 +74,32 @@ describe('BlogLegacyContent', () => {
     expect(heading?.getAttribute('onmouseover')).toBeNull();
     expect(heading?.getAttribute('title')).toBe('id=x onmouseover=alert(1)//');
   });
+
+  it('preserves fetchpriority="high" on the first trusted body image across ad-split chunks', () => {
+    const htmlWithPriorityImage = [
+      '<p><img src="https://cdn.ogabassey.com/body-hero.jpg" alt="Body Hero" fetchpriority="high"></p>',
+      '<p>Paragraph 2</p>',
+      '<p>Paragraph 3</p>',
+      '<p>Paragraph 4</p>',
+      '<p>Paragraph 5</p>',
+    ].join('');
+
+    render(
+      <BlogLegacyContent
+        html={htmlWithPriorityImage}
+        renderInArticleAdSlot={(slotIndex) => (
+          <aside data-testid={`ad-${slotIndex}`} />
+        )}
+        trustedPriorityImageSources={[
+          'https://cdn.ogabassey.com/body-hero.jpg',
+        ]}
+      />
+    );
+
+    expect(
+      screen
+        .getByRole('img', { name: 'Body Hero' })
+        .getAttribute('fetchpriority')
+    ).toBe('high');
+  });
 });

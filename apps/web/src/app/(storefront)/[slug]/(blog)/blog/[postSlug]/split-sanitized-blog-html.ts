@@ -90,9 +90,10 @@ export function prepareSanitizedBlogHtmlHeadings(
     let parsedAttrs = parseHtmlTagAttributes(token.attrSlice);
     const existingId =
       parsedAttrs.find((attr) => attr.name === 'id')?.value.trim() ?? '';
-    const resolvedId = existingId
-      ? uniqueHeadingId(generateHeadingId(existingId), usedIds)
-      : uniqueHeadingId(generateHeadingId(text), usedIds);
+    const resolvedId =
+      existingId && !/\s/.test(existingId)
+        ? uniqueHeadingId(existingId, usedIds)
+        : uniqueHeadingId(generateHeadingId(existingId || text), usedIds);
 
     headings.push({ id: resolvedId, level, text });
 

@@ -60,19 +60,25 @@ describe('prepareSanitizedBlogHtmlHeadings', () => {
     ]);
   });
 
-  it('decodes hex, decimal, and named typography HTML entities and slugifies pre-existing heading ids', () => {
+  it('preserves valid fragment-linked heading ids verbatim while slugifying whitespace-containing ids and decoding entities', () => {
     const raw = sanitizeForSafeHtml(
-      '<h2 id="Custom ID With Spaces!">Don&#x27;t &mdash; Won&#39;t Fail&hellip;</h2>'
+      '<h2 id="Camera_Specs">Camera Specs</h2><h2 id="Custom ID With Spaces!">Don&#x27;t &mdash; Won&#39;t Fail&hellip;</h2>'
     );
     const { headings, html } = prepareSanitizedBlogHtmlHeadings(raw);
 
     expect(headings).toEqual([
+      {
+        id: 'Camera_Specs',
+        level: 2,
+        text: 'Camera Specs',
+      },
       {
         id: 'custom-id-with-spaces',
         level: 2,
         text: "Don't — Won't Fail…",
       },
     ]);
+    expect(html).toContain('id="Camera_Specs"');
     expect(html).toContain('id="custom-id-with-spaces"');
   });
 

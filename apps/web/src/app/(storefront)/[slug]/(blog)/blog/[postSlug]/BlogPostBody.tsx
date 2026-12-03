@@ -180,6 +180,7 @@ export async function BlogPostBody({
             <BlogLegacyContent
               sanitizedHtml={preparedLegacy?.html}
               renderInArticleAdSlot={renderInlineAdSlot}
+              trustedPriorityImageSources={legacyPriorityImageSources}
             />
           )}
         </div>

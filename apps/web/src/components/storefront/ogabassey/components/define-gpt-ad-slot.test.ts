@@ -84,4 +84,28 @@ describe('defineGptAdSlot', () => {
       defineGptAdSlot(googletag, '/1/x', 'div-gpt-ad-x', placement)
     ).toBeNull();
   });
+
+  it('applies per-slot key-value targeting when slotTargeting is supplied', () => {
+    const slot = {
+      addService: vi.fn(),
+      defineSizeMapping: vi.fn(),
+      setTargeting: vi.fn(),
+    };
+    slot.addService.mockReturnValue(slot);
+    const { googletag } = createGoogleTag(slot);
+
+    defineGptAdSlot(
+      googletag,
+      '/1/content_inline',
+      'div-gpt-ad-blog-mid-post-1-2',
+      AD_CONFIG.CONTENT_BREAK,
+      { slot_position: 'blog_mid_2', empty: '' }
+    );
+
+    expect(slot.setTargeting).toHaveBeenCalledTimes(1);
+    expect(slot.setTargeting).toHaveBeenCalledWith(
+      'slot_position',
+      'blog_mid_2'
+    );
+  });
 });

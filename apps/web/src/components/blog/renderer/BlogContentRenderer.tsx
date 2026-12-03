@@ -65,6 +65,7 @@ interface BlogContentRendererProps {
    * LCP hero/intro window.
    */
   inArticleAdSlot?: React.ReactNode;
+  renderInArticleAdSlot?: (slotIndex: number) => React.ReactNode;
   // biome-ignore lint/suspicious/noExplicitAny: TipTap library returns any type
   json: any;
   merchantSlug?: string;
@@ -235,6 +236,7 @@ export const BlogContentRenderer = ({
   contentLinkRewrites,
   deadContentLinks,
   inArticleAdSlot,
+  renderInArticleAdSlot,
   merchantSlug,
   priorityInlineImageSrc,
 }: BlogContentRendererProps) => {
@@ -270,6 +272,7 @@ export const BlogContentRenderer = ({
       <BlogDocWithOptionalAd
         doc={parsed.doc}
         inArticleAdSlot={inArticleAdSlot}
+        renderInArticleAdSlot={renderInArticleAdSlot}
         renderNode={(node, nodePath, index) => (
           <NodeRenderer
             basePath={basePath}

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import { resolveBlogCatchAllOutcome } from '@/app/(storefront)/[slug]/(blog)/blog/[...catchAll]/blog-catch-all-resolution';
 import { JsonLd } from '@/components/seo/json-ld';
+import { DeferredAdUnit } from '@/components/storefront/ogabassey/components/deferred-ad-unit';
 import { getBlogAuthorBySlug } from '@/lib/blog-authors';
 import { BLOG_LISTING_PAGE_SIZE } from '@/lib/blog-listing-page-size';
 import { buildBlogOrganizationId } from '@/lib/blog-organization-id';
@@ -13,6 +14,7 @@ import { sanitizeSchemaUrl } from '@/lib/sanitize-json-ld';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { isOgabasseyBlogStaticTenant } from '../../blog-category-routing';
 import { parseBlogListingPage } from '../../blog-listing-page-params';
 import {
   type BlogSearchParamValue,
@@ -222,6 +224,20 @@ export async function BlogAuthorPageContent({
               </ul>
             )}
           </header>
+
+          {isOgabasseyBlogStaticTenant(merchant.slug) ? (
+            <div className="-mx-4 mb-10 hidden justify-center min-[300px]:flex sm:mx-0">
+              <DeferredAdUnit
+                activateOnInteraction
+                activateOnScroll
+                deferInteractionActivationUntilNextPaint
+                placementKey="BLOG_SIDEBAR"
+                slotInstance={`blog-author-${normalizedAuthorSlug}`}
+                slotTargeting={{ slot_position: 'blog_author' }}
+                timeoutMs={0}
+              />
+            </div>
+          ) : null}
 
           <h2 className="mb-4 text-xl font-semibold">
             Latest articles by {author.name}

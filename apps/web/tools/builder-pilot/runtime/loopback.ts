@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
-import { isPrivatePort } from './verifier-wire';
+import { isValidPort } from './verifier-wire';
 
 async function requestText(request: IncomingMessage, limit: number) {
   const chunks: Buffer[] = [];
@@ -22,7 +22,7 @@ export async function startPilotLoopback(settings: {
   inputLimit?: number;
   handle(request: Request, raw: string): Promise<Response>;
 }) {
-  if (!isPrivatePort(settings.port)) throw Error('INVALID_PILOT_PORT');
+  if (!isValidPort(settings.port)) throw Error('INVALID_PILOT_PORT');
   const controllers = new Set<AbortController>();
   const work = new Set<Promise<void>>();
   let closing = false;

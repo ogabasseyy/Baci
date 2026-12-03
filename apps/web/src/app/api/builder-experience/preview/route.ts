@@ -29,10 +29,14 @@ export async function GET(request?: NextRequest) {
         { status: 405, headers }
       );
 
-    getExperienceOwnerRuntime()?.assertPreviewScope?.(
-      parsed.data.merchantId,
-      data.user.id
-    );
+    const runtime = getExperienceOwnerRuntime();
+    if (
+      process.env.BUILDER_PRIVATE_PILOT === '1' &&
+      !runtime?.assertPreviewScope
+    ) {
+      return Response.json({ active: false }, { status: 503, headers });
+    }
+    runtime?.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });

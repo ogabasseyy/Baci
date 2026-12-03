@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { isPrivatePort, verifierSignature } from './verifier-wire';
+import { isValidPort, verifierSignature } from './verifier-wire';
 
 it('signs the exact payload with a separate audience for build and capture', () => {
   const key = Buffer.alloc(32, 7);
@@ -16,10 +16,8 @@ it('signs the exact payload with a separate audience for build and capture', () 
 });
 
 it('accepts only nonzero integer TCP ports', () => {
-  expect([1, 18796, 65535].every(isPrivatePort)).toBe(true);
+  expect([1, 18796, 65535].every(isValidPort)).toBe(true);
   expect(
-    [-1, 0, 1.5, 65536, Number.NaN, Number.POSITIVE_INFINITY].some(
-      isPrivatePort
-    )
+    [-1, 0, 1.5, 65536, Number.NaN, Number.POSITIVE_INFINITY].some(isValidPort)
   ).toBe(false);
 });

@@ -24,7 +24,7 @@ import {
   verifierDatabaseDeadlines,
 } from './verifier-database-role';
 import {
-  isPrivatePort,
+  isValidPort,
   verifierHost,
   verifierSignature,
   verifierSignatureHeader,
@@ -43,7 +43,7 @@ export async function startBuilderPilotVerifier(settings: {
   previewOrigin: string;
   executionOrigin: string;
 }) {
-  if (!isPrivatePort(settings.port) || settings.key.byteLength !== 32)
+  if (!isValidPort(settings.port) || settings.key.byteLength !== 32)
     throw Error('INVALID_VERIFIER_CONFIG');
   const key = Uint8Array.from(settings.key);
   const database = new URL(settings.databaseUrl);

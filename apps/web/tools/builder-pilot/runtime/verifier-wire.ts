@@ -12,6 +12,6 @@ export function verifierSignature(
     .digest('hex');
 }
 
-export function isPrivatePort(port: number) {
+export function isValidPort(port: number) {
   return Number.isSafeInteger(port) && port > 0 && port <= 65535;
 }

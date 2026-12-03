@@ -19,7 +19,7 @@ import {
 import { createTransientOutputStore } from '../../experience-runner/transient-output-store';
 import { loadOwnerPreviewBootstrap } from './bootstrap';
 import {
-  isPrivatePort,
+  isValidPort,
   type VerifierKind,
   verifierHost,
   verifierSignature,
@@ -43,7 +43,7 @@ export function createBuilderPilotRuntimePorts(settings: {
   if (
     keys.some((key) => key.byteLength !== 32) ||
     new Set(keys.map((key) => Buffer.from(key).toString('hex'))).size !== 3 ||
-    !isPrivatePort(settings.verifierPort) ||
+    !isValidPort(settings.verifierPort) ||
     !/^[a-f0-9]{64}$/.test(settings.runner.toolchainDigest)
   )
     throw Error('INVALID_PILOT_RUNTIME_CONFIG');

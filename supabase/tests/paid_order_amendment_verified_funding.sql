@@ -80,7 +80,9 @@ BEGIN
   SELECT bank_account_id INTO STRICT bank_account
   FROM private.paid_order_amendment_config WHERE merchant_id = m;
   PERFORM set_config('request.jwt.claim.role','service_role',true);
-  PERFORM public.register_paid_order_bank_evidence(bank_account,'SEARCH-EXTRA-' || o,'incoming',500000,
+  -- Match the upgrade delta so its exact bank evidence preserves the upgrade,
+  -- while the open incoming transfer still excludes equal-price candidates.
+  PERFORM public.register_paid_order_bank_evidence(bank_account,'SEARCH-EXTRA-' || o,'incoming',2000000,
     now(),'Synthetic bound transfer before search',NULL,o);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   results := public.search_paid_order_amendment_replacements(o,(f->>'line')::uuid,'Replacement');

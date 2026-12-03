@@ -213,7 +213,6 @@ describe('useCheckoutScreenPayment', () => {
           displayName: 'Store Pickup',
           price: 0,
           estimatedDays: 0,
-          currency: 'NGN',
         },
       })
     );
@@ -259,7 +258,6 @@ describe('useCheckoutScreenPayment', () => {
           displayName: 'GIGL Hub Pickup',
           price: 2500,
           estimatedDays: 2,
-          currency: 'NGN',
           isStationPickup: true,
         },
       })

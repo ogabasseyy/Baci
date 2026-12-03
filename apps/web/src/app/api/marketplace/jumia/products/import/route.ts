@@ -6,6 +6,7 @@ import {
   hasPermission,
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import { JumiaClient } from '@/lib/jumia/client';
 import { logger } from '@/lib/logger';
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
@@ -82,6 +83,8 @@ export async function POST(req: NextRequest) {
     const context = await loadJumiaImportContext({
       createJumiaClient: () =>
         JumiaClient.forIntegration(supabase, merchantId, integrationId),
+      bindRetainedClient: (client) =>
+        bindRetainedJumiaWebClient(client, 'product-import', req.signal),
     });
     if (!context.ok) {
       return NextResponse.json(

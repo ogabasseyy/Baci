@@ -3,9 +3,11 @@ import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { flattenError } from 'zod';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import { JumiaClient } from '@/lib/jumia/client';
 import { JumiaApiError } from '@/lib/jumia/helpers';
 import { loadJumiaMarketplaceCurrency } from '@/lib/jumia/jumia-marketplace-currency';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { loadIntegrationScopedMappings } from '@/lib/jumia/product-mapping-scope';
 import { logger } from '@/lib/logger';
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
@@ -18,6 +20,7 @@ import {
   pushPriceUpdates,
   pushStatusUpdates,
 } from './jumia-product-update-feeds';
+import { persistJumiaLocalProductUpdate } from './persist-jumia-local-product-update';
 import { persistSubmittedJumiaPriceUpdate } from './persist-submitted-jumia-price-update';
 import { verifyJumiaUpdateOAuthScope } from './verify-jumia-update-oauth-scope';
 
@@ -136,10 +139,11 @@ export async function POST(request: NextRequest) {
     const readyMappings = mappings.filter(
       (mapping) => mapping.jumia_product_id
     );
+    const needsStatusUpdate = Object.hasOwn(overrides, 'is_active');
     const needsPriceUpdate = hasJumiaPriceOverrides(overrides);
     const readiness = getJumiaProductUpdateReadiness(
       mappings,
-      Object.hasOwn(overrides, 'is_active'),
+      needsStatusUpdate,
       needsPriceUpdate
     );
     if (readiness) {
@@ -170,13 +174,13 @@ export async function POST(request: NextRequest) {
       }
       marketplaceCurrency = currencyResult.currency;
     }
-    // The push helpers refuse unscoped OAuth feeds, so verify scope before
-    // mutating local mappings; otherwise the response reports failure while
-    // local prices/statuses reflect changes Jumia never accepted.
-    if (
-      Object.hasOwn(overrides, 'is_active') ||
-      (needsPriceUpdate && marketplaceCurrency)
-    ) {
+    // Verify OAuth shop scope before any local mutation or feed.
+    const retained = bindRetainedJumiaWebClient(
+      client,
+      'product-update',
+      request.signal
+    );
+    if (needsStatusUpdate || (needsPriceUpdate && marketplaceCurrency)) {
       const updateScope = await verifyJumiaUpdateOAuthScope(client);
       if (!updateScope.ok) {
         return NextResponse.json(
@@ -194,42 +198,27 @@ export async function POST(request: NextRequest) {
       }
     }
     const updatedAt = new Date().toISOString();
-    // Collision-free optimistic-lock token: timestamps only have
-    // millisecond precision, so same-tick saves would share a stamp and
-    // both pass the post-feed guard.
+    // A timestamp alone would let same-tick saves pass the post-feed guard.
     const updateToken = randomUUID();
-    // Status pushes target every ready variant, so the local status write
-    // keeps the pre-push blanket scope. Price/sale fields are persisted after
-    // the feed instead, scoped to submitted SKUs: a jumia_prices subset must
-    // not stamp sale metadata on variants Jumia never received.
-    const mappingUpdate: Record<string, unknown> = {
-      updated_at: updatedAt,
-    };
-    if (Object.hasOwn(overrides, 'is_active')) {
-      mappingUpdate.is_active = overrides.is_active;
-    }
     const mappingIds = readyMappings.map((mapping) => mapping.id);
-    const { error: updateError } = await supabase
-      .from('jumia_product_mappings')
-      .update(mappingUpdate)
-      .in('id', mappingIds)
-      .eq('merchant_id', merchantId);
-
-    if (updateError) {
-      logger.error({
-        message: 'Local mapping update failed',
-        error: updateError,
+    const writeLocalMapping = (acceptedStatusFeedId?: string) =>
+      persistJumiaLocalProductUpdate({
+        supabase,
+        merchantId,
+        mappingIds,
+        updatedAt,
+        isActive: overrides.is_active,
+        acceptedStatusFeedId,
       });
-      return NextResponse.json(
-        { error: 'Failed to update local mapping' },
-        { status: 500 }
-      );
+    if (!retained) {
+      const failure = await writeLocalMapping();
+      if (failure) return failure;
     }
 
     const feedIds: string[] = [];
     const feedErrors: string[] = [];
 
-    if (Object.hasOwn(overrides, 'is_active')) {
+    if (needsStatusUpdate) {
       await pushStatusUpdates(
         client,
         mappings,
@@ -237,6 +226,10 @@ export async function POST(request: NextRequest) {
         feedIds,
         feedErrors
       );
+      if (retained && feedIds[0]) {
+        const failure = await writeLocalMapping(feedIds[0]);
+        if (failure) return failure;
+      }
     }
 
     let submittedPriceSkus: string[] = [];
@@ -283,6 +276,15 @@ export async function POST(request: NextRequest) {
       ...(feedErrors.length > 0 && { errors: feedErrors }),
     });
   } catch (error) {
+    if (
+      error instanceof JumiaRetainedTransportError &&
+      error.phase === 'not-sent'
+    ) {
+      return NextResponse.json(
+        { error: 'Jumia product updates are unavailable. Try again later.' },
+        { status: error.status }
+      );
+    }
     logger.error({ message: 'Update Jumia Product Error', error });
     return NextResponse.json(
       {

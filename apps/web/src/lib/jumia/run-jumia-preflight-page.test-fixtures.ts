@@ -39,7 +39,7 @@ function setup() {
           kind: 'success',
           body: { products: [], isLastPage: false, nextToken: ' next +/= ' },
         }
-      : { kind: 'temporary-failure' }
+      : { kind: 'temporary-failure', phase: 'not-sent', reason: 'admission' }
   );
   const preparePage = vi.fn<PreparePage>(async (request) => ({
     kind: 'prepared',

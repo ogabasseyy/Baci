@@ -176,7 +176,7 @@ describe('createJumiaPreflightLookupTransport', () => {
   });
 
   it.each([
-    202, 206, 302, 401, 429, 503,
+    202, 206, 302, 401,
   ])('treats HTTP %d as an attempted upstream failure without replay', async (status) => {
     const { send, getPage } = setup();
     send.mockResolvedValueOnce(Response.json(finalPage, { status }));
@@ -188,9 +188,11 @@ describe('createJumiaPreflightLookupTransport', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects a response delivered after an unexpected redirect', async () => {
+  it.each([
+    200, 503,
+  ])('rejects HTTP %d delivered after an unexpected redirect', async (status) => {
     const { send, getPage } = setup();
-    const response = Response.json(finalPage);
+    const response = Response.json(finalPage, { status });
     Object.defineProperty(response, 'redirected', { value: true });
     send.mockResolvedValueOnce(response);
     await expect(getPage(query, budget())).resolves.toEqual({
@@ -233,6 +235,7 @@ describe('createJumiaPreflightLookupTransport', () => {
       kind: 'temporary-failure',
       phase: 'attempted',
       reason: 'transport',
+      retryDelaySeconds: 30,
     });
     expect(send).toHaveBeenCalledTimes(1);
   });
@@ -344,6 +347,7 @@ describe('response resource limits', () => {
     'length',
     'status',
     'origin',
+    'foreign error',
   ] as const)('cancels a rejected %s without reading the body', async (caseName) => {
     const { send, getPage } = setup();
     const cancel = vi.fn(() =>
@@ -357,16 +361,18 @@ describe('response resource limits', () => {
     );
     const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
     const response = new Response(body, {
-      status: caseName === 'status' ? 503 : 200,
+      status: caseName === 'status' || caseName === 'foreign error' ? 503 : 200,
       headers: caseName === 'length' ? { 'content-length': '1048577' } : {},
     });
-    if (caseName === 'origin')
+    if (caseName === 'origin' || caseName === 'foreign error')
       Object.defineProperty(response, 'url', {
         value: 'https://example.test/catalog/products',
       });
     send.mockResolvedValueOnce(response);
     await expect(getPage(query, budget())).resolves.toEqual(
-      attempted(caseName === 'length' ? 'malformed' : 'upstream')
+      caseName === 'status'
+        ? { ...attempted('retryable-upstream'), retryDelaySeconds: 30 }
+        : attempted(caseName === 'length' ? 'malformed' : 'upstream')
     );
     expect(pull).not.toHaveBeenCalled();
     expect(cancel).toHaveBeenCalledOnce();

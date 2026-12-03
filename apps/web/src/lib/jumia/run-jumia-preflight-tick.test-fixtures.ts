@@ -78,7 +78,7 @@ beforeEach(() => {
   sendPage.mockImplementation(async (admit) =>
     admit()
       ? { kind: 'success', body: continuing }
-      : { kind: 'temporary-failure' }
+      : { kind: 'temporary-failure', phase: 'not-sent', reason: 'admission' }
   );
 });
 afterEach(() => vi.useRealTimers());

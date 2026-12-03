@@ -40,6 +40,7 @@ const DEFER_SECONDS = 30;
 function toFinishTransition(page: PageTransition): FinishTransition {
   switch (page.kind) {
     case 'continue':
+    case 'retry':
       return page;
     case 'defer':
       return { kind: 'defer', delaySeconds: DEFER_SECONDS };

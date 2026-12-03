@@ -82,7 +82,7 @@ describe('preparing the exact Jumia preflight page', () => {
     const differentSend = vi.fn<SendPage>(async (admit) =>
       admit()
         ? { kind: 'success', body: terminalPage }
-        : { kind: 'temporary-failure' }
+        : { kind: 'temporary-failure', phase: 'not-sent', reason: 'admission' }
     );
     preparePage.mockImplementationOnce(async (request) => {
       const prepared = { kind: 'prepared' as const, request, send: sendPage };

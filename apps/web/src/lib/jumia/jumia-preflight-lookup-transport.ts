@@ -2,6 +2,7 @@ import 'server-only';
 import { Buffer } from 'node:buffer';
 import { JumiaProductsResponseSchema } from '@/schemas/jumia/catalog';
 import { getJumiaBaseUrl, type JumiaEnvironment } from './helpers';
+import { attemptedJumiaPreflightFailure as attempted } from './jumia-preflight-attempt-failure';
 
 type Query = Readonly<{
   shopId: string;
@@ -22,11 +23,7 @@ type Failure =
       phase: 'not-sent';
       reason: 'binding' | 'deadline' | 'used' | 'admission';
     }>
-  | Readonly<{
-      kind: 'temporary-failure';
-      phase: 'attempted';
-      reason: 'deadline' | 'transport' | 'upstream' | 'malformed';
-    }>;
+  | ReturnType<typeof attempted>;
 type Reply = { kind: 'success'; body: unknown } | Failure;
 type BodyRead =
   | { kind: 'read'; text: string }
@@ -47,12 +44,6 @@ function exactText(value: unknown, maxBytes: number): value is string {
     Buffer.byteLength(value) <= maxBytes &&
     Buffer.from(value).toString() === value
   );
-}
-
-function attempted(
-  reason: Extract<Failure, { phase: 'attempted' }>['reason']
-): Failure {
-  return { kind: 'temporary-failure', phase: 'attempted', reason };
 }
 
 function discard(body?: Pick<ReadableStream<Uint8Array>, 'cancel'> | null) {
@@ -272,13 +263,13 @@ export function createJumiaPreflightLookupTransport(
       discard(response?.body);
       return attempted('deadline');
     }
-    if (
-      response?.status !== 200 ||
-      response.redirected ||
-      (response.url && response.url !== requestUrl)
-    ) {
+    const exactResponse =
+      response &&
+      !response.redirected &&
+      (!response.url || response.url === requestUrl);
+    if (!exactResponse || response.status !== 200) {
       discard(response?.body);
-      return attempted('upstream');
+      return attempted('upstream', exactResponse ? response : undefined);
     }
 
     const read = await readBoundedBody(response, signal, remaining);

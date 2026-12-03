@@ -31,7 +31,11 @@ describe('runJumiaPreflightPage', () => {
     let saved: () => boolean = () => false;
     sendPage.mockImplementationOnce(async (admit) => {
       saved = admit;
-      return { kind: 'temporary-failure' };
+      return {
+        kind: 'temporary-failure',
+        phase: 'not-sent',
+        reason: 'admission',
+      };
     });
     await expect(run()).resolves.toEqual({ kind: 'defer' });
     expect(saved()).toBe(false);
@@ -184,7 +188,12 @@ describe('runJumiaPreflightPage', () => {
     const { sendPage, run } = setup();
     if (mode === 'transport rejection')
       sendPage.mockRejectedValue(new Error('private'));
-    else sendPage.mockResolvedValue({ kind: 'temporary-failure' });
+    else
+      sendPage.mockResolvedValue({
+        kind: 'temporary-failure',
+        phase: 'attempted',
+        reason: 'malformed',
+      });
 
     await expect(run()).resolves.toEqual({ kind: 'defer' });
     expect(sendPage).toHaveBeenCalledTimes(1);

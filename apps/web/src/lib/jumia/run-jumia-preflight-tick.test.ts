@@ -129,10 +129,15 @@ it.each([
     { kind: 'success', body: { ...terminal, isLastPage: 'true' } },
     { kind: 'blocked' },
   ],
-  [{ kind: 'temporary-failure' }, { kind: 'defer', delaySeconds: 30 }],
+  [
+    { kind: 'temporary-failure', phase: 'attempted', reason: 'malformed' },
+    { kind: 'defer', delaySeconds: 30 },
+  ],
 ] as const)('applies only the corresponding validated page transition (%#)', async (response, transition) => {
   sendPage.mockImplementationOnce(async (admit) =>
-    admit() ? response : { kind: 'temporary-failure' }
+    admit()
+      ? response
+      : { kind: 'temporary-failure', phase: 'not-sent', reason: 'admission' }
   );
   expect(await runJumiaPreflightTick(setup().input)).toEqual({
     kind: 'applied',
@@ -151,7 +156,7 @@ it('finishes as blocked rather than retrying a page with an oversized continuati
           kind: 'success',
           body: { ...continuing, nextToken: `${'é'.repeat(1024)}x` },
         }
-      : { kind: 'temporary-failure' }
+      : { kind: 'temporary-failure', phase: 'not-sent', reason: 'admission' }
   );
   expect(await runJumiaPreflightTick(setup().input)).toEqual({
     kind: 'applied',

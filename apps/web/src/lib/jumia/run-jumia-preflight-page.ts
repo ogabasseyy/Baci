@@ -2,6 +2,7 @@ import 'server-only';
 
 import { advanceSellerSkuLookup } from './advance-seller-sku-lookup';
 import type { JumiaEnvironment } from './helpers';
+import type { createJumiaPreflightLookupTransport } from './jumia-preflight-lookup-transport';
 import type { reserveJumiaRequestSlot } from './jumia-quota-client';
 
 type LookupDefer = Extract<
@@ -30,9 +31,7 @@ type PreparedPage = Readonly<{
   /** Admit synchronously and dispatch the prepared GET immediately on approval. */
   send: (
     admit: () => boolean
-  ) => Promise<
-    { kind: 'success'; body: unknown } | { kind: 'temporary-failure' }
-  >;
+  ) => ReturnType<ReturnType<typeof createJumiaPreflightLookupTransport>>;
 }>;
 type Dependencies = Readonly<{
   reserve: (budget: PageBudget) => ReturnType<typeof reserveJumiaRequestSlot>;
@@ -46,6 +45,7 @@ type Dependencies = Readonly<{
 }>;
 type PageTransition =
   | { kind: 'continue'; nextCursor: string }
+  | { kind: 'retry'; delaySeconds: number }
   | { kind: 'defer' | 'collision' | 'absent' | 'blocked' };
 
 // Node clamps delays beyond this limit to 1ms; reject them rather than
@@ -192,7 +192,17 @@ export async function runJumiaPreflightPage(
     // Once dispatch yields, it is too late to request admission.
     admissionClosed = true;
     const reply = await Promise.race([pending, aborted]);
-    if (!remaining() || !admitted || reply?.kind !== 'success') {
+    if (!remaining() || !admitted || !reply) {
+      return { kind: 'defer' };
+    }
+    if (reply.kind !== 'success') {
+      if (
+        reply.kind === 'temporary-failure' &&
+        reply.phase === 'attempted' &&
+        (reply.reason === 'transport' || reply.reason === 'retryable-upstream')
+      ) {
+        return { kind: 'retry', delaySeconds: reply.retryDelaySeconds };
+      }
       return { kind: 'defer' };
     }
 

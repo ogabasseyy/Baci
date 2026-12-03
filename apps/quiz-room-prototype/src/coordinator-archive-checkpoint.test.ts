@@ -18,6 +18,7 @@ it('gives archiving and retry rooms a slot before filling remaining capacity', (
   ]);
   expect(selectRoomsForSeal(rows.slice(0, 3), 2).map((row) => row.id)).toEqual([
     'pending',
+    'retry-first',
   ]);
   expect(selectRoomsForSeal(rows.slice(0, 2), 1).map((row) => row.id)).toEqual([
     'retry-first',

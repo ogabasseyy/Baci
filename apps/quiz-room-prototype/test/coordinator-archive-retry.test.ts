@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EventCoordinatorEngine } from '../src/coordinator';
+import { CoordinatorAlarmController } from '../src/coordinator-alarm-controller';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { buildManifest } from './coordinator-lifecycle.test-support';
+
+vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 
 describe('Coordinator archive checkpoint retries', () => {
   it('continues a checkpointed room after the batch delay and backs off only when the checkpoint stalls', async () => {
@@ -130,4 +133,60 @@ describe('Coordinator archive checkpoint retries', () => {
     expect(selected.some((roomId) => retryRooms.includes(roomId))).toBe(true);
     storage.close();
   });
+});
+
+it('backs off room retries without waking archive settlement before all rooms are sealed', async ({
+  onTestFinished,
+}) => {
+  const { EventCoordinatorDO } = await import('../src/index');
+  const storage = new NodeSqliteAdapter();
+  onTestFinished(() => storage.close());
+  let now = 1_750_000_000_000;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  onTestFinished(() => clock.mockRestore());
+  const eventId = 'event';
+  const engine = new EventCoordinatorEngine({
+    storage,
+    roomClient: {
+      async sealRoom({ eventId, roomId, persistedCloseAtMs, mode }) {
+        if (roomId.endsWith(':retry'))
+          throw new Error('Transient seal failure');
+        return buildManifest(eventId, roomId, persistedCloseAtMs, mode);
+      },
+    },
+  });
+  engine.freezeExpectedRooms({
+    eventId,
+    endsAtMs: now - 1,
+    expectedRoomIds: ['event:done', 'event:retry'],
+    nowMs: now - 100,
+  });
+  let next: number | null = null;
+  const ctxStorage = {
+    getAlarm: async () => next,
+    setAlarm: vi.fn(async (at: number | Date) => {
+      next = Number(at);
+    }),
+    get: vi.fn(),
+  };
+  const archiveStep = vi.fn();
+  const coordinator = Object.assign(
+    Object.create(EventCoordinatorDO.prototype),
+    {
+      ctx: { storage: ctxStorage },
+      engine,
+      archive: { pendingEvent: () => eventId, advance: archiveStep },
+      alarmController: new CoordinatorAlarmController(ctxStorage, engine),
+    }
+  ) as InstanceType<typeof EventCoordinatorDO>;
+
+  await coordinator.alarm();
+  expect((await engine.getSnapshot(eventId)).sealedCount).toBe(1);
+  expect(ctxStorage.setAlarm).toHaveBeenCalledExactlyOnceWith(now + 15_000);
+  now += 15_000;
+  next = null;
+  await coordinator.alarm();
+  expect(ctxStorage.setAlarm).toHaveBeenNthCalledWith(2, now + 30_000);
+  expect(ctxStorage.get).not.toHaveBeenCalled();
+  expect(archiveStep).not.toHaveBeenCalled();
 });

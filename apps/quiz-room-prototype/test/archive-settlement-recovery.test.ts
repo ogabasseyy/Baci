@@ -48,6 +48,7 @@ it('rolls back exclusion writes from a concurrent stale settlement step', async 
       suppressedAttemptIds: [],
       nextCursor: null,
     });
+    let calls = 0;
     const deps = {
       secret: 'key',
       shards: 1,
@@ -55,13 +56,16 @@ it('rolls back exclusion writes from a concurrent stale settlement step', async 
       materialize: vi.fn(),
       metadata: vi.fn(),
       markMaterialized: vi.fn(),
-      rpc: vi
-        .fn()
-        .mockImplementationOnce(async () => {
+      rpc: vi.fn().mockImplementation(async (name: string) => {
+        if (name === 'get_quiz_edge_reconciliation_status_v2')
+          return { archiveMerchantId: 'm', archiveMode: 'live' };
+        calls++;
+        if (calls === 1) {
           await gate;
           return page(['stale']);
-        })
-        .mockResolvedValueOnce(page(['winner'])),
+        }
+        return page(['winner']);
+      }),
     };
     const stale = job.advance(snapshot, deps);
     await job.advance(snapshot, deps);
@@ -133,7 +137,13 @@ it.each([
   const metadata = vi.fn();
   const read = vi.fn(async () => body);
   const materialize = vi.fn();
-  const rpc = vi.fn().mockRejectedValue(new Error('Unexpected award request'));
+  const rpc = vi
+    .fn()
+    .mockImplementation((name: string) =>
+      name === 'get_quiz_edge_reconciliation_status_v2'
+        ? Promise.resolve({ archiveMerchantId: 'm', archiveMode: 'live' })
+        : Promise.reject(new Error('Unexpected award request'))
+    );
   const snapshot = {
     eventId: 'event',
     expectedRoomIds: ['empty'],
@@ -155,7 +165,10 @@ it.each([
   };
   for (let n = 0; n < 10 && job.pendingEvent(); n++)
     await job.advance(snapshot, deps);
-  expect(rpc).not.toHaveBeenCalled();
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    'get_quiz_edge_reconciliation_status_v2',
+    { p_event_id: 'event' }
+  );
   expect(job.publishedEvent('event')).toMatchObject({
     eventStatus: 'cancelled',
     publicationVersion: snapshot.manifestChecksumSha256,

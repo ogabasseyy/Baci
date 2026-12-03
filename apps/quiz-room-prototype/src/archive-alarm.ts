@@ -18,6 +18,7 @@ const SAFE_RETRY_REASONS = new Set([
   'Invalid signed room seal',
   'Missing sealed archive',
   'Room archive checksum mismatch',
+  'Room archive identity disagrees with the origin event',
   'Room archive object exceeds size limit',
   'Room archive part checksum mismatch',
 ]);

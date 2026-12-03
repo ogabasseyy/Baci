@@ -8,7 +8,7 @@ Keep live events on `v1_pg_admissions` until the retention and account-deletion 
 
 Archive RPCs require the project `SUPABASE_ANON_KEY` at the gateway and `QUIZ_BATCH_WORKER_JWT` for the restricted database role.
 
-The Worker verifies a signed root and checksums for the parts before reading attempts. It excludes deleted or blocked attempts and aliases suppressed names when materializing results. The private shard metadata retains player and attempt IDs to apply later privacy updates and recognize the caller’s own result. Leaderboard responses expose display names, rank and score fields, and an own-player flag. The signed R2 objects remain intact. Settlement clears its temporary SQLite staging data, and the room and result shards have separate expiry rules. The repository defines no R2 expiry or account-deletion job for these objects.
+The Worker addresses each coordinator by event ID, giving each event its own settlement job and storage. The Worker verifies a signed root and checksums for the parts before reading attempts. It excludes deleted or blocked attempts and aliases suppressed names when materializing results. The private shard metadata retains player and attempt IDs to apply later privacy updates and recognize the caller’s own result. Leaderboard responses expose display names, rank and score fields, and an own-player flag. The signed R2 objects remain intact. Settlement clears its temporary SQLite staging data, and the room and result shards have separate expiry rules. The repository defines no R2 expiry or account-deletion job for these objects.
 
 ## Publication visibility
 

@@ -5,7 +5,7 @@ import {
   requireInt,
   requireNonEmptyString,
 } from './init-rooms-input';
-import { isArchiveRoomId } from './room-archive';
+import { isArchiveEventId, isArchiveRoomId } from './room-archive';
 
 export const MAX_INIT_ROOMS = 256;
 export const MAX_ID_LENGTH = 128;
@@ -37,7 +37,16 @@ export function parseManifestSettlementConfig(
       'manifest expectedRoomIds',
       MAX_INIT_ROOMS,
       'rooms'
-    ).map((id) => requireNonEmptyString(id, 'manifest roomId', MAX_ID_LENGTH));
+    ).map((id) => {
+      const roomId = requireNonEmptyString(
+        id,
+        'manifest roomId',
+        MAX_ID_LENGTH
+      );
+      if (!isArchiveRoomId(roomId))
+        invalid('Expected room manifest contains an invalid archive key ID');
+      return roomId;
+    });
     settlement.maxEntrants =
       raw.maxEntrants === null
         ? null
@@ -55,6 +64,11 @@ export function parseProvisionedRoomIds(
     'eventId' | 'admissionSettlementVersion' | 'expectedRoomIds'
   >
 ): string[] {
+  if (
+    config.admissionSettlementVersion === 'v2_edge_manifest' &&
+    !isArchiveEventId(config.eventId)
+  )
+    invalid('Event ID cannot be used as a manifest archive key');
   const eventPrefix = `${config.eventId}:`;
   const seen = new Set<string>();
   const roomIds: string[] = [];

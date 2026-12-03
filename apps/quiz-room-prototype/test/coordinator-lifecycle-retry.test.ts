@@ -176,16 +176,18 @@ describe('Coordinator lifecycle retries, batching, and early cancellation', () =
     storage.close();
   });
 
-  it('continues untouched rooms at +1s before backing off earlier failed rooms', async () => {
+  it('shares pending-room sweeps with retries, then backs off after fresh rooms seal', async () => {
     const storage = new NodeSqliteAdapter(':memory:');
     let failRoom0 = true;
+    let room0Calls = 0;
     const coord = new EventCoordinatorEngine({
       storage,
       roomClient: {
         sealRoom: vi.fn(
           async ({ eventId, roomId, persistedCloseAtMs, mode }) => {
-            if (roomId.endsWith('room-0000') && failRoom0) {
-              throw new Error('room-0000 transient error');
+            if (roomId.endsWith('room-0000')) {
+              room0Calls++;
+              if (failRoom0) throw new Error('room-0000 transient error');
             }
             return buildManifest(eventId, roomId, persistedCloseAtMs, mode);
           }
@@ -214,13 +216,19 @@ describe('Coordinator lifecycle retries, batching, and early cancellation', () =
     const tick2 = await coord.tickLifecycle(t0 + 13_000, {
       maxRoomsPerSweep: 2,
     });
-    expect(tick2.nextAlarmAtMs).toBe(t0 + 13_000 + 15_000);
+    expect(room0Calls).toBe(2);
+    expect(tick2.nextAlarmAtMs).toBe(t0 + 14_000);
 
-    failRoom0 = false;
-    const tick3 = await coord.tickLifecycle(t0 + 28_000, {
+    const tick3 = await coord.tickLifecycle(t0 + 14_000, {
       maxRoomsPerSweep: 2,
     });
-    expect(tick3.nextAlarmAtMs).toBeNull();
+    expect(tick3.nextAlarmAtMs).toBe(t0 + 29_000);
+
+    failRoom0 = false;
+    const tick4 = await coord.tickLifecycle(t0 + 29_000, {
+      maxRoomsPerSweep: 2,
+    });
+    expect(tick4.nextAlarmAtMs).toBeNull();
     expect((await coord.getSnapshot('evt-untouched-1')).allRoomsSealed).toBe(
       true
     );

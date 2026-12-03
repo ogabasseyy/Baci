@@ -45,7 +45,10 @@ function services() {
     shards: 1,
     secret: 'fixture',
     read: vi.fn(),
-    rpc: vi.fn(),
+    rpc: vi.fn().mockResolvedValue({
+      archiveMerchantId: 'merchant',
+      archiveMode: 'live',
+    }),
     materialize: vi.fn(),
     metadata: vi.fn(),
     markMaterialized: vi.fn(),
@@ -77,7 +80,10 @@ it('resumes the completion marker after a failed write without repeating the sha
     });
     expect(deps.metadata).toHaveBeenCalledOnce();
     expect(deps.markMaterialized).toHaveBeenNthCalledWith(2, event.eventId, 0);
-    expect(deps.rpc).not.toHaveBeenCalled();
+    expect(deps.rpc).toHaveBeenCalledWith(
+      'get_quiz_edge_reconciliation_status_v2',
+      { p_event_id: event.eventId }
+    );
     expect(deps.read).not.toHaveBeenCalled();
   } finally {
     db.close();
@@ -137,7 +143,10 @@ it('refuses a cancelled tombstone when a later room receipt signature is invalid
     expect(deps.metadata).not.toHaveBeenCalled();
     expect(deps.markMaterialized).not.toHaveBeenCalled();
     expect(deps.read).not.toHaveBeenCalled();
-    expect(deps.rpc).not.toHaveBeenCalled();
+    expect(deps.rpc).toHaveBeenCalledWith(
+      'get_quiz_edge_reconciliation_status_v2',
+      { p_event_id: event.eventId }
+    );
   } finally {
     db.close();
   }

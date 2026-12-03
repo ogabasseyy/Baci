@@ -50,12 +50,12 @@ export function isArchiveRoomId(roomId: string): boolean {
   return roomId.length > 0 && !/[^A-Za-z0-9._~:-]/.test(roomId);
 }
 
+export function isArchiveEventId(eventId: string): boolean {
+  return eventId.length > 0 && !/[^A-Za-z0-9._~-]/.test(eventId);
+}
+
 function archiveKey(seal: Seal) {
-  if (
-    !seal.eventId ||
-    /[^A-Za-z0-9._~-]/.test(seal.eventId) ||
-    !isArchiveRoomId(seal.roomId)
-  )
+  if (!isArchiveEventId(seal.eventId) || !isArchiveRoomId(seal.roomId))
     throw new Error('Invalid room archive key');
   // Use the same encoder as the Postgres archive receipt RPC.
   return `quiz-archive/v2/${seal.eventId}/${seal.roomId.replaceAll(':', '%3A')}.ndjson`;

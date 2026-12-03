@@ -124,6 +124,8 @@ async function getMaterialization(
 export const archivePublicationFixture = {
   ready(version: string) {
     return {
+      archiveMerchantId: 'm',
+      archiveMode: 'live',
       archivePublicationVersion: version,
       archiveReadyForActivation: true,
     };

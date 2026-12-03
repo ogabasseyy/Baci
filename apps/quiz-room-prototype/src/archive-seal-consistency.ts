@@ -7,10 +7,11 @@ export type ArchiveSealEvent = Pick<
   'eventId' | 'expectedRoomIds' | 'persistedCloseAtMs' | 'sealMode'
 >;
 
-export function loadArchiveSeals(
+export async function loadArchiveSeals(
   db: RoomStorageBackend,
   event: ArchiveSealEvent,
-  validateAll: boolean
+  validateAll: boolean,
+  rpc: (name: string, body: Record<string, unknown>) => Promise<unknown>
 ) {
   function readSeal(room: string) {
     const entry = db.exec<{ manifest: string }>(
@@ -54,8 +55,21 @@ export function loadArchiveSeals(
 
   assertSeal(first, firstRoom);
   if (validateAll) {
-    // Room receipts are immutable once recorded. Scan the pinned set before settlement.
+    // Every room must agree with the same identity before checking the origin.
     for (const roomId of event.expectedRoomIds.slice(1)) sealFor(roomId);
+
+    const origin = await rpc('get_quiz_edge_reconciliation_status_v2', {
+      p_event_id: event.eventId,
+    });
+    if (
+      !origin ||
+      typeof origin !== 'object' ||
+      !('archiveMerchantId' in origin) ||
+      origin.archiveMerchantId !== merchantId ||
+      !('archiveMode' in origin) ||
+      origin.archiveMode !== mode
+    )
+      throw new Error('Room archive identity disagrees with the origin event');
   }
   return { first, sealFor };
 }

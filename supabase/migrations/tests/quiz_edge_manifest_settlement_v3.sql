@@ -77,6 +77,16 @@ BEGIN
       RAISE EXCEPTION 'forged seal accepted';
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     PERFORM public.record_quiz_room_archive_v2(e,room,key,digest,attempt_count,signature,digest);
+    -- An identical retry succeeds, while a conflicting receipt with a valid HMAC cannot supersede the pin.
+    PERFORM public.record_quiz_room_archive_v2(e,room,key,digest,attempt_count,signature,digest);
+    BEGIN
+      PERFORM public.record_quiz_room_archive_v2(e,room,key,repeat('b',64),attempt_count,
+        translate(rtrim(encode(extensions.hmac(replace(json_build_array(e,room,attempt_count,digest,key,repeat('b',64))::text,', ',','),
+          repeat('x',32),'sha256'),'base64'),'='),'+/','-_'),digest);
+      RAISE EXCEPTION 'conflicting receipt was accepted';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM<>'conflicting immutable room seal' THEN RAISE; END IF;
+    END;
   END LOOP;
   BEGIN
     PERFORM public.settle_quiz_edge_candidates_v3(e,v,rooms,bad,0,true,private.quiz_edge_candidate_proof_v3(e,v,rooms,0,true,candidates));
@@ -129,6 +139,11 @@ BEGIN
       AND total_time_seconds=0.1 AND total_time_milliseconds=100
       AND submitted_at=to_timestamp(1700000000.1) AND attempt_status='scored'
   ) THEN RAISE EXCEPTION 'missing canonical winner result'; END IF;
+
+  response := public.get_quiz_edge_reconciliation_status_v2(e);
+  IF response->>'archiveMerchantId' IS DISTINCT FROM m::text
+    OR response->>'archiveMode' IS DISTINCT FROM 'live'
+    THEN RAISE EXCEPTION 'archive reconciliation did not return authoritative event identity'; END IF;
 
   response := public.get_quiz_edge_reconciliation_status_v2(e);
   IF response->'archiveReadyForActivation' IS DISTINCT FROM 'true'::jsonb

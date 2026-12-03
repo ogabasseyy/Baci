@@ -64,7 +64,6 @@ export class ArchiveSettlement {
         seal.roomId,
         JSON.stringify(seal)
       );
-      // The coordinator is addressed by event ID, so each SQLite database owns one job.
       this.db.exec(
         'INSERT OR IGNORE INTO settlement_archive_job(id,event,state) VALUES(1,?,?)',
         seal.eventId,
@@ -145,10 +144,11 @@ export class ArchiveSettlement {
     const beginCancellation = state.phase.startsWith('cancelled_')
       ? !state.sealsValidated
       : event.cancelled || event.sealMode === 'cancelled';
-    const { first, sealFor } = loadArchiveSeals(
+    const { first, sealFor } = await loadArchiveSeals(
       this.db,
       event,
-      !state.sealsValidated || !!beginCancellation
+      !state.sealsValidated || !!beginCancellation,
+      deps.rpc
     );
     const rank = new ArchiveRanking(this.db);
     const exclusions = new ArchiveExclusions(this.db);

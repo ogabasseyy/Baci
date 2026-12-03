@@ -11,6 +11,28 @@ import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { finishRoomArchive, initialArchiveProgress } from './room-archive';
 
 describe('archive init room manifests', () => {
+  it('rejects impossible archive keys in v2 manifest configuration', () => {
+    const manifest = {
+      admissionSettlementVersion: 'v2_edge_manifest',
+      expectedRoomIds: ['event:room?0000'],
+      maxEntrants: null,
+      deviceCap: 1,
+    };
+    expect(() => parseManifestSettlementConfig(manifest)).toThrow(
+      /archive key/
+    );
+
+    const eventId = 'event:invalid';
+    const roomIds = [`${eventId}:room-0000`];
+    expectInvalid(
+      makeValidPayload({
+        roomIds,
+        config: { ...manifest, eventId, expectedRoomIds: roomIds },
+      }),
+      /event id.*archive key/i
+    );
+  });
+
   it('preserves the v2 settlement pin and rejects room set drift', () => {
     const pin = {
       admissionSettlementVersion: 'v2_edge_manifest',

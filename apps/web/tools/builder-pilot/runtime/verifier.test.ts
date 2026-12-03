@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
 import { rootCertificates } from 'node:tls';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { createIndependentBuildVerifier } from './build-verifier';
@@ -15,14 +15,9 @@ import {
   merchantId,
   otherId,
   ownerId,
+  postVerifier,
   previewOrigin,
 } from './verifier.test-support';
-import {
-  type VerifierKind,
-  verifierHost,
-  verifierSignature,
-  verifierSignatureHeader,
-} from './verifier-wire';
 
 const boundary = vi.hoisted(() => ({
   query: vi.fn(),
@@ -74,6 +69,8 @@ const client = {
   }),
 };
 
+const enrollmentId = '7b5bd415-8823-4d4c-91c4-6ff3eb8132b7';
+const enrolledMerchant = 'b708a6de-848c-4d0f-b4ff-8623439f88bf';
 let port: number;
 let service: Awaited<ReturnType<typeof startBuilderPilotVerifier>>;
 beforeAll(async () => {
@@ -96,6 +93,7 @@ beforeAll(async () => {
       databaseCa: rootCertificates[0],
       ownerId,
       merchantId,
+      enrollmentId,
       supabase: {
         url: 'https://synthetic.supabase.co',
         anonKey: 'sb_publishable_synthetic',
@@ -123,48 +121,14 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   boundary.getLinkedUser.mockResolvedValue({ actorUserId: ownerId, client });
+  boundary.query.mockResolvedValue({ rows: [{ admitted: false }] });
 });
 
-function post(
-  kind: VerifierKind,
-  payload: Record<string, unknown> | string,
-  options: { omitSignature?: boolean; host?: string } = {}
-) {
-  const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  return new Promise<{ status: number | undefined; body: string }>(
-    (resolve, reject) => {
-      const req = request(
-        {
-          hostname: '127.0.0.1',
-          port,
-          path: `/v1/${kind}`,
-          method: 'POST',
-          headers: {
-            host: options.host ?? verifierHost,
-            'content-type': 'application/json',
-            'content-length': Buffer.byteLength(body),
-            ...(options.omitSignature
-              ? {}
-              : {
-                  [verifierSignatureHeader]: verifierSignature(key, kind, body),
-                }),
-          },
-        },
-        (res) => {
-          let text = '';
-          res.setEncoding('utf8');
-          res.on('data', (chunk: string) => {
-            text += chunk;
-          });
-          res.on('error', reject);
-          res.on('end', () => resolve({ status: res.statusCode, body: text }));
-        }
-      );
-      req.on('error', reject);
-      req.end(body);
-    }
-  );
-}
+const post = (
+  ...args: Parameters<typeof postVerifier> extends [number, ...infer Args]
+    ? Args
+    : never
+) => postVerifier(port, ...args);
 
 it('dispatches a signed build with the scoped owner and writes the exact verifier receipt', async () => {
   const input = { ...envelope(), ...build };
@@ -243,13 +207,15 @@ it.each([
   ['another merchant', { merchantId: otherId }, 403],
   ['invalid version', { version: 2 }, 400],
   ['invalid nonce', { nonce: 'invalid' }, 400],
-] as const)('rejects a signed envelope for %s before upstream work', async (_, overrides, status) => {
+] as const)('rejects a signed envelope for %s before upstream work', async (scenario, overrides, status) => {
   expect(
     await post('build', { ...envelope(), ...build, ...overrides })
   ).toEqual({ status, body: '' });
   expect(boundary.getLinkedUser).not.toHaveBeenCalled();
   expect(boundary.verify).not.toHaveBeenCalled();
-  expect(boundary.query).not.toHaveBeenCalled();
+  expect(boundary.query).toHaveBeenCalledTimes(
+    scenario === 'another owner' ? 1 : 0
+  );
 });
 
 it('returns only an empty 400 for malformed signed JSON and checks signatures before parsing', async () => {
@@ -288,4 +254,24 @@ it('rejects an expired or unsigned envelope without looking up the linked user',
   expect(boundary.getLinkedUser).not.toHaveBeenCalled();
   expect(boundary.verify).not.toHaveBeenCalled();
   expect(boundary.query).not.toHaveBeenCalled();
+});
+
+it('dispatches a verified enrolled actor only for its exact private merchant', async () => {
+  const enrolled = { actorUserId: otherId, merchantId: enrolledMerchant };
+  boundary.getLinkedUser.mockResolvedValue({ actorUserId: otherId, client });
+  boundary.query.mockResolvedValueOnce({ rows: [{ admitted: true }] });
+  expect(
+    (await post('build', { ...envelope(), ...build, ...enrolled })).status
+  ).toBe(204);
+  expect(boundary.query).toHaveBeenNthCalledWith(
+    1,
+    expect.stringContaining('verify_builder_pilot_enrollment'),
+    [enrollmentId, otherId, enrolledMerchant]
+  );
+  expect(boundary.verify).toHaveBeenCalledOnce();
+  expect(
+    (await post('build', { ...envelope(), ...build, ...enrolled, merchantId }))
+      .status
+  ).toBe(403);
+  expect(boundary.verify).toHaveBeenCalledOnce();
 });

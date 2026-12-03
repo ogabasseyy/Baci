@@ -161,3 +161,24 @@ it('refuses a non-root caller before writing any outputs', async () => {
   expect(fixture.list(runnerConfigDirectory)).toEqual([]);
   expect(fixture.list(verifierConfigDirectory)).toEqual([]);
 });
+
+it('copies only the enrollment ID to the isolated verifier', async () => {
+  const authPath = join(config, 'auth.json');
+  const onboarding = {
+    enrollmentId: '33333333-3333-4333-8333-333333333333',
+    notBefore: 1_780_000_000_000,
+    email: 'pilot@example.test',
+    businessName: 'Synthetic Pilot',
+    requestedSlug: 'synthetic-pilot',
+    key: Buffer.alloc(32, 3).toString('base64url'),
+  };
+  const auth = { ...JSON.parse(fixture.read(authPath)), onboarding };
+  fixture.write(authPath, auth, 0o600, 410, 411);
+
+  expect((await generate()).code).toBe(0);
+  const raw = fixture.read(verifierPath);
+  expect(JSON.parse(raw).enrollmentId).toBe(onboarding.enrollmentId);
+  expect(raw).not.toContain(onboarding.key);
+  expect(raw).not.toContain(onboarding.email);
+  expect(fixture.read(runnerPath)).not.toContain(onboarding.enrollmentId);
+});

@@ -95,6 +95,7 @@ function generate() {
     databaseUrl,
     ownerId: auth.pilot.actorUserId,
     merchantId: auth.pilot.merchantId,
+    ...(auth.onboarding ? { enrollmentId: auth.onboarding.enrollmentId } : {}),
     supabase: auth.supabase,
     runner,
     rootDomain: 'mybaci.store',

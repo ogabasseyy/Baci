@@ -1,4 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import { request } from 'node:http';
+import {
+  type VerifierKind,
+  verifierHost,
+  verifierSignature,
+  verifierSignatureHeader,
+} from './verifier-wire';
 
 export const key = Buffer.alloc(32, 7);
 export const merchantId = '643a070c-5828-4f47-bccd-2f5ab1e680ba';
@@ -36,4 +43,46 @@ export function envelope() {
     connectionId,
     grantVersion: 3,
   };
+}
+
+export function postVerifier(
+  port: number,
+  kind: VerifierKind,
+  payload: Record<string, unknown> | string,
+  options: { omitSignature?: boolean; host?: string } = {}
+) {
+  const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  return new Promise<{ status: number | undefined; body: string }>(
+    (resolve, reject) => {
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: `/v1/${kind}`,
+          method: 'POST',
+          headers: {
+            host: options.host ?? verifierHost,
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body),
+            ...(options.omitSignature
+              ? {}
+              : {
+                  [verifierSignatureHeader]: verifierSignature(key, kind, body),
+                }),
+          },
+        },
+        (res) => {
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk: string) => {
+            text += chunk;
+          });
+          res.on('error', reject);
+          res.on('end', () => resolve({ status: res.statusCode, body: text }));
+        }
+      );
+      req.on('error', reject);
+      req.end(body);
+    }
+  );
 }

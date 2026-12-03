@@ -23,6 +23,7 @@ import {
   initializeVerifierDatabaseSession,
   verifierDatabaseDeadlines,
 } from './verifier-database-role';
+import { createVerifierTargetMatcher } from './verifier-target';
 import {
   isValidPort,
   verifierHost,
@@ -37,6 +38,7 @@ export async function startBuilderPilotVerifier(settings: {
   databaseCa: string;
   ownerId: string;
   merchantId: string;
+  enrollmentId?: string;
   supabase: { url: string; anonKey: string };
   runner: Parameters<typeof createRunnerExecutor>[0];
   canonicalBase(slug: string): string;
@@ -92,6 +94,7 @@ export async function startBuilderPilotVerifier(settings: {
     // pg drops failed idle connections and initializes their replacements.
   });
   try {
+    const matchesTarget = createVerifierTargetMatcher(pool, settings);
     const recordCapture = await createVerifierCaptureRecorder(pool);
     const verify = createIndependentBuildVerifier({
       execute,
@@ -197,10 +200,7 @@ export async function startBuilderPilotVerifier(settings: {
           return reply(409);
         if (nonces.size >= 4096) return reply(429);
         nonces.set(parsed.nonce, parsed.expiresAt);
-        if (
-          parsed.actorUserId !== settings.ownerId ||
-          parsed.merchantId !== settings.merchantId
-        )
+        if (!(await matchesTarget(parsed.actorUserId, parsed.merchantId)))
           return reply(403);
         const user = await getLinkedUser(
           {

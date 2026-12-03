@@ -28,6 +28,7 @@ export const pilotVerifierDaemonConfig = z.strictObject({
   databaseUrl: z.string(),
   ownerId: z.uuid(),
   merchantId: z.uuid(),
+  enrollmentId: z.uuid().optional(),
   supabase: z.strictObject({ url: z.string(), anonKey: z.string() }),
   runner: z.strictObject({
     endpoint: z.string(),

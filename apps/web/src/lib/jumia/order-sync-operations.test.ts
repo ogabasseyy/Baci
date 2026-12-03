@@ -18,12 +18,14 @@ import {
 import {
   buildSyncedJumiaCacheRow,
   chunkOrderIds,
+  createJumiaOrderNotifier,
   formatJumiaOrderAmount,
   loadExistingCanonicalOrders,
   loadExistingJumiaOrders,
-  notifySyncedJumiaOrder,
   upsertCanonicalOrder,
 } from './order-sync-operations';
+
+const notifySyncedJumiaOrder = createJumiaOrderNotifier(mocks.notifyMerchant);
 
 const integration = {
   id: 'integration-1',

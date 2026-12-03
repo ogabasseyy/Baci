@@ -1,19 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createJumiaOrderSyncPost } from '@/app/api/cron/jumia-order-sync/job-handler';
-import { notifyMerchant } from '@/lib/expo-push';
-import type { JumiaCredentialServiceClient } from '@/lib/supabase/service';
 import {
   createQuery,
   createSupabaseMock,
   item,
   order,
 } from './order-sync.test-helpers';
+import type { JumiaMerchantNotificationSender } from './order-sync-operations';
 import { runJumiaWebOrderSync } from './web-order-sync';
+import type { JumiaWebOrderCredentialScope } from './web-order-sync-credential';
+import type { JumiaWebOrderSyncTransportPorts } from './web-order-sync-transport';
 
-vi.mock('@/lib/expo-push', () => ({ notifyMerchant: vi.fn() }));
-vi.mock('@/env', () => ({
-  getJumiaAuthorizationEncryptionKey: () => undefined,
-}));
+vi.mock('@/env', () => ({}));
 vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
@@ -42,25 +40,15 @@ function setup(
   options: {
     credential?: Record<string, unknown>;
     integrations?: Record<string, unknown>[];
-    refreshed?: boolean;
     processOrder?: boolean;
+    refreshAuthority?: JumiaWebOrderSyncTransportPorts['prepareOAuthRefresh'];
+    expireCredential?: boolean;
   } = {}
 ) {
   const list = createQuery(
     { data: options.integrations ?? [integration], error: null },
     { terminalEqCall: 2 }
   );
-  const credential = createQuery({
-    data: {
-      ...integration,
-      access_token: 'synthetic-access',
-      refresh_token: 'synthetic-refresh',
-      token_expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-      ...options.credential,
-    },
-    error: null,
-  });
-  const persist = createQuery({ error: null }, { terminalEqCall: 2 });
   const cursor = createQuery({ error: null }, { terminalEqCall: 1 });
   const cache = createQuery({ error: null }, { terminalUpsert: true });
   const marker = createQuery({
@@ -78,12 +66,7 @@ function setup(
   const absent = () => createQuery({ data: [], error: null });
   const supabase = createSupabaseMock(
     {
-      marketplace_integrations: [
-        list,
-        credential,
-        ...(options.refreshed ? [persist] : []),
-        cursor,
-      ],
+      marketplace_integrations: [list, cursor],
       jumia_orders: options.processOrder ? [absent(), cache, marker] : [],
       orders: options.processOrder ? [absent(), canonical] : [],
       push_notification_attempts: options.processOrder
@@ -97,10 +80,51 @@ function setup(
   );
 
   const events: string[] = [];
+  const sendNotification = vi
+    .fn<JumiaMerchantNotificationSender>()
+    .mockResolvedValue({ sent: 1, failed: 0, errors: [] });
+  const loadCredential = vi.fn(
+    async (scope: JumiaWebOrderCredentialScope, _signal: AbortSignal) => ({
+      scope: { ...scope, ...options.credential },
+      version: 'synthetic-v1',
+      accessToken: 'synthetic-access',
+      tokenExpiresAt: options.expireCredential ? 0 : Date.now() + 86_400_000,
+    })
+  );
   const sendVendorRead =
     vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   const sendTokenRefresh =
     vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+  let refreshState: 'open' | 'held' | 'persisted' = 'open';
+  const releaseBeforeSend = vi.fn(async () => {
+    refreshState = 'open';
+  });
+  const persistConfirmed = vi.fn(
+    async (_credentials: {
+      accessToken: string;
+      refreshToken: string;
+      tokenExpiresAt: number;
+    }) => {
+      refreshState = 'persisted';
+      events.push('persisted');
+      return 'synthetic-v2';
+    }
+  );
+  const prepareOAuthRefresh = vi.fn<
+    JumiaWebOrderSyncTransportPorts['prepareOAuthRefresh']
+  >(
+    options.refreshAuthority ??
+      (async () => {
+        if (refreshState !== 'open') return null;
+        refreshState = 'held';
+        return {
+          clientId: 'synthetic-client-id',
+          refreshToken: 'synthetic-refresh',
+          releaseBeforeSend,
+          persistConfirmed,
+        };
+      })
+  );
   const reserveVendorSlot = vi.fn(async (_options: { signal: AbortSignal }) => {
     events.push('reserve');
     let used = false;
@@ -122,21 +146,25 @@ function setup(
   ) =>
     runJumiaWebOrderSync(scope, {
       supabase,
-      credentialClient: createSupabaseMock({}) as JumiaCredentialServiceClient,
-      oauthClientId: 'synthetic-client-id',
+      loadCredential,
+      sendNotification,
       reserveVendorSlot,
       sendVendorRead,
       sendTokenRefresh,
+      prepareOAuthRefresh,
     });
   return {
     run,
     supabase,
-    credential,
+    loadCredential,
+    sendNotification,
     cursor,
     canonical,
     cache,
     marker,
-    persist,
+    prepareOAuthRefresh,
+    releaseBeforeSend,
+    persistConfirmed,
     events,
     reserveVendorSlot,
     sendVendorRead,
@@ -168,11 +196,6 @@ describe('Web Jumia order-sync composition', () => {
     job.sendVendorRead.mockImplementation(async (url) => {
       job.events.push(new URL(url).pathname);
       return Response.json(replies.shift());
-    });
-    vi.mocked(notifyMerchant).mockResolvedValue({
-      sent: 1,
-      failed: 0,
-      errors: [],
     });
     const handler = createJumiaOrderSyncPost({
       enabled: () => true,
@@ -240,7 +263,7 @@ describe('Web Jumia order-sync composition', () => {
       expect.objectContaining({ baci_order_id: 'canonical-1' }),
       { onConflict: 'jumia_order_id' }
     );
-    expect(notifyMerchant).toHaveBeenCalledExactlyOnceWith(
+    expect(job.sendNotification).toHaveBeenCalledExactlyOnceWith(
       'merchant-1',
       'Jumia Order',
       expect.stringContaining('Order #12345'),
@@ -293,7 +316,12 @@ describe('Web Jumia order-sync composition', () => {
   });
 
   it('does not consume a permit or send after cancellation during reservation', async () => {
-    const job = setup();
+    const job = setup({
+      integrations: [
+        integration,
+        { ...integration, id: 'integration-2', merchant_id: 'merchant-2' },
+      ],
+    });
     const consume = vi.fn(() => true);
     job.reserveVendorSlot.mockImplementationOnce(async () => {
       job.controller.abort();
@@ -303,13 +331,36 @@ describe('Web Jumia order-sync composition', () => {
     expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
     expect(consume).not.toHaveBeenCalled();
     expect(job.sendVendorRead).not.toHaveBeenCalled();
-    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
-      sync_error: expect.stringContaining('not attempted'),
+    expect(job.cursor.update).not.toHaveBeenCalled();
+    expect(job.supabase.from).toHaveBeenCalledExactlyOnceWith(
+      'marketplace_integrations'
+    );
+    expect(job.loadCredential).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start notification or cursor writes after cancellation during the cache upsert', async () => {
+    const job = setup({ processOrder: true });
+    job.sendVendorRead
+      .mockResolvedValueOnce(
+        Response.json({ orders: [order], isLastPage: true })
+      )
+      .mockResolvedValueOnce(Response.json(orderItems));
+    job.cache.upsert.mockImplementationOnce(async () => {
+      job.controller.abort();
+      return { error: null };
     });
+
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.cache.upsert).toHaveBeenCalledTimes(1);
+    expect(job.supabase.from).not.toHaveBeenCalledWith(
+      'push_notification_attempts'
+    );
+    expect(job.sendNotification).not.toHaveBeenCalled();
+    expect(job.cursor.update).not.toHaveBeenCalled();
   });
 
   it('allows a single read reattempt after one separate unmetered token refresh', async () => {
-    const job = setup({ refreshed: true });
+    const job = setup();
     job.sendVendorRead
       .mockImplementationOnce(async () => {
         job.events.push('read-401');
@@ -317,11 +368,6 @@ describe('Web Jumia order-sync composition', () => {
       })
       .mockImplementationOnce(async () => {
         job.events.push('read-reattempt');
-        job.events.push(
-          job.persist.update.mock.calls.length === 1
-            ? 'persisted'
-            : 'not-persisted'
-        );
         return new Response(null, { status: 401 });
       });
     job.sendTokenRefresh.mockImplementationOnce(async () => {
@@ -339,18 +385,30 @@ describe('Web Jumia order-sync composition', () => {
       'consume',
       'read-401',
       'token',
+      'persisted',
       'reserve',
       'consume',
       'read-reattempt',
-      'persisted',
     ]);
     expect(
       new Headers(job.sendVendorRead.mock.calls[1]?.[1].headers).get(
         'authorization'
       )
     ).toBe('Bearer rotated-synthetic-access');
-    expect(job.persist.update).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ access_token: 'rotated-synthetic-access' })
+    expect(job.persistConfirmed).toHaveBeenCalledExactlyOnceWith({
+      accessToken: 'rotated-synthetic-access',
+      refreshToken: 'synthetic-refresh',
+      tokenExpiresAt: expect.any(Number),
+    });
+    expect(job.prepareOAuthRefresh).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        merchantId: 'merchant-1',
+        integrationId: 'integration-1',
+        environment: 'staging',
+        authorizationId: null,
+      }),
+      'synthetic-v1',
+      expect.any(AbortSignal)
     );
     expect(job.sendTokenRefresh).toHaveBeenCalledExactlyOnceWith(
       'https://vendor-api-staging.jumia.com/token',
@@ -365,8 +423,68 @@ describe('Web Jumia order-sync composition', () => {
     });
   });
 
+  it('can release a fenced OAuth refresh only when aborted before the token dispatch', async () => {
+    const job = setup({ expireCredential: true });
+    const prepare = job.prepareOAuthRefresh.getMockImplementation();
+    job.prepareOAuthRefresh.mockImplementationOnce(async (...args) => {
+      const lease = await prepare?.(...args);
+      job.controller.abort();
+      return lease ?? null;
+    });
+
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.releaseBeforeSend).toHaveBeenCalledTimes(1);
+    expect(job.persistConfirmed).not.toHaveBeenCalled();
+    expect(job.sendTokenRefresh).not.toHaveBeenCalled();
+    expect(job.reserveVendorSlot).not.toHaveBeenCalled();
+    expect(job.cursor.update).not.toHaveBeenCalled();
+  });
+
+  it('leaves an aborted post-dispatch OAuth refresh fenced across job runs', async () => {
+    const job = setup({ expireCredential: true });
+    job.sendTokenRefresh.mockImplementationOnce(async () => {
+      job.controller.abort();
+      throw new DOMException('ambiguous token outcome', 'AbortError');
+    });
+
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.sendTokenRefresh).toHaveBeenCalledTimes(1);
+    expect(job.releaseBeforeSend).not.toHaveBeenCalled();
+    expect(job.persistConfirmed).not.toHaveBeenCalled();
+    expect(job.reserveVendorSlot).not.toHaveBeenCalled();
+    expect(job.cursor.update).not.toHaveBeenCalled();
+
+    const next = setup({
+      expireCredential: true,
+      refreshAuthority: job.prepareOAuthRefresh,
+    });
+    expect(await next.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(next.sendTokenRefresh).not.toHaveBeenCalled();
+    expect(next.sendVendorRead).not.toHaveBeenCalled();
+  });
+
+  it('holds expired Self Authorization credentials without entering an OAuth lease or token send', async () => {
+    const job = setup({
+      integrations: [
+        {
+          ...integration,
+          connection_method: 'self_authorization',
+          jumia_authorization_id: 'authorization-1',
+        },
+      ],
+      expireCredential: true,
+    });
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.prepareOAuthRefresh).not.toHaveBeenCalled();
+    expect(job.sendTokenRefresh).not.toHaveBeenCalled();
+    expect(job.reserveVendorSlot).not.toHaveBeenCalled();
+    expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
+      sync_error: expect.stringContaining('Self Authorization refresh held'),
+    });
+  });
+
   it('does not send if the reloaded credential scope disagrees with the selected integration', async () => {
-    const job = setup({ credential: { shop_id: 'replacement-shop' } });
+    const job = setup({ credential: { shopId: 'replacement-shop' } });
     expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
     expect(job.reserveVendorSlot).not.toHaveBeenCalled();
     expect(job.sendVendorRead).not.toHaveBeenCalled();
@@ -378,7 +496,7 @@ describe('Web Jumia order-sync composition', () => {
 
   it('does not copy a rejected credential error into the integration cursor or retry the fetch', async () => {
     const job = setup();
-    job.credential.single.mockRejectedValueOnce(
+    job.loadCredential.mockRejectedValueOnce(
       new Error('private credential details')
     );
     expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { notifyMerchant } from '@/lib/expo-push';
 import { JumiaClient } from '@/lib/jumia/client';
 import type { JumiaOrderSyncResult } from '@/lib/jumia/order-sync-result';
 import { logger } from '@/lib/logger';
@@ -8,6 +9,7 @@ import {
   syncJumiaOrderIntegrations,
 } from './order-sync-engine';
 import { readStockSyncEnabled } from './order-sync-mappers';
+import { createJumiaOrderNotifier } from './order-sync-operations';
 import { getJumiaShopNonDefaultMarketplaceKeys } from './shop-marketplace-scope';
 import { syncJumiaStockForIntegration } from './sync-jumia-stock-integration';
 
@@ -18,15 +20,15 @@ export async function syncJumiaOrdersForActiveIntegrations(
   // Ciphertext grant reads must travel on the restricted credential client,
   // never the generic worker database client.
   const credentialClient = options?.credentialClient;
-  const { integrations, result } = await syncJumiaOrderIntegrations(
-    supabase,
-    (db, merchantId, integrationId) =>
+  const { integrations, result } = await syncJumiaOrderIntegrations(supabase, {
+    notifySyncedJumiaOrder: createJumiaOrderNotifier(notifyMerchant),
+    createClient: (db, merchantId, integrationId) =>
       credentialClient
         ? JumiaClient.forIntegration(db, merchantId, integrationId, {
             credentialClient,
           })
-        : JumiaClient.forIntegration(db, merchantId, integrationId)
-  );
+        : JumiaClient.forIntegration(db, merchantId, integrationId),
+  });
 
   // OAuth integrations keep automatic stock sync in the legacy edge
   // worker. Self-authorized integrations are excluded there, so the VPS

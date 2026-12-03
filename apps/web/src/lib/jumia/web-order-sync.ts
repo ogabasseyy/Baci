@@ -1,10 +1,16 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { JumiaCredentialServiceClient } from '@/lib/supabase/service';
 import type { JumiaEnvironment } from './helpers';
-import { loadJumiaIntegrationConfig } from './jumia-client-config';
 import { syncJumiaOrderIntegrations } from './order-sync-engine';
 import { readStockSyncEnabled } from './order-sync-mappers';
+import {
+  createJumiaOrderNotifier,
+  type JumiaMerchantNotificationSender,
+} from './order-sync-operations';
+import type {
+  JumiaWebOrderCredential,
+  JumiaWebOrderCredentialScope,
+} from './web-order-sync-credential';
 import {
   createJumiaWebOrderSyncTransport,
   type JumiaWebOrderSyncTransportPorts,
@@ -17,15 +23,19 @@ export async function runJumiaWebOrderSync(
   { environment, signal }: WebJobScope,
   ports: JumiaWebOrderSyncTransportPorts & {
     supabase: SupabaseClient;
-    credentialClient: JumiaCredentialServiceClient;
-    oauthClientId: string;
+    loadCredential: (
+      scope: JumiaWebOrderCredentialScope,
+      signal: AbortSignal
+    ) => Promise<JumiaWebOrderCredential | null>;
+    sendNotification: JumiaMerchantNotificationSender;
   }
 ) {
   if (
     (environment !== 'staging' && environment !== 'production') ||
     signal.aborted ||
-    !ports.credentialClient ||
-    !ports.oauthClientId.trim() ||
+    typeof ports.loadCredential !== 'function' ||
+    typeof ports.sendNotification !== 'function' ||
+    typeof ports.prepareOAuthRefresh !== 'function' ||
     typeof ports.reserveVendorSlot !== 'function' ||
     typeof ports.sendVendorRead !== 'function' ||
     typeof ports.sendTokenRefresh !== 'function'
@@ -39,42 +49,51 @@ export async function runJumiaWebOrderSync(
   );
   const { integrations, result } = await syncJumiaOrderIntegrations(
     ports.supabase,
-    async (db, merchantId, integrationId, selected) => {
-      if (signal.aborted)
-        throw new Error('Order read not attempted: cancelled');
-      const selfAuthorized =
-        selected.connection_method === 'self_authorization';
-      if (selfAuthorized !== Boolean(selected.jumia_authorization_id)) {
-        throw new Error('Invalid Jumia connection scope');
-      }
-      const credential = await loadJumiaIntegrationConfig(
-        db,
-        merchantId,
-        integrationId,
-        {
-          credentialClient: ports.credentialClient,
+    {
+      signal,
+      notifySyncedJumiaOrder: createJumiaOrderNotifier(ports.sendNotification),
+      createClient: async (_db, merchantId, integrationId, selected) => {
+        if (signal.aborted)
+          throw new Error('Order read not attempted: cancelled');
+        const selfAuthorized =
+          selected.connection_method === 'self_authorization';
+        if (
+          (!selfAuthorized && selected.connection_method !== 'oauth') ||
+          selfAuthorized !== Boolean(selected.jumia_authorization_id)
+        ) {
+          throw new Error('Invalid Jumia connection scope');
         }
-      ).catch(() => {
-        throw new Error('Jumia order-sync credential unavailable');
-      });
-      if (
-        credential.integrationId !== integrationId ||
-        credential.merchantId !== merchantId ||
-        credential.shopId !== (selected.shop_id || 'oauth') ||
-        credential.countryCode !== (selected.country_code ?? null) ||
-        credential.marketplaceKey !== selected.marketplace_key ||
-        credential.authorizationId !==
-          (selected.jumia_authorization_id ?? undefined) ||
-        Boolean(credential.clientId) !== selfAuthorized
-      ) {
-        throw new Error(
-          'Loaded Jumia credential does not match order sync scope'
-        );
-      }
-      return createReadClient({
-        ...credential,
-        clientId: credential.clientId ?? ports.oauthClientId,
-      });
+        const scope: JumiaWebOrderCredentialScope = Object.freeze({
+          merchantId,
+          integrationId,
+          shopId: selected.shop_id || 'oauth',
+          countryCode: selected.country_code ?? null,
+          marketplaceKey: selected.marketplace_key ?? null,
+          authorizationId: selected.jumia_authorization_id ?? null,
+          environment,
+        });
+        const credential = await ports
+          .loadCredential(scope, signal)
+          .catch(() => {
+            throw new Error('Jumia order-sync credential unavailable');
+          });
+        if (
+          !credential?.scope ||
+          !credential.version?.trim() ||
+          credential.scope.integrationId !== scope.integrationId ||
+          credential.scope.merchantId !== scope.merchantId ||
+          credential.scope.shopId !== scope.shopId ||
+          credential.scope.countryCode !== scope.countryCode ||
+          credential.scope.marketplaceKey !== scope.marketplaceKey ||
+          credential.scope.authorizationId !== scope.authorizationId ||
+          credential.scope.environment !== scope.environment
+        ) {
+          throw new Error(
+            'Loaded Jumia credential does not match order sync scope'
+          );
+        }
+        return createReadClient({ ...credential, scope });
+      },
     }
   );
 

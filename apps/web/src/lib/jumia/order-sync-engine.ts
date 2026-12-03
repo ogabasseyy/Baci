@@ -9,7 +9,6 @@ import {
   buildSyncedJumiaCacheRow,
   loadExistingCanonicalOrders,
   loadExistingJumiaOrders,
-  notifySyncedJumiaOrder,
   upsertCanonicalOrder,
 } from './order-sync-operations';
 import type { JumiaOrderSyncResult } from './order-sync-result';
@@ -23,11 +22,17 @@ import {
 
 export const JUMIA_ORDER_SYNC_ROUTE = 'jumia/order-sync';
 
-/** Shared order-only engine. Each scheduler must supply its own provider port. */
+/** Shared order-only engine. Each scheduler supplies provider and notification ports. */
 export async function syncJumiaOrderIntegrations(
   supabase: SupabaseClient,
-  createClient: SyncJumiaOrderIntegrationDependencies['createClient']
+  ports: Pick<
+    SyncJumiaOrderIntegrationDependencies,
+    'createClient' | 'notifySyncedJumiaOrder'
+  > & {
+    signal?: AbortSignal;
+  }
 ) {
+  const { createClient, notifySyncedJumiaOrder, signal } = ports;
   const result: JumiaOrderSyncResult = {
     integrations: 0,
     synced: 0,
@@ -64,14 +69,18 @@ export async function syncJumiaOrderIntegrations(
   } satisfies SyncJumiaOrderIntegrationDependencies;
 
   for (const integration of selectJumiaOrderSyncIntegrations(integrations)) {
+    if (signal?.aborted) break;
     try {
       await syncJumiaOrderIntegration(
         supabase,
         integration,
         result,
-        dependencies
+        dependencies,
+        signal
       );
     } catch (error) {
+      // Cancellation is not an integration failure to stamp on the row.
+      if (signal?.aborted) break;
       const message = error instanceof Error ? error.message : 'Unknown error';
       result.errors.push(`${integration.merchant_id}: ${message}`);
       logger.error({

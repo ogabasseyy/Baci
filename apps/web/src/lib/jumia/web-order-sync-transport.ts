@@ -7,12 +7,12 @@ import {
   TOKEN_REFRESH_BUFFER_MS,
 } from './helpers';
 import { JumiaApiError } from './jumia-api-error';
-import {
-  type JumiaClientTokenPersistenceState,
-  refreshJumiaClientAccessToken,
-} from './jumia-client-token-persistence';
-import { waitForJumiaRequestSlot } from './jumia-rate-limiter';
 import type { JumiaOrderReadClient } from './orders';
+import {
+  type JumiaWebOAuthRefreshPorts,
+  type JumiaWebOrderCredential,
+  refreshJumiaWebOAuthCredential,
+} from './web-order-sync-credential';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 // Smooth a single job's read burst below the quota's padded 4/1.25s and
@@ -20,12 +20,11 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const READ_SPACING_MS = 325;
 type Send = (url: string, init: RequestInit) => Promise<Response>;
 
-export type JumiaWebOrderSyncTransportPorts = {
+export type JumiaWebOrderSyncTransportPorts = JumiaWebOAuthRefreshPorts & {
   reserveVendorSlot: (options: {
     signal: AbortSignal;
   }) => Promise<{ consume: () => boolean } | null>;
   sendVendorRead: Send;
-  sendTokenRefresh: Send;
 };
 
 function notAttempted() {
@@ -59,7 +58,6 @@ export function createJumiaWebOrderSyncTransport(
   ports: JumiaWebOrderSyncTransportPorts
 ) {
   const origin = getJumiaBaseUrl(environment);
-  const tokenUrl = `${origin}/token`;
   let lastReservationAt = Number.NEGATIVE_INFINITY;
 
   async function sendReadAttempt(url: URL, token: string, signal: AbortSignal) {
@@ -94,10 +92,8 @@ export function createJumiaWebOrderSyncTransport(
     }
   }
 
-  return (
-    initialState: Omit<JumiaClientTokenPersistenceState, 'apiBase'>
-  ): JumiaOrderReadClient => {
-    let credential = { ...initialState, apiBase: origin };
+  return (initialState: JumiaWebOrderCredential): JumiaOrderReadClient => {
+    let credential = initialState;
     function currentToken() {
       const { accessToken } = credential;
       if (!accessToken || !/^[\w.~+/-]+=*$/.test(accessToken)) {
@@ -108,39 +104,11 @@ export function createJumiaWebOrderSyncTransport(
 
     async function refresh() {
       if (jobSignal.aborted) throw notAttempted();
-      try {
-        const updates = await refreshJumiaClientAccessToken(
-          credential,
-          async (url, init) => {
-            // The auth-only port cannot send a vendor operation or follow a redirect.
-            if (url !== tokenUrl || init.method !== 'POST' || !init.signal) {
-              throw new JumiaApiError(500, 'Unsupported auth request');
-            }
-            const signal = AbortSignal.any([init.signal, jobSignal]);
-            if (signal.aborted) throw notAttempted();
-            await waitForJumiaRequestSlot(
-              `web-order-sync-token:${credential.merchantId}`
-            );
-            if (signal.aborted) throw notAttempted();
-            return ports.sendTokenRefresh(tokenUrl, {
-              ...init,
-              signal,
-              redirect: 'error',
-              cache: 'no-store',
-            });
-          }
-        );
-        credential = { ...credential, ...updates };
-      } catch (error) {
-        // Do not forward provider payloads, tokens, or persistence error details.
-        if (jobSignal.aborted) throw notAttempted();
-        if (error instanceof JumiaApiError)
-          throw new JumiaApiError(
-            error.status,
-            'Order sync token refresh failed'
-          );
-        throw new JumiaApiError(502, 'Order sync token refresh failed');
-      }
+      credential = await refreshJumiaWebOAuthCredential(
+        credential,
+        jobSignal,
+        ports
+      );
     }
 
     return {
@@ -156,10 +124,7 @@ export function createJumiaWebOrderSyncTransport(
         if (
           !credential.accessToken ||
           !credential.tokenExpiresAt ||
-          !(
-            credential.tokenExpiresAt.getTime() >
-            Date.now() + TOKEN_REFRESH_BUFFER_MS
-          )
+          !(credential.tokenExpiresAt > Date.now() + TOKEN_REFRESH_BUFFER_MS)
         ) {
           await refresh();
         }

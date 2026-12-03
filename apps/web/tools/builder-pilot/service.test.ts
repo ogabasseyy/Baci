@@ -11,7 +11,11 @@ vi.mock('./private-config-file', () => ({ readPrivateAuthConfig: state.read }));
 vi.mock('./private-directory', () => ({ assertPrivateDirectory: vi.fn() }));
 vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs/promises')>()),
-  readFile: vi.fn(async () => 'synthetic CA'),
+  readFile: vi.fn(async (path: string) =>
+    path.endsWith('/origin.env')
+      ? `BACI_BUILDER_OUTPUT_ORIGIN_KEY=${'A'.repeat(43)}\n`
+      : 'synthetic CA'
+  ),
 }));
 vi.mock('./production-config', () => ({
   parseProductionAuthConfig: (input: unknown) => input,
@@ -55,6 +59,7 @@ function configure() {
     url: 'https://synthetic.supabase.co',
     anonKey: 'sb_publishable_synthetic',
   };
+  vi.stubEnv('CREDENTIALS_DIRECTORY', '/run/credentials/test');
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
   vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'builder-mcp.usebaci.com');

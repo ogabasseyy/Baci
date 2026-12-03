@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import {
   createServer,
   type IncomingMessage,
@@ -22,6 +23,7 @@ type NodeHandler = (
   response: ServerResponse
 ) => void | Promise<void>;
 type PilotListeners = {
+  originKey: string;
   authRuntime: Pick<
     Awaited<ReturnType<typeof createBuilderAuthRuntime>>,
     'handler'
@@ -115,6 +117,9 @@ export async function listenPilot(
   deps: PilotListeners,
   ports: ListenerPorts = { auth: 18791, web: 18790, output: 18792 }
 ) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(deps.originKey))
+    throw Error('INVALID_ORIGIN_KEY');
+  const expectedKey = Buffer.from(deps.originKey);
   const executionOrigin = new URL(deps.pilot.executionOrigin);
   let ready = false;
   function serve(handler: NodeHandler, requestTimeout = 30000) {
@@ -174,6 +179,16 @@ export async function listenPilot(
   }, 310000);
 
   const output = serve(async (request, response) => {
+    const key = request.headers['x-baci-execution-origin-key'];
+    delete request.headers['x-baci-execution-origin-key'];
+    if (
+      typeof key !== 'string' ||
+      !/^[A-Za-z0-9_-]{43}$/.test(key) ||
+      !timingSafeEqual(Buffer.from(key), expectedKey)
+    ) {
+      deny(response);
+      return;
+    }
     const path = requestPath(request);
     if (
       request.socket.remoteAddress !== loopback ||

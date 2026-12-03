@@ -8,13 +8,12 @@ allowlisted asset paths to the fixed TLS origin
 ticket and session. Preview launch runs on the authenticated builder host.
 
 The Contabo origin needs a dedicated DNS record and a valid TLS certificate.
-Configure the origin-only Caddy virtual host to accept the dedicated
-`X-Baci-Execution-Origin-Key` before forwarding to the private delivery
-listener with Host `baci-builder-output.ogabassey-ai.workers.dev`. Supply the
+Configure the origin-only Caddy virtual host to pass the dedicated
+`X-Baci-Execution-Origin-Key` to the private delivery listener with Host `baci-builder-output.ogabassey-ai.workers.dev`. Supply the
 same generated 32-byte base64url value through the Worker
-`EXECUTION_ORIGIN_KEY` secret binding and the protected Caddy service
-environment. The worker forwards only that key and the opaque browser Origin,
-and the origin ingress removes the key before forwarding to delivery.
+`EXECUTION_ORIGIN_KEY` secret binding and the private listener’s systemd
+credential. The worker forwards only that key and the opaque browser Origin,
+and the listener validates and removes the key before delivery.
 
 The Worker requires an HTML document CSP with `sandbox allow-scripts`. The
 listener controls `frame-ancestors`. CORS is restricted to the opaque sandbox

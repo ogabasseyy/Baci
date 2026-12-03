@@ -13,6 +13,7 @@ Environment=BUILDER_PRIVATE_PILOT=1
 Environment=NODE_EXTRA_CA_CERTS=/var/lib/baci-builder-pilot/config/runner-ca.crt
 Environment=NEXT_PUBLIC_ROOT_DOMAIN=builder-mcp.usebaci.com
 EnvironmentFile=/etc/baci-builder-pilot/web.env
+LoadCredential=origin.env:/etc/baci-builder-pilot/caddy-origin.env
 ExecStart=/opt/baci-ci-node/bin/node --import tsx tools/builder-pilot/start.mjs
 UMask=0077
 NoNewPrivileges=yes

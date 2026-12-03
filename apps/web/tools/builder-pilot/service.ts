@@ -40,6 +40,13 @@ export async function startPilot() {
   const runtime = builderRuntimeSchema.parse(
     await readPrivateAuthConfig(`${directory}/runtime.json`)
   );
+  const credentials = process.env.CREDENTIALS_DIRECTORY;
+  if (!credentials?.startsWith('/')) throw Error('MISSING_ORIGIN_CREDENTIAL');
+  const originKey =
+    /^BACI_BUILDER_OUTPUT_ORIGIN_KEY=([A-Za-z0-9_-]{43})\n?$/.exec(
+      await readFile(`${credentials}/origin.env`, 'utf8')
+    )?.[1];
+  if (!originKey) throw Error('INVALID_ORIGIN_CREDENTIAL');
   const artifactDirectory = `${root}/artifacts`;
   await assertPrivateDirectory(artifactDirectory);
   const life = pilotLifecycle();
@@ -93,6 +100,7 @@ export async function startPilot() {
     );
     life.add(
       await listenPilot({
+        originKey,
         authRuntime: auth.authRuntime,
         mcp,
         pilot,

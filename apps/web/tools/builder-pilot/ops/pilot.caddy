@@ -1,7 +1,9 @@
 builder-auth.usebaci.com {
 	@broker path /.well-known/openid-configuration /.well-known/oauth-authorization-server /auth /token /jwks /token/revocation /session/end /interaction/* /upstream/callback
 	handle @broker {
-		reverse_proxy 127.0.0.1:18791
+		reverse_proxy 127.0.0.1:18791 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
 	}
 	handle {
 		respond 404
@@ -19,13 +21,19 @@ builder-mcp.usebaci.com {
 		path /api/builder-experience/preview
 	}
 	handle @mcp {
-		reverse_proxy 127.0.0.1:18790
+		reverse_proxy 127.0.0.1:18790 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
 	}
 	handle @owner {
-		reverse_proxy 127.0.0.1:18790
+		reverse_proxy 127.0.0.1:18790 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
 	}
 	handle @ownerAction {
-		reverse_proxy 127.0.0.1:18790
+		reverse_proxy 127.0.0.1:18790 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
 	}
 	handle {
 		respond 404
@@ -36,14 +44,13 @@ builder-output-origin.usebaci.com {
 	@output {
 		method GET HEAD
 		path_regexp output ^/resource/[a-f0-9]{64}/
-		expression {http.request.uri.query} == "" && {http.request.header.X-Baci-Execution-Origin-Key} != "" && {http.request.header.X-Baci-Execution-Origin-Key} == {env.BACI_BUILDER_OUTPUT_ORIGIN_KEY}
+		expression {http.request.uri.query} == ""
 	}
 	handle @output {
 		reverse_proxy 127.0.0.1:18792 {
 			header_up Host baci-builder-output.ogabassey-ai.workers.dev
 			header_up -Authorization
 			header_up -Cookie
-			header_up -X-Baci-Execution-Origin-Key
 			header_down -Set-Cookie
 		}
 	}

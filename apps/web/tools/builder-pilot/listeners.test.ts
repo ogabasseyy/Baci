@@ -54,6 +54,8 @@ function get(
   });
 }
 
+const originKey = 'A'.repeat(43);
+const relay = { 'x-baci-execution-origin-key': originKey };
 function fixture() {
   const authRuntime = {
     handler: vi
@@ -84,7 +86,7 @@ function fixture() {
       res.end(JSON.stringify(req.headers));
     }
   );
-  return { authRuntime, mcp, pilot, nextHandler };
+  return { authRuntime, mcp, pilot, nextHandler, originKey };
 }
 
 it('mounts each boundary on its own loopback port and only dispatches admitted routes', async () => {
@@ -138,25 +140,45 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
     ).toBe(404);
     expect(deps.nextHandler).toHaveBeenCalledOnce();
 
+    expect((await get(output.port, executionHost, doc)).status).toBe(404);
+    expect(
+      (
+        await get(output.port, executionHost, doc, 'GET', {
+          'x-baci-execution-origin-key': 'B'.repeat(43),
+        })
+      ).status
+    ).toBe(404);
     const file = await get(output.port, executionHost, doc, 'GET', {
+      ...relay,
       origin: 'null',
     });
     expect(file).toMatchObject({ status: 200, body: 'GET' });
+    expect(
+      deps.pilot.deliver.mock.calls[0][0].headers.has(
+        'x-baci-execution-origin-key'
+      )
+    ).toBe(false);
     expect(file.headers).not.toHaveProperty('set-cookie');
     expect(deps.pilot.deliver.mock.calls[0][0].headers.get('origin')).toBe(
       'null'
     );
-    expect(await get(output.port, executionHost, doc, 'HEAD')).toMatchObject({
+    expect(
+      await get(output.port, executionHost, doc, 'HEAD', relay)
+    ).toMatchObject({
       status: 200,
       body: '',
     });
     expect(
-      (await get(output.port, executionHost, `${doc}?cache=1`)).status
+      (await get(output.port, executionHost, `${doc}?cache=1`, 'GET', relay))
+        .status
     ).toBe(404);
-    expect((await get(output.port, authHost, doc)).status).toBe(404);
+    expect((await get(output.port, authHost, doc, 'GET', relay)).status).toBe(
+      404
+    );
     expect(
       (
         await get(output.port, executionHost, doc, 'GET', {
+          ...relay,
           cookie: 'session=hidden',
         })
       ).status
@@ -164,6 +186,7 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
     expect(
       (
         await get(output.port, executionHost, doc, 'GET', {
+          ...relay,
           authorization: 'Bearer opaque',
         })
       ).status

@@ -5,6 +5,10 @@ import type {
   ChainProviderOptions,
   TextProvider,
 } from '@/ai/text-provider-chain';
+import {
+  createOpenAIFailoverFetch,
+  OPENAI_API_BASE_URL,
+} from './ogabassey-openai-failover-fetch';
 
 export const OGABASSEY_OPENAI_MODEL_ID = 'gpt-6-luna';
 
@@ -70,19 +74,40 @@ export function buildOgabasseyModelProviderOptions(
   };
 }
 
+/**
+ * OpenAI credentials for the storefront chat and Ekaette’s product research.
+ * When apiKey is supplied, the provider uses that credential exclusively.
+ */
 export function createOgabasseyOpenAIProvider(
-  apiKey?: string
+  apiKey?: string,
+  { allowOpenAIBackup = true }: { allowOpenAIBackup?: boolean } = {}
 ): OpenAIProvider | null {
-  const resolvedKey = (apiKey ?? process.env.OPENAI_API_KEY)?.trim();
-  if (!resolvedKey) return null;
-  return createOpenAI({ apiKey: resolvedKey });
+  const primaryKey = (apiKey ?? process.env.OPENAI_API_KEY)?.trim();
+  const backupKey =
+    allowOpenAIBackup && apiKey === undefined
+      ? process.env.OPENAI_API_KEY_BACKUP?.trim()
+      : undefined;
+
+  if (!primaryKey) {
+    const baseURL = process.env.OPENAI_BASE_URL?.trim().replace(/\/$/, '');
+    return backupKey && (!baseURL || baseURL === OPENAI_API_BASE_URL)
+      ? createOpenAI({ apiKey: backupKey, baseURL: OPENAI_API_BASE_URL })
+      : null;
+  }
+
+  return createOpenAI({
+    apiKey: primaryKey,
+    ...(backupKey && backupKey !== primaryKey
+      ? { fetch: createOpenAIFailoverFetch(backupKey) }
+      : {}),
+  });
 }
 
 export function getOgabasseyPreferredProviders(
-  options: { includeDeepSeek?: boolean } = {}
+  options: { includeDeepSeek?: boolean; allowOpenAIBackup?: boolean } = {}
 ): TextProvider[] {
   const providers: TextProvider[] = [];
-  const openaiProvider = createOgabasseyOpenAIProvider();
+  const openaiProvider = createOgabasseyOpenAIProvider(undefined, options);
   // Intentionally require Meta-scoped META_MODEL_API_KEY rather than Meta's
   // generic doc name (MODEL_API_KEY) so multi-provider deployments cannot
   // silently route an unrelated vendor's MODEL_API_KEY to https://api.meta.ai/v1.

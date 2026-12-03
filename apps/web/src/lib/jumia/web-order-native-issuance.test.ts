@@ -12,13 +12,14 @@ const renewArgs = {
   priorLeaseId: id(6),
   observationId: id(7),
 };
-const first = () => ({
-  windowId: id(6),
-  leaseId: id(6),
+const contractArgs = { ...renewArgs, priorLeaseId: id(8) };
+const first = (windowId = id(6), leaseId = windowId, upper = checkpoint) => ({
+  windowId,
+  leaseId,
   credentialVersion: '3',
   priorCursor: floor,
   updatedAfter: floor,
-  checkpoint,
+  checkpoint: upper,
   expiresAt: Date.now() + 10_000,
   environment: 'staging' as const,
   row: {
@@ -36,10 +37,14 @@ const first = () => ({
 });
 const begin = 'BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE';
 const durability = "SET LOCAL synchronous_commit = 'on'";
+const preamble = [[begin], [durability], ['SHOW fsync']];
 const openSql =
   'SELECT jumia_order_private.open_native_order_selection(p_integration => $1::uuid,p_observation => $2::uuid,p_upper => $3::timestamptz) AS result';
 const renewSql =
   'SELECT jumia_order_private.renew_native_order_selection(p_window => $1::uuid,p_old_lease => $2::uuid,p_observation => $3::uuid) AS result';
+const contractSql =
+  'SELECT jumia_order_private.contract_native_order_selection(p_window => $1::uuid,p_old_lease => $2::uuid,p_observation => $3::uuid) AS result';
+const contracted = () => first(id(9), id(9), '2004-05-06T07:38:39Z');
 const failure = /^Jumia native order issuance transaction unconfirmed$/;
 type State = 'I' | 'T' | 'E' | null;
 const raw = (command: string, rows: readonly unknown[] = []) => ({
@@ -53,12 +58,13 @@ const expectCommitBeforeSettled = (
   expect(
     Promise.race([commit.then(() => 'commit'), settled.then(() => 'settled')])
   ).resolves.toBe('commit');
-function sessionFixture(initial: State = 'I') {
-  let state = initial;
-  const query =
-    vi.fn<
-      (sql: string, values?: unknown[]) => Promise<ReturnType<typeof raw>>
-    >();
+function sessionFixture() {
+  let state: State = 'I';
+  type Query = (
+    sql: string,
+    values?: unknown[]
+  ) => Promise<ReturnType<typeof raw>>;
+  const query = vi.fn<Query>();
   const dispose = vi.fn((_use: 'reuse' | 'discard') => true);
   const session = {
     query,
@@ -86,48 +92,51 @@ function sessionFixture(initial: State = 'I') {
     },
     select: (value: unknown) => reply('SELECT', 'T', [{ result: value }]),
     reply,
-    setState: (next: State) => {
-      state = next;
+    holdCommit: () => {
+      const seen = Promise.withResolvers<void>();
+      const ack = Promise.withResolvers<ReturnType<typeof raw>>();
+      query.mockImplementationOnce(() => {
+        seen.resolve();
+        return ack.promise;
+      });
+      return {
+        seen: seen.promise,
+        respond: () => {
+          state = 'I';
+          ack.resolve(raw('COMMIT'));
+        },
+      };
     },
     open: (args = openArgs) => executor.open(args, controller.signal),
     renew: () => executor.renew(renewArgs, controller.signal),
+    contract: () => executor.contract(contractArgs, controller.signal),
   };
 }
 
-it.each([
-  'open',
-  'renew',
-] as const)('returns only the exact %s receipt after COMMIT, ReadyForQuery idle and disposition', async (operation) => {
+const issuanceOperations = ['open', 'renew', 'contract'] as const;
+it.each(issuanceOperations)('commits %s before returning', async (op) => {
   const job = sessionFixture();
-  const expected =
-    operation === 'open' ? first() : { ...first(), leaseId: id(8) };
+  const expected = {
+    open: first(),
+    renew: first(id(6), id(8)),
+    contract: contracted(),
+  }[op];
   job.start();
   job.select(expected);
-  const commitSeen = Promise.withResolvers<void>();
-  const ack = Promise.withResolvers<ReturnType<typeof raw>>();
-  job.query.mockImplementationOnce(() => {
-    commitSeen.resolve();
-    return ack.promise;
-  });
-  const opening = job[operation]();
+  const commit = job.holdCommit();
+  const opening = job[op]();
   const resolved = vi.fn();
   const settled = opening.then(resolved, () => undefined);
-  await expectCommitBeforeSettled(commitSeen.promise, settled);
-  const exact =
-    operation === 'open'
-      ? [openSql, [id(2), id(5), checkpoint]]
-      : [renewSql, [id(6), id(6), id(7)]];
-  expect(job.query.mock.calls).toEqual([
-    [begin],
-    [durability],
-    ['SHOW fsync'],
-    exact,
-    ['COMMIT'],
-  ]);
+  await expectCommitBeforeSettled(commit.seen, settled);
+  const exact = {
+    open: [openSql, [id(2), id(5), checkpoint]],
+    renew: [renewSql, [id(6), id(6), id(7)]],
+    contract: [contractSql, [id(6), id(8), id(7)]],
+  }[op];
+  expect(job.query.mock.calls).toEqual([...preamble, exact, ['COMMIT']]);
   expect(resolved).not.toHaveBeenCalled();
   expect(job.dispose).not.toHaveBeenCalled();
-  job.setState('I');
-  ack.resolve(raw('COMMIT'));
+  commit.respond();
   const receipt = await opening;
   expect(job.dispose).toHaveBeenCalledExactlyOnceWith('reuse');
   expect(receipt).toEqual(expected);
@@ -142,16 +151,18 @@ it.each([
     leaseId: expected.leaseId,
     priorCursor: floor,
     updatedAfter: floor,
-    checkpoint,
+    checkpoint: expected.checkpoint,
   });
 });
-
-it('requires a committed SQL NULL to report held', async () => {
+it.each([
+  'open',
+  'contract',
+] as const)('requires a committed %s SQL NULL to report held', async (operation) => {
   const job = sessionFixture();
   job.start();
   job.select(null);
   job.reply('COMMIT', 'I');
-  await expect(job.open()).resolves.toBeNull();
+  await expect(job[operation]()).resolves.toBeNull();
   expect(job.query.mock.calls.at(-1)).toEqual(['COMMIT']);
   expect(job.dispose).toHaveBeenCalledExactlyOnceWith('reuse');
 });
@@ -194,16 +205,19 @@ it.each([
   expect(job.query.mock.calls.at(-1)?.[0]).toBe(openSql);
   expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
 });
-
-it('rejects renewing with the old lease masquerading as the new receipt', async () => {
+it.each([
+  ['renew', 6, 6, renewSql],
+  ['contract', 6, 6, contractSql],
+  ['contract', 8, 8, contractSql],
+  ['contract', 9, 10, contractSql],
+] as const)('rejects a %s receipt with invalid window %s and lease %s', async (operation, window, lease, sql) => {
   const job = sessionFixture();
   job.start();
-  job.select(first());
-  await expect(job.renew()).rejects.toThrow(failure);
-  expect(job.query.mock.calls.at(-1)?.[0]).toBe(renewSql);
+  job.select({ ...contracted(), windowId: id(window), leaseId: id(lease) });
+  await expect(job[operation]()).rejects.toThrow(failure);
+  expect(job.query.mock.calls.at(-1)?.[0]).toBe(sql);
   expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
 });
-
 it.each([
   ['ROLLBACK', 'I', []],
   ['COMMIT', 'T', []],
@@ -231,41 +245,28 @@ it('rejects outside input before acquiring a native session', async () => {
   ).rejects.toThrow(failure);
   expect(job.acquire).not.toHaveBeenCalled();
 });
-
-it('discards an aborted COMMIT without retry or a late receipt', async () => {
+it('discards an unacknowledged contract COMMIT without retry or a late receipt', async () => {
   const job = sessionFixture();
   job.start();
-  job.select(first());
-  const commitSeen = Promise.withResolvers<void>();
-  const late = Promise.withResolvers<ReturnType<typeof raw>>();
-  job.query.mockImplementationOnce(() => {
-    commitSeen.resolve();
-    return late.promise;
-  });
-  const opening = job.open();
-  const settled = opening.then(
-    () => undefined,
-    () => undefined
+  job.select(contracted());
+  const commit = job.holdCommit();
+  const opening = job.contract();
+  await expectCommitBeforeSettled(
+    commit.seen,
+    opening.catch(() => undefined)
   );
-  await expectCommitBeforeSettled(commitSeen.promise, settled);
   job.controller.abort();
   await expect(opening).rejects.toThrow(failure);
-  job.setState('I');
-  late.resolve(raw('COMMIT'));
+  commit.respond();
   expect(job.query).toHaveBeenCalledTimes(5);
   expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
 });
-
-it.each([
-  'false',
-  'throw',
-  'late true',
-  'late rejection',
-])('rejects a %s release acknowledgement without awaiting or leaking it', async (mode) => {
+const releaseModes = ['false', 'throw', 'late true', 'late rejection'];
+it.each(releaseModes)('rejects a %s release acknowledgement', async (mode) => {
   const job = sessionFixture();
   const late = Promise.withResolvers<boolean>();
   job.start();
-  job.select(first());
+  job.select(contracted());
   job.reply('COMMIT', 'I');
   job.session.dispose = (use) => {
     job.dispose(use);
@@ -273,13 +274,12 @@ it.each([
     if (mode === 'throw') throw new Error('fixture disposition failed');
     return late.promise as unknown as boolean;
   };
-  await expect(job.open()).rejects.toThrow(failure);
+  await expect(job.contract()).rejects.toThrow(failure);
   if (mode === 'late true') late.resolve(true);
   if (mode === 'late rejection') late.reject(new Error('bad driver release'));
   await new Promise<void>((resolve) => setImmediate(resolve));
   expect(job.dispose).toHaveBeenCalledExactlyOnceWith('reuse');
 });
-
 it('drains a malformed discard from an acquisition that arrives after abort', async () => {
   const job = sessionFixture();
   const acquisition = Promise.withResolvers<typeof job.session>();

@@ -24,6 +24,8 @@ const OPEN =
   'SELECT jumia_order_private.open_native_order_selection(p_integration => $1::uuid,p_observation => $2::uuid,p_upper => $3::timestamptz) AS result';
 const RENEW =
   'SELECT jumia_order_private.renew_native_order_selection(p_window => $1::uuid,p_old_lease => $2::uuid,p_observation => $3::uuid) AS result';
+const CONTRACT =
+  'SELECT jumia_order_private.contract_native_order_selection(p_window => $1::uuid,p_old_lease => $2::uuid,p_observation => $3::uuid) AS result';
 
 const uuid = z.custom<string>(isJumiaOrderUuid);
 const utcSecond = z.iso.datetime({ precision: 0 });
@@ -37,7 +39,7 @@ const openRequest = z.strictObject({
   observationId: uuid,
   checkpoint: utcSecond,
 });
-const renewRequest = z.strictObject({
+const generationRequest = z.strictObject({
   windowId: uuid,
   priorLeaseId: uuid,
   observationId: uuid,
@@ -79,7 +81,7 @@ const receipt = z
 
 export type JumiaNativeOrderSelection = z.infer<typeof receipt>;
 type Issuance = Readonly<{
-  sql: typeof OPEN | typeof RENEW;
+  sql: typeof OPEN | typeof RENEW | typeof CONTRACT;
   values: [string, string, string];
   matches: (receipt: JumiaNativeOrderSelection) => boolean;
 }>;
@@ -240,17 +242,33 @@ export function createJumiaWebOrderNativeIssuance(acquireSession: Acquire) {
         };
       }, signal),
     renew: (
-      args: Readonly<z.input<typeof renewRequest>>,
+      args: Readonly<z.input<typeof generationRequest>>,
       signal: AbortSignal
     ) =>
       issue(() => {
         const { windowId, priorLeaseId, observationId } =
-          renewRequest.parse(args);
+          generationRequest.parse(args);
         return {
           sql: RENEW,
           values: [windowId, priorLeaseId, observationId],
           matches: (value) =>
             value.windowId === windowId && value.leaseId !== priorLeaseId,
+        };
+      }, signal),
+    contract: (
+      args: Readonly<z.input<typeof generationRequest>>,
+      signal: AbortSignal
+    ) =>
+      issue(() => {
+        const { windowId, priorLeaseId, observationId } =
+          generationRequest.parse(args);
+        return {
+          sql: CONTRACT,
+          values: [windowId, priorLeaseId, observationId],
+          matches: (value) =>
+            value.windowId === value.leaseId &&
+            value.windowId !== windowId &&
+            value.windowId !== priorLeaseId,
         };
       }, signal),
   };

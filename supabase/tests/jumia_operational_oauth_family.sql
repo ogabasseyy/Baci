@@ -268,6 +268,9 @@ BEGIN
     FROM pg_attribute WHERE attrelid='jumia_oauth_private.family_fence'::regclass AND attnum>0 AND NOT attisdropped),
     'permanent fence kept more than the opaque ID';
   ASSERT NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='jumia_oauth_private.family_fence'::regclass AND contype='f');
+  ASSERT EXISTS (SELECT FROM pg_trigger WHERE tgrelid='jumia_oauth_private.family_fence'::regclass
+    AND tgname='jumia_oauth_guard_family_fence' AND tgfoid='jumia_oauth_private.guard_family_fence()'::regprocedure
+    AND tgenabled='O' AND NOT tgisinternal AND tgtype=58), 'missing enabled BEFORE UPDATE/DELETE/TRUNCATE statement guard';
   BEGIN
     UPDATE jumia_oauth_private.family_fence SET id=temporary_id WHERE id=other_f;
     RAISE EXCEPTION 'ordinary owner updates could rewrite the permanent fence';
@@ -279,6 +282,14 @@ BEGIN
   BEGIN
     TRUNCATE jumia_oauth_private.family_fence;
     RAISE EXCEPTION 'ordinary owner truncation could erase the permanent fence';
-  EXCEPTION WHEN check_violation THEN NULL; END;
+  EXCEPTION WHEN check_violation THEN NULL;
+    WHEN feature_not_supported THEN
+      -- RESTRICT checks the durable lease FK before firing the trigger.
+      ASSERT (SELECT count(*)=1 AND bool_and(c.conrelid=to_regclass('jumia_order_private.lease')
+        AND c.conname='lease_oauth_family_id_fkey' AND c.convalidated AND src.attname='oauth_family_id' AND dst.attname='id')
+        FROM pg_constraint c LEFT JOIN pg_attribute src ON src.attrelid=c.conrelid AND c.conkey=ARRAY[src.attnum]
+        LEFT JOIN pg_attribute dst ON dst.attrelid=c.confrelid AND c.confkey=ARRAY[dst.attnum]
+        WHERE c.contype='f' AND c.confrelid='jumia_oauth_private.family_fence'::regclass), 'unexpected TRUNCATE blocker';
+  END;
 END $test$;
 ROLLBACK;

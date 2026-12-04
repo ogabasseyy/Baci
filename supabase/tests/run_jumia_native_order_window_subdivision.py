@@ -89,7 +89,11 @@ def main():
                 "-f", HERE / "jumia_order_scheduler_storage_fixture.inc.sql",
                 "-f", HERE / "jumia_order_durable_window_fixture.inc.sql",
                 "-c", VAT_SCHEMA,
-                "-c", """ALTER TABLE public.marketplace_integrations
+                "-c", """ALTER TABLE public.merchants ALTER COLUMN email SET NOT NULL,
+                        ADD FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+                        ALTER TABLE public.jumia_authorizations ALTER COLUMN client_key_hash SET NOT NULL,
+                          ALTER COLUMN credential_ciphertext SET NOT NULL;
+                        ALTER TABLE public.marketplace_integrations
                         ADD COLUMN access_token text, ADD COLUMN refresh_token text, ADD COLUMN token_expires_at timestamptz;
                         ALTER TABLE public.marketplace_integrations DROP CONSTRAINT marketplace_integrations_merchant_id_fkey;
                         ALTER TABLE public.marketplace_integrations ADD FOREIGN KEY (merchant_id)

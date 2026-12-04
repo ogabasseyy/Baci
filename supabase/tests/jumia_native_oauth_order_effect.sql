@@ -138,10 +138,26 @@ BEGIN
     RAISE EXCEPTION 'immutable receipt allowed a physical update';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+  ASSERT EXISTS (SELECT FROM pg_trigger WHERE tgrelid='jumia_order_private.native_oauth_order_effect'::regclass
+    AND tgname='jumia_no_truncate_native_oauth_order_effect' AND tgfoid='jumia_order_private.guard_native_coverage()'::regprocedure
+    AND tgenabled='O' AND NOT tgisinternal AND tgtype=34), 'missing enabled BEFORE TRUNCATE statement guard';
   BEGIN
     TRUNCATE jumia_order_private.native_oauth_order_effect;
     RAISE EXCEPTION 'immutable receipts allowed truncate';
   EXCEPTION WHEN check_violation THEN NULL;
+    WHEN feature_not_supported THEN
+      -- The full schema's two carry receipts restrict truncate before the guard fires.
+      ASSERT (SELECT count(*)=2 AND bool_and((
+        (c.conrelid,c.conname) IN (
+          (to_regclass('jumia_order_private.native_oauth_order_carry'),'native_oauth_order_carry_origin_window_id_order_id_fkey'),
+          (to_regclass('jumia_order_private.native_oauth_order_expo_carry'),'native_oauth_order_expo_carry_origin_window_id_order_id_fkey'))
+        AND c.convalidated AND c.confdeltype='a' AND c.confupdtype='a'
+        AND ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(attnum,n)
+          JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.attnum ORDER BY k.n)=ARRAY['origin_window_id','order_id']
+        AND ARRAY(SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY k(attnum,n)
+          JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.attnum ORDER BY k.n)=ARRAY['window_id','order_id']
+      ) IS TRUE) FROM pg_constraint c
+        WHERE c.contype='f' AND c.confrelid='jumia_order_private.native_oauth_order_effect'::regclass), 'unexpected TRUNCATE blocker';
   END;
   ASSERT jumia_order_private.import_work_member_with_cache(w,ke->>'orderId',ke->>'listingFingerprint',
     ke->'projection',ke->'items',ke->'cacheFrame') IS NULL;

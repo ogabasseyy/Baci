@@ -12,6 +12,25 @@ CREATE FUNCTION pg_temp.order_storage_claim(op text, lease uuid, external_id tex
   FROM (SELECT floor(extract(epoch FROM clock_timestamp())) t) c
 $$;
 
+-- Attribute legacy fixture inserts to their synthetic merchant owner, never the scheduler.
+CREATE FUNCTION pg_temp.seed_scheduler_legacy_order(
+  p_merchant uuid,p_order uuid,p_number text,p_external text,p_market text
+) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE owner_id uuid; claims text:=current_setting('request.jwt.claims',true);
+  subject text:=current_setting('request.jwt.claim.sub',true); asserted_role text:=current_setting('request.jwt.claim.role',true);
+BEGIN
+  SELECT user_id INTO STRICT owner_id FROM public.merchants WHERE id=p_merchant AND user_id IS NOT NULL;
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  INSERT INTO public.orders(id,merchant_id,order_number,total,external_source,external_id,import_metadata)
+    VALUES(p_order,p_merchant,p_number,1,'jumia',p_external,jsonb_build_object('platform','jumia','shopId','fixture-shop',
+      'marketplaceKey',p_market,'jumiaOrderId',p_external));
+  PERFORM set_config('request.jwt.claims',coalesce(claims,''),true);
+  PERFORM set_config('request.jwt.claim.sub',coalesce(subject,''),true);
+  PERFORM set_config('request.jwt.claim.role',coalesce(asserted_role,''),true);
+END $$;
+
 -- Stall after the cursor UPDATE and before the RPC returns. The RPC must
 -- roll back that update, deny the receipt, and burn the lease.
 CREATE TEMP SEQUENCE order_finish_delay_seen;
@@ -117,9 +136,8 @@ BEGIN
             THEN interval '500 milliseconds' ELSE interval '2 minutes' END,
         mode<>'unattested-empty' FROM public.marketplace_integrations i,public.jumia_authorizations j WHERE i.id=g AND j.id=a;
     IF mode NOT IN ('empty','unattested-empty','initial-cursor','expires-during-finish') THEN
-      INSERT INTO public.orders(id,merchant_id,order_number,total,external_source,external_id,import_metadata)
-        VALUES(b,m,l::text,1,'jumia',ext,jsonb_build_object('platform','jumia','shopId','fixture-shop',
-          'marketplaceKey',CASE WHEN mode='wrong-canonical' THEN 'other' ELSE 'fixture-market' END,'jumiaOrderId',ext));
+      PERFORM pg_temp.seed_scheduler_legacy_order(m,b,l::text,ext,
+        CASE WHEN mode='wrong-canonical' THEN 'other' ELSE 'fixture-market' END);
       IF mode<>'unregistered-member' THEN
         INSERT INTO jumia_order_private.member(lease_id,order_id,baci_order_id) VALUES(l,ext,b);
       END IF;
@@ -184,9 +202,7 @@ BEGIN
     END IF;
     IF mode='notification-mixed-page' THEN
       second_order:=gen_random_uuid(); second_external:=ext||'-second';
-      INSERT INTO public.orders(id,merchant_id,order_number,total,external_source,external_id,import_metadata)
-        VALUES(second_order,m,second_order::text,1,'jumia',second_external,jsonb_build_object('platform','jumia',
-          'shopId','fixture-shop','marketplaceKey','fixture-market','jumiaOrderId',second_external));
+      PERFORM pg_temp.seed_scheduler_legacy_order(m,second_order,second_order::text,second_external,'fixture-market');
       INSERT INTO jumia_order_private.member(lease_id,order_id,baci_order_id) VALUES(l,second_external,second_order);
     END IF;
     SET LOCAL SESSION AUTHORIZATION authenticator;

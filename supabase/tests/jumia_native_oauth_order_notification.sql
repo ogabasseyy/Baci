@@ -27,9 +27,11 @@ DECLARE
   origin record; l uuid:=gen_random_uuid(); integration uuid:=gen_random_uuid();
   sa_grant uuid:=gen_random_uuid(); b uuid; external_key text; refs jsonb:='[]'; cache_payload jsonb;
   shop text; checkpoint timestamptz:=date_trunc('second',clock_timestamp()); signed_at bigint;
+  owner_id uuid; prior_claims text; prior_subject text; prior_role text;
 BEGIN
   SELECT * INTO STRICT origin FROM jumia_order_private.native_oauth_notification_attempt a
     WHERE a.lease_id=p_origin AND a.order_id=p_order;
+  SELECT user_id INTO STRICT owner_id FROM public.merchants WHERE id=origin.merchant_id AND user_id IS NOT NULL;
   ASSERT NOT EXISTS(SELECT FROM jumia_order_private.native_oauth_notification_delivery d WHERE d.attempt_id=origin.attempt_id);
   -- Generalize the mutable associations in the disposable fixture. Keep the
   -- historical OAuth attempt intact and build an independently signed SA proof.
@@ -52,9 +54,19 @@ BEGIN
     FROM public.marketplace_integrations i JOIN public.jumia_authorizations a ON a.id=i.jumia_authorization_id WHERE i.id=integration;
   FOREACH external_key IN ARRAY ARRAY[origin.order_id,'unrelated-sa-fixture'] LOOP
     b:=gen_random_uuid();
+    -- Attribute this legacy fixture insert to its existing synthetic owner only.
+    prior_claims:=current_setting('request.jwt.claims',true);
+    prior_subject:=current_setting('request.jwt.claim.sub',true);
+    prior_role:=current_setting('request.jwt.claim.role',true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
+    PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+    PERFORM set_config('request.jwt.claim.role','authenticated',true);
     INSERT INTO public.orders(id,merchant_id,order_number,total,external_source,external_id,import_metadata)
       VALUES(b,origin.merchant_id,b::text,1,'jumia',external_key,jsonb_build_object(
         'platform','jumia','shopId',shop,'marketplaceKey','jumia-ng','jumiaOrderId',external_key));
+    PERFORM set_config('request.jwt.claims',coalesce(prior_claims,''),true);
+    PERFORM set_config('request.jwt.claim.sub',coalesce(prior_subject,''),true);
+    PERFORM set_config('request.jwt.claim.role',coalesce(prior_role,''),true);
     INSERT INTO jumia_order_private.member(lease_id,order_id,baci_order_id) VALUES(l,external_key,b);
     cache_payload:=jsonb_build_object('merchant_id',origin.merchant_id,'jumia_order_id',external_key,
       'jumia_order_number','signed SA fixture','jumia_shop_id',shop,'marketplace_key','jumia-ng','status','pending',

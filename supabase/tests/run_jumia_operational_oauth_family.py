@@ -187,6 +187,14 @@ def main():
             if not args.pre_migration:
                 sql(MIGRATION.read_text())
             sql(CONTRACT.read_text())
+            # Mirror the later durable lease reference without loading unrelated migrations.
+            sql("""
+                CREATE SCHEMA jumia_order_private;
+                CREATE TABLE jumia_order_private.lease (
+                  oauth_family_id uuid REFERENCES jumia_oauth_private.family_fence(id)
+                );
+            """)
+            sql(CONTRACT.read_text())
             race_migrations(sql, psql, env)
         finally:
             subprocess.run(ctl + ["stop", "-m", "fast"], check=True, env=env)

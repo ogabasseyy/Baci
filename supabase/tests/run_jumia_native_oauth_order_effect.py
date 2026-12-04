@@ -119,6 +119,19 @@ def main():
                 for suffix in ("order_cache_payload_binding", "native_oauth_order_manifest"):
                     subprocess.run(psql + ["-f", HERE / f"jumia_{suffix}.sql"], check=True, env=env, timeout=35)
             subprocess.run(psql + ["-f", FIXTURE], check=True, env=env, timeout=35)
+            # Mirror only the later inbound carry FKs, after exercising the standalone trigger.
+            subprocess.run(psql + ["-c", """
+              CREATE TABLE jumia_order_private.native_oauth_order_carry (
+                origin_window_id uuid, order_id text COLLATE "C",
+                FOREIGN KEY (origin_window_id,order_id)
+                  REFERENCES jumia_order_private.native_oauth_order_effect(window_id,order_id)
+              );
+              CREATE TABLE jumia_order_private.native_oauth_order_expo_carry (
+                origin_window_id uuid, order_id text COLLATE "C",
+                FOREIGN KEY (origin_window_id,order_id)
+                  REFERENCES jumia_order_private.native_oauth_order_effect(window_id,order_id)
+              );
+            """, "-f", FIXTURE], check=True, env=env, timeout=35)
             check_sessions(psql, env)
             print("Native OAuth orders: atomic effects, immutable receipts, exact holds and existing SA behavior passed", flush=True)
         finally:

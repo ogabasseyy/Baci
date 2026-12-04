@@ -12,7 +12,7 @@ import {
   request,
   resetResultRouteTest,
   USER_ID,
-} from './route-test-support';
+} from './route.test-support';
 
 vi.mock('@/app/api/quiz/_shared/route-auth', async () => {
   const actual = await vi.importActual<

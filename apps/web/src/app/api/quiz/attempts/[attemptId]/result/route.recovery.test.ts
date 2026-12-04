@@ -12,7 +12,7 @@ import {
   request,
   resetResultRouteTest,
   USER_ID,
-} from './route-test-support';
+} from './route.test-support';
 
 vi.mock('@/lib/quiz/read-quiz-manifest-attempt', () => ({
   readQuizManifestAttempt: vi.fn(),

@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { fetchPublicSerializedAvailabilityCounts } from '@/lib/public-serialized-availability-counts';
+import {
+  fetchPublicSerializedAvailabilityCounts,
+  indexPublicSerializedAvailabilityCounts,
+  PUBLIC_SERIALIZED_COUNTS_BATCH_SIZE,
+} from '@/lib/public-serialized-availability-counts';
 
 type InventoryTrackingPolicy =
   | 'off'
@@ -25,29 +29,6 @@ interface ProductVariantInventoryPolicyRow {
   product_id: string;
   inventory_tracking_policy: string | null;
   is_inventory_anchor: boolean | null;
-}
-
-interface PublicSerializedAvailabilityCountRow {
-  product_id: string;
-  variant_id?: string | null;
-  public_available_units: number;
-}
-
-function isPublicSerializedAvailabilityCountRow(
-  value: unknown
-): value is PublicSerializedAvailabilityCountRow {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-
-  const row = value as Record<string, unknown>;
-  return (
-    typeof row.product_id === 'string' &&
-    (typeof row.variant_id === 'string' ||
-      row.variant_id === null ||
-      typeof row.variant_id === 'undefined') &&
-    typeof row.public_available_units === 'number'
-  );
 }
 
 function isSerializedInventoryPolicy(
@@ -100,8 +81,12 @@ export async function getPublicSerializedVariantSummariesByProductId(
 
   // 1. Chunk product IDs in batches of at most 200
   const chunks: string[][] = [];
-  for (let i = 0; i < productIds.length; i += 200) {
-    chunks.push(productIds.slice(i, i + 200));
+  for (
+    let i = 0;
+    i < productIds.length;
+    i += PUBLIC_SERIALIZED_COUNTS_BATCH_SIZE
+  ) {
+    chunks.push(productIds.slice(i, i + PUBLIC_SERIALIZED_COUNTS_BATCH_SIZE));
   }
 
   // 2. Fetch data in parallel for each chunk
@@ -237,15 +222,7 @@ export async function getPublicSerializedVariantSummariesByProductId(
         branchId
       );
 
-      const counts = Array.isArray(rawCounts)
-        ? rawCounts.filter(isPublicSerializedAvailabilityCountRow)
-        : [];
-
-      const countsMap = new Map<string, number>(); // key: productId:variantId
-      for (const c of counts) {
-        const key = `${c.product_id}:${c.variant_id ?? 'null'}`;
-        countsMap.set(key, c.public_available_units ?? 0);
-      }
+      const countsMap = indexPublicSerializedAvailabilityCounts(rawCounts);
 
       return summaries.map((summary) => ({
         ...summary,

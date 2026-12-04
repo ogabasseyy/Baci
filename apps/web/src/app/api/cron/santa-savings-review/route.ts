@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getMerchantInboxBinding } from '@/lib/chatwoot/merchant-inbox-config';
+import { getMerchantInboxBindings } from '@/lib/chatwoot/merchant-inbox-config';
 import { deliverSantaSavingsCase } from '@/lib/chatwoot/santa-savings-review';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { logger } from '@/lib/logger';
@@ -32,6 +32,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {
+    const bindings = new Map(
+      getMerchantInboxBindings().map((binding) => [binding.merchantId, binding])
+    );
+    if (!bindings.size) {
+      return NextResponse.json({ delivered: 0, pending: 0, failed: 0 });
+    }
     const client = createServiceClient();
     const { data, error } = await client
       .from('santa_savings_entries')
@@ -40,6 +46,7 @@ export async function GET(request: Request) {
       )
       .not('decision', 'is', null)
       .is('chatwoot_conversation_id', null)
+      .in('merchant_id', Array.from(bindings.keys()))
       .order('chatwoot_checked_at', { ascending: true, nullsFirst: true })
       .limit(DELIVERY_BATCH_SIZE);
     if (error) throw error;
@@ -51,18 +58,18 @@ export async function GET(request: Request) {
     const deliver = async (row: (typeof rows)[number]) => {
       let stage = 'advance_queue';
       try {
+        const binding = bindings.get(row.merchant_id);
+        if (!binding) return;
+        const parsed = santaReviewEntrySchema.safeParse(row);
+        // Rotate malformed rows too, so they cannot block valid cases.
         const touch = await client
           .from('santa_savings_entries')
           .update({ chatwoot_checked_at: new Date().toISOString() })
           .eq('goal_id', row.goal_id);
         if (touch.error) throw touch.error;
         stage = 'validate_entry';
-        const entry = santaReviewEntrySchema.parse(row);
-        const binding = getMerchantInboxBinding(entry.merchant_id);
-        if (!binding) {
-          pending++;
-          return;
-        }
+        if (!parsed.success) throw parsed.error;
+        const entry = parsed.data;
         stage = 'deliver_case';
         const conversationId = await deliverSantaSavingsCase(
           binding,

@@ -1,7 +1,6 @@
 import { Stack } from 'expo-router';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
 import type Colors from '@/constants/Colors';
-import { CONFIG } from '@/lib/config';
 import { leaveStackedWallet } from '@/lib/leave-stacked-wallet';
 import { SantaSavingsWalletEntry } from './savings/SantaSavingsWalletEntry';
 import { WalletContent, type WalletContentProps } from './WalletContent';
@@ -54,11 +53,7 @@ export function WalletScreenView({
           <WalletContent
             colors={colors}
             {...walletContentProps}
-            santaSavingsEntry={
-              CONFIG.MERCHANT_SLUG?.trim() === 'ogabassey' ? (
-                <SantaSavingsWalletEntry />
-              ) : undefined
-            }
+            santaSavingsEntry={<SantaSavingsWalletEntry />}
           />
         ) : (
           <WalletLoadingState

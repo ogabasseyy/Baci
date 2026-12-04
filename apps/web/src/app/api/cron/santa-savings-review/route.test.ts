@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getMerchantInboxBinding } from '@/lib/chatwoot/merchant-inbox-config';
+import { getMerchantInboxBindings } from '@/lib/chatwoot/merchant-inbox-config';
 import { deliverSantaSavingsCase } from '@/lib/chatwoot/santa-savings-review';
 import { createServiceClient } from '@/lib/supabase/service';
 import { GET } from './route';
 
 vi.mock('@/lib/chatwoot/merchant-inbox-config', () => ({
-  getMerchantInboxBinding: vi.fn(),
+  getMerchantInboxBindings: vi.fn(),
 }));
 vi.mock('@/lib/chatwoot/santa-savings-review', () => ({
   deliverSantaSavingsCase: vi.fn(),
@@ -61,6 +61,7 @@ describe('Santa Savings review worker', () => {
     const query = {
       select: vi.fn().mockReturnThis(),
       not: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockResolvedValue({ data: [malformed, row], error: null }),
@@ -69,13 +70,14 @@ describe('Santa Savings review worker', () => {
     vi.mocked(createServiceClient).mockReturnValue({
       from: vi.fn().mockReturnValue(query),
     } as unknown as ReturnType<typeof createServiceClient>);
-    vi.mocked(getMerchantInboxBinding).mockReturnValue({
+    const binding = {
       merchantId: row.merchant_id,
       accountId: 1,
       inboxId: 2,
       apiAccessToken: 'synthetic-chatwoot-token',
       apiOrigin: 'https://example.invalid',
-    });
+    };
+    vi.mocked(getMerchantInboxBindings).mockReturnValue([binding]);
     vi.mocked(deliverSantaSavingsCase).mockImplementation(
       async (_binding, _entry, reserveAttempt) => {
         expect(await reserveAttempt()).toBe(true);
@@ -96,6 +98,7 @@ describe('Santa Savings review worker', () => {
       failed: 1,
     });
     expect(eq).toHaveBeenNthCalledWith(1, 'goal_id', malformed.goal_id);
+    expect(query.in).toHaveBeenCalledWith('merchant_id', [row.merchant_id]);
     expect(deliverSantaSavingsCase).toHaveBeenCalledOnce();
     expect(claim.eq).toHaveBeenCalledWith(
       'chatwoot_attempted_at',

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { logger } from '@/lib/logger';
 import { santaReviewEntrySchema } from '@/schemas/santa-savings-review';
 import { deliverSantaSavingsCase } from './santa-savings-review';
+
+vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn() } }));
 
 const merchantId = '10000000-0000-4000-8000-000000000001';
 const binding = {
@@ -152,5 +155,26 @@ describe('Santa Savings staff delivery', () => {
     ).toBe(24);
     expect(claim).toHaveBeenCalledOnce();
     expect(fetch.mock.calls[2][1].method).toBe('POST');
+  });
+
+  it('records a rejected case POST without logging the provider body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ payload: [contact] }))
+        .mockResolvedValueOnce(Response.json({ payload: [] }))
+        .mockResolvedValueOnce(new Response('private details', { status: 503 }))
+    );
+
+    expect(
+      await deliverSantaSavingsCase(binding, entry, async () => true)
+    ).toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith({
+      message: 'Santa Savings Chatwoot write failed',
+      path: '/conversations',
+      status: 503,
+      reason: 'http',
+    });
   });
 });

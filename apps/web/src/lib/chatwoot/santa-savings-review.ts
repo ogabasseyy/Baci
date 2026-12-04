@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { logger } from '@/lib/logger';
 import type { SantaReviewEntry } from '@/schemas/santa-savings-review';
 import { providerGet } from './merchant-inbox-client';
 import type { MerchantInboxBinding } from './merchant-inbox-config';
@@ -18,15 +19,18 @@ const contactSchema = z.object({
 const conversationSchema = z.object({ id, inbox_id: id });
 const DELIVERY_RESERVATION_MS = 2 * 60 * 1000;
 
-async function providerPost(
+async function providerPost<T>(
   binding: MerchantInboxBinding,
-  path: string,
-  body: object
-): Promise<unknown> {
+  path: '/contacts' | '/conversations',
+  body: object,
+  schema: z.ZodType<T>
+): Promise<T | null> {
   const url = new URL(
     `/api/v1/accounts/${binding.accountId}${path}`,
     binding.apiOrigin
   );
+  let status: number | undefined;
+  let reason = 'http';
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -39,10 +43,22 @@ async function providerPost(
       redirect: 'error',
       signal: AbortSignal.timeout(5_000),
     });
-    return response.ok ? await response.json() : null;
-  } catch {
-    return null;
+    status = response.status;
+    if (response.ok) {
+      const parsed = schema.safeParse(await response.json());
+      if (parsed.success) return parsed.data;
+      reason = 'invalid_body';
+    }
+  } catch (error) {
+    reason = error instanceof SyntaxError ? 'invalid_json' : 'transport';
   }
+  logger.warn({
+    message: 'Santa Savings Chatwoot write failed',
+    path,
+    status,
+    reason,
+  });
+  return null;
 }
 
 async function getCaseContact(
@@ -69,25 +85,23 @@ async function getCaseContact(
     return source ? { contactId: found.id, sourceId: source.source_id } : null;
   }
 
-  const created = z
-    .object({
+  const created = await providerPost(
+    binding,
+    '/contacts',
+    {
+      inbox_id: binding.inboxId,
+      identifier,
+      name: `Santa Savings ${identifier.slice(-8)}`,
+    },
+    z.object({
       payload: z.object({ contact: contactSchema, contact_inbox: inboxSchema }),
     })
-    .safeParse(
-      await providerPost(binding, '/contacts', {
-        inbox_id: binding.inboxId,
-        identifier,
-        name: `Santa Savings ${identifier.slice(-8)}`,
-      })
-    );
-  if (
-    !created.success ||
-    created.data.payload.contact_inbox.inbox.id !== binding.inboxId
-  )
+  );
+  if (!created || created.payload.contact_inbox.inbox.id !== binding.inboxId)
     return null;
   return {
-    contactId: created.data.payload.contact.id,
-    sourceId: created.data.payload.contact_inbox.source_id,
+    contactId: created.payload.contact.id,
+    sourceId: created.payload.contact_inbox.source_id,
   };
 }
 
@@ -143,8 +157,10 @@ export async function deliverSantaSavingsCase(
     }
   }
   if (!(await reserveAttempt())) return null;
-  const created = conversationSchema.safeParse(
-    await providerPost(binding, '/conversations', {
+  const created = await providerPost(
+    binding,
+    '/conversations',
+    {
       contact_id: contact.contactId,
       inbox_id: binding.inboxId,
       source_id: contact.sourceId,
@@ -154,9 +170,8 @@ export async function deliverSantaSavingsCase(
         message_type: 'outgoing',
         private: true,
       },
-    })
+    },
+    conversationSchema
   );
-  return created.success && created.data.inbox_id === binding.inboxId
-    ? created.data.id
-    : null;
+  return created?.inbox_id === binding.inboxId ? created.id : null;
 }

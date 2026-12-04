@@ -1,15 +1,32 @@
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Button, Text, View } from 'react-native';
-import { SANTA_TARGETS, useSantaSavings } from '@/lib/santa-savings';
+import {
+  SANTA_TARGETS,
+  type SantaPlanSetup,
+  useSantaSavings,
+} from '@/lib/santa-savings';
 import { LegacyStartSavingsScreen } from './LegacyStartSavingsScreen';
 import { santaStyles } from './santa-savings.styles';
 
+function ActiveSetup({
+  hasPlan,
+  santa,
+}: {
+  hasPlan: boolean;
+  santa: SantaPlanSetup;
+}) {
+  // A background refresh can find the new plan before the form shows its receipt.
+  const [startedWithoutPlan] = useState(!hasPlan);
+  return startedWithoutPlan ? (
+    <LegacyStartSavingsScreen santa={santa} />
+  ) : (
+    <Redirect href="/wallet/savings/santa" />
+  );
+}
+
 export function SantaSavingsPlanSetup({ target }: { target: string }) {
   const { campaign, merchantId, merchantSlug, userId } = useSantaSavings();
-  const [startedEnrollment, setStartedEnrollment] = useState<string | null>(
-    null
-  );
   const targetPercent = SANTA_TARGETS.find((value) => String(value) === target);
   const data = campaign.data;
   if (!userId || !targetPercent)
@@ -24,21 +41,13 @@ export function SantaSavingsPlanSetup({ target }: { target: string }) {
   }
   if (!data)
     return <ActivityIndicator accessibilityLabel="Loading Santa plan" />;
-  const enrollment = `${merchantId ?? merchantSlug}:${userId}:${targetPercent}`;
-  if (
-    data.phase !== 'open' ||
-    (data.plan && startedEnrollment !== enrollment) ||
-    !data.today ||
-    !data.deadline
-  ) {
+  if (data.phase !== 'open' || !data.today || !data.deadline) {
     return <Redirect href="/wallet/savings/santa" />;
   }
-  // A background campaign refresh may see the newly created plan before the
-  // savings form finishes. Keep the form mounted so it can show its receipt.
-  if (startedEnrollment !== enrollment) setStartedEnrollment(enrollment);
   return (
-    <LegacyStartSavingsScreen
-      key={userId}
+    <ActiveSetup
+      key={`${merchantId ?? merchantSlug}:${userId}:${targetPercent}`}
+      hasPlan={Boolean(data.plan)}
       santa={{
         targetPercent,
         today: data.today,

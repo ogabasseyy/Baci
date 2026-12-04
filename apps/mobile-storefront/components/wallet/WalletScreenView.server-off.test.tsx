@@ -33,12 +33,29 @@ jest.mock('@/components/storefront/StorefrontScreenShell', () => ({
 }));
 
 jest.mock('./WalletContent', () => ({
-  WalletContent: ({ totalBalance }: WalletContentProps) => {
-    const { Text } =
+  WalletContent: ({ totalBalance, santaSavingsEntry }: WalletContentProps) => {
+    const { Text, View } =
       jest.requireActual<typeof import('react-native')>('react-native');
-    return <Text>{`wallet-balance:${totalBalance}`}</Text>;
+    return (
+      <View>
+        <Text>{`wallet-balance:${totalBalance}`}</Text>
+        {santaSavingsEntry}
+      </View>
+    );
   },
 }));
+
+jest.mock('@/lib/config', () => ({
+  CONFIG: { MERCHANT_SLUG: 'another-enrolled-merchant' },
+}));
+
+jest.mock('./savings/SantaSavingsWalletEntry', () => {
+  const { Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    SantaSavingsWalletEntry: () => <Text>Santa Savings Challenge</Text>,
+  };
+});
 
 describe('WalletScreenView', () => {
   const walletContentProps: Omit<WalletContentProps, 'colors'> = {
@@ -100,6 +117,7 @@ describe('WalletScreenView', () => {
     );
 
     expect(screen.getByText('wallet-balance:125000')).toBeOnTheScreen();
+    expect(screen.getByText('Santa Savings Challenge')).toBeOnTheScreen();
     expect(mockStackScreen).toHaveBeenCalledWith({
       options: { headerShown: false, title: 'Wallet & Loyalty' },
     });

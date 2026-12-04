@@ -32,9 +32,10 @@ const endsAt = '2026-12-01T09:15:00.000Z';
 const reopenedAt = '2026-12-01T09:17:00.000Z';
 
 it.each([
-  true,
-  false,
-])('restores a nonwinner result after a cold start (cached attempt ticket: %s)', async (hasAttemptTicket) => {
+  [true, false],
+  [false, false],
+  [false, true],
+])('restores a terminal result after cold start (cached ticket: %s, cancelled: %s)', async (hasAttemptTicket, cancelled) => {
   const mockFetch = jest.fn<FetchImplementation>();
   const originalFetch = global.fetch;
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.parse(reopenedAt));
@@ -115,8 +116,8 @@ it.each([
       .mockResolvedValueOnce(new Response('{}', { status: 503 }))
       .mockResolvedValueOnce(
         Response.json({
-          availability: 'pending_results',
-          attemptId,
+          availability: cancelled ? 'cancelled' : 'pending_results',
+          ...(cancelled ? {} : { attemptId }),
           eventEndsAt: endsAt,
           serverNow: reopenedAt,
         })
@@ -124,14 +125,22 @@ it.each([
     if (hasAttemptTicket)
       mockFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
     mockFetch.mockResolvedValueOnce(
-      Response.json({
-        attemptId,
-        availability: 'final',
-        availableAt: endsAt,
-        rank: 3,
-        score: 8,
-        totalQuestions: 10,
-      })
+      Response.json(
+        cancelled
+          ? {
+              attemptId,
+              availability: 'unavailable',
+              reason: 'event_cancelled',
+            }
+          : {
+              attemptId,
+              availability: 'final',
+              availableAt: endsAt,
+              rank: 3,
+              score: 8,
+              totalQuestions: 10,
+            }
+      )
     );
 
     await expect(recover(resend)).resolves.toBe('retry');
@@ -148,7 +157,14 @@ it.each([
       expectedUserId: 'user',
       baseUrl,
     });
-    expect(result).toMatchObject({ attemptId, availability: 'final', rank: 3 });
+    expect(result).toMatchObject(
+      cancelled
+        ? { attemptId, availability: 'unavailable', reason: 'event_cancelled' }
+        : { attemptId, availability: 'final', rank: 3 }
+    );
+    expect(state.v2LifecycleStatus).toBe(
+      cancelled ? 'event_cancelled' : 'pending_results'
+    );
     expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
       `${baseUrl}/api/quiz/attempts/active?eventId=${eventId}`,
       `${baseUrl}/api/quiz/attempts/active?eventId=${eventId}`,

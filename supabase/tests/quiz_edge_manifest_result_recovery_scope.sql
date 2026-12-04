@@ -2,12 +2,14 @@ BEGIN;
 SET LOCAL session_replication_role = replica;
 
 DO $test$
+<<scope_fixture>>
 DECLARE
   event_id uuid := gen_random_uuid();
   merchant_id uuid := gen_random_uuid();
   player_id uuid := gen_random_uuid();
   customer_id uuid := gen_random_uuid();
   result jsonb;
+  pinned_rooms text[] := ARRAY[event_id::text || ':room-0000', event_id::text || ':room-0001'];
 BEGIN
   IF has_function_privilege('anon', 'public.get_quiz_manifest_result_recovery_scope_v2(uuid)', 'EXECUTE')
     OR has_function_privilege('service_role', 'public.get_quiz_manifest_result_recovery_scope_v2(uuid)', 'EXECUTE')
@@ -24,12 +26,12 @@ BEGIN
     regulatory_basis,regulatory_jurisdiction,regulatory_evidence_ref
   ) VALUES (
     event_id,merchant_id,'manifest-recovery-fixture','Manifest Recovery Fixture',
-    'active','live',2,'instant-v2','edge_rooms',1,'v2_edge_manifest',
+    'active','live',2,'instant-v2','edge_rooms',2,'v2_edge_manifest',
     now()-interval '3 minutes',now()-interval '1 minute',120,true,
     'free_skill_competition','Nigeria','Synthetic fixture'
   );
   INSERT INTO private.quiz_edge_event_manifests VALUES
-    (event_id,'v2_edge_manifest',ARRAY[event_id::text||':room-0000']);
+    (event_id,'v2_edge_manifest',pinned_rooms);
 
   PERFORM set_config('request.jwt.claim.sub',player_id::text,true);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
@@ -62,8 +64,11 @@ BEGIN
   SET starts_at = now() - interval '1 minute', ends_at = now() + interval '1 minute',
     edge_persisted_close_at = now()
   WHERE id = event_id;
-  IF public.get_quiz_manifest_result_recovery_scope_v2(event_id) IS NOT NULL
-    THEN RAISE EXCEPTION 'customer with no admission got a cancelled attempt reader'; END IF;
+  result := public.get_quiz_manifest_result_recovery_scope_v2(event_id);
+  IF result IS DISTINCT FROM jsonb_build_object(
+    'customerId', customer_id, 'merchantId', merchant_id,
+    'cancelledRoomId', pinned_rooms[1 + (abs(hashtextextended(event_id::text || ':' || customer_id::text, 0)::numeric) % 2)::integer]
+  ) THEN RAISE EXCEPTION 'edge-only cancelled recovery lost the pinned room'; END IF;
   INSERT INTO public.quiz_event_admissions (
     event_id, merchant_id, customer_id, user_id, room_index, room_id,
     device_hash, rules_version, app_version, platform, check_in_request_id, status
@@ -75,6 +80,10 @@ BEGIN
   IF result IS DISTINCT FROM jsonb_build_object(
     'customerId', customer_id, 'merchantId', merchant_id, 'cancelledRoomId', event_id::text || ':room-0000'
   ) THEN RAISE EXCEPTION 'early cancellation did not recover the pinned admission room'; END IF;
+  UPDATE public.quiz_event_admissions AS admission SET status = 'revoked'
+  WHERE admission.event_id = scope_fixture.event_id;
+  IF public.get_quiz_manifest_result_recovery_scope_v2(event_id) IS NOT NULL
+    THEN RAISE EXCEPTION 'revoked legacy admission fell through to edge-only recovery'; END IF;
   result := public.resume_quiz_attempt_v2(event_id, NULL);
   IF result->'manifest_reader' IS DISTINCT FROM jsonb_build_object(
     'customerId', customer_id, 'merchantId', merchant_id

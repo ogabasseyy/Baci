@@ -33,8 +33,14 @@ export async function readShoppingChatReply(response: {
     return incompleteReply;
   }
   const structured = text.startsWith('{') || text.startsWith('[');
-  if (/^<(?:\/?[a-z][\w:-]*(?=[\s/>]|$)|!--|!doctype\b|\?xml\b)/i.test(text))
-    return incompleteReply;
+  const errorDocument =
+    mediaType === 'text/html' ||
+    mediaType === 'application/xhtml+xml' ||
+    /^<(?:!--|!doctype\b|\?xml\b|(?:html|head|body|title|div|main|p|h[1-6]|script|style)(?=[\s/>]))/i.test(
+      text
+    ) ||
+    (text.startsWith('<') && /<\/[a-z][\w:-]*\s*>/i.test(text));
+  if (errorDocument) return incompleteReply;
   if (!versioned && !structured && mediaType !== 'application/json') {
     return { text, events: [] };
   }

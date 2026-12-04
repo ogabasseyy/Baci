@@ -1,5 +1,6 @@
 import type { StorefrontAgentUiEvent } from '@baci/shared/contracts/storefront-agent-ui';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import { ChatProductCards } from './ChatProductCards';
 
 const mockPush = jest.fn();
@@ -100,6 +101,27 @@ describe('ChatProductCards', () => {
       pathname: '/product/[slug]',
       params: { slug: 'iphone-11' },
     });
+  });
+
+  it('keeps the conversation open and shows an error if navigation cannot start', () => {
+    mockCloseChat.mockClear();
+    mockPush.mockImplementationOnce(() => {
+      throw new Error('Navigation unavailable');
+    });
+    const showAlert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    try {
+      render(<ChatProductCards events={events} colors={colors} />);
+      fireEvent.press(
+        screen.getByRole('button', { name: 'View iPhone 11, View options' })
+      );
+      expect(mockCloseChat).not.toHaveBeenCalled();
+      expect(showAlert).toHaveBeenCalledWith(
+        'Couldn’t open product',
+        'Please try again.'
+      );
+    } finally {
+      showAlert.mockRestore();
+    }
   });
 
   it('opens a catalog-valid dotted slug with its original case', () => {

@@ -161,13 +161,13 @@ describe('product-utils', () => {
     });
   });
 
-  it('fetchProductRow scopes product lookups by merchant, status, and slug', async () => {
+  it('preserves the exact case and punctuation of a chat card slug in a scoped product lookup', async () => {
     const query = createQueryChain({ data: validProductRow, error: null });
     mockFrom.mockReturnValue(query);
 
     const result = await fetchProductRow(
       MOCK_MERCHANT_ID,
-      'iphone-13-pro',
+      'iPhone-13.Pro',
       'Product'
     );
 
@@ -176,7 +176,7 @@ describe('product-utils', () => {
     expect(query.select).toHaveBeenCalledWith(PRODUCT_DETAIL_SELECT);
     expect(query.eq).toHaveBeenCalledWith('merchant_id', MOCK_MERCHANT_ID);
     expect(query.eq).toHaveBeenCalledWith('status', 'active');
-    expect(query.eq).toHaveBeenCalledWith('slug', 'iphone-13-pro');
+    expect(query.eq).toHaveBeenCalledWith('slug', 'iPhone-13.Pro');
   });
 
   it('recognizes standard UUIDs without matching shortened UUID-like values', () => {

@@ -3,7 +3,7 @@ import { requiresProductSelection } from '@baci/shared/lib';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useUIStore } from '@/stores/ui-store';
 import { formatPrice } from '@/types/product';
 import { getChatDisplayProducts } from './get-chat-display-products';
@@ -34,8 +34,13 @@ export function ChatProductCards({ events, colors }: Props) {
         accessibilityRole="button"
         accessibilityLabel={`View ${product.name}, ${detail}`}
         onPress={() => {
+          try {
+            router.push({ pathname: '/product/[slug]', params: { slug } });
+          } catch {
+            Alert.alert('Couldn’t open product', 'Please try again.');
+            return;
+          }
           useUIStore.getState().closeChat();
-          router.push({ pathname: '/product/[slug]', params: { slug } });
         }}
         style={[cardStyles.card, { borderColor: colors.border }]}
       >

@@ -133,6 +133,28 @@ describe('iOS shopping chat transport', () => {
     });
   });
 
+  it.each([
+    '<iPhone 11> is listed in 128 GB.',
+    '<Stock> 2 phones are available.',
+  ])('keeps an angle-bracket label in a legacy plain-text reply: %s', async (text) => {
+    await expect(
+      readShoppingChatReply(response(text, 'text/plain'))
+    ).resolves.toEqual({ text, events: [] });
+  });
+
+  it.each([
+    ['temporarily unavailable', 'text/html'],
+    ['<div>Temporarily unavailable</div>', 'text/plain'],
+    ['<service-error>Temporarily unavailable</service-error>', 'text/plain'],
+  ])('rejects an HTML error response: %s', async (text, contentType) => {
+    await expect(
+      readShoppingChatReply(response(text, contentType))
+    ).resolves.toEqual({
+      text: 'I received an incomplete reply. Please try again.',
+      events: [],
+    });
+  });
+
   it('keeps a leading less-than symbol while blocking HTML error pages', async () => {
     await expect(
       readShoppingChatReply(response('< ₦200,000', 'text/plain'))

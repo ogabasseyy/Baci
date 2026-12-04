@@ -56,11 +56,38 @@ BEGIN
   IF payload #>> '{config,edgeAdmissionEnabled}' IS NOT NULL
     OR public.get_quiz_edge_pass_subject_v1(origin_event) IS NOT NULL
   THEN RAISE EXCEPTION 'archive-only event stopped using legacy admission'; END IF;
+  RESET ROLE;
+  UPDATE public.quiz_events SET settings = '{"max_entrants":75,"untouched":true}'
+  WHERE id = edge_event;
+  SET LOCAL ROLE authenticated;
   payload := public.prepare_quiz_edge_rooms_v3(edge_event, merchant,
     p_admission_settlement_version => 'v2_edge_manifest');
   IF payload #>> '{config,edgeAdmissionEnabled}' IS DISTINCT FROM 'true'
     OR payload #>> '{config,maxEntrants}' IS DISTINCT FROM '20'
   THEN RAISE EXCEPTION 'edge admission did not pin the approved entrant cap'; END IF;
+  PERFORM public.reset_quiz_edge_rooms_draft_v2(edge_event, merchant);
+  RESET ROLE;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.quiz_events AS event WHERE event.id = edge_event
+      AND event.backend_mode = 'postgres' AND NOT event.edge_admission_enabled
+      AND event.settings = '{"max_entrants":75,"untouched":true}'::jsonb
+  ) THEN RAISE EXCEPTION 'edge draft rollback changed the configured Postgres entrant cap'; END IF;
+
+  UPDATE public.quiz_events SET settings = '{"untouched":true}' WHERE id = edge_event;
+  SET LOCAL ROLE authenticated;
+  PERFORM public.prepare_quiz_edge_rooms_v3(edge_event, merchant,
+    p_admission_settlement_version => 'v2_edge_manifest');
+  PERFORM public.reset_quiz_edge_rooms_draft_v2(edge_event, merchant);
+  RESET ROLE;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.quiz_events AS event WHERE event.id = edge_event
+      AND event.backend_mode = 'postgres' AND NOT event.edge_admission_enabled
+      AND event.settings = '{"untouched":true}'::jsonb
+  ) THEN RAISE EXCEPTION 'edge draft rollback injected a Postgres entrant cap'; END IF;
+
+  SET LOCAL ROLE authenticated;
+  PERFORM public.prepare_quiz_edge_rooms_v3(edge_event, merchant,
+    p_admission_settlement_version => 'v2_edge_manifest');
   RESET ROLE;
 
   INSERT INTO public.quiz_event_admissions (
@@ -87,7 +114,8 @@ BEGIN
   SET edge_admission_entrant_cap = NULL WHERE event_id = edge_event;
   UPDATE public.quiz_events SET edge_admission_enabled = false WHERE id = edge_event;
   IF NOT EXISTS (SELECT 1 FROM public.quiz_events e WHERE e.id = edge_event
-    AND e.edge_admission_enabled AND e.settings->>'max_entrants' = '20')
+    AND e.edge_admission_enabled AND e.edge_admission_entrant_cap = 20
+    AND NOT (e.settings ? 'max_entrants'))
   THEN RAISE EXCEPTION 'a launched event switched its admission ledger during drain'; END IF;
 END;
 $test$;

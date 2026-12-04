@@ -10,6 +10,9 @@ export const maxDuration = 60;
 const DELIVERY_BATCH_SIZE = 4;
 
 function reportFailure(stage: string, error: unknown, goalId?: string) {
+  // Campaign eligibility errors belong to customer RPCs. The worker keeps the
+  // stage and SQLSTATE-shaped code for triage because raw error text can contain
+  // customer data or provider details.
   const code =
     error &&
     typeof error === 'object' &&

@@ -139,6 +139,48 @@ const editablePlan = {
   canWrite: true,
 };
 
+it('shows the original device and verified letter amount after the campaign closes', () => {
+  const plan = {
+    ...editablePlan,
+    device: 'Original QA phone',
+    saved: 1740,
+    decision: 'approved',
+    verifiedAmount: 950,
+  };
+  mockCampaign({ phase: 'closed', plan });
+  const view = render(<SantaSavingsScreen />);
+
+  expect(screen.getByText('Original QA phone')).toBeOnTheScreen();
+  expect(screen.getByText(/letter was approved/)).toBeOnTheScreen();
+  expect(screen.getByText(/₦950 verified/)).toBeOnTheScreen();
+  expect(screen.queryByText(/₦1,740 saved/)).toBeNull();
+  expect(screen.queryByLabelText('Savings progress')).toBeNull();
+
+  mockCampaign({ phase: 'closed', plan: { ...plan, goalStatus: 'spent' } });
+  view.rerender(<SantaSavingsScreen />);
+  expect(
+    screen.getByText(/savings in this plan have been used/)
+  ).toBeOnTheScreen();
+  expect(screen.getByText(/₦950 verified/)).toBeOnTheScreen();
+});
+
+it('closes an open draft at the campaign deadline and keeps the deadline explanation', () => {
+  mockCampaign({ phase: 'open', plan: editablePlan });
+  const view = render(<SantaSavingsScreen />);
+  expect(screen.getByLabelText('Savings progress')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Write to Santa' }));
+  expect(screen.getByText('Writing a letter')).toBeOnTheScreen();
+
+  mockCampaign({ phase: 'closed', plan: { ...editablePlan, canWrite: false } });
+  view.rerender(<SantaSavingsScreen />);
+
+  expect(screen.getByText('The letter deadline has passed.')).toBeOnTheScreen();
+  expect(screen.queryByText('Writing a letter')).toBeNull();
+  expect(screen.queryByText(/verified/)).toBeNull();
+  expect(screen.queryByLabelText('Savings progress')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
 it.each([
   { goalStatus: 'cancelled', status: /savings plan was cancelled/ },
   { goalStatus: 'spent', status: /savings in this plan have been used/ },

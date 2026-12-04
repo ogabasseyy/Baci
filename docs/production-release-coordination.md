@@ -227,3 +227,30 @@ To stop new recovery writes during an incident, the operator may set only
 `enabled = false` on this singleton row and verify it. This does not undo saved
 quotes, change fees, book shipments, or make the old incompatible deployment safe
 to restore. Use only a compatible retained artifact for application rollback.
+
+## Santa Savings staff delivery
+
+`GET /api/cron/santa-savings-review` validates `CRON_SECRET` before its
+server-only queue wrapper can create a database client. Temporary use of the
+shared credential factory is confined to this route and wrapper. The
+event-pipeline authority checks pin the call path and the existing factory
+hash in `apps/web/src/lib/supabase/service.ts`. The factory uses the Supabase
+service-role key, which bypasses RLS wherever its database grants allow.
+Provisioning a restricted worker role and credential is a separate change.
+
+The migration grants SELECT on the queue's display, filter and ordering
+columns in `santa_savings_entries`, and UPDATE on only the conversation,
+attempt, queue-check and quarantine markers. The wrapper's only RPC,
+`find_unbound_santa_savings_case(uuid[])`, runs with caller privileges and
+returns at most one pending unbound merchant ID.
+
+A run returns HTTP 500 for delivery or queue failures and quarantined cases,
+and HTTP 503 when a pending merchant is missing a binding or the binding
+probe fails. Both may carry `partial_failure` with the counts for successful
+and failed cases. Failure logs include the worker stage and a SQLSTATE when
+available.
+
+The submitted letter, original device and verified verdict stay fixed after
+the campaign closes. Customers can change the device on their standard savings
+goal after that point. Staff cases continue to show the original campaign
+snapshot.

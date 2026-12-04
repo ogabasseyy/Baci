@@ -53,39 +53,35 @@ describe('Santa Savings review worker', () => {
   it('requires the cron secret before opening a database client', async () => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     const response = await GET(new Request('https://example.invalid/cron'));
-
     expect(response.status).toBe(401);
     expect(createServiceClient).not.toHaveBeenCalled();
   });
 
   it.each([
-    { data: null, status: 200, expected: { status: 'not_configured' } },
-    {
-      data: { merchant_id: '10000000-0000-4000-8000-000000000003' },
-      status: 503,
-      expected: { bindingStatus: 'missing_binding' },
-    },
-  ])('checks the queue before reporting the no-inbox state ($status)', async ({
-    data,
-    status,
-    expected,
-  }) => {
+    { status: 200 },
+    { status: 503, merchantId: unboundMerchantId },
+    { status: 503, errorCode: '40001', loggedCode: '40001' },
+    { status: 503, errorCode: 'SYNTHETIC_PRIVATE_CODE' },
+  ])('checks the inbox state and safe diagnostics ($status, $errorCode)', async (scenario) => {
+    const { status, merchantId, errorCode, loggedCode } = scenario;
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     vi.mocked(getMerchantInboxBindings).mockReturnValue([]);
     const from = vi.fn();
-    const rpc = vi.fn().mockResolvedValue({
-      data: data?.merchant_id ?? null,
-      error: null,
-    });
+    const error = errorCode && { code: errorCode, message: 'Private letter' };
+    const rpc = vi.fn().mockResolvedValue({ data: merchantId ?? null, error });
     vi.mocked(createServiceClient).mockReturnValue({
       from,
       rpc,
     } as unknown as ReturnType<typeof createServiceClient>);
-
     const response = await requestCron();
-
     expect(response.status).toBe(status);
-    expect(await response.json()).toEqual({ ...emptyCounts, ...expected });
+    const state = errorCode ? 'binding_check_failed' : 'missing_binding';
+    expect(await response.json()).toEqual({
+      ...emptyCounts,
+      ...(status === 503
+        ? { bindingStatus: state }
+        : { status: 'not_configured' }),
+    });
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
       'find_unbound_santa_savings_case',
       {
@@ -93,10 +89,17 @@ describe('Santa Savings review worker', () => {
       }
     );
     expect(from).not.toHaveBeenCalled();
-    if (data) {
+    if (errorCode) {
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith({
+        message: 'Santa Savings staff delivery failed',
+        stage: 'check_staff_bindings',
+        code: loggedCode,
+        goalId: undefined,
+      });
+    } else if (merchantId) {
       expect(logger.error).toHaveBeenCalledWith({
         message: 'Pending Santa Savings case has no staff inbox binding',
-        merchantId: data.merchant_id,
+        merchantId,
       });
     } else {
       expect(logger.error).not.toHaveBeenCalled();
@@ -175,6 +178,7 @@ describe('Santa Savings review worker', () => {
     const filteredColumns = new Set<string>();
     const query = {
       select: vi.fn().mockReturnThis(),
+      update,
       not: vi.fn().mockReturnThis(),
       in: vi.fn().mockReturnThis(),
       is: vi.fn(function (this: object, column: string) {
@@ -198,9 +202,7 @@ describe('Santa Savings review worker', () => {
     if (unbound)
       rpc.mockResolvedValueOnce({ data: unboundMerchantId, error: null });
     vi.mocked(createServiceClient).mockReturnValue({
-      from: vi
-        .fn()
-        .mockReturnValue({ select: vi.fn().mockReturnValue(query), update }),
+      from: vi.fn().mockReturnValue(query),
       rpc,
     } as unknown as ReturnType<typeof createServiceClient>);
     vi.mocked(getMerchantInboxBindings).mockReturnValue([binding]);

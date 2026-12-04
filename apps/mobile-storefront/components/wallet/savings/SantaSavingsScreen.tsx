@@ -22,6 +22,7 @@ export function SantaSavingsScreen() {
   const [draftKey, setDraftKey] = useState<string | null>(null);
   const data = campaign.data;
   const plan = data?.plan;
+  const isClosed = data?.phase === 'closed';
   const terminalMessage =
     plan?.goalStatus === 'cancelled'
       ? 'Your Santa savings plan was cancelled.'
@@ -38,7 +39,7 @@ export function SantaSavingsScreen() {
       ? `The challenge opens on ${opensOn}, Lagos time.`
       : 'The challenge hasn’t opened yet.';
   const letterKey =
-    userId && plan && !terminalMessage
+    userId && plan && !terminalMessage && !isClosed
       ? `${merchantId ?? merchantSlug}:${userId}:${plan.goalId}`
       : null;
   const message = !userId
@@ -47,7 +48,7 @@ export function SantaSavingsScreen() {
       ? 'Could not load the challenge. Try again.'
       : data?.phase === 'upcoming'
         ? upcomingMessage
-        : data?.phase === 'closed'
+        : isClosed
           ? 'The challenge has ended.'
           : data?.phase === 'disabled'
             ? 'The challenge is unavailable.'
@@ -85,26 +86,34 @@ export function SantaSavingsScreen() {
               {terminalMessage} You can no longer add savings or send a letter
               for this plan.
             </Text>
-          ) : (
+          ) : !isClosed ? (
             <PlanProgress plan={plan} color={colors.text} />
-          )}
+          ) : null}
           {plan.decision ? (
-            <Text
-              accessibilityRole="alert"
-              style={[styles.body, { color: colors.text }]}
-            >
-              {plan.decision === 'approved'
-                ? 'Your letter was approved. The Ogabassey team will follow up.'
-                : 'Your letter was sent to the Ogabassey team for review.'}
-            </Text>
-          ) : terminalMessage ? null : plan.canWrite ? (
+            <>
+              <Text
+                accessibilityRole="alert"
+                style={[styles.body, { color: colors.text }]}
+              >
+                {plan.decision === 'approved'
+                  ? 'Your letter was approved. The Ogabassey team will follow up.'
+                  : 'Your letter was sent to the Ogabassey team for review.'}
+              </Text>
+              {isClosed && plan.verifiedAmount !== null ? (
+                <Text style={[styles.body, { color: colors.text }]}>
+                  {formatNgnCurrency(plan.verifiedAmount)} verified when your
+                  letter was submitted.
+                </Text>
+              ) : null}
+            </>
+          ) : terminalMessage ? null : !isClosed && plan.canWrite ? (
             <SantaButton
               label="Write to Santa"
               onPress={() => setDraftKey(letterKey)}
             />
           ) : (
             <Text style={[styles.body, { color: colors.text }]}>
-              {data.phase === 'closed'
+              {isClosed
                 ? 'The letter deadline has passed.'
                 : 'Reach your challenge target to unlock your letter.'}
             </Text>

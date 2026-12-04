@@ -8,7 +8,7 @@ import {
   initialArchiveProgress,
   writeArchivePart,
 } from '../../src/room-archive';
-import { signBearerJwt } from '../../src/ticket';
+import { signAdmissionTicket, signBearerJwt } from '../../src/ticket';
 
 type Worker = typeof import('../../src/index').default;
 type Shard = (name: string) => ResultShardEngine;
@@ -52,19 +52,41 @@ async function getResult(
   worker: Worker,
   path: string,
   getShard: Shard,
-  now: number
+  now: number,
+  ticket?: {
+    userId: string;
+    customerId: string;
+    eventId: string;
+    roomId: string;
+  }
 ) {
-  const jwt = await signBearerJwt(
-    {
-      sub: 'u701',
-      customerId: 'c701',
-      merchantId: 'm',
-      exp: Math.floor(now / 1000) + 3600,
-    },
-    'jwt-secret'
-  );
+  const headers: HeadersInit = ticket
+    ? {
+        'X-Baci-Quiz-Ticket': await signAdmissionTicket(
+          {
+            ...ticket,
+            merchantId: 'm',
+            deviceHash: 'a'.repeat(64),
+            leaderboardUsername: 'Synthetic',
+            expiresAtMs: now + 60_000,
+          },
+          'ticket-secret'
+        ),
+      }
+    : {
+        authorization: `Bearer ${await signBearerJwt(
+          {
+            sub: 'u701',
+            customerId: 'c701',
+            merchantId: 'm',
+            exp: Math.floor(now / 1000) + 3600,
+          },
+          'jwt-secret'
+        )}`,
+      };
   const env = {
     QUIZ_JWT_SECRET: 'jwt-secret',
+    QUIZ_TICKET_SECRET: 'ticket-secret',
     RESULT_SHARD_COUNT: '1',
     RESULT_SHARD: {
       idFromName: (name: string) => name,
@@ -82,7 +104,7 @@ async function getResult(
   };
   const response = await worker.fetch(
     new Request(`https://quiz.test${path}`, {
-      headers: { authorization: `Bearer ${jwt}` },
+      headers,
     }),
     env as never
   );

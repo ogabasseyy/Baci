@@ -23,11 +23,29 @@ describe('buildBrandAuthorityProductFilter', () => {
     });
   });
 
+  it('rejects an empty brand list', () => {
+    expect(() => buildBrandAuthorityProductFilter([])).toThrow(
+      'Invalid brand authority filter'
+    );
+  });
+
   it.each([
-    { brands: [], label: 'no brands' },
-    { brands: ['Apple', 'Phone, Pro'], label: 'separator' },
-  ])('rejects $label', ({ brands }) => {
-    expect(() => buildBrandAuthorityProductFilter(brands)).toThrow(
+    ',',
+    '.',
+    ':',
+    '(',
+    ')',
+    '*',
+    '%',
+    '_',
+    '"',
+    '\\',
+  ])('rejects %j in a brand or alias', (character) => {
+    const value = `Phone${character}Pro`;
+    expect(() => buildBrandAuthorityProductFilter([value])).toThrow(
+      'Invalid brand authority filter'
+    );
+    expect(() => buildBrandAuthorityProductFilter(['Apple', value])).toThrow(
       'Invalid brand authority filter'
     );
   });

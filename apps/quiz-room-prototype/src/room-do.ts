@@ -1,3 +1,4 @@
+import { assertAdmissionEligible } from './assert-admission-eligible';
 import {
   computeAttemptBundleChecksumSha256,
   type PackedMessageWithMetrics,
@@ -31,7 +32,6 @@ import {
   quizAnswerKeyHash,
   sha256Hex,
 } from './crypto';
-import { assertAdmissionEligible } from './edge-check-in-auth';
 import {
   getRoomAdmissionConfig,
   usesEdgeAdmissions,

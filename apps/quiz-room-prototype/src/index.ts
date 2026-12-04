@@ -4,6 +4,7 @@ import { RoomAdmissionControlRefresh } from './admission-control-refresh';
 import { type ArchiveRetry, resumeArchiveActivation } from './archive-alarm';
 import { ArchiveSettlement } from './archive-settlement';
 import { archiveWorkerServices } from './archive-worker-services';
+import { assertAdmissionEligible } from './assert-admission-eligible';
 import type {
   QuizAdmissionTicket,
   QuizAttemptBundle,
@@ -39,7 +40,6 @@ import {
 } from './demo-state';
 import type { AdmissionBindings } from './edge-admission';
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
-import { assertAdmissionEligible } from './edge-check-in-auth';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
 import { routeEdgePlayerCheckIn } from './edge-player-check-in';
 import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
@@ -59,12 +59,12 @@ import {
   type QuizQueueBatchLike,
 } from './queue-consumer';
 import { readArchiveResultRetention } from './read-archive-result-retention';
+import { readSourceControl } from './read-source-control';
 import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
-import { readSourceControl } from './source-control';
 import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,

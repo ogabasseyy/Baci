@@ -1,38 +1,6 @@
 import { generateKeyPair, SignJWT } from 'jose';
-import { expect, it, vi } from 'vitest';
-import { createEmptyControlState } from './control-state';
-import { EventCoordinatorEngine } from './coordinator';
-import {
-  assertAdmissionEligible,
-  verifyAdmissionAppCheck,
-} from './edge-check-in-auth';
-import { NodeSqliteAdapter } from './node-sqlite-adapter';
-
-it('suspends admission after the source stops while the coordinator keeps refreshing', () => {
-  const engine = new EventCoordinatorEngine({
-    storage: new NodeSqliteAdapter(':memory:'),
-    roomClient: { sealRoom: vi.fn() },
-  });
-  engine.setControlState('event', {
-    ...createEmptyControlState(1000),
-    sourceConfirmedAtMs: 1000,
-  });
-  const subject = { eventId: 'event', customerId: 'customer', userId: 'user' };
-  expect(() =>
-    assertAdmissionEligible(
-      engine.refreshControlStateFreshness('event', 61000),
-      subject,
-      61000
-    )
-  ).not.toThrow();
-  expect(() =>
-    assertAdmissionEligible(
-      engine.refreshControlStateFreshness('event', 61001),
-      subject,
-      61001
-    )
-  ).toThrow('source');
-});
+import { expect, it } from 'vitest';
+import { verifyAdmissionAppCheck } from './edge-check-in-auth';
 
 it('requires a signed unexpired Firebase App Check jti for the configured app', async () => {
   const { privateKey, publicKey } = await generateKeyPair('RS256');

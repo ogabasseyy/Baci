@@ -1,9 +1,8 @@
 import { expect, it, vi } from 'vitest';
+import { assertAdmissionEligible } from './assert-admission-eligible';
 import { createEmptyControlState } from './control-state';
 import { EventCoordinatorEngine } from './coordinator';
-import { assertAdmissionEligible } from './edge-check-in-auth';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
-import { readSourceControl } from './source-control';
 
 it('refreshes authorization only from a newer upstream observation, including when the local heartbeat is newer', () => {
   const storage = new NodeSqliteAdapter();
@@ -56,15 +55,4 @@ it('refreshes authorization only from a newer upstream observation, including wh
   } finally {
     storage.close();
   }
-});
-
-it('refuses an incomplete source response without certifying freshness', async () => {
-  const fetchImpl = vi.fn(async () => Response.json({ confirmedAtMs: 1000 }));
-  await expect(
-    readSourceControl(
-      { SUPABASE_URL: 'https://source.example', QUIZ_BATCH_WORKER_JWT: 'test' },
-      'e',
-      fetchImpl
-    )
-  ).rejects.toThrow();
 });

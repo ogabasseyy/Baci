@@ -21,8 +21,9 @@ import {
   type FreezeCompatibilityParams,
 } from './coordinator-provisioning';
 import { sha256Hex } from './crypto';
+import type { SourceControl } from './read-source-control';
 import { selectRoomsForSeal } from './select-rooms-for-seal';
-import { type SourceControl, SourceControlStore } from './source-control';
+import { SourceControlStore } from './source-control';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 export type { RoomArchivePending } from './coordinator-archive-checkpoint';

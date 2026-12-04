@@ -57,6 +57,8 @@ async function readReplica<T>(
     key,
     lane
   ).fetch(url.href);
+  if (response.status === 400)
+    throw new Error('Published rank replica rejected its internal query');
   if (!response.ok) projectionUnavailable();
   return response.json() as Promise<T>;
 }

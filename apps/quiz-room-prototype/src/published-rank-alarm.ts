@@ -8,7 +8,9 @@ import { assertReadSourceFresh } from './read-fanout';
 const PROJECTION_COALESCE_MS = 5_000;
 const PROJECTION_DRAIN_MS = 250;
 const PROJECTION_RETRY_MS = 5_000;
-const AFTER_EVENT_MS = 120_000;
+const FAST_AFTER_EVENT_MS = 120_000;
+const SETTLEMENT_POLL_MS = 60_000;
+const SETTLEMENT_POLL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const UNSCHEDULED_EVENT_MS = 30 * 60 * 1000;
 const EVENT_KEY = 'rank-projection-event';
 
@@ -49,7 +51,7 @@ export class PublishedRankAlarm {
         stopAtMs:
           timing === undefined
             ? Date.now() + UNSCHEDULED_EVENT_MS
-            : timing.endsAtMs + AFTER_EVENT_MS,
+            : timing.endsAtMs + FAST_AFTER_EVENT_MS,
         startAtMs: timing?.startsAtMs,
         scheduled: timing !== undefined,
       };
@@ -82,10 +84,25 @@ export class PublishedRankAlarm {
     if (current === null || current > atMs) await this.storage.setAlarm(atMs);
   }
 
+  private async continuePolling(event: ProjectionEvent, fastDelay: number) {
+    const nowMs = Date.now();
+    if (nowMs < event.stopAtMs) {
+      await this.arm(nowMs + fastDelay);
+    } else if (
+      event.scheduled &&
+      nowMs < event.stopAtMs + SETTLEMENT_POLL_WINDOW_MS
+    ) {
+      await this.arm(nowMs + SETTLEMENT_POLL_MS);
+    }
+  }
+
   private async tick() {
     const event = await this.readEvent();
     if (!event) return;
-    const { eventId, stopAtMs } = event;
+    const { eventId } = event;
+    const deadlineMs =
+      event.stopAtMs + (event.scheduled ? SETTLEMENT_POLL_WINDOW_MS : 0);
+    if (Date.now() >= deadlineMs) return;
     let terminal = false;
     let stage = 'prepare';
     try {
@@ -101,6 +118,7 @@ export class PublishedRankAlarm {
           this.control.isEventCancelled(eventId) ||
           publication?.eventStatus === 'cancelled' ||
           Boolean(publication?.publicationVersion);
+        if (terminal) return;
         const moderation = await rankModerationKey(eventId, snapshot);
         if (snapshot !== this.control.getSnapshot())
           throw new Error('Quiz rank projection control changed');
@@ -122,13 +140,12 @@ export class PublishedRankAlarm {
           replicaStatus: error.status,
         }),
       });
-      if (Date.now() < stopAtMs)
-        await this.arm(Date.now() + PROJECTION_RETRY_MS);
+      await this.continuePolling(event, PROJECTION_RETRY_MS);
       return;
     }
     if (this.publisher.hasPending(eventId))
       await this.arm(Date.now() + PROJECTION_DRAIN_MS);
-    else if (!terminal && Date.now() < stopAtMs)
-      await this.arm(Date.now() + PROJECTION_COALESCE_MS);
+    else if (!terminal)
+      await this.continuePolling(event, PROJECTION_COALESCE_MS);
   }
 }

@@ -22,7 +22,9 @@ test('dispatches all four routes in the same wave and records errors separately'
     assert.equal(report.routes.status.success, 1);
     assert.equal(report.routes.live.success, 1);
     assert.equal(report.routes.start.success, 1);
-    assert.equal(report.routes.checkIn.failed, 1);
+    assert.equal(report.routes.checkIn.httpFailures, 1);
+    assert.equal(report.routes.checkIn.transportFailures, 0);
+    assert.equal(report.routes.checkIn.harnessDrops, 0);
     assert.deepEqual(
       paths.sort(),
       [

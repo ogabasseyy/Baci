@@ -287,7 +287,11 @@ try {
       2
     )
   );
-  if (Object.values(report.routes).some((r) => r.failed || r.dropped))
+  if (
+    Object.values(report.routes).some(
+      (r) => r.httpFailures || r.transportFailures || r.harnessDrops
+    )
+  )
     process.exitCode = 1;
 } finally {
   await mf.dispose();

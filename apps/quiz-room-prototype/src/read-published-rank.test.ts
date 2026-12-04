@@ -116,4 +116,10 @@ it('bypasses an older cached manifest after moderation and leaves misses uncache
     status: 'live',
   });
   expect(fetch).toHaveBeenCalledTimes(3);
+  fetch.mockResolvedValueOnce(
+    new Response('replica request rejected', { status: 400 })
+  );
+  await expect(
+    readPublishedRank({ ...options, cached: (_, fill) => fill() })
+  ).rejects.toThrow('Published rank replica rejected its internal query');
 });

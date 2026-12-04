@@ -86,7 +86,7 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
   expect(fetch).toHaveBeenCalledTimes(RANK_MANIFEST_LANES);
   expect(atMs).toBe(25_000);
 
-  now = 25_000;
+  now = 170_000;
   atMs = null;
   control.applySnapshot({
     ...createEmptyControlState(now, 3),
@@ -97,9 +97,9 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
   });
   await alarm.run();
   expect(fetch).toHaveBeenCalledTimes(2 * RANK_MANIFEST_LANES);
-  expect(atMs).toBe(30_000);
+  expect(atMs).toBe(230_000);
 
-  now = 30_000;
+  now = 230_000;
   atMs = null;
   control.applySnapshot({
     ...createEmptyControlState(now, 4),
@@ -114,5 +114,18 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
   });
   await alarm.run();
   expect(fetch).toHaveBeenCalledTimes(2 * RANK_MANIFEST_LANES);
+  expect(atMs).toBeNull();
+
+  // Even an event without a final marker has a finite polling deadline.
+  now = 170_000 + 24 * 60 * 60 * 1000;
+  control.applySnapshot({
+    ...createEmptyControlState(now, 5),
+    publishedEvents: {
+      event: { publishedAtMs: 20_000, eventStatus: 'completed' },
+    },
+  });
+  refresh.mockClear();
+  await alarm.run();
+  expect(refresh).not.toHaveBeenCalled();
   expect(atMs).toBeNull();
 });

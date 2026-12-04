@@ -6,7 +6,7 @@ const EXPLICIT_COLOR =
 const NEW_CONDITION =
   /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/i;
 const USED_CONDITION =
-  /\b(?:used(?!\s+(?:in|by|for|on|to|with)\b)|pre[ -]?owned|second[ -]?hand)\b/i;
+  /\b(?:used(?:\s+in\s+(?:\w+\s+)?condition\b|(?!\s+(?:in|by|for|on|to|with)\b))|pre[ -]?owned|second[ -]?hand)\b/i;
 
 export function parsePhoneOptions(text: string) {
   const capacities = [...text.matchAll(STORAGE)];
@@ -19,6 +19,7 @@ export function parsePhoneOptions(text: string) {
       match[2].toLowerCase() === 'gb' &&
       Number(match[1]) <= 32 &&
       next &&
+      !/\bstorage\s*[:=-]?\s*$/i.test(before) &&
       /^\s*[+/]\s*$/.test(text.slice(end, next.index)) &&
       (next[2].toLowerCase() === 'tb' ||
         (Number(next[1]) >= 32 && Number(next[1]) > Number(match[1])));

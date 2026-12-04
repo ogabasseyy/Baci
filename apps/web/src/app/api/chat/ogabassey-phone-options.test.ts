@@ -28,6 +28,7 @@ describe('phone catalog options', () => {
     ['4GB+32GB', [32]],
     ['Redmi A5 4GB / 128GB', [128]],
     ['128GB / 256GB', [128, 256]],
+    ['storage: 32GB / 128GB', [32, 128]],
     ['128GB + 256GB', [128, 256]],
     ['8GB or 32GB', [8, 32]],
   ])('interprets compact memory configurations in %s', (text, storage) => {
@@ -47,6 +48,7 @@ describe('phone catalog options', () => {
     ['What are the new features of iPhone 16?', []],
     ['Do you sell a new iPhone 16?', ['new']],
     ['How much is a used iPhone 16?', ['used']],
+    ['Do you have an iPhone 11 used in good condition?', ['used']],
     [
       'How much is a used iPhone 16 and what processor is used in it?',
       ['used'],

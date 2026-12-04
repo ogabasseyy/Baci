@@ -18,8 +18,19 @@ it('refuses to open the queue without the worker secret', () => {
 
 it('exposes only queue operations and opens the database lazily', async () => {
   vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
-  const eq = vi.fn().mockResolvedValue({ error: null });
-  const update = vi.fn().mockReturnValue({ eq });
+  const updateChain = {
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    maybeSingle: vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: { goal_id: 'synthetic-goal' },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: null }),
+  };
+  const update = vi.fn().mockReturnValue(updateChain);
   const from = vi.fn().mockReturnValue({ update });
   vi.mocked(createServiceClient).mockReturnValue({
     from,
@@ -37,11 +48,14 @@ it('exposes only queue operations and opens the database lazily', async () => {
     'rotate',
   ]);
   expect(createServiceClient).not.toHaveBeenCalled();
-  await queue?.markDelivered('synthetic-goal', 42);
+  await expect(queue?.markDelivered('synthetic-goal', 42)).resolves.toBe(true);
+  await expect(queue?.markDelivered('synthetic-goal', 43)).resolves.toBe(false);
   expect(createServiceClient).toHaveBeenCalledWith();
   expect(from).toHaveBeenCalledWith('santa_savings_entries');
   expect(update).toHaveBeenCalledWith({ chatwoot_conversation_id: 42 });
-  expect(eq).toHaveBeenCalledWith('goal_id', 'synthetic-goal');
+  expect(updateChain.eq).toHaveBeenCalledWith('goal_id', 'synthetic-goal');
+  expect(updateChain.is).toHaveBeenCalledWith('chatwoot_conversation_id', null);
+  expect(updateChain.is).toHaveBeenCalledWith('chatwoot_quarantined_at', null);
 });
 
 it('checks only the merchant ID of one pending case outside the configured bindings', async () => {

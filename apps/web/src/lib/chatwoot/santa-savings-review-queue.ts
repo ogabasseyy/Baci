@@ -69,10 +69,16 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
       if (error) throw error;
       return data !== null;
     },
-    markDelivered(goalId: string, conversationId: number) {
-      return entries()
+    async markDelivered(goalId: string, conversationId: number) {
+      const { data, error } = await entries()
         .update({ chatwoot_conversation_id: conversationId })
-        .eq('goal_id', goalId);
+        .eq('goal_id', goalId)
+        .is('chatwoot_conversation_id', null)
+        .is('chatwoot_quarantined_at', null)
+        .select('goal_id')
+        .maybeSingle();
+      if (error) throw error;
+      return data !== null;
     },
   };
 }

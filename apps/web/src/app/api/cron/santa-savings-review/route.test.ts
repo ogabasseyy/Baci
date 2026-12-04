@@ -90,12 +90,22 @@ describe('Santa Savings review worker', () => {
     const update = vi.fn((value: object) => {
       if ('chatwoot_attempted_at' in value) return claim;
       if ('chatwoot_quarantined_at' in value) return quarantine;
-      return {
-        eq: async (_column: string, goalId: string) => {
-          if ('chatwoot_conversation_id' in value) delivered.add(goalId);
-          return { error: null };
-        },
-      };
+      if ('chatwoot_conversation_id' in value) {
+        return {
+          eq: (_column: string, goalId: string) => {
+            const saved = {
+              is: () => saved,
+              select: () => saved,
+              maybeSingle: async () => {
+                delivered.add(goalId);
+                return { data: { goal_id: goalId }, error: null };
+              },
+            };
+            return saved;
+          },
+        };
+      }
+      return { eq: async () => ({ error: null }) };
     });
     const filteredColumns = new Set<string>();
     const query = {

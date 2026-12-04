@@ -61,7 +61,7 @@ describe('Santa Savings staff delivery', () => {
     expect(JSON.parse(contactRequest.body)).toEqual({
       inbox_id: 8,
       identifier: contact.identifier,
-      name: expect.stringContaining('Santa Savings'),
+      name: 'Santa Savings',
     });
     expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({
       status: 'open',

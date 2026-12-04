@@ -93,7 +93,7 @@ async function getCaseContact(
     {
       inbox_id: binding.inboxId,
       identifier,
-      name: `Santa Savings ${identifier.slice(-8)}`,
+      name: 'Santa Savings',
     },
     z.object({
       payload: z.object({ contact: contactSchema, contact_inbox: inboxSchema }),

@@ -101,9 +101,8 @@ export async function GET(request: Request) {
           return;
         }
         stage = 'save_case_id';
-        const saved = await queue.markDelivered(entry.goal_id, conversationId);
-        if (saved.error) throw saved.error;
-        delivered++;
+        if (await queue.markDelivered(entry.goal_id, conversationId))
+          delivered++;
       } catch (error) {
         failed++;
         reportFailure(stage, error, row.goal_id);

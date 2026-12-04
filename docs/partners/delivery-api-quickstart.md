@@ -13,6 +13,12 @@ Call `GET /catalog` with your read-only credential. Keep each product's `listing
 Store the last complete catalog and its `ETag`. On subsequent requests send `If-None-Match` with that value. A `200` contains the entire new catalog. Validate it before replacing the old one. A `304` means your existing copy is current. Keep your last good copy on errors, including `503`. The catalog uses `Cache-Control: private, no-cache` and `Vary: Authorization` so each authorized client can keep its catalog body and revalidate it. The order and tracking endpoints send `no-store`.
 Catalog reads allow up to 120 requests per connection per minute, including conditional requests. If you receive `429`, wait for the interval in `Retry-After` before polling again.
 
+## CrossRem Ship on Credit
+
+This option requires separate enablement by Baci. After capturing the buyer's payment through Square, submit to `POST /orders` with the active `quote_id`, CrossRem's `partner_order_id`, the delivery `recipient`, `settlement_method: "ship_on_credit"`, and `square_payment_reference`. Reuse the exact payload and idempotency key. Submit a new handoff before the quote expires.
+
+An accepted response returns the Baci order ID. The order starts unpaid, with the approved naira amount from the quote and the CrossRem order reference on the invoice. Ogabassey approves Ship on Credit, uses its GIG booking workflow, and shares the invoice with CrossRem. Pay the exact naira balance to the active order-specific account on that invoice. Baci confirms the balance using the verified bank payment. Use `GET /orders/{orderId}` to follow payment and tracking status. The Square reference identifies CrossRem's capture for its records. The prepaid submission format below is a separate option.
+
 ## 2. Quote delivery before collecting payment
 
 Call `POST /quotes` with the quote credential and a JSON body. The following example uses a fictional listing ID. Use the ID from your catalog import.

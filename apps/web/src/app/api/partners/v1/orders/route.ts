@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { createStorefrontOrderRpcClient } from '@/lib/checkout/storefront-order-rpc-client';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { logger } from '@/lib/logger';
 import { createShippingQuoteRouteProof } from '@/lib/shipping/shipping-quote-route-proof';
@@ -43,6 +44,13 @@ export async function POST(request: Request) {
   if (!parsed.success) return invalid(400, 'INVALID_REQUEST');
 
   const { connectionId, merchantId } = access;
+  const credit = 'settlement_method' in parsed.data;
+  if (credit && !access.profile.delivery.shipOnCredit) {
+    return invalid(403, 'CREDIT_HANDOFF_DISABLED');
+  }
+  const action = credit
+    ? 'submit_partner_credit_order'
+    : 'submit_partner_order';
   try {
     const limit = await checkTenantRateLimitDetailed(
       'partner-order-submit',
@@ -68,7 +76,7 @@ export async function POST(request: Request) {
     const { quote_id, partner_order_id, ...submission } = parsed.data;
     const idempotencyHash = createHash('sha256').update(key).digest('hex');
     const proof = createShippingQuoteRouteProof({
-      action: 'submit_partner_order',
+      action,
       merchantId,
       subjectId: quote_id,
       payload: {
@@ -78,8 +86,16 @@ export async function POST(request: Request) {
         submission,
       },
     });
-    const db = createAnonClient();
-    const { data, error } = await db.rpc('submit_partner_order', {
+    const fallbackClient = createAnonClient();
+    const db = credit
+      ? createStorefrontOrderRpcClient({
+          fallbackClient,
+          hasCanonicalDeliveryMetadata: false,
+          merchantId,
+          userId: null,
+        })
+      : fallbackClient;
+    const { data, error } = await db.rpc(action, {
       p_quote_id: quote_id,
       p_merchant_id: merchantId,
       p_connection_id: connectionId,
@@ -91,6 +107,14 @@ export async function POST(request: Request) {
 
     if (error?.code === 'P0002' && error.message === 'partner_quote_not_found')
       return invalid(404, 'QUOTE_NOT_FOUND');
+    if (
+      error?.code === '22023' &&
+      error.message === 'partner_credit_quote_expired'
+    )
+      return invalid(409, 'QUOTE_EXPIRED');
+    if (credit && error?.code === 'PBC01') {
+      return invalid(409, 'ORDER_REVIEW_REQUIRED');
+    }
     if (
       error?.code === '22023' &&
       error.message === 'partner_order_payment_amount_mismatch'

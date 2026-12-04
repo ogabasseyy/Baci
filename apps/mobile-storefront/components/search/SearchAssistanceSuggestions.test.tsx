@@ -53,7 +53,7 @@ it('keeps a failed follow-up visible without replacing search', () => {
   );
 });
 
-it('keeps budget actions currency-neutral until the merchant currency is known', () => {
+it('shows the explanation but waits for a currency before offering to apply a price limit', () => {
   render(
     <SearchAssistanceSuggestions
       {...props}
@@ -63,7 +63,8 @@ it('keeps budget actions currency-neutral until the merchant currency is known',
       }}
     />
   );
-  expect(screen.getByLabelText('Apply search suggestions')).toBeTruthy();
+  expect(screen.getByText(proposal.explanation)).toBeTruthy();
+  expect(screen.queryByLabelText('Apply search suggestions')).toBeNull();
 });
 
 it('keeps streamed feedback visible when the catalog suggestions hide', () => {

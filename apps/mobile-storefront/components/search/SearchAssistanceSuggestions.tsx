@@ -36,11 +36,16 @@ export default function SearchAssistanceSuggestions({
       filters?.minPrice !== undefined
   );
   const budget = filters?.maxPrice;
+  const needsCurrency =
+    !props.currency &&
+    (budget !== undefined || filters?.minPrice !== undefined);
   const canApply =
-    hasOtherFilters ||
-    budget !== undefined ||
-    (proposal &&
-      proposal.query.trim().toLowerCase() !== props.query.trim().toLowerCase());
+    !needsCurrency &&
+    (hasOtherFilters ||
+      budget !== undefined ||
+      (proposal &&
+        proposal.query.trim().toLowerCase() !==
+          props.query.trim().toLowerCase()));
   const applyLabel =
     budget !== undefined && !hasOtherFilters && props.currency
       ? `Apply ${formatMoney(budget, props.currency, { minimumFractionDigits: 0 })} limit`

@@ -1,0 +1,20 @@
+[Unit]
+Description=Loopback TLS for the Baci builder pilot runner
+After=network.target
+
+[Service]
+Type=simple
+User=caddy
+Group=caddy
+LoadCredential=runner.caddy:/etc/baci-builder-pilot/private-runner.caddy
+LoadCredential=runner.crt:/etc/baci-builder-pilot/tls/runner.crt
+LoadCredential=runner.key:/etc/baci-builder-pilot/tls/runner.key
+ExecStart=/usr/bin/caddy run --config /run/credentials/baci-builder-pilot-runner-tls.service/runner.caddy --adapter caddyfile
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -3,6 +3,7 @@ import {
   hostHeaderValidation,
   NodeStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/node';
+import { BUILDER_MCP_PATH } from '../src/lib/builder-connector/resource';
 import { builderAuthChallenge } from '../src/lib/builder-connector/tool-policy';
 import {
   createRateLimiter,
@@ -16,22 +17,16 @@ import {
   resolveAllowedMcpBodyBytes,
   resolveStreamingPrefixCap,
 } from './body-budget';
-import {
-  BUILDER_METADATA_PATH,
-  BUILDER_RESOURCE,
-  builderProtectedResource,
-} from './metadata';
+import { resolveBuilderHttpProfile } from './http-profile';
+import { BUILDER_METADATA_PATH } from './metadata';
 import type { BuilderMcpDependencies } from './registry';
 import { createBuilderMcpServer } from './server';
 
-const allowedOrigins = new Set([
-  'https://chatgpt.com',
-  'https://usebaci.com',
-  'https://mcp.usebaci.com',
-]);
-
 export function createBuilderMcpHttpHandler(
-  deps: Pick<BuilderMcpDependencies, 'executeBuilderTool' | 'experience'> & {
+  deps: Pick<
+    BuilderMcpDependencies,
+    'executeBuilderTool' | 'experience' | 'pilot'
+  > & {
     verifyAccessToken: (token: string) => Promise<void>;
     trustedProxies?: readonly string[];
   }
@@ -44,8 +39,10 @@ export function createBuilderMcpHttpHandler(
     maxPerKey: 120,
     maxPerIp: 120,
   });
+  const { host, resource, protectedResource, allowedOrigins, metadataUrl } =
+    resolveBuilderHttpProfile(deps.pilot);
   const validHost = hostHeaderValidation([
-    'mcp.usebaci.com',
+    host,
     '127.0.0.1',
     'localhost',
     '[::1]',
@@ -60,9 +57,11 @@ export function createBuilderMcpHttpHandler(
   const challenge = (res: ServerResponse) => {
     res.setHeader(
       'www-authenticate',
-      builderAuthChallenge('CONNECTION_REVOKED', 'list_storefronts')._meta[
-        'mcp/www_authenticate'
-      ][0]
+      builderAuthChallenge(
+        'CONNECTION_REVOKED',
+        'list_storefronts',
+        metadataUrl
+      )._meta['mcp/www_authenticate'][0]
     );
     reply(res, 401, 'Reconnect Baci to continue.');
   };
@@ -79,8 +78,8 @@ export function createBuilderMcpHttpHandler(
         return;
       }
       if (!validHost(req, res)) return;
-      const url = new URL(req.url ?? '/', BUILDER_RESOURCE);
-      if (url.origin !== new URL(BUILDER_RESOURCE).origin || url.search) {
+      const url = new URL(req.url ?? '/', resource);
+      if (url.origin !== new URL(resource).origin || url.search) {
         reply(res, 404, 'Not found');
         return;
       }
@@ -103,10 +102,10 @@ export function createBuilderMcpHttpHandler(
       }
       if (url.pathname === BUILDER_METADATA_PATH && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(builderProtectedResource));
+        res.end(JSON.stringify(protectedResource));
         return;
       }
-      if (url.pathname !== '/builder/mcp') {
+      if (url.pathname !== BUILDER_MCP_PATH) {
         reply(res, 404, 'Not found');
         return;
       }

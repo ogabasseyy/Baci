@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { test } from 'node:test';
+import { builderInteractionPending } from '../../src/schemas/builder-interaction-pending.ts';
 import { createInteractionHandler } from './interactions.ts';
 
 function fixture(pending: unknown) {
@@ -81,4 +82,33 @@ test('does not restart or accept a POST from a different interaction', async () 
   await assert.rejects(f.run('POST'), /Reconnect Baci/);
   assert.equal(f.state().begins, 0);
   assert.deepEqual(f.state().stored, []);
+});
+
+test('parses saved interactions across consent, cancellation and existing broker flows', () => {
+  const base = { uid: 'saved-flow', transaction: { state: 'old' } };
+  assert.deepEqual(
+    builderInteractionPending.parse({ ...base, stage: 'upstream' }),
+    {
+      ...base,
+      stage: 'upstream',
+    }
+  );
+  const cancelled = {
+    ...base,
+    stage: 'cancelled',
+    onboardingClientId: 'chatgpt',
+    onboardingState: 'fixture-state',
+    onboardingScope: 'storefront.read storefront.write',
+  };
+  assert.deepEqual(builderInteractionPending.parse(cancelled), cancelled);
+  for (const invalid of [
+    { stage: 'ready' },
+    { onboardingState: '' },
+    { tokens: { accessToken: 'partial' } },
+  ]) {
+    assert.equal(
+      builderInteractionPending.safeParse({ ...cancelled, ...invalid }).success,
+      false
+    );
+  }
 });

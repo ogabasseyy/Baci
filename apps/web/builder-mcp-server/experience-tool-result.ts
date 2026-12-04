@@ -11,6 +11,7 @@ import type { createExperienceEvidenceClient } from './experience-evidence-clien
 export async function experienceMcpToolResult(
   name: ExperienceToolName,
   value: unknown,
+  metadataUrl: string,
   options?: {
     evidenceId?: string;
     token: string;
@@ -22,7 +23,11 @@ export async function experienceMcpToolResult(
   const result = parsed.success ? parsed.data : experienceError('UNAVAILABLE');
   const json = JSON.stringify(result);
   if (Buffer.byteLength(json) > 98304)
-    return experienceMcpToolResult(name, experienceError('QUOTA_EXCEEDED'));
+    return experienceMcpToolResult(
+      name,
+      experienceError('QUOTA_EXCEEDED'),
+      metadataUrl
+    );
   const envelope = experienceMcpResultEnvelope.parse(result);
   const content: CallToolResult['content'] = [{ type: 'text', text: json }];
   if (name === 'read_experience_evidence' && envelope.status === 'ok') {
@@ -32,7 +37,11 @@ export async function experienceMcpToolResult(
       !experienceEvidenceId.safeParse(envelope.value?.evidenceId).success ||
       envelope.value?.evidenceId !== options.evidenceId
     )
-      return experienceMcpToolResult(name, experienceError('NOT_FOUND'));
+      return experienceMcpToolResult(
+        name,
+        experienceError('NOT_FOUND'),
+        metadataUrl
+      );
     try {
       content.push(
         await options.readImage(
@@ -42,7 +51,11 @@ export async function experienceMcpToolResult(
         )
       );
     } catch {
-      return experienceMcpToolResult(name, experienceError('UNAVAILABLE'));
+      return experienceMcpToolResult(
+        name,
+        experienceError('UNAVAILABLE'),
+        metadataUrl
+      );
     }
   }
   return {
@@ -53,7 +66,7 @@ export async function experienceMcpToolResult(
       ? {
           _meta: {
             'mcp/www_authenticate': [
-              `Bearer resource_metadata="https://mcp.usebaci.com/.well-known/oauth-protected-resource/builder/mcp", scope="${experienceToolPolicy[name].scopes.join(' ')}", error="${envelope.code === 'INSUFFICIENT_SCOPE' ? 'insufficient_scope' : 'invalid_token'}"`,
+              `Bearer resource_metadata="${metadataUrl}", scope="${experienceToolPolicy[name].scopes.join(' ')}", error="${envelope.code === 'INSUFFICIENT_SCOPE' ? 'insufficient_scope' : 'invalid_token'}"`,
             ],
           },
         }

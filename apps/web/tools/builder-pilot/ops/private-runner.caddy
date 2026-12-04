@@ -1,0 +1,30 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+https://builder-runner.baci.internal:18795 {
+	log {
+		output discard
+	}
+	bind 127.0.0.1
+	tls /run/credentials/baci-builder-pilot-runner-tls.service/runner.crt /run/credentials/baci-builder-pilot-runner-tls.service/runner.key
+	@runner {
+		method POST
+		path /v1/execute
+		expression {http.request.uri.query} == ""
+	}
+	handle @runner {
+		reverse_proxy 127.0.0.1:18794 {
+			header_up Host 127.0.0.1:18794
+			header_up -Cookie
+			header_up -Authorization
+		}
+	}
+	handle {
+		respond 404
+	}
+	handle_errors {
+		respond "Service unavailable" 503
+	}
+}

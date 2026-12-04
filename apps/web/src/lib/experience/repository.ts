@@ -20,7 +20,9 @@ export function createExperienceRepository(ctx: ExperienceContext) {
     async loadOwnedJob(jobId: string) {
       const { data, error } = await client
         .from('experience_jobs')
-        .select('id,artifact_id,source_digest,attempt_nonce,status,expires_at')
+        .select(
+          'id,artifact_id,source_digest,attempt_nonce,status,expires_at,lease_expires_at'
+        )
         .eq('merchant_id', ctx.merchantId)
         .eq('id', jobId)
         .maybeSingle();
@@ -32,6 +34,7 @@ export function createExperienceRepository(ctx: ExperienceContext) {
         attempt_nonce: string;
         status: string;
         expires_at: string;
+        lease_expires_at: string | null;
       };
     },
     readEffectiveCapabilities(

@@ -194,3 +194,72 @@ test('provisioning preserves placeholders and primary hosts; rejects collisions 
     await f.close();
   }
 });
+
+test('pilot enrollment rejects a new placeholder and still replays its own private draft', async () => {
+  const f = await draftFixture();
+  const client = await f.pool.connect();
+  try {
+    const actor = randomUUID();
+    const enrollment = randomUUID();
+    const placeholder = randomUUID();
+    const key = randomUUID();
+    await f.pool.query('INSERT INTO auth.users VALUES($1)', [actor]);
+    await f.providerPool.query(
+      "INSERT INTO builder_authorization.connections(id,actor_user_id,provider_grant_id,scopes,allow_create_store,expires_at) VALUES($1,$2,$3,ARRAY['storefront.read','storefront.write'],true,now()+interval '5 minutes')",
+      [enrollment, actor, `pilot-private-store:${enrollment}`]
+    );
+    const create = () =>
+      asActor(
+        client,
+        actor,
+        async () =>
+          (
+            await client.query(
+              'SELECT builder_create_draft($1,1,$2,$3,$4) result',
+              [enrollment, key, input, config]
+            )
+          ).rows[0].result
+      );
+    // The broker's preflight saw no store. Native onboarding wins before the RPC.
+    assert.equal(
+      (await f.pool.query('SELECT id FROM merchants WHERE user_id=$1', [actor]))
+        .rowCount,
+      0
+    );
+    await f.pool.query(
+      'INSERT INTO merchants(id,user_id,slug) VALUES($1,$2,$3)',
+      [placeholder, actor, input.requestedSlug]
+    );
+    await assert.rejects(create(), /STORE_ALREADY_EXISTS/);
+    const previous = await f.pool.query(
+      'SELECT business_name, business_type, is_published FROM merchants WHERE id=$1',
+      [placeholder]
+    );
+    assert.deepEqual(previous.rows, [
+      { business_name: null, business_type: null, is_published: false },
+    ]);
+    const pending = await f.storage.readConnection(enrollment);
+    assert.deepEqual(pending?.allowedMerchantIds, []);
+    assert.equal(
+      (
+        await f.pool.query('SELECT id FROM page_configs WHERE merchant_id=$1', [
+          placeholder,
+        ])
+      ).rowCount,
+      0
+    );
+
+    await f.pool.query('DELETE FROM merchants WHERE id=$1', [placeholder]);
+    const draft = await create();
+    assert.notEqual(draft.storefrontId, placeholder);
+    assert.equal(draft.status, 'draft');
+    assert.deepEqual(await create(), draft);
+    assert.deepEqual(
+      (await f.storage.readConnection(enrollment))?.allowedMerchantIds,
+      [draft.storefrontId]
+    );
+  } finally {
+    client.release();
+    await f.close();
+  }
+});

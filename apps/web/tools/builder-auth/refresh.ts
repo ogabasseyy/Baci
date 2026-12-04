@@ -20,17 +20,18 @@ export interface SessionRenewal {
 /** Caller holds a distributed connection lock through this entire operation. */
 export async function resolveSession(
   row: SessionState,
-  deps: SessionRenewal
+  deps: SessionRenewal,
+  minimumValidityMs = 30000
 ): Promise<UpstreamTokens> {
   if (!row.active || row.expiresAt <= Date.now())
     throw new Error('Reconnect Baci to continue.');
   try {
     if (row.refreshStarted) throw new Error('Indeterminate prior refresh');
     let tokens = row.tokens;
-    if (tokens.expiresAt <= Date.now() + 30000) {
+    if (tokens.expiresAt <= Date.now() + minimumValidityMs) {
       await deps.markRefreshing();
       tokens = await deps.refresh(tokens.refreshToken);
-      if (tokens.expiresAt <= Date.now() + 30000)
+      if (tokens.expiresAt <= Date.now() + minimumValidityMs)
         throw new Error('Expired upstream response');
       if ((await deps.verifyUser(tokens.accessToken)) !== row.actorUserId)
         throw new Error('Subject mismatch');

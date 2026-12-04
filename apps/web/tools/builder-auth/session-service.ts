@@ -10,22 +10,29 @@ export function createLinkedSessionService(deps: {
   }>;
   verifyUser: (token: string) => Promise<string>;
 }) {
-  return async (identity: {
-    connectionId: string;
-    actorUserId: string;
-    grantVersion: number;
-  }) => {
+  return async (
+    identity: {
+      connectionId: string;
+      actorUserId: string;
+      grantVersion: number;
+    },
+    minimumValidityMs?: number
+  ) => {
     const tokens = await deps.storage.withSession(
       identity.connectionId,
       identity.grantVersion,
       (ctx) => {
         if (ctx.row.actorUserId !== identity.actorUserId)
           throw new Error('Reconnect Baci to continue.');
-        return resolveSession(ctx.row, {
-          ...ctx,
-          refresh: deps.refresh,
-          verifyUser: deps.verifyUser,
-        });
+        return resolveSession(
+          ctx.row,
+          {
+            ...ctx,
+            refresh: deps.refresh,
+            verifyUser: deps.verifyUser,
+          },
+          minimumValidityMs
+        );
       }
     );
     // Revocation could have committed while the upstream call was in flight.

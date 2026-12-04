@@ -29,6 +29,14 @@ export async function GET(request?: NextRequest) {
         { status: 405, headers }
       );
 
+    const runtime = getExperienceOwnerRuntime();
+    if (
+      process.env.BUILDER_PRIVATE_PILOT === '1' &&
+      !runtime?.assertPreviewScope
+    ) {
+      return Response.json({ active: false }, { status: 503, headers });
+    }
+    await runtime?.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });
@@ -68,7 +76,10 @@ export async function POST(request: NextRequest) {
       { status: 401, headers }
     );
   const runtime = getExperienceOwnerRuntime();
-  if (!runtime)
+  if (
+    !runtime ||
+    (process.env.BUILDER_PRIVATE_PILOT === '1' && !runtime.assertPreviewScope)
+  )
     return Response.json(
       { error: 'Private preview is not installed.' },
       { status: 503, headers }
@@ -84,6 +95,7 @@ export async function POST(request: NextRequest) {
       { status: 400, headers }
     );
   try {
+    await runtime.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });

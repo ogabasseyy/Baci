@@ -40,8 +40,10 @@ describe('piggyvest egress relay server failure modes', () => {
   it('marks an unreachable upstream as not-sent', async () => {
     const closed = createServer();
     const closedPort = await listen(closed);
-    await new Promise((resolve) => closed.close(resolve));
+    // Keep the upstream port reserved until the relay has its own port.
     const { relayPort } = await startRelay({ upstreamPort: closedPort });
+    assert.notEqual(relayPort, closedPort);
+    await new Promise((resolve) => closed.close(resolve));
     const res = await call(relayPort, {
       method: 'POST',
       target: '/api/v1/transfer/wallet',

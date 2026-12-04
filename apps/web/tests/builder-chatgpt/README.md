@@ -22,4 +22,4 @@ The release checklist consumes separately reviewed exact-SHA evidence. It is a r
 
 ## Native local provider checks
 
-With the three local PostgreSQL flags above, run the native broker tests using `pnpm --dir apps/web/tools/builder-auth exec node --test` and the explicit `*.node.test.ts` file list, excluding only `upstream-integration.node.test.ts`. That integration requires the pinned GoTrue Docker fixture; do not replace it with a mocked pass. The dedicated full `verify:builder-provider` command still includes that required integration and remains unqualified without Docker. No shared Docker state is changed by the native checks.
+With the three local PostgreSQL flags above, run the native broker tests using `pnpm --dir apps/web/tools/builder-auth exec node --import tsx --test` and the explicit `*.node.test.ts` file list, excluding only `upstream-integration.node.test.ts`. That integration requires the pinned GoTrue Docker fixture; do not replace it with a mocked pass. The dedicated full `verify:builder-provider` command still includes that required integration and remains unqualified without Docker. No shared Docker state is changed by the native checks.

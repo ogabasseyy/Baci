@@ -14,6 +14,7 @@ export class BuilderAuthenticationError extends Error {
 export interface BuilderAuthenticatorDependencies {
   issuer: string;
   audience: string;
+  exactAudience?: boolean;
   key: KeyLike | Uint8Array | JWTVerifyGetKey;
   /** Trusted server-side canonical store. Never take this projection from a JWT. */
   readConnection: (connectionId: string) => Promise<unknown>;
@@ -43,6 +44,8 @@ export function createBuilderAuthenticator(
           requiredClaims: ['exp', 'sub', 'iss', 'aud'],
         }
       );
+      if (deps.exactAudience && payload.aud !== deps.audience)
+        throw new BuilderAuthenticationError();
       const claims = builderTokenClaimsSchema.parse(payload);
       const row = builderConnectionSchema.parse(
         await deps.readConnection(claims.connectionId)

@@ -1,0 +1,14 @@
+export type BuilderPilotTarget = {
+  actorUserId: string;
+  merchantId: string;
+};
+
+export const builderPilotScopes = ['storefront.read', 'storefront.write'];
+
+export type ReadEnrolledPilotTarget = () => Promise<BuilderPilotTarget | null>;
+
+export interface BuilderPilotAdmission {
+  merchantId: string;
+  ownerId: string;
+  readEnrolledTarget?: ReadEnrolledPilotTarget;
+}

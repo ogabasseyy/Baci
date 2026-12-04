@@ -209,12 +209,18 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-cached
       - name: Install isolated builder auth typecheck dependencies
-        run: pnpm --dir apps/web/tools/builder-auth install --ignore-workspace --frozen-lockfile
+        run: pnpm --dir apps/web/tools/builder-auth install --frozen-lockfile
       - name: Run isolated builder auth tests
         id: builder-auth-tests
         run: |
           node --test .github/scripts/ci-builder-container-labels.test.mjs .github/scripts/cleanup-builder-ci-containers.test.mjs .github/scripts/ci-typecheck-runner-contract.test.mjs
           pnpm --dir apps/web/tools/builder-auth test
+          node --test apps/builder-execution-proxy/worker.*.test.mjs
+          python3 -m unittest apps/web/tools/builder-pilot/ops/test_install_origin_key.py
+          node --test apps/web/tools/builder-pilot/ops/rehearse-rootless.test.mjs
+          cd apps/web
+          pnpm exec tsc -p tsconfig.builder-pilot.json
+          node --import tsx --test --test-concurrency=1 tools/builder-pilot/*.node.test.ts
       - name: Clean builder auth test containers
         if: ${{ always() && runner.environment == 'self-hosted' && (steps.builder-auth-tests.outcome == 'success' || steps.builder-auth-tests.outcome == 'failure' || steps.builder-auth-tests.outcome == 'cancelled') }}
         timeout-minutes: 2
@@ -409,7 +415,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-cached
       - name: Install isolated builder auth test dependencies
-        run: pnpm --dir apps/web/tools/builder-auth install --ignore-workspace --frozen-lockfile
+        run: pnpm --dir apps/web/tools/builder-auth install --frozen-lockfile
       - name: Run web vitest shard
         id: web-shard
         env:

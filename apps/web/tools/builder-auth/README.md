@@ -9,7 +9,7 @@ server. The dashboard connection page is disabled by a static release gate.
 From the repository root:
 
 ```sh
-pnpm --dir apps/web/tools/builder-auth install --ignore-workspace --frozen-lockfile
+pnpm --dir apps/web/tools/builder-auth install --frozen-lockfile
 pnpm --dir apps/web/tools/builder-auth typecheck
 pnpm --dir apps/web/tools/builder-auth test
 pnpm --filter @baci/web exec vitest run src/lib/builder-connector

@@ -1,0 +1,140 @@
+import { commitArchiveActivation } from './archive-activation';
+import { readArchiveActivationPrivacy } from './archive-activation-privacy';
+import type { ArchiveRanking, RankedAttempt } from './archive-ranking';
+import { archiveResultMetadata } from './archive-result-metadata';
+import type {
+  ArchiveEvent,
+  ArchiveSettlementServices,
+  ArchiveSettlementStep,
+} from './archive-settlement';
+import type { QuizRoomSealManifest } from './contracts';
+import { persistArchiveActivationPage } from './persist-archive-activation-page';
+import type { PublishedShardEventMetadata } from './result-shard';
+import type { RoomStorageBackend } from './sqlite-adapter';
+
+interface ArchivePublicationContext {
+  db: RoomStorageBackend;
+  rank: ArchiveRanking;
+  event: ArchiveEvent;
+  first: QuizRoomSealManifest;
+  version: string;
+  state: ArchiveSettlementStep;
+  deps: ArchiveSettlementServices;
+  checkpoint(
+    phase: ArchiveSettlementStep['phase'],
+    cursor: number,
+    exclusionCursor?: string,
+    needsRepublish?: true
+  ): void;
+}
+
+export async function advanceArchivePublication({
+  db,
+  rank,
+  event,
+  first,
+  version,
+  state,
+  deps,
+  checkpoint,
+}: ArchivePublicationContext) {
+  const { eventId } = event;
+  const { phase, cursor } = state;
+  const meta = archiveResultMetadata(
+    db,
+    rank,
+    first,
+    version,
+    event.endsAtMs,
+    phase === 'cancelled_metadata'
+  );
+  if (phase === 'publish' || phase === 'republish') {
+    const page = rank.page(cursor, 64);
+    if (!page.length) {
+      checkpoint(phase === 'publish' ? 'metadata' : 'republish_metadata', 0);
+      return;
+    }
+    const records = archiveResultRecords(page, eventId, state.awards, meta);
+    await deps.materialize({
+      eventMeta: meta,
+      records,
+      initializeEmptyShards: false,
+      publishMetadata: true,
+    });
+    checkpoint(phase, cursor + records.length);
+    return;
+  }
+
+  if (phase === 'activation_privacy') {
+    const page = await readArchiveActivationPrivacy(
+      deps.rpc,
+      eventId,
+      version,
+      state.exclusionCursor
+    );
+    persistArchiveActivationPage(db, page, meta, version, (nextCursor) => {
+      const rankChanged = rank.excludeModerated(
+        page.blockedAttemptIds,
+        page.blockedCustomerIds
+      );
+      const needsRepublish = state.needsRepublish || rankChanged;
+      if (nextCursor) {
+        checkpoint(phase, 0, nextCursor, needsRepublish ? true : undefined);
+      } else if (needsRepublish) {
+        // Every shard keeps the same staged version. The coordinator's
+        // publication marker remains absent until the compact ranks are staged.
+        db.exec(
+          'DELETE FROM settlement_archive_metadata WHERE event=?',
+          eventId
+        );
+        checkpoint('republish', 0);
+      } else {
+        checkpoint('complete', 0);
+      }
+      return false;
+    });
+    return;
+  }
+
+  if (phase !== 'complete' && cursor < deps.shards) {
+    await deps.metadata(cursor, meta);
+    checkpoint(phase, cursor + 1);
+    return;
+  }
+
+  if (phase === 'metadata' && meta.eventStatus === 'completed') {
+    await commitArchiveActivation(deps.rpc, eventId, version);
+    checkpoint('activation_privacy', 0);
+    return;
+  }
+
+  await deps.markMaterialized(eventId, meta.participantCount);
+  persistArchiveActivationPage(db, null, meta, version, () => {
+    checkpoint('done', 0);
+    return true;
+  });
+}
+
+function archiveResultRecords(
+  page: RankedAttempt[],
+  eventId: string,
+  awards: string[],
+  meta: PublishedShardEventMetadata
+) {
+  return page.map((r) => ({
+    eventId,
+    merchantId: r.merchantId,
+    customerId: r.customerId,
+    userId: r.userId,
+    attemptId: r.attemptId,
+    leaderboardUsername: r.leaderboardUsername,
+    rank: r.rank,
+    score: r.score,
+    totalQuestions: r.totalQuestions,
+    attemptStatus: r.status as 'submitted' | 'scored',
+    submittedAtMs: r.submittedAtMs,
+    totalTimeSeconds: r.elapsedMs / 1000,
+    hasAward: awards.includes(r.attemptId),
+    retentionExpiresAtMs: meta.retentionExpiresAtMs,
+  }));
+}

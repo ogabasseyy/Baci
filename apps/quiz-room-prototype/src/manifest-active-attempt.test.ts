@@ -182,6 +182,17 @@ it('hides the excluded cached archive row and recovers its surviving alternate',
         submittedAtMs: now - 2000,
         totalTimeSeconds: 20,
       },
+      {
+        rank: 2,
+        attemptId: 'later-moderated',
+        userId: 'another-user',
+        customerId: 'another-customer',
+        leaderboardUsername: 'Moderated after publication',
+        score: 4,
+        status: 'scored',
+        submittedAtMs: now - 2000,
+        totalTimeSeconds: 22,
+      },
     ],
   };
   const blocked: QuizPrivateResultRecord = {
@@ -238,6 +249,12 @@ it('hides the excluded cached archive row and recovers its surviving alternate',
       revision: 1,
       blockedAttemptIds: [],
     },
+  });
+
+  controlState.applySnapshot({
+    ...published,
+    version: 5,
+    blockedAttemptIds: ['later-moderated'],
   });
 
   await expect(

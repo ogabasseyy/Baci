@@ -1,10 +1,4 @@
-import { markArchiveMaterialized } from './archive-activation';
-import {
-  applyArchiveActivationPrivacy,
-  emptyPrivacyPage,
-  readArchiveActivationPrivacy,
-  recordArchivePublication,
-} from './archive-activation-privacy';
+import { advanceArchivePublication } from './advance-archive-publication';
 import { settleArchiveCandidates } from './archive-candidates';
 import { ArchiveExclusions } from './archive-exclusions';
 import {
@@ -13,10 +7,6 @@ import {
   verifySignedRoomSeal,
 } from './archive-page-reader';
 import { ArchiveRanking } from './archive-ranking';
-import {
-  archiveResultMetadata,
-  archiveResultRecords,
-} from './archive-result-metadata';
 import {
   type ArchiveSealEvent,
   loadArchiveSeals,
@@ -32,7 +22,7 @@ export interface ArchiveEvent extends ArchiveSealEvent {
   allRoomsSealed: boolean;
   cancelled?: boolean;
 }
-type Step = {
+export type ArchiveSettlementStep = {
   phase:
     | 'exclusions'
     | 'load'
@@ -40,6 +30,9 @@ type Step = {
     | 'publish'
     | 'metadata'
     | 'activation_privacy'
+    | 'republish'
+    | 'republish_metadata'
+    | 'complete'
     | 'cancelled_receipts'
     | 'cancelled_metadata'
     | 'done';
@@ -49,8 +42,9 @@ type Step = {
   awards: string[];
   part?: ArchiveCursor;
   exclusionCursor?: string;
+  needsRepublish?: true;
 };
-interface Services {
+export interface ArchiveSettlementServices {
   read(key: string): Promise<string>;
   secret: string;
   rpc(name: string, body: Record<string, unknown>): Promise<unknown>;
@@ -112,7 +106,7 @@ export class ArchiveSettlement {
     };
     return { publicationVersion, publishedAtMs, eventStatus };
   }
-  async advance(event: ArchiveEvent, deps: Services) {
+  async advance(event: ArchiveEvent, deps: ArchiveSettlementServices) {
     if (!event.allRoomsSealed || !event.manifestChecksumSha256) return;
     const { eventId } = event;
     const row = this.db.exec<{ state: string }>(
@@ -120,17 +114,18 @@ export class ArchiveSettlement {
       eventId
     ).rows[0];
     if (!row) return;
-    const state = JSON.parse(row.state) as Step;
+    const state = JSON.parse(row.state) as ArchiveSettlementStep;
     if (state.phase === 'done') return;
     const version = event.manifestChecksumSha256;
     if (state.version && state.version !== version)
       throw new Error('Archive settlement publication version changed');
     const save = (
-      phase: Step['phase'],
+      phase: ArchiveSettlementStep['phase'],
       cursor: number,
       awards = state.awards,
-      part?: Step['part'],
-      exclusionCursor?: string
+      part?: ArchiveSettlementStep['part'],
+      exclusionCursor?: string,
+      needsRepublish = state.needsRepublish
     ) => {
       const updated = this.db.exec(
         'UPDATE settlement_archive_job SET state=? WHERE event=? AND state=? RETURNING id',
@@ -142,6 +137,7 @@ export class ArchiveSettlement {
           sealsValidated: true,
           part,
           exclusionCursor,
+          needsRepublish,
         }),
         eventId,
         row.state
@@ -234,65 +230,23 @@ export class ArchiveSettlement {
       });
       return;
     }
-    const meta = archiveResultMetadata(
-      this.db,
+    await advanceArchivePublication({
+      db: this.db,
       rank,
+      event,
       first,
       version,
-      event.endsAtMs,
-      state.phase === 'cancelled_metadata'
-    );
-    if (state.phase === 'publish') {
-      const page = rank.page(state.cursor, 64);
-      if (!page.length) {
-        save('metadata', 0);
-        return;
-      }
-      const records = archiveResultRecords(page, eventId, state.awards, meta);
-      await deps.materialize({
-        eventMeta: meta,
-        records,
-        initializeEmptyShards: false,
-        publishMetadata: true,
-      });
-      save('publish', state.cursor + records.length);
-      return;
-    }
-    if (state.phase !== 'activation_privacy' && state.cursor < deps.shards) {
-      await deps.metadata(state.cursor, meta);
-      save(state.phase, state.cursor + 1);
-      return;
-    }
-    if (
-      state.phase !== 'activation_privacy' &&
-      (await markArchiveMaterialized(deps, meta, version))
-    ) {
-      save('activation_privacy', 0);
-      return;
-    }
-    const page =
-      state.phase === 'activation_privacy'
-        ? await readArchiveActivationPrivacy(
-            deps.rpc,
-            eventId,
-            version,
-            state.exclusionCursor
-          )
-        : emptyPrivacyPage;
-    this.db.transactionSync(() => {
-      const status = applyArchiveActivationPrivacy(
-        this.db,
-        page,
-        meta,
-        first.persistedCloseAtMs,
-        version
-      );
-      if (page.nextCursor) {
-        save('activation_privacy', 0, state.awards, undefined, page.nextCursor);
-        return;
-      }
-      save('done', 0);
-      recordArchivePublication(this.db, meta, status);
+      state,
+      deps,
+      checkpoint: (phase, cursor, exclusionCursor, needsRepublish) =>
+        save(
+          phase,
+          cursor,
+          state.awards,
+          undefined,
+          exclusionCursor,
+          needsRepublish
+        ),
     });
   }
 }

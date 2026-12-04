@@ -60,6 +60,25 @@ describe('archive ranking', () => {
     expect(ranking.page(5, 2)).toEqual([]);
   });
 
+  it('replaces a disqualified best attempt with its eligible alternate and excludes a blocked customer', () => {
+    ranking.add([
+      attempt('leader', { customerId: 'first', score: 10 }),
+      attempt('alternate', { customerId: 'first', score: 7 }),
+      attempt('second', { customerId: 'banned', score: 9 }),
+      attempt('backup', { customerId: 'banned', score: 6 }),
+      attempt('survivor', { score: 8 }),
+    ]);
+    ranking.page(0, 1);
+
+    expect(ranking.excludeModerated(['leader'], ['banned'])).toBe(true);
+    expect(ranking.excludeModerated(['leader'], ['banned'])).toBe(false);
+    expect(ranking.count()).toBe(2);
+    expect(ranking.page(0, 2)).toMatchObject([
+      { attemptId: 'survivor', rank: 1 },
+      { attemptId: 'alternate', rank: 2 },
+    ]);
+  });
+
   it('reranks from a fresh anchor after an exclusion and ignores a replayed page', () => {
     const winner = attempt('winner', { score: 10 });
     const alternate = attempt('alternate', { customerId: 'winner', score: 7 });

@@ -96,6 +96,26 @@ export class ArchiveRanking {
     });
   }
 
+  excludeModerated(
+    attemptIds: readonly string[],
+    customerIds: readonly string[]
+  ): boolean {
+    if (!attemptIds.length && !customerIds.length) return false;
+    const affected = this.storage.exec<{ id: string; producesRank: number }>(
+      `SELECT candidate.id, best.id IS NOT NULL AS producesRank
+       FROM archive_candidates candidate
+       LEFT JOIN archive_best best ON best.customer = candidate.customer AND best.id = candidate.id
+       WHERE candidate.excluded = 0 AND (
+         candidate.id IN (SELECT value FROM json_each(?))
+         OR candidate.customer IN (SELECT value FROM json_each(?))
+       )`,
+      JSON.stringify(attemptIds),
+      JSON.stringify(customerIds)
+    ).rows;
+    if (affected.length) this.exclude(affected.map(({ id }) => id));
+    return affected.some(({ producesRank }) => producesRank === 1);
+  }
+
   prepare() {
     this.storage.exec('DELETE FROM archive_rank_anchors');
   }

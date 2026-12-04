@@ -536,7 +536,13 @@ export class ResultShardEngine {
         params.eventId,
         attemptId,
         customerId
-      );
+      ) ||
+      this.controlState.isAttemptBlocked(
+        params.eventId,
+        attemptId,
+        customerId
+      ) ||
+      this.controlState.isAttemptDisqualified(attemptId);
     const callerRow = this.persistence.getCurrentPlayer(
       params.eventId,
       params.callerUserId,

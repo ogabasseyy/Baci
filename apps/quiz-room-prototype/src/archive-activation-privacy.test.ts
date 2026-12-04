@@ -4,6 +4,8 @@ import { readArchiveActivationPrivacy } from './archive-activation-privacy';
 const id = 'b8400000-0000-4000-8000-000000000001';
 const nextCursor = `deletedCustomer:${id}`;
 const page = {
+  blockedAttemptIds: [],
+  blockedCustomerIds: [],
   deletedCustomerIds: [id],
   suppressedAttemptIds: [],
   nextCursor,

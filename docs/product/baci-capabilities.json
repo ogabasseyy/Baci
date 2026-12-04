@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T08:00:58+00:00",
+  "reviewed_at": "2026-12-04T08:10:56+00:00",
   "source_revision": "48686d5796c37ff1d92f53d7f1f7649ed4896e83",
-  "evidence_digest": "b17d6afd00d756762f6477f262add3be43178dcb45e5e95afe20db8bfc5d8e37",
-  "claims_digest": "4df1132ece20c55eaf6f9b357721f3817524dec68f8983712076e4648430dc1c",
-  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory extraction and linked-user credential renewal through independent qualification, plus bounded leases, child sandbox limits, and private preview browser-context checks. Retains the Pay on Delivery rules and shared invoice and receipt layout review from main. Deployed ChatGPT access requires separate verification. No production capability promotion.",
+  "evidence_digest": "60b7d75c765db2bd86ebd23e9d4c78722fb990350b08ae7bb1267bea0041afb3",
+  "claims_digest": "73a7d03fc6b1a8a326bf21293425e1a01e710ca0b39c7f8fda2f9f0b79e54813",
+  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory extraction and linked-user credential renewal through independent qualification, plus bounded leases, child sandbox limits, and private preview browser-context checks. Retains the current-main Pay on Delivery single-screen UX and rule review, and shared invoice and receipt layout review. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

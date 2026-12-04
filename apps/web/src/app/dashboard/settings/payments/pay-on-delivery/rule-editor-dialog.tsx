@@ -34,6 +34,7 @@ interface PodRuleEditorDialogProps {
   merchantId?: string;
   currency: string;
   editingRule: PayOnDeliveryRule | null;
+  defaultEffect?: PayOnDeliveryRuleEffect;
   saving: boolean;
   onClose: () => void;
   onSubmit: (input: PodRuleEditorSubmitInput) => Promise<void>;
@@ -44,6 +45,7 @@ export function PodRuleEditorDialog({
   merchantId,
   currency,
   editingRule,
+  defaultEffect = 'allow',
   saving,
   onClose,
   onSubmit,
@@ -52,6 +54,7 @@ export function PodRuleEditorDialog({
     open,
     merchantId,
     editingRule,
+    defaultEffect,
     onSubmit,
   });
 

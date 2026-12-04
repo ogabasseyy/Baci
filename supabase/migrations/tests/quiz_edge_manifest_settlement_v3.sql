@@ -6,6 +6,7 @@ SET LOCAL request.jwt.claim.role='quiz_edge_batch_worker';
 SET LOCAL request.jwt.claims='{"role":"quiz_edge_batch_worker"}';
 CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid,award_id uuid);
 \ir quiz_edge_manifest_settlement_v3_late_eligibility.sql
+\ir quiz_edge_archive_activation_privacy.sql
 CREATE OR REPLACE FUNCTION private.transfer_quiz_prize_to_winner_v2(p_event_id uuid,p_attempt_id uuid,p_customer_id uuid)
 RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE v_award uuid;
@@ -234,6 +235,7 @@ BEGIN
   response := public.get_quiz_edge_reconciliation_status_v2(e);
   IF response->'readyForPublication' IS DISTINCT FROM 'true'::jsonb
     THEN RAISE EXCEPTION 'activated receipt did not release publication'; END IF;
+  PERFORM pg_temp.assert_archive_activation_privacy(e,v,m,actor,soft,hidden);
 
   PERFORM set_config('request.jwt.claim.sub', player::text, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);

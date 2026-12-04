@@ -8,10 +8,11 @@ export const IMEI_SERVICE_LINKS = {
 } as const satisfies Record<string, ImeiServiceTierKey>;
 
 export function getLinkedImeiService(hash: string) {
-  if (!hash.startsWith('#')) return null;
+  const normalizedHash = hash.trim();
+  if (!normalizedHash.startsWith('#')) return null;
 
   try {
-    const [fragment] = hash.slice(1).split(/[?#]/, 1);
+    const [fragment] = normalizedHash.slice(1).split(/[?#]/, 1);
     const slug = decodeURIComponent(fragment ?? '')
       .trim()
       .toLowerCase();

@@ -13,7 +13,6 @@ import {
 } from '@/lib/cached-data';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
-import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -41,11 +40,7 @@ async function resolveServicePage({ params }: PageProps) {
   const merchant = isDomainIdentifier(identifier)
     ? await getCachedMerchantByDomain(identifier)
     : await getCachedMerchant(identifier);
-  if (
-    !merchant ||
-    !hasImeiServicePages(merchant) ||
-    isStorefrontUnpublished(merchant)
-  ) {
+  if (!merchant || !hasImeiServicePages(merchant)) {
     notFound();
   }
 

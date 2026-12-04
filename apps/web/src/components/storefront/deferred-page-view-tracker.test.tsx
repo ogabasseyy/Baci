@@ -28,7 +28,7 @@ describe('DeferredPageViewTracker', () => {
     Reflect.deleteProperty(document, 'prerendering');
   });
 
-  it('waits for the defer window before loading the page tracker', async () => {
+  it('waits for the defer window but records short visits at the 600ms backstop', async () => {
     const loadTrackerModule = vi.fn().mockResolvedValue({
       PageViewTracker: ({ merchantId }: { merchantId: string }) => (
         <div>Tracking {merchantId}</div>
@@ -46,7 +46,7 @@ describe('DeferredPageViewTracker', () => {
     expect(loadTrackerModule).not.toHaveBeenCalled();
 
     act(() => {
-      vi.advanceTimersByTime(4999);
+      vi.advanceTimersByTime(599);
     });
 
     expect(screen.queryByText('Tracking merchant-1')).not.toBeInTheDocument();
@@ -133,7 +133,7 @@ describe('DeferredPageViewTracker', () => {
     });
 
     await act(async () => {
-      vi.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(600);
       await Promise.resolve();
     });
 

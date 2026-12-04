@@ -9,6 +9,9 @@ interface DeferredPageViewTrackerProps {
   loadTrackerModule?: () => Promise<PageViewTrackerModule>;
 }
 
+// Preserve the short-visit reporting window of the original tracker.
+const PAGE_VIEW_TRACKER_MAX_WAIT_MS = 600;
+
 interface PageViewTrackerModule {
   PageViewTracker: ComponentType<DeferredPageViewTrackerProps>;
 }
@@ -47,7 +50,7 @@ export function DeferredPageViewTracker({
             // A failed analytics import must leave the storefront usable.
           });
       },
-      { flushOnScroll: true }
+      { flushOnScroll: true, maxWaitMs: PAGE_VIEW_TRACKER_MAX_WAIT_MS }
     );
 
     return () => {

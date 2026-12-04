@@ -4,7 +4,15 @@ import { runWhenPageActivated } from './run-when-page-activated';
 /** Schedule noncritical work once, only for a page the shopper actually visits. */
 export function schedulePostLcpActivation(
   callback: () => void,
-  { flushOnPageHide = false, flushOnScroll = false } = {}
+  {
+    flushOnPageHide = false,
+    flushOnScroll = false,
+    maxWaitMs,
+  }: {
+    flushOnPageHide?: boolean;
+    flushOnScroll?: boolean;
+    maxWaitMs?: number;
+  } = {}
 ): () => void {
   if (typeof window === 'undefined') return () => undefined;
 
@@ -28,7 +36,7 @@ export function schedulePostLcpActivation(
     if (flushOnScroll) {
       window.addEventListener('scroll', run, { once: true, passive: true });
     }
-    void waitForLcpWindowEnd(undefined, undefined, controller.signal).then(run);
+    void waitForLcpWindowEnd(maxWaitMs, undefined, controller.signal).then(run);
   });
 
   return () => {

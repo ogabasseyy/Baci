@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { getCronSecret } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { createServiceClient } from '@/lib/supabase/service';
 
@@ -21,7 +22,7 @@ function bindQueueDatabase() {
 
 /** Limits the authenticated worker to case queue reads and delivery markers. */
 export function createSantaSavingsReviewQueue(headers: Headers) {
-  if (!hasValidCronSecret(headers, process.env.CRON_SECRET)) return null;
+  if (!hasValidCronSecret(headers, getCronSecret())) return null;
   let database: ReturnType<typeof bindQueueDatabase> | undefined;
   const open = () => (database ??= bindQueueDatabase());
   const entries = () => open().entries();

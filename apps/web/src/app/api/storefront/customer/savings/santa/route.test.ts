@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { logger } from '@/lib/logger';
 
 const { authenticate, csrf, resolveMerchant, rpc } = vi.hoisted(() => ({
   authenticate: vi.fn(),
@@ -10,6 +11,7 @@ const { authenticate, csrf, resolveMerchant, rpc } = vi.hoisted(() => ({
 
 vi.mock('@/lib/api-auth', () => ({ authenticateApiRequest: authenticate }));
 vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: csrf }));
+vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn() } }));
 vi.mock('@/lib/resolve-wallet-top-up-merchant', () => ({
   resolveWalletTopUpMerchant: resolveMerchant,
 }));
@@ -19,6 +21,15 @@ import { GET, POST } from './route';
 const merchantId = 'a0a0a0a0-9a00-4000-8000-000000000001';
 const url =
   'https://ogabassey.com/api/storefront/customer/savings/santa?merchantSlug=ogabassey';
+
+function submitLetter(letter = 'My Santa letter') {
+  return POST(
+    new NextRequest(url, {
+      body: JSON.stringify({ letter }),
+      method: 'POST',
+    })
+  );
+}
 
 describe('Santa savings customer boundary', () => {
   beforeEach(() => {
@@ -70,6 +81,7 @@ describe('Santa savings customer boundary', () => {
 
     expect(response.status).toBe(401);
     expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('keeps other database authorization failures forbidden', async () => {
@@ -78,10 +90,12 @@ describe('Santa savings customer boundary', () => {
       error: { code: '42501', message: 'Permission denied.' },
     });
     expect((await GET(new NextRequest(url))).status).toBe(403);
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('passes only the letter and optional good deed to the savings RPC', async () => {
-    rpc.mockResolvedValue({ data: { decision: 'review' }, error: null });
+    const receipt = { decision: 'review', verifiedAmount: 950 };
+    rpc.mockResolvedValue({ data: receipt, error: null });
     const response = await POST(
       new NextRequest(url, {
         body: JSON.stringify({
@@ -91,7 +105,7 @@ describe('Santa savings customer boundary', () => {
         method: 'POST',
       })
     );
-    expect(await response.json()).toEqual({ decision: 'review' });
+    expect(await response.json()).toEqual(receipt);
     expect(rpc).toHaveBeenCalledWith('submit_santa_savings_letter', {
       p_good_deed: 'I helped a neighbour.',
       p_letter: 'Please consider my device.',
@@ -117,12 +131,7 @@ describe('Santa savings customer boundary', () => {
 
   it('rejects invalid CSRF before resolving a merchant', async () => {
     csrf.mockResolvedValue({ valid: false });
-    const response = await POST(
-      new NextRequest(url, {
-        method: 'POST',
-        body: JSON.stringify({ letter: 'My letter' }),
-      })
-    );
+    const response = await submitLetter();
     expect(response.status).toBe(403);
     expect(resolveMerchant).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
@@ -131,12 +140,20 @@ describe('Santa savings customer boundary', () => {
   it('does not expose a database error when campaign lookup fails', async () => {
     rpc.mockResolvedValue({
       data: null,
-      error: { message: 'internal query detail' },
+      error: {
+        code: 'PRIVATE_RECIPIENT_CODE',
+        message: 'internal query detail',
+      },
     });
     const response = await GET(new NextRequest(url));
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
       error: 'Santa Savings is temporarily unavailable.',
+    });
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith({
+      message: 'Santa Savings request failed',
+      stage: 'read_campaign',
+      merchantId,
     });
   });
 
@@ -145,15 +162,63 @@ describe('Santa savings customer boundary', () => {
       data: null,
       error: { code: '23514', message: 'SANTA_GOAL_CHANGED' },
     });
-    const response = await POST(
-      new NextRequest(url, {
-        body: JSON.stringify({ letter: 'My letter' }),
-        method: 'POST',
-      })
-    );
+    const response = await submitLetter();
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
       error: 'Santa Savings is temporarily unavailable.',
+    });
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith({
+      message: 'Santa Savings request failed',
+      stage: 'submit_letter',
+      merchantId,
+      code: '23514',
+    });
+  });
+
+  it.each([
+    {
+      run: () => GET(new NextRequest(url)),
+      stage: 'campaign_response',
+      data: null,
+    },
+    {
+      run: submitLetter,
+      stage: 'letter_response',
+      data: { decision: 'approved' },
+    },
+  ])('logs $stage for a malformed RPC result', async ({ run, stage, data }) => {
+    rpc.mockResolvedValue({ data, error: null });
+    const response = await run();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: 'Santa Savings is temporarily unavailable.',
+    });
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith({
+      message: 'Santa Savings request failed',
+      stage,
+      merchantId,
+    });
+  });
+
+  it.each([
+    { failureMock: resolveMerchant, stage: 'resolve_merchant', logged: {} },
+    { failureMock: rpc, stage: 'submit_letter', logged: { merchantId } },
+  ])('logs a thrown $stage failure without exception details', async ({
+    failureMock,
+    stage,
+    logged,
+  }) => {
+    failureMock.mockRejectedValue({
+      message: 'private customer data',
+      code: 'ABCDE',
+    });
+    const response = await submitLetter();
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith({
+      message: 'Santa Savings request failed',
+      stage,
+      ...logged,
     });
   });
 
@@ -161,12 +226,7 @@ describe('Santa savings customer boundary', () => {
     ' \n ',
     'a'.repeat(1501),
   ])('rejects a blank or over-length letter before RPC execution', async (letter) => {
-    const response = await POST(
-      new NextRequest(url, {
-        method: 'POST',
-        body: JSON.stringify({ letter }),
-      })
-    );
+    const response = await submitLetter(letter);
     expect(response.status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -176,12 +236,7 @@ describe('Santa savings customer boundary', () => {
       data: null,
       error: { code: 'P0001', message: 'SANTA_INVALID_LETTER' },
     });
-    const response = await POST(
-      new NextRequest(url, {
-        method: 'POST',
-        body: JSON.stringify({ letter: '<b>My letter</b>' }),
-      })
-    );
+    const response = await submitLetter('<b>My letter</b>');
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
       code: 'SANTA_INVALID_LETTER',
@@ -204,16 +259,12 @@ describe('Santa savings customer boundary', () => {
       data: null,
       error: { code: 'P0001', message: code },
     });
-    const response = await POST(
-      new NextRequest(url, {
-        body: JSON.stringify({ letter: 'My letter' }),
-        method: 'POST',
-      })
-    );
+    const response = await submitLetter();
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
       code,
     });
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('returns a missing plan without treating it as a letter conflict', async () => {
@@ -221,12 +272,7 @@ describe('Santa savings customer boundary', () => {
       data: null,
       error: { code: 'P0001', message: 'SANTA_GOAL_REQUIRED' },
     });
-    const response = await POST(
-      new NextRequest(url, {
-        body: JSON.stringify({ letter: 'My letter' }),
-        method: 'POST',
-      })
-    );
+    const response = await submitLetter();
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({
       code: 'SANTA_GOAL_REQUIRED',

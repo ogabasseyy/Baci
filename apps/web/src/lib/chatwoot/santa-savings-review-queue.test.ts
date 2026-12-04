@@ -1,23 +1,36 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { getCronSecret } from '@/env';
 import { createServiceClient } from '@/lib/supabase/service';
 import { createSantaSavingsReviewQueue } from './santa-savings-review-queue';
 
+vi.mock('@/env', () => ({ getCronSecret: vi.fn() }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn() }));
+
+beforeEach(() => {
+  vi.mocked(getCronSecret).mockReturnValue('synthetic-cron-key');
+});
 
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllEnvs();
 });
 
-it('refuses to open the queue without the worker secret', () => {
-  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
-
+it('uses the central cron secret and fails closed without it', () => {
+  vi.stubEnv('CRON_SECRET', 'stale-cron-key');
   expect(createSantaSavingsReviewQueue(new Headers())).toBeNull();
+  expect(
+    createSantaSavingsReviewQueue(
+      new Headers({ Authorization: 'Bearer stale-cron-key' })
+    )
+  ).toBeNull();
+  const headers = new Headers({ Authorization: 'Bearer synthetic-cron-key' });
+  expect(createSantaSavingsReviewQueue(headers)).not.toBeNull();
+  vi.mocked(getCronSecret).mockReturnValue(undefined);
+  expect(createSantaSavingsReviewQueue(headers)).toBeNull();
   expect(createServiceClient).not.toHaveBeenCalled();
 });
 
 it('rotates the named case only while it is pending and not quarantined', async () => {
-  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
   const query = {
     update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
@@ -51,7 +64,6 @@ it('rotates the named case only while it is pending and not quarantined', async 
 });
 
 it('exposes only queue operations and opens the database lazily', async () => {
-  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
   const updateChain = {
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
@@ -106,7 +118,6 @@ it('exposes only queue operations and opens the database lazily', async () => {
 });
 
 it('passes normalized UUIDs to the pending-case probe and returns the unbound merchant ID', async () => {
-  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
   const unboundMerchantId = '10000000-0000-4000-8000-000000000003';
   const rpc = vi
     .fn()
@@ -140,7 +151,6 @@ it('passes normalized UUIDs to the pending-case probe and returns the unbound me
 });
 
 it('rejects a malformed binding list before opening a database client', async () => {
-  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
   const queue = createSantaSavingsReviewQueue(
     new Headers({ Authorization: 'Bearer synthetic-cron-key' })
   );
@@ -152,7 +162,6 @@ it('rejects a malformed binding list before opening a database client', async ()
 });
 
 it('marks an undelivered case once and reports when another worker marked it', async () => {
-  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
   const goalId = '20000000-0000-4000-8000-000000000001';
   const query = {
     update: vi.fn().mockReturnThis(),

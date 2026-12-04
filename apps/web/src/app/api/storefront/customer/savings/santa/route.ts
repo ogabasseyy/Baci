@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getSavingsIdentifierParams } from '@/app/api/storefront/customer/savings/shared';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { logger } from '@/lib/logger';
 import { resolveWalletTopUpMerchant } from '@/lib/resolve-wallet-top-up-merchant';
 import { customerSavingsGoalsQuerySchema } from '@/schemas/customer-savings';
 import { santaSavingsLetterSchema } from '@/schemas/santa-savings';
@@ -19,12 +20,36 @@ const conflicts: Record<string, string> = {
   SANTA_GOOD_DEED_REQUIRED: 'Tell Santa one good thing you did this year.',
   SANTA_LETTER_ALREADY_SUBMITTED: 'A different letter is already on file.',
 };
+const campaignPhases = new Set(['disabled', 'upcoming', 'open', 'closed']);
+type RpcStage = 'read_campaign' | 'submit_letter';
+type FailureStage =
+  | RpcStage
+  | 'authenticate'
+  | 'check_csrf'
+  | 'resolve_merchant'
+  | 'campaign_response'
+  | 'letter_response';
 
 function failure(status: number, error: string, code?: string) {
   return NextResponse.json(
     { error, ...(code ? { code } : {}) },
     { headers, status }
   );
+}
+
+function unexpectedFailure(
+  stage: FailureStage,
+  merchantId?: string,
+  sqlState?: string
+) {
+  // Only keep an RPC SQLSTATE. Exception text and RPC details may be sensitive.
+  logger.error({
+    message: 'Santa Savings request failed',
+    stage,
+    ...(merchantId && { merchantId }),
+    ...(sqlState && /^[0-9A-Z]{5}$/.test(sqlState) && { code: sqlState }),
+  });
+  return failure(500, 'Santa Savings is temporarily unavailable.');
 }
 
 async function authenticateCustomer(request: NextRequest) {
@@ -46,7 +71,11 @@ async function resolveMerchant(request: NextRequest, supabase: SupabaseClient) {
   return { merchantId: merchant.id };
 }
 
-function rpcFailure(error: { message: string; code: string }) {
+function rpcFailure(
+  error: { message: string; code: string },
+  stage: RpcStage,
+  merchantId: string
+) {
   if (error.code === '42501') {
     if (error.message === 'authentication_required')
       return failure(401, signInMessage);
@@ -67,32 +96,64 @@ function rpcFailure(error: { message: string; code: string }) {
       return failure(409, conflicts[error.message], error.message);
     }
   }
-  return failure(500, 'Santa Savings is temporarily unavailable.');
+  return unexpectedFailure(stage, merchantId, error.code);
 }
 
-async function readCampaign(supabase: SupabaseClient, merchantId: string) {
-  const { data, error } = await supabase.rpc('get_santa_savings_campaign', {
-    p_merchant_id: merchantId,
-  });
-  return error ? rpcFailure(error) : NextResponse.json(data, { headers });
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCampaignResponse(data: unknown) {
+  return (
+    isRecord(data) &&
+    typeof data.phase === 'string' &&
+    campaignPhases.has(data.phase) &&
+    (data.plan === null || isRecord(data.plan))
+  );
+}
+
+function isLetterResponse(data: unknown) {
+  return (
+    isRecord(data) &&
+    (data.decision === 'approved' || data.decision === 'review') &&
+    typeof data.verifiedAmount === 'number' &&
+    Number.isFinite(data.verifiedAmount) &&
+    data.verifiedAmount >= 0 &&
+    (data.alreadySubmitted === undefined ||
+      typeof data.alreadySubmitted === 'boolean')
+  );
 }
 
 export async function GET(request: NextRequest) {
+  let stage: FailureStage = 'authenticate';
+  let merchantId: string | undefined;
   try {
     const supabase = await authenticateCustomer(request);
     if (!supabase) return failure(401, signInMessage);
+    stage = 'resolve_merchant';
     const context = await resolveMerchant(request, supabase);
     if (context.response) return context.response;
-    return await readCampaign(supabase, context.merchantId);
+    merchantId = context.merchantId;
+    stage = 'read_campaign';
+    const { data, error } = await supabase.rpc('get_santa_savings_campaign', {
+      p_merchant_id: merchantId,
+    });
+    if (error) return rpcFailure(error, stage, merchantId);
+    stage = 'campaign_response';
+    if (!isCampaignResponse(data)) return unexpectedFailure(stage, merchantId);
+    return NextResponse.json(data, { headers });
   } catch {
-    return failure(500, 'Santa Savings is temporarily unavailable.');
+    return unexpectedFailure(stage, merchantId);
   }
 }
 
 export async function POST(request: NextRequest) {
+  let stage: FailureStage = 'authenticate';
+  let merchantId: string | undefined;
   try {
     const supabase = await authenticateCustomer(request);
     if (!supabase) return failure(401, signInMessage);
+    stage = 'check_csrf';
     const csrf = await checkCsrfProtection(request);
     if (!csrf.valid)
       return csrf.response ?? failure(403, 'Request could not be verified.');
@@ -102,17 +163,23 @@ export async function POST(request: NextRequest) {
     );
     if (!parsed.success)
       return failure(400, invalidLetterMessage, invalidLetterCode);
+    stage = 'resolve_merchant';
     const context = await resolveMerchant(request, supabase);
     if (context.response) return context.response;
+    merchantId = context.merchantId;
 
     // The RPC validates plain text for both HTTP requests and direct callers.
+    stage = 'submit_letter';
     const { data, error } = await supabase.rpc('submit_santa_savings_letter', {
       p_good_deed: parsed.data.goodDeed ?? null,
       p_letter: parsed.data.letter,
-      p_merchant_id: context.merchantId,
+      p_merchant_id: merchantId,
     });
-    return error ? rpcFailure(error) : NextResponse.json(data, { headers });
+    if (error) return rpcFailure(error, stage, merchantId);
+    stage = 'letter_response';
+    if (!isLetterResponse(data)) return unexpectedFailure(stage, merchantId);
+    return NextResponse.json(data, { headers });
   } catch {
-    return failure(500, 'Santa Savings is temporarily unavailable.');
+    return unexpectedFailure(stage, merchantId);
   }
 }

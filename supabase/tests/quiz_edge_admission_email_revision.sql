@@ -108,6 +108,13 @@ BEGIN
   THEN RAISE EXCEPTION 'source and reverified pass disagree on email revision'; END IF;
   RESET ROLE;
 
+  UPDATE auth.users SET email_confirmed_at = email_confirmed_at + interval '1 second' WHERE id = player_user;
+  SET LOCAL ROLE quiz_edge_batch_worker;
+  IF public.read_quiz_edge_source_control_v2(player_event)->'admissionEmailRevisionByCustomer'
+    IS DISTINCT FROM jsonb_build_object(player, verified_revision)
+  THEN RAISE EXCEPTION 'confirmation refresh changed a verified email revision'; END IF;
+  RESET ROLE;
+
   UPDATE public.customers SET user_id = other_user WHERE id = player;
   SELECT revision INTO latest_revision FROM private.quiz_edge_admission_email_epochs WHERE customer_id = player;
   IF COALESCE(latest_revision, 0) <= verified_revision

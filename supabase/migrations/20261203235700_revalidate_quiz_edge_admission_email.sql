@@ -25,7 +25,7 @@ DECLARE
 BEGIN
   IF TG_TABLE_SCHEMA = 'auth' THEN
     IF public.quiz_normalize_email(OLD.email) IS NOT DISTINCT FROM public.quiz_normalize_email(NEW.email)
-      AND OLD.email_confirmed_at IS NOT DISTINCT FROM NEW.email_confirmed_at THEN
+      AND (OLD.email_confirmed_at IS NULL) = (NEW.email_confirmed_at IS NULL) THEN
       RETURN NEW;
     END IF;
     affected_user := NEW.id;
@@ -68,7 +68,8 @@ REVOKE ALL ON FUNCTION private.record_quiz_edge_admission_email_change()
 CREATE TRIGGER record_quiz_edge_admission_auth_email_change
   AFTER UPDATE OF email, email_confirmed_at ON auth.users
   FOR EACH ROW WHEN (
-    OLD.email IS DISTINCT FROM NEW.email OR OLD.email_confirmed_at IS DISTINCT FROM NEW.email_confirmed_at
+    OLD.email IS DISTINCT FROM NEW.email
+    OR (OLD.email_confirmed_at IS NULL) <> (NEW.email_confirmed_at IS NULL)
   )
   EXECUTE FUNCTION private.record_quiz_edge_admission_email_change();
 

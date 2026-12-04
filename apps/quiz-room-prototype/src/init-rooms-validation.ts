@@ -16,8 +16,8 @@ import {
   MAX_ID_LENGTH,
   MAX_INIT_ROOMS,
   parseManifestSettlementConfig,
-  parseProvisionedRoomIds,
 } from './init-rooms-manifest';
+import { parseProvisionedRoomIds } from './parse-provisioned-room-ids';
 
 const MAX_SLOTS = 200;
 const MAX_VARIANTS_PER_SLOT = 50;

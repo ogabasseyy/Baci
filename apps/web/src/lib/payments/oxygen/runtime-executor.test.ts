@@ -33,6 +33,7 @@ const context: OxygenProviderContext = {
     },
   },
 };
+
 describe('provider workflow execution', () => {
   it('queries Oxygen instead of trusting callback completion fields', async () => {
     const call = vi.fn().mockResolvedValue({

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
@@ -19,6 +20,23 @@ const lookup: ShoppingPlan = {
   priority: 'price',
   budget: null,
 };
+
+it('keeps an exact configuration for clients that send only the transcript', () => {
+  const latest = 'How much is it?';
+  const historyIntent = resolvePhoneIntent([
+    { role: 'user', content: 'Show me a used 256GB iPhone 15' },
+    { role: 'assistant', content: 'Here are the options.' },
+    { role: 'user', content: latest },
+  ]);
+  expect(historyIntent?.targets).toEqual(['iphone 15']);
+  expect(
+    groundPhoneShoppingPlan({
+      latest,
+      plan: lookup,
+      historyIntent: historyIntent ?? undefined,
+    })?.targets[0]
+  ).toMatchObject({ storage: [256], conditions: ['used'] });
+});
 
 it('rejects a comparison with only one explicit phone', () => {
   expect(

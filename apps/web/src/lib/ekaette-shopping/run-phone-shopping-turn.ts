@@ -110,7 +110,9 @@ export async function runPhoneShoppingTurn(input: {
       latest: latest.content,
       plan: validatedPlan,
       prior,
-      historyModels: prior ? undefined : resolvePhoneIntent(messages)?.targets,
+      historyIntent: prior
+        ? undefined
+        : (resolvePhoneIntent(messages) ?? undefined),
     });
   if (plan && !validatedPlan) return null;
   const plannedIntent = grounded

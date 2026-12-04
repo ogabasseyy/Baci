@@ -2,6 +2,7 @@ import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-la
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
@@ -26,12 +27,15 @@ export function groundPhoneShoppingPlan({
   latest,
   plan,
   prior,
-  historyModels,
+  historyIntent,
 }: {
   latest: string;
   plan: ShoppingPlan;
   prior?: ShoppingState;
-  historyModels?: string[];
+  historyIntent?: Pick<
+    NonNullable<ReturnType<typeof resolvePhoneIntent>>,
+    'targets' | 'selectionFor'
+  >;
 }): ShoppingPlan | null {
   const text = normalizeCatalogModelPunctuation(latest);
   const topic = getOgabasseyPhoneSpecTopic(text);
@@ -79,7 +83,7 @@ export function groundPhoneShoppingPlan({
           ? models.length === previous.length
             ? previous.map(({ model }) => model)
             : undefined
-          : historyModels;
+          : historyIntent?.targets;
   if (expected) {
     if (
       expected.length !== models.length ||
@@ -140,10 +144,17 @@ export function groundPhoneShoppingPlan({
       const candidates = previous.filter(
         ({ model }) => model === models[index]
       );
+      const model = models[index];
+      const historySelection =
+        !prior && model && historyIntent?.targets[index] === model
+          ? historyIntent.selectionFor(model, index)
+          : undefined;
       const previousTarget = allowPrior
         ? (previous[
             target.reference ?? (keepsPreviousOrder ? index : (ordinal ?? -1))
-          ] ?? (candidates.length === 1 ? candidates[0] : undefined))
+          ] ??
+          (candidates.length === 1 ? candidates[0] : undefined) ??
+          historySelection)
         : undefined;
       const options = optionsFor(index);
       return {
@@ -167,7 +178,12 @@ export function groundPhoneShoppingPlan({
                   condition === 'used' ||
                   condition === 'open_box'
               )
-            : (previousTarget?.conditions ?? []),
+            : (previousTarget?.conditions ?? []).filter(
+                (condition): condition is Condition =>
+                  condition === 'new' ||
+                  condition === 'used' ||
+                  condition === 'open_box'
+              ),
       };
     }),
   };

@@ -187,6 +187,6 @@ export async function runPhoneShoppingTurn(input: {
             ? { productIds }
             : {}),
         }
-      : (plannedIntent?.state ?? prior);
+      : plannedIntent?.state;
   return { reply, state };
 }

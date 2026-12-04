@@ -97,7 +97,11 @@ it('clears old per-phone ceilings when the shopper gives one new shared ceiling'
   expect(state?.targets.every((target) => !target.budget)).toBe(true);
 });
 
-it('applies an ordinal ceiling to that referenced phone without limiting the other', () => {
+it.each([
+  'Compare them, but keep the first one under ₦500,000',
+  'For the first phone, keep it under ₦500,000; leave the second as before',
+  'Keep the cost under ₦500,000 for the first phone; leave the second as before',
+])('applies an ordinal ceiling only to the referenced phone in %s', (question) => {
   const preferred = preserveShoppingBudgets(
     {
       ...plan,
@@ -108,7 +112,7 @@ it('applies an ordinal ceiling to that referenced phone without limiting the oth
         ...(reference === 0 ? { budget } : {}),
       })),
     },
-    'Compare them, but keep the first one under ₦500,000',
+    question,
     'NGN',
     budget
   );

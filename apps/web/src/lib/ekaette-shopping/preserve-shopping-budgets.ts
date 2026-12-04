@@ -6,7 +6,13 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
 const REFERENCED_CEILING =
-  /\b(first|second|former|latter)(?:\s+(?:one|phone|option|model))?\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?=under\b|below\b|within\b|up to\b|less than\b|at most\b|no more than\b)/gi;
+  /\b(first|second|former|latter)(?:\s+(?:one|phone|option|model))?(?:\s*[,;:]\s*|\s+)(?:(?:keep|cap|limit)\s+(?:it\s+)?|(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?=under\b|below\b|within\b|up to\b|less than\b|at most\b|no more than\b)/gi;
+const EXPLICIT_TARGET_SCOPE =
+  /\b(?:for|on|keep|cap|limit)\s+(?:the\s+)?(first|second|former|latter)\b/gi;
+
+function referenceIndex(label: string) {
+  return /^(?:first|former)$/i.test(label) ? 0 : 1;
+}
 
 export function preserveShoppingBudgets(
   plan: ShoppingPlan,
@@ -33,13 +39,26 @@ export function preserveShoppingBudgets(
     const references = [...normalized.matchAll(REFERENCED_CEILING)];
     const limits = new Map<number, NonNullable<ShoppingPlan['budget']>>();
     for (const [index, reference] of references.entries()) {
-      const number = /^(?:first|former)$/i.test(reference[1]) ? 0 : 1;
+      const number = referenceIndex(reference[1]);
       const clause = normalized.slice(
         reference.index,
         references[index + 1]?.index
       );
       const price = analyzeFastCatalogBudget(clause, currency).price;
       if (price) limits.set(number, { ...price, currency });
+    }
+    for (const match of normalized.matchAll(EXPLICIT_TARGET_SCOPE)) {
+      const index = referenceIndex(match[1]);
+      const budget = plan.targets.find(
+        ({ reference }) => reference === index
+      )?.budget;
+      if (
+        !limits.has(index) &&
+        budget?.currency === currency &&
+        budget.amount === explicitBudget.amount &&
+        budget.exclusive === explicitBudget.exclusive
+      )
+        limits.set(index, budget);
     }
     if (
       limits.size &&

@@ -214,10 +214,16 @@ it('uses the exact native lookup when the planner asks to clarify a named phone'
   const turn = await runPhoneShoppingTurn({
     ...options(),
     legacyFallback: true,
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], model: 'iphone 14' }],
+      budget: null,
+    },
     messages: [user('Show me iPhone 15')],
   });
   expect(mock.search).toHaveBeenCalledOnce();
   expect(turn?.reply.text).toContain('₦450,000');
+  expect(turn?.state).toBeUndefined();
 });
 
 it('does not silently substitute a model selected by the planner for an explicit request', async () => {

@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
+
+const mock = vi.hoisted(() => ({ shopping: vi.fn() }));
+vi.mock('./ogabassey-phone-shopping', () => ({
+  answerPhoneShopping: mock.shopping,
+}));
+
+import { tryOgabasseyPhoneResponse } from './ogabassey-phone-response';
+
+const tenant = {
+  merchantId: 'merchant-1',
+  merchantSlug: 'ogabassey',
+  currencyCode: 'NGN',
+} as AgenticChatTenant;
+const messages = [
+  { role: 'user' as const, content: 'How much is the iPhone 11?' },
+];
+const url = 'https://ogabassey.com/api/chat';
+const text = 'The iPhone 11 is in stock.';
+
+describe('Ogabassey phone response', () => {
+  beforeEach(() => {
+    mock.shopping
+      .mockReset()
+      .mockResolvedValue({ text, events: [], catalogChecked: true });
+  });
+
+  it.each([
+    true,
+    false,
+  ])('negotiates shopping content (rich=%s) with the verified tenant', async (rich) => {
+    const request = new Request(url, {
+      headers: {
+        Accept: rich ? storefrontAgentUiContract.mediaType : 'text/plain',
+      },
+    });
+    const result = await tryOgabasseyPhoneResponse(
+      request,
+      messages,
+      tenant,
+      1000
+    );
+    expect(result?.headers.get('x-baci-santa-merchant-slug')).toBe('ogabassey');
+    expect(result?.headers.get('x-baci-chat-catalog')).toBe('checked');
+    if (rich)
+      expect(await result?.json()).toEqual({ text, events: [], version: 1 });
+    else expect(await result?.text()).toContain(text);
+  });
+
+  it('returns a scoped, honest fallback when shopping does not finish before the deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      mock.shopping.mockImplementation(() => new Promise(() => {}));
+      const response = tryOgabasseyPhoneResponse(
+        new Request(url),
+        messages,
+        tenant,
+        1000
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+      const result = await response;
+      expect(result?.headers.get('x-baci-santa-merchant-slug')).toBe(
+        'ogabassey'
+      );
+      expect(result?.headers.get('x-baci-chat-catalog')).toBeNull();
+      expect(await result?.text()).toContain(
+        'couldn’t check phone prices and stock'
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns a tenant-scoped client-closed response on request abort', async () => {
+    const abort = new AbortController();
+    const request = new Request(url, { signal: abort.signal });
+    abort.abort();
+    const result = await tryOgabasseyPhoneResponse(
+      request,
+      messages,
+      tenant,
+      1000
+    );
+    expect(result?.status).toBe(499);
+    expect(result?.headers.get('x-baci-santa-merchant-slug')).toBe('ogabassey');
+  });
+
+  it('defers to later responders when time is up or no named phone intent applies', async () => {
+    expect(
+      await tryOgabasseyPhoneResponse(new Request(url), messages, tenant, 0)
+    ).toBeNull();
+    expect(mock.shopping).not.toHaveBeenCalled();
+    mock.shopping.mockResolvedValue(null);
+    expect(
+      await tryOgabasseyPhoneResponse(new Request(url), messages, tenant, 1000)
+    ).toBeNull();
+  });
+});

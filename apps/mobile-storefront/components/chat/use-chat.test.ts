@@ -74,7 +74,9 @@ jest.mock('@/lib/logger', () => ({
 function makeMockResponse(
   text: string,
   ok = true,
-  headers: Record<string, string> = {}
+  headers: Record<string, string> = {
+    [SANTA_MERCHANT_SLUG_HEADER]: 'ogabassey',
+  }
 ) {
   const encoder = new TextEncoder();
   const encoded = encoder.encode(text);
@@ -417,12 +419,12 @@ describe('useChat', () => {
     });
   });
 
-  it('forwards a foreign resolved storefront so fulfilment can ignore it', async () => {
+  it('rejects foreign Santa prices and actions before using the reply', async () => {
     global.fetch = jest
       .fn()
       .mockResolvedValue(
         makeMockResponse(
-          'ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000',
+          'Your phone costs ₦450,000. ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000',
           true,
           { [SANTA_MERCHANT_SLUG_HEADER]: 'winter-store' }
         )
@@ -439,15 +441,15 @@ describe('useChat', () => {
     });
 
     await waitFor(() => {
-      expect(mockFulfilSantaCartActions).toHaveBeenCalledTimes(1);
+      expect(
+        result.current.messages.some(({ id }) => id.startsWith('error-'))
+      ).toBe(true);
     });
 
-    expect(mockFulfilSantaCartActions).toHaveBeenCalledWith(
-      expect.objectContaining({
-        expectedMerchantSlug: 'ogabassey',
-        resolvedMerchantSlug: 'winter-store',
-      })
-    );
+    expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
+    expect(
+      result.current.messages.some(({ text }) => text.includes('₦450,000'))
+    ).toBe(false);
   });
 
   it('sets isLoading to false after successful response', async () => {

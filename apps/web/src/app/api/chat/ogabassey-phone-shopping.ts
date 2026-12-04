@@ -1,3 +1,4 @@
+import { requiresProductSelection } from '@baci/shared/lib';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
@@ -41,8 +42,8 @@ export async function answerPhoneShopping(input: {
   });
   const { topic } = intent;
   const results = await Promise.all(
-    intent.targets.map(async (model) => {
-      const selection = intent.selectionFor(model);
+    intent.targets.map(async (model, index) => {
+      const selection = intent.selectionFor(model, index);
       const products = await input.search(model);
       const exactMatches = products.filter((candidate) => {
         const mentions = matchOgabasseyPhoneModels(candidate.name);
@@ -108,6 +109,9 @@ export async function answerPhoneShopping(input: {
       const facts = card
         ? summarizePhoneFacts(card, selection, budget.price, money)
         : null;
+      const needsSelection = requiresProductSelection(product);
+      const searchStockDisagrees =
+        !needsSelection && product.manage_stock && product.stock === 0;
       return {
         facts,
         spec,
@@ -116,14 +120,16 @@ export async function answerPhoneShopping(input: {
           `${product.name} is listed. I couldn’t verify its current price and stock. Open the product to check its options.`,
         productName: product.name,
         products:
-          facts?.min === undefined
+          facts?.min === undefined || searchStockDisagrees
             ? []
             : [
                 {
                   ...product,
                   price: facts.min,
                   stock:
-                    product.stock === 0 && product.manage_stock
+                    needsSelection &&
+                    product.stock === 0 &&
+                    product.manage_stock
                       ? null
                       : product.stock,
                 },
@@ -160,8 +166,12 @@ export async function answerPhoneShopping(input: {
     const difference = first.facts.min - second.facts.min;
     if (difference) {
       const cheaper = difference < 0 ? first : second;
+      const cheaperName =
+        intent.targets[0] === intent.targets[1]
+          ? cheaper.facts?.name
+          : cheaper.productName;
       lines.push(
-        `For a lower upfront cost, ${cheaper.products[0].name} has the lower starting price by ${money.format(Math.abs(difference))}. Check that storage and condition suit you before choosing.`
+        `For a lower upfront cost, ${cheaperName} has the lower starting price by ${money.format(Math.abs(difference))}. Check that storage and condition suit you before choosing.`
       );
     } else {
       lines.push(
@@ -174,7 +184,7 @@ export async function answerPhoneShopping(input: {
   ) {
     const available = first.facts?.min !== undefined ? first : second;
     lines.push(
-      `If you’re buying now, ${available.products[0].name} is the option I could confirm for your request.`
+      `If you’re buying now, ${available.productName} is the option I could confirm for your request.`
     );
   }
   if (topic) {

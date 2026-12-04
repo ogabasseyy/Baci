@@ -101,7 +101,7 @@ export async function requestChatReply({
           .get(SANTA_MERCHANT_SLUG_HEADER)
           ?.trim();
         // Shopping text can contain merchant-specific prices even without cards.
-        if (!santaMode && merchantSlug !== CONFIG.MERCHANT_SLUG.trim()) {
+        if (merchantSlug !== CONFIG.MERCHANT_SLUG.trim()) {
           throw new Error(
             merchantSlug
               ? 'Chat storefront mismatch'

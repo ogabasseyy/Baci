@@ -158,6 +158,31 @@ describe('named phone qualifiers', () => {
     expect(reply?.events[0].products[0].price).toBe(500000);
   });
 
+  it.each([
+    'in_stock',
+    'out_of_stock',
+  ] as const)('does not present a variant-free zero-stock snapshot as View options (%s)', async (availability) => {
+    const reply = await answerPhoneShopping({
+      messages: [user('How much is the iPhone 16?')],
+      currency: 'NGN',
+      search: async () => [
+        { ...iphone, has_variants: false, manage_stock: true, stock: 0 },
+      ],
+      inspect: async () => ({
+        name: iphone.name,
+        slug: 'iphone-16',
+        price: 500000,
+        currency: 'NGN',
+        availability,
+        variants: [],
+      }),
+    });
+    expect(reply?.events).toEqual([]);
+    expect(reply?.text).toContain(
+      availability === 'in_stock' ? 'In stock, ₦500,000' : 'Out of stock'
+    );
+  });
+
   it('chooses the named storage and condition listing before inspecting it', async () => {
     const names = [
       'Apple iPhone 16 128GB used',

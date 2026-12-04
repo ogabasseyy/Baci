@@ -5,6 +5,7 @@ import {
   normalizeCatalogModelPunctuation,
   TABLET_SIGNAL,
 } from './fast-catalog-language';
+import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { isIndependentTopic } from './ogabassey-commerce-context';
@@ -31,6 +32,8 @@ const CATALOG_LOOKUP =
   /\b(?:do you (?:have|carry|sell|stock)|looking for|can i (?:get|buy)|show me|find me)\b/i;
 const COMPARISON_REFERENCE =
   /\b(?:(than|to|with|vs\.?|versus|over|against)\s+(?:it|that|this|the first|the second|former|latter)|(?:it|that|this|the first|the second|former|latter)(?:\s+one)?\s+(?:compare\s+)?(?:than|to|with|vs\.?|versus|over|against))\b/i;
+const COMPARISON_OPERAND =
+  /\b(?:vs\.?|versus|against|than)\b|\b(?:and|or|with|to)\s+(?=[^.!?]{0,45}\d)/i;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 const UNSUPPORTED_REFINEMENT =
   /\b(?:dual.sim|single.sim|e.?sim|unlocked|wi.?fi.only|exclude|except|without|not|refurbished)\b/i;
@@ -58,27 +61,25 @@ function phoneOrdinal(text: string) {
   if (/\b(?:second|latter)\b/i.test(text)) return 1;
 }
 
-function namedPairOptions(
-  text: string,
-  [first, second]: ReturnType<typeof matchOgabasseyPhoneModels>,
-  model: string
-) {
-  const between = text.slice(first.end, second.start);
-  const separator =
-    /\b(?:vs\.?|versus|against)\b/i.exec(between) ??
-    /\b(?:and|or|with|to)\b|,/i.exec(between);
-  const boundary = separator ? first.end + separator.index : second.start;
-  return parsePhoneOptions(
-    model === first.model ? text.slice(0, boundary) : text.slice(boundary)
-  );
-}
-
 function displayedPhoneAt(
-  message: Message | undefined,
+  messages: Message[],
   position: number | undefined
 ): { model: string; name: string } | undefined {
-  if (message?.role !== 'assistant') return undefined;
-  const context = readOgabasseyChatCardContext(message.content);
+  let context: ReturnType<typeof readOgabasseyChatCardContext> = null;
+  for (let index = messages.length - 2; index >= 0; index--) {
+    const message = messages[index];
+    if (message.role === 'user' && COURTESY.test(message.content.trim()))
+      continue;
+    if (message.role !== 'assistant') return undefined;
+    context = readOgabasseyChatCardContext(message.content);
+    if (context) break;
+    const shopperTurn = messages[index - 1];
+    if (
+      shopperTurn?.role !== 'user' ||
+      !COURTESY.test(shopperTurn.content.trim())
+    )
+      return undefined;
+  }
   if (!context) return undefined;
   const { cards } = context;
   const card =
@@ -102,7 +103,6 @@ export function resolvePhoneIntent(messages: Message[]) {
     turns.at(-1)?.content.trim() ?? ''
   );
   const mentions = matchOgabasseyPhoneModels(latest);
-  const models = [...new Set(mentions.map(({ model }) => model))];
   const ordinal = phoneOrdinal(latest);
   if (
     nonCatalogRequest.test(latest) ||
@@ -119,13 +119,23 @@ export function resolvePhoneIntent(messages: Message[]) {
   const compare =
     COMPARE.test(latest) ||
     (budgetRefinement && /\b(?:which|either)\b/i.test(latest));
+  const namedModels = mentions.map(({ model }) => model);
+  const models =
+    compare && mentions.length === 2 ? namedModels : [...new Set(namedModels)];
   const topic = getOgabasseyPhoneSpecTopic(latest);
   const comparisonReference =
     compare && models.length === 1 ? COMPARISON_REFERENCE.exec(latest) : null;
   const comparisonWithReference = comparisonReference !== null;
+  if (
+    compare &&
+    models.length === 1 &&
+    !comparisonWithReference &&
+    COMPARISON_OPERAND.test(latest)
+  )
+    return null;
   const displayedPhone =
     (!models.length || comparisonWithReference) && REFERENCE.test(latest)
-      ? displayedPhoneAt(messages.at(-2), ordinal)
+      ? displayedPhoneAt(messages, ordinal)
       : undefined;
   if (displayedPhone && !models.length) models.push(displayedPhone.model);
 
@@ -211,7 +221,11 @@ export function resolvePhoneIntent(messages: Message[]) {
           : undefined);
       const priorOptions =
         selectedName && priorMentions.length === 2
-          ? namedPairOptions(priorText, priorMentions, selectedName)
+          ? getOgabasseyComparisonOptions(
+              priorText,
+              priorMentions,
+              priorMentions.findIndex(({ model }) => model === selectedName)
+            )
           : parsePhoneOptions(priorText);
       inherited = fillMissingOptions(
         pending,
@@ -252,7 +266,7 @@ export function resolvePhoneIntent(messages: Message[]) {
     latest,
     targets,
     topic,
-    selectionFor(model: string) {
+    selectionFor(model: string, index = targets.indexOf(model)) {
       const shared = /\b(?:both|each)\b/i.test(latest);
       if (comparisonReference && targets.length === 2) {
         const namedComesFirst = Boolean(comparisonReference[1]);
@@ -269,7 +283,7 @@ export function resolvePhoneIntent(messages: Message[]) {
         return isNamed ? options : fillMissingOptions(options, inherited);
       }
       if (mentions.length !== 2 || models.length !== 2) return selection;
-      const options = namedPairOptions(latest, mentions, model);
+      const options = getOgabasseyComparisonOptions(latest, mentions, index);
       return shared && !hasOptions(options) ? selection : options;
     },
     unsupportedSelection: UNSUPPORTED_REFINEMENT.test(latest),

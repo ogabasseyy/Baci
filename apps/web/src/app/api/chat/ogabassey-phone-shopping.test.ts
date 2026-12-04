@@ -81,6 +81,16 @@ function run(...messages: ReturnType<typeof user>[]) {
 }
 
 describe('Ekaette named phone shopping', () => {
+  it('compares the verified prices of two capacities of the same phone', async () => {
+    const { reply } = run(user('Compare iPhone 11 64GB vs iPhone 11 128GB'));
+    const result = await reply;
+    expect(result?.text).toContain('iPhone 11 (64 GB) — In stock, ₦250,000.');
+    expect(result?.text).toContain('iPhone 11 (128 GB) — In stock, ₦350,000.');
+    expect(result?.text).toContain(
+      'iPhone 11 (64 GB) has the lower starting price'
+    );
+  });
+
   it('answers price and availability for the exact model even in Pidgin', async () => {
     const { reply, inspect } = run(
       user('Abeg how much una dey sell iPhone 11 and e dey stock?')

@@ -162,3 +162,63 @@ it.each([
     model,
   ]);
 });
+
+it('keeps each storage choice when comparing two configurations of one model', () => {
+  const result = resolvePhoneIntent([
+    user('Compare iPhone 16 128GB vs iPhone 16 256GB'),
+  ]);
+  expect(result?.targets).toEqual(['iphone 16', 'iphone 16']);
+  expect(result?.selectionFor('iphone 16', 0).storage).toEqual([128]);
+  expect(result?.selectionFor('iphone 16', 1).storage).toEqual([256]);
+});
+
+it('keeps earlier comparison context after a million-naira budget', () => {
+  const shopping = [
+    user('Compare iPhone 11 and Galaxy S22 Ultra'),
+    user('Which one can I get under ₦1000000?'),
+    user('Which has the better camera?'),
+  ];
+  expect(getOgabasseyShoppingHistory(shopping)).toEqual(shopping);
+  expect(resolveOgabasseyCommerceContext(shopping).guarded).toBe(false);
+  expect(resolvePhoneIntent(shopping)?.targets).toEqual([
+    'iphone 11',
+    'galaxy s22 ultra',
+  ]);
+});
+
+it('still isolates a phone number that appears alongside a marked naira budget', () => {
+  const latest = user('What about battery life?');
+  expect(
+    getOgabasseyShoppingHistory([
+      user('Compare iPhone 11 and Galaxy S22 Ultra'),
+      user('Under ₦1000000, and 08012345678'),
+      latest,
+    ])
+  ).toEqual([latest]);
+});
+
+it('uses displayed card order through an intervening courtesy exchange', () => {
+  const shopping = [
+    user('Recommend phones for photos'),
+    {
+      role: 'assistant' as const,
+      content: appendStorefrontChatCardContext('Two options.', [
+        [
+          { id: 'one', name: 'iPhone 11' },
+          { id: 'two', name: 'Galaxy S22 Ultra' },
+        ],
+      ]),
+    },
+    user('Thank you!'),
+    { role: 'assistant' as const, content: 'You’re welcome.' },
+    user('Show me the second one'),
+  ];
+  expect(resolvePhoneIntent(shopping)?.targets).toEqual(['galaxy s22 ultra']);
+});
+
+it.each([
+  'Compare iPhone 15 vs OnePlus 12',
+  'Compare OnePlus 12 with iPhone 15',
+])('leaves a partially recognized comparison to the general responder: %s', (prompt) => {
+  expect(resolvePhoneIntent([user(prompt)])).toBeNull();
+});

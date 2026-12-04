@@ -1,6 +1,7 @@
 const STORAGE = /\b(\d{1,4})\s*([gt]b)\b/gi;
 const COLOR =
-  /\b(black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
+  /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean)\s+blue|(?:phantom|midnight|obsidian)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|alpine\s+green|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
+const EXPLICIT_COLOR = /\bcolou?r\s*[:=]\s*([\p{L}]+(?:[ -][\p{L}]+){0,2})/iu;
 
 export function parsePhoneOptions(text: string) {
   const storage = [...text.matchAll(STORAGE)].flatMap((match) => {
@@ -13,9 +14,12 @@ export function parsePhoneOptions(text: string) {
       return [];
     return [Number(match[1]) * (match[2].toLowerCase() === 'tb' ? 1024 : 1)];
   });
-  const colors = [...text.matchAll(COLOR)].map(([color]) =>
-    color.toLowerCase().replace('grey', 'gray')
-  );
+  const explicitColor = EXPLICIT_COLOR.exec(text)?.[1];
+  const colors = (
+    explicitColor
+      ? [explicitColor]
+      : [...text.matchAll(COLOR)].map(([color]) => color)
+  ).map((color) => color.toLowerCase().replace('grey', 'gray'));
   const conditions = [
     ...(/\b(?:brand[ -]+new|new)\b/i.test(text) ? ['new'] : []),
     ...(/\b(?:used|pre[ -]?owned|second[ -]?hand)\b/i.test(text)

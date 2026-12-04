@@ -1,0 +1,81 @@
+import { expect, it } from 'vitest';
+import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import { summarizePhoneFacts } from './ogabassey-phone-facts';
+import { parsePhoneOptions } from './ogabassey-phone-options';
+
+const money = new Intl.NumberFormat('en-NG', {
+  style: 'currency',
+  currency: 'NGN',
+  maximumFractionDigits: 0,
+});
+const phone: ChatwootProductCard = {
+  slug: 'iphone-13',
+  name: 'iPhone 13',
+  currency: 'NGN',
+  price: 350000,
+  availability: 'in_stock',
+  variants: [
+    {
+      id: '1',
+      price: 350000,
+      availability: 'in_stock',
+      attributes: { color: 'Blue', storage: '128 GB' },
+    },
+    {
+      id: '2',
+      price: 250000,
+      availability: 'out_of_stock',
+      attributes: { color: 'Midnight', storage: '128 GB' },
+    },
+  ],
+};
+
+it('does not substitute an in-stock color for a sold-out finish', () => {
+  const facts = summarizePhoneFacts(
+    phone,
+    parsePhoneOptions('128GB Midnight'),
+    undefined,
+    money
+  );
+  expect(facts.min).toBeUndefined();
+  expect(facts.line).toContain('Out of stock');
+});
+
+it('uses prices only from in-stock options within the requested budget', () => {
+  const facts = summarizePhoneFacts(
+    phone,
+    parsePhoneOptions('128GB Blue'),
+    { amount: 350000, exclusive: false },
+    money
+  );
+  expect(facts.min).toBe(350000);
+  expect(facts.storage).toEqual([128]);
+  expect(
+    summarizePhoneFacts(
+      phone,
+      parsePhoneOptions('128GB Blue'),
+      { amount: 350000, exclusive: true },
+      money
+    ).min
+  ).toBeUndefined();
+});
+
+it.each([
+  ['128GB eMMC', '128GB', 128],
+  ['1TB NVMe', '1TB', 1024],
+])('verifies capacities with storage-medium suffixes: %s', (catalogStorage, requestedStorage, capacity) => {
+  const card: ChatwootProductCard = {
+    ...phone,
+    variants: [
+      { ...phone.variants[0], attributes: { storage: catalogStorage } },
+    ],
+  };
+  const facts = summarizePhoneFacts(
+    card,
+    parsePhoneOptions(requestedStorage),
+    undefined,
+    money
+  );
+  expect(facts.min).toBe(350000);
+  expect(facts.storage).toEqual([capacity]);
+});

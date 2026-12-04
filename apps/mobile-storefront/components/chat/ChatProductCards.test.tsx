@@ -102,9 +102,33 @@ describe('ChatProductCards', () => {
     });
   });
 
+  it('opens a catalog-valid dotted slug with its original case', () => {
+    render(
+      <ChatProductCards
+        events={[
+          {
+            ...events[0],
+            products: [
+              { ...events[0].products[0], slug: 'iPhone-11.midnight' },
+            ],
+          },
+        ]}
+        colors={colors}
+      />
+    );
+    fireEvent.press(
+      screen.getByRole('button', { name: 'View iPhone 11, View options' })
+    );
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/product/[slug]',
+      params: { slug: 'iPhone-11.midnight' },
+    });
+  });
+
   it.each([
     '../checkout',
-    'iPhone-11',
+    '.',
+    'a..b',
   ])('omits a product with an unusable native slug %s', (slug) => {
     render(
       <ChatProductCards

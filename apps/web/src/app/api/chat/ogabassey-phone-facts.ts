@@ -11,7 +11,7 @@ export function summarizePhoneFacts(
   selection: Selection,
   budget: Budget | undefined,
   money: Intl.NumberFormat
-): { line: string; min?: number; storage: number[] } {
+): { name: string; line: string; min?: number; storage: number[] } {
   const listing = parsePhoneOptions(card.name);
   const variants = card.variants.length
     ? card.variants
@@ -35,7 +35,9 @@ export function summarizePhoneFacts(
         },
       ];
   const storageOf = (variant: (typeof variants)[number]) => {
-    const capacity = variant.attributes.storage?.match(/^(\d+)\s*([gt]b)$/i);
+    const capacity = variant.attributes.storage?.match(
+      /^(\d+(?:\.\d+)?)\s*([gt]b)(?:\s+(?:SSD|HDD|NVMe|eMMC))?$/i
+    );
     return capacity
       ? Number(capacity[1]) * (capacity[2].toLowerCase() === 'tb' ? 1024 : 1)
       : 0;
@@ -75,7 +77,7 @@ export function summarizePhoneFacts(
       : available.length && budget
         ? `In stock, but no matching option meets your ${money.format(budget.amount)} budget.`
         : 'Out of stock for the requested options.';
-    return { line: `${name} — ${reason}`, storage: [] };
+    return { name, line: `${name} — ${reason}`, storage: [] };
   }
 
   const min = Math.min(...eligible.map(({ price }) => price));
@@ -105,6 +107,7 @@ export function summarizePhoneFacts(
     colors.length ? `Colors: ${colors.join(', ')}.` : '',
   ].filter(Boolean);
   return {
+    name,
     line: `${name} — In stock, ${money.format(min)}${min < max ? `–${money.format(max)}` : ''}.${details.length ? ` ${details.join(' ')}` : ''}`,
     min,
     storage,

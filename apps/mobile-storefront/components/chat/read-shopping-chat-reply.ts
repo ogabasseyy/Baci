@@ -15,20 +15,24 @@ export async function readShoppingChatReply(response: {
     ?.split(';', 1)[0]
     .trim()
     .toLowerCase();
-  if (!text || mediaType !== storefrontAgentUiContract.mediaType)
-    return { text, events: [] };
+  if (!text) return { text, events: [] };
+  const versioned = mediaType === storefrontAgentUiContract.mediaType;
   const incompleteReply = {
     text: 'I received an incomplete reply. Please try again.',
     events: [],
   };
+  const structured = text.startsWith('{') || text.startsWith('[');
+  if (text.startsWith('<')) return incompleteReply;
+  if (!versioned && !structured && mediaType !== 'application/json') {
+    return { text, events: [] };
+  }
   let payload: unknown;
   try {
     payload = JSON.parse(text);
   } catch {
     // An intermediary can preserve the media type but replace the body.
     // Render readable plain text while keeping partial protocol JSON out of chat.
-    if (text.startsWith('{') || text.startsWith('[') || text.startsWith('<'))
-      return incompleteReply;
+    if (structured || !versioned) return incompleteReply;
     const readable =
       storefrontAgentUiContract.responseSchema.shape.text.safeParse(text);
     return readable.success
@@ -38,7 +42,7 @@ export async function readShoppingChatReply(response: {
   const parsedEnvelope = shoppingReplyEnvelope.safeParse(payload);
   if (!parsedEnvelope.success) return incompleteReply;
   const envelope = parsedEnvelope.data;
-  if (envelope.version !== 1 || !Array.isArray(envelope.events)) {
+  if (!versioned || envelope.version !== 1 || !Array.isArray(envelope.events)) {
     return { text: envelope.text, events: [] };
   }
   const events = envelope.events

@@ -51,6 +51,28 @@ describe('iOS shopping chat transport', () => {
     });
   });
 
+  it.each([
+    'text/plain',
+    'application/json',
+  ])('recovers text without cards from a mislabeled envelope (%s)', async (type) => {
+    const body = JSON.stringify({
+      version: 1,
+      text: 'Readable reply',
+      events: [
+        {
+          type: 'present_products',
+          title: 'Options',
+          intent: 'details',
+          products: [product],
+        },
+      ],
+    });
+    await expect(readShoppingChatReply(response(body, type))).resolves.toEqual({
+      text: 'Readable reply',
+      events: [],
+    });
+  });
+
   it('keeps a useful reply and valid cards when another card is invalid', async () => {
     const event = {
       type: 'present_products',

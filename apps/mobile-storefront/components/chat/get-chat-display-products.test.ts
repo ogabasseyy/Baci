@@ -1,0 +1,56 @@
+import type {
+  StorefrontAgentUiEvent,
+  StorefrontAgentUiProduct,
+} from '@baci/shared/contracts/storefront-agent-ui';
+import { getChatDisplayProducts } from './get-chat-display-products';
+
+const phone: StorefrontAgentUiProduct = {
+  id: 'one',
+  slug: 'iPhone-11.midnight',
+  name: 'iPhone 11',
+  price: 250000,
+  brand: null,
+  category: null,
+  description: null,
+  imageUrl: null,
+  manageStock: true,
+  hasVariants: true,
+  stock: 1,
+};
+const event = (
+  products: StorefrontAgentUiProduct[]
+): StorefrontAgentUiEvent => ({
+  type: 'present_products',
+  intent: 'details',
+  title: 'Phones',
+  products,
+});
+
+it('keeps real catalog paths in display order and shows each product once', () => {
+  const second = { ...phone, id: 'two', slug: 'galaxy-s24.ultra' };
+  expect(
+    getChatDisplayProducts([event([phone, second]), event([phone])]).map(
+      ({ slug }) => slug
+    )
+  ).toEqual(['iPhone-11.midnight', 'galaxy-s24.ultra']);
+});
+
+it('does not replace the first displayed product when a later event repeats its id', () => {
+  const repeated = { ...phone, slug: 'iphone-12', price: 500000 };
+  expect(getChatDisplayProducts([event([phone]), event([repeated])])).toEqual([
+    phone,
+  ]);
+});
+
+it.each([
+  null,
+  '.',
+  '..',
+  '../checkout',
+  'a..b',
+  'a/b',
+  'a--b',
+  'a'.repeat(201),
+])('drops an invalid native route segment %s', (slug) => {
+  expect(getChatDisplayProducts([event([{ ...phone, slug }])])).toEqual([]);
+});

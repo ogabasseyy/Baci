@@ -1,3 +1,4 @@
+import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
 const COMMERCE_ACTION =
@@ -9,7 +10,9 @@ const REQUEST_WORD =
 const INDEPENDENT_TOPIC =
   /^(?:(?:(?:please|can\s+you|could\s+you|would\s+you)\s+)?tell\s+me\s+(?:a|another)\s+(?:joke|story|riddle|fun\s+fact)|(?:what\s+is|what['’]s)\s+(?:artificial\s+intelligence|machine\s+learning|ai)|what\s+can\s+i\s+do\s+to\s+relax|(?:what\s+is|what['’]s)\s+(?:the\s+)?weather(?:\s+in\s+(?:lagos|abuja|nigeria))?)[\s.!?]*$/i;
 const LIKELY_PERSONAL =
-  /(?:\d[\s().+-]*){7,}|\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|number|account|password|pin|otp)\b/i;
+  /\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|number|account|password|pin|otp)\b/i;
+const LONG_NUMBER = /(?:\d[\s().+-]*){7,}/;
+const MARKED_NAIRA_AMOUNT = /₦\s*\d|\bngn\s*\d|\d\s+naira\b/i;
 const EXPLICIT_PHONE =
   /\b(?:my|our)\s+(?:phone|mobile|number)(?:\s+number)?\s*(?:is|:|=)\s*\+?\d(?:[\s().+-]*\d){6,14}\b/i;
 const ASSISTANT_PHONE_DECLARATION =
@@ -38,7 +41,11 @@ function containsEmail(text: string): boolean {
 }
 
 function isLikelyPersonal(text: string): boolean {
-  return LIKELY_PERSONAL.test(text) || containsEmail(text);
+  if (LIKELY_PERSONAL.test(text) || containsEmail(text)) return true;
+  if (!LONG_NUMBER.test(text)) return false;
+  if (!MARKED_NAIRA_AMOUNT.test(text)) return true;
+  const budget = analyzeFastCatalogBudget(text, 'NGN');
+  return !budget.price || budget.invalid || LONG_NUMBER.test(budget.searchText);
 }
 
 export function isIndependentTopic(text: string): boolean {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { brandAuthorityTaxonomy } from './brand-authority-taxonomy';
 import { buildBrandAuthorityProductFilter } from './build-brand-authority-product-filter';
 
 describe('buildBrandAuthorityProductFilter', () => {
@@ -29,6 +30,18 @@ describe('buildBrandAuthorityProductFilter', () => {
     );
   });
 
+  it('accepts every current taxonomy brand and alias', () => {
+    for (const category of brandAuthorityTaxonomy.getSupportedCategories()) {
+      for (const entry of brandAuthorityTaxonomy.getEntries(category)) {
+        expect(() =>
+          buildBrandAuthorityProductFilter(
+            brandAuthorityTaxonomy.getBrandQueryValues(entry)
+          )
+        ).not.toThrow();
+      }
+    }
+  });
+
   it.each([
     ',',
     '.',
@@ -40,6 +53,10 @@ describe('buildBrandAuthorityProductFilter', () => {
     '_',
     '"',
     '\\',
+    '!',
+    '/',
+    '=',
+    ';',
   ])('rejects %j in a brand or alias', (character) => {
     const value = `Phone${character}Pro`;
     expect(() => buildBrandAuthorityProductFilter([value])).toThrow(

@@ -1,11 +1,12 @@
-const BRAND_FILTER_METACHARACTERS = /[,().:"\\%_*]/;
+// Brand literals are embedded into a PostgREST logic expression.
+const LITERAL_BRAND_PATTERN = /^[\p{L}\p{M}\p{N} &+-]+$/u;
 
 export function buildBrandAuthorityProductFilter(
   brandValues: readonly string[]
 ): { parentFilter: string; singleBrand: string | null } {
   const brands = brandValues.map((brand) => {
     const value = brand.trim();
-    if (!value || BRAND_FILTER_METACHARACTERS.test(value)) {
+    if (!LITERAL_BRAND_PATTERN.test(value)) {
       throw new Error('Invalid brand authority filter');
     }
     return value;

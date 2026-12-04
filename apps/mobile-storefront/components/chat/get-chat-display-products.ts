@@ -5,7 +5,8 @@ import {
 } from '@baci/shared/contracts/storefront-agent-ui';
 
 export function getChatDisplayProducts(
-  events: StorefrontAgentUiEvent[]
+  events: StorefrontAgentUiEvent[],
+  onInvalidRoute?: () => void
 ): Array<StorefrontAgentUiProduct & { slug: string }> {
   const ordered = new Map<
     string,
@@ -23,6 +24,8 @@ export function getChatDisplayProducts(
       ) {
         // Map updates retain the first position while keeping the newest complete card.
         ordered.set(product.id, { ...product, slug });
+      } else {
+        onInvalidRoute?.();
       }
     }
   }

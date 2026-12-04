@@ -1,4 +1,3 @@
-import { requiresProductSelection } from '@baci/shared/lib';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
@@ -122,9 +121,6 @@ export async function answerPhoneShopping(input: {
       const facts = card
         ? summarizePhoneFacts(card, selection, budget.price, money)
         : null;
-      const needsSelection = requiresProductSelection(product);
-      const searchStockDisagrees =
-        !needsSelection && product.manage_stock && product.stock === 0;
       return {
         facts,
         spec,
@@ -133,16 +129,16 @@ export async function answerPhoneShopping(input: {
           `${product.name} is listed. I couldn’t verify its current price and stock. Open the product to check its options.`,
         productName: product.name,
         products:
-          facts?.min === undefined || searchStockDisagrees
+          facts?.min === undefined
             ? []
             : [
                 {
                   ...product,
                   price: facts.min,
+                  // The inspected listing is available, but we don't have a
+                  // verified quantity if the search snapshot says zero.
                   stock:
-                    needsSelection &&
-                    product.stock === 0 &&
-                    product.manage_stock
+                    product.manage_stock && product.stock === 0
                       ? null
                       : product.stock,
                 },

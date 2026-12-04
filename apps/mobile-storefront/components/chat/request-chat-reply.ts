@@ -113,11 +113,8 @@ export async function requestChatReply({
         const { text, events } = santaMode
           ? { text: await readChatResponseText(response), events: [] }
           : await readShoppingChatReply(response);
-        const productIds = new Set(
-          events.flatMap(({ products }) => products.map(({ id }) => id))
-        );
-        const hiddenProducts =
-          productIds.size - getChatDisplayProducts(events).length;
+        let hiddenProducts = 0;
+        getChatDisplayProducts(events, () => hiddenProducts++);
         if (hiddenProducts > 0) {
           log.warn(
             'Shopping reply contained products without usable native routes',

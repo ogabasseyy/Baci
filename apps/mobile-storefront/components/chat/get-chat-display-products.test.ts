@@ -80,3 +80,12 @@ it('accepts a valid path at the versioned contract limit', () => {
     slug
   );
 });
+
+it('counts a rejected route even if another card has the same product ID', () => {
+  const dropped = jest.fn();
+  const invalid = { ...phone, slug: '../checkout' };
+  expect(getChatDisplayProducts([event([phone, invalid])], dropped)).toEqual([
+    phone,
+  ]);
+  expect(dropped).toHaveBeenCalledTimes(1);
+});

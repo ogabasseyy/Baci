@@ -65,8 +65,11 @@ export async function readShoppingChatReply(response: {
   }
   const events: StorefrontAgentUiEvent[] = [];
   const discarded = { events: 0, products: 0 };
-  for (const event of envelope.events) {
-    if (events.length === storefrontAgentUiContract.maxEvents) break;
+  for (const [eventIndex, event] of envelope.events.entries()) {
+    if (events.length === storefrontAgentUiContract.maxEvents) {
+      discarded.events += envelope.events.length - eventIndex;
+      break;
+    }
     if (
       !event ||
       typeof event !== 'object' ||
@@ -77,9 +80,11 @@ export async function readShoppingChatReply(response: {
       continue;
     }
     const products: StorefrontAgentUiProduct[] = [];
-    for (const product of event.products) {
-      if (products.length === storefrontAgentUiContract.maxProductsPerEvent)
+    for (const [productIndex, product] of event.products.entries()) {
+      if (products.length === storefrontAgentUiContract.maxProductsPerEvent) {
+        discarded.products += event.products.length - productIndex;
         break;
+      }
       const parsed = storefrontAgentUiContract.productSchema.safeParse(product);
       if (parsed.success) products.push(parsed.data);
       else discarded.products++;

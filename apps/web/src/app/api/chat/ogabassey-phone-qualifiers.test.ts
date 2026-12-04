@@ -162,7 +162,7 @@ describe('named phone qualifiers', () => {
   it.each([
     'in_stock',
     'out_of_stock',
-  ] as const)('does not present a variant-free zero-stock snapshot as View options (%s)', async (availability) => {
+  ] as const)('uses inspected availability and avoids reporting an unverified quantity (%s)', async (availability) => {
     const reply = await answerPhoneShopping({
       messages: [user('How much is the iPhone 16?')],
       currency: 'NGN',
@@ -178,7 +178,12 @@ describe('named phone qualifiers', () => {
         variants: [],
       }),
     });
-    expect(reply?.events).toEqual([]);
+    if (availability === 'in_stock')
+      expect(reply?.events[0].products[0]).toMatchObject({
+        price: 500000,
+        stock: null,
+      });
+    else expect(reply?.events).toEqual([]);
     expect(reply?.text).toContain(
       availability === 'in_stock' ? 'In stock, ₦500,000' : 'Out of stock'
     );

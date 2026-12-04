@@ -1,4 +1,5 @@
 import { DEFAULT_MEDIA_CDN_ORIGIN } from '@/config/cdn';
+import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
 import { parseOgabasseyCdnImageProxyPath } from '@/lib/parse-ogabassey-cdn-image-proxy-path';
 
 const OGABASSEY_CDN_HOSTNAME = new URL(DEFAULT_MEDIA_CDN_ORIGIN).hostname;
@@ -65,4 +66,15 @@ export function toOgabasseySameOriginTransformUrl(url: string): string {
   }
 
   return `${OGABASSEY_SAME_ORIGIN_IMAGE_TRANSFORM_PREFIX}${remainder}${parsed.search}${parsed.hash}`;
+}
+
+/** Selects the same explicit AVIF URL for both the responsive preload and picture. */
+export function getOgabasseyAvifCandidateUrl(
+  src: string,
+  preferSameOrigin = false
+): string | null {
+  const avif = rewriteOgabasseyTransformUrlFormat(src, 'avif');
+  return avif && preferSameOrigin
+    ? toOgabasseySameOriginTransformUrl(avif)
+    : avif;
 }

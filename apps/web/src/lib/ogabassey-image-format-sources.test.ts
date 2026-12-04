@@ -79,6 +79,41 @@ describe('buildOgabasseyAvifSrcSet', () => {
 });
 
 describe('getOgabasseyImageFormatProps', () => {
+  it('keeps the CDN fallback and versions when the primary AVIF uses the storefront connection', () => {
+    const input = {
+      alt: 'Phone',
+      width: 640,
+      height: 640,
+      sizes: '100vw',
+      quality: 35,
+      src: `${CDN}/core-assets/products/phone.png?v=blue2`,
+    };
+    const direct = getOgabasseyImageFormatProps(input);
+    const local = getOgabasseyImageFormatProps({
+      ...input,
+      preferSameOriginAvif: true,
+    });
+    expect(local.avifSource?.srcSet).toBe(
+      direct.avifSource?.srcSet.replaceAll(`${CDN}/image/`, '/cdn-image/')
+    );
+    expect(local.avifSource?.srcSet).toContain(
+      'format=avif/core-assets/products/phone.png?v=blue2'
+    );
+    expect(local.imgProps).toEqual(direct.imgProps);
+    expect(local.imgProps.src).toContain(`${CDN}/image/`);
+    expect(local.imgProps.src).toContain('format=png');
+  });
+  it('leaves images outside the proxy contract on their original hosts', () => {
+    for (const src of [
+      `${CDN}/core-assets/products/phone.jpg?crop=face`,
+      'https://assets.example.com/phone.jpg',
+    ]) {
+      const input = { alt: '', width: 640, height: 640, src };
+      expect(
+        getOgabasseyImageFormatProps({ ...input, preferSameOriginAvif: true })
+      ).toEqual(getOgabasseyImageFormatProps(input));
+    }
+  });
   it('returns a valid imgProps and a null avifSource for a non-CDN (Supabase) src', () => {
     const result = getOgabasseyImageFormatProps({
       src: 'https://xyz.supabase.co/storage/v1/object/public/products/phone.jpg',

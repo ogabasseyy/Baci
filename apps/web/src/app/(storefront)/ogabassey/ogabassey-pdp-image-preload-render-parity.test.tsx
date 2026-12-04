@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
-  OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
-  OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
-} from '@/components/storefront/ogabassey/config/product-media';
+import { OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH } from '@/components/storefront/ogabassey/config/product-media';
 
 vi.mock('server-only', () => ({}));
 
@@ -29,7 +25,7 @@ vi.mock('react-dom', async (importOriginal) => {
   };
 });
 
-import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
+import { OgabasseyPdpCriticalProductImage } from '@/components/storefront/ogabassey/pdp/critical-product-image';
 import { preloadOgabasseyPdpProductResources } from './ogabassey-pdp-product-resource-hints';
 
 const CDN_PRODUCT_IMAGE =
@@ -58,13 +54,9 @@ describe('OgaBassey PDP image preload-vs-render parity', () => {
   it('renders and preloads a byte-identical AVIF srcSet through the shared builders', () => {
     // RENDER side: what the PDP hero <picture> paints for AVIF-capable browsers.
     const markup = renderToStaticMarkup(
-      <CdnFormatImage
-        alt=""
-        fill
-        minSrcSetWidth={OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH}
-        quality={OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY}
-        sizes={OGABASSEY_PDP_PRIMARY_IMAGE_SIZES}
-        src={CDN_PRODUCT_IMAGE}
+      <OgabasseyPdpCriticalProductImage
+        alt="Galaxy"
+        fallbackImage={CDN_PRODUCT_IMAGE}
       />
     );
     const renderedAvifSrcSet = extractAvifSourceSrcSet(markup);
@@ -79,7 +71,10 @@ describe('OgaBassey PDP image preload-vs-render parity', () => {
     const preloadedAvifSrcSet = options.imageSrcSet ?? '';
 
     // Both sides must be non-empty explicit AVIF, and byte-identical.
-    expect(renderedAvifSrcSet).not.toBe('');
+    expect(renderedAvifSrcSet).toMatch(/^\/cdn-image\//);
+    expect(markup).toMatch(
+      /<img[^>]+srcSet="https:\/\/cdn\.ogabassey\.com\/image\//i
+    );
     expect(renderedAvifSrcSet).toContain('format=avif');
     expect(options.type).toBe('image/avif');
     expect(preloadedAvifSrcSet).toBe(renderedAvifSrcSet);

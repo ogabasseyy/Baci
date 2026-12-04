@@ -11,6 +11,7 @@ export function getCriticalProductImageInput(alt: string, src: string) {
     decoding: 'sync',
     fetchPriority: 'high',
     fill: true,
+    preferSameOriginAvif: true,
     loading: 'eager',
     minSrcSetWidth: OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
     quality: OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,

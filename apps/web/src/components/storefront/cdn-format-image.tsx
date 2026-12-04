@@ -2,11 +2,11 @@
 
 import { type ReactEventHandler, type Ref, useState } from 'react';
 import { preload } from 'react-dom';
-import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
 import {
   getOgabasseyImageFormatProps,
   type OgabasseyImageFormatPropsInput,
 } from '@/lib/ogabassey-image-format-sources';
+import { getOgabasseyAvifCandidateUrl } from '@/lib/ogabassey-same-origin-hero-url';
 
 /**
  * Drop-in replacement for `next/image`'s `<Image>` on surfaces that render
@@ -100,7 +100,7 @@ export function CdnFormatImage({
 
   if (input.preload) {
     const avifHref = avifSource
-      ? rewriteOgabasseyTransformUrlFormat(imgProps.src, 'avif')
+      ? getOgabasseyAvifCandidateUrl(imgProps.src, input.preferSameOriginAvif)
       : null;
     if (avifSource && avifHref) {
       preload(avifHref, {

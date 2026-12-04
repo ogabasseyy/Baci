@@ -30,7 +30,7 @@ not a substitute for SEO indexing or structured-data checks.
 
 Use a fresh Chrome process for each cold navigation so one page cannot warm a CDN connection for the next. Alternate which URL runs first. Record host load during each run and keep simulated Lighthouse results separate from paints observed with Chrome throttling.
 
-Check the document response at each hop. The live CDN may send a `103 Early Hints` response before the final headers. Record the actual image-CDN `Link` hints sent by `next start` and by the local HTTPS proxy. Forward any upstream 103s without adding synthetic ones.
+Check the document response at each hop. The live CDN may send a `103 Early Hints` response before the final headers. Record the actual image-CDN `Link` hints sent by `next start` and by the local HTTPS proxy. Forward any upstream 103s without adding synthetic ones. For a product image comparison, verify the LCP node, decoded product photo and working variant controls. A 200 response can still render an application error screen.
 
 A compressing proxy can hold the first HTML chunk until later product data arrives. Compare the time the decoded image preload and picture markup become readable directly and through the proxy. With Node's Zstandard stream, `flush: constants.ZSTD_e_flush` on HTML writes preserves streaming. Static files can use normal buffered compression. Use the same proxy configuration for both local revisions and report a proxy correction separately from a storefront improvement.
 

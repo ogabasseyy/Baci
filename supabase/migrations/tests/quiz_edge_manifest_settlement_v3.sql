@@ -7,6 +7,7 @@ SET LOCAL request.jwt.claims='{"role":"quiz_edge_batch_worker"}';
 CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid,award_id uuid);
 \ir quiz_edge_manifest_settlement_v3_late_eligibility.sql
 \ir quiz_edge_archive_activation_privacy.sql
+\ir quiz_edge_manifest_settlement_v3_leaderboard.sql
 CREATE OR REPLACE FUNCTION private.transfer_quiz_prize_to_winner_v2(p_event_id uuid,p_attempt_id uuid,p_customer_id uuid)
 RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE v_award uuid;
@@ -286,23 +287,7 @@ BEGIN
         AND a.route_proof_id=voucher_proof->>'proof_id'
     ) THEN RAISE EXCEPTION 'activated voucher did not claim its reserved product order'; END IF;
 
-  PERFORM set_config('request.jwt.claim.sub', viewer::text, true);
-  PERFORM set_config('request.jwt.claims',
-    jsonb_build_object('sub',viewer,'role','authenticated')::text,true);
-  response := public.get_quiz_leaderboard_public_v2(e);
-  IF response->'manifest_reader' IS DISTINCT FROM jsonb_build_object(
-    'merchantId',m,'customerId',viewer_customer
-  ) OR response->'entries' IS DISTINCT FROM '[]'::jsonb
-    THEN RAISE EXCEPTION 'nonparticipant did not receive scoped manifest leaderboard routing'; END IF;
-
-  PERFORM set_config('request.jwt.claim.sub', gen_random_uuid()::text, true);
-  PERFORM set_config('request.jwt.claims',
-    jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated')::text,true);
-  BEGIN
-    PERFORM public.get_quiz_leaderboard_public_v2(e);
-    RAISE EXCEPTION 'outsider received manifest leaderboard routing';
-  EXCEPTION WHEN SQLSTATE 'QZ031' THEN NULL;
-  END;
+  PERFORM pg_temp.assert_archive_leaderboard_scope(e, m, viewer, viewer_customer);
 END;
 $$;
 ROLLBACK;

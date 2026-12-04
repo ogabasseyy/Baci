@@ -45,6 +45,10 @@ export class QuizControlStateStore {
   private disqualifiedAttempts: Set<string>;
   private suppressedAttempts: Set<string>;
   private deletedCustomers: Set<string>;
+  private readonly archiveModeration = new Map<
+    string,
+    { revision: number; attemptIds: Set<string>; customerIds: Set<string> }
+  >();
   private readonly maxAgeMs: number;
 
   constructor(
@@ -59,6 +63,7 @@ export class QuizControlStateStore {
     this.disqualifiedAttempts = new Set(this.snapshot.disqualifiedAttemptIds);
     this.suppressedAttempts = new Set(this.snapshot.suppressedAttemptIds);
     this.deletedCustomers = new Set(this.snapshot.deletedCustomerIds);
+    this.applyArchiveModeration(this.snapshot.archiveModeration);
   }
 
   getVersion(): number {
@@ -78,15 +83,18 @@ export class QuizControlStateStore {
    * Returns true if applied.
    */
   applySnapshot(next: QuizControlStateSnapshot): boolean {
+    const archiveModerationApplied = this.applyArchiveModeration(
+      next.archiveModeration
+    );
     if (next.version < this.snapshot.version) {
-      return false;
+      return archiveModerationApplied;
     }
     if (next.version === this.snapshot.version) {
       const nextPrivacyRev = next.privacyRevision ?? 0;
       const curPrivacyRev = this.snapshot.privacyRevision ?? 0;
       if (nextPrivacyRev < curPrivacyRev) {
         if (next.updatedAtMs <= this.snapshot.updatedAtMs) {
-          return false;
+          return archiveModerationApplied;
         }
         this.snapshot = {
           ...next,
@@ -105,7 +113,7 @@ export class QuizControlStateStore {
         nextPrivacyRev === curPrivacyRev &&
         next.updatedAtMs <= this.snapshot.updatedAtMs
       ) {
-        return false;
+        return archiveModerationApplied;
       }
       if (
         nextPrivacyRev > curPrivacyRev &&
@@ -132,6 +140,31 @@ export class QuizControlStateStore {
     this.suppressedAttempts = new Set(next.suppressedAttemptIds);
     this.deletedCustomers = new Set(next.deletedCustomerIds);
     return true;
+  }
+
+  private applyArchiveModeration(
+    overlay: QuizControlStateSnapshot['archiveModeration']
+  ): boolean {
+    if (!overlay) return false;
+    const previous = this.archiveModeration.get(overlay.eventId);
+    if (previous && previous.revision >= overlay.revision) return false;
+    this.archiveModeration.set(overlay.eventId, {
+      revision: overlay.revision,
+      attemptIds: new Set(overlay.blockedAttemptIds),
+      customerIds: new Set(overlay.blockedCustomerIds),
+    });
+    return true;
+  }
+
+  isArchivedResultExcluded(
+    eventId: string,
+    attemptId: string,
+    customerId: string
+  ): boolean {
+    const overlay = this.archiveModeration.get(eventId);
+    return Boolean(
+      overlay?.attemptIds.has(attemptId) || overlay?.customerIds.has(customerId)
+    );
   }
 
   isFresh(nowMs: number): boolean {

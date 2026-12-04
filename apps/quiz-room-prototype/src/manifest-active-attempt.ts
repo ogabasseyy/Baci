@@ -64,14 +64,23 @@ export function recoverManifestActiveAttempt(
       503
     );
 
-  const attempt = storage.exec<{ attempt_id: string; submitted_at_ms: number }>(
-    'SELECT attempt_id,submitted_at_ms FROM shard_results WHERE event_id=? AND user_id=? AND customer_id=? AND publication_version=? AND retention_expires_at_ms>? ORDER BY rank LIMIT 1',
-    reader.eventId,
-    reader.userId,
-    reader.customerId,
-    event.publicationVersion,
-    nowMs
-  ).rows[0];
+  const attempt = storage
+    .exec<{ attempt_id: string; submitted_at_ms: number }>(
+      'SELECT attempt_id,submitted_at_ms FROM shard_results WHERE event_id=? AND user_id=? AND customer_id=? AND publication_version=? AND retention_expires_at_ms>? ORDER BY rank',
+      reader.eventId,
+      reader.userId,
+      reader.customerId,
+      event.publicationVersion,
+      nowMs
+    )
+    .rows.find(
+      ({ attempt_id }) =>
+        !control.isArchivedResultExcluded(
+          reader.eventId,
+          attempt_id,
+          reader.customerId
+        )
+    );
   if (
     !attempt ||
     control.isAttemptBlocked(

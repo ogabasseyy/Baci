@@ -133,3 +133,46 @@ describe('CoordinatorPrivacyStore', () => {
     storage.close();
   });
 });
+
+it('keeps event-scoped archive exclusions across privacy replacement until expiry', ({
+  onTestFinished,
+}) => {
+  const storage = new NodeSqliteAdapter(':memory:');
+  onTestFinished(() => storage.close());
+  const store = new CoordinatorPrivacyStore(storage);
+  const input = {
+    eventId: EVENT_ID,
+    authoritative: createEmptyControlState(1000),
+    suppressedAttemptIds: [],
+    deletedCustomerIds: [],
+    updatedAtMs: 1000,
+    retentionExpiresAtMs: 10_000,
+  };
+  store.mergePrivacyState({
+    ...input,
+    archiveBlockedAttemptIds: ['old-attempt'],
+  });
+  store.mergePrivacyState({
+    ...input,
+    archiveBlockedCustomerIds: ['blocked-customer'],
+  });
+  const merged = store.mergePrivacyState({ ...input, mode: 'replace' });
+  expect(merged.archiveModeration).toEqual({
+    eventId: EVENT_ID,
+    revision: 3,
+    blockedAttemptIds: ['old-attempt'],
+    blockedCustomerIds: ['blocked-customer'],
+  });
+  expect(
+    store.applyOverlay(EVENT_ID_2, input.authoritative)?.archiveModeration
+  ).toBeUndefined();
+  store.purgeExpiredPrivacyState(10_000);
+  expect(
+    store.applyOverlay(EVENT_ID, input.authoritative)?.archiveModeration
+  ).toEqual({
+    eventId: EVENT_ID,
+    revision: 4,
+    blockedAttemptIds: [],
+    blockedCustomerIds: [],
+  });
+});

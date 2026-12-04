@@ -278,7 +278,13 @@ export class ResultShardEngine {
       row.user_id !== params.callerUserId ||
       (params.manifestFallback &&
         (!row.publication_version || row.has_award === 1)) ||
-      this.controlState.isCustomerDeleted(row.customer_id)
+      this.controlState.isCustomerDeleted(row.customer_id) ||
+      (row.publication_version &&
+        this.controlState.isArchivedResultExcluded(
+          row.event_id,
+          row.attempt_id,
+          row.customer_id
+        ))
     ) {
       return {
         attemptId: params.attemptId,
@@ -525,10 +531,19 @@ export class ResultShardEngine {
       };
     }
 
+    const isExcluded = (attemptId: string, customerId: string) =>
+      this.controlState.isArchivedResultExcluded(
+        params.eventId,
+        attemptId,
+        customerId
+      );
     const callerRow = this.persistence.getCurrentPlayer(
       params.eventId,
       params.callerUserId,
+      eventMeta.publicationVersion,
       eventMeta.publicationVersion
+        ? (row) => !isExcluded(row.attempt_id, row.customer_id)
+        : undefined
     );
     const resolvedCustomerId =
       callerRow?.customer_id ?? params.callerCustomerId ?? '';
@@ -537,6 +552,11 @@ export class ResultShardEngine {
     let callerInTop = false;
 
     for (const item of eventMeta.top100) {
+      if (
+        eventMeta.publicationVersion &&
+        isExcluded(item.attemptId, item.customerId)
+      )
+        continue;
       const displayName = await this.controlState.resolveDisplayName(
         params.eventId,
         item.attemptId,

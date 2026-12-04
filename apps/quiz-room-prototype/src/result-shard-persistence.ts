@@ -128,14 +128,16 @@ export class ResultShardPersistence {
   getCurrentPlayer(
     eventId: string,
     userId: string,
-    publicationVersion: string | undefined
+    publicationVersion: string | undefined,
+    isEligible?: (row: ShardResultRow) => boolean
   ): ShardResultRow | undefined {
-    return this.storage.exec<ShardResultRow>(
-      `SELECT * FROM shard_results WHERE event_id = ? AND user_id = ? AND publication_version IS ? ORDER BY rank ASC LIMIT 1`,
+    const { rows } = this.storage.exec<ShardResultRow>(
+      `SELECT * FROM shard_results WHERE event_id = ? AND user_id = ? AND publication_version IS ? ORDER BY rank ASC ${isEligible ? '' : 'LIMIT 1'}`,
       eventId,
       userId,
       publicationVersion ?? null
-    ).rows[0];
+    );
+    return isEligible ? rows.find(isEligible) : rows[0];
   }
 
   deleteAll(): void {

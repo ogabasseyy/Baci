@@ -1,6 +1,12 @@
 export interface QuizControlStateSnapshot {
   version: number;
   privacyRevision?: number;
+  archiveModeration?: {
+    eventId: string;
+    revision: number;
+    blockedAttemptIds: readonly string[];
+    blockedCustomerIds: readonly string[];
+  };
   updatedAtMs: number;
   cancelledEvents: Readonly<
     Record<string, { cancelledAtMs: number; reason?: string }>

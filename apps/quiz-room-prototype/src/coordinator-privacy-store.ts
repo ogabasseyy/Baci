@@ -5,12 +5,38 @@ import type { RoomStorageBackend } from './sqlite-adapter';
 export interface CoordinatorPrivacyOverlay {
   suppressedAttemptIds: string[];
   deletedCustomerIds: string[];
+  archiveModeration?: {
+    blockedAttemptIds: string[];
+    blockedCustomerIds: string[];
+  };
   publishedEvents: Record<
     string,
     QuizControlStateSnapshot['publishedEvents'][string]
   >;
   updatedAtMs: number;
   revision: number;
+}
+
+function mergeArchiveModeration(
+  previous: CoordinatorPrivacyOverlay['archiveModeration'],
+  attemptIds?: readonly string[],
+  customerIds?: readonly string[]
+): CoordinatorPrivacyOverlay['archiveModeration'] {
+  if (!attemptIds && !customerIds) return previous;
+  return {
+    blockedAttemptIds: [
+      ...new Set([
+        ...(previous?.blockedAttemptIds ?? []),
+        ...(attemptIds ?? []),
+      ]),
+    ],
+    blockedCustomerIds: [
+      ...new Set([
+        ...(previous?.blockedCustomerIds ?? []),
+        ...(customerIds ?? []),
+      ]),
+    ],
+  };
 }
 
 type PrivacyOverlayRow = {
@@ -58,6 +84,13 @@ export class CoordinatorPrivacyStore {
     return {
       ...base,
       privacyRevision: overlay.revision,
+      ...(overlay.archiveModeration && {
+        archiveModeration: {
+          eventId,
+          revision: overlay.revision,
+          ...overlay.archiveModeration,
+        },
+      }),
       suppressedAttemptIds: Array.from(
         new Set([...base.suppressedAttemptIds, ...overlay.suppressedAttemptIds])
       ),
@@ -76,6 +109,8 @@ export class CoordinatorPrivacyStore {
     authoritative: QuizControlStateSnapshot | null;
     suppressedAttemptIds: readonly string[];
     deletedCustomerIds: readonly string[];
+    archiveBlockedAttemptIds?: readonly string[];
+    archiveBlockedCustomerIds?: readonly string[];
     updatedAtMs: number;
     mode?: 'append' | 'replace';
     retentionExpiresAtMs?: number;
@@ -130,6 +165,11 @@ export class CoordinatorPrivacyStore {
       const nextOverlay: CoordinatorPrivacyOverlay = {
         suppressedAttemptIds: nextSuppressed,
         deletedCustomerIds: nextDeleted,
+        archiveModeration: mergeArchiveModeration(
+          existing?.archiveModeration,
+          params.archiveBlockedAttemptIds,
+          params.archiveBlockedCustomerIds
+        ),
         publishedEvents: nextPublished,
         updatedAtMs: Math.max(existing?.updatedAtMs ?? 0, params.updatedAtMs),
         revision: (existing?.revision ?? 0) + 1,
@@ -170,6 +210,10 @@ export class CoordinatorPrivacyStore {
           ...parsed,
           suppressedAttemptIds: [],
           deletedCustomerIds: [],
+          archiveModeration: parsed.archiveModeration && {
+            blockedAttemptIds: [],
+            blockedCustomerIds: [],
+          },
           updatedAtMs: Math.max(parsed.updatedAtMs, nowMs),
           revision: parsed.revision + 1,
         };

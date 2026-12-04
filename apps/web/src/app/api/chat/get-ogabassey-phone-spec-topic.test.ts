@@ -4,6 +4,15 @@ import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 it.each([
   ['Better for photos?', 'camera specifications'],
   ['Which lasts longer on battery?', 'battery and charging specifications'],
+  [
+    'Compare charging speed of iPhone 15 and Galaxy S24',
+    'battery and charging specifications',
+  ],
+  [
+    'Which charges faster, iPhone 15 or Galaxy S24?',
+    'battery and charging specifications',
+  ],
+  ['How does the reverse wireless charging speed compare?', null],
   ['Does it have 8GB RAM?', 'processor and memory specifications'],
   ['Does iPhone 15 support memory cards?', 'expandable storage support'],
   ['Does the Galaxy A16 take a microSD?', 'expandable storage support'],

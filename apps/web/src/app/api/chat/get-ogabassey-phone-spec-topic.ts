@@ -5,7 +5,10 @@ const SPEC_TOPICS: readonly [RegExp, EkaetteProductSpecResult['topic']][] = [
     /\b(?:camera|photography|better photos|for photos|video recording|selfie)\b/i,
     'camera specifications',
   ],
-  [/\b(?:battery|battery life)\b/i, 'battery and charging specifications'],
+  [
+    /\b(?:battery|charging\s+(?:speed|rate|power|wattage|time)|(?:wired|fast|rapid)\s+charging|charg(?:e|es|ing)\s+faster)\b/i,
+    'battery and charging specifications',
+  ],
   [
     /\b(?:gaming|performance|processor|chipset|ram|memory(?!\s+cards?\b))\b/i,
     'processor and memory specifications',
@@ -26,6 +29,7 @@ const SPEC_TOPICS: readonly [RegExp, EkaetteProductSpecResult['topic']][] = [
 export function getOgabasseyPhoneSpecTopic(
   text: string
 ): EkaetteProductSpecResult['topic'] | null | undefined {
+  if (/\breverse(?:[ -]+wireless)?[ -]+charging\b/i.test(text)) return null;
   const matches = SPEC_TOPICS.filter(([pattern]) => pattern.test(text));
   if (matches.length > 1) return null;
   if (matches.length === 1) return matches[0][1];

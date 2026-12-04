@@ -23,6 +23,7 @@ import type { ChatMessage } from './types';
 
 const log = createLogger('ChatWidget');
 const SHOPPING_STATE_HEADER = 'x-baci-shopping-state';
+const MAX_SHOPPING_STATE_LENGTH = 3500;
 
 type RequestChatReplyArgs = {
   createMessageId: (prefix: 'ai' | 'error') => string;
@@ -148,7 +149,15 @@ export async function requestChatReply({
         const state = santaMode
           ? null
           : response.headers.get(SHOPPING_STATE_HEADER);
-        const shoppingState = state && state.length <= 3500 ? state : undefined;
+        if (state && state.length > MAX_SHOPPING_STATE_LENGTH) {
+          log.warn('Shopping reply state exceeded the mobile limit', {
+            length: state.length,
+          });
+        }
+        const shoppingState =
+          state && state.length <= MAX_SHOPPING_STATE_LENGTH
+            ? state
+            : undefined;
         return {
           merchantSlug,
           shoppingState,

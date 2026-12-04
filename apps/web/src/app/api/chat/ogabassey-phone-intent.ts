@@ -32,6 +32,8 @@ const CATALOG_LOOKUP =
 const COMPARISON_OPERAND =
   /\b(?:vs\.?|versus|against|than)\b|\b(?:and|or|with|to)\s+(?=[^.!?]{0,45}\d|(?:the\s+)?(?:pro(?:\s+max)?|ultra|max|plus|mini|air|edge|lite|fe|base\s+model)\b)/i;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
+const FIRST_ORDINAL = /\b(?:first|former)\b/i;
+const SECOND_ORDINAL = /\b(?:second|latter)\b/i;
 
 type Options = ReturnType<typeof parsePhoneOptions>;
 function hasOptions(options: Options) {
@@ -44,8 +46,9 @@ function hasOptions(options: Options) {
 }
 
 function phoneOrdinal(text: string) {
-  if (/\b(?:first|former)\b/i.test(text)) return 0;
-  if (/\b(?:second|latter)\b/i.test(text)) return 1;
+  const first = FIRST_ORDINAL.test(text);
+  const second = SECOND_ORDINAL.test(text);
+  if (first !== second) return first ? 0 : 1;
 }
 
 export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
@@ -58,6 +61,8 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   );
   const mentions = matchOgabasseyPhoneModels(latest);
   const ordinal = phoneOrdinal(latest);
+  const bothOrdinals =
+    FIRST_ORDINAL.test(latest) && SECOND_ORDINAL.test(latest);
   if (shouldDeferPhoneIntent(latest, mentions.length > 0)) return null;
   const budgetRefinement = BUDGET_REFINEMENT.test(latest);
   const compare =
@@ -85,7 +90,9 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     REFERENCE.test(latest) ||
     (DETAIL.test(latest) && /^(?:(?:what|how)\s+about|and)\b/i.test(latest));
   const displayed =
-    (!models.length || comparisonWithReference) && cardReference
+    !bothOrdinals &&
+    (!models.length || comparisonWithReference) &&
+    cardReference
       ? findOgabasseyDisplayedPhone(messages, ordinal, (text) =>
           COURTESY.test(text.trim())
         )
@@ -165,6 +172,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
         break;
       if (!named.length) {
         const reference = phoneOrdinal(prior.content);
+        if (bothOrdinals && reference !== undefined) continue;
         if (
           priorOrdinal !== undefined &&
           reference !== undefined &&

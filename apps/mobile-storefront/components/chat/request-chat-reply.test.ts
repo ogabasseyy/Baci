@@ -10,11 +10,37 @@ jest.mock('expo/fetch', () => ({
 }));
 
 jest.mock('./santa-cart', () => ({ fulfilSantaCartActions: jest.fn() }));
+jest.mock('@/lib/logger', () => {
+  const warn = jest.fn();
+  return {
+    createLogger: () => ({
+      warn,
+      info: jest.fn(),
+      error: jest.fn(),
+      debug: jest.fn(),
+    }),
+  };
+});
+const mockWarn = jest.requireMock('@/lib/logger').createLogger('test').warn;
 
 const originalFetch = global.fetch;
 afterEach(() => {
   global.fetch = originalFetch;
+  mockWarn.mockClear();
   jest.mocked(fulfilSantaCartActions).mockClear();
+});
+
+it('keeps verified cards and logs only the size of an oversized state', async () => {
+  const { messages } = await request('ogabassey', true, undefined, undefined, {
+    previous: '%7Bprevious%7D',
+    next: 'x'.repeat(3501),
+  });
+  expect(messages[0]?.shoppingState).toBeUndefined();
+  expect(messages[0]?.events).toHaveLength(1);
+  expect(mockWarn).toHaveBeenCalledWith(
+    'Shopping reply state exceeded the mobile limit',
+    { length: 3501 }
+  );
 });
 
 it('keeps the latest storefront shopping state outside the visible conversation', async () => {

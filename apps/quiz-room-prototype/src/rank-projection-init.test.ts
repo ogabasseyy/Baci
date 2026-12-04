@@ -30,6 +30,7 @@ it('retries only the rank projection after committed room initialization', async
     QUIZ_ROOM: namespace(room),
     LIVE_RANK_INDEX: namespace(rank),
     QUIZ_PUBLISHED_RANK_REPLICA: namespace(vi.fn()),
+    QUIZ_PUBLISHED_RANK_READS_ENABLED: 'true',
   };
   const init = () =>
     worker.fetch(

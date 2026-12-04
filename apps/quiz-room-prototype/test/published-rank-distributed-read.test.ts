@@ -114,6 +114,7 @@ async function setup(eventId: string) {
     EVENT_COORDINATOR: readNamespace(async () => Response.json(state)),
     LIVE_RANK_INDEX: readNamespace(legacyRank),
     QUIZ_PUBLISHED_RANK_REPLICA: replica.namespace,
+    QUIZ_PUBLISHED_RANK_READS_ENABLED: 'true',
   };
   async function read(index: number) {
     const entry = submission(eventId, index);

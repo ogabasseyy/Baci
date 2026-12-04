@@ -49,6 +49,9 @@ it('authenticates each warm Worker read and projects real SQLite standings throu
     QUIZ_JWT_SECRET: secret,
     EVENT_COORDINATOR: ns(coordinator),
     LIVE_RANK_INDEX: ns(rank),
+    QUIZ_PUBLISHED_RANK_REPLICA: ns(
+      vi.fn().mockResolvedValue(new Response(null, { status: 404 }))
+    ),
   };
   try {
     engine.recordSubmissionsBatch(
@@ -205,4 +208,25 @@ it('requires an active enrolled event’s upstream confirmation and preserves te
     })
   ).rejects.toMatchObject({ status: 503 });
   expect(load).not.toHaveBeenCalled();
+});
+
+it('does not expose an unexpected upstream failure in a fanout response', async () => {
+  const { default: worker } = await import('./index');
+  const fetch = vi
+    .fn()
+    .mockRejectedValue(new Error('private upstream diagnostics'));
+  const res = await worker.fetch(
+    new Request('https://quiz.test/api/quiz/events/example/status'),
+    {
+      EVENT_COORDINATOR: {
+        idFromName: (id: string) => id,
+        get: () => ({ fetch }),
+      },
+    } as never
+  );
+  expect(res.status).toBe(500);
+  expect(await res.json()).toEqual({
+    error: 'Unexpected quiz worker error',
+    code: 'QUIZ_INTERNAL_ERROR',
+  });
 });

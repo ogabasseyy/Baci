@@ -54,6 +54,7 @@ const mf = new Miniflare({
     QUIZ_TICKET_SECRET: secret,
     QUIZ_JWT_SECRET: secret,
     QUIZ_EDGE_ADMISSION_ENABLED: 'true',
+    QUIZ_PUBLISHED_RANK_READS_ENABLED: 'true',
     QUIZ_APP_CHECK_PROJECT_NUMBER: '123',
     QUIZ_APP_CHECK_APP_IDS: 'local-app',
     SUPABASE_URL: issuer,

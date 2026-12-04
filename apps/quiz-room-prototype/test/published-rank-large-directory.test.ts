@@ -184,6 +184,7 @@ it('bounds publication and cold Worker lookup across 6500 synthetic rank ranges'
         EVENT_COORDINATOR: ns(async () => Response.json(control)),
         LIVE_RANK_INDEX: ns(fallback),
         QUIZ_PUBLISHED_RANK_REPLICA: replica.namespace,
+        QUIZ_PUBLISHED_RANK_READS_ENABLED: 'true',
       } as never
     );
     expect(result.status).toBe(200);

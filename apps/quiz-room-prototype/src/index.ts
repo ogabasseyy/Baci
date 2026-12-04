@@ -111,6 +111,7 @@ export type * from './ticket';
 interface WorkerEnv extends AdmissionBindings, QuizEventsKvEnv {
   QUIZ_READ_REPLICA?: DurableObjectNamespace<QuizReadReplicaDO>;
   QUIZ_PUBLISHED_RANK_REPLICA?: DurableObjectNamespace<PublishedRankReplicaDO>;
+  QUIZ_PUBLISHED_RANK_READS_ENABLED?: string;
   QUIZ_EDGE_ADMISSION_ENABLED?: string;
   QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
   QUIZ_APP_CHECK_APP_IDS?: string;
@@ -536,15 +537,19 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
       ctx.storage as unknown as CloudflareDoStorageLike
     );
     this.controlState = new QuizControlStateStore();
+    const replicas =
+      env.QUIZ_PUBLISHED_RANK_READS_ENABLED === 'true'
+        ? env.QUIZ_PUBLISHED_RANK_REPLICA
+        : undefined;
     this.engine = new LiveRankIndexEngine({
       storage: adapter,
       controlState: this.controlState,
-      projectionEnabled: env.QUIZ_PUBLISHED_RANK_REPLICA !== undefined,
+      projectionEnabled: replicas !== undefined,
     });
-    if (env.QUIZ_PUBLISHED_RANK_REPLICA)
+    if (replicas)
       this.projection = new PublishedRankAlarm(
         ctx.storage,
-        new PublishedRankPublisher(adapter, env.QUIZ_PUBLISHED_RANK_REPLICA),
+        new PublishedRankPublisher(adapter, replicas),
         this.engine,
         this.controlState,
         (eventId) => this.refreshControlState(eventId)
@@ -1622,7 +1627,10 @@ export default {
             getWeurStub(env.EVENT_COORDINATOR, eventId),
           getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
         });
-        if (env.QUIZ_PUBLISHED_RANK_REPLICA) {
+        if (
+          env.QUIZ_PUBLISHED_RANK_READS_ENABLED === 'true' &&
+          env.QUIZ_PUBLISHED_RANK_REPLICA
+        ) {
           const rank = getWeurStub(env.LIVE_RANK_INDEX, config.eventId);
           const started = await rank.fetch(
             'https://rank.internal/internal/start-projection',
@@ -2251,6 +2259,15 @@ export default {
         const fanoutResponse = await handleReadFanoutRoute(request, url, env);
         if (fanoutResponse) return fanoutResponse;
       } catch (error) {
+        if (!(error instanceof QuizRoomError))
+          return jsonResponse(
+            {
+              error: 'Unexpected quiz worker error',
+              code: 'QUIZ_INTERNAL_ERROR',
+            },
+            500,
+            { 'Cache-Control': 'no-store' }
+          );
         return withPublicationRetryGuidance(errorResponse(error), '5');
       }
 

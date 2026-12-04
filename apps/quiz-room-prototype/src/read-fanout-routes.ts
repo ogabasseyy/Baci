@@ -16,6 +16,7 @@ import {
 type ReadEnv = Parameters<typeof readViaReplica>[0] & {
   QUIZ_JWT_SECRET?: string;
   QUIZ_PUBLISHED_RANK_REPLICA?: RankProjectionNamespace;
+  QUIZ_PUBLISHED_RANK_READS_ENABLED?: string;
   QUIZ_TICKET_SECRET?: string;
 };
 
@@ -100,10 +101,14 @@ export async function handleReadFanoutRoute(
       readFanoutControl(env, eventId)
     );
     const input = { eventId, merchantId, customerId, userId, control, cached };
-    const board = env.QUIZ_PUBLISHED_RANK_REPLICA
+    const replicas =
+      env.QUIZ_PUBLISHED_RANK_READS_ENABLED === 'true'
+        ? env.QUIZ_PUBLISHED_RANK_REPLICA
+        : undefined;
+    const board = replicas
       ? await readPublishedRank({
           ...input,
-          namespace: env.QUIZ_PUBLISHED_RANK_REPLICA,
+          namespace: replicas,
         })
       : await readLiveFanout({
           ...input,

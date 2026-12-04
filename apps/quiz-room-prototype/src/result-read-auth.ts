@@ -70,17 +70,8 @@ export async function authenticateResultShardReader(
     secret: jwtSecret,
     nowMs,
   });
-  if (
-    options.expectedEventId &&
-    user.eventId &&
-    user.eventId !== options.expectedEventId
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_EVENT_MISMATCH',
-      'Bearer credentials do not match event',
-      403
-    );
-  }
+  // Bearer tokens authenticate the viewer. The result shard binds the exact
+  // attempt to the requested event while leaderboard reads require tenant claims.
   if (
     options.expectedEventId &&
     options.requireCustomerScope !== false &&

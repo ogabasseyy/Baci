@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import {
   clearQuizEdgeSession,
   getActiveQuizEdgeTicket,
+  getQuizEdgeSession,
   type QuizEdgeCheckInSession,
   resolveActiveQuizEdgeTicket,
   resolveQuizEdgeSessionForAttempt,
@@ -225,4 +226,39 @@ it('migrates exact-owned attempt records and refuses anonymous legacy records', 
     resolveQuizEdgeSessionForAttempt('legacy-anon', 'owner')
   ).resolves.toBeUndefined();
   clearQuizEdgeSession(EVENT_A, 'owner');
+});
+
+it('refuses expired event tickets while retaining attempt recovery metadata', async () => {
+  const now = jest
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse('2026-12-01T09:05:00.000Z'));
+  const owner = makeSession({
+    expectedUserId: 'expiry-owner',
+    ticket: makeSignedTicket(Date.parse('2026-12-01T09:10:00.000Z')),
+  });
+  try {
+    saveQuizEdgeSession(EVENT_A, owner);
+    await saveQuizEdgeAttemptSession('expired-attempt', owner);
+    expect(getQuizEdgeSession(EVENT_A, 'expiry-owner')).toEqual(owner);
+    now.mockReturnValue(Date.parse('2026-12-01T09:10:00.000Z'));
+    expect(getQuizEdgeSession(EVENT_A, 'expiry-owner')).toBeUndefined();
+    await expect(
+      resolveQuizEdgeSessionForEvent(EVENT_A, 'expiry-owner')
+    ).resolves.toBeUndefined();
+    await expect(
+      resolveQuizEdgeSessionForAttempt('expired-attempt', 'expiry-owner')
+    ).resolves.toEqual(owner);
+
+    const coldOwner = { ...owner, expectedUserId: 'cold-expiry-owner' };
+    await SecureStore.setItemAsync(
+      `quiz.edge.event.${EVENT_A}.cold-expiry-owner`,
+      JSON.stringify(coldOwner)
+    );
+    await expect(
+      resolveQuizEdgeSessionForEvent(EVENT_A, 'cold-expiry-owner')
+    ).resolves.toBeUndefined();
+  } finally {
+    clearQuizEdgeSession(EVENT_A, 'expiry-owner');
+    now.mockRestore();
+  }
 });

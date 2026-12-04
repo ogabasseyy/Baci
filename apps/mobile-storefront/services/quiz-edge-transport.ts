@@ -1,8 +1,10 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import type { z } from 'zod';
 import {
   quizV2ActiveAttemptResponseSchema,
   quizV2AttemptResponseSchema,
 } from '@/schemas/quiz-schemas';
+import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
 import { runWithEdgeAttestationRetry } from './quiz-edge-events';
 import {
   clearQuizEdgeSession,
@@ -52,6 +54,16 @@ async function fetchEdgeJson<T>(
   maxAttempts: number,
   extraHeaders?: Record<string, string>
 ): Promise<T> {
+  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(session.edgeBaseUrl, {
+    allowUnconfiguredLegacy: true,
+  });
+  if (!edgeBaseUrl)
+    throw new QuizServiceError(
+      'Quiz worker does not match this app configuration.',
+      'QUIZ_EDGE_URL_MISMATCH',
+      503
+    );
+
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const controller = new AbortController();
@@ -62,8 +74,10 @@ async function fetchEdgeJson<T>(
     }, QUIZ_REQUEST_TIMEOUT_MS);
 
     try {
-      const response = await fetch(`${session.edgeBaseUrl}${path}`, {
+      const response = await expoFetch(`${edgeBaseUrl}${path}`, {
         method: 'POST',
+        redirect: 'error',
+        credentials: 'omit',
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',

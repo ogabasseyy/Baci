@@ -11,7 +11,9 @@ import {
 
 const mockRequestQuizV2 = jest.fn();
 const mockGetQuizAttestationHeaders = jest.fn();
-
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));
 jest.mock('./quiz-request', () => ({
   QUIZ_CONTRACT_HEADER: 'X-Baci-Quiz-Contract',
   QUIZ_CONTRACT_VERSION: '2',
@@ -22,25 +24,21 @@ jest.mock('./quiz-request', () => ({
   isSafeQuizEdgeBaseUrl: (url: string) => url.startsWith('https://'),
   requestQuizV2: (...args: unknown[]) => mockRequestQuizV2(...args),
 }));
-
 jest.mock('@/services/quiz-auth-headers', () => ({
   getQuizAuthHeaders: jest.fn(async () => ({
     headers: { Authorization: 'Bearer test-jwt' },
   })),
 }));
-
 jest.mock('./quiz-app-attestation', () => ({
   getQuizAttestationHeaders: (...args: unknown[]) =>
     mockGetQuizAttestationHeaders(...args),
 }));
-
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '22222222-2222-4222-8222-222222222222';
 const MERCHANT_ID = '33333333-3333-4333-8333-333333333333';
 const ADMISSION_ID = '44444444-4444-4444-8444-444444444444';
 const ATTEMPT_ID = '55555555-5555-4555-8555-555555555555';
 const QUESTION_ID = '66666666-6666-4666-8666-666666666666';
-
 const MOCK_CHECK_IN = {
   admissionId: ADMISSION_ID,
   eventId: EVENT_ID,
@@ -57,7 +55,6 @@ const MOCK_CHECK_IN = {
   edgeBaseUrl: 'https://quiz-edge.ogabassey.com/',
   ticket: 'bqt1.eyJ0ZXN0IjoxfQ.sig123',
 };
-
 const MOCK_ATTEMPT_RESPONSE = {
   attemptId: ATTEMPT_ID,
   eventId: EVENT_ID,
@@ -85,11 +82,16 @@ describe('quiz-edge-transport', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.parse('2026-12-01T18:05:00.000Z'));
     clearQuizEdgeSession(EVENT_ID, USER_ID);
     mockGetQuizAttestationHeaders.mockResolvedValue({
       'X-Firebase-AppCheck': 'attest-token',
     });
   });
+
+  afterEach(() => jest.restoreAllMocks());
 
   afterAll(() => {
     global.fetch = originalFetch;
@@ -239,6 +241,8 @@ describe('quiz-edge-transport', () => {
   });
 
   it('automatically requests attestation challenge and retries startQuizEdgeAttempt on QUIZ_ATTESTATION_REQUIRED', async () => {
+    const previous = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = 'https://quiz-edge.ogabassey.com';
     const fetchMock = jest
       .fn()
       .mockResolvedValueOnce({
@@ -288,5 +292,7 @@ describe('quiz-edge-transport', () => {
         }),
       })
     );
+    if (previous === undefined) delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = previous;
   });
 });

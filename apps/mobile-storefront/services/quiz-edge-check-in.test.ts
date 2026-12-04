@@ -34,7 +34,6 @@ jest.mock('./quiz-request', () => ({
   isSafeQuizEdgeBaseUrl: () => true,
   requestQuizV2: jest.fn(),
 }));
-
 const input = {
   acceptedRulesVersion: 'rules',
   checkInRequestId: 'check-in',
@@ -53,7 +52,6 @@ const pass = {
   edgeBaseUrl: 'https://edge.example',
 };
 const originalFlag = process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
-
 beforeEach(() => {
   jest.resetAllMocks();
   jest
@@ -61,13 +59,11 @@ beforeEach(() => {
     .mockResolvedValue({ 'X-Firebase-AppCheck': 'token' });
   process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = 'true';
 });
-
 afterEach(() => {
   if (originalFlag === undefined)
     delete process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
   else process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = originalFlag;
 });
-
 it('recovers from a rejected cached pass exactly once with the same check-in request', async () => {
   const invalid = new QuizServiceError('expired', 'QUIZ_PASS_INVALID', 401);
   jest.mocked(quizPlayerPassStore.readPlayerPass).mockResolvedValue(pass);
@@ -86,7 +82,6 @@ it('recovers from a rejected cached pass exactly once with the same check-in req
     'check-in'
   );
 });
-
 it('does not mint when a legacy event accepts normal origin check-in', async () => {
   jest.mocked(requestQuizV2).mockResolvedValue({
     ticket: 'signed-ticket',
@@ -99,7 +94,6 @@ it('does not mint when a legacy event accepts normal origin check-in', async () 
   expect(admitWithPlayerPass).not.toHaveBeenCalled();
   expect(requestQuizV2).toHaveBeenCalledTimes(1);
 });
-
 it('mints once if legacy origin requires existing app attestation', async () => {
   jest
     .mocked(requestQuizV2)
@@ -282,13 +276,25 @@ it('rejects absent attestation before sending a pinned-event origin check-in', a
   expect(admitWithPlayerPass).not.toHaveBeenCalled();
 });
 
-it('does not save a pinned-event fallback ticket carrying an untrusted Worker URL', async () => {
-  jest.mocked(requestQuizV2).mockResolvedValueOnce({
-    ticket: 'signed-ticket',
-    edgeBaseUrl: 'https://untrusted.example',
-  });
-  await expect(checkInQuizEdgeEvent(input)).rejects.toMatchObject({
-    code: 'QUIZ_EDGE_URL_MISMATCH',
-  });
-  expect(admitWithPlayerPass).not.toHaveBeenCalled();
+it.each([
+  true,
+  false,
+])('does not save an origin ticket with an untrusted Worker URL (edge lane: %s)', async (edgeAdmissionEnabled) => {
+  const saved = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+  process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = 'https://edge.example/prefix';
+  try {
+    jest.mocked(requestQuizV2).mockResolvedValueOnce({
+      ticket: 'signed-ticket',
+      edgeBaseUrl: 'https://untrusted.example',
+    });
+    await expect(
+      checkInQuizEdgeEvent({ ...input, edgeAdmissionEnabled })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_EDGE_URL_MISMATCH',
+    });
+    expect(admitWithPlayerPass).not.toHaveBeenCalled();
+  } finally {
+    if (saved === undefined) delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = saved;
+  }
 });

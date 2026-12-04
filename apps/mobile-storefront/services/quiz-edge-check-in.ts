@@ -129,9 +129,9 @@ async function checkInWithCachedPass(
         useCache
       );
     if ('ticket' in origin) {
-      const edgeBaseUrl = usePlayerPass
-        ? getConfiguredQuizEdgeBaseUrl(origin.edgeBaseUrl)
-        : origin.edgeBaseUrl.replace(/\/$/, '');
+      const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(origin.edgeBaseUrl, {
+        allowUnconfiguredLegacy: !usePlayerPass,
+      });
       if (edgeBaseUrl === null)
         throw new QuizServiceError(
           'Quiz check-in endpoint does not match this app configuration.',

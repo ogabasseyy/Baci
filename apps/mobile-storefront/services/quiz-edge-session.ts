@@ -165,13 +165,16 @@ export async function resolveQuizEdgeSessionForEvent(
   if (!expectedUserId) return undefined;
   const key = sessionKey(eventId, expectedUserId);
   const cached = activeEdgeSessions.get(key);
-  if (cached) return cached;
+  if (cached)
+    return isUsableEdgeTicketSession(cached, Date.now()) ? cached : undefined;
   const session = await quizEdgeSessionStorage.read(
     'event',
     eventId,
     expectedUserId,
     parseStoredEdgeSession,
-    (stored) => stored.eventId === eventId
+    (stored) =>
+      stored.eventId === eventId &&
+      isUsableEdgeTicketSession(stored, Date.now())
   );
   if (session) activeEdgeSessions.set(key, session);
   return session;
@@ -182,7 +185,10 @@ export function getQuizEdgeSession(
   expectedUserId?: string
 ): QuizEdgeCheckInSession | undefined {
   if (!expectedUserId) return undefined;
-  return activeEdgeSessions.get(sessionKey(eventId, expectedUserId));
+  const session = activeEdgeSessions.get(sessionKey(eventId, expectedUserId));
+  return session && isUsableEdgeTicketSession(session, Date.now())
+    ? session
+    : undefined;
 }
 
 export function getQuizEdgeSessionForAttempt(

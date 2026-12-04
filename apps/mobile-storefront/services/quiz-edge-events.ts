@@ -1,7 +1,7 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import { quizEventsResponseSchema } from '@/schemas/quiz-schemas';
 import { getQuizAuthHeaders } from '@/services/quiz-auth-headers';
 import {
-  isSafeQuizEdgeBaseUrl,
   QUIZ_EDGE_READ_TIMEOUT_MS,
   QUIZ_REQUEST_TIMEOUT_MS,
 } from '@/services/quiz-request';
@@ -128,7 +128,8 @@ export async function requestQuizEdgeAttestationNonce(
   edgeBaseUrl: string,
   eventId: string
 ): Promise<string | null> {
-  if (!isSafeQuizEdgeBaseUrl(edgeBaseUrl)) return null;
+  const pinnedBaseUrl = getConfiguredQuizEdgeBaseUrl(edgeBaseUrl);
+  if (!pinnedBaseUrl) return null;
   const authResult = await getQuizAuthHeaders().catch(() => null);
   const authorization = authResult?.headers.Authorization;
   if (!authorization) return null;
@@ -136,10 +137,12 @@ export async function requestQuizEdgeAttestationNonce(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(
-      `${edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/attestation/challenge`,
+    const response = await expoFetch(
+      `${pinnedBaseUrl}/api/quiz/attestation/challenge`,
       {
         method: 'POST',
+        redirect: 'error',
+        credentials: 'omit',
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',

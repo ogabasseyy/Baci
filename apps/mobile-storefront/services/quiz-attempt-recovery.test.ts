@@ -2,7 +2,9 @@ import { jest } from '@jest/globals';
 import type { FetchImplementation } from '@/types/fetch';
 
 const mockFetch = jest.fn<FetchImplementation>();
-global.fetch = mockFetch;
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -14,10 +16,21 @@ jest.mock('@/lib/supabase', () => ({
   },
 }));
 
+jest.mock('@/stores/auth-store', () => ({
+  useAuthStore: { getState: () => ({ user: null }) },
+}));
+
 const { recoverActiveQuizAttempt } =
   require('./quiz-attempt-recovery') as typeof import('./quiz-attempt-recovery');
 
 describe('recoverActiveQuizAttempt', () => {
+  const originalFetch = global.fetch;
+  beforeEach(() => {
+    global.fetch = mockFetch;
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
   it('uses owner-safe event lookup and keeps the fingerprint out of the URL', async () => {
     mockFetch.mockResolvedValueOnce(
       new Response(

@@ -26,7 +26,6 @@ jest.mock('@/lib/supabase', () => ({
 }));
 
 const eventId = '11111111-1111-4111-8111-111111111111';
-const attemptId = '33333333-3333-4333-8333-333333333333';
 const baseUrl = 'https://origin.example';
 const endsAt = '2026-12-01T09:15:00.000Z';
 const reopenedAt = '2026-12-01T09:17:00.000Z';
@@ -36,6 +35,9 @@ it.each([
   [false, false],
   [false, true],
 ])('restores a terminal result after cold start (cached ticket: %s, cancelled: %s)', async (hasAttemptTicket, cancelled) => {
+  const attemptId = hasAttemptTicket
+    ? '33333333-3333-4333-8333-333333333333'
+    : '44444444-4444-4444-8444-444444444444';
   const mockFetch = jest.fn<FetchImplementation>();
   const originalFetch = global.fetch;
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.parse(reopenedAt));

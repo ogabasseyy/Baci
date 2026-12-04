@@ -58,9 +58,9 @@ END $$;
 -- Keep the exact billed item set and merchant-linked physical IDs. Provider
 -- additions/removals hold; fresh monetary values belong in the Jumia cache.
 CREATE FUNCTION jumia_order_private.reconcile_work_overlap_items(p_canonical uuid,p_items jsonb)
-RETURNS boolean LANGUAGE plpgsql VOLATILE STRICT SET search_path=''
-SET "baci.order_notification_outbox.suppress_enqueue"='true' AS $$
+RETURNS boolean LANGUAGE plpgsql VOLATILE STRICT SET search_path='' AS $$
 DECLARE protected_before jsonb; protected_after jsonb; tax_before jsonb; tax_after jsonb;
+  previous_suppression text;
 BEGIN
   IF (SELECT count(*) FROM public.order_items c WHERE c.order_id=p_canonical)<>jsonb_array_length(p_items)
     OR EXISTS(SELECT FROM public.order_items c WHERE c.order_id=p_canonical AND
@@ -77,12 +77,16 @@ BEGIN
   SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]') INTO tax_before FROM (SELECT t.*,t.xmin::text AS tuple_version
     FROM public.order_tax_subtotals t WHERE t.order_id=p_canonical ORDER BY t.id LIMIT 129 FOR UPDATE NOWAIT) s;
   IF jsonb_array_length(tax_before)>128 THEN RETURN false; END IF;
+  -- Scope the local override to the child write; a failed write rolls it back with the statement.
+  previous_suppression:=current_setting('baci.order_notification_outbox.suppress_enqueue',true);
+  PERFORM set_config('baci.order_notification_outbox.suppress_enqueue','true',true);
   UPDATE public.order_items c SET name=x.name,image_url=x.image_url,item_description=x.item_description,
       sellers_item_id=x.sellers_item_id,fulfillment_data=c.fulfillment_data||x.fulfillment_data
     FROM jsonb_to_recordset(p_items) x(name text,image_url text,item_description text,sellers_item_id text,fulfillment_data jsonb)
     WHERE c.order_id=p_canonical AND c.fulfillment_data->>'jumia_order_item_id'=x.fulfillment_data->>'jumia_order_item_id'
       AND ROW(c.name,c.image_url,c.item_description,c.sellers_item_id,c.fulfillment_data)
         IS DISTINCT FROM ROW(x.name,x.image_url,x.item_description,x.sellers_item_id,c.fulfillment_data||x.fulfillment_data);
+  PERFORM set_config('baci.order_notification_outbox.suppress_enqueue',coalesce(previous_suppression,''),true);
   -- Even a descriptive child update runs the tax aggregation trigger. Refuse
   -- and roll back any indirect order or physical tax-breakdown change.
   SELECT to_jsonb(o)-'updated_at' INTO protected_after FROM public.orders o WHERE id=p_canonical;

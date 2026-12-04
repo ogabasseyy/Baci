@@ -34,15 +34,23 @@ def main():
     env['PGOPTIONS'] = '-c timezone=UTC'
     with tempfile.TemporaryDirectory(prefix='jumia-overlap-', dir='/tmp') as sock:
         data = sock + '/db'
-        subprocess.run(['initdb', '-D', data, '-A', 'trust', '-U', 'postgres',
+        subprocess.run(['initdb', '-D', data, '-A', 'trust', '-U', 'fixture_admin',
                         '--no-locale', '-E', 'UTF8'], check=True, env=env,
                        stdout=subprocess.DEVNULL)
         ctl = ['pg_ctl', '-D', data, '-w']
         subprocess.run(ctl + ['start', '-l', sock + '/postgres.log', '-o',
                               f"-k {sock} -c listen_addresses=''"], check=True, env=env)
         try:
-            psql = ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-h', sock,
-                    '-U', 'postgres', '-d', 'postgres']
+            connection = ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-h', sock,
+                          '-d', 'postgres']
+            admin = connection + ['-U', 'fixture_admin']
+            psql = connection + ['-U', 'postgres']
+            # Fixture bootstrapping creates roles and objects. Replay the target
+            # migration only after removing superuser from their owner.
+            subprocess.run(admin + [
+                '-c', 'CREATE ROLE postgres LOGIN SUPERUSER',
+                '-c', 'GRANT CREATE ON SCHEMA public TO postgres',
+            ], check=True, env=env, timeout=25)
             subprocess.run(psql + [
                 '-f', HERE / 'jumia_order_scheduler_storage_fixture.inc.sql',
                 '-f', HERE / 'jumia_order_durable_window_fixture.inc.sql',
@@ -58,12 +66,17 @@ def main():
                 MIGRATIONS / '20261203121500_jumia_order_scheduler_notification_writer.sql',
                 MIGRATIONS / '20261203180000_jumia_order_durable_window.sql',
             ]
-            overlap = MIGRATIONS / '20261203186000_jumia_order_cross_window_overlap.sql'
-            if overlap.exists():
-                sources.append(overlap)
-            sources.append(HERE / 'jumia_order_cross_window_overlap.sql')
             for source in sources:
                 subprocess.run(psql + ['-f', source], check=True, env=env, timeout=25)
+            subprocess.run(admin + ['-c', 'ALTER ROLE postgres NOSUPERUSER'],
+                           check=True, env=env, timeout=25)
+            subprocess.run(psql + [
+                '-v', 'VERBOSITY=verbose',
+                '-f', MIGRATIONS / '20261203186000_jumia_order_cross_window_overlap.sql',
+                '-f', HERE / 'jumia_order_cross_window_overlap_suppression.inc.sql',
+            ], check=True, env=env, timeout=25)
+            subprocess.run(admin + ['-f', HERE / 'jumia_order_cross_window_overlap.sql'],
+                           check=True, env=env, timeout=25)
         finally:
             subprocess.run(ctl + ['stop', '-m', 'fast'], check=True, env=env)
 

@@ -16,11 +16,14 @@ interface Props {
 export function ChatProductCards({ events, colors }: Props) {
   const { data: merchant } = useMerchant();
   const currency = merchant?.payout_currency?.trim();
-  const { format: formatPrice } = new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: currency && /^[a-z]{3}$/i.test(currency) ? currency : 'NGN',
-    minimumFractionDigits: 0,
-  });
+  const priceFormatter =
+    currency && /^[a-z]{3}$/i.test(currency)
+      ? new Intl.NumberFormat('en-NG', {
+          style: 'currency',
+          currency,
+          minimumFractionDigits: 0,
+        })
+      : null;
   return getChatDisplayProducts(events).map((product) => {
     const { imageUrl, slug } = product;
     // Legacy HTTP thumbnails use a placeholder. The card remains selectable.
@@ -37,7 +40,7 @@ export function ChatProductCards({ events, colors }: Props) {
         ? 'View options'
         : product.manageStock && product.stock === 0
           ? 'Out of stock'
-          : formatPrice(product.price);
+          : (priceFormatter?.format(product.price) ?? 'View price');
     return (
       <Pressable
         key={product.id}

@@ -31,3 +31,15 @@ it.each([
     256,
   ]);
 });
+
+it('does not mistake a color disjunction for the comparison boundary', () => {
+  const prompt = 'Compare iPhone 15 in black or white with Galaxy S22 in blue';
+  const phones = matchOgabasseyPhoneModels(prompt);
+  expect(getOgabasseyComparisonOptions(prompt, phones, 0).colors).toEqual([
+    'black',
+    'white',
+  ]);
+  expect(getOgabasseyComparisonOptions(prompt, phones, 1).colors).toEqual([
+    'blue',
+  ]);
+});

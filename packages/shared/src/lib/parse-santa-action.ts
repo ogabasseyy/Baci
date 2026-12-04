@@ -94,6 +94,7 @@ export function stripSantaActions(
 ): string {
   const stripped = content.replace(SANTA_ACTION_GLOBAL_PATTERN, '');
   if (options.preserveLineBreaks) {
+    if (stripped === content) return content;
     return stripped
       .replace(/[^\S\r\n]{2,}/g, ' ')
       .replace(/[^\S\r\n]+(?=$|[.,!?;:])/gm, '')

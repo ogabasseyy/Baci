@@ -58,11 +58,14 @@ it.each([
   expect(reply?.events[0].products.map(({ id }) => id)).toEqual(['galaxy']);
 });
 
-it('respects separate price ceilings on the two phones in a comparison', async () => {
+it.each([
+  [' under ₦500,000', 450000],
+  ['', 600000],
+] as const)('respects an operand price ceiling with the other phone%s', async (secondLimit, secondPrice) => {
   const reply = await answerPhoneShopping({
     messages: [
       user(
-        'Compare iPhone 16 under ₦550,000 with Galaxy S22 Ultra under ₦500,000'
+        `Compare iPhone 16 under ₦550,000 with Galaxy S22 Ultra${secondLimit}`
       ),
     ],
     currency: 'NGN',
@@ -73,7 +76,7 @@ it('respects separate price ceilings on the two phones in a comparison', async (
         slug === expensivePhone.slug ? expensivePhone.name : cheaperPhone.name,
       slug,
       currency: 'NGN',
-      price: slug === expensivePhone.slug ? 525000 : 450000,
+      price: slug === expensivePhone.slug ? 525000 : secondPrice,
       availability: 'in_stock',
       variants: [],
     }),

@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import { ChatProductCards } from './ChatProductCards';
 
 const mockPush = jest.fn();
-let mockCurrency = 'NGN';
+let mockCurrency: string | undefined = 'NGN';
 jest.mock('@/hooks/use-merchant', () => ({
   useMerchant: () => ({ data: { payout_currency: mockCurrency } }),
 }));
@@ -86,6 +86,31 @@ describe('ChatProductCards', () => {
       );
       expect(
         screen.getByRole('button', { name: /View Galaxy S22 Ultra, .*\$500/ })
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('₦500')).toBeNull();
+    } finally {
+      mockCurrency = 'NGN';
+    }
+  });
+
+  it('links to the listing without guessing its currency while merchant data is unresolved', () => {
+    mockCurrency = undefined;
+    try {
+      render(
+        <ChatProductCards
+          events={[
+            {
+              ...events[0],
+              products: [{ ...events[0].products[1], price: 500, stock: 2 }],
+            },
+          ]}
+          colors={colors}
+        />
+      );
+      expect(
+        screen.getByRole('button', {
+          name: 'View Galaxy S22 Ultra, View price',
+        })
       ).toBeOnTheScreen();
       expect(screen.queryByText('₦500')).toBeNull();
     } finally {

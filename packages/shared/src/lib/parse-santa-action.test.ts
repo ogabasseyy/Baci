@@ -199,4 +199,9 @@ describe('stripSantaActions', () => {
       )
     ).toBe('First phone in stock.\n\nSecond phone is out of stock.');
   });
+
+  it('leaves shopping text intact when it only mentions the marker', () => {
+    const reply = 'ACTION:ADD_TO_CART is a label.  No item was added.';
+    expect(stripSantaActions(reply, { preserveLineBreaks: true })).toBe(reply);
+  });
 });

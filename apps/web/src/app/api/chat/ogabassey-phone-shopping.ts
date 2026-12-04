@@ -5,6 +5,7 @@ import { createChatPresentationEventCollector } from './create-chat-presentation
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { ACCESSORY_SIGNAL } from './fast-catalog-language';
 import type { FastCatalogReply } from './fast-catalog-reply';
+import { getOgabasseyComparisonBudgets } from './get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
@@ -59,13 +60,12 @@ export async function answerPhoneShopping(input: {
           getOgabasseyComparisonClause(intent.latest, named, index)
         )
       : [];
-  const clauseBudgets = clauses.map((clause) =>
-    analyzeFastCatalogBudget(clause, input.currency)
+  const perPhoneBudget = getOgabasseyComparisonBudgets(
+    clauses,
+    named[0]?.end ?? 0,
+    input.currency
   );
-  const distinctBudgets =
-    clauseBudgets.length === 2 &&
-    clauseBudgets.every(({ hasBudget }) => hasBudget);
-  if (distinctBudgets && clauseBudgets.some(({ price }) => !price)) return null;
+  if (perPhoneBudget === null) return null;
   const money = new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency: input.currency,
@@ -85,7 +85,7 @@ export async function answerPhoneShopping(input: {
               getOgabasseyPhoneSpecTopic(clause) ?? undefined
             )
           : intent.unsupportedSelection;
-      const limit = distinctBudgets ? clauseBudgets[index].price : budgetLimit;
+      const limit = perPhoneBudget ? perPhoneBudget[index] : budgetLimit;
       const family = model.startsWith('iphone se ') ? 'iphone se' : model;
       const products = await input.search(family).catch(() => null);
       if (!products)

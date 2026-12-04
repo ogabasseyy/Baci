@@ -14,6 +14,7 @@ export function assertAdmissionEligible(
   const confirmed = state?.sourceConfirmedAtMs;
   if (
     !state ||
+    !Array.isArray(state.admissionAgeBlockedCustomerIds) ||
     typeof confirmed !== 'number' ||
     !Number.isSafeInteger(confirmed) ||
     confirmed <= 0 ||
@@ -31,6 +32,7 @@ export function assertAdmissionEligible(
       : new QuizControlStateStore(state);
   if (
     state.admissionClosed ||
+    state.admissionAgeBlockedCustomerIds.includes(subject.customerId) ||
     index.isEventCancelled(subject.eventId) ||
     index.getPublishedEvent(subject.eventId) ||
     index.isCustomerDeleted(subject.customerId) ||

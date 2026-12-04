@@ -12,6 +12,8 @@ it('suspends admission after the source stops while the coordinator keeps refres
   engine.setControlState('event', {
     ...createEmptyControlState(1000),
     sourceConfirmedAtMs: 1000,
+
+    admissionAgeBlockedCustomerIds: [],
   });
   const subject = { eventId: 'event', customerId: 'customer', userId: 'user' };
   expect(() =>
@@ -28,4 +30,26 @@ it('suspends admission after the source stops while the coordinator keeps refres
       61001
     )
   ).toThrow('source');
+});
+
+it('blocks admission only for an exact age marker with a complete fresh observation', () => {
+  const subject = { eventId: 'event', customerId: 'customer', userId: 'user' };
+  const base = {
+    ...createEmptyControlState(1_000),
+    sourceConfirmedAtMs: 1_000,
+  };
+  expect(() => assertAdmissionEligible(base, subject, 1_001)).toThrow('stale');
+  expect(() =>
+    assertAdmissionEligible(
+      { ...base, admissionAgeBlockedCustomerIds: ['another-customer'] },
+      subject,
+      1_001
+    )
+  ).not.toThrow();
+
+  const corrected = { ...base, admissionAgeBlockedCustomerIds: ['customer'] };
+  expect(() => assertAdmissionEligible(corrected, subject, 1_001)).toThrow(
+    'Admission unavailable'
+  );
+  expect(corrected.blockedCustomerKeys).toEqual([]);
 });

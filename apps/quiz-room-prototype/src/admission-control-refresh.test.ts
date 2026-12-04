@@ -11,6 +11,8 @@ it('shares stale control refreshes and uses the source observation as freshness'
   const snapshot = {
     ...createEmptyControlState(100_000),
     sourceConfirmedAtMs: 100_000,
+
+    admissionAgeBlockedCustomerIds: [],
   };
   const fetchSnapshot = vi.fn().mockResolvedValue(Response.json(snapshot));
 

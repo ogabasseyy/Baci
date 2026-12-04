@@ -4,6 +4,7 @@ const sourceSchema = z.object({
   confirmedAtMs: z.number().int().positive(),
   cancelled: z.boolean(),
   admissionClosed: z.boolean(),
+  admissionAgeBlockedCustomerIds: z.array(z.string()),
   revokedTesterKeys: z.array(z.string()),
   blockedCustomerKeys: z.array(z.string()),
   deletedCustomerIds: z.array(z.string()),

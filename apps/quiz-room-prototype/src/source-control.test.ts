@@ -22,6 +22,7 @@ it('refreshes authorization only from a newer upstream observation, including wh
       confirmedAtMs: 1000,
       cancelled: false,
       admissionClosed: false,
+      admissionAgeBlockedCustomerIds: [],
       revokedTesterKeys: [],
       blockedCustomerKeys: [],
       deletedCustomerIds: [],
@@ -34,6 +35,7 @@ it('refreshes authorization only from a newer upstream observation, including wh
       ...first,
       confirmedAtMs: 4000,
       blockedCustomerKeys: ['event:customer'],
+      admissionAgeBlockedCustomerIds: ['another-customer'],
     });
     coordinator.recordSourceControl(eventId, first);
     const fresh = coordinator.getControlState(eventId);
@@ -41,6 +43,7 @@ it('refreshes authorization only from a newer upstream observation, including wh
       'event:manual',
       'event:customer',
     ]);
+    expect(fresh?.admissionAgeBlockedCustomerIds).toEqual(['another-customer']);
     expect(() => assertAdmissionEligible(fresh, subject, 5000)).toThrow(
       'Admission unavailable'
     );

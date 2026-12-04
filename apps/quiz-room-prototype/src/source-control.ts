@@ -33,6 +33,7 @@ export class SourceControlStore {
       ...base,
       sourceConfirmedAtMs: s.confirmedAtMs,
       admissionClosed: s.admissionClosed,
+      admissionAgeBlockedCustomerIds: s.admissionAgeBlockedCustomerIds,
       revokedTesterKeys: union(base.revokedTesterKeys, s.revokedTesterKeys),
       updatedAtMs: Math.max(base.updatedAtMs, s.confirmedAtMs),
       cancelledEvents: s.cancelled

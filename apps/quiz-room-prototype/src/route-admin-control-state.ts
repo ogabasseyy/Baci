@@ -30,6 +30,7 @@ export async function routeAdminControlState(
   // The stores certifying these clocks own their values, including on a cold start.
   const {
     sourceConfirmedAtMs: _sourceConfirmation,
+    admissionAgeBlockedCustomerIds: _admissionAgeBlocks,
     privacyRevision: _privacyRevision,
     ...authoritativeSnapshot
   } = snapshot;

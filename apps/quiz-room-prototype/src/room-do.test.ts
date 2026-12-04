@@ -18,6 +18,8 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
   const control = new QuizControlStateStore({
     ...createEmptyControlState(endsAtMs - 30000, 1),
     sourceConfirmedAtMs: endsAtMs - 30000,
+
+    admissionAgeBlockedCustomerIds: [],
   });
   const room = new QuizRoomEngine({
     roomId: 'r',
@@ -108,6 +110,8 @@ it('refuses a previously admitted player at room start after source expiry or cu
   const controlState = new QuizControlStateStore({
     ...createEmptyControlState(nowMs, 1),
     sourceConfirmedAtMs: nowMs - 60001,
+
+    admissionAgeBlockedCustomerIds: [],
   });
   const ticket = makeTicket();
   const room = new QuizRoomEngine({
@@ -132,12 +136,16 @@ it('refuses a previously admitted player at room start after source expiry or cu
     controlState.applySnapshot({
       ...createEmptyControlState(nowMs, 2),
       sourceConfirmedAtMs: nowMs,
+
+      admissionAgeBlockedCustomerIds: [],
       blockedCustomerKeys: [`${config.eventId}:${ticket.customerId}`],
     });
     expect(start).toThrow('Admission unavailable');
     controlState.applySnapshot({
       ...createEmptyControlState(nowMs, 3),
       sourceConfirmedAtMs: nowMs,
+
+      admissionAgeBlockedCustomerIds: [],
     });
     expect(start().status).toBe('in_progress');
   } finally {

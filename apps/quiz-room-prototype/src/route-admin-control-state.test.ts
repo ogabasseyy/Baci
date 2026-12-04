@@ -12,7 +12,12 @@ it('keeps independently observed source and privacy clocks out of an administrat
       headers: { Authorization: 'Bearer fixture' },
       body: JSON.stringify({
         eventId: 'event',
-        snapshot: { version: 2, sourceConfirmedAtMs: 500, privacyRevision: 3 },
+        snapshot: {
+          version: 2,
+          sourceConfirmedAtMs: 500,
+          privacyRevision: 3,
+          admissionAgeBlockedCustomerIds: ['customer'],
+        },
       }),
     }),
     path,

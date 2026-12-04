@@ -20,6 +20,7 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
         )
         .not('decision', 'is', null)
         .is('chatwoot_conversation_id', null)
+        .is('chatwoot_quarantined_at', null)
         .in('merchant_id', merchantIds)
         .order('chatwoot_checked_at', { ascending: true, nullsFirst: true })
         .limit(limit);
@@ -30,6 +31,7 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
         .select('merchant_id')
         .not('decision', 'is', null)
         .is('chatwoot_conversation_id', null)
+        .is('chatwoot_quarantined_at', null)
         .not('merchant_id', 'in', `(${configuredMerchantIds.join(',')})`)
         .limit(1)
         .maybeSingle();
@@ -41,11 +43,23 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
         .update({ chatwoot_checked_at: new Date().toISOString() })
         .eq('goal_id', goalId);
     },
+    async quarantine(goalId: string) {
+      const { error, data } = await entries()
+        .update({ chatwoot_quarantined_at: new Date().toISOString() })
+        .eq('goal_id', goalId)
+        .is('chatwoot_conversation_id', null)
+        .is('chatwoot_quarantined_at', null)
+        .select('goal_id')
+        .maybeSingle();
+      if (error) throw error;
+      return data !== null;
+    },
     async reserve(goalId: string, priorAttempt: string | null) {
       const claim = entries()
         .update({ chatwoot_attempted_at: new Date().toISOString() })
         .eq('goal_id', goalId)
-        .is('chatwoot_conversation_id', null);
+        .is('chatwoot_conversation_id', null)
+        .is('chatwoot_quarantined_at', null);
       const { error, data } = await (priorAttempt
         ? claim.eq('chatwoot_attempted_at', priorAttempt)
         : claim.is('chatwoot_attempted_at', null)

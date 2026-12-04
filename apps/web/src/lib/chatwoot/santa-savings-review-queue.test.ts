@@ -32,6 +32,7 @@ it('exposes only queue operations and opens the database lazily', async () => {
     'findUnboundPending',
     'list',
     'markDelivered',
+    'quarantine',
     'reserve',
     'rotate',
   ]);
@@ -68,6 +69,7 @@ it('checks only the merchant ID of one pending case outside the configured bindi
   expect(query.select).toHaveBeenCalledWith('merchant_id');
   expect(query.not).toHaveBeenNthCalledWith(1, 'decision', 'is', null);
   expect(query.is).toHaveBeenCalledWith('chatwoot_conversation_id', null);
+  expect(query.is).toHaveBeenCalledWith('chatwoot_quarantined_at', null);
   expect(query.not).toHaveBeenNthCalledWith(
     2,
     'merchant_id',
@@ -75,4 +77,35 @@ it('checks only the merchant ID of one pending case outside the configured bindi
     `(${merchantIds.join(',')})`
   );
   expect(query.limit).toHaveBeenCalledWith(1);
+});
+
+it('marks an undelivered case once and reports when another worker marked it', async () => {
+  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
+  const goalId = '20000000-0000-4000-8000-000000000001';
+  const query = {
+    update: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    maybeSingle: vi
+      .fn()
+      .mockResolvedValueOnce({ data: { goal_id: goalId }, error: null })
+      .mockResolvedValueOnce({ data: null, error: null }),
+  };
+  vi.mocked(createServiceClient).mockReturnValue({
+    from: vi.fn().mockReturnValue(query),
+  } as unknown as ReturnType<typeof createServiceClient>);
+  const queue = createSantaSavingsReviewQueue(
+    new Headers({ Authorization: 'Bearer synthetic-cron-key' })
+  );
+
+  await expect(queue?.quarantine(goalId)).resolves.toBe(true);
+  await expect(queue?.quarantine(goalId)).resolves.toBe(false);
+  expect(query.update).toHaveBeenCalledWith({
+    chatwoot_quarantined_at: expect.any(String),
+  });
+  expect(query.eq).toHaveBeenCalledWith('goal_id', goalId);
+  expect(query.is).toHaveBeenCalledWith('chatwoot_conversation_id', null);
+  expect(query.is).toHaveBeenCalledWith('chatwoot_quarantined_at', null);
+  expect(query.select).toHaveBeenCalledWith('goal_id');
 });

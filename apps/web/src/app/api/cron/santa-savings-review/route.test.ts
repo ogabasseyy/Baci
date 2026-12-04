@@ -43,7 +43,7 @@ describe('Santa Savings review worker', () => {
     expect(createServiceClient).not.toHaveBeenCalled();
   });
 
-  it('advances a malformed row and delivers healthy cases even when another binding is missing', async () => {
+  it('quarantines a malformed case once and still delivers a healthy case', async () => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     const row = {
       goal_id: '20000000-0000-4000-8000-000000000001',
@@ -62,7 +62,23 @@ describe('Santa Savings review worker', () => {
       goal_id: '20000000-0000-4000-8000-000000000002',
       letter: null,
     };
-    const eq = vi.fn().mockResolvedValue({ error: null });
+    const quarantined = new Set<string>();
+    const delivered = new Set<string>();
+    const quarantine = {
+      eq: vi.fn((_column: string, goalId: string) => ({
+        is: () => ({
+          is: () => ({
+            select: () => ({
+              maybeSingle: async () => {
+                if (quarantined.has(goalId)) return { data: null, error: null };
+                quarantined.add(goalId);
+                return { data: { goal_id: goalId }, error: null };
+              },
+            }),
+          }),
+        }),
+      })),
+    };
     const claim = {
       eq: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
@@ -71,16 +87,39 @@ describe('Santa Savings review worker', () => {
         .fn()
         .mockResolvedValue({ error: null, data: { goal_id: row.goal_id } }),
     };
-    const update = vi.fn((value: object) =>
-      'chatwoot_attempted_at' in value ? claim : { eq }
-    );
+    const update = vi.fn((value: object) => {
+      if ('chatwoot_attempted_at' in value) return claim;
+      if ('chatwoot_quarantined_at' in value) return quarantine;
+      return {
+        eq: async (_column: string, goalId: string) => {
+          if ('chatwoot_conversation_id' in value) delivered.add(goalId);
+          return { error: null };
+        },
+      };
+    });
+    const filteredColumns = new Set<string>();
     const query = {
       select: vi.fn().mockReturnThis(),
       not: vi.fn().mockReturnThis(),
       in: vi.fn().mockReturnThis(),
-      is: vi.fn().mockReturnThis(),
+      is: vi.fn(function (this: object, column: string) {
+        filteredColumns.add(column);
+        return this;
+      }),
       order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: [malformed, row], error: null }),
+      limit: vi.fn().mockImplementation(async () => ({
+        data: [
+          ...[malformed, row].filter(
+            ({ goal_id }) =>
+              !delivered.has(goal_id) &&
+              !(
+                filteredColumns.has('chatwoot_quarantined_at') &&
+                quarantined.has(goal_id)
+              )
+          ),
+        ],
+        error: null,
+      })),
       update,
     };
     const missingBindingQuery = {
@@ -88,10 +127,7 @@ describe('Santa Savings review worker', () => {
       not: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({
-        data: { merchant_id: '10000000-0000-4000-8000-000000000003' },
-        error: null,
-      }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
     const from = vi.fn().mockImplementation(() => ({
       select: (columns: string) =>
@@ -127,15 +163,18 @@ describe('Santa Savings review worker', () => {
     expect(await response.json()).toEqual({
       delivered: 1,
       pending: 0,
-      failed: 1,
+      failed: 0,
+      quarantined: 1,
       status: 'partial_failure',
-      bindingStatus: 'missing_binding',
     });
     expect(logger.error).toHaveBeenCalledWith({
-      message: 'Pending Santa Savings case has no staff inbox binding',
-      merchantId: '10000000-0000-4000-8000-000000000003',
+      message: 'Quarantined malformed Santa Savings staff case',
+      goalId: malformed.goal_id,
     });
-    expect(eq).toHaveBeenNthCalledWith(1, 'goal_id', malformed.goal_id);
+    expect(quarantine.eq).toHaveBeenCalledExactlyOnceWith(
+      'goal_id',
+      malformed.goal_id
+    );
     expect(query.in).toHaveBeenCalledWith('merchant_id', [row.merchant_id]);
     expect(deliverSantaSavingsCase).toHaveBeenCalledOnce();
     expect(claim.eq).toHaveBeenCalledWith(
@@ -143,6 +182,16 @@ describe('Santa Savings review worker', () => {
       row.chatwoot_attempted_at
     );
     expect(update).toHaveBeenLastCalledWith({ chatwoot_conversation_id: 42 });
+
+    const retry = await GET(
+      new Request('https://example.invalid/cron', {
+        headers: { Authorization: 'Bearer synthetic-cron-key' },
+      })
+    );
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({ delivered: 0, pending: 0, failed: 0 });
+    expect(quarantine.eq).toHaveBeenCalledTimes(1);
+    expect(deliverSantaSavingsCase).toHaveBeenCalledOnce();
   });
 
   it('surfaces an unbound-only queue as unavailable without attempting delivery', async () => {

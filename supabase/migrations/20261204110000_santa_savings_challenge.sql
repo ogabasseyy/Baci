@@ -24,19 +24,21 @@ CREATE TABLE public.santa_savings_entries (
   chatwoot_conversation_id bigint,
   chatwoot_attempted_at timestamptz,
   chatwoot_checked_at timestamptz,
+  chatwoot_quarantined_at timestamptz,
   UNIQUE (merchant_id, customer_id),
   CHECK ((decision IS NULL) = (submitted_at IS NULL))
 );
 CREATE INDEX santa_savings_entries_customer_idx ON public.santa_savings_entries(customer_id);
 CREATE INDEX santa_savings_entries_pending_idx ON public.santa_savings_entries(chatwoot_checked_at NULLS FIRST)
-  WHERE decision IS NOT NULL AND chatwoot_conversation_id IS NULL;
+  WHERE decision IS NOT NULL AND chatwoot_conversation_id IS NULL AND chatwoot_quarantined_at IS NULL;
 
 ALTER TABLE public.santa_savings_campaigns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.santa_savings_entries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.santa_savings_campaigns, public.santa_savings_entries
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.santa_savings_entries TO service_role;
-GRANT UPDATE (chatwoot_conversation_id, chatwoot_attempted_at, chatwoot_checked_at) ON public.santa_savings_entries TO service_role;
+GRANT UPDATE (chatwoot_conversation_id, chatwoot_attempted_at, chatwoot_checked_at, chatwoot_quarantined_at)
+  ON public.santa_savings_entries TO service_role;
 
 -- The existing goal RPC owns consent, saved-card binding, initial contributions
 -- and idempotency. Enrollment is part of its INSERT transaction.

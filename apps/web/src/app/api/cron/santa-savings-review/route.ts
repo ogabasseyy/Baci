@@ -67,19 +67,29 @@ export async function GET(request: Request) {
     let delivered = 0;
     let pending = 0;
     let failed = 0;
+    let quarantined = 0;
     const rows = data ?? [];
     const deliver = async (row: (typeof rows)[number]) => {
-      let stage = 'advance_queue';
+      let stage = 'validate_entry';
       try {
         const binding = bindings.get(row.merchant_id);
         if (!binding) return;
         const parsed = santaReviewEntrySchema.safeParse(row);
-        // Rotate malformed rows too, so they cannot block valid cases.
-        const touch = await queue.rotate(row.goal_id);
-        if (touch.error) throw touch.error;
-        stage = 'validate_entry';
-        if (!parsed.success) throw parsed.error;
+        if (!parsed.success) {
+          stage = 'quarantine_case';
+          if (await queue.quarantine(row.goal_id)) {
+            quarantined++;
+            logger.error({
+              message: 'Quarantined malformed Santa Savings staff case',
+              goalId: row.goal_id,
+            });
+          }
+          return;
+        }
         const entry = parsed.data;
+        stage = 'advance_queue';
+        const touch = await queue.rotate(entry.goal_id);
+        if (touch.error) throw touch.error;
         stage = 'deliver_case';
         const conversationId = await deliverSantaSavingsCase(
           binding,
@@ -111,15 +121,22 @@ export async function GET(request: Request) {
       delivered,
       pending,
       failed,
+      ...(quarantined > 0 && { quarantined }),
       ...(bindingStatus && { bindingStatus }),
     };
-    if (delivered > 0 && (failed > 0 || bindingStatus)) {
+    if (delivered > 0 && (failed > 0 || quarantined > 0 || bindingStatus)) {
       logger.error({
         message: 'Santa Savings staff delivery partially failed',
         ...counts,
       });
       return NextResponse.json(
         { ...counts, status: 'partial_failure' },
+        { status: 207 }
+      );
+    }
+    if (quarantined > 0 && !failed && !bindingStatus) {
+      return NextResponse.json(
+        { ...counts, status: 'quarantined_cases' },
         { status: 207 }
       );
     }

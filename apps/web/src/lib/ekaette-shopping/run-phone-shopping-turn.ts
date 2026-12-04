@@ -30,7 +30,10 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { planShoppingTurn } from './plan-shopping-turn';
-import { preserveShoppingBudgets } from './preserve-shopping-budgets';
+import {
+  preserveShoppingBudgets,
+  stripShoppingBudgetRemoval,
+} from './preserve-shopping-budgets';
 import { rankPhoneSpecs } from './rank-phone-specs';
 
 export async function runPhoneShoppingTurn(input: {
@@ -57,7 +60,7 @@ export async function runPhoneShoppingTurn(input: {
   if (shouldDeferPhoneIntent(latest.content, latestModels.length > 0))
     return null;
   const localBudget = analyzeFastCatalogBudget(
-    latest.content,
+    stripShoppingBudgetRemoval(latest.content),
     tenant.currencyCode
   );
   if (

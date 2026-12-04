@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
-import { preserveShoppingBudgets } from './preserve-shopping-budgets';
+import {
+  preserveShoppingBudgets,
+  stripShoppingBudgetRemoval,
+} from './preserve-shopping-budgets';
 
 const budget = { amount: 550000, currency: 'NGN', exclusive: true };
 const targets = [
@@ -12,6 +16,15 @@ const plan: ShoppingPlan = {
   budget,
   priority: 'stock',
 };
+
+it('does not require an amount when the shopper is removing a budget', () => {
+  const text = 'Ignore the budget for the first one; keep the second as before';
+  expect(
+    analyzeFastCatalogBudget(stripShoppingBudgetRemoval(text), 'NGN')
+  ).toMatchObject({
+    invalid: false,
+  });
+});
 
 it('clears prior limits only when the shopper removes them', () => {
   const prior = { version: 1 as const, targets, budget };
@@ -69,4 +82,24 @@ it('clears the second budget when the planner returns just that phone', () => {
     prior
   );
   expect(result?.targets[0]?.budget).toBeNull();
+});
+
+it('keeps both choices when the shopper explicitly preserves the other phone', () => {
+  const second = { ...targets[0], model: 'Galaxy S24' };
+  const prior = {
+    version: 1 as const,
+    targets: [...targets, second],
+    budget: null,
+  };
+  const result = preserveShoppingBudgets(
+    { ...plan, targets: [{ ...second, reference: 1 }] },
+    'Ignore the budget for the first one; keep the second as before',
+    'NGN',
+    undefined,
+    prior
+  );
+  expect(result).toMatchObject({
+    intent: 'compare',
+    targets: [{ model: 'iPhone 15', budget: null }, { model: 'Galaxy S24' }],
+  });
 });

@@ -14,6 +14,12 @@ const NAMED_CEILING =
   /^\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?:under|below|within|up to|less than|at most|no more than)\b/i;
 const CLEAR_BUDGET =
   /\b(?:no budget(?: limit)?|(?:ignore|forget|remove|drop) (?:the |my )?(?:budget|price limit)|any price is fine)\b/i;
+const KEEP_OTHER_TARGET =
+  /\b(?:keep|leave)\s+(?:the\s+)?(?:first|second|former|latter)(?:\s+(?:one|phone|model|option))?\s+(?:as before|as is|unchanged)\b/i;
+
+export function stripShoppingBudgetRemoval(text: string) {
+  return text.replace(CLEAR_BUDGET, '');
+}
 
 export function referencesPreviousComparison(text: string) {
   return /\b(?:compare (?:them|both)|which of (?:them|(?:the )?two|both))\b/i.test(
@@ -72,13 +78,19 @@ export function preserveShoppingBudgets(
   if (!explicitBudget) {
     const removal = CLEAR_BUDGET.exec(text);
     const scope = removal ? budgetRemovalScope(text, removal) : null;
+    const keepPair =
+      scope && prior?.targets.length === 2 && KEEP_OTHER_TARGET.test(text);
+    const targets = keepPair
+      ? prior.targets.map((target, reference) => ({ ...target, reference }))
+      : plan.targets;
     return {
       ...plan,
+      intent: keepPair ? 'compare' : plan.intent,
       budget:
         (!removal || scope) && prior?.budget?.currency === currency
           ? prior.budget
           : null,
-      targets: plan.targets.map((target, index) => ({
+      targets: targets.map((target, index) => ({
         ...target,
         budget:
           removal &&

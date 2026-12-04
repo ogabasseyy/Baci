@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePinnedSavingsGoal } from './use-pinned-savings-goal';
+import { usePrimaryWalletWatch } from './use-primary-wallet-watch';
+import { useWalletBalanceContractWarning } from './use-wallet-balance-contract-warning';
+import { deriveWalletDisplayData } from './wallet-screen.helpers';
 
 /**
  * The wallet's savings sheet state: open or not, a contribution in flight,
@@ -26,4 +29,40 @@ export function useWalletSavingsSheetState(
     setShowSavingsProgressModal,
     showSavingsProgressModal,
   };
+}
+
+export function useWalletSavingsGoalDisplay({
+  goalPin,
+  merchantId,
+  ownerId,
+  routeAction,
+  refetch,
+  ...watch
+}: Parameters<typeof usePrimaryWalletWatch>[0] & {
+  goalPin: ReturnType<typeof usePinnedSavingsGoal>;
+  merchantId: string | undefined;
+  ownerId: string;
+  routeAction: string | undefined;
+}) {
+  useWalletBalanceContractWarning({
+    merchantId,
+    ownerId,
+    walletData: watch.wallet,
+  });
+  const wallet = usePrimaryWalletWatch({ ...watch, refetch });
+  const display = wallet && deriveWalletDisplayData(wallet, goalPin.goalId);
+  // A cached wallet can omit the linked goal. Refresh it and hold the sheet
+  // until it can open the named plan without falling back to another goal.
+  const missingRequestedGoal =
+    routeAction === 'savings' &&
+    Boolean(wallet && goalPin.routeGoalId) &&
+    goalPin.routeGoalId !== display?.activeSavingsGoal?.id;
+  const selectedGoal = missingRequestedGoal
+    ? null
+    : (display?.activeSavingsGoal ?? null);
+  goalPin.noteShown(selectedGoal);
+  useEffect(() => {
+    if (missingRequestedGoal) void refetch();
+  }, [missingRequestedGoal, refetch]);
+  return { display, missingRequestedGoal, selectedGoal };
 }

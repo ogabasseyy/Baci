@@ -149,6 +149,22 @@ describe('WalletScreenView', () => {
     );
   });
 
+  it('offers an immediate retry when a linked savings goal is unavailable', () => {
+    render(
+      <WalletScreenView
+        colors={Colors.light}
+        onRetry={jest.fn()}
+        presentation="stack"
+        savingsGoalUnavailable
+      />
+    );
+
+    expect(
+      screen.getByText("We couldn't find this savings plan.")
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+  });
+
   it('renders a stack loading state with the existing short title', () => {
     render(
       <WalletScreenView

@@ -12,20 +12,20 @@ type WalletColors = (typeof Colors)['light'];
 
 interface WalletScreenViewProps {
   colors: WalletColors;
-  loadingError?: string;
   loadingMessage?: string;
   /** Retries a hung or failed wallet load (shown after a timeout). */
   onRetry?: () => unknown;
   presentation: 'stack' | 'tab';
+  savingsGoalUnavailable?: boolean;
   walletContentProps?: Omit<WalletContentProps, 'colors' | 'santaSavingsEntry'>;
 }
 
 export function WalletScreenView({
   colors,
-  loadingError,
   loadingMessage,
   onRetry,
   presentation,
+  savingsGoalUnavailable,
   walletContentProps,
 }: WalletScreenViewProps) {
   // One title whether loading or loaded, matching the tab (walk-through).
@@ -60,7 +60,11 @@ export function WalletScreenView({
         ) : (
           <WalletLoadingState
             colors={colors}
-            errorMessage={loadingError}
+            errorMessage={
+              savingsGoalUnavailable
+                ? "We couldn't find this savings plan."
+                : undefined
+            }
             message={loadingMessage}
             onRetry={onRetry}
           />

@@ -2,11 +2,9 @@
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
 SET LOCAL request.method TO 'POST';
--- Mirror the global postgres default from 20261030233000 before creating
--- temporary helpers. Rollback keeps the narrower harness change in this suite.
+-- Mirror the global postgres function default (20261030233000) until rollback.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 \ir jumia_preflight_observation_issuance_fixture.inc.sql
-
 CREATE FUNCTION pg_temp.scheduler_credential_claims(
   p_context text,p_target uuid,p_epoch uuid DEFAULT NULL,p_jti uuid DEFAULT gen_random_uuid()
 ) RETURNS jsonb LANGUAGE sql AS $$
@@ -17,9 +15,7 @@ CREATE FUNCTION pg_temp.scheduler_credential_claims(
     || CASE WHEN p_epoch IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('jumia_credential_read_epoch',p_epoch) END
   FROM (SELECT floor(extract(epoch FROM clock_timestamp())) t) fixture_clock
 $$;
-GRANT EXECUTE ON FUNCTION pg_temp.scheduler_credential_claims(text,uuid,uuid,uuid)
-  TO jumia_preflight_credential_reader;
-
+GRANT EXECUTE ON FUNCTION pg_temp.scheduler_credential_claims(text,uuid,uuid,uuid) TO jumia_preflight_credential_reader;
 DO $test$
 DECLARE
   rpc text:='public.read_jumia_preflight_scheduler_credential(uuid,jsonb)';
@@ -45,9 +41,11 @@ BEGIN
   END LOOP;
   ASSERT (SELECT NOT (rolcanlogin OR rolinherit OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication)
     FROM pg_roles WHERE rolname='jumia_preflight_credential_reader'),'dedicated least-privilege role';
-  ASSERT (SELECT count(*)=1 AND bool_and(member='authenticator'::regrole AND set_option
-    AND NOT inherit_option AND NOT admin_option) FROM pg_auth_members
-    WHERE roleid='jumia_preflight_credential_reader'::regrole),'authenticator SET only';
+  -- A restricted role creator may retain ADMIN metadata without SET or INHERIT.
+  ASSERT (SELECT count(*)=1 AND bool_and(member='authenticator'::regrole AND set_option AND NOT inherit_option AND NOT admin_option)
+    FROM pg_auth_members WHERE roleid='jumia_preflight_credential_reader'::regrole
+    AND NOT (member='postgres'::regrole AND grantor IS NOT DISTINCT FROM to_regrole('supabase_admin')
+      AND admin_option AND NOT inherit_option AND NOT set_option)), 'authenticator is the only runtime member';
   ASSERT NOT has_column_privilege('jumia_preflight_credential_reader','public.jumia_authorizations',
     'credential_ciphertext','SELECT'),'no direct ciphertext';
   ASSERT NOT has_schema_privilege('jumia_preflight_credential_reader','jumia_pf','USAGE'),'no private schema entry';

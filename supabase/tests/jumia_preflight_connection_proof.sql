@@ -10,6 +10,8 @@ END $$;
 -- Sequence increments survive a rejected subtransaction. This distinguishes
 -- a real post-insert expiry check from an early reject before a wait.
 CREATE TEMP SEQUENCE jumia_proof_delay_seen;
+-- The invoker trigger runs inside the postgres-owned stamp RPC.
+GRANT USAGE ON SEQUENCE pg_temp.jumia_proof_delay_seen TO postgres;
 CREATE FUNCTION pg_temp.delay_jumia_proof_stamp() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM nextval('pg_temp.jumia_proof_delay_seen');
@@ -207,7 +209,11 @@ BEGIN
       CASE principal
         WHEN 'source' THEN UPDATE public.products SET sku='CHANGED' WHERE id=p;
         WHEN 'source-version' THEN UPDATE public.products SET name='Changed name, same SKU' WHERE id=p;
-        WHEN 'entitlement' THEN UPDATE public.merchants SET plan_tier='free',premium_features='[]' WHERE id=m;
+        WHEN 'entitlement' THEN
+          -- Attribute only the fixture write; signed calls below have no audit actor.
+          PERFORM set_config('app.audit_actor_user_id',u::text,true);
+          UPDATE public.merchants SET plan_tier='free',premium_features='[]' WHERE id=m;
+          SET LOCAL app.audit_actor_user_id TO DEFAULT;
         WHEN 'rotation' THEN
           UPDATE public.jumia_authorizations SET credential_ciphertext=repeat('y',64) WHERE id=a;
           UPDATE public.jumia_authorizations SET credential_ciphertext=repeat('x',64) WHERE id=a;

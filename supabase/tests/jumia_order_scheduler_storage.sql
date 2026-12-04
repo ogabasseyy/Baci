@@ -15,6 +15,8 @@ $$;
 -- Stall after the cursor UPDATE and before the RPC returns. The RPC must
 -- roll back that update, deny the receipt, and burn the lease.
 CREATE TEMP SEQUENCE order_finish_delay_seen;
+-- The invoker triggers run inside the postgres-owned scheduler RPCs.
+GRANT USAGE ON SEQUENCE pg_temp.order_finish_delay_seen TO postgres;
 CREATE FUNCTION pg_temp.delay_order_finish() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.state='finished' AND current_setting('test.order_finish_delay',true)='on' THEN
@@ -27,6 +29,7 @@ CREATE TRIGGER order_finish_delay BEFORE UPDATE OF state ON jumia_order_private.
   FOR EACH ROW EXECUTE FUNCTION pg_temp.delay_order_finish();
 
 CREATE TEMP SEQUENCE order_notification_delay_seen;
+GRANT USAGE ON SEQUENCE pg_temp.order_notification_delay_seen TO postgres;
 CREATE FUNCTION pg_temp.delay_order_notification() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_setting('test.order_notification_delay',true)='on' THEN
@@ -66,8 +69,11 @@ BEGIN
   END LOOP;
   ASSERT (SELECT NOT (rolcanlogin OR rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
     FROM pg_roles WHERE rolname='jumia_order_scheduler');
+  -- A restricted role creator may retain ADMIN metadata without SET or INHERIT.
   ASSERT (SELECT count(*)=1 AND bool_and(member='authenticator'::regrole AND NOT inherit_option AND set_option AND NOT admin_option)
-    FROM pg_auth_members WHERE roleid='jumia_order_scheduler'::regrole);
+    FROM pg_auth_members WHERE roleid='jumia_order_scheduler'::regrole
+    AND NOT (member='postgres'::regrole AND grantor IS NOT DISTINCT FROM to_regrole('supabase_admin')
+      AND admin_option AND NOT inherit_option AND NOT set_option)), 'authenticator is the only runtime member';
   ASSERT NOT has_table_privilege('jumia_order_scheduler','public.jumia_orders','SELECT,INSERT,UPDATE,DELETE');
   ASSERT NOT has_table_privilege('jumia_order_scheduler','public.marketplace_integrations','SELECT,UPDATE');
   ASSERT NOT has_column_privilege('jumia_order_scheduler','public.jumia_authorizations','credential_ciphertext','SELECT');

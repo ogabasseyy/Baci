@@ -10,6 +10,8 @@ LANGUAGE sql AS $$
 $$;
 
 CREATE TEMP SEQUENCE jumia_recovery_delay_seen;
+-- The invoker trigger runs inside the postgres-owned stamp RPC.
+GRANT USAGE ON SEQUENCE pg_temp.jumia_recovery_delay_seen TO postgres;
 CREATE FUNCTION pg_temp.expire_jumia_recovery() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE expiry timestamptz;
 BEGIN

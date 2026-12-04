@@ -27,6 +27,8 @@ BEGIN
 END $$;
 
 CREATE TEMP SEQUENCE issuance_wait_seen;
+-- The invoker trigger runs inside the postgres-owned issuance RPC.
+GRANT USAGE ON SEQUENCE pg_temp.issuance_wait_seen TO postgres;
 CREATE FUNCTION pg_temp.delay_observation_write() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE jwt_expiry timestamptz:=to_timestamp((current_setting('request.jwt.claims')::jsonb->>'exp')::bigint);
 BEGIN

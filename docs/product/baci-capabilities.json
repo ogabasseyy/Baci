@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T18:52:34+00:00",
-  "source_revision": "be5e0ca28cdac1a5ad695fa021ebd3b3d9f7d200",
-  "evidence_digest": "2a16d3002be4a8ac40c956c8127d8922fe53c090333e741498e77313d047a0ff",
-  "claims_digest": "820134ee0d35641e73f0aa4899391403b32cea9170dc66b5b728cf73bc36df8f",
-  "review_scope": "Source evidence only. Re-reviewed payment configuration and Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after adding merchant-customizable Pay on Delivery location and shipping-zone rules with Store Pickup bypass, preserving full-code storefront MCP and paid-order change evidence from main. Re-reviewed shared invoice, proforma, and receipt rendering and mobile-admin document classification. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-04T07:53:37+00:00",
+  "source_revision": "bd61786eaf4d506ed26fc9e6a64ff16bb361b1c9",
+  "evidence_digest": "2e85a281e479f4331067ae059b8448449770047ff891b92244b2c4905ba082a3",
+  "claims_digest": "faf21dbd6ea37178cef26eefaf7b16e6b7324792c6b2b776a58da8c833f65fe3",
+  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after single-screen UX redesign and hiding duplicate brand/allow-all rows in Exceptions & custom rules, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

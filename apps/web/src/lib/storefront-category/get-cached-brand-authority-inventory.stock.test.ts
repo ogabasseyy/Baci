@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  category,
   counts,
   hydrate,
   load,
+  poolResponse,
   query,
+  readPool,
   rows,
   setupBrandInventoryTest,
 } from './brand-authority-inventory-budget.test-support';
@@ -14,27 +15,22 @@ describe('brand authority inventory stock projection', () => {
 
   it('completes an ordinary brand read without the additional stock hydration round trips', async () => {
     vi.useFakeTimers();
-    category.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => setTimeout(() => resolve({ id: 'c-1' }), 350))
-    );
-    query.range.mockImplementationOnce(
+    readPool.mockImplementationOnce(
       () =>
         new Promise((resolve) =>
           setTimeout(
             () =>
-              resolve({
-                data: [
+              resolve(
+                poolResponse([
                   {
                     ...rows[0],
                     has_variants: false,
                     inventory_tracking_policy: 'off',
                     inventory_anchor: [],
                   },
-                ],
-                error: null,
-              }),
-            350
+                ])
+              ),
+            600
           )
         )
     );
@@ -64,10 +60,9 @@ describe('brand authority inventory stock projection', () => {
     };
     const variant = { ...strict, id: 'variant', has_variants: true };
     const wrong = { ...strict, id: 'wrong', category: 'Laptops' };
-    query.range.mockResolvedValueOnce({
-      data: [strict, unlimited, variant, wrong],
-      error: null,
-    });
+    readPool.mockResolvedValueOnce(
+      poolResponse([strict, unlimited, variant, wrong])
+    );
     counts.mockResolvedValueOnce([
       { product_id: 'strict', variant_id: null, public_available_units: 2 },
     ]);
@@ -81,11 +76,11 @@ describe('brand authority inventory stock projection', () => {
       expect.objectContaining({ id: 'variant', stock: 3 }),
     ]);
     expect(query.eq).toHaveBeenCalledWith(
-      'inventory_anchor.merchant_id',
+      'store.pool.inventory_anchor.merchant_id',
       'merchant-1'
     );
     expect(query.eq).toHaveBeenCalledWith(
-      'inventory_anchor.is_inventory_anchor',
+      'store.pool.inventory_anchor.is_inventory_anchor',
       true
     );
     expect(counts).toHaveBeenCalledExactlyOnceWith(

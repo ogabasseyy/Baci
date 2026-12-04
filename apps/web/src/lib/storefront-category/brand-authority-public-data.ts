@@ -98,15 +98,7 @@ async function getCategory(
   'use cache';
   cacheLife('storefront-page');
   cacheTag('categories', `categories-${merchantId}`);
-  return await readCategory(merchantId, categorySlug);
-}
-
-async function readCategory(
-  merchantId: string,
-  categorySlug: string,
-  signal?: AbortSignal
-): Promise<BrandAuthorityCategory | null> {
-  const { data, error } = await getClient(signal)
+  const { data, error } = await getClient()
     .from('categories')
     .select('id, name, is_active')
     .eq('merchant_id', merchantId)
@@ -124,6 +116,5 @@ async function readCategory(
 export const brandAuthorityPublicData = {
   createClient: getClient,
   getCategory,
-  readCategory,
   getMerchant,
 } as const;

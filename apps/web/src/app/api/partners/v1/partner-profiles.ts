@@ -38,6 +38,7 @@ export function getPartnerProfiles(): readonly PartnerProfile[] {
       delivery: {
         carrier: 'GIGL',
         validityMs: 10 * 60 * 1000,
+        shipOnCredit: process.env.CROSSREM_SHIP_ON_CREDIT_ENABLED === 'true',
         settlementBasis:
           process.env.CROSSREM_SETTLEMENT_BASIS === 'base_plus_delivery'
             ? 'base_plus_delivery'

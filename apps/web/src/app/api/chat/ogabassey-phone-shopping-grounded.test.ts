@@ -32,8 +32,10 @@ const targets = phones.map(({ name }) => ({
 }));
 const ask = (content: string) => [{ role: 'user' as const, content }];
 
-it('withholds only the operand with a catalog-unverified requirement', async () => {
-  const latest = 'Compare an unlocked Galaxy S22 Ultra with iPhone 16';
+it.each([
+  'Compare an unlocked Galaxy S22 Ultra with iPhone 16',
+  'Compare them, make Galaxy S22 Ultra unlocked and leave the second one as is',
+])('withholds only the operand with a catalog-unverified requirement for %s', async (latest) => {
   const inspect = vi.fn(async (slug: string) => ({
     slug,
     name: phones[1].name,

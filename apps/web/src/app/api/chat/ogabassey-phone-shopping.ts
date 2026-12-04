@@ -6,6 +6,7 @@ import { createChatPresentationEventCollector } from './create-chat-presentation
 import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import type { FastCatalogReply } from './fast-catalog-reply';
+import { getMixedPhoneComparisonClauses } from './get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonBudgets } from './get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
@@ -79,6 +80,10 @@ export async function answerPhoneShopping(input: {
           getOgabasseyComparisonClause(intent.latest, named, index)
         )
       : [];
+  const mixedClauses =
+    input.plannedIntent && named.length === 1
+      ? getMixedPhoneComparisonClauses(intent.latest, named[0], intent.targets)
+      : undefined;
   const perPhoneBudget = input.plannedIntent
     ? undefined
     : getOgabasseyComparisonBudgets(
@@ -98,7 +103,7 @@ export async function answerPhoneShopping(input: {
   const results = await Promise.all(
     intent.targets.map(async (model, index) => {
       const selection = intent.selectionFor(model, index);
-      const clause = clauses[index];
+      const clause = mixedClauses?.[index] ?? clauses[index];
       const unsupportedSelection =
         clause && !/\b(?:both|each)\b/i.test(intent.latest)
           ? hasUnsupportedPhoneSelection(

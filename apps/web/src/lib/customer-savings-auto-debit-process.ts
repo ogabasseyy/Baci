@@ -48,14 +48,11 @@ export interface SavingsAutoDebitProcessDependencies {
 function getFailureMessage(
   charge: PaystackResult<ChargeAuthorizationResponse>
 ) {
-  if (!charge.success) {
-    return charge.error;
-  }
-  return (
-    charge.data.gateway_response ||
-    charge.data.message ||
-    'Saved card charge failed'
-  );
+  return charge.success
+    ? charge.data.gateway_response ||
+        charge.data.message ||
+        'Saved card charge failed'
+    : charge.error;
 }
 
 function getUnexpectedChargeFailureMessage(error: unknown) {
@@ -91,10 +88,14 @@ export async function processSavingsGoal(
       status: 'skipped',
     };
   }
-
   const idempotencyKey = `savings:${goal.id}:${periodKey}`;
   const reference = getSavingsAutoDebitReference(goal.id, periodKey);
   const result = { goalId: goal.id, idempotencyKey, reference };
+  const pending = {
+    ...notDue,
+    ...result,
+    reason: 'awaiting_provider_verification',
+  };
   const santaScope = isSantaSavingsGoal(goal)
     ? { goal, idempotencyKey, reference }
     : null;
@@ -199,6 +200,7 @@ export async function processSavingsGoal(
       reference,
     });
   } catch (error) {
+    if (santaScope) return pending;
     const failureMessage = getUnexpectedChargeFailureMessage(error);
     await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {
       gateway_response: { error: failureMessage },
@@ -214,19 +216,19 @@ export async function processSavingsGoal(
     );
     return { ...result, status: 'failed' };
   }
-
-  // A dispatched debit may settle after cutoff. Apply the result to the
-  // authorized transaction and its existing contribution.
+  // Keep uncertain Santa outcomes fenced for reconciliation.
+  const providerStatus = charge?.success ? charge.data?.status : undefined;
+  if (santaScope && providerStatus !== 'success' && providerStatus !== 'failed')
+    return pending;
+  // Apply confirmed results even when Paystack responds after cutoff.
+  const charged = charge.success && charge.data.status === 'success';
   await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {
     gateway_response: charge.success ? charge.data : charge,
-    status:
-      charge.success && charge.data.status === 'success'
-        ? 'completed'
-        : 'failed',
+    status: charged ? 'completed' : 'failed',
     updated_at: nowIso,
   });
 
-  if (!charge.success || charge.data.status !== 'success') {
+  if (!charged) {
     await markSavingsAutoDebitContributionFailed(
       input.supabase,
       contributionId,

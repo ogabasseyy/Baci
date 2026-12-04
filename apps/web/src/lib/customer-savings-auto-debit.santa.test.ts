@@ -161,13 +161,14 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     const readSantaCutoff = vi
       .fn()
       .mockResolvedValue({ data: cutoff, error: null });
-    const { supabase } = createAutoDebitSupabase({
-      goals: [santaGoal],
-      readSantaCutoff,
-    });
+    const { supabase, transactionUpdate, contributionUpdate } =
+      createAutoDebitSupabase({
+        goals: [santaGoal],
+        readSantaCutoff,
+      });
     const chargeAuthorizationFn = vi.fn().mockResolvedValue({
-      success: false,
-      error: 'Test card declined',
+      success: true,
+      data: { status: 'failed', gateway_response: 'Test card declined' },
     });
 
     const result = await chargeDueCustomerSavingsGoals({
@@ -182,6 +183,12 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     expect(readSantaCutoff).toHaveBeenCalledBefore(chargeAuthorizationFn);
     expect(chargeAuthorizationFn).toHaveBeenCalledOnce();
     expect(result).toMatchObject({ processed: 0, failed: 1, skipped: 0 });
+    expect(transactionUpdate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 'failed' })
+    );
+    expect(contributionUpdate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 'failed' })
+    );
   });
 
   it('voids unsent rows at the exact cutoff even on the same Lagos day', async () => {

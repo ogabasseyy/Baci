@@ -31,10 +31,22 @@ const rowIds = {
 };
 
 it.each([
-  { finalCutoff: failure },
-  { finalCutoff: { data: 'infinity', error: null } },
-])('recovers a failed cleanup only after lease expiry and authorizes one retry', async ({
+  {
+    finalCutoff: failure,
+    providerResult: new Error('Charge transport failed'),
+  },
+  {
+    finalCutoff: { data: 'infinity', error: null },
+    providerResult: { success: true, data: { status: 'pending' } },
+  },
+  {
+    finalCutoff: failure,
+    providerResult: { success: false, error: 'Charge outcome unknown' },
+  },
+  { finalCutoff: failure, providerResult: { success: true, data: null } },
+])('recovers failed cleanup once but keeps an uncertain provider attempt processing', async ({
   finalCutoff,
+  providerResult,
 }) => {
   let state: 'prepared' | 'dispatch_authorized' | null = null;
   let expired = false;
@@ -80,9 +92,10 @@ it.each([
     }
     return fallback?.(name);
   });
-  const chargeAuthorizationFn = vi
-    .fn()
-    .mockRejectedValue(new Error('Provider outcome unknown'));
+  const chargeAuthorizationFn = vi.fn().mockImplementation(async () => {
+    if (providerResult instanceof Error) throw providerResult;
+    return providerResult;
+  });
   const run = () =>
     chargeDueCustomerSavingsGoals({
       supabase: {
@@ -107,10 +120,18 @@ it.each([
   expect(chargeAuthorizationFn).not.toHaveBeenCalled();
 
   expired = true;
-  await Promise.all([run(), run()]);
+  const retries = await Promise.all([run(), run()]);
+  expect(retries.flatMap(({ results }) => results)).toContainEqual(
+    expect.objectContaining({
+      status: 'skipped',
+      reason: 'awaiting_provider_verification',
+    })
+  );
   expect(chargeAuthorizationFn).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ reference: 'SVG-111111111111-2026-12-25' })
   );
+  expect(fixture.transactionUpdate).not.toHaveBeenCalled();
+  expect(fixture.contributionUpdate).not.toHaveBeenCalled();
   expect(call).toHaveBeenCalledWith(
     authorizeRpc,
     expect.objectContaining({

@@ -85,6 +85,29 @@ describe('usePodPageState', () => {
     mocks.deletePodRule.mockResolvedValue({ ...BASE_STATE, rules: [] });
   });
 
+  it('skips mount fetch when server-preloaded initialState or initialError is provided', () => {
+    const { result: withState } = renderHook(() =>
+      usePodPageState('merchant-1', { initialState: BASE_STATE })
+    );
+    expect(withState.current.loading).toBe(false);
+    expect(withState.current.state).toEqual(BASE_STATE);
+    expect(withState.current.loadError).toBeNull();
+    expect(mocks.fetchPodManagementState).not.toHaveBeenCalled();
+
+    const { result: withError } = renderHook(() =>
+      usePodPageState('merchant-1', {
+        initialState: null,
+        initialError: 'Unable to load Pay on Delivery settings.',
+      })
+    );
+    expect(withError.current.loading).toBe(false);
+    expect(withError.current.state).toBeNull();
+    expect(withError.current.loadError).toBe(
+      'Unable to load Pay on Delivery settings.'
+    );
+    expect(mocks.fetchPodManagementState).not.toHaveBeenCalled();
+  });
+
   it('loads initial state and preserves custom bounds when pausing a brand or switching off allow-all', async () => {
     const { result } = renderHook(() => usePodPageState('merchant-1'));
 

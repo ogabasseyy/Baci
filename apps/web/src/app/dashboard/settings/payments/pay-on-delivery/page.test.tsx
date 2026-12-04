@@ -42,7 +42,7 @@ vi.mock('./pod-api', async (importOriginal) => {
   };
 });
 
-import PayOnDeliverySettingsPage from './page';
+import { PayOnDeliverySettingsClient as PayOnDeliverySettingsPage } from './pay-on-delivery-client';
 import { PodApiConflictError } from './pod-api';
 
 const MERCHANT_ID = '00000000-0000-4000-8000-000000000001';

@@ -168,4 +168,25 @@ describe('PodQuickCatalogCard', () => {
       await screen.findByRole('button', { name: 'Samsung' })
     ).toBeInTheDocument();
   });
+
+  it('uses server-preloaded initialBrands on mount without firing a network request', () => {
+    render(
+      <PodQuickCatalogCard
+        merchantId="merchant-1"
+        state={BASE_STATE}
+        initialBrands={[
+          { id: 'brand-tecno', label: 'Tecno', subtitle: null, isActive: true },
+        ]}
+        busy={false}
+        onAllowAllProducts={vi.fn()}
+        onSwitchToSelectedOnly={vi.fn()}
+        onToggleBrandAllow={vi.fn()}
+        onAddException={vi.fn()}
+        onOpenRuleEditor={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Tecno' })).toBeInTheDocument();
+    expect(mocks.searchPodTargets).not.toHaveBeenCalled();
+  });
 });

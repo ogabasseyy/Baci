@@ -6,7 +6,7 @@ import {
   changeClaim,
 } from './admission-claim-state';
 
-class LimitedClaimDO extends DurableObject {
+export class LimitedClaimDO extends DurableObject {
   change(token: string, action: ClaimAction, cap: number) {
     return this.ctx.storage.transaction(async (tx) => {
       const previous = await tx.get<ClaimState>(token);
@@ -20,23 +20,5 @@ class LimitedClaimDO extends DurableObject {
       await tx.put(token, next);
       return next;
     });
-  }
-}
-export class DeviceCapDO extends LimitedClaimDO {}
-export class EmailAdmissionDO extends LimitedClaimDO {}
-
-export class AppCheckJtiDO extends DurableObject {
-  consume(token: string, expiresAtMs: number) {
-    if (expiresAtMs <= Date.now()) return Promise.resolve(false);
-    return this.ctx.storage.transaction(async (tx) => {
-      const owner = await tx.get<string>('owner');
-      if (owner) return owner === token;
-      await tx.put('owner', token);
-      await tx.setAlarm(expiresAtMs);
-      return true;
-    });
-  }
-  async alarm() {
-    await this.ctx.storage.deleteAll();
   }
 }

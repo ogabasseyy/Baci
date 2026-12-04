@@ -10,10 +10,11 @@ vi.mock('cloudflare:workers', () => ({
   },
 }));
 const { CustomerAdmissionDO } = await import('./customer-admission');
-const { AppCheckJtiDO, DeviceCapDO, EmailAdmissionDO } = await import(
-  './admission-claims'
-);
-const { RoomSlotDO, SlotAllocatorDO } = await import('./admission-slots');
+const { AppCheckJtiDO } = await import('./app-check-jti');
+const { DeviceCapDO } = await import('./device-cap');
+const { EmailAdmissionDO } = await import('./email-admission');
+const { RoomSlotDO } = await import('./room-slot');
+const { SlotAllocatorDO } = await import('./slot-allocator');
 
 class Storage {
   data = new Map<string, unknown>();

@@ -1,11 +1,10 @@
-import type {
-  AppCheckJtiDO,
-  DeviceCapDO,
-  EmailAdmissionDO,
-} from './admission-claims';
-import type { RoomSlotDO, SlotAllocatorDO } from './admission-slots';
+import type { AppCheckJtiDO } from './app-check-jti';
 import { QuizRoomError } from './contracts';
 import type { CustomerAdmissionDO } from './customer-admission';
+import type { DeviceCapDO } from './device-cap';
+import type { EmailAdmissionDO } from './email-admission';
+import type { RoomSlotDO } from './room-slot';
+import type { SlotAllocatorDO } from './slot-allocator';
 
 export interface AdmissionBindings {
   CUSTOMER_ADMISSION: DurableObjectNamespace<CustomerAdmissionDO>;

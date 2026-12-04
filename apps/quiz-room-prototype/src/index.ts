@@ -76,12 +76,7 @@ import {
   verifyInternalCoordinatorAuth,
 } from './ticket';
 
-export {
-  AppCheckJtiDO,
-  DeviceCapDO,
-  EmailAdmissionDO,
-} from './admission-claims';
-export { RoomSlotDO, SlotAllocatorDO } from './admission-slots';
+export { AppCheckJtiDO } from './app-check-jti';
 export type * from './batch-packer';
 export type * from './contracts';
 export type * from './control-state';
@@ -94,10 +89,14 @@ export type * from './demo-player-routes';
 export type * from './demo-routes';
 export type * from './demo-state';
 export type * from './demo-ui';
+export { DeviceCapDO } from './device-cap';
+export { EmailAdmissionDO } from './email-admission';
 export type * from './live-rank';
 export type * from './queue-consumer';
 export type * from './result-shard';
 export type * from './room-do';
+export { RoomSlotDO } from './room-slot';
+export { SlotAllocatorDO } from './slot-allocator';
 export type * from './sqlite-adapter';
 export type * from './ticket';
 

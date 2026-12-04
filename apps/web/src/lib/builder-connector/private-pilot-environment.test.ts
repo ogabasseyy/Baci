@@ -1,10 +1,23 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
+  assertBuilderPilotEnvironmentPair,
   assertPrivateBuilderPilotServerEnvironment,
   isPrivateBuilderPilot,
 } from './private-pilot-environment';
 
 afterEach(() => vi.unstubAllEnvs());
+
+it.each([
+  [{ NEXT_PUBLIC_ROOT_DOMAIN: 'usebaci.com' }],
+  [
+    {
+      BUILDER_PRIVATE_PILOT: '1',
+      NEXT_PUBLIC_ROOT_DOMAIN: 'builder-mcp.usebaci.com',
+    },
+  ],
+])('accepts a complete primary or pilot environment pair', (environment) => {
+  expect(() => assertBuilderPilotEnvironmentPair(environment)).not.toThrow();
+});
 
 it.each([
   ['1', 'builder-mcp.usebaci.com', true],

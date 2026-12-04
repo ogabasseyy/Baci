@@ -51,7 +51,18 @@ describe('private Builder pilot environment boot', () => {
     );
 
     vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'usebaci.com');
-    await expect(loadEnvModule()).rejects.toThrow('SUPABASE_SERVICE_ROLE_KEY');
+    await expect(loadEnvModule()).rejects.toThrow(
+      'BUILDER_PRIVATE_PILOT requires the dedicated pilot host'
+    );
+  });
+
+  it('rejects the pilot host without its exact flag before selecting the ordinary server environment', async () => {
+    vi.stubEnv('BUILDER_PRIVATE_PILOT', undefined);
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'synthetic-service-role-key');
+
+    await expect(loadEnvModule()).rejects.toThrow(
+      'The dedicated pilot host requires BUILDER_PRIVATE_PILOT=1'
+    );
   });
 
   it.each([

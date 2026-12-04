@@ -2,6 +2,7 @@
 import z from 'zod';
 import { getAddressAutocompleteKvCredentialIssue } from '@/lib/address-autocomplete-kv-credentials';
 import {
+  assertBuilderPilotEnvironmentPair,
   assertPrivateBuilderPilotServerEnvironment,
   isPrivateBuilderPilot,
 } from '@/lib/builder-connector/private-pilot-environment';
@@ -653,6 +654,7 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
   > &
   z.infer<typeof clientSchema> => {
   const isServer = typeof window === 'undefined';
+  if (isServer) assertBuilderPilotEnvironmentPair();
   const privatePilot = isServer && isPrivateBuilderPilot();
   const staging =
     isServer && !privatePilot

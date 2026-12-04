@@ -134,7 +134,7 @@ export async function readPublishedRank(options: {
       return projection;
     }
   );
-  if (manifest.merchantId !== 'unknown' && manifest.merchantId !== merchantId)
+  if (manifest.merchantId === 'unknown' || manifest.merchantId !== merchantId)
     throw new QuizRoomError('QZ031', 'not_authorized', 403);
 
   const top = await cached<FanoutEntry[]>(
@@ -190,12 +190,10 @@ export async function readPublishedRank(options: {
       );
       const position = binarySearchEntries(rows, locator);
       const own = rows[position.index];
-      if (
-        !position.found ||
-        own?.customerId !== customerId ||
-        own.merchantId !== merchantId
-      )
+      if (!position.found || own?.customerId !== customerId)
         projectionUnavailable();
+      if (own.merchantId !== merchantId)
+        throw new QuizRoomError('QZ031', 'not_authorized', 403);
       currentPlayer = {
         ...(await renderEntry(
           eventId,

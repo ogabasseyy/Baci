@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createEmptyControlState } from './control-state';
 import {
+  locatorGroup,
   type RankProjectionNamespace,
   rankModerationKey,
 } from './published-rank-projection';
@@ -122,4 +123,58 @@ it('bypasses an older cached manifest after moderation and leaves misses uncache
   await expect(
     readPublishedRank({ ...options, cached: (_, fill) => fill() })
   ).rejects.toThrow('Published rank replica rejected its internal query');
+});
+
+it.each([
+  ['unknown', 'merchant'],
+  ['merchant', 'other-merchant'],
+])('denies rank reads for a mismatched manifest or locator owner (%s, %s)', async (manifestMerchant, entryMerchant) => {
+  const eventId = 'event';
+  const customerId = 'caller';
+  const control = createEmptyControlState(Date.now());
+  const locator = {
+    attemptId: 'a',
+    score: 1,
+    elapsedMs: 100,
+    submittedAtMs: 10,
+  };
+  const entry = { ...locator, customerId, merchantId: entryMerchant };
+  const moderationKey = await rankModerationKey(eventId, control);
+  const fetch = vi.fn(async (url: string) => {
+    const key = new URL(url).searchParams.get('key');
+    if (key === 'range:only') return Response.json([entry]);
+    if (key?.startsWith('locator:'))
+      return Response.json({ [customerId]: locator });
+    return Response.json({
+      generation: 1,
+      moderationKey,
+      merchantId: manifestMerchant,
+      participantCount: manifestMerchant === 'unknown' ? 0 : 1,
+      locatorVersions: { [locatorGroup(customerId)]: 1 },
+      ranges: [
+        {
+          rangeId: 'only',
+          version: 1,
+          prefixBeforeCount: 0,
+          first: locator,
+          last: locator,
+        },
+      ],
+      top100: [],
+    });
+  });
+  await expect(
+    readPublishedRank({
+      eventId,
+      customerId,
+      merchantId: 'merchant',
+      userId: 'user',
+      control,
+      cached: (_, fill) => fill(),
+      namespace: {
+        idFromName: (id: string) => id,
+        get: () => ({ fetch }),
+      } as unknown as RankProjectionNamespace,
+    })
+  ).rejects.toMatchObject({ status: 403 });
 });

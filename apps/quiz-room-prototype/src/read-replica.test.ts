@@ -141,3 +141,20 @@ it('keeps control, standings and player buckets in distinct per-event lanes', as
     ['event-a', 'positions', '456'],
   ]);
 });
+
+it('uses one fallback replica lane for noncanonical position buckets without changing source keys', async () => {
+  const { readViaReplica } = await import('./read-replica');
+  const idFromName = vi.fn((name: string) => name);
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({})
+  );
+  const replica = { idFromName, get: () => ({ fetch }) };
+  const env = { QUIZ_READ_REPLICA: replica } as never;
+  for (const bucket of ['xy!', 'm', '💻👋🛒']) {
+    await readViaReplica(env, { eventId: 'event', kind: 'positions', bucket });
+  }
+  expect(new Set(idFromName.mock.calls.flat()).size).toBe(1);
+  expect(
+    fetch.mock.calls.map(([, init]) => JSON.parse(String(init.body)).bucket)
+  ).toEqual(['xy!', 'm', '💻👋🛒']);
+});

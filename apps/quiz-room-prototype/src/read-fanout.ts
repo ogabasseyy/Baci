@@ -129,7 +129,7 @@ export async function readLiveFanout(options: {
   );
   const match = await sha256Hex(JSON.stringify([eventId, customerId]));
   function personalize(snapshot: SharedStandings) {
-    if (snapshot.merchantId !== 'unknown' && snapshot.merchantId !== merchantId)
+    if (snapshot.merchantId === 'unknown' || snapshot.merchantId !== merchantId)
       throw new QuizRoomError('QZ031', 'not_authorized', 403);
     return snapshot.top100.map((row) => ({
       ...row.entry,

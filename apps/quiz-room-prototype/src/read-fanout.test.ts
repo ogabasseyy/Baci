@@ -72,3 +72,36 @@ describe('live standings fanout', () => {
     await expect(read('c100')).rejects.toMatchObject({ status: 403 });
   });
 });
+
+it('allows empty standings only when the snapshot names the caller’s merchant', async () => {
+  const input = {
+    eventId: 'event',
+    merchantId: 'merchant',
+    customerId: 'caller',
+    userId: 'user',
+    control: createEmptyControlState(Date.now()),
+    cached: async <T>(_: string, fill: () => Promise<T>) => fill(),
+    load: async () => ({
+      merchantId: 'merchant',
+      version: 0,
+      participantCount: 0,
+      top100: [],
+    }),
+  };
+  await expect(readLiveFanout(input)).resolves.toMatchObject({
+    status: 'live',
+    entries: [],
+  });
+  await expect(
+    readLiveFanout({
+      ...input,
+      merchantId: 'other-merchant',
+    })
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    readLiveFanout({
+      ...input,
+      load: async () => ({ ...(await input.load()), merchantId: 'unknown' }),
+    })
+  ).rejects.toMatchObject({ status: 403 });
+});

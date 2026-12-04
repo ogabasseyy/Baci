@@ -81,11 +81,13 @@ export function readViaReplica(
 ) {
   const ns = env.QUIZ_READ_REPLICA;
   if (!ns) return readSource(env, read);
-  // A fixed lane pool spreads cold public reads. Customer buckets are already
-  // partitioned and use one replica each across all edge locations.
+  // Keep distinct UUID suffix lanes and send legacy suffixes to one extra lane.
+  // Placement is independent of the original bucket key used for the source read.
   const lane =
     read.kind === 'positions'
-      ? read.bucket
+      ? /^[a-f0-9]{3}$/.test(read.bucket ?? '')
+        ? read.bucket
+        : 'legacy'
       : (crypto.getRandomValues(new Uint8Array(1))[0] ?? 0) % 64;
   const id = ns.idFromName(JSON.stringify([read.eventId, read.kind, lane]));
   return ns

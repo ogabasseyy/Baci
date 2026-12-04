@@ -162,8 +162,8 @@ describe.runIf(fixtureEnabled)(
         other: tokens.other,
       });
 
-      // An ordinary abandoned checkout is still cancelled, while the aged
-      // partner invoice stays collectible even after merchant approval.
+      // Cleanup preserves both the approved credit invoice and the existing
+      // Oxygen workflow fence while cancelling ordinary abandoned checkout.
       expect(
         fixtureSql(`
           SET request.jwt.claims = '{"role":"service_role"}';
@@ -171,15 +171,20 @@ describe.runIf(fixtureEnabled)(
           WHERE id = '${orderId}';
           INSERT INTO public.orders (id, payment_method, payment_status, created_at)
           VALUES ('7a100000-0000-4000-8000-000000000199', 'paystack', 'unpaid',
+            now() - interval '4 days'),
+            ('7a100000-0000-4000-8000-000000000198', 'oxygen', 'unpaid',
             now() - interval '4 days');
+          INSERT INTO public.oxygen_workflows VALUES ('7a100000-0000-4000-8000-000000000198');
           SET ROLE service_role;
           DO $$ BEGIN PERFORM public.mark_abandoned_orders(72); END $$;
           RESET ROLE;
           SELECT payment_status FROM public.orders WHERE id = '${orderId}';
           SELECT payment_status FROM public.orders
           WHERE id = '7a100000-0000-4000-8000-000000000199';
+          SELECT payment_status FROM public.orders
+          WHERE id = '7a100000-0000-4000-8000-000000000198';
         `)
-      ).toBe('unpaid\ncancelled');
+      ).toBe('unpaid\ncancelled\nunpaid');
 
       const paymentClient = createClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',

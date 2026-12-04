@@ -28,6 +28,7 @@ CREATE TABLE public.reconciliation_review (
   issue_type text, txn_id uuid, paystack_ref text, order_id uuid, reason text,
   candidates jsonb, metadata jsonb, resolved_at timestamptz, resolution_notes text
 );
+CREATE TABLE public.oxygen_workflows (order_id uuid PRIMARY KEY);
 CREATE TABLE public.customer_wallet_transactions (
   source_id uuid, merchant_id uuid, source_type text, type text, status text, amount numeric
 );
@@ -47,6 +48,7 @@ GRANT INSERT ON public.order_payment_accounts TO authenticated;
 GRANT SELECT ON public.order_payment_accounts, public.orders, public.transactions TO service_role;
 GRANT UPDATE ON public.orders TO service_role;
 GRANT SELECT, UPDATE ON public.reconciliation_review TO service_role;
+GRANT SELECT ON public.oxygen_workflows TO service_role;
 GRANT USAGE ON SCHEMA private TO service_role;
 
 INSERT INTO public.merchants (

@@ -77,6 +77,7 @@ def partner_credit_migration_sql():
         migration('20261204151700'),
         f"BEGIN;\n{migration('20261204151800')}\nCOMMIT;",
         f"BEGIN;\n{migration('20261204151900')}\nCOMMIT;",
+        migration('20261204152000'),
         (tests / 'partner_credit_migration_assertions.sql').read_text(),
     ]
 

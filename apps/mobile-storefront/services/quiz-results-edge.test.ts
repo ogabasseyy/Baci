@@ -114,6 +114,55 @@ describe('Edge shard result reads', () => {
     );
   });
 
+  it.each([
+    ['inside the standard read grace', 7 * 86_400_000 - 1],
+    ['inside extended archive retention', 7 * 86_400_000 + 1],
+  ])('uses the pinned ResultShard after gameplay expiry %s', async (_label, ageMs) => {
+    const expiry = Date.parse(EDGE_SESSION.endsAt) + 60_000;
+    const payload = Buffer.from(
+      JSON.stringify({ expiresAtMs: expiry })
+    ).toString('base64url');
+    const ticket = `bqt1.${payload}.signature`;
+    jest.mocked(Date.now).mockReturnValue(expiry + ageMs);
+    jest
+      .mocked(resolveQuizEdgeSessionForAttempt)
+      .mockResolvedValueOnce({ ...EDGE_SESSION, ticket });
+    global.fetch = jest.fn(async () =>
+      Response.json(VALID_RESULT)
+    ) as unknown as typeof fetch;
+
+    await expect(
+      fetchQuizResult({
+        attemptId: VALID_RESULT.attemptId,
+        expectedUserId: 'user-1',
+      })
+    ).resolves.toMatchObject(VALID_RESULT);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(requestQuizV2).not.toHaveBeenCalled();
+  });
+
+  it('uses origin recovery after the pinned Worker rejects an expired archive ticket', async () => {
+    jest
+      .mocked(Date.now)
+      .mockReturnValue(Date.parse(EDGE_SESSION.endsAt) + 8 * 86_400_000);
+    jest
+      .mocked(resolveQuizEdgeSessionForAttempt)
+      .mockResolvedValueOnce(EDGE_SESSION);
+    global.fetch = jest.fn(async () =>
+      Response.json({ code: 'QUIZ_TICKET_EXPIRED' }, { status: 401 })
+    ) as unknown as typeof fetch;
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_RESULT);
+
+    await expect(
+      fetchQuizResult({
+        attemptId: VALID_RESULT.attemptId,
+        expectedUserId: 'user-1',
+      })
+    ).resolves.toMatchObject(VALID_RESULT);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(requestQuizV2).toHaveBeenCalledTimes(1);
+  });
+
   it('queries origin with the requested event when the ticket belongs to another event', async () => {
     const eventId = '44444444-4444-4444-8444-444444444444';
     jest
@@ -203,15 +252,14 @@ describe('Edge shard result reads', () => {
   });
 
   it.each([
-    [undefined, EDGE_SESSION.endsAt],
-    ['https://independent.example', EDGE_SESSION.endsAt],
-    [EDGE_SESSION.edgeBaseUrl, '2026-12-01T09:00:00.000Z'],
-  ])('uses origin recovery if the Worker pin or live ticket is unavailable (%s)', async (workerUrl, endsAt) => {
+    undefined,
+    'https://independent.example',
+  ])('uses origin recovery if the exact Worker pin is unavailable (%s)', async (workerUrl) => {
     if (workerUrl === undefined) delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
     else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = workerUrl;
     jest
       .mocked(resolveQuizEdgeSessionForAttempt)
-      .mockResolvedValueOnce({ ...EDGE_SESSION, endsAt });
+      .mockResolvedValueOnce(EDGE_SESSION);
     const fetchSpy = jest.fn(async () => Response.json(VALID_RESULT));
     global.fetch = fetchSpy as unknown as typeof fetch;
     jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_RESULT);

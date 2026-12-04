@@ -2,7 +2,6 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { supabase } from '@/lib/supabase';
 import { quizV2ResultResponseSchema } from '@/schemas/quiz-schemas';
 import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
-import { isUsableEdgeTicketSession } from './is-usable-edge-ticket-session';
 import { requestQuizV2 } from './quiz';
 import {
   type QuizEdgeCheckInSession,
@@ -23,8 +22,8 @@ async function fetchQuizResultFromEdge(
   resultPath: string
 ): Promise<QuizV2Result | null> {
   const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(edgeSession.edgeBaseUrl);
-  if (!edgeBaseUrl || !isUsableEdgeTicketSession(edgeSession, Date.now()))
-    return null;
+  if (!edgeBaseUrl || !edgeSession.ticket) return null;
+  // The Worker owns result expiry, including any longer retained archive deadline.
 
   const headers: Record<string, string> = {
     Accept: 'application/json',

@@ -57,14 +57,14 @@ beforeEach(() => {
 
 it('renews an expired cached player pass once and completes admission on the worker', async () => {
   const cache = jest
-    .spyOn(require('./quiz-player-pass'), 'readPlayerPass')
+    .spyOn(require('./quiz-player-pass').quizPlayerPassStore, 'readPlayerPass')
     .mockResolvedValue({
       pass: 'bqp1.old.sig',
       expiresAtMs: Date.now() + 1000,
       edgeBaseUrl: 'https://edge.test',
     });
   const bridge = jest
-    .spyOn(require('./quiz-player-pass'), 'admitWithPlayerPass')
+    .spyOn(require('./admit-with-player-pass'), 'admitWithPlayerPass')
     .mockRejectedValueOnce(
       new (require('./quiz-types').QuizServiceError)(
         'Expired',
@@ -118,7 +118,7 @@ it('loads a pass from the current origin before sending credentials to its worke
     })
   );
   const bridge = jest
-    .spyOn(require('./quiz-player-pass'), 'admitWithPlayerPass')
+    .spyOn(require('./admit-with-player-pass'), 'admitWithPlayerPass')
     .mockResolvedValue(MOCK_CHECK_IN);
   const newPass = {
     pass: 'bqp1.new.sig',

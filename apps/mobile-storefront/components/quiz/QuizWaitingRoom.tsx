@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { AdSlot } from '@/components/ads/AdSlot';
 import { MODAL_DISMISS_FALLBACK_MS } from '@/constants/modal-dismiss';
 import { useQuizRewardedBadge } from '@/hooks/use-quiz-rewarded-badge';
-import { prewarmQuizPlayerPass } from '@/services/quiz-player-prewarm';
+import { quizPlayerPrewarm } from '@/services/quiz-player-prewarm';
 import type { QuizEvent } from '@/services/quiz-types';
 import { useAuthStore } from '@/stores/auth-store';
 import { QuizAdBreakNotice } from './QuizAdBreakNotice';
@@ -48,7 +48,11 @@ export function QuizWaitingRoom({
       event.backendMode === 'edge_rooms' &&
       event.rulesVersion
     ) {
-      void prewarmQuizPlayerPass(event.id, userId, event.rulesVersion);
+      void quizPlayerPrewarm.prewarmQuizPlayerPass(
+        event.id,
+        userId,
+        event.rulesVersion
+      );
     }
   }, [
     event.id,

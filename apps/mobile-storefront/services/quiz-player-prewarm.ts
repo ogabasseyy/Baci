@@ -3,12 +3,7 @@ import { z } from 'zod';
 import { getQuizDeviceFingerprint } from '@/lib/get-quiz-device-fingerprint';
 import { quizPlayerBootstrapSchema } from '@/schemas/quiz-player-pass';
 import { getQuizAttestationHeaders } from './quiz-app-attestation';
-import {
-  type PlayerPassScope,
-  passStorageKey,
-  readPlayerPass,
-  savePlayerPass,
-} from './quiz-player-pass';
+import { type PlayerPassScope, quizPlayerPassStore } from './quiz-player-pass';
 import {
   getQuizApiBaseUrl,
   getQuizAppMetadata,
@@ -28,7 +23,7 @@ function prewarmKey(eventId: string, userId: string, scope: PlayerPassScope) {
   return JSON.stringify([scope.origin, eventId, userId, scope.rulesVersion]);
 }
 
-export async function readWarmingQuizPlayerPass(
+async function readWarmingQuizPlayerPass(
   eventId: string,
   userId: string | undefined,
   fingerprint: string | null | undefined,
@@ -41,7 +36,7 @@ export async function readWarmingQuizPlayerPass(
   return pending.pass;
 }
 
-export function prewarmQuizPlayerPass(
+function prewarmQuizPlayerPass(
   eventId: string,
   userId: string,
   rulesVersion: string
@@ -53,9 +48,13 @@ export function prewarmQuizPlayerPass(
   const deviceFingerprint = getQuizDeviceFingerprint().catch(() => null);
   const job = (async () => {
     const fingerprint = await deviceFingerprint;
-    const storage = passStorageKey(eventId, userId, fingerprint);
+    const storage = quizPlayerPassStore.passStorageKey(
+      eventId,
+      userId,
+      fingerprint
+    );
     if (!storage) return null;
-    const cached = await readPlayerPass(storage, scope);
+    const cached = await quizPlayerPassStore.readPlayerPass(storage, scope);
     if (cached) return cached;
     const headers = await getQuizAttestationHeaders(eventId, {
       baseUrl: scope.origin,
@@ -86,7 +85,7 @@ export function prewarmQuizPlayerPass(
       }
     );
     if (!('pass' in data)) return null;
-    await savePlayerPass(storage, scope, data);
+    await quizPlayerPassStore.savePlayerPass(storage, scope, data);
     return data;
   })()
     .catch(() => null)
@@ -94,3 +93,8 @@ export function prewarmQuizPlayerPass(
   warming.set(key, { deviceFingerprint, pass: job });
   return job;
 }
+
+export const quizPlayerPrewarm = {
+  prewarmQuizPlayerPass,
+  readWarmingQuizPlayerPass,
+};

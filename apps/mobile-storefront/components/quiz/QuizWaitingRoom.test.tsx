@@ -8,13 +8,13 @@ import {
 } from '@testing-library/react-native';
 import { Modal } from 'react-native';
 import { maybeShowQuizStartInterstitial } from '@/lib/quiz-start-interstitial';
-import { prewarmQuizPlayerPass } from '@/services/quiz-player-prewarm';
+import { quizPlayerPrewarm } from '@/services/quiz-player-prewarm';
 import type { QuizEvent } from '@/services/quiz-types';
 import { useAuthStore } from '@/stores/auth-store';
 import { QuizWaitingRoom } from './QuizWaitingRoom';
 
 jest.mock('@/services/quiz-player-prewarm', () => ({
-  prewarmQuizPlayerPass: jest.fn(),
+  quizPlayerPrewarm: { prewarmQuizPlayerPass: jest.fn() },
 }));
 
 jest.mock('@/lib/quiz-start-interstitial', () => ({
@@ -254,7 +254,7 @@ it('only prewarms a waiting-room event with the edge admission opt-in', () => {
   useAuthStore.setState({
     user: { id: 'reader' } as NonNullable<typeof previousUser>,
   });
-  jest.mocked(prewarmQuizPlayerPass).mockClear();
+  jest.mocked(quizPlayerPrewarm.prewarmQuizPlayerPass).mockClear();
   try {
     const live = {
       ...scheduled,
@@ -268,15 +268,15 @@ it('only prewarms a waiting-room event with the edge admission opt-in', () => {
       refresh: jest.fn(async () => [live]),
     };
     const view = render(<QuizWaitingRoom event={live} {...actions} />);
-    expect(prewarmQuizPlayerPass).not.toHaveBeenCalled();
+    expect(quizPlayerPrewarm.prewarmQuizPlayerPass).not.toHaveBeenCalled();
     view.rerender(
       <QuizWaitingRoom
         event={{ ...live, edgeAdmissionEnabled: true }}
         {...actions}
       />
     );
-    expect(prewarmQuizPlayerPass).toHaveBeenCalledTimes(1);
-    expect(prewarmQuizPlayerPass).toHaveBeenCalledWith(
+    expect(quizPlayerPrewarm.prewarmQuizPlayerPass).toHaveBeenCalledTimes(1);
+    expect(quizPlayerPrewarm.prewarmQuizPlayerPass).toHaveBeenCalledWith(
       live.id,
       'reader',
       'live-v1'

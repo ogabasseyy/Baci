@@ -1,19 +1,14 @@
 import { z } from 'zod';
 import { quizPlayerBootstrapSchema } from '@/schemas/quiz-player-pass';
+import { admitWithPlayerPass } from './admit-with-player-pass';
 import { getQuizAttestationHeaders } from './quiz-app-attestation';
 import {
   type QuizEdgeCheckInSession,
   quizEdgeCheckInResponseSchema,
   saveQuizEdgeSession,
 } from './quiz-edge-session';
-import {
-  admitWithPlayerPass,
-  forgetPlayerPass,
-  passStorageKey,
-  readPlayerPass,
-  savePlayerPass,
-} from './quiz-player-pass';
-import { readWarmingQuizPlayerPass } from './quiz-player-prewarm';
+import { quizPlayerPassStore } from './quiz-player-pass';
+import { quizPlayerPrewarm } from './quiz-player-prewarm';
 import {
   getQuizApiBaseUrl,
   getQuizAppMetadata,
@@ -39,7 +34,7 @@ async function checkInWithCachedPass(
     );
   }
   const { appVersion, platform } = getQuizAppMetadata();
-  const key = passStorageKey(
+  const key = quizPlayerPassStore.passStorageKey(
     input.eventId,
     input.expectedUserId,
     input.deviceFingerprint
@@ -64,12 +59,12 @@ async function checkInWithCachedPass(
     : null;
   const cached =
     scope && useCache
-      ? ((await readWarmingQuizPlayerPass(
+      ? ((await quizPlayerPrewarm.readWarmingQuizPlayerPass(
           input.eventId,
           input.expectedUserId,
           input.deviceFingerprint,
           scope
-        )) ?? (await readPlayerPass(key, scope)))
+        )) ?? (await quizPlayerPassStore.readPlayerPass(key, scope)))
       : null;
   const body = JSON.stringify({
     acceptedRulesVersion: input.acceptedRulesVersion,
@@ -139,7 +134,7 @@ async function checkInWithCachedPass(
         502
       );
     bootstrap = origin;
-    await savePlayerPass(key, scope, bootstrap);
+    await quizPlayerPassStore.savePlayerPass(key, scope, bootstrap);
   }
   let admitted: z.infer<typeof quizEdgeCheckInResponseSchema>;
   try {
@@ -156,7 +151,7 @@ async function checkInWithCachedPass(
       error instanceof QuizServiceError &&
       error.code === 'QUIZ_PASS_INVALID'
     ) {
-      await forgetPlayerPass(key);
+      await quizPlayerPassStore.forgetPlayerPass(key);
       return checkInWithCachedPass(input, false);
     }
     throw error;

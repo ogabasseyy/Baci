@@ -1,5 +1,5 @@
-import { savePlayerPass } from './quiz-player-pass';
-import { prewarmQuizPlayerPass } from './quiz-player-prewarm';
+import { quizPlayerPassStore } from './quiz-player-pass';
+import { quizPlayerPrewarm } from './quiz-player-prewarm';
 import { requestQuizV2 } from './quiz-request';
 
 jest.mock('@/lib/get-quiz-device-fingerprint', () => ({
@@ -9,9 +9,11 @@ jest.mock('./quiz-app-attestation', () => ({
   getQuizAttestationHeaders: async () => ({ 'X-Firebase-AppCheck': 'app' }),
 }));
 jest.mock('./quiz-player-pass', () => ({
-  passStorageKey: () => 'key',
-  readPlayerPass: async () => null,
-  savePlayerPass: jest.fn(),
+  quizPlayerPassStore: {
+    passStorageKey: () => 'key',
+    readPlayerPass: async () => null,
+    savePlayerPass: jest.fn(),
+  },
 }));
 jest.mock('./quiz-request', () => ({
   getQuizApiBaseUrl: () => 'https://origin.example',
@@ -27,8 +29,8 @@ it('coalesces prewarming and requests only a player pass without consenting to r
     edgeBaseUrl: 'https://edge.example',
   };
   jest.mocked(requestQuizV2).mockResolvedValue(pass);
-  const a = prewarmQuizPlayerPass('event', 'user', 'rules');
-  const b = prewarmQuizPlayerPass('event', 'user', 'rules');
+  const a = quizPlayerPrewarm.prewarmQuizPlayerPass('event', 'user', 'rules');
+  const b = quizPlayerPrewarm.prewarmQuizPlayerPass('event', 'user', 'rules');
   expect(a).toBe(b);
   await a;
   expect(requestQuizV2).toHaveBeenCalledTimes(1);
@@ -41,7 +43,7 @@ it('coalesces prewarming and requests only a player pass without consenting to r
     expectedUserId: 'user',
     termsAccepted: false,
   });
-  expect(savePlayerPass).toHaveBeenCalledWith(
+  expect(quizPlayerPassStore.savePlayerPass).toHaveBeenCalledWith(
     'key',
     { origin: 'https://origin.example', rulesVersion: 'rules' },
     pass
@@ -54,7 +56,7 @@ it('allows another waiting-room entry to prewarm after a transient failure', asy
     .mockClear()
     .mockRejectedValueOnce(new Error('offline'))
     .mockResolvedValueOnce({ enabled: false });
-  await prewarmQuizPlayerPass('event', 'user', 'rules');
-  await prewarmQuizPlayerPass('event', 'user', 'rules');
+  await quizPlayerPrewarm.prewarmQuizPlayerPass('event', 'user', 'rules');
+  await quizPlayerPrewarm.prewarmQuizPlayerPass('event', 'user', 'rules');
   expect(request).toHaveBeenCalledTimes(2);
 });

@@ -1,11 +1,8 @@
+import { admitWithPlayerPass } from './admit-with-player-pass';
 import { getQuizAttestationHeaders } from './quiz-app-attestation';
 import { checkInQuizEdgeEvent } from './quiz-edge-check-in';
-import {
-  admitWithPlayerPass,
-  forgetPlayerPass,
-  readPlayerPass,
-} from './quiz-player-pass';
-import { prewarmQuizPlayerPass } from './quiz-player-prewarm';
+import { quizPlayerPassStore } from './quiz-player-pass';
+import { quizPlayerPrewarm } from './quiz-player-prewarm';
 import { requestQuizV2 } from './quiz-request';
 import { QuizServiceError } from './quiz-types';
 
@@ -20,12 +17,16 @@ jest.mock('@/lib/get-quiz-device-fingerprint', () => ({
   getQuizDeviceFingerprint: async () => 'a'.repeat(64),
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'warm-request' }));
-jest.mock('./quiz-player-pass', () => ({
+jest.mock('./admit-with-player-pass', () => ({
   admitWithPlayerPass: jest.fn(),
-  forgetPlayerPass: jest.fn(),
-  passStorageKey: () => 'key',
-  readPlayerPass: jest.fn(),
-  savePlayerPass: jest.fn(),
+}));
+jest.mock('./quiz-player-pass', () => ({
+  quizPlayerPassStore: {
+    forgetPlayerPass: jest.fn(),
+    passStorageKey: () => 'key',
+    readPlayerPass: jest.fn(),
+    savePlayerPass: jest.fn(),
+  },
 }));
 jest.mock('./quiz-request', () => ({
   getQuizApiBaseUrl: (url?: string) => url ?? 'https://origin.example',
@@ -69,11 +70,11 @@ afterEach(() => {
 
 it('recovers from a rejected cached pass exactly once with the same check-in request', async () => {
   const invalid = new QuizServiceError('expired', 'QUIZ_PASS_INVALID', 401);
-  jest.mocked(readPlayerPass).mockResolvedValue(pass);
+  jest.mocked(quizPlayerPassStore.readPlayerPass).mockResolvedValue(pass);
   jest.mocked(requestQuizV2).mockResolvedValue({ ...pass, pass: 'bqp1.new' });
   jest.mocked(admitWithPlayerPass).mockRejectedValue(invalid);
   await expect(checkInQuizEdgeEvent(input)).rejects.toBe(invalid);
-  expect(forgetPlayerPass).toHaveBeenCalledWith('key');
+  expect(quizPlayerPassStore.forgetPlayerPass).toHaveBeenCalledWith('key');
   expect(requestQuizV2).toHaveBeenCalledTimes(1);
   const admissions = jest.mocked(admitWithPlayerPass).mock.calls;
   expect(admissions.map(([bootstrap]) => bootstrap.pass)).toEqual([
@@ -190,12 +191,12 @@ it.each([
       return warmRequest as ReturnType<typeof requestQuizV2>;
     })
     .mockResolvedValue(pass);
-  jest.mocked(readPlayerPass).mockResolvedValue(null);
+  jest.mocked(quizPlayerPassStore.readPlayerPass).mockResolvedValue(null);
   jest.mocked(admitWithPlayerPass).mockResolvedValue({
     eventId: input.eventId,
     edgeBaseUrl: pass.edgeBaseUrl,
   } as Awaited<ReturnType<typeof admitWithPlayerPass>>);
-  const warming = prewarmQuizPlayerPass(
+  const warming = quizPlayerPrewarm.prewarmQuizPlayerPass(
     input.eventId,
     input.expectedUserId,
     input.acceptedRulesVersion

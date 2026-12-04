@@ -16,7 +16,6 @@ import type { MaterializeShardsPayload } from './materialize-shards-validation';
 import type { PublishedShardEventMetadata } from './result-shard';
 import { archiveExclusionCapturePendingSchema } from './schemas/archive-exclusion-capture';
 import type { RoomStorageBackend } from './sqlite-adapter';
-
 export interface ArchiveEvent extends ArchiveSealEvent {
   endsAtMs: number;
   manifestChecksumSha256: string | null;
@@ -30,6 +29,7 @@ export type ArchiveSettlementStep = {
     | 'award'
     | 'publish'
     | 'metadata'
+    | 'activation_commit'
     | 'activation_privacy'
     | 'republish'
     | 'republish_metadata'
@@ -168,7 +168,7 @@ export class ArchiveSettlement {
       });
     };
     const activationAcknowledged =
-      state.phase === 'activation_privacy' ||
+      state.phase.startsWith('activation_') ||
       state.phase.startsWith('republish') ||
       state.phase === 'complete';
     const cancellationRequested = state.phase.startsWith('cancelled_')

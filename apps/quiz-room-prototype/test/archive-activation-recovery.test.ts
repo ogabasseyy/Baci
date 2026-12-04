@@ -82,7 +82,13 @@ it('keeps results staged through the regulatory check and resumable privacy scan
         ],
         nextCursor: null,
       })
-      .mockResolvedValueOnce({ sealed: true, revision: 1 });
+      .mockResolvedValueOnce({ sealed: true, revision: 1 })
+      .mockResolvedValueOnce({
+        eventId,
+        publicationVersion: version,
+        revision: 1,
+        committed: true,
+      });
     const deps = {
       secret: 'key',
       shards: 1,
@@ -121,6 +127,8 @@ it('keeps results staged through the regulatory check and resumable privacy scan
       p_after_key: 'deletedCustomer:b8400000-0000-4000-8000-000000000002',
     });
     expect(rpc.mock.calls[5]?.[1]).toMatchObject({ p_after_key: null });
+    await new ArchiveSettlement(db).advance(snapshot, deps);
+    expect(job.committedVersion(eventId)).toBeNull();
     await new ArchiveSettlement(db).advance(snapshot, deps);
     expect(job.committedVersion(eventId)).toBe(version);
     expect(
@@ -207,7 +215,13 @@ it('recovers an activated origin receipt after reply loss without cancelling the
         deletedCustomerIds: [],
         nextCursor: null,
       })
-      .mockResolvedValueOnce({ sealed: true, revision: 0 });
+      .mockResolvedValueOnce({ sealed: true, revision: 0 })
+      .mockResolvedValueOnce({
+        eventId,
+        publicationVersion: version,
+        revision: 0,
+        committed: true,
+      });
     const deps = {
       secret: 'key',
       shards: 1,
@@ -229,6 +243,8 @@ it('recovers an activated origin receipt after reply loss without cancelling the
       'get_quiz_edge_reconciliation_status_v2',
     ]);
     await recovered.advance({ ...snapshot, cancelled: true }, deps);
+    await recovered.advance({ ...snapshot, cancelled: true }, deps);
+    expect(recovered.publishedEvent(eventId)).toBeNull();
     await recovered.advance({ ...snapshot, cancelled: true }, deps);
     expect(recovered.publishedEvent(eventId)).toEqual({
       eventStatus: 'completed',

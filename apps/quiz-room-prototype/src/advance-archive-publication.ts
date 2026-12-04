@@ -7,6 +7,7 @@ import type {
   ArchiveSettlementServices,
   ArchiveSettlementStep,
 } from './archive-settlement';
+import { commitArchivePublication } from './commit-archive-publication';
 import type { QuizRoomSealManifest } from './contracts';
 import { persistArchiveActivationPage } from './persist-archive-activation-page';
 import type { PublishedShardEventMetadata } from './result-shard';
@@ -113,6 +114,25 @@ export async function advanceArchivePublication({
     return;
   }
 
+  const installPublication = () =>
+    persistArchiveActivationPage(db, null, meta, version, () => {
+      checkpoint('published', 0);
+      return true;
+    });
+
+  if (phase === 'activation_commit') {
+    const receipt = await commitArchivePublication(
+      deps.rpc,
+      eventId,
+      version,
+      state.privacyRevision ?? 0
+    );
+    if (receipt.committed) installPublication();
+    else
+      checkpoint('activation_privacy', 0, undefined, false, receipt.revision);
+    return;
+  }
+
   if (phase !== 'complete' && cursor < deps.shards) {
     await deps.metadata(cursor, meta);
     checkpoint(phase, cursor + 1);
@@ -132,15 +152,16 @@ export async function advanceArchivePublication({
       version,
       state.privacyRevision ?? 0
     );
-    if (!seal.sealed) {
-      checkpoint('activation_privacy', 0, undefined, false, seal.revision);
-      return;
-    }
+    checkpoint(
+      seal.sealed ? 'activation_commit' : 'activation_privacy',
+      0,
+      undefined,
+      false,
+      seal.revision
+    );
+    return;
   }
-  persistArchiveActivationPage(db, null, meta, version, () => {
-    checkpoint('published', 0);
-    return true;
-  });
+  installPublication();
 }
 
 function archiveResultRecords(

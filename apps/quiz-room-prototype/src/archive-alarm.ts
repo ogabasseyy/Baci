@@ -16,6 +16,7 @@ const SAFE_RETRY_REASONS = new Set([
   'Archive publication is not ready for activation',
   'Invalid archive activation privacy page',
   'Invalid archive activation privacy seal',
+  'Invalid archive publication receipt',
   'Archive settlement step changed',
   'Expected room archive missing',
   'Failed to mark archive results materialized',
@@ -36,7 +37,7 @@ const SAFE_RETRY_REASONS = new Set([
   'Room archive seal disagrees with the coordinator',
 ]);
 const SAFE_RPC_FAILURE =
-  /^Settlement RPC failed: (activate_quiz_edge_archive_v3|get_quiz_edge_reconciliation_status_v2|read_quiz_archive_activation_privacy_v3|read_quiz_edge_exclusions_v3|seal_quiz_archive_activation_privacy_v3|settle_quiz_edge_candidates_v3) [1-5][0-9]{2}$/;
+  /^Settlement RPC failed: (activate_quiz_edge_archive_v3|commit_quiz_archive_publication_v3|get_quiz_edge_reconciliation_status_v2|read_quiz_archive_activation_privacy_v3|read_quiz_edge_exclusions_v3|seal_quiz_archive_activation_privacy_v3|settle_quiz_edge_candidates_v3) [1-5][0-9]{2}$/;
 
 interface ArchiveAlarm {
   clock: () => number;

@@ -146,7 +146,7 @@ async function getMaterialization(
 export const archivePublicationFixture = {
   suppressedAttemptId: 'b8400000-0000-4000-8000-000000000001',
   deletedCustomerId: 'b8400000-0000-4000-8000-000000000002',
-  checkpoint(name: string, version: string) {
+  checkpoint(name: string, version: string, eventId: string) {
     if (name === 'get_quiz_edge_reconciliation_status_v2')
       return { archiveMerchantId: 'm', archiveMode: 'live' };
     if (name === 'read_quiz_archive_activation_privacy_v3')
@@ -160,6 +160,13 @@ export const archivePublicationFixture = {
       };
     if (name === 'seal_quiz_archive_activation_privacy_v3')
       return { sealed: true, revision: 0 };
+    if (name === 'commit_quiz_archive_publication_v3')
+      return {
+        eventId,
+        publicationVersion: version,
+        revision: 0,
+        committed: true,
+      };
     if (name === 'activate_quiz_edge_archive_v3')
       return {
         archivePublicationVersion: version,

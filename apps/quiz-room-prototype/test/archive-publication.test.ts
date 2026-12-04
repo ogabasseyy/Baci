@@ -124,7 +124,11 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       return body;
     },
     rpc: async (name: string, body: Record<string, unknown>) => {
-      const checkpoint = archivePublicationFixture.checkpoint(name, version);
+      const checkpoint = archivePublicationFixture.checkpoint(
+        name,
+        version,
+        eventId
+      );
       if (checkpoint) return checkpoint;
       if (name === 'read_quiz_edge_exclusions_v3') {
         expect(body).not.toHaveProperty('p_candidates');

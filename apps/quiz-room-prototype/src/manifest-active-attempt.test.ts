@@ -87,12 +87,21 @@ it('recovers the owned terminal attempt and result without replaying origin read
       shard.getAttemptResult({
         attemptId: attempt.attemptId,
         callerUserId: attempt.userId,
+        expectedEventId: attempt.eventId,
         manifestFallback: true,
       })
     ).resolves.toMatchObject({
       availability: 'final',
       rank: 7,
     });
+    await expect(
+      shard.getAttemptResult({
+        attemptId: attempt.attemptId,
+        callerUserId: attempt.userId,
+        expectedEventId: 'other-event',
+        manifestFallback: true,
+      })
+    ).rejects.toMatchObject({ code: 'QUIZ_EVENT_MISMATCH', status: 403 });
     await expect(
       shard.getAttemptResult({
         attemptId: attempt.attemptId,

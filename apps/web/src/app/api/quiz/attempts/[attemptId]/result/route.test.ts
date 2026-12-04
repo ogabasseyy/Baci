@@ -43,6 +43,7 @@ vi.mock('../answers/submit-answer-voucher', async () => {
 
 const ATTEMPT_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '22222222-2222-4222-8222-222222222222';
+const EVENT_ID = '33333333-3333-4333-8333-333333333333';
 const AVAILABLE_AT = '2026-08-05T10:05:00.000Z';
 
 function request(eventId?: string) {
@@ -128,7 +129,7 @@ describe('v2 quiz result route', () => {
       true,
     ],
   ])('classifies a missing result page with %s within authorized event scope', async (_label, active, status, pending) => {
-    const eventId = '33333333-3333-4333-8333-333333333333';
+    const eventId = EVENT_ID;
     const scope = { customerId: USER_ID, merchantId: eventId };
     const missing = {
       attemptId: ATTEMPT_ID,
@@ -153,6 +154,12 @@ describe('v2 quiz result route', () => {
       'get_quiz_manifest_result_recovery_scope_v2',
       { p_event_id: eventId }
     );
+    expect(readQuizManifestAttempt).toHaveBeenNthCalledWith(1, {
+      kind: 'result-scoped',
+      attemptId: ATTEMPT_ID,
+      eventId,
+      userId: USER_ID,
+    });
     expect(readQuizManifestAttempt).toHaveBeenLastCalledWith({
       kind: 'active',
       ...scope,
@@ -174,6 +181,35 @@ describe('v2 quiz result route', () => {
         ? { attemptId: ATTEMPT_ID, availability: 'pending', availableAt: null }
         : missing
     );
+  });
+
+  it('uses the event-scoped result projection before signing an award', async () => {
+    const missing = {
+      attemptId: ATTEMPT_ID,
+      availability: 'unavailable',
+      reason: 'not_found',
+    };
+    const rpc = authenticated({ data: missing, error: null });
+    vi.mocked(readQuizManifestAttempt).mockResolvedValue(missing);
+
+    const response = await GET(request(EVENT_ID), context());
+
+    expect(rpc).toHaveBeenCalledWith('get_quiz_attempt_result_v2', {
+      p_attempt_id: ATTEMPT_ID,
+      p_event_id: EVENT_ID,
+    });
+    expect(await response.json()).toEqual(missing);
+    expect(createQuizResultClaimToken).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith(
+      'get_quiz_attempt_prize_claim_v2',
+      expect.anything()
+    );
+  });
+
+  it('rejects malformed event scope before looking up the result', async () => {
+    const rpc = authenticated({ data: null, error: null });
+    expect((await GET(request('bad'), context())).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('authenticates before params or result lookup', async () => {

@@ -43,6 +43,9 @@ export async function readManifestAttempt(
               attemptId: data.attemptId,
               callerUserId: data.userId,
               manifestFallback: true,
+              ...(data.kind === 'result-scoped'
+                ? { expectedEventId: data.eventId }
+                : {}),
             }
       ),
     }

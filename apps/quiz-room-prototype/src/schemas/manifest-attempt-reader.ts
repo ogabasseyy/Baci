@@ -13,4 +13,10 @@ export const manifestAttemptReaderSchema = z.discriminatedUnion('kind', [
     userId: z.uuid(),
     attemptId: z.uuid(),
   }),
+  z.object({
+    kind: z.literal('result-scoped'),
+    userId: z.uuid(),
+    attemptId: z.uuid(),
+    eventId: z.uuid(),
+  }),
 ]);

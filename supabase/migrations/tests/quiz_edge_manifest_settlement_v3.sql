@@ -9,6 +9,7 @@ CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid,award_id uuid);
 \ir quiz_edge_archive_activation_privacy_seal.sql
 \ir quiz_edge_archive_activation_privacy.sql
 \ir quiz_edge_manifest_settlement_v3_leaderboard.sql
+\ir quiz_edge_manifest_settlement_v3_result_scope.sql
 CREATE OR REPLACE FUNCTION private.transfer_quiz_prize_to_winner_v2(p_event_id uuid,p_attempt_id uuid,p_customer_id uuid)
 RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE v_award uuid;
@@ -259,6 +260,7 @@ BEGIN
     OR response#>>'{claimMetadata,awardId}' IS DISTINCT FROM
       (SELECT transfer.award_id::text FROM pg_temp.award_transfers transfer)
   THEN RAISE EXCEPTION 'canonical winner result lacks claim metadata'; END IF;
+  PERFORM pg_temp.assert_archive_attempt_result_scope(a, e, viewer, response);
 
   -- The transfer stub does not create an order. Seed the reserved product order
   -- it would have created so the real voucher checkout can process the same proof.

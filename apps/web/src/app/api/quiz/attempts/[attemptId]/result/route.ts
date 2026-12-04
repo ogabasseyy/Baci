@@ -41,12 +41,24 @@ export async function GET(
   if (!parsedParams.success) {
     return invalidInputResponse(parsedParams.error.flatten().fieldErrors);
   }
+  const eventHint = request.nextUrl.searchParams.get('eventId');
+  const event =
+    eventHint === null
+      ? null
+      : quizActiveAttemptQuerySchema.safeParse({ eventId: eventHint });
+  if (event && !event.success)
+    return invalidInputResponse(event.error.flatten().fieldErrors);
+  const eventId = event?.data.eventId;
+
   const runtimeResponse = await requireQuizV2Runtime(auth.supabase);
   if (runtimeResponse) return runtimeResponse;
 
   const { data, error } = await auth.supabase.rpc(
     'get_quiz_attempt_result_v2',
-    { p_attempt_id: parsedParams.data.attemptId }
+    {
+      p_attempt_id: parsedParams.data.attemptId,
+      ...(eventId ? { p_event_id: eventId } : {}),
+    }
   );
   if (error) return rpcErrorResponse();
   const raw = parseQuizV2RawResult(data);
@@ -58,7 +70,7 @@ export async function GET(
   ) {
     const fromEdge = parseQuizV2PublicResult(
       await readQuizManifestAttempt({
-        kind: 'result',
+        ...(eventId ? { kind: 'result-scoped', eventId } : { kind: 'result' }),
         attemptId: parsedParams.data.attemptId,
         userId: auth.user.id,
       })
@@ -67,13 +79,10 @@ export async function GET(
       !fromEdge.success ||
       (fromEdge.data.availability === 'unavailable' &&
         fromEdge.data.reason === 'not_found');
-    const event = quizActiveAttemptQuerySchema.safeParse({
-      eventId: request.nextUrl.searchParams.get('eventId'),
-    });
-    if (missed && event.success) {
+    if (missed && eventId) {
       const { data: scope, error: scopeError } = await auth.supabase.rpc(
         'get_quiz_manifest_result_recovery_scope_v2',
-        { p_event_id: event.data.eventId }
+        { p_event_id: eventId }
       );
       if (scopeError) return rpcErrorResponse();
       const reader = quizManifestLeaderboardReaderSchema.safeParse(scope);
@@ -82,7 +91,7 @@ export async function GET(
           await readQuizManifestAttempt({
             ...reader.data,
             kind: 'active',
-            eventId: event.data.eventId,
+            eventId,
             userId: auth.user.id,
           })
         );

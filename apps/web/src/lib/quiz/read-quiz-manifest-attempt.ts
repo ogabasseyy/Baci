@@ -13,7 +13,14 @@ type Reader =
       customerId: string;
       merchantId: string;
     }
-  | { kind: 'result'; attemptId: string; userId: string };
+  | { kind: 'result'; attemptId: string; userId: string }
+  // The legacy Worker rejects this kind instead of reading without the event.
+  | {
+      kind: 'result-scoped';
+      attemptId: string;
+      eventId: string;
+      userId: string;
+    };
 
 export async function readQuizManifestAttempt(
   reader: Reader

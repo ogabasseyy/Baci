@@ -1,6 +1,10 @@
 import 'server-only';
 import { z } from 'zod';
 import {
+  type JumiaNativeOAuthOrderSelection,
+  parseJumiaNativeOAuthOrderSelection,
+} from './web-order-native-oauth-selection';
+import {
   isBoundedJumiaStorageKey,
   isJumiaOrderUuid,
   validJumiaIssuedOrderRange,
@@ -22,6 +26,8 @@ const BEGIN = 'BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE';
 const DURABILITY = "SET LOCAL synchronous_commit = 'on'";
 const OPEN =
   'SELECT jumia_order_private.open_native_order_selection(p_integration => $1::uuid,p_observation => $2::uuid,p_upper => $3::timestamptz) AS result';
+const OPEN_OAUTH =
+  'SELECT jumia_order_private.open_native_oauth_order_selection(p_integration => $1::uuid,p_observation => $2::uuid,p_upper => $3::timestamptz) AS result';
 const RENEW =
   'SELECT jumia_order_private.renew_native_order_selection(p_window => $1::uuid,p_old_lease => $2::uuid,p_observation => $3::uuid) AS result';
 const CONTRACT =
@@ -80,11 +86,25 @@ const receipt = z
   .readonly();
 
 export type JumiaNativeOrderSelection = z.infer<typeof receipt>;
+type Selection = JumiaNativeOrderSelection | JumiaNativeOAuthOrderSelection;
+type OpenRequest = Readonly<z.input<typeof openRequest>>;
+type SelfAuthorizationSql = typeof OPEN | typeof RENEW | typeof CONTRACT;
 type Issuance = Readonly<{
-  sql: typeof OPEN | typeof RENEW | typeof CONTRACT;
+  sql: SelfAuthorizationSql | typeof OPEN_OAUTH;
   values: [string, string, string];
-  matches: (receipt: JumiaNativeOrderSelection) => boolean;
+  matches: (receipt: Selection) => boolean;
 }>;
+
+function snapshotOpen(args: OpenRequest): Omit<Issuance, 'sql'> {
+  const { integrationId, observationId, checkpoint } = openRequest.parse(args);
+  return {
+    values: [integrationId, observationId, checkpoint],
+    matches: (value) =>
+      value.row.id === integrationId &&
+      value.checkpoint === checkpoint &&
+      value.windowId === value.leaseId,
+  };
+}
 
 function unconfirmed() {
   return new Error('Jumia native order issuance transaction unconfirmed');
@@ -141,10 +161,18 @@ function dispose(session: Session, disposition: Disposition) {
 /** Dormant fixed-operation adapter. The trusted acquirer must lend one
  * exclusive direct session that neither multiplexes nor retries commands. */
 export function createJumiaWebOrderNativeIssuance(acquireSession: Acquire) {
+  function issue(
+    snapshot: () => Issuance & { sql: SelfAuthorizationSql },
+    signal: AbortSignal
+  ): Promise<JumiaNativeOrderSelection | null>;
+  function issue(
+    snapshot: () => Issuance & { sql: typeof OPEN_OAUTH },
+    signal: AbortSignal
+  ): Promise<JumiaNativeOAuthOrderSelection | null>;
   async function issue(
     snapshot: () => Issuance,
     signal: AbortSignal
-  ): Promise<JumiaNativeOrderSelection | null> {
+  ): Promise<Selection | null> {
     if (signal.aborted) throw unconfirmed();
     const aborted = Promise.withResolvers<null>();
     const cancel = () => aborted.resolve(null);
@@ -152,7 +180,7 @@ export function createJumiaWebOrderNativeIssuance(acquireSession: Acquire) {
     let session: Session | null = null;
     let disposition: Disposition = 'discard';
     let disposed = false;
-    let value: JumiaNativeOrderSelection | null;
+    let value: Selection | null;
     try {
       const { sql, values, matches } = snapshot();
       if (signal.aborted) throw unconfirmed();
@@ -189,7 +217,13 @@ export function createJumiaWebOrderNativeIssuance(acquireSession: Acquire) {
       const selected = await query(sql, values);
       if (active.getTransactionStatus() !== 'T') throw unconfirmed();
       const projected = singleDataField(selected, 'SELECT', 'result');
-      value = projected === null ? null : receipt.parse(projected);
+      value =
+        projected === null
+          ? null
+          : sql === OPEN_OAUTH
+            ? parseJumiaNativeOAuthOrderSelection(projected)
+            : receipt.parse(projected);
+      if (projected !== null && value === null) throw unconfirmed();
       const now = Date.now();
       if (
         value &&
@@ -228,19 +262,10 @@ export function createJumiaWebOrderNativeIssuance(acquireSession: Acquire) {
   }
 
   return {
-    open: (args: Readonly<z.input<typeof openRequest>>, signal: AbortSignal) =>
-      issue(() => {
-        const { integrationId, observationId, checkpoint } =
-          openRequest.parse(args);
-        return {
-          sql: OPEN,
-          values: [integrationId, observationId, checkpoint],
-          matches: (value) =>
-            value.row.id === integrationId &&
-            value.checkpoint === checkpoint &&
-            value.windowId === value.leaseId,
-        };
-      }, signal),
+    open: (args: OpenRequest, signal: AbortSignal) =>
+      issue(() => ({ ...snapshotOpen(args), sql: OPEN }), signal),
+    openOAuth: (args: OpenRequest, signal: AbortSignal) =>
+      issue(() => ({ ...snapshotOpen(args), sql: OPEN_OAUTH }), signal),
     renew: (
       args: Readonly<z.input<typeof generationRequest>>,
       signal: AbortSignal

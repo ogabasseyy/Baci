@@ -124,7 +124,6 @@ export async function advanceArchivePublication({
     return;
   }
 
-  await deps.markMaterialized(eventId, meta.participantCount);
   if (meta.eventStatus === 'completed') {
     const seal = await sealArchiveActivationPrivacy(
       deps.rpc,
@@ -137,6 +136,7 @@ export async function advanceArchivePublication({
       return;
     }
   }
+  await deps.markMaterialized(eventId, meta.participantCount);
   persistArchiveActivationPage(db, null, meta, version, () => {
     checkpoint('done', 0);
     return true;

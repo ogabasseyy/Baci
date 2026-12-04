@@ -13,7 +13,7 @@ export function getChatDisplayProducts(
   for (const { products } of events) {
     for (const product of products) {
       const slug = product.slug;
-      if (slug && /^[a-z0-9][a-z0-9_-]{0,254}$/i.test(slug)) {
+      if (slug && /^[a-z0-9][a-z0-9_-]{0,254}$/.test(slug)) {
         ordered.set(product.id, { ...product, slug });
       }
     }

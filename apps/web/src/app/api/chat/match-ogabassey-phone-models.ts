@@ -15,6 +15,12 @@ function canonicalModel(value: string): string {
     .replace(/^(?!galaxy|iphone|pixel)(?=[samf]\s*\d)/, 'galaxy ')
     .replace(/\+/g, ' plus')
     .replace(/\b(iphone|pixel|galaxy|fold|flip)\s*(?=\d)/g, '$1 ')
+    .replace(
+      /\b(camon|spark|pova|phantom\s+[vx]|note|hot|smart|zero|gt|redmi)\s*(?=\d)/g,
+      '$1 '
+    )
+    .replace(/\b(poco)\s*([cfmx])\s*(?=\d)/g, '$1 $2')
+    .replace(/\b((?:realme|itel)\s+[acgpnst])\s+(?=\d)/g, '$1')
     .replace(/\b([samf])\s+(?=\d)/g, '$1')
     .replace(/[ -]+/g, ' ')
     .trim();

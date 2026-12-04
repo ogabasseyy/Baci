@@ -47,6 +47,17 @@ function fillMissingOptions(options: Options, fallback: Options) {
   };
 }
 
+function hasOptions(options: Options) {
+  return (
+    options.storage.length || options.colors.length || options.conditions.length
+  );
+}
+
+function phoneOrdinal(text: string) {
+  if (/\b(?:first|former)\b/i.test(text)) return 0;
+  if (/\b(?:second|latter)\b/i.test(text)) return 1;
+}
+
 function namedPairOptions(
   text: string,
   [first, second]: ReturnType<typeof matchOgabasseyPhoneModels>,
@@ -92,11 +103,7 @@ export function resolvePhoneIntent(messages: Message[]) {
   );
   const mentions = matchOgabasseyPhoneModels(latest);
   const models = [...new Set(mentions.map(({ model }) => model))];
-  const ordinal = /\b(?:first|former)\b/i.test(latest)
-    ? 0
-    : /\b(?:second|latter)\b/i.test(latest)
-      ? 1
-      : undefined;
+  const ordinal = phoneOrdinal(latest);
   if (
     nonCatalogRequest.test(latest) ||
     ACCESSORY_SIGNAL.test(latest) ||
@@ -146,18 +153,20 @@ export function resolvePhoneIntent(messages: Message[]) {
   )
     return null;
 
-  let previous =
-    comparisonWithReference && displayedPhone ? [displayedPhone.model] : [];
+  let previous = displayedPhone ? [displayedPhone.model] : [];
   let inherited = parsePhoneOptions(displayedPhone?.name ?? '');
-  if (!models.length || (comparisonWithReference && !previous.length)) {
+  if (!models.length || comparisonWithReference || displayedPhone) {
     let priorOrdinal = ordinal;
+    let pending = parsePhoneOptions('');
     for (const prior of turns.slice(0, -1).reverse()) {
       if (
         ACCESSORY_SIGNAL.test(prior.content) ||
         LAPTOP_SIGNAL.test(prior.content) ||
         TABLET_SIGNAL.test(prior.content)
-      )
+      ) {
+        if (displayedPhone) break;
         return null;
+      }
       if (
         isIndependentTopic(prior.content) ||
         nonCatalogRequest.test(prior.content)
@@ -180,23 +189,36 @@ export function resolvePhoneIntent(messages: Message[]) {
         !REFERENCE.test(prior.content)
       )
         break;
-      if (priorOrdinal === undefined && !named.length) {
-        if (/\b(?:first|former)\b/i.test(prior.content)) priorOrdinal = 0;
-        else if (/\b(?:second|latter)\b/i.test(prior.content)) priorOrdinal = 1;
+      if (!named.length) {
+        const reference = phoneOrdinal(prior.content);
+        if (
+          priorOrdinal !== undefined &&
+          reference !== undefined &&
+          reference !== priorOrdinal
+        ) {
+          pending = parsePhoneOptions('');
+          continue;
+        }
+        priorOrdinal ??= reference;
+        pending = fillMissingOptions(pending, parsePhoneOptions(priorText));
+        continue;
       }
+      if (displayedPhone && !named.includes(displayedPhone.model)) break;
       const selectedName =
-        named.length === 2 && priorOrdinal !== undefined
+        displayedPhone?.model ??
+        (priorOrdinal !== undefined && named.length === 2
           ? named[priorOrdinal]
-          : undefined;
+          : undefined);
       const priorOptions =
         selectedName && priorMentions.length === 2
           ? namedPairOptions(priorText, priorMentions, selectedName)
           : parsePhoneOptions(priorText);
-      inherited = fillMissingOptions(inherited, priorOptions);
-      if (named.length) {
-        previous = selectedName ? [selectedName] : named;
-        break;
-      }
+      inherited = fillMissingOptions(
+        pending,
+        fillMissingOptions(priorOptions, inherited)
+      );
+      previous = selectedName ? [selectedName] : named;
+      break;
     }
   }
 
@@ -231,7 +253,7 @@ export function resolvePhoneIntent(messages: Message[]) {
     targets,
     topic,
     selectionFor(model: string) {
-      if (/\b(?:both|each)\b/i.test(latest)) return selection;
+      const shared = /\b(?:both|each)\b/i.test(latest);
       if (comparisonReference && targets.length === 2) {
         const namedComesFirst = Boolean(comparisonReference[1]);
         const boundary = namedComesFirst
@@ -243,11 +265,12 @@ export function resolvePhoneIntent(messages: Message[]) {
             ? latest.slice(0, boundary)
             : latest.slice(boundary);
         const options = parsePhoneOptions(clause);
+        if (shared && !hasOptions(options)) return selection;
         return isNamed ? options : fillMissingOptions(options, inherited);
       }
-      return mentions.length === 2 && models.length === 2
-        ? namedPairOptions(latest, mentions, model)
-        : selection;
+      if (mentions.length !== 2 || models.length !== 2) return selection;
+      const options = namedPairOptions(latest, mentions, model);
+      return shared && !hasOptions(options) ? selection : options;
     },
     unsupportedSelection: UNSUPPORTED_REFINEMENT.test(latest),
     compareWithMissingReference:

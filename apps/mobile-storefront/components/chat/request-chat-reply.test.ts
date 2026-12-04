@@ -8,7 +8,11 @@ afterEach(() => {
   global.fetch = originalFetch;
 });
 
-async function request(tenant?: string, rich = false) {
+async function request(
+  tenant?: string,
+  rich = false,
+  messageText = 'How much is iPhone 11?'
+) {
   const body = jest.fn(async () =>
     rich
       ? JSON.stringify({
@@ -39,7 +43,7 @@ async function request(tenant?: string, rich = false) {
         })
       : 'Here is your price.'
   );
-  global.fetch = jest.fn().mockResolvedValue({
+  const send = jest.fn().mockResolvedValue({
     ok: true,
     status: 200,
     text: body,
@@ -50,11 +54,12 @@ async function request(tenant?: string, rich = false) {
         : {}),
     }),
   });
+  global.fetch = send;
   let messages: ChatMessage[] = [];
   await requestChatReply({
     createMessageId: (prefix) => prefix,
     history: [],
-    messageText: 'How much is iPhone 11?',
+    messageText,
     onReply: jest.fn(),
     santaMode: false,
     scrollToBottom: jest.fn(),
@@ -63,7 +68,7 @@ async function request(tenant?: string, rich = false) {
       messages = typeof update === 'function' ? update(messages) : update;
     },
   });
-  return { body, messages };
+  return { body, messages, send };
 }
 
 it('rejects a foreign storefront response before reading its text', async () => {
@@ -72,22 +77,32 @@ it('rejects a foreign storefront response before reading its text', async () => 
   expect(messages[0]).toMatchObject({ id: 'error' });
 });
 
-it('keeps support for a legacy text response without a tenant header', async () => {
-  const { messages } = await request();
+it('keeps support for verified legacy text responses', async () => {
+  const { messages } = await request('ogabassey');
   expect(messages[0]).toMatchObject({
     id: 'ai',
     text: 'Here is your price.',
   });
 });
 
-it('shows rich reply text without enabling cards when the storefront header is missing', async () => {
-  const { messages } = await request(undefined, true);
-  expect(messages[0]).toMatchObject({
-    id: 'ai',
-    text: 'Here is an iPhone.',
-  });
-  expect(messages[0].events).toBeUndefined();
+it.each([
+  false,
+  true,
+])('rejects unsigned shopping replies (rich=%s) before reading the body', async (rich) => {
+  const { body, messages } = await request(undefined, rich);
+  expect(body).not.toHaveBeenCalled();
+  expect(messages[0]).toMatchObject({ id: 'error' });
+});
+
+it('still renders cards when the storefront is verified', async () => {
   expect((await request('ogabassey', true)).messages[0].events).toHaveLength(1);
+});
+
+it('caps the latest turn to the same limit as the history', async () => {
+  const { send } = await request('ogabassey', false, 'x'.repeat(10001));
+  expect(JSON.parse(send.mock.calls[0][1].body).messages[0].content).toBe(
+    'x'.repeat(10000)
+  );
 });
 
 it('keeps displayed card references in the next request without retaining price claims in the references', async () => {
@@ -95,7 +110,7 @@ it('keeps displayed card references in the next request without retaining price 
   const fetchReply = jest.fn().mockResolvedValue({
     ok: true,
     status: 200,
-    headers: new Headers(),
+    headers: new Headers({ 'x-baci-santa-merchant-slug': 'ogabassey' }),
     text: async () => 'The iPhone.',
   });
   global.fetch = fetchReply;

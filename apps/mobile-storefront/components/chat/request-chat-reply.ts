@@ -1,6 +1,9 @@
 import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-agent-ui';
 import { stripSantaActions } from '@baci/shared/lib';
-import { appendStorefrontChatCardContext } from '@baci/shared/storefront';
+import {
+  appendStorefrontChatCardContext,
+  storefrontChatCardContext,
+} from '@baci/shared/storefront';
 import type { Dispatch, SetStateAction } from 'react';
 import { CONFIG } from '@/lib/config';
 import { createLogger } from '@/lib/logger';
@@ -51,6 +54,7 @@ export async function requestChatReply({
     );
 
     try {
+      const { maxMessageLength } = storefrontChatCardContext;
       const requestBody = {
         messages: [
           ...history
@@ -68,9 +72,9 @@ export async function requestChatReply({
                         ),
                       ].filter((group) => group.length)
                     )
-                  : m.text.slice(0, 10_000),
+                  : m.text.slice(0, maxMessageLength),
             })),
-          { role: 'user', content: messageText },
+          { role: 'user', content: messageText.slice(0, maxMessageLength) },
         ],
       };
 
@@ -96,21 +100,17 @@ export async function requestChatReply({
         const merchantSlug = response.headers
           .get(SANTA_MERCHANT_SLUG_HEADER)
           ?.trim();
-        if (
-          !santaMode &&
-          merchantSlug &&
-          merchantSlug !== CONFIG.MERCHANT_SLUG.trim()
-        ) {
-          throw new Error('Chat storefront mismatch');
+        // Shopping text can contain merchant-specific prices even without cards.
+        if (!santaMode && merchantSlug !== CONFIG.MERCHANT_SLUG.trim()) {
+          throw new Error(
+            merchantSlug
+              ? 'Chat storefront mismatch'
+              : 'Chat storefront header missing'
+          );
         }
         const { text, events } = santaMode
           ? { text: await readChatResponseText(response), events: [] }
           : await readShoppingChatReply(response);
-        if (events.length && !merchantSlug) {
-          log.warn(
-            'Shopping reply had no verified storefront; displaying text only'
-          );
-        }
         log.info('Chat response received', {
           endpoint,
           status: response.status,
@@ -120,7 +120,7 @@ export async function requestChatReply({
         return {
           merchantSlug,
           text,
-          events: merchantSlug === CONFIG.MERCHANT_SLUG.trim() ? events : [],
+          events,
         };
       };
 

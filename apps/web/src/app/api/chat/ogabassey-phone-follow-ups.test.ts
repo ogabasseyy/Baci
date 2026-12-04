@@ -9,6 +9,39 @@ import { resolvePhoneIntent } from './ogabassey-phone-intent';
 const user = (content: string) => ({ role: 'user' as const, content });
 
 describe('Ekaette follow-ups for named phones', () => {
+  it('keeps both named storage choices when the shopper says both', () => {
+    const result = resolvePhoneIntent([
+      user('Compare both iPhone 11 128GB and iPhone 12 256GB'),
+    ]);
+    expect(result?.selectionFor('iphone 11').storage).toEqual([128]);
+    expect(result?.selectionFor('iphone 12').storage).toEqual([256]);
+  });
+
+  it('does not carry the first phone’s later refinement to the second', () => {
+    const result = resolvePhoneIntent([
+      user('Compare iPhone 11 128GB and iPhone 12 256GB'),
+      user('Show the first one 128GB'),
+      user('How much is the second?'),
+    ]);
+    expect(result?.selectionFor('iphone 12').storage).toEqual([256]);
+  });
+
+  it('fills missing card attributes from the shopper’s selection', () => {
+    const shopping = [
+      user('iPhone 11 128GB'),
+      {
+        role: 'assistant' as const,
+        content: appendStorefrontChatCardContext('One option.', [
+          [{ id: 'iphone-11', name: 'iPhone 11' }],
+        ]),
+      },
+      user('Compare it with Samsung Galaxy S22 Ultra'),
+    ];
+    const result = resolvePhoneIntent(shopping);
+    expect(result?.selectionFor('iphone 11').storage).toEqual([128]);
+    expect(result?.selectionFor('galaxy s22 ultra').storage).toEqual([]);
+  });
+
   it('selects an ordinal from the prior comparison when it precedes a new model', () => {
     const result = resolvePhoneIntent([
       user('Compare iPhone 11 and iPhone 12'),
@@ -105,4 +138,27 @@ it('keeps an explicit delivery request as a boundary even if cards are annotated
   expect(
     getOgabasseyShoppingHistory([user('iPhone 11'), request, latest])
   ).toEqual([latest]);
+});
+
+it('keeps an assistant phone declaration as a boundary', () => {
+  const latest = user('How much is that one?');
+  expect(
+    getOgabasseyShoppingHistory([
+      user('iPhone 11'),
+      { role: 'assistant', content: 'Your phone number is 08012345678.' },
+      latest,
+    ])
+  ).toEqual([latest]);
+});
+
+it.each([
+  ['Infinix Note40', 'infinix note 40'],
+  ['Tecno Camon40', 'tecno camon 40'],
+  ['Xiaomi Redmi Note14 Pro+', 'redmi note 14 pro plus'],
+  ['Realme C 75', 'realme c75'],
+  ['PocoX 6', 'poco x6'],
+])('normalizes local phone model %s', (name, model) => {
+  expect(resolvePhoneIntent([user(`Do you sell ${name}?`)])?.targets).toEqual([
+    model,
+  ]);
 });

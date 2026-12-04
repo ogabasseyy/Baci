@@ -102,13 +102,16 @@ describe('ChatProductCards', () => {
     });
   });
 
-  it('omits products with unusable native slugs', () => {
+  it.each([
+    '../checkout',
+    'iPhone-11',
+  ])('omits a product with an unusable native slug %s', (slug) => {
     render(
       <ChatProductCards
         events={[
           {
             ...events[0],
-            products: [{ ...events[0].products[0], slug: '../checkout' }],
+            products: [{ ...events[0].products[0], slug }],
           },
         ]}
         colors={colors}

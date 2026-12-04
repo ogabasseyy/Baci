@@ -12,6 +12,8 @@ const LIKELY_PERSONAL =
   /(?:\d[\s().+-]*){7,}|\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|number|account|password|pin|otp)\b/i;
 const EXPLICIT_PHONE =
   /\b(?:my|our)\s+(?:phone|mobile|number)(?:\s+number)?\s*(?:is|:|=)\s*\+?\d(?:[\s().+-]*\d){6,14}\b/i;
+const ASSISTANT_PHONE_DECLARATION =
+  /\b(?:your|the)\s+(?:contact\s+)?(?:phone|mobile)(?:\s+number)?\s*(?:is|:|=)\s*\+?\d(?:[\s().+-]*\d){6,14}\b/i;
 const EXPLICIT_PROFILE =
   /\b(?:my|our)\s+(?:full\s+)?(?:name|email|address)\s*(?:is|:|=)\s*\S+/i;
 const STANDALONE_PHONE = /^\+?(?:\d[\s().+-]*){10,15}$/;
@@ -50,6 +52,8 @@ function assistantText(content: string): string {
 function isSensitiveAssistantText(text: string): boolean {
   return (
     EXPLICIT_PHONE.test(text) ||
+    ASSISTANT_PHONE_DECLARATION.test(text) ||
+    STANDALONE_PHONE.test(text.trim()) ||
     EXPLICIT_PROFILE.test(text) ||
     containsEmail(text) ||
     (PERSONAL_DETAILS.test(text) &&

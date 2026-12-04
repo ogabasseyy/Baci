@@ -1,3 +1,8 @@
+import { z } from 'zod';
+import {
+  getLagosParts,
+  hasSantaSavingsDebitExpired,
+} from '@/lib/customer-savings-auto-debit-schedule';
 import type {
   DueSavingsGoalRow,
   ExistingContributionRow,
@@ -5,6 +10,31 @@ import type {
   TransactionRow,
 } from '@/lib/customer-savings-auto-debit-types';
 import type { Json } from '@/types/supabase';
+
+const santaCutoffSchema = z.iso.datetime({ offset: true });
+
+export async function readOpenSantaSavingsAutoDebitCutoff(
+  supabase: SavingsAutoDebitDatabaseClient,
+  goal: DueSavingsGoalRow,
+  executionTime: Date
+) {
+  if (hasSantaSavingsDebitExpired(goal, getLagosParts(executionTime).date))
+    return null;
+
+  const { data, error } = await supabase.rpc(
+    'get_santa_savings_auto_debit_cutoff',
+    { p_goal_id: goal.id, p_merchant_id: goal.merchant_id }
+  );
+  if (error) throw new Error('Could not verify the Santa Savings debit cutoff');
+  if (data === null) return null;
+  if (!santaCutoffSchema.safeParse(data).success) {
+    throw new Error('Invalid Santa Savings debit cutoff');
+  }
+  const cutoff = Date.parse(data);
+  if (!Number.isFinite(cutoff))
+    throw new Error('Invalid Santa Savings debit cutoff');
+  return cutoff;
+}
 
 export async function getExistingSavingsContribution(
   supabase: SavingsAutoDebitDatabaseClient,
@@ -225,7 +255,7 @@ export async function cancelUnsentSavingsAutoDebit(
   const error = transactionResult.error ?? contributionResult.error;
   if (error)
     throw new Error(
-      error.message ?? 'Failed to cancel expired Santa Savings debit'
+      error.message ?? 'Failed to cancel unsent Santa Savings debit'
     );
 }
 

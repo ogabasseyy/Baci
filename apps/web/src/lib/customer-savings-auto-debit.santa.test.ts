@@ -18,6 +18,13 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     preferred_debit_time: '00:00:00',
     metadata: { santaSavingsTargetPercent: 90 },
   };
+  const cutoffRpc = 'get_santa_savings_auto_debit_cutoff';
+  const card = {
+    authorization_code: 'AUTH_test',
+    provider_customer_email: 'qa@example.invalid',
+  };
+  const cutoff = '2026-12-25T11:00:00+00:00';
+  const beforeCutoff = new Date('2026-12-25T10:59:59.999Z');
 
   it('selects campaign metadata and skips expired Santa goals', async () => {
     const goalQuery = createChain({ data: [santaGoal], error: null });
@@ -34,7 +41,135 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
       expect.stringMatching(/\bmetadata\b/)
     );
     expect(result).toMatchObject({ processed: 0, skipped: 1 });
+    expect(supabase.rpc).not.toHaveBeenCalledWith(cutoffRpc, expect.anything());
     expect(transactionInsert).not.toHaveBeenCalled();
+    expect(chargeAuthorizationFn).not.toHaveBeenCalled();
+  });
+
+  it('skips without preparing a debit while the campaign gate is disabled', async () => {
+    const { supabase, transactionInsert, contributionInsert } =
+      createAutoDebitSupabase({
+        goals: [santaGoal],
+        readSantaCutoff: async () => ({ data: null, error: null }),
+      });
+    const chargeAuthorizationFn = vi.fn();
+
+    const result = await chargeDueCustomerSavingsGoals({
+      chargeAuthorizationFn,
+      loadSavedPaymentMethodFn: vi.fn().mockResolvedValue(card),
+      now: beforeCutoff,
+      readExecutionTime: () => beforeCutoff,
+      supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
+    });
+
+    expect(result).toMatchObject({ processed: 0, skipped: 1, errored: 0 });
+    expect(supabase.rpc).toHaveBeenCalledWith(cutoffRpc, {
+      p_goal_id: santaGoal.id,
+      p_merchant_id: santaGoal.merchant_id,
+    });
+    expect(transactionInsert).not.toHaveBeenCalled();
+    expect(contributionInsert).not.toHaveBeenCalled();
+    expect(chargeAuthorizationFn).not.toHaveBeenCalled();
+  });
+
+  it('dispatches a debit only after both live Santa gates pass', async () => {
+    const readSantaCutoff = vi
+      .fn()
+      .mockResolvedValue({ data: cutoff, error: null });
+    const { supabase } = createAutoDebitSupabase({
+      goals: [santaGoal],
+      readSantaCutoff,
+    });
+    const chargeAuthorizationFn = vi.fn().mockResolvedValue({
+      success: false,
+      error: 'Test card declined',
+    });
+
+    const result = await chargeDueCustomerSavingsGoals({
+      chargeAuthorizationFn,
+      loadSavedPaymentMethodFn: vi.fn().mockResolvedValue(card),
+      now: beforeCutoff,
+      readExecutionTime: () => beforeCutoff,
+      supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
+    });
+
+    expect(readSantaCutoff).toHaveBeenCalledTimes(2);
+    expect(readSantaCutoff).toHaveBeenCalledBefore(chargeAuthorizationFn);
+    expect(chargeAuthorizationFn).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ processed: 0, failed: 1, skipped: 0 });
+  });
+
+  it('voids unsent rows at the exact cutoff even on the same Lagos day', async () => {
+    const readExecutionTime = vi.fn(() => beforeCutoff);
+    const readSantaCutoff = vi
+      .fn()
+      .mockResolvedValueOnce({ data: cutoff, error: null })
+      .mockImplementationOnce(async () => {
+        readExecutionTime.mockReturnValue(new Date(cutoff));
+        return { data: cutoff, error: null };
+      });
+    const { supabase, transactionUpdate, contributionUpdate } =
+      createAutoDebitSupabase({ goals: [santaGoal], readSantaCutoff });
+    const chargeAuthorizationFn = vi.fn();
+
+    const result = await chargeDueCustomerSavingsGoals({
+      chargeAuthorizationFn,
+      loadSavedPaymentMethodFn: vi.fn().mockResolvedValue(card),
+      now: beforeCutoff,
+      readExecutionTime,
+      supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
+    });
+
+    expect(readSantaCutoff).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ processed: 0, skipped: 1, errored: 0 });
+    expect(transactionUpdate).toHaveBeenCalledWith({
+      status: 'cancelled',
+      updated_at: '2026-12-25T11:00:00.000Z',
+    });
+    expect(contributionUpdate).toHaveBeenCalledWith({
+      status: 'cancelled',
+      updated_at: '2026-12-25T11:00:00.000Z',
+    });
+    expect(chargeAuthorizationFn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { data: null, error: null, skipped: 1 },
+    { data: null, error: { message: 'database unavailable' }, skipped: 0 },
+    { data: 'infinity', error: null, skipped: 0 },
+  ])('keeps the provider untouched if the final gate returns $data or $error', async ({
+    data,
+    error,
+    skipped,
+  }) => {
+    const readSantaCutoff = vi
+      .fn()
+      .mockResolvedValueOnce({ data: cutoff, error: null })
+      .mockResolvedValueOnce({ data, error });
+    const { supabase, transactionUpdate, contributionUpdate } =
+      createAutoDebitSupabase({ goals: [santaGoal], readSantaCutoff });
+    const chargeAuthorizationFn = vi.fn();
+
+    const result = await chargeDueCustomerSavingsGoals({
+      chargeAuthorizationFn,
+      loadSavedPaymentMethodFn: vi.fn().mockResolvedValue(card),
+      now: beforeCutoff,
+      readExecutionTime: () => beforeCutoff,
+      supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
+    });
+
+    expect(readSantaCutoff).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      processed: 0,
+      skipped,
+      errored: 1 - skipped,
+    });
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'cancelled' })
+    );
+    expect(contributionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'cancelled' })
+    );
     expect(chargeAuthorizationFn).not.toHaveBeenCalled();
   });
 

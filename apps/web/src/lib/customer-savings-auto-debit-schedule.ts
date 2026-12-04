@@ -41,16 +41,22 @@ function getDaysInMonth(dateIso: string) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-export function hasSantaSavingsDebitExpired(
-  goal: DueSavingsGoalRow,
-  lagosDate: string
-) {
+export function isSantaSavingsGoal(goal: DueSavingsGoalRow) {
   const metadata = goal.metadata;
   return (
     metadata !== null &&
     typeof metadata === 'object' &&
     !Array.isArray(metadata) &&
-    Object.hasOwn(metadata, 'santaSavingsTargetPercent') &&
+    Object.hasOwn(metadata, 'santaSavingsTargetPercent')
+  );
+}
+
+export function hasSantaSavingsDebitExpired(
+  goal: DueSavingsGoalRow,
+  lagosDate: string
+) {
+  return (
+    isSantaSavingsGoal(goal) &&
     (!calendarDateSchema.safeParse(lagosDate).success ||
       !calendarDateSchema.safeParse(goal.maturity_date).success ||
       lagosDate > goal.maturity_date)

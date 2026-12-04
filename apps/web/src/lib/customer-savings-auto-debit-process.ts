@@ -4,15 +4,15 @@ import {
   createSavingsAutoDebitTransaction,
   getExistingSavingsContribution,
   markSavingsAutoDebitContributionFailed,
+  readOpenSantaSavingsAutoDebitCutoff,
   recordSavingsAllocationReconciliation,
   updateSavingsAutoDebitTransaction,
 } from '@/lib/customer-savings-auto-debit-db';
 import {
   asSavingsNumber,
-  getLagosParts,
   getSavingsAutoDebitPeriodKey,
   getSavingsAutoDebitReference,
-  hasSantaSavingsDebitExpired,
+  isSantaSavingsGoal,
 } from '@/lib/customer-savings-auto-debit-schedule';
 import type {
   DueSavingsGoalRow,
@@ -64,9 +64,7 @@ export async function processSavingsGoal(
   input: SavingsAutoDebitProcessDependencies,
   goal: DueSavingsGoalRow
 ): Promise<GoalChargeResult> {
-  // The run timestamp determines the scheduled period and its idempotency
-  // key. Recheck the live deadline before writes and before charging because
-  // a run that was scheduled on time can still cross midnight in Lagos.
+  // The run timestamp determines the period key. The current campaign gates the charge.
   const periodKey = getSavingsAutoDebitPeriodKey(goal, input.now);
   if (!periodKey) {
     return {
@@ -93,6 +91,8 @@ export async function processSavingsGoal(
 
   const idempotencyKey = `savings:${goal.id}:${periodKey}`;
   const reference = getSavingsAutoDebitReference(goal.id, periodKey);
+  const result = { goalId: goal.id, idempotencyKey, reference };
+  const notDue = { ...result, reason: 'not_due', status: 'skipped' } as const;
   const existing = await getExistingSavingsContribution(
     input.supabase,
     goal.merchant_id,
@@ -100,9 +100,7 @@ export async function processSavingsGoal(
   );
   if (existing) {
     return {
-      goalId: goal.id,
-      idempotencyKey,
-      reference,
+      ...result,
       reason: `existing_${existing.status}`,
       status: 'skipped',
     };
@@ -115,30 +113,27 @@ export async function processSavingsGoal(
     supabase: input.supabase,
   })) as SavedChargeMethod | null;
   if (
-    hasSantaSavingsDebitExpired(
-      goal,
-      getLagosParts(input.readExecutionTime()).date
-    )
-  ) {
-    return {
-      goalId: goal.id,
-      idempotencyKey,
-      reference,
-      reason: 'not_due',
-      status: 'skipped',
-    };
-  }
-  if (
     !savedMethod?.authorization_code ||
     !savedMethod.provider_customer_email
   ) {
     return {
-      goalId: goal.id,
-      idempotencyKey,
-      reference,
+      ...result,
       reason: 'saved_payment_method_unavailable',
       status: 'failed',
     };
+  }
+
+  const isSanta = isSantaSavingsGoal(goal);
+  const readSantaCutoff = () =>
+    readOpenSantaSavingsAutoDebitCutoff(
+      input.supabase,
+      goal,
+      input.readExecutionTime()
+    );
+  if (isSanta) {
+    const cutoff = await readSantaCutoff();
+    if (cutoff === null || !(input.readExecutionTime().getTime() < cutoff))
+      return notDue;
   }
 
   const nowIso = input.now.toISOString();
@@ -160,23 +155,23 @@ export async function processSavingsGoal(
     transactionId,
   });
 
-  // A run can cross midnight during the database writes. Void the prepared
-  // rows here because no request has been sent to the payment provider.
-  const dispatchTime = input.readExecutionTime();
-  if (hasSantaSavingsDebitExpired(goal, getLagosParts(dispatchTime).date)) {
-    await cancelUnsentSavingsAutoDebit(
-      input.supabase,
-      transactionId,
-      contributionId,
-      dispatchTime.toISOString()
-    );
-    return {
-      goalId: goal.id,
-      idempotencyKey,
-      reference,
-      reason: 'not_due',
-      status: 'skipped',
-    };
+  // The campaign can close or be disabled while the charge is being prepared.
+  if (isSanta) {
+    let allowed = false;
+    try {
+      const cutoff = await readSantaCutoff();
+      allowed = cutoff !== null && input.readExecutionTime().getTime() < cutoff;
+    } finally {
+      if (!allowed) {
+        await cancelUnsentSavingsAutoDebit(
+          input.supabase,
+          transactionId,
+          contributionId,
+          input.readExecutionTime().toISOString()
+        );
+      }
+    }
+    if (!allowed) return notDue;
   }
   let charge: PaystackResult<ChargeAuthorizationResponse>;
   try {
@@ -206,7 +201,7 @@ export async function processSavingsGoal(
       failureMessage,
       nowIso
     );
-    return { goalId: goal.id, idempotencyKey, reference, status: 'failed' };
+    return { ...result, status: 'failed' };
   }
 
   await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {
@@ -225,7 +220,7 @@ export async function processSavingsGoal(
       getFailureMessage(charge),
       nowIso
     );
-    return { goalId: goal.id, idempotencyKey, reference, status: 'failed' };
+    return { ...result, status: 'failed' };
   }
 
   let walletCreditApplied = false;
@@ -285,5 +280,5 @@ export async function processSavingsGoal(
     throw error;
   }
 
-  return { goalId: goal.id, idempotencyKey, reference, status: 'charged' };
+  return { ...result, status: 'charged' };
 }

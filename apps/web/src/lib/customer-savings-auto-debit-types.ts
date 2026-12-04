@@ -107,6 +107,10 @@ type SavingsAutoDebitDatabase = {
     };
     Views: Record<string, never>;
     Functions: {
+      get_santa_savings_auto_debit_cutoff: {
+        Args: { p_goal_id: string; p_merchant_id: string };
+        Returns: string | null;
+      };
       savings_goal_ids_bound_to_primary: {
         Args: { p_goal_ids: string[] };
         Returns: string[];

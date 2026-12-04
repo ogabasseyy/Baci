@@ -43,12 +43,20 @@ export function createAutoDebitSupabase({
   goalPages,
   goals = [baseDueGoal],
   primaryBoundGoalIds = [],
+  readSantaCutoff = async () => ({
+    data: '2026-12-25T23:00:00+00:00',
+    error: null,
+  }),
 }: {
   allocationError?: { message: string } | null;
   existingContribution?: ExistingContributionRow | null;
   goalPages?: DueSavingsGoalRow[][];
   goals?: DueSavingsGoalRow[];
   primaryBoundGoalIds?: string[];
+  readSantaCutoff?: () => Promise<{
+    data: string | null;
+    error: { message: string } | null;
+  }>;
 } = {}) {
   const transactionInsertSingle = vi.fn().mockResolvedValue({
     data: { id: 'txn-1' },
@@ -64,6 +72,12 @@ export function createAutoDebitSupabase({
   const contributionUpdateEq = vi
     .fn()
     .mockResolvedValue({ data: null, error: null });
+  const transactionUpdate = vi
+    .fn()
+    .mockReturnValue({ eq: transactionUpdateEq });
+  const contributionUpdate = vi
+    .fn()
+    .mockReturnValue({ eq: contributionUpdateEq });
   const transactionInsert = vi.fn().mockReturnValue({
     select: vi.fn().mockReturnValue({ single: transactionInsertSingle }),
   });
@@ -97,7 +111,7 @@ export function createAutoDebitSupabase({
             error: null,
           }),
           select: vi.fn().mockReturnThis(),
-          update: vi.fn().mockReturnValue({ eq: contributionUpdateEq }),
+          update: contributionUpdate,
         };
       }
 
@@ -107,7 +121,7 @@ export function createAutoDebitSupabase({
           insert: transactionInsert,
           maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
           select: vi.fn().mockReturnThis(),
-          update: vi.fn().mockReturnValue({ eq: transactionUpdateEq }),
+          update: transactionUpdate,
         };
       }
 
@@ -117,31 +131,35 @@ export function createAutoDebitSupabase({
 
       return createChain({ data: null, error: null });
     }),
-    rpc: vi.fn(async (name: string) =>
-      name === 'savings_goal_ids_bound_to_primary'
-        ? { data: primaryBoundGoalIds, error: null }
-        : {
-            data: [
-              {
-                contribution_id: 'contribution-1',
-                goal_current_amount: '120000',
-                goal_status: 'active',
-                success: true,
-                wallet_balance: '0',
-                wallet_transaction_id: 'wallet-debit-1',
-              },
-            ],
-            error: allocationError,
-          }
-    ),
+    rpc: vi.fn((name: string) => {
+      if (name === 'savings_goal_ids_bound_to_primary')
+        return Promise.resolve({ data: primaryBoundGoalIds, error: null });
+      if (name === 'get_santa_savings_auto_debit_cutoff')
+        return readSantaCutoff();
+      return Promise.resolve({
+        data: [
+          {
+            contribution_id: 'contribution-1',
+            goal_current_amount: '120000',
+            goal_status: 'active',
+            success: true,
+            wallet_balance: '0',
+            wallet_transaction_id: 'wallet-debit-1',
+          },
+        ],
+        error: allocationError,
+      });
+    }),
   };
 
   return {
     contributionInsert,
+    contributionUpdate,
     contributionUpdateEq,
     reconciliationInsert,
     supabase,
     transactionInsert,
+    transactionUpdate,
     transactionUpdateEq,
   };
 }

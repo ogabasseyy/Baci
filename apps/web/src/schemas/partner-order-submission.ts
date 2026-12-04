@@ -23,6 +23,11 @@ const paidOrderSchema = z.strictObject({
 
 const creditOrderSchema = z.strictObject({
   ...orderFields,
+  // The credit reference also appears on the merchant's invoice.
+  partner_order_id: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_.:/-]{1,128}$/),
   settlement_method: z.literal('ship_on_credit'),
   square_payment_reference: z
     .string()

@@ -115,6 +115,9 @@ describe('Ship on Credit order submission', () => {
     { ...creditInput, merchant_id: 'another-store' },
     { ...creditInput, quote_id: 'invalid' },
     { ...creditInput, partner_order_id: 'x'.repeat(129) },
+    { ...creditInput, partner_order_id: 'reference\u0000' },
+    { ...creditInput, partner_order_id: 'reference\nsecond-line' },
+    { ...creditInput, partner_order_id: '<reference>' },
     { ...creditInput, recipient: { ...input.recipient, email: undefined } },
   ])('rejects conflicting or invalid handoff data', (payload) => {
     expect(orderSchema.safeParse(payload).success).toBe(false);

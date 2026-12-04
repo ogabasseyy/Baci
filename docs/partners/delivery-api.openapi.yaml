@@ -392,13 +392,16 @@ components:
       required: [quote_id, partner_order_id, recipient, settlement_method, square_payment_reference]
       properties:
         quote_id: {type: string, format: uuid}
-        partner_order_id: {type: string, minLength: 1, maxLength: 128}
+        partner_order_id:
+          type: string
+          pattern: '^\s*[A-Za-z0-9_.:/-]{1,128}\s*$'
+          description: Partner order reference printed on the naira invoice. Baci trims surrounding whitespace.
         recipient: {$ref: '#/components/schemas/OrderRecipient'}
         settlement_method: {const: ship_on_credit}
         square_payment_reference:
           type: string
           pattern: '^\s*[A-Za-z0-9_-]{1,128}\s*$'
-          description: Baci trims surrounding whitespace and preserves case. Replay compares the normalized value, so changing surrounding whitespace alone does not change the replay. The normalized reference is unique to one accepted credit handoff per merchant connection.
+          description: The order route trims surrounding whitespace before validation, then passes the case-preserved value to the database uniqueness check. Replay compares the normalized value, so changing surrounding whitespace alone does not change the replay. The normalized reference is unique to one accepted credit handoff per merchant connection.
     OrderRecipient:
       type: object
       additionalProperties: false

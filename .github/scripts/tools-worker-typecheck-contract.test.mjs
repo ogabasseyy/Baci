@@ -153,6 +153,7 @@ test('full web shards install the isolated builder auth lockfile before fixture 
   const authTests = 'pnpm --dir apps/web/tools/builder-auth test';
   assert.ok(typecheck.indexOf(authTests) > typecheck.indexOf(install));
   assert.ok(typecheck.indexOf(authTests) < typecheck.indexOf('Run Typecheck'));
+  assert.ok(typecheck.includes('node --import tsx --test --test-concurrency=1 tools/builder-pilot/*.node.test.ts'));
   const pkg = JSON.parse(await readFile('apps/web/tools/builder-auth/package.json', 'utf8'));
   assert.ok(pkg.dependencies['oidc-provider']);
   assert.equal(pkg.devDependencies.tsx, '4.22.4');

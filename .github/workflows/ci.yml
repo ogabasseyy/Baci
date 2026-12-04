@@ -219,7 +219,7 @@ jobs:
           python3 -m unittest apps/web/tools/builder-pilot/ops/test_install_origin_key.py
           cd apps/web
           pnpm exec tsc -p tsconfig.builder-pilot.json
-          node --test --test-concurrency=1 tools/builder-pilot/*.node.test.ts
+          node --import tsx --test --test-concurrency=1 tools/builder-pilot/*.node.test.ts
       - name: Clean builder auth test containers
         if: ${{ always() && runner.environment == 'self-hosted' && (steps.builder-auth-tests.outcome == 'success' || steps.builder-auth-tests.outcome == 'failure' || steps.builder-auth-tests.outcome == 'cancelled') }}
         timeout-minutes: 2

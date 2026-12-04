@@ -16,6 +16,40 @@ it('refuses to open the queue without the worker secret', () => {
   expect(createServiceClient).not.toHaveBeenCalled();
 });
 
+it('rotates the named case only while it is pending and not quarantined', async () => {
+  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
+  const query = {
+    update: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    maybeSingle: vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: { goal_id: 'synthetic-goal' },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: null }),
+  };
+  vi.mocked(createServiceClient).mockReturnValue({
+    from: vi.fn().mockReturnValue(query),
+  } as unknown as ReturnType<typeof createServiceClient>);
+  const queue = createSantaSavingsReviewQueue(
+    new Headers({ Authorization: 'Bearer synthetic-cron-key' })
+  );
+
+  await expect(queue?.rotate('synthetic-goal')).resolves.toBe(true);
+  await expect(queue?.rotate('synthetic-goal')).resolves.toBe(false);
+
+  expect(query.update).toHaveBeenCalledWith({
+    chatwoot_checked_at: expect.any(String),
+  });
+  expect(query.eq).toHaveBeenCalledWith('goal_id', 'synthetic-goal');
+  expect(query.is).toHaveBeenCalledWith('chatwoot_conversation_id', null);
+  expect(query.is).toHaveBeenCalledWith('chatwoot_quarantined_at', null);
+  expect(query.select).toHaveBeenCalledWith('goal_id');
+});
+
 it('exposes only queue operations and opens the database lazily', async () => {
   vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
   const updateChain = {

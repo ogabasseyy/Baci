@@ -43,7 +43,7 @@ describe('Santa Savings review worker', () => {
     expect(createServiceClient).not.toHaveBeenCalled();
   });
 
-  it('quarantines a malformed case once and still delivers a healthy case', async () => {
+  it('quarantines a malformed case, skips an already processed case, and delivers a healthy case', async () => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     const row = {
       goal_id: '20000000-0000-4000-8000-000000000001',
@@ -61,6 +61,10 @@ describe('Santa Savings review worker', () => {
       ...row,
       goal_id: '20000000-0000-4000-8000-000000000002',
       letter: null,
+    };
+    const stale = {
+      ...row,
+      goal_id: '20000000-0000-4000-8000-000000000003',
     };
     const quarantined = new Set<string>();
     const delivered = new Set<string>();
@@ -105,7 +109,22 @@ describe('Santa Savings review worker', () => {
           },
         };
       }
-      return { eq: async () => ({ error: null }) };
+      return {
+        eq: (_column: string, goalId: string) => {
+          const rotated = {
+            is: () => rotated,
+            select: () => rotated,
+            maybeSingle: async () => {
+              if (goalId === stale.goal_id) {
+                delivered.add(goalId);
+                return { data: null, error: null };
+              }
+              return { data: { goal_id: goalId }, error: null };
+            },
+          };
+          return rotated;
+        },
+      };
     });
     const filteredColumns = new Set<string>();
     const query = {
@@ -119,7 +138,7 @@ describe('Santa Savings review worker', () => {
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockImplementation(async () => ({
         data: [
-          ...[malformed, row].filter(
+          ...[malformed, stale, row].filter(
             ({ goal_id }) =>
               !delivered.has(goal_id) &&
               !(

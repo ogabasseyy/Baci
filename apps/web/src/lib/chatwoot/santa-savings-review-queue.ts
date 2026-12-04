@@ -38,10 +38,16 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
       if (error) throw error;
       return data;
     },
-    rotate(goalId: string) {
-      return entries()
+    async rotate(goalId: string) {
+      const { data, error } = await entries()
         .update({ chatwoot_checked_at: new Date().toISOString() })
-        .eq('goal_id', goalId);
+        .eq('goal_id', goalId)
+        .is('chatwoot_conversation_id', null)
+        .is('chatwoot_quarantined_at', null)
+        .select('goal_id')
+        .maybeSingle();
+      if (error) throw error;
+      return data !== null;
     },
     async quarantine(goalId: string) {
       const { error, data } = await entries()

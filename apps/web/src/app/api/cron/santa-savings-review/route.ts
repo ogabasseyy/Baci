@@ -88,8 +88,7 @@ export async function GET(request: Request) {
         }
         const entry = parsed.data;
         stage = 'advance_queue';
-        const touch = await queue.rotate(entry.goal_id);
-        if (touch.error) throw touch.error;
+        if (!(await queue.rotate(entry.goal_id))) return;
         stage = 'deliver_case';
         const conversationId = await deliverSantaSavingsCase(
           binding,

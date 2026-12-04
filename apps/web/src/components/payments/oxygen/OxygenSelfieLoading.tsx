@@ -17,7 +17,7 @@ export function OxygenSelfieLoading({
     <div
       role="status"
       aria-label={title}
-      aria-busy={confirming || !slow}
+      aria-busy={true}
       className="absolute inset-0 z-10 grid place-content-center justify-items-center gap-5 bg-white px-6 text-center"
     >
       {(confirming || !slow) && <OxygenVerificationActivity />}

@@ -21,6 +21,7 @@ export default function PayOnDeliverySettingsPage() {
     busy,
     editorOpen,
     editingRule,
+    editorDefaultEffect,
     loadState,
     openEditor,
     closeEditor,
@@ -107,7 +108,8 @@ export default function PayOnDeliverySettingsPage() {
             onToggleBrandAllow={(brand, existingRule) =>
               void handleToggleBrandAllow(brand, existingRule)
             }
-            onOpenRuleEditor={() => openEditor(null)}
+            onAddException={() => openEditor(null, 'deny')}
+            onOpenRuleEditor={() => openEditor(null, 'allow')}
           />
           <PodLocationsCard
             locationMode={state.settings.locationMode}
@@ -122,8 +124,8 @@ export default function PayOnDeliverySettingsPage() {
             settings={state.settings}
             rules={state.rules}
             busy={busy}
-            onAddRule={() => openEditor(null)}
-            onEditRule={openEditor}
+            onAddRule={() => openEditor(null, 'deny')}
+            onEditRule={(rule) => openEditor(rule)}
             onToggleRule={(rule, active) =>
               void handleUpsertRule({
                 ruleId: rule.id,
@@ -143,6 +145,7 @@ export default function PayOnDeliverySettingsPage() {
             merchantId={merchant?.id}
             currency={state.settings.currency}
             editingRule={editingRule}
+            defaultEffect={editorDefaultEffect}
             saving={busy}
             onClose={closeEditor}
             onSubmit={handleUpsertRule}

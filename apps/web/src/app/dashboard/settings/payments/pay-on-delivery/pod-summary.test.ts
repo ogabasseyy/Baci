@@ -1,6 +1,12 @@
 import type { PayOnDeliveryManagementState } from '@baci/shared/contracts';
 import { describe, expect, it } from 'vitest';
-import { formatPodLiveSummary, getPodCatalogMode } from './pod-summary';
+import {
+  findBrandAllowRule,
+  formatAllProductsBanner,
+  formatPodLiveSummary,
+  getExceptionAndCustomRules,
+  getPodCatalogMode,
+} from './pod-summary';
 
 const BASE_STATE: PayOnDeliveryManagementState = {
   settings: {
@@ -74,5 +80,37 @@ describe('pod-summary', () => {
 
     expect(summary.statusLabel).toBe('Off');
     expect(summary.sentence).toMatch(/turned off/i);
+  });
+
+  it('prefers active brand rules, excludes invalid targets from summary, and reflects exclusions in banner', () => {
+    const inactiveBrand = {
+      ...BASE_STATE.rules[0],
+      id: 'rule-inactive',
+      active: false,
+    };
+    const activeBrand = { ...BASE_STATE.rules[0], id: 'rule-active' };
+    expect(
+      findBrandAllowRule([inactiveBrand, activeBrand], 'brand-tecno')?.id
+    ).toBe('rule-active');
+
+    const invalidOnlySummary = formatPodLiveSummary({
+      ...BASE_STATE,
+      rules: [{ ...activeBrand, isTargetValid: false }],
+    });
+    expect(invalidOnlySummary.needsEligibleProducts).toBe(true);
+
+    const exclusionRule = {
+      ...activeBrand,
+      id: 'rule-deny',
+      targetType: 'product' as const,
+      targetLabel: 'Phantom V Fold',
+      effect: 'deny' as const,
+    };
+    expect(formatAllProductsBanner([exclusionRule])).toContain(
+      'except Phantom V Fold'
+    );
+    expect(getExceptionAndCustomRules([activeBrand, exclusionRule])).toEqual([
+      exclusionRule,
+    ]);
   });
 });

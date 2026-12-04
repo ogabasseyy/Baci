@@ -1,6 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PayOnDeliveryControlsCard } from '@/components/pay-on-delivery/PayOnDeliveryControlsCard';
@@ -9,6 +8,7 @@ import { PayOnDeliveryQuickCatalogCard } from '@/components/pay-on-delivery/PayO
 import { PayOnDeliveryRuleCard } from '@/components/pay-on-delivery/PayOnDeliveryRuleCard';
 import { PayOnDeliveryRuleEditorModal } from '@/components/pay-on-delivery/PayOnDeliveryRuleEditorModal';
 import { payOnDeliveryScreenStyles as styles } from '@/components/pay-on-delivery/pay-on-delivery-screen.styles';
+import { getExceptionAndCustomRules } from '@/components/pay-on-delivery/pod-summary';
 import { usePayOnDeliveryScreenState } from '@/components/pay-on-delivery/usePayOnDeliveryScreenState';
 import { ScreenSkeleton } from '@/components/ui/ScreenSkeleton';
 import { useMerchant } from '@/hooks/useMerchant';
@@ -18,7 +18,6 @@ export default function PayOnDeliveryScreen() {
   const { colors } = useTheme();
   const { merchant, isLoading: merchantLoading } = useMerchant();
   const merchantId = merchant?.id ?? '';
-  const [rulesOpen, setRulesOpen] = useState(false);
 
   const {
     state,
@@ -33,6 +32,7 @@ export default function PayOnDeliveryScreen() {
     busy,
     editorOpen,
     editingRule,
+    editorDefaultEffect,
     openNewRule,
     openEditRule,
     closeEditor,
@@ -85,6 +85,8 @@ export default function PayOnDeliveryScreen() {
     );
   }
 
+  const exceptionRules = getExceptionAndCustomRules(state.rules);
+
   return (
     <>
       <Stack.Screen options={{ title: 'Pay on Delivery' }} />
@@ -116,7 +118,8 @@ export default function PayOnDeliveryScreen() {
             onToggleBrandAllow={(brand, rule) =>
               void handleToggleBrandAllow(brand, rule)
             }
-            onOpenRuleEditor={openNewRule}
+            onAddException={() => openNewRule('deny')}
+            onOpenRuleEditor={() => openNewRule('allow')}
           />
 
           <PayOnDeliveryLocationsCard
@@ -129,62 +132,56 @@ export default function PayOnDeliveryScreen() {
             onSaveLocations={handleSaveLocations}
           />
 
-          <View style={styles.sectionHeader}>
-            <Pressable
-              onPress={() => setRulesOpen((prev) => !prev)}
-              accessibilityRole="button"
-              style={[styles.flex1, styles.badgeRow]}
-            >
-              <Ionicons
-                name={rulesOpen ? 'chevron-up' : 'chevron-down'}
-                size={16}
-                color={colors.textSecondary}
-              />
-              <Text style={[styles.cardTitle, { color: colors.text }]}>
-                Rules &amp; Exceptions ({state.rules.length})
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={openNewRule}
-              disabled={busy}
-              style={({ pressed }) => [
-                styles.addBtn,
-                {
-                  backgroundColor: colors.primary,
-                  transform: [{ scale: pressed ? 0.97 : 1 }],
-                },
-              ]}
-              accessibilityRole="button"
-            >
-              <Ionicons name="add" size={18} color={colors.textOnPrimary} />
-              <Text style={{ color: colors.textOnPrimary, fontWeight: '600' }}>
-                Add Rule
-              </Text>
-            </Pressable>
-          </View>
+          {exceptionRules.length > 0 && (
+            <>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>
+                  Exceptions &amp; custom rules ({exceptionRules.length})
+                </Text>
+                <Pressable
+                  onPress={() => openNewRule('deny')}
+                  disabled={busy}
+                  style={({ pressed }) => [
+                    styles.addBtn,
+                    {
+                      backgroundColor: colors.primary,
+                      transform: [{ scale: pressed ? 0.97 : 1 }],
+                    },
+                  ]}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="add" size={18} color={colors.textOnPrimary} />
+                  <Text
+                    style={{ color: colors.textOnPrimary, fontWeight: '600' }}
+                  >
+                    Add Exception
+                  </Text>
+                </Pressable>
+              </View>
 
-          {rulesOpen &&
-            state.rules.map((rule) => (
-              <PayOnDeliveryRuleCard
-                key={rule.id}
-                rule={rule}
-                busy={busy}
-                onToggleActive={(target, nextActive) =>
-                  void handleUpsertRule({
-                    ruleId: target.id,
-                    expectedRowVersion: target.rowVersion,
-                    targetType: target.targetType,
-                    targetId: target.targetId,
-                    effect: target.effect,
-                    minimumProductSubtotal: target.minimumProductSubtotal,
-                    maximumProductSubtotal: target.maximumProductSubtotal,
-                    active: nextActive,
-                  })
-                }
-                onEdit={openEditRule}
-                onDelete={handleDeleteRule}
-              />
-            ))}
+              {exceptionRules.map((rule) => (
+                <PayOnDeliveryRuleCard
+                  key={rule.id}
+                  rule={rule}
+                  busy={busy}
+                  onToggleActive={(target, nextActive) =>
+                    void handleUpsertRule({
+                      ruleId: target.id,
+                      expectedRowVersion: target.rowVersion,
+                      targetType: target.targetType,
+                      targetId: target.targetId,
+                      effect: target.effect,
+                      minimumProductSubtotal: target.minimumProductSubtotal,
+                      maximumProductSubtotal: target.maximumProductSubtotal,
+                      active: nextActive,
+                    })
+                  }
+                  onEdit={openEditRule}
+                  onDelete={handleDeleteRule}
+                />
+              ))}
+            </>
+          )}
         </ScrollView>
 
         <PayOnDeliveryRuleEditorModal
@@ -192,6 +189,7 @@ export default function PayOnDeliveryScreen() {
           merchantId={merchantId}
           currency={state.settings.currency}
           editingRule={editingRule}
+          defaultEffect={editorDefaultEffect}
           saving={busy}
           onClose={closeEditor}
           onSubmit={handleUpsertRule}

@@ -16,7 +16,21 @@ const SETTINGS: PayOnDeliverySettings = {
   activeAllowRuleCount: 0,
 };
 
-const BRAND_RULE: PayOnDeliveryRule = {
+const SIMPLE_BRAND_RULE: PayOnDeliveryRule = {
+  id: 'rule-simple',
+  targetType: 'brand',
+  targetId: 'brand-2',
+  effect: 'allow',
+  minimumProductSubtotal: null,
+  maximumProductSubtotal: null,
+  active: true,
+  rowVersion: 1,
+  targetLabel: 'Infinix',
+  isTargetValid: true,
+  updatedAt: '2026-12-02T00:00:00Z',
+};
+
+const CUSTOM_BRAND_RULE: PayOnDeliveryRule = {
   id: 'rule-1',
   targetType: 'brand',
   targetId: 'brand-1',
@@ -45,31 +59,24 @@ const INACTIVE_TARGET_RULE: PayOnDeliveryRule = {
 };
 
 describe('PodRulesList', () => {
-  it('starts collapsed when empty and expands on click to show empty state', () => {
-    const onAddRule = vi.fn();
-    render(
+  it('hides the card completely when only simple brand or allow-all rules exist', () => {
+    const { container } = render(
       <PodRulesList
         settings={SETTINGS}
-        rules={[]}
+        rules={[SIMPLE_BRAND_RULE]}
         busy={false}
-        onAddRule={onAddRule}
+        onAddRule={vi.fn()}
         onEditRule={vi.fn()}
         onToggleRule={vi.fn()}
         onDeleteRule={vi.fn()}
       />
     );
 
-    expect(screen.queryByText(/no rules yet/i)).not.toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole('button', { name: /rules & exceptions \(0\)/i })
-    );
-    expect(screen.getByText(/no rules yet/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /add rule/i }));
-    expect(onAddRule).toHaveBeenCalledTimes(1);
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it('auto-expands when exclusions or custom limits exist and invokes edit/toggle/delete callbacks', () => {
+  it('renders exceptions and custom-limit rules directly and invokes edit/toggle/delete callbacks', () => {
+    const onAddRule = vi.fn();
     const onEditRule = vi.fn();
     const onToggleRule = vi.fn();
     const onDeleteRule = vi.fn();
@@ -77,15 +84,19 @@ describe('PodRulesList', () => {
     render(
       <PodRulesList
         settings={{ ...SETTINGS, activeAllowRuleCount: 1 }}
-        rules={[BRAND_RULE, INACTIVE_TARGET_RULE]}
+        rules={[SIMPLE_BRAND_RULE, CUSTOM_BRAND_RULE, INACTIVE_TARGET_RULE]}
         busy={false}
-        onAddRule={vi.fn()}
+        onAddRule={onAddRule}
         onEditRule={onEditRule}
         onToggleRule={onToggleRule}
         onDeleteRule={onDeleteRule}
       />
     );
 
+    expect(
+      screen.getByText(/exceptions & custom rules \(2\)/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Infinix')).not.toBeInTheDocument();
     expect(screen.getByText('Tecno')).toBeInTheDocument();
     expect(screen.getByText('Allow')).toBeInTheDocument();
     expect(screen.getByText('Exclude')).toBeInTheDocument();
@@ -97,6 +108,7 @@ describe('PodRulesList', () => {
       screen.getByRole('switch', { name: /toggle rule for archived phone/i })
     ).toBeDisabled();
 
+    fireEvent.click(screen.getByRole('button', { name: /add exception/i }));
     fireEvent.click(
       screen.getByRole('switch', { name: /toggle rule for tecno/i })
     );
@@ -107,8 +119,9 @@ describe('PodRulesList', () => {
       screen.getByRole('button', { name: /delete rule for tecno/i })
     );
 
-    expect(onToggleRule).toHaveBeenCalledWith(BRAND_RULE, false);
-    expect(onEditRule).toHaveBeenCalledWith(BRAND_RULE);
-    expect(onDeleteRule).toHaveBeenCalledWith(BRAND_RULE);
+    expect(onAddRule).toHaveBeenCalledTimes(1);
+    expect(onToggleRule).toHaveBeenCalledWith(CUSTOM_BRAND_RULE, false);
+    expect(onEditRule).toHaveBeenCalledWith(CUSTOM_BRAND_RULE);
+    expect(onDeleteRule).toHaveBeenCalledWith(CUSTOM_BRAND_RULE);
   });
 });

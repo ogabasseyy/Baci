@@ -47,6 +47,7 @@ describe('PodQuickCatalogCard', () => {
         onAllowAllProducts={vi.fn()}
         onSwitchToSelectedOnly={vi.fn()}
         onToggleBrandAllow={onToggleBrandAllow}
+        onAddException={vi.fn()}
         onOpenRuleEditor={vi.fn()}
       />
     );
@@ -86,6 +87,7 @@ describe('PodQuickCatalogCard', () => {
         onAllowAllProducts={onAllowAllProducts}
         onSwitchToSelectedOnly={onSwitchToSelectedOnly}
         onToggleBrandAllow={vi.fn()}
+        onAddException={vi.fn()}
         onOpenRuleEditor={vi.fn()}
       />
     );
@@ -101,6 +103,7 @@ describe('PodQuickCatalogCard', () => {
         onAllowAllProducts={onAllowAllProducts}
         onSwitchToSelectedOnly={onSwitchToSelectedOnly}
         onToggleBrandAllow={vi.fn()}
+        onAddException={vi.fn()}
         onOpenRuleEditor={vi.fn()}
       />
     );

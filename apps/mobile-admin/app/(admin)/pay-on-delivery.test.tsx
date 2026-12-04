@@ -386,9 +386,9 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
   it('toggles rule active status and confirms rule deletion', async () => {
     render(<PayOnDeliveryScreen />);
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /Rules & Exceptions \(1\)/i })
-    );
+    expect(
+      screen.getByText(/Exceptions & custom rules \(1\)/i)
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Toggle Tecno rule' }));
     await waitFor(() => {
       expect(hoisted.upsertMobilePodRule).toHaveBeenCalledWith(

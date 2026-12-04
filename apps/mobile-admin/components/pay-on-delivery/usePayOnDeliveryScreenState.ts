@@ -4,6 +4,7 @@ import {
   type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
+  type PayOnDeliveryRuleEffect,
   type PayOnDeliverySelectorItem,
   validatePayOnDeliverySubtotalBoundsInput,
 } from '@baci/shared/contracts';
@@ -17,7 +18,10 @@ import {
   saveMobilePodSettings,
   upsertMobilePodRule,
 } from './pod-admin-api';
-import { buildMobilePodSettingsPatch } from './pod-summary';
+import {
+  buildMobilePodBrandToggleInput,
+  buildMobilePodSettingsPatch,
+} from './pod-summary';
 import type { PayOnDeliveryRuleSubmitInput } from './usePayOnDeliveryRuleEditorState';
 
 export function usePayOnDeliveryScreenState(merchantId: string) {
@@ -42,6 +46,8 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
   const [editingRule, setEditingRule] = useState<PayOnDeliveryRule | null>(
     null
   );
+  const [editorDefaultEffect, setEditorDefaultEffect] =
+    useState<PayOnDeliveryRuleEffect>('allow');
 
   const lastSyncedRef = useRef<{
     merchantId: string | undefined;
@@ -135,13 +141,10 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
       maxSubtotal
     );
     if (!bounds.ok) {
+      const isMaxBelowMin = bounds.code === 'MAXIMUM_BELOW_MINIMUM';
       Alert.alert(
-        bounds.code === 'MAXIMUM_BELOW_MINIMUM'
-          ? 'Invalid bounds'
-          : 'Invalid amount',
-        bounds.code === 'MAXIMUM_BELOW_MINIMUM'
-          ? bounds.message
-          : 'Enter a valid non-negative subtotal.'
+        isMaxBelowMin ? 'Invalid bounds' : 'Invalid amount',
+        isMaxBelowMin ? bounds.message : 'Enter a valid non-negative subtotal.'
       );
       return;
     }
@@ -215,20 +218,12 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     existingRule: PayOnDeliveryRule | null
   ) => {
     if (!state || !merchantId) return;
-    if (existingRule?.active) {
-      await handleSwitchToSelectedOnly(existingRule);
+    const plan = buildMobilePodBrandToggleInput(brand, existingRule);
+    if (plan.action === 'delete') {
+      await handleSwitchToSelectedOnly(plan.rule);
       return;
     }
-    await handleUpsertRule({
-      ruleId: existingRule?.id ?? null,
-      expectedRowVersion: existingRule?.rowVersion ?? 0,
-      targetType: 'brand',
-      targetId: brand.id,
-      effect: 'allow',
-      minimumProductSubtotal: existingRule?.minimumProductSubtotal ?? null,
-      maximumProductSubtotal: existingRule?.maximumProductSubtotal ?? null,
-      active: true,
-    });
+    await handleUpsertRule(plan.input);
   };
 
   const handleDeleteRule = (rule: PayOnDeliveryRule) => {
@@ -258,12 +253,14 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     );
   };
 
-  const openNewRule = () => {
+  const openNewRule = (defaultEffect: PayOnDeliveryRuleEffect = 'allow') => {
     setEditingRule(null);
+    setEditorDefaultEffect(defaultEffect);
     setEditorOpen(true);
   };
   const openEditRule = (rule: PayOnDeliveryRule) => {
     setEditingRule(rule);
+    setEditorDefaultEffect(rule.effect);
     setEditorOpen(true);
   };
   const closeEditor = () => {
@@ -285,6 +282,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     busy,
     editorOpen,
     editingRule,
+    editorDefaultEffect,
     openNewRule,
     openEditRule,
     closeEditor,

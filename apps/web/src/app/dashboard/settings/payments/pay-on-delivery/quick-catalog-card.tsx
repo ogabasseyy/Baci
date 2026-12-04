@@ -27,6 +27,7 @@ import { searchPodTargets } from './pod-api';
 import {
   findActiveAllowAllRule,
   findBrandAllowRule,
+  formatAllProductsBanner,
   getPodCatalogMode,
 } from './pod-summary';
 
@@ -40,6 +41,7 @@ interface PodQuickCatalogCardProps {
     brand: PayOnDeliverySelectorItem,
     existingRule: PayOnDeliveryRule | null
   ) => void;
+  onAddException: () => void;
   onOpenRuleEditor: () => void;
 }
 
@@ -53,6 +55,7 @@ export function PodQuickCatalogCard({
   onAllowAllProducts,
   onSwitchToSelectedOnly,
   onToggleBrandAllow,
+  onAddException,
   onOpenRuleEditor,
 }: PodQuickCatalogCardProps) {
   const mode = getPodCatalogMode(state.rules);
@@ -64,23 +67,30 @@ export function PodQuickCatalogCard({
   useEffect(() => {
     if (!merchantId) return;
     let cancelled = false;
-    setLoadingBrands(true);
-    void searchPodTargets({
-      merchantId,
-      targetType: 'brand',
-      search: brandSearch.trim(),
-    })
-      .then((items) => {
-        if (!cancelled) setBrands(items);
+    const trimmed = brandSearch.trim();
+    const run = () => {
+      setLoadingBrands(true);
+      void searchPodTargets({
+        merchantId,
+        targetType: 'brand',
+        search: trimmed,
       })
-      .catch(() => {
-        if (!cancelled) setBrands([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingBrands(false);
-      });
+        .then((items) => {
+          if (!cancelled) setBrands(items);
+        })
+        .catch(() => {
+          if (!cancelled) setBrands([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingBrands(false);
+        });
+    };
+    const delayMs = trimmed ? 250 : 0;
+    const timer = delayMs > 0 ? setTimeout(run, delayMs) : null;
+    if (delayMs === 0) run();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
   }, [merchantId, brandSearch]);
 
@@ -189,14 +199,14 @@ export function PodQuickCatalogCard({
         {mode === 'all' ? (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-4 py-3">
             <p className="text-sm text-emerald-900 dark:text-emerald-200">
-              All products in your catalog qualify for Pay on Delivery.
+              {formatAllProductsBanner(state.rules)}
             </p>
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={onOpenRuleEditor}
+              onClick={onAddException}
               className={`shrink-0 ${PRESSABLE_CLASS}`}
             >
               <SlidersHorizontal

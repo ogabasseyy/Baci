@@ -6,6 +6,7 @@ import {
   type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
+  type PayOnDeliveryRuleEffect,
   type PayOnDeliverySelectorItem,
 } from '@baci/shared/contracts';
 import { useEffect, useState } from 'react';
@@ -28,6 +29,8 @@ export function usePodPageState(merchantId?: string) {
   const [editingRule, setEditingRule] = useState<PayOnDeliveryRule | null>(
     null
   );
+  const [editorDefaultEffect, setEditorDefaultEffect] =
+    useState<PayOnDeliveryRuleEffect>('allow');
 
   const loadState = async (id: string) => {
     setLoading(true);
@@ -193,6 +196,30 @@ export function usePodPageState(merchantId?: string) {
   ) => {
     if (!merchantId || !state) return;
     if (existingRule?.active) {
+      const hasCustomBounds = Boolean(
+        existingRule.minimumProductSubtotal ||
+          existingRule.maximumProductSubtotal
+      );
+      if (hasCustomBounds) {
+        await withBusy(async () => {
+          setState(
+            await upsertPodRule({
+              merchantId,
+              expectedSettingsVersion: state.settings.settingsVersion,
+              ruleId: existingRule.id,
+              expectedRowVersion: existingRule.rowVersion,
+              targetType: 'brand',
+              targetId: existingRule.targetId,
+              effect: 'allow',
+              minimumProductSubtotal: existingRule.minimumProductSubtotal,
+              maximumProductSubtotal: existingRule.maximumProductSubtotal,
+              active: false,
+            })
+          );
+          toast({ title: `${brand.label} paused (custom limits kept)` });
+        }, 'Failed to update brand');
+        return;
+      }
       await handleDeleteRule(existingRule, `${brand.label} removed`);
       return;
     }
@@ -247,9 +274,14 @@ export function usePodPageState(merchantId?: string) {
     busy,
     editorOpen,
     editingRule,
+    editorDefaultEffect,
     loadState,
-    openEditor: (rule: PayOnDeliveryRule | null) => {
+    openEditor: (
+      rule: PayOnDeliveryRule | null,
+      defaultEffect: PayOnDeliveryRuleEffect = 'allow'
+    ) => {
       setEditingRule(rule);
+      setEditorDefaultEffect(defaultEffect);
       setEditorOpen(true);
     },
     closeEditor: () => {

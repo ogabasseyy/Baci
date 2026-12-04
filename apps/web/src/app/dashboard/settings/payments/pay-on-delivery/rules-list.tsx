@@ -4,8 +4,7 @@ import type {
   PayOnDeliveryRule,
   PayOnDeliverySettings,
 } from '@baci/shared/contracts';
-import { ChevronDown, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +15,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
+import { getExceptionAndCustomRules } from './pod-summary';
 
 interface PodRulesListProps {
   settings: PayOnDeliverySettings;
@@ -51,17 +51,6 @@ function formatBounds(rule: PayOnDeliveryRule, currency: string): string {
   return 'Uses store limits';
 }
 
-function hasAdvancedRules(rules: PayOnDeliveryRule[]): boolean {
-  return rules.some(
-    (rule) =>
-      rule.effect === 'deny' ||
-      rule.targetType === 'product' ||
-      rule.targetType === 'category' ||
-      Boolean(rule.minimumProductSubtotal || rule.maximumProductSubtotal) ||
-      !rule.isTargetValid
-  );
-}
-
 export function PodRulesList({
   settings,
   rules,
@@ -71,35 +60,24 @@ export function PodRulesList({
   onToggleRule,
   onDeleteRule,
 }: PodRulesListProps) {
-  const [expanded, setExpanded] = useState(
-    () => rules.length > 0 && hasAdvancedRules(rules)
-  );
+  const exceptionRules = getExceptionAndCustomRules(rules);
+  if (exceptionRules.length === 0) {
+    return null;
+  }
 
   return (
     <Card>
       <CardHeader className="pb-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((prev) => !prev)}
-            className="flex items-center gap-2 text-left group"
-          >
-            <ChevronDown
-              className={`size-4 text-muted-foreground shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
-                expanded ? 'rotate-180' : ''
-              }`}
-              aria-hidden="true"
-            />
-            <div>
-              <CardTitle className="text-base">
-                Rules &amp; exceptions ({rules.length})
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Specific product rules override brand and category rules.
-              </CardDescription>
-            </div>
-          </button>
+          <div>
+            <CardTitle className="text-base">
+              Exceptions &amp; custom rules ({exceptionRules.length})
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Exclusions, category/product overrides, and custom subtotal
+              limits.
+            </CardDescription>
+          </div>
           <Button
             type="button"
             variant="outline"
@@ -109,110 +87,93 @@ export function PodRulesList({
             className={`shrink-0 self-start sm:self-auto ${PRESSABLE_CLASS}`}
           >
             <Plus className="size-3.5 mr-1.5" aria-hidden="true" />
-            Add rule
+            Add exception
           </Button>
         </div>
       </CardHeader>
 
-      {expanded && (
-        <CardContent className="space-y-3 pt-1">
-          {rules.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border p-6 text-center space-y-1">
-              <p className="text-sm font-medium">No rules yet</p>
-              <p className="text-xs text-muted-foreground">
-                Pick a brand above or click &ldquo;Add rule&rdquo; to set
-                category, product, or exclusion rules.
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {rules.map((rule) => {
-                const displayLabel =
-                  rule.targetType === 'all'
-                    ? 'All products'
-                    : rule.targetLabel || 'Unknown target';
-                return (
-                  <li
-                    key={rule.id}
-                    className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                          variant="outline"
-                          className={
-                            rule.effect === 'allow'
-                              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                              : 'border-destructive/35 bg-destructive/15 text-destructive'
-                          }
-                        >
-                          {rule.effect === 'allow' ? 'Allow' : 'Exclude'}
-                        </Badge>
-                        {rule.targetType !== 'all' && (
-                          <Badge variant="secondary">
-                            {TARGET_TYPE_LABELS[rule.targetType]}
-                          </Badge>
-                        )}
-                        <span className="font-medium text-sm truncate">
-                          {displayLabel}
-                        </span>
-                        {!rule.isTargetValid && (
-                          <Badge
-                            variant="outline"
-                            className="border-amber-400 text-amber-700 dark:text-amber-300 gap-1"
-                          >
-                            <ShieldAlert
-                              className="size-3"
-                              aria-hidden="true"
-                            />
-                            Target inactive
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {formatBounds(rule, settings.currency)}
-                      </p>
-                    </div>
+      <CardContent className="pt-1">
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {exceptionRules.map((rule) => {
+            const displayLabel =
+              rule.targetType === 'all'
+                ? 'All products'
+                : rule.targetLabel || 'Unknown target';
+            return (
+              <li
+                key={rule.id}
+                className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={
+                        rule.effect === 'allow'
+                          ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-destructive/35 bg-destructive/15 text-destructive'
+                      }
+                    >
+                      {rule.effect === 'allow' ? 'Allow' : 'Exclude'}
+                    </Badge>
+                    {rule.targetType !== 'all' && (
+                      <Badge variant="secondary">
+                        {TARGET_TYPE_LABELS[rule.targetType]}
+                      </Badge>
+                    )}
+                    <span className="font-medium text-sm truncate">
+                      {displayLabel}
+                    </span>
+                    {!rule.isTargetValid && (
+                      <Badge
+                        variant="outline"
+                        className="border-amber-400 text-amber-700 dark:text-amber-300 gap-1"
+                      >
+                        <ShieldAlert className="size-3" aria-hidden="true" />
+                        Target inactive
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {formatBounds(rule, settings.currency)}
+                  </p>
+                </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Switch
-                        aria-label={`Toggle rule for ${displayLabel}`}
-                        checked={rule.active}
-                        disabled={busy || (!rule.active && !rule.isTargetValid)}
-                        onCheckedChange={(checked) =>
-                          onToggleRule(rule, checked)
-                        }
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        disabled={busy}
-                        aria-label={`Edit rule for ${displayLabel}`}
-                        onClick={() => onEditRule(rule)}
-                        className={PRESSABLE_CLASS}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        disabled={busy}
-                        aria-label={`Delete rule for ${displayLabel}`}
-                        onClick={() => onDeleteRule(rule)}
-                        className={`text-destructive hover:text-destructive ${PRESSABLE_CLASS}`}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-      )}
+                <div className="flex items-center gap-2 shrink-0">
+                  <Switch
+                    aria-label={`Toggle rule for ${displayLabel}`}
+                    checked={rule.active}
+                    disabled={busy || (!rule.active && !rule.isTargetValid)}
+                    onCheckedChange={(checked) => onToggleRule(rule, checked)}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={busy}
+                    aria-label={`Edit rule for ${displayLabel}`}
+                    onClick={() => onEditRule(rule)}
+                    className={PRESSABLE_CLASS}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={busy}
+                    aria-label={`Delete rule for ${displayLabel}`}
+                    onClick={() => onDeleteRule(rule)}
+                    className={`text-destructive hover:text-destructive ${PRESSABLE_CLASS}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
     </Card>
   );
 }

@@ -30,14 +30,14 @@ export function PayOnDeliveryControlsCard({
   onSaveLimits,
 }: PayOnDeliveryControlsCardProps) {
   const { colors, shadows } = useTheme();
-  const [limitsOpen, setLimitsOpen] = useState(false);
-
-  const summary = formatPodLiveSummary(state);
   const hasSavedLimits = Boolean(
     state.settings.minimumProductSubtotal ||
       state.settings.maximumProductSubtotal
   );
-  const showLimits = limitsOpen || hasSavedLimits;
+  const [limitsOpen, setLimitsOpen] = useState(hasSavedLimits);
+
+  const summary = formatPodLiveSummary(state);
+  const showLimits = limitsOpen;
   const limitsDirty =
     minSubtotal.trim() !== (state.settings.minimumProductSubtotal ?? '') ||
     maxSubtotal.trim() !== (state.settings.maximumProductSubtotal ?? '');

@@ -33,20 +33,56 @@ export function findBrandAllowRule(
   rules: PayOnDeliveryRule[],
   brandId: string
 ): PayOnDeliveryRule | null {
+  const isMatch = (rule: PayOnDeliveryRule) =>
+    rule.targetType === 'brand' &&
+    rule.targetId === brandId &&
+    rule.effect === 'allow';
   return (
-    rules.find(
-      (rule) =>
-        rule.targetType === 'brand' &&
-        rule.targetId === brandId &&
-        rule.effect === 'allow'
-    ) ?? null
+    rules.find((rule) => isMatch(rule) && rule.active) ??
+    rules.find(isMatch) ??
+    null
   );
+}
+
+export function getExceptionAndCustomRules(
+  rules: PayOnDeliveryRule[]
+): PayOnDeliveryRule[] {
+  return rules.filter((rule) => {
+    if (rule.effect === 'deny') return true;
+    if (rule.targetType === 'product' || rule.targetType === 'category') {
+      return true;
+    }
+    if (rule.minimumProductSubtotal || rule.maximumProductSubtotal) return true;
+    if (!rule.isTargetValid) return true;
+    return false;
+  });
+}
+
+export function formatAllProductsBanner(rules: PayOnDeliveryRule[]): string {
+  const activeExclusions = rules.filter(
+    (rule) =>
+      rule.active &&
+      rule.effect === 'deny' &&
+      rule.targetType !== 'all' &&
+      rule.isTargetValid
+  );
+  if (activeExclusions.length === 0) {
+    return 'All products in your catalog qualify for Pay on Delivery.';
+  }
+  if (activeExclusions.length === 1) {
+    return `All products qualify for Pay on Delivery except ${activeExclusions[0].targetLabel || '1 excluded item'}.`;
+  }
+  return `All products qualify for Pay on Delivery except ${activeExclusions.length} exclusions.`;
 }
 
 function summarizeProducts(rules: PayOnDeliveryRule[]): string {
   const activeAllowAll = findActiveAllowAllRule(rules);
   const activeExclusions = rules.filter(
-    (rule) => rule.active && rule.effect === 'deny' && rule.targetType !== 'all'
+    (rule) =>
+      rule.active &&
+      rule.effect === 'deny' &&
+      rule.targetType !== 'all' &&
+      rule.isTargetValid
   );
 
   if (activeAllowAll) {
@@ -56,17 +92,20 @@ function summarizeProducts(rules: PayOnDeliveryRule[]): string {
       : `All products (${activeExclusions.length} exclusions)`;
   }
 
-  const activeAllows = rules.filter(
+  const validActiveAllows = rules.filter(
     (rule) =>
-      rule.active && rule.effect === 'allow' && rule.targetType !== 'all'
+      rule.active &&
+      rule.effect === 'allow' &&
+      rule.targetType !== 'all' &&
+      rule.isTargetValid
   );
-  if (activeAllows.length === 0) return 'No products selected';
+  if (validActiveAllows.length === 0) return 'No products selected';
 
-  const labels = activeAllows
+  const labels = validActiveAllows
     .map((rule) => rule.targetLabel)
     .filter((label): label is string => Boolean(label));
   if (labels.length <= 2) {
-    return labels.join(', ') || `${activeAllows.length} selected`;
+    return labels.join(', ') || `${validActiveAllows.length} selected`;
   }
   return `${labels.slice(0, 2).join(', ')} +${labels.length - 2} more`;
 }
@@ -104,8 +143,14 @@ export function formatPodLiveSummary(
   const productsText = summarizeProducts(state.rules);
   const locationsText = summarizeLocations(state);
   const limitsText = summarizeLimits(state);
+  const hasValidEligibleProducts = state.rules.some(
+    (rule) =>
+      rule.active &&
+      rule.effect === 'allow' &&
+      (rule.targetType === 'all' || rule.isTargetValid)
+  );
   const needsEligibleProducts =
-    state.settings.masterEnabled && state.settings.activeAllowRuleCount === 0;
+    state.settings.masterEnabled && !hasValidEligibleProducts;
 
   if (!state.settings.masterEnabled) {
     return {

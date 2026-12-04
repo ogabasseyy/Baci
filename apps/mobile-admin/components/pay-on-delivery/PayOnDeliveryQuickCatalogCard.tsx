@@ -18,6 +18,7 @@ import { searchMobilePodTargets } from './pod-admin-api';
 import {
   findActiveAllowAllRule,
   findBrandAllowRule,
+  formatAllProductsBanner,
   getPodCatalogMode,
   mergeVisibleBrandTargets,
 } from './pod-summary';
@@ -32,6 +33,7 @@ interface PayOnDeliveryQuickCatalogCardProps {
     brand: PayOnDeliverySelectorItem,
     existingRule: PayOnDeliveryRule | null
   ) => void;
+  onAddException: () => void;
   onOpenRuleEditor: () => void;
 }
 
@@ -42,6 +44,7 @@ export function PayOnDeliveryQuickCatalogCard({
   onAllowAllProducts,
   onSwitchToSelectedOnly,
   onToggleBrandAllow,
+  onAddException,
   onOpenRuleEditor,
 }: PayOnDeliveryQuickCatalogCardProps) {
   const { colors, shadows } = useTheme();
@@ -54,23 +57,29 @@ export function PayOnDeliveryQuickCatalogCard({
   useEffect(() => {
     if (!merchantId) return;
     let cancelled = false;
-    setLoadingBrands(true);
-    void searchMobilePodTargets({
-      merchantId,
-      targetType: 'brand',
-      search: brandSearch.trim(),
-    })
-      .then((items) => {
-        if (!cancelled) setBrands(items);
+    const trimmed = brandSearch.trim();
+    const run = () => {
+      setLoadingBrands(true);
+      void searchMobilePodTargets({
+        merchantId,
+        targetType: 'brand',
+        search: trimmed,
       })
-      .catch(() => {
-        if (!cancelled) setBrands([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingBrands(false);
-      });
+        .then((items) => {
+          if (!cancelled) setBrands(items);
+        })
+        .catch(() => {
+          if (!cancelled) setBrands([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingBrands(false);
+        });
+    };
+    const timer = trimmed ? setTimeout(run, 250) : null;
+    if (!trimmed) run();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
   }, [merchantId, brandSearch]);
 
@@ -172,10 +181,10 @@ export function PayOnDeliveryQuickCatalogCard({
           ]}
         >
           <Text style={{ color: colors.text, fontSize: 13, flex: 1 }}>
-            All products in your catalog qualify for Pay on Delivery.
+            {formatAllProductsBanner(state.rules)}
           </Text>
           <Pressable
-            onPress={onOpenRuleEditor}
+            onPress={onAddException}
             disabled={busy}
             accessibilityRole="button"
             style={({ pressed }) => [

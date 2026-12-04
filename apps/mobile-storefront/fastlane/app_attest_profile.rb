@@ -1,3 +1,5 @@
+require "time"
+
 def refresh_storefront_app_attest_profile!
   signing_clone = ENV["OGABASSEY_MATCH_STAGING_CLONE"].to_s
   UI.user_error!("A local signing repository clone is required") unless File.directory?(signing_clone)
@@ -10,7 +12,26 @@ def refresh_storefront_app_attest_profile!
     git_url: File.realpath(signing_clone),
     api_key: api_key
   }
-  match(**signing_options, readonly: true, skip_provisioning_profiles: true)
+  profile_ready = lambda do
+    profile_path = ENV[Match::Utils.environment_variable_name_profile_path(
+      app_identifier: BUNDLE_ID, type: "appstore", platform: "ios"
+    )].to_s
+    UI.user_error!("Fastlane did not report a path for the installed signing profile") if profile_path.empty?
+
+    profile = FastlaneCore::ProvisioningProfile.parse(profile_path)
+    entitlements = profile.is_a?(Hash) ? profile["Entitlements"] : nil
+    expires_at = profile.is_a?(Hash) ? profile["ExpirationDate"] : nil
+    entitlements.is_a?(Hash) && expires_at.respond_to?(:to_time) && expires_at.to_time > Time.now &&
+      entitlements["application-identifier"] == "6QLNK7TXM3.#{BUNDLE_ID}" &&
+      entitlements["com.apple.developer.devicecheck.appattest-environment"] == "production" &&
+      entitlements["aps-environment"] == "production"
+  end
+
+  match(**signing_options, readonly: true)
+  if profile_ready.call
+    UI.success("The current Ogabassey App Store profile already has production entitlements")
+    return
+  end
 
   bundle = Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID)
   UI.user_error!("The Ogabassey bundle ID was not found in App Store Connect") unless bundle
@@ -29,15 +50,8 @@ def refresh_storefront_app_attest_profile!
     skip_docs: true
   )
 
-  profile_path = ENV[Match::Utils.environment_variable_name_profile_path(
-    app_identifier: BUNDLE_ID, type: "appstore", platform: "ios"
-  )].to_s
-  UI.user_error!("Fastlane did not report a path for the refreshed signing profile") if profile_path.empty?
-  entitlements = FastlaneCore::ProvisioningProfile.parse(profile_path).fetch("Entitlements")
-  unless entitlements["application-identifier"] == "6QLNK7TXM3.#{BUNDLE_ID}" &&
-         entitlements["com.apple.developer.devicecheck.appattest-environment"] == "production" &&
-         entitlements["aps-environment"] == "production"
-    UI.user_error!("The refreshed profile lacks the Ogabassey production signing entitlements")
+  unless profile_ready.call
+    UI.user_error!("The refreshed profile lacks the Ogabassey production signing entitlements or has expired")
   end
   UI.success("Verified Ogabassey's App Store signing profile and production entitlements")
 end

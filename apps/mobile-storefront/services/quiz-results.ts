@@ -16,7 +16,8 @@ export interface FetchQuizResultInput extends QuizServiceOptions {
 
 async function fetchQuizResultFromEdge(
   attemptId: string,
-  expectedUserId: string
+  expectedUserId: string,
+  eventId: string | null | undefined
 ): Promise<QuizV2Result | null> {
   const edgeSession = await resolveQuizEdgeSessionForAttempt(
     attemptId,
@@ -25,6 +26,7 @@ async function fetchQuizResultFromEdge(
   if (
     !edgeSession ||
     edgeSession.expectedUserId !== expectedUserId ||
+    (eventId && edgeSession.eventId !== eventId) ||
     !isSafeQuizEdgeBaseUrl(edgeSession.edgeBaseUrl)
   ) {
     return null;
@@ -98,7 +100,11 @@ export async function fetchQuizResult({
   eventId,
   expectedUserId,
 }: FetchQuizResultInput): Promise<QuizV2Result> {
-  const edgeResult = await fetchQuizResultFromEdge(attemptId, expectedUserId);
+  const edgeResult = await fetchQuizResultFromEdge(
+    attemptId,
+    expectedUserId,
+    eventId
+  );
   if (edgeResult) return edgeResult;
 
   const eventQuery = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';

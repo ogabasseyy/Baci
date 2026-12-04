@@ -82,6 +82,7 @@ describe('Edge shard result reads', () => {
 
     const result = await fetchQuizResult({
       attemptId: VALID_RESULT.attemptId,
+      eventId: EDGE_SESSION.eventId,
       expectedUserId: 'user-1',
     });
 
@@ -95,6 +96,33 @@ describe('Edge shard result reads', () => {
           Authorization: 'Bearer supa-access-token',
         }),
       })
+    );
+  });
+
+  it('queries origin with the requested event when the ticket belongs to another event', async () => {
+    const eventId = '44444444-4444-4444-8444-444444444444';
+    jest
+      .mocked(resolveQuizEdgeSessionForAttempt)
+      .mockResolvedValueOnce(EDGE_SESSION);
+    const fetchSpy = jest.fn(async () => ({
+      ok: true,
+      json: async () => VALID_RESULT,
+    }));
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_RESULT);
+
+    await fetchQuizResult({
+      attemptId: VALID_RESULT.attemptId,
+      eventId,
+      expectedUserId: 'user-1',
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(requestQuizV2).toHaveBeenCalledWith(
+      `/api/quiz/attempts/${VALID_RESULT.attemptId}/result?eventId=${eventId}`,
+      { method: 'GET' },
+      expect.anything(),
+      { expectedUserId: 'user-1' }
     );
   });
 

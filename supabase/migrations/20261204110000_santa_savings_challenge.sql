@@ -172,8 +172,8 @@ BEGIN
       'canWrite', v_phase = 'open' AND e.decision IS NULL
         AND g.status IN ('active', 'paused', 'completed')
         AND g.product_id = e.product_id AND g.variant_id IS NOT DISTINCT FROM e.variant_id
-        AND g.target_amount = e.device_price AND g.current_amount * 100 >= e.device_price * e.target_percent,
-      'requiresGoodDeed', g.current_amount * 100 < e.device_price * 95,
+        AND g.target_amount = e.device_price AND g.current_amount >= ceil(e.device_price * e.target_percent) / 100,
+      'requiresGoodDeed', g.current_amount < ceil(e.device_price * 95) / 100,
       'decision', e.decision, 'verifiedAmount', e.verified_amount
     ) INTO v_plan
     FROM public.santa_savings_entries e
@@ -231,10 +231,10 @@ BEGIN
     OR v_goal.variant_id IS DISTINCT FROM v_entry.variant_id
     OR v_goal.target_amount IS DISTINCT FROM v_entry.device_price
   THEN RAISE EXCEPTION 'SANTA_GOAL_CHANGED'; END IF;
-  IF v_goal.current_amount * 100 < v_entry.device_price * v_entry.target_percent THEN
+  IF v_goal.current_amount < ceil(v_entry.device_price * v_entry.target_percent) / 100 THEN
     RAISE EXCEPTION 'SANTA_TARGET_NOT_REACHED';
   END IF;
-  v_decision := CASE WHEN v_goal.current_amount * 100 >= v_entry.device_price * 95 THEN 'approved' ELSE 'review' END;
+  v_decision := CASE WHEN v_goal.current_amount >= ceil(v_entry.device_price * 95) / 100 THEN 'approved' ELSE 'review' END;
   IF v_decision = 'review' AND v_good_deed IS NULL THEN
     RAISE EXCEPTION 'SANTA_GOOD_DEED_REQUIRED';
   END IF;

@@ -25,6 +25,7 @@ interface ChargeDueInput {
   creditWalletTopUpFn?: typeof creditWalletTopUp;
   loadSavedPaymentMethodFn?: typeof getSavedPaymentMethodById;
   now?: Date;
+  readExecutionTime?: () => Date;
   supabase: SavingsAutoDebitDatabaseClient;
 }
 
@@ -123,6 +124,7 @@ export async function chargeDueCustomerSavingsGoals({
   creditWalletTopUpFn = creditWalletTopUp,
   loadSavedPaymentMethodFn = getSavedPaymentMethodById,
   now = new Date(),
+  readExecutionTime = () => new Date(),
   supabase,
 }: ChargeDueInput): Promise<ChargeDueCustomerSavingsGoalsResult> {
   const fetchLimit = Math.max(
@@ -190,6 +192,7 @@ export async function chargeDueCustomerSavingsGoals({
       creditWalletTopUpFn,
       loadSavedPaymentMethodFn,
       now,
+      readExecutionTime,
       supabase,
     },
     dueGoals

@@ -180,8 +180,8 @@ BEGIN
     IF SQLERRM <> 'SANTA_GOAL_REQUIRED' THEN RAISE; END IF;
   END;
 
-  INSERT INTO public.product_variants (id,merchant_id,product_id,is_active,attributes)
-    VALUES (variant,m,p,true,'{"storage":"256 GB","color":"Blue"}');
+  INSERT INTO public.product_variants (id,merchant_id,product_id,is_active,attributes,price_override)
+    VALUES (variant,m,p,true,'{"storage":"256 GB","color":"Blue"}',778750.01);
   BEGIN
     PERFORM public.create_customer_savings_goal(
       b,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',
@@ -194,7 +194,7 @@ BEGIN
   END;
   BEGIN
     PERFORM public.create_customer_savings_goal(
-      b,m,p,variant,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',
+      b,m,p,variant,'Synthetic iPhone','{}',778750.01,0,62300,'daily','08:00',
       (now() AT TIME ZONE 'Africa/Lagos')::date,deadline,'auto_debit',
       '50000000-0000-4000-8000-000000000003',now(),now(),now(),NULL,0,
       '{"santaSavingsTargetPercent":90}','','test-b','test-b'
@@ -205,7 +205,7 @@ BEGIN
   END;
   UPDATE public.santa_savings_campaigns SET auto_debit_enabled=true WHERE merchant_id=m;
   SELECT goal_id INTO second FROM public.create_customer_savings_goal(
-    b,m,p,variant,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
+    b,m,p,variant,'Synthetic iPhone','{}',778750.01,0,62300,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
     'auto_debit','50000000-0000-4000-8000-000000000003',now(),now(),now(),NULL,0,'{"santaSavingsTargetPercent":90}','','test-b','test-b'
   );
   IF NOT EXISTS (SELECT 1 FROM public.customer_savings_goals WHERE id=second
@@ -215,10 +215,19 @@ BEGIN
   IF public.get_santa_savings_campaign(m)->'plan'->>'device'
     IS DISTINCT FROM 'iPhone 15 QA · Color: Blue, Storage: 256 GB'
   THEN RAISE EXCEPTION 'The public variant description was not retained'; END IF;
+  UPDATE public.customer_savings_goals SET current_amount=700875.00 WHERE id=second;
+  result := public.get_santa_savings_campaign(m)->'plan';
+  IF (result->>'target')::numeric IS DISTINCT FROM 700875.01
+    OR (result->>'canWrite')::boolean IS DISTINCT FROM false
+  THEN RAISE EXCEPTION 'Letter should stay locked below the displayed kobo target: %',result; END IF;
+  UPDATE public.customer_savings_goals SET current_amount=700875.01 WHERE id=second;
+  IF (public.get_santa_savings_campaign(m)->'plan'->>'canWrite')::boolean
+    IS DISTINCT FROM true
+  THEN RAISE EXCEPTION 'Letter should unlock at the displayed kobo target'; END IF;
   -- Simulate the worker's pending contribution and a wallet already credited
   -- by a synthetic provider response. The actual allocation RPC must move the
   -- whole daily contribution into this goal and tolerate webhook replay.
-  UPDATE public.customer_savings_goals SET current_amount=677512.50 WHERE id=second;
+  UPDATE public.customer_savings_goals SET current_amount=677512.51 WHERE id=second;
   INSERT INTO public.customer_wallets (merchant_id,customer_id,available_balance) VALUES (m,b,62300);
   INSERT INTO public.customer_savings_contributions (
     id,goal_id,merchant_id,customer_id,transaction_id,amount,source_type,status,idempotency_key,metadata
@@ -236,7 +245,7 @@ BEGIN
     OR (SELECT count(*) FROM public.customer_wallet_transactions WHERE customer_id=b) <> 1
   THEN RAISE EXCEPTION 'Scheduled contribution did not allocate exactly once'; END IF;
   result := public.submit_santa_savings_letter(m,'My 95% wish');
-  IF result->>'decision' IS DISTINCT FROM 'approved' OR (result->>'verifiedAmount')::numeric IS DISTINCT FROM 739812.50 THEN
+  IF result->>'decision' IS DISTINCT FROM 'approved' OR (result->>'verifiedAmount')::numeric IS DISTINCT FROM 739812.51 THEN
     RAISE EXCEPTION '95%% approval failed: %',result;
   END IF;
 

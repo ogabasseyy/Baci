@@ -34,6 +34,7 @@ export interface SavingsAutoDebitProcessDependencies {
   creditWalletTopUpFn: typeof import('@/lib/customer-wallet-top-up').creditWalletTopUp;
   loadSavedPaymentMethodFn: typeof import('@/lib/customer-saved-payment-methods').getSavedPaymentMethodById;
   now: Date;
+  readExecutionTime: () => Date;
   supabase: SavingsAutoDebitDatabaseClient;
 }
 
@@ -110,7 +111,12 @@ export async function processSavingsGoal(
     savedPaymentMethodId: goal.saved_payment_method_id,
     supabase: input.supabase,
   })) as SavedChargeMethod | null;
-  if (hasSantaSavingsDebitExpired(goal, getLagosParts(new Date()).date)) {
+  if (
+    hasSantaSavingsDebitExpired(
+      goal,
+      getLagosParts(input.readExecutionTime()).date
+    )
+  ) {
     return {
       goalId: goal.id,
       idempotencyKey,
@@ -177,8 +183,9 @@ export async function processSavingsGoal(
 
   // A run can cross midnight during the database writes. Void the prepared
   // rows here because no request has been sent to the payment provider.
-  if (hasSantaSavingsDebitExpired(goal, getLagosParts(new Date()).date)) {
-    const updatedAt = new Date().toISOString();
+  const dispatchTime = input.readExecutionTime();
+  if (hasSantaSavingsDebitExpired(goal, getLagosParts(dispatchTime).date)) {
+    const updatedAt = dispatchTime.toISOString();
     const [transactionResult, contributionResult] = await Promise.all([
       input.supabase
         .from('transactions')

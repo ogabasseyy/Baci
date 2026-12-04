@@ -31,6 +31,8 @@ jest.mock('@/components/wallet/savings/SantaSavingsPlanSetup', () => {
 
 it.each([
   { input: undefined, label: 'Regular savings' },
+  { input: [], label: 'Regular savings' },
+  { input: '', label: 'Santa target: invalid' },
   { input: '80', label: 'Santa target: 80' },
   { input: ['80', '80'], label: 'Santa target: 80' },
   { input: ['80', '95'], label: 'Santa target: invalid' },

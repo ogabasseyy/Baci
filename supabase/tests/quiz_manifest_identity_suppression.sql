@@ -15,6 +15,15 @@ DECLARE
   suppression_function regprocedure :=
     'private.suppress_quiz_manifest_identity_v3(uuid,text,uuid,uuid,text)'::regprocedure;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_index i
+    WHERE i.indrelid = 'public.quiz_manifest_identity_suppressions'::regclass
+      AND i.indexrelid = to_regclass('public.idx_quiz_manifest_identity_suppressions_suppressed_by')
+      AND i.indisvalid AND i.indisready AND i.indpred IS NULL
+      AND pg_catalog.pg_get_indexdef(i.indexrelid, 1, false) = 'suppressed_by'
+  ) THEN RAISE EXCEPTION 'manifest suppression actor foreign key lacks its index'; END IF;
+
   IF has_function_privilege('anon', suppression_function, 'EXECUTE')
     OR has_function_privilege('authenticated', suppression_function, 'EXECUTE')
     OR has_function_privilege('quiz_edge_batch_worker', suppression_function, 'EXECUTE')

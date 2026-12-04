@@ -209,9 +209,7 @@ export function PayOnDeliveryQuickCatalogCard({
             />
           )}
 
-          {loadingBrands && visibleBrands.length === 0 ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : brandLoadError && visibleBrands.length === 0 ? (
+          {brandLoadError && (
             <View style={styles.rowBetween}>
               <Text style={{ color: colors.notification, fontSize: 13 }}>
                 Couldn&apos;t load brands.
@@ -224,12 +222,18 @@ export function PayOnDeliveryQuickCatalogCard({
                 <Text style={btnTextStyle}>Retry</Text>
               </Pressable>
             </View>
+          )}
+
+          {loadingBrands && visibleBrands.length === 0 ? (
+            <ActivityIndicator size="small" color={colors.primary} />
           ) : visibleBrands.length === 0 ? (
-            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-              {brandSearch
-                ? `No brands matching "${brandSearch}".`
-                : 'No brands found in your catalog yet.'}
-            </Text>
+            !brandLoadError && (
+              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+                {brandSearch
+                  ? `No brands matching "${brandSearch}".`
+                  : 'No brands found in your catalog yet.'}
+              </Text>
+            )
           ) : (
             <View style={styles.chipWrap}>
               {visibleBrands.map((brand) => {

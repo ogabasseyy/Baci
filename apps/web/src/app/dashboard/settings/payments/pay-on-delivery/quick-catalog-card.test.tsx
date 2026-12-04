@@ -116,4 +116,56 @@ describe('PodQuickCatalogCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Selected only' }));
     expect(onSwitchToSelectedOnly).toHaveBeenCalledWith(allowAllRule);
   });
+
+  it('shows brand-load error and retry action even when saved brand selections exist', async () => {
+    mocks.searchPodTargets
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce([
+        {
+          id: 'brand-samsung',
+          label: 'Samsung',
+          subtitle: null,
+          isActive: true,
+        },
+      ]);
+    render(
+      <PodQuickCatalogCard
+        merchantId="merchant-1"
+        state={{
+          ...BASE_STATE,
+          rules: [
+            {
+              id: 'rule-tecno',
+              targetType: 'brand',
+              targetId: 'brand-tecno',
+              targetLabel: 'Tecno',
+              isTargetValid: true,
+              effect: 'allow',
+              minimumProductSubtotal: null,
+              maximumProductSubtotal: null,
+              active: true,
+              rowVersion: 1,
+              updatedAt: '2026-12-03T00:00:00Z',
+            },
+          ],
+        }}
+        busy={false}
+        onAllowAllProducts={vi.fn()}
+        onSwitchToSelectedOnly={vi.fn()}
+        onToggleBrandAllow={vi.fn()}
+        onAddException={vi.fn()}
+        onOpenRuleEditor={vi.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByText(/couldn't load brands/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tecno' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(
+      await screen.findByRole('button', { name: 'Samsung' })
+    ).toBeInTheDocument();
+  });
 });

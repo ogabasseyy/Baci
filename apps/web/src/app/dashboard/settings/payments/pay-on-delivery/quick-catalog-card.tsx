@@ -88,9 +88,8 @@ export function PodQuickCatalogCard({
         })
         .finally(() => !cancelled && setLoadingBrands(false));
     };
-    const delayMs = trimmed ? 250 : 0;
-    const timer = delayMs > 0 ? setTimeout(run, delayMs) : null;
-    if (delayMs === 0) run();
+    const timer = trimmed ? setTimeout(run, 250) : null;
+    if (!trimmed) run();
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
@@ -99,7 +98,6 @@ export function PodQuickCatalogCard({
 
   const showEmptyBanner =
     state.settings.masterEnabled && state.settings.activeAllowRuleCount === 0;
-
   const visibleBrands = mergeVisibleBrandTargets(brands, state.rules);
 
   return (
@@ -183,10 +181,7 @@ export function PodQuickCatalogCard({
               onClick={onAddException}
               className={`shrink-0 ${PRESSABLE_CLASS}`}
             >
-              <SlidersHorizontal
-                className="size-3.5 mr-1.5"
-                aria-hidden="true"
-              />
+              <SlidersHorizontal className="size-3.5 mr-1.5" aria-hidden />
               Add exception
             </Button>
           </div>
@@ -214,12 +209,7 @@ export function PodQuickCatalogCard({
               )}
             </div>
 
-            {loadingBrands && visibleBrands.length === 0 ? (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                Loading brands...
-              </div>
-            ) : brandLoadError && visibleBrands.length === 0 ? (
+            {brandLoadError && (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs">
                 <span className="text-destructive">
                   Couldn&apos;t load brands.
@@ -235,12 +225,21 @@ export function PodQuickCatalogCard({
                   Retry
                 </Button>
               </div>
+            )}
+
+            {loadingBrands && visibleBrands.length === 0 ? (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                Loading brands...
+              </div>
             ) : visibleBrands.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-1">
-                {brandSearch
-                  ? `No brands matching "${brandSearch}".`
-                  : 'No brands found in your catalog yet.'}
-              </p>
+              !brandLoadError && (
+                <p className="text-xs text-muted-foreground py-1">
+                  {brandSearch
+                    ? `No brands matching "${brandSearch}".`
+                    : 'No brands found in your catalog yet.'}
+                </p>
+              )
             ) : (
               <fieldset
                 className="flex flex-wrap gap-2 border-0 p-0 m-0"

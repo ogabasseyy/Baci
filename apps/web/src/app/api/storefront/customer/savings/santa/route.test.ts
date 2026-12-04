@@ -111,10 +111,13 @@ describe('Santa savings customer boundary', () => {
     });
   });
 
-  it('returns a recoverable conflict if the good deed is missing', async () => {
+  it.each([
+    'SANTA_GOOD_DEED_REQUIRED',
+    'SANTA_LETTER_ALREADY_SUBMITTED',
+  ])('returns the letter conflict %s', async (code) => {
     rpc.mockResolvedValue({
       data: null,
-      error: { message: 'SANTA_GOOD_DEED_REQUIRED' },
+      error: { message: code },
     });
     const response = await POST(
       new NextRequest(url, {
@@ -124,7 +127,7 @@ describe('Santa savings customer boundary', () => {
     );
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
-      code: 'SANTA_GOOD_DEED_REQUIRED',
+      code,
     });
   });
 });

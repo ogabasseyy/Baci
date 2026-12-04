@@ -64,7 +64,8 @@ BEGIN
   ) THEN RAISE EXCEPTION 'SANTA_CUSTOMER_REQUIRED' USING ERRCODE = '42501'; END IF;
   SELECT * INTO v_campaign
     FROM public.santa_savings_campaigns WHERE merchant_id = NEW.merchant_id;
-  IF NOT FOUND OR now() < v_campaign.opens_at OR now() >= v_campaign.closes_at THEN
+  IF NOT FOUND THEN RAISE EXCEPTION 'SANTA_SAVINGS_UNAVAILABLE'; END IF;
+  IF now() < v_campaign.opens_at OR now() >= v_campaign.closes_at THEN
     RAISE EXCEPTION 'SANTA_CAMPAIGN_CLOSED';
   END IF;
   IF NEW.source_mode = 'auto_debit' AND NOT v_campaign.auto_debit_enabled THEN
@@ -217,6 +218,9 @@ BEGIN
     FOR UPDATE OF e;
   IF NOT FOUND THEN RAISE EXCEPTION 'SANTA_GOAL_REQUIRED'; END IF;
   IF v_entry.decision IS NOT NULL THEN
+    IF v_letter IS DISTINCT FROM v_entry.letter
+      OR v_good_deed IS DISTINCT FROM v_entry.good_deed
+    THEN RAISE EXCEPTION 'SANTA_LETTER_ALREADY_SUBMITTED'; END IF;
     RETURN jsonb_build_object('decision', v_entry.decision,
       'verifiedAmount', v_entry.verified_amount, 'alreadySubmitted', true);
   END IF;

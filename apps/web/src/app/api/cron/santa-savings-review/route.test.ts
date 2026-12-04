@@ -91,7 +91,7 @@ describe('Santa Savings review worker', () => {
       })
     );
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
       delivered: 1,
       pending: 0,

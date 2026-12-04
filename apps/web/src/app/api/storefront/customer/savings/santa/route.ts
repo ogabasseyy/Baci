@@ -16,6 +16,7 @@ const conflicts: Record<string, string> = {
   SANTA_GOAL_REQUIRED: 'Create a Santa challenge plan first.',
   SANTA_TARGET_NOT_REACHED: 'Reach your savings target to send your letter.',
   SANTA_GOOD_DEED_REQUIRED: 'Tell Santa one good thing you did this year.',
+  SANTA_LETTER_ALREADY_SUBMITTED: 'A different letter is already on file.',
 };
 
 function failure(status: number, error: string, code?: string) {

@@ -120,6 +120,14 @@ export function SantaSavingsLetter({
       } else if (code === 'SANTA_CAMPAIGN_CLOSED') {
         addMessage('model', 'The Santa Savings Challenge has closed.');
         onRefresh();
+      } else if (code === 'SANTA_LETTER_ALREADY_SUBMITTED') {
+        submitComplete.current = true;
+        setSubmitted(true);
+        addMessage(
+          'model',
+          'You already submitted a letter. Close this chat to see its decision.'
+        );
+        onRefresh();
       } else {
         addMessage('model', 'I couldn’t send your letter. Try again.');
       }

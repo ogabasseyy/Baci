@@ -120,6 +120,16 @@ BEGIN
   IF has_table_privilege('authenticated', 'public.santa_savings_entries', 'SELECT')
     OR has_table_privilege('authenticated', 'public.santa_savings_entries', 'UPDATE')
   THEN RAISE EXCEPTION 'Customer can bypass the campaign RPCs'; END IF;
+  DELETE FROM public.santa_savings_campaigns WHERE merchant_id=m;
+  BEGIN
+    INSERT INTO public.customer_savings_goals
+      (merchant_id,customer_id,product_id,target_amount,contribution_frequency,start_date,maturity_date,source_mode,metadata)
+    VALUES(m,a,p,778750,'daily',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,'manual','{"santaSavingsTargetPercent":80}');
+    RAISE EXCEPTION 'Expected enrollment to be unavailable without a campaign';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_SAVINGS_UNAVAILABLE' THEN RAISE; END IF;
+  END;
+  INSERT INTO public.santa_savings_campaigns(merchant_id) VALUES(m);
   UPDATE public.santa_savings_campaigns SET opens_at=now()+interval '1 day',
     closes_at=now()+interval '3 days' WHERE merchant_id=m;
   IF public.get_santa_savings_campaign(m)->>'phase' <> 'upcoming' THEN
@@ -269,12 +279,18 @@ BEGIN
     RAISE EXCEPTION '80%% review failed: %',result;
   END IF;
   UPDATE public.customer_savings_goals SET current_amount=778750 WHERE id=first;
-  result := public.submit_santa_savings_letter(m,'Different letter');
+  result := public.submit_santa_savings_letter(m,'My wish','I volunteered.');
   IF result->>'decision' IS DISTINCT FROM 'review'
     OR result->>'alreadySubmitted' IS DISTINCT FROM 'true'
     OR (SELECT letter FROM public.santa_savings_entries WHERE goal_id=first) IS DISTINCT FROM 'My wish' THEN
     RAISE EXCEPTION 'Replay must return the original verdict without changing the letter: %', result;
   END IF;
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'Different letter');
+    RAISE EXCEPTION 'Expected a changed letter to be rejected after a decision';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_LETTER_ALREADY_SUBMITTED' THEN RAISE; END IF;
+  END;
   IF (SELECT count(*) FROM public.santa_savings_entries WHERE decision IS NOT NULL AND chatwoot_conversation_id IS NULL) <> 2 THEN
     RAISE EXCEPTION 'Expected both staff follow-ups queued';
   END IF;

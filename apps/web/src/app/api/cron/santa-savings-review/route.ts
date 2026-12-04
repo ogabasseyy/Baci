@@ -115,7 +115,7 @@ export async function GET(request: Request) {
       logger.warn({ message: 'Santa Savings staff delivery pending', pending });
     return NextResponse.json(
       { delivered, pending, failed },
-      { status: failed && !delivered && !pending ? 500 : 200 }
+      { status: failed > 0 ? 500 : 200 }
     );
   } catch (error) {
     reportFailure('list_cases', error);

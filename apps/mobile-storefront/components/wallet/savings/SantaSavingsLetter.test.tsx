@@ -124,6 +124,20 @@ it('explains that a previously decided letter remains on file', async () => {
   expect(screen.queryByLabelText('Letter draft')).toBeNull();
 });
 
+it('shows the original decision remains available when a changed draft is rejected', async () => {
+  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
+    Object.assign(new Error('Letter changed'), {
+      code: 'SANTA_LETTER_ALREADY_SUBMITTED',
+    })
+  );
+  const refresh = renderLetter(false);
+  fireEvent.press(screen.getByText('Send'));
+
+  expect(await screen.findByText(/already submitted a letter/)).toBeTruthy();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText('Letter draft')).toBeNull();
+});
+
 it('keeps a letter editable when current savings requires a good deed', async () => {
   jest.mocked(submitSantaLetter).mockRejectedValueOnce(
     Object.assign(new Error('stale'), {

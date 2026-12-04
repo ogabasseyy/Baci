@@ -13,7 +13,7 @@ import {
 import type { OxygenWorkflowStage } from '@/schemas/oxygen-workflow';
 import { oxygenEligibilityPrerequisites } from './eligibility-prerequisites';
 import { toOxygenMinorUnits } from './money';
-import type { OxygenProvider } from './provider';
+import { type OxygenProvider, OxygenProviderFailure } from './provider';
 import { assertOxygenProviderEnvironment } from './provider-environment';
 import { bookOxygenPlan } from './runtime-booking';
 import { parseOxygenBreakdown } from './runtime-details';
@@ -135,12 +135,35 @@ export async function executeOxygenAction(
         );
       break;
     }
-    case 'selfie_link':
-      s.selfieUrl = hosted(
-        z.object({ url: z.string() }).parse(await p.call('selfie', refs())).url,
-        hosts
-      );
+    case 'selfie_link': {
+      try {
+        s.selfieUrl = hosted(
+          z.object({ url: z.string() }).parse(await p.call('selfie', refs()))
+            .url,
+          hosts
+        );
+      } catch (failure) {
+        if (
+          !(failure instanceof OxygenProviderFailure) ||
+          failure.outcome !== 'rejected' ||
+          failure.diagnostic?.operation !== 'selfie' ||
+          failure.diagnostic.httpStatus !== 400 ||
+          failure.diagnostic.providerMessage
+            ?.trim()
+            .replace(/\s+/g, ' ')
+            .replace(/[.!?]+$/, '')
+            .toLowerCase() !== 'selfie validation done'
+        ) {
+          throw failure;
+        }
+        // The link response is not authoritative proof of selfie completion.
+        const kyc = oxygenKycSchema.parse(await p.call('kyc', refs()));
+        if (kyc.selfie_status !== 'DONE') throw failure;
+        s.kyc = kyc;
+        delete s.selfieUrl;
+      }
       break;
+    }
     case 'book':
       await bookOxygenPlan(c, s, a, p);
       break;

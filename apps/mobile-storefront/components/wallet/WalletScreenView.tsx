@@ -67,6 +67,7 @@ export function WalletScreenView({
             }
             message={loadingMessage}
             onOpenWallet={
+              // Replacing with a clean tab route clears the stale goal ID.
               savingsGoalUnavailable
                 ? () => router.replace('/(tabs)/wallet')
                 : undefined

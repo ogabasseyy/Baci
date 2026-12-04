@@ -225,16 +225,25 @@ export function SantaSavingsLetter({
       letterMode
       composerDisabled={submitted || refreshRequired || !canSend}
       composerAccessory={
-        accessoryLabel && !submitted && !plan.decision && !isLoading ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={
-              refreshRequired ? () => void checkSavingsStatus() : editLetter
-            }
-            style={styles.editLetter}
-          >
-            <Text style={styles.editLabel}>{accessoryLabel}</Text>
-          </Pressable>
+        accessoryLabel && !submitted && !plan.decision ? (
+          <>
+            {refreshRequired ? (
+              <Text accessibilityLiveRegion="polite" style={styles.refreshNote}>
+                Sending is paused until we verify your savings status.
+              </Text>
+            ) : null}
+            {!isLoading ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={
+                  refreshRequired ? () => void checkSavingsStatus() : editLetter
+                }
+                style={styles.editLetter}
+              >
+                <Text style={styles.editLabel}>{accessoryLabel}</Text>
+              </Pressable>
+            ) : null}
+          </>
         ) : null
       }
       poweredByLabel="Powered by Ekaette"
@@ -255,4 +264,5 @@ export function SantaSavingsLetter({
 const styles = StyleSheet.create({
   editLetter: { alignSelf: 'flex-start', paddingVertical: 8 },
   editLabel: { color: SANTA_SAVINGS_PALETTE.background, fontWeight: '600' },
+  refreshNote: { color: SANTA_SAVINGS_PALETTE.background, fontSize: 13 },
 });

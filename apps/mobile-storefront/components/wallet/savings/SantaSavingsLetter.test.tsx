@@ -284,6 +284,7 @@ it('keeps the draft but blocks another submission until savings status is refres
     pendingRefresh.reject(new Error('Private network error'))
   );
   expect(screen.getByText(/couldn’t refresh your savings/)).toBeOnTheScreen();
+  expect(screen.getByText(/Sending is paused/)).toBeOnTheScreen();
   expect(screen.queryByText('Private network error')).toBeNull();
   expect(screen.queryByText('Send')).toBeNull();
 
@@ -293,6 +294,7 @@ it('keeps the draft but blocks another submission until savings status is refres
   fireEvent.press(screen.getByText('Check savings status'));
   const restored = await screen.findByLabelText('Letter draft');
   expect(restored).toHaveProp('value', draft);
+  expect(screen.queryByText(/Sending is paused/)).toBeNull();
   expect(refresh).toHaveBeenCalledTimes(3);
   expect(submitSantaLetter).toHaveBeenCalledTimes(1);
 });

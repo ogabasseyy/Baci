@@ -22,6 +22,46 @@ it('normalizes the persisted numeric amounts and keeps optional fields nullable'
   });
 });
 
+it('preserves fractional amounts from numeric and decimal text fields', () => {
+  expect(
+    santaReviewEntrySchema.parse({
+      ...row,
+      device_price: 1000.25,
+      verified_amount: '950.24',
+    })
+  ).toMatchObject({ device_price: 1000.25, verified_amount: 950.24 });
+});
+
+it.each([
+  null,
+  true,
+  false,
+  '',
+  ' \t',
+  ' 950 ',
+  '950\n',
+  '0x10',
+  '1e3',
+  '950 NGN',
+  'Infinity',
+  Number.POSITIVE_INFINITY,
+  '9'.repeat(400),
+  -1,
+])('rejects invalid persisted amounts (%s)', (value) => {
+  expect(
+    santaReviewEntrySchema.safeParse({ ...row, device_price: value }).success
+  ).toBe(false);
+  expect(
+    santaReviewEntrySchema.safeParse({ ...row, verified_amount: value }).success
+  ).toBe(false);
+});
+
+it('requires a positive persisted device price', () => {
+  expect(
+    santaReviewEntrySchema.safeParse({ ...row, device_price: '0.00' }).success
+  ).toBe(false);
+});
+
 it.each([
   { decision: null },
   { verified_amount: 'unknown' },

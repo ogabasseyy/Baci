@@ -179,6 +179,7 @@ export async function prepareSantaDebitForDispatch({
     await transitionSantaDebit(supabase, scope, 'release', rows);
     throw error;
   }
+  // Recheck the clock because the cutoff RPC can return after the campaign closes.
   if (cutoff === null || !(readExecutionTime().getTime() < cutoff)) {
     await transitionSantaDebit(supabase, scope, 'cancel', rows);
     return null;

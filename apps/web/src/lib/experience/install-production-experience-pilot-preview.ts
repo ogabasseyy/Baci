@@ -4,7 +4,10 @@ import type { createProductionExperiencePilot } from './production-pilot';
 
 /** Install the pilot preview context shared by separately bundled Node entries. */
 export function installProductionExperiencePilotPreview(
-  pilot: ReturnType<typeof createProductionExperiencePilot>
+  pilot: Pick<
+    ReturnType<typeof createProductionExperiencePilot>,
+    'executionOrigin' | 'owner'
+  >
 ) {
   const removeOrigin = installExperienceExecutionOrigin(pilot.executionOrigin);
   try {

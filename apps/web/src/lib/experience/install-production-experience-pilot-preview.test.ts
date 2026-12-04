@@ -6,14 +6,13 @@ import {
   getExperienceOwnerRuntime,
   installPilotExperienceOwnerRuntime,
 } from './owner-runtime';
-import type { createProductionExperiencePilot } from './production-pilot';
 
 const executionOrigin = 'https://baci-builder-output.ogabassey-ai.workers.dev';
 const owner = { createPreviewLaunch: async () => ({}) };
 const pilot = {
   owner,
   executionOrigin,
-} as ReturnType<typeof createProductionExperiencePilot>;
+};
 
 it('installs and removes the pilot owner and execution origin together', () => {
   const uninstall = installProductionExperiencePilotPreview(pilot);

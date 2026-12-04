@@ -124,9 +124,15 @@ export function OxygenBirthDateField({
         type="hidden"
         name="date_of_birth"
         value={date ? format(date, 'yyyy-MM-dd') : ''}
+        data-ph-block
       />
       {open && (
-        <div ref={panel} id={`${id}-calendar`} className={styles.panel}>
+        <div
+          ref={panel}
+          id={`${id}-calendar`}
+          className={styles.panel}
+          data-ph-block
+        >
           <DatePicker
             inline
             selected={date}

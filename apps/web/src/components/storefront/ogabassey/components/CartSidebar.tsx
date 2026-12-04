@@ -1,5 +1,7 @@
 'use client';
 
+import '@/app/(storefront)/storefront-cart-drawer.css';
+
 import { ShoppingBag, Truck, X } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';

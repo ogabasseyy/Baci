@@ -1,4 +1,3 @@
-import '@/app/(storefront)/storefront-cart-drawer.css';
 import type { Metadata, Viewport } from 'next';
 import type React from 'react';
 import { Suspense } from 'react';

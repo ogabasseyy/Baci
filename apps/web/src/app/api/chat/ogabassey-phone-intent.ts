@@ -1,7 +1,6 @@
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import {
   ACCESSORY_SIGNAL,
-  hasUnsupportedStockRequest,
   LAPTOP_SIGNAL,
   nonCatalogRequest,
   normalizeCatalogModelPunctuation,
@@ -11,13 +10,12 @@ import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
-import { hasExternalPhoneCapacity } from './has-external-phone-capacity';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
-import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
-import { isUnrelatedPhonePriceQuestion } from './is-unrelated-phone-price-question';
+import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+import { shouldDeferPhoneIntent } from './should-defer-phone-intent';
 
 const COMPARE =
   /\b(?:compare|comparison|versus|vs\.?|better|cheaper|difference|between|over|both)\b/i;
@@ -27,7 +25,7 @@ const BUDGET_REFINEMENT =
 const REFERENCE =
   /\b(?:that|this|it|those|them|ones?|first|second|former|latter|both)\b/i;
 const DETAIL =
-  /\b(?:how much|price|cost|stock|available|availability|storage|options|colou?rs?|condition|used(?!\s+as\b(?![ -]is\b))|new|open.box|buy|specs?|camera|battery|gaming|performance|display|better|cheaper|recommend|should i get|details|photos?|pictures?|(?:\d+\s*[gt]b))\b/i;
+  /\b(?:how much|price|cost|stock|available|availability|storage|capacit(?:y|ies)|options|colou?rs?|condition|used(?!\s+as\b(?![ -]is\b))|new|open.box|buy|specs?|camera|battery|gaming|performance|display|better|cheaper|recommend|should i get|details|photos?|pictures?|(?:\d+\s*[gt]b))\b/i;
 const CATALOG_LOOKUP =
   /\b(?:do you (?:have|carry|sell|stock)|looking for|can i (?:get|buy)|show me|find me)\b/i;
 const COMPARISON_REFERENCE =
@@ -39,7 +37,10 @@ const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 type Options = ReturnType<typeof parsePhoneOptions>;
 function hasOptions(options: Options) {
   return (
-    options.storage.length || options.colors.length || options.conditions.length
+    options.storage.length ||
+    options.colors.length ||
+    options.conditions.length ||
+    options.cleared?.length
   );
 }
 
@@ -58,22 +59,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   );
   const mentions = matchOgabasseyPhoneModels(latest);
   const ordinal = phoneOrdinal(latest);
-  if (
-    (!mentions.length && isUnrelatedPhonePriceQuestion(latest)) ||
-    nonCatalogRequest.test(latest) ||
-    ACCESSORY_SIGNAL.test(latest) ||
-    LAPTOP_SIGNAL.test(latest) ||
-    TABLET_SIGNAL.test(latest) ||
-    isOgabasseyPhonePart(latest) ||
-    /\bwhat(?:['’]s|\s+is)\s+new\b/i.test(latest) ||
-    hasUnsupportedStockRequest(latest) ||
-    hasExternalPhoneCapacity(latest) ||
-    isIndependentTopic(latest) ||
-    /\b(?:repair|broken|trade[ -]?in|swap|fix|sell my|vs\.?\s+(?:an?\s+)?(?:android|phones?))\b/i.test(
-      latest
-    )
-  )
-    return null;
+  if (shouldDeferPhoneIntent(latest, mentions.length > 0)) return null;
   const budgetRefinement = BUDGET_REFINEMENT.test(latest);
   const compare =
     COMPARE.test(latest) ||
@@ -162,11 +148,11 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
         priorModels.length === 2 &&
         (priorModels[0] !== priorModels[1] || COMPARE.test(priorText));
       const named = hadComparison ? priorModels : [...new Set(priorModels)];
+      if (!named.length && isUnrelatedPhoneDetailQuestion(priorText)) break;
       if (
         !named.length &&
         !REFERENCE.test(prior.content) &&
-        (!DETAIL.test(prior.content) ||
-          isUnrelatedPhonePriceQuestion(priorText)) &&
+        !DETAIL.test(prior.content) &&
         !BUDGET_REFINEMENT.test(prior.content)
       )
         break;
@@ -195,9 +181,16 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       if (displayedPhone && !named.includes(displayedPhone.model)) break;
       inheritedRequests.unshift(priorText);
       if (hadComparison) {
-        previousComparison = priorModels.map((_, index) =>
-          getOgabasseyComparisonOptions(priorText, priorMentions, index)
-        );
+        previousComparison = priorModels.map((_, index) => {
+          const options = getOgabasseyComparisonOptions(
+            priorText,
+            priorMentions,
+            index
+          );
+          return priorOrdinal === undefined
+            ? fillMissingOptions(pending, options)
+            : options;
+        });
         if (
           !mentions.length &&
           priorOrdinal === undefined &&
@@ -251,8 +244,6 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     displayed === 'multiple' &&
     (compare || MULTIPLE_REFERENTS.test(latest))
   )
-    return null;
-  if (!targets.length && !previous.length && !REFERENCE.test(latest))
     return null;
   if (
     targets.length > 2 ||

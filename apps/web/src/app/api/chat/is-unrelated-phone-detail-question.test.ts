@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest';
-import { isUnrelatedPhonePriceQuestion } from './is-unrelated-phone-price-question';
+import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';
 
 it.each([
+  ['Is the blue shirt available?', true],
+  ['Is it available?', false],
+  ['Do you have blue?', false],
   ['How much is rent?', true],
   ['How much does food cost?', true],
   ['How much is this apartment?', true],
@@ -12,6 +15,6 @@ it.each([
   ['How much is the 128GB one?', false],
   ['Price for the used phone?', false],
   ['How much is the first one?', false],
-])('detects an unrelated price question in %s', (text, expected) => {
-  expect(isUnrelatedPhonePriceQuestion(text)).toBe(expected);
+])('detects an unrelated detail question in %s', (text, expected) => {
+  expect(isUnrelatedPhoneDetailQuestion(text)).toBe(expected);
 });

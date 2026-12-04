@@ -54,3 +54,60 @@ it('does not quote the previous phone when a new price question names an unrelat
     resolvePhoneIntent([user('Show me iPhone 15'), user('How much?')])?.targets
   ).toEqual(['iphone 15']);
 });
+
+it.each([
+  'Is the blue shirt available?',
+  'Are the gaming chairs in stock?',
+  'Do you have a blue shirt?',
+])('does not apply a detail about another product to the previous phone: %s', (text) => {
+  expect(
+    resolvePhoneIntent([user('Show me iPhone 15'), user(text)])
+  ).toBeNull();
+});
+
+it('forgets constraints the shopper removed in an earlier turn', () => {
+  const opening = user('Show me a blue used iPhone 15 256GB');
+  const reset = user('Actually, any color and any storage are fine');
+  const followup = user('How much is it?');
+  for (const history of [
+    [opening, reset],
+    [opening, reset, followup],
+  ]) {
+    expect(
+      resolvePhoneIntent(history)?.selectionFor('iphone 15')
+    ).toMatchObject({
+      storage: [],
+      colors: [],
+      conditions: ['used'],
+    });
+  }
+});
+
+it('keeps both phone models while clearing their shared storage preference', () => {
+  const intent = resolvePhoneIntent([
+    user('Compare iPhone 15 256GB and Galaxy S22 Ultra 512GB'),
+    user('Actually any storage is fine'),
+    user('Which one is cheaper?'),
+  ]);
+  expect(intent?.targets).toEqual(['iphone 15', 'galaxy s22 ultra']);
+  expect(intent?.selectionFor('iphone 15').storage).toEqual([]);
+  expect(intent?.selectionFor('galaxy s22 ultra').storage).toEqual([]);
+});
+
+it.each([
+  [
+    'Any colours are fine',
+    { storage: [256], colors: [], conditions: ['used'] },
+  ],
+  [
+    'Actually, any capacity is fine',
+    { storage: [], colors: ['blue'], conditions: ['used'] },
+  ],
+])('inherits the phone through the reset %s', (reset, expected) => {
+  const intent = resolvePhoneIntent([
+    user('Show me a blue used iPhone 15 256GB'),
+    user(reset),
+    user('How much?'),
+  ]);
+  expect(intent?.selectionFor('iphone 15')).toMatchObject(expected);
+});

@@ -67,3 +67,23 @@ it('keeps the base page if the configured lookup fails', async () => {
   ).resolves.toEqual(page);
   expect(search).toHaveBeenCalledTimes(2);
 });
+
+it('looks up each explicitly allowed capacity after a full first page', async () => {
+  const page = Array.from({ length: 10 }, (_, index) => ({
+    ...phone,
+    id: String(index),
+  }));
+  const search = vi.fn(async (query: string) =>
+    query === 'iphone 16' ? page : [{ ...phone, id: query }]
+  );
+  const result = await searchOgabasseyPhoneListings(
+    'iphone 16',
+    parsePhoneOptions('256GB or 512GB'),
+    search
+  );
+  expect(result?.map(({ id }) => id)).toEqual([
+    ...page.map(({ id }) => id),
+    'iphone 16 256GB',
+    'iphone 16 512GB',
+  ]);
+});

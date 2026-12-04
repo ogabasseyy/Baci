@@ -12,26 +12,31 @@ export async function searchOgabasseyPhoneListings(
   const listings = await search(family).catch(() => null);
   if (!listings || listings.length < CATALOG_PAGE_LIMIT) return listings;
 
-  const [capacity] = selection.storage;
-  const [color] = selection.colors;
-  const [condition] = selection.conditions;
-  const storage =
+  const capacities = selection.storage.map((capacity) =>
     capacity >= 1024 && capacity % 1024 === 0
       ? `${capacity / 1024}TB`
-      : `${capacity}GB`;
-  const qualifiers = [
-    selection.storage.length === 1 ? storage : '',
-    selection.colors.length === 1 ? color : '',
-    selection.conditions.length === 1 ? condition.replace('_', ' ') : '',
-  ].filter(Boolean);
-  if (!qualifiers.length) return listings;
-
-  const configured = await search([family, ...qualifiers].join(' ')).catch(
-    () => []
+      : `${capacity}GB`
+  );
+  const axes = [
+    capacities,
+    selection.colors,
+    selection.conditions.map((condition) => condition.replace('_', ' ')),
+  ];
+  const fixed = axes.filter((values) => values.length === 1).flat();
+  const alternatives = axes.filter((values) => values.length > 1).flat();
+  const searches = alternatives.length
+    ? [...new Set(alternatives)].slice(0, 6).map((option) => [...fixed, option])
+    : fixed.length
+      ? [fixed]
+      : [];
+  const configured = await Promise.all(
+    searches.map((terms) =>
+      search([family, ...terms].join(' ')).catch(() => [])
+    )
   );
   return [
     ...new Map(
-      [...listings, ...configured].map((item) => [item.id, item])
+      [...listings, ...configured.flat()].map((item) => [item.id, item])
     ).values(),
   ];
 }

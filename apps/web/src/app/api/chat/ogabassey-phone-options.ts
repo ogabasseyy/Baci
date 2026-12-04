@@ -65,5 +65,21 @@ export function parsePhoneOptions(text: string) {
       : []),
     ...(/\bopen[ -]?box\b/i.test(text) ? ['open_box'] : []),
   ];
-  return { storage, colors, conditions };
+  const cleared = [
+    ...(/\b(?:any|whatever)\s+(?:storage|capacity)\b/i.test(text)
+      ? ['storage' as const]
+      : []),
+    ...(/\b(?:any|whatever)\s+colou?rs?\b/i.test(text)
+      ? ['colors' as const]
+      : []),
+    ...(/\b(?:any|whatever)\s+condition\b/i.test(text)
+      ? ['conditions' as const]
+      : []),
+  ];
+  return {
+    storage,
+    colors,
+    conditions,
+    ...(cleared.length ? { cleared } : {}),
+  };
 }

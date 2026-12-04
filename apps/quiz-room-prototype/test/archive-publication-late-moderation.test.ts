@@ -118,6 +118,7 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
   };
   let privacyRevision = 0;
   const attemptedSeals: number[] = [];
+  const materializationMarks: number[] = [];
   const racingAlias = await quizPublicLeaderboardAlias(eventId, 'c3');
   const deps: Parameters<ArchiveSettlement['advance']>[1] = {
     secret,
@@ -187,6 +188,7 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
             p_applied_revision: privacyRevision,
           });
           attemptedSeals.push(privacyRevision);
+          expect(materializationMarks).toEqual([]);
           refreshControl();
           expect(job.committedVersion(eventId)).toBeNull();
           await expect(readAs(701, leaderboardPath)).resolves.toMatchObject({
@@ -221,6 +223,7 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
     metadata: async (index, meta) =>
       getShard(`${eventId}:shard:${index}`).materializeResultsBatch(meta, []),
     markMaterialized: async (id, count) => {
+      materializationMarks.push(count);
       getShard(`${id}:shard:0`).recordMaterializationProgress(
         id,
         count,
@@ -245,6 +248,7 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
   }
 
   expect(attemptedSeals).toEqual([0, 1]);
+  expect(materializationMarks).toEqual([700]);
   expect(job.committedVersion(eventId)).toBe(version);
   const suppressedAlias = await quizPublicLeaderboardAlias(eventId, 'c701');
   const deletedAlias = await quizPublicLeaderboardAlias(

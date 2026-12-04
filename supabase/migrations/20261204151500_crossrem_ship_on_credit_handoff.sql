@@ -1,19 +1,4 @@
--- Credit handoffs share the existing order binding and GIG guards. Preserve
--- the settlement foreign key for every legacy/prepaid acceptance.
-ALTER TABLE private.accepted_partner_orders
-  DROP CONSTRAINT accepted_partner_orders_submission_id_fkey,
-  ADD COLUMN on_credit boolean NOT NULL DEFAULT false,
-  ADD COLUMN prepaid_submission_id uuid GENERATED ALWAYS AS (
-    CASE WHEN NOT on_credit THEN submission_id END
-  ) STORED,
-  ADD FOREIGN KEY (submission_id) REFERENCES private.partner_order_submissions (id),
-  ADD FOREIGN KEY (prepaid_submission_id) REFERENCES private.partner_order_settlements (submission_id);
-
-CREATE UNIQUE INDEX partner_credit_square_reference_uidx
-ON private.partner_order_submissions (
-  merchant_id, connection_id, (submission->>'square_payment_reference')
-)
-WHERE submission->>'settlement_method' = 'ship_on_credit';
+SET LOCAL lock_timeout = '3s';
 
 -- The partner reference is informational. This RPC cannot record a capture,
 -- create a settled transaction, dispatch stock, or expose bank credentials.
@@ -46,6 +31,8 @@ DECLARE
   v_live_tax_minor numeric;
   v_vat_registered boolean;
 BEGIN
+  -- Keep this pilot allowlist paired with the crossrem-ogabassey profile
+  -- in partner-profiles.ts and its merchantId in catalog/catalog-bindings.ts.
   IF p_connection_id IS DISTINCT FROM 'crossrem-ogabassey'
      OR p_merchant_id IS DISTINCT FROM '6b5cb8a4-5575-456c-b936-8cdfae30db74'::uuid
      OR p_quote_id IS NULL
@@ -86,6 +73,8 @@ BEGIN
   ) VALUES (
     p_merchant_id, p_connection_id, p_quote_id, p_partner_order_id, p_idempotency_hash, p_submission
   )
+  -- The quote, order, attempt, and Square reference keys all share the
+  -- same conflict contract. Only an exact accepted replay can succeed.
   ON CONFLICT DO NOTHING
   RETURNING * INTO v_submission;
   IF NOT FOUND THEN
@@ -298,3 +287,8 @@ BEGIN
   RETURN v_deleted;
 END;
 $$;
+
+-- The validated conditional FK now protects every prepaid acceptance.
+-- Drop the original constraint last to keep the exclusive lock brief.
+ALTER TABLE private.accepted_partner_orders
+  DROP CONSTRAINT accepted_partner_orders_submission_id_fkey;

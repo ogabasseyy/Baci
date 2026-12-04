@@ -12,6 +12,7 @@ const orderFields = {
 
 const paidOrderSchema = z.strictObject({
   ...orderFields,
+  settlement_method: z.undefined().optional(),
   payment: z.strictObject({
     source: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
     reference: z.string().trim().min(1).max(200),
@@ -29,4 +30,7 @@ const creditOrderSchema = z.strictObject({
     .regex(/^[A-Za-z0-9_-]{1,128}$/),
 });
 
-export const orderSchema = z.union([paidOrderSchema, creditOrderSchema]);
+export const orderSchema = z.discriminatedUnion('settlement_method', [
+  paidOrderSchema,
+  creditOrderSchema,
+]);

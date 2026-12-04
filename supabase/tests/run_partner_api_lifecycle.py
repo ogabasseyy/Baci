@@ -39,6 +39,44 @@ def fixture_jwt(secret, role):
     return (data + b'.' + encode(signature)).decode()
 
 
+def partner_credit_migration_sql():
+    tests = ROOT / 'supabase/tests'
+    lock_checks = '''
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() AND granted
+        AND relation = 'private.accepted_partner_orders'::regclass
+        AND mode = 'ShareUpdateExclusiveLock'
+      ) OR EXISTS (
+        SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() AND granted
+        AND relation = 'private.accepted_partner_orders'::regclass
+        AND mode IN ('ShareLock', 'ShareRowExclusiveLock', 'ExclusiveLock', 'AccessExclusiveLock')
+      ) THEN
+        RAISE EXCEPTION 'Partner credit validation did not use a write-compatible lock';
+      END IF;
+      IF (SELECT count(*) FROM pg_constraint
+          WHERE conrelid = 'private.accepted_partner_orders'::regclass AND convalidated
+            AND conname IN ('accepted_partner_order_submission_fk',
+              'accepted_partner_order_prepaid_fk', 'accepted_partner_order_prepaid_key_matches')) <> 3 THEN
+        RAISE EXCEPTION 'Partner credit constraints were not all validated before cutover';
+      END IF;
+      RAISE NOTICE 'Partner credit validation permits concurrent writes';
+    END;
+    $$;
+    '''
+    return [
+        (tests / 'partner_credit_migration_seed.sql').read_text(),
+        f"BEGIN;\n{migration('20261204151100')}\nCOMMIT;",
+        f"BEGIN;\n{migration('20261204151200')}\nCOMMIT;",
+        f"BEGIN;\n{migration('20261204151300')}\n{lock_checks}\nCOMMIT;",
+        migration('20261204151400'),
+        migration('20261204151400'),  # An already-built concurrent index is safe to retry.
+        f"BEGIN;\n{migration('20261204151500')}\nCOMMIT;",
+        (tests / 'partner_credit_migration_assertions.sql').read_text(),
+    ]
+
+
 def seed_fixture(directory):
     writer_fixture = (SQL_TESTS / 'partner_order_real_storefront_writer.sql').read_text()
     seed = writer_fixture.split('BEGIN;\n', 1)[1].split('\nDO $$', 1)[0]
@@ -74,7 +112,7 @@ def seed_fixture(directory):
           FROM PUBLIC, anon, authenticated;
           GRANT EXECUTE ON FUNCTION public.create_payment_transaction(uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb)
           TO service_role;''',
-        migration('20261204151000'),
+        *partner_credit_migration_sql(),
     ])
     subprocess.run(
         ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-h', str(directory), '-p', DATABASE_PORT,

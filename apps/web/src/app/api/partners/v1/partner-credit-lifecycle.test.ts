@@ -70,18 +70,17 @@ describe.runIf(fixtureEnabled)(
       ).toBe('unpaid|f|1715.00|CrossRem LLC|crossrem-fixture-order');
       const secondQuote = await creditQuote();
       expect(secondQuote.quote_id).toMatch(/^[a-f0-9-]{36}$/);
-      expect(
-        (
-          await send(
-            {
-              ...credit,
-              quote_id: secondQuote.quote_id,
-              partner_order_id: 'crossrem-duplicate',
-            },
-            'crossrem-credit-fixture-00002'
-          )
-        ).status
-      ).toBe(409);
+      const duplicate = await send(
+        {
+          ...credit,
+          quote_id: secondQuote.quote_id,
+          partner_order_id: 'crossrem-duplicate',
+        },
+        'crossrem-credit-fixture-00002'
+      );
+      expect(await expectJson(duplicate, 409, 'POST /orders')).toMatchObject({
+        error: { code: 'ORDER_CONFLICT' },
+      });
       fixtureSql(`
       UPDATE private.partner_delivery_quotes SET expires_at = clock_timestamp()
       WHERE id = '${secondQuote.quote_id}';

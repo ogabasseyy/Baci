@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return invalid(400, 'INVALID_REQUEST');
 
   const { connectionId, merchantId } = access;
-  const credit = 'settlement_method' in parsed.data;
+  const credit = parsed.data.settlement_method === 'ship_on_credit';
   if (credit && !access.profile.delivery.shipOnCredit) {
     return invalid(403, 'CREDIT_HANDOFF_DISABLED');
   }

@@ -44,6 +44,16 @@ const creditInput = {
 };
 
 describe('Ship on Credit order submission', () => {
+  it('reports an unsupported settlement method at the discriminator field', () => {
+    const result = orderSchema.safeParse({
+      ...creditInput,
+      settlement_method: 'unsupported',
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toEqual(['settlement_method']);
+    }
+  });
   it.each([
     'a',
     'Z'.repeat(128),

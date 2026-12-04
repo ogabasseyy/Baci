@@ -25,7 +25,10 @@ describe('RewardsLayout', () => {
     expect(metadata.robots).toMatchObject({ follow: false, index: false });
   });
 
-  it('provides tenant customer auth to the rewards subtree', async () => {
+  it.each([
+    'Ogabassey.com',
+    'Custom-Store',
+  ])('passes %s to the shared auth boundary for the rewards subtree', async (slug) => {
     function RewardsAuthConsumer() {
       const tenant = useContext(CustomerTenant);
       return <div>{tenant ?? 'Missing customer auth'}</div>;
@@ -34,9 +37,9 @@ describe('RewardsLayout', () => {
     render(
       await RewardsLayout({
         children: <RewardsAuthConsumer />,
-        params: Promise.resolve({ slug: 'Ogabassey.com' }),
+        params: Promise.resolve({ slug }),
       })
     );
-    expect(screen.getByText('ogabassey.com')).toBeInTheDocument();
+    expect(screen.getByText(slug)).toBeInTheDocument();
   });
 });

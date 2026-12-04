@@ -13,10 +13,7 @@ export default async function RewardsLayout({
   children: ReactNode;
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
   return (
-    <CustomerAuthLayout params={{ slug: slug.toLowerCase() }}>
-      {children}
-    </CustomerAuthLayout>
+    <CustomerAuthLayout params={await params}>{children}</CustomerAuthLayout>
   );
 }

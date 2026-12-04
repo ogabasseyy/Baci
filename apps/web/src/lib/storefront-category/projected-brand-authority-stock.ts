@@ -33,23 +33,16 @@ export async function hydrateProjectedBrandAuthorityStock(
   merchantId: string,
   products: BrandAuthorityEligibilityRow[]
 ): Promise<RawDbProduct[]> {
-  const rows = products.map(
-    ({
-      inventory_anchor,
-      inventory_tracking_policy,
-      has_variants,
-      ...product
-    }) => ({
-      product,
-      policy:
-        has_variants === true
-          ? ('off' as const)
-          : getEffectiveInventoryTrackingPolicy(
-              inventory_tracking_policy ?? 'off',
-              inventory_anchor?.[0]?.inventory_tracking_policy
-            ),
-    })
-  );
+  const rows = products.map(({ inventory_anchor, ...product }) => ({
+    product,
+    policy:
+      product.has_variants === true
+        ? ('off' as const)
+        : getEffectiveInventoryTrackingPolicy(
+            product.inventory_tracking_policy ?? 'off',
+            inventory_anchor?.[0]?.inventory_tracking_policy
+          ),
+  }));
   const ids = rows
     .filter(({ policy }) => policy !== 'off')
     .map(({ product }) => product.id);

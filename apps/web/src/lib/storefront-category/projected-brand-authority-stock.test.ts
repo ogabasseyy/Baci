@@ -77,7 +77,13 @@ describe('hydrateProjectedBrandAuthorityStock', () => {
       ]
     );
 
-    expect(result).toEqual([product]);
+    expect(result).toEqual([
+      {
+        ...product,
+        has_variants: projection.has_variants,
+        inventory_tracking_policy: 'serialized_strict',
+      },
+    ]);
     expect(fetchCounts).not.toHaveBeenCalled();
   });
 

@@ -196,7 +196,7 @@ async function readInventory(
               ])
               .join(',')
           );
-    // The left embed keeps ordinary products without an anchor.
+    // PostgREST's default left embed filters anchor rows and keeps every parent.
     const scopedQuery = budget
       ? brandQuery
           .eq('inventory_anchor.merchant_id', merchantId)

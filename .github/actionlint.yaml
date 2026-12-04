@@ -4,3 +4,9 @@ self-hosted-runner:
     - baci-deploy
     - baci-lighthouse
     - baci-cwv-measurement
+paths:
+  .github/workflows/ios-storefront-*.yml:
+    # GitHub supports queued concurrency. The storefront release gate asserts
+    # the exact group and queue values while actionlint 1.7.12 lacks this key.
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

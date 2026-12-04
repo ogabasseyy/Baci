@@ -3,7 +3,7 @@ import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
-import { ensureActionRateLimit } from '@/lib/ensure-action-rate-limit';
+import { checkTrustedDistributedRateLimit } from '@/lib/rate-limit';
 import { lookupRepairStatus } from '@/lib/repairs/status-lookup';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
@@ -28,18 +28,38 @@ async function resolveMerchantId(slug: string): Promise<string | null> {
   return merchant?.id ?? null;
 }
 
+function unavailable() {
+  return NextResponse.json(
+    {
+      error: 'Repair status temporarily unavailable. Please try again.',
+      code: 'REPAIR_STATUS_UNAVAILABLE',
+    },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } }
+  );
+}
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
-  const allowed = await ensureActionRateLimit('repair-status-lookup', {
-    requests: 10,
-    windowMs: 60_000,
-  });
-  if (!allowed) {
+  const quota = await checkTrustedDistributedRateLimit(
+    request,
+    'repair-status-lookup',
+    { maxRequests: 10, windowMs: 60_000 }
+  );
+  if (quota.failureReason) return unavailable();
+  if (!quota.allowed) {
     return NextResponse.json(
       { error: 'Too many lookups. Please try again shortly.' },
-      { status: 429 }
+      {
+        status: 429,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Retry-After': String(
+            Math.max(1, Math.ceil((quota.resetTime - Date.now()) / 1000))
+          ),
+        },
+      }
     );
   }
 
@@ -80,12 +100,6 @@ export async function POST(
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch {
-    return NextResponse.json(
-      {
-        error: 'Repair status temporarily unavailable. Please try again.',
-        code: 'REPAIR_STATUS_UNAVAILABLE',
-      },
-      { status: 503, headers: { 'Cache-Control': 'no-store' } }
-    );
+    return unavailable();
   }
 }

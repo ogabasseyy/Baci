@@ -48,7 +48,8 @@ describe('OgabasseyV2PurchaseHistory', () => {
             items: [
               {
                 id: 'item-1',
-                product_id: 'product-1',
+                product_slug: 'iphone-16-pro',
+                category_slug: 'smartphones',
                 name: 'iPhone 16 Pro',
                 quantity: 1,
                 price: 4500,
@@ -66,7 +67,7 @@ describe('OgabasseyV2PurchaseHistory', () => {
     ).toHaveAttribute('href', '/ogabassey/account/orders/order-1');
     expect(
       screen.getByRole('link', { name: 'Buy iPhone 16 Pro again' })
-    ).toHaveAttribute('href', '/ogabassey/products/product-1');
+    ).toHaveAttribute('href', '/ogabassey/smartphones/iphone-16-pro');
     expect(
       screen.getByRole('link', { name: 'Buy iPad Air again' })
     ).toHaveAttribute('href', '/ogabassey/search?q=iPad%20Air');

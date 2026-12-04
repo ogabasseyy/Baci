@@ -86,6 +86,7 @@ export function OgabasseyPdpCriticalProductImage({
     <CdnFormatImage
       alt={alt}
       data-ogabassey-pdp-image="true"
+      decoding="sync"
       fetchPriority="high"
       fill
       key={image}

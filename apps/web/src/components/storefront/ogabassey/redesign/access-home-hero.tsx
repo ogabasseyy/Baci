@@ -59,8 +59,8 @@ export function Hero({
       data-ogabassey-access-hero="true"
       data-search-placement={searchPlacement}
     >
-      {!reserve && <AccessHeroIllustrationPreload />}
-      <AccessStyles />
+      {!reserve && !omitDocumentHeading && <AccessHeroIllustrationPreload />}
+      {!omitDocumentHeading && <AccessStyles />}
       <div className="oa-wrap">
         <section className="oa-hero" aria-label="Technology within reach">
           <div className="oa-intro">

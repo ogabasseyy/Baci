@@ -4,6 +4,7 @@ import { ArrowUpRight, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { formatOrderItemOptionLabel } from '@baci/shared/lib';
 import { formatOrderStatus } from '@/app/(storefront)/[slug]/(customer)/account/orders/[orderId]/format-order-status';
+import { buildStorefrontProductPath } from '@/lib/build-storefront-product-path';
 import { useCurrency } from '@/hooks/use-currency';
 import { formatCurrencyWithConfig, getCurrencyConfig } from '@/lib/currency';
 import { asRoute, joinRouteBasePath } from '@/lib/routes';
@@ -16,7 +17,8 @@ interface OrderItem {
   product_name?: string | null;
   quantity: number;
   price: number;
-  product_id?: string | null;
+  product_slug?: string | null;
+  category_slug?: string | null;
   image_url?: string | null;
   product_images?: string[];
   condition?: string | null;
@@ -121,8 +123,9 @@ export function OgabasseyV2PurchaseHistory({
             >
               {order.items.map((item, index) => {
                 const itemName = item.name || item.product_name;
-                const buyAgainPath = item.product_id
-                  ? `/products/${encodeURIComponent(item.product_id)}`
+                const productSlug = item.product_slug?.trim();
+                const buyAgainPath = productSlug
+                  ? buildStorefrontProductPath(productSlug, null, item.category_slug)
                   : itemName
                     ? `/search?q=${encodeURIComponent(itemName)}`
                     : null;

@@ -55,6 +55,26 @@ function parseColorMixAlpha(value: string): number {
 }
 
 describe('OgaBassey PDP dark-mode WCAG AA contrast math', () => {
+  it('pairs selected variant accent text with a dark surface', () => {
+    const root = postcss.parse(
+      readStorefrontFile('storefront-pdp-critical-summary-dark.css')
+    );
+    const backgrounds: string[] = [];
+    root.walkRules((rule) => {
+      if (rule.selector.includes('[data-selected="true"]')) {
+        rule.walkDecls('background', (decl) => {
+          backgrounds.push(decl.value);
+        });
+      }
+    });
+    expect(backgrounds).toContain(
+      'var(--storefront-dark-muted, var(--store-surface))'
+    );
+    expect(
+      contrastRatio(OGABASSEY_DARK_TOKENS.accent, OGABASSEY_DARK_TOKENS.muted)
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('meets WCAG 2.1 AA (>= 4.5:1 text, >= 3:1 non-text) for declared dark tokens and color-mix alphas across dark surfaces', () => {
     const darkSurfaces = [
       OGABASSEY_DARK_TOKENS.background,

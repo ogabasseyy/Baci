@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './route';
 
 const mocks = vi.hoisted(() => ({
-  ensureActionRateLimit: vi.fn(),
+  checkTrustedDistributedRateLimit: vi.fn(),
   getCachedMerchant: vi.fn(),
   getCachedMerchantByDomain: vi.fn(),
   lookupRepairStatus: vi.fn(),
   createAnonClient: vi.fn(() => ({})),
 }));
 
-vi.mock('@/lib/ensure-action-rate-limit', () => ({
-  ensureActionRateLimit: mocks.ensureActionRateLimit,
+vi.mock('@/lib/rate-limit', () => ({
+  checkTrustedDistributedRateLimit: mocks.checkTrustedDistributedRateLimit,
 }));
 
 vi.mock('@/lib/cached-data', () => ({
@@ -42,12 +42,15 @@ const params = Promise.resolve({ slug: 'acme' });
 describe('POST /api/storefront/[slug]/repair/status', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.ensureActionRateLimit.mockResolvedValue(true);
+    mocks.checkTrustedDistributedRateLimit.mockResolvedValue({ allowed: true });
     mocks.getCachedMerchant.mockResolvedValue({ id: 'm-1' });
   });
 
   it('returns 429 when rate limited', async () => {
-    mocks.ensureActionRateLimit.mockResolvedValueOnce(false);
+    mocks.checkTrustedDistributedRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      resetTime: Date.now() + 60_000,
+    });
 
     const res = await POST(
       buildRequest({ ticketNumber: 1, email: 'a@b.com' }) as never,
@@ -57,6 +60,27 @@ describe('POST /api/storefront/[slug]/repair/status', () => {
     );
 
     expect(res.status).toBe(429);
+    expect(mocks.lookupRepairStatus).not.toHaveBeenCalled();
+  });
+
+  it('uses a stable distributed quota and refuses lookups if it is unavailable', async () => {
+    mocks.checkTrustedDistributedRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      failureReason: 'distributed_limiter_unavailable',
+    });
+    const request = buildRequest({
+      ticketNumber: 1042,
+      email: 'ada@example.com',
+    }) as never;
+    const res = await POST(request, { params });
+
+    expect(mocks.checkTrustedDistributedRateLimit).toHaveBeenCalledWith(
+      request,
+      'repair-status-lookup',
+      { maxRequests: 10, windowMs: 60_000 }
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(mocks.lookupRepairStatus).not.toHaveBeenCalled();
   });
 

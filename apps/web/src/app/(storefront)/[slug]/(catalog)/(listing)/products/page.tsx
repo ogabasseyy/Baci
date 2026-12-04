@@ -72,9 +72,7 @@ export async function generateMetadata({
   const merchant = await getRequestScopedMerchant(slug);
 
   if (!merchant) {
-    return {
-      title: 'Store Not Found',
-    };
+    notFound();
   }
 
   const productIndex = await getCachedStorefrontProductIndex(merchant.id, {

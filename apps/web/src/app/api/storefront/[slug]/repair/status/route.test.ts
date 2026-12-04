@@ -107,6 +107,20 @@ describe('POST /api/storefront/[slug]/repair/status', () => {
     expect(mocks.lookupRepairStatus).not.toHaveBeenCalled();
   });
 
+  it('rejects an oversized body without performing a repair lookup', async () => {
+    const request = buildRequest({
+      ticketNumber: 1042,
+      email: 'ada@example.com',
+      padding: 'x'.repeat(4096),
+    });
+
+    const res = await POST(request as never, { params });
+
+    expect(res.status).toBe(413);
+    expect(mocks.createAnonClient).not.toHaveBeenCalled();
+    expect(mocks.lookupRepairStatus).not.toHaveBeenCalled();
+  });
+
   it('returns a generic found:false for a mismatch (no enumeration)', async () => {
     mocks.lookupRepairStatus.mockResolvedValueOnce({ found: false });
 

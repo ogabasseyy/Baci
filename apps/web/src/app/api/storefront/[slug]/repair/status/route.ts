@@ -3,6 +3,7 @@ import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
+import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { checkTrustedDistributedRateLimit } from '@/lib/rate-limit';
 import { lookupRepairStatus } from '@/lib/repairs/status-lookup';
 import { createAnonClient } from '@/lib/supabase/anon';
@@ -16,6 +17,8 @@ import { repairStatusLookupSchema } from '@/schemas/repair-status-lookup';
 // is identical whether the ticket does not exist or the email does not match
 // (the match happens inside the SECURITY DEFINER RPC). Rate limited to blunt
 // brute-force of the ticket + email space.
+
+const MAX_REPAIR_STATUS_BODY_BYTES = 4096;
 
 async function resolveMerchantId(slug: string): Promise<string | null> {
   if (!isValidMerchantIdentifier(slug)) {
@@ -69,14 +72,18 @@ export async function POST(
     return NextResponse.json({ error: 'Store not found' }, { status: 404 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
+  const body = await readBoundedJsonBody(request, MAX_REPAIR_STATUS_BODY_BYTES);
+  if (!body.ok) {
+    if (body.reason === 'too_large') {
+      return NextResponse.json(
+        { error: 'Request body too large' },
+        { status: 413 }
+      );
+    }
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const parsed = repairStatusLookupSchema.safeParse(body);
+  const parsed = repairStatusLookupSchema.safeParse(body.body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: 'Invalid input', details: parsed.error.flatten().fieldErrors },

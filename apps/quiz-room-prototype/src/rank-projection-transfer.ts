@@ -9,6 +9,19 @@ import {
 export const MAX_PARTS_PER_ALARM = 32;
 const WRITE_CONCURRENCY = 8;
 
+export class RankProjectionReplicaError extends Error {
+  constructor(
+    readonly operation: 'stage-manifest' | 'stage-part' | 'renew',
+    readonly status: number
+  ) {
+    super(
+      operation === 'renew'
+        ? 'Unable to renew quiz rank projection'
+        : 'Unable to stage a quiz rank projection'
+    );
+  }
+}
+
 export async function inRankWriteBatches<T>(
   items: readonly T[],
   write: (chunk: T[]) => Promise<void>
@@ -32,7 +45,11 @@ export async function stageRankReplica(
       body: JSON.stringify({ eventId, key, version, payload }),
     }
   );
-  if (!res.ok) throw new Error('Unable to stage a quiz rank projection');
+  if (!res.ok)
+    throw new RankProjectionReplicaError(
+      key === 'manifest' ? 'stage-manifest' : 'stage-part',
+      res.status
+    );
 }
 
 export async function renewRankReplicaLanes(
@@ -61,7 +78,8 @@ export async function renewRankReplicaLanes(
               body: JSON.stringify({ eventId }),
             }
           );
-          if (!res.ok) throw new Error('Unable to renew quiz rank projection');
+          if (!res.ok)
+            throw new RankProjectionReplicaError('renew', res.status);
         })
       );
     }

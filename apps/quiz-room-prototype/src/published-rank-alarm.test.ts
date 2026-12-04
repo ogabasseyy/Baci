@@ -27,6 +27,8 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
     projectionEnabled: true,
   });
   const fetch = vi.fn(async () => new Response(null, { status: 200 }));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  onTestFinished(() => warn.mockRestore());
   const replicas = {
     idFromName: (id: string) => id,
     get: () => ({ fetch }),
@@ -56,9 +58,22 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
   expect(atMs).toBe(15_000);
   now = 15_000;
   atMs = null;
+  fetch.mockResolvedValueOnce(
+    new Response('internal payload', { status: 409 })
+  );
+  await alarm.run();
+  expect(warn).toHaveBeenCalledWith('[quiz] Published ranks awaiting retry', {
+    eventId: 'event',
+    stage: 'drain',
+    replicaOperation: 'stage-manifest',
+    replicaStatus: 409,
+  });
+  expect(warn.mock.calls.flat()).not.toContain('internal payload');
+  expect(atMs).toBe(20_000);
+  fetch.mockClear();
+  atMs = null;
   await alarm.run();
   expect(fetch).toHaveBeenCalledTimes(RANK_MANIFEST_LANES);
-  expect(atMs).toBe(20_000);
   now = 20_000;
   atMs = null;
   control.applySnapshot({

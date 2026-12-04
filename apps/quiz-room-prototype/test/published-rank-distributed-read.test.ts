@@ -187,16 +187,35 @@ it('refuses a partially available publication without falling back to the rank o
   expect(legacyRank).not.toHaveBeenCalled();
 });
 
-it('checks refreshed revocation and stale privacy before serving warm standings', async () => {
+it('masks a deleted player and denies their own read when cached control expires', async () => {
   const eventId = 'published-privacy';
   const { read, replica, legacyRank, updatePrivacy } = await setup(eventId);
   expect((await read(100)).status).toBe(200);
-  const previousReads = replica.paths.length;
-  vi.setSystemTime(now + 10_000);
-  updatePrivacy({ deletedCustomerIds: [submission(eventId, 100).customerId] });
+  expect((await read(0)).status).toBe(200);
+
+  vi.setSystemTime(now + 1);
+  updatePrivacy({
+    deletedCustomerIds: [
+      submission(eventId, 0).customerId,
+      submission(eventId, 100).customerId,
+    ],
+  });
+  vi.setSystemTime(now + 2_999);
+  expect((await read(100)).status).toBe(200);
+  vi.setSystemTime(now + 3_000);
   expect((await read(100)).status).toBe(403);
+
+  const viewer = await read(1);
+  expect(viewer.status).toBe(200);
+  const board = (await viewer.json()) as QuizLeaderboardApiResponse;
+  expect(board.participantCount).toBe(101);
+  expect(board.entries[0]).toMatchObject({
+    rank: 1,
+    displayName: expect.stringMatching(/^Player-[0-9A-F]{8}$/),
+  });
+  const previousReads = replica.paths.length;
   vi.setSystemTime(now + 71_000);
-  expect((await read(0)).status).toBe(503);
+  expect((await read(1)).status).toBe(503);
   expect(replica.paths).toHaveLength(previousReads);
   expect(legacyRank).not.toHaveBeenCalled();
 });

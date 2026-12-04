@@ -2,6 +2,7 @@ import type { QuizControlStateStore } from './control-state';
 import type { LiveRankIndexEngine } from './live-rank';
 import { rankModerationKey } from './published-rank-projection';
 import type { PublishedRankPublisher } from './published-rank-publisher';
+import { RankProjectionReplicaError } from './rank-projection-transfer';
 import { assertReadSourceFresh } from './read-fanout';
 
 const PROJECTION_COALESCE_MS = 5_000;
@@ -86,6 +87,7 @@ export class PublishedRankAlarm {
     if (!event) return;
     const { eventId, stopAtMs } = event;
     let terminal = false;
+    let stage = 'prepare';
     try {
       if (!this.publisher.hasPending(eventId)) {
         await this.refreshControlState(eventId);
@@ -107,9 +109,17 @@ export class PublishedRankAlarm {
           nowMs
         );
       }
+      stage = 'drain';
       await this.publisher.advance(eventId);
-    } catch {
-      console.warn('[quiz] Published ranks awaiting retry', { eventId });
+    } catch (error) {
+      console.warn('[quiz] Published ranks awaiting retry', {
+        eventId,
+        stage,
+        ...(error instanceof RankProjectionReplicaError && {
+          replicaOperation: error.operation,
+          replicaStatus: error.status,
+        }),
+      });
       if (Date.now() < stopAtMs)
         await this.arm(Date.now() + PROJECTION_RETRY_MS);
       return;

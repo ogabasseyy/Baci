@@ -46,3 +46,21 @@ it('backfills published ranges and updates only the matching event and suffix', 
   locators.publish('event', entry.customerId, undefined);
   expect(locators.bucket('event', '123')).toEqual([]);
 });
+
+it('matches Unicode code-point suffixes across JavaScript and SQLite', ({
+  onTestFinished,
+}) => {
+  const storage = new NodeSqliteAdapter();
+  onTestFinished(() => storage.close());
+  const customerId = 'customer-𐐷é🚀';
+  const chars = Array.from(customerId);
+  expect(
+    storage.exec<{ short: string; long: string }>(
+      'SELECT substr(?, -2) AS short, substr(?, -3) AS long',
+      customerId,
+      customerId
+    ).rows
+  ).toEqual([
+    { short: chars.slice(-2).join(''), long: chars.slice(-3).join('') },
+  ]);
+});

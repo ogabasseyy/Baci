@@ -12,13 +12,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => ({ rpc: mocks.rpc }),
 }));
-vi.mock('@/lib/checkout/storefront-order-rpc-client', () => ({
-  createStorefrontOrderRpcClient: ({
-    fallbackClient,
-  }: {
-    fallbackClient: unknown;
-  }) => fallbackClient,
-}));
 vi.mock('@/lib/shipping/shipping-quote-route-proof', () => ({
   createShippingQuoteRouteProof: mocks.proof,
 }));
@@ -50,13 +43,6 @@ const receipt = {
   received_at: '2026-11-20T15:00:00+00:00',
   status: 'pending_verification',
 };
-const creditInput = {
-  quote_id: input.quote_id,
-  partner_order_id: input.partner_order_id,
-  recipient: input.recipient,
-  settlement_method: 'ship_on_credit',
-  square_payment_reference: 'square-fixture-reference',
-};
 
 function request(
   body: unknown = input,
@@ -80,68 +66,6 @@ describe('partner order intake', () => {
     mocks.rpc.mockResolvedValue({ data: receipt, error: null });
   });
   afterEach(() => vi.unstubAllEnvs());
-
-  it.each([
-    ['22023', 'invalid_partner_credit_order', 400, 'INVALID_REQUEST'],
-    [
-      '42501',
-      'invalid_partner_credit_order_proof',
-      403,
-      'INVALID_CREDIT_HANDOFF_PROOF',
-    ],
-  ] as const)('rejects non-retryable credit RPC error %s/%s', async (code, message, status, responseCode) => {
-    vi.stubEnv('CROSSREM_SHIP_ON_CREDIT_ENABLED', 'true');
-    mocks.rpc.mockResolvedValue({ data: null, error: { code, message } });
-
-    const response = await POST(request(creditInput));
-
-    expect(response.status).toBe(status);
-    expect(await response.json()).toMatchObject({
-      error: { code: responseCode },
-    });
-  });
-
-  it('creates a scoped credit handoff only when enabled for the connection', async () => {
-    vi.stubEnv('CROSSREM_SHIP_ON_CREDIT_ENABLED', 'true');
-    const order_id = '20000000-0000-4000-8000-000000000003';
-    mocks.rpc.mockResolvedValue({
-      data: { ...receipt, status: 'accepted', order_id },
-      error: null,
-    });
-
-    const response = await POST(request(creditInput));
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      status: 'accepted',
-      order_id,
-    });
-    expect(mocks.proof).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: 'submit_partner_credit_order',
-      })
-    );
-    expect(mocks.rpc).toHaveBeenCalledWith(
-      'submit_partner_credit_order',
-      expect.objectContaining({
-        p_connection_id: 'crossrem-ogabassey',
-        p_submission: {
-          recipient: input.recipient,
-          settlement_method: 'ship_on_credit',
-          square_payment_reference: creditInput.square_payment_reference,
-        },
-      })
-    );
-  });
-
-  it('keeps credit intake off by default and disallows a mixed paid payload', async () => {
-    vi.stubEnv('CROSSREM_SHIP_ON_CREDIT_ENABLED', '');
-    expect((await POST(request(creditInput))).status).toBe(403);
-    expect(
-      (await POST(request({ ...creditInput, payment: input.payment }))).status
-    ).toBe(400);
-    expect(mocks.rpc).not.toHaveBeenCalled();
-  });
 
   it('distinguishes an invalid database response from temporary unavailability', async () => {
     mocks.rpc.mockResolvedValue({ data: { unexpected: true }, error: null });

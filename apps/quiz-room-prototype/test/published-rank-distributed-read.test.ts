@@ -203,6 +203,11 @@ async function setup(eventId: string) {
     read,
     replica,
     legacyRank,
+    readStatus: () =>
+      worker.fetch(
+        new Request(`https://quiz.test/api/quiz/events/${eventId}/status`),
+        env as never
+      ),
     updatePrivacy: (update: Partial<typeof state>) => {
       Object.assign(state, {
         updatedAtMs: Date.now(),
@@ -255,6 +260,42 @@ it('checks refreshed revocation and stale privacy before serving warm standings'
   vi.setSystemTime(now + 71_000);
   expect((await read(0)).status).toBe(503);
   expect(replica.paths).toHaveLength(previousReads);
+  expect(legacyRank).not.toHaveBeenCalled();
+});
+
+it('stops provisional rank reads at the committed archive marker', async () => {
+  const { eventId, read, readStatus, replica, legacyRank, updatePrivacy } =
+    await setup('published-archive-cutoff');
+  expect(await (await read(100)).json()).toMatchObject({
+    status: 'live',
+    currentPlayer: { rank: 101 },
+  });
+
+  vi.setSystemTime(now + 4_000);
+  const completed = {
+    eventStatus: 'completed' as const,
+    publishedAtMs: Date.now(),
+  };
+  updatePrivacy({ publishedEvents: { [eventId]: completed } });
+  expect(await (await read(100)).json()).toMatchObject({ status: 'live' });
+
+  vi.setSystemTime(now + 8_000);
+  updatePrivacy({
+    publishedEvents: {
+      [eventId]: { ...completed, publicationVersion: 'a'.repeat(64) },
+    },
+  });
+  const readsBeforeArchive = replica.paths.length;
+  expect(await (await readStatus()).json()).toMatchObject({
+    status: 'completed',
+  });
+  expect(await (await read(100)).json()).toEqual({
+    status: 'unavailable',
+    entries: [],
+    currentPlayer: null,
+    participantCount: 0,
+  });
+  expect(replica.paths).toHaveLength(readsBeforeArchive);
   expect(legacyRank).not.toHaveBeenCalled();
 });
 

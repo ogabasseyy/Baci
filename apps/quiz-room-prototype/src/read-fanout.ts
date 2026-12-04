@@ -76,9 +76,12 @@ export function resolveLiveReadAccess(options: {
   control: QuizControlStateSnapshot;
 }): QuizControlStateStore | null {
   const { eventId, customerId, userId, control } = options;
+  const publication = control.publishedEvents[eventId];
+  // The committed archive owns the final, compacted ranks.
   if (
     control.cancelledEvents[eventId] ||
-    control.publishedEvents[eventId]?.eventStatus === 'cancelled'
+    publication?.eventStatus === 'cancelled' ||
+    publication?.publicationVersion
   )
     return null;
   assertReadSourceFresh(control, Date.now());

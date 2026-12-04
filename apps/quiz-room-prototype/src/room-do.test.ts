@@ -98,6 +98,7 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
 it('refuses a previously admitted player at room start after source expiry or customer revocation', async () => {
   const config = await buildEventConfig({
     admissionSettlementVersion: 'v2_edge_manifest',
+    edgeAdmissionEnabled: true,
     expectedRoomIds: ['room-001'],
     deviceCap: 1,
     maxEntrants: 2,

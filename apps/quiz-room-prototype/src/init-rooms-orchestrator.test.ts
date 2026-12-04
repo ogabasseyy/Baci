@@ -3,10 +3,14 @@ import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { buildEventConfig } from './room-gameplay.test-support';
 
 it.each([
-  'v1_pg_admissions',
-  'v2_edge_manifest',
-] as const)('requires source control at freeze only for live manifest admission (%s)', async (admissionSettlementVersion) => {
-  const config = await buildEventConfig({ admissionSettlementVersion });
+  ['v1_pg_admissions', undefined],
+  ['v2_edge_manifest', false],
+  ['v2_edge_manifest', true],
+] as const)('requires source control only for event opt-ins (%s, %s)', async (admissionSettlementVersion, edgeAdmissionEnabled) => {
+  const config = await buildEventConfig({
+    admissionSettlementVersion,
+    edgeAdmissionEnabled,
+  });
   const coordinator =
     vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
   coordinator
@@ -28,6 +32,6 @@ it.each([
   expect(freeze?.[0]).toMatch(/commit$/);
   const body = JSON.parse(String(freeze?.[1]?.body));
   expect(body.sourceControlRequired).toBe(
-    admissionSettlementVersion === 'v2_edge_manifest' ? true : undefined
+    edgeAdmissionEnabled ? true : undefined
   );
 });

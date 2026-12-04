@@ -73,6 +73,7 @@ export async function fetchQuizEventsFromEdge(
         headers: {
           Accept: 'application/json',
           'X-Baci-Quiz-Ticket': ticket,
+          'X-Baci-Quiz-Pass-Version': 'bqp1',
         },
         signal: controller.signal,
       });

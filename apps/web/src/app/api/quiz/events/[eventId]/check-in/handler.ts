@@ -213,7 +213,6 @@ export async function handleQuizCheckIn(
       );
     }
   }
-
   if (bootstrapOnly) return disabled();
 
   const { data, error } = await auth.supabase.rpc('check_in_quiz_event_v2', {
@@ -228,6 +227,20 @@ export async function handleQuizCheckIn(
   });
 
   if (error) {
+    if (
+      error.code === 'QZ062' &&
+      error.message === 'quiz_edge_check_in_required'
+    ) {
+      return withCookie(
+        NextResponse.json(
+          {
+            code: 'QUIZ_EDGE_CHECK_IN_REQUIRED',
+            error: 'This event requires the new quiz check-in.',
+          },
+          { status: 409 }
+        )
+      );
+    }
     return withCookie(quizRpcClientErrorResponse(error) ?? rpcErrorResponse());
   }
 

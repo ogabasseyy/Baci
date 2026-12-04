@@ -88,6 +88,7 @@ export interface QuizQuestionSlot {
 }
 
 export interface QuizEventConfig {
+  edgeAdmissionEnabled?: boolean;
   admissionSettlementVersion?: 'v1_pg_admissions' | 'v2_edge_manifest';
   expectedRoomIds?: readonly string[];
   maxEntrants?: number | null;

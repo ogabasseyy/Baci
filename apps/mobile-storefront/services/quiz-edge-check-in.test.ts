@@ -1,3 +1,4 @@
+import { getQuizAttestationHeaders } from './quiz-app-attestation';
 import { checkInQuizEdgeEvent } from './quiz-edge-check-in';
 import {
   admitWithPlayerPass,
@@ -9,7 +10,7 @@ import { requestQuizV2 } from './quiz-request';
 import { QuizServiceError } from './quiz-types';
 
 jest.mock('./quiz-app-attestation', () => ({
-  getQuizAttestationHeaders: async () => ({}),
+  getQuizAttestationHeaders: jest.fn(),
 }));
 jest.mock('./quiz-edge-session', () => ({
   ...jest.requireActual('./quiz-edge-session'),
@@ -39,6 +40,7 @@ const input = {
   deviceFingerprint: 'a'.repeat(64),
   eventId: 'event',
   expectedUserId: 'user',
+  edgeAdmissionEnabled: true,
   integrityTier: 'strong',
   mode: 'live',
   startRequestId: 'start',
@@ -53,6 +55,9 @@ const originalFlag = process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest
+    .mocked(getQuizAttestationHeaders)
+    .mockResolvedValue({ 'X-Firebase-AppCheck': 'token' });
   process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = 'true';
 });
 
@@ -79,6 +84,49 @@ it('recovers from a rejected cached pass exactly once with the same check-in req
   expect(JSON.parse(admissions[0]?.[2] ?? '{}').checkInRequestId).toBe(
     'check-in'
   );
+});
+
+it('does not mint when a legacy event accepts normal origin check-in', async () => {
+  jest.mocked(requestQuizV2).mockResolvedValue({
+    ticket: 'signed-ticket',
+    edgeBaseUrl: pass.edgeBaseUrl,
+  });
+  await expect(
+    checkInQuizEdgeEvent({ ...input, edgeAdmissionEnabled: false })
+  ).resolves.toMatchObject({ ticket: 'signed-ticket' });
+  expect(getQuizAttestationHeaders).not.toHaveBeenCalled();
+  expect(admitWithPlayerPass).not.toHaveBeenCalled();
+  expect(requestQuizV2).toHaveBeenCalledTimes(1);
+});
+
+it('mints once if legacy origin requires existing app attestation', async () => {
+  jest
+    .mocked(requestQuizV2)
+    .mockRejectedValueOnce(
+      new QuizServiceError(
+        'attestation required',
+        'QUIZ_APP_ATTESTATION_REQUIRED',
+        403
+      )
+    )
+    .mockResolvedValueOnce({
+      ticket: 'signed-ticket',
+      edgeBaseUrl: pass.edgeBaseUrl,
+    });
+  await expect(
+    checkInQuizEdgeEvent({ ...input, edgeAdmissionEnabled: false })
+  ).resolves.toMatchObject({ ticket: 'signed-ticket' });
+  expect(getQuizAttestationHeaders).toHaveBeenCalledTimes(1);
+  expect(requestQuizV2).toHaveBeenCalledTimes(2);
+});
+
+it('does not switch a pinned event to the legacy ledger during a pause', async () => {
+  process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = 'false';
+  await expect(checkInQuizEdgeEvent(input)).rejects.toMatchObject({
+    code: 'QUIZ_EDGE_ADMISSION_DISABLED',
+  });
+  expect(requestQuizV2).not.toHaveBeenCalled();
+  expect(getQuizAttestationHeaders).not.toHaveBeenCalled();
 });
 
 it('requires a live device identity before contacting either service', async () => {
@@ -158,6 +206,7 @@ it.each([
   finishWarm();
   await Promise.all([warming, checkIn]);
   expect(request).toHaveBeenCalledTimes(originRequests);
+  expect(getQuizAttestationHeaders).toHaveBeenCalledTimes(originRequests);
   expect(
     JSON.parse(jest.mocked(admitWithPlayerPass).mock.calls[0]?.[2] ?? '{}')
   ).toMatchObject({

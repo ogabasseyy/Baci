@@ -38,7 +38,8 @@ export function eventsPreflightResponse(): Response {
     headers: {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'X-Baci-Quiz-Ticket, Content-Type',
+      'Access-Control-Allow-Headers':
+        'X-Baci-Quiz-Ticket, X-Baci-Quiz-Pass-Version, Content-Type',
       'Access-Control-Max-Age': '600',
     },
   });
@@ -178,14 +179,16 @@ export async function handleEdgeEventsGet(
   if (snapshot.hasActiveTestEvents) {
     headers['X-Baci-Quiz-Has-Test-Events'] = '1';
   }
-  return deps.jsonResponse(
-    projectEventsSnapshotAtTime(snapshot, nowMs, {
-      limit: normLimit,
-      offset: normOffset,
-    }),
-    200,
-    headers
-  );
+  const page = projectEventsSnapshotAtTime(snapshot, nowMs, {
+    limit: normLimit,
+    offset: normOffset,
+  });
+  if (request.headers.get('X-Baci-Quiz-Pass-Version') !== 'bqp1') {
+    page.events = page.events.map(
+      ({ edgeAdmissionEnabled: _admission, ...event }) => event
+    );
+  }
+  return deps.jsonResponse(page, 200, headers);
 }
 
 function forbiddenStore() {

@@ -43,13 +43,21 @@ export function QuizWaitingRoom({
     if (
       process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED === 'true' &&
       userId &&
+      event.edgeAdmissionEnabled === true &&
       event.mode === 'live' &&
       event.backendMode === 'edge_rooms' &&
       event.rulesVersion
     ) {
       void prewarmQuizPlayerPass(event.id, userId, event.rulesVersion);
     }
-  }, [event.id, event.mode, event.backendMode, event.rulesVersion, userId]);
+  }, [
+    event.id,
+    event.mode,
+    event.backendMode,
+    event.edgeAdmissionEnabled,
+    event.rulesVersion,
+    userId,
+  ]);
   const [rulesVisible, setRulesVisible] = useState(false);
   // iOS keeps the native rules modal rendered through its dismissal
   // animation. Track dismissal separately so the base slot stays withheld

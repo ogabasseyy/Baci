@@ -102,7 +102,7 @@ export async function fetchQuizEvents(
   for (;;) {
     const payload = await requestQuizV2(
       getQuizEventsPath({ limit: QUIZ_EVENTS_PAGE_LIMIT, offset }),
-      { method: 'GET' },
+      { method: 'GET', headers: { 'X-Baci-Quiz-Pass-Version': 'bqp1' } },
       quizEventsResponseSchema,
       options
     );

@@ -193,6 +193,7 @@ export function useQuizStartFlow({
               const startInput = {
                 acceptedRulesVersion: event.rulesVersion,
                 deviceFingerprint,
+                edgeAdmissionEnabled: event.edgeAdmissionEnabled,
                 eventId,
                 expectedUserId: startUserId,
                 integrityTier,

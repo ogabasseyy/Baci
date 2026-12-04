@@ -2,6 +2,7 @@ import { type QuizEventConfig, QuizRoomError } from './contracts';
 
 export function usesEdgeAdmissions(config: QuizEventConfig) {
   return (
+    config.edgeAdmissionEnabled === true &&
     config.admissionSettlementVersion === 'v2_edge_manifest' &&
     config.mode === 'live'
   );
@@ -9,10 +10,11 @@ export function usesEdgeAdmissions(config: QuizEventConfig) {
 
 export function getRoomAdmissionConfig(cfg: QuizEventConfig, roomId: string) {
   if (
-    cfg.admissionSettlementVersion !== 'v2_edge_manifest' ||
+    !usesEdgeAdmissions(cfg) ||
     !cfg.expectedRoomIds?.includes(roomId) ||
     cfg.deviceCap !== 1 ||
-    cfg.maxEntrants === undefined
+    cfg.maxEntrants == null ||
+    cfg.maxEntrants <= 0
   )
     throw new QuizRoomError(
       'QUIZ_EDGE_ADMISSION_DISABLED',

@@ -64,6 +64,7 @@ BEGIN
   SET starts_at = now() - interval '1 minute', ends_at = now() + interval '1 minute',
     edge_persisted_close_at = now()
   WHERE id = event_id;
+  UPDATE public.quiz_events SET edge_admission_enabled=true WHERE id=event_id;
   result := public.get_quiz_manifest_result_recovery_scope_v2(event_id);
   IF result IS DISTINCT FROM jsonb_build_object(
     'customerId', customer_id, 'merchantId', merchant_id,

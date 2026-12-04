@@ -19,9 +19,10 @@ const config: QuizEventConfig = {
   maxAttempts: 1,
   status: 'active',
   admissionSettlementVersion: 'v2_edge_manifest',
+  edgeAdmissionEnabled: true,
   expectedRoomIds: ['room'],
   deviceCap: 1,
-  maxEntrants: null,
+  maxEntrants: 20,
 };
 
 it('returns only the admission context for a pinned room', () => {
@@ -36,7 +37,7 @@ it('returns only the admission context for a pinned room', () => {
     maxAttempts: 1,
     status: 'active',
     deviceCap: 1,
-    maxEntrants: null,
+    maxEntrants: 20,
   });
   expect(() => getRoomAdmissionConfig(config, 'unlisted')).toThrow(
     'Room unavailable for edge admissions'
@@ -49,6 +50,9 @@ it('leaves legacy and test rooms outside live admission', () => {
     admissionSettlementVersion: 'v1_pg_admissions',
   } as const;
   expect(usesEdgeAdmissions(legacy)).toBe(false);
+  expect(usesEdgeAdmissions({ ...config, edgeAdmissionEnabled: false })).toBe(
+    false
+  );
   expect(usesEdgeAdmissions({ ...config, mode: 'test' })).toBe(false);
   expect(() => getRoomAdmissionConfig(legacy, 'room')).toThrow(
     'Room unavailable for edge admissions'

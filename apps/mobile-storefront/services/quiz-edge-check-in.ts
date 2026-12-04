@@ -44,8 +44,16 @@ async function checkInWithCachedPass(
     input.deviceFingerprint
   );
   const usePlayerPass =
-    input.mode === 'live' &&
-    process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED === 'true';
+    input.mode === 'live' && input.edgeAdmissionEnabled === true;
+  if (
+    usePlayerPass &&
+    process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED !== 'true'
+  )
+    throw new QuizServiceError(
+      'Quiz check-in is temporarily paused.',
+      'QUIZ_EDGE_ADMISSION_DISABLED',
+      503
+    );
   const baseUrl = getQuizApiBaseUrl(input.baseUrl);
   const scope = usePlayerPass
     ? {
@@ -73,30 +81,57 @@ async function checkInWithCachedPass(
   });
   let bootstrap = cached;
   if (!bootstrap) {
-    const attestation =
-      input.mode === 'live'
-        ? await getQuizAttestationHeaders(input.eventId, {
-            baseUrl,
-            expectedUserId: input.expectedUserId,
-          })
-        : null;
-    const origin = await requestQuizV2(
-      `/api/quiz/events/${encodeURIComponent(input.eventId)}/check-in`,
-      {
-        method: 'POST',
-        headers: {
-          ...attestation,
-          ...(usePlayerPass ? { 'X-Baci-Quiz-Pass-Version': 'bqp1' } : {}),
-        },
-        body,
-      },
-      z.union([quizEdgeCheckInResponseSchema, quizPlayerBootstrapSchema]),
-      {
+    const attest = () =>
+      getQuizAttestationHeaders(input.eventId, {
         baseUrl,
-        deviceFingerprint: input.deviceFingerprint,
         expectedUserId: input.expectedUserId,
-      }
-    );
+      });
+    const requestOrigin = (attestation: Awaited<ReturnType<typeof attest>>) =>
+      requestQuizV2(
+        `/api/quiz/events/${encodeURIComponent(input.eventId)}/check-in`,
+        {
+          method: 'POST',
+          headers: {
+            ...attestation,
+            ...(usePlayerPass ? { 'X-Baci-Quiz-Pass-Version': 'bqp1' } : {}),
+          },
+          body,
+        },
+        z.union([quizEdgeCheckInResponseSchema, quizPlayerBootstrapSchema]),
+        {
+          baseUrl,
+          deviceFingerprint: input.deviceFingerprint,
+          expectedUserId: input.expectedUserId,
+        }
+      );
+    const resumeLegacyAttestation = async (error: unknown) => {
+      if (
+        usePlayerPass ||
+        input.mode !== 'live' ||
+        !(error instanceof QuizServiceError)
+      )
+        throw error;
+      if (error.code !== 'QUIZ_APP_ATTESTATION_REQUIRED') throw error;
+      const attestation = await attest();
+      if (!attestation) throw error;
+      return requestOrigin(attestation);
+    };
+    const origin = await requestOrigin(usePlayerPass ? await attest() : null)
+      .catch(resumeLegacyAttestation)
+      .catch((error) => {
+        if (
+          !usePlayerPass &&
+          error instanceof QuizServiceError &&
+          error.code === 'QUIZ_EDGE_CHECK_IN_REQUIRED'
+        )
+          return null;
+        throw error;
+      });
+    if (!origin)
+      return checkInWithCachedPass(
+        { ...input, edgeAdmissionEnabled: true },
+        useCache
+      );
     if ('ticket' in origin) {
       const session = {
         ...origin,

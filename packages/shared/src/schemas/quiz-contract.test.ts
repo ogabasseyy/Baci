@@ -43,6 +43,13 @@ describe('quiz v2 wire contracts', () => {
   it('requires mode, timing, rules, and full prize identity on v2 events', () => {
     expect(quizV2EventSchema.parse(event)).toEqual(event);
     expect(
+      quizV2EventSchema.parse({ ...event, edgeAdmissionEnabled: true })
+    ).toMatchObject({ edgeAdmissionEnabled: true });
+    expect(
+      quizV2EventSchema.safeParse({ ...event, edgeAdmissionEnabled: 'true' })
+        .success
+    ).toBe(false);
+    expect(
       quizV2EventSchema.safeParse({
         ...event,
         contractVersion: 1,

@@ -1,11 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { buildBrandAuthorityProductFilter } from './build-brand-authority-product-filter';
 import {
   BRAND_AUTHORITY_ELIGIBILITY_SELECT,
   type BrandAuthorityEligibilityRow,
 } from './projected-brand-authority-stock';
 
 const POOL_RELATION = 'store.pool';
-const BRAND_FILTER_METACHARACTERS = /[,().:"\\%_*]/;
 // Use the active category as the root so PostgREST reads its published
 // merchant's brand pool only when the category exists. Product category
 // membership may come from a legacy label or either of the category joins.
@@ -19,29 +19,6 @@ interface BrandAuthorityCategoryPoolRow {
   store?: { pool: BrandAuthorityEligibilityRow[] } | null;
 }
 
-export function getLiteralBrandFilterValue(brand: string): string {
-  const value = brand.trim();
-  if (!value || BRAND_FILTER_METACHARACTERS.test(value)) {
-    throw new Error('Invalid brand authority filter');
-  }
-  return value;
-}
-
-export function buildMultiBrandParentFilter(brandValues: readonly string[]) {
-  if (brandValues.length === 0) {
-    throw new Error('Invalid brand authority filter');
-  }
-  return brandValues
-    .flatMap((brand) => {
-      const value = getLiteralBrandFilterValue(brand);
-      return [
-        `and(is_parent.eq.true,brand.ilike.${value})`,
-        `and(parent_product_id.is.null,brand.ilike.${value})`,
-      ];
-    })
-    .join(',');
-}
-
 export async function readBrandAuthorityEligibilityPool(
   client: SupabaseClient,
   merchantId: string,
@@ -49,6 +26,8 @@ export async function readBrandAuthorityEligibilityPool(
   brandValues: readonly string[],
   maxProducts: number
 ): Promise<BrandAuthorityEligibilityRow[] | null> {
+  const { parentFilter, singleBrand } =
+    buildBrandAuthorityProductFilter(brandValues);
   const query = client
     .from('categories')
     .select(CATEGORY_POOL_SELECT)
@@ -59,20 +38,11 @@ export async function readBrandAuthorityEligibilityPool(
     .eq(`${POOL_RELATION}.merchant_id`, merchantId)
     .eq(`${POOL_RELATION}.status`, 'active')
     .eq(`${POOL_RELATION}.inventory_anchor.merchant_id`, merchantId)
-    .eq(`${POOL_RELATION}.inventory_anchor.is_inventory_anchor`, true);
-  const scopedQuery =
-    brandValues.length === 1
-      ? query
-          .or('is_parent.eq.true,parent_product_id.is.null', {
-            referencedTable: POOL_RELATION,
-          })
-          .ilike(
-            `${POOL_RELATION}.brand`,
-            getLiteralBrandFilterValue(brandValues[0])
-          )
-      : query.or(buildMultiBrandParentFilter(brandValues), {
-          referencedTable: POOL_RELATION,
-        });
+    .eq(`${POOL_RELATION}.inventory_anchor.is_inventory_anchor`, true)
+    .or(parentFilter, { referencedTable: POOL_RELATION });
+  const scopedQuery = singleBrand
+    ? query.ilike(`${POOL_RELATION}.brand`, singleBrand)
+    : query;
   const poolQuery = scopedQuery
     .order('updated_at', { referencedTable: POOL_RELATION, ascending: false })
     .order('id', { referencedTable: POOL_RELATION, ascending: true })

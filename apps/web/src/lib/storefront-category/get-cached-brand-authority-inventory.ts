@@ -11,12 +11,9 @@ import { brandAuthorityPublicData } from '@/lib/storefront-category/brand-author
 import { isBrandAuthorityProductInStock } from '@/lib/storefront-category/brand-authority-stock-filter';
 import { brandAuthorityTaxonomy } from '@/lib/storefront-category/brand-authority-taxonomy';
 import type { BrandAuthorityEntry } from '@/lib/storefront-category/category-hub-types';
+import { buildBrandAuthorityProductFilter } from './build-brand-authority-product-filter';
 import { hydrateProjectedBrandAuthorityStock } from './projected-brand-authority-stock';
-import {
-  buildMultiBrandParentFilter,
-  getLiteralBrandFilterValue,
-  readBrandAuthorityEligibilityPool,
-} from './read-brand-authority-eligibility-pool';
+import { readBrandAuthorityEligibilityPool } from './read-brand-authority-eligibility-pool';
 
 export { BRAND_AUTHORITY_PRODUCT_LIMIT } from '@/lib/storefront-category/brand-authority-product-limit';
 export const BRAND_AUTHORITY_MAX_QUERY_PAGES = 20;
@@ -197,6 +194,8 @@ async function readFullInventory(
   categorySlug: string,
   brandValues: readonly string[]
 ) {
+  const { parentFilter, singleBrand } =
+    buildBrandAuthorityProductFilter(brandValues);
   const productSelect: string = BRAND_AUTHORITY_PRODUCTS_SELECT;
   const inStockProducts: RawDbProduct[] = [];
   let from = 0;
@@ -206,13 +205,11 @@ async function readFullInventory(
       .from('products')
       .select(productSelect)
       .eq('merchant_id', merchantId)
-      .eq('status', 'active');
-    const brandQuery =
-      brandValues.length === 1
-        ? baseQuery
-            .or('is_parent.eq.true,parent_product_id.is.null')
-            .ilike('brand', getLiteralBrandFilterValue(brandValues[0]))
-        : baseQuery.or(buildMultiBrandParentFilter(brandValues));
+      .eq('status', 'active')
+      .or(parentFilter);
+    const brandQuery = singleBrand
+      ? baseQuery.ilike('brand', singleBrand)
+      : baseQuery;
     const { data, error } = await brandQuery
       .order('updated_at', { ascending: false })
       .order('id', { ascending: true })

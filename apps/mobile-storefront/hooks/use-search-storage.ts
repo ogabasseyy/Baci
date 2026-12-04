@@ -28,14 +28,6 @@ function notifySearchHistoryChanged() {
   }
 }
 
-const DEFAULT_SEARCHES = [
-  'iPhone 15 Pro',
-  'Samsung Galaxy S24',
-  'AirPods Pro',
-  'MacBook Air',
-  'Apple Watch',
-];
-
 /**
  * Read persisted search history synchronously, normalizing defensively:
  * blank, normalization-empty (e.g. "!!" persisted by older builds that
@@ -69,7 +61,7 @@ function readPersistedSearchHistory(): string[] | null {
       });
     }
   } catch (e) {
-    // Fail silently, use defaults
+    // Invalid or missing storage starts with an empty history
     console.warn('Failed to load search history', e);
   }
 
@@ -81,7 +73,7 @@ function readPersistedSearchHistory(): string[] | null {
  * render instead of being patched in by an effect.
  */
 function loadInitialSearchHistory(): string[] {
-  return readPersistedSearchHistory() ?? DEFAULT_SEARCHES;
+  return readPersistedSearchHistory() ?? [];
 }
 
 export function useSearchStorage() {

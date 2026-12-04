@@ -83,3 +83,13 @@ it('applies the collection layout when the merchant uses the Ogabassey template'
     'collection'
   );
 });
+
+it('does not expose metadata or content for unpublished storefront collections', async () => {
+  f.merchant.mockResolvedValue({ id: 'm', slug: 'qa1', is_published: false });
+  f.head.mockClear();
+  const props = { params: Promise.resolve({ slug: 'qa1', handle: 'all' }) };
+
+  await expect(generateMetadata(props)).rejects.toThrow('NOT_FOUND');
+  await expect(ResolvedCollectionPage(props)).rejects.toThrow('NOT_FOUND');
+  expect(f.head).not.toHaveBeenCalled();
+});

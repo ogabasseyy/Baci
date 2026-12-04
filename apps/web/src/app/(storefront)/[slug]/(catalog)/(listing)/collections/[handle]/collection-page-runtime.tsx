@@ -18,7 +18,7 @@ export async function loadCollectionPage(
   if (!isValidMerchantIdentifier(slug) || !/^[a-z0-9-]{1,100}$/.test(handle))
     notFound();
   const merchant = await getRequestScopedMerchant(slug);
-  if (!merchant) notFound();
+  if (!merchant || isStorefrontUnpublished(merchant)) notFound();
   const manifest = await loadPublishedExperience(merchant);
   const path = `/collections/${handle}`;
   if (!manifest || !resolveExperienceRoute(manifest.routes, path)) notFound();
@@ -27,13 +27,6 @@ export async function loadCollectionPage(
   return { merchant, path, boundary };
 }
 export async function ResolvedCollectionPage({ params }: CollectionPageProps) {
-  const { slug } = await params;
-  if (isValidMerchantIdentifier(slug)) {
-    const merchant = await getRequestScopedMerchant(slug);
-    if (isStorefrontUnpublished(merchant)) {
-      return null;
-    }
-  }
   const { merchant, path, boundary } = await loadCollectionPage(params);
   const collection = (
     <ExperienceServerBoundary

@@ -23,16 +23,10 @@ describe('useSearchStorage', () => {
     jest.clearAllMocks();
   });
 
-  it('falls back to default searches when nothing is persisted', () => {
+  it('starts with an empty history when nothing is persisted', () => {
     const { result } = renderHook(() => useSearchStorage());
 
-    expect(result.current.recentSearches).toEqual([
-      'iPhone 15 Pro',
-      'Samsung Galaxy S24',
-      'AirPods Pro',
-      'MacBook Air',
-      'Apple Watch',
-    ]);
+    expect(result.current.recentSearches).toEqual([]);
   });
 
   it('loads persisted history normalized on the first render', () => {

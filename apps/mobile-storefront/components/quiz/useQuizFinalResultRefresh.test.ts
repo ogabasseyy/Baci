@@ -39,6 +39,7 @@ describe('useQuizFinalResultRefresh', () => {
           enabled: true,
           eventId: 'event-1',
           expectedUserId: 'user-1',
+          getCurrentUserId: () => 'user-1',
           onResult,
         });
       },
@@ -77,6 +78,7 @@ describe('useQuizFinalResultRefresh', () => {
           enabled: true,
           eventId: 'event-1',
           expectedUserId: 'user-1',
+          getCurrentUserId: () => 'user-1',
           onResult,
         });
       },
@@ -97,6 +99,73 @@ describe('useQuizFinalResultRefresh', () => {
     expect(onResult).not.toHaveBeenCalled();
   });
 
+  function refocusResult(getCurrentUserId = () => 'user-1') {
+    const onResult = jest.fn<void, [QuizV2Result]>();
+    mockFocused = true;
+    const { rerender } = renderHook(() =>
+      useQuizFinalResultRefresh({
+        attemptId: 'attempt-1',
+        enabled: true,
+        eventId: 'event-1',
+        expectedUserId: 'user-1',
+        getCurrentUserId,
+        onResult,
+      })
+    );
+    mockFocused = false;
+    act(() => rerender(undefined));
+    mockFocused = true;
+    act(() => rerender(undefined));
+    return onResult;
+  }
+
+  it('discards a refresh that resolves after the current account changes', async () => {
+    let resolveRefresh!: (result: QuizV2Result) => void;
+    let currentUserId = 'user-1';
+    jest.mocked(fetchQuizResult).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      })
+    );
+    const onResult = refocusResult(() => currentUserId);
+
+    expect(fetchQuizResult).toHaveBeenCalledTimes(1);
+    currentUserId = 'user-2';
+    await act(async () => {
+      resolveRefresh(finalResult);
+    });
+
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it('preserves the final checkout result across a provisional lookup miss', async () => {
+    jest.mocked(fetchQuizResult).mockResolvedValueOnce({
+      attemptId: 'attempt-1',
+      availability: 'unavailable',
+      reason: 'not_found',
+    });
+    const onResult = refocusResult();
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(fetchQuizResult).toHaveBeenCalledTimes(1);
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it('applies an authoritative cancellation after checkout', async () => {
+    const cancelled = {
+      attemptId: 'attempt-1',
+      availability: 'unavailable',
+      reason: 'event_cancelled',
+    } as const;
+    jest.mocked(fetchQuizResult).mockResolvedValueOnce(cancelled);
+    const onResult = refocusResult();
+
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith(cancelled));
+  });
+
   it('ignores a failed refresh after focus returns', async () => {
     jest.mocked(fetchQuizResult).mockRejectedValue(new Error('offline'));
     const onResult = jest.fn<void, [QuizV2Result]>();
@@ -108,6 +177,7 @@ describe('useQuizFinalResultRefresh', () => {
           enabled: true,
           eventId: 'event-1',
           expectedUserId: 'user-1',
+          getCurrentUserId: () => 'user-1',
           onResult,
         });
       },

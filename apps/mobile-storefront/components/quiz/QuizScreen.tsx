@@ -122,6 +122,7 @@ export function QuizScreen({
     attemptId: terminalContext?.attemptId ?? null,
     eventId: terminalContext?.eventId ?? v2Attempt?.eventId ?? null,
     expectedUserId: authUserId,
+    getCurrentUserId: () => useAuthStore.getState().user?.id ?? null,
     onResult: setV2Result,
   };
   const pollingBackendMode =
@@ -132,7 +133,6 @@ export function QuizScreen({
     ...resultReadContext,
     backendMode: pollingBackendMode,
     enabled: status === 'result' && v2LifecycleStatus === 'pending_results',
-    getCurrentUserId: () => useAuthStore.getState().user?.id ?? null,
   });
   useQuizFinalResultRefresh({
     ...resultReadContext,

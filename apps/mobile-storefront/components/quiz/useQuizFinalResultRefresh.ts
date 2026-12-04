@@ -8,6 +8,7 @@ interface UseQuizFinalResultRefreshInput {
   enabled: boolean;
   eventId: string | null;
   expectedUserId: string | null;
+  getCurrentUserId: () => string | null;
   onResult: (result: QuizV2Result) => void;
 }
 
@@ -17,9 +18,12 @@ export function useQuizFinalResultRefresh({
   enabled,
   eventId,
   expectedUserId,
+  getCurrentUserId,
   onResult,
 }: UseQuizFinalResultRefreshInput) {
   const hasFocused = useRef(false);
+  const currentUserId = useRef(getCurrentUserId);
+  currentUserId.current = getCurrentUserId;
   const isFocused = useIsFocused();
 
   useEffect(() => {
@@ -31,7 +35,14 @@ export function useQuizFinalResultRefresh({
     let active = true;
     void fetchQuizResult({ attemptId, eventId, expectedUserId })
       .then((result) => {
-        if (active && result.availability !== 'pending') onResult(result);
+        if (!active || currentUserId.current() !== expectedUserId) return;
+        if (
+          result.availability === 'pending' ||
+          (result.availability === 'unavailable' &&
+            result.reason === 'not_found')
+        )
+          return;
+        onResult(result);
       })
       .catch(() => undefined);
 

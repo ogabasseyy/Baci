@@ -10,6 +10,8 @@ const IPHONE_SE_YEARS: Record<string, string> = {
   '3': '2022',
 };
 const SAMSUNG_NETWORK_EDITION = /^[ -]+(5g|lte|4g(?:[ -]+lte)?)\b/i;
+// Samsung specifies 5G for every S24, S24+, and S24 Ultra.
+const GALAXY_S24_STANDARD_5G = /^galaxy s24(?: plus| ultra)?$/;
 const GALAXY_NOTE =
   /\b(?:samsung\s+(?:galaxy\s+)?|galaxy\s+)note\s*\d{1,2}\b(?:[ -]*(?:ultra|plus|fe|lite)\b|\+)?/gi;
 
@@ -68,11 +70,15 @@ export function matchOgabasseyPhoneModels(text: string) {
         ? SAMSUNG_NETWORK_EDITION.exec(normalized.slice(end))
         : null;
       return {
-        model: edition
-          ? model + (/^5g$/i.test(edition[1]) ? ' 5g' : ' lte')
-          : model,
+        model: modelWithNetworkEdition(model, edition?.[1]),
         start: match.index,
         end: end + (edition?.[0].length ?? 0),
       };
     });
+}
+
+function modelWithNetworkEdition(model: string, edition?: string) {
+  if (!edition) return model;
+  if (!/^5g$/i.test(edition)) return `${model} lte`;
+  return GALAXY_S24_STANDARD_5G.test(model) ? model : `${model} 5g`;
 }

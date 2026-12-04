@@ -215,6 +215,7 @@ export default function SearchScreen() {
         categoryNames={categoryNames}
         colors={colors}
         committedQuery={hasSearchQuery ? debouncedQuery : ''}
+        currency={merchant?.payout_currency ?? undefined}
         hasMore={hasMore}
         hasSearchQuery={hasSearchQuery}
         isLoading={isLoading}

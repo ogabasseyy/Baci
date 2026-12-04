@@ -81,6 +81,15 @@ describe('SearchScreenBody', () => {
     expect(onRecentSearch).toHaveBeenCalledWith('iphone');
     expect(screen.getByLabelText('Category: Phones')).toBeTruthy();
   });
+  it('shows one recent-search chip for equivalent history entries', () => {
+    renderBody({
+      hasSearchQuery: false,
+      recentSearches: ['iPhone', 'iPhone', ' IPHONE ', 'MacBook'],
+    });
+    expect(screen.getAllByLabelText(/^Recent search:/)).toHaveLength(2);
+    expect(screen.getByLabelText('Recent search: iPhone')).toBeTruthy();
+    expect(screen.getByLabelText('Recent search: MacBook')).toBeTruthy();
+  });
   it('shows real category shortcuts and lets shoppers clear their recent searches', () => {
     const clear = jest.fn();
     const onCategoryPress = jest.fn();

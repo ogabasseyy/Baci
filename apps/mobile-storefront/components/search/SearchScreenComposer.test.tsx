@@ -1,19 +1,51 @@
+import type { SearchAssistanceProposal } from '@baci/shared/lib';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
 import { SearchScreenComposer } from './SearchScreenComposer';
 
 const mockAsk = jest.fn();
 const mockDismiss = jest.fn();
+let mockProposal: SearchAssistanceProposal | undefined;
 
 jest.mock('@/hooks/use-search-assistance', () => ({
   useSearchAssistance: (query: string) => ({
     query,
     enabled: true,
     pending: false,
+    proposal: mockProposal,
     ask: mockAsk,
     dismiss: mockDismiss,
   }),
 }));
+
+afterEach(() => {
+  mockProposal = undefined;
+  jest.clearAllMocks();
+});
+
+it('formats a follow-up budget in the store currency', () => {
+  mockProposal = {
+    query: 'iphone 14',
+    filters: { maxPrice: 300 },
+    explanation: 'Set a 300 dollar budget.',
+  };
+  render(
+    <SearchScreenComposer
+      colors={Colors.light}
+      committedQuery="iphone 14"
+      currency="USD"
+      query="iphone 14"
+      onBack={jest.fn()}
+      onClearQuery={jest.fn()}
+      onQueryChange={jest.fn()}
+      onSubmitQuery={jest.fn()}
+      onApplyAssistance={jest.fn()}
+      products={[]}
+      showCatalogSuggestions={false}
+    />
+  );
+  expect(screen.getByLabelText('Apply $300 limit')).toBeTruthy();
+});
 
 it('locks the term only on search submit and sends follow-ups without editing the catalogue query', () => {
   const onQueryChange = jest.fn();

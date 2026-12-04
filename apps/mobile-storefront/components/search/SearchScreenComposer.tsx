@@ -15,6 +15,7 @@ type SearchScreenComposerProps = Omit<
   'suggestions' | 'followUp'
 > & {
   committedQuery: string;
+  currency?: string;
   onApplyAssistance?: (proposal: SearchAssistanceProposal) => void;
   products: Product[];
   refinements?: SearchRefinements;
@@ -23,6 +24,7 @@ type SearchScreenComposerProps = Omit<
 
 export function SearchScreenComposer({
   committedQuery,
+  currency,
   onApplyAssistance,
   onClearQuery,
   onQueryChange,
@@ -93,6 +95,7 @@ export function SearchScreenComposer({
         onApplyAssistance ? (
           <SearchAssistanceSuggestions
             assistance={assistance}
+            currency={currency}
             showCatalogSuggestions={showCatalog}
             query={query}
             resultQuery={committedQuery}

@@ -39,6 +39,7 @@ interface SearchScreenViewProps {
   categoryNames: string[];
   colors: (typeof Colors)['light'];
   committedQuery: string;
+  currency?: string;
   hasMore: boolean;
   hasSearchQuery: boolean;
   /** True while additional pages are being appended. */
@@ -100,6 +101,7 @@ export default function SearchScreenView({
   categoryNames,
   colors,
   committedQuery,
+  currency,
   hasMore,
   hasSearchQuery,
   isLoading,
@@ -183,6 +185,7 @@ export default function SearchScreenView({
         />
         <SearchScreenComposer
           committedQuery={committedQuery}
+          currency={currency}
           onApplyAssistance={onApplyAssistance}
           products={products}
           refinements={refinements}

@@ -42,6 +42,11 @@ export function SearchDiscovery({
   recentSearches,
 }: SearchDiscoveryProps) {
   const [showAllCategories, setShowAllCategories] = useState(false);
+  const uniqueSearches = new Map<string, string>();
+  for (const search of recentSearches) {
+    const key = search.trim().toLowerCase();
+    if (key && !uniqueSearches.has(key)) uniqueSearches.set(key, search);
+  }
   const categoryBySlug = new Map(
     categories.map((category) => [category.slug, category])
   );
@@ -70,7 +75,7 @@ export function SearchDiscovery({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      {recentSearches.length > 0 && (
+      {uniqueSearches.size > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text
@@ -100,8 +105,8 @@ export function SearchDiscovery({
             keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
           >
-            {recentSearches.map((search) => (
-              <View key={search} style={styles.recentCell}>
+            {Array.from(uniqueSearches, ([key, search]) => (
+              <View key={key} style={styles.recentCell}>
                 <Pressable
                   onPress={() => onRecentSearch(search)}
                   accessibilityRole="button"

@@ -86,9 +86,29 @@ it.each([
 it.each([
   true,
   false,
-])('uses the catalog new default for legacy entries (with variants: %s)', (withVariants) => {
+])('keeps unknown conditions out of new-only results (with variants: %s)', (withVariants) => {
+  const card = { ...phone, variants: withVariants ? phone.variants : [] };
   const facts = summarizePhoneFacts(
-    { ...phone, variants: withVariants ? phone.variants : [] },
+    card,
+    parsePhoneOptions('brand new'),
+    undefined,
+    money
+  );
+  expect(facts.min).toBeUndefined();
+  expect(facts.line).toContain('couldn’t verify that configuration');
+  const unfiltered = summarizePhoneFacts(
+    card,
+    parsePhoneOptions(''),
+    undefined,
+    money
+  );
+  expect(unfiltered.min).toBe(350000);
+  expect(unfiltered.line).not.toContain('Condition: new.');
+});
+
+it('confirms a new-only request when the catalog provides the condition', () => {
+  const facts = summarizePhoneFacts(
+    { ...phone, condition: 'new' },
     parsePhoneOptions('brand new'),
     undefined,
     money

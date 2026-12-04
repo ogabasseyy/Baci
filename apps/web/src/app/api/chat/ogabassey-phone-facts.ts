@@ -13,6 +13,11 @@ export function summarizePhoneFacts(
   money: Intl.NumberFormat
 ): { name: string; line: string; min?: number; storage: number[] } {
   const listing = parsePhoneOptions(card.name);
+  const listingCondition =
+    card.condition ??
+    (listing.conditions.length === 1
+      ? (listing.conditions[0] as keyof typeof CONDITION_LABEL)
+      : undefined);
   const variants = card.variants.length
     ? card.variants
     : [
@@ -26,11 +31,7 @@ export function summarizePhoneFacts(
               : {}),
           } as Record<string, string>,
           availability: card.availability,
-          condition:
-            card.condition ??
-            (listing.conditions.length === 1
-              ? (listing.conditions[0] as keyof typeof CONDITION_LABEL)
-              : 'new'),
+          condition: listingCondition,
           price: card.price,
         },
       ];
@@ -40,6 +41,8 @@ export function summarizePhoneFacts(
     );
     return storage.length === 1 ? storage[0] : 0;
   };
+  const conditionOf = (variant: (typeof variants)[number]) =>
+    variant.condition ?? listingCondition;
   const candidates = variants.filter(
     (variant) =>
       (!selection.storage.length ||
@@ -49,7 +52,7 @@ export function summarizePhoneFacts(
           (variant.attributes.color ?? '').toLowerCase().replace('grey', 'gray')
         )) &&
       (!selection.conditions.length ||
-        selection.conditions.includes(variant.condition ?? 'new'))
+        selection.conditions.includes(conditionOf(variant) ?? ''))
   );
   const selected = [
     ...selection.storage.map((size) =>
@@ -85,7 +88,10 @@ export function summarizePhoneFacts(
   );
   const conditions = [
     ...new Set(
-      eligible.map(({ condition }) => CONDITION_LABEL[condition ?? 'new'])
+      eligible.flatMap((variant) => {
+        const condition = conditionOf(variant);
+        return condition ? [CONDITION_LABEL[condition]] : [];
+      })
     ),
   ];
   const colors = [

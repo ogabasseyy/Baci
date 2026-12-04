@@ -27,6 +27,10 @@ describe('phone catalog options', () => {
     ['How is the white balance on iPhone 16?', []],
     ['Does the blue iPhone 16 have a blue light filter?', ['blue']],
     ['Do you have iPhone 16 in blue?', ['blue']],
+    ['iPhone 11 Pro Max in Midnight Green', ['midnight green']],
+    ['Does iPhone 14 Pro Max come in Deep Purple?', ['deep purple']],
+    ['Is iPhone 12 Pro available in Pacific Blue?', ['pacific blue']],
+    ['Do you have it in Forest Green?', ['forest green']],
   ])('interprets the finish in %s', (text, colors) => {
     expect(parsePhoneOptions(text).colors).toEqual(colors);
   });

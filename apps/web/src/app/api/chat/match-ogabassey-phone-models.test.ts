@@ -28,6 +28,15 @@ it('matches compact Pixel XL identifiers in catalog titles', () => {
 });
 
 it.each([
+  'Samsung S20 FE',
+  'samsung s20fe 6GB 128GB',
+  'Galaxy S20FE',
+  'S20FE',
+])('preserves the Samsung FE edition for %s', (name) => {
+  expect(matchOgabasseyPhoneModels(name)[0]?.model).toBe('galaxy s20 fe');
+});
+
+it.each([
   'iPhone 14 ProMax',
   'iPhone14ProMax',
   'iPhone 14 Pro-Max',

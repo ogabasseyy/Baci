@@ -1,7 +1,7 @@
 import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 
 const MODEL =
-  /\b(?:iphone\s*(?:\d{1,2}(?:e\b)?|xr|xs|x)(?:[ -]*pro[ -]*max\b|\b(?:[ -]+(?:pro|max|plus|mini|air|\d+(?:st|nd|rd|th)\s+gen)\b)?)|(?:samsung\s+)?galaxy\s*(?:[samf]\s*\d{1,2}s?|z\s*(?:fold|flip)\s*\d{1,2})\b(?:[ -]+(?:ultra|plus|fe|edge|lite)\b|\+)?|samsung\s+[samf]\s*\d{1,2}s?\b(?:[ -]+(?:ultra|plus|fe|edge|lite)\b|\+)?|s\d{2}[ -]+(?:ultra|plus|fe|edge)\b|(?:google\s+)?pixel\s*\d{1,2}(?:a\b)?(?:xl\b|\b(?:[ -]+(?:pro\s+(?:xl|fold)|pro|xl|fold)\b)?))/gi;
+  /\b(?:iphone\s*(?:\d{1,2}(?:e\b)?|xr|xs|x)(?:[ -]*pro[ -]*max\b|\b(?:[ -]+(?:pro|max|plus|mini|air|\d+(?:st|nd|rd|th)\s+gen)\b)?)|(?:samsung\s+)?galaxy\s*(?:[samf]\s*\d{1,2}s?|z\s*(?:fold|flip)\s*\d{1,2})(?:[ -]*(?:ultra|plus|fe|edge|lite)\b|\b\+?)|samsung\s+[samf]\s*\d{1,2}s?(?:[ -]*(?:ultra|plus|fe|edge|lite)\b|\b\+?)|s\d{2}[ -]*(?:ultra|plus|fe|edge)\b|(?:google\s+)?pixel\s*\d{1,2}(?:a\b)?(?:xl\b|\b(?:[ -]+(?:pro\s+(?:xl|fold)|pro|xl|fold)\b)?))/gi;
 const IPHONE_SE =
   /\biphone\s*se\b(?:[ -]*\(?[ ]*(?:20\d{2}|\d+(?:st|nd|rd|th)?\s+gen(?:eration)?)\b\)?)?/gi;
 const IPHONE_SE_YEARS: Record<string, string> = {
@@ -31,6 +31,7 @@ function canonicalModel(value: string): string {
     .replace(/\b(poco)\s*([cfmx])\s*(?=\d)/g, '$1 $2')
     .replace(/\b((?:realme|itel)\s+[acgpnst])\s+(?=\d)/g, '$1')
     .replace(/\b([samf])\s+(?=\d)/g, '$1')
+    .replace(/\b([samf]\d{1,2}s?)(?=(?:ultra|plus|fe|edge|lite)\b)/g, '$1 ')
     .replace(/[()]/g, ' ')
     .replace(/^iphone\s*se\b/, 'iphone se')
     .replace(/[ -]+/g, ' ')

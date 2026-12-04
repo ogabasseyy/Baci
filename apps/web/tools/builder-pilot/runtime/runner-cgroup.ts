@@ -68,13 +68,21 @@ export async function initializeRunnerCgroups() {
         },
         async close() {
           await writeFile(join(path, 'cgroup.kill'), '1\n');
-          for (let attempt = 0; attempt < 10; attempt++) {
+          // Chromium and runsc can need several seconds to leave the delegated
+          // cgroup. Stay below systemd's 30-second service stop budget.
+          for (let attempt = 0; attempt < 100; attempt++) {
             const events = await readFile(join(path, 'cgroup.events'), 'utf8');
             if (/^populated 0$/m.test(events)) {
-              await rmdir(path);
-              return;
+              try {
+                await rmdir(path);
+                return;
+              } catch (error) {
+                const code = (error as NodeJS.ErrnoException).code;
+                if (code !== 'EBUSY' && code !== 'ENOTEMPTY')
+                  throw Error('PILOT_RUNNER_CGROUP_CLEANUP_FAILED');
+              }
             }
-            await sleep(20);
+            if (attempt < 99) await sleep(100);
           }
           throw Error('PILOT_RUNNER_CGROUP_CLEANUP_FAILED');
         },

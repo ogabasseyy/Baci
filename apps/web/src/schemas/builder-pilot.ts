@@ -53,5 +53,6 @@ export const builderPilotSchema = z.strictObject({
     url: z.string().url(),
     anonKey: z.string().min(1).max(8192),
   }),
-  connectionTtlSeconds: z.number().int().min(300).max(2592000),
+  // Claims require 55 minutes of connection life; allow auth handoff time.
+  connectionTtlSeconds: z.number().int().min(3600).max(2592000),
 });

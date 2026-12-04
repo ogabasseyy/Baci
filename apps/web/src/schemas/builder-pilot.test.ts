@@ -37,7 +37,7 @@ describe('builderPilotSchema', () => {
   });
 
   it.each([
-    { connectionTtlSeconds: 300 },
+    { connectionTtlSeconds: 3600 },
     { connectionTtlSeconds: 2592000 },
     { cookieKeys: Array(3).fill(fixture.cookieKeys[0]) },
     { signingKeys: Array(3).fill(signingKey) },
@@ -54,7 +54,12 @@ describe('builderPilotSchema', () => {
       { pilot: { actorUserId: 'invalid', merchantId } },
     ],
     ['a relative callback', { callback: '/oauth/callback' }],
-    ['a TTL below the minimum', { connectionTtlSeconds: 299 }],
+    ['a TTL below the minimum', { connectionTtlSeconds: 3599 }],
+    [
+      'a TTL equal to the database qualification deadline',
+      { connectionTtlSeconds: 3300 },
+    ],
+    ['the former five-minute minimum', { connectionTtlSeconds: 300 }],
     ['a TTL above the maximum', { connectionTtlSeconds: 2592001 }],
     ['a fractional TTL', { connectionTtlSeconds: 300.5 }],
     ['an empty cookie key ring', { cookieKeys: [] }],

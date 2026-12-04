@@ -247,6 +247,10 @@ export async function answerPhoneShopping(input: {
     input.plannedIntent?.compareStorage ??
     (/\b(?:which|compare|more|most|larger)\b/i.test(intent.latest) &&
       /\bstorage\b/i.test(intent.latest));
+  const featureChoice =
+    input.plannedIntent?.qualitative && first?.spec && second?.spec
+      ? await input.recommend?.([first.spec, second.spec]).catch(() => null)
+      : null;
   lines.push(
     ...describePhoneComparison({
       first,
@@ -258,24 +262,9 @@ export async function answerPhoneShopping(input: {
       compareSameModel: intent.targets[0] === intent.targets[1],
       qualitativeComparison: Boolean(qualitativeComparison),
       hasBudget: Boolean(budgetLimit),
+      featureChoice,
     })
   );
-  if (
-    input.plannedIntent?.qualitative &&
-    firstAvailable &&
-    secondAvailable &&
-    first?.spec &&
-    second?.spec &&
-    input.recommend
-  ) {
-    const choice = await input
-      .recommend([first.spec, second.spec])
-      .catch(() => null);
-    if (choice !== null)
-      lines.push(
-        `For your priority, I’d choose ${results[choice].productName} based on the manufacturer specs below.`
-      );
-  }
   if (topic) {
     for (const result of results) {
       if (result.spec) {

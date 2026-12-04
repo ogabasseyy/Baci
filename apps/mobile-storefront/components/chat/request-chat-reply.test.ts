@@ -1,5 +1,6 @@
 import { CHAT_REQUEST_TIMEOUT_MS } from './constants';
 import { requestChatReply } from './request-chat-reply';
+import { request } from './request-chat-reply.fixture';
 import { fulfilSantaCartActions } from './santa-cart';
 import type { ChatMessage } from './types';
 
@@ -15,82 +16,6 @@ afterEach(() => {
   global.fetch = originalFetch;
   jest.mocked(fulfilSantaCartActions).mockClear();
 });
-
-async function request(
-  tenant?: string,
-  rich = false,
-  messageText = 'How much is iPhone 11?',
-  santaText?: string,
-  shopping?: { previous: string; next: string }
-) {
-  const body = jest.fn(async () =>
-    rich
-      ? JSON.stringify({
-          version: 1,
-          text: 'Here is an iPhone.',
-          events: [
-            {
-              type: 'present_products',
-              intent: 'details',
-              title: 'Phone',
-              products: [
-                {
-                  id: 'iphone',
-                  name: 'iPhone 11',
-                  slug: 'iphone-11',
-                  imageUrl: null,
-                  category: 'Phones',
-                  brand: 'Apple',
-                  description: null,
-                  hasVariants: true,
-                  manageStock: true,
-                  price: 250000,
-                  stock: 3,
-                },
-              ],
-            },
-          ],
-        })
-      : (santaText ?? 'Here is your price.')
-  );
-  const send = jest.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    text: body,
-    headers: new Headers({
-      ...(tenant ? { 'x-baci-santa-merchant-slug': tenant } : {}),
-      ...(shopping ? { 'x-baci-shopping-state': shopping.next } : {}),
-      ...(rich
-        ? { 'Content-Type': 'application/vnd.baci.storefront-agent-ui+json' }
-        : {}),
-    }),
-  });
-  global.fetch = send;
-  let messages: ChatMessage[] = [];
-  await requestChatReply({
-    createMessageId: (prefix) => prefix,
-    history: shopping
-      ? [
-          {
-            id: 'last-reply',
-            role: 'model',
-            text: 'Store reply at ₦123,456.78',
-            timestamp: new Date(),
-            shoppingState: shopping.previous,
-          },
-        ]
-      : [],
-    messageText,
-    onReply: jest.fn(),
-    santaMode: santaText !== undefined,
-    scrollToBottom: jest.fn(),
-    setIsLoading: jest.fn(),
-    setMessages: (update) => {
-      messages = typeof update === 'function' ? update(messages) : update;
-    },
-  });
-  return { body, messages, send };
-}
 
 it('keeps the latest storefront shopping state outside the visible conversation', async () => {
   const exchange = { previous: '%7Bprevious%7D', next: '%7Bnext%7D' };

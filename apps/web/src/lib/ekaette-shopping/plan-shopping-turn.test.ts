@@ -42,3 +42,15 @@ it('asks the model to update a bounded shopping state and excludes an earlier pe
   expect(call.prompt).toContain('Any colour is fine now');
   expect(call.prompt).not.toContain('shopper@example.invalid');
 });
+
+it('leaves routing to the existing fallback when generation fails', async () => {
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockRejectedValueOnce(new Error('Provider unavailable'));
+  await expect(
+    planShoppingTurn({
+      currency: 'NGN',
+      messages: [{ role: 'user', content: 'How much is the iPhone 15?' }],
+      timeoutMs: 3000,
+    })
+  ).resolves.toBeNull();
+});

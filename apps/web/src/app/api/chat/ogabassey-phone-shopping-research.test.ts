@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
 import { answerPhoneShopping } from './ogabassey-phone-shopping';
 
 const user = (content: string) => ({ role: 'user' as const, content });
@@ -17,6 +18,64 @@ const iphone: ChatProductResult = {
   price: 550000,
   status: 'active',
 };
+
+it('distinguishes the better camera from the phone the shopper can afford', async () => {
+  const galaxy = {
+    ...iphone,
+    id: 'galaxy',
+    slug: 'galaxy-s22-ultra',
+    name: 'Samsung Galaxy S22 Ultra',
+    price: 650000,
+  };
+  const plannedIntent = compileShoppingIntent(
+    {
+      intent: 'recommend',
+      targets: [iphone.name.replace('Apple ', ''), galaxy.name].map(
+        (model) => ({
+          model,
+          storage: [],
+          colors: [],
+          conditions: [],
+        })
+      ),
+      priority: 'camera',
+      budget: { currency: 'NGN', amount: 600000, exclusive: false },
+    },
+    'NGN'
+  );
+  expect(plannedIntent).not.toBeNull();
+  const reply = await answerPhoneShopping({
+    messages: [user('Which camera is better if I can spend up to ₦600,000?')],
+    currency: 'NGN',
+    plannedIntent: plannedIntent ?? undefined,
+    search: async (name) => (name === 'iphone 16' ? [iphone] : [galaxy]),
+    inspect: async (slug) => ({
+      name: slug === iphone.slug ? iphone.name : galaxy.name,
+      slug,
+      currency: 'NGN',
+      price: slug === iphone.slug ? iphone.price : galaxy.price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+    research: async (product, topic) => ({
+      productName: product.name,
+      summary:
+        product.id === galaxy.id ? 'Dedicated telephoto lens' : 'Wide cameras',
+      source:
+        product.id === galaxy.id
+          ? 'https://samsung.com/'
+          : 'https://apple.com/',
+      topic,
+    }),
+    recommend: async () => 1,
+  });
+  expect(reply?.text).toContain(
+    'the manufacturer specs favor Samsung Galaxy S22 Ultra'
+  );
+  expect(reply?.text).toContain('Apple iPhone 16 fits your budget');
+  expect(reply?.text).not.toContain('couldn’t verify which phone is better');
+  expect(reply?.events[0]?.products.map(({ id }) => id)).toEqual(['iphone']);
+});
 
 it.each([
   false,

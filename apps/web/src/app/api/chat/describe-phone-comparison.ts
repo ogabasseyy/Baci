@@ -11,6 +11,7 @@ export function describePhoneComparison(input: {
   compareSameModel: boolean;
   qualitativeComparison: boolean;
   hasBudget: boolean;
+  featureChoice?: 0 | 1 | null;
   money: Intl.NumberFormat;
 }) {
   const {
@@ -21,6 +22,7 @@ export function describePhoneComparison(input: {
     compareSameModel,
     qualitativeComparison,
     hasBudget,
+    featureChoice,
     money,
   } = input;
   if (!first || !second) return [];
@@ -63,8 +65,16 @@ export function describePhoneComparison(input: {
     const available = firstAvailable ? first : second;
     lines.push(
       qualitativeComparison && hasBudget
-        ? `I can confirm ${available.productName} fits your budget. I couldn’t verify which phone is better for that feature.`
+        ? `I can confirm ${available.productName} fits your budget.${featureChoice == null ? ' I couldn’t verify which phone is better for that feature.' : ''}`
         : `If you’re buying now, ${available.productName} is the option I could confirm for your request.`
+    );
+  }
+  if (featureChoice != null) {
+    const favored = featureChoice === 0 ? first : second;
+    lines.push(
+      favored.facts?.min === undefined
+        ? `For your priority, the manufacturer specs favor ${favored.productName}, which I couldn’t confirm for your purchase requirements.`
+        : `For your priority, I’d choose ${favored.productName} based on the manufacturer specs below.`
     );
   }
   return lines;

@@ -55,3 +55,35 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
   });
   expect(mock.run.mock.calls[0][0].prior).toEqual(state);
 });
+
+it('hands control back to Chatwoot when the shared shopping turn fails', async () => {
+  mock.run.mockRejectedValueOnce(new Error('Catalog timed out'));
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [],
+      question: 'How much is the iPhone 15?',
+      deadlineMs: Date.now() + 15000,
+    })
+  ).resolves.toBeNull();
+});
+
+it('skips the engine when the deadline expired or the shop is outside the rollout', async () => {
+  mock.run.mockClear();
+  const input = {
+    tenant,
+    history: [],
+    question: 'How much is the iPhone 15?',
+    deadlineMs: Date.now() + 15000,
+  };
+  await expect(
+    tryChatwootPhoneShopping({ ...input, deadlineMs: 0 })
+  ).resolves.toBeNull();
+  await expect(
+    tryChatwootPhoneShopping({
+      ...input,
+      tenant: { ...tenant, merchantSlug: 'another-shop' },
+    })
+  ).resolves.toBeNull();
+  expect(mock.run).not.toHaveBeenCalled();
+});

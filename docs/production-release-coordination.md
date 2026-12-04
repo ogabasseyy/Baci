@@ -263,7 +263,11 @@ merchant’s decided `santa_savings_entries` rows where both
 `chatwoot_conversation_id` and `chatwoot_quarantined_at` are null. Use the oldest
 `submitted_at` in that set to check how long cases have been waiting. Backlog
 alerting should use this queue query. A successful tick can leave cases queued.
+The schedule continues after the submission window closes, so a late spike can
+delay staff follow-up while preserving each submitted letter and its verdict.
 
+Each shopper can enroll once in this campaign. A cancelled or spent plan keeps
+its entry, so the shopper cannot restart the challenge for a different device.
 The submitted letter, original device and verified verdict stay fixed after
 the campaign closes. A device swap requires a verified past campaign cutoff.
 Each entry has a foreign key to its campaign and campaign cutoffs are required.

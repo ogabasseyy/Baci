@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   authenticateResultShardReader,
-  parseResultEventScope,
   RESULT_READ_TICKET_GRACE_MS,
 } from './result-read-auth';
 import { signAdmissionTicket } from './ticket';
@@ -36,7 +35,7 @@ describe('authenticateResultShardReader', () => {
       request,
       { QUIZ_TICKET_SECRET: TICKET_SECRET },
       {
-        expectedEventId: parseResultEventScope(new URL(request.url)),
+        expectedEventId: '11111111-1111-4111-8111-111111111111',
         nowMs: expiresAtMs + 60 * 60 * 1000,
       }
     );
@@ -46,14 +45,6 @@ describe('authenticateResultShardReader', () => {
     expect(caller.customerId).toBe('customer-1');
     expect(caller.merchantId).toBe('22222222-2222-4222-8222-222222222222');
     expect(caller.eventId).toBe('11111111-1111-4111-8111-111111111111');
-  });
-
-  it('handles omitted result event scope and rejects malformed query values', () => {
-    const result = 'https://edge.example/api/quiz/attempts/a1/result';
-    expect(parseResultEventScope(new URL(result))).toBeUndefined();
-    expect(() =>
-      parseResultEventScope(new URL(`${result}?eventId=invalid`))
-    ).toThrow('Invalid eventId');
   });
 
   it('rejects a ticket past the 7-day read grace window', async () => {

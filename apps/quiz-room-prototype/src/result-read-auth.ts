@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { QuizRoomError, type QuizVerifiedBearerUser } from './contracts';
 import {
   requireConfiguredSecret,
@@ -17,17 +16,6 @@ export const RESULT_READ_TICKET_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 export interface ResultReadAuthEnv {
   QUIZ_JWT_SECRET?: string;
   QUIZ_TICKET_SECRET?: string;
-}
-
-const eventIdSchema = z.uuid();
-
-export function parseResultEventScope(url: URL): string | undefined {
-  const eventId = url.searchParams.get('eventId');
-  if (eventId === null) return;
-  if (!eventIdSchema.safeParse(eventId).success) {
-    throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid eventId', 400);
-  }
-  return eventId;
 }
 
 /**

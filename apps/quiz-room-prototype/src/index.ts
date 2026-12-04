@@ -52,15 +52,13 @@ import {
   orchestrateMaterializeShards,
   parseMaterializeShardsPayload,
 } from './materialize-shards-orchestrator';
+import { parseResultEventScope } from './parse-result-event-scope';
 import { persistRoomArchiveReceipt } from './persist-room-archive-receipt';
 import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
 } from './queue-consumer';
-import {
-  authenticateResultShardReader,
-  parseResultEventScope,
-} from './result-read-auth';
+import { authenticateResultShardReader } from './result-read-auth';
 import {
   computeResultShardIndex,
   type OriginWinnerAwardPayload,

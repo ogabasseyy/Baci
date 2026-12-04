@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import {
   collectPostCutoverFailures,
@@ -39,6 +40,47 @@ test('TestFlight cancels only superseded TestFlight runs and shares the non-canc
     workflow,
     /testflight_only:\n\s+description: 'Upload to TestFlight without submitting for App Review'\n\s+required: false\n\s+default: false\n\s+type: boolean/
   );
+});
+
+test('publishes only a verified replacement of the existing Ogabassey profile', () => {
+  const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const job = readJob(workflow, 'refresh-app-attest');
+  const step = readStep(job, 'Refresh and verify the existing Ogabassey profile');
+  const command = step?.run;
+  assert.ok(command, 'read the actual signing workflow command');
+  const stubs = `
+    git() {
+      case "$1/\${3:-}" in
+        clone/*) : ;;
+        -C/rev-parse) echo original ;;
+        -C/diff) printf '%s' "$FIXTURE_DIFF" ;;
+        -C/push) echo 'fixture-push' ;;
+        *) return 99 ;;
+      esac
+    }
+    bundle() { return "$FIXTURE_FASTLANE_STATUS"; }
+  `;
+  const profile = 'profiles/appstore/AppStore_com.ogabassey.app.mobileprovision';
+  for (const fixture of [
+    { diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: '', lane: 0, status: 0, pushes: false },
+    { diff: `M\t${profile}\nM\tcerts/dist/current.p12`, lane: 0, status: 1, pushes: false },
+    { diff: `A\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: `M\t${profile}`, lane: 3, status: 3, pushes: false },
+  ]) {
+    const result = spawnSync('bash', ['-c', stubs + command], {
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        FIXTURE_DIFF: fixture.diff,
+        FIXTURE_FASTLANE_STATUS: String(fixture.lane),
+        MATCH_GIT_URL: 'fixture-only',
+        OGABASSEY_MATCH_STAGING_CLONE: 'fixture-clone',
+      },
+    });
+    assert.equal(result.status, fixture.status, result.stdout + result.stderr);
+    assert.equal(result.stdout.includes('fixture-push'), fixture.pushes);
+  }
 });
 
 test('post-cutover checks fail if restored triggers are dropped or the gate marker returns', () => {

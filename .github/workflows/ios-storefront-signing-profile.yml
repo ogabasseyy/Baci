@@ -29,6 +29,9 @@ jobs:
           working-directory: apps/mobile-storefront
           bundler-cache: true
 
+      - name: Test production entitlement verification
+        run: ruby apps/mobile-storefront/fastlane/app_attest_profile.test.rb
+
       - name: Materialize App Store Connect API key
         env:
           ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
@@ -54,8 +57,13 @@ jobs:
           git clone --bare --single-branch --branch master "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
           original=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" rev-parse master)
           bundle exec fastlane ios refresh_app_attest_profile
-          changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-only "$original" master)
-          if [[ "$changed" != 'profiles/appstore/AppStore_com.ogabassey.app.mobileprovision' ]]; then
+          changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-status --no-renames "$original" master)
+          if [[ -z "$changed" ]]; then
+            echo 'The verified Ogabassey signing profile is unchanged.'
+            exit 0
+          fi
+          # Certificate rotation and other apps' profiles are separate operations.
+          if [[ "$changed" != $'M\tprofiles/appstore/AppStore_com.ogabassey.app.mobileprovision' ]]; then
             echo '::error::Expected only the existing Ogabassey App Store provisioning profile to change.'
             exit 1
           fi

@@ -1,5 +1,5 @@
 def refresh_storefront_app_attest_profile!
-  signing_clone = ENV.fetch("OGABASSEY_MATCH_STAGING_CLONE")
+  signing_clone = ENV["OGABASSEY_MATCH_STAGING_CLONE"].to_s
   UI.user_error!("A local signing repository clone is required") unless File.directory?(signing_clone)
   UI.user_error!("The signing repository passphrase is required") if ENV["MATCH_PASSWORD"].to_s.empty?
 
@@ -29,9 +29,10 @@ def refresh_storefront_app_attest_profile!
     skip_docs: true
   )
 
-  profile_path = ENV.fetch(Match::Utils.environment_variable_name_profile_path(
+  profile_path = ENV[Match::Utils.environment_variable_name_profile_path(
     app_identifier: BUNDLE_ID, type: "appstore", platform: "ios"
-  ))
+  )].to_s
+  UI.user_error!("Fastlane did not report a path for the refreshed signing profile") if profile_path.empty?
   entitlements = FastlaneCore::ProvisioningProfile.parse(profile_path).fetch("Entitlements")
   unless entitlements["application-identifier"] == "6QLNK7TXM3.#{BUNDLE_ID}" &&
          entitlements["com.apple.developer.devicecheck.appattest-environment"] == "production" &&

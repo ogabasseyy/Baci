@@ -15,7 +15,7 @@ VALUES ('efaf0000-0000-4000-8000-000000000031','efaf0000-0000-4000-8000-00000000
 INSERT INTO public.oxygen_workflows(id,order_id,merchant_id,customer_id,environment,stage)
 VALUES ('efaf0000-0000-4000-8000-000000000041','efaf0000-0000-4000-8000-000000000031','efaf0000-0000-4000-8000-000000000011','efaf0000-0000-4000-8000-000000000021','production','eligibility_required');
 INSERT INTO oxygen_private.commands(id,workflow_id,idempotency_key,expected_version,channel,command,status,completed_at)
-VALUES ('efaf0000-0000-4000-8000-000000000051','efaf0000-0000-4000-8000-000000000041','efaf0000-0000-4000-8000-000000000061',0,'mobile','{"action":"refresh_eligibility"}','succeeded',now()-interval '1 minute');
+VALUES ('efaf0000-0000-4000-8000-000000000051','efaf0000-0000-4000-8000-000000000041','efaf0000-0000-4000-8000-000000000061',0,'mobile','{"action":"refresh_eligibility"}','failed',now()-interval '1 minute');
 INSERT INTO oxygen_private.attempt_diagnostics(command_id,workflow_id,diagnostic)
 VALUES ('efaf0000-0000-4000-8000-000000000051','efaf0000-0000-4000-8000-000000000041',
  '{"httpStatus":400,"operation":"eligibility","outcome":"rejected","providerMessage":" We have sent the account linking details to link your account to your email. "}');
@@ -35,6 +35,8 @@ BEGIN
   THEN RAISE EXCEPTION 'Another customer received an application'; END IF;
 END $$;
 RESET ROLE;
+-- oxygen_finish_failure commits failure completion and its diagnostic together.
+-- A newer successful check has no failure diagnostic and clears the older reminder.
 INSERT INTO oxygen_private.commands(id,workflow_id,idempotency_key,expected_version,channel,command,status,completed_at)
 VALUES ('efaf0000-0000-4000-8000-000000000052','efaf0000-0000-4000-8000-000000000041','efaf0000-0000-4000-8000-000000000062',1,'mobile','{"action":"refresh_eligibility"}','succeeded',now());
 SET LOCAL ROLE authenticated;

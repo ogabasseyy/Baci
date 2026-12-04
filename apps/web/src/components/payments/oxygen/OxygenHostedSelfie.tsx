@@ -79,14 +79,14 @@ export function OxygenHostedSelfie({
   );
   const retryFromHint = useEffectEvent(() => status.retry());
   useEffect(() => {
-    if (!external) return;
+    if (!external || !workflowId) return;
     function onVisibilityChange() {
       if (document.visibilityState === 'visible') retryFromHint();
     }
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () =>
       document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [external]);
+  }, [external, workflowId]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (
@@ -147,7 +147,7 @@ export function OxygenHostedSelfie({
         />
       ) : external ? (
         <OxygenExternalSelfieWait
-          onCheck={status.retry}
+          onCheck={workflowId ? status.retry : undefined}
           onBack={() => setExternal(false)}
         />
       ) : trustedOrigin &&
@@ -196,7 +196,7 @@ export function OxygenHostedSelfie({
                 }
                 setExternal(true);
                 setConfirming(false);
-                status.retry();
+                if (workflowId) status.retry();
               }}
               className="mb-3 flex min-h-11 items-center justify-center rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-900"
             >

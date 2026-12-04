@@ -87,7 +87,19 @@ BEGIN
   THEN RAISE EXCEPTION 'missing DOB renewed stale adult admission'; END IF;
   RESET ROLE;
 
-  UPDATE private.quiz_edge_admission_age_blocks SET blocked_at = now() - interval '8 days'
+  -- The pass can remain valid after seven days because signing happens after
+  -- the origin subject read and the Worker tolerates up to 30 seconds of skew.
+  UPDATE private.quiz_edge_admission_age_blocks
+  SET blocked_at = statement_timestamp() - interval '7 days 30 seconds'
+  WHERE customer_id = player;
+  SET LOCAL ROLE quiz_edge_batch_worker;
+  IF public.read_quiz_edge_source_control_v2(first_event)->'admissionAgeBlockedCustomerIds'
+    IS DISTINCT FROM jsonb_build_array(player)
+  THEN RAISE EXCEPTION 'age marker expired while a cached pass could still be valid'; END IF;
+  RESET ROLE;
+
+  UPDATE private.quiz_edge_admission_age_blocks
+  SET blocked_at = statement_timestamp() - interval '8 days 1 second'
   WHERE customer_id = player;
   SET LOCAL ROLE quiz_edge_batch_worker;
   IF public.read_quiz_edge_source_control_v2(first_event)->'admissionAgeBlockedCustomerIds' IS DISTINCT FROM '[]'::jsonb

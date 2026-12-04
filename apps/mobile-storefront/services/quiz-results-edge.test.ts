@@ -89,7 +89,7 @@ describe('Edge shard result reads', () => {
     expect(result).toMatchObject({ availability: 'final', rank: 3 });
     expect(requestQuizV2).not.toHaveBeenCalled();
     expect(global.fetch).toHaveBeenCalledWith(
-      `https://quiz-edge.example.workers.dev/api/quiz/attempts/${VALID_RESULT.attemptId}/result`,
+      `https://quiz-edge.example.workers.dev/api/quiz/attempts/${VALID_RESULT.attemptId}/result?eventId=${EDGE_SESSION.eventId}`,
       expect.objectContaining({
         headers: expect.objectContaining({
           'X-Baci-Quiz-Ticket': 'bqt1.payload.sig',

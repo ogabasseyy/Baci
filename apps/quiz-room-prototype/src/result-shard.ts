@@ -193,13 +193,23 @@ export class ResultShardEngine {
    * Does NOT require a play ticket or original deviceHash.
    * Zero origin/PostgREST calls for ordinary non-winner viewers (`hasAward === false`).
    */
-  getEventIdForAttempt(attemptId: string): string | null {
+  getEventIdForAttempt(
+    attemptId: string,
+    reader?: { callerUserId: string; expectedEventId?: string }
+  ): string | null {
     this.persistence.ensureSchemaSync();
-    const row = this.storage.exec<{ event_id: string }>(
-      `SELECT event_id FROM shard_results WHERE attempt_id = ?`,
+    const row = this.storage.exec<Pick<ShardResultRow, 'event_id' | 'user_id'>>(
+      `SELECT event_id, user_id FROM shard_results WHERE attempt_id = ?`,
       attemptId
     ).rows[0];
-    return row?.event_id ?? null;
+    if (
+      !row ||
+      (reader && row.user_id !== reader.callerUserId) ||
+      (reader?.expectedEventId && row.event_id !== reader.expectedEventId)
+    ) {
+      return null;
+    }
+    return row.event_id;
   }
 
   hasCurrentPublicationMarker(eventId: string): boolean {
@@ -266,16 +276,9 @@ export class ResultShardEngine {
       };
     }
 
-    if (params.expectedEventId && row.event_id !== params.expectedEventId) {
-      throw new QuizRoomError(
-        'QUIZ_EVENT_MISMATCH',
-        'Caller credentials are not scoped to this attempt event',
-        403
-      );
-    }
-
     if (
       row.user_id !== params.callerUserId ||
+      (params.expectedEventId && row.event_id !== params.expectedEventId) ||
       (params.manifestFallback &&
         (!row.publication_version || row.has_award === 1)) ||
       this.controlState.isCustomerDeleted(row.customer_id) ||

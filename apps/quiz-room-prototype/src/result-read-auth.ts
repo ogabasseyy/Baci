@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { QuizRoomError, type QuizVerifiedBearerUser } from './contracts';
 import {
   requireConfiguredSecret,
@@ -18,6 +19,17 @@ export interface ResultReadAuthEnv {
   QUIZ_TICKET_SECRET?: string;
 }
 
+const eventIdSchema = z.uuid();
+
+export function parseResultEventScope(url: URL): string | undefined {
+  const eventId = url.searchParams.get('eventId');
+  if (eventId === null) return;
+  if (!eventIdSchema.safeParse(eventId).success) {
+    throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid eventId', 400);
+  }
+  return eventId;
+}
+
 /**
  * Authenticates a player read against ResultShardDO (`GET /result` or
  * `GET /leaderboard`). Accepts either:
@@ -28,7 +40,11 @@ export interface ResultReadAuthEnv {
 export async function authenticateResultShardReader(
   request: Request,
   env: ResultReadAuthEnv,
-  options: { expectedEventId?: string; nowMs?: number } = {}
+  options: {
+    expectedEventId?: string;
+    nowMs?: number;
+    requireCustomerScope?: boolean;
+  } = {}
 ): Promise<QuizVerifiedBearerUser & { resultRoomId?: string }> {
   const nowMs = options.nowMs ?? Date.now();
   const ticketHeader = request.headers.get('X-Baci-Quiz-Ticket')?.trim();
@@ -62,7 +78,22 @@ export async function authenticateResultShardReader(
     secret: jwtSecret,
     nowMs,
   });
-  if (options.expectedEventId && (!user.merchantId || !user.customerId)) {
+  if (
+    options.expectedEventId &&
+    user.eventId &&
+    user.eventId !== options.expectedEventId
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_EVENT_MISMATCH',
+      'Bearer credentials do not match event',
+      403
+    );
+  }
+  if (
+    options.expectedEventId &&
+    options.requireCustomerScope !== false &&
+    (!user.merchantId || !user.customerId)
+  ) {
     throw new QuizRoomError(
       'QUIZ_JWT_CLAIMS_MISSING',
       'Bearer JWT missing required merchantId or customerId claims',

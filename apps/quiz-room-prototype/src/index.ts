@@ -57,7 +57,10 @@ import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
 } from './queue-consumer';
-import { authenticateResultShardReader } from './result-read-auth';
+import {
+  authenticateResultShardReader,
+  parseResultEventScope,
+} from './result-read-auth';
 import {
   computeResultShardIndex,
   type OriginWinnerAwardPayload,
@@ -827,7 +830,10 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           ticketRoomId?: string;
           ticketCustomerId?: string;
         }>(request);
-        const eventId = this.defaultEngine.getEventIdForAttempt(body.attemptId);
+        const eventId = this.defaultEngine.getEventIdForAttempt(
+          body.attemptId,
+          body
+        );
         if (
           !eventId &&
           body.expectedEventId &&
@@ -2044,7 +2050,11 @@ export default {
       const resultMatch = /^\/api\/quiz\/attempts\/([^/]+)\/result$/.exec(path);
       if (request.method === 'GET' && resultMatch?.[1]) {
         const attemptId = resultMatch[1];
-        const user = await authenticateResultShardReader(request, env);
+        const expectedEventId = parseResultEventScope(url);
+        const user = await authenticateResultShardReader(request, env, {
+          expectedEventId,
+          requireCustomerScope: false,
+        });
         const shardIdx = await computeResultShardIndex(
           attemptId,
           user.userId,
@@ -2059,7 +2069,7 @@ export default {
           body: JSON.stringify({
             attemptId,
             callerUserId: user.userId,
-            expectedEventId: user.eventId,
+            expectedEventId: user.eventId ?? expectedEventId,
             ticketRoomId: user.resultRoomId,
             ticketCustomerId: user.resultRoomId ? user.customerId : undefined,
             authorizationHeader:

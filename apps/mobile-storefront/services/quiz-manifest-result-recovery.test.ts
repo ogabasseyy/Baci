@@ -154,7 +154,7 @@ it.each([
       `${baseUrl}/api/quiz/attempts/active?eventId=${eventId}`,
       ...(hasAttemptTicket
         ? [
-            `https://quiz-edge.example.workers.dev/api/quiz/attempts/${attemptId}/result`,
+            `https://quiz-edge.example.workers.dev/api/quiz/attempts/${attemptId}/result?eventId=${eventId}`,
           ]
         : []),
       `${baseUrl}/api/quiz/attempts/${attemptId}/result?eventId=${eventId}`,

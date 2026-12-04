@@ -101,7 +101,11 @@ it('recovers the owned terminal attempt and result without replaying origin read
         expectedEventId: 'other-event',
         manifestFallback: true,
       })
-    ).rejects.toMatchObject({ code: 'QUIZ_EVENT_MISMATCH', status: 403 });
+    ).resolves.toEqual({
+      attemptId: attempt.attemptId,
+      availability: 'unavailable',
+      reason: 'not_found',
+    });
     await expect(
       shard.getAttemptResult({
         attemptId: attempt.attemptId,

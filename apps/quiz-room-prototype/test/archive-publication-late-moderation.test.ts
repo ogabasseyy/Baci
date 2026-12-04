@@ -6,6 +6,7 @@ import {
   QuizControlStateStore,
 } from '../src/control-state';
 import { CoordinatorPrivacyStore } from '../src/coordinator-privacy-store';
+import { quizPublicLeaderboardAlias } from '../src/crypto';
 import { orchestrateMaterializeShards } from '../src/materialize-shards-orchestrator';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { ResultShardEngine } from '../src/result-shard';
@@ -23,18 +24,22 @@ it('withholds publication until late disqualification compacts ranks on ticketed
   const version = 'a'.repeat(64);
   const secret = 'archive-key';
   const disqualifiedAttemptId = 'b8400000-0000-4000-8000-000000000700';
+  const suppressedAttemptId = 'b8400000-0000-4000-8000-000000000701';
+  const deletedCustomerId = 'b8400000-0000-4000-8000-000000000002';
   const db = new NodeSqliteAdapter();
   const job = new ArchiveSettlement(db);
   const privacy = new CoordinatorPrivacyStore(db);
   const authoritative = createEmptyControlState(now);
   const control = new QuizControlStateStore(authoritative);
   const shards = new Map<string, ResultShardEngine>();
+  const shardStorage = new Map<string, NodeSqliteAdapter>();
   onTestFinished(() => db.close());
   const getShard = (name: string) => {
     let shard = shards.get(name);
     if (!shard) {
       const storage = new NodeSqliteAdapter();
       onTestFinished(() => storage.close());
+      shardStorage.set(name, storage);
       shard = new ResultShardEngine({
         storage,
         controlState: control,
@@ -56,9 +61,23 @@ it('withholds publication until late disqualification compacts ranks on ticketed
         : { size: Buffer.byteLength(value), text: async () => value };
     },
   };
+  const storedUsernames = (attemptId: string) =>
+    ['attempt-shard:0', `${eventId}:shard:0`].map(
+      (name) =>
+        shardStorage
+          .get(name)
+          ?.exec<{ leaderboard_username: string }>(
+            'SELECT leaderboard_username FROM shard_results WHERE attempt_id = ?',
+            attemptId
+          ).rows[0]?.leaderboard_username
+    );
+  const moderatedAttempts: Partial<Record<number, string>> = {
+    700: disqualifiedAttemptId,
+    701: suppressedAttemptId,
+  };
   const rows: ArchiveAttempt[] = Array.from({ length: 701 }, (_, index) => ({
-    attemptId: index === 699 ? disqualifiedAttemptId : `a${index + 1}`,
-    customerId: `c${index + 1}`,
+    attemptId: moderatedAttempts[index + 1] ?? `a${index + 1}`,
+    customerId: index === 1 ? deletedCustomerId : `c${index + 1}`,
     userId: `u${index + 1}`,
     merchantId: 'm',
     leaderboardUsername: `Player ${index + 1}`,
@@ -89,7 +108,7 @@ it('withholds publication until late disqualification compacts ranks on ticketed
       roomId,
     });
   const leaderboardPath = '/api/quiz/leaderboard?eventId=event';
-  const promotedPath = '/api/quiz/attempts/a701/result';
+  const promotedPath = `/api/quiz/attempts/${suppressedAttemptId}/result`;
   const disqualifiedPath = `/api/quiz/attempts/${disqualifiedAttemptId}/result`;
   const refreshControl = () => {
     const snapshot = privacy.applyOverlay(eventId, authoritative);
@@ -139,12 +158,17 @@ it('withholds publication until late disqualification compacts ranks on ticketed
           await expect(readAs(701, leaderboardPath)).resolves.toMatchObject({
             status: 'live_hidden',
           });
+          expect(storedUsernames(suppressedAttemptId)).toEqual([
+            'Player 701',
+            'Player 701',
+          ]);
+          expect(storedUsernames('a2')).toEqual(['Player 2', 'Player 2']);
           checkedBeforeReranking = true;
           return {
             blockedAttemptIds: [disqualifiedAttemptId],
             blockedCustomerIds: [],
-            deletedCustomerIds: [],
-            suppressedAttemptIds: [],
+            deletedCustomerIds: [deletedCustomerId],
+            suppressedAttemptIds: [suppressedAttemptId],
             nextCursor: null,
           };
         default:
@@ -188,6 +212,16 @@ it('withholds publication until late disqualification compacts ranks on ticketed
 
   expect(checkedBeforeReranking).toBe(true);
   expect(job.committedVersion(eventId)).toBe(version);
+  const suppressedAlias = await quizPublicLeaderboardAlias(eventId, 'c701');
+  const deletedAlias = await quizPublicLeaderboardAlias(
+    eventId,
+    deletedCustomerId
+  );
+  expect(storedUsernames(suppressedAttemptId)).toEqual([
+    suppressedAlias,
+    suppressedAlias,
+  ]);
+  expect(storedUsernames('a2')).toEqual([deletedAlias, deletedAlias]);
   await expect(readAs(701, promotedPath)).resolves.toMatchObject({
     availability: 'final',
     rank: 700,

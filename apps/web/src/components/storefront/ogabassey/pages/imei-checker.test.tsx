@@ -8,17 +8,12 @@ import { getDisplayTier } from './imei-checker-tiers';
 const fetchMock = vi.fn();
 const mocks = vi.hoisted(() => ({
   useMerchantSafe: vi.fn(),
-  captureClientEvent: vi.fn(),
   availableTierKeys: null as ImeiServiceTierKey[] | null,
   availabilityFailed: false,
   retryAvailability: vi.fn(),
 }));
 
 vi.stubGlobal('fetch', fetchMock);
-
-vi.mock('@/lib/posthog/capture-client-event', () => ({
-  captureClientEvent: mocks.captureClientEvent,
-}));
 
 vi.mock('./use-imei-runtime-availability', () => ({
   useImeiRuntimeAvailability: () => ({
@@ -59,7 +54,6 @@ describe('OgabasseyImeiChecker', () => {
     mocks.retryAvailability.mockClear();
     document.cookie = 'csrf-token=test-csrf-token; path=/';
     fetchMock.mockReset();
-    mocks.captureClientEvent.mockClear();
     mocks.useMerchantSafe.mockReturnValue({
       basePath: '/ogabassey',
       merchant: { slug: 'ogabassey' },
@@ -358,18 +352,6 @@ describe('OgabasseyImeiChecker', () => {
     expect(
       screen.queryByRole('link', { name: /fund wallet/i })
     ).not.toBeInTheDocument();
-    expect(mocks.captureClientEvent.mock.calls).toEqual([
-      [
-        'imei_check_attempted',
-        {
-          merchant_slug: 'ogabassey',
-          service_tier: 'full',
-          device_category: 'smartphone',
-          payment_currency: 'NGN',
-          source: 'checker',
-        },
-      ],
-    ]);
   });
 
   it('links to the wallet funding flow when the wallet balance is insufficient', async () => {
@@ -704,7 +686,6 @@ describe('OgabasseyImeiChecker', () => {
     );
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(mocks.captureClientEvent).not.toHaveBeenCalled();
   });
 
   it('marks the error banner as an alert for assistive technology', async () => {

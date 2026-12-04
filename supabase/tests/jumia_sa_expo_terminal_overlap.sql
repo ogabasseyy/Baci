@@ -5,6 +5,11 @@ SET fixture.sa_expo_commit='on';
 BEGIN;
 SET LOCAL fixture.sa_expo_commit='off';
 \endif
+\if :{?sa_expo_carry_only}
+SET fixture.sa_expo_carry_only='on';
+\else
+SET fixture.sa_expo_carry_only='off';
+\endif
 SET TIME ZONE 'UTC';
 SET plpgsql.check_asserts=on;
 SET synchronous_commit=on;
@@ -54,8 +59,9 @@ DECLARE
   seen text; created text; ord text; listing text;
   first_lease uuid; next_lease uuid; renewed uuid; last_lease uuid; canonical uuid; child uuid; cache uuid;
   permit jsonb; attempt uuid; projection jsonb; items jsonb; frame jsonb; obs jsonb; expo_frame jsonb;
-  ref jsonb; history jsonb; v text; negative boolean; denied_role text; other_lease uuid;
+  ref jsonb; history jsonb; prior_cache jsonb; typed_carry jsonb; v text; negative boolean; denied_role text; other_lease uuid;
   commit_enabled constant boolean:=current_setting('fixture.sa_expo_commit')='on';
+  carry_only constant boolean:=current_setting('fixture.sa_expo_carry_only')='on';
 BEGIN
   FOREACH scenario IN ARRAY ARRAY['negative','delivered','child-drift'] LOOP
     negative:=scenario<>'delivered';
@@ -113,6 +119,22 @@ BEGIN
       IF commit_enabled THEN COMMIT; END IF;
       ASSERT jumia_order_private.order_expo_terminal('read',ref)=ref||'{"status":"no-reachable-devices"}',
         'lost settlement ACK was not observable after commit';
+      IF NOT carry_only THEN
+        SELECT jsonb_build_array(to_jsonb(f),f.xmin::text,f.ctid::text,to_jsonb(d),d.xmin::text,d.ctid::text) INTO typed_carry
+          FROM jumia_order_private.expo_notification_frame f JOIN jumia_order_private.expo_no_reachable_devices d USING(attempt_id)
+          WHERE f.attempt_id=attempt;
+        SET LOCAL synchronous_commit=off;
+        ASSERT NOT jumia_order_private.finish_work_window(first_lease,first_upper),
+          'non-durable session advanced the current negative checkpoint';
+        ASSERT (SELECT completed_cursor IS NULL AND completed_lease_id IS NULL
+          FROM jumia_order_private.native_checkpoint WHERE integration_id=i);
+        ASSERT (SELECT state='open' FROM jumia_order_private.lease WHERE id=first_lease);
+        ASSERT NOT EXISTS(SELECT FROM jumia_order_private.notification_receipt WHERE attempt_id=attempt AND delivered_at IS NOT NULL);
+        ASSERT (SELECT jsonb_build_array(to_jsonb(f),f.xmin::text,f.ctid::text,to_jsonb(d),d.xmin::text,d.ctid::text)=typed_carry
+          FROM jumia_order_private.expo_notification_frame f JOIN jumia_order_private.expo_no_reachable_devices d USING(attempt_id)
+          WHERE f.attempt_id=attempt);
+        SET LOCAL synchronous_commit=on;
+      END IF;
       IF scenario='child-drift' THEN
         PERFORM pg_sleep_until((SELECT expires_at FROM jumia_order_private.lease WHERE id=first_lease));
         first_lease:=jumia_order_private.renew_native_order_window(first_lease,first_lease,pg_temp.sa_expo_observe(s));
@@ -144,6 +166,15 @@ BEGIN
     items:=jsonb_set(jsonb_set(items,'{0,name}','"Refreshed Item"'),'{0,item_description}','"Refreshed Item"');
     frame:=jsonb_set(frame,'{items,0,product,name}','"Refreshed Item"');
     ASSERT jumia_order_private.work_cache_frame_matches(projection,items,frame),'fixture fresh item and cache do not match';
+    IF negative THEN
+      SELECT jsonb_build_array(to_jsonb(j),j.xmin::text,j.ctid::text) INTO prior_cache FROM public.jumia_orders j WHERE j.id=cache;
+      SET LOCAL synchronous_commit=off;
+      ASSERT jumia_order_private.import_work_member_with_cache(next_lease,ord,listing,projection,items,frame) IS NULL,
+        'non-durable session admitted historical negative carry';
+      ASSERT (SELECT jsonb_build_array(to_jsonb(j),j.xmin::text,j.ctid::text)=prior_cache FROM public.jumia_orders j WHERE j.id=cache);
+      ASSERT NOT EXISTS (SELECT FROM jumia_order_private.work_overlap h WHERE h.window_id=next_lease AND h.order_id=ord);
+      SET LOCAL synchronous_commit=on;
+    END IF;
     ASSERT jumia_order_private.import_work_member_with_cache(next_lease,ord,listing,projection,items,frame)->>'canonicalId'=canonical::text,
       'ordinary SA overlap did not carry the exact finished '||scenario||' receipt';
     ASSERT (SELECT notification_sent=NOT negative FROM public.jumia_orders WHERE id=cache),
@@ -153,6 +184,16 @@ BEGIN
       ref:=ref||jsonb_build_object('leaseId',next_lease);
       ASSERT pg_temp.sa_expo_signed(next_lease,ord,canonical) IS NULL,'successor obtained a second signed claim';
       ASSERT jumia_order_private.order_expo_terminal('read',ref)=ref||'{"status":"no-reachable-devices"}';
+      SELECT jsonb_build_array(to_jsonb(h),h.xmin::text,h.ctid::text) INTO STRICT typed_carry
+        FROM jumia_order_private.work_overlap h WHERE h.window_id=next_lease AND h.order_id=ord;
+      SET LOCAL synchronous_commit=off;
+      ASSERT NOT jumia_order_private.finish_work_window(next_lease,next_upper),
+        'non-durable session advanced a carried negative checkpoint';
+      ASSERT (SELECT completed_cursor=first_upper AND completed_lease_id=first_lease
+        FROM jumia_order_private.native_checkpoint WHERE integration_id=i);
+      ASSERT (SELECT jsonb_build_array(to_jsonb(h),h.xmin::text,h.ctid::text)=typed_carry
+        FROM jumia_order_private.work_overlap h WHERE h.window_id=next_lease AND h.order_id=ord);
+      SET LOCAL synchronous_commit=on;
       ASSERT jumia_order_private.order_expo_terminal('read',ref||jsonb_build_object('canonicalId',gen_random_uuid())) IS NULL;
       IF other_lease IS NOT NULL THEN
         ASSERT jumia_order_private.order_expo_terminal('read',ref||jsonb_build_object('leaseId',other_lease)) IS NULL,
@@ -181,7 +222,9 @@ BEGIN
       next_lease:=renewed;
     ELSE
       ASSERT pg_temp.sa_expo_signed(next_lease,ord,canonical)='{"status":"delivered"}';
-      ASSERT jumia_order_private.finish_work_window(next_lease,next_upper);
+      SET LOCAL synchronous_commit=off;
+      ASSERT jumia_order_private.finish_work_window(next_lease,next_upper),'genuine delivery completion changed';
+      SET LOCAL synchronous_commit=on;
     END IF;
     IF commit_enabled THEN COMMIT; END IF;
     ASSERT jumia_order_private.finish_work_window(next_lease,next_upper),'lost successor finish ACK did not recover';

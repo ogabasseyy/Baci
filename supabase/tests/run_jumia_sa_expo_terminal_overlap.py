@@ -16,9 +16,10 @@ OVERLAP = "20261203212000_jumia_sa_expo_terminal_overlap"
 
 
 def main():
-    if sys.argv[1:] not in ([], ["--before-migration"]):
-        raise SystemExit("usage: run_jumia_sa_expo_terminal_overlap.py [--before-migration]")
-    before = bool(sys.argv[1:])
+    if sys.argv[1:] not in ([], ["--before-migration"], ["--durability-carry-only"]):
+        raise SystemExit("usage: run_jumia_sa_expo_terminal_overlap.py [--before-migration|--durability-carry-only]")
+    before = sys.argv[1:] == ["--before-migration"]
+    carry_only = sys.argv[1:] == ["--durability-carry-only"]
     env = {"PATH": os.environ["PATH"], "LC_ALL": "C"}
     version = subprocess.check_output(["postgres", "--version"], env=env, text=True, timeout=5).strip()
     if not version.startswith("postgres (PostgreSQL) 17."):
@@ -68,7 +69,8 @@ def main():
                 if acl_snapshot(psql, env) != acl:
                     raise RuntimeError("SA overlap changed existing public or role ACLs")
             sql_check = ["-f", HERE / "jumia_sa_expo_terminal_overlap.sql"]
-            subprocess.run(psql + ["-v", "sa_expo_commit=1"] + sql_check, check=True, env=env, timeout=35)
+            probes = ["-v", "sa_expo_carry_only=1"] if carry_only else []
+            subprocess.run(psql + ["-v", "sa_expo_commit=1"] + probes + sql_check, check=True, env=env, timeout=35)
             if not before:
                 subprocess.run(psql + sql_check, check=True, env=env, timeout=35)
                 subprocess.run(psql + ["-f", HERE / "jumia_order_expo_terminal.sql",

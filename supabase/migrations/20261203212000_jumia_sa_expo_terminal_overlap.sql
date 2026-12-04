@@ -12,7 +12,10 @@ CREATE FUNCTION jumia_order_private.sa_expo_negative_origin(l jumia_order_privat
 RETURNS uuid LANGUAGE plpgsql VOLATILE STRICT SECURITY INVOKER SET search_path='' AS $$
 DECLARE origin_window uuid;
 BEGIN
-  IF l.oauth_family_id IS NOT NULL OR l.authorization_id IS NULL OR n.delivered_at IS NOT NULL
+  -- Completion and carry call this directly, so keep the original terminal
+  -- command's durability fence here as well as at its read/write dispatcher.
+  IF current_setting('synchronous_commit') IS DISTINCT FROM 'on' OR current_setting('fsync') IS DISTINCT FROM 'on'
+    OR l.oauth_family_id IS NOT NULL OR l.authorization_id IS NULL OR n.delivered_at IS NOT NULL
     OR ROW(l.environment,l.merchant_id,l.shop_id,l.marketplace_key) IS DISTINCT FROM
       ROW(n.environment,n.merchant_id,n.shop_id,n.marketplace_key) THEN RETURN NULL; END IF;
   SELECT w.id INTO origin_window FROM jumia_order_private.lease o

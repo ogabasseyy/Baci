@@ -28,13 +28,29 @@ import { createPublicClient } from '@/lib/supabase/public';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { planShoppingTurn } from './plan-shopping-turn';
-import { preserveShoppingBudgets } from './preserve-shopping-budgets';
+import {
+  preserveShoppingBudgets,
+  referencesPreviousComparison,
+} from './preserve-shopping-budgets';
 import { rankPhoneSpecs } from './rank-phone-specs';
 
 function matchesNamedPhones(
+  latest: string,
   named: ReturnType<typeof matchOgabasseyPhoneModels>,
-  targets: string[]
+  targets: string[],
+  prior?: ShoppingState
 ) {
+  if (
+    named.length === 1 &&
+    targets.length === 2 &&
+    prior?.targets.length === 2 &&
+    referencesPreviousComparison(latest)
+  ) {
+    return (
+      prior.targets.every(({ model }, index) => targets[index] === model) &&
+      targets.includes(named[0].model)
+    );
+  }
   if (!named.length) return true;
   return (
     named.length === targets.length &&
@@ -120,7 +136,13 @@ export async function runPhoneShoppingTurn(input: {
     : null;
   if (plan && !proposedIntent) return null;
   const plannedIntent =
-    proposedIntent && matchesNamedPhones(latestModels, proposedIntent.targets)
+    proposedIntent &&
+    matchesNamedPhones(
+      latest.content,
+      latestModels,
+      proposedIntent.targets,
+      prior
+    )
       ? proposedIntent
       : null;
   if (!plannedIntent && !input.legacyFallback) return null;
@@ -136,7 +158,10 @@ export async function runPhoneShoppingTurn(input: {
       if (signal.aborted) return null;
       const client = createPublicClient({
         clientInfo: 'baci-chat-phone-facts',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
+        // The snapshot reader retries transient failures. Bound each fetch
+        // while keeping the parent deadline across both attempts.
+        timeoutMs: 2500,
+        signal,
       });
       const snapshot = await readStorefrontPdpCoreSnapshot(client, {
         merchantId: tenant.merchantId,

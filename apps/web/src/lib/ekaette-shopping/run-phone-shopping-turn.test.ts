@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { createPublicClient } from '@/lib/supabase/public';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
 const mock = vi.hoisted(() => ({
@@ -113,6 +114,11 @@ it('reloads the exact price on a stateful follow-up and keeps only verified cata
   expect(mock.snapshot).toHaveBeenLastCalledWith(undefined, {
     merchantId,
     productSlug: 'iphone-15',
+  });
+  expect(createPublicClient).toHaveBeenLastCalledWith({
+    clientInfo: 'baci-chat-phone-facts',
+    signal: expect.any(AbortSignal),
+    timeoutMs: 2500,
   });
 });
 
@@ -268,6 +274,41 @@ it.each([
     })
   ).resolves.toBeNull();
   expect(mock.search).not.toHaveBeenCalled();
+});
+
+it.each([
+  [['iPhone 15', 'Galaxy S24'], true],
+  [['Galaxy S24', 'iPhone 15'], false],
+  [['iPhone 15', 'Galaxy S24 Ultra'], false],
+])('validates plural comparison references against the preceding pair: %j', async (models, valid) => {
+  const targets = [
+    { ...plan.targets[0], model: 'iphone 15' },
+    { ...plan.targets[0], model: 'galaxy s24' },
+  ];
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'compare',
+    targets: models.map((model) => ({ ...plan.targets[0], model })),
+  });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: { version: 1, targets, budget: null },
+    messages: [user('Compare them, but keep iPhone 15 under ₦500,000')],
+  });
+  if (valid) {
+    expect(turn?.state?.targets.map(({ model }) => model)).toEqual(
+      targets.map(({ model }) => model)
+    );
+    expect(turn?.state?.budget).toBeNull();
+    expect(turn?.state?.targets.map(({ budget }) => budget?.amount)).toEqual([
+      500000,
+      undefined,
+    ]);
+    expect(mock.search).toHaveBeenCalledTimes(2);
+  } else {
+    expect(turn).toBeNull();
+    expect(mock.search).not.toHaveBeenCalled();
+  }
 });
 
 it('does not send accessory requests or personal information to the shopping planner', async () => {

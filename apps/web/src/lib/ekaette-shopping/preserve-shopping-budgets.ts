@@ -1,3 +1,4 @@
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
 import { getOgabasseyComparisonBudgets } from '@/app/api/chat/get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
@@ -9,6 +10,14 @@ const REFERENCED_CEILING =
   /\b(first|second|former|latter)(?:\s+(?:one|phone|option|model))?(?:\s*[,;:]\s*|\s+)(?:(?:keep|cap|limit)\s+(?:it\s+)?|(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?=under\b|below\b|within\b|up to\b|less than\b|at most\b|no more than\b)/gi;
 const EXPLICIT_TARGET_SCOPE =
   /\b(?:for|on|keep|cap|limit)\s+(?:the\s+)?(first|second|former|latter)\b/gi;
+const NAMED_CEILING =
+  /^\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?:under|below|within|up to|less than|at most|no more than)\b/i;
+
+export function referencesPreviousComparison(text: string) {
+  return /\b(?:compare (?:them|both)|which of (?:them|(?:the )?two|both))\b/i.test(
+    text
+  );
+}
 
 function referenceIndex(label: string) {
   return /^(?:first|former)$/i.test(label) ? 0 : 1;
@@ -35,6 +44,23 @@ export function preserveShoppingBudgets(
         )
       : undefined;
   if (scoped === null) return null;
+  if (
+    named.length === 1 &&
+    prior?.targets.length === 2 &&
+    plan.targets.length === 2 &&
+    referencesPreviousComparison(normalized) &&
+    NAMED_CEILING.test(normalized.slice(named[0].end))
+  ) {
+    const targets = plan.targets.map((target) => ({
+      ...target,
+      budget:
+        matchOgabasseyPhoneModels(target.model)[0]?.model === named[0].model
+          ? { ...explicitBudget, currency }
+          : undefined,
+    }));
+    if (targets.filter(({ budget }) => budget).length === 1)
+      return { ...plan, budget: prior.budget, targets };
+  }
   if (!scoped && named.length < 2 && plan.targets.length === 2) {
     const references = [...normalized.matchAll(REFERENCED_CEILING)];
     const limits = new Map<number, NonNullable<ShoppingPlan['budget']>>();
@@ -88,5 +114,3 @@ export function preserveShoppingBudgets(
     }),
   };
 }
-
-import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';

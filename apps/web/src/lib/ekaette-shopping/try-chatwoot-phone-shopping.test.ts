@@ -28,6 +28,7 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
               id: 'id',
               name: 'iPhone 15',
               slug: 'iphone-15',
+              category: 'Smartphones',
               imageUrl: null,
               price: 450000,
               hasVariants: true,
@@ -50,7 +51,14 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
   ).resolves.toMatchObject({
     ok: true,
     reply: { reply: 'In stock at ₦450,000' },
-    cards: [{ slug: 'iphone-15', name: 'iPhone 15', currency: 'NGN' }],
+    cards: [
+      {
+        slug: 'iphone-15',
+        name: 'iPhone 15',
+        currency: 'NGN',
+        productPath: '/ogabassey/smartphones/iphone-15',
+      },
+    ],
     shoppingState: state,
   });
   expect(mock.run.mock.calls[0][0].prior).toEqual(state);

@@ -37,12 +37,15 @@ export async function tryChatwootPhoneShopping(input: {
         product.imageUrl && /^https:\/\//i.test(product.imageUrl)
           ? product.imageUrl
           : undefined,
-      productPath: getStorefrontProductHref({
-        id: product.id,
-        slug: product.slug ?? undefined,
-        name: product.name,
-        category: product.category,
-      }),
+      productPath: getStorefrontProductHref(
+        {
+          id: product.id,
+          slug: product.slug ?? undefined,
+          name: product.name,
+          category: product.category,
+        },
+        `/${input.tenant.merchantSlug}`
+      ),
       brand: product.brand ?? undefined,
       currency: input.tenant.currencyCode,
       ...(!product.slug ? { storefrontOnly: true } : {}),

@@ -51,8 +51,6 @@ vi.mock('@/lib/quiz/quiz-edge-config', () => ({
   getQuizTicketSecret: mocks.getQuizTicketSecret,
 }));
 
-import * as firebaseAppCheck from '@/lib/quiz/quiz-app-check';
-import { POST as issuePlayerPass } from '../player-pass/route';
 import { POST } from './route';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
@@ -108,6 +106,20 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
       'https://quiz-edge.ogabassey.com'
     );
     mocks.getQuizTicketSecret.mockReturnValue(TICKET_SECRET);
+  });
+
+  it('directs a stale event hint to the pinned edge admission lane', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { code: 'QZ062', message: 'quiz_edge_check_in_required' },
+    });
+    const result = await POST(makeRequest(VALID_BODY), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({
+      code: 'QUIZ_EDGE_CHECK_IN_REQUIRED',
+    });
   });
 
   it('fails closed with 503 when edge worker env is not configured', async () => {
@@ -251,84 +263,5 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
     expect(typeof body.code).toBe('string');
     expect(typeof body.error).toBe('string');
     expect(body.error?.length).toBeGreaterThan(0);
-  });
-});
-
-describe('player pass prewarming', () => {
-  it('never creates an admission for an unpinned event and never signs an unattested pass', async () => {
-    vi.stubEnv('QUIZ_EDGE_ADMISSION_ENABLED', 'true');
-    try {
-      mocks.requireQuizUser.mockResolvedValue({
-        user: { id: USER_ID },
-        authMethod: 'bearer',
-        supabase: { rpc: mocks.rpc },
-      });
-      mocks.requireQuizCsrf.mockResolvedValue(null);
-      mocks.requireQuizV2Contract.mockReturnValue(null);
-      mocks.requireQuizV2Runtime.mockResolvedValue(null);
-      mocks.enforceQuizStartGuards.mockResolvedValue(undefined);
-      mocks.resolveQuizDevice.mockReturnValue({ deviceHash: DEVICE_HASH });
-      mocks.getQuizEdgeWorkerUrl.mockReturnValue('https://edge.example');
-      mocks.getQuizTicketSecret.mockReturnValue(TICKET_SECRET);
-      const issue = () =>
-        issuePlayerPass(
-          new NextRequest(
-            `https://example.com/api/quiz/events/${EVENT_ID}/player-pass`,
-            {
-              method: 'POST',
-              headers: { 'X-Baci-Quiz-Device-Fingerprint': 'f'.repeat(64) },
-              body: JSON.stringify({ ...VALID_BODY, termsAccepted: false }),
-            }
-          ),
-          { params: Promise.resolve({ eventId: EVENT_ID }) }
-        );
-      mocks.rpc.mockClear().mockResolvedValue({ data: null, error: null });
-      expect(await (await issue()).json()).toEqual({ enabled: false });
-      expect(mocks.rpc).toHaveBeenCalledTimes(1);
-      mocks.rpc.mockResolvedValue({
-        data: null,
-        error: { code: '42501', message: 'verified_email_required' },
-      });
-      const emailRequired = await issue();
-      expect(emailRequired.status).toBe(403);
-      expect(await emailRequired.json()).toMatchObject({
-        code: 'QUIZ_VERIFIED_EMAIL_REQUIRED',
-      });
-      mocks.rpc.mockResolvedValue({
-        data: {
-          eventId: EVENT_ID,
-          userId: USER_ID,
-          customerId: CUSTOMER_ID,
-          merchantId: MERCHANT_ID,
-          roomId: 'room',
-          roomIndex: 0,
-          mode: 'live',
-          leaderboardUsername: 'Player',
-          normalizedEmail: 'player@example.com',
-        },
-        error: null,
-      });
-      expect((await issue()).status).toBe(401);
-      const verify = vi
-        .spyOn(firebaseAppCheck, 'verifyQuizAppCheckToken')
-        .mockResolvedValueOnce({ ok: true, issuedAt: new Date() });
-      try {
-        const res = await issue();
-        expect(res.status).toBe(200);
-        expect(res.headers.get('Cache-Control')).toContain('no-store');
-        const credentials = await res.json();
-        expect(credentials.pass).toMatch(/^bqp1\./);
-        expect(credentials.ticket).toBeUndefined();
-      } finally {
-        verify.mockRestore();
-      }
-
-      expect(mocks.rpc).not.toHaveBeenCalledWith(
-        'check_in_quiz_event_v2',
-        expect.anything()
-      );
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 });

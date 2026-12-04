@@ -8,7 +8,6 @@ import {
   startQuizAttempt,
   submitQuizAnswer,
 } from './quiz';
-import { getQuizAttestationHeaders } from './quiz-app-attestation';
 import {
   checkInQuizEdgeEvent,
   getQuizEdgeSession,
@@ -22,6 +21,8 @@ import type {
   SubmitQuizAnswerV2Input,
 } from './quiz-types';
 import { QuizServiceError } from './quiz-types';
+
+import { runWithLegacyQuizAppAttestation } from './run-with-legacy-quiz-app-attestation';
 
 export type {
   QuizAttempt,
@@ -77,31 +78,24 @@ export async function startQuizAttemptV2(
     );
   }
   const { appVersion, platform } = getQuizAppMetadata();
-  // Live prizes need proof this is the real app on a real device: a server
-  // challenge plus a fresh App Check token minted after it.
-  const attestationHeaders =
-    mode === 'live'
-      ? await getQuizAttestationHeaders(eventId, { baseUrl, expectedUserId })
-      : null;
-  return await requestQuizV2(
-    '/api/quiz/attempts/start',
-    {
-      headers: attestationHeaders ?? undefined,
-      body: JSON.stringify({
-        acceptedRulesVersion,
-        appVersion,
-        entryMode: QUIZ_FREE_ENTRY_MODE,
-        eventId,
-        expectedUserId,
-        integrityTier,
-        platform,
-        startRequestId,
-        termsAccepted,
-      }),
-      method: 'POST',
-    },
-    quizV2AttemptResponseSchema,
-    { baseUrl, deviceFingerprint, expectedUserId }
+  const body = JSON.stringify({
+    acceptedRulesVersion,
+    appVersion,
+    entryMode: QUIZ_FREE_ENTRY_MODE,
+    eventId,
+    expectedUserId,
+    integrityTier,
+    platform,
+    startRequestId,
+    termsAccepted,
+  });
+  return await runWithLegacyQuizAppAttestation(input, (headers) =>
+    requestQuizV2(
+      '/api/quiz/attempts/start',
+      { method: 'POST', headers: headers ?? undefined, body },
+      quizV2AttemptResponseSchema,
+      { baseUrl, deviceFingerprint, expectedUserId }
+    )
   );
 }
 

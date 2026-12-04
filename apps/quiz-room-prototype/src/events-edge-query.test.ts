@@ -170,7 +170,8 @@ describe('events-edge-query', () => {
       const { events } = (await response.json()) as {
         events: { edgeAdmissionEnabled?: boolean }[];
       };
-      expect(events[0].edgeAdmissionEnabled).toBe(optIn ? true : undefined);
+      expect(events).toHaveLength(1);
+      expect(events[0]?.edgeAdmissionEnabled).toBe(optIn ? true : undefined);
     }
   });
 });

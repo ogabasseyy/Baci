@@ -20,6 +20,7 @@ import {
   requestQuizV2,
 } from './quiz-request';
 import { QuizServiceError, type StartQuizAttemptV2Input } from './quiz-types';
+import { runWithLegacyQuizAppAttestation } from './run-with-legacy-quiz-app-attestation';
 export function checkInQuizEdgeEvent(
   input: StartQuizAttemptV2Input & { checkInRequestId: string }
 ): Promise<QuizEdgeCheckInSession> {
@@ -104,29 +105,18 @@ async function checkInWithCachedPass(
           expectedUserId: input.expectedUserId,
         }
       );
-    const resumeLegacyAttestation = async (error: unknown) => {
+    const origin = await (usePlayerPass
+      ? requestOrigin(await attest())
+      : runWithLegacyQuizAppAttestation({ ...input, baseUrl }, requestOrigin)
+    ).catch((error) => {
       if (
-        usePlayerPass ||
-        input.mode !== 'live' ||
-        !(error instanceof QuizServiceError)
+        !usePlayerPass &&
+        error instanceof QuizServiceError &&
+        error.code === 'QUIZ_EDGE_CHECK_IN_REQUIRED'
       )
-        throw error;
-      if (error.code !== 'QUIZ_APP_ATTESTATION_REQUIRED') throw error;
-      const attestation = await attest();
-      if (!attestation) throw error;
-      return requestOrigin(attestation);
-    };
-    const origin = await requestOrigin(usePlayerPass ? await attest() : null)
-      .catch(resumeLegacyAttestation)
-      .catch((error) => {
-        if (
-          !usePlayerPass &&
-          error instanceof QuizServiceError &&
-          error.code === 'QUIZ_EDGE_CHECK_IN_REQUIRED'
-        )
-          return null;
-        throw error;
-      });
+        return null;
+      throw error;
+    });
     if (!origin)
       return checkInWithCachedPass(
         { ...input, edgeAdmissionEnabled: true },
@@ -142,8 +132,14 @@ async function checkInWithCachedPass(
       saveQuizEdgeSession(input.eventId, session);
       return session;
     }
+    if (!scope)
+      throw new QuizServiceError(
+        'Unexpected quiz check-in response.',
+        'QUIZ_INVALID_RESPONSE',
+        502
+      );
     bootstrap = origin;
-    if (scope) await savePlayerPass(key, scope, bootstrap);
+    await savePlayerPass(key, scope, bootstrap);
   }
   let admitted: z.infer<typeof quizEdgeCheckInResponseSchema>;
   try {

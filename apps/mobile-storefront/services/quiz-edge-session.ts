@@ -165,7 +165,6 @@ export async function resolveActiveQuizEdgeTicket(
     return null;
   }
 }
-
 export async function resolveQuizEdgeSessionForEvent(
   eventId: string,
   expectedUserId?: string
@@ -192,7 +191,6 @@ export async function resolveQuizEdgeSessionForEvent(
     return undefined;
   }
 }
-
 export function getQuizEdgeSession(
   eventId: string,
   expectedUserId?: string

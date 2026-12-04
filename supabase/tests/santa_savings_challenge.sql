@@ -27,6 +27,8 @@ $$;
 
 INSERT INTO auth.users(id) VALUES
   (pg_temp.santa_id(1)), (pg_temp.santa_id(2)), (pg_temp.santa_id(3));
+-- The merchant and feature-setting audit triggers require an actor during seeding.
+SELECT pg_catalog.set_config('app.audit_actor_user_id', pg_temp.santa_id(1)::text, true);
 INSERT INTO public.merchants(id, email, business_name, slug, is_published)
 VALUES (pg_temp.santa_id(10), 'santa-replay-merchant@example.test',
   'Santa Replay Merchant', 'santa-replay-contract', true);
@@ -43,6 +45,7 @@ ON CONFLICT (merchant_id) DO UPDATE SET
   customer_device_savings_enabled = EXCLUDED.customer_device_savings_enabled,
   customer_device_savings_auto_debit_enabled = EXCLUDED.customer_device_savings_auto_debit_enabled;
 INSERT INTO public.santa_savings_campaigns(merchant_id) VALUES (pg_temp.santa_id(10));
+SELECT pg_catalog.set_config('app.audit_actor_user_id', '', true);
 
 DO $$
 DECLARE

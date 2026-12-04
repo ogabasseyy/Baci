@@ -1,20 +1,9 @@
-import { z } from 'zod';
+import {
+  archiveRetentionMarkerSchema,
+  archiveRetentionPublicationMapSchema,
+} from './schemas/archive-result-retention';
 
 export const RESULT_SHARD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-
-const publicationMapSchema = z.object({
-  publishedEvents: z.record(z.string(), z.unknown()),
-});
-
-const archiveMarkerSchema = z.object({
-  eventStatus: z.enum(['completed', 'cancelled']),
-  publicationVersion: z.string().regex(/^[0-9a-f]{64}$/),
-  publishedAtMs: z
-    .number()
-    .int()
-    .positive()
-    .max(Number.MAX_SAFE_INTEGER - RESULT_SHARD_RETENTION_MS),
-});
 
 export async function readArchiveResultRetention(
   eventId: string,
@@ -29,13 +18,16 @@ export async function readArchiveResultRetention(
   try {
     const response = await getCoordinator(eventId).fetch(url.href);
     if (response.status !== 200) return null;
-    const snapshot = publicationMapSchema.safeParse(await response.json());
+    const snapshot = archiveRetentionPublicationMapSchema.safeParse(
+      await response.json()
+    );
     if (!snapshot.success) return null;
-    const marker = archiveMarkerSchema.safeParse(
+    const marker = archiveRetentionMarkerSchema.safeParse(
       snapshot.data.publishedEvents[eventId]
     );
     if (!marker.success || marker.data.publishedAtMs > nowMs) return null;
-    return marker.data.publishedAtMs + RESULT_SHARD_RETENTION_MS;
+    const expiresAtMs = marker.data.publishedAtMs + RESULT_SHARD_RETENTION_MS;
+    return Number.isSafeInteger(expiresAtMs) ? expiresAtMs : null;
   } catch {
     return null;
   }

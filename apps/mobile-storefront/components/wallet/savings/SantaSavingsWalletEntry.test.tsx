@@ -27,7 +27,8 @@ it.each([
 });
 
 it('lets the shopper retry the first campaign request if it fails', () => {
-  const refetch = jest.fn();
+  const refetch =
+    jest.fn<ReturnType<typeof useSantaSavings>['campaign']['refetch']>();
   jest.mocked(useSantaSavings).mockReturnValue({
     campaign: { data: undefined, isError: true, refetch },
   } as ReturnType<typeof useSantaSavings>);

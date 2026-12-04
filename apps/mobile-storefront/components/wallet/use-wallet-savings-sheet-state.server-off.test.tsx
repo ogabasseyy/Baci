@@ -34,7 +34,7 @@ describe('server keeps PiggyVest off: useWalletSavingsSheetState', () => {
   it('refreshes each different missing goal without showing an unrelated plan', () => {
     const refetch = jest.fn();
     const { result, rerender } = renderHook(
-      ({ goalId }) => {
+      ({ goalId }: { goalId: string }) => {
         const { goalPin } = useWalletSavingsSheetState('savings', goalId);
         return useWalletSavingsGoalDisplay({
           goalPin,

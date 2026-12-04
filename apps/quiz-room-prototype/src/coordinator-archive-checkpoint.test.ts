@@ -1,29 +1,6 @@
 import { expect, it } from 'vitest';
-import {
-  persistArchiveCheckpoint,
-  selectRoomsForSeal,
-} from './coordinator-archive-checkpoint';
+import { persistArchiveCheckpoint } from './coordinator-archive-checkpoint';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
-
-it('gives archiving and retry rooms a slot before filling remaining capacity', () => {
-  const rows = [
-    { id: 'retry-first', status: 'retry' },
-    { id: 'retry-next', status: 'retry' },
-    { id: 'pending', status: 'pending' },
-    { id: 'archiving', status: 'archiving' },
-  ];
-  expect(selectRoomsForSeal(rows, 2).map((row) => row.id)).toEqual([
-    'archiving',
-    'retry-first',
-  ]);
-  expect(selectRoomsForSeal(rows.slice(0, 3), 2).map((row) => row.id)).toEqual([
-    'pending',
-    'retry-first',
-  ]);
-  expect(selectRoomsForSeal(rows.slice(0, 2), 1).map((row) => row.id)).toEqual([
-    'retry-first',
-  ]);
-});
 
 it('persists forward progress once and refuses stale writers and changing totals', ({
   onTestFinished,

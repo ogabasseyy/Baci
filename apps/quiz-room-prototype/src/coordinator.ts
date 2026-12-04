@@ -10,7 +10,6 @@ import { createEmptyControlState } from './control-state';
 import {
   persistArchiveCheckpoint,
   type RoomArchivePending,
-  selectRoomsForSeal,
 } from './coordinator-archive-checkpoint';
 import { CoordinatorLifecycleDriver } from './coordinator-lifecycle';
 import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
@@ -22,6 +21,7 @@ import {
   type FreezeCompatibilityParams,
 } from './coordinator-provisioning';
 import { sha256Hex } from './crypto';
+import { selectRoomsForSeal } from './select-rooms-for-seal';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 export type { RoomArchivePending } from './coordinator-archive-checkpoint';

@@ -68,6 +68,9 @@ describe('phone catalog options', () => {
     ['Do you sell a new iPhone 16?', ['new']],
     ['How much is a used iPhone 16?', ['used']],
     ['Do you have an iPhone 11 used in good condition?', ['used']],
+    ['Show me a used iPhone 15 in like-new condition', ['used']],
+    ['iPhone 15 used in like-new condition', ['used']],
+    ['Do you have a new or used like-new iPhone 15?', ['new', 'used']],
     ['Which processor is used in new condition iPhone 11?', ['new']],
     [
       'How much is a used iPhone 16 and what processor is used in it?',

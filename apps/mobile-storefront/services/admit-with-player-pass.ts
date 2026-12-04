@@ -33,7 +33,13 @@ export async function admitWithPlayerPass(
       'QUIZ_DEVICE_REQUIRED',
       409
     );
-  const token = await getQuizLimitedUseToken().catch(() => null);
+  const token = await getQuizLimitedUseToken().catch(() => {
+    throw new QuizServiceError(
+      'Device attestation is temporarily unavailable.',
+      'QUIZ_ATTESTATION_UNAVAILABLE',
+      503
+    );
+  });
   if (!token)
     throw new QuizServiceError(
       'Device attestation required',

@@ -100,8 +100,18 @@ async function checkInWithCachedPass(
           expectedUserId: input.expectedUserId,
         }
       );
+    const requestPlayerPass = async () => {
+      const headers = await attest();
+      if (!headers)
+        throw new QuizServiceError(
+          'Device attestation required',
+          'QUIZ_ATTESTATION_REQUIRED',
+          401
+        );
+      return requestOrigin(headers);
+    };
     const origin = await (usePlayerPass
-      ? requestOrigin(await attest())
+      ? requestPlayerPass()
       : runWithLegacyQuizAppAttestation({ ...input, baseUrl }, requestOrigin)
     ).catch((error) => {
       if (
@@ -160,7 +170,7 @@ async function checkInWithCachedPass(
   const session: QuizEdgeCheckInSession = {
     ...admitted,
     apiOrigin: baseUrl,
-    edgeBaseUrl: admitted.edgeBaseUrl.replace(/\/$/, ''),
+    edgeBaseUrl: bootstrap.edgeBaseUrl.replace(/\/+$/, ''),
     expectedUserId: input.expectedUserId,
   };
   saveQuizEdgeSession(input.eventId, session);

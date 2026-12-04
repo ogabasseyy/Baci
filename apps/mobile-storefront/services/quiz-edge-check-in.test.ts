@@ -272,3 +272,13 @@ it('retains the cached pass when the Worker returns a definitive application err
   expect(quizPlayerPassStore.forgetPlayerPass).not.toHaveBeenCalled();
   expect(requestQuizV2).not.toHaveBeenCalled();
 });
+
+it('rejects absent attestation before sending a pinned-event origin check-in', async () => {
+  jest.mocked(getQuizAttestationHeaders).mockResolvedValueOnce(null);
+  await expect(checkInQuizEdgeEvent(input)).rejects.toMatchObject({
+    code: 'QUIZ_ATTESTATION_REQUIRED',
+    status: 401,
+  });
+  expect(requestQuizV2).not.toHaveBeenCalled();
+  expect(admitWithPlayerPass).not.toHaveBeenCalled();
+});

@@ -99,3 +99,24 @@ it.each([
   ).rejects.toMatchObject({ code: 'QUIZ_EDGE_TRANSPORT_FAILED' });
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it('reports native attestation outages without disclosing errors or contacting the Worker', async () => {
+  jest.mocked(getQuizAuthHeaders).mockResolvedValue({
+    headers: { Authorization: 'Bearer access' },
+    userId: 'expected-user',
+  });
+  jest
+    .mocked(getQuizLimitedUseToken)
+    .mockRejectedValueOnce(new Error('private native details'));
+  const request = jest
+    .spyOn(global, 'fetch')
+    .mockRejectedValue(new Error('Unexpected fetch'));
+  await expect(
+    admitWithPlayerPass(pass, 'event', '{}', 'expected-user', 'device')
+  ).rejects.toMatchObject({
+    code: 'QUIZ_ATTESTATION_UNAVAILABLE',
+    message: 'Device attestation is temporarily unavailable.',
+    status: 503,
+  });
+  expect(request).not.toHaveBeenCalled();
+});

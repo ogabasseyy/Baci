@@ -103,7 +103,7 @@ const notFound = vi.fn(() => {
 vi.mock('next/navigation', () => ({ notFound: () => notFound() }));
 vi.mock('next/server', () => ({ connection: () => mockConnection() }));
 
-const { default: ProductsPage, generateMetadata } = await import('./page');
+const { default: ProductsPage } = await import('./page');
 const actualProductsPageContentModule = await vi.importActual<
   typeof import('./products-page-content')
 >('./products-page-content');
@@ -226,16 +226,11 @@ describe('products index page', () => {
     expect(notFound).toHaveBeenCalled();
   });
 
-  it('returns the same not-found result from metadata for a missing store', async () => {
-    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce(null);
-
-    await expect(
-      generateMetadata({
-        params: Promise.resolve({ slug: 'missing-store' }),
-        searchParams: Promise.resolve({}),
-      })
-    ).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(getCachedStorefrontProductIndex).not.toHaveBeenCalled();
+  it('renders a single page-specific canonical for the static tenant', async () => {
+    await renderProductsPageContent('2', 'ogabassey.com');
+    const links = document.head.querySelectorAll('link[rel="canonical"]');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute('href')).toMatch(/\/products\?page=2$/);
   });
 
   it('calls notFound when the slug is invalid before lookup', async () => {

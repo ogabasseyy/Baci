@@ -1,13 +1,26 @@
 .ogabassey-account,
 .account-sign-in,
 body:has(.ogabassey-account) .account-address-dialog {
-  --account-paper: light-dark(#faf8f5, #141414);
-  --account-card: light-dark(#fff, #1e1e1e);
-  --account-ink: light-dark(#231f1c, #f8f4ef);
-  --account-muted: light-dark(#625a53, #c9c0b9);
-  --account-line: light-dark(#e7ded7, #48403a);
-  --account-soft: light-dark(#f4efea, #292623);
-  --account-accent: light-dark(#a12127, #ffaaa5);
+  --account-paper: var(--store-background, hsl(var(--background)));
+  --account-ink: var(--store-background-text, hsl(var(--foreground)));
+  --account-card: color-mix(
+    in srgb,
+    var(--account-paper) 96%,
+    var(--account-ink)
+  );
+  --account-muted: color-mix(
+    in srgb,
+    var(--account-ink) 75%,
+    var(--account-paper)
+  );
+  --account-line: var(--store-border, hsl(var(--border)));
+  --account-soft: var(--store-secondary, hsl(var(--secondary)));
+  --account-primary: var(--store-primary, hsl(var(--primary)));
+  --account-accent: var(--store-accent, var(--account-primary));
+  --account-on-accent: var(
+    --store-primary-text,
+    hsl(var(--primary-foreground))
+  );
   color: var(--account-ink);
   background: var(--account-paper);
 }
@@ -141,19 +154,27 @@ body:has(.ogabassey-account) .account-address-dialog {
 .ogabassey-account :is(button, a).bg-primary,
 .ogabassey-account :is(button, a).bg-gray-900,
 body:has(.ogabassey-account) .account-address-dialog button.bg-primary {
-  background: #bb252b;
-  color: #fff;
+  background: var(--account-primary);
+  color: var(--account-on-accent);
 }
 
 .ogabassey-account :is(button, a).bg-primary:hover,
 .ogabassey-account :is(button, a).bg-gray-900:hover,
 body:has(.ogabassey-account) .account-address-dialog button.bg-primary:hover {
-  background: #a22228;
+  background: color-mix(
+    in srgb,
+    var(--account-primary) 85%,
+    var(--account-paper)
+  );
 }
 
 .ogabassey-account .account-shortcuts .bg-primary\/10,
 .ogabassey-account .account-welcome .bg-primary\/10 {
-  background: light-dark(#f8e8e3, #412a28);
+  background: color-mix(
+    in srgb,
+    var(--account-accent) 12%,
+    var(--account-card)
+  );
 }
 
 .ogabassey-account .account-address-actions {

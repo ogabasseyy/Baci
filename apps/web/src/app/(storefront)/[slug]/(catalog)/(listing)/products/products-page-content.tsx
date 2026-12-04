@@ -151,18 +151,12 @@ export async function ProductsPageContent({
       ? 0
       : rangeStart + currentProductIndex.products.length - 1;
 
-  return (
+  const pageContent = (
     <ExperienceServerBoundary
       merchant={merchant}
       path="/products"
       fallback={
         <>
-          {isOgabasseyStaticTenant(slug) &&
-            (noindex ? (
-              <meta name="robots" content="noindex, follow" />
-            ) : currentPage > 1 ? (
-              <link rel="canonical" href={queryCanonical} />
-            ) : null)}
           <JsonLd data={collectionSchema} />
           <JsonLd data={breadcrumbSchema} />
 
@@ -295,5 +289,17 @@ export async function ProductsPageContent({
         </>
       }
     />
+  );
+
+  return (
+    <>
+      {isOgabasseyStaticTenant(slug) && (
+        <>
+          <link rel="canonical" href={queryCanonical} />
+          {noindex && <meta name="robots" content="noindex, follow" />}
+        </>
+      )}
+      {pageContent}
+    </>
   );
 }

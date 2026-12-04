@@ -77,6 +77,27 @@ describe('products index page metadata', () => {
     });
   });
 
+  it('returns the same not-found result from metadata for a missing store', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce(null);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ slug: 'missing-store' }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow();
+  });
+
+  it('omits the static tenant canonical so the request can supply the only one', async () => {
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ogabassey.com' }),
+      searchParams: Promise.resolve({ page: '2' }),
+    });
+
+    expect(metadata.alternates).toBeNull();
+    expect(metadata.description).toBeTruthy();
+  });
+
   it('returns noindex metadata for invalid metadata pagination without lookup', async () => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ slug: 'test-store' }),

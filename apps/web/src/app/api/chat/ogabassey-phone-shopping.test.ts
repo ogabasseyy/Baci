@@ -205,6 +205,28 @@ describe('Ekaette named phone shopping', () => {
     expect((await reply)?.text).toContain('lower starting price');
   });
 
+  it('switches from the previous phone when the shopper names a Samsung Note', async () => {
+    const phone = {
+      ...galaxy,
+      slug: 'samsung-note-20',
+      name: 'Samsung Note 20 128GB',
+    };
+    const search = vi.fn(async () => [phone]);
+    const reply = await answerPhoneShopping({
+      messages: [user('Show me iPhone 11'), user('Show me Samsung Note 20')],
+      currency: 'NGN',
+      search,
+      inspect: async () => ({
+        ...card,
+        name: phone.name,
+        slug: phone.slug,
+        variants: [],
+      }),
+    });
+    expect(search).toHaveBeenCalledWith('note 20');
+    expect(reply?.events[0]?.products).toMatchObject([{ slug: phone.slug }]);
+  });
+
   it('filters compared phones using a budget supplied on the next turn', async () => {
     const { reply } = run(
       user('Compare iPhone 11 vs Samsung Galaxy S22 Ultra'),

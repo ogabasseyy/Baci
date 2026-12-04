@@ -8,7 +8,9 @@ export async function searchOgabasseyPhoneListings(
   selection: ReturnType<typeof parsePhoneOptions>,
   search: (query: string) => Promise<ChatProductResult[]>
 ) {
-  const family = model.startsWith('iphone se ') ? 'iphone se' : model;
+  const family = model.startsWith('iphone se ')
+    ? 'iphone se'
+    : model.replace(/^galaxy (?=note )/, '');
   const listings = await search(family).catch(() => null);
   if (!listings || listings.length < CATALOG_PAGE_LIMIT) return listings;
 

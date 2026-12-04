@@ -6,6 +6,7 @@ it.each([
   ['Is the blue shirt available?', false, true],
   ['How much is the iPhone 15?', true, false],
   ['Is there a replacement battery for the iPhone 15?', true, true],
+  ['Show me Samsung Galaxy J7', false, true],
 ])('routes %s to the relevant responder', (text, named, expected) => {
   expect(shouldDeferPhoneIntent(text, named)).toBe(expected);
 });

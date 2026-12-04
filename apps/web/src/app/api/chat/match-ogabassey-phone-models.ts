@@ -10,6 +10,8 @@ const IPHONE_SE_YEARS: Record<string, string> = {
   '3': '2022',
 };
 const SAMSUNG_NETWORK_EDITION = /^[ -]+(5g|lte|4g(?:[ -]+lte)?)\b/i;
+const GALAXY_NOTE =
+  /\b(?:samsung\s+(?:galaxy\s+)?|galaxy\s+)note\s*\d{1,2}\b(?:[ -]*(?:ultra|plus|fe|lite)\b|\+)?/gi;
 
 // Require a recognisable phone family and model number for these brands.
 const LOCAL_MODEL =
@@ -19,6 +21,7 @@ function canonicalModel(value: string): string {
   return value
     .toLowerCase()
     .replace(/\b(?:google|samsung|xiaomi)\s+/g, '')
+    .replace(/^note(?=\s*\d)/, 'galaxy note')
     .replace(/^(?=camon|spark|pova|phantom)/, 'tecno ')
     .replace(/^(?!galaxy|iphone|pixel)(?=[samf]\s*\d)/, 'galaxy ')
     .replace(/\+/g, ' plus')
@@ -52,6 +55,7 @@ export function matchOgabasseyPhoneModels(text: string) {
   return [
     ...normalized.matchAll(MODEL),
     ...normalized.matchAll(IPHONE_SE),
+    ...normalized.matchAll(GALAXY_NOTE),
     ...normalized.matchAll(LOCAL_MODEL),
   ]
     .sort((left, right) => left.index - right.index)

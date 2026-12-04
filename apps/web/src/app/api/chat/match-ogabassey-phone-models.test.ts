@@ -19,6 +19,8 @@ it.each([
   ['Samsung Galaxy A16 LTE', 'galaxy a16 lte'],
   ['Galaxy A16 4G LTE', 'galaxy a16 lte'],
   ['Samsung S20 FE 5G', 'galaxy s20 fe 5g'],
+  ['Samsung Note 20', 'galaxy note 20'],
+  ['Samsung Galaxy Note20 Ultra 5G', 'galaxy note 20 ultra 5g'],
 ])('preserves the Samsung network edition in %s', (text, model) => {
   expect(matchOgabasseyPhoneModels(text)).toEqual([
     { model, start: 0, end: text.length },

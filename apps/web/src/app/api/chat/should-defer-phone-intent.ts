@@ -11,7 +11,7 @@ import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
 import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';
 
 const UNRECOGNIZED_MODEL =
-  /\b(?:iphone\s*(?:\d|se\b|[xX]\b)|(?:samsung\s+)?galaxy\s*[samfz]\s*\d|(?:google\s+)?pixel\s*\d)/i;
+  /\b(?:iphone\s*(?:\d|se\b|x\b)|(?:samsung\s+|galaxy\s*)(?:[a-z]|note)\s*\d|(?:google\s+)?pixel\s*\d)/i;
 
 export function shouldDeferPhoneIntent(latest: string, hasModel: boolean) {
   return (

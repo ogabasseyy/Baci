@@ -57,6 +57,7 @@ describe('generateRepairsFacebookFeed', () => {
       '<g:link>https://ogabassey.com/repairs/apple-iphone-13?utm_source=facebook&amp;utm_medium=feed&amp;utm_campaign=repairs_catalog#repair-quote-1</g:link>'
     );
     expect(xml).toContain('<g:brand>Ogabassey</g:brand>');
+    expect(xml).not.toContain('<g:google_product_category>');
     expect(xml).toContain('<g:custom_label_0>Apple</g:custom_label_0>');
     expect(xml).toContain(
       '<g:custom_label_1>Screen Replacement</g:custom_label_1>'

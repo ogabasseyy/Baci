@@ -144,7 +144,6 @@ function buildItemXml(args: {
         ]
       : []),
     '        <g:condition>new</g:condition>',
-    `        <g:google_product_category>${escapeXml(metaRepairFeed.googleProductCategory)}</g:google_product_category>`,
   ];
 
   return `    <item>\n${lines.join('\n')}\n    </item>`;

@@ -7,6 +7,4 @@ export const metaRepairFeed = {
   customLabelMax: 100,
   deviceTitleReserve: 8,
   gradeSeparator: ' – ',
-  // Provisional taxonomy path for services. Verify acceptance in Commerce Manager.
-  googleProductCategory: 'Service > Repair & Installation Service',
 } as const;

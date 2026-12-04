@@ -123,6 +123,7 @@ def main():
                 "20261203121500_jumia_order_scheduler_notification_writer",
                 "20261203172000_jumia_operational_oauth_family",
                 "20261203180000_jumia_order_durable_window",
+                "20261203180500_jumia_order_durable_window_execution",
                 "20261203183000_jumia_operational_shop_observation",
                 "20261203186000_jumia_order_cross_window_overlap",
                 "20261203188000_jumia_order_cache_payload_binding",

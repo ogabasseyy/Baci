@@ -107,6 +107,7 @@ def main():
                 "-f", MIGRATIONS / "20261203121500_jumia_order_scheduler_notification_writer.sql",
                 "-f", MIGRATIONS / "20261203172000_jumia_operational_oauth_family.sql",
                 "-f", MIGRATIONS / "20261203180000_jumia_order_durable_window.sql",
+                "-f", MIGRATIONS / "20261203180500_jumia_order_durable_window_execution.sql",
                 "-f", MIGRATIONS / "20261203183000_jumia_operational_shop_observation.sql",
                 "-f", MIGRATIONS / "20261203186000_jumia_order_cross_window_overlap.sql",
                 "-f", MIGRATIONS / "20261203188000_jumia_order_cache_payload_binding.sql",

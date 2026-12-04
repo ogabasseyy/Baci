@@ -65,6 +65,7 @@ def main():
                 MIGRATIONS / '20261203120000_jumia_order_scheduler_notification_receipt.sql',
                 MIGRATIONS / '20261203121500_jumia_order_scheduler_notification_writer.sql',
                 MIGRATIONS / '20261203180000_jumia_order_durable_window.sql',
+                MIGRATIONS / '20261203180500_jumia_order_durable_window_execution.sql',
             ]
             for source in sources:
                 subprocess.run(psql + ['-f', source], check=True, env=env, timeout=25)

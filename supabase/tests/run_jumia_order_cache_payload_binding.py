@@ -34,6 +34,7 @@ def main():
                 '-f', MIGRATIONS / '20261203120000_jumia_order_scheduler_notification_receipt.sql',
                 '-f', MIGRATIONS / '20261203121500_jumia_order_scheduler_notification_writer.sql',
                 '-f', MIGRATIONS / '20261203180000_jumia_order_durable_window.sql',
+                '-f', MIGRATIONS / '20261203180500_jumia_order_durable_window_execution.sql',
                 '-f', MIGRATIONS / '20261203186000_jumia_order_cross_window_overlap.sql',
             ]
             migration = MIGRATIONS / '20261203188000_jumia_order_cache_payload_binding.sql'

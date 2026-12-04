@@ -10,6 +10,7 @@ from uuid import uuid4
 HERE = Path(__file__).resolve().parent
 MIGRATIONS = HERE.parent / 'migrations'
 BRIDGE = MIGRATIONS / '20261203180000_jumia_order_durable_window.sql'
+BRIDGE_EXECUTION = MIGRATIONS / '20261203180500_jumia_order_durable_window_execution.sql'
 
 
 def separate_sessions(psql, env):
@@ -131,7 +132,7 @@ def main():
                        MIGRATIONS / '20261203121500_jumia_order_scheduler_notification_writer.sql']
             # The SQL contract itself reports the missing source boundary during RED.
             if BRIDGE.exists():
-                sources.extend([BRIDGE, HERE / 'jumia_order_scheduler_storage.sql'])
+                sources.extend([BRIDGE, BRIDGE_EXECUTION, HERE / 'jumia_order_scheduler_storage.sql'])
             for source in [*sources, HERE / 'jumia_order_durable_window.sql']:
                 subprocess.run(psql + ['-f', source], check=True, env=env, timeout=25)
             separate_sessions(psql, env)

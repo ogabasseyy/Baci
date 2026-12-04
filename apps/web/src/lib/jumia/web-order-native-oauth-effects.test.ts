@@ -39,6 +39,7 @@ it('returns only committed exact attestation after native COMMIT and literal rel
     'importOrder',
     'readBackVerifiedManifest',
     'readRetainedSelection',
+    'recordCarriedCompletion',
   ]);
 });
 
@@ -146,7 +147,7 @@ it.each([
   'scope',
   'country',
   'lease',
-  'completed',
+  'unknown member status',
   'hold',
 ] as const)('does not commit an untrusted attestation response (%s)', async (mismatch) => {
   const sample = input();
@@ -162,9 +163,9 @@ it.each([
       ],
     },
     lease: { ...sample.ready, leaseId: id(8) },
-    completed: {
+    'unknown member status': {
       ...sample.ready,
-      members: [{ ...sample.import.member, status: 'completed' }],
+      members: [{ ...sample.import.member, status: 'carried' }],
     },
     hold: { status: 'held', reason: 'manifest_limit' },
   }[mismatch];

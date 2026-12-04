@@ -17,6 +17,9 @@ import {
 
 type Window = Parameters<AttestJumiaOrderWindow>[0];
 type Import = Parameters<typeof buildJumiaNativeOAuthOrderEffectProjection>[0];
+type Carry = Omit<Import, 'member'> & {
+  member: Import['member'] & Readonly<{ status: 'completed' }>;
+};
 type Finish = Readonly<{ leaseId: string; updatedBefore: string }>;
 
 const MAX_MEMBERS = MAX_ORDER_LEASE_MEMBERS + 1;
@@ -68,6 +71,7 @@ const frameInput = z.strictObject({
 const importMember = member.extend({
   status: z.literal('pending').optional(),
 });
+const carriedMember = member.extend({ status: z.literal('completed') });
 const canonical = z.strictObject({ canonicalId: uuid, jumiaOrderId: key });
 const finishShape = z.strictObject({ leaseId: uuid, updatedBefore: utcSecond });
 const held = z.strictObject({
@@ -173,8 +177,7 @@ function bindAttest(input: Window) {
         return Object.freeze(receipt);
       }
       const ready = readJumiaOrderWindowReadyReceipt(pinned, data);
-      if (!ready || ready.members.some(({ status }) => status !== 'pending'))
-        unconfirmed();
+      if (!ready) unconfirmed();
       return Object.freeze({
         ...ready,
         members: Object.freeze(ready.members.map((row) => Object.freeze(row))),
@@ -183,15 +186,18 @@ function bindAttest(input: Window) {
   } as const;
 }
 
-function bindImport(input: Import) {
+function bindEffectFrame(input: Import, status: 'pending' | 'completed') {
   const raw = frameInput.parse(fields(input));
   const frame = buildJumiaNativeOAuthOrderEffectProjection({
     ...raw,
     scope: oauthScope(raw.scope),
-    member: importMember.parse(jsonData(raw.member)),
+    member: (status === 'completed' ? carriedMember : importMember).parse(
+      jsonData(raw.member)
+    ),
   });
   if (!frame) unconfirmed();
   return {
+    orderId: frame.p_order,
     values: [
       frame.p_lease,
       frame.p_order,
@@ -201,20 +207,36 @@ function bindImport(input: Import) {
       JSON.stringify(frame.p_cache_frame),
       JSON.stringify(frame.p_effect_scope),
     ],
+  } as const;
+}
+
+function bindImport(input: Import) {
+  const { orderId, values } = bindEffectFrame(input, 'pending');
+  return {
+    values,
     read(value: unknown) {
       if (value === null) return null;
       const receipt = canonical.parse(fields(value));
-      if (receipt.jumiaOrderId !== frame.p_order) unconfirmed();
+      if (receipt.jumiaOrderId !== orderId) unconfirmed();
       return Object.freeze(receipt);
     },
   } as const;
+}
+
+function readBoolean(value: unknown) {
+  return z.boolean().nullable().parse(value);
+}
+
+function bindCarriedCompletion(input: Carry) {
+  const { values } = bindEffectFrame(input, 'completed');
+  return { values, read: readBoolean } as const;
 }
 
 function bindFinish(input: Finish) {
   const { leaseId, updatedBefore } = finishShape.parse(fields(input));
   return {
     values: [leaseId, updatedBefore],
-    read: (value: unknown) => z.boolean().nullable().parse(value),
+    read: readBoolean,
   } as const;
 }
 
@@ -222,5 +244,6 @@ function bindFinish(input: Finish) {
 export const nativeOAuthOrderEffectsBindings = Object.freeze({
   attest: bindAttest,
   importOrder: bindImport,
+  recordCarriedCompletion: bindCarriedCompletion,
   finish: bindFinish,
 });

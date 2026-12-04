@@ -161,7 +161,7 @@ describe('one dormant native OAuth order pass', () => {
   it.each([
     'null',
     'unknown',
-    'completed',
+    'unknown member status',
     'crossed-country',
   ] as const)('holds retained %s evidence with no first-attest fallback or member read', async (kind) => {
     const job = setup('retained');
@@ -170,7 +170,7 @@ describe('one dormant native OAuth order pass', () => {
         if (kind === 'null') return null;
         const value = ready(
           window,
-          kind === 'completed' ? 'completed' : 'pending'
+          kind === 'unknown member status' ? 'carried' : 'pending'
         );
         if (kind === 'crossed-country' && value.members[0])
           value.members[0].countryCode = 'GH';

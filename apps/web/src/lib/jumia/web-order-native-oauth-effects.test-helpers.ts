@@ -16,6 +16,8 @@ export const attestSql =
   'SELECT jumia_order_private.attest_native_oauth_order_window(p_request => $1::jsonb) AS result';
 export const importSql =
   'SELECT jumia_order_private.import_native_oauth_order_member_with_cache(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb,p_effect_scope => $7::jsonb) AS result';
+export const carrySql =
+  'SELECT jumia_order_private.record_native_oauth_order_carried_completion(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb,p_effect_scope => $7::jsonb) AS result';
 export const finishSql =
   'SELECT jumia_order_private.finish_native_oauth_order_window(p_lease => $1::uuid,p_upper => $2::timestamptz) AS result';
 
@@ -107,7 +109,7 @@ export function native(value: unknown) {
       status = 'I';
       return Promise.resolve({ command: 'COMMIT', rows: [] });
     }
-    if ([attestSql, importSql, finishSql].includes(sql))
+    if ([attestSql, importSql, carrySql, finishSql].includes(sql))
       return Promise.resolve({ command: 'SELECT', rows: [{ result: value }] });
     return Promise.reject(new Error('Unexpected synthetic native statement'));
   });

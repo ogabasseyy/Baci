@@ -196,7 +196,7 @@ it.each([
 it.each([
   'held marker',
   'changed country',
-  'completed',
+  'unknown member status',
   'different window',
 ] as const)('discards an unproven manifest readback (%s) before COMMIT', async (mismatch) => {
   const { window, ready, sample } = fixture();
@@ -206,9 +206,9 @@ it.each([
       ...ready,
       members: [{ ...sample.member, countryCode: 'GH', status: 'pending' }],
     },
-    completed: {
+    'unknown member status': {
       ...ready,
-      members: [{ ...sample.member, status: 'completed' }],
+      members: [{ ...sample.member, status: 'carried' }],
     },
     'different window': { ...ready, updatedBefore: '2026-04-25T08:10:01Z' },
   };
@@ -217,6 +217,20 @@ it.each([
   expect(f.query.mock.calls[3]?.[0]).toBe(readBackSql);
   expect(f.query).toHaveBeenCalledTimes(4);
   expect(f.dispose.mock.calls).toEqual([['discard']]);
+});
+
+it('preserves exact certified completion in the fixed retained readback', async () => {
+  const { window, ready, sample } = fixture();
+  const certified = {
+    ...ready,
+    members: [{ ...sample.member, status: 'completed' }],
+  };
+  const f = recovery(certified);
+  expect(await f.effects.readBackVerifiedManifest(window, f.signal)).toEqual({
+    status: 'committed',
+    value: certified,
+  });
+  expectTransaction(f, readBackSql, window);
 });
 
 it('rejects manifest overflow rather than choosing first attestation to set a held marker', async () => {

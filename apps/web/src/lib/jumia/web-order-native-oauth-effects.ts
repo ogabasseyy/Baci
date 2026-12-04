@@ -21,6 +21,8 @@ const ATTEST =
   'SELECT jumia_order_private.attest_native_oauth_order_window(p_request => $1::jsonb) AS result';
 const IMPORT =
   'SELECT jumia_order_private.import_native_oauth_order_member_with_cache(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb,p_effect_scope => $7::jsonb) AS result';
+const CARRY =
+  'SELECT jumia_order_private.record_native_oauth_order_carried_completion(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb,p_effect_scope => $7::jsonb) AS result';
 const FINISH =
   'SELECT jumia_order_private.finish_native_oauth_order_window(p_lease => $1::uuid,p_upper => $2::timestamptz) AS result';
 const READ_RETAINED =
@@ -30,6 +32,7 @@ const READ_BACK =
 type Statement =
   | typeof ATTEST
   | typeof IMPORT
+  | typeof CARRY
   | typeof FINISH
   | typeof READ_RETAINED
   | typeof READ_BACK;
@@ -159,6 +162,10 @@ export function createJumiaWebNativeOAuthOrderEffects(acquireSession: Acquire) {
       input: Parameters<typeof bindings.importOrder>[0],
       signal: AbortSignal
     ) => execute(IMPORT, () => bindings.importOrder(input), signal),
+    recordCarriedCompletion: (
+      input: Parameters<typeof bindings.recordCarriedCompletion>[0],
+      signal: AbortSignal
+    ) => execute(CARRY, () => bindings.recordCarriedCompletion(input), signal),
     finish: (
       input: Parameters<typeof bindings.finish>[0],
       signal: AbortSignal

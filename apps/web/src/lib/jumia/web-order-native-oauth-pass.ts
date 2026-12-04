@@ -75,8 +75,7 @@ function nominationFrom(input: unknown): Nomination | null {
   )
     return null;
   const selection = parseJumiaNativeOAuthOrderSelection(record.selection);
-  // Both the 200000 opener and 206000 retained reader issue only this exact
-  // initial generation. Neither a renewed lease nor a caller can choose the lane.
+  // The 200000 opener and 206000 reader only nominate this original generation.
   if (!selection || selection.windowId !== selection.leaseId) return null;
   return Object.freeze({ status: 'committed', mode: record.mode, selection });
 }
@@ -130,7 +129,6 @@ export async function runJumiaWebNativeOAuthOrderPass(
       requireCurrent();
       return value;
     }
-
     const scope: JumiaWebOrderCredentialScope = Object.freeze({
       merchantId: row.merchant_id,
       integrationId: row.id,
@@ -153,7 +151,6 @@ export async function runJumiaWebNativeOAuthOrderPass(
       !isJumiaNativeOrderBearer(accessToken)
     )
       return false;
-
     const makeClient = createJumiaWebOrderSyncTransport(
       selection.environment,
       signal,
@@ -247,31 +244,34 @@ export async function runJumiaWebNativeOAuthOrderPass(
     if (
       !orders ||
       orders.length !== manifest.length ||
-      orders.some(({ status }) => status !== 'pending') ||
       (orders.length > 1 &&
         clock() + (orders.length - 1) * JUMIA_ORDER_READ_SPACING_MS >=
           expiresAt)
     )
       return false;
-
-    for (const [index, { order, countryCode }] of orders.entries()) {
+    for (const [index, { order, countryCode, status }] of orders.entries()) {
       const member = manifest[index];
       if (!member || !countryCode || member.countryCode !== countryCode)
         return false;
-      const itemsSample = await awaitCurrent(() =>
-        getOrderItems(client, order.id)
-      );
+      const sample = {
+        scope,
+        leaseId,
+        order,
+        member: { ...member, countryCode },
+        itemsSample: await awaitCurrent(() => getOrderItems(client, order.id)),
+      };
+      if (status === 'completed') {
+        const carried = await awaitCurrent(() =>
+          effects.recordCarriedCompletion(
+            { ...sample, member: { ...sample.member, status } },
+            signal
+          )
+        );
+        if (committedValue(carried) !== true) return false;
+        continue;
+      }
       const imported = await awaitCurrent(() =>
-        effects.importOrder(
-          {
-            scope,
-            leaseId,
-            order,
-            member: { ...member, countryCode },
-            itemsSample,
-          },
-          signal
-        )
+        effects.importOrder(sample, signal)
       );
       const canonical =
         imported?.status === 'committed' ? imported.value : null;

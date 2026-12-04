@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { item, order } from './order-sync.test-helpers';
 import {
   attestSql,
+  carrySql,
   finishSql,
   id,
   importSql,
@@ -16,7 +17,7 @@ export const confirmSql =
 export const unresolved = Promise.withResolvers<never>().promise;
 type Ports = Parameters<typeof runJumiaWebNativeOAuthOrderPass>[1];
 type Session = NonNullable<Awaited<ReturnType<Ports['acquireSession']>>>;
-type Phase = 'attest' | 'import' | 'claim' | 'confirm' | 'finish';
+type Phase = 'attest' | 'import' | 'carry' | 'claim' | 'confirm' | 'finish';
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -139,6 +140,7 @@ export function setup(mode: 'first' | 'retained' = 'first') {
           }
           if (sql === attestSql) phase = 'attest';
           else if (sql === importSql) phase = 'import';
+          else if (sql === carrySql) phase = 'carry';
           else if (sql === claimSql) phase = 'claim';
           else if (sql === confirmSql) phase = 'confirm';
           else if (sql === finishSql) phase = 'finish';
@@ -161,7 +163,7 @@ export function setup(mode: 'first' | 'retained' = 'first') {
                       attemptId: id(8),
                       expiresAt: selection.expiresAt,
                     }
-                  : phase === 'finish'
+                  : phase === 'finish' || phase === 'carry'
                     ? true
                     : { status: 'delivered' };
           return { command: 'SELECT', rows: [{ result }] };

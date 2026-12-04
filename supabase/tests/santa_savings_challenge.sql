@@ -25,6 +25,11 @@ CREATE FUNCTION pg_temp.santa_create_goal(
   ) WHERE success
 $$;
 
+-- Replay revokes default PUBLIC execute. Grant access only to the fixture roles that call these helpers.
+GRANT EXECUTE ON FUNCTION pg_temp.santa_id(integer),
+  pg_temp.santa_create_goal(uuid, date, date, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION pg_temp.santa_assert(boolean, text) TO authenticated, service_role;
+
 INSERT INTO auth.users(id) VALUES
   (pg_temp.santa_id(1)), (pg_temp.santa_id(2)), (pg_temp.santa_id(3));
 -- The merchant and feature-setting audit triggers require an actor during seeding.

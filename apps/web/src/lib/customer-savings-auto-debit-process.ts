@@ -129,6 +129,8 @@ export async function processSavingsGoal(
       input.readExecutionTime()
     );
   if (isSanta) {
+    // A closed campaign is an ordinary skip. A failed cutoff read prevents
+    // this charge and alerts the scheduler after the other goals finish.
     const cutoff = await readSantaCutoff();
     if (cutoff === null || !(input.readExecutionTime().getTime() < cutoff))
       return notDue;

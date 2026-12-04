@@ -7,6 +7,7 @@ import { formatDateTimeDisplay } from '@/components/ui/format-date-time-display'
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
+import { isRedeemableSavingsStatus } from '@/lib/checkout-savings';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { useSantaSavings } from '@/lib/santa-savings';
 import { formatSantaCampaignRange } from '@/lib/santa-savings-dates';
@@ -24,6 +25,10 @@ export function SantaSavingsScreen() {
   const plan = data?.plan;
   const isClosed = data?.phase === 'closed';
   const isOpen = data?.phase === 'open';
+  const canManageClosedPlan =
+    isClosed &&
+    plan?.goalStatus !== undefined &&
+    isRedeemableSavingsStatus(plan.goalStatus);
   const terminalMessage =
     plan?.goalStatus === 'cancelled'
       ? 'Your Santa savings plan was cancelled.'
@@ -126,12 +131,17 @@ export function SantaSavingsScreen() {
                 : 'Reach your challenge target to unlock your letter.'}
             </Text>
           )}
-          {data.phase === 'open' &&
-          !terminalMessage &&
-          !plan.decision &&
-          plan.saved < plan.devicePrice ? (
+          {canManageClosedPlan ||
+          (isOpen &&
+            !terminalMessage &&
+            !plan.decision &&
+            plan.saved < plan.devicePrice) ? (
             <SantaButton
-              label="Open savings in Wallet"
+              label={
+                canManageClosedPlan
+                  ? 'Manage plan in Wallet'
+                  : 'Open savings in Wallet'
+              }
               onPress={() =>
                 router.push({
                   pathname: '/wallet',

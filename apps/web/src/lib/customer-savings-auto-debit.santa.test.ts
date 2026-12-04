@@ -97,6 +97,57 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     expect(chargeAuthorizationFn).not.toHaveBeenCalled();
   });
 
+  it('reports a failed cutoff read without interrupting ordinary savings', async () => {
+    const ordinaryGoal = {
+      ...baseDueGoal,
+      id: '22222222-2222-4222-8222-222222222222',
+      start_date: santaGoal.start_date,
+      maturity_date: santaGoal.maturity_date,
+    };
+    const { supabase, transactionInsert, contributionInsert } =
+      createAutoDebitSupabase({
+        goals: [santaGoal, ordinaryGoal],
+        readSantaCutoff: async () => ({
+          data: null,
+          error: { message: 'database unavailable' },
+        }),
+      });
+    const chargeAuthorizationFn = vi.fn().mockResolvedValue({
+      success: true,
+      data: { status: 'success' },
+    });
+
+    const result = await chargeDueCustomerSavingsGoals({
+      chargeAuthorizationFn,
+      creditWalletTopUpFn: vi.fn(),
+      loadSavedPaymentMethodFn: vi.fn().mockResolvedValue(card),
+      now: beforeCutoff,
+      readExecutionTime: () => beforeCutoff,
+      supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
+    });
+
+    expect(result).toMatchObject({
+      processed: 1,
+      errored: 1,
+      skipped: 0,
+      results: [
+        {
+          goalId: santaGoal.id,
+          reason: 'Could not verify the Santa Savings debit cutoff',
+          status: 'failed',
+        },
+        { goalId: ordinaryGoal.id, status: 'charged' },
+      ],
+    });
+    expect(transactionInsert).toHaveBeenCalledOnce();
+    expect(contributionInsert).toHaveBeenCalledOnce();
+    expect(chargeAuthorizationFn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ goal_id: ordinaryGoal.id }),
+      })
+    );
+  });
+
   it('dispatches a debit only after both live Santa gates pass', async () => {
     const readSantaCutoff = vi
       .fn()

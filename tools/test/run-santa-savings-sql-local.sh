@@ -82,6 +82,7 @@ SQL
 "${psql[@]}" -f "$worktree/supabase/migrations/20261008095400_legacy_savings_primary_capacity_fence.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261105190000_fix_savings_goal_create_null_status.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204110000_santa_savings_challenge.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204173520_honor_santa_savings_discovery_settings.sql"
 
 "${psql[@]}" <<'SQL'
 INSERT INTO public.merchants VALUES ('10000000-0000-4000-8000-000000000001','ogabassey','Ogabassey QA');
@@ -322,6 +323,9 @@ BEGIN
   IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
     RAISE EXCEPTION 'Turning off campaign auto-debit must stop existing goals';
   END IF;
+  IF (public.get_santa_savings_campaign(m)->>'autoDebitEnabled')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Turning off campaign auto-debit must hide the option';
+  END IF;
   UPDATE public.santa_savings_campaigns SET auto_debit_enabled=true WHERE merchant_id=m;
   UPDATE public.merchants SET is_published=false WHERE id=m;
   IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
@@ -331,6 +335,11 @@ BEGIN
   UPDATE public.merchant_feature_settings SET customer_device_savings_auto_debit_enabled=false WHERE merchant_id=m;
   IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
     RAISE EXCEPTION 'Turning off merchant auto-debit must stop existing goals';
+  END IF;
+  result := public.get_santa_savings_campaign(m);
+  IF result->>'phase' IS DISTINCT FROM 'open'
+    OR (result->>'autoDebitEnabled')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Turning off merchant auto-debit must leave the campaign open for manual savings only';
   END IF;
   UPDATE public.merchant_feature_settings SET customer_device_savings_auto_debit_enabled=true,
     customer_device_savings_enabled=false WHERE merchant_id=m;
@@ -353,10 +362,27 @@ BEGIN
   THEN RAISE EXCEPTION 'The public variant description was not retained'; END IF;
   PERFORM set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000099', true);
   result := public.get_santa_savings_campaign(m);
-  IF result->>'phase' IS DISTINCT FROM 'open' OR result->'plan' IS DISTINCT FROM 'null'::jsonb THEN
+  IF result->>'phase' IS DISTINCT FROM 'open' OR result->'plan' IS DISTINCT FROM 'null'::jsonb
+    OR (result->>'autoDebitEnabled')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'A first-time shopper should see the public campaign without any other shopper plan';
   END IF;
+  UPDATE public.merchant_feature_settings SET customer_device_savings_enabled=false WHERE merchant_id=m;
+  IF public.get_santa_savings_campaign(m) IS DISTINCT FROM '{"phase":"disabled","plan":null}'::jsonb THEN
+    RAISE EXCEPTION 'Turning off merchant savings must hide enrollment from a first-time shopper';
+  END IF;
+  DELETE FROM public.merchant_feature_settings WHERE merchant_id=m;
+  IF public.get_santa_savings_campaign(m) IS DISTINCT FROM '{"phase":"disabled","plan":null}'::jsonb THEN
+    RAISE EXCEPTION 'Missing merchant savings settings must hide enrollment from a first-time shopper';
+  END IF;
   PERFORM set_config('request.jwt.claim.sub', owner_b, true);
+  SET LOCAL ROLE authenticated;
+  result := public.get_santa_savings_campaign(m);
+  IF result->>'phase' IS DISTINCT FROM 'open' OR (result->'plan'->>'goalId')::uuid IS DISTINCT FROM second
+    OR (result->>'autoDebitEnabled')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Missing merchant settings must preserve the owned plan while disabling auto-debit';
+  END IF;
+  RESET ROLE;
+  INSERT INTO public.merchant_feature_settings VALUES (m,true,true);
   UPDATE public.customer_savings_goals SET current_amount=700875.00 WHERE id=second;
   result := public.get_santa_savings_campaign(m)->'plan';
   IF (result->>'target')::numeric IS DISTINCT FROM 700875.01
@@ -394,10 +420,22 @@ BEGIN
     IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
   END;
   UPDATE public.merchants SET is_published=true WHERE id=m;
+  UPDATE public.merchant_feature_settings SET customer_device_savings_enabled=false WHERE merchant_id=m;
+  SET LOCAL ROLE authenticated;
+  result := public.get_santa_savings_campaign(m);
+  IF result->>'phase' IS DISTINCT FROM 'open' OR (result->'plan'->>'canWrite')::boolean IS DISTINCT FROM true
+    OR (result->>'autoDebitEnabled')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Turning off enrollment must preserve an existing eligible letter';
+  END IF;
   result := public.submit_santa_savings_letter(m,'My 95% wish');
   IF result->>'decision' IS DISTINCT FROM 'approved' OR (result->>'verifiedAmount')::numeric IS DISTINCT FROM 739812.51 THEN
     RAISE EXCEPTION '95%% approval failed: %',result;
   END IF;
+  IF public.get_santa_savings_campaign(m)->'plan'->>'decision' IS DISTINCT FROM 'approved' THEN
+    RAISE EXCEPTION 'Turning off enrollment must preserve the existing verdict';
+  END IF;
+  RESET ROLE;
+  UPDATE public.merchant_feature_settings SET customer_device_savings_enabled=true WHERE merchant_id=m;
   UPDATE public.merchants SET is_published=false WHERE id=m;
   result := public.submit_santa_savings_letter(m,'My 95% wish');
   IF result->>'decision' IS DISTINCT FROM 'approved'

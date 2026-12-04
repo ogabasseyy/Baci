@@ -197,6 +197,7 @@ it('shows the original device and verified letter amount after the campaign clos
     screen.getByText(/savings in this plan have been used/)
   ).toBeOnTheScreen();
   expect(screen.getByText(/₦950 verified/)).toBeOnTheScreen();
+  expect(screen.queryByRole('button')).toBeNull();
 });
 
 it('closes an open draft at the campaign deadline and keeps the deadline explanation', () => {
@@ -214,6 +215,32 @@ it('closes an open draft at the campaign deadline and keeps the deadline explana
   expect(screen.queryByText(/verified/)).toBeNull();
   expect(screen.queryByLabelText('Savings progress')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+it.each([
+  { goalStatus: 'active', decision: 'review', summary: /team for review/ },
+  { goalStatus: 'paused', decision: null, summary: /deadline has passed/ },
+  { goalStatus: 'completed', decision: null, summary: /deadline has passed/ },
+])('opens the specific $goalStatus plan in Wallet after the campaign closes', ({
+  goalStatus,
+  decision,
+  summary,
+}) => {
+  mockCampaign({
+    phase: 'closed',
+    plan: { ...editablePlan, goalStatus, decision, verifiedAmount: null },
+  });
+  render(<SantaSavingsScreen />);
+
+  expect(screen.getByText(summary)).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Write to Santa' })).toBeNull();
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Manage plan in Wallet' })
+  );
+  expect(mockPush).toHaveBeenLastCalledWith({
+    pathname: '/wallet',
+    params: { action: 'savings', savingsGoalId: editablePlan.goalId },
+  });
 });
 
 it.each([

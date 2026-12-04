@@ -87,22 +87,22 @@ beforeEach(() => {
   jest.mocked(submitSantaLetter).mockReset();
 });
 
-it('uses a complete generic draft when the device name would exceed the letter limit', () => {
-  const longDevice = `QA phone ${'X'.repeat(1450)}`;
-  renderLetter(false, longDevice);
-
-  const input = draftInput();
-  expect(input.props.value.length).toBeLessThanOrEqual(1500);
-  expect(input).toHaveProp(
+it.each([
+  `QA phone ${'X'.repeat(1450)}`,
+  'QA phone <b>Pro</b>',
+])('uses the generic draft for a catalogue name that cannot be sent (%#)', (device) => {
+  renderLetter(false, device);
+  expect(draftInput()).toHaveProp(
     'value',
     'Dear Santa, I’ve saved toward my chosen device. Would you consider my wish?'
   );
 });
 
-it('keeps the chosen device when the draft fits the Unicode character limit', () => {
-  const device = `QA phone ${'🎁'.repeat(1500 - draft.length - 1)}`;
+it.each([
+  'QA phone <3',
+  `QA phone ${'🎁'.repeat(1500 - draft.length - 1)}`,
+])('keeps a valid catalogue name in the draft (%#)', (device) => {
   renderLetter(false, device);
-
   expect(draftInput()).toHaveProp('value', draft.replace('QA phone', device));
 });
 

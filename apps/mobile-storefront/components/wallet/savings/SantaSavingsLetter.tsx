@@ -15,6 +15,9 @@ import { submitSantaLetter } from '@/lib/submit-santa-letter';
 import type { SantaSavingsPlan } from '@/schemas/santa-savings';
 
 const SANTA_LETTER_MAX_LENGTH = 1500;
+// The letter RPC rejects tags, declarations, comments and processing instructions.
+const CATALOGUE_MARKUP_PATTERN =
+  /<\s*\/?\p{L}[\p{L}\p{N}_:-]*(?:\s[^>]*)?\/?>|<!(?:--|\p{L}[^>]*>)|<\?[^>]*\?>/u;
 
 type Identity = Parameters<typeof submitSantaLetter>[0];
 
@@ -43,7 +46,8 @@ export function SantaSavingsLetter({
   const [input, setInput] = useState(() => {
     const draft = `Dear Santa, I’ve saved toward the ${plan.device}. Would you consider my wish?`;
     // Count Unicode code points to match PostgreSQL char_length.
-    return Array.from(draft).length <= SANTA_LETTER_MAX_LENGTH
+    return Array.from(draft).length <= SANTA_LETTER_MAX_LENGTH &&
+      !CATALOGUE_MARKUP_PATTERN.test(plan.device)
       ? draft
       : 'Dear Santa, I’ve saved toward my chosen device. Would you consider my wish?';
   });

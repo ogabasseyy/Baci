@@ -34,10 +34,7 @@ export function ChatProductCards({ events, colors }: Props) {
   const { data: merchant } = useMerchant();
   const priceFormatter = createPriceFormatter(merchant?.payout_currency);
   return getChatDisplayProducts(events).map((product) => {
-    const { imageUrl, slug } = product;
-    // Legacy HTTP thumbnails use a placeholder. The card remains selectable.
-    const thumbnailUrl =
-      imageUrl && /^https:\/\//i.test(imageUrl) ? imageUrl : null;
+    const { imageUrl: thumbnailUrl, slug } = product;
     const needsSelection = requiresProductSelection({
       has_variants: product.hasVariants,
       has_condition_offers: product.hasConditionOffers,

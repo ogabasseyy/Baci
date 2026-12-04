@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
+it.each([
+  'Redmi A3x',
+  'Xiaomi Redmi A3x',
+])('matches the exact Redmi A-series model in %s', (name) => {
+  expect(matchOgabasseyPhoneModels(name)).toEqual([
+    { model: 'redmi a3x', start: 0, end: name.length },
+  ]);
+});
+
 it('keeps Smart 9 HD separate from the standard Smart 9 listing', () => {
   const comparison = 'Infinix Smart 9 HD 3GB 64GB vs Infinix Smart 9 3GB 128GB';
   const matches = matchOgabasseyPhoneModels(comparison);

@@ -31,7 +31,12 @@ export function getChatDisplayProducts(
         PRODUCT_ROUTE_SEGMENT.test(slug)
       ) {
         // Map updates retain the first position while keeping the newest complete card.
-        ordered.set(product.id, { ...product, slug });
+        const imageUrl =
+          product.imageUrl && /^https:\/\//i.test(product.imageUrl)
+            ? product.imageUrl
+            : null;
+        // Legacy HTTP media is accepted on the wire. The native card displays a placeholder.
+        ordered.set(product.id, { ...product, slug, imageUrl });
       } else {
         onInvalidRoute?.();
       }

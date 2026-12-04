@@ -2,7 +2,7 @@ import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const BRANDED_HANDSET =
-  /\b(?:tecno|infinix|itel|xiaomi|realme|oppo|oneplus|vivo|huawei|honor|nokia|hmd|motorola|moto|nothing(?:\s+phone)?|sony\s+xperia|asus\s+(?:zenfone|rog))\s+(?:[a-z]{1,15}[ -]+){0,2}[a-z]{0,6}[ -]*\d{1,4}[a-z]{0,3}\b/gi;
+  /\b(?:tecno|infinix|itel|xiaomi|redmi|realme|oppo|oneplus|vivo|huawei|honor|nokia|hmd|motorola|moto|nothing(?:\s+phone)?|sony\s+xperia|asus\s+(?:zenfone|rog))\s+(?:[a-z]{1,15}[ -]+){0,2}[a-z]{0,6}[ -]*\d{1,4}[a-z]{0,3}\b/gi;
 
 export function hasUnrecognizedHandset(text: string) {
   const normalized = normalizeCatalogModelPunctuation(text);

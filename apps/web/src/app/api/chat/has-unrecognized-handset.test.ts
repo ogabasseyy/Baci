@@ -9,6 +9,8 @@ it.each([
   ['How is the camera on Tecno Pop 9?', true],
   ['Compare Redmi Note 13 to Tecno Pop 9', true],
   ['How is the camera on Xiaomi 14 Ultra?', true],
+  ['How is the camera on Redmi K80?', true],
+  ['How is the camera on Redmi A3x?', false],
   ['How is the camera on Tecno Camon 30?', false],
   ['How is the Infinix Note 40 battery?', false],
   ['Does the Galaxy S24 have a good camera?', false],

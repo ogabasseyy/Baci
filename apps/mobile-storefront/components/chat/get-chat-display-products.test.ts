@@ -26,6 +26,14 @@ const event = (
   products,
 });
 
+it('keeps the product link and discards the legacy HTTP thumbnail', () => {
+  expect(
+    getChatDisplayProducts([
+      event([{ ...phone, imageUrl: 'http://example.com/phone.jpg' }]),
+    ])
+  ).toEqual([phone]);
+});
+
 it('keeps real catalog paths in display order and shows each product once', () => {
   const second = { ...phone, id: 'two', slug: 'galaxy-s24.ultra' };
   expect(

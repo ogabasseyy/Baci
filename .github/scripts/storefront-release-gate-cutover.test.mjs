@@ -22,13 +22,19 @@ test('the repository has completed the storefront release gate cutover and keeps
   assert.deepEqual(collectPostCutoverFailures(repository), []);
 });
 
-test('TestFlight-only runs use separate cancellation and job queues', () => {
+test('TestFlight cancels only superseded TestFlight runs and shares the non-canceling signing queue', () => {
   const workflow = repository.readFile(IOS_RELEASE);
   const submitWorkflow = repository.readFile(SUBMIT);
+  const profileWorkflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
   const testflightRun = "github.event_name == 'workflow_dispatch' && inputs.testflight_only";
   assert.ok(workflow.includes("group: ios-storefront-release-${{ github.ref }}${{ (" + testflightRun + ") && '-testflight' || '' }}"));
-  assert.ok(readJob(workflow, 'build-and-submit').includes("group: ${{ (" + testflightRun + ") && 'ios-storefront-testflight-upload' || 'ios-storefront-app-store-submission' }}"));
-  assert.match(readJob(submitWorkflow, 'submit'), /group: ios-storefront-app-store-submission/);
+  for (const job of [
+    readJob(workflow, 'build-and-submit'),
+    readJob(submitWorkflow, 'submit'),
+    readJob(profileWorkflow, 'refresh-app-attest'),
+  ]) {
+    assert.match(job, /group: ios-storefront-app-store-submission\n\s+queue: max\n\s+cancel-in-progress: false/);
+  }
   assert.match(
     workflow,
     /testflight_only:\n\s+description: 'Upload to TestFlight without submitting for App Review'\n\s+required: false\n\s+default: false\n\s+type: boolean/

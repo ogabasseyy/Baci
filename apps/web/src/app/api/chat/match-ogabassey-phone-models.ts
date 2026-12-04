@@ -19,7 +19,7 @@ const GALAXY_NOTE =
 
 // Require a recognisable phone family and model number for these brands.
 const LOCAL_MODEL =
-  /\b(?:(?:tecno\s+)?(?:camon|spark|pova|phantom\s+[vx])\s*\d{1,3}[a-z]?|(?:infinix\s+)(?:note|hot|smart|zero|gt)\s*\d{1,3}[a-z]?|(?:xiaomi\s+)?(?:redmi(?:\s+note)?\s*\d{1,3}[a-z]?|poco\s*[cfmx]\s*\d{1,3}[a-z]?)|(?:realme|itel)\s+[acgpnst]\s*\d{1,3}[a-z]?)\b(?:[ -]+(?:pro[ -]+plus|ultra|pro|max|plus|lite|premier)\b)?\+?(?:[ -]+[45]g\b)?/gi;
+  /\b(?:(?:tecno\s+)?(?:camon|spark|pova|phantom\s+[vx])\s*\d{1,3}[a-z]?|(?:infinix\s+)(?:note|hot|smart|zero|gt)\s*\d{1,3}[a-z]?|(?:xiaomi\s+)?(?:redmi(?:\s+note)?\s*\d{1,3}[a-z]?|redmi\s*a\s*\d{1,3}[a-z]?|poco\s*[cfmx]\s*\d{1,3}[a-z]?)|(?:realme|itel)\s+[acgpnst]\s*\d{1,3}[a-z]?)\b(?:[ -]+(?:pro[ -]+plus|ultra|pro|max|plus|lite|premier)\b)?\+?(?:[ -]+[45]g\b)?/gi;
 
 function canonicalModel(value: string): string {
   return value
@@ -38,6 +38,7 @@ function canonicalModel(value: string): string {
       /\b(camon|spark|pova|phantom\s+[vx]|note|hot|smart|zero|gt|redmi)\s*(?=\d)/g,
       '$1 '
     )
+    .replace(/\bredmi\s*a\s*(?=\d)/g, 'redmi a')
     .replace(/\b(poco)\s*([cfmx])\s*(?=\d)/g, '$1 $2')
     .replace(/\b((?:realme|itel)\s+[acgpnst])\s+(?=\d)/g, '$1')
     .replace(/\b([samf])\s+(?=\d)/g, '$1')

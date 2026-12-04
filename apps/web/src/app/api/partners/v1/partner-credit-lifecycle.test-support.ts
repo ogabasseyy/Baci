@@ -1,6 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { vi } from 'vitest';
 import type { PaystackDvaAssignment } from '@/lib/payments/reserve-paystack-dva-assignment';
+import type * as PaystackModule from '@/lib/paystack';
+import type * as PartnerProfilesModule from './partner-profiles';
 
 vi.mock('@/lib/api-auth', () => ({
   authenticateApiRequest: async () => ({
@@ -16,7 +18,7 @@ vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: async () => ({ valid: true }),
 }));
 vi.mock('@/lib/paystack', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/paystack')>()),
+  ...(await importOriginal<typeof PaystackModule>()),
   generatePaymentAccount: async () => ({
     success: true,
     data: {
@@ -47,7 +49,7 @@ vi.mock('@/lib/payments/persist-paystack-dva-assignment', () => ({
 }));
 vi.mock('./partner-profiles', async (importOriginal) => {
   const { getPartnerProfiles } =
-    await importOriginal<typeof import('./partner-profiles')>();
+    await importOriginal<typeof PartnerProfilesModule>();
   const profile = getPartnerProfiles().find(
     ({ id }) => id === 'crossrem-ogabassey'
   );

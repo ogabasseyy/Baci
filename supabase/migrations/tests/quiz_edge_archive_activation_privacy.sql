@@ -81,7 +81,8 @@ BEGIN
   UPDATE auth.users SET banned_until = NULL WHERE id = actor_id;
   LOOP
     IF page IS DISTINCT FROM public.read_quiz_archive_activation_privacy_v3(event_id, version, cursor_key, 1)
-      THEN RAISE EXCEPTION 'activation privacy retry changed page'; END IF;
+      OR page->'revision' IS DISTINCT FROM '0'::jsonb
+      THEN RAISE EXCEPTION 'activation privacy retry changed page or revision'; END IF;
     seen_blocked_attempts := seen_blocked_attempts || ARRAY(SELECT jsonb_array_elements_text(page->'blockedAttemptIds')::uuid);
     seen_blocked_customers := seen_blocked_customers || ARRAY(SELECT jsonb_array_elements_text(page->'blockedCustomerIds')::uuid);
     seen_deleted := seen_deleted || ARRAY(SELECT jsonb_array_elements_text(page->'deletedCustomerIds')::uuid);
@@ -95,5 +96,6 @@ BEGIN
     OR cardinality(seen_deleted) <> 2 OR NOT (seen_deleted @> ARRAY[soft_id, hard_id])
     OR cardinality(seen_suppressed) <> 2 OR NOT (seen_suppressed @> ARRAY[original_suppression_id, manifest_suppression_id])
     THEN RAISE EXCEPTION 'activation snapshot omitted late privacy changes or leaked another merchant'; END IF;
+  PERFORM pg_temp.assert_archive_activation_privacy_seal(event_id, version, merchant_id, after_pin_id);
 END;
 $$;

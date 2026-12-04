@@ -1,0 +1,66 @@
+CREATE FUNCTION pg_temp.assert_archive_activation_privacy_seal(
+  fixture_event_id uuid, version text, merchant_id uuid, after_pin_id uuid
+) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  before_seal_id uuid := gen_random_uuid();
+  after_seal_id uuid := gen_random_uuid();
+  initial_count integer;
+  response jsonb;
+  recorded_cutoff timestamptz;
+BEGIN
+  PERFORM set_config('request.path', '/rpc/seal_quiz_archive_activation_privacy_v3', true);
+  PERFORM set_config('request.method', 'POST', true);
+  PERFORM public.enforce_gigl_tracking_worker_request_scope();
+  BEGIN
+    PERFORM public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, repeat('f',64), 0);
+    RAISE EXCEPTION 'wrong publication version sealed';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 1);
+    RAISE EXCEPTION 'unissued revision was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+    PERFORM public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 0);
+    RAISE EXCEPTION 'non-worker sealed activation privacy';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  SELECT count(*) INTO initial_count FROM private.quiz_archive_activation_privacy_items
+  WHERE event_id = fixture_event_id;
+  INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id)
+  SELECT merchant_id, gen_random_uuid() FROM generate_series(1, 500);
+  response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 0);
+  IF response IS DISTINCT FROM '{"sealed":false,"revision":1}'::jsonb
+    OR response IS DISTINCT FROM public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 0)
+    OR (SELECT count(*) FROM private.quiz_archive_activation_privacy_items WHERE event_id = fixture_event_id) <> initial_count + 500
+    OR public.read_quiz_archive_activation_privacy_v3(fixture_event_id, version, NULL, 1)->'revision' IS DISTINCT FROM '1'::jsonb
+    THEN RAISE EXCEPTION 'delta batch was not bounded or replayable'; END IF;
+
+  -- A change during rematerialization must also postpone the seal.
+  INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id) VALUES (merchant_id, before_seal_id);
+  response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 1);
+  IF response IS DISTINCT FROM '{"sealed":false,"revision":2}'::jsonb
+    OR (SELECT count(*) FROM private.quiz_archive_activation_privacy_items WHERE event_id = fixture_event_id) <> initial_count + 502
+    OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
+      WHERE event_id = fixture_event_id AND kind = 'deletedCustomer' AND subject = after_pin_id)
+    OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
+      WHERE event_id = fixture_event_id AND kind = 'deletedCustomer' AND subject = before_seal_id)
+    THEN RAISE EXCEPTION 'late changes did not force another archive revision'; END IF;
+
+  response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 2);
+  SELECT pin.sealed_at INTO recorded_cutoff FROM private.quiz_archive_activation_privacy pin
+  WHERE pin.event_id = fixture_event_id;
+  IF response IS DISTINCT FROM '{"sealed":true,"revision":2}'::jsonb OR recorded_cutoff IS NULL
+    THEN RAISE EXCEPTION 'caught-up archive revision did not seal'; END IF;
+  INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id) VALUES (merchant_id, after_seal_id);
+  IF response IS DISTINCT FROM public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 2)
+    OR public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 1)
+      IS DISTINCT FROM '{"sealed":false,"revision":2}'::jsonb
+    OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy pin
+      WHERE pin.event_id = fixture_event_id AND pin.sealed_at = recorded_cutoff)
+    OR EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
+      WHERE event_id = fixture_event_id AND subject = after_seal_id)
+    THEN RAISE EXCEPTION 'sealed archive cutoff changed on retry'; END IF;
+END;
+$$;

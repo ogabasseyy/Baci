@@ -6,6 +6,7 @@ SET LOCAL request.jwt.claim.role='quiz_edge_batch_worker';
 SET LOCAL request.jwt.claims='{"role":"quiz_edge_batch_worker"}';
 CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid,award_id uuid);
 \ir quiz_edge_manifest_settlement_v3_late_eligibility.sql
+\ir quiz_edge_archive_activation_privacy_seal.sql
 \ir quiz_edge_archive_activation_privacy.sql
 \ir quiz_edge_manifest_settlement_v3_leaderboard.sql
 CREATE OR REPLACE FUNCTION private.transfer_quiz_prize_to_winner_v2(p_event_id uuid,p_attempt_id uuid,p_customer_id uuid)

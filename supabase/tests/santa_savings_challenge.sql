@@ -1,0 +1,175 @@
+-- DB Replay exercises the installed goal and letter RPCs with isolated rows.
+-- No provider calls are made and every fixture change rolls back.
+BEGIN;
+
+CREATE FUNCTION pg_temp.santa_id(p_suffix integer) RETURNS uuid
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT ('7caa0000-0000-4000-8000-' || lpad(p_suffix::text, 12, '0'))::uuid
+$$;
+
+CREATE FUNCTION pg_temp.santa_assert(p_ok boolean, p_message text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF p_ok IS DISTINCT FROM true THEN RAISE EXCEPTION '%', p_message; END IF;
+END;
+$$;
+
+CREATE FUNCTION pg_temp.santa_create_goal(
+  p_customer uuid, p_start date, p_deadline date, p_key text
+) RETURNS uuid LANGUAGE sql AS $$
+  SELECT goal_id FROM public.create_customer_savings_goal(
+    p_customer, pg_temp.santa_id(10), pg_temp.santa_id(11), NULL,
+    'Santa replay device', '{}'::jsonb, 100.01, 0, 10, 'daily', '08:00',
+    p_start, p_deadline, 'manual', NULL, now(), now(), NULL, NULL, 0,
+    '{"santaSavingsTargetPercent":80}'::jsonb, '', p_key, p_key
+  ) WHERE success
+$$;
+
+INSERT INTO auth.users(id) VALUES
+  (pg_temp.santa_id(1)), (pg_temp.santa_id(2)), (pg_temp.santa_id(3));
+INSERT INTO public.merchants(id, email, business_name, slug, is_published)
+VALUES (pg_temp.santa_id(10), 'santa-replay-merchant@example.test',
+  'Santa Replay Merchant', 'santa-replay-contract', true);
+INSERT INTO public.customers(id, merchant_id, user_id, email, first_name) VALUES
+  (pg_temp.santa_id(21), pg_temp.santa_id(10), pg_temp.santa_id(1), 'santa-replay-one@example.test', 'Reviewer'),
+  (pg_temp.santa_id(22), pg_temp.santa_id(10), pg_temp.santa_id(2), 'santa-replay-two@example.test', 'Approver');
+INSERT INTO public.products(id, merchant_id, name, price, status, stock_quantity)
+VALUES (pg_temp.santa_id(11), pg_temp.santa_id(10), 'Santa replay device', 100.01, 'active', 3);
+INSERT INTO public.merchant_feature_settings(merchant_id,
+  customer_device_savings_enabled, customer_device_savings_auto_debit_enabled)
+VALUES (pg_temp.santa_id(10), true, true)
+ON CONFLICT (merchant_id) DO UPDATE SET
+  customer_device_savings_enabled = EXCLUDED.customer_device_savings_enabled,
+  customer_device_savings_auto_debit_enabled = EXCLUDED.customer_device_savings_auto_debit_enabled;
+INSERT INTO public.santa_savings_campaigns(merchant_id) VALUES (pg_temp.santa_id(10));
+
+DO $$
+DECLARE
+  merchant uuid := pg_temp.santa_id(10);
+  reviewer uuid := pg_temp.santa_id(21);
+  approver uuid := pg_temp.santa_id(22);
+  starts_on date := (clock_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 1;
+  deadline date := starts_on + 1;
+  closes_at_test timestamptz := (deadline + 1)::timestamp AT TIME ZONE 'Africa/Lagos';
+  review_goal uuid;
+  approve_goal uuid;
+  campaign jsonb;
+  verdict jsonb;
+BEGIN
+  PERFORM pg_temp.santa_assert(EXISTS (
+    SELECT 1 FROM public.santa_savings_campaigns WHERE merchant_id = merchant
+    AND opens_at = '2026-12-06 23:00+00'::timestamptz
+    AND closes_at = '2026-12-25 23:00+00'::timestamptz
+  ), 'Campaign defaults must match the Lagos schedule');
+  PERFORM pg_temp.santa_assert(
+    NOT has_any_column_privilege('authenticated', 'public.santa_savings_entries', 'SELECT, UPDATE')
+    AND NOT has_any_column_privilege('anon', 'public.santa_savings_entries', 'SELECT, UPDATE'),
+    'Customers must not be able to bypass letter ownership and verification');
+
+  UPDATE public.santa_savings_campaigns
+  SET opens_at = starts_on::timestamp AT TIME ZONE 'Africa/Lagos', closes_at = closes_at_test
+  WHERE merchant_id = merchant;
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(3)::text, true);
+  campaign := public.get_santa_savings_campaign(merchant);
+  PERFORM pg_temp.santa_assert(campaign->>'phase' = 'upcoming'
+    AND campaign->'plan' = 'null'::jsonb
+    AND (campaign->>'opensOn')::date = starts_on
+    AND (campaign->>'deadline')::date = deadline
+    AND campaign->'autoDebitEnabled' = 'false'::jsonb,
+    'First-time shoppers must see the upcoming Lagos dates and the default debit setting');
+
+  PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(1)::text, true);
+  BEGIN
+    PERFORM pg_temp.santa_create_goal(reviewer, starts_on, deadline, 'before-open');
+    RAISE EXCEPTION 'Campaign must reject a plan before opening';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+  UPDATE public.santa_savings_campaigns SET opens_at = clock_timestamp() - interval '1 day'
+    WHERE merchant_id = merchant;
+
+  SET LOCAL ROLE authenticated;
+  review_goal := pg_temp.santa_create_goal(reviewer, starts_on, deadline, 'review-plan');
+  PERFORM pg_temp.santa_assert(review_goal IS NOT NULL AND
+    pg_temp.santa_create_goal(reviewer, starts_on, deadline, 'review-plan') = review_goal,
+    'The same create request must return its existing Santa plan');
+  BEGIN
+    PERFORM pg_temp.santa_create_goal(reviewer, starts_on, deadline, 'duplicate-plan');
+    RAISE EXCEPTION 'A second request must not create another Santa plan';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_PLAN_EXISTS' THEN RAISE; END IF;
+  END;
+  PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(2)::text, true);
+  approve_goal := pg_temp.santa_create_goal(approver, starts_on, deadline, 'approve-plan');
+  PERFORM pg_temp.santa_assert(approve_goal IS NOT NULL AND approve_goal <> review_goal,
+    'Two customers must have independent Santa plans');
+  PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(3)::text, true);
+  campaign := public.get_santa_savings_campaign(merchant);
+  PERFORM pg_temp.santa_assert(campaign->>'phase' = 'open' AND campaign->'plan' = 'null'::jsonb,
+    'A first-time shopper must not receive another customer''s plan');
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(merchant, 'A wish from another shopper');
+    RAISE EXCEPTION 'Another shopper must not be able to send a letter for an owned plan';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_GOAL_REQUIRED' THEN RAISE; END IF;
+  END;
+
+  RESET ROLE;
+  -- Synthetic balances let us exercise the exact kobo thresholds without payment.
+  UPDATE public.customer_savings_goals SET current_amount = 80.00 WHERE id = review_goal;
+  UPDATE public.customer_savings_goals SET current_amount = 95.01 WHERE id = approve_goal;
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(1)::text, true);
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(merchant, 'My wish', 'I helped a neighbour.');
+    RAISE EXCEPTION '80.00 must fall short of the 80.01 threshold';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_TARGET_NOT_REACHED' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+  UPDATE public.customer_savings_goals SET current_amount = 80.01 WHERE id = review_goal;
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(merchant, 'My wish');
+    RAISE EXCEPTION 'A below-95%% submission must require a good deed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_GOOD_DEED_REQUIRED' THEN RAISE; END IF;
+  END;
+  verdict := public.submit_santa_savings_letter(merchant, 'My wish', 'I helped a neighbour.');
+  PERFORM pg_temp.santa_assert(verdict = '{"decision":"review","verifiedAmount":80.01}'::jsonb,
+    'Reaching the selected target must record the verified balance for review');
+  verdict := public.submit_santa_savings_letter(merchant, 'My wish', 'I helped a neighbour.');
+  PERFORM pg_temp.santa_assert(verdict->'alreadySubmitted' = 'true'::jsonb,
+    'Replaying the same letter must return the existing verdict');
+
+  RESET ROLE;
+  UPDATE public.santa_savings_campaigns SET closes_at = clock_timestamp() WHERE merchant_id = merchant;
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(2)::text, true);
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(merchant, 'My funded wish');
+    RAISE EXCEPTION 'Even a funded plan must not accept a letter at or after the cutoff';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+  UPDATE public.santa_savings_campaigns SET closes_at = closes_at_test WHERE merchant_id = merchant;
+  SET LOCAL ROLE authenticated;
+  verdict := public.submit_santa_savings_letter(merchant, 'My funded wish');
+  PERFORM pg_temp.santa_assert(verdict = '{"decision":"approved","verifiedAmount":95.01}'::jsonb,
+    'Funding at least 95 percent must approve without a good-deed response');
+  campaign := public.get_santa_savings_campaign(merchant);
+  PERFORM pg_temp.santa_assert(campaign->'plan'->>'goalId' = approve_goal::text
+    AND campaign->'plan'->'devicePrice' = '100.01'::jsonb
+    AND campaign->'plan'->'target' = '80.01'::jsonb
+    AND campaign->'plan'->'saved' = '95.01'::jsonb
+    AND campaign->'plan'->'verifiedAmount' = '95.01'::jsonb,
+    'The signed-in customer must receive only their own numeric savings snapshot');
+  RESET ROLE;
+END;
+$$;
+
+ROLLBACK;

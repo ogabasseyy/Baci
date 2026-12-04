@@ -261,3 +261,7 @@ The submitted letter, original device and verified verdict stay fixed after
 the campaign closes. Customers can change the device on their standard savings
 goal after that point. Staff cases continue to show the original campaign
 snapshot.
+
+Santa auto-debit ends at the live campaign cutoff or at the end of the plan’s
+original maturity date in Lagos, whichever comes first. Extending the campaign
+to later calendar days does not extend existing debit authorizations.

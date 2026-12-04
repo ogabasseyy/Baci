@@ -1,0 +1,17 @@
+name: Storefront signing queue syntax probe
+on:
+  push:
+    branches:
+      - codex/qa-signing-queue-syntax
+permissions: {}
+jobs:
+  parser-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    concurrency:
+      group: qa-signing-queue-syntax
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - name: Confirm workflow parser accepted the queued job
+        run: echo 'Queue syntax accepted by GitHub Actions'

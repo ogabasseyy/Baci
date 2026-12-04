@@ -7,6 +7,40 @@ import { BUILDER_METADATA_PATH } from './metadata';
 import { createBuilderPilotMcpHttpHandler } from './pilot-http';
 import { pilotBuilderTools, pilotExperienceTools } from './pilot-tools';
 
+it('does not trust IPv6 loopback forwarding on the IPv4-only pilot listener', async () => {
+  const handler = createBuilderPilotMcpHttpHandler({
+    executeBuilderTool: vi.fn(),
+    verifyAccessToken: vi.fn(),
+  });
+  const server = createServer((req, res) => {
+    Object.defineProperty(req.socket, 'remoteAddress', { value: '::1' });
+    void handler.handle(req, res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('fixture');
+  const url = `http://127.0.0.1:${address.port}${BUILDER_METADATA_PATH}`;
+  try {
+    for (let i = 0; i < 120; i++) {
+      const response = await fetch(url, {
+        headers: { 'x-forwarded-for': '192.0.2.1' },
+      });
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    const response = await fetch(url, {
+      headers: { 'x-forwarded-for': '192.0.2.2' },
+    });
+    expect(response.status).toBe(429);
+    await response.text();
+  } finally {
+    await handler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 it('supports anonymous pilot discovery and gives both tool families the pilot authorization challenge', async () => {
   const verifyAccessToken = vi.fn();
   const executeBuilderTool = vi.fn();

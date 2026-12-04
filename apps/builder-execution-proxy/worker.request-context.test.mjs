@@ -84,6 +84,7 @@ test('keeps private output CORS scoped to the opaque sandbox', async (t) => {
           'Access-Control-Allow-Origin': '*',
           'Content-Type': 'text/javascript',
           'X-Content-Type-Options': 'nosniff',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
         },
       })
   );
@@ -175,6 +176,7 @@ test('admits GET browser subresources that omit Origin and keeps HEAD private', 
             'Content-Type': mime,
             'X-Content-Type-Options': 'nosniff',
             'Access-Control-Allow-Origin': 'null',
+            'Cross-Origin-Resource-Policy': 'cross-origin',
           },
         })
     );

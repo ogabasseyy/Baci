@@ -136,6 +136,9 @@ export default {
           resource,
           request.headers.get('sec-fetch-dest')
         ) ||
+        (!isDocument &&
+          response.headers.get('cross-origin-resource-policy') !==
+            'cross-origin') ||
         (isDocument &&
           (!hasDocumentPolicy(response) ||
             response.headers.get('cross-origin-embedder-policy') !==
@@ -160,6 +163,9 @@ export default {
             continue;
         }
         if (name === 'cross-origin-embedder-policy' && !isDocument) continue;
+        // A subresource response does not govern the document's script policy.
+        // Keep that policy only on the sandboxed HTML document.
+        if (name === 'content-security-policy' && !isDocument) continue;
         if (value !== null) output.set(name, value);
       }
       return new Response(response.body, {

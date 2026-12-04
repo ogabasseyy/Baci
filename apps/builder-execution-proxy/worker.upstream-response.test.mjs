@@ -61,7 +61,7 @@ test('forwards private output and browser Origin without caller credentials', as
     'sec-fetch-site': 'cross-site',
     'x-baci-execution-origin-key': key,
   });
-  assert.equal(output.headers.get('Content-Security-Policy'), csp);
+  assert.equal(output.headers.get('Content-Security-Policy'), null);
   assert.equal(output.headers.get('Access-Control-Allow-Origin'), 'null');
   assert.equal(
     output.headers.get('Cross-Origin-Resource-Policy'),
@@ -105,6 +105,7 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
             'Access-Control-Allow-Origin': 'null',
             'X-Content-Type-Options': 'nosniff',
             'Cross-Origin-Embedder-Policy': 'credentialless',
+            'Cross-Origin-Resource-Policy': 'cross-origin',
           },
         })
     );
@@ -121,6 +122,30 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
     assert.equal(response.headers.get('Cross-Origin-Embedder-Policy'), null);
     fetch.mock.restore();
   }
+});
+
+test('rejects subresources with an origin CORP policy that would block the sandbox', async (t) => {
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response('synthetic asset', {
+        headers: {
+          'Content-Type': 'image/png',
+          'X-Content-Type-Options': 'nosniff',
+          'Cross-Origin-Resource-Policy': 'same-origin',
+        },
+      })
+  );
+  const response = await worker.fetch(
+    request(`/resource/${ticket}/assets/logo`, {
+      headers: opaqueCors('image'),
+    }),
+    env
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(response.status, 502);
+  assert.equal(await response.text(), '');
 });
 test('fails closed on upstream redirects and transport errors', async (t) => {
   const fetch = t.mock.method(

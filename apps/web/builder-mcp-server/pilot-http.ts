@@ -9,6 +9,6 @@ export function createBuilderPilotMcpHttpHandler(
   return createBuilderMcpHttpHandler({
     ...deps,
     pilot: true,
-    trustedProxies: ['127.0.0.1', '::1'],
+    trustedProxies: ['127.0.0.1'],
   });
 }

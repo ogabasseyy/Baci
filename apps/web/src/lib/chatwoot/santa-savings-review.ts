@@ -24,7 +24,7 @@ async function providerPost<T>(
   path: '/contacts' | '/conversations',
   body: object,
   schema: z.ZodType<T>
-): Promise<T | null> {
+): Promise<T> {
   const url = new URL(
     `/api/v1/accounts/${binding.accountId}${path}`,
     binding.apiOrigin
@@ -58,7 +58,7 @@ async function providerPost<T>(
     status,
     reason,
   });
-  return null;
+  throw new Error('Chatwoot case write failed');
 }
 
 async function getCaseContact(
@@ -69,11 +69,12 @@ async function getCaseContact(
     q: identifier,
     include_contact_inboxes: 'true',
   });
-  if (!response.ok) return null;
+  if (!response.ok) throw new Error('Chatwoot contact search failed');
   const search = z
     .object({ payload: z.array(contactSchema) })
     .safeParse(response.body);
-  if (!search.success) return null;
+  if (!search.success)
+    throw new Error('Unexpected Chatwoot contact search response');
 
   const found = search.data.payload.find(
     (contact) => contact.identifier === identifier
@@ -82,7 +83,8 @@ async function getCaseContact(
     const source = found.contact_inboxes?.find(
       (entry) => entry.inbox.id === binding.inboxId
     );
-    return source ? { contactId: found.id, sourceId: source.source_id } : null;
+    if (!source) throw new Error('Chatwoot contact is missing its staff inbox');
+    return { contactId: found.id, sourceId: source.source_id };
   }
 
   const created = await providerPost(
@@ -97,8 +99,8 @@ async function getCaseContact(
       payload: z.object({ contact: contactSchema, contact_inbox: inboxSchema }),
     })
   );
-  if (!created || created.payload.contact_inbox.inbox.id !== binding.inboxId)
-    return null;
+  if (created.payload.contact_inbox.inbox.id !== binding.inboxId)
+    throw new Error('Chatwoot contact was created in a different inbox');
   return {
     contactId: created.payload.contact.id,
     sourceId: created.payload.contact_inbox.source_id,
@@ -131,16 +133,16 @@ export async function deliverSantaSavingsCase(
   // customer message leaves the app. A stable identifier recovers lost replies.
   const identifier = `santa-${entry.goal_id}`;
   const contact = await getCaseContact(binding, identifier);
-  if (!contact) return null;
   const existingResponse = await providerGet(
     binding,
     `/contacts/${contact.contactId}/conversations`
   );
-  if (!existingResponse.ok) return null;
+  if (!existingResponse.ok) throw new Error('Chatwoot case lookup failed');
   const existing = z
     .object({ payload: z.array(conversationSchema) })
     .safeParse(existingResponse.body);
-  if (!existing.success) return null;
+  if (!existing.success)
+    throw new Error('Unexpected Chatwoot case lookup response');
   const conversation = existing.data.payload.find(
     (row) => row.inbox_id === binding.inboxId
   );
@@ -173,5 +175,7 @@ export async function deliverSantaSavingsCase(
     },
     conversationSchema
   );
-  return created?.inbox_id === binding.inboxId ? created.id : null;
+  if (created.inbox_id !== binding.inboxId)
+    throw new Error('Chatwoot case was created in a different inbox');
+  return created.id;
 }

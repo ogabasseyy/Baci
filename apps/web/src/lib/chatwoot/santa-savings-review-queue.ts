@@ -1,0 +1,52 @@
+import 'server-only';
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { hasValidCronSecret } from '@/lib/cron-secret-auth';
+import { createServiceClient } from '@/lib/supabase/service';
+
+/** Limits the authenticated worker to case queue reads and delivery markers. */
+export function createSantaSavingsReviewQueue(headers: Headers) {
+  if (!hasValidCronSecret(headers, process.env.CRON_SECRET)) return null;
+  let client: SupabaseClient | undefined;
+  const entries = () => {
+    client ??= createServiceClient();
+    return client.from('santa_savings_entries');
+  };
+  return {
+    list(merchantIds: string[], limit: number) {
+      return entries()
+        .select(
+          'goal_id, merchant_id, customer_id, device_name, device_price, letter, good_deed, verified_amount, decision, chatwoot_attempted_at'
+        )
+        .not('decision', 'is', null)
+        .is('chatwoot_conversation_id', null)
+        .in('merchant_id', merchantIds)
+        .order('chatwoot_checked_at', { ascending: true, nullsFirst: true })
+        .limit(limit);
+    },
+    rotate(goalId: string) {
+      return entries()
+        .update({ chatwoot_checked_at: new Date().toISOString() })
+        .eq('goal_id', goalId);
+    },
+    async reserve(goalId: string, priorAttempt: string | null) {
+      const claim = entries()
+        .update({ chatwoot_attempted_at: new Date().toISOString() })
+        .eq('goal_id', goalId)
+        .is('chatwoot_conversation_id', null);
+      const { error, data } = await (priorAttempt
+        ? claim.eq('chatwoot_attempted_at', priorAttempt)
+        : claim.is('chatwoot_attempted_at', null)
+      )
+        .select('goal_id')
+        .maybeSingle();
+      if (error) throw error;
+      return data !== null;
+    },
+    markDelivered(goalId: string, conversationId: number) {
+      return entries()
+        .update({ chatwoot_conversation_id: conversationId })
+        .eq('goal_id', goalId);
+    },
+  };
+}

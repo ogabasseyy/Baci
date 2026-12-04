@@ -1,10 +1,8 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getMerchantInboxBindings } from '@/lib/chatwoot/merchant-inbox-config';
 import { deliverSantaSavingsCase } from '@/lib/chatwoot/santa-savings-review';
-import { hasValidCronSecret } from '@/lib/cron-secret-auth';
+import { createSantaSavingsReviewQueue } from '@/lib/chatwoot/santa-savings-review-queue';
 import { logger } from '@/lib/logger';
-import { createServiceClient } from '@/lib/supabase/service';
 import { santaReviewEntrySchema } from '@/schemas/santa-savings-review';
 
 export const maxDuration = 60;
@@ -29,7 +27,8 @@ function reportFailure(stage: string, error: unknown, goalId?: string) {
 }
 
 export async function GET(request: Request) {
-  if (!hasValidCronSecret(request.headers, process.env.CRON_SECRET)) {
+  const queue = createSantaSavingsReviewQueue(request.headers);
+  if (!queue) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {
@@ -47,17 +46,10 @@ export async function GET(request: Request) {
         status: 'not_configured',
       });
     }
-    const client: SupabaseClient = createServiceClient('event-pipeline');
-    const { data, error } = await client
-      .from('santa_savings_entries')
-      .select(
-        'goal_id, merchant_id, customer_id, device_name, device_price, letter, good_deed, verified_amount, decision, chatwoot_attempted_at'
-      )
-      .not('decision', 'is', null)
-      .is('chatwoot_conversation_id', null)
-      .in('merchant_id', Array.from(bindings.keys()))
-      .order('chatwoot_checked_at', { ascending: true, nullsFirst: true })
-      .limit(DELIVERY_BATCH_SIZE);
+    const { data, error } = await queue.list(
+      Array.from(bindings.keys()),
+      DELIVERY_BATCH_SIZE
+    );
     if (error) throw error;
 
     let delivered = 0;
@@ -71,10 +63,7 @@ export async function GET(request: Request) {
         if (!binding) return;
         const parsed = santaReviewEntrySchema.safeParse(row);
         // Rotate malformed rows too, so they cannot block valid cases.
-        const touch = await client
-          .from('santa_savings_entries')
-          .update({ chatwoot_checked_at: new Date().toISOString() })
-          .eq('goal_id', row.goal_id);
+        const touch = await queue.rotate(row.goal_id);
         if (touch.error) throw touch.error;
         stage = 'validate_entry';
         if (!parsed.success) throw parsed.error;
@@ -83,31 +72,14 @@ export async function GET(request: Request) {
         const conversationId = await deliverSantaSavingsCase(
           binding,
           entry,
-          async () => {
-            const claim = client
-              .from('santa_savings_entries')
-              .update({ chatwoot_attempted_at: new Date().toISOString() })
-              .eq('goal_id', entry.goal_id)
-              .is('chatwoot_conversation_id', null);
-            const reserved = await (entry.chatwoot_attempted_at
-              ? claim.eq('chatwoot_attempted_at', entry.chatwoot_attempted_at)
-              : claim.is('chatwoot_attempted_at', null)
-            )
-              .select('goal_id')
-              .maybeSingle();
-            if (reserved.error) throw reserved.error;
-            return reserved.data !== null;
-          }
+          () => queue.reserve(entry.goal_id, entry.chatwoot_attempted_at)
         );
         if (conversationId === null) {
           pending++;
           return;
         }
         stage = 'save_case_id';
-        const saved = await client
-          .from('santa_savings_entries')
-          .update({ chatwoot_conversation_id: conversationId })
-          .eq('goal_id', entry.goal_id);
+        const saved = await queue.markDelivered(entry.goal_id, conversationId);
         if (saved.error) throw saved.error;
         delivered++;
       } catch (error) {

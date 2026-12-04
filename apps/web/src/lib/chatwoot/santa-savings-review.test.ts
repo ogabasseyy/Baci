@@ -167,9 +167,9 @@ describe('Santa Savings staff delivery', () => {
         .mockResolvedValueOnce(new Response('private details', { status: 503 }))
     );
 
-    expect(
-      await deliverSantaSavingsCase(binding, entry, async () => true)
-    ).toBeNull();
+    await expect(
+      deliverSantaSavingsCase(binding, entry, async () => true)
+    ).rejects.toThrow('Chatwoot case write failed');
     expect(logger.warn).toHaveBeenCalledWith({
       message: 'Santa Savings Chatwoot write failed',
       path: '/conversations',

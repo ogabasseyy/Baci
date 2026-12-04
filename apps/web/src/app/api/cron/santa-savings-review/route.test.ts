@@ -107,7 +107,7 @@ describe('Santa Savings review worker', () => {
     );
 
     expect(response.status).toBe(207);
-    expect(createServiceClient).toHaveBeenCalledWith('event-pipeline');
+    expect(createServiceClient).toHaveBeenCalledWith();
     expect(await response.json()).toEqual({
       delivered: 1,
       pending: 0,

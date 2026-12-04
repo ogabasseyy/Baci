@@ -1,10 +1,10 @@
+import type { PayOnDeliveryRuleEditorSubmitInput } from './form-validation';
 import type {
   PayOnDeliveryManagementState,
-  PayOnDeliveryRule,
-  PayOnDeliveryRuleEditorSubmitInput,
   PayOnDeliverySelectorItem,
   PayOnDeliverySettingsPatch,
 } from './management';
+import type { PayOnDeliveryRule } from './policy';
 
 export type PodCatalogMode = 'all' | 'selected';
 

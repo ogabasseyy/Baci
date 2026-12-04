@@ -42,6 +42,20 @@ it('validates the server opening date while accepting older campaign responses',
   ).toBe(true);
 });
 
+it('preserves the exact server cutoff and requires an explicit offset', () => {
+  const closesAt = '2026-12-25T11:00:00+00:00';
+  expect(santaCampaignSchema.parse({ ...campaign, closesAt })).toHaveProperty(
+    'closesAt',
+    closesAt
+  );
+  expect(
+    santaCampaignSchema.safeParse({
+      ...campaign,
+      closesAt: '2026-12-25T11:00:00',
+    }).success
+  ).toBe(false);
+});
+
 it.each([
   'active',
   'paused',

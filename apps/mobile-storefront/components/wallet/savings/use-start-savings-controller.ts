@@ -43,7 +43,6 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
   const [searchValue, setSearchValue] = useState('');
   const [contributionAmount, setContributionAmount] = useState('');
   const [frequency, setFrequency] = useState<SavingsFrequency>('daily');
-  // A round default reminder time; the customer can change it.
   const [preferredDebitTime, setPreferredDebitTime] = useState('08:00');
   const [regularStartDate, setStartDate] = useState(getTodayIsoDate);
   const startDate = santa?.today ?? regularStartDate;
@@ -263,6 +262,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     refetch,
     requiredTopUpAmount,
     safeWalletBalance,
+    santaClosesAt: santa?.closesAt,
     santaTargetPercent: santa?.targetPercent,
     savedPaymentMethods,
     searchValue,

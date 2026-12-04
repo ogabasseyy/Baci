@@ -27,6 +27,7 @@ export const santaCampaignSchema = z.object({
   plan: planSchema.nullable(),
   opensOn: z.iso.date().optional(),
   deadline: z.iso.date().optional(),
+  closesAt: z.iso.datetime({ offset: true }).optional(),
   today: z.iso.date().optional(),
   autoDebitEnabled: z.boolean().default(false),
 });

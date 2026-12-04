@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { formatDateTimeDisplay } from '@/components/ui/format-date-time-display';
 import { BRAND, palette } from '@/constants/Colors';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
+import { formatSantaClosingTime } from '@/lib/santa-savings-dates';
 import { daysUntil, localDay } from '../get-savings-pace';
 import { SavingsProductThumb } from './SavingsProductThumb';
 import { EARLY_CANCEL_INTEREST_NOTE } from './savings-interest-copy';
@@ -32,6 +33,10 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
   const today = localDay(new Date());
   const startDate = completeToday ? today : controller.startDate;
   const phoneDate = completeToday ? today : controller.maturityDate;
+  const startLabel = formatDateTimeDisplay(startDate, 'date');
+  const endLabel =
+    (santa ? formatSantaClosingTime(controller.santaClosesAt) : null) ??
+    formatDateTimeDisplay(phoneDate, 'date');
   return (
     <View style={styles.wrap}>
       <View style={styles.phoneCard}>
@@ -71,8 +76,8 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
         accessible
         accessibilityLabel={
           santa
-            ? `From ${formatDateTimeDisplay(startDate, 'date')} to the letter deadline on ${formatDateTimeDisplay(phoneDate, 'date')}`
-            : timelineLabel(startDate, phoneDate)
+            ? `From ${startLabel} to the letter deadline on ${endLabel}`
+            : `From ${startLabel} to about ${endLabel}`
         }
       >
         <View style={styles.barRow}>
@@ -83,11 +88,11 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
           <Ionicons name="gift-outline" size={16} color={BRAND.primary} />
         </View>
         <View style={styles.barLabels}>
-          <DateLabel colors={colors} label="Start" date={startDate} />
+          <DateLabel colors={colors} label="Start" value={startLabel} />
           <DateLabel
             colors={colors}
             label={santa ? 'Letter deadline' : "It's yours"}
-            date={phoneDate}
+            value={endLabel}
             end
           />
         </View>
@@ -157,19 +162,15 @@ function yoursLine(
   return `It's yours in about ${timeToGo(daysToGo)}`;
 }
 
-function timelineLabel(startDate: string, phoneDate: string) {
-  return `From ${formatDateTimeDisplay(startDate, 'date')} to about ${formatDateTimeDisplay(phoneDate, 'date')}`;
-}
-
 function DateLabel({
   colors,
   label,
-  date,
+  value,
   end = false,
 }: {
   colors: StartSavingsColors;
   label: string;
-  date: string;
+  value: string;
   end?: boolean;
 }) {
   return (
@@ -177,8 +178,10 @@ function DateLabel({
       <Text style={[styles.dateLabel, { color: colors.textSecondary }]}>
         {label}
       </Text>
-      <Text style={[styles.date, { color: colors.text }]}>
-        {formatDateTimeDisplay(date, 'date')}
+      <Text
+        style={[styles.date, end && styles.dateEnd, { color: colors.text }]}
+      >
+        {value}
       </Text>
     </View>
   );
@@ -255,11 +258,13 @@ const styles = StyleSheet.create({
   barLabels: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 12,
     marginTop: 8,
   },
-  labelEnd: { alignItems: 'flex-end' },
+  labelEnd: { alignItems: 'flex-end', flexShrink: 1 },
   dateLabel: { fontSize: 11 },
   date: { fontSize: 13, fontWeight: '600' },
+  dateEnd: { textAlign: 'right' },
   rows: { borderTopWidth: 1, paddingTop: 14, gap: 14 },
   iconRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   iconCircle: {

@@ -23,6 +23,7 @@ jest.mock('./LegacyStartSavingsScreen', () => {
       <>
         <Text>Finish savings setup</Text>
         <Text>{santa.today}</Text>
+        <Text>{santa.closesAt}</Text>
       </>
     ),
   };
@@ -33,14 +34,21 @@ const campaign = {
   plan: null,
   today: '2026-12-07',
   deadline: '2026-12-25',
+  closesAt: '2026-12-25T11:00:00Z',
   autoDebitEnabled: true,
 } as const;
 
-function showCampaign(plan: object | null, today: string = campaign.today) {
+type CampaignQuery = ReturnType<typeof useSantaSavings>['campaign'];
+
+function showCampaign(
+  plan: object | null,
+  today: string = campaign.today,
+  query: Partial<CampaignQuery> = {}
+) {
   jest.mocked(useSantaSavings).mockReturnValue({
     isAuthInitialized: true,
     userId: 'customer-1',
-    campaign: { data: { ...campaign, plan, today }, isError: false },
+    campaign: { data: { ...campaign, plan, today }, isError: false, ...query },
   } as ReturnType<typeof useSantaSavings>);
 }
 
@@ -85,10 +93,38 @@ it('watches the server day while setup is open by itself and uses the refreshed 
   const view = render(<SantaSavingsPlanSetup target="90" />);
   expect(useSantaSavings).toHaveBeenLastCalledWith(true);
   expect(screen.getByText('2026-12-07')).toBeTruthy();
+  expect(screen.getByText(campaign.closesAt)).toBeOnTheScreen();
 
   showCampaign(null, '2026-12-08');
   view.rerender(<SantaSavingsPlanSetup target="90" />);
   expect(screen.getByText('2026-12-08')).toBeTruthy();
+});
+
+it('blocks setup after a failed refresh with cached open data until retry succeeds', () => {
+  const refetch = jest.fn<CampaignQuery['refetch']>();
+  const view = render(<SantaSavingsPlanSetup target="90" />);
+  expect(screen.getByText('Finish savings setup')).toBeOnTheScreen();
+
+  showCampaign(null, campaign.today, { isError: true, refetch });
+  view.rerender(<SantaSavingsPlanSetup target="90" />);
+  expect(screen.getByText('Could not load your Santa plan.')).toBeOnTheScreen();
+  expect(screen.queryByText('Finish savings setup')).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+  expect(refetch).toHaveBeenCalledTimes(1);
+
+  showCampaign(null, campaign.today, {
+    isError: true,
+    isFetching: true,
+    refetch,
+  });
+  view.rerender(<SantaSavingsPlanSetup target="90" />);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+  expect(screen.queryByText('Finish savings setup')).toBeNull();
+
+  showCampaign(null, '2026-12-08');
+  view.rerender(<SantaSavingsPlanSetup target="90" />);
+  expect(screen.getByText('Finish savings setup')).toBeOnTheScreen();
+  expect(screen.getByText('2026-12-08')).toBeOnTheScreen();
 });
 
 it('lets setup show its completion when a background refresh sees the new plan', () => {

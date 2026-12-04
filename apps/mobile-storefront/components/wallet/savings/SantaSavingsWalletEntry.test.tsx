@@ -108,3 +108,24 @@ it('keeps the Wallet entry without inventing a schedule for an older response', 
   ).toBeOnTheScreen();
   expect(screen.queryByText('7–25 December 2026')).toBeNull();
 });
+
+it.each([
+  ['2026-12-25T23:00:00+00:00', '7–25 December 2026'],
+  [
+    '2026-12-25T11:00:00+00:00',
+    'Closes 25 December 2026 at 12:00 PM Lagos time',
+  ],
+])('shows the actual cutoff on the Wallet card for %s', (closesAt, label) => {
+  showCampaign({
+    data: {
+      phase: 'open',
+      plan: null,
+      autoDebitEnabled: false,
+      opensOn: '2026-12-07',
+      deadline: '2026-12-25',
+      closesAt,
+    },
+  });
+  render(<SantaSavingsWalletEntry />);
+  expect(screen.getByText(label)).toBeOnTheScreen();
+});

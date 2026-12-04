@@ -68,18 +68,18 @@ it.each([
   ).toBeNull();
 });
 
-it('keeps enrollment open on the last day and explains the one-plan limit', () => {
+it('keeps enrollment open before a midday cutoff and explains the one-plan limit', () => {
   mockCampaign({
     phase: 'open',
     opensOn: '2026-12-07',
-    today: '2026-12-25',
+    closesAt: '2026-12-25T11:00:00Z',
     deadline: '2026-12-25',
     plan: null,
   });
   render(<SantaSavingsScreen />);
-
-  expect(screen.getByText('7–25 December 2026')).toBeOnTheScreen();
-  expect(screen.queryByText(/challenge runs through/)).toBeNull();
+  expect(
+    screen.getByText(/Closes 25 December 2026 at 12:00 PM Lagos time/)
+  ).toBeOnTheScreen();
   expect(screen.getByText(/One plan per customer/)).toBeOnTheScreen();
   expect(
     screen.getByRole('button', { name: 'Choose your device' })

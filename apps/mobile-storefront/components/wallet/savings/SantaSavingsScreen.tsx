@@ -10,7 +10,10 @@ import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { isRedeemableSavingsStatus } from '@/lib/checkout-savings';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { useSantaSavings } from '@/lib/santa-savings';
-import { formatSantaCampaignRange } from '@/lib/santa-savings-dates';
+import {
+  formatSantaCampaignRange,
+  formatSantaClosingTime,
+} from '@/lib/santa-savings-dates';
 import { SANTA_TARGETS, type SantaSavingsPlan } from '@/schemas/santa-savings';
 import { SantaSavingsLetter } from './SantaSavingsLetter';
 import { santaStyles as styles } from './santa-savings.styles';
@@ -35,10 +38,13 @@ export function SantaSavingsScreen() {
       : plan?.goalStatus === 'spent'
         ? 'The savings in this plan have been used.'
         : null;
-  const dateRange =
+  const closingTime = formatSantaClosingTime(data?.closesAt);
+  const schedule =
     data?.phase === 'disabled'
       ? null
-      : formatSantaCampaignRange(data?.opensOn, data?.deadline);
+      : closingTime
+        ? `${isClosed ? 'Closed' : 'Closes'} ${closingTime}`
+        : formatSantaCampaignRange(data?.opensOn, data?.deadline);
   const opensOn = data?.opensOn && formatDateTimeDisplay(data.opensOn, 'date');
   const upcomingMessage =
     opensOn && opensOn !== '—'
@@ -66,8 +72,8 @@ export function SantaSavingsScreen() {
           <Text accessibilityRole="header" style={styles.bannerTitle}>
             Santa Savings Challenge
           </Text>
-          {dateRange ? (
-            <Text style={styles.bannerSubtitle}>{dateRange}</Text>
+          {schedule ? (
+            <Text style={styles.bannerSubtitle}>{schedule}</Text>
           ) : null}
         </View>
         <Image
@@ -77,7 +83,7 @@ export function SantaSavingsScreen() {
           style={styles.artwork}
         />
       </View>
-      {data?.phase === 'open' && data.deadline && !dateRange ? (
+      {data?.phase === 'open' && data.deadline && !schedule ? (
         <Text style={[styles.note, { color: colors.text }]}>
           {`The challenge runs through ${formatDateTimeDisplay(data.deadline, 'date')}, Lagos time.`}
         </Text>

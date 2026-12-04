@@ -14,6 +14,7 @@ const WALLET_PREVIEW_REFRESH_INTERVAL_MS = 60_000;
 export type SantaPlanSetup = {
   targetPercent: number;
   deadline: string;
+  closesAt?: string;
   today: string;
   autoDebitEnabled: boolean;
 };

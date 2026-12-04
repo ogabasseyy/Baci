@@ -50,11 +50,18 @@ export function SantaSavingsPlanSetup({ target }: { target: string | null }) {
     );
   }
   if (!userId) return <Redirect href="/wallet/savings/santa" />;
-  if (campaign.isError && !data) {
+  // A failed refresh can still carry an older open campaign in the cache.
+  if (campaign.isError) {
     return (
       <View style={santaStyles.screen}>
-        <Text>Could not load your Santa plan.</Text>
-        <Button title="Retry" onPress={() => void campaign.refetch()} />
+        <Text accessibilityRole="alert" style={{ color: colors.text }}>
+          Could not load your Santa plan.
+        </Text>
+        <Button
+          disabled={campaign.isFetching}
+          title="Retry"
+          onPress={() => void campaign.refetch()}
+        />
       </View>
     );
   }
@@ -71,6 +78,7 @@ export function SantaSavingsPlanSetup({ target }: { target: string | null }) {
         targetPercent,
         today: data.today,
         deadline: data.deadline,
+        closesAt: data.closesAt,
         autoDebitEnabled: data.autoDebitEnabled,
       }}
     />

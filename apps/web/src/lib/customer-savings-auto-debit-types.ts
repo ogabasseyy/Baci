@@ -111,6 +111,7 @@ type SavingsAutoDebitDatabase = {
         Args: { p_goal_id: string; p_merchant_id: string };
         Returns: string | null;
       };
+      retire_expired_prior_day_santa_debits: { Args: never; Returns: number };
       prepare_santa_savings_auto_debit: {
         Args: {
           p_merchant_id: string;

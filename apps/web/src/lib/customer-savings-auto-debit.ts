@@ -30,7 +30,7 @@ interface ChargeDueInput {
 }
 
 export interface ChargeDueCustomerSavingsGoalsResult {
-  /** Goals that threw unexpectedly (not ordinary declines): the cron fails. */
+  /** Unexpected worker errors that make the cron fail. */
   errored: number;
   failed: number;
   processed: number;
@@ -40,6 +40,22 @@ export interface ChargeDueCustomerSavingsGoalsResult {
 
 function getLagosDate(now: Date) {
   return getLagosParts(now).date;
+}
+
+async function countSantaAgingErrors(supabase: SavingsAutoDebitDatabaseClient) {
+  try {
+    const { data, error } = await supabase.rpc(
+      'retire_expired_prior_day_santa_debits'
+    );
+    if (!error && data !== null && Number.isInteger(data) && data >= 0)
+      return 0;
+  } catch {
+    // Report the sweep failure while allowing ordinary savings to proceed.
+  }
+  logger.error({
+    message: 'Could not retire expired Santa Savings debit preparations',
+  });
+  return 1;
 }
 
 /**
@@ -127,6 +143,7 @@ export async function chargeDueCustomerSavingsGoals({
   readExecutionTime = () => new Date(),
   supabase,
 }: ChargeDueInput): Promise<ChargeDueCustomerSavingsGoalsResult> {
+  const santaAgingErrors = await countSantaAgingErrors(supabase);
   const fetchLimit = Math.max(
     batchSize * AUTO_DEBIT_FETCH_MULTIPLIER,
     batchSize
@@ -200,7 +217,7 @@ export async function chargeDueCustomerSavingsGoals({
   const results = [...charged.results, ...skippedResults];
 
   return {
-    errored: charged.errored,
+    errored: charged.errored + santaAgingErrors,
     failed: results.filter((result) => result.status === 'failed').length,
     processed: results.filter((result) => result.status === 'charged').length,
     results,

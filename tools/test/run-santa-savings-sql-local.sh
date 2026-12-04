@@ -95,8 +95,11 @@ SQL
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204174559_release_unsent_santa_savings_debit_claims.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204191407_fence_and_recover_santa_debit_preparations.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204193100_guard_santa_debit_live_amount_and_receipt.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204195045_retire_expired_prior_day_santa_debits.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204195614_expose_santa_savings_exact_cutoff.sql"
 
-"${psql[@]}" -v santa_unsent_checks="$worktree/tools/test/santa-savings-unsent-debit.sql" <<'SQL'
+"${psql[@]}" -v santa_unsent_checks="$worktree/tools/test/santa-savings-unsent-debit.sql" \
+  -v santa_aging_checks="$worktree/tools/test/santa-savings-debit-aging.sql" <<'SQL'
 INSERT INTO public.merchants VALUES ('10000000-0000-4000-8000-000000000001','ogabassey','Ogabassey QA');
 INSERT INTO public.customers VALUES
  ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),
@@ -155,6 +158,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.santa_savings_campaigns
      WHERE merchant_id=m AND opens_at='2026-12-06 23:00+00' AND closes_at='2026-12-25 23:00+00')
   THEN RAISE EXCEPTION 'Incorrect Lagos dates'; END IF;
+  result := public.get_santa_savings_campaign(m);
+  IF (result->>'closesAt')::timestamptz IS DISTINCT FROM timestamptz '2026-12-25 23:00+00'
+    OR (result->>'deadline')::date IS DISTINCT FROM date '2026-12-25'
+  THEN RAISE EXCEPTION 'Expected the standard midnight cutoff and inclusive Lagos date'; END IF;
   IF has_table_privilege('authenticated', 'public.santa_savings_entries', 'SELECT')
     OR has_table_privilege('authenticated', 'public.santa_savings_entries', 'UPDATE')
   THEN RAISE EXCEPTION 'Customer can bypass the campaign RPCs'; END IF;
@@ -173,8 +180,9 @@ BEGIN
     IF SQLERRM <> 'SANTA_SAVINGS_UNAVAILABLE' THEN RAISE; END IF;
   END;
   INSERT INTO public.santa_savings_campaigns(merchant_id) VALUES(m);
+  cutoff := ((opens_on + 1) + time '12:00') AT TIME ZONE 'Africa/Lagos';
   UPDATE public.santa_savings_campaigns SET opens_at=opens_on::timestamp AT TIME ZONE 'Africa/Lagos',
-    closes_at=now()+interval '3 days' WHERE merchant_id=m;
+    closes_at=cutoff WHERE merchant_id=m;
   result := public.get_santa_savings_campaign(m);
   IF result->>'phase' <> 'upcoming' THEN
     RAISE EXCEPTION 'Expected upcoming campaign';
@@ -182,6 +190,9 @@ BEGIN
   IF (result->>'opensOn')::date IS DISTINCT FROM opens_on THEN
     RAISE EXCEPTION 'Expected the configured Lagos opening date in the campaign response';
   END IF;
+  IF (result->>'closesAt')::timestamptz IS DISTINCT FROM cutoff
+    OR (result->>'deadline')::date IS DISTINCT FROM (opens_on + 1)
+  THEN RAISE EXCEPTION 'Expected the shortened noon cutoff and its Lagos date'; END IF;
   UPDATE public.merchants SET is_published=false WHERE id=m;
   IF public.get_santa_savings_campaign(m) IS DISTINCT FROM '{"phase":"disabled","plan":null}'::jsonb THEN
     RAISE EXCEPTION 'Campaign discovery revealed an unpublished storefront';
@@ -610,6 +621,10 @@ BEGIN
   THEN RAISE EXCEPTION 'Delivered and quarantined cases must be excluded from the binding lookup'; END IF;
 END $$;
 RESET ROLE;
+SAVEPOINT santa_aging;
+\i :santa_aging_checks
+ROLLBACK TO SAVEPOINT santa_aging;
+RELEASE SAVEPOINT santa_aging;
 \i :santa_unsent_checks
 DELETE FROM public.customers WHERE id='20000000-0000-4000-8000-000000000002';
 DELETE FROM public.merchants WHERE id='10000000-0000-4000-8000-000000000001';

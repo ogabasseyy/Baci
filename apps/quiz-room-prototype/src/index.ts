@@ -41,7 +41,6 @@ import {
 import type { AdmissionBindings } from './edge-admission';
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
-import { routeEdgePlayerCheckIn } from './edge-player-check-in';
 import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
 import { fetchOriginWinnerAward } from './fetch-origin-winner-award';
 import { handleManifestArchiveRead } from './handle-manifest-archive-read';
@@ -64,6 +63,7 @@ import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
+import { routeEdgePlayerCheckIn } from './route-edge-player-check-in';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
 import {
   type CloudflareDoStorageLike,

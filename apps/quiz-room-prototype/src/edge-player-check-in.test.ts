@@ -1,11 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { issueQuizPlayerPass } from '../../web/src/lib/quiz/quiz-player-pass';
 import * as attestation from './edge-check-in-auth';
-import {
-  edgePlayerCheckIn,
-  routeEdgePlayerCheckIn,
-  verifyPlayerPass,
-} from './edge-player-check-in';
+import { edgePlayerCheckIn } from './edge-player-check-in';
 import * as supabase from './supabase-jwks';
 import { verifyAdmissionTicket } from './ticket';
 
@@ -20,39 +16,6 @@ const subject = {
   leaderboardUsername: 'Player',
   normalizedEmail: 'player@example.com',
 };
-it('accepts the origin player pass for exactly seven days and rejects unsupported versions, tampering and test events', async () => {
-  const secret = 'test-secret';
-  const { pass, expiresAtMs } = issueQuizPlayerPass(
-    subject,
-    'device',
-    'fingerprint',
-    secret,
-    1000
-  );
-  expect(expiresAtMs).toBe(1000 + 7 * 86400000);
-  const verified = await verifyPlayerPass(pass, secret, expiresAtMs - 1);
-  expect(verified.customerId).toBe('customer');
-  expect(verified).not.toHaveProperty('normalizedEmail');
-  for (const altered of [
-    pass.replace('bqp1', 'bqp2'),
-    `${pass}x`,
-    issueQuizPlayerPass(
-      { ...subject, mode: 'test' },
-      'device',
-      'fingerprint',
-      secret,
-      1000
-    ).pass,
-  ]) {
-    await expect(verifyPlayerPass(altered, secret, 1001)).rejects.toMatchObject(
-      { code: 'QUIZ_PASS_INVALID' }
-    );
-  }
-  await expect(
-    verifyPlayerPass(pass, secret, expiresAtMs)
-  ).rejects.toMatchObject({ code: 'QUIZ_PASS_INVALID' });
-});
-
 it('binds a verified bearer and device to the pass, checks current rules, then mints a room-scoped ticket from the durable admission', async () => {
   const secret = 'test-secret';
   const { pass } = issueQuizPlayerPass(
@@ -147,19 +110,4 @@ it('binds a verified bearer and device to the pass, checks current rules, then m
     auth.mockRestore();
     attest.mockRestore();
   }
-});
-
-it('only handles the check-in POST route and rejects a disabled cutover before reading a room', () => {
-  const path = '/api/quiz/events/event/check-in';
-  const request = new Request(`https://edge.example${path}`, {
-    method: 'POST',
-  });
-  const env = {} as Parameters<typeof routeEdgePlayerCheckIn>[2];
-  const room = vi.fn();
-
-  expect(routeEdgePlayerCheckIn(request, '/health', env, room)).toBeNull();
-  expect(() => routeEdgePlayerCheckIn(request, path, env, room)).toThrow(
-    'Edge admission unavailable'
-  );
-  expect(room).not.toHaveBeenCalled();
 });

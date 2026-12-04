@@ -1,29 +1,12 @@
-import {
-  type QuizEventConfig,
-  type QuizMode,
-  QuizRoomError,
-} from './contracts';
-import { base64UrlDecodeString, verifyHmacSha256Base64Url } from './crypto';
+import { type QuizEventConfig, QuizRoomError } from './contracts';
+import { verifyHmacSha256Base64Url } from './crypto';
+
 import { type AdmissionBindings, admitEdgeCustomer } from './edge-admission';
 import { verifyAdmissionAppCheck } from './edge-check-in-auth';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import { requireConfiguredSecret, signAdmissionTicket } from './ticket';
+import { type PlayerPass, verifyPlayerPass } from './verify-player-pass';
 
-interface PlayerPass {
-  eventId: string;
-  merchantId: string;
-  userId: string;
-  customerId: string;
-  deviceHash: string;
-  emailHash: string;
-  deviceBinding: string;
-  roomId: string;
-  roomIndex: number;
-  leaderboardUsername: string;
-  mode: QuizMode;
-  issuedAtMs: number;
-  expiresAtMs: number;
-}
 export type AdmissionRoomConfig = Pick<
   QuizEventConfig,
   | 'eventId'
@@ -35,53 +18,7 @@ export type AdmissionRoomConfig = Pick<
   | 'maxAttempts'
   | 'status'
 > & { maxEntrants: number | null; deviceCap: number };
-export async function verifyPlayerPass(
-  token: string | null,
-  secret: string,
-  nowMs: number
-) {
-  const [prefix, payload, sig, ...rest] = (token ?? '').split('.');
-  const invalid = () =>
-    new QuizRoomError('QUIZ_PASS_INVALID', 'Invalid quiz player pass', 401);
-  if (
-    prefix !== 'bqp1' ||
-    !payload ||
-    !sig ||
-    rest.length ||
-    !(await verifyHmacSha256Base64Url(`${prefix}.${payload}`, sig, secret))
-  )
-    throw invalid();
-  let pass: PlayerPass;
-  try {
-    pass = JSON.parse(base64UrlDecodeString(payload));
-  } catch {
-    throw invalid();
-  }
-  if (
-    !pass ||
-    !Number.isSafeInteger(pass.issuedAtMs) ||
-    !Number.isSafeInteger(pass.expiresAtMs) ||
-    nowMs < pass.issuedAtMs ||
-    nowMs >= pass.expiresAtMs ||
-    pass.expiresAtMs - pass.issuedAtMs > 7 * 86400000 ||
-    pass.mode !== 'live' ||
-    typeof pass.leaderboardUsername !== 'string' ||
-    !pass.leaderboardUsername.trim() ||
-    !Number.isSafeInteger(pass.roomIndex) ||
-    pass.roomIndex < 0 ||
-    !pass.deviceHash ||
-    !pass.merchantId ||
-    !pass.eventId ||
-    !pass.roomId ||
-    !pass.userId ||
-    !pass.deviceBinding ||
-    !pass.emailHash ||
-    !pass.customerId
-  )
-    throw invalid();
-  return pass;
-}
-type CheckInEnv = AdmissionBindings & {
+export type CheckInEnv = AdmissionBindings & {
   SUPABASE_URL?: string;
   QUIZ_TICKET_SECRET?: string;
   QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
@@ -241,43 +178,5 @@ export async function edgePlayerCheckIn(
       ticket,
     },
     { headers: { 'Cache-Control': 'private, no-store' } }
-  );
-}
-
-export function routeEdgePlayerCheckIn(
-  request: Request,
-  path: string,
-  env: CheckInEnv,
-  room: (roomId: string) => {
-    fetch(request: string, init: RequestInit): Promise<Response>;
-  }
-): Promise<Response> | null {
-  const checkIn = /^\/api\/quiz\/events\/([\w-]+)\/check-in$/.exec(path);
-  if (request.method !== 'POST' || !checkIn?.[1]) return null;
-  if (env.QUIZ_EDGE_ADMISSION_ENABLED !== 'true')
-    throw new QuizRoomError(
-      'QUIZ_EDGE_ADMISSION_DISABLED',
-      'Edge admission unavailable',
-      503
-    );
-  return edgePlayerCheckIn(
-    request,
-    checkIn[1],
-    env,
-    async (roomId, subject) => {
-      const response = await room(roomId).fetch(
-        'https://room.internal/internal/admission-context',
-        { method: 'POST', body: JSON.stringify(subject) }
-      );
-      if (!response.ok)
-        throw new QuizRoomError(
-          response.status === 403
-            ? 'QUIZ_FORBIDDEN'
-            : 'QUIZ_CONTROL_STATE_STALE',
-          'Quiz admission context unavailable',
-          response.status === 403 ? 403 : 503
-        );
-      return response.json() as Promise<AdmissionRoomConfig>;
-    }
   );
 }

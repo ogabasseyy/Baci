@@ -553,7 +553,7 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
         return (
             <div className={styles.screen}>
                 {shouldLoadKlumpScript && (
-                    <div id="klump__checkout" className="hidden" aria-hidden="true" />
+                    <div id="klump__checkout" className="hidden" aria-hidden="true" data-ph-block />
                 )}
                 <div className={styles.panel}>
                     <div className="size-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -590,7 +590,7 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     return (
         <div className={styles.screen}>
             {shouldLoadKlumpScript && (
-                <div id="klump__checkout" className="hidden" aria-hidden="true" />
+                <div id="klump__checkout" className="hidden" aria-hidden="true" data-ph-block />
             )}
             <div className={styles.panel} role="status">
                 <div aria-hidden="true" className={styles.progressIcon}>

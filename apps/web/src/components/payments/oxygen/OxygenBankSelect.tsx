@@ -55,7 +55,8 @@ export function OxygenBankSelect({
     changeOpen(false);
   }
   return (
-    <div ref={setContainer}>
+    // The chosen logo and list marker name the bank; the popup mounts here too.
+    <div ref={setContainer} data-ph-block>
       {/* Keep native form validation and exact Oxygen codes independent of search. */}
       <select
         ref={selectRef}

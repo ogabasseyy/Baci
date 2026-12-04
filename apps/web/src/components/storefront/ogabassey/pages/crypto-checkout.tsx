@@ -282,6 +282,7 @@ export function CryptoCheckoutPage() {
                   cryptoData.qrcode ||
                   `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${cryptoData.address}&margin=10`
                 }
+                data-ph-block
                 alt="Scan to pay"
                 className="size-24"
                 loading="lazy"

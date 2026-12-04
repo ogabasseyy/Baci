@@ -101,7 +101,9 @@ describe('SearchScreenBody', () => {
     expect(screen.getByText('Explore categories')).toBeTruthy();
   });
   it('fills remaining featured category slots from published categories', () => {
+    const onCategoryPress = jest.fn();
     renderBody({
+      onCategoryPress,
       hasSearchQuery: false,
       categories: [
         ...categories,
@@ -115,6 +117,13 @@ describe('SearchScreenBody', () => {
     for (const name of ['Phones', 'Printers', 'Cameras', 'Monitors']) {
       expect(screen.getByLabelText(`Category: ${name}`)).toBeTruthy();
     }
+    fireEvent.press(
+      screen.getByRole('button', { name: 'View all categories' })
+    );
+    fireEvent.press(screen.getByLabelText('Category: Solar'));
+    expect(onCategoryPress).toHaveBeenCalledWith('solar');
+    fireEvent.press(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(screen.queryByLabelText('Category: Solar')).toBeNull();
   });
   it('blocks results behind invalid filters, offline, and loading states', () => {
     const invalid = renderBody({ invalidFilters: true });

@@ -1,6 +1,7 @@
 import Ionicons, {
   type IoniconsIconName,
 } from '@react-native-vector-icons/ionicons';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type Colors from '@/constants/Colors';
 import type { Category } from '@/types/product';
@@ -40,6 +41,7 @@ export function SearchDiscovery({
   onRecentSearch,
   recentSearches,
 }: SearchDiscoveryProps) {
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const categoryBySlug = new Map(
     categories.map((category) => [category.slug, category])
   );
@@ -50,12 +52,15 @@ export function SearchDiscovery({
     return category ? [{ category, icon }] : [];
   });
   const shortcutSlugs = new Set(shortcuts.map(({ category }) => category.slug));
-  const visibleCategories = [
+  const orderedCategories = [
     ...shortcuts,
     ...categories
       .filter(({ slug }) => !shortcutSlugs.has(slug))
       .map((category) => ({ category, icon: 'grid-outline' as const })),
-  ].slice(0, 4);
+  ];
+  const visibleCategories = showAllCategories
+    ? orderedCategories
+    : orderedCategories.slice(0, 4);
 
   return (
     <ScrollView
@@ -138,6 +143,20 @@ export function SearchDiscovery({
             >
               Explore categories
             </Text>
+            {orderedCategories.length > 4 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showAllCategories }}
+                onPress={() => setShowAllCategories(!showAllCategories)}
+                style={styles.clearButton}
+              >
+                <Text
+                  style={[styles.clearText, { color: colors.textSecondary }]}
+                >
+                  {showAllCategories ? 'Show fewer' : 'View all categories'}
+                </Text>
+              </Pressable>
+            )}
           </View>
           <View style={styles.grid}>
             {visibleCategories.map(({ category, icon }) => (

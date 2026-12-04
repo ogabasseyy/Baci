@@ -1,4 +1,4 @@
-import { CHAT_CUSTOMER_LINK_ATTRIBUTE } from '@/schemas/chat-customer-link';
+import { CHAT_CUSTOMER_LINK_ATTRIBUTE } from '@/lib/chatwoot/customer-link-attribute';
 
 type ChatwootConversationApi = {
   setConversationCustomAttributes?: (

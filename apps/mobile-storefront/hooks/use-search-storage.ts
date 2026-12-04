@@ -131,17 +131,14 @@ export function useSearchStorage() {
   };
 
   const clearHistory = () => {
-    let cleared = true;
     try {
       storage.removeItem(SEARCH_HISTORY_KEY);
     } catch (e) {
-      cleared = false;
       console.warn('Failed to clear search history', e);
+      return;
     }
     setRecentSearches([]);
-    if (cleared) {
-      notifySearchHistoryChanged();
-    }
+    notifySearchHistoryChanged();
   };
 
   return {

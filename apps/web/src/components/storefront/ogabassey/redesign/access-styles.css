@@ -1,3 +1,5 @@
+@import './ownership-styles.css';
+
 /* Shared by the home hero and its streaming reserve. */
 .oga-access{--oa-ink:var(--store-background-text,#171717);--oa-paper:var(--store-background,#fff);--oa-soft:var(--store-secondary,#f5f5f5);--oa-red:var(--store-primary,#c52228);--oa-line:color-mix(in srgb,var(--oa-ink) 18%,transparent);--oa-peach:color-mix(in srgb,var(--oa-paper) 89%,#f5ac79);--oa-mint:color-mix(in srgb,var(--oa-paper) 82%,#66b98c);--oa-yellow:color-mix(in srgb,var(--oa-paper) 75%,#f4c951);color:var(--oa-ink);background:var(--oa-paper);font-family:inherit}
 .oga-access *{box-sizing:border-box}.oga-access a{color:inherit;text-decoration:none}.oga-access button{font:inherit;cursor:pointer}.oga-access :is(a,button):focus-visible{outline:3px solid var(--oa-ink);outline-offset:5px}.oga-access .lucide-leaf{color:color-mix(in srgb,#27804b 65%,var(--oa-ink))}.oa-wrap{max-width:1400px;margin:0 auto;padding:0 32px}.oa-kicker{font-size:11px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;display:flex;align-items:center;gap:10px}.oa-kicker:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}

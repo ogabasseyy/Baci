@@ -10,16 +10,12 @@ import {
 import Link from 'next/link';
 import { asRoute } from '@/lib/routes';
 import { OwnershipCompare } from './ownership-compare';
-import { OWNERSHIP_STYLES } from './ownership-styles';
 
 /** Composed after the homepage hero or its styled streaming reserve. */
 export function OwnershipSections({ basePath = '' }: { basePath?: string }) {
   const href = (path: string) => asRoute(`${basePath}${path}`);
   return (
     <div className="oga-access">
-      <style href="ogabassey-ownership" precedence="high">
-        {OWNERSHIP_STYLES}
-      </style>
       <div className="oa-wrap">
         <section
           className="oa-section"

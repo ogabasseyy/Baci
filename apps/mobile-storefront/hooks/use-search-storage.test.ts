@@ -147,7 +147,7 @@ describe('useSearchStorage', () => {
     expect(home.result.current.recentSearches).not.toContain('pixel');
   });
 
-  it('keeps the optimistic clear when removal fails without notifying', () => {
+  it('keeps both screens and persisted history consistent when removal fails', () => {
     const home = renderHook(() => useSearchStorage());
     const results = renderHook(() => useSearchStorage());
 
@@ -167,7 +167,8 @@ describe('useSearchStorage', () => {
       results.result.current.clearHistory();
     });
 
-    expect(results.result.current.recentSearches).toEqual([]);
+    expect(results.result.current.recentSearches).toEqual(['pixel']);
+    expect(JSON.parse(mockStorageData.search_history)).toEqual(['pixel']);
     expect(home.result.current.recentSearches).toContain('pixel');
   });
 

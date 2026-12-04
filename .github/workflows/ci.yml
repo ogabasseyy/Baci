@@ -209,7 +209,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-cached
       - name: Install isolated builder auth typecheck dependencies
-        run: pnpm --dir apps/web/tools/builder-auth install --ignore-workspace --frozen-lockfile
+        run: pnpm --dir apps/web/tools/builder-auth install --frozen-lockfile
       - name: Run isolated builder auth tests
         id: builder-auth-tests
         run: |
@@ -414,7 +414,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-cached
       - name: Install isolated builder auth test dependencies
-        run: pnpm --dir apps/web/tools/builder-auth install --ignore-workspace --frozen-lockfile
+        run: pnpm --dir apps/web/tools/builder-auth install --frozen-lockfile
       - name: Run web vitest shard
         id: web-shard
         env:

@@ -5,16 +5,36 @@ import type {
 } from './archive-settlement';
 import type { EventCoordinatorEngine } from './coordinator';
 
+const CONTROL_HEARTBEAT_MS = 30_000;
+const SOURCE_CHECK_KEY = 'archive-control-source-check';
+
+function needsProvisionalControl(
+  eventId: string,
+  control: ReturnType<EventCoordinatorEngine['getControlState']>
+) {
+  const publication = control?.publishedEvents[eventId];
+  return (
+    !control?.cancelledEvents[eventId] &&
+    publication?.eventStatus !== 'cancelled' &&
+    !publication?.publicationVersion
+  );
+}
+
 export async function runCoordinatorArchiveAlarm({
   archive,
   coordinator,
   storage,
   schedule,
+  confirmSource,
   getServices,
   clock = Date.now,
 }: {
   archive: Pick<ArchiveSettlement, 'pendingEvent' | 'advance'>;
-  coordinator: Pick<EventCoordinatorEngine, 'getSnapshot' | 'getControlState'>;
+  coordinator: Pick<
+    EventCoordinatorEngine,
+    'getSnapshot' | 'getControlState' | 'refreshControlStateFreshness'
+  >;
+  confirmSource: (eventId: string) => Promise<void>;
   storage: Pick<DurableObjectStorage, 'get' | 'put' | 'delete'>;
   schedule: (at: number) => Promise<void>;
   getServices: () => ArchiveSettlementServices;
@@ -24,6 +44,38 @@ export async function runCoordinatorArchiveAlarm({
   if (!eventId) return;
   const snapshot = await coordinator.getSnapshot(eventId);
   if (!snapshot.allRoomsSealed) return;
+
+  const control = coordinator.getControlState(eventId);
+  let nextHeartbeat: number | undefined;
+  if (needsProvisionalControl(eventId, control)) {
+    const now = clock();
+    nextHeartbeat = (control?.updatedAtMs ?? 0) + CONTROL_HEARTBEAT_MS;
+    if (nextHeartbeat <= now) {
+      coordinator.refreshControlStateFreshness(eventId, now);
+      nextHeartbeat = now + CONTROL_HEARTBEAT_MS;
+    }
+    if (control?.sourceControlRequired) {
+      const sourceDue =
+        (control.sourceConfirmedAtMs ?? 0) + CONTROL_HEARTBEAT_MS;
+      let nextSource = sourceDue;
+      if (sourceDue <= now) {
+        const attemptedAt = await storage.get<number>(SOURCE_CHECK_KEY);
+        nextSource = (attemptedAt ?? 0) + CONTROL_HEARTBEAT_MS;
+        if (nextSource <= now) {
+          await storage.put(SOURCE_CHECK_KEY, now);
+          nextSource = now + CONTROL_HEARTBEAT_MS;
+          try {
+            await confirmSource(eventId);
+          } catch {
+            console.warn(
+              '[EventCoordinatorDO] archive control source unavailable'
+            );
+          }
+        }
+      }
+      nextHeartbeat = Math.min(nextHeartbeat, nextSource);
+    }
+  }
 
   await continueArchiveSettlement({
     clock,
@@ -47,4 +99,11 @@ export async function runCoordinatorArchiveAlarm({
       await archive.advance({ ...snapshot, cancelled }, services);
     },
   });
+  if (
+    nextHeartbeat !== undefined &&
+    archive.pendingEvent() === eventId &&
+    needsProvisionalControl(eventId, coordinator.getControlState(eventId))
+  ) {
+    await schedule(nextHeartbeat);
+  }
 }

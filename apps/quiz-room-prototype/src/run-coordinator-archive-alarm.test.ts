@@ -13,6 +13,7 @@ it('only advances the pending archive after all rooms seal and passes through ca
     getSnapshot: vi.fn(async () => snapshot),
     getControlState: vi.fn(() => ({
       cancelledEvents: { [eventId]: true },
+      publishedEvents: {},
     })),
   } as never;
   const storage = { get: vi.fn(), put: vi.fn(), delete: vi.fn() };
@@ -31,6 +32,7 @@ it('only advances the pending archive after all rooms seal and passes through ca
     storage: storage as never,
     getServices: vi.fn(() => services),
     schedule: vi.fn(),
+    confirmSource: vi.fn(),
   };
   await runCoordinatorArchiveAlarm(deps);
   expect(deps.getServices).not.toHaveBeenCalled();
@@ -43,4 +45,88 @@ it('only advances the pending archive after all rooms seal and passes through ca
     services
   );
   expect(deps.schedule).not.toHaveBeenCalled();
+});
+
+it.each([
+  false,
+  true,
+])('maintains sealed pending control through settlement hold (source enrolled: %s)', async (sourceControlRequired) => {
+  const eventId = 'event';
+  let now = 120_000;
+  let control = {
+    updatedAtMs: 1,
+    sourceConfirmedAtMs: 1,
+    sourceControlRequired,
+    cancelledEvents: {},
+    publishedEvents: {},
+  };
+  const schedule = vi.fn();
+  const refreshControlStateFreshness = vi.fn((_eventId: string, at: number) => {
+    control = { ...control, updatedAtMs: at };
+    return control;
+  });
+  const confirmSource = vi
+    .fn(async (_eventId: string) => {
+      control = { ...control, sourceConfirmedAtMs: now };
+    })
+    .mockRejectedValueOnce(new Error('outage'));
+  const saved = new Map<string, unknown>([
+    ['archive-retry', { retryAtMs: null }],
+  ]);
+  const deps = {
+    archive: { pendingEvent: () => eventId, advance: vi.fn() },
+    coordinator: {
+      getSnapshot: async () => ({ eventId, allRoomsSealed: true }),
+      getControlState: () => control,
+      refreshControlStateFreshness,
+    } as never,
+    storage: {
+      get: vi.fn((key: string) => Promise.resolve(saved.get(key))),
+      put: vi.fn((key: string, value: unknown) => {
+        saved.set(key, value);
+        return Promise.resolve();
+      }),
+      delete: vi.fn(),
+    } as never,
+    confirmSource,
+    getServices: vi.fn(),
+    schedule,
+    clock: () => now,
+  };
+
+  await runCoordinatorArchiveAlarm(deps);
+
+  expect(refreshControlStateFreshness).toHaveBeenCalledWith(eventId, now);
+  if (sourceControlRequired)
+    expect(confirmSource).toHaveBeenCalledExactlyOnceWith(eventId);
+  else expect(confirmSource).not.toHaveBeenCalled();
+  expect(control.sourceConfirmedAtMs).toBe(1);
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(now + 30_000);
+  expect(deps.archive.advance).not.toHaveBeenCalled();
+
+  schedule.mockClear();
+  now += 1_000;
+  await runCoordinatorArchiveAlarm(deps);
+  expect(confirmSource).toHaveBeenCalledTimes(sourceControlRequired ? 1 : 0);
+  expect(control.sourceConfirmedAtMs).toBe(1);
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(now + 29_000);
+
+  schedule.mockClear();
+  now += 29_000;
+  await runCoordinatorArchiveAlarm(deps);
+  expect(confirmSource).toHaveBeenCalledTimes(sourceControlRequired ? 2 : 0);
+  expect(control.sourceConfirmedAtMs).toBe(sourceControlRequired ? now : 1);
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(now + 30_000);
+
+  control = {
+    ...control,
+    publishedEvents: { [eventId]: { publicationVersion: 'version' } },
+  };
+  schedule.mockClear();
+  refreshControlStateFreshness.mockClear();
+  confirmSource.mockClear();
+  await runCoordinatorArchiveAlarm(deps);
+  expect(schedule).not.toHaveBeenCalled();
+  expect(refreshControlStateFreshness).not.toHaveBeenCalled();
+  expect(confirmSource).not.toHaveBeenCalled();
 });

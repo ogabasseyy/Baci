@@ -398,7 +398,7 @@ components:
         square_payment_reference:
           type: string
           pattern: '^\s*[A-Za-z0-9_-]{1,128}\s*$'
-          description: Baci trims surrounding whitespace before validation and storage. The normalized reference is unique to one accepted credit handoff per merchant connection. Keep the original reference for an exact replay.
+          description: Baci trims surrounding whitespace and preserves case. Replay compares the normalized value, so changing surrounding whitespace alone does not change the replay. The normalized reference is unique to one accepted credit handoff per merchant connection.
     OrderRecipient:
       type: object
       additionalProperties: false

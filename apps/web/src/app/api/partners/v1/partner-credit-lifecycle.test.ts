@@ -82,6 +82,15 @@ describe.runIf(fixtureEnabled)(
       const receipt = await expectJson(results[0], 200, 'POST /orders');
       const replay = await expectJson(results[1], 200, 'POST /orders');
       expect(replay.order_id).toBe(receipt.order_id);
+      const paddedReplay = await send({
+        ...credit,
+        square_payment_reference: ` ${credit.square_payment_reference} `,
+      });
+      expect(await expectJson(paddedReplay, 200, 'POST /orders')).toMatchObject(
+        {
+          order_id: receipt.order_id,
+        }
+      );
       expect(receipt.order_id).toMatch(/^[a-f0-9-]{36}$/);
       const orderId = String(receipt.order_id);
       const lookup = await readSubmission(

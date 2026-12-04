@@ -60,14 +60,14 @@ describe('partner credit order intake', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it.each([
-    ['22023', 'invalid_partner_credit_order', 400, 'INVALID_REQUEST'],
+    ['22023', 'invalid_partner_credit_order', 503, 'ORDER_INTAKE_UNAVAILABLE'],
     [
       '42501',
       'invalid_partner_credit_order_proof',
       403,
       'INVALID_CREDIT_HANDOFF_PROOF',
     ],
-  ] as const)('returns %s/%s as a credit handoff client error', async (code, message, status, responseCode) => {
+  ] as const)('maps credit handoff RPC error %s/%s', async (code, message, status, responseCode) => {
     mocks.scopedRpc.mockResolvedValue({ data: null, error: { code, message } });
 
     const response = await POST(request());

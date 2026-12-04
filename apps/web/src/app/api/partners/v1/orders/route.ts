@@ -138,7 +138,14 @@ export async function POST(request: Request) {
       error?.code === '22023' &&
       error.message === 'invalid_partner_credit_order'
     ) {
-      return invalid(400, 'INVALID_REQUEST');
+      // The route has already validated the request. An RPC rejection here
+      // indicates a mismatch with the server's credit handoff configuration.
+      logger.warn({
+        message: 'Partner credit handoff failed its database intake guard',
+        connectionId,
+        requestId,
+      });
+      return invalid(503, 'ORDER_INTAKE_UNAVAILABLE');
     }
     if (
       credit &&

@@ -172,7 +172,7 @@ def postgrest(directory, jwt_secret):
                     with urlopen(base, timeout=0.5) as response:
                         if response.status == 200:
                             break
-                except URLError:
+                except (URLError, TimeoutError):
                     time.sleep(0.1)
             else:
                 raise RuntimeError(f'PostgREST did not become ready:\n{log_path.read_text()}')

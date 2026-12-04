@@ -5,7 +5,9 @@ export const metaRepairFeed = {
   descriptionMin: 30,
   descriptionMax: 5000,
   customLabelMax: 100,
-  deviceTitleReserve: 8,
+  deviceTitleReserve: 48,
   gradeSeparator: ' – ',
   productType: 'Repair Services',
+  // Keep the value already imported by the live Ogabassey Repairs data source.
+  googleProductCategory: 'Service > Repair & Installation Service',
 } as const;

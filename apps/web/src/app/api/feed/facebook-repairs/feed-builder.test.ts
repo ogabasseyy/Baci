@@ -57,7 +57,9 @@ describe('generateRepairsFacebookFeed', () => {
       '<g:link>https://ogabassey.com/repairs/apple-iphone-13?utm_source=facebook&amp;utm_medium=feed&amp;utm_campaign=repairs_catalog&amp;quote=quote-1#repair-quote-1</g:link>'
     );
     expect(xml).toContain('<g:brand>Ogabassey</g:brand>');
-    expect(xml).not.toContain('<g:google_product_category>');
+    expect(xml).toContain(
+      '<g:google_product_category>Service &gt; Repair &amp; Installation Service</g:google_product_category>'
+    );
     expect(xml).toContain('<g:product_type>Repair Services</g:product_type>');
     expect(xml).toContain('<g:custom_label_0>Apple</g:custom_label_0>');
     expect(xml).toContain(
@@ -98,13 +100,13 @@ describe('generateRepairsFacebookFeed', () => {
     expect(xml).toContain('<g:description>Starting price.');
   });
 
-  it('keeps the full part quality in long titles and bounds descriptions', () => {
-    const quality = `Grade A ${'q'.repeat(112)}`;
+  it('keeps the model, service and grade identifiable in long titles', () => {
+    const quality = `Original display ${'q'.repeat(90)} (Grade A)`;
     const xml = generateRepairsFacebookFeed(
       [
         {
           ...baseItem,
-          deviceModel: '📱'.repeat(160),
+          deviceModel: `iPhone 13 ${'📱'.repeat(138)} Pro Max`,
           partQuality: quality,
           description: 'd'.repeat(5000),
         },
@@ -117,8 +119,10 @@ describe('generateRepairsFacebookFeed', () => {
     const description =
       /<g:description>([^<]+)<\/g:description>/.exec(xml)?.[1] ?? '';
     expect([...title]).toHaveLength(150);
+    expect(title).toContain('iPhone 13');
+    expect(title).toContain('Pro Max Screen Replacement');
     expect(title).toContain('Screen Replacement');
-    expect(title.endsWith(` – ${quality}`)).toBe(true);
+    expect(title.endsWith(' (Grade A)')).toBe(true);
     expect(description).toHaveLength(5000);
     expect(description.startsWith('Starting price.')).toBe(true);
   });

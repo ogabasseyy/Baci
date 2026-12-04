@@ -15,6 +15,17 @@ function limitText(value: string, limit: number): string {
   return Array.from(value).slice(0, Math.max(0, limit)).join('').trimEnd();
 }
 
+function limitTitlePart(value: string, limit: number): string {
+  const characters = Array.from(value);
+  if (characters.length <= limit || limit <= 1) {
+    return limitText(value, limit);
+  }
+  // Preserve suffixes such as “Pro Max” and “(Grade A)”.
+  const startLength = Math.ceil((limit - 1) / 2);
+  const endLength = limit - 1 - startLength;
+  return `${characters.slice(0, startLength).join('')}…${characters.slice(characters.length - endLength).join('')}`;
+}
+
 function buildItemTitle(item: RepairFeedItem): string {
   const { titleMax, deviceTitleReserve, gradeSeparator } = metaRepairFeed;
   const device = [item.deviceBrand, item.deviceModel]
@@ -35,17 +46,17 @@ function buildItemTitle(item: RepairFeedItem): string {
   const offerBudget = titleMax - deviceSpace;
   const serviceBudget =
     service && quality ? Math.floor(offerBudget / 2) : offerBudget;
-  const serviceTitle = limitText(service, serviceBudget);
+  const serviceTitle = limitTitlePart(service, serviceBudget);
   const gradeBudget =
     offerBudget -
     Array.from(serviceTitle).length -
     (serviceTitle && quality ? gradeSeparator.length : 0);
-  const offerTitle = [serviceTitle, limitText(quality, gradeBudget)]
+  const offerTitle = [serviceTitle, limitTitlePart(quality, gradeBudget)]
     .filter(Boolean)
     .join(gradeSeparator);
   const deviceBudget =
     titleMax - Array.from(offerTitle).length - (offerTitle ? 1 : 0);
-  return [limitText(device, deviceBudget), offerTitle]
+  return [limitTitlePart(device, deviceBudget), offerTitle]
     .filter(Boolean)
     .join(' ');
 }
@@ -133,6 +144,7 @@ function buildItemXml(args: {
     `        <g:link>${escapeXml(link)}</g:link>`,
     `        <g:image_link>${escapeXml(imageUrl)}</g:image_link>`,
     `        <g:brand>${escapeXml(merchantName)}</g:brand>`,
+    // Use Meta's numbered custom labels for the brand and service dimensions.
     ...(brandLabel
       ? [
           `        <g:custom_label_0>${escapeXml(brandLabel)}</g:custom_label_0>`,
@@ -145,6 +157,7 @@ function buildItemXml(args: {
       : []),
     '        <g:condition>new</g:condition>',
     `        <g:product_type>${escapeXml(metaRepairFeed.productType)}</g:product_type>`,
+    `        <g:google_product_category>${escapeXml(metaRepairFeed.googleProductCategory)}</g:google_product_category>`,
   ];
 
   return `    <item>\n${lines.join('\n')}\n    </item>`;

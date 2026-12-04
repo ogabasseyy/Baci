@@ -143,9 +143,10 @@ describe('durable admission saga', () => {
         if (args[1] === 'commit') throw Error('lost commit');
         return result;
       });
-    await expect(admitEdgeCustomer(r.env, input)).rejects.toThrow(
-      'lost commit'
-    );
+    await expect(admitEdgeCustomer(r.env, input)).rejects.toMatchObject({
+      code: 'QUIZ_ADMISSION_COMMIT_PENDING',
+      status: 503,
+    });
     spy.mockRestore();
     await expect(
       admitEdgeCustomer(r.env, { ...input, deviceHash: 'new' })

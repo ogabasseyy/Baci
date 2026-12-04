@@ -83,7 +83,13 @@ export class CustomerAdmissionDO extends DurableObject<AdmissionBindings> {
       r.phase = 'committing';
       await this.ctx.storage.put('reservation', r);
     }
-    if (r.phase === 'committing') await this.finish(r);
+    if (r.phase === 'committing') {
+      try {
+        await this.finish(r);
+      } catch {
+        return fail('QUIZ_ADMISSION_COMMIT_PENDING', 503);
+      }
+    }
     return {
       admissionId: r.admissionId,
       roomId: r.input.roomId,

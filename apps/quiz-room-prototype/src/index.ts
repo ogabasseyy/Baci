@@ -169,7 +169,10 @@ function errorResponse(error: unknown): Response {
   if (error instanceof QuizRoomError) {
     return jsonResponse(
       { error: error.message, code: error.code },
-      error.status
+      error.status,
+      error.code === 'QUIZ_ADMISSION_COMMIT_PENDING'
+        ? { 'Cache-Control': 'private, no-store', 'Retry-After': '2' }
+        : undefined
     );
   }
   const message =

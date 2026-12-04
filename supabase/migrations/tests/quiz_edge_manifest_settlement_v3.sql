@@ -246,7 +246,7 @@ BEGIN
   response := public.get_quiz_edge_reconciliation_status_v2(e);
   IF response->'readyForPublication' IS DISTINCT FROM 'true'::jsonb
     THEN RAISE EXCEPTION 'activated receipt did not release publication'; END IF;
-  PERFORM pg_temp.assert_archive_activation_privacy(e,v,m,actor,soft,hidden);
+  PERFORM pg_temp.assert_archive_activation_privacy(e,v,m,actor,soft,hidden,blocked,banned);
 
   PERFORM set_config('request.jwt.claim.sub', player::text, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);

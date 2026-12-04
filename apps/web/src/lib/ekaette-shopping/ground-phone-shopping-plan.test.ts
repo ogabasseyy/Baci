@@ -20,6 +20,15 @@ const lookup: ShoppingPlan = {
   budget: null,
 };
 
+it('rejects a comparison with only one explicit phone', () => {
+  expect(
+    groundPhoneShoppingPlan({
+      latest: 'Show me iPhone 15',
+      plan: { ...lookup, intent: 'compare' },
+    })
+  ).toBeNull();
+});
+
 it('overlays requested storage and condition while discarding unsupported colors', () => {
   const grounded = groundPhoneShoppingPlan({
     latest: 'Show me a used 256GB iPhone 15',

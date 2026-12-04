@@ -37,6 +37,7 @@ export function groundPhoneShoppingPlan({
   const named = matchOgabasseyPhoneModels(text);
   if (plan.intent === 'other') return plan;
   if (plan.intent === 'clarify') return named.length ? null : plan;
+  if (plan.intent === 'compare' && plan.targets.length !== 2) return null;
   const previous = prior?.targets ?? [];
   const models = plan.targets.map(({ model }) => exactModel(model));
   const first = FIRST.exec(text);

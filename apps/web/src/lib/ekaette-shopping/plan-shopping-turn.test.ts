@@ -54,7 +54,7 @@ it('plans an explanation from the prior rationale without copying stale catalog 
       {
         role: 'assistant',
         content:
-          'iPhone 15 — In stock, ₦750,000.\n\nThe wider lens works better for group photos.',
+          'iPhone 15 — In stock, ₦750,000.\n\nThe wider lens works better for group photos. It was quoted at 500,000 NGN.',
       },
       { role: 'user', content: 'Why?' },
     ],
@@ -63,6 +63,7 @@ it('plans an explanation from the prior rationale without copying stale catalog 
   const prompt = mock.generate.mock.calls[0][0].prompt;
   expect(prompt).toContain('The wider lens works better for group photos.');
   expect(prompt).not.toContain('750,000');
+  expect(prompt).not.toContain('500,000');
   expect(prompt).not.toContain('In stock');
 });
 

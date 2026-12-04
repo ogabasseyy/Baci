@@ -21,6 +21,10 @@ vi.mock('@/components/storefront/ogabassey/redesign/access-home-hero', () => ({
   Hero: () => <section aria-label="Product hero" />,
 }));
 
+vi.mock('./ogabassey-home-critical-shell', () => ({
+  OgabasseyHomeCriticalShell: () => <h1>Ogabassey</h1>,
+}));
+
 vi.mock('./ogabassey-home-dynamic-content', () => ({
   OgabasseyHomeDynamicContent: () => <section aria-label="Dynamic content" />,
 }));

@@ -1,31 +1,23 @@
 'use client';
 
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense } from 'react';
+import { useCookieConsentController } from './use-cookie-consent-controller';
 
-const CookieConsent = lazy(() =>
-  import('./cookie-consent').then(({ CookieConsent }) => ({
-    default: CookieConsent,
+const CookieConsentDialog = lazy(() =>
+  import('./cookie-consent').then(({ CookieConsentDialog }) => ({
+    default: CookieConsentDialog,
   }))
 );
 
-/** The controller already delays showing the prompt until after navigation. */
+/** Listen for prompt activation without fetching the dialog during startup. */
 export function DeferredCookieConsent() {
-  const [painted, setPainted] = useState(false);
-  useEffect(() => {
-    let afterPaint = 0;
-    const beforePaint = requestAnimationFrame(() => {
-      afterPaint = requestAnimationFrame(() => setPainted(true));
-    });
-    return () => {
-      cancelAnimationFrame(beforePaint);
-      cancelAnimationFrame(afterPaint);
-    };
-  }, []);
+  const controller = useCookieConsentController();
 
-  if (!painted) return null;
+  if (!controller.isVisible) return null;
+
   return (
     <Suspense fallback={null}>
-      <CookieConsent />
+      <CookieConsentDialog {...controller} />
     </Suspense>
   );
 }

@@ -15,18 +15,22 @@ export { isCookieAllowed } from './is-cookie-allowed';
 export { useCookieConsent } from './use-cookie-consent';
 
 export function CookieConsent() {
-  const {
-    isVisible,
-    isClosing,
-    showDetails,
-    setShowDetails,
-    hasStorageError,
-    preferences,
-    setPreferences,
-    acceptAll,
-    acceptNecessary,
-    savePreferences,
-  } = useCookieConsentController();
+  const controller = useCookieConsentController();
+
+  return controller.isVisible ? <CookieConsentDialog {...controller} /> : null;
+}
+
+export function CookieConsentDialog({
+  isClosing,
+  showDetails,
+  setShowDetails,
+  hasStorageError,
+  preferences,
+  setPreferences,
+  acceptAll,
+  acceptNecessary,
+  savePreferences,
+}: Omit<ReturnType<typeof useCookieConsentController>, 'isVisible'>) {
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath || '';
 
@@ -59,8 +63,6 @@ export function CookieConsent() {
     restoreCustomize.current = true;
     setShowDetails(false);
   }
-
-  if (!isVisible) return null;
 
   return (
     <div

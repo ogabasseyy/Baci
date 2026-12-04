@@ -1,4 +1,3 @@
-const SEARCH_STYLES = `
 .oa-search-slot{display:flow-root}
 .oa-search-slot[data-docked=true]{block-size:var(--oa-search-slot-height)}
 .oa-search-slot[data-docked=true]>search{position:fixed;top:var(--oa-search-top,0px);left:0;right:0;z-index:49;padding:8px 20px;background:var(--oa-paper);border-bottom:1px solid var(--oa-line);box-shadow:0 6px 16px #0000000d}
@@ -14,12 +13,3 @@ body:has([data-ogabassey-access-hero][data-search-placement]:not(.oa-hide-mobile
 [data-search-placement] .oa-intro .oa-actions{gap:28px}[data-search-placement] .oa-hero-description{max-width:570px}[data-search-placement=above-description] .oa-hero-description{margin-top:24px;margin-bottom:12px}[data-search-placement=below-description] .oa-hero-description{margin-bottom:20px}[data-search-placement] .oa-intro .oa-note{margin-top:16px}
 @media(max-width:767px){.oa-hero-search{min-height:60px;margin:24px auto 18px;padding:5px 5px 5px 14px;gap:8px}.oa-hero-search input{font-size:16px;padding:10px 0}.oa-hero-search .oa-search-icon{width:17px;height:17px}.oga-access .oa-search-submit{padding:10px 16px;min-height:46px;font-size:12px;gap:6px}.oa-search-submit svg{display:none}.oa-hero-search-reserve{height:60px}[data-search-placement] .oa-intro .oa-actions{gap:22px}[data-search-placement] .oa-hero-description{max-width:360px}}
 @media(max-width:360px){.oa-hero-search{padding-left:12px;gap:6px}.oa-hero-search .oa-search-icon{display:none}.oa-hero-search input{font-size:16px}.oga-access .oa-search-submit{padding-inline:13px}}
-`;
-
-export function AccessSearchStyles() {
-  return (
-    <style href="ogabassey-search-experiments" precedence="high">
-      {SEARCH_STYLES}
-    </style>
-  );
-}

@@ -1,7 +1,6 @@
 import { ArrowUpRight, Search } from 'lucide-react';
 import { STOREFRONT_SEARCH_MAX_QUERY_LENGTH } from '@/lib/storefront-search-params';
 import { AccessSearchDock } from './access-search-dock';
-import { AccessSearchStyles } from './access-search-styles';
 
 export function AccessHeroSearch({
   basePath = '',
@@ -12,19 +11,14 @@ export function AccessHeroSearch({
 }) {
   if (reserve) {
     return (
-      <>
-        <AccessSearchStyles />
-        <div className="oa-search-slot">
-          <div className="oa-hero-search oa-hero-search-reserve" />
-        </div>
-      </>
+      <div className="oa-search-slot">
+        <div className="oa-hero-search oa-hero-search-reserve" />
+      </div>
     );
   }
 
   return (
-    <>
-      <AccessSearchStyles />
-      <AccessSearchDock>
+    <AccessSearchDock>
       <search aria-label="Find your next device">
         <form
           className="oa-hero-search"
@@ -47,7 +41,6 @@ export function AccessHeroSearch({
           </button>
         </form>
       </search>
-      </AccessSearchDock>
-    </>
+    </AccessSearchDock>
   );
 }

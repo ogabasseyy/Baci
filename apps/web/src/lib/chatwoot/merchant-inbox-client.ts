@@ -45,12 +45,7 @@ export function providerGet(
   for (const [key, value] of Object.entries(query ?? {})) {
     url.searchParams.set(key, value);
   }
-  return readMerchantInboxProvider(url, path, {
-    headers: {
-      accept: 'application/json',
-      api_access_token: binding.apiAccessToken,
-    },
-  });
+  return readMerchantInboxProvider(url, path, binding.apiAccessToken);
 }
 
 export function failure(response: {

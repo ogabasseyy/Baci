@@ -1,10 +1,13 @@
 import 'server-only';
 
+import type { MerchantInboxBinding } from './merchant-inbox-config';
+
 export const MERCHANT_INBOX_REQUEST_TIMEOUT_MS = 8_000;
 
 // Avoid starting a second request when the remaining budget barely covers connection setup.
 const MINIMUM_RETRY_BUDGET_MS = 500;
 
+// A 429 asks callers to slow down. An immediate retry would add load.
 const TRANSIENT_STATUSES = new Set([408, 500, 502, 503, 504]);
 const TRANSIENT_CODES = new Set([
   'EAI_AGAIN',
@@ -81,7 +84,7 @@ async function readAttempt(
 }
 
 /** Retries idempotent reads once within the provider's existing latency budget. */
-export async function readMerchantInboxProvider(
+async function readWithRetry(
   url: URL,
   path: string,
   init: RequestInit
@@ -113,4 +116,55 @@ export async function readMerchantInboxProvider(
     });
   }
   return result;
+}
+
+export function readMerchantInboxProvider(
+  url: URL,
+  path: string,
+  apiAccessToken: string
+): Promise<ReadResult> {
+  return readWithRetry(url, path, {
+    method: 'GET',
+    headers: { accept: 'application/json', api_access_token: apiAccessToken },
+  });
+}
+
+type ConversationFilter = {
+  attribute_key: 'display_id' | 'labels' | 'created_at';
+  filter_operator: 'equal_to' | 'is_greater_than';
+  values: (number | string)[];
+  query_operator?: 'AND' | null;
+};
+
+/** Chatwoot's conversation filter is a read that accepts criteria in a POST body. */
+export function filterMerchantInboxProvider(
+  binding: MerchantInboxBinding,
+  filters: ConversationFilter[],
+  page?: number
+): Promise<ReadResult> {
+  const path = '/conversations/filter';
+  const url = new URL(
+    `/api/v1/accounts/${binding.accountId}${path}`,
+    binding.apiOrigin
+  );
+  if (page !== undefined) url.searchParams.set('page', String(page));
+  return readWithRetry(url, path, {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      api_access_token: binding.apiAccessToken,
+    },
+    body: JSON.stringify({
+      payload: [
+        {
+          attribute_key: 'inbox_id',
+          filter_operator: 'equal_to',
+          values: [binding.inboxId],
+          query_operator: 'AND',
+        },
+        ...filters,
+      ],
+    }),
+  });
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stubFetch } from './merchant-inbox-client.test-support';
+import { binding, stubFetch } from './merchant-inbox-client.test-support';
 import { readMerchantInboxProvider } from './merchant-inbox-provider-read';
 
 vi.mock('server-only', () => ({}));
@@ -10,6 +10,26 @@ afterEach(() => {
 });
 
 describe('merchant inbox provider retry budget', () => {
+  it('makes an authenticated GET and stops when the provider throttles it', async () => {
+    const fetchMock = stubFetch(() => ({ status: 429, body: {} }));
+
+    await expect(
+      readMerchantInboxProvider(
+        new URL('https://chat.example.test/conversations'),
+        '/conversations',
+        binding.apiAccessToken
+      )
+    ).resolves.toMatchObject({ ok: false, status: 429 });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: 'GET',
+      headers: {
+        api_access_token: binding.apiAccessToken,
+      },
+    });
+  });
+
   it.each([
     { elapsedMs: 7_999, retried: false },
     { elapsedMs: 7_500, retried: true },
@@ -31,7 +51,7 @@ describe('merchant inbox provider retry budget', () => {
     const pending = readMerchantInboxProvider(
       new URL('https://chat.example.test/conversations'),
       '/conversations',
-      {}
+      binding.apiAccessToken
     );
     await vi.advanceTimersByTimeAsync(elapsedMs);
 

@@ -31,14 +31,12 @@ export async function getMerchantInboxInsights(
   url.searchParams.set('until', String(until));
 
   try {
-    const pending = readMerchantInboxProvider(url, '/reports/summary', {
-      headers: {
-        accept: 'application/json',
-        // Reports are administrator-only upstream; an agent token gets a 403.
-        api_access_token:
-          binding.reportsApiAccessToken ?? binding.apiAccessToken,
-      },
-    });
+    // Reports are administrator-only upstream; an agent token gets a 403.
+    const pending = readMerchantInboxProvider(
+      url,
+      '/reports/summary',
+      binding.reportsApiAccessToken ?? binding.apiAccessToken
+    );
     // Started alongside the summary so the card waits for the slower one,
     // not both. It never rejects: an unreadable count is null.
     const handled = getHandledCounts(binding, {

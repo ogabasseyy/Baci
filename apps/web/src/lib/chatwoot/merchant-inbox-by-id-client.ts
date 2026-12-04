@@ -7,46 +7,21 @@ import {
 import type { MerchantInboxFailure } from './merchant-inbox-client';
 import type { MerchantInboxBinding } from './merchant-inbox-config';
 import { projectMerchantInboxConversation } from './merchant-inbox-projection';
-import { readMerchantInboxProvider } from './merchant-inbox-provider-read';
+import { filterMerchantInboxProvider } from './merchant-inbox-provider-read';
 
 /** The engine answers a filtered list 25 chats to a page (v4.19.1). */
 const FILTER_PAGE_SIZE = 25;
-const PATH = '/conversations/filter';
 
 /** One request for up to a page of chats; null when no usable answer came. */
 async function filterRows(
   binding: MerchantInboxBinding,
   ids: number[]
 ): Promise<unknown[] | null> {
-  const url = new URL(
-    `/api/v1/accounts/${binding.accountId}${PATH}`,
-    binding.apiOrigin
+  const response = await filterMerchantInboxProvider(
+    binding,
+    [{ attribute_key: 'display_id', filter_operator: 'equal_to', values: ids }],
+    1
   );
-  url.searchParams.set('page', '1');
-  // The provider accepts this read's filters only through a POST body.
-  const response = await readMerchantInboxProvider(url, PATH, {
-    method: 'POST',
-    headers: {
-      accept: 'application/json',
-      'content-type': 'application/json',
-      api_access_token: binding.apiAccessToken,
-    },
-    body: JSON.stringify({
-      payload: [
-        {
-          attribute_key: 'inbox_id',
-          filter_operator: 'equal_to',
-          values: [binding.inboxId],
-          query_operator: 'AND',
-        },
-        {
-          attribute_key: 'display_id',
-          filter_operator: 'equal_to',
-          values: ids,
-        },
-      ],
-    }),
-  });
   if (!response.ok) return null;
   const parsed = providerInboxFilteredListSchema.safeParse(response.body);
   if (parsed.success) return parsed.data.payload;

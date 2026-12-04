@@ -5,10 +5,21 @@ const EXPLICIT_COLOR =
   /\bcolou?r\s*[:=]\s*([\p{L}]+(?:[ -](?!(?:brand\s+new|new|used|open[ -]?box|with|and|in)\b)[\p{L}]+){0,2})/iu;
 
 export function parsePhoneOptions(text: string) {
-  const storage = [...text.matchAll(STORAGE)].flatMap((match) => {
+  const capacities = [...text.matchAll(STORAGE)];
+  const storage = capacities.flatMap((match, index) => {
     const before = text.slice(0, match.index);
-    const after = text.slice(match.index + match[0].length);
+    const end = match.index + match[0].length;
+    const after = text.slice(end);
+    const next = capacities[index + 1];
+    const compactRam =
+      match[2].toLowerCase() === 'gb' &&
+      Number(match[1]) <= 32 &&
+      next &&
+      /^\s*\+\s*$/.test(text.slice(end, next.index)) &&
+      (next[2].toLowerCase() === 'tb' ||
+        (Number(next[1]) >= 32 && Number(next[1]) > Number(match[1])));
     if (
+      compactRam ||
       /\bram\s*[:=-]?\s*$/i.test(before) ||
       /^\s*(?:of\s+)?ram\b/i.test(after)
     )

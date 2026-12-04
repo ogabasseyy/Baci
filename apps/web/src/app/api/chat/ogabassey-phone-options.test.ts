@@ -22,6 +22,16 @@ describe('phone catalog options', () => {
     expect(parsePhoneOptions('RAM: 16GB').storage).toEqual([]);
   });
 
+  it.each([
+    ['8GB+256GB', [256]],
+    ['12 GB + 1 TB', [1024]],
+    ['4GB+32GB', [32]],
+    ['128GB + 256GB', [128, 256]],
+    ['8GB or 32GB', [8, 32]],
+  ])('interprets compact memory configurations in %s', (text, storage) => {
+    expect(parsePhoneOptions(text).storage).toEqual(storage);
+  });
+
   it('recognizes used and open box conditions', () => {
     expect(parsePhoneOptions('second-hand or open box').conditions).toEqual([
       'used',

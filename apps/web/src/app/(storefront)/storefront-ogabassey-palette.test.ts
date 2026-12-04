@@ -43,7 +43,7 @@ describe('storefront palettes', () => {
         values.push(decl.value);
       });
       expect(values).toHaveLength(1);
-      expect(values[0]).toContain(`var(--store-${token}`);
+      expect(values[0]).toMatch(new RegExp(`var\\(--store-${token}[,)]`));
     }
 
     const colors = new Map<string, string>();

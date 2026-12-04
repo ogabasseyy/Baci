@@ -6,7 +6,7 @@
   --wish-muted: color-mix(in srgb, var(--wish-ink) 76%, var(--wish-paper));
   --wish-line: var(--store-border, color-mix(in srgb, var(--wish-ink) 16%, var(--wish-paper)));
   --wish-primary: var(--store-primary);
-  --wish-primary-ink: var(--store-primary-text);
+  --wish-primary-ink: var(--store-primary-text, #fff);
   --wish-accent: var(--store-accent, var(--wish-primary));
   --wish-active: color-mix(in srgb, var(--wish-accent) 12%, var(--wish-paper));
   min-height: min(44rem, 80svh);

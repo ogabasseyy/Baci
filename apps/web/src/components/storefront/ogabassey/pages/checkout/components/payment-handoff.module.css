@@ -6,7 +6,9 @@
   --handoff-muted: color-mix(in srgb, var(--handoff-ink) 76%, var(--handoff-paper));
   --handoff-line: var(--store-border, color-mix(in srgb, var(--handoff-ink) 16%, var(--handoff-paper)));
   --handoff-action: var(--store-primary);
-  --handoff-action-ink: var(--store-primary-text);
+  --handoff-action-ink: var(--store-primary-text, #fff);
+  --handoff-error: light-dark(#a12127, #ffaaa5);
+  --handoff-error-soft: color-mix(in srgb, var(--handoff-error) 14%, var(--handoff-paper));
   --handoff-warning: light-dark(#75430b, #f5cd91);
   --handoff-warning-soft: color-mix(in srgb, var(--handoff-warning) 14%, var(--handoff-paper));
   --handoff-success: light-dark(#25634e, #a3ddbe);
@@ -188,7 +190,8 @@
 }
 
 .notice[data-tone='error'] {
-  color: var(--handoff-action);
+  background: var(--handoff-error-soft);
+  color: var(--handoff-error);
 }
 
 .reference {

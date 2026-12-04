@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T06:44:31+00:00",
-  "source_revision": "2b6f93175f479362ce47efff27c173d97925d206",
-  "evidence_digest": "f3beec23e17336cb207157100435cf1248f44a326ab81d02857da43a7ef8fcf6",
-  "claims_digest": "fea31878c02feb90039aef5123e1d6293ac1fdd756ad4bd83a09ddcbe9754e4f",
+  "reviewed_at": "2026-12-04T07:16:09+00:00",
+  "source_revision": "d9db74d6155f65021e348fbf011ed7d10bb9f438",
+  "evidence_digest": "d9536049d55b00fd7f2ec10b203bbac4ff3a65d8a0ad3c482034d43452a92bd0",
+  "claims_digest": "c343d985e5ac213fcd373cab3a65f5db3d05476da02a2b34128c7d22155b788c",
   "review_scope": "Source evidence only. Re-reviewed bounded Builder pilot qualification leases, child sandbox resource limits, and the shared browser-context checks used by the private preview relay and listener. Retains the Pay on Delivery rules and shared invoice and receipt layout review from main. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {

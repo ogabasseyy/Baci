@@ -245,6 +245,9 @@ export function useOxygenHostedStep({
       if (kind === 'payment') {
         openApprovedPayment(null);
         setPaymentOpened(true);
+      } else {
+        // An explicit reopen overrides the previous Back action for this visit.
+        dismissedSelfie.current = null;
       }
       setHosted(kind);
     },

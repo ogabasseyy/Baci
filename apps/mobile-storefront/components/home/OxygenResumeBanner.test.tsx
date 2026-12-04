@@ -111,6 +111,24 @@ it('hides the previous customer’s application after an account switch', async 
   expect(mockRpc).toHaveBeenCalledTimes(1);
 });
 
+it('requires a fresh lookup after signing out and signing back into the same account', async () => {
+  mockRpc
+    .mockResolvedValueOnce({ data: { orderId, needsBankLink: true } })
+    .mockResolvedValueOnce({ data: null });
+  const view = render(<OxygenResumeBanner />);
+  await readAfterPaint();
+  expect(screen.getByRole('button')).toBeTruthy();
+  mockUserId = '';
+  view.rerender(<OxygenResumeBanner />);
+  expect(screen.queryByRole('button')).toBeNull();
+  mockUserId = 'owner';
+  view.rerender(<OxygenResumeBanner />);
+  expect(screen.queryByRole('button')).toBeNull();
+  await readAfterPaint();
+  expect(mockRpc).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
 it('leaves the home feed alone when there is no application', async () => {
   mockRpc.mockResolvedValue({ data: null });
   render(<OxygenResumeBanner />);

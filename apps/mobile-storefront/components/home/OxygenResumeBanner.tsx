@@ -13,26 +13,44 @@ import { useAuthStore } from '@/stores/auth-store';
 
 // Home shows the newest actionable order. Order details can reopen earlier orders.
 export function OxygenResumeBanner() {
-  const { colors } = useTheme();
-  const focused = useIsFocused();
   const userId = useAuthStore((state) => state.user?.id);
   const customer = useAuthStore((state) => state.customer);
   const profile = getOxygenMobileProfile();
-  const merchantId = profile?.merchantId;
-  const environment = profile?.environment;
-  const scope =
-    userId &&
-    customer?.user_id === userId &&
-    customer.merchant_id === merchantId
-      ? JSON.stringify([userId, customer.id, merchantId, environment])
-      : null;
-  const [result, setResult] = useState<{
-    scope: string;
-    application: OxygenHomeResume | null;
-  } | null>(null);
+  if (
+    !profile ||
+    !userId ||
+    customer?.user_id !== userId ||
+    customer.merchant_id !== profile.merchantId
+  )
+    return null;
+
+  return (
+    <ScopedOxygenResumeBanner
+      key={JSON.stringify([
+        userId,
+        customer.id,
+        profile.merchantId,
+        profile.environment,
+      ])}
+      merchantId={profile.merchantId}
+      environment={profile.environment}
+    />
+  );
+}
+
+function ScopedOxygenResumeBanner({
+  merchantId,
+  environment,
+}: {
+  merchantId: string;
+  environment: 'production' | 'staging';
+}) {
+  const { colors } = useTheme();
+  const focused = useIsFocused();
+  const [application, setApplication] = useState<OxygenHomeResume | null>(null);
 
   useEffect(() => {
-    if (!focused || !scope || !merchantId || !environment) return;
+    if (!focused) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let request: AbortController | undefined;
     const cancel = () => {
@@ -55,17 +73,14 @@ export function OxygenResumeBanner() {
           if (current.signal.aborted) return;
           if (error) throw error;
           const parsed = oxygenHomeResumeSchema.safeParse(data);
-          setResult({
-            scope,
-            application: parsed.success ? parsed.data : null,
-          });
+          setApplication(parsed.success ? parsed.data : null);
         } catch {
           if (current.signal.aborted) return;
           if (retry) {
             timer = setTimeout(() => void read(false), 1000);
             return;
           }
-          setResult({ scope, application: null });
+          setApplication(null);
           trackEvent('oxygen_home_resume_lookup_failed');
         }
       };
@@ -80,11 +95,9 @@ export function OxygenResumeBanner() {
       cancel();
       subscription.remove();
     };
-  }, [scope, merchantId, environment, focused]);
+  }, [merchantId, environment, focused]);
 
-  const application =
-    focused && result?.scope === scope ? result?.application : null;
-  if (!application) return null;
+  if (!focused || !application) return null;
 
   return (
     <Pressable

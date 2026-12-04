@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import YAML from 'yaml';
+import { evaluateExpression } from './review-first-ci/expression.mjs';
 import {
   collectPostCutoverFailures,
   GATE_MARKER,
@@ -18,6 +20,40 @@ import {
 } from './storefront-release-gate-fixtures.mjs';
 import { readJob, readStep } from './storefront-release-gate-workflows.mjs';
 
+const mainRef = 'refs/heads/main';
+const sha = 'a'.repeat(40);
+const otaOnlySubject = 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]';
+
+function releaseExpression(expression, {
+  event = 'push',
+  ref = mainRef,
+  message = otaOnlySubject,
+  commits = [sha],
+  testflight = false,
+} = {}) {
+  // Flatten the push commit array for the repository's workflow test evaluator.
+  return evaluateExpression(
+    expression
+      .replaceAll('github.event.commits[0].id', 'github.event.first_commit_id')
+      .replaceAll('github.event.commits[1].id', 'github.event.second_commit_id'),
+    {
+      'github.event_name': event,
+      'github.ref': ref,
+      'github.sha': sha,
+      'github.event.first_commit_id': commits[0],
+      'github.event.second_commit_id': commits[1],
+      'github.event.head_commit.message': message,
+      'inputs.testflight_only': testflight,
+    }
+  );
+}
+
+function releaseGroup(workflow, context) {
+  return workflow.concurrency.group.replace(/\$\{\{[\s\S]*?\}\}/g, (expression) =>
+    releaseExpression(expression, context)
+  );
+}
+
 test('the repository has completed the storefront release gate cutover and keeps restored triggers and source guards', () => {
   assert.deepEqual(collectPostCutoverFailures(repository), []);
 });
@@ -26,7 +62,10 @@ test('TestFlight-only runs use separate cancellation and job queues', () => {
   const workflow = repository.readFile(IOS_RELEASE);
   const submitWorkflow = repository.readFile(SUBMIT);
   const testflightRun = "github.event_name == 'workflow_dispatch' && inputs.testflight_only";
-  assert.ok(workflow.includes("group: ios-storefront-release-${{ github.ref }}${{ (" + testflightRun + ") && '-testflight' || '' }}"));
+  assert.equal(
+    releaseGroup(YAML.parse(workflow), { event: 'workflow_dispatch', testflight: true }),
+    'ios-storefront-release-refs/heads/main-testflight'
+  );
   assert.ok(readJob(workflow, 'build-and-submit').includes("group: ${{ (" + testflightRun + ") && 'ios-storefront-testflight-upload' || 'ios-storefront-app-store-submission' }}"));
   assert.match(readJob(submitWorkflow, 'submit'), /group: ios-storefront-app-store-submission/);
   assert.match(
@@ -34,6 +73,39 @@ test('TestFlight-only runs use separate cancellation and job queues', () => {
     /testflight_only:\n\s+description: 'Upload to TestFlight without submitting for App Review'\n\s+required: false\n\s+default: false\n\s+type: boolean/
   );
 });
+
+for (const [path, platform, jobId, tag] of [
+  [IOS_RELEASE, 'ios', 'build-and-submit', 'v42-storefront-ios'],
+  [ANDROID_RELEASE, 'android', 'build-and-deploy', 'v42-storefront'],
+]) {
+  test(platform + ' isolates and skips the one marked Santa push before allocating a native release job', () => {
+    const workflow = YAML.parse(repository.readFile(path));
+    const job = workflow.jobs[jobId];
+    const groupPrefix = platform + '-storefront-release-';
+    assert.equal(typeof job.if, 'string');
+
+    for (const message of [otaOnlySubject, otaOnlySubject + '\n\nReviewed release notes']) {
+      const context = { message };
+      assert.equal(releaseExpression(job.if, context), false);
+      assert.equal(releaseGroup(workflow, context), groupPrefix + sha);
+    }
+
+    for (const context of [
+      { message: 'Unmarked main push' },
+      { message: 'Unmarked main push\n\n' + otaOnlySubject },
+      { message: otaOnlySubject + ' changed' },
+      { commits: ['b'.repeat(40), sha] },
+      { commits: [sha, 'b'.repeat(40)] },
+      { commits: ['b'.repeat(40)] },
+      { commits: [] },
+      { ref: 'refs/tags/' + tag },
+      { event: 'workflow_dispatch' },
+    ]) {
+      assert.equal(releaseExpression(job.if, context), true);
+      assert.equal(releaseGroup(workflow, context), groupPrefix + (context.ref ?? mainRef));
+    }
+  });
+}
 
 test('post-cutover checks fail if restored triggers are dropped or the gate marker returns', () => {
   const ios = repository.readFile(IOS_RELEASE);

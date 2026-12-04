@@ -37,7 +37,15 @@ on:
 
 concurrency:
   # Per-ref serialization only; VPS resource ownership is job-scoped below.
-  group: android-storefront-release-${{ github.ref }}
+  # The marked Santa squash must not replace an earlier pending native release.
+  group: >-
+    android-storefront-release-${{
+      (github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && github.event.commits[0].id == github.sha && github.event.commits[1].id == null
+        && (github.event.head_commit.message == 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]'
+          || startsWith(github.event.head_commit.message, fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"'))))
+      && github.sha || github.ref
+    }}
   cancel-in-progress: false
 
 permissions:
@@ -60,6 +68,12 @@ env:
 jobs:
   build-and-deploy:
     name: Build Storefront AAB & Upload to Play Store
+    # Skip the exact Santa squash before the job enters the shared VPS queue.
+    if: >-
+      ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && github.event.commits[0].id == github.sha && github.event.commits[1].id == null
+        && (github.event.head_commit.message == 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]'
+          || startsWith(github.event.head_commit.message, fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"')))) }}
     runs-on: baci-android
     # Both Android releases and production share one four-core VPS.
     # A shared group is the only mutual exclusion GitHub offers; a waiting run

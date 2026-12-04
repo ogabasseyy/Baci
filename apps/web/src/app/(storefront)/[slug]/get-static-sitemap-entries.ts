@@ -42,9 +42,8 @@ export function getStaticSitemapEntries({
 
   if (hasImeiServicePages(merchant)) {
     const checkerUrl = `${storeUrl}/imei-check`;
-    // The hub and service copy ship together. Advance this date when either changes.
+    // There is no tracked content revision date. Merchant edits are unrelated.
     const imeiPageMetadata = {
-      lastModified: '2026-12-04',
       changeFrequency: 'monthly',
       priority: 0.6,
     } as const;

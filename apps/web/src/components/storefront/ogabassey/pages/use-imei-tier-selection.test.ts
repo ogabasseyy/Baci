@@ -23,6 +23,8 @@ describe('useImeiTierSelection', () => {
     ['sim-lock', 'simLock'],
     ['blacklist', 'blacklist'],
     ['phone-model', 'basic'],
+    ['%73im-lock?utm_source=email', 'simLock'],
+    ['%FF', 'full'],
   ])('preselects %s from a service link', (slug, tier) => {
     window.history.replaceState(null, '', `/imei-check#${slug}`);
     const { result } = renderHook(() => useImeiTierSelection());

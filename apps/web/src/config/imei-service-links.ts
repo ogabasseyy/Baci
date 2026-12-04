@@ -8,8 +8,18 @@ export const IMEI_SERVICE_LINKS = {
 } as const satisfies Record<string, ImeiServiceTierKey>;
 
 export function getLinkedImeiService(hash: string) {
-  const slug = hash.slice(1).trim().toLowerCase();
-  return hash.startsWith('#') && Object.hasOwn(IMEI_SERVICE_LINKS, slug)
-    ? IMEI_SERVICE_LINKS[slug as keyof typeof IMEI_SERVICE_LINKS]
-    : null;
+  if (!hash.startsWith('#')) return null;
+
+  try {
+    const [fragment] = hash.slice(1).split(/[?#]/, 1);
+    const slug = decodeURIComponent(fragment ?? '')
+      .trim()
+      .toLowerCase();
+    return Object.hasOwn(IMEI_SERVICE_LINKS, slug)
+      ? IMEI_SERVICE_LINKS[slug as keyof typeof IMEI_SERVICE_LINKS]
+      : null;
+  } catch {
+    // Malformed percent escapes are not service links.
+    return null;
+  }
 }

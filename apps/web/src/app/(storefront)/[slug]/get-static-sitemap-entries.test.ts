@@ -85,7 +85,8 @@ describe('getStaticSitemapEntries', () => {
         ...['', '/sim-lock', '/blacklist', '/phone-model'].map((path) =>
           expect.objectContaining({
             url: `https://ogabassey.com/imei-check${path}`,
-            lastModified: '2026-12-04',
+            changeFrequency: 'monthly',
+            priority: 0.6,
           })
         ),
         expect.objectContaining({
@@ -94,6 +95,12 @@ describe('getStaticSitemapEntries', () => {
         }),
       ])
     );
+
+    expect(
+      withOgabasseyTemplate
+        .filter(({ url }) => url.includes('/imei-check'))
+        .every(({ lastModified }) => lastModified === undefined)
+    ).toBe(true);
 
     const withOtherTemplateMerchant = getStaticSitemapEntries({
       merchant: {

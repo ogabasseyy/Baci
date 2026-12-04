@@ -2,6 +2,10 @@ import { admitWithPlayerPass } from './admit-with-player-pass';
 import { getQuizLimitedUseToken } from './quiz-app-attestation';
 import { getQuizAuthHeaders } from './quiz-auth-headers';
 
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));
+
 jest.mock('./quiz-app-attestation', () => ({
   getQuizLimitedUseToken: jest.fn(),
 }));
@@ -12,10 +16,20 @@ jest.mock('./quiz-auth-headers', () => ({
 const pass = {
   pass: 'bqp1.pass.sig',
   expiresAtMs: 1000,
-  edgeBaseUrl: 'https://edge.example/',
+  edgeBaseUrl: 'https://edge.example/quiz-proxy/v2/',
 };
 
+const previousWorkerUrl = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+
+beforeEach(() => {
+  process.env.EXPO_PUBLIC_QUIZ_EDGE_URL =
+    'https://EDGE.example:443/quiz-proxy/v2';
+});
+
 afterEach(() => {
+  if (previousWorkerUrl === undefined)
+    delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+  else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = previousWorkerUrl;
   jest.restoreAllMocks();
   jest.clearAllMocks();
 });
@@ -47,9 +61,11 @@ it('binds the limited-use token and scoped player pass to Worker check-in', asyn
     admitWithPlayerPass(pass, 'event', '{}', 'expected-user', 'device')
   ).rejects.toMatchObject({ code: 'QUIZ_EVENT_CLOSED', status: 409 });
   expect(request).toHaveBeenCalledWith(
-    'https://edge.example/api/quiz/events/event/check-in',
+    'https://edge.example/quiz-proxy/v2/api/quiz/events/event/check-in',
     expect.objectContaining({
       method: 'POST',
+      redirect: 'error',
+      credentials: 'omit',
       headers: expect.objectContaining({
         Authorization: 'Bearer access',
         'X-Baci-Quiz-Contract': '2',
@@ -118,5 +134,32 @@ it('reports native attestation outages without disclosing errors or contacting t
     message: 'Device attestation is temporarily unavailable.',
     status: 503,
   });
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+  'https://untrusted.example/quiz-proxy/v2',
+  'https://edge.example/untrusted-path',
+  'https://edge.example/quiz-proxy/v2?forward=https://untrusted.example',
+])('rejects an unpinned Worker URL before auth, attestation, or fetch (%s)', async (edgeBaseUrl) => {
+  jest.mocked(getQuizAuthHeaders).mockResolvedValue({
+    headers: { Authorization: 'Bearer access' },
+    userId: 'expected-user',
+  });
+  jest.mocked(getQuizLimitedUseToken).mockResolvedValue('attestation');
+  const request = jest
+    .spyOn(global, 'fetch')
+    .mockRejectedValue(new Error('Unexpected fetch'));
+  await expect(
+    admitWithPlayerPass(
+      { ...pass, edgeBaseUrl },
+      'event',
+      '{}',
+      'expected-user',
+      'device'
+    )
+  ).rejects.toMatchObject({ code: 'QUIZ_EDGE_URL_MISMATCH' });
+  expect(getQuizAuthHeaders).not.toHaveBeenCalled();
+  expect(getQuizLimitedUseToken).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();
 });

@@ -1,5 +1,7 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import type { z } from 'zod';
 import type { quizPlayerBootstrapSchema } from '@/schemas/quiz-player-pass';
+import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
 import { getQuizLimitedUseToken } from './quiz-app-attestation';
 import { getQuizAuthHeaders } from './quiz-auth-headers';
 import { quizEdgeCheckInResponseSchema } from './quiz-edge-session';
@@ -20,6 +22,13 @@ export async function admitWithPlayerPass(
   expectedUserId: string | undefined,
   deviceFingerprint: string | null | undefined
 ) {
+  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(pass.edgeBaseUrl);
+  if (!edgeBaseUrl)
+    throw new QuizServiceError(
+      'Quiz check-in endpoint does not match this app configuration.',
+      'QUIZ_EDGE_URL_MISMATCH',
+      503
+    );
   const { headers, userId } = await getQuizAuthHeaders();
   if (expectedUserId && expectedUserId !== userId)
     throw new QuizServiceError(
@@ -49,13 +58,15 @@ export async function admitWithPlayerPass(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(
-      pass.edgeBaseUrl.replace(/\/+$/, '') +
+    const response = await expoFetch(
+      edgeBaseUrl +
         '/api/quiz/events/' +
         encodeURIComponent(eventId) +
         '/check-in',
       {
         method: 'POST',
+        redirect: 'error',
+        credentials: 'omit',
         body,
         signal: controller.signal,
         headers: {

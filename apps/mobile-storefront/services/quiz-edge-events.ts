@@ -1,4 +1,3 @@
-import Constants from 'expo-constants';
 import { quizEventsResponseSchema } from '@/schemas/quiz-schemas';
 import { getQuizAuthHeaders } from '@/services/quiz-auth-headers';
 import {
@@ -7,20 +6,10 @@ import {
   QUIZ_REQUEST_TIMEOUT_MS,
 } from '@/services/quiz-request';
 import type { QuizEvent } from '@/services/quiz-types';
+import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
 
 const EDGE_EVENTS_PAGE_LIMIT = 50;
 const MAX_EDGE_PAGES = 20;
-
-function getConfiguredQuizEdgeBaseUrl(): string | null {
-  const extra = Constants.expoConfig?.extra as
-    | Record<string, unknown>
-    | undefined;
-  const extraUrl =
-    typeof extra?.quizEdgeUrl === 'string' ? extra.quizEdgeUrl.trim() : '';
-  const raw = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL?.trim() || extraUrl;
-  if (!raw || !isSafeQuizEdgeBaseUrl(raw)) return null;
-  return raw.replace(/\/+$/, '');
-}
 
 function buildEdgePagePath(
   pathOrBuilder:

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { quizPlayerBootstrapSchema } from '@/schemas/quiz-player-pass';
 import { admitWithPlayerPass } from './admit-with-player-pass';
+import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
 import { getQuizAttestationHeaders } from './quiz-app-attestation';
 import {
   type QuizEdgeCheckInSession,
@@ -128,10 +129,19 @@ async function checkInWithCachedPass(
         useCache
       );
     if ('ticket' in origin) {
+      const edgeBaseUrl = usePlayerPass
+        ? getConfiguredQuizEdgeBaseUrl(origin.edgeBaseUrl)
+        : origin.edgeBaseUrl.replace(/\/$/, '');
+      if (edgeBaseUrl === null)
+        throw new QuizServiceError(
+          'Quiz check-in endpoint does not match this app configuration.',
+          'QUIZ_EDGE_URL_MISMATCH',
+          503
+        );
       const session = {
         ...origin,
         apiOrigin: baseUrl,
-        edgeBaseUrl: origin.edgeBaseUrl.replace(/\/$/, ''),
+        edgeBaseUrl,
         expectedUserId: input.expectedUserId,
       };
       saveQuizEdgeSession(input.eventId, session);
@@ -157,7 +167,10 @@ async function checkInWithCachedPass(
     );
   } catch (error) {
     if (error instanceof QuizServiceError) {
-      if (error.code === 'QUIZ_EDGE_TRANSPORT_FAILED') {
+      if (
+        error.code === 'QUIZ_EDGE_TRANSPORT_FAILED' ||
+        error.code === 'QUIZ_EDGE_URL_MISMATCH'
+      ) {
         // The Worker may have received the request. Refresh only on the next check-in.
         await quizPlayerPassStore.forgetPlayerPass(key);
       } else if (cached && error.code === 'QUIZ_PASS_INVALID') {

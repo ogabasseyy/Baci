@@ -216,7 +216,10 @@ it.each([
   });
 });
 
-it('evicts a stale Worker pass without replaying a failed check-in', async () => {
+it.each([
+  'QUIZ_EDGE_TRANSPORT_FAILED',
+  'QUIZ_EDGE_URL_MISMATCH',
+])('evicts an unusable Worker pass without replaying a failed check-in (%s)', async (code) => {
   let stored = pass as typeof pass | null;
   jest
     .mocked(quizPlayerPassStore.readPlayerPass)
@@ -226,11 +229,7 @@ it('evicts a stale Worker pass without replaying a failed check-in', async () =>
     .mockImplementation(async () => {
       stored = null;
     });
-  const unavailable = new QuizServiceError(
-    'Worker unavailable',
-    'QUIZ_EDGE_TRANSPORT_FAILED',
-    503
-  );
+  const unavailable = new QuizServiceError('Worker unavailable', code, 503);
   const nextPass = {
     ...pass,
     pass: 'bqp1.new',
@@ -280,5 +279,16 @@ it('rejects absent attestation before sending a pinned-event origin check-in', a
     status: 401,
   });
   expect(requestQuizV2).not.toHaveBeenCalled();
+  expect(admitWithPlayerPass).not.toHaveBeenCalled();
+});
+
+it('does not save a pinned-event fallback ticket carrying an untrusted Worker URL', async () => {
+  jest.mocked(requestQuizV2).mockResolvedValueOnce({
+    ticket: 'signed-ticket',
+    edgeBaseUrl: 'https://untrusted.example',
+  });
+  await expect(checkInQuizEdgeEvent(input)).rejects.toMatchObject({
+    code: 'QUIZ_EDGE_URL_MISMATCH',
+  });
   expect(admitWithPlayerPass).not.toHaveBeenCalled();
 });

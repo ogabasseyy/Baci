@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { createServiceClient } from '@/lib/supabase/service';
 
-const configuredMerchantIdsSchema = z.array(z.guid()).min(1);
+const configuredMerchantIdsSchema = z.array(z.guid());
 
 /** Limits the authenticated worker to case queue reads and delivery markers. */
 export function createSantaSavingsReviewQueue(headers: Headers) {
@@ -35,14 +35,15 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
       if (!parsed.success)
         throw new Error('Invalid Santa staff inbox merchant IDs');
       const merchantIds = parsed.data.map((id) => id.toLowerCase());
-      const { data, error } = await entries()
+      const pending = entries()
         .select('merchant_id')
         .not('decision', 'is', null)
         .is('chatwoot_conversation_id', null)
-        .is('chatwoot_quarantined_at', null)
-        .not('merchant_id', 'in', `(${merchantIds.join(',')})`)
-        .limit(1)
-        .maybeSingle();
+        .is('chatwoot_quarantined_at', null);
+      const unbound = merchantIds.length
+        ? pending.not('merchant_id', 'in', `(${merchantIds.join(',')})`)
+        : pending;
+      const { data, error } = await unbound.limit(1).maybeSingle();
       if (error) throw error;
       return data;
     },

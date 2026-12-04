@@ -127,18 +127,13 @@ it('checks only the merchant ID of one pending case outside the configured bindi
   expect(query.limit).toHaveBeenCalledWith(1);
 });
 
-it.each([
-  { merchantIds: [] },
-  { merchantIds: ['invalid-id'] },
-])('rejects a missing or malformed binding list before opening a database client ($merchantIds)', async ({
-  merchantIds,
-}) => {
+it('rejects a malformed binding list before opening a database client', async () => {
   vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
   const queue = createSantaSavingsReviewQueue(
     new Headers({ Authorization: 'Bearer synthetic-cron-key' })
   );
 
-  await expect(queue?.findUnboundPending(merchantIds)).rejects.toThrow(
+  await expect(queue?.findUnboundPending(['invalid-id'])).rejects.toThrow(
     'Invalid Santa staff inbox merchant IDs'
   );
   expect(createServiceClient).not.toHaveBeenCalled();

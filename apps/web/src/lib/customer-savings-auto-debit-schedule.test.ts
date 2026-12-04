@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getSavingsAutoDebitPeriodKey,
   getSavingsAutoDebitReference,
+  hasSantaSavingsDebitExpired,
 } from './customer-savings-auto-debit-schedule';
 
 const baseGoal = {
@@ -53,6 +54,32 @@ describe('customer savings auto-debit schedule helpers', () => {
         new Date('2026-12-25T23:00:00.000Z')
       )
     ).toBeNull();
+  });
+
+  it.each([
+    'infinity',
+    '2026-9-01',
+    '2026-12-99',
+  ])('skips a Santa goal with a noncanonical maturity date %s', (maturityDate) => {
+    const goal = { ...baseGoal, maturity_date: maturityDate };
+    const now = new Date('2026-12-26T07:20:00.000Z');
+
+    expect(
+      getSavingsAutoDebitPeriodKey(
+        { ...goal, metadata: { santaSavingsTargetPercent: 80 } },
+        now
+      )
+    ).toBeNull();
+    expect(getSavingsAutoDebitPeriodKey(goal, now)).toBe('2026-12-26');
+  });
+
+  it('treats a malformed local date as expired for Santa', () => {
+    expect(
+      hasSantaSavingsDebitExpired(
+        { ...baseGoal, metadata: { santaSavingsTargetPercent: 80 } },
+        '0000-00-00'
+      )
+    ).toBe(true);
   });
 
   it('creates a deterministic Paystack-safe reference', () => {

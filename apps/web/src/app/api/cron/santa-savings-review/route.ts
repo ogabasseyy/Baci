@@ -35,17 +35,6 @@ export async function GET(request: Request) {
     const bindings = new Map(
       getMerchantInboxBindings().map((binding) => [binding.merchantId, binding])
     );
-    if (!bindings.size) {
-      logger.warn({
-        message: 'Santa Savings staff delivery has no configured inbox',
-      });
-      return NextResponse.json({
-        delivered: 0,
-        pending: 0,
-        failed: 0,
-        status: 'not_configured',
-      });
-    }
     const merchantIds = Array.from(bindings.keys());
     const bindingCheck = queue
       .findUnboundPending(merchantIds)
@@ -61,6 +50,23 @@ export async function GET(request: Request) {
         reportFailure('check_staff_bindings', error);
         return 'binding_check_failed';
       });
+    if (!merchantIds.length) {
+      const bindingStatus = await bindingCheck;
+      if (!bindingStatus) {
+        logger.warn({
+          message: 'Santa Savings staff delivery has no configured inbox',
+        });
+      }
+      return NextResponse.json(
+        {
+          delivered: 0,
+          pending: 0,
+          failed: 0,
+          ...(bindingStatus ? { bindingStatus } : { status: 'not_configured' }),
+        },
+        { status: bindingStatus ? 503 : 200 }
+      );
+    }
     const { data, error } = await queue.list(merchantIds, DELIVERY_BATCH_SIZE);
     if (error) throw error;
 

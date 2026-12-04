@@ -30,7 +30,7 @@ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
 CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
   'SELECT nullif(current_setting(''request.jwt.claim.role'', true), '''')';
 GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
-CREATE TABLE public.merchants (id uuid PRIMARY KEY, slug text, business_name text);
+CREATE TABLE public.merchants (id uuid PRIMARY KEY, slug text, business_name text, is_published boolean NOT NULL DEFAULT true);
 CREATE TABLE public.customers (id uuid PRIMARY KEY, merchant_id uuid, user_id uuid);
 CREATE TABLE public.products (id uuid PRIMARY KEY, merchant_id uuid, name text, status text, price numeric);
 CREATE TABLE public.product_variants (
@@ -137,6 +137,11 @@ BEGIN
   IF public.get_santa_savings_campaign(m)->>'phase' <> 'upcoming' THEN
     RAISE EXCEPTION 'Expected upcoming campaign';
   END IF;
+  UPDATE public.merchants SET is_published=false WHERE id=m;
+  IF public.get_santa_savings_campaign(m) IS DISTINCT FROM '{"phase":"disabled","plan":null}'::jsonb THEN
+    RAISE EXCEPTION 'Campaign discovery revealed an unpublished storefront';
+  END IF;
+  UPDATE public.merchants SET is_published=true WHERE id=m;
   BEGIN
     INSERT INTO public.customer_savings_goals
       (merchant_id,customer_id,product_id,target_amount,contribution_frequency,start_date,maturity_date,source_mode,metadata)
@@ -239,6 +244,12 @@ BEGIN
   IF public.get_santa_savings_campaign(m)->'plan'->>'device'
     IS DISTINCT FROM 'iPhone 15 QA · Color: Blue, Storage: 256 GB'
   THEN RAISE EXCEPTION 'The public variant description was not retained'; END IF;
+  PERFORM set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000099', true);
+  result := public.get_santa_savings_campaign(m);
+  IF result->>'phase' IS DISTINCT FROM 'open' OR result->'plan' IS DISTINCT FROM 'null'::jsonb THEN
+    RAISE EXCEPTION 'A first-time shopper should see the public campaign without any other shopper plan';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub', owner_b, true);
   UPDATE public.customer_savings_goals SET current_amount=700875.00 WHERE id=second;
   result := public.get_santa_savings_campaign(m)->'plan';
   IF (result->>'target')::numeric IS DISTINCT FROM 700875.01

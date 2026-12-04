@@ -1,5 +1,7 @@
+import { z } from 'zod';
 import type { DueSavingsGoalRow } from '@/lib/customer-savings-auto-debit-types';
 
+const calendarDateSchema = z.iso.date();
 const LAGOS_DATE_TIME_FORMAT: Intl.DateTimeFormat = new Intl.DateTimeFormat(
   'en-GB',
   {
@@ -49,7 +51,9 @@ export function hasSantaSavingsDebitExpired(
     typeof metadata === 'object' &&
     !Array.isArray(metadata) &&
     Object.hasOwn(metadata, 'santaSavingsTargetPercent') &&
-    lagosDate > goal.maturity_date
+    (!calendarDateSchema.safeParse(lagosDate).success ||
+      !calendarDateSchema.safeParse(goal.maturity_date).success ||
+      lagosDate > goal.maturity_date)
   );
 }
 

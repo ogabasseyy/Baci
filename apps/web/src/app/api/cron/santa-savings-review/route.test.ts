@@ -14,6 +14,14 @@ vi.mock('@/lib/chatwoot/santa-savings-review', () => ({
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn() }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 
+function requestCron() {
+  return GET(
+    new Request('https://example.invalid/cron', {
+      headers: { Authorization: 'Bearer synthetic-cron-key' },
+    })
+  );
+}
+
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllEnvs();
@@ -28,19 +36,52 @@ describe('Santa Savings review worker', () => {
     expect(createServiceClient).not.toHaveBeenCalled();
   });
 
-  it('reports that staff delivery is unavailable when no inbox is configured', async () => {
+  it.each([
+    { data: null, status: 200, expected: { status: 'not_configured' } },
+    {
+      data: { merchant_id: '10000000-0000-4000-8000-000000000003' },
+      status: 503,
+      expected: { bindingStatus: 'missing_binding' },
+    },
+  ])('checks the queue before reporting the no-inbox state ($status)', async ({
+    data,
+    status,
+    expected,
+  }) => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     vi.mocked(getMerchantInboxBindings).mockReturnValue([]);
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      not: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
+    };
+    vi.mocked(createServiceClient).mockReturnValue({
+      from: vi.fn().mockReturnValue(query),
+    } as unknown as ReturnType<typeof createServiceClient>);
 
-    const response = await GET(
-      new Request('https://example.invalid/cron', {
-        headers: { Authorization: 'Bearer synthetic-cron-key' },
-      })
-    );
+    const response = await requestCron();
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ status: 'not_configured' });
-    expect(createServiceClient).not.toHaveBeenCalled();
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({
+      delivered: 0,
+      pending: 0,
+      failed: 0,
+      ...expected,
+    });
+    expect(query.select).toHaveBeenCalledExactlyOnceWith('merchant_id');
+    expect(query.limit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(query.not.mock.calls).toEqual([['decision', 'is', null]]);
+    if (data) {
+      expect(logger.error).toHaveBeenCalledWith({
+        message: 'Pending Santa Savings case has no staff inbox binding',
+        merchantId: data.merchant_id,
+      });
+    } else {
+      expect(logger.error).not.toHaveBeenCalled();
+    }
+    expect(deliverSantaSavingsCase).not.toHaveBeenCalled();
   });
 
   it('quarantines a malformed case, skips an already processed case, and delivers a healthy case', async () => {
@@ -137,19 +178,16 @@ describe('Santa Savings review worker', () => {
       }),
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockImplementation(async () => ({
-        data: [
-          ...[malformed, stale, row].filter(
-            ({ goal_id }) =>
-              !delivered.has(goal_id) &&
-              !(
-                filteredColumns.has('chatwoot_quarantined_at') &&
-                quarantined.has(goal_id)
-              )
-          ),
-        ],
+        data: [malformed, stale, row].filter(
+          ({ goal_id }) =>
+            !delivered.has(goal_id) &&
+            !(
+              filteredColumns.has('chatwoot_quarantined_at') &&
+              quarantined.has(goal_id)
+            )
+        ),
         error: null,
       })),
-      update,
     };
     const missingBindingQuery = {
       select: vi.fn().mockReturnThis(),
@@ -181,11 +219,7 @@ describe('Santa Savings review worker', () => {
       }
     );
 
-    const response = await GET(
-      new Request('https://example.invalid/cron', {
-        headers: { Authorization: 'Bearer synthetic-cron-key' },
-      })
-    );
+    const response = await requestCron();
 
     expect(response.status).toBe(207);
     expect(createServiceClient).toHaveBeenCalledWith();
@@ -213,11 +247,7 @@ describe('Santa Savings review worker', () => {
     );
     expect(update).toHaveBeenLastCalledWith({ chatwoot_conversation_id: 42 });
 
-    const retry = await GET(
-      new Request('https://example.invalid/cron', {
-        headers: { Authorization: 'Bearer synthetic-cron-key' },
-      })
-    );
+    const retry = await requestCron();
     expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual({ delivered: 0, pending: 0, failed: 0 });
     expect(quarantine.eq).toHaveBeenCalledTimes(1);
@@ -256,11 +286,7 @@ describe('Santa Savings review worker', () => {
       from: vi.fn().mockReturnValue(query),
     } as unknown as ReturnType<typeof createServiceClient>);
 
-    const response = await GET(
-      new Request('https://example.invalid/cron', {
-        headers: { Authorization: 'Bearer synthetic-cron-key' },
-      })
-    );
+    const response = await requestCron();
 
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({

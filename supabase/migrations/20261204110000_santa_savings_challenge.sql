@@ -163,7 +163,12 @@ DECLARE
   v_plan jsonb;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'authentication_required' USING ERRCODE = '42501'; END IF;
-  SELECT * INTO v_campaign FROM public.santa_savings_campaigns WHERE merchant_id = p_merchant_id;
+  -- First-time shoppers can discover a published campaign before they have a
+  -- customer record. Plan details below still require the caller's own record.
+  SELECT campaign.* INTO v_campaign
+    FROM public.santa_savings_campaigns AS campaign
+    JOIN public.merchants AS merchant ON merchant.id = campaign.merchant_id
+    WHERE campaign.merchant_id = p_merchant_id AND merchant.is_published IS TRUE;
   IF NOT FOUND THEN RETURN jsonb_build_object('phase', 'disabled', 'plan', NULL); END IF;
   v_phase := CASE WHEN now() < v_campaign.opens_at THEN 'upcoming'
     WHEN now() >= v_campaign.closes_at THEN 'closed' ELSE 'open' END;

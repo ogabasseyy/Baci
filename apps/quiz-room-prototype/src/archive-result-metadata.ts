@@ -1,5 +1,6 @@
 import type { ArchiveRanking } from './archive-ranking';
 import type { QuizRoomSealManifest } from './contracts';
+import { RESULT_SHARD_RETENTION_MS } from './read-archive-result-retention';
 import type { PublishedShardEventMetadata } from './result-shard';
 import type { RoomStorageBackend } from './sqlite-adapter';
 
@@ -18,7 +19,7 @@ export function archiveResultMetadata(
     ...seal.archiveEvent,
     publishedAtMs: seal.persistedCloseAtMs,
     endsAtMs,
-    retentionExpiresAtMs: seal.persistedCloseAtMs + 7 * 24 * 3600 * 1000,
+    retentionExpiresAtMs: seal.persistedCloseAtMs + RESULT_SHARD_RETENTION_MS,
   };
   if (cancelled || seal.eventStatus === 'cancelled') {
     return {

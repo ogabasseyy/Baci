@@ -4,6 +4,7 @@ import type {
   SavingsAutoDebitDatabaseClient,
   TransactionRow,
 } from '@/lib/customer-savings-auto-debit-types';
+import type { Json } from '@/types/supabase';
 
 export async function getExistingSavingsContribution(
   supabase: SavingsAutoDebitDatabaseClient,
@@ -232,7 +233,7 @@ export async function updateSavingsAutoDebitTransaction(
   supabase: SavingsAutoDebitDatabaseClient,
   transactionId: string,
   outcome: {
-    gateway_response: unknown;
+    gateway_response: Json;
     status: 'completed' | 'failed';
     updated_at: string;
   }

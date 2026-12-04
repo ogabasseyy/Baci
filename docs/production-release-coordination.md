@@ -283,3 +283,18 @@ an operator review and checks the original reference with Paystack’s read-only
 verification API. A verified payment uses the standard wallet credit and savings
 allocation. A verified failure closes the attempt. Missing, mismatched or
 nonterminal evidence keeps the review open and its payment keys reserved.
+
+## Santa Savings compatibility OTA
+
+Use the squash subject `feat(storefront): launch Santa Savings Challenge
+[storefront-ota-only]` on one line. The iOS and Android storefront workflows
+skip the native jobs for that single marked push to main. Existing native runs
+keep their own queues. Retain the exact-head squash guard and complete the API
+deploy and campaign configuration before publishing any Santa update.
+
+The signed storefront OTA workflow has a compatibility export for iOS
+`2.1.699-ios-sdk58-rn0880-splashmotion1` and Android
+`2.0.1-android-sdk58-rn0880-splashmotion1`. The export keeps Quiz edge admission
+off for those two binaries. Use the runtime embedded in each released app and
+verify the signed manifest after publishing. App Check remains part of the
+default runtime for new native builds.

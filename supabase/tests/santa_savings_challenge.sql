@@ -59,6 +59,7 @@ DECLARE
   approver uuid := pg_temp.santa_id(22);
   starts_on date := (clock_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 1;
   deadline date := starts_on + 1;
+  opens_at_test timestamptz := (starts_on + time '12:00') AT TIME ZONE 'Africa/Lagos';
   closes_at_test timestamptz := (deadline + 1)::timestamp AT TIME ZONE 'Africa/Lagos';
   review_goal uuid;
   approve_goal uuid;
@@ -76,7 +77,7 @@ BEGIN
     'Customers must not be able to bypass letter ownership and verification');
 
   UPDATE public.santa_savings_campaigns
-  SET opens_at = starts_on::timestamp AT TIME ZONE 'Africa/Lagos', closes_at = closes_at_test
+  SET opens_at = opens_at_test, closes_at = closes_at_test
   WHERE merchant_id = merchant;
   SET LOCAL ROLE authenticated;
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
@@ -85,9 +86,10 @@ BEGIN
   PERFORM pg_temp.santa_assert(campaign->>'phase' = 'upcoming'
     AND campaign->'plan' = 'null'::jsonb
     AND (campaign->>'opensOn')::date = starts_on
+    AND (campaign->>'opensAt')::timestamptz = opens_at_test
     AND (campaign->>'deadline')::date = deadline
     AND campaign->'autoDebitEnabled' = 'false'::jsonb,
-    'First-time shoppers must see the upcoming Lagos dates and the default debit setting');
+    'First-time shoppers must see the exact upcoming Lagos schedule and the default debit setting');
 
   PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(1)::text, true);
   BEGIN
@@ -97,7 +99,8 @@ BEGIN
     IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
   END;
   RESET ROLE;
-  UPDATE public.santa_savings_campaigns SET opens_at = clock_timestamp() - interval '1 day'
+  opens_at_test := clock_timestamp() - interval '1 day';
+  UPDATE public.santa_savings_campaigns SET opens_at = opens_at_test
     WHERE merchant_id = merchant;
 
   SET LOCAL ROLE authenticated;
@@ -117,8 +120,9 @@ BEGIN
     'Two customers must have independent Santa plans');
   PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(3)::text, true);
   campaign := public.get_santa_savings_campaign(merchant);
-  PERFORM pg_temp.santa_assert(campaign->>'phase' = 'open' AND campaign->'plan' = 'null'::jsonb,
-    'A first-time shopper must not receive another customer''s plan');
+  PERFORM pg_temp.santa_assert(campaign->>'phase' = 'open' AND campaign->'plan' = 'null'::jsonb
+    AND (campaign->>'opensAt')::timestamptz = opens_at_test,
+    'An open campaign retains the opening time without exposing another customer''s plan');
   BEGIN
     PERFORM public.submit_santa_savings_letter(merchant, 'A wish from another shopper');
     RAISE EXCEPTION 'Another shopper must not be able to send a letter for an owned plan';

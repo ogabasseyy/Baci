@@ -1,6 +1,6 @@
 import { formatDateTimeDisplay } from '@/components/ui/format-date-time-display';
 
-const lagosClosingTime = new Intl.DateTimeFormat('en-GB', {
+const lagosScheduleTime = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit',
   hour: '2-digit',
   hourCycle: 'h23',
@@ -11,18 +11,18 @@ const lagosClosingTime = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 });
 
-export function formatSantaClosingTime(closesAt?: string) {
-  if (!closesAt) return null;
-  const cutoff = new Date(closesAt);
-  if (!Number.isFinite(cutoff.getTime())) return null;
+export function formatSantaScheduleTime(timestamp?: string) {
+  if (!timestamp) return null;
+  const instant = new Date(timestamp);
+  if (!Number.isFinite(instant.getTime())) return null;
 
   const { year, month, day, hour, minute, second } = Object.fromEntries(
-    lagosClosingTime
-      .formatToParts(cutoff)
+    lagosScheduleTime
+      .formatToParts(instant)
       .map(({ type, value }) => [type, value])
   );
-  const fraction = /\.(\d+)/.exec(closesAt)?.[1]?.replace(/0+$/, '');
-  // An exact midnight makes the previous calendar day the last full day.
+  const fraction = /\.(\d+)/.exec(timestamp)?.[1]?.replace(/0+$/, '');
+  // A midnight boundary is already described by the calendar-day schedule.
   if (hour === '00' && minute === '00' && second === '00' && !fraction)
     return null;
 
@@ -32,6 +32,15 @@ export function formatSantaClosingTime(closesAt?: string) {
   const [clock, period] = time.split(' ');
   const seconds = second === '00' && !fraction ? '' : `:${second}`;
   return `${date} at ${clock}${seconds}${fraction ? `.${fraction}` : ''} ${period} Lagos time`;
+}
+
+export function formatSantaOpeningMessage(opensAt?: string, opensOn?: string) {
+  const time = formatSantaScheduleTime(opensAt);
+  if (time) return `The challenge opens on ${time}.`;
+  const date = opensOn && formatDateTimeDisplay(opensOn, 'date');
+  return date && date !== '—'
+    ? `The challenge opens on ${date}, Lagos time.`
+    : 'The challenge hasn’t opened yet.';
 }
 
 export function formatSantaCampaignRange(opensOn?: string, deadline?: string) {

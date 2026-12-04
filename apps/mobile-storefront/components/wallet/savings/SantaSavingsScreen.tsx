@@ -12,7 +12,8 @@ import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { useSantaSavings } from '@/lib/santa-savings';
 import {
   formatSantaCampaignRange,
-  formatSantaClosingTime,
+  formatSantaOpeningMessage,
+  formatSantaScheduleTime,
 } from '@/lib/santa-savings-dates';
 import { SANTA_TARGETS, type SantaSavingsPlan } from '@/schemas/santa-savings';
 import { SantaSavingsLetter } from './SantaSavingsLetter';
@@ -20,11 +21,13 @@ import { santaStyles as styles } from './santa-savings.styles';
 
 export function SantaSavingsScreen() {
   const router = useRouter();
-  const { campaign, userId, merchantId, merchantSlug } = useSantaSavings(true);
+  const { campaign, isAuthInitialized, userId, merchantId, merchantSlug } =
+    useSantaSavings(true);
   const colors = Colors[useColorScheme() ?? 'light'];
   const [target, setTarget] = useState<number>(80);
   const [draftKey, setDraftKey] = useState<string | null>(null);
-  const data = campaign.data;
+  const signedOut = isAuthInitialized && !userId;
+  const data = userId ? campaign.data : undefined;
   const plan = data?.plan;
   const isClosed = data?.phase === 'closed';
   const isOpen = data?.phase === 'open';
@@ -38,28 +41,23 @@ export function SantaSavingsScreen() {
       : plan?.goalStatus === 'spent'
         ? 'The savings in this plan have been used.'
         : null;
-  const closingTime = formatSantaClosingTime(data?.closesAt);
+  const closingTime = formatSantaScheduleTime(data?.closesAt);
   const schedule =
     data?.phase === 'disabled'
       ? null
       : closingTime
         ? `${isClosed ? 'Closed' : 'Closes'} ${closingTime}`
         : formatSantaCampaignRange(data?.opensOn, data?.deadline);
-  const opensOn = data?.opensOn && formatDateTimeDisplay(data.opensOn, 'date');
-  const upcomingMessage =
-    opensOn && opensOn !== '—'
-      ? `The challenge opens on ${opensOn}, Lagos time.`
-      : 'The challenge hasn’t opened yet.';
   const letterKey =
     userId && plan && !terminalMessage && isOpen
       ? `${merchantId ?? merchantSlug}:${userId}:${plan.goalId}`
       : null;
-  const message = !userId
+  const message = signedOut
     ? 'Sign in to join the challenge.'
     : campaign.isError
       ? 'Could not load the challenge. Try again.'
       : data?.phase === 'upcoming'
-        ? upcomingMessage
+        ? formatSantaOpeningMessage(data.opensAt, data.opensOn)
         : isClosed
           ? 'The challenge has ended.'
           : data?.phase === 'disabled'
@@ -225,7 +223,17 @@ export function SantaSavingsScreen() {
       ) : (
         <View style={[styles.panel, { backgroundColor: colors.card }]}>
           <Text style={[styles.body, { color: colors.text }]}>{message}</Text>
-          {campaign.isError ? (
+          {signedOut ? (
+            <SantaButton
+              label="Sign in"
+              onPress={() =>
+                router.push({
+                  pathname: '/auth/login',
+                  params: { returnTo: '/wallet/savings/santa' },
+                })
+              }
+            />
+          ) : userId && campaign.isError ? (
             <SantaButton
               label="Retry"
               onPress={() => void campaign.refetch()}

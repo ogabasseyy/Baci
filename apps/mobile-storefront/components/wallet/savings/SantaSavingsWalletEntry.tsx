@@ -4,7 +4,7 @@ import { useAppActive } from '@/components/storefront/use-app-active';
 import { useSantaSavings } from '@/lib/santa-savings';
 import {
   formatSantaCampaignRange,
-  formatSantaClosingTime,
+  formatSantaScheduleTime,
 } from '@/lib/santa-savings-dates';
 import { santaStyles as styles } from './santa-savings.styles';
 
@@ -38,13 +38,19 @@ export function SantaSavingsWalletEntry() {
     );
   }
   if (!status) return null;
+  const openingTime =
+    status.phase === 'upcoming'
+      ? formatSantaScheduleTime(status.opensAt)
+      : null;
   const closingTime =
-    status.phase === 'closed' ? null : formatSantaClosingTime(status.closesAt);
-  const subtitle = closingTime
-    ? `Closes ${closingTime}`
-    : status.plan
-      ? 'View your challenge'
-      : formatSantaCampaignRange(status.opensOn, status.deadline);
+    status.phase === 'closed' ? null : formatSantaScheduleTime(status.closesAt);
+  const subtitle = openingTime
+    ? `Opens ${openingTime}`
+    : closingTime
+      ? `Closes ${closingTime}`
+      : status.plan
+        ? 'View your challenge'
+        : formatSantaCampaignRange(status.opensOn, status.deadline);
   return (
     <Pressable
       accessibilityRole="button"

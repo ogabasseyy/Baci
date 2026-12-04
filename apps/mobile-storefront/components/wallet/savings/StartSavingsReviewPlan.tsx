@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { formatDateTimeDisplay } from '@/components/ui/format-date-time-display';
 import { BRAND, palette } from '@/constants/Colors';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
-import { formatSantaClosingTime } from '@/lib/santa-savings-dates';
+import { formatSantaScheduleTime } from '@/lib/santa-savings-dates';
 import { daysUntil, localDay } from '../get-savings-pace';
 import { SavingsProductThumb } from './SavingsProductThumb';
 import { EARLY_CANCEL_INTEREST_NOTE } from './savings-interest-copy';
@@ -35,7 +35,7 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
   const phoneDate = completeToday ? today : controller.maturityDate;
   const startLabel = formatDateTimeDisplay(startDate, 'date');
   const endLabel =
-    (santa ? formatSantaClosingTime(controller.santaClosesAt) : null) ??
+    (santa ? formatSantaScheduleTime(controller.santaClosesAt) : null) ??
     formatDateTimeDisplay(phoneDate, 'date');
   return (
     <View style={styles.wrap}>

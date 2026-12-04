@@ -163,6 +163,24 @@ it('keeps the Wallet entry without inventing a schedule for an older response', 
   expect(screen.queryByText('7–25 December 2026')).toBeNull();
 });
 
+it('shows the exact upcoming Lagos time from the server', () => {
+  showCampaign({
+    data: {
+      phase: 'upcoming',
+      plan: null,
+      autoDebitEnabled: false,
+      opensAt: '2026-12-07T11:00:00Z',
+      opensOn: '2026-12-07',
+      deadline: '2026-12-25',
+      closesAt: '2026-12-25T11:00:00Z',
+    },
+  });
+  render(<SantaSavingsWalletEntry />);
+  expect(
+    screen.getByText('Opens 7 December 2026 at 12:00 PM Lagos time')
+  ).toBeOnTheScreen();
+});
+
 it.each([
   ['2026-12-25T23:00:00+00:00', '7–25 December 2026'],
   [

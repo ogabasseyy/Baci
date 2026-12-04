@@ -1,7 +1,7 @@
 import { expect, it } from '@jest/globals';
 import {
   formatSantaCampaignRange,
-  formatSantaClosingTime,
+  formatSantaScheduleTime,
 } from './santa-savings-dates';
 
 it.each([
@@ -26,6 +26,6 @@ it.each([
   ['2026-12-26T00:00:00+01:00', null],
   ['invalid', null],
   [undefined, null],
-])('formats the exact Lagos cutoff when needed for %s', (closesAt, expected) => {
-  expect(formatSantaClosingTime(closesAt)).toBe(expected);
+])('formats the exact Lagos time when needed for %s', (timestamp, expected) => {
+  expect(formatSantaScheduleTime(timestamp)).toBe(expected);
 });

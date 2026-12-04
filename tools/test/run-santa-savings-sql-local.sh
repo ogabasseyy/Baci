@@ -107,6 +107,7 @@ SQL
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204195614_expose_santa_savings_exact_cutoff.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204204644_authorize_santa_debits_with_worker_receipt.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204210642_reconcile_stale_santa_debit_authorizations.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204221111_expose_santa_savings_exact_opening.sql"
 
 "${psql[@]}" -v santa_unsent_checks="$worktree/tools/test/santa-savings-unsent-debit.sql" \
   -v santa_reconciliation_checks="$worktree/tools/test/santa-savings-debit-reconciliation.sql" \
@@ -154,6 +155,7 @@ DECLARE
   owner_a text := '30000000-0000-4000-8000-000000000002';
   owner_b text := '30000000-0000-4000-8000-000000000003';
   opens_on date := (now() AT TIME ZONE 'Africa/Lagos')::date + 2;
+  opening_at timestamptz := (opens_on + time '12:00') AT TIME ZONE 'Africa/Lagos';
   deadline date := ((now() + interval '3 days' - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date;
   cutoff timestamptz;
   comparison_letter text := 'Dear Santa, a < b and 1<2. Thank you <3';
@@ -170,6 +172,9 @@ BEGIN
      WHERE merchant_id=m AND opens_at='2026-12-06 23:00+00' AND closes_at='2026-12-25 23:00+00')
   THEN RAISE EXCEPTION 'Incorrect Lagos dates'; END IF;
   result := public.get_santa_savings_campaign(m);
+  IF (result->>'opensAt')::timestamptz IS DISTINCT FROM timestamptz '2026-12-06 23:00+00'
+    OR (result->>'opensOn')::date IS DISTINCT FROM date '2026-12-07'
+  THEN RAISE EXCEPTION 'Expected the standard midnight Lagos opening'; END IF;
   IF (result->>'closesAt')::timestamptz IS DISTINCT FROM timestamptz '2026-12-25 23:00+00'
     OR (result->>'deadline')::date IS DISTINCT FROM date '2026-12-25'
   THEN RAISE EXCEPTION 'Expected the standard midnight cutoff and inclusive Lagos date'; END IF;
@@ -192,14 +197,15 @@ BEGIN
   END;
   INSERT INTO public.santa_savings_campaigns(merchant_id) VALUES(m);
   cutoff := ((opens_on + 1) + time '12:00') AT TIME ZONE 'Africa/Lagos';
-  UPDATE public.santa_savings_campaigns SET opens_at=opens_on::timestamp AT TIME ZONE 'Africa/Lagos',
+  UPDATE public.santa_savings_campaigns SET opens_at=opening_at,
     closes_at=cutoff WHERE merchant_id=m;
   result := public.get_santa_savings_campaign(m);
   IF result->>'phase' <> 'upcoming' THEN
     RAISE EXCEPTION 'Expected upcoming campaign';
   END IF;
-  IF (result->>'opensOn')::date IS DISTINCT FROM opens_on THEN
-    RAISE EXCEPTION 'Expected the configured Lagos opening date in the campaign response';
+  IF (result->>'opensAt')::timestamptz IS DISTINCT FROM opening_at
+    OR (result->>'opensOn')::date IS DISTINCT FROM opens_on THEN
+    RAISE EXCEPTION 'Expected the exact noon opening and its Lagos date';
   END IF;
   IF (result->>'closesAt')::timestamptz IS DISTINCT FROM cutoff
     OR (result->>'deadline')::date IS DISTINCT FROM (opens_on + 1)
@@ -219,9 +225,14 @@ BEGIN
   END;
   cutoff := clock_timestamp();
   IF cutoff <= now() THEN RAISE EXCEPTION 'Expected wall clock to advance past transaction start'; END IF;
-  UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '1 day', closes_at=cutoff WHERE merchant_id=m;
-  IF public.get_santa_savings_campaign(m)->>'phase' IS DISTINCT FROM 'closed' THEN
+  opening_at := now() - interval '1 day';
+  UPDATE public.santa_savings_campaigns SET opens_at=opening_at, closes_at=cutoff WHERE merchant_id=m;
+  result := public.get_santa_savings_campaign(m);
+  IF result->>'phase' IS DISTINCT FROM 'closed' THEN
     RAISE EXCEPTION 'Campaign phase used the transaction start after the campaign closed';
+  END IF;
+  IF (result->>'opensAt')::timestamptz IS DISTINCT FROM opening_at THEN
+    RAISE EXCEPTION 'A closed campaign must retain its exact opening time';
   END IF;
   BEGIN
     INSERT INTO public.customer_savings_goals

@@ -156,6 +156,8 @@ const factoryExports: Readonly<Record<FactoryKind, readonly string[]>> = {
   service: ['createServiceClient'],
 };
 const serviceSentinels: Readonly<Record<string, string>> = {
+  'apps/web/src/app/api/cron/santa-savings-review/route.ts':
+    'santa-staff-review',
   'apps/web/src/lib/ads/server-credential-client.ts': 'ads-credentials',
   'apps/web/src/lib/jumia/server-credential-client.ts': 'jumia-credentials',
   'apps/web/src/lib/wallet/server-funding-recovery-hmac-client.ts':

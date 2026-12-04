@@ -1,8 +1,11 @@
 import {
+  cancelUnsentSavingsAutoDebit,
+  createSavingsAutoDebitContribution,
   createSavingsAutoDebitTransaction,
   getExistingSavingsContribution,
   markSavingsAutoDebitContributionFailed,
   recordSavingsAllocationReconciliation,
+  updateSavingsAutoDebitTransaction,
 } from '@/lib/customer-savings-auto-debit-db';
 import {
   asSavingsNumber,
@@ -148,59 +151,25 @@ export async function processSavingsGoal(
     reference,
     supabase: input.supabase,
   });
-  const { data: contribution, error: contributionError } = await input.supabase
-    .from('customer_savings_contributions')
-    .insert({
-      amount,
-      customer_id: goal.customer_id,
-      goal_id: goal.id,
-      idempotency_key: idempotencyKey,
-      merchant_id: goal.merchant_id,
-      metadata: {
-        request_fingerprint: {
-          amount,
-          customerId: goal.customer_id,
-          goalId: goal.id,
-          merchantId: goal.merchant_id,
-          sourceId: transactionId,
-          sourceType: 'paystack_authorization',
-        },
-      },
-      scheduled_for: nowIso,
-      source_type: 'paystack_authorization',
-      status: 'processing',
-      transaction_id: transactionId,
-    })
-    .select('id')
-    .single();
-
-  if (contributionError || !contribution) {
-    throw new Error(
-      contributionError?.message ?? 'Failed to create savings contribution'
-    );
-  }
-  const contributionId = contribution.id;
+  const contributionId = await createSavingsAutoDebitContribution({
+    amount,
+    goal,
+    idempotencyKey,
+    nowIso,
+    supabase: input.supabase,
+    transactionId,
+  });
 
   // A run can cross midnight during the database writes. Void the prepared
   // rows here because no request has been sent to the payment provider.
   const dispatchTime = input.readExecutionTime();
   if (hasSantaSavingsDebitExpired(goal, getLagosParts(dispatchTime).date)) {
-    const updatedAt = dispatchTime.toISOString();
-    const [transactionResult, contributionResult] = await Promise.all([
-      input.supabase
-        .from('transactions')
-        .update({ status: 'cancelled', updated_at: updatedAt })
-        .eq('id', transactionId),
-      input.supabase
-        .from('customer_savings_contributions')
-        .update({ status: 'cancelled', updated_at: updatedAt })
-        .eq('id', contributionId),
-    ]);
-    const error = transactionResult.error ?? contributionResult.error;
-    if (error)
-      throw new Error(
-        error.message ?? 'Failed to cancel expired Santa Savings debit'
-      );
+    await cancelUnsentSavingsAutoDebit(
+      input.supabase,
+      transactionId,
+      contributionId,
+      dispatchTime.toISOString()
+    );
     return {
       goalId: goal.id,
       idempotencyKey,
@@ -225,22 +194,11 @@ export async function processSavingsGoal(
     });
   } catch (error) {
     const failureMessage = getUnexpectedChargeFailureMessage(error);
-    const { error: transactionUpdateError } = await input.supabase
-      .from('transactions')
-      .update({
-        gateway_response: { error: failureMessage },
-        status: 'failed',
-        updated_at: nowIso,
-      })
-      .eq('id', transactionId);
-
-    if (transactionUpdateError) {
-      throw new Error(
-        `Failed to update savings auto-debit transaction ${transactionId}: ${
-          transactionUpdateError.message ?? 'Transaction update failed'
-        }`
-      );
-    }
+    await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {
+      gateway_response: { error: failureMessage },
+      status: 'failed',
+      updated_at: nowIso,
+    });
 
     await markSavingsAutoDebitContributionFailed(
       input.supabase,
@@ -251,25 +209,14 @@ export async function processSavingsGoal(
     return { goalId: goal.id, idempotencyKey, reference, status: 'failed' };
   }
 
-  const { error: transactionUpdateError } = await input.supabase
-    .from('transactions')
-    .update({
-      gateway_response: charge.success ? charge.data : charge,
-      status:
-        charge.success && charge.data.status === 'success'
-          ? 'completed'
-          : 'failed',
-      updated_at: nowIso,
-    })
-    .eq('id', transactionId);
-
-  if (transactionUpdateError) {
-    throw new Error(
-      `Failed to update savings auto-debit transaction ${transactionId}: ${
-        transactionUpdateError.message ?? 'Transaction update failed'
-      }`
-    );
-  }
+  await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {
+    gateway_response: charge.success ? charge.data : charge,
+    status:
+      charge.success && charge.data.status === 'success'
+        ? 'completed'
+        : 'failed',
+    updated_at: nowIso,
+  });
 
   if (!charge.success || charge.data.status !== 'success') {
     await markSavingsAutoDebitContributionFailed(

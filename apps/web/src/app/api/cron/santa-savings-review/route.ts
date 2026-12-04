@@ -46,7 +46,7 @@ export async function GET(request: Request) {
         status: 'not_configured',
       });
     }
-    const client = createServiceClient();
+    const client = createServiceClient('santa-staff-review');
     const { data, error } = await client
       .from('santa_savings_entries')
       .select(

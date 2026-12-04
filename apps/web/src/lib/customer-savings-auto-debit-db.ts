@@ -155,3 +155,97 @@ export async function recordSavingsAllocationReconciliation({
     );
   }
 }
+
+export async function createSavingsAutoDebitContribution({
+  amount,
+  goal,
+  idempotencyKey,
+  nowIso,
+  supabase,
+  transactionId,
+}: {
+  amount: number;
+  goal: DueSavingsGoalRow;
+  idempotencyKey: string;
+  nowIso: string;
+  supabase: SavingsAutoDebitDatabaseClient;
+  transactionId: string;
+}) {
+  const { data: contribution, error: contributionError } = await supabase
+    .from('customer_savings_contributions')
+    .insert({
+      amount,
+      customer_id: goal.customer_id,
+      goal_id: goal.id,
+      idempotency_key: idempotencyKey,
+      merchant_id: goal.merchant_id,
+      metadata: {
+        request_fingerprint: {
+          amount,
+          customerId: goal.customer_id,
+          goalId: goal.id,
+          merchantId: goal.merchant_id,
+          sourceId: transactionId,
+          sourceType: 'paystack_authorization',
+        },
+      },
+      scheduled_for: nowIso,
+      source_type: 'paystack_authorization',
+      status: 'processing',
+      transaction_id: transactionId,
+    })
+    .select('id')
+    .single();
+
+  if (contributionError || !contribution) {
+    throw new Error(
+      contributionError?.message ?? 'Failed to create savings contribution'
+    );
+  }
+  return contribution.id;
+}
+
+export async function cancelUnsentSavingsAutoDebit(
+  supabase: SavingsAutoDebitDatabaseClient,
+  transactionId: string,
+  contributionId: string,
+  updatedAt: string
+) {
+  const [transactionResult, contributionResult] = await Promise.all([
+    supabase
+      .from('transactions')
+      .update({ status: 'cancelled', updated_at: updatedAt })
+      .eq('id', transactionId),
+    supabase
+      .from('customer_savings_contributions')
+      .update({ status: 'cancelled', updated_at: updatedAt })
+      .eq('id', contributionId),
+  ]);
+  const error = transactionResult.error ?? contributionResult.error;
+  if (error)
+    throw new Error(
+      error.message ?? 'Failed to cancel expired Santa Savings debit'
+    );
+}
+
+export async function updateSavingsAutoDebitTransaction(
+  supabase: SavingsAutoDebitDatabaseClient,
+  transactionId: string,
+  outcome: {
+    gateway_response: unknown;
+    status: 'completed' | 'failed';
+    updated_at: string;
+  }
+) {
+  const { error } = await supabase
+    .from('transactions')
+    .update(outcome)
+    .eq('id', transactionId);
+  if (error) {
+    throw new Error(
+      `Failed to update savings auto-debit transaction ${transactionId}: ${
+        error.message ?? 'Transaction update failed'
+      }`
+    );
+  }
+}

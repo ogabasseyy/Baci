@@ -158,3 +158,54 @@ it('loads a pass from the current origin before sending credentials to its worke
     else process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = old;
   }
 });
+
+it('bypasses stale cached and warming passes on a forced revision refresh', async () => {
+  const read = jest.spyOn(
+    require('./quiz-player-pass').quizPlayerPassStore,
+    'readPlayerPass'
+  );
+  const warming = jest.spyOn(
+    require('./quiz-player-prewarm').quizPlayerPrewarm,
+    'readWarmingQuizPlayerPass'
+  );
+  const bridge = jest
+    .spyOn(require('./admit-with-player-pass'), 'admitWithPlayerPass')
+    .mockResolvedValue(MOCK_CHECK_IN);
+  const freshPass = {
+    pass: 'bqp1.fresh.sig',
+    expiresAtMs: Date.now() + 1000,
+    edgeBaseUrl: 'https://edge.test',
+  };
+  const previous = process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+  process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = 'true';
+  try {
+    mockRequestQuizV2.mockReset().mockResolvedValue(freshPass);
+    await checkInQuizEdgeEvent(
+      {
+        acceptedRulesVersion: 'live-v1',
+        checkInRequestId: 'request',
+        deviceFingerprint: 'a'.repeat(64),
+        edgeAdmissionEnabled: true,
+        eventId: EVENT_ID,
+        expectedUserId: USER_ID,
+        integrityTier: 'device',
+        mode: 'live',
+        startRequestId: 'start',
+        termsAccepted: true,
+      },
+      { refreshPlayerPass: true }
+    );
+    expect(read).not.toHaveBeenCalled();
+    expect(warming).not.toHaveBeenCalled();
+    expect(mockRequestQuizV2).toHaveBeenCalledTimes(1);
+    expect(bridge).toHaveBeenCalledTimes(1);
+    expect(bridge.mock.calls[0]?.[0]).toBe(freshPass);
+  } finally {
+    read.mockRestore();
+    warming.mockRestore();
+    bridge.mockRestore();
+    if (previous === undefined)
+      delete process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = previous;
+  }
+});

@@ -2,17 +2,13 @@ import { QUIZ_FREE_ENTRY_MODE } from '@baci/shared/constants';
 import * as Crypto from 'expo-crypto';
 import { quizV2AttemptResponseSchema } from '@/schemas/quiz-schemas';
 import {
-  getQuizApiBaseUrl,
   getQuizAppMetadata,
   requestQuizV2,
   startQuizAttempt,
   submitQuizAnswer,
 } from './quiz';
 import {
-  checkInQuizEdgeEvent,
-  getQuizEdgeSession,
   resolveQuizEdgeSessionForAttempt,
-  startQuizEdgeAttempt,
   submitQuizEdgeAnswer,
 } from './quiz-edge-transport';
 import type {
@@ -23,6 +19,7 @@ import type {
 import { QuizServiceError } from './quiz-types';
 
 import { runWithLegacyQuizAppAttestation } from './run-with-legacy-quiz-app-attestation';
+import { startQuizEdgeAttemptV2 } from './start-quiz-edge-attempt-v2';
 
 export type {
   QuizAttempt,
@@ -51,25 +48,7 @@ export async function startQuizAttemptV2(
     startRequestId,
     termsAccepted,
   } = input;
-  if (backendMode === 'edge_rooms') {
-    const existingSession = getQuizEdgeSession(eventId, expectedUserId);
-    const sessionMatchesOrigin = existingSession?.apiOrigin
-      ? existingSession.apiOrigin === getQuizApiBaseUrl(baseUrl)
-      : baseUrl === undefined;
-    const session =
-      (sessionMatchesOrigin ? existingSession : undefined) ??
-      (await checkInQuizEdgeEvent({
-        ...input,
-        checkInRequestId: startRequestId,
-      }));
-    return await startQuizEdgeAttempt(session, {
-      acceptedRulesVersion,
-      eventId,
-      integrityTier,
-      startRequestId,
-      termsAccepted,
-    });
-  }
+  if (backendMode === 'edge_rooms') return startQuizEdgeAttemptV2(input);
   if (mode === 'live' && !deviceFingerprint) {
     throw new QuizServiceError(
       'This app needs a device identity before a live quiz can start.',

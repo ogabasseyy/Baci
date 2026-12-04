@@ -192,26 +192,33 @@ export async function resolveQuizEdgeSessionForAttempt(
   return session;
 }
 
-export function clearQuizEdgeSession(
+// A rejected live ticket is invalidated without removing attempt recovery metadata.
+export async function clearQuizEdgeSession(
   eventId: string,
-  expectedUserId?: string
-): void {
+  expectedUserId?: string,
+  rejectedTicket?: string
+): Promise<void> {
   if (!expectedUserId) return;
   const key = sessionKey(eventId, expectedUserId);
   const existing = activeEdgeSessions.get(key);
+  if (rejectedTicket && existing && existing.ticket !== rejectedTicket) return;
   activeEdgeSessions.delete(key);
   const matchesLegacy = (raw: string) => {
     const stored = parseStoredEdgeSession(raw);
     return (
-      stored?.eventId === eventId && stored.expectedUserId === expectedUserId
+      stored?.eventId === eventId &&
+      stored.expectedUserId === expectedUserId &&
+      (!rejectedTicket || stored.ticket === rejectedTicket)
     );
   };
-  void quizEdgeSessionStorage.remove(
-    'event',
-    eventId,
-    expectedUserId,
-    matchesLegacy
-  );
+  const writes = [
+    quizEdgeSessionStorage.remove(
+      'event',
+      eventId,
+      expectedUserId,
+      matchesLegacy
+    ),
+  ];
   if (existing) {
     const { merchantId } = existing;
     const candidate = pickLongestLivedMerchantSession(
@@ -222,14 +229,22 @@ export function clearQuizEdgeSession(
       candidate &&
       isUsableEdgeTicketSession(candidate, Date.now(), merchantId)
     )
-      void quizEdgeSessionStorage.write('merchant', merchantId, candidate);
-    else
-      void quizEdgeSessionStorage.remove(
-        'merchant',
-        merchantId,
-        expectedUserId,
-        matchesLegacy
+      writes.push(
+        quizEdgeSessionStorage.write('merchant', merchantId, candidate)
       );
+    else
+      writes.push(
+        quizEdgeSessionStorage.remove(
+          'merchant',
+          merchantId,
+          expectedUserId,
+          matchesLegacy
+        )
+      );
+  }
+  if (rejectedTicket) {
+    await Promise.all(writes);
+    return;
   }
   for (const [attemptKey, session] of activeAttemptSessions.entries()) {
     if (
@@ -239,11 +254,14 @@ export function clearQuizEdgeSession(
       continue;
     activeAttemptSessions.delete(attemptKey);
     const [attemptId] = JSON.parse(attemptKey) as [string, string];
-    void quizEdgeSessionStorage.remove(
-      'attempt',
-      attemptId,
-      expectedUserId,
-      matchesLegacy
+    writes.push(
+      quizEdgeSessionStorage.remove(
+        'attempt',
+        attemptId,
+        expectedUserId,
+        matchesLegacy
+      )
     );
   }
+  await Promise.all(writes);
 }

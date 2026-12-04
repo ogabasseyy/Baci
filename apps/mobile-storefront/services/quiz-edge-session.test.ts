@@ -262,3 +262,26 @@ it('refuses expired event tickets while retaining attempt recovery metadata', as
     now.mockRestore();
   }
 });
+
+it('clears only the rejected event ticket and preserves the stored attempt association', async () => {
+  const clock = jest
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse('2026-12-01T09:05:00.000Z'));
+  const eventId = '55555555-5555-4555-8555-555555555555';
+  const owner = makeSession({ eventId, expectedUserId: 'owner' });
+  saveQuizEdgeSession(eventId, owner);
+  await saveQuizEdgeAttemptSession('accepted-attempt', owner);
+  expect(getQuizEdgeSession(eventId, 'owner')).toBe(owner);
+  await clearQuizEdgeSession(eventId, 'owner', owner.ticket);
+  expect(getQuizEdgeSession(eventId, 'owner')).toBeUndefined();
+  await expect(
+    resolveQuizEdgeSessionForAttempt('accepted-attempt', 'owner')
+  ).resolves.toEqual(owner);
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(
+    `quiz.edge.event.${eventId}.owner`
+  );
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalledWith(
+    'quiz.edge.attempt.accepted-attempt.owner'
+  );
+  clock.mockRestore();
+});

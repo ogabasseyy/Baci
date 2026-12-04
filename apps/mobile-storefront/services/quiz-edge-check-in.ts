@@ -18,9 +18,10 @@ import {
 import { QuizServiceError, type StartQuizAttemptV2Input } from './quiz-types';
 import { runWithLegacyQuizAppAttestation } from './run-with-legacy-quiz-app-attestation';
 export function checkInQuizEdgeEvent(
-  input: StartQuizAttemptV2Input & { checkInRequestId: string }
+  input: StartQuizAttemptV2Input & { checkInRequestId: string },
+  options?: { refreshPlayerPass?: boolean }
 ): Promise<QuizEdgeCheckInSession> {
-  return checkInWithCachedPass(input, true);
+  return checkInWithCachedPass(input, options?.refreshPlayerPass !== true);
 }
 
 async function checkInWithCachedPass(

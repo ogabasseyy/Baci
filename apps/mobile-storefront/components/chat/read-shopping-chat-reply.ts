@@ -61,6 +61,14 @@ export async function readShoppingChatReply(
   const parsedEnvelope = shoppingReplyEnvelope.safeParse(payload);
   if (!parsedEnvelope.success) return incompleteReply;
   const envelope = parsedEnvelope.data;
+  if (
+    versioned &&
+    envelope.version !== 1 &&
+    Array.isArray(envelope.events) &&
+    envelope.events.length
+  ) {
+    log.warn('Shopping reply used an unsupported card version');
+  }
   if (!versioned || envelope.version !== 1 || !Array.isArray(envelope.events)) {
     return { text: envelope.text, events: [] };
   }

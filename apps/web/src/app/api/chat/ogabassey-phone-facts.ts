@@ -1,4 +1,5 @@
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import { formatPhoneStorage } from './format-phone-storage';
 
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
@@ -61,9 +62,7 @@ export function summarizePhoneFacts(
         selection.conditions.includes(conditionOf(variant) ?? ''))
   );
   const selected = [
-    ...selection.storage.map((size) =>
-      size >= 1024 && size % 1024 === 0 ? `${size / 1024} TB` : `${size} GB`
-    ),
+    ...selection.storage.map(formatPhoneStorage),
     ...selection.colors,
     ...selection.conditions.map((condition) => condition.replace('_', ' ')),
   ];
@@ -106,7 +105,7 @@ export function summarizePhoneFacts(
   );
   const details = [
     storage.length
-      ? `Storage: ${storage.map((size) => (size >= 1024 && size % 1024 === 0 ? `${size / 1024} TB` : `${size} GB`)).join(', ')}.`
+      ? `Storage: ${storage.map(formatPhoneStorage).join(', ')}.`
       : '',
     conditions.length ? `Condition: ${conditions.join(', ')}.` : '',
     colors.length ? `Colors: ${colors.join(', ')}.` : '',

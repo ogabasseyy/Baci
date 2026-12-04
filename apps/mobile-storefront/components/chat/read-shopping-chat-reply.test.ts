@@ -154,6 +154,7 @@ describe('iOS shopping chat transport', () => {
   });
 
   it('keeps validated text without interpreting unknown event versions', async () => {
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(
       readShoppingChatReply(
         response(
@@ -165,6 +166,10 @@ describe('iOS shopping chat transport', () => {
         )
       )
     ).resolves.toEqual({ text: 'New protocol', events: [] });
+    expect(warning.mock.calls.flat()).toContain(
+      'Shopping reply used an unsupported card version'
+    );
+    warning.mockRestore();
   });
 
   it.each([

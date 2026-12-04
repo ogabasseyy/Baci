@@ -34,6 +34,8 @@ export function groundPhoneShoppingPlan({
   historyModels?: string[];
 }): ShoppingPlan | null {
   const text = normalizeCatalogModelPunctuation(latest);
+  const topic = getOgabasseyPhoneSpecTopic(text);
+  if (topic === null) return null;
   const named = matchOgabasseyPhoneModels(text);
   if (plan.intent === 'other') return plan;
   if (plan.intent === 'clarify') return named.length ? null : plan;
@@ -124,7 +126,6 @@ export function groundPhoneShoppingPlan({
   const keepsPreviousOrder =
     previous.length === models.length &&
     previous.every(({ model }, index) => model === models[index]);
-  const topic = getOgabasseyPhoneSpecTopic(text);
   const priority = (
     Object.keys(
       phoneShoppingSpecTopics
@@ -132,7 +133,7 @@ export function groundPhoneShoppingPlan({
   ).find((key) => phoneShoppingSpecTopics[key] === topic);
   return {
     ...plan,
-    priority: priority ?? (topic === null ? null : plan.priority),
+    priority: priority ?? plan.priority,
     targets: plan.targets.map((target, index) => {
       const allowPrior =
         !named.length || priorPair || target.reference !== undefined;

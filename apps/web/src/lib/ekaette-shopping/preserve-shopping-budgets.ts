@@ -25,6 +25,43 @@ function referenceIndex(label: string) {
   return /^(?:first|former)$/i.test(label) ? 0 : 1;
 }
 
+function budgetRemovalScope(text: string, removal: RegExpExecArray) {
+  const prefix = text.slice(0, removal.index);
+  const suffix = text.slice(removal.index + removal[0].length);
+  const scope =
+    /^\s+(?:for|on)\s+([^;,!?.]+)/i.exec(suffix)?.[1] ??
+    /(?:^|[;.!?]\s*)(?:for|on)\s+([^,;.!?]+),\s*$/i.exec(prefix)?.[1];
+  if (!scope) return null;
+  const ordinal = /^(?:the\s+)?(first|second|former|latter)\b/i.exec(
+    scope.trim()
+  );
+  if (ordinal) return { index: referenceIndex(ordinal[1]) };
+  const models = matchOgabasseyPhoneModels(scope);
+  return models.length === 1 ? { model: models[0].model } : null;
+}
+
+function appliesToBudgetTarget(
+  scope: NonNullable<ReturnType<typeof budgetRemovalScope>>,
+  target: ShoppingPlan['targets'][number],
+  index: number,
+  prior?: ShoppingState
+) {
+  const model = matchOgabasseyPhoneModels(target.model)[0]?.model;
+  if ('model' in scope) return scope.model === model;
+  if (target.reference !== undefined) return scope.index === target.reference;
+  const previous = prior?.targets[scope.index];
+  return previous
+    ? model !== undefined &&
+        matchOgabasseyPhoneModels(previous.model)[0]?.model === model &&
+        (index === scope.index ||
+          !prior?.targets.some(
+            (other, position) =>
+              position !== scope.index &&
+              matchOgabasseyPhoneModels(other.model)[0]?.model === model
+          ))
+    : scope.index === index;
+}
+
 export function preserveShoppingBudgets(
   plan: ShoppingPlan,
   text: string,
@@ -33,14 +70,21 @@ export function preserveShoppingBudgets(
   prior?: ShoppingState
 ) {
   if (!explicitBudget) {
-    const clear = CLEAR_BUDGET.test(text);
+    const removal = CLEAR_BUDGET.exec(text);
+    const scope = removal ? budgetRemovalScope(text, removal) : null;
     return {
       ...plan,
       budget:
-        !clear && prior?.budget?.currency === currency ? prior.budget : null,
-      targets: plan.targets.map((target) => ({
+        (!removal || scope) && prior?.budget?.currency === currency
+          ? prior.budget
+          : null,
+      targets: plan.targets.map((target, index) => ({
         ...target,
-        budget: clear ? null : undefined,
+        budget:
+          removal &&
+          (!scope || appliesToBudgetTarget(scope, target, index, prior))
+            ? null
+            : undefined,
       })),
     };
   }

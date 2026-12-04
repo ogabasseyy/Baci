@@ -1,3 +1,5 @@
+import { formatPhoneStorage } from './format-phone-storage';
+
 type Option = {
   productName?: string;
   facts?: { min?: number; storage: number[]; name: string } | null;
@@ -34,11 +36,13 @@ export function describePhoneComparison(input: {
     const secondMax = second.facts?.storage.at(-1);
     if (firstMax && secondMax) {
       if (firstMax === secondMax) {
-        lines.push(`Both have an available ${firstMax} GB storage option.`);
+        lines.push(
+          `Both have an available ${formatPhoneStorage(firstMax)} storage option.`
+        );
       } else {
         const greater = firstMax > secondMax ? first : second;
         lines.push(
-          `${greater.productName} has the larger available storage option of ${Math.max(firstMax, secondMax)} GB.`
+          `${greater.productName} has the larger available storage option of ${formatPhoneStorage(Math.max(firstMax, secondMax))}.`
         );
       }
     }

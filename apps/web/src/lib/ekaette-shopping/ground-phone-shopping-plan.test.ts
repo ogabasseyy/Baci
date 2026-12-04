@@ -29,6 +29,20 @@ it('rejects a comparison with only one explicit phone', () => {
   ).toBeNull();
 });
 
+it('defers a comparison asking for more than one specs topic', () => {
+  expect(
+    groundPhoneShoppingPlan({
+      latest: 'Compare the camera and battery of iPhone 15 and Galaxy S24',
+      plan: {
+        ...lookup,
+        intent: 'compare',
+        priority: 'camera',
+        targets: [phone, galaxy],
+      },
+    })
+  ).toBeNull();
+});
+
 it('overlays requested storage and condition while discarding unsupported colors', () => {
   const grounded = groundPhoneShoppingPlan({
     latest: 'Show me a used 256GB iPhone 15',

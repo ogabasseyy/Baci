@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T08:46:18+00:00",
-  "source_revision": "3204d6f4aed207a4e4be6fe0bb5886e9789763f0",
-  "evidence_digest": "a8355cc3b658387e1efbdab0ed9555986037dbddf76847393ce7eba393e9f7c3",
-  "claims_digest": "f91c14db7868aaa1ddf2629618bac6ec660c303e4f5d00ed1096fcb6bd62a0a6",
-  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, and append-only connection-lifetime claim guard. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Deployed ChatGPT access requires separate verification. No production capability promotion.",
+  "reviewed_at": "2026-12-04T09:13:11+00:00",
+  "source_revision": "f2026550c55eb356160759688c748056ff047214",
+  "evidence_digest": "bd8ea66e876c88ae6b7ec1d2b9fd658bc9202f7324b8786281f4d1f28a250ac0",
+  "claims_digest": "eeed84ae8acdfe6466ce3e2e3bc0c81385884e165059fd83b8d10dbcaecb7beb",
+  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, renewed capture owner checks, enrolled-owner reconnect, and append-only connection-lifetime claim guard. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Hosted Auth token lifetime and deployed ChatGPT access require separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

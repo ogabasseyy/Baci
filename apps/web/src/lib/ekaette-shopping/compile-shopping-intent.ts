@@ -23,6 +23,17 @@ function sameOptions(
   );
 }
 
+function sameBudget(
+  first?: ShoppingPlan['budget'],
+  second?: ShoppingPlan['budget']
+) {
+  return (
+    first?.amount === second?.amount &&
+    first?.exclusive === second?.exclusive &&
+    first?.currency === second?.currency
+  );
+}
+
 export function compileShoppingIntent(
   plan: ShoppingPlan,
   currency: string,
@@ -30,7 +41,8 @@ export function compileShoppingIntent(
 ) {
   if (
     plan.intent === 'other' ||
-    (plan.budget && plan.budget.currency !== currency)
+    (plan.budget && plan.budget.currency !== currency) ||
+    plan.targets.some(({ budget }) => budget && budget.currency !== currency)
   )
     return null;
   const selected = plan.targets.map((item) => {
@@ -43,6 +55,18 @@ export function compileShoppingIntent(
       matched.end !== item.model.length
     )
       return null;
+    const matchingPrior = prior?.targets.filter(
+      ({ model }) => model === matched.model
+    );
+    const referenced =
+      item.reference === undefined ? undefined : prior?.targets[item.reference];
+    const previousBudget =
+      referenced?.model === matched.model
+        ? referenced.budget
+        : matchingPrior?.length === 1
+          ? matchingPrior[0].budget
+          : undefined;
+    const budget = item.budget === undefined ? previousBudget : item.budget;
     return {
       model: matched.model,
       storage: Array.from(new Set(item.storage)),
@@ -50,6 +74,7 @@ export function compileShoppingIntent(
         new Set(item.colors.map((color) => color.replace('grey', 'gray')))
       ),
       conditions: Array.from(new Set(item.conditions)),
+      ...(budget?.currency === currency ? { budget } : {}),
     };
   });
   const targets = selected.filter((item) => item !== null);
@@ -70,7 +95,14 @@ export function compileShoppingIntent(
     targets: clarify ? [] : targets.map(({ model }) => model),
     topic,
     selectionFor(_model: string, index = 0) {
-      return targets[index] ?? { storage: [], colors: [], conditions: [] };
+      return (
+        targets[index] ?? {
+          storage: [],
+          colors: [],
+          conditions: [],
+          budget: undefined,
+        }
+      );
     },
     productIdFor(index: number) {
       const reference = plan.targets[index]?.reference;
@@ -85,9 +117,8 @@ export function compileShoppingIntent(
         !sameOptions(previous.storage, current.storage) ||
         !sameOptions(previous.colors, current.colors) ||
         !sameOptions(previous.conditions, current.conditions) ||
-        prior?.budget?.amount !== plan.budget?.amount ||
-        prior?.budget?.exclusive !== plan.budget?.exclusive ||
-        prior?.budget?.currency !== plan.budget?.currency
+        !sameBudget(previous.budget, current.budget) ||
+        !sameBudget(prior?.budget, plan.budget)
       )
         return undefined;
       return prior?.productIds?.[reference];

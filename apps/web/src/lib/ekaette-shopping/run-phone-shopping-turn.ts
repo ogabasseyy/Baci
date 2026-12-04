@@ -27,6 +27,7 @@ import { createPublicClient } from '@/lib/supabase/public';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { planShoppingTurn } from './plan-shopping-turn';
+import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 import { rankPhoneSpecs } from './rank-phone-specs';
 
 function matchesNamedPhones(
@@ -92,15 +93,19 @@ export async function runPhoneShoppingTurn(input: {
         ),
       })
     : null;
-  const validatedPlan = plan && {
-    ...plan,
-    ...(localBudget.price
-      ? { budget: { currency: tenant.currencyCode, ...localBudget.price } }
-      : {}),
-    ...(hasUnsupportedPhoneSelection(latest.content)
-      ? { unverifiedRequirements: true }
-      : {}),
-  };
+  const validatedPlan =
+    plan &&
+    preserveShoppingBudgets(
+      {
+        ...plan,
+        ...(hasUnsupportedPhoneSelection(latest.content)
+          ? { unverifiedRequirements: true }
+          : {}),
+      },
+      latest.content,
+      tenant.currencyCode,
+      localBudget.price
+    );
   const proposedIntent = validatedPlan
     ? compileShoppingIntent(validatedPlan, tenant.currencyCode, prior)
     : null;

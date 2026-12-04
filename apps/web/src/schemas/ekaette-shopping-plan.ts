@@ -1,5 +1,11 @@
 import z from 'zod';
 
+const budget = z.strictObject({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  amount: z.number().positive().max(1e9),
+  exclusive: z.boolean(),
+});
+
 const target = z.strictObject({
   model: z
     .string()
@@ -21,11 +27,7 @@ const target = z.strictObject({
     .max(6),
   conditions: z.array(z.enum(['new', 'used', 'open_box'])).max(3),
   reference: z.number().int().min(0).max(1).optional(),
-});
-const budget = z.strictObject({
-  currency: z.string().regex(/^[A-Z]{3}$/),
-  amount: z.number().positive().max(1e9),
-  exclusive: z.boolean(),
+  budget: budget.nullable().optional(),
 });
 
 export const shoppingPlanSchema = z.strictObject({

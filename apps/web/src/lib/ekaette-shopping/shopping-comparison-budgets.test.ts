@@ -1,0 +1,98 @@
+import { expect, it } from 'vitest';
+import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
+import { compileShoppingIntent } from './compile-shopping-intent';
+import { preserveShoppingBudgets } from './preserve-shopping-budgets';
+
+const question =
+  'Compare iPhone 16 under ₦550,000 with Galaxy S22 Ultra under ₦500,000';
+const budget = { amount: 500000, exclusive: true, currency: 'NGN' };
+const plan = {
+  intent: 'compare' as const,
+  targets: ['iPhone 16', 'Galaxy S22 Ultra'].map((model) => ({
+    model,
+    storage: [],
+    colors: [],
+    conditions: [],
+  })),
+  priority: 'price' as const,
+  budget,
+};
+
+it('keeps different price ceilings for each phone and carries them through a follow-up', async () => {
+  const prepared = preserveShoppingBudgets(plan, question, 'NGN', budget);
+  expect(prepared).not.toBeNull();
+  if (!prepared) return;
+  const intent = compileShoppingIntent(prepared, 'NGN');
+  expect(intent?.state.budget).toBeNull();
+  expect(intent?.state.targets.map(({ budget }) => budget?.amount)).toEqual([
+    550000, 500000,
+  ]);
+
+  const followUp = compileShoppingIntent(
+    {
+      ...plan,
+      budget: null,
+      targets: plan.targets.map((target, reference) => ({
+        ...target,
+        reference,
+      })),
+    },
+    'NGN',
+    intent?.state
+  );
+  const reply = await answerPhoneShopping({
+    messages: [{ role: 'user', content: 'Which one is cheaper?' }],
+    plannedIntent: followUp ?? undefined,
+    currency: 'NGN',
+    search: async (name) => [
+      {
+        id: name,
+        slug: name.replaceAll(' ', '-'),
+        name,
+        brand: null,
+        category: 'Phones',
+        description: null,
+        image_url: null,
+        has_variants: false,
+        manage_stock: true,
+        stock: 3,
+        price: 525000,
+        status: 'active',
+      },
+    ],
+    inspect: async (slug) => ({
+      name: slug.replaceAll('-', ' '),
+      slug,
+      currency: 'NGN',
+      price: slug === 'iphone-16' ? 525000 : 475000,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.events[0]?.products.map(({ slug }) => slug)).toEqual([
+    'iphone-16',
+    'galaxy-s22-ultra',
+  ]);
+});
+
+it('clears old per-phone ceilings when the shopper gives one new shared ceiling', () => {
+  const scoped = preserveShoppingBudgets(plan, question, 'NGN', budget);
+  const prior = scoped
+    ? compileShoppingIntent(scoped, 'NGN')?.state
+    : undefined;
+  const shared = preserveShoppingBudgets(
+    plan,
+    'My budget for either phone is ₦600,000',
+    'NGN',
+    { amount: 600000, exclusive: false }
+  );
+  const state = shared
+    ? compileShoppingIntent(shared, 'NGN', prior)?.state
+    : undefined;
+  expect(state?.budget).toEqual({
+    amount: 600000,
+    exclusive: false,
+    currency: 'NGN',
+  });
+  expect(state?.targets.every((target) => !target.budget)).toBe(true);
+});

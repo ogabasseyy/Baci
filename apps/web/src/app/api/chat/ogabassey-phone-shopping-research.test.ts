@@ -231,3 +231,43 @@ it('retains the verified half of a comparison when the other phone has unsupport
   );
   expect(reply?.events[0].products.map(({ id }) => id)).toEqual(['iphone']);
 });
+
+it('preserves stock and cards when one manufacturer lookup is unavailable', async () => {
+  const galaxy: ChatProductResult = {
+    ...iphone,
+    id: 'galaxy',
+    name: 'Samsung Galaxy S22 Ultra',
+    slug: 'galaxy-s22-ultra',
+  };
+  const result = await answerPhoneShopping({
+    messages: [
+      user('Compare iPhone 16 and Samsung Galaxy S22 Ultra for camera'),
+    ],
+    currency: 'NGN',
+    search: async (name) => (name.startsWith('iphone') ? [iphone] : [galaxy]),
+    inspect: async (slug) => ({
+      slug,
+      name: slug === iphone.slug ? iphone.name : galaxy.name,
+      price: 550000,
+      currency: 'NGN',
+      availability: 'in_stock',
+      variants: [],
+    }),
+    research: async (product, topic) =>
+      product === iphone
+        ? {
+            productName: product.name,
+            summary: 'Dual-camera system.',
+            source: 'https://support.apple.com/en-us/121029',
+            topic,
+          }
+        : null,
+  });
+  expect(result?.text).toContain('Dual-camera system.');
+  expect(result?.text).toContain('https://support.apple.com/en-us/121029');
+  expect(result?.text).toContain(
+    'couldn’t verify camera specifications for Samsung'
+  );
+  expect(result?.events[0].products).toHaveLength(2);
+  expect(result?.text).not.toContain('the option I could confirm');
+});

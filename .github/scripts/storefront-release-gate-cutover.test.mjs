@@ -67,11 +67,13 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
     { diff: `M\t${profile}\nM\tcerts/dist/current.p12`, lane: 0, status: 1, pushes: false },
     { diff: `A\t${profile}`, lane: 0, status: 1, pushes: false },
     { diff: `M\t${profile}`, lane: 3, status: 3, pushes: false },
+    { key: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
   ]) {
     const result = spawnSync('bash', ['-c', stubs + command], {
       encoding: 'utf8',
       env: {
         PATH: process.env.PATH,
+        ASC_API_KEY_PATH: fixture.key ?? process.execPath,
         FIXTURE_DIFF: fixture.diff,
         FIXTURE_FASTLANE_STATUS: String(fixture.lane),
         MATCH_GIT_URL: 'fixture-only',

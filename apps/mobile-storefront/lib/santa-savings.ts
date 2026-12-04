@@ -9,6 +9,7 @@ import {
 import { useAuthStore } from '@/stores/auth-store';
 
 const SANTA_REFRESH_INTERVAL_MS = 15_000;
+const WALLET_PREVIEW_REFRESH_INTERVAL_MS = 60_000;
 
 export type SantaPlanSetup = {
   targetPercent: number;
@@ -29,6 +30,7 @@ export function useSantaSavings(
   const queryKey = ['santa-savings', merchantId, merchantSlug, userId] as const;
   const isWallet = watch === 'wallet';
   const campaign = useQuery<ReturnType<typeof santaCampaignSchema.parse>>({
+    // Campaign discovery needs an authoritative read even for first-time shoppers.
     enabled: Boolean(
       active && isAuthInitialized && userId && (merchantId || merchantSlug)
     ),
@@ -36,11 +38,12 @@ export function useSantaSavings(
     retry: false,
     // Wallet re-enables the query when it regains focus or the app resumes.
     ...(isWallet ? { staleTime: 0 } : {}),
+    // The Wallet preview can refresh less often than date and eligibility checks in setup.
     refetchInterval: isWallet
       ? (query) => {
           const phase = query.state.data?.phase;
           return phase === 'upcoming' || phase === 'open'
-            ? SANTA_REFRESH_INTERVAL_MS
+            ? WALLET_PREVIEW_REFRESH_INTERVAL_MS
             : false;
         }
       : watch

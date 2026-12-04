@@ -61,7 +61,7 @@ it('queries only after auth hydrates and watches enrollment when requested', asy
   });
 });
 
-it('refreshes Wallet on entry and only polls an upcoming or open campaign', () => {
+it('refreshes Wallet on entry and polls an upcoming or open campaign once a minute', () => {
   mockAuthState.isInitialized = true;
   mockAuthState.user = { id: 'qa-shopper' };
   const view = renderHook(
@@ -81,7 +81,7 @@ it('refreshes Wallet on entry and only polls an upcoming or open campaign', () =
   expect(typeof interval).toBe('function');
   if (typeof interval !== 'function') return;
   for (const phase of ['upcoming', 'open']) {
-    expect(interval({ state: { data: { phase } } })).toBe(15_000);
+    expect(interval({ state: { data: { phase } } })).toBe(60_000);
   }
   for (const phase of ['disabled', 'closed']) {
     expect(interval({ state: { data: { phase } } })).toBe(false);

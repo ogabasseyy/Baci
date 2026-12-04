@@ -250,6 +250,13 @@ probe fails. Both may carry `partial_failure` with the counts for successful
 and failed cases. Failure logs include the worker stage and a SQLSTATE when
 available.
 
+The worker can attempt up to four cases per five-minute tick. Its response
+counts cover that invocation. To check the backlog, count the campaign
+merchant’s decided `santa_savings_entries` rows where both
+`chatwoot_conversation_id` and `chatwoot_quarantined_at` are null. Use the oldest
+`submitted_at` in that set to check how long cases have been waiting. Backlog
+alerting should use this queue query. A successful tick can leave cases queued.
+
 The submitted letter, original device and verified verdict stay fixed after
 the campaign closes. Customers can change the device on their standard savings
 goal after that point. Staff cases continue to show the original campaign

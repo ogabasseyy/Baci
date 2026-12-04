@@ -8,6 +8,7 @@ import { researchEkaetteProductSpecs } from '@/ai/ekaette-product-research';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
+import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import {
@@ -17,16 +18,16 @@ import {
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-purchasable-product';
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { parentEffectiveStock } from '@/lib/chatwoot/product-card-parent-effective-stock';
 import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { planShoppingTurn } from './plan-shopping-turn';
 import { rankPhoneSpecs } from './rank-phone-specs';
-import type { ShoppingState } from './shopping-state';
 
 function matchesNamedPhones(
   named: ReturnType<typeof matchOgabasseyPhoneModels>,
@@ -91,13 +92,15 @@ export async function runPhoneShoppingTurn(input: {
         ),
       })
     : null;
-  const validatedPlan =
-    plan && localBudget.price
-      ? {
-          ...plan,
-          budget: { currency: tenant.currencyCode, ...localBudget.price },
-        }
-      : plan;
+  const validatedPlan = plan && {
+    ...plan,
+    ...(localBudget.price
+      ? { budget: { currency: tenant.currencyCode, ...localBudget.price } }
+      : {}),
+    ...(hasUnsupportedPhoneSelection(latest.content)
+      ? { unverifiedRequirements: true }
+      : {}),
+  };
   const proposedIntent = validatedPlan
     ? compileShoppingIntent(validatedPlan, tenant.currencyCode, prior)
     : null;

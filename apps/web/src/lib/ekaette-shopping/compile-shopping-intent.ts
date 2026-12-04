@@ -1,7 +1,7 @@
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
-import type { ShoppingPlan } from './shopping-plan';
-import type { ShoppingState } from './shopping-state';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
 const topics = {
   camera: 'camera specifications',

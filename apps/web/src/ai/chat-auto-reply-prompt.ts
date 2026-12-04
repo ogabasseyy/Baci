@@ -2,12 +2,12 @@ import { requiresProductSelection } from '@baci/shared/lib';
 import { CHAT_AUTO_REPLY_SANTA_ADDENDUM } from '@/ai/chat-auto-reply-santa-prompt';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { sanitizePromptInput } from '@/ai/provider';
-import type { ShoppingState } from '@/lib/ekaette-shopping/shopping-state';
 import { OXYGEN_CHAT_PROCESS_OVERVIEW } from '@/lib/payments/oxygen/chat-journey';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   ekaetteSpecTopics,
 } from '@/schemas/chat-auto-reply';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
 export type ChatAutoReplyTurn = {
   role: 'user' | 'assistant';

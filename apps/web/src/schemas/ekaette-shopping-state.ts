@@ -1,5 +1,5 @@
 import z from 'zod';
-import { shoppingPlanSchema } from './shopping-plan';
+import { shoppingPlanSchema } from '@/schemas/ekaette-shopping-plan';
 
 /** Carries shopping preferences. Prices and stock are always checked again. */
 export const shoppingStateSchema = z.strictObject({

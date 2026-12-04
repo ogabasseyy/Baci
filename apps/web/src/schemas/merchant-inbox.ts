@@ -4,7 +4,7 @@ import {
   merchantInboxCustomerBadgeSchema,
 } from '@baci/shared';
 import { z } from 'zod';
-import type { ShoppingState } from '@/lib/ekaette-shopping/shopping-state';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import {
   type ChatComparisonCard,
   type ChatDeliveryQuote,

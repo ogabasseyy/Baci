@@ -140,7 +140,7 @@ it('searches across separate catalog rows when the shopper changes storage', asy
     ...options(),
     prior: {
       version: 1,
-      targets: [{ ...plan.targets[0], storage: [256] }],
+      targets: [{ ...plan.targets[0], model: 'iphone 15', storage: [256] }],
       budget: null,
       productIds: [id],
     },
@@ -176,6 +176,37 @@ it('preserves unlimited inventory when the PDP shows zero counted units', async 
   expect(turn?.reply.events[0]?.products).toMatchObject([
     { price: 450000, manageStock: false, stock: null },
   ]);
+});
+
+it('rechecks matching listings when a remembered product has been retired', async () => {
+  mock.lookup.mockResolvedValueOnce(null);
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    targets: [{ ...plan.targets[0], reference: 0 }],
+  });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      productIds: ['33333333-3333-4333-8333-333333333333'],
+      targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+      budget: null,
+    },
+    messages: [user('How much is that one?')],
+  });
+  expect(mock.lookup).toHaveBeenCalledOnce();
+  expect(mock.search).toHaveBeenCalledOnce();
+  expect(turn?.reply.text).toContain('₦450,000');
+  expect(turn?.state?.productIds).toEqual([id]);
+});
+
+it('withholds store availability if the requested network support is unverified', async () => {
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user('Do you have a 5G iPhone 15?')],
+  });
+  expect(mock.snapshot).not.toHaveBeenCalled();
+  expect(turn?.reply.events).toEqual([]);
 });
 
 it('does not silently substitute a model selected by the planner for an explicit request', async () => {

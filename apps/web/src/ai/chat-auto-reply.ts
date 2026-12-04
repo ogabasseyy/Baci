@@ -38,7 +38,6 @@ import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-sta
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { loadChatwootMerchantCurrency } from '@/lib/chatwoot/merchant-currency';
 import { isSantaModeActive } from '@/lib/chatwoot/santa-mode';
-import type { ShoppingState } from '@/lib/ekaette-shopping/shopping-state';
 import { tryChatwootPhoneShopping } from '@/lib/ekaette-shopping/try-chatwoot-phone-shopping';
 import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
 import { createAnonClient } from '@/lib/supabase/anon';
@@ -55,6 +54,7 @@ import {
   type checkoutNameSchema,
 } from '@/schemas/chat-auto-reply';
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { ChatAutoReplyProduct } from './chat-auto-reply-product';
 
 const OVERALL_TIMEOUT_MS = 20_000;

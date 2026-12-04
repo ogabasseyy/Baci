@@ -109,10 +109,12 @@ export async function answerPhoneShopping(input: {
             );
       const limit = perPhoneBudget ? perPhoneBudget[index] : budgetLimit;
       const id = input.plannedIntent?.productIdFor(index);
-      const products =
-        id && input.findProduct
-          ? [await input.findProduct(id)].filter((product) => product !== null)
-          : await searchOgabasseyPhoneListings(model, selection, input.search);
+      const pinned = id
+        ? await input.findProduct?.(id).catch(() => null)
+        : null;
+      const products = pinned
+        ? [pinned]
+        : await searchOgabasseyPhoneListings(model, selection, input.search);
       if (!products)
         return {
           line: `I couldn’t check the catalog for ${model} right now.`,

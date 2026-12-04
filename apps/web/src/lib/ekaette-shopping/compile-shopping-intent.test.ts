@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { compileShoppingIntent } from './compile-shopping-intent';
-import type { ShoppingPlan } from './shopping-plan';
 
 const prior = {
   version: 1 as const,

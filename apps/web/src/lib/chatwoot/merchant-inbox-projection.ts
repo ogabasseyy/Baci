@@ -1,9 +1,9 @@
-import { shoppingStateSchema } from '@/lib/ekaette-shopping/shopping-state';
 import {
   chatComparisonCardSchema,
   chatDeliveryQuoteSchema,
   chatSpecHighlightsListSchema,
 } from '@/schemas/chat-auto-reply';
+import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
 import {
   type MerchantInboxConversation,
   type MerchantInboxMessage,

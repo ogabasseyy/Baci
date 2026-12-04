@@ -1,4 +1,4 @@
-import { shoppingStateSchema } from './shopping-state';
+import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
 
 export function readShoppingStateHeader(value: string | null) {
   if (!value || value.length > 3500) return undefined;

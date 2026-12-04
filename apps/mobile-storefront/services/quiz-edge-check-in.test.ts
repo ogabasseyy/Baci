@@ -215,3 +215,60 @@ it.each([
     checkInRequestId: input.checkInRequestId,
   });
 });
+
+it('evicts a stale Worker pass without replaying a failed check-in', async () => {
+  let stored = pass as typeof pass | null;
+  jest
+    .mocked(quizPlayerPassStore.readPlayerPass)
+    .mockImplementation(async () => stored);
+  jest
+    .mocked(quizPlayerPassStore.forgetPlayerPass)
+    .mockImplementation(async () => {
+      stored = null;
+    });
+  const unavailable = new QuizServiceError(
+    'Worker unavailable',
+    'QUIZ_EDGE_TRANSPORT_FAILED',
+    503
+  );
+  const nextPass = {
+    ...pass,
+    pass: 'bqp1.new',
+    edgeBaseUrl: 'https://new-edge.example',
+  };
+  jest.mocked(requestQuizV2).mockResolvedValue(nextPass);
+  jest
+    .mocked(admitWithPlayerPass)
+    .mockRejectedValueOnce(unavailable)
+    .mockResolvedValueOnce({
+      ticket: 'signed-ticket',
+      edgeBaseUrl: nextPass.edgeBaseUrl,
+    } as Awaited<ReturnType<typeof admitWithPlayerPass>>);
+
+  await expect(checkInQuizEdgeEvent(input)).rejects.toBe(unavailable);
+  expect(requestQuizV2).not.toHaveBeenCalled();
+  expect(admitWithPlayerPass).toHaveBeenCalledTimes(1);
+  expect(quizPlayerPassStore.forgetPlayerPass).toHaveBeenCalledWith('key');
+
+  await expect(checkInQuizEdgeEvent(input)).resolves.toMatchObject({
+    edgeBaseUrl: nextPass.edgeBaseUrl,
+  });
+  expect(requestQuizV2).toHaveBeenCalledTimes(1);
+  const admissions = jest.mocked(admitWithPlayerPass).mock.calls;
+  expect(admissions[1]?.[0]).toBe(nextPass);
+  expect(admissions[1]?.[2]).toBe(admissions[0]?.[2]);
+});
+
+it('retains the cached pass when the Worker returns a definitive application error', async () => {
+  jest.mocked(quizPlayerPassStore.readPlayerPass).mockResolvedValue(pass);
+  const unavailable = new QuizServiceError(
+    'Control data stale',
+    'QUIZ_CONTROL_STATE_STALE',
+    503
+  );
+  jest.mocked(admitWithPlayerPass).mockRejectedValueOnce(unavailable);
+
+  await expect(checkInQuizEdgeEvent(input)).rejects.toBe(unavailable);
+  expect(quizPlayerPassStore.forgetPlayerPass).not.toHaveBeenCalled();
+  expect(requestQuizV2).not.toHaveBeenCalled();
+});

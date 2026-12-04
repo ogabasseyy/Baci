@@ -60,3 +60,42 @@ it('binds the limited-use token and scoped player pass to Worker check-in', asyn
     })
   );
 });
+
+it('rejects missing device identity before requesting attestation', async () => {
+  jest.mocked(getQuizAuthHeaders).mockResolvedValue({
+    headers: { Authorization: 'Bearer access' },
+    userId: 'expected-user',
+  });
+  const request = jest
+    .spyOn(global, 'fetch')
+    .mockRejectedValue(new Error('Unexpected fetch'));
+  await expect(
+    admitWithPlayerPass(pass, 'event', '{}', 'expected-user', null)
+  ).rejects.toMatchObject({ code: 'QUIZ_DEVICE_REQUIRED' });
+  expect(getQuizLimitedUseToken).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['network errors', new TypeError('Network request failed')],
+  ['gateway failures', new Response('null', { status: 503 })],
+  [
+    'missing Worker routes',
+    new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 }),
+  ],
+  ['invalid successful responses', new Response('{}', { status: 200 })],
+])('classifies %s as Worker transport failures', async (_label, outcome) => {
+  jest.mocked(getQuizAuthHeaders).mockResolvedValue({
+    headers: { Authorization: 'Bearer access' },
+    userId: 'expected-user',
+  });
+  jest.mocked(getQuizLimitedUseToken).mockResolvedValue('attestation');
+  const request = jest.spyOn(global, 'fetch');
+  if (outcome instanceof Error) request.mockRejectedValueOnce(outcome);
+  else request.mockResolvedValueOnce(outcome);
+
+  await expect(
+    admitWithPlayerPass(pass, 'event', '{}', 'expected-user', 'device')
+  ).rejects.toMatchObject({ code: 'QUIZ_EDGE_TRANSPORT_FAILED' });
+  expect(request).toHaveBeenCalledTimes(1);
+});

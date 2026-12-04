@@ -146,13 +146,14 @@ async function checkInWithCachedPass(
       input.deviceFingerprint
     );
   } catch (error) {
-    if (
-      cached &&
-      error instanceof QuizServiceError &&
-      error.code === 'QUIZ_PASS_INVALID'
-    ) {
-      await quizPlayerPassStore.forgetPlayerPass(key);
-      return checkInWithCachedPass(input, false);
+    if (error instanceof QuizServiceError) {
+      if (error.code === 'QUIZ_EDGE_TRANSPORT_FAILED') {
+        // The Worker may have received the request. Refresh only on the next check-in.
+        await quizPlayerPassStore.forgetPlayerPass(key);
+      } else if (cached && error.code === 'QUIZ_PASS_INVALID') {
+        await quizPlayerPassStore.forgetPlayerPass(key);
+        return checkInWithCachedPass(input, false);
+      }
     }
     throw error;
   }

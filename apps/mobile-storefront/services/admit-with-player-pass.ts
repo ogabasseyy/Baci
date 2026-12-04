@@ -27,6 +27,12 @@ export async function admitWithPlayerPass(
       'quiz_session_changed',
       409
     );
+  if (!deviceFingerprint)
+    throw new QuizServiceError(
+      'This app needs a device identity before a live quiz can start.',
+      'QUIZ_DEVICE_REQUIRED',
+      409
+    );
   const token = await getQuizLimitedUseToken().catch(() => null);
   if (!token)
     throw new QuizServiceError(
@@ -51,19 +57,40 @@ export async function admitWithPlayerPass(
           'Content-Type': 'application/json',
           'X-Baci-Quiz-Contract': '2',
           'X-Baci-Quiz-Player-Pass': pass.pass,
-          'X-Baci-Quiz-Device-Fingerprint': deviceFingerprint ?? '',
+          'X-Baci-Quiz-Device-Fingerprint': deviceFingerprint,
           'X-Firebase-AppCheck': token,
         },
       }
-    );
+    ).catch(() => {
+      throw new QuizServiceError(
+        'Unable to reach quiz check-in.',
+        'QUIZ_EDGE_TRANSPORT_FAILED',
+        503
+      );
+    });
     const data = await readQuizJson(response);
-    if (!response.ok)
+    if (!response.ok) {
+      const code = getQuizErrorCode(data);
+      const unavailable =
+        (response.status === 404 && code === 'NOT_FOUND') ||
+        (response.status >= 500 && code === 'QUIZ_INTERNAL_ERROR') ||
+        (code === 'QUIZ_REQUEST_FAILED' &&
+          (response.status >= 500 ||
+            [404, 405, 410].includes(response.status)));
       throw new QuizServiceError(
         getQuizErrorMessage(data),
-        getQuizErrorCode(data),
+        unavailable ? 'QUIZ_EDGE_TRANSPORT_FAILED' : code,
         response.status
       );
-    return quizEdgeCheckInResponseSchema.parse(data);
+    }
+    const admitted = quizEdgeCheckInResponseSchema.safeParse(data);
+    if (!admitted.success)
+      throw new QuizServiceError(
+        'Unexpected quiz check-in response.',
+        'QUIZ_EDGE_TRANSPORT_FAILED',
+        502
+      );
+    return admitted.data;
   } finally {
     clearTimeout(timer);
   }

@@ -81,6 +81,16 @@ it('accepts a valid path at the versioned contract limit', () => {
   );
 });
 
+it.each([
+  'dell-–-xps',
+  'Téléphone-écran',
+  'téléphone',
+])('preserves the catalog spelling of Unicode route %s', (slug) => {
+  expect(getChatDisplayProducts([event([{ ...phone, slug }])])[0]?.slug).toBe(
+    slug
+  );
+});
+
 it('counts a rejected route even if another card has the same product ID', () => {
   const dropped = jest.fn();
   const invalid = { ...phone, slug: '../checkout' };

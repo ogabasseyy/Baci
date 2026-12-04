@@ -4,6 +4,9 @@ import {
   storefrontAgentUiContract,
 } from '@baci/shared/contracts/storefront-agent-ui';
 
+const PRODUCT_ROUTE_SEGMENT =
+  /^(?=[\p{L}\p{N}])(?=.*[\p{L}\p{N}]\p{M}*$)[\p{L}\p{N}\p{M}\p{Pd}\u2212_.]+$/u;
+
 export function getChatDisplayProducts(
   events: StorefrontAgentUiEvent[],
   onInvalidRoute?: () => void
@@ -15,12 +18,13 @@ export function getChatDisplayProducts(
   for (const { products } of events) {
     for (const product of products) {
       const slug = product.slug;
-      // Keep the catalog's exact casing and dotted slugs for native slug lookup.
+      // Expo encodes the route parameter. Keep the catalog spelling for lookup.
       if (
         slug &&
         slug.length <= storefrontAgentUiContract.maxProductSlugLength &&
         !slug.includes('..') &&
-        /^(?=[a-z0-9])(?=.*[a-z0-9]$)[a-z0-9_.]+(?:-[a-z0-9_.]+)*$/i.test(slug)
+        !slug.includes('--') &&
+        PRODUCT_ROUTE_SEGMENT.test(slug)
       ) {
         // Map updates retain the first position while keeping the newest complete card.
         ordered.set(product.id, { ...product, slug });

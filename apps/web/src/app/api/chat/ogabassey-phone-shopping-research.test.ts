@@ -81,3 +81,34 @@ it('defers phones with condition offers to the existing offer-aware catalog path
     })
   ).toBeNull();
 });
+
+it('retains the verified half of a comparison when the other phone has unsupported condition offers', async () => {
+  const galaxy = {
+    ...iphone,
+    id: 'galaxy',
+    name: 'Samsung Galaxy S22 Ultra',
+    slug: 'galaxy-s22-ultra',
+    has_condition_offers: true,
+  };
+  const reply = await answerPhoneShopping({
+    messages: [user('Compare iPhone 16 with Galaxy S22 Ultra')],
+    currency: 'NGN',
+    search: async (name) => (name === 'iphone 16' ? [iphone] : [galaxy]),
+    inspect: async (slug) =>
+      slug === iphone.slug
+        ? {
+            name: iphone.name,
+            slug,
+            currency: 'NGN',
+            price: 550000,
+            availability: 'in_stock',
+            variants: [],
+          }
+        : 'unsupported_condition_offers',
+  });
+  expect(reply?.text).toContain('In stock, ₦550,000');
+  expect(reply?.text).toContain(
+    'Samsung Galaxy S22 Ultra is listed. I couldn’t verify its condition-specific prices or stock.'
+  );
+  expect(reply?.events[0].products.map(({ id }) => id)).toEqual(['iphone']);
+});

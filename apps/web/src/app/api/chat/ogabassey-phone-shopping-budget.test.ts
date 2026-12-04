@@ -62,6 +62,10 @@ it.each([
   ['iPhone 16 LCD Screen', null],
   ['iPhone 16 battery', 'Screens'],
   ['iPhone 16 housing', 'Parts'],
+  ['iPhone 16 replacement battery 4000mAh', null],
+  ['Replacement Battery for iPhone 16', null],
+  ['iPhone 16 housing black', 'Phones'],
+  ['Battery for iPhone 16', 'Phones'],
 ])('does not offer a replacement item as a phone: %s', async (name, category) => {
   const reply = await answerPhoneShopping({
     messages: [user('How much is the iPhone 16?')],

@@ -12,7 +12,8 @@ import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
 const REPLACEMENT_PART =
-  /\b(?:replacement\s+(?:screen|display|battery|housing|glass)|(?:lcd|oled|amoled|touch)\s+(?:screen|display)|(?:screen|display)\s+assembly|digitizer|back\s+glass|(?:screen|battery|housing))\s*(?:assembly|replacement)?\s*$/i;
+  /\b(?:replacement\s+(?:screen|display|battery|housing|glass)|(?:lcd|oled|amoled|touch)\s+(?:screen|display)|(?:screen|display)\s+assembly|digitizer|back\s+glass|(?:screen|battery|housing)\s+(?:assembly\s+)?(?:for|compatible\s+with))\b/i;
+const PART_AFTER_MODEL = /^[\s:–—-]+(?:screen|battery|housing)\b/i;
 
 type Messages = Parameters<typeof resolvePhoneIntent>[0];
 
@@ -51,7 +52,7 @@ export async function answerPhoneShopping(input: {
   const { topic } = intent;
   const research = (product: ChatProductResult) =>
     topic ? input.research?.(product, topic).catch(() => null) : undefined;
-  const lookups = await Promise.all(
+  const results = await Promise.all(
     intent.targets.map(async (model, index) => {
       const selection = intent.selectionFor(model, index);
       const family = model.startsWith('iphone se ') ? 'iphone se' : model;
@@ -76,7 +77,8 @@ export async function answerPhoneShopping(input: {
             candidate.category ?? ''
           ) &&
           !ACCESSORY_SIGNAL.test(candidate.name) &&
-          !REPLACEMENT_PART.test(candidate.name)
+          !REPLACEMENT_PART.test(candidate.name) &&
+          !PART_AFTER_MODEL.test(candidate.name.slice(mentions[0].end))
         );
       });
       const qualifierKeys = ['storage', 'conditions', 'colors'] as const;
@@ -152,15 +154,17 @@ export async function answerPhoneShopping(input: {
         listing =
           inspected.find(({ facts }) => facts?.min !== undefined) ?? listing;
       }
-      if (listing.unsupported) return null;
       const { candidate: product, facts } = listing;
       const spec = await specPromise;
       return {
         facts,
         spec,
+        unsupportedOffers: listing.unsupported,
         line:
           facts?.line ??
-          `${product.name} is listed. I couldn’t verify its current price and stock. Open the product to check its options.`,
+          (listing.unsupported
+            ? `${product.name} is listed. I couldn’t verify its condition-specific prices or stock. Open the product to check its options.`
+            : `${product.name} is listed. I couldn’t verify its current price and stock. Open the product to check its options.`),
         productName: product.name,
         products:
           facts?.min === undefined
@@ -180,8 +184,11 @@ export async function answerPhoneShopping(input: {
       };
     })
   );
-  const results = lookups.filter((lookup) => lookup !== null);
-  if (results.length !== lookups.length) return null;
+  if (
+    results.some(({ unsupportedOffers }) => unsupportedOffers) &&
+    !results.some(({ facts }) => facts)
+  )
+    return null;
   const collector = createChatPresentationEventCollector();
   collector.capture('searchProducts', {
     products: results.flatMap(({ products }) => products),

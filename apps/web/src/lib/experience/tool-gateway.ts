@@ -83,6 +83,8 @@ export function createExperienceGateway(deps: {
         Buffer.byteLength(JSON.stringify(result.data)) > 98304
       )
         return send(experienceError('UNAVAILABLE'), 502);
+      if (result.data.status === 'error' && result.data.code === 'RATE_LIMITED')
+        return send(result.data, 429);
       return send(result.data);
     } catch (error) {
       if (

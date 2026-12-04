@@ -23,10 +23,8 @@ import { createListStorefrontsService } from '@/lib/website-builder/read-storefr
 import { builderInputSchemas } from '@/schemas/builder-mcp';
 import { experienceError } from '@/schemas/experience-tool-results';
 import type { ExperienceToolName } from '@/schemas/experience-tools';
-import {
-  pilotBuilderTools,
-  pilotExperienceTools,
-} from '../../../builder-mcp-server/pilot-tools';
+import { pilotBuilderTools } from '../../../builder-mcp-server/pilot-builder-tools';
+import { pilotExperienceTools } from '../../../builder-mcp-server/pilot-experience-tools';
 import type { BuilderMcpDependencies } from '../../../builder-mcp-server/registry';
 import { createPilotTargetMatcher } from '../../../tools/builder-auth/create-pilot-target-matcher';
 import type { ReadEnrolledPilotTarget } from '../../../tools/builder-auth/pilot-policy';

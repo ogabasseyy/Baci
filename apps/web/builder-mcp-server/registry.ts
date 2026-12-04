@@ -23,7 +23,8 @@ import { createExperienceEvidenceClient } from './experience-evidence-client';
 import { experienceToolDescriptions } from './experience-metadata';
 import { experienceMcpToolResult } from './experience-tool-result';
 import { builderToolDescriptions } from './metadata';
-import { pilotBuilderTools, pilotExperienceTools } from './pilot-tools';
+import { pilotBuilderTools } from './pilot-builder-tools';
+import { pilotExperienceTools } from './pilot-experience-tools';
 import { builderPreviewToolMeta } from './preview-resource';
 import { builderToolResult } from './tool-result';
 export interface BuilderMcpDependencies {

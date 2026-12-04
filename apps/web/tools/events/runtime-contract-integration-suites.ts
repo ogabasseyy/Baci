@@ -93,7 +93,7 @@ export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
   'apps/web/src/lib/experience/compiled-candidate.ts':
     'apps/web/src/lib/experience/build-service.test.ts',
   'apps/web/src/lib/experience/build-performance-retention.ts':
-    'apps/web/src/lib/experience/local-build-supervisor.test.ts',
+    'apps/web/src/lib/experience/local-build-supervisor.performance.test.ts',
   'apps/web/src/app/builder/experience/workspace-content.tsx':
     'apps/web/src/app/builder/experience/page.test.tsx',
   'apps/web/src/app/builder/experience/preview/preview-content.tsx':

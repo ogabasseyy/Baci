@@ -1,9 +1,4 @@
-import type { ImplementedBuilderTool } from '../src/schemas/builder-implemented-tools';
 import type { ExperienceToolName } from '../src/schemas/experience-tools';
-
-export const pilotBuilderTools = [
-  'list_storefronts',
-] as const satisfies readonly ImplementedBuilderTool[];
 
 export const pilotExperienceTools = [
   'get_experience_capabilities',

@@ -4,8 +4,9 @@ import { createServer, request } from 'node:http';
 import { expect, it, vi } from 'vitest';
 import { createBuilderMcpHttpHandler } from './http';
 import { BUILDER_METADATA_PATH } from './metadata';
+import { pilotBuilderTools } from './pilot-builder-tools';
+import { pilotExperienceTools } from './pilot-experience-tools';
 import { createBuilderPilotMcpHttpHandler } from './pilot-http';
-import { pilotBuilderTools, pilotExperienceTools } from './pilot-tools';
 
 it('does not trust IPv6 loopback forwarding on the IPv4-only pilot listener', async () => {
   const handler = createBuilderPilotMcpHttpHandler({

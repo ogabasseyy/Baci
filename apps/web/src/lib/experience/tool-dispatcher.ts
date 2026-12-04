@@ -98,6 +98,11 @@ export function createExperienceToolDispatcher(
         : experienceError('QUOTA_EXCEEDED');
     } catch (e) {
       if (e instanceof z.ZodError) return experienceError('INVALID_REQUEST');
+      if (
+        e instanceof Error &&
+        (e.message === 'BUILD_BUSY' || e.message === 'RUNNER_BUSY')
+      )
+        return experienceError('RATE_LIMITED');
       if (e instanceof CandidatePerformanceBudgetError)
         return experiencePerformanceBudgetError(e.resource);
       if (e instanceof CandidatePerformanceQualificationError)

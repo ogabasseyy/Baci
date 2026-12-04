@@ -2,7 +2,8 @@
 import { expect, it } from 'vitest';
 import { builderToolPolicy } from '../src/lib/builder-connector/tool-policy';
 import { experienceToolPolicy } from '../src/lib/experience/tool-policy';
-import { pilotBuilderTools, pilotExperienceTools } from './pilot-tools';
+import { pilotBuilderTools } from './pilot-builder-tools';
+import { pilotExperienceTools } from './pilot-experience-tools';
 
 it('limits the pilot to existing-store discovery and private authoring, build, and preview tools', () => {
   expect(pilotBuilderTools).toEqual(['list_storefronts']);

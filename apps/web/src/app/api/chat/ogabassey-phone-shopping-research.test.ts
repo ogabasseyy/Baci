@@ -110,6 +110,22 @@ it('keeps the supported comparison operand when the other asks for an unlocked p
 });
 
 it.each([
+  ['Show me an unlocked iPhone 16', 'How much is it?'],
+  ['Show me iPhone 16 with 12GB RAM and 256GB storage'],
+])('does not confirm stock for an unverified configuration: %s', async (...turns) => {
+  const inspect = vi.fn(async () => null);
+  const reply = await answerPhoneShopping({
+    messages: turns.map(user),
+    currency: 'NGN',
+    search: async () => [iphone],
+    inspect,
+  });
+  expect(inspect).not.toHaveBeenCalled();
+  expect(reply?.text).toContain('couldn’t verify its current price and stock');
+  expect(reply?.events).toEqual([]);
+});
+
+it.each([
   'What are the iPhone 16 camera and battery specs?',
   'Which has the better camera, iPhone 16 or Galaxy S22 Ultra?',
 ])('defers a technical question that needs more than one independent summary: %s', async (text) => {

@@ -8,6 +8,7 @@ import type { FastCatalogReply } from './fast-catalog-reply';
 import { getOgabasseyComparisonBudgets } from './get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
+import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
@@ -81,7 +82,13 @@ export async function answerPhoneShopping(input: {
               clause,
               getOgabasseyPhoneSpecTopic(clause) ?? undefined
             )
-          : intent.unsupportedSelection;
+          : intent.unsupportedSelection ||
+            hasInheritedPhoneSelectionConstraint(
+              intent.latest,
+              intent.inheritedRequest,
+              model,
+              index
+            );
       const limit = perPhoneBudget ? perPhoneBudget[index] : budgetLimit;
       const family = model.startsWith('iphone se ') ? 'iphone se' : model;
       const products = await input.search(family).catch(() => null);

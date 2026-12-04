@@ -128,6 +128,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     return null;
 
   let previous = displayedPhone ? [displayedPhone.model] : [];
+  let inheritedRequest = '';
   let inherited = parsePhoneOptions(displayedPhone?.name ?? '');
   let previousComparison: Options[] = [];
   if (!models.length || comparisonWithReference || displayedPhone) {
@@ -188,6 +189,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
         continue;
       }
       if (displayedPhone && !named.includes(displayedPhone.model)) break;
+      inheritedRequest = priorText;
       if (hadComparison) {
         previousComparison = priorModels.map((_, index) =>
           getOgabasseyComparisonOptions(priorText, priorMentions, index)
@@ -232,7 +234,6 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       break;
     }
   }
-
   let targets = models;
   if (comparisonWithReference && previous.length === 1) {
     targets = [...previous, ...models];
@@ -266,6 +267,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       : refinements;
   return {
     latest,
+    inheritedRequest,
     targets,
     topic,
     selectionFor(model: string, index = targets.indexOf(model)) {

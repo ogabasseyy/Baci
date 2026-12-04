@@ -238,25 +238,30 @@ export async function createSavingsAutoDebitContribution({
 
 export async function cancelUnsentSavingsAutoDebit(
   supabase: SavingsAutoDebitDatabaseClient,
-  transactionId: string,
-  contributionId: string,
-  updatedAt: string
+  prepared: {
+    goal: DueSavingsGoalRow;
+    transactionId: string;
+    contributionId: string;
+    idempotencyKey: string;
+    reference: string;
+    retryable: boolean;
+  }
 ) {
-  const [transactionResult, contributionResult] = await Promise.all([
-    supabase
-      .from('transactions')
-      .update({ status: 'cancelled', updated_at: updatedAt })
-      .eq('id', transactionId),
-    supabase
-      .from('customer_savings_contributions')
-      .update({ status: 'cancelled', updated_at: updatedAt })
-      .eq('id', contributionId),
-  ]);
-  const error = transactionResult.error ?? contributionResult.error;
-  if (error)
-    throw new Error(
-      error.message ?? 'Failed to cancel unsent Santa Savings debit'
-    );
+  const { data, error } = await supabase.rpc(
+    'cancel_unsent_santa_savings_auto_debit',
+    {
+      p_merchant_id: prepared.goal.merchant_id,
+      p_goal_id: prepared.goal.id,
+      p_transaction_id: prepared.transactionId,
+      p_contribution_id: prepared.contributionId,
+      p_idempotency_key: prepared.idempotencyKey,
+      p_gateway_reference: prepared.reference,
+      p_retryable: prepared.retryable,
+    }
+  );
+  if (error || data !== true) {
+    throw new Error('Could not safely cancel the unsent Santa Savings debit');
+  }
 }
 
 export async function updateSavingsAutoDebitTransaction(

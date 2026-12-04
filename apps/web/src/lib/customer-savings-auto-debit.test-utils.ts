@@ -43,6 +43,7 @@ export function createAutoDebitSupabase({
   goalPages,
   goals = [baseDueGoal],
   primaryBoundGoalIds = [],
+  readExistingContribution = () => existingContribution,
   readSantaCutoff = async () => ({
     data: '2026-12-25T23:00:00+00:00',
     error: null,
@@ -53,6 +54,7 @@ export function createAutoDebitSupabase({
   goalPages?: DueSavingsGoalRow[][];
   goals?: DueSavingsGoalRow[];
   primaryBoundGoalIds?: string[];
+  readExistingContribution?: () => ExistingContributionRow | null;
   readSantaCutoff?: () => Promise<{
     data: string | null;
     error: { message: string } | null;
@@ -106,10 +108,10 @@ export function createAutoDebitSupabase({
         return {
           eq: vi.fn().mockReturnThis(),
           insert: contributionInsert,
-          maybeSingle: vi.fn().mockResolvedValue({
-            data: existingContribution,
+          maybeSingle: vi.fn(async () => ({
+            data: readExistingContribution(),
             error: null,
-          }),
+          })),
           select: vi.fn().mockReturnThis(),
           update: contributionUpdate,
         };
@@ -136,6 +138,8 @@ export function createAutoDebitSupabase({
         return Promise.resolve({ data: primaryBoundGoalIds, error: null });
       if (name === 'get_santa_savings_auto_debit_cutoff')
         return readSantaCutoff();
+      if (name === 'cancel_unsent_santa_savings_auto_debit')
+        return Promise.resolve({ data: true, error: null });
       return Promise.resolve({
         data: [
           {

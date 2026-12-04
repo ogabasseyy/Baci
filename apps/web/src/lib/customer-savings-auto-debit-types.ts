@@ -111,6 +111,18 @@ type SavingsAutoDebitDatabase = {
         Args: { p_goal_id: string; p_merchant_id: string };
         Returns: string | null;
       };
+      cancel_unsent_santa_savings_auto_debit: {
+        Args: {
+          p_merchant_id: string;
+          p_goal_id: string;
+          p_transaction_id: string;
+          p_contribution_id: string;
+          p_idempotency_key: string;
+          p_gateway_reference: string;
+          p_retryable: boolean;
+        };
+        Returns: boolean;
+      };
       savings_goal_ids_bound_to_primary: {
         Args: { p_goal_ids: string[] };
         Returns: string[];

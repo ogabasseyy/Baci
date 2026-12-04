@@ -71,11 +71,17 @@ CREATE TABLE public.customer_wallet_transactions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), wallet_id uuid, customer_id uuid, merchant_id uuid,
   type text, amount numeric, balance_after numeric, source_type text, source_id uuid, status text, description text, metadata jsonb
 );
+CREATE TABLE public.transactions (
+  id uuid PRIMARY KEY, merchant_id uuid, order_id uuid, gateway text, transaction_type text,
+  status text, gateway_reference text, gateway_response jsonb, metadata jsonb, updated_at timestamptz,
+  UNIQUE (gateway, gateway_reference)
+);
 CREATE TABLE public.customer_savings_contributions (
   id uuid PRIMARY KEY, goal_id uuid, merchant_id uuid, customer_id uuid, wallet_transaction_id uuid,
   transaction_id uuid, amount numeric, source_type text, status text, processed_at timestamptz,
-  idempotency_key text, metadata jsonb, updated_at timestamptz, UNIQUE (merchant_id, idempotency_key)
+  failed_at timestamptz, idempotency_key text, metadata jsonb, updated_at timestamptz, UNIQUE (merchant_id, idempotency_key)
 );
+GRANT ALL ON public.transactions, public.customer_savings_contributions TO service_role;
 CREATE TABLE public.customer_savings_events (goal_id uuid, merchant_id uuid, customer_id uuid, event_type text, actor_type text, metadata jsonb);
 SQL
 
@@ -83,8 +89,9 @@ SQL
 "${psql[@]}" -f "$worktree/supabase/migrations/20261105190000_fix_savings_goal_create_null_status.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204110000_santa_savings_challenge.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204173520_honor_santa_savings_discovery_settings.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204174559_release_unsent_santa_savings_debit_claims.sql"
 
-"${psql[@]}" <<'SQL'
+"${psql[@]}" -v santa_unsent_checks="$worktree/tools/test/santa-savings-unsent-debit.sql" <<'SQL'
 INSERT INTO public.merchants VALUES ('10000000-0000-4000-8000-000000000001','ogabassey','Ogabassey QA');
 INSERT INTO public.customers VALUES
  ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),
@@ -590,6 +597,7 @@ BEGIN
   THEN RAISE EXCEPTION 'Delivered and quarantined cases must be excluded from the binding lookup'; END IF;
 END $$;
 RESET ROLE;
+\i :santa_unsent_checks
 DELETE FROM public.customers WHERE id='20000000-0000-4000-8000-000000000002';
 DELETE FROM public.merchants WHERE id='10000000-0000-4000-8000-000000000001';
 DO $$ BEGIN

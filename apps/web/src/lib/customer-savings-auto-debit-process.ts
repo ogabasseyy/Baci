@@ -158,20 +158,25 @@ export async function processSavingsGoal(
   // The campaign can close or be disabled while the charge is being prepared.
   if (isSanta) {
     let allowed = false;
+    let retryable = false;
     try {
       const cutoff = await readSantaCutoff();
       allowed = cutoff !== null && input.readExecutionTime().getTime() < cutoff;
+    } catch (error) {
+      retryable = true;
+      throw error;
     } finally {
       if (!allowed) {
-        await cancelUnsentSavingsAutoDebit(
-          input.supabase,
+        await cancelUnsentSavingsAutoDebit(input.supabase, {
+          goal,
           transactionId,
           contributionId,
-          input.readExecutionTime().toISOString()
-        );
+          idempotencyKey,
+          reference,
+          retryable,
+        });
       }
     }
-    // Keep the references for the transaction and contribution just cancelled.
     if (!allowed) return { ...notDue, ...result };
   }
   let charge: PaystackResult<ChargeAuthorizationResponse>;

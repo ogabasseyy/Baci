@@ -11,6 +11,12 @@ export function getOgabasseyComparisonBudgets(
   );
   if (
     !budgets.every(({ hasBudget }) => hasBudget) &&
+    !(
+      budgets[1].hasBudget &&
+      /\b(?:which|that)\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost)|is|costs)\b/i.test(
+        clauses[1]
+      )
+    ) &&
     !analyzeFastCatalogBudget(clauses[0].slice(firstModelEnd), currency)
       .hasBudget
   )

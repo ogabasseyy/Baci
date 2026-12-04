@@ -22,6 +22,13 @@ describe('phone catalog options', () => {
     expect(parsePhoneOptions('RAM: 16GB').storage).toEqual([]);
   });
 
+  it('distinguishes small memory capacities from storage', () => {
+    expect(parsePhoneOptions('12GB memory and 256GB storage').storage).toEqual([
+      256,
+    ]);
+    expect(parsePhoneOptions('128GB memory').storage).toEqual([128]);
+  });
+
   it.each([
     ['Does iPhone 16 support a blue-light filter on its display?', []],
     ['How is the white balance on iPhone 16?', []],
@@ -31,6 +38,7 @@ describe('phone catalog options', () => {
     ['Does iPhone 14 Pro Max come in Deep Purple?', ['deep purple']],
     ['Is iPhone 12 Pro available in Pacific Blue?', ['pacific blue']],
     ['Do you have it in Forest Green?', ['forest green']],
+    ['iPhone 17 Pro Max in Cosmic Orange', ['cosmic orange']],
   ])('interprets the finish in %s', (text, colors) => {
     expect(parsePhoneOptions(text).colors).toEqual(colors);
   });

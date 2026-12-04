@@ -1,6 +1,6 @@
 const STORAGE = /\b(\d{1,4}(?:\.\d+)?)\s*([gt]b)\b/gi;
 const COLOR =
-  /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific)\s+blue|(?:midnight|alpine|forest)\s+green|deep\s+purple|(?:phantom|midnight|obsidian)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
+  /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific)\s+blue|(?:midnight|alpine|forest)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const EXPLICIT_COLOR =
   /\bcolou?r\s*[:=]\s*([\p{L}]+(?:[ -](?!(?:brand\s+new|new|used|open[ -]?box|with|and|in)\b)[\p{L}]+){0,2})/iu;
 const TECHNICAL_COLOR_PHRASE =
@@ -19,9 +19,9 @@ export function parsePhoneOptions(text: string) {
     const end = match.index + match[0].length;
     const after = text.slice(end);
     const next = capacities[index + 1];
+    const isSmallGb = match[2].toLowerCase() === 'gb' && Number(match[1]) <= 32;
     const compactRam =
-      match[2].toLowerCase() === 'gb' &&
-      Number(match[1]) <= 32 &&
+      isSmallGb &&
       next &&
       !/\bstorage\s*[:=-]?\s*$/i.test(before) &&
       /^(?:\s+|\s*[+/]\s*)$/.test(text.slice(end, next.index)) &&
@@ -30,7 +30,10 @@ export function parsePhoneOptions(text: string) {
     if (
       compactRam ||
       /\bram\s*[:=-]?\s*$/i.test(before) ||
-      /^\s*(?:of\s+)?ram\b/i.test(after)
+      /^\s*(?:of\s+)?ram\b/i.test(after) ||
+      (isSmallGb &&
+        (/\bmemory\s*[:=-]?\s*$/i.test(before) ||
+          /^\s*(?:of\s+)?memory\b/i.test(after)))
     )
       return [];
     return [Number(match[1]) * (match[2].toLowerCase() === 'tb' ? 1024 : 1)];

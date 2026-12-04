@@ -23,6 +23,16 @@ it('leaves a trailing shared budget for the usual conversation budget resolver',
   ).toBeUndefined();
 });
 
+it('applies a relative-clause budget only to the second operand', () => {
+  expect(
+    getOgabasseyComparisonBudgets(
+      [firstPhone, 'with Galaxy S22 Ultra, which must be under ₦550,000'],
+      firstPhone.length,
+      'NGN'
+    )
+  ).toEqual([undefined, { amount: 550000, exclusive: true }]);
+});
+
 it('rejects an unresolvable currency in a scoped operand budget', () => {
   expect(
     getOgabasseyComparisonBudgets(

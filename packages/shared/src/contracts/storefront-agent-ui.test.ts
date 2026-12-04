@@ -21,3 +21,15 @@ it('rejects messages containing events outside the storefront UI allowlist', () 
     }).success
   ).toBe(false);
 });
+
+it.each([
+  ['https://example.com/phone.png', true],
+  ['http://example.com/legacy.png', true],
+  ['ftp://example.com/phone.png', false],
+  ['not a URL', false],
+])('validates the product thumbnail URL %s without throwing', (imageUrl, accepted) => {
+  expect(
+    storefrontAgentUiContract.productSchema.shape.imageUrl.safeParse(imageUrl)
+      .success
+  ).toBe(accepted);
+});

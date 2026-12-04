@@ -4,13 +4,7 @@ const MAX_PRODUCT_SLUG_LENGTH = 255;
 
 // Keep legacy HTTP thumbnails decodable. Native clients render a placeholder
 // for insecure images while preserving the rest of the product card.
-const httpImageUrlSchema = z
-  .url()
-  .max(2_048)
-  .refine((value) => {
-    const protocol = new URL(value).protocol;
-    return protocol === 'http:' || protocol === 'https:';
-  }, 'Product images must use HTTP or HTTPS');
+const httpImageUrlSchema = z.url({ protocol: /^https?$/ }).max(2_048);
 
 const productSchema = z
   .object({

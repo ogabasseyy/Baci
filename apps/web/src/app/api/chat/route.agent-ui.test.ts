@@ -79,6 +79,25 @@ function makeAgentUiRequest(body: unknown): Request {
 }
 
 describe('chat route agent UI', () => {
+  it('attests the storefront on the static fallback after a commerce tool ran', async () => {
+    ollamaBaseUrl = 'https://ollama.example.com';
+    ollamaExecutedToolNameBeforeFailure = 'createVirtualAccount';
+    ollamaExecutedToolResultBeforeFailure = JSON.stringify({
+      success: false,
+      orderId: 'order-1',
+    });
+    ollamaError = new Error('Chat returned an empty completion');
+    const response = await POST(
+      makeAgentUiRequest({
+        messages: [{ role: 'user', content: 'Create payment account' }],
+      })
+    );
+    expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
+    expect(response.headers.get('x-baci-santa-merchant-slug')).toBe(
+      'demo-store'
+    );
+  });
+
   it.each([
     null,
     'generation',

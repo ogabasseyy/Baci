@@ -28,6 +28,16 @@ it('matches compact Pixel XL identifiers in catalog titles', () => {
 });
 
 it.each([
+  'iPhone 14 ProMax',
+  'iPhone14ProMax',
+  'iPhone 14 Pro-Max',
+])('preserves the Pro Max edition in %s', (name) => {
+  expect(matchOgabasseyPhoneModels(name)).toEqual([
+    { model: 'iphone 14 pro max', start: 0, end: name.length },
+  ]);
+});
+
+it.each([
   ['iPhone SE 2022', 'iphone se 2022'],
   ['iPhone SE (3rd generation)', 'iphone se 2022'],
   ['iPhone SE 2nd gen', 'iphone se 2020'],

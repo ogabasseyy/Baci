@@ -52,6 +52,34 @@ describe('iOS shopping chat transport', () => {
     });
   });
 
+  it('drops one malformed image card while retaining valid text and cards', async () => {
+    const event = {
+      type: 'present_products',
+      title: 'Options',
+      intent: 'details',
+      products: [product],
+    };
+    await expect(
+      readShoppingChatReply(
+        response(
+          JSON.stringify({
+            version: 1,
+            text: 'Readable reply',
+            events: [
+              {
+                ...event,
+                products: [
+                  { ...product, id: 'bad', imageUrl: 'not a URL' },
+                  product,
+                ],
+              },
+            ],
+          })
+        )
+      )
+    ).resolves.toEqual({ text: 'Readable reply', events: [event] });
+  });
+
   it.each([
     'text/plain',
     'application/json',

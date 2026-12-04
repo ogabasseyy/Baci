@@ -167,20 +167,36 @@ export class ArchiveSettlement {
         privacyRevision,
       });
     };
-    const beginCancellation = state.phase.startsWith('cancelled_')
+    const activationAcknowledged =
+      state.phase === 'activation_privacy' ||
+      state.phase.startsWith('republish') ||
+      state.phase === 'complete';
+    const cancellationRequested = state.phase.startsWith('cancelled_')
       ? !state.sealsValidated
-      : event.cancelled || event.sealMode === 'cancelled';
-    const { first, sealFor } = await loadArchiveSeals(
-      this.db,
-      event,
-      !state.sealsValidated || !!beginCancellation,
-      deps.rpc
-    );
+      : !activationAcknowledged &&
+        (event.cancelled || event.sealMode === 'cancelled');
+    const { first, sealFor, activatedPublicationVersion } =
+      await loadArchiveSeals(
+        this.db,
+        event,
+        !state.sealsValidated || !!cancellationRequested,
+        deps.rpc
+      );
     const rank = new ArchiveRanking(this.db);
     const exclusions = new ArchiveExclusions(this.db);
-    if (beginCancellation) {
-      save('cancelled_receipts', 0, []);
-      return;
+    if (cancellationRequested) {
+      if (activatedPublicationVersion !== version) {
+        save('cancelled_receipts', 0, []);
+        return;
+      }
+      // Recover a lost activation reply without letting a stale cancellation
+      // replace a committed award or bypass incomplete shard staging.
+      if (state.phase === 'metadata' && state.cursor >= deps.shards) {
+        save('activation_privacy', 0);
+        return;
+      }
+      if (state.phase.startsWith('cancelled_'))
+        throw new Error('Archive settlement conflicts with origin activation');
     }
     if (state.phase === 'cancelled_receipts') {
       const room = event.expectedRoomIds[state.cursor];

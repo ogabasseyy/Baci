@@ -12,6 +12,7 @@ const SAFE_RETRY_REASONS = new Set([
   'Archive chain mismatch',
   'Archive settlement bindings unavailable',
   'Archive settlement publication version changed',
+  'Archive settlement conflicts with origin activation',
   'Archive publication is not ready for activation',
   'Invalid archive activation privacy page',
   'Invalid archive activation privacy seal',

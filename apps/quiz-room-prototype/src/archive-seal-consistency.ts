@@ -54,6 +54,7 @@ export async function loadArchiveSeals(
   }
 
   assertSeal(first, firstRoom);
+  let activatedPublicationVersion: string | undefined;
   if (validateAll) {
     // Every room must agree with the same identity before checking the origin.
     for (const roomId of event.expectedRoomIds.slice(1)) sealFor(roomId);
@@ -70,6 +71,13 @@ export async function loadArchiveSeals(
       origin.archiveMode !== mode
     )
       throw new Error('Room archive identity disagrees with the origin event');
+    if (
+      'readyForPublication' in origin &&
+      origin.readyForPublication === true &&
+      'archivePublicationVersion' in origin &&
+      typeof origin.archivePublicationVersion === 'string'
+    )
+      activatedPublicationVersion = origin.archivePublicationVersion;
   }
-  return { first, sealFor };
+  return { first, sealFor, activatedPublicationVersion };
 }

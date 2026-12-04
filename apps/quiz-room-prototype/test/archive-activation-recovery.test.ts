@@ -104,7 +104,11 @@ it('keeps results staged through the regulatory check and resumable privacy scan
 
     await new ArchiveSettlement(db).advance(snapshot, deps);
     expect(job.committedVersion(eventId)).toBeNull();
-    await new ArchiveSettlement(db).advance(snapshot, deps);
+    // A stale Worker control flag cannot replace an activated origin decision.
+    await new ArchiveSettlement(db).advance(
+      { ...snapshot, cancelled: true },
+      deps
+    );
     await expect(job.advance(snapshot, deps)).rejects.toThrow(
       'Privacy page unavailable'
     );
@@ -143,6 +147,96 @@ it('keeps results staged through the regulatory check and resumable privacy scan
       ],
     ]);
     expect(deps.markMaterialized).toHaveBeenCalledOnce();
+  } finally {
+    db.close();
+  }
+});
+
+it('recovers an activated origin receipt after reply loss without cancelling the award', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  try {
+    const job = new ArchiveSettlement(db);
+    const eventId = 'lost-activation-response';
+    const version = 'a'.repeat(64);
+    const roomId = 'room';
+    const snapshot = {
+      eventId,
+      expectedRoomIds: [roomId],
+      endsAtMs: 1_000,
+      persistedCloseAtMs: 1_000,
+      sealMode: 'persisted_close' as const,
+      allRoomsSealed: true,
+      manifestChecksumSha256: version,
+    };
+    db.exec(
+      'INSERT INTO settlement_archive_job(id,event,state) VALUES(1,?,?)',
+      eventId,
+      JSON.stringify({
+        phase: 'metadata',
+        cursor: 1,
+        version,
+        sealsValidated: true,
+        awards: ['winner'],
+      })
+    );
+    db.exec(
+      'INSERT INTO settlement_archive_seals(room,manifest) VALUES(?,?)',
+      roomId,
+      JSON.stringify({
+        ...snapshot,
+        roomId,
+        eventStatus: 'completed',
+        archive: {},
+        archiveEvent: { merchantId: 'merchant', mode: 'live' },
+      })
+    );
+    const rpc = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Activation response was lost'))
+      .mockResolvedValueOnce({
+        archiveMerchantId: 'merchant',
+        archiveMode: 'live',
+        archivePublicationVersion: version,
+        readyForPublication: true,
+      })
+      .mockResolvedValueOnce({
+        revision: 0,
+        blockedAttemptIds: [],
+        blockedCustomerIds: [],
+        suppressedAttemptIds: [],
+        deletedCustomerIds: [],
+        nextCursor: null,
+      })
+      .mockResolvedValueOnce({ sealed: true, revision: 0 });
+    const deps = {
+      secret: 'key',
+      shards: 1,
+      read: vi.fn(),
+      materialize: vi.fn(),
+      metadata: vi.fn(),
+      markMaterialized: vi.fn(),
+      rpc,
+    };
+
+    await expect(job.advance(snapshot, deps)).rejects.toThrow(
+      'Activation response was lost'
+    );
+    const recovered = new ArchiveSettlement(db);
+    await recovered.advance({ ...snapshot, cancelled: true }, deps);
+    expect(recovered.committedVersion(eventId)).toBeNull();
+    expect(rpc.mock.calls.map(([method]) => method)).toEqual([
+      'activate_quiz_edge_archive_v3',
+      'get_quiz_edge_reconciliation_status_v2',
+    ]);
+    await recovered.advance({ ...snapshot, cancelled: true }, deps);
+    await recovered.advance({ ...snapshot, cancelled: true }, deps);
+    expect(recovered.publishedEvent(eventId)).toEqual({
+      eventStatus: 'completed',
+      publishedAtMs: 1_000,
+      publicationVersion: version,
+    });
+    expect(deps.metadata).not.toHaveBeenCalled();
+    expect(deps.markMaterialized).not.toHaveBeenCalled();
   } finally {
     db.close();
   }

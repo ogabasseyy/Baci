@@ -72,6 +72,9 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
   expect(
     room.getManifestAttemptPendingAt({ ...reader, customerId: 'other' })
   ).toBeNull();
+  expect(
+    room.getManifestAttemptPendingAt({ ...reader, eventId: 'other' })
+  ).toBeNull();
   const [row] = (await room.getSealedArchivePage('')) ?? [];
   expect(row).toMatchObject({
     attemptId: attempt.attemptId,

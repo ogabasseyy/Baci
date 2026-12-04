@@ -34,6 +34,10 @@ import {
 import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
 import type { ArchiveProgress } from './room-archive-types';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
+import {
+  type ManifestAttemptReader,
+  readManifestAttemptPendingAt,
+} from './room-manifest-recovery';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 interface SelectedQuestionPlan {
@@ -1427,26 +1431,12 @@ export class QuizRoomEngine {
     });
   }
 
-  getManifestAttemptPendingAt(reader: {
-    eventId: string;
-    attemptId: string;
-    userId: string;
-    customerId: string;
-  }): number | null {
-    const config = this.requireConfigSync();
-    if (
-      config.eventId !== reader.eventId ||
-      config.mode !== 'live' ||
-      config.admissionSettlementVersion !== 'v2_edge_manifest'
-    )
-      return null;
-    const owned = this.storage.exec(
-      "SELECT 1 FROM room_attempts WHERE attempt_id=? AND user_id=? AND customer_id=? AND status IN ('started','submitted')",
-      reader.attemptId,
-      reader.userId,
-      reader.customerId
-    ).rows[0];
-    return owned ? config.endsAtMs : null;
+  getManifestAttemptPendingAt(reader: ManifestAttemptReader): number | null {
+    return readManifestAttemptPendingAt(
+      this.storage,
+      this.requireConfigSync(),
+      reader
+    );
   }
 
   resumeAttempt(

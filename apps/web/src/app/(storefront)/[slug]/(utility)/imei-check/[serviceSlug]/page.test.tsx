@@ -41,7 +41,7 @@ describe('IMEI service pages', () => {
     ['sim-lock', 'iPhone SIM Lock Check', 500],
     ['blacklist', 'Phone IMEI Blacklist Check', 700],
     ['phone-model', 'Phone Model Check by IMEI', 300],
-  ])('serves %s with matching visible and structured pricing', async (slug, title, price) => {
+  ])('serves %s with a visible price and service markup', async (slug, title, price) => {
     const props = pageProps(slug);
     const url = `https://ogabassey.com/imei-check/${slug}`;
     expect(await generateMetadata(props)).toMatchObject({
@@ -62,13 +62,15 @@ describe('IMEI service pages', () => {
       container.querySelectorAll('script[type="application/ld+json"]'),
       (script) => JSON.parse(script.textContent ?? '')
     );
+    expect(data.find((node) => node['@type'] === 'Service')).not.toHaveProperty(
+      'offers'
+    );
     expect(data).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           '@type': 'Service',
           name: title,
           url,
-          offers: expect.objectContaining({ price, priceCurrency: 'NGN' }),
         }),
         expect.objectContaining({ '@type': 'BreadcrumbList' }),
       ])

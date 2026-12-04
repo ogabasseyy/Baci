@@ -85,6 +85,7 @@ describe('getStaticSitemapEntries', () => {
         ...['', '/sim-lock', '/blacklist', '/phone-model'].map((path) =>
           expect.objectContaining({
             url: `https://ogabassey.com/imei-check${path}`,
+            lastModified: '2026-12-04',
           })
         ),
         expect.objectContaining({

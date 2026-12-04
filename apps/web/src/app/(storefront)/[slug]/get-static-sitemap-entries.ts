@@ -41,12 +41,18 @@ export function getStaticSitemapEntries({
   ];
 
   if (hasImeiServicePages(merchant)) {
-    // These routes change with releases, independently of merchant profile edits.
     const checkerUrl = `${storeUrl}/imei-check`;
+    // The hub and service copy ship together. Advance this date when either changes.
+    const imeiPageMetadata = {
+      lastModified: '2026-12-04',
+      changeFrequency: 'monthly',
+      priority: 0.6,
+    } as const;
     entries.push(
-      { url: checkerUrl },
+      { url: checkerUrl, ...imeiPageMetadata },
       ...IMEI_SERVICE_PAGES.map(({ slug }) => ({
         url: `${checkerUrl}/${slug}`,
+        ...imeiPageMetadata,
       }))
     );
   }

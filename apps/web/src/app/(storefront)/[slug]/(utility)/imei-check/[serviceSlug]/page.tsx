@@ -97,7 +97,6 @@ export default async function ImeiServicePage(props: PageProps) {
             name: merchantName,
             url: storeUrl,
           },
-          offers: { '@type': 'Offer', price, priceCurrency: 'NGN', url },
         }}
       />
       <article className="mx-auto max-w-2xl space-y-8 py-8 md:py-12">

@@ -3,12 +3,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { requireQuizUser } from '@/app/api/quiz/_shared/route-helpers';
 import { handleQuizCheckIn } from './handler';
 
-vi.mock('@/app/api/quiz/_shared/route-helpers', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@/app/api/quiz/_shared/route-helpers')
-  >()),
-  requireQuizUser: vi.fn(),
-}));
+vi.mock(
+  import('@/app/api/quiz/_shared/route-helpers'),
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    requireQuizUser: vi.fn(),
+  })
+);
 
 afterEach(() => vi.unstubAllEnvs());
 

@@ -5,32 +5,10 @@ import { createChatPresentationEventCollector } from './create-chat-presentation
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { ACCESSORY_SIGNAL } from './fast-catalog-language';
 import type { FastCatalogReply } from './fast-catalog-reply';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
-import { namedPhones, resolvePhoneIntent } from './ogabassey-phone-intent';
+import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { parsePhoneOptions } from './ogabassey-phone-options';
-
-export type PhoneSpecTopic = EkaetteProductSpecResult['topic'];
-
-function specTopic(text: string): PhoneSpecTopic | undefined {
-  if (
-    /\b(?:camera|photography|better photos|for photos|video recording|selfie)\b/i.test(
-      text
-    )
-  )
-    return 'camera specifications';
-  if (/\b(?:battery|battery life)\b/i.test(text))
-    return 'battery and charging specifications';
-  if (/\b(?:gaming|performance|processor|chipset|ram|memory)\b/i.test(text))
-    return 'processor and memory specifications';
-  if (/\b(?:display|screen|refresh rate)\b/i.test(text))
-    return 'display specifications';
-  if (/\b(?:e.?sim|dual.sim|physical sim)\b/i.test(text))
-    return 'SIM and eSIM support';
-  if (/\b(?:waterproof|water.resistan\w*)\b/i.test(text))
-    return 'water resistance rating';
-  if (/\b(?:features|specifications|specs|5g|4g)\b/i.test(text))
-    return 'key technical specifications';
-}
 
 type Messages = Parameters<typeof resolvePhoneIntent>[0];
 
@@ -41,7 +19,7 @@ export async function answerPhoneShopping(input: {
   inspect: (slug: string) => Promise<ChatwootProductCard | null>;
   research?: (
     product: ChatProductResult,
-    topic: PhoneSpecTopic
+    topic: EkaetteProductSpecResult['topic']
   ) => Promise<EkaetteProductSpecResult | null>;
 }): Promise<FastCatalogReply | null> {
   const intent = resolvePhoneIntent(input.messages);
@@ -61,17 +39,17 @@ export async function answerPhoneShopping(input: {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });
-  const topic = specTopic(intent.latest);
+  const { topic } = intent;
   const results = await Promise.all(
     intent.targets.map(async (model) => {
       const selection = intent.selectionFor(model);
       const products = await input.search(model);
       const exactMatches = products.filter((candidate) => {
-        const names = namedPhones(candidate.name);
+        const mentions = matchOgabasseyPhoneModels(candidate.name);
         return (
           candidate.slug &&
-          names.length === 1 &&
-          names[0] === model &&
+          mentions.length > 0 &&
+          mentions.every((mention) => mention.model === model) &&
           /\b(?:smartphones?|phones?|mobiles?)\b/i.test(
             candidate.category ?? ''
           ) &&

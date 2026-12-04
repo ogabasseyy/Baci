@@ -1,0 +1,32 @@
+import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
+
+const MODEL =
+  /\b(?:iphone\s*(?:\d{1,2}(?:e\b)?|se|xr|xs|x)\b(?:[ -]+(?:pro\s+max|pro|max|plus|mini|air|\d+(?:st|nd|rd|th)\s+gen)\b)?|(?:samsung\s+)?galaxy\s*(?:[samf]\s*\d{1,2}s?|z\s*(?:fold|flip)\s*\d{1,2})\b(?:[ -]+(?:ultra|plus|fe|edge|lite)\b|\+)?|samsung\s+[samf]\s*\d{1,2}s?\b(?:[ -]+(?:ultra|plus|fe|edge|lite)\b|\+)?|s\d{2}[ -]+(?:ultra|plus|fe|edge)\b|(?:google\s+)?pixel\s*\d{1,2}(?:a\b)?\b(?:[ -]+(?:pro\s+(?:xl|fold)|pro|xl|fold)\b)?)/gi;
+
+// Require a recognisable phone family and model number for these brands.
+const LOCAL_MODEL =
+  /\b(?:(?:tecno\s+)?(?:camon|spark|pova|phantom\s+[vx])\s*\d{1,3}[a-z]?|(?:infinix\s+)(?:note|hot|smart|zero|gt)\s*\d{1,3}[a-z]?|(?:xiaomi\s+)?(?:redmi(?:\s+note)?\s*\d{1,3}[a-z]?|poco\s*[cfmx]\s*\d{1,3}[a-z]?)|(?:realme|itel)\s+[acgpnst]\s*\d{1,3}[a-z]?)\b(?:[ -]+(?:pro[ -]+plus|ultra|pro|max|plus|lite|premier)\b)?\+?(?:[ -]+[45]g\b)?/gi;
+
+function canonicalModel(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\b(?:google|samsung|xiaomi)\s+/g, '')
+    .replace(/^(?=camon|spark|pova|phantom)/, 'tecno ')
+    .replace(/^(?!galaxy|iphone|pixel)(?=[samf]\s*\d)/, 'galaxy ')
+    .replace(/\+/g, ' plus')
+    .replace(/\b(iphone|pixel|galaxy|fold|flip)\s*(?=\d)/g, '$1 ')
+    .replace(/\b([samf])\s+(?=\d)/g, '$1')
+    .replace(/[ -]+/g, ' ')
+    .trim();
+}
+
+export function matchOgabasseyPhoneModels(text: string) {
+  const normalized = normalizeCatalogModelPunctuation(text);
+  return [...normalized.matchAll(MODEL), ...normalized.matchAll(LOCAL_MODEL)]
+    .sort((left, right) => left.index - right.index)
+    .map((match) => ({
+      model: canonicalModel(match[0]),
+      start: match.index,
+      end: match.index + match[0].length,
+    }));
+}

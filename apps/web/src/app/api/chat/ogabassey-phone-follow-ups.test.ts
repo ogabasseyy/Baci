@@ -1,0 +1,108 @@
+import { appendStorefrontChatCardContext } from '@baci/shared/storefront';
+import { describe, expect, it } from 'vitest';
+import {
+  getOgabasseyShoppingHistory,
+  resolveOgabasseyCommerceContext,
+} from './ogabassey-commerce-context';
+import { resolvePhoneIntent } from './ogabassey-phone-intent';
+
+const user = (content: string) => ({ role: 'user' as const, content });
+
+describe('Ekaette follow-ups for named phones', () => {
+  it('selects an ordinal from the prior comparison when it precedes a new model', () => {
+    const result = resolvePhoneIntent([
+      user('Compare iPhone 11 and iPhone 12'),
+      user('Compare the first with Samsung Galaxy S22 Ultra'),
+    ]);
+    expect(result?.targets).toEqual(['iphone 11', 'galaxy s22 ultra']);
+    expect(result?.compareWithMissingReference).toBe(false);
+  });
+
+  it.each([
+    'Compare it with Samsung Galaxy S22 Ultra 256GB',
+    'Compare Samsung Galaxy S22 Ultra 256GB with it',
+  ])('keeps storage attached to the right phone in %s', (prompt) => {
+    const result = resolvePhoneIntent([user('iPhone 11 128GB'), user(prompt)]);
+    expect(result?.selectionFor('iphone 11').storage).toEqual([128]);
+    expect(result?.selectionFor('galaxy s22 ultra').storage).toEqual([256]);
+  });
+
+  it.each([
+    'Compare it with Samsung Galaxy S22 Ultra',
+    'Compare Samsung Galaxy S22 Ultra with it',
+    'How does it compare to Samsung Galaxy S22 Ultra?',
+  ])('resolves the referenced model for %s', (prompt) => {
+    expect(
+      resolvePhoneIntent([user('iPhone 11'), user(prompt)])?.targets
+    ).toEqual(['iphone 11', 'galaxy s22 ultra']);
+  });
+
+  it.each([
+    'Does iPhone 11 have Face ID?',
+    'Can the iPhone 11 charge an Apple Watch wirelessly?',
+  ])('lets the general responder handle %s', (prompt) => {
+    expect(resolvePhoneIntent([user(prompt)])).toBeNull();
+  });
+
+  it('can compare a displayed phone with a newly named model', () => {
+    const shopping = [
+      user('Recommend phones for photos'),
+      {
+        role: 'assistant' as const,
+        content: appendStorefrontChatCardContext('One option.', [
+          [{ id: 'iphone-11', name: 'iPhone 11' }],
+        ]),
+      },
+      user('Compare it with Samsung Galaxy S22 Ultra'),
+    ];
+    expect(resolvePhoneIntent(shopping)?.targets).toEqual([
+      'iphone 11',
+      'galaxy s22 ultra',
+    ]);
+  });
+});
+
+it('keeps catalog card order and numbered citations without keeping prior personal details', () => {
+  const shopping = [
+    { role: 'user' as const, content: 'Recommend phones for photos' },
+    {
+      role: 'assistant' as const,
+      content: appendStorefrontChatCardContext(
+        'Two options. Source: https://example.com/device/1234567',
+        [
+          [
+            { id: 'b750e674-9690-4865-bb16-333221123456', name: 'iPhone 11' },
+            {
+              id: 'b750e674-9690-4865-bb16-333221123457',
+              name: 'Galaxy S22 Ultra',
+            },
+          ],
+        ]
+      ),
+    },
+    user('How much is the second one?'),
+  ];
+  const messages = [
+    { role: 'user' as const, content: 'My email is shopper@example.com' },
+    ...shopping,
+  ];
+  expect(getOgabasseyShoppingHistory(messages)).toEqual(shopping);
+  expect(resolveOgabasseyCommerceContext(shopping).guarded).toBe(false);
+  expect(
+    resolvePhoneIntent(getOgabasseyShoppingHistory(messages))?.targets
+  ).toEqual(['galaxy s22 ultra']);
+});
+
+it('keeps an explicit delivery request as a boundary even if cards are annotated', () => {
+  const request = {
+    role: 'assistant' as const,
+    content: appendStorefrontChatCardContext(
+      'Please provide the delivery address.',
+      [[{ id: 'iphone-11', name: 'iPhone 11' }]]
+    ),
+  };
+  const latest = user('How much is that one?');
+  expect(
+    getOgabasseyShoppingHistory([user('iPhone 11'), request, latest])
+  ).toEqual([latest]);
+});

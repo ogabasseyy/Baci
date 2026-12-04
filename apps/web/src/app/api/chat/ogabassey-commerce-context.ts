@@ -1,3 +1,5 @@
+import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
+
 const COMMERCE_ACTION =
   /\b(?:cart|checkout|orders?|payments?|paid|pay|transfer|bank|cancel\w*|refund\w*|returns?|exchange\w*|receipt|tracking|track|shipping|parcel|package|arriv\w*|deliver\w*|warrant(?:y|ies)|instal{1,2}ments?|add\s+(?:it|this|that|them|these|those|one))\b/i;
 const PERSONAL_DETAILS =
@@ -41,28 +43,41 @@ export function isIndependentTopic(text: string): boolean {
   return INDEPENDENT_TOPIC.test(text.trim());
 }
 
+function assistantText(content: string): string {
+  return readOgabasseyChatCardContext(content)?.text ?? content;
+}
+
+function isSensitiveAssistantText(text: string): boolean {
+  return (
+    EXPLICIT_PHONE.test(text) ||
+    EXPLICIT_PROFILE.test(text) ||
+    containsEmail(text) ||
+    (PERSONAL_DETAILS.test(text) &&
+      (REQUEST_WORD.test(text) || text.includes('?'))) ||
+    (COMMERCE_ACTION.test(text) && text.includes('?'))
+  );
+}
+
 function isSensitiveContext(message: {
   role: 'user' | 'assistant' | 'system';
   content: string;
 }): boolean {
   if (message.role === 'user') return COMMERCE_ACTION.test(message.content);
   if (message.role === 'system') return false;
-  return (
-    (PERSONAL_DETAILS.test(message.content) &&
-      (REQUEST_WORD.test(message.content) || message.content.includes('?'))) ||
-    (COMMERCE_ACTION.test(message.content) && message.content.includes('?'))
-  );
+  return isSensitiveAssistantText(assistantText(message.content));
 }
 
 function isolatesShoppingHistory(message: {
   role: 'user' | 'assistant' | 'system';
   content: string;
 }): boolean {
-  return (
-    COMMERCE_ACTION.test(message.content) ||
-    isLikelyPersonal(message.content) ||
-    (message.role === 'assistant' && isSensitiveContext(message))
-  );
+  if (message.role === 'user')
+    return (
+      COMMERCE_ACTION.test(message.content) || isLikelyPersonal(message.content)
+    );
+  if (message.role === 'system') return false;
+  const text = assistantText(message.content);
+  return COMMERCE_ACTION.test(text) || isSensitiveAssistantText(text);
 }
 
 export function getOgabasseyShoppingHistory(

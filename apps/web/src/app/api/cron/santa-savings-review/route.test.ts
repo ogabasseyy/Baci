@@ -22,6 +22,18 @@ function requestCron() {
   );
 }
 
+function mockCaseWrite(goalId: string, didUpdate: () => boolean) {
+  const query = {
+    is: () => query,
+    select: () => query,
+    maybeSingle: async () => ({
+      data: didUpdate() ? { goal_id: goalId } : null,
+      error: null,
+    }),
+  };
+  return query;
+}
+
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllEnvs();
@@ -84,7 +96,10 @@ describe('Santa Savings review worker', () => {
     expect(deliverSantaSavingsCase).not.toHaveBeenCalled();
   });
 
-  it('quarantines a malformed case, skips an already processed case, and delivers a healthy case', async () => {
+  it.each([
+    false,
+    true,
+  ])('processes cases without counting raced writes as failures (race: %s)', async (writesRaced) => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     const row = {
       goal_id: '20000000-0000-4000-8000-000000000001',
@@ -110,19 +125,13 @@ describe('Santa Savings review worker', () => {
     const quarantined = new Set<string>();
     const delivered = new Set<string>();
     const quarantine = {
-      eq: vi.fn((_column: string, goalId: string) => ({
-        is: () => ({
-          is: () => ({
-            select: () => ({
-              maybeSingle: async () => {
-                if (quarantined.has(goalId)) return { data: null, error: null };
-                quarantined.add(goalId);
-                return { data: { goal_id: goalId }, error: null };
-              },
-            }),
-          }),
-        }),
-      })),
+      eq: vi.fn((_column: string, goalId: string) =>
+        mockCaseWrite(goalId, () => {
+          const didUpdate = !writesRaced && !quarantined.has(goalId);
+          quarantined.add(goalId);
+          return didUpdate;
+        })
+      ),
     };
     const claim = {
       eq: vi.fn().mockReturnThis(),
@@ -137,34 +146,20 @@ describe('Santa Savings review worker', () => {
       if ('chatwoot_quarantined_at' in value) return quarantine;
       if ('chatwoot_conversation_id' in value) {
         return {
-          eq: (_column: string, goalId: string) => {
-            const saved = {
-              is: () => saved,
-              select: () => saved,
-              maybeSingle: async () => {
-                delivered.add(goalId);
-                return { data: { goal_id: goalId }, error: null };
-              },
-            };
-            return saved;
-          },
+          eq: (_column: string, goalId: string) =>
+            mockCaseWrite(goalId, () => {
+              delivered.add(goalId);
+              return !writesRaced;
+            }),
         };
       }
       return {
-        eq: (_column: string, goalId: string) => {
-          const rotated = {
-            is: () => rotated,
-            select: () => rotated,
-            maybeSingle: async () => {
-              if (goalId === stale.goal_id) {
-                delivered.add(goalId);
-                return { data: null, error: null };
-              }
-              return { data: { goal_id: goalId }, error: null };
-            },
-          };
-          return rotated;
-        },
+        eq: (_column: string, goalId: string) =>
+          mockCaseWrite(goalId, () => {
+            if (goalId !== stale.goal_id) return true;
+            delivered.add(goalId);
+            return false;
+          }),
       };
     });
     const filteredColumns = new Set<string>();
@@ -221,19 +216,20 @@ describe('Santa Savings review worker', () => {
 
     const response = await requestCron();
 
-    expect(response.status).toBe(207);
-    expect(createServiceClient).toHaveBeenCalledWith();
+    expect(response.status).toBe(writesRaced ? 200 : 207);
     expect(await response.json()).toEqual({
-      delivered: 1,
+      delivered: writesRaced ? 0 : 1,
       pending: 0,
       failed: 0,
-      quarantined: 1,
-      status: 'partial_failure',
+      skipped: writesRaced ? 3 : 1,
+      ...(!writesRaced && { quarantined: 1, status: 'partial_failure' }),
     });
-    expect(logger.error).toHaveBeenCalledWith({
+    const quarantineLog = {
       message: 'Quarantined malformed Santa Savings staff case',
       goalId: malformed.goal_id,
-    });
+    };
+    if (writesRaced) expect(logger.error).not.toHaveBeenCalled();
+    else expect(logger.error).toHaveBeenCalledWith(quarantineLog);
     expect(quarantine.eq).toHaveBeenCalledExactlyOnceWith(
       'goal_id',
       malformed.goal_id

@@ -74,6 +74,7 @@ export async function GET(request: Request) {
     let pending = 0;
     let failed = 0;
     let quarantined = 0;
+    let skipped = 0;
     const rows = data ?? [];
     const deliver = async (row: (typeof rows)[number]) => {
       let stage = 'validate_entry';
@@ -89,12 +90,17 @@ export async function GET(request: Request) {
               message: 'Quarantined malformed Santa Savings staff case',
               goalId: row.goal_id,
             });
+          } else {
+            skipped++;
           }
           return;
         }
         const entry = parsed.data;
         stage = 'advance_queue';
-        if (!(await queue.rotate(entry.goal_id))) return;
+        if (!(await queue.rotate(entry.goal_id))) {
+          skipped++;
+          return;
+        }
         stage = 'deliver_case';
         const conversationId = await deliverSantaSavingsCase(
           binding,
@@ -106,8 +112,11 @@ export async function GET(request: Request) {
           return;
         }
         stage = 'save_case_id';
-        if (await queue.markDelivered(entry.goal_id, conversationId))
+        if (await queue.markDelivered(entry.goal_id, conversationId)) {
           delivered++;
+        } else {
+          skipped++;
+        }
       } catch (error) {
         failed++;
         reportFailure(stage, error, row.goal_id);
@@ -122,6 +131,7 @@ export async function GET(request: Request) {
       pending,
       failed,
       ...(quarantined > 0 && { quarantined }),
+      ...(skipped > 0 && { skipped }),
       ...(bindingStatus && { bindingStatus }),
     };
     if (delivered > 0 && (failed > 0 || quarantined > 0 || bindingStatus)) {

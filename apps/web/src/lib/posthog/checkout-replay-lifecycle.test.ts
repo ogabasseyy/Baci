@@ -122,13 +122,22 @@ describe('dropLateCheckoutSnapshot', () => {
     expect(stopSessionRecording).toHaveBeenCalledOnce();
   });
 
-  it('rejects non-checkout interval snapshots even after recording is re-enabled on checkout re-entry', async () => {
+  it('restarts a late-running recorder and rejects non-checkout interval snapshots on checkout re-entry', async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-03T12:00:00.000Z'));
+      const callOrder: string[] = [];
+      let recordingStarted = false;
       const controller = {
-        startSessionRecording: vi.fn(),
-        stopSessionRecording: vi.fn(),
+        sessionRecordingStarted: vi.fn(() => recordingStarted),
+        startSessionRecording: vi.fn(() => {
+          callOrder.push('start');
+          recordingStarted = true;
+        }),
+        stopSessionRecording: vi.fn(() => {
+          callOrder.push('stop');
+          recordingStarted = false;
+        }),
       };
 
       setActiveCheckoutSessionRecording(true);
@@ -136,11 +145,12 @@ describe('dropLateCheckoutSnapshot', () => {
       const stoppedAt = Date.now();
 
       await vi.advanceTimersByTimeAsync(1500);
+      // Simulate late recorder.js finishing load on an excluded page.
+      recordingStarted = true;
 
       syncPostHogSessionRecording(controller, false, true);
 
-      expect(controller.stopSessionRecording).toHaveBeenCalledOnce();
-      expect(controller.startSessionRecording).toHaveBeenCalledOnce();
+      expect(callOrder).toEqual(['stop', 'stop', 'start']);
 
       // Even if a buffered account-page snapshot flushes after re-enabling, drop it.
       const lateAccountSnapshot = {

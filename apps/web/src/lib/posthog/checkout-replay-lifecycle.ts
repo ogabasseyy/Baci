@@ -10,6 +10,7 @@ export interface PostHogSurfaceOptions {
 }
 
 interface PostHogRecordingController {
+  sessionRecordingStarted?: () => boolean;
   startSessionRecording?: () => void;
   stopSessionRecording?: () => void;
 }
@@ -106,6 +107,9 @@ export function syncPostHogSessionRecording(
       });
       if (nonCheckoutRecordingWindows.length > MAX_NON_CHECKOUT_WINDOWS) {
         nonCheckoutRecordingWindows.shift();
+      }
+      if (posthogInstance.sessionRecordingStarted?.()) {
+        stopLateRecorderSafely(posthogInstance);
       }
     }
     lastCheckoutStoppedAt = undefined;

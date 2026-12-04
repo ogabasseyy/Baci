@@ -16,7 +16,7 @@ The Worker addresses each coordinator by event ID, giving each event its own set
 
 ## Suppress a published participant’s name
 
-For a manifest-only participant, an authorized operator verifies the event ID, publication version and attempt ID against the signed room archive. Call the private database function `private.suppress_quiz_manifest_identity_v3(event_id, publication_version, attempt_id, actor_id, reason)` with the operator’s identity and the approved reason. The function accepts an activated live event with that exact version and preserves the first audit entry on retry. The periodic privacy refresh delivers the event-scoped attempt ID to result shards. Verify the alias on the public leaderboard after refresh. The canonical attempt suppression workflow remains available for origin-backed attempts.
+For a manifest-only participant, an authorized operator verifies the event ID, publication version and attempt ID against the signed room archive. Call the private database function `private.suppress_quiz_manifest_identity_v3(event_id, publication_version, attempt_id, actor_id, reason)` with the operator’s identity and the approved reason. The function requires a service-role session, a platform operator with `operations.manage`, and an activated live event with that exact version. A retry with the same actor and normalized reason preserves the first audit entry. A different actor or reason is rejected. The periodic privacy refresh delivers the event-scoped attempt ID to result shards. Verify the alias on the public leaderboard after refresh. The canonical attempt suppression workflow remains available for origin-backed attempts.
 
 ## Block an attempt before the archive cutoff
 

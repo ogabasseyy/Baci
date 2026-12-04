@@ -215,13 +215,9 @@ export async function listenPilot(
       request.headers.cookie !== undefined ||
       (request.method !== 'GET' && request.method !== 'HEAD') ||
       !resource ||
-      // The public Caddy vhost accepts GET only. Keep authenticated HEAD
-      // available for private loopback diagnostics without browser metadata.
-      (request.method === 'GET' &&
-        !hasPrivatePreviewFetchContext(
-          resource,
-          (name) => request.headers[name]
-        ))
+      // Caddy accepts GET only; loopback HEAD diagnostics use the same
+      // browser-context predicate before ticket delivery.
+      !hasPrivatePreviewFetchContext(resource, (name) => request.headers[name])
     ) {
       deny(response);
       return;

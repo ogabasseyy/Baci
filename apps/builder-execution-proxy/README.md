@@ -7,7 +7,7 @@ allowlisted asset paths to the fixed TLS origin
 `https://builder-output-origin.usebaci.com`. The delivery listener validates the
 ticket and session. The Worker and public Caddy origin accept GET only.
 The secret-protected loopback listener can also answer HEAD diagnostics after
-the same ticket checks. Preview launch runs on the authenticated builder host.
+the same ticket and browser-context checks as GET. Preview launch runs on the authenticated builder host.
 
 Asset URLs use an extensionless ID. The relay, manifest and vault accept IDs
 of 1–80 lowercase ASCII letters, digits, or hyphens. Uploaded assets use a

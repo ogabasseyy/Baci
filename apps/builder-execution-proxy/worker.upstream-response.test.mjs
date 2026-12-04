@@ -201,7 +201,7 @@ test('distinguishes upstream capacity from auth denials without forwarding detai
 });
 test('serves private documents only with the expected sandbox and preview embedder', async (t) => {
   const contentSecurityPolicy =
-    "default-src 'none'; sandbox allow-scripts; frame-ancestors https://builder-mcp.usebaci.com";
+    "default-src 'none'; script-src https://baci-builder-output.ogabassey-ai.workers.dev; style-src https://baci-builder-output.ogabassey-ai.workers.dev 'unsafe-inline'; img-src https://baci-builder-output.ogabassey-ai.workers.dev; font-src https://baci-builder-output.ogabassey-ai.workers.dev; connect-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://builder-mcp.usebaci.com; sandbox allow-scripts";
   const fetch = t.mock.method(
     globalThis,
     'fetch',
@@ -235,6 +235,15 @@ test('serves private documents only with the expected sandbox and preview embedd
   );
   assert.equal(await accepted.text(), 'synthetic HTML');
   for (const policy of [
+    contentSecurityPolicy.replace("connect-src 'none'", 'connect-src https:'),
+    contentSecurityPolicy.replace(
+      'script-src https://baci-builder-output.ogabassey-ai.workers.dev',
+      'script-src https:'
+    ),
+    contentSecurityPolicy.replace(
+      'img-src https://baci-builder-output.ogabassey-ai.workers.dev',
+      'img-src data:'
+    ),
     "default-src 'none'",
     'sandbox allow-scripts allow-same-origin',
     'sandbox allow-scripts; sandbox allow-scripts',

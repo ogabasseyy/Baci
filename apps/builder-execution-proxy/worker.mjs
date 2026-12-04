@@ -3,6 +3,8 @@ import { hasPrivatePreviewFetchContext } from '../../packages/shared/src/experie
 const executionOrigin = 'https://baci-builder-output.ogabassey-ai.workers.dev';
 const origin = 'https://builder-output-origin.usebaci.com';
 const previewOrigin = 'https://builder-mcp.usebaci.com';
+// Must match the sandbox document emitted by production preview-delivery.
+const documentPolicy = `default-src 'none'; script-src ${executionOrigin}; style-src ${executionOrigin} 'unsafe-inline'; img-src ${executionOrigin}; font-src ${executionOrigin}; connect-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${previewOrigin}; sandbox allow-scripts`;
 const privatePath =
   /^\/resource\/[a-f0-9]{64}\/(index\.html|app\.(?:js|css)|assets\/[a-z0-9-]{1,80})$/;
 
@@ -53,21 +55,7 @@ function hasSafeResourceHeaders(response, resource, destination) {
 }
 
 function hasDocumentPolicy(response) {
-  const policy = response.headers.get('content-security-policy');
-  if (!policy || policy.includes(',')) return false;
-  const directives = policy
-    .split(';')
-    .map((directive) => directive.trim().toLowerCase().split(/\s+/));
-  const sandbox = directives.filter(([name]) => name === 'sandbox');
-  const ancestors = directives.filter(([name]) => name === 'frame-ancestors');
-  return (
-    sandbox.length === 1 &&
-    sandbox[0].length === 2 &&
-    sandbox[0][1] === 'allow-scripts' &&
-    ancestors.length === 1 &&
-    ancestors[0].length === 2 &&
-    ancestors[0][1] === previewOrigin
-  );
+  return response.headers.get('content-security-policy') === documentPolicy;
 }
 
 export default {

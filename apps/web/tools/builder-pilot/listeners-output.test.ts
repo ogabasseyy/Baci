@@ -61,6 +61,12 @@ it('admits private output for authenticated relay traffic and permitted browser 
     expect(
       await get(output.port, executionHost, doc, 'HEAD', relay)
     ).toMatchObject({
+      status: 404,
+      body: '',
+    });
+    expect(
+      await get(output.port, executionHost, doc, 'HEAD', iframe)
+    ).toMatchObject({
       status: 200,
       body: '',
     });

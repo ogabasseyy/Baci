@@ -117,6 +117,7 @@ export async function POST(request: Request) {
     if (error?.code === 'P0002' && error.message === 'partner_quote_not_found')
       return invalid(404, 'QUOTE_NOT_FOUND');
     if (
+      credit &&
       error?.code === '22023' &&
       error.message === 'partner_credit_quote_expired'
     )

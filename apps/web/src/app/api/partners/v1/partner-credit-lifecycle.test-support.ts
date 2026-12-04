@@ -54,6 +54,8 @@ vi.mock('./partner-profiles', async (importOriginal) => {
     ({ id }) => id === 'crossrem-ogabassey'
   );
   if (!profile) throw new Error('CrossRem partner profile is missing');
+  // Preserve the production connection and merchant binding. The real RPC
+  // must accept this pair, so the lifecycle test detects SQL allowlist drift.
   const listings = [
     {
       listing_id: 'fixture-new-phone',

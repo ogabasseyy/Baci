@@ -73,6 +73,7 @@ def partner_credit_migration_sql():
         migration('20261204151400'),
         migration('20261204151400'),  # An already-built concurrent index is safe to retry.
         f"BEGIN;\n{migration('20261204151500')}\nCOMMIT;",
+        migration('20261204151600'),
         (tests / 'partner_credit_migration_assertions.sql').read_text(),
     ]
 

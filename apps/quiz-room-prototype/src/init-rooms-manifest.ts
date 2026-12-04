@@ -5,7 +5,8 @@ import {
   requireInt,
   requireNonEmptyString,
 } from './init-rooms-input';
-import { isArchiveEventId, isArchiveRoomId } from './room-archive';
+import { isArchiveEventId } from './is-archive-event-id';
+import { isArchiveRoomId } from './is-archive-room-id';
 
 export const MAX_INIT_ROOMS = 256;
 export const MAX_ID_LENGTH = 128;

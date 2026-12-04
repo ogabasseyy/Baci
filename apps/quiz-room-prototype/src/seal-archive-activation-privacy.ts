@@ -1,9 +1,4 @@
-import { z } from 'zod';
-
-const sealSchema = z.object({
-  sealed: z.boolean(),
-  revision: z.int().min(0).max(2_147_483_647),
-});
+import { archiveActivationPrivacySealSchema } from './schemas/archive-activation-privacy-seal';
 
 export async function sealArchiveActivationPrivacy(
   rpc: (name: string, body: Record<string, unknown>) => Promise<unknown>,
@@ -16,7 +11,7 @@ export async function sealArchiveActivationPrivacy(
     p_publication_version: version,
     p_applied_revision: revision,
   });
-  const seal = sealSchema.safeParse(result);
+  const seal = archiveActivationPrivacySealSchema.safeParse(result);
   if (
     !seal.success ||
     (seal.data.sealed

@@ -1,15 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readArchivePage } from './archive-page-reader';
+import { archivePartKey } from './archive-part-key';
 import type { ArchiveAttempt } from './archive-ranking';
+import { archiveSignaturePayload } from './archive-signature-payload';
 import type { QuizRoomSealManifest } from './contracts';
 import { hmacSha256Base64Url, sha256Hex } from './crypto';
-import {
-  archivePartKey,
-  archiveSignaturePayload,
-  finishRoomArchive,
-  initialArchiveProgress,
-  writeArchivePart,
-} from './room-archive';
+import { finishRoomArchive } from './finish-room-archive';
+import { initialArchiveProgress } from './room-archive-types';
+import { writeArchivePart } from './write-archive-part';
 
 async function archiveFixture(overrides: Record<string, unknown> = {}) {
   const data = new Map<string, string>();

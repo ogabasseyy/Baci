@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { type ArchiveEvent, ArchiveSettlement } from './archive-settlement';
+import { archiveSignaturePayload } from './archive-signature-payload';
 import type { QuizRoomSealManifest } from './contracts';
 import { hmacSha256Base64Url } from './crypto';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
-import { archiveSignaturePayload } from './room-archive';
 
 const seal: QuizRoomSealManifest = {
   eventId: 'event',

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { QuizRoomSealManifest } from '../src/contracts';
-import { initialArchiveProgress } from '../src/room-archive';
+import { initialArchiveProgress } from '../src/room-archive-types';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 

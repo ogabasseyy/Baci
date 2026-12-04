@@ -3,8 +3,8 @@ import {
   type MaterializeShardsPayload,
   orchestrateMaterializeShards,
 } from './materialize-shards-orchestrator';
+import { readArchiveObject } from './read-archive-object';
 import type { PublishedShardEventMetadata } from './result-shard';
-import { readArchiveObject } from './room-archive';
 import { requireConfiguredSecret } from './ticket';
 
 interface Bindings {

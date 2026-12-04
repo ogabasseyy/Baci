@@ -1,14 +1,14 @@
 import { expect } from 'vitest';
 import type { ArchiveAttempt } from '../../src/archive-ranking';
 import type { QuizRoomSealManifest } from '../../src/contracts';
+import { finishRoomArchive } from '../../src/finish-room-archive';
 import type { ResultShardEngine } from '../../src/result-shard';
 import {
   ARCHIVE_PAGE_SIZE,
-  finishRoomArchive,
   initialArchiveProgress,
-  writeArchivePart,
-} from '../../src/room-archive';
+} from '../../src/room-archive-types';
 import { signAdmissionTicket, signBearerJwt } from '../../src/ticket';
+import { writeArchivePart } from '../../src/write-archive-part';
 
 type Worker = typeof import('../../src/index').default;
 type Shard = (name: string) => ResultShardEngine;

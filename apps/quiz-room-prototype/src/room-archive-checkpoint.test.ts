@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { QuizRoomSealManifest } from './contracts';
-import { initialArchiveProgress } from './room-archive';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
+import { initialArchiveProgress } from './room-archive-types';
 
 it('retries the same immutable part before committing its checkpoint and receipt', async () => {
   const manifest: QuizRoomSealManifest = {

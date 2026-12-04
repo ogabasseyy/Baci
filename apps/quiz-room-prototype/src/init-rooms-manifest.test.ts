@@ -5,10 +5,11 @@ import {
   VALID_HASH,
 } from '../test/fixtures/init-rooms';
 import { EventCoordinatorEngine } from './coordinator';
+import { finishRoomArchive } from './finish-room-archive';
 import { parseManifestSettlementConfig } from './init-rooms-manifest';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
-import { finishRoomArchive, initialArchiveProgress } from './room-archive';
+import { initialArchiveProgress } from './room-archive-types';
 
 describe('archive init room manifests', () => {
   it('rejects impossible archive keys in v2 manifest configuration', () => {

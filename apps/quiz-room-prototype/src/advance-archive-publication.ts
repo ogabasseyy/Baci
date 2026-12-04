@@ -78,6 +78,7 @@ export async function advanceArchivePublication({
       state.exclusionCursor &&
       page.revision !== (state.privacyRevision ?? 0)
     ) {
+      // A newer revision can insert keys before this cursor. Restart from the first key.
       checkpoint(phase, 0, undefined, state.needsRepublish, page.revision);
       return;
     }

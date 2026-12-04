@@ -1,11 +1,9 @@
+import { archivePartKey } from './archive-part-key';
 import type { ArchiveAttempt } from './archive-ranking';
+import { archiveSignaturePayload } from './archive-signature-payload';
 import type { QuizRoomSealManifest } from './contracts';
 import { sha256Hex, verifyHmacSha256Base64Url } from './crypto';
-import {
-  ARCHIVE_PAGE_SIZE,
-  archivePartKey,
-  archiveSignaturePayload,
-} from './room-archive';
+import { ARCHIVE_PAGE_SIZE } from './room-archive-types';
 
 import { archiveAttemptSchema } from './schemas/archive-attempt';
 import { archivePartHeaderSchema } from './schemas/archive-part-header';

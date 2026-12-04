@@ -64,14 +64,25 @@ it('keeps results staged through the regulatory check and resumable privacy scan
       })
       .mockRejectedValueOnce(new Error('Privacy page unavailable'))
       .mockResolvedValueOnce({
-        revision: 0,
+        revision: 1,
         blockedAttemptIds: [],
         blockedCustomerIds: [],
         suppressedAttemptIds: ['b8400000-0000-4000-8000-000000000001'],
         deletedCustomerIds: [],
         nextCursor: null,
       })
-      .mockResolvedValueOnce({ sealed: true, revision: 0 });
+      .mockResolvedValueOnce({
+        revision: 1,
+        blockedAttemptIds: [],
+        blockedCustomerIds: [],
+        suppressedAttemptIds: ['b8400000-0000-4000-8000-000000000001'],
+        deletedCustomerIds: [
+          'b8400000-0000-4000-8000-000000000001',
+          'b8400000-0000-4000-8000-000000000002',
+        ],
+        nextCursor: null,
+      })
+      .mockResolvedValueOnce({ sealed: true, revision: 1 });
     const deps = {
       secret: 'key',
       shards: 1,
@@ -101,12 +112,21 @@ it('keeps results staged through the regulatory check and resumable privacy scan
     await new ArchiveSettlement(db).advance(snapshot, deps);
     expect(job.committedVersion(eventId)).toBeNull();
     await new ArchiveSettlement(db).advance(snapshot, deps);
+    expect(job.committedVersion(eventId)).toBeNull();
+    expect(rpc.mock.calls[4]?.[1]).toMatchObject({
+      p_after_key: 'deletedCustomer:b8400000-0000-4000-8000-000000000002',
+    });
+    expect(rpc.mock.calls[5]?.[1]).toMatchObject({ p_after_key: null });
+    await new ArchiveSettlement(db).advance(snapshot, deps);
     expect(job.committedVersion(eventId)).toBe(version);
     expect(
       new CoordinatorPrivacyStore(db).applyOverlay(eventId, null)
     ).toMatchObject({
       suppressedAttemptIds: ['b8400000-0000-4000-8000-000000000001'],
-      deletedCustomerIds: ['b8400000-0000-4000-8000-000000000002'],
+      deletedCustomerIds: [
+        'b8400000-0000-4000-8000-000000000002',
+        'b8400000-0000-4000-8000-000000000001',
+      ],
     });
     expect(job.pendingEvent()).toBeNull();
     expect(rpc.mock.calls.slice(0, 2)).toEqual([

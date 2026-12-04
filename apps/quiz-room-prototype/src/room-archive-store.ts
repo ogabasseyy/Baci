@@ -10,7 +10,7 @@ import {
   ARCHIVE_PAGE_SIZE,
   type ArchiveProgress,
   initialArchiveProgress,
-} from './room-archive';
+} from './room-archive-types';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 export interface AttemptRow extends SqlRow {

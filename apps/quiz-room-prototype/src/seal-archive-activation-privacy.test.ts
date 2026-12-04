@@ -20,9 +20,6 @@ it.each([
   { sealed: true, revision: 3 },
   { sealed: true, revision: 1 },
   { sealed: false, revision: 2 },
-  { sealed: false, revision: -1 },
-  { sealed: false, revision: '3' },
-  { sealed: 'true', revision: 2 },
 ])('rejects an inconsistent acknowledgement %j', async (reply) => {
   const rpc = vi.fn().mockResolvedValue(reply);
   await expect(

@@ -31,8 +31,8 @@ import {
   quizAnswerKeyHash,
   sha256Hex,
 } from './crypto';
-import type { ArchiveProgress } from './room-archive';
 import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
+import type { ArchiveProgress } from './room-archive-types';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 

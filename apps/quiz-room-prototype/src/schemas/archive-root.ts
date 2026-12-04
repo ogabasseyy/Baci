@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ARCHIVE_PAGE_SIZE } from '../room-archive';
+import { ARCHIVE_PAGE_SIZE } from '../room-archive-types';
 
 export const archiveRootSchema = z
   .object({

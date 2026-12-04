@@ -192,7 +192,7 @@ export interface QuizAttemptBundle {
 
 export interface QuizRoomSealManifest {
   archiveEvent?: { merchantId: string; mode: QuizMode };
-  archive?: import('./room-archive').ArchiveReceipt;
+  archive?: import('./room-archive-types').ArchiveReceipt;
   eventId: string;
   roomId: string;
   persistedCloseAtMs: number;

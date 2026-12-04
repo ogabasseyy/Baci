@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { ArchiveSettlement } from '../src/archive-settlement';
 import type { QuizRoomSealManifest } from '../src/contracts';
+import { finishRoomArchive } from '../src/finish-room-archive';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
-import { finishRoomArchive, initialArchiveProgress } from '../src/room-archive';
+import { initialArchiveProgress } from '../src/room-archive-types';
 
 it('rolls back exclusion writes from a concurrent stale settlement step', async () => {
   const db = new NodeSqliteAdapter(':memory:');

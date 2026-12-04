@@ -1,12 +1,9 @@
 import type { ArchiveAttempt } from './archive-ranking';
 import { QuizRoomError, type QuizRoomSealManifest } from './contracts';
 import type { RoomArchivePending } from './coordinator';
-import {
-  type ArchiveProgress,
-  type ArchiveReceipt,
-  finishRoomArchive,
-  writeArchivePart,
-} from './room-archive';
+import { finishRoomArchive } from './finish-room-archive';
+import type { ArchiveProgress, ArchiveReceipt } from './room-archive-types';
+import { writeArchivePart } from './write-archive-part';
 
 interface ArchiveCheckpointStore {
   getArchiveProgress(): ArchiveProgress;

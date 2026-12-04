@@ -1,7 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { z } from 'zod';
 import { prepareJumiaWebOrderExpoAcceptance } from './web-order-expo-acceptance';
+import { readJumiaExpoAck } from './web-order-expo-ack';
 
 type Work = Parameters<typeof prepareJumiaWebOrderExpoAcceptance>[0];
 type Scope = Pick<Work['claim'], 'leaseId' | 'jumiaOrderId' | 'canonicalId'>;
@@ -36,14 +36,7 @@ export function createJumiaWebOrderExpoSettlement(
         { action: 'read', request: scope },
         signal
       );
-      return z
-        .strictObject({
-          status: z.literal(status),
-          leaseId: z.literal(scope.leaseId),
-          canonicalId: z.literal(scope.canonicalId),
-          jumiaOrderId: z.literal(scope.jumiaOrderId),
-        })
-        .safeParse(raw).success;
+      return readJumiaExpoAck(raw, { action: 'read', request: scope }) !== null;
     },
     async sendClaimed(scope: Attempt, signal: AbortSignal) {
       const work = await loadWork(scope, signal);
@@ -62,17 +55,12 @@ export function createJumiaWebOrderExpoSettlement(
         ...prepared.frame,
         nonce: randomUUID(),
       });
-      const call = (action: 'bind' | 'settle', request: ExpoRequest) =>
-        execute('order_expo_terminal', { action, request }, signal);
-      const ack = (value: unknown, kind: string) =>
-        z
-          .strictObject({
-            status: z.literal(kind),
-            nonce: z.literal(snapshot.nonce),
-          })
-          .safeParse(value).success;
-      if (!ack(await call('bind', snapshot), 'bound') || signal.aborted)
-        return false;
+      const call = async (action: 'bind' | 'settle', request: ExpoRequest) => {
+        const args = { action, request };
+        const result = await execute('order_expo_terminal', args, signal);
+        return readJumiaExpoAck(result, args) !== null;
+      };
+      if (!(await call('bind', snapshot)) || signal.aborted) return false;
       requireCurrent?.();
       const proof = await prepared.sendOnce(signal);
       if (signal.aborted || proof.kind !== 'expo-no-reachable-devices')
@@ -82,7 +70,7 @@ export function createJumiaWebOrderExpoSettlement(
         ...snapshot,
         rejectedRegistrationIds: proof.rejectedRegistrationIds,
       });
-      return !signal.aborted && ack(result, status) ? status : false;
+      return !signal.aborted && result ? status : false;
     },
   };
 }

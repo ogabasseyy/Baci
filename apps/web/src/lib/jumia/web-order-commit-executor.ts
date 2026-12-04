@@ -1,5 +1,6 @@
 import 'server-only';
 import type { ExecuteJumiaOrderSql } from './web-order-durable-ports';
+import { readJumiaExpoAck } from './web-order-expo-ack';
 import type { ExecuteJumiaExpoSql } from './web-order-expo-settlement';
 
 type Result = Readonly<{ command: string; rows: readonly unknown[] }>;
@@ -86,8 +87,14 @@ function singleDataField(
   return data.value as unknown;
 }
 
-function scalar(response: Result | null, operation: Call[0]) {
+function scalar(response: Result | null, [operation, args]: Call) {
   const value = singleDataField(response, 'SELECT', 'result');
+  if (operation === 'order_expo_terminal') {
+    if (value === null) return null;
+    const ack = readJumiaExpoAck(value, args);
+    if (!ack) throw unconfirmed();
+    return ack;
+  }
   if (
     operation === 'finish_work_window' ||
     operation === 'record_native_order_read_pressure' ||
@@ -169,7 +176,7 @@ export function createJumiaWebOrderCommitExecutor(
         throw unconfirmed();
       const selected = await query(sql, values);
       if (active.getTransactionStatus() !== 'T') throw unconfirmed();
-      const value = scalar(selected, call[0]);
+      const value = scalar(selected, call);
       // SQL NULL and false are valid held outcomes. A NULL attestation can
       // revoke an earlier attestation, so do not roll it back merely for being NULL.
       const committed = await query('COMMIT');

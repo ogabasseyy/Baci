@@ -217,8 +217,7 @@ export function createJumiaWebNativeOAuthOrderNotification(
                 query: (sql, values) => session.query(sql, values),
                 getTransactionStatus: () => session.getTransactionStatus(),
                 dispose: (disposition) => {
-                  if (session.dispose(disposition) !== true)
-                    throw unconfirmed();
+                  if (!dispose(session, disposition)) throw unconfirmed();
                 },
               }
             );

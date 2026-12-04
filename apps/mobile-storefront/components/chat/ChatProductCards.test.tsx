@@ -68,6 +68,14 @@ describe('ChatProductCards', () => {
       })
     ).toBeOnTheScreen();
     expect(screen.queryByText('₦200,000')).toBeNull();
+    expect(
+      screen.getByTestId('chat-product-image', { includeHiddenElements: true })
+    ).toHaveProp('source', [
+      expect.objectContaining({
+        width: expect.any(Number),
+        height: expect.any(Number),
+      }),
+    ]);
   });
 
   it('formats the price in the current merchant currency', () => {

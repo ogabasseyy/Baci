@@ -34,9 +34,10 @@ export async function readShoppingChatReply(
   const errorDocument =
     mediaType === 'text/html' ||
     mediaType === 'application/xhtml+xml' ||
-    /^<(?:!--|!doctype\b|\?xml\b|(?:html|head|body|title|div|main|p|h[1-6]|script|style|area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)(?=[\s/>]))/i.test(
+    /^<(?:!--|!doctype\b|\?xml\b|(?:html|head|body|title|div|main|p|h[1-6]|script|style|area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr|article|aside|footer|header|nav|section|summary)(?=[\s/>]))/i.test(
       text
     ) ||
+    /^<[a-z][\w:.-]*(?:\s+[\w:.-]+\s*=|[^<>]*\/\s*>)/i.test(text) ||
     (text.startsWith('<') && /<\/[a-z][\w:-]*\s*>/i.test(text));
   if (errorDocument) return incompleteReply;
   if (!versioned && !structured && mediaType !== 'application/json') {

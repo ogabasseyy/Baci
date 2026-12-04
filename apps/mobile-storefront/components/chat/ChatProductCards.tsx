@@ -5,8 +5,11 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMerchant } from '@/hooks/use-merchant';
+import { createSafeBoundedImageSource } from '@/lib/safe-bounded-image-source';
 import { useUIStore } from '@/stores/ui-store';
 import { getChatDisplayProducts } from './get-chat-display-products';
+
+const CARD_IMAGE_SIZE = 52;
 
 interface Props {
   events: StorefrontAgentUiEvent[];
@@ -65,8 +68,15 @@ export function ChatProductCards({ events, colors }: Props) {
       >
         {thumbnailUrl ? (
           <Image
-            source={thumbnailUrl}
+            testID="chat-product-image"
+            source={createSafeBoundedImageSource({
+              uri: thumbnailUrl,
+              width: CARD_IMAGE_SIZE,
+              height: CARD_IMAGE_SIZE,
+            })}
             contentFit="contain"
+            enforceEarlyResizing
+            autoplay={false}
             accessible={false}
             style={[cardStyles.image, { backgroundColor: colors.muted }]}
           />
@@ -107,7 +117,7 @@ const cardStyles = StyleSheet.create({
     padding: 8,
   },
   description: { flex: 1, gap: 4 },
-  image: { borderRadius: 6, height: 52, width: 52 },
+  image: { borderRadius: 6, height: CARD_IMAGE_SIZE, width: CARD_IMAGE_SIZE },
   name: { fontSize: 14, fontWeight: '600' },
   placeholder: { alignItems: 'center', justifyContent: 'center' },
 });

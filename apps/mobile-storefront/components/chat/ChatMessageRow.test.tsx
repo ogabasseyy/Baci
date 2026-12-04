@@ -4,6 +4,10 @@ import { Linking } from 'react-native';
 import { ChatMessageRow } from './ChatMessageRow';
 import type { ChatMessage } from './types';
 
+jest.mock('@/hooks/use-merchant', () => ({
+  useMerchant: () => ({ data: { payout_currency: 'NGN' } }),
+}));
+
 const colors = {
   border: '#DDDDDD',
   card: '#FFFFFF',

@@ -219,6 +219,8 @@ describe('iOS shopping chat transport', () => {
     ['temporarily unavailable', 'text/html'],
     ['<div>Temporarily unavailable</div>', 'text/plain'],
     ['<hr>Temporarily unavailable', 'text/plain'],
+    ['<section aria-label="error">Temporarily unavailable', 'text/plain'],
+    ['<failure-code/>Temporarily unavailable', 'text/plain'],
     ['<service-error>Temporarily unavailable</service-error>', 'text/plain'],
   ])('rejects an HTML error response: %s', async (text, contentType) => {
     await expect(

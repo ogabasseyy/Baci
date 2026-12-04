@@ -1,4 +1,6 @@
 import { metaRepairFeed } from '@/config/meta-repair-feed';
+import { getProductSeoMoneyCandidates } from '@/lib/get-product-seo-money-candidates';
+import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
 import { buildRepairQuoteFeedLink } from '@/lib/storefront-repairs/repair-quote-link';
 import type { RepairFeedItem } from '@/lib/storefront-repairs/repairs-feed-data';
 import { escapeXml } from '@/lib/xml-utils';
@@ -51,40 +53,34 @@ function buildItemTitle(item: RepairFeedItem): string {
 function hasStartingPriceNotice(
   description: string,
   price: number,
-  currencyMarkers: ReadonlySet<string>
+  currency: string
 ): boolean {
   if (/\bstarting prices?\b/i.test(description)) {
     return true;
   }
 
-  const amounts = description.matchAll(
-    /\b(?:starting (?:at|from)|prices? (?:starts? (?:at|from)|from)|from)\s+(\p{Sc}|naira|[a-z]{1,3})?\s*(\d+(?:[.,]\d+)*)(?![\w:]|[.,]\d)(?:\s*(\p{Sc}|naira\b|[a-z]{3}\b))?/giu
-  );
-  return Array.from(amounts).some(([, prefix, amount, suffix]) => {
-    // Ordinary words after the amount can match the optional suffix group.
-    const marker =
-      prefix ||
-      (suffix && /^(?:\p{Sc}|[A-Z]{3}|naira)$/u.test(suffix)
-        ? suffix
-        : undefined);
-    if (marker && !currencyMarkers.has(marker.toUpperCase())) {
+  return getProductSeoMoneyCandidates(description).some((candidate) => {
+    if (
+      candidate.amount !== price ||
+      (candidate.marker && !candidate.currencies.includes(currency))
+    ) {
       return false;
     }
-    const usesDecimalComma = /,\d{1,2}$/.test(amount);
-    const usesPeriodGrouping = /^\d{1,3}(?:\.\d{3})+$/.test(amount);
-    const normalized = usesDecimalComma
-      ? amount.replaceAll('.', '').replace(',', '.')
-      : usesPeriodGrouping
-        ? amount.replaceAll('.', '')
-        : amount.replaceAll(',', '');
-    return Number(normalized) === price;
+    // A bare number before a colon may be a time, as in “starting at 9:00”.
+    if (!candidate.marker && /^:\d/.test(description.slice(candidate.end))) {
+      return false;
+    }
+    const prefix = description.slice(0, candidate.start);
+    return /\b(?:starting (?:at|from)|prices? starts? at|from)\s+$/i.test(
+      prefix
+    );
   });
 }
 
 function buildItemDescription(
   item: RepairFeedItem,
   merchantName: string,
-  currencyMarkers: ReadonlySet<string>
+  currency: string
 ): string {
   const description = limitText(
     item.description?.trim() || `${buildItemTitle(item)} from ${merchantName}.`,
@@ -92,7 +88,7 @@ function buildItemDescription(
   );
   const listingDescription =
     item.isFromPrice &&
-    !hasStartingPriceNotice(description, item.price, currencyMarkers)
+    !hasStartingPriceNotice(description, item.price, currency)
       ? `Starting price. Final quote is confirmed after inspection. ${description}`
       : description;
   const paddedDescription =
@@ -111,14 +107,12 @@ function resolveItemImage(
 
 function buildItemXml(args: {
   currency: string;
-  currencyMarkers: ReadonlySet<string>;
   imageUrl: string;
   item: RepairFeedItem;
   link: string;
   merchantName: string;
 }): string {
-  const { currency, currencyMarkers, imageUrl, item, link, merchantName } =
-    args;
+  const { currency, imageUrl, item, link, merchantName } = args;
   const brandLabel = limitText(
     item.deviceBrand.trim(),
     metaRepairFeed.customLabelMax
@@ -131,7 +125,7 @@ function buildItemXml(args: {
   const lines = [
     `        <g:id>${escapeXml(item.quoteId)}</g:id>`,
     `        <g:title>${escapeXml(buildItemTitle(item))}</g:title>`,
-    `        <g:description>${escapeXml(buildItemDescription(item, merchantName, currencyMarkers))}</g:description>`,
+    `        <g:description>${escapeXml(buildItemDescription(item, merchantName, currency))}</g:description>`,
     // Repair slots are always bookable — there is no inventory concept for a
     // service quote, unlike physical product stock.
     '        <g:availability>in stock</g:availability>',
@@ -168,23 +162,7 @@ export function generateRepairsFacebookFeed(
   merchant: RepairsFeedMerchant,
   baseUrl: string
 ): string {
-  const currency = merchant.payout_currency?.trim().toUpperCase() || 'NGN';
-  const currencyMarkers = new Set([currency]);
-  if (/^[A-Z]{3}$/.test(currency)) {
-    const formatter = new Intl.NumberFormat('en', {
-      style: 'currency',
-      currency,
-      currencyDisplay: 'narrowSymbol',
-    });
-    const symbol = formatter
-      .formatToParts(0)
-      .find((part) => part.type === 'currency')?.value;
-    if (symbol) currencyMarkers.add(symbol.toUpperCase());
-  }
-  if (currency === 'NGN') {
-    currencyMarkers.add('N');
-    currencyMarkers.add('NAIRA');
-  }
+  const currency = normalizeCurrencyCode(merchant.payout_currency) || 'NGN';
   const brandName = merchant.business_name;
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
   const fallbackImageUrl = merchant.logo_url || null;
@@ -198,7 +176,6 @@ export function generateRepairsFacebookFeed(
 
       return buildItemXml({
         currency,
-        currencyMarkers,
         imageUrl,
         item,
         link: buildRepairQuoteFeedLink(

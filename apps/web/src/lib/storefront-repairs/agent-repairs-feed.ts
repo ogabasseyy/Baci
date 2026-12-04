@@ -32,7 +32,7 @@ function buildEntry(
   merchant: AgentRepairsFeedMerchant,
   baseUrl: string
 ): AgentRepairsFeedEntry {
-  const currency = merchant.payout_currency || 'NGN';
+  const currency = normalizeCurrencyCode(merchant.payout_currency) || 'NGN';
   const imageLink =
     item.productImageUrl || item.deviceImageUrl || merchant.logo_url || null;
   const partQuality = item.partQuality?.trim();
@@ -87,3 +87,4 @@ export function generateAgentRepairsFeed(
 }
 
 import { metaRepairFeed } from '@/config/meta-repair-feed';
+import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';

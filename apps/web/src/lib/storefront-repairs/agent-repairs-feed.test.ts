@@ -108,6 +108,15 @@ describe('generateAgentRepairsFeed', () => {
     expect(entry.part_quality).toBeUndefined();
   });
 
+  it('normalizes the merchant currency before writing the feed', () => {
+    const [line] = generateAgentRepairsFeed(
+      [baseItem],
+      { ...merchant, payout_currency: ' ngn ' },
+      'https://ogabassey.com'
+    );
+    expect(JSON.parse(line).price_currency).toBe('NGN');
+  });
+
   it('omits optional fields when no image or description is available', () => {
     const [line] = generateAgentRepairsFeed(
       [

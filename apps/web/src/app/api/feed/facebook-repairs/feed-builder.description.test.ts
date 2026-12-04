@@ -114,6 +114,7 @@ describe('repair feed descriptions', () => {
   it.each([
     'From £25,000 including fitting.',
     'From ₦99 including fitting.',
+    'From 25,000 gbp including fitting.',
   ])('discloses the feed price when description copy differs (%s)', (description) => {
     const xml = generateRepairsFacebookFeed(
       [{ ...baseItem, description }],

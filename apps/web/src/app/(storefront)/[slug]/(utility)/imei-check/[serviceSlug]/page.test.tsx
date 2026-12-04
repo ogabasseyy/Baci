@@ -54,6 +54,7 @@ describe('IMEI service pages', () => {
       screen.getByRole('heading', { level: 1, name: title })
     ).toBeVisible();
     expect(screen.getByText(`₦${price}`)).toBeVisible();
+    expect(screen.getByText(/temporarily unavailable/i)).toBeVisible();
     expect(
       screen.getByRole('link', { name: 'Open IMEI checker' })
     ).toHaveAttribute('href', `https://ogabassey.com/imei-check#${slug}`);

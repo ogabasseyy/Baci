@@ -37,7 +37,7 @@ describe('useImeiTierSelection', () => {
       result.current.onChangeImei('C02ABCDE1234');
     });
     act(() => {
-      window.history.replaceState(null, '', '/imei-check#sim-lock');
+      window.history.replaceState(null, '', '/imei-check#SIM-LOCK');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(result.current.device).toBe('smartphone');

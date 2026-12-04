@@ -67,7 +67,7 @@ export function useImeiTierSelection(): UseImeiTierSelectionResult {
       setBrand(DEFAULT_BRAND);
       setImei('');
       setSelectedTier(tier);
-      setShowAllServices(tier === 'simLock');
+      if (tier === 'simLock') setShowAllServices(true);
     }
 
     applyServiceLink();

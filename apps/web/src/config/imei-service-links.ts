@@ -8,7 +8,7 @@ export const IMEI_SERVICE_LINKS = {
 } as const satisfies Record<string, ImeiServiceTierKey>;
 
 export function getLinkedImeiService(hash: string) {
-  const slug = hash.slice(1);
+  const slug = hash.slice(1).trim().toLowerCase();
   return hash.startsWith('#') && Object.hasOwn(IMEI_SERVICE_LINKS, slug)
     ? IMEI_SERVICE_LINKS[slug as keyof typeof IMEI_SERVICE_LINKS]
     : null;

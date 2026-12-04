@@ -104,7 +104,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
 
     setNeedsSignIn(false);
     submitting.current = true;
-    // Counts valid submissions even if sign-in, payment, or fulfillment later fails.
+    // Count valid form submissions, including retries and sign-in or payment failures.
+    // This event measures submission activity, not unique paid lookups.
     // The source is filterable so report follow-ups can be excluded from primary attempts.
     captureClientEvent('imei_check_attempted', {
       merchant_slug: merchantSlug,

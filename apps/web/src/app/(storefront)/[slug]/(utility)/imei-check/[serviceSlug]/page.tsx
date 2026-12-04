@@ -118,6 +118,11 @@ export default async function ImeiServicePage(props: PageProps) {
           >
             Open IMEI checker
           </a>
+          <p className="text-sm leading-relaxed">
+            The checker confirms current availability before payment. If this
+            check is temporarily unavailable, you can choose another check or
+            try again later.
+          </p>
         </header>
         <section className="space-y-3">
           <h2 className="text-xl font-semibold">What the report shows</h2>

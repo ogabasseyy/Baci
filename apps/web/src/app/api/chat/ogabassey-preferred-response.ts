@@ -1,6 +1,5 @@
 import type { AiChatProvider } from '@/env';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
 import { tryFastCatalogResponse } from './fast-catalog-response';
 import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
@@ -46,9 +45,11 @@ export async function tryOgabasseyPreferredResponse(
     }
     const action = buildOgabasseyOrderAction(messages);
     if (action) {
+      const supportsOrderActions =
+        request.headers.get('x-baci-chat-order-actions') === '1';
       const response = new Response(
         'You can securely view your order and payment status or request a cancellation from your account. Choose an order and confirm before any cancellation.' +
-          (acceptsAgentUi(request)
+          (supportsOrderActions
             ? ''
             : '\n\nhttps://ogabassey.com/account/orders'),
         {
@@ -58,7 +59,7 @@ export async function tryOgabasseyPreferredResponse(
           },
         }
       );
-      if (request.headers.get('x-baci-chat-order-actions') === '1') {
+      if (supportsOrderActions) {
         response.headers.set('x-baci-chat-action', action);
       }
       return withChatTenantHeader(

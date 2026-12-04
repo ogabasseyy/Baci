@@ -28,6 +28,18 @@ import { planShoppingTurn } from './plan-shopping-turn';
 import { rankPhoneSpecs } from './rank-phone-specs';
 import type { ShoppingState } from './shopping-state';
 
+function matchesNamedPhones(
+  named: ReturnType<typeof matchOgabasseyPhoneModels>,
+  targets: string[]
+) {
+  if (named.length > 1)
+    return (
+      named.length === targets.length &&
+      named.every(({ model }, index) => targets[index] === model)
+    );
+  return !named.length || !targets.length || targets.includes(named[0].model);
+}
+
 export async function runPhoneShoppingTurn(input: {
   messages: OgabasseyChatTurn[];
   tenant: AgenticChatTenant;
@@ -87,17 +99,14 @@ export async function runPhoneShoppingTurn(input: {
           budget: { currency: tenant.currencyCode, ...localBudget.price },
         }
       : plan;
-  const plannedIntent = validatedPlan
+  const proposedIntent = validatedPlan
     ? compileShoppingIntent(validatedPlan, tenant.currencyCode, prior)
     : null;
-  if (plan && !plannedIntent) return null;
-  if (
-    plannedIntent &&
-    latestModels.length === 1 &&
-    plannedIntent.targets.length &&
-    !plannedIntent.targets.includes(latestModels[0].model)
-  )
-    return null;
+  if (plan && !proposedIntent) return null;
+  const plannedIntent =
+    proposedIntent && matchesNamedPhones(latestModels, proposedIntent.targets)
+      ? proposedIntent
+      : null;
   if (!plannedIntent && !input.legacyFallback) return null;
   const reply = await answerPhoneShopping({
     messages,

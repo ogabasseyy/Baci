@@ -65,7 +65,7 @@ it('pins an ordinal reference to the matching previously displayed product ID', 
   const reference = {
     ...plan,
     intent: 'lookup' as const,
-    targets: [{ ...plan.targets[0], reference: 0 }],
+    targets: [{ ...prior.targets[0], reference: 0 }],
   };
   const previous = { ...prior, productIds: [productId] };
   expect(
@@ -77,6 +77,20 @@ it('pins an ordinal reference to the matching previously displayed product ID', 
         ...reference,
         targets: [{ ...reference.targets[0], model: 'iPhone 16' }],
       },
+      'NGN',
+      previous
+    )?.productIdFor(0)
+  ).toBeUndefined();
+  expect(
+    compileShoppingIntent(
+      { ...reference, targets: [{ ...reference.targets[0], storage: [512] }] },
+      'NGN',
+      previous
+    )?.productIdFor(0)
+  ).toBeUndefined();
+  expect(
+    compileShoppingIntent(
+      { ...reference, budget: { ...prior.budget, amount: 550000 } },
       'NGN',
       previous
     )?.productIdFor(0)

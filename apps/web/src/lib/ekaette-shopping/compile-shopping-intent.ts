@@ -13,6 +13,16 @@ const topics = {
   specs: 'key technical specifications',
 } as const;
 
+function sameOptions(
+  first: readonly (string | number)[],
+  second: readonly (string | number)[]
+) {
+  return (
+    first.length === second.length &&
+    first.every((value) => second.includes(value))
+  );
+}
+
 export function compileShoppingIntent(
   plan: ShoppingPlan,
   currency: string,
@@ -64,9 +74,20 @@ export function compileShoppingIntent(
     },
     productIdFor(index: number) {
       const reference = plan.targets[index]?.reference;
+      const previous =
+        reference === undefined ? undefined : prior?.targets[reference];
+      const current = targets[index];
       if (
         reference === undefined ||
-        prior?.targets[reference]?.model !== targets[index]?.model
+        !previous ||
+        !current ||
+        previous.model !== current.model ||
+        !sameOptions(previous.storage, current.storage) ||
+        !sameOptions(previous.colors, current.colors) ||
+        !sameOptions(previous.conditions, current.conditions) ||
+        prior?.budget?.amount !== plan.budget?.amount ||
+        prior?.budget?.exclusive !== plan.budget?.exclusive ||
+        prior?.budget?.currency !== plan.budget?.currency
       )
         return undefined;
       return prior?.productIds?.[reference];

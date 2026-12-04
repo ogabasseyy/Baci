@@ -116,6 +116,44 @@ it('reloads the exact price on a stateful follow-up and keeps only verified cata
   });
 });
 
+it('searches across separate catalog rows when the shopper changes storage', async () => {
+  const catalog = snapshot(495000);
+  const larger = {
+    ...catalog.value.product,
+    id: '33333333-3333-4333-8333-333333333333',
+    name: 'iPhone 15 512GB',
+    slug: 'iphone-15-512gb',
+    brand: 'Apple',
+    description: null,
+    image_url: null,
+  };
+  mock.search.mockResolvedValue({ products: [larger] });
+  mock.snapshot.mockResolvedValue({
+    ...catalog,
+    value: { kind: 'product', product: larger },
+  });
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [{ ...plan.targets[0], storage: [512], reference: 0 }],
+  });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], storage: [256] }],
+      budget: null,
+      productIds: [id],
+    },
+    messages: [user('Show me that phone in 512 GB instead')],
+  });
+  expect(mock.lookup).not.toHaveBeenCalled();
+  expect(turn?.reply.text).toContain('₦495,000');
+  expect(turn?.reply.events[0]?.products).toMatchObject([
+    { slug: larger.slug, price: 495000 },
+  ]);
+  expect(turn?.state?.productIds).toEqual([larger.id]);
+});
+
 it('preserves unlimited inventory when the PDP shows zero counted units', async () => {
   const unlimited = snapshot(450000);
   mock.snapshot.mockResolvedValueOnce({
@@ -145,6 +183,25 @@ it('does not silently substitute a model selected by the planner for an explicit
     runPhoneShoppingTurn({
       ...options(),
       messages: [user('Do you have an iPhone 16?')],
+    })
+  ).resolves.toBeNull();
+  expect(mock.search).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['iPhone 16', 'Samsung Galaxy S24'],
+  ['Samsung Galaxy S24', 'iPhone 15'],
+  ['iPhone 15'],
+])('keeps all explicit comparison operands and their order: %j', async (...models) => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'recommend',
+    targets: models.map((model) => ({ ...plan.targets[0], model })),
+  });
+  await expect(
+    runPhoneShoppingTurn({
+      ...options(),
+      messages: [user('Compare iPhone 15 and Samsung Galaxy S24')],
     })
   ).resolves.toBeNull();
   expect(mock.search).not.toHaveBeenCalled();

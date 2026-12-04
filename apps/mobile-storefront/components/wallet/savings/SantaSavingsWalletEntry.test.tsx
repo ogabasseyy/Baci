@@ -80,6 +80,60 @@ it('lets the shopper retry the first campaign request if it fails', () => {
   expect(refetch).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  'open',
+  'closed',
+] as const)('offers retry after a failed refresh instead of showing the cached %s entry', (phase) => {
+  const data = {
+    phase,
+    autoDebitEnabled: false,
+    plan:
+      phase === 'open'
+        ? null
+        : {
+            goalId: 'santa-goal',
+            device: 'Test device',
+            devicePrice: 100,
+            targetPercent: 80,
+            saved: 0,
+            target: 80,
+            canWrite: false,
+            requiresGoodDeed: true,
+            decision: null,
+            verifiedAmount: null,
+          },
+  };
+  const refetch =
+    jest.fn<ReturnType<typeof useSantaSavings>['campaign']['refetch']>();
+  showCampaign({ data });
+  const view = render(<SantaSavingsWalletEntry />);
+  expect(
+    screen.getByRole('button', { name: 'Santa Savings Challenge' })
+  ).toBeOnTheScreen();
+
+  showCampaign({ data, isError: true, refetch });
+  view.rerender(<SantaSavingsWalletEntry />);
+  expect(
+    screen.queryByRole('button', { name: 'Santa Savings Challenge' })
+  ).toBeNull();
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Retry Santa Savings Challenge' })
+  );
+  expect(refetch).toHaveBeenCalledTimes(1);
+
+  showCampaign({ data, isError: true, isFetching: true, refetch });
+  view.rerender(<SantaSavingsWalletEntry />);
+  expect(
+    screen.getByRole('button', { name: 'Retry Santa Savings Challenge' })
+  ).toBeDisabled();
+
+  showCampaign({ data, isError: false });
+  view.rerender(<SantaSavingsWalletEntry />);
+  expect(
+    screen.getByRole('button', { name: 'Santa Savings Challenge' })
+  ).toBeOnTheScreen();
+});
+
 it('opens the campaign from Wallet while enrollment is upcoming', () => {
   showCampaign({
     data: {

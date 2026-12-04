@@ -138,46 +138,51 @@ export function createAutoDebitSupabase({
 
       return createChain({ data: null, error: null });
     }),
-    rpc: vi.fn((name: string, args?: { p_action?: string }) => {
-      if (name === 'retire_expired_prior_day_santa_debits')
-        return Promise.resolve({ data: 0, error: null });
-      if (name === 'savings_goal_ids_bound_to_primary')
-        return Promise.resolve({ data: primaryBoundGoalIds, error: null });
-      if (name === 'get_santa_savings_auto_debit_cutoff')
-        return readSantaCutoff();
-      if (name === 'prepare_santa_savings_auto_debit')
-        return Promise.resolve({ data: preparedSantaDebit, error: null });
-      if (name === 'transition_santa_savings_auto_debit') {
-        if (args?.p_action === 'dispatch')
+    rpc: vi.fn(
+      (
+        name: string,
+        args?: { p_action?: string; p_dispatch_receipt?: string | null }
+      ) => {
+        if (name === 'retire_expired_prior_day_santa_debits')
+          return Promise.resolve({ data: 0, error: null });
+        if (name === 'savings_goal_ids_bound_to_primary')
+          return Promise.resolve({ data: primaryBoundGoalIds, error: null });
+        if (name === 'get_santa_savings_auto_debit_cutoff')
+          return readSantaCutoff();
+        if (name === 'prepare_santa_savings_auto_debit')
+          return Promise.resolve({ data: preparedSantaDebit, error: null });
+        if (name === 'authorize_santa_savings_auto_debit')
           return Promise.resolve({
             data: {
               outcome: 'dispatch_authorized',
               cutoff: '2026-12-25T23:00:00Z',
-              dispatchReceipt: '80000000-0000-4000-8000-000000000003',
+              dispatchReceipt: args?.p_dispatch_receipt,
             },
             error: null,
           });
+        if (name === 'transition_santa_savings_auto_debit') {
+          return Promise.resolve({
+            data: {
+              outcome: args?.p_action === 'recover' ? 'unchanged' : 'cancelled',
+            },
+            error: null,
+          });
+        }
         return Promise.resolve({
-          data: {
-            outcome: args?.p_action === 'recover' ? 'unchanged' : 'cancelled',
-          },
-          error: null,
+          data: [
+            {
+              contribution_id: 'contribution-1',
+              goal_current_amount: '120000',
+              goal_status: 'active',
+              success: true,
+              wallet_balance: '0',
+              wallet_transaction_id: 'wallet-debit-1',
+            },
+          ],
+          error: allocationError,
         });
       }
-      return Promise.resolve({
-        data: [
-          {
-            contribution_id: 'contribution-1',
-            goal_current_amount: '120000',
-            goal_status: 'active',
-            success: true,
-            wallet_balance: '0',
-            wallet_transaction_id: 'wallet-debit-1',
-          },
-        ],
-        error: allocationError,
-      });
-    }),
+    ),
   };
 
   return {

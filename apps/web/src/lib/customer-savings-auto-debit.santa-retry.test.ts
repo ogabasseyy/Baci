@@ -16,6 +16,7 @@ const now = new Date('2026-12-25T10:00:00Z');
 const cutoff = '2026-12-25T23:00:00Z';
 const open = { data: cutoff, error: null };
 const prepareRpc = 'prepare_santa_savings_auto_debit';
+const authorizeRpc = 'authorize_santa_savings_auto_debit';
 const transitionRpc = 'transition_santa_savings_auto_debit';
 const dispatchReceipt = '80000000-0000-4000-8000-000000000003';
 const failure = {
@@ -63,14 +64,19 @@ it.each([
         expired = false;
         return cancelled;
       }
-      if (args?.p_action === 'dispatch') {
-        state = 'dispatch_authorized';
-        return {
-          data: { outcome: 'dispatch_authorized', cutoff, dispatchReceipt },
-          error: null,
-        };
-      }
       return unchanged;
+    }
+    if (name === authorizeRpc) {
+      if (state !== 'prepared') return unchanged;
+      state = 'dispatch_authorized';
+      return {
+        data: {
+          outcome: 'dispatch_authorized',
+          cutoff,
+          dispatchReceipt: args?.p_dispatch_receipt,
+        },
+        error: null,
+      };
     }
     return fallback?.(name);
   });
@@ -106,9 +112,8 @@ it.each([
     expect.objectContaining({ reference: 'SVG-111111111111-2026-12-25' })
   );
   expect(call).toHaveBeenCalledWith(
-    transitionRpc,
+    authorizeRpc,
     expect.objectContaining({
-      p_action: 'dispatch',
       p_transaction_id: rowIds.transactionId,
     })
   );
@@ -141,21 +146,69 @@ it.each([
     },
     errored: 0,
   },
-])('never submits with an unknown authorization or a receipt from the previous Lagos day', async ({
+  {
+    response: {
+      data: { outcome: 'dispatch_authorized', cutoff, dispatchReceipt },
+      error: null,
+    },
+    errored: 0,
+    expireBetweenAwaits: true,
+  },
+  {
+    response: {
+      data: {
+        outcome: 'dispatch_authorized',
+        cutoff: '2026-12-24T09:00:00Z',
+        dispatchReceipt,
+      },
+      error: null,
+    },
+    errored: 0,
+    expireBetweenAwaits: true,
+    startAt: '2026-12-24T08:59:59Z',
+    expiresAt: '2026-12-24T09:00:00Z',
+  },
+])('leaves the debit unsent when its dispatch authorization is unknown or late', async ({
   response,
   errored,
+  expireBetweenAwaits,
+  startAt = '2026-12-24T22:59:59Z',
+  expiresAt = '2026-12-24T23:00:00Z',
 }) => {
-  const start = new Date('2026-12-24T22:59:59Z');
+  const start = new Date(startAt);
   const readExecutionTime = vi.fn(() => start);
   const fixture = createAutoDebitSupabase({ goals: [goal] });
   const fallback = fixture.supabase.rpc.getMockImplementation();
-  const rpc = vi.fn(async (name: string, args?: { p_action?: string }) => {
-    if (name === transitionRpc && args?.p_action === 'dispatch') {
-      readExecutionTime.mockReturnValue(new Date('2026-12-24T23:00:00Z'));
-      return response;
+  const rpc = vi.fn(
+    async (
+      name: string,
+      args?: { p_action?: string; p_dispatch_receipt?: string | null }
+    ) => {
+      if (name === authorizeRpc) {
+        const expire = () =>
+          readExecutionTime.mockReturnValue(new Date(expiresAt));
+        if (expireBetweenAwaits) {
+          // Advance the clock after the preparation helper returns and before the processor resumes.
+          void Promise.resolve()
+            .then(() => undefined)
+            .then(() => undefined)
+            .then(expire);
+        } else {
+          expire();
+        }
+        return response.data && 'dispatchReceipt' in response.data
+          ? {
+              ...response,
+              data: {
+                ...response.data,
+                dispatchReceipt: args?.p_dispatch_receipt,
+              },
+            }
+          : response;
+      }
+      return fallback?.(name, args);
     }
-    return fallback?.(name, args);
-  });
+  );
   const chargeAuthorizationFn = vi.fn();
   await expect(
     chargeDueCustomerSavingsGoals({
@@ -173,19 +226,56 @@ it.each([
     })
   ).resolves.toMatchObject({ errored, processed: 0 });
   expect(rpc).toHaveBeenCalledWith(
-    transitionRpc,
-    expect.objectContaining({ p_action: 'dispatch' })
+    authorizeRpc,
+    expect.objectContaining({ p_dispatch_receipt: expect.any(String) })
   );
-  expect(rpc).not.toHaveBeenCalledWith(
-    transitionRpc,
-    expect.objectContaining({ p_action: 'release' })
-  );
+  const receipt = rpc.mock.calls.find(([name]) => name === authorizeRpc)?.[1]
+    ?.p_dispatch_receipt;
+  const release = expect.objectContaining({ p_action: 'release' });
   const cancelAuthorized = expect.objectContaining({
     p_action: 'cancel_authorized',
-    p_dispatch_receipt: dispatchReceipt,
+    p_dispatch_receipt: receipt,
   });
-  if (errored)
+  if (errored) {
+    expect(rpc).toHaveBeenCalledWith(transitionRpc, release);
     expect(rpc).not.toHaveBeenCalledWith(transitionRpc, cancelAuthorized);
-  else expect(rpc).toHaveBeenCalledWith(transitionRpc, cancelAuthorized);
+  } else {
+    expect(rpc).not.toHaveBeenCalledWith(transitionRpc, release);
+    expect(rpc).toHaveBeenCalledWith(transitionRpc, cancelAuthorized);
+  }
   expect(chargeAuthorizationFn).not.toHaveBeenCalled();
+});
+
+it('settles an authorized Santa debit whose provider response arrives after cutoff', async () => {
+  const start = new Date('2026-12-25T22:59:59Z');
+  const readExecutionTime = vi.fn(() => start);
+  const { supabase } = createAutoDebitSupabase({ goals: [goal] });
+  const chargeAuthorizationFn = vi.fn().mockImplementation(async () => {
+    readExecutionTime.mockReturnValue(new Date(cutoff));
+    return { success: true as const, data: { status: 'success' } };
+  });
+  const creditWalletTopUpFn = vi.fn();
+  await expect(
+    chargeDueCustomerSavingsGoals({
+      now: start,
+      readExecutionTime,
+      chargeAuthorizationFn,
+      creditWalletTopUpFn,
+      loadSavedPaymentMethodFn: vi.fn().mockResolvedValue({
+        authorization_code: 'AUTH_test',
+        provider_customer_email: 'qa@example.invalid',
+      }),
+      supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
+    })
+  ).resolves.toMatchObject({ errored: 0, processed: 1 });
+  expect(chargeAuthorizationFn).toHaveBeenCalledOnce();
+  expect(creditWalletTopUpFn).toHaveBeenCalledOnce();
+  expect(supabase.rpc).toHaveBeenCalledWith(
+    'allocate_customer_savings_contribution',
+    expect.objectContaining({ p_goal_id: goal.id })
+  );
+  expect(supabase.rpc).not.toHaveBeenCalledWith(
+    transitionRpc,
+    expect.objectContaining({ p_action: 'cancel_authorized' })
+  );
 });

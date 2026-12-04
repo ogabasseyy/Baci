@@ -124,6 +124,19 @@ type SavingsAutoDebitDatabase = {
         };
         Returns: Json;
       };
+      authorize_santa_savings_auto_debit: {
+        Args: {
+          p_merchant_id: string;
+          p_goal_id: string;
+          p_idempotency_key: string;
+          p_gateway_reference: string;
+          p_transaction_id: string;
+          p_contribution_id: string;
+          p_saved_payment_method_id: string | null;
+          p_dispatch_receipt: string;
+        };
+        Returns: Json;
+      };
       transition_santa_savings_auto_debit: {
         Args: {
           p_merchant_id: string;

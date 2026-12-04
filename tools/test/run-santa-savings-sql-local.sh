@@ -97,6 +97,7 @@ SQL
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204193100_guard_santa_debit_live_amount_and_receipt.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204195045_retire_expired_prior_day_santa_debits.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204195614_expose_santa_savings_exact_cutoff.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204204644_authorize_santa_debits_with_worker_receipt.sql"
 
 "${psql[@]}" -v santa_unsent_checks="$worktree/tools/test/santa-savings-unsent-debit.sql" \
   -v santa_aging_checks="$worktree/tools/test/santa-savings-debit-aging.sql" <<'SQL'

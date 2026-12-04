@@ -7,11 +7,13 @@ import {
   updateSavingsAutoDebitTransaction,
 } from '@/lib/customer-savings-auto-debit-db';
 import {
+  cancelUnsentSantaAuthorization,
   prepareSantaDebitForDispatch,
   recoverExpiredSantaDebit,
 } from '@/lib/customer-savings-auto-debit-santa';
 import {
   asSavingsNumber,
+  getLagosParts,
   getSavingsAutoDebitPeriodKey,
   getSavingsAutoDebitReference,
   isSantaSavingsGoal,
@@ -94,7 +96,7 @@ export async function processSavingsGoal(
   const reference = getSavingsAutoDebitReference(goal.id, periodKey);
   const result = { goalId: goal.id, idempotencyKey, reference };
   const santaScope = isSantaSavingsGoal(goal)
-    ? { goal, idempotencyKey, periodKey, reference }
+    ? { goal, idempotencyKey, reference }
     : null;
   const existing = await getExistingSavingsContribution(
     input.supabase,
@@ -146,7 +148,7 @@ export async function processSavingsGoal(
   }
 
   const nowIso = input.now.toISOString();
-  const prepared = santaScope
+  const santaAuthorization = santaScope
     ? await prepareSantaDebitForDispatch({
         amount,
         nowIso,
@@ -154,6 +156,9 @@ export async function processSavingsGoal(
         supabase: input.supabase,
         readExecutionTime: input.readExecutionTime,
       })
+    : null;
+  const prepared = santaScope
+    ? santaAuthorization
     : await createSavingsAutoDebitClaim({
         amount,
         goal,
@@ -165,6 +170,20 @@ export async function processSavingsGoal(
       });
   if (!prepared) return { ...notDue, ...result };
   const { transactionId, contributionId } = prepared;
+  if (santaScope && santaAuthorization) {
+    const executionTime = input.readExecutionTime();
+    if (
+      !(executionTime.getTime() < santaAuthorization.cutoffAt) ||
+      getLagosParts(executionTime).date !== periodKey
+    ) {
+      await cancelUnsentSantaAuthorization(
+        input.supabase,
+        santaScope,
+        santaAuthorization
+      );
+      return { ...notDue, ...result };
+    }
+  }
   let charge: PaystackResult<ChargeAuthorizationResponse>;
   try {
     charge = await input.chargeAuthorizationFn({
@@ -196,6 +215,8 @@ export async function processSavingsGoal(
     return { ...result, status: 'failed' };
   }
 
+  // A dispatched debit may settle after cutoff. Apply the result to the
+  // authorized transaction and its existing contribution.
   await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {
     gateway_response: charge.success ? charge.data : charge,
     status:

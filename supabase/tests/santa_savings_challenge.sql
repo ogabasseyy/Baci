@@ -202,6 +202,8 @@ DECLARE
   prepared jsonb;
   payment_id uuid;
   contribution_id uuid;
+  acknowledgment jsonb;
+  worker_receipt uuid := gen_random_uuid();
 BEGIN
   INSERT INTO public.customers(id, merchant_id, user_id, email, first_name)
   VALUES (shopper, merchant, pg_temp.santa_id(3), 'santa-replay-debit@example.test', 'Debit fixture');
@@ -255,6 +257,31 @@ BEGIN
       AND wallet_transaction_id IS NULL AND processed_at IS NULL
       AND metadata->>'undispatched_idempotency_key' = payment_key
   ), 'Recovery must release both keys without provider dispatch or wallet settlement');
+  PERFORM pg_temp.santa_assert(public.authorize_santa_savings_auto_debit(
+    merchant, debit_goal, payment_key, provider_reference, payment_id, contribution_id, card, gen_random_uuid()
+  )->>'outcome' = 'unchanged', 'A delayed authorization must leave the retired pair untouched');
+
+  prepared := public.prepare_santa_savings_auto_debit(
+    merchant, debit_goal, shopper, 10, payment_key, provider_reference, scheduled_at
+  );
+  payment_id := (prepared->>'transactionId')::uuid;
+  contribution_id := (prepared->>'contributionId')::uuid;
+  acknowledgment := public.authorize_santa_savings_auto_debit(
+    merchant, debit_goal, payment_key, provider_reference, payment_id, contribution_id, card, worker_receipt
+  );
+  PERFORM pg_temp.santa_assert(acknowledgment->>'outcome' = 'dispatch_authorized'
+    AND (acknowledgment->>'dispatchReceipt')::uuid = worker_receipt,
+    'The database must bind the receipt the worker already holds');
+  PERFORM pg_temp.santa_assert(public.transition_santa_savings_auto_debit(
+    merchant, debit_goal, payment_key, provider_reference, 'cancel_authorized', payment_id, contribution_id, NULL, worker_receipt
+  )->>'outcome' = 'cancelled', 'The worker receipt must retire a committed authorization whose acknowledgment was lost');
+  PERFORM pg_temp.santa_assert(EXISTS (
+    SELECT 1 FROM public.transactions WHERE id = payment_id AND status = 'cancelled'
+      AND gateway_reference = provider_reference AND gateway_response IS NULL
+  ) AND EXISTS (
+    SELECT 1 FROM public.customer_savings_contributions WHERE id = contribution_id
+      AND status = 'cancelled' AND idempotency_key = payment_key AND wallet_transaction_id IS NULL
+  ), 'Retiring an acknowledged or unacknowledged authorization must keep its canonical keys');
   RESET ROLE;
 END;
 $$;

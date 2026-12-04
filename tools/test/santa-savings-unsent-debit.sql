@@ -9,7 +9,7 @@ DECLARE
   other_merchant uuid := '10000000-0000-4000-8000-000000000099';
   shopper uuid := '20000000-0000-4000-8000-000000000003';
   saved_method uuid := '50000000-0000-4000-8000-000000000003';
-  dispatch_receipt uuid;
+  dispatch_receipt uuid := gen_random_uuid();
   goal uuid;
   txn uuid;
   contribution uuid;
@@ -125,10 +125,9 @@ BEGIN
   RESET ROLE;
   UPDATE public.merchant_feature_settings SET customer_device_savings_auto_debit_enabled=true WHERE merchant_id=m;
   SET LOCAL ROLE service_role;
-  dispatch_result := public.transition_santa_savings_auto_debit(m, goal, daily_key, provider_reference, 'dispatch', txn, contribution, saved_method, NULL);
-  dispatch_receipt := (dispatch_result->>'dispatchReceipt')::uuid;
-  IF dispatch_result->>'outcome' <> 'dispatch_authorized' OR dispatch_receipt IS NULL THEN
-    RAISE EXCEPTION 'Expected to authorize the fresh preparation once';
+  dispatch_result := public.authorize_santa_savings_auto_debit(m, goal, daily_key, provider_reference, txn, contribution, saved_method, dispatch_receipt);
+  IF dispatch_result->>'outcome' <> 'dispatch_authorized' OR (dispatch_result->>'dispatchReceipt')::uuid IS DISTINCT FROM dispatch_receipt THEN
+    RAISE EXCEPTION 'Expected to authorize the fresh preparation once and echo the worker receipt';
   END IF;
   IF public.transition_santa_savings_auto_debit(m, goal, daily_key, provider_reference, 'dispatch', txn, contribution, saved_method, NULL)->>'outcome' <> 'unchanged' THEN
     RAISE EXCEPTION 'A second worker cannot authorize the same preparation';

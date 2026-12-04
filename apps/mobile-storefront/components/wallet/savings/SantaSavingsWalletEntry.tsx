@@ -14,7 +14,13 @@ export function SantaSavingsWalletEntry() {
   const isAppActive = useAppActive();
   const { campaign } = useSantaSavings('wallet', isFocused && isAppActive);
   const status = campaign.data;
-  if (!status && campaign.isError) {
+  if (
+    status?.phase === 'disabled' ||
+    (status?.phase === 'closed' && !status.plan)
+  ) {
+    return null;
+  }
+  if (campaign.isError) {
     return (
       <Pressable
         accessibilityRole="button"
@@ -31,13 +37,7 @@ export function SantaSavingsWalletEntry() {
       </Pressable>
     );
   }
-  if (
-    !status ||
-    status.phase === 'disabled' ||
-    (status.phase === 'closed' && !status.plan)
-  ) {
-    return null;
-  }
+  if (!status) return null;
   const closingTime =
     status.phase === 'closed' ? null : formatSantaClosingTime(status.closesAt);
   const subtitle = closingTime

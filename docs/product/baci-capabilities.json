@@ -261,7 +261,7 @@
         "supabase/migrations/20261203204900_builder_pilot_qualification_grant.sql",
         "supabase/migrations/20261203205000_builder_pilot_qualification_lease.sql",
         "apps/builder-execution-proxy/worker.mjs",
-        "apps/builder-execution-proxy/worker.preview-fetch-context.mjs",
+        "packages/shared/src/experience/private-preview-fetch-context.mts",
         "apps/web/tools/experience-runner/preview-delivery.ts"
       ]
     },

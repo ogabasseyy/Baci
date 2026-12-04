@@ -60,7 +60,11 @@ health signals without retaining request paths or headers. Per-request forensic
 history and counts by rejection cause are unavailable with invocation logs,
 traces, and Logpush disabled.
 
-Run the local relay regression with
-`node --test apps/builder-execution-proxy/worker.*.test.mjs`. Before opening
+From the workspace root, run the local relay regression with
+`node --test apps/builder-execution-proxy/worker.*.test.mjs` and the shared
+browser-context matrix with
+`pnpm --filter @baci/shared exec vitest run src/experience/private-preview-fetch-context.test.ts`.
+Wrangler bundles the shared policy from the workspace into the Worker output.
+Before opening
 pilot access, verify a synthetic preview renders through the builder frame,
 and verify expired tickets and direct origin requests are denied.

@@ -1,4 +1,4 @@
-import { hasPrivatePreviewFetchContext } from './worker.preview-fetch-context.mjs';
+import { hasPrivatePreviewFetchContext } from '../../packages/shared/src/experience/private-preview-fetch-context.mts';
 
 const executionOrigin = 'https://baci-builder-output.ogabassey-ai.workers.dev';
 const origin = 'https://builder-output-origin.usebaci.com';

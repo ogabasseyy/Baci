@@ -157,6 +157,24 @@ describe('worker-preview-launch + production pilot', () => {
     });
 
     let jobStatus = 'queued';
+    const claimPilotLease = vi.fn(async (signal: AbortSignal) => {
+      signal.throwIfAborted();
+      jobStatus = 'running';
+      return { data: true, error: null };
+    });
+    const rpc = vi.fn((name: string) => {
+      if (name === 'experience_lease_pilot_build') {
+        return { abortSignal: claimPilotLease };
+      }
+      if (name === 'experience_finalize_build') {
+        jobStatus = 'finalized';
+        return Promise.resolve({ data: buildId, error: null });
+      }
+      if (name === 'experience_create_preview_binding') {
+        return Promise.resolve({ data: 'binding-1', error: null });
+      }
+      return Promise.resolve({ data: true, error: null });
+    });
     const ctx = {
       merchantId,
       actorUserId: 'owner-user',
@@ -168,30 +186,7 @@ describe('worker-preview-launch + production pilot', () => {
             error: null,
           }),
         },
-        rpc: vi.fn(async (name: string) => {
-          if (name === 'experience_claim_build') {
-            jobStatus = 'running';
-            return {
-              data: {
-                id: jobId,
-                artifact_id: artifactId,
-                source_digest: manifestSourceDigest,
-                attempt_nonce: attemptNonce,
-                status: 'running',
-                expires_at: '2099-01-01T00:00:00.000Z',
-              },
-              error: null,
-            };
-          }
-          if (name === 'experience_finalize_build') {
-            jobStatus = 'finalized';
-            return { data: buildId, error: null };
-          }
-          if (name === 'experience_create_preview_binding') {
-            return { data: 'binding-1', error: null };
-          }
-          return { data: true, error: null };
-        }),
+        rpc,
         from: (table: string) => {
           const q = {
             select: () => q,
@@ -248,6 +243,17 @@ describe('worker-preview-launch + production pilot', () => {
       jobId,
       idempotencyKey: retryKey,
     });
+    expect(rpc).toHaveBeenCalledWith('experience_lease_pilot_build', {
+      p_merchant: merchantId,
+      p_connection: null,
+      p_version: null,
+      p_job: jobId,
+      p_attempt: attemptNonce,
+      p_claim: true,
+    });
+    expect(claimPilotLease).toHaveBeenCalledExactlyOnceWith(
+      expect.any(AbortSignal)
+    );
     expect(finalized.buildId).toBe(buildId);
     expect(
       runnerKinds.filter((k) => k === 'storefront-worker-build')
@@ -256,7 +262,8 @@ describe('worker-preview-launch + production pilot', () => {
       expect.objectContaining({
         workerBuildDigest: compiledWorker.buildDigest,
       }),
-      expect.objectContaining({ actorUserId: 'owner-user', merchantId })
+      expect.objectContaining({ actorUserId: 'owner-user', merchantId }),
+      expect.any(AbortSignal)
     );
 
     const launch = (await integration.owner.createPreviewLaunch(ctx, {

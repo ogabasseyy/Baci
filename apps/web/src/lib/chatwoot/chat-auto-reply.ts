@@ -7,8 +7,8 @@ import {
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
   type ChatAutoReply,
 } from '@/schemas/chat-auto-reply';
-import { CHAT_SANTA_OFFERS_KEY } from '@/schemas/chat-santa-offer';
 import type { ChatWebhookMessageCreated } from '@/schemas/chat-webhook';
+import { buildAssistantReplyAttributes } from './build-assistant-reply-attributes';
 import {
   getConversationSnapshot,
   postAssistantMessage,
@@ -35,7 +35,6 @@ import {
   normalizeChatEventText,
 } from './chat-event-intake';
 import { alertMerchantOfHandover } from './chat-handover-alert';
-
 import { prepareChatwootProductCards } from './prepare-product-cards';
 
 const HANDOVER_MESSAGE =
@@ -219,9 +218,7 @@ export async function runChatAutoReply(
   const sent = await postAssistantMessage(binding, {
     conversationId,
     content: result.reply.reply,
-    contentAttributes: result.santaOffers?.length
-      ? { [CHAT_SANTA_OFFERS_KEY]: result.santaOffers }
-      : undefined,
+    contentAttributes: buildAssistantReplyAttributes(result),
     checkoutName: result.checkoutName
       ? { for_message_id: event.id, ...result.checkoutName }
       : undefined,

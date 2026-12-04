@@ -1,0 +1,44 @@
+import { expect, it, vi } from 'vitest';
+import { planShoppingTurn } from './plan-shopping-turn';
+
+const mock = vi.hoisted(() => ({ generate: vi.fn(), providers: vi.fn() }));
+vi.mock('@/ai/generate-object-with-chain', () => ({
+  generateObjectWithChain: mock.generate,
+}));
+vi.mock('@/app/api/chat/ogabassey-model-providers', () => ({
+  OGABASSEY_MODEL_PROVIDER_OPTIONS: {},
+  getOgabasseyPreferredProviders: mock.providers,
+}));
+
+it('asks the model to update a bounded shopping state and excludes an earlier personal turn', async () => {
+  const state = {
+    version: 1 as const,
+    targets: [
+      { model: 'iphone 15', storage: [], colors: ['blue'], conditions: [] },
+    ],
+    budget: null,
+  };
+  const result = {
+    intent: 'lookup',
+    targets: [{ ...state.targets[0], colors: [] }],
+    budget: null,
+    priority: null,
+  };
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({ object: result });
+  await expect(
+    planShoppingTurn({
+      currency: 'NGN',
+      messages: [
+        { role: 'user', content: 'My email is shopper@example.invalid' },
+        { role: 'user', content: 'Show me a blue iPhone 15' },
+        { role: 'user', content: 'Any colour is fine now' },
+      ],
+      prior: state,
+      timeoutMs: 3000,
+    })
+  ).resolves.toEqual(result);
+  const call = mock.generate.mock.calls[0][0];
+  expect(call.prompt).toContain('Any colour is fine now');
+  expect(call.prompt).not.toContain('shopper@example.invalid');
+});

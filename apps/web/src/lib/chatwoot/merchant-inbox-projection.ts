@@ -1,3 +1,4 @@
+import { shoppingStateSchema } from '@/lib/ekaette-shopping/shopping-state';
 import {
   chatComparisonCardSchema,
   chatDeliveryQuoteSchema,
@@ -88,7 +89,7 @@ function extractRichEkaetteAttachments(
   attributes: unknown
 ): Pick<
   MerchantInboxMessage,
-  'comparisonCard' | 'specHighlights' | 'deliveryQuote'
+  'comparisonCard' | 'specHighlights' | 'deliveryQuote' | 'shoppingState'
 > {
   if (attributes === null || typeof attributes !== 'object') return {};
   const record = attributes as Record<string, unknown>;
@@ -101,7 +102,9 @@ function extractRichEkaetteAttachments(
   const delivery = chatDeliveryQuoteSchema.safeParse(
     record.ekaette_delivery_quote
   );
+  const shopping = shoppingStateSchema.safeParse(record.ekaette_shopping_state);
   return {
+    ...(shopping.success ? { shoppingState: shopping.data } : {}),
     ...(comparison.success ? { comparisonCard: comparison.data } : {}),
     ...(specs.success ? { specHighlights: specs.data } : {}),
     ...(delivery.success ? { deliveryQuote: delivery.data } : {}),

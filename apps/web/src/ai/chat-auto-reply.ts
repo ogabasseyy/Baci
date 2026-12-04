@@ -37,8 +37,9 @@ import {
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { loadChatwootMerchantCurrency } from '@/lib/chatwoot/merchant-currency';
-import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { isSantaModeActive } from '@/lib/chatwoot/santa-mode';
+import type { ShoppingState } from '@/lib/ekaette-shopping/shopping-state';
+import { tryChatwootPhoneShopping } from '@/lib/ekaette-shopping/try-chatwoot-phone-shopping';
 import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
@@ -54,22 +55,12 @@ import {
   type checkoutNameSchema,
 } from '@/schemas/chat-auto-reply';
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
+import type { ChatAutoReplyProduct } from './chat-auto-reply-product';
 
 const OVERALL_TIMEOUT_MS = 20_000;
 const MAX_AGENT_STEPS = 4;
 
-export type ChatAutoReplyProduct = {
-  name: string;
-  slug: string;
-  imageUrl?: string;
-  productPath?: string;
-  brand?: string;
-  priceLabel?: string;
-  highlight?: string;
-  currency?: string;
-  initialProduct?: ChatwootProductCard;
-  storefrontOnly?: boolean;
-};
+export type { ChatAutoReplyProduct } from './chat-auto-reply-product';
 
 // The schema type depends on the mode, so the intent is compared as text.
 const isWishIntent = (intent: string | undefined) => intent === 'wish';
@@ -81,6 +72,7 @@ export type ChatAutoReplyResult =
       santaOffers?: ChatSantaOffer[];
       cards?: ChatAutoReplyProduct[];
       comparisonCard?: ChatComparisonCard;
+      shoppingState?: ShoppingState;
       specHighlights?: ChatSpecHighlight[];
       deliveryQuote?: ChatDeliveryQuote;
       suggestions?: ChatSuggestion[];
@@ -151,6 +143,22 @@ export async function generateChatAutoReply(input: {
         return extracted;
       }
     }
+    // Santa also needs in-chat add to cart: never grant a price nobody can use.
+    const santa =
+      checkoutEnabled &&
+      isSantaModeActive({
+        merchantId: input.merchantId,
+        santaTenantMerchantId: tenant.merchantId,
+      });
+    if (shoppingEnabled && !santa) {
+      const phone = await tryChatwootPhoneShopping({
+        tenant,
+        history: input.history,
+        question: input.question,
+        deadlineMs: startedAt + 10_500,
+      });
+      if (phone) return phone;
+    }
     // A failed or stalled search throws: an outage must never reach the model
     // as "no matching products", so the caller hands over instead.
     const [search, currency] = await withLookupDeadline(
@@ -176,13 +184,6 @@ export async function generateChatAutoReply(input: {
       input.question,
       CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
     ).value;
-    // Santa also needs in-chat add to cart: never grant a price nobody can use.
-    const santa =
-      checkoutEnabled &&
-      isSantaModeActive({
-        merchantId: input.merchantId,
-        santaTenantMerchantId: tenant.merchantId,
-      });
     const namedProduct = shoppingEnabled
       ? findNamedEkaetteProduct(question, search.products)
       : undefined;

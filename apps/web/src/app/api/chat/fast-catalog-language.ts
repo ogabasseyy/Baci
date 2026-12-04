@@ -12,11 +12,11 @@ export const PHONE_SIGNAL =
 export const LAPTOP_SIGNAL = /\b(?:laptops?|macbooks?|notebooks?)\b/i;
 export const TABLET_SIGNAL = /\b(?:tablets?|ipads?)\b/i;
 export const ACCESSORY_SIGNAL =
-  /\b(?:airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|screen[\s-]*protectors?|speakers?)\b/i;
+  /\b(?:airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|covers?|screen[\s-]*protectors?|speakers?)\b/i;
 
 export function normalizeAccessoryNouns(value: string): string {
   return value.replace(
-    /\b(?:chargers|cables|adapters|cases|headphones|headsets|earphones|earbuds|speakers|banks|protectors)\b/gi,
+    /\b(?:chargers|cables|adapters|cases|covers|headphones|headsets|earphones|earbuds|speakers|banks|protectors)\b/gi,
     (word) => word.slice(0, -1)
   );
 }
@@ -39,7 +39,7 @@ export function resolveCatalogCategory<T extends { slug: string }>(
       return categories.find(
         (candidate) => candidate.slug.toLowerCase() === 'earbuds'
       );
-    return /\b(?:chargers?|cables?|adapters?|cases?|screen[\s-]*protectors?|power[\s-]*banks?)\b/i.test(
+    return /\b(?:chargers?|cables?|adapters?|cases?|covers?|screen[\s-]*protectors?|power[\s-]*banks?)\b/i.test(
       text
     )
       ? categories.find(
@@ -171,7 +171,7 @@ export function hasAmbiguousProductBundle(text: string): boolean {
       'with '
     )
     .replace(
-      /\b(phones?|smartphones?|iphones?|laptops?|notebooks?|macbooks?|tablets?|ipads?|airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|screen[\s-]*protectors?|speakers?)\s*\+/gi,
+      /\b(phones?|smartphones?|iphones?|laptops?|notebooks?|macbooks?|tablets?|ipads?|airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|covers?|screen[\s-]*protectors?|speakers?)\s*\+/gi,
       '$1 + '
     );
   for (const part of separated.split(/\b(?:and|with|plus)\b|\s\+\s|[&,]/i)) {

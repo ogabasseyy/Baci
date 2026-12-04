@@ -21,6 +21,7 @@ import { fulfilSantaCartActions } from './santa-cart';
 import type { ChatMessage } from './types';
 
 const log = createLogger('ChatWidget');
+const SHOPPING_STATE_HEADER = 'x-baci-shopping-state';
 
 type RequestChatReplyArgs = {
   createMessageId: (prefix: 'ai' | 'error') => string;
@@ -68,7 +69,9 @@ export async function requestChatReply({
               content:
                 m.role === 'model'
                   ? appendStorefrontChatCardContext(
-                      m.text,
+                      m.shoppingState || m.events?.length
+                        ? 'Catalog options were shown.'
+                        : m.text,
                       [
                         getChatDisplayProducts(m.events ?? []).map(
                           ({ id, name }) => ({ id, name })
@@ -81,6 +84,10 @@ export async function requestChatReply({
         ],
       };
 
+      const previous = history.findLast(
+        (message) =>
+          message.role === 'model' && !message.id.startsWith('error-')
+      )?.shoppingState;
       const sendRequest = async () => {
         const response = await expoFetch(endpoint, {
           method: 'POST',
@@ -90,6 +97,9 @@ export async function requestChatReply({
               ? 'text/plain'
               : `${storefrontAgentUiContract.mediaType}, text/plain`,
             'Cache-Control': 'no-cache',
+            ...(!santaMode && previous
+              ? { [SHOPPING_STATE_HEADER]: previous }
+              : {}),
             ...(santaMode
               ? {}
               : { [storefrontAgentUiContract.viewOnlyCartHeader]: '1' }),
@@ -133,8 +143,13 @@ export async function requestChatReply({
           length: text.length,
         });
 
+        const state = santaMode
+          ? null
+          : response.headers.get(SHOPPING_STATE_HEADER);
+        const shoppingState = state && state.length <= 3500 ? state : undefined;
         return {
           merchantSlug,
+          shoppingState,
           text,
           events,
         };
@@ -178,6 +193,9 @@ export async function requestChatReply({
         id: createMessageId('ai'),
         role: 'model',
         text: displayText,
+        ...(chatReply.shoppingState
+          ? { shoppingState: chatReply.shoppingState }
+          : {}),
         ...(chatReply.events.length ? { events: chatReply.events } : {}),
         timestamp: new Date(),
       };

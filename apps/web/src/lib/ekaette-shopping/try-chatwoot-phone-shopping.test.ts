@@ -1,0 +1,57 @@
+import { expect, it, vi } from 'vitest';
+import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { tryChatwootPhoneShopping } from './try-chatwoot-phone-shopping';
+
+const mock = vi.hoisted(() => ({ run: vi.fn() }));
+vi.mock('./run-phone-shopping-turn', () => ({
+  runPhoneShoppingTurn: mock.run,
+}));
+const tenant = {
+  merchantId: 'merchant-1',
+  merchantSlug: 'ogabassey',
+  currencyCode: 'NGN',
+} as AgenticChatTenant;
+const state = {
+  version: 1 as const,
+  targets: [{ model: 'iphone 15', storage: [256], colors: [], conditions: [] }],
+  budget: null,
+};
+
+it('returns the common answer, checked card, and shopping state through Chatwoot', async () => {
+  mock.run.mockResolvedValue({
+    reply: {
+      text: 'In stock at ₦450,000',
+      events: [
+        {
+          products: [
+            {
+              id: 'id',
+              name: 'iPhone 15',
+              slug: 'iphone-15',
+              imageUrl: null,
+              price: 450000,
+              hasVariants: true,
+            },
+          ],
+        },
+      ],
+    },
+    state,
+  });
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [
+        { role: 'assistant', content: 'Previous reply', shoppingState: state },
+      ],
+      question: 'What about 256 GB?',
+      deadlineMs: Date.now() + 15000,
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    reply: { reply: 'In stock at ₦450,000' },
+    cards: [{ slug: 'iphone-15', name: 'iPhone 15', currency: 'NGN' }],
+    shoppingState: state,
+  });
+  expect(mock.run.mock.calls[0][0].prior).toEqual(state);
+});

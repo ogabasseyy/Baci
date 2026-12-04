@@ -2,7 +2,9 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
+import type { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
+import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { ACCESSORY_SIGNAL } from './fast-catalog-language';
 import type { FastCatalogReply } from './fast-catalog-reply';
@@ -11,28 +13,33 @@ import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause'
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
+import { inspectPhoneOptions } from './inspect-phone-options';
 import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { matchesPhoneModel } from './matches-phone-model';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
-import { parsePhoneOptions } from './ogabassey-phone-options';
+import { scorePhoneListing } from './score-phone-listing';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
-
 export async function answerPhoneShopping(input: {
   messages: Parameters<typeof resolvePhoneIntent>[0];
   currency: string;
+  plannedIntent?: NonNullable<ReturnType<typeof compileShoppingIntent>>;
   search: (model: string) => Promise<ChatProductResult[]>;
+  findProduct?: (id: string) => Promise<ChatProductResult | null>;
   inspect: (
     slug: string
   ) => Promise<ChatwootProductCard | 'unsupported_condition_offers' | null>;
+  recommend?: (
+    evidence: readonly [EkaetteProductSpecResult, EkaetteProductSpecResult]
+  ) => Promise<0 | 1 | null>;
   research?: (
     product: ChatProductResult,
     topic: EkaetteProductSpecResult['topic']
   ) => Promise<EkaetteProductSpecResult | null>;
 }): Promise<FastCatalogReply | null> {
-  const intent = resolvePhoneIntent(input.messages);
+  const intent = input.plannedIntent ?? resolvePhoneIntent(input.messages);
   if (!intent) return null;
   if (intent.compareWithMissingReference || !intent.targets.length) {
     return {
@@ -43,15 +50,20 @@ export async function answerPhoneShopping(input: {
   const budget = analyzeFastCatalogBudget(intent.latest, input.currency);
   if (budget.invalid || budget.unsupportedCurrency || budget.ambiguousCurrency)
     return null;
-  const budgetLimit =
-    budget.price ??
-    resolveConversationBudgetLimit(input.messages, input.currency, 'phone');
+  const budgetLimit = input.plannedIntent
+    ? input.plannedIntent.budget
+    : (budget.price ??
+      resolveConversationBudgetLimit(input.messages, input.currency, 'phone'));
   const { topic } = intent;
   const qualitativeComparison =
     topic &&
     intent.targets.length === 2 &&
-    /\b(?:best|better|stronger|longer|faster|superior)\b/i.test(intent.latest);
-  if (qualitativeComparison && !budgetLimit) return null;
+    (input.plannedIntent?.qualitative ??
+      /\b(?:best|better|stronger|longer|faster|superior)\b/i.test(
+        intent.latest
+      ));
+  if (!input.plannedIntent && qualitativeComparison && !budgetLimit)
+    return null;
   const named = matchOgabasseyPhoneModels(intent.latest);
   const clauses =
     named.length === 2 && intent.targets.length === 2
@@ -91,11 +103,11 @@ export async function answerPhoneShopping(input: {
               index
             );
       const limit = perPhoneBudget ? perPhoneBudget[index] : budgetLimit;
-      const products = await searchOgabasseyPhoneListings(
-        model,
-        selection,
-        input.search
-      );
+      const id = input.plannedIntent?.productIdFor(index);
+      const products =
+        id && input.findProduct
+          ? [await input.findProduct(id)].filter((product) => product !== null)
+          : await searchOgabasseyPhoneListings(model, selection, input.search);
       if (!products)
         return {
           line: `I couldn’t check the catalog for ${model} right now.`,
@@ -117,18 +129,9 @@ export async function answerPhoneShopping(input: {
           !isOgabasseyPhonePart(candidate.name, mentions[0].end)
         );
       });
-      const qualifierKeys = ['storage', 'conditions', 'colors'] as const;
       const matchingListings = exactMatches.flatMap((candidate) => {
-        const listing = parsePhoneOptions(candidate.name);
-        let score = 0;
-        for (const key of qualifierKeys) {
-          const wanted: Array<string | number> = selection[key];
-          const offered: Array<string | number> = listing[key];
-          if (!wanted.length || !offered.length) continue;
-          if (!offered.some((option) => wanted.includes(option))) return [];
-          score++;
-        }
-        return [{ candidate, score }];
+        const score = scorePhoneListing(candidate.name, selection);
+        return score === null ? [] : [{ candidate, score }];
       });
       const bestScore = Math.max(
         0,
@@ -150,14 +153,6 @@ export async function answerPhoneShopping(input: {
           products: [],
         };
       }
-      if (matches.length > 1) {
-        return {
-          line: `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`,
-          productName: preferred.name,
-          spec: await research(preferred),
-          products: [],
-        };
-      }
       const inspectListing = async (candidate: ChatProductResult) => {
         const identifier = candidate.slug || candidate.id;
         const card = unsupportedSelection
@@ -172,23 +167,36 @@ export async function answerPhoneShopping(input: {
               : null,
         };
       };
-      const specPromise = research(preferred);
-      let listing = await inspectListing(preferred);
-      if (listing.facts?.min === undefined && !unsupportedSelection) {
-        // Generic listings can carry configurations that sold out elsewhere.
-        const alternatives = matchingListings
-          .filter(({ score }) => score < bestScore)
-          .sort((a, b) => b.score - a.score);
-        for (const { candidate } of alternatives) {
-          const fallback = await inspectListing(candidate);
-          if (fallback.facts?.min !== undefined) {
-            listing = fallback;
-            break;
-          }
-        }
+      const inspection = await inspectPhoneOptions({
+        preferred,
+        tied: matches,
+        checkTies:
+          !unsupportedSelection &&
+          Boolean(
+            limit ||
+              selection.storage.length ||
+              selection.colors.length ||
+              selection.conditions.length
+          ),
+        alternatives: unsupportedSelection
+          ? []
+          : matchingListings
+              .filter(({ score }) => score < bestScore)
+              .sort((left, right) => right.score - left.score)
+              .map(({ candidate }) => candidate),
+        inspect: inspectListing,
+      });
+      if (inspection.status === 'ambiguous') {
+        return {
+          line: `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`,
+          productName: preferred.name,
+          spec: await research(preferred),
+          products: [],
+        };
       }
+      const listing = inspection.value;
       const { candidate: product, facts } = listing;
-      const spec = await specPromise;
+      const spec = await research(product);
       return {
         facts,
         spec,
@@ -206,7 +214,6 @@ export async function answerPhoneShopping(input: {
                 {
                   ...product,
                   price: facts.min,
-                  // An available listing with stale zero stock has no verified quantity.
                   stock:
                     product.manage_stock && product.stock === 0
                       ? null
@@ -230,50 +237,44 @@ export async function answerPhoneShopping(input: {
   const [first, second] = results;
   const firstAvailable = first?.facts?.min !== undefined;
   const secondAvailable = second?.facts?.min !== undefined;
-  if (qualitativeComparison && firstAvailable === secondAvailable) return null;
+  if (
+    !input.plannedIntent &&
+    qualitativeComparison &&
+    firstAvailable === secondAvailable
+  )
+    return null;
   const comparingStorage =
-    /\b(?:which|compare|more|most|larger)\b/i.test(intent.latest) &&
-    /\bstorage\b/i.test(intent.latest);
-  if (comparingStorage && first && second) {
-    const firstMax = first.facts?.storage.at(-1);
-    const secondMax = second.facts?.storage.at(-1);
-    if (firstMax && secondMax) {
-      if (firstMax === secondMax) {
-        lines.push(`Both have an available ${firstMax} GB storage option.`);
-      } else {
-        const greater = firstMax > secondMax ? first : second;
-        lines.push(
-          `${greater.productName} has the larger available storage option of ${Math.max(firstMax, secondMax)} GB.`
-        );
-      }
-    }
-  } else if (
-    (!topic || /\b(?:price|cost|cheaper|how much)\b/i.test(intent.latest)) &&
-    first?.facts?.min !== undefined &&
-    second?.facts?.min !== undefined
+    input.plannedIntent?.compareStorage ??
+    (/\b(?:which|compare|more|most|larger)\b/i.test(intent.latest) &&
+      /\bstorage\b/i.test(intent.latest));
+  lines.push(
+    ...describePhoneComparison({
+      first,
+      second,
+      comparingStorage,
+      money,
+      comparePrice:
+        !topic || /\b(?:price|cost|cheaper|how much)\b/i.test(intent.latest),
+      compareSameModel: intent.targets[0] === intent.targets[1],
+      qualitativeComparison: Boolean(qualitativeComparison),
+      hasBudget: Boolean(budgetLimit),
+    })
+  );
+  if (
+    input.plannedIntent?.qualitative &&
+    firstAvailable &&
+    secondAvailable &&
+    first?.spec &&
+    second?.spec &&
+    input.recommend
   ) {
-    const difference = first.facts.min - second.facts.min;
-    if (difference) {
-      const cheaper = difference < 0 ? first : second;
-      const cheaperName =
-        intent.targets[0] === intent.targets[1]
-          ? cheaper.facts?.name
-          : cheaper.productName;
+    const choice = await input
+      .recommend([first.spec, second.spec])
+      .catch(() => null);
+    if (choice !== null)
       lines.push(
-        `For a lower upfront cost, ${cheaperName} has the lower starting price by ${money.format(Math.abs(difference))}. Check that storage and condition suit you before choosing.`
+        `For your priority, I’d choose ${results[choice].productName} based on the manufacturer specs below.`
       );
-    } else {
-      lines.push(
-        'Both start at the same price. Compare the available storage and condition before choosing.'
-      );
-    }
-  } else if (second && firstAvailable !== secondAvailable) {
-    const available = firstAvailable ? first : second;
-    lines.push(
-      qualitativeComparison
-        ? `I can confirm ${available.productName} fits your budget. I couldn’t verify which phone is better for that feature.`
-        : `If you’re buying now, ${available.productName} is the option I could confirm for your request.`
-    );
   }
   if (topic) {
     for (const result of results) {

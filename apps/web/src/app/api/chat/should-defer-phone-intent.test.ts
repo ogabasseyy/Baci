@@ -9,3 +9,9 @@ it.each([
 ])('routes %s to the relevant responder', (text, named, expected) => {
   expect(shouldDeferPhoneIntent(text, named)).toBe(expected);
 });
+
+it('leaves an iPhone cover to the accessory responder', () => {
+  expect(shouldDeferPhoneIntent('Do you have an iPhone 15 cover?', true)).toBe(
+    true
+  );
+});

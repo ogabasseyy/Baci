@@ -20,7 +20,8 @@ async function request(
   tenant?: string,
   rich = false,
   messageText = 'How much is iPhone 11?',
-  santaText?: string
+  santaText?: string,
+  shopping?: { previous: string; next: string }
 ) {
   const body = jest.fn(async () =>
     rich
@@ -58,6 +59,7 @@ async function request(
     text: body,
     headers: new Headers({
       ...(tenant ? { 'x-baci-santa-merchant-slug': tenant } : {}),
+      ...(shopping ? { 'x-baci-shopping-state': shopping.next } : {}),
       ...(rich
         ? { 'Content-Type': 'application/vnd.baci.storefront-agent-ui+json' }
         : {}),
@@ -67,7 +69,17 @@ async function request(
   let messages: ChatMessage[] = [];
   await requestChatReply({
     createMessageId: (prefix) => prefix,
-    history: [],
+    history: shopping
+      ? [
+          {
+            id: 'last-reply',
+            role: 'model',
+            text: 'Store reply at ₦123,456.78',
+            timestamp: new Date(),
+            shoppingState: shopping.previous,
+          },
+        ]
+      : [],
     messageText,
     onReply: jest.fn(),
     santaMode: santaText !== undefined,
@@ -79,6 +91,26 @@ async function request(
   });
   return { body, messages, send };
 }
+
+it('keeps the latest storefront shopping state outside the visible conversation', async () => {
+  const exchange = { previous: '%7Bprevious%7D', next: '%7Bnext%7D' };
+  const { messages, send } = await request(
+    'ogabassey',
+    false,
+    'What about the 256GB one?',
+    undefined,
+    exchange
+  );
+  expect(send.mock.calls[0][1].headers).toMatchObject({
+    'x-baci-shopping-state': exchange.previous,
+  });
+  expect(messages[0]).toMatchObject({
+    shoppingState: exchange.next,
+    text: 'Here is your price.',
+  });
+  expect(send.mock.calls[0][1].body).not.toContain(exchange.previous);
+  expect(send.mock.calls[0][1].body).not.toContain('123,456.78');
+});
 
 it('rejects a foreign storefront response before reading its text', async () => {
   const { body, messages } = await request('another-store');

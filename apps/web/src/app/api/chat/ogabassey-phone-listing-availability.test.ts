@@ -193,3 +193,49 @@ it('finds a generation-labelled SE without quoting an earlier generation', async
   expect(inspect).toHaveBeenCalledExactlyOnceWith('iphone-se-2022');
   expect(reply?.events[0].products).toMatchObject([{ slug: 'iphone-se-2022' }]);
 });
+
+it('checks live variants on tied generic listings before asking for a finish', async () => {
+  const products = ['listing-one', 'listing-two'].map(
+    (id): ChatProductResult => ({
+      id,
+      slug: id,
+      name: 'iPhone 16',
+      price: 600000,
+      brand: 'Apple',
+      category: 'Phones',
+      stock: 2,
+      status: 'active',
+      image_url: null,
+      description: null,
+      has_variants: true,
+      manage_stock: true,
+    })
+  );
+  const inspect = vi.fn(
+    async (slug: string): Promise<ChatwootProductCard> => ({
+      slug,
+      name: 'iPhone 16',
+      price: 600000,
+      currency: 'NGN',
+      availability: 'in_stock',
+      variants: [
+        {
+          id: slug,
+          price: 600000,
+          availability: 'in_stock',
+          attributes: { color: slug === 'listing-one' ? 'Blue' : 'Black' },
+        },
+      ],
+    })
+  );
+  const reply = await answerPhoneShopping({
+    messages: [{ role: 'user', content: 'Show me a blue iPhone 16' }],
+    currency: 'NGN',
+    search: async () => products,
+    inspect,
+  });
+  expect(inspect).toHaveBeenCalledTimes(2);
+  expect(reply?.events).toMatchObject([
+    { products: [{ slug: 'listing-one' }] },
+  ]);
+});

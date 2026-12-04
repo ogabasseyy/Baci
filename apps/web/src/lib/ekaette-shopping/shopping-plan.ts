@@ -1,0 +1,52 @@
+import z from 'zod';
+
+const target = z.strictObject({
+  model: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .regex(/^[\p{L}\p{N} .+()-]+$/u),
+  storage: z.array(z.number().int().min(16).max(16_384)).max(6),
+  colors: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .min(2)
+        .max(32)
+        .regex(/^[\p{L} -]+$/u)
+    )
+    .max(6),
+  conditions: z.array(z.enum(['new', 'used', 'open_box'])).max(3),
+  reference: z.number().int().min(0).max(1).optional(),
+});
+const budget = z.strictObject({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  amount: z.number().positive().max(1e9),
+  exclusive: z.boolean(),
+});
+
+export const shoppingPlanSchema = z.strictObject({
+  intent: z.enum(['lookup', 'compare', 'recommend', 'clarify', 'other']),
+  targets: z.array(target).max(2),
+  budget: budget.nullable(),
+  priority: z
+    .enum([
+      'price',
+      'stock',
+      'storage',
+      'camera',
+      'battery',
+      'performance',
+      'display',
+      'sim',
+      'water_resistance',
+      'specs',
+    ])
+    .nullable(),
+  unverifiedRequirements: z.boolean().optional(),
+});
+
+export type ShoppingPlan = z.infer<typeof shoppingPlanSchema>;

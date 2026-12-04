@@ -1,0 +1,84 @@
+import { expect, it } from 'vitest';
+import { compileShoppingIntent } from './compile-shopping-intent';
+import type { ShoppingPlan } from './shopping-plan';
+
+const prior = {
+  version: 1 as const,
+  targets: [
+    {
+      model: 'iphone 15',
+      storage: [256],
+      colors: ['blue'],
+      conditions: ['used' as const],
+    },
+  ],
+  budget: { currency: 'NGN', amount: 600000, exclusive: true },
+};
+const plan: ShoppingPlan = {
+  intent: 'recommend',
+  targets: [
+    { model: 'iPhone 15', storage: [], colors: [], conditions: ['used'] },
+    {
+      model: 'Samsung Galaxy S24',
+      storage: [256],
+      colors: ['onyx black'],
+      conditions: [],
+    },
+  ],
+  budget: { currency: 'NGN', amount: 600000, exclusive: true },
+  priority: 'camera',
+};
+it('compiles two model-proposed options with explicit resets and a shared budget', () => {
+  const intent = compileShoppingIntent(plan, 'NGN', prior);
+  expect(intent?.targets).toEqual(['iphone 15', 'galaxy s24']);
+  expect(intent?.selectionFor('iphone 15', 0)).toMatchObject({
+    storage: [],
+    colors: [],
+    conditions: ['used'],
+  });
+  expect(intent?.selectionFor('galaxy s24', 1)).toMatchObject({
+    storage: [256],
+    colors: ['onyx black'],
+  });
+  expect(intent?.budget).toEqual({ amount: 600000, exclusive: true });
+  expect(intent?.topic).toBe('camera specifications');
+});
+
+it('rejects a model-generated budget in a currency the storefront does not use', () => {
+  expect(
+    compileShoppingIntent(
+      { ...plan, budget: { amount: 600000, exclusive: true, currency: 'USD' } },
+      'NGN',
+      prior
+    )
+  ).toBeNull();
+});
+
+it('keeps a non-shopping request out of the phone executor', () => {
+  expect(
+    compileShoppingIntent({ ...plan, intent: 'other' }, 'NGN', prior)
+  ).toBeNull();
+});
+
+it('pins an ordinal reference to the matching previously displayed product ID', () => {
+  const productId = '1181f79c-262a-4232-af7a-ed48ec2a8460';
+  const reference = {
+    ...plan,
+    intent: 'lookup' as const,
+    targets: [{ ...plan.targets[0], reference: 0 }],
+  };
+  const previous = { ...prior, productIds: [productId] };
+  expect(
+    compileShoppingIntent(reference, 'NGN', previous)?.productIdFor(0)
+  ).toBe(productId);
+  expect(
+    compileShoppingIntent(
+      {
+        ...reference,
+        targets: [{ ...reference.targets[0], model: 'iPhone 16' }],
+      },
+      'NGN',
+      previous
+    )?.productIdFor(0)
+  ).toBeUndefined();
+});

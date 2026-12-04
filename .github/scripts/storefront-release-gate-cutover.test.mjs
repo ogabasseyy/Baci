@@ -68,6 +68,7 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
     { diff: `A\t${profile}`, lane: 0, status: 1, pushes: false },
     { diff: `M\t${profile}`, lane: 3, status: 3, pushes: false },
     { key: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
+    { signingRepository: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
   ]) {
     const result = spawnSync('bash', ['-c', stubs + command], {
       encoding: 'utf8',
@@ -76,7 +77,7 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
         ASC_API_KEY_PATH: fixture.key ?? process.execPath,
         FIXTURE_DIFF: fixture.diff,
         FIXTURE_FASTLANE_STATUS: String(fixture.lane),
-        MATCH_GIT_URL: 'fixture-only',
+        MATCH_GIT_URL: fixture.signingRepository ?? 'fixture-only',
         OGABASSEY_MATCH_STAGING_CLONE: 'fixture-clone',
       },
     });

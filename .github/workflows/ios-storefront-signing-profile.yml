@@ -51,7 +51,7 @@ jobs:
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           ASC_API_KEY_PATH: ${{ env.ASC_API_KEY_PATH }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_GIT_URL: git@github.com:ogabasseyy/baci-match.git
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           OGABASSEY_MATCH_STAGING_CLONE: ${{ runner.temp }}/ogabassey-match.git
         run: |
           set -euo pipefail
@@ -59,7 +59,11 @@ jobs:
             echo '::error::App Store Connect did not provide a signing key file.'
             exit 1
           fi
-          git clone --bare --single-branch --branch master "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
+          if [[ -z "$MATCH_GIT_URL" ]]; then
+            echo '::error::MATCH_GIT_URL must identify the storefront signing repository.'
+            exit 1
+          fi
+          git clone --bare --single-branch --branch master -- "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
           original=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" rev-parse master)
           bundle exec fastlane ios refresh_app_attest_profile
           changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-status --no-renames "$original" master)
@@ -72,7 +76,7 @@ jobs:
             echo '::error::Expected only the existing Ogabassey App Store provisioning profile to change.'
             exit 1
           fi
-          git -C "$OGABASSEY_MATCH_STAGING_CLONE" push "$MATCH_GIT_URL" refs/heads/master:refs/heads/master
+          git -C "$OGABASSEY_MATCH_STAGING_CLONE" push -- "$MATCH_GIT_URL" refs/heads/master:refs/heads/master
 
       - name: Remove runner signing material
         if: always()
@@ -83,4 +87,7 @@ jobs:
             rm -f -- "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8"
           fi
           rm -f -- "$HOME/.ssh/match_deploy_key"
+          if [[ -d "$RUNNER_TEMP/ogabassey-match.git" ]]; then
+            ruby -rfileutils -e 'FileUtils.remove_entry_secure(ARGV.fetch(0))' "$RUNNER_TEMP/ogabassey-match.git"
+          fi
           security delete-keychain fastlane_match_keychain 2>/dev/null || true

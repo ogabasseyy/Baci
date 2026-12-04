@@ -106,6 +106,9 @@ Dir.mktmpdir("ogabassey-signing-test") do |clone|
   end
   raise "App Attest was enabled twice" unless Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID).get_capabilities.size == 1
 
+  ENV["MATCH_PASSWORD"] = ""
+  expect_signing_error("The signing repository passphrase is required") { lane.refresh_storefront_app_attest_profile! }
+  ENV["MATCH_PASSWORD"] = "fixture-only"
   ENV.delete("QA_SIGNING_PROFILE_PATH")
   expect_signing_error("Fastlane did not report a path") { lane.refresh_storefront_app_attest_profile! }
   ENV.delete("OGABASSEY_MATCH_STAGING_CLONE")

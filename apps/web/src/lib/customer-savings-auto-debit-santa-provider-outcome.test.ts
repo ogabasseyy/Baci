@@ -4,6 +4,7 @@ import {
   createAutoDebitSupabase,
   santaDebitTestGoal,
 } from './customer-savings-auto-debit.test-utils';
+import { isDefinitiveSantaChargeOutcome } from './customer-savings-auto-debit-santa-provider-outcome';
 import type { SavingsAutoDebitDatabaseClient } from './customer-savings-auto-debit-types';
 
 const now = new Date('2026-12-25T10:00:00Z');
@@ -37,9 +38,9 @@ it.each([
   terminal,
 }) => {
   const fixture = createAutoDebitSupabase({ goals: [santaDebitTestGoal] });
-  const chargeAuthorizationFn = vi
-    .fn()
-    .mockResolvedValue({ success: false, error, code });
+  const providerResponse = { success: false, error, code } as const;
+  expect(isDefinitiveSantaChargeOutcome(providerResponse)).toBe(terminal);
+  const chargeAuthorizationFn = vi.fn().mockResolvedValue(providerResponse);
   const creditWalletTopUpFn = vi.fn();
   const result = await chargeDueCustomerSavingsGoals({
     chargeAuthorizationFn,

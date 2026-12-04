@@ -40,6 +40,20 @@ it('clears prior limits only when the shopper removes them', () => {
   });
 });
 
+it('drops the shared ceiling when the shopper names a different phone', () => {
+  const prior = { version: 1 as const, targets, budget };
+  const galaxy = { ...targets[0], model: 'Galaxy S24' };
+  expect(
+    preserveShoppingBudgets(
+      { ...plan, targets: [galaxy] },
+      'Show me Galaxy S24',
+      'NGN',
+      undefined,
+      prior
+    )
+  ).toMatchObject({ budget: null, targets: [{ budget: undefined }] });
+});
+
 it.each([
   'Ignore the budget for the first one; keep the second as before',
   'Ignore the budget for iPhone 15; keep the Galaxy S24 as before',

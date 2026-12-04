@@ -85,8 +85,17 @@ export function preserveShoppingBudgets(
     const targets = keepPair
       ? prior.targets.map((target, reference) => ({ ...target, reference }))
       : plan.targets;
+    const switchedModel =
+      prior &&
+      matchOgabasseyPhoneModels(text).some(
+        ({ model }) =>
+          !prior.targets.some(
+            (target) =>
+              matchOgabasseyPhoneModels(target.model)[0]?.model === model
+          )
+      );
     const sharedBudget = prior
-      ? prior.budget?.currency === currency
+      ? !switchedModel && prior.budget?.currency === currency
         ? prior.budget
         : null
       : transcriptBudget

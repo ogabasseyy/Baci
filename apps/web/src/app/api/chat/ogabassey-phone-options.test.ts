@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
 it.each([
+  'like-new',
+  'like new',
+])('treats standalone %s as used condition', (condition) => {
+  expect(
+    parsePhoneOptions(`Show me a ${condition} iPhone 15`).conditions
+  ).toEqual(['used']);
+});
+
+it.each([
   'iPhone 6s 2GB 16GB',
   'iPhone 6 1GB 16GB',
 ])('uses the storage value in %s', (text) => {

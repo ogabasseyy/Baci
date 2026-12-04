@@ -11,8 +11,6 @@ import {
 import {
   buildShoppingAutoReplyOutcome,
   extractCheckoutNameReply,
-  LOOKUP_DEADLINE_MS,
-  withLookupDeadline,
 } from '@/ai/chat-auto-reply-shopping';
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { searchChatCatalogWithFallback } from '@/ai/chat-catalog-query';
@@ -20,6 +18,7 @@ import {
   answerSantaWishSafely,
   santaWishOutcome,
 } from '@/ai/chat-santa-wish-outcome';
+import { createChatAutoReplyBudget } from '@/ai/create-chat-auto-reply-budget';
 import { createEkaetteChatwootTools } from '@/ai/ekaette-chatwoot-tools';
 import {
   findNamedEkaetteProduct,
@@ -58,7 +57,6 @@ import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { ChatAutoReplyProduct } from './chat-auto-reply-product';
 
-const OVERALL_TIMEOUT_MS = 20_000;
 const MAX_AGENT_STEPS = 4;
 
 export type { ChatAutoReplyProduct } from './chat-auto-reply-product';
@@ -108,19 +106,12 @@ export async function generateChatAutoReply(input: {
     return { ok: false, reason: 'rate_limited' };
   }
 
-  const startedAt = Date.now();
-  const deadline = input.deadlineMs ?? startedAt + 30_000;
-  const timeLeft = () => Math.max(0, deadline - Date.now());
-  const lookupTime = () => Math.min(LOOKUP_DEADLINE_MS, timeLeft());
-  const generationTime = () => Math.min(OVERALL_TIMEOUT_MS, timeLeft());
+  const budget = createChatAutoReplyBudget(input.deadlineMs);
   try {
     // The catalog search is bound to one configured store. For any other
     // store (or none) the assistant has no catalog to ground on, and "no
     // matching products" would be a false claim: hand over instead.
-    const tenant = await withLookupDeadline(
-      resolveAgenticChatTenant(),
-      lookupTime()
-    );
+    const tenant = await budget.lookup(resolveAgenticChatTenant());
     if (tenant?.merchantId !== input.merchantId) {
       return { ok: false, reason: 'unavailable' };
     }
@@ -143,7 +134,7 @@ export async function generateChatAutoReply(input: {
       const extracted = await extractCheckoutNameReply({
         openAIProvider,
         question: input.question,
-        overallTimeoutMs: generationTime(),
+        overallTimeoutMs: budget.generationTime(),
       });
       if (
         'checkoutName' in extracted ||
@@ -164,13 +155,13 @@ export async function generateChatAutoReply(input: {
         tenant,
         history: input.history,
         question: input.question,
-        deadlineMs: Math.min(deadline, startedAt + 10_500),
+        deadlineMs: budget.phoneDeadline,
       });
       if (phone) return phone;
     }
     // A failed or stalled search throws: an outage must never reach the model
     // as "no matching products", so the caller hands over instead.
-    const [search, currency] = await withLookupDeadline(
+    const [search, currency] = await budget.lookup(
       Promise.all([
         searchChatCatalogWithFallback({
           question: input.question,
@@ -178,8 +169,7 @@ export async function generateChatAutoReply(input: {
           search: (query) => handleSearchProducts({ query }),
         }),
         loadChatwootMerchantCurrency(input.merchantId),
-      ]),
-      lookupTime()
+      ])
     );
     // Prices without a currency are ambiguous: never show them.
     if (search.products.length > 0 && !currency?.currency) {
@@ -201,11 +191,10 @@ export async function generateChatAutoReply(input: {
       currency?.currency === 'NGN' &&
       checkoutEnabled &&
       (isStaging ||
-        (await withLookupDeadline(
-          isChatOxygenMerchantAvailable(createAnonClient(), input.merchantId),
-          lookupTime()
+        (await budget.lookup(
+          isChatOxygenMerchantAvailable(createAnonClient(), input.merchantId)
         )));
-    const generationBudget = generationTime();
+    const generationBudget = budget.generationTime();
     if (generationBudget <= 0) return { ok: false, reason: 'unavailable' };
     const modelId = openAIProvider.name.slice('openai:'.length);
     const { tools, collector } = createEkaetteChatwootTools({
@@ -258,7 +247,7 @@ export async function generateChatAutoReply(input: {
     ) {
       const wish = await answerSantaWishSafely(tenant, {
         ...input,
-        deadlineMs: Math.min(deadline, startedAt + 24_000),
+        deadlineMs: budget.wishDeadline,
       });
       if (wish) return santaWishOutcome(object, wish);
     }

@@ -22,6 +22,12 @@ export function SantaSavingsScreen() {
   const [draftKey, setDraftKey] = useState<string | null>(null);
   const data = campaign.data;
   const plan = data?.plan;
+  const terminalMessage =
+    plan?.goalStatus === 'cancelled'
+      ? 'Your Santa savings plan was cancelled.'
+      : plan?.goalStatus === 'spent'
+        ? 'The savings in this plan have been used.'
+        : null;
   const dateRange =
     data?.phase === 'disabled'
       ? null
@@ -32,7 +38,7 @@ export function SantaSavingsScreen() {
       ? `The challenge opens on ${opensOn}, Lagos time.`
       : 'The challenge hasn’t opened yet.';
   const letterKey =
-    userId && plan
+    userId && plan && !terminalMessage
       ? `${merchantId ?? merchantSlug}:${userId}:${plan.goalId}`
       : null;
   const message = !userId
@@ -74,7 +80,14 @@ export function SantaSavingsScreen() {
           <Text style={[styles.heading, { color: colors.text }]}>
             {plan.device}
           </Text>
-          <PlanProgress plan={plan} color={colors.text} />
+          {terminalMessage ? (
+            <Text style={[styles.body, { color: colors.text }]}>
+              {terminalMessage} You can no longer add savings or send a letter
+              for this plan.
+            </Text>
+          ) : (
+            <PlanProgress plan={plan} color={colors.text} />
+          )}
           {plan.decision ? (
             <Text
               accessibilityRole="alert"
@@ -84,7 +97,7 @@ export function SantaSavingsScreen() {
                 ? 'Your letter was approved. The Ogabassey team will follow up.'
                 : 'Your letter was sent to the Ogabassey team for review.'}
             </Text>
-          ) : plan.canWrite ? (
+          ) : terminalMessage ? null : plan.canWrite ? (
             <SantaButton
               label="Write to Santa"
               onPress={() => setDraftKey(letterKey)}
@@ -97,6 +110,7 @@ export function SantaSavingsScreen() {
             </Text>
           )}
           {data.phase === 'open' &&
+          !terminalMessage &&
           !plan.decision &&
           plan.saved < plan.devicePrice ? (
             <SantaButton

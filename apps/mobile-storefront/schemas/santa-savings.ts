@@ -6,6 +6,9 @@ export const SANTA_SAVINGS_API_PATH = '/api/storefront/customer/savings/santa';
 const decisionSchema = z.enum(['approved', 'review']);
 const planSchema = z.object({
   goalId: z.uuid(),
+  goalStatus: z
+    .enum(['active', 'paused', 'completed', 'cancelled', 'spent'])
+    .optional(),
   device: z.string(),
   devicePrice: z.number().positive(),
   targetPercent: z

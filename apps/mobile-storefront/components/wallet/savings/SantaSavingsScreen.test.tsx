@@ -129,24 +129,66 @@ it('does not invite a top-up for a letter that already received a verdict', () =
   ).toBeNull();
 });
 
+const editablePlan = {
+  goalId: 'original-goal',
+  device: 'QA phone',
+  saved: 950,
+  target: 900,
+  devicePrice: 1000,
+  targetPercent: 90,
+  canWrite: true,
+};
+
+it.each([
+  { goalStatus: 'cancelled', status: /savings plan was cancelled/ },
+  { goalStatus: 'spent', status: /savings in this plan have been used/ },
+])('closes the draft and hides further actions when the plan is $goalStatus', ({
+  goalStatus,
+  status,
+}) => {
+  mockCampaign({
+    phase: 'open',
+    plan: { ...editablePlan, goalStatus: 'active' },
+  });
+  const view = render(<SantaSavingsScreen />);
+  fireEvent.press(screen.getByRole('button', { name: 'Write to Santa' }));
+  expect(screen.getByText('Writing a letter')).toBeOnTheScreen();
+
+  mockCampaign({ phase: 'open', plan: { ...editablePlan, goalStatus } });
+  view.rerender(<SantaSavingsScreen />);
+
+  expect(screen.getByText(status)).toBeOnTheScreen();
+  expect(screen.queryByText('Writing a letter')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it.each([
+  { goalStatus: 'cancelled', decision: 'review', verdict: /team for review/ },
+  { goalStatus: 'spent', decision: 'approved', verdict: /letter was approved/ },
+])('shows the saved letter verdict when the plan is $goalStatus', ({
+  goalStatus,
+  decision,
+  verdict,
+}) => {
+  mockCampaign({
+    phase: 'open',
+    plan: { ...editablePlan, goalStatus, decision },
+  });
+  render(<SantaSavingsScreen />);
+
+  expect(screen.getByText(verdict)).toBeOnTheScreen();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
 it('closes the draft when a refresh replaces the goal', () => {
-  const plan = {
-    goalId: 'original-goal',
-    device: 'QA phone',
-    saved: 950,
-    target: 900,
-    devicePrice: 1000,
-    targetPercent: 90,
-    canWrite: true,
-  };
-  mockCampaign({ phase: 'open', plan });
+  mockCampaign({ phase: 'open', plan: editablePlan });
   const view = render(<SantaSavingsScreen />);
   fireEvent.press(screen.getByRole('button', { name: 'Write to Santa' }));
   expect(screen.getByText('Writing a letter')).toBeOnTheScreen();
 
   mockCampaign({
     phase: 'open',
-    plan: { ...plan, goalId: 'replacement-goal' },
+    plan: { ...editablePlan, goalId: 'replacement-goal' },
   });
   view.rerender(<SantaSavingsScreen />);
 

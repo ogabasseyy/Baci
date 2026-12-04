@@ -42,6 +42,28 @@ it('validates the server opening date while accepting older campaign responses',
   ).toBe(true);
 });
 
+it.each([
+  'active',
+  'paused',
+  'completed',
+  'cancelled',
+  'spent',
+])('preserves the savings goal status %s from the server', (goalStatus) => {
+  expect(
+    santaCampaignSchema.parse({ ...campaign, plan: { ...plan, goalStatus } })
+      .plan
+  ).toHaveProperty('goalStatus', goalStatus);
+});
+
+it('rejects an unsupported savings goal status', () => {
+  expect(
+    santaCampaignSchema.safeParse({
+      ...campaign,
+      plan: { ...plan, goalStatus: 'unknown' },
+    }).success
+  ).toBe(false);
+});
+
 it('preserves the receipt verdict and rejects a negative verified amount', () => {
   const receipt = {
     decision: 'approved',

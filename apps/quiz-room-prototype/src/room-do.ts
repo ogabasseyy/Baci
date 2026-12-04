@@ -937,6 +937,16 @@ export class QuizRoomEngine {
         throw new QuizRoomError('QZ400', 'quiz_rules_acceptance_required', 400);
       }
       if (
+        usesEdgeAdmissions(config) &&
+        input.ticket.expiresAtMs < config.endsAtMs
+      ) {
+        throw new QuizRoomError(
+          'QUIZ_PASS_INVALID',
+          'Refresh your quiz player pass',
+          401
+        );
+      }
+      if (
         config.mode === 'test' &&
         this.controlState.isTesterRevoked(config.eventId, input.ticket.userId)
       ) {

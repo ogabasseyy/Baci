@@ -49,13 +49,16 @@ beforeEach(() => {
   jest.mocked(checkInQuizEdgeEvent).mockResolvedValue(renewed);
 });
 
-it('invalidates the stale ticket and makes one fresh check-in before repeating the exact start request', async () => {
+it.each([
+  invalid,
+  new QuizServiceError('Ticket expired', 'QUIZ_TICKET_EXPIRED', 401),
+])('invalidates a definitively rejected ticket and repeats the same start request once (%s)', async (rejected) => {
   const attempt = { attemptId: 'started' } as Awaited<
     ReturnType<typeof startQuizEdgeAttempt>
   >;
   jest
     .mocked(startQuizEdgeAttempt)
-    .mockRejectedValueOnce(invalid)
+    .mockRejectedValueOnce(rejected)
     .mockResolvedValueOnce(attempt);
   await expect(startQuizAttemptV2(input)).resolves.toBe(attempt);
   expect(clearQuizEdgeSession).toHaveBeenCalledWith(

@@ -140,6 +140,16 @@ export async function edgePlayerCheckIn(
       'Current event rules must be accepted',
       400
     );
+  const ticketExpiresAtMs = Math.min(
+    config.endsAtMs + 60_000,
+    pass.expiresAtMs
+  );
+  if (nowMs >= config.startsAtMs && ticketExpiresAtMs < config.endsAtMs)
+    throw new QuizRoomError(
+      'QUIZ_PASS_INVALID',
+      'Refresh your quiz player pass',
+      401
+    );
   const admission = await admitEdgeCustomer(env, {
     ...token,
     eventId,
@@ -163,7 +173,7 @@ export async function edgePlayerCheckIn(
       leaderboardUsername: pass.leaderboardUsername,
       deviceHash: pass.deviceHash,
       mode: pass.mode,
-      expiresAtMs: config.endsAtMs + 60000,
+      expiresAtMs: ticketExpiresAtMs,
     },
     secret
   );

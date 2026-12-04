@@ -123,9 +123,9 @@ it('refuses a previously admitted player at room start after source expiry or cu
   });
   try {
     room.initialize(config);
-    const start = () =>
+    const start = (expiresAtMs = ticket.expiresAtMs) =>
       room.startAttempt({
-        ticket,
+        ticket: { ...ticket, expiresAtMs },
         integrityTier: 'device',
         termsAccepted: true,
         acceptedRulesVersion: config.rulesVersion,
@@ -151,7 +151,10 @@ it('refuses a previously admitted player at room start after source expiry or cu
       admissionAgeBlockedCustomerIds: [],
       admissionEmailRevisionByCustomer: {},
     });
-    expect(start().status).toBe('in_progress');
+    expect(() => start(config.endsAtMs - 1)).toThrow(
+      'Refresh your quiz player pass'
+    );
+    expect(start(config.endsAtMs).status).toBe('in_progress');
   } finally {
     storage.close();
   }

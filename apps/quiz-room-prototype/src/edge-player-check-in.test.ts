@@ -17,13 +17,43 @@ const subject = {
   normalizedEmail: 'player@example.com',
   emailIdentityRevision: 12,
 };
-it('binds a verified bearer and device to the pass, checks current rules, then mints a room-scoped ticket from the durable admission', async () => {
+it.each([
+  {
+    status: 'active',
+    opensInMs: -1000,
+    endsInMs: 10000,
+    passAgeMs: 0,
+    canAdmit: true,
+  },
+  {
+    status: 'active',
+    opensInMs: -1000,
+    endsInMs: 10000,
+    passAgeMs: 7 * 86_400_000 - 5000,
+    canAdmit: false,
+  },
+  {
+    status: 'scheduled',
+    opensInMs: 9 * 86_400_000,
+    endsInMs: 9 * 86_400_000 + 10000,
+    passAgeMs: 0,
+    canAdmit: true,
+  },
+] as const)('binds the owner, rules and ticket lifetime for an $status room', async ({
+  status,
+  opensInMs,
+  endsInMs,
+  passAgeMs,
+  canAdmit,
+}) => {
   const secret = 'test-secret';
-  const { pass } = issueQuizPlayerPass(
+  const now = Date.now();
+  const { pass, expiresAtMs: passExpiry } = issueQuizPlayerPass(
     subject,
     'device-hash',
     'fingerprint',
-    secret
+    secret,
+    now - passAgeMs
   );
   const captured = { admissionId: 'admission', roomId: 'room', reused: true };
   const admit = vi.fn(async () => captured);
@@ -37,10 +67,10 @@ it('binds a verified bearer and device to the pass, checks current rules, then m
     merchantId: 'merchant',
     mode: 'live' as const,
     rulesVersion: 'current',
-    startsAtMs: Date.now() - 1000,
-    endsAtMs: Date.now() + 10000,
+    startsAtMs: now + opensInMs,
+    endsAtMs: now + endsInMs,
     maxAttempts: 1,
-    status: 'active' as const,
+    status,
     maxEntrants: 2,
     deviceCap: 1,
   }));
@@ -85,6 +115,14 @@ it('binds a verified bearer and device to the pass, checks current rules, then m
       code: 'QUIZ_RULES_REQUIRED',
     });
     expect(admit).not.toHaveBeenCalled();
+    if (!canAdmit) {
+      await expect(send('fingerprint', 'current')).rejects.toMatchObject({
+        code: 'QUIZ_PASS_INVALID',
+        status: 401,
+      });
+      expect(admit).not.toHaveBeenCalled();
+      return;
+    }
     const response = await send('fingerprint', 'current');
     const result = await response.json<{ ticket: string }>();
     expect(result).toMatchObject({ ...captured, rulesVersion: 'current' });
@@ -99,6 +137,7 @@ it('binds a verified bearer and device to the pass, checks current rules, then m
       userId: 'user',
       admissionId: 'admission',
       emailIdentityRevision: 12,
+      expiresAtMs: Math.min(passExpiry, now + endsInMs + 60000),
     });
     expect(admit).toHaveBeenCalledWith(
       expect.objectContaining({

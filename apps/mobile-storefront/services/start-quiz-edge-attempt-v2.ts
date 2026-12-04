@@ -30,7 +30,8 @@ export async function startQuizEdgeAttemptV2(input: StartQuizAttemptV2Input) {
   const isRejectedTicket = (error: unknown) =>
     error instanceof QuizServiceError &&
     error.status === 401 &&
-    error.code === 'QUIZ_PASS_INVALID';
+    (error.code === 'QUIZ_PASS_INVALID' ||
+      error.code === 'QUIZ_TICKET_EXPIRED');
   const startWithTicket = async (session: QuizEdgeCheckInSession) => {
     try {
       return await startQuizEdgeAttempt(session, {
@@ -72,7 +73,7 @@ export async function startQuizEdgeAttemptV2(input: StartQuizAttemptV2Input) {
       throw error;
   }
 
-  // The Worker checks email revision before creating an attempt. Keep the
+  // The Worker checks ticket validity before creating an attempt. Keep the
   // original request identity and retry only once after fresh admission.
   const reusable = getMatchingSession();
   const renewed =

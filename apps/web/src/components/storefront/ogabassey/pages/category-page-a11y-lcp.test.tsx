@@ -80,7 +80,7 @@ describe('CategoryPage a11y and first-row LCP prioritization', () => {
     mockRouterPush.mockReset();
   });
 
-  it('prioritizes one grid card without over-fetching on mobile and exposes 44px accessible view toggle buttons', () => {
+  it('prioritizes the featured image without over-fetching on mobile and exposes 44px accessible view toggle buttons', () => {
     const products = Array.from({ length: 4 }, (_, index) => ({
       id: String(index + 1),
       name: `Phone ${index + 1}`,
@@ -96,7 +96,7 @@ describe('CategoryPage a11y and first-row LCP prioritization', () => {
 
     expect(
       screen.getByRole('region', { name: 'Recently added products' })
-    ).toHaveAttribute('data-image-priority', 'false');
+    ).toHaveAttribute('data-image-priority', 'true');
 
     const gridButton = screen.getByRole('button', { name: 'Grid view' });
     const listButton = screen.getByRole('button', { name: 'List view' });
@@ -107,7 +107,7 @@ describe('CategoryPage a11y and first-row LCP prioritization', () => {
 
     expect(
       screen.getByRole('article', { name: 'Phone 1' })
-    ).toHaveAttribute('data-image-priority', 'true');
+    ).toHaveAttribute('data-image-priority', 'false');
     expect(
       screen.getByRole('article', { name: 'Phone 2' })
     ).toHaveAttribute('data-image-priority', 'false');
@@ -117,5 +117,28 @@ describe('CategoryPage a11y and first-row LCP prioritization', () => {
     expect(
       screen.getByRole('article', { name: 'Phone 4' })
     ).toHaveAttribute('data-image-priority', 'false');
+  });
+
+  it('keeps grid priority where the featured carousel is excluded', () => {
+    render(
+      <CategoryPage
+        prioritizeFirstRowImages
+        productsArePrePaginated
+        currentPage={2}
+        products={[{
+          id: '1',
+          name: 'Phone',
+          slug: 'phone',
+          description: 'Phone',
+          price: '₦1',
+          rawPrice: 1,
+          image: '/phone.jpg',
+          condition: 'New',
+        }]}
+      />
+    );
+
+    expect(screen.queryByRole('region', { name: 'Recently added products' })).toBeNull();
+    expect(screen.getByRole('article', { name: 'Phone' })).toHaveAttribute('data-image-priority', 'true');
   });
 });

@@ -1,33 +1,18 @@
 [data-ogabassey-post-purchase] {
-  --post-paper: #faf8f5;
-  --post-card: #fff;
-  --post-soft: #f4efea;
-  --post-ink: #231f1c;
-  --post-muted: #625a53;
-  --post-line: #e7ded7;
-  --post-red: #a12127;
-  --post-red-soft: #f9e7e5;
-  --post-green: #25634e;
-  --post-green-soft: #e5f0e9;
-  --post-amber: #75430b;
-  --post-amber-soft: #f7eddd;
+  --post-paper: var(--store-background);
+  --post-card: var(--store-surface, var(--store-background));
+  --post-soft: var(--store-secondary, var(--store-background));
+  --post-ink: var(--store-background-text, var(--store-foreground));
+  --post-muted: color-mix(in srgb, var(--post-ink) 76%, var(--post-paper));
+  --post-line: var(--store-border, color-mix(in srgb, var(--post-ink) 16%, var(--post-paper)));
+  --post-red: var(--store-accent, var(--store-primary));
+  --post-red-soft: color-mix(in srgb, var(--post-red) 12%, var(--post-paper));
+  --post-green: light-dark(#25634e, #a3ddbe);
+  --post-green-soft: color-mix(in srgb, var(--post-green) 14%, var(--post-paper));
+  --post-amber: light-dark(#75430b, #f5cd91);
+  --post-amber-soft: color-mix(in srgb, var(--post-amber) 14%, var(--post-paper));
   background: var(--post-paper);
   color: var(--post-ink);
-}
-
-.dark [data-ogabassey-post-purchase] {
-  --post-paper: #141414;
-  --post-card: #1e1e1e;
-  --post-soft: #292623;
-  --post-ink: #f8f4ef;
-  --post-muted: #c9c0b9;
-  --post-line: #48403a;
-  --post-red: #ffaaa5;
-  --post-red-soft: #392425;
-  --post-green: #a3ddbe;
-  --post-green-soft: #23352d;
-  --post-amber: #f5cd91;
-  --post-amber-soft: #382d1d;
 }
 
 [data-ogabassey-post-purchase] h1 {

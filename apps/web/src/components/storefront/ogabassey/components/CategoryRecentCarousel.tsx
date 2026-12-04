@@ -9,7 +9,6 @@ import {
 } from '@baci/shared/storefront';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import { isExternalPlaceholderImageUrl } from '@/lib/image-utils';
 import { preferFirstPartyCdnLeadItem } from '@/lib/prefer-first-party-cdn-lead-item';
 import { getProductUrl } from '@/lib/product-url';
 import {
@@ -18,6 +17,7 @@ import {
 } from '../config/ads';
 import type { Product } from '../types';
 import { AdUnit } from './AdUnit';
+import { cleanUsableImage, usableImageUrl } from './category-recent-carousel-images';
 import {
   LaunchCarousel,
   type LaunchProductSlide,
@@ -26,44 +26,8 @@ import {
 
 const RECENT_SLIDE_LIMIT = LAUNCH_CAROUSEL_LIMIT;
 
-// Normalized products carry `/placeholder.svg` (or `.png`) when no image was
-// uploaded; imported ones may carry external placeholder-service URLs (which the
-// image loader rewrites to the local placeholder). Treat both as missing so they
-// don't fill prominent slots ahead of real product photos.
-const PLACEHOLDER_IMAGE_PATTERN = /\/placeholder\.(svg|png)$/i;
-
 // The configured in-feed banner placement for the carousel ad slide.
 const AD_PLACEMENT = 'CATEGORY_CAROUSEL_BANNER' as const;
-
-/** Returns a trimmed, real image URL, or undefined for blank/placeholder ones. */
-function cleanUsableImage(src: string | null | undefined): string | undefined {
-  const trimmed = src?.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  // Drop any query/hash so a cache-busted placeholder (…/placeholder.svg?v=1)
-  // still matches the end-anchored pattern.
-  const pathOnly = trimmed.replace(/[?#].*$/, '');
-  if (
-    PLACEHOLDER_IMAGE_PATTERN.test(pathOnly) ||
-    isExternalPlaceholderImageUrl(trimmed)
-  ) {
-    return undefined;
-  }
-  return trimmed;
-}
-
-function usableImageUrl(product: Product): string | undefined {
-  // Scan the primary image and the full gallery for the first real upload — a
-  // blank/placeholder primary must not hide a usable later entry.
-  for (const candidate of [product.image, ...(product.images ?? [])]) {
-    const clean = cleanUsableImage(candidate);
-    if (clean) {
-      return clean;
-    }
-  }
-  return undefined;
-}
 
 interface CategoryRecentCarouselProps {
   /** Category products, newest-first (the category query orders by created_at

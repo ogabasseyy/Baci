@@ -6,6 +6,7 @@ import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { STOREFRONT_PRODUCTS_PER_PAGE } from '@/lib/storefront-pagination';
 import { yieldToScheduler } from '@/lib/yield-to-scheduler';
 import type { FilterState } from '../components/CategoryFiltersSidebar';
+import { hasCategoryRecentCarouselImage } from '../components/category-recent-carousel-images';
 import { CategoryRecentCarousel } from '../components/CategoryRecentCarousel';
 import type { Product } from '../types';
 import { createCategoryAddToCartHandler } from './category-add-to-cart';
@@ -227,23 +228,24 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
     setViewMode(mode);
   };
 
+  // Later pages cannot represent the actual newest products in the category.
+  const showFeaturedCarousel =
+    !NON_RECENCY_COLLECTION_SLUGS.has(categorySlug.toLowerCase()) &&
+    !(productsArePrePaginated && currentPage > 1) &&
+    hasCategoryRecentCarouselImage(products, categoryImage);
+
   return (
     <div className={`${styles.page} min-h-screen pb-20 pt-4`}>
       <CategoryPageToolbar
-        // A prepaginated slice after page one cannot represent the actual
-        // newest products for the category.
-        featured={
-          !NON_RECENCY_COLLECTION_SLUGS.has(categorySlug.toLowerCase()) &&
-          !(productsArePrePaginated && currentPage > 1) ? (
+        featured={showFeaturedCarousel ? (
             <CategoryRecentCarousel
               categoryImage={categoryImage}
               categoryName={displayTitle}
               key={categorySlug}
-              prioritizeLeadImage={!prioritizeFirstRowImages}
+              prioritizeLeadImage
               products={products}
             />
-          ) : null
-        }
+          ) : null}
         basePath={basePath}
         displayTitle={displayTitle}
         paginationProductCount={paginationProductCount}
@@ -255,7 +257,7 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
       />
 
       <CategoryPageResults
-        prioritizeFirstRowImages={prioritizeFirstRowImages}
+        prioritizeFirstRowImages={prioritizeFirstRowImages && !showFeaturedCarousel}
         canShowFilters={canShowFilters}
         showPriceFilter={canUseClientFilters}
         filters={filters}

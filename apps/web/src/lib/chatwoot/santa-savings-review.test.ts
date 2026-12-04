@@ -127,11 +127,30 @@ describe('Santa Savings staff delivery', () => {
     expect(
       await deliverSantaSavingsCase(
         binding,
-        { ...entry, chatwoot_attempted_at: 'past' },
+        { ...entry, chatwoot_attempted_at: new Date().toISOString() },
         claim
       )
     ).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(claim).not.toHaveBeenCalled();
+  });
+
+  it('retries an expired reservation after Chatwoot confirms the case is absent', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ payload: [contact] }))
+      .mockResolvedValueOnce(Response.json({ payload: [] }))
+      .mockResolvedValueOnce(Response.json({ id: 24, inbox_id: 8 }));
+    vi.stubGlobal('fetch', fetch);
+    const claim = vi.fn(async () => true);
+    expect(
+      await deliverSantaSavingsCase(
+        binding,
+        { ...entry, chatwoot_attempted_at: new Date(0).toISOString() },
+        claim
+      )
+    ).toBe(24);
+    expect(claim).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[2][1].method).toBe('POST');
   });
 });

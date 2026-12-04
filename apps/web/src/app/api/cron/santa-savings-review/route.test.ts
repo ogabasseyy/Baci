@@ -39,7 +39,7 @@ describe('Santa Savings review worker', () => {
       device_name: 'Synthetic device',
       device_price: 1000,
       verified_amount: 800,
-      chatwoot_attempted_at: null,
+      chatwoot_attempted_at: '2026-12-07T08:00:00Z',
     };
     const malformed = {
       ...row,
@@ -47,7 +47,17 @@ describe('Santa Savings review worker', () => {
       letter: null,
     };
     const eq = vi.fn().mockResolvedValue({ error: null });
-    const update = vi.fn().mockReturnValue({ eq });
+    const claim = {
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: vi
+        .fn()
+        .mockResolvedValue({ error: null, data: { goal_id: row.goal_id } }),
+    };
+    const update = vi.fn((value: object) =>
+      'chatwoot_attempted_at' in value ? claim : { eq }
+    );
     const query = {
       select: vi.fn().mockReturnThis(),
       not: vi.fn().mockReturnThis(),
@@ -66,7 +76,12 @@ describe('Santa Savings review worker', () => {
       apiAccessToken: 'synthetic-chatwoot-token',
       apiOrigin: 'https://example.invalid',
     });
-    vi.mocked(deliverSantaSavingsCase).mockResolvedValue(42);
+    vi.mocked(deliverSantaSavingsCase).mockImplementation(
+      async (_binding, _entry, reserveAttempt) => {
+        expect(await reserveAttempt()).toBe(true);
+        return 42;
+      }
+    );
 
     const response = await GET(
       new Request('https://example.invalid/cron', {
@@ -74,7 +89,7 @@ describe('Santa Savings review worker', () => {
       })
     );
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       delivered: 1,
       pending: 0,
@@ -82,6 +97,10 @@ describe('Santa Savings review worker', () => {
     });
     expect(eq).toHaveBeenNthCalledWith(1, 'goal_id', malformed.goal_id);
     expect(deliverSantaSavingsCase).toHaveBeenCalledOnce();
+    expect(claim.eq).toHaveBeenCalledWith(
+      'chatwoot_attempted_at',
+      row.chatwoot_attempted_at
+    );
     expect(update).toHaveBeenLastCalledWith({ chatwoot_conversation_id: 42 });
   });
 });

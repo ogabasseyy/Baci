@@ -23,7 +23,8 @@ export function SantaSavingsLetter({
   const inputRef = useRef<TextInputInstance>(null);
   const sequence = useRef(0);
   const pending = useRef(false);
-  const submitted = useRef(false);
+  const submitComplete = useRef(false);
+  const [submitted, setSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [letter, setLetter] = useState('');
   const [input, setInput] = useState(
@@ -48,7 +49,7 @@ export function SantaSavingsLetter({
   };
 
   async function send(text: string) {
-    if (pending.current || submitted.current || !text.trim()) return;
+    if (pending.current || submitComplete.current || !text.trim()) return;
     if (!letter && plan.requiresGoodDeed) {
       setLetter(text.trim());
       addMessage('user', text.trim());
@@ -66,7 +67,8 @@ export function SantaSavingsLetter({
         letter: letter || text.trim(),
         ...(letter ? { goodDeed: text.trim() } : {}),
       });
-      submitted.current = true;
+      submitComplete.current = true;
+      setSubmitted(true);
       Keyboard.dismiss();
       addMessage('user', text.trim());
       const verified = formatNgnCurrency(result.verifiedAmount);
@@ -96,7 +98,7 @@ export function SantaSavingsLetter({
       visible
       santaMode
       letterMode
-      composerDisabled={submitted.current}
+      composerDisabled={submitted}
       poweredByLabel="Powered by Ekaette"
       onClose={onClose}
       messages={messages}

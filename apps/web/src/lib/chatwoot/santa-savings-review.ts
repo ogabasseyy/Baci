@@ -16,6 +16,7 @@ const contactSchema = z.object({
   contact_inboxes: z.array(inboxSchema).optional(),
 });
 const conversationSchema = z.object({ id, inbox_id: id });
+const DELIVERY_RESERVATION_MS = 2 * 60 * 1000;
 
 async function providerPost(
   binding: MerchantInboxBinding,
@@ -130,9 +131,18 @@ export async function deliverSantaSavingsCase(
     (row) => row.inbox_id === binding.inboxId
   );
   if (conversation) return conversation.id;
-  // A timeout is ambiguous. Subsequent runs reconcile by contact, and never
-  // blindly send a second create after the durable reservation won.
-  if (entry.chatwoot_attempted_at || !(await reserveAttempt())) return null;
+  // Reconcile by contact before retrying an ambiguous write. A reservation
+  // outlives the cron invocation so an overlapping run cannot retry its POST.
+  if (entry.chatwoot_attempted_at) {
+    const attemptedAt = Date.parse(entry.chatwoot_attempted_at);
+    if (
+      !Number.isFinite(attemptedAt) ||
+      Date.now() - attemptedAt < DELIVERY_RESERVATION_MS
+    ) {
+      return null;
+    }
+  }
+  if (!(await reserveAttempt())) return null;
   const created = conversationSchema.safeParse(
     await providerPost(binding, '/conversations', {
       contact_id: contact.contactId,

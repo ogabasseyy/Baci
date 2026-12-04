@@ -49,6 +49,9 @@ DECLARE
   v_name text;
   v_variant_id uuid;
   v_variant_price numeric;
+  v_variant_attributes jsonb;
+  v_variant_sku text;
+  v_variant_label text;
 BEGIN
   IF v_percent IS NULL THEN RETURN NEW; END IF;
   IF v_percent NOT IN ('70', '75', '80', '85', '90', '95', '100') THEN
@@ -82,9 +85,16 @@ BEGIN
     WHERE p.id = NEW.product_id AND p.merchant_id = NEW.merchant_id AND p.status = 'active';
   IF NOT FOUND THEN RAISE EXCEPTION 'SANTA_PRICE_CHANGED'; END IF;
 
-  SELECT v.id, v.price_override INTO v_variant_id, v_variant_price
+  SELECT v.id, v.price_override, v.attributes, v.sku
+    INTO v_variant_id, v_variant_price, v_variant_attributes, v_variant_sku
     FROM public.get_storefront_product_variants(ARRAY[NEW.product_id]) v
-    WHERE NEW.variant_id IS NULL OR v.id = NEW.variant_id
+    JOIN public.product_variants pv ON pv.id = v.id AND pv.product_id = NEW.product_id
+      AND pv.merchant_id = NEW.merchant_id
+    WHERE (NEW.variant_id IS NULL OR v.id = NEW.variant_id)
+      AND pv.is_active IS DISTINCT FROM false
+      AND (pv.status IS NULL OR pv.status = 'active')
+      AND pv.deleted_at IS NULL AND pv.archived_at IS NULL
+      AND pv.is_inventory_anchor IS NOT TRUE
     LIMIT 1;
   IF NEW.variant_id IS NULL AND v_variant_id IS NOT NULL THEN
     RAISE EXCEPTION 'SANTA_VARIANT_REQUIRED';
@@ -95,6 +105,14 @@ BEGIN
   v_price := COALESCE(v_variant_price, v_price);
   IF v_price IS NULL OR NEW.target_amount IS DISTINCT FROM v_price THEN
     RAISE EXCEPTION 'SANTA_PRICE_CHANGED';
+  END IF;
+  IF v_variant_id IS NOT NULL THEN
+    IF jsonb_typeof(v_variant_attributes) = 'object' THEN
+      SELECT string_agg(format('%s: %s', initcap(replace(a.key, '_', ' ')), btrim(a.value #>> '{}')), ', ' ORDER BY a.key)
+        INTO v_variant_label FROM jsonb_each(v_variant_attributes) a
+        WHERE jsonb_typeof(a.value) IN ('string', 'number') AND btrim(a.value #>> '{}') <> '';
+    END IF;
+    v_name := format('%s · %s', v_name, COALESCE(v_variant_label, NULLIF(btrim(v_variant_sku), ''), v_variant_id::text));
   END IF;
 
   INSERT INTO public.santa_savings_entries (

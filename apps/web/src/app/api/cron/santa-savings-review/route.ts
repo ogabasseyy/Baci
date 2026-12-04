@@ -7,6 +7,8 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { santaReviewEntrySchema } from '@/schemas/santa-savings-review';
 
 export const maxDuration = 60;
+const DELIVERY_CONCURRENCY = 4;
+const DELIVERY_BATCH_SIZE = 2 * DELIVERY_CONCURRENCY;
 
 function reportFailure(stage: string, error: unknown, goalId?: string) {
   const code =
@@ -39,13 +41,14 @@ export async function GET(request: Request) {
       .not('decision', 'is', null)
       .is('chatwoot_conversation_id', null)
       .order('chatwoot_checked_at', { ascending: true, nullsFirst: true })
-      .limit(2);
+      .limit(DELIVERY_BATCH_SIZE);
     if (error) throw error;
 
     let delivered = 0;
     let pending = 0;
     let failed = 0;
-    for (const row of data ?? []) {
+    const rows = data ?? [];
+    const deliver = async (row: (typeof rows)[number]) => {
       let stage = 'advance_queue';
       try {
         const touch = await client
@@ -58,19 +61,22 @@ export async function GET(request: Request) {
         const binding = getMerchantInboxBinding(entry.merchant_id);
         if (!binding) {
           pending++;
-          continue;
+          return;
         }
         stage = 'deliver_case';
         const conversationId = await deliverSantaSavingsCase(
           binding,
           entry,
           async () => {
-            const reserved = await client
+            const claim = client
               .from('santa_savings_entries')
               .update({ chatwoot_attempted_at: new Date().toISOString() })
               .eq('goal_id', entry.goal_id)
-              .is('chatwoot_attempted_at', null)
-              .is('chatwoot_conversation_id', null)
+              .is('chatwoot_conversation_id', null);
+            const reserved = await (entry.chatwoot_attempted_at
+              ? claim.eq('chatwoot_attempted_at', entry.chatwoot_attempted_at)
+              : claim.is('chatwoot_attempted_at', null)
+            )
               .select('goal_id')
               .maybeSingle();
             if (reserved.error) throw reserved.error;
@@ -79,7 +85,7 @@ export async function GET(request: Request) {
         );
         if (conversationId === null) {
           pending++;
-          continue;
+          return;
         }
         stage = 'save_case_id';
         const saved = await client
@@ -92,12 +98,17 @@ export async function GET(request: Request) {
         failed++;
         reportFailure(stage, error, row.goal_id);
       }
+    };
+    for (let offset = 0; offset < rows.length; offset += DELIVERY_CONCURRENCY) {
+      await Promise.all(
+        rows.slice(offset, offset + DELIVERY_CONCURRENCY).map(deliver)
+      );
     }
     if (pending)
       logger.warn({ message: 'Santa Savings staff delivery pending', pending });
     return NextResponse.json(
       { delivered, pending, failed },
-      { status: failed ? 500 : 200 }
+      { status: failed && !delivered && !pending ? 500 : 200 }
     );
   } catch (error) {
     reportFailure('list_cases', error);

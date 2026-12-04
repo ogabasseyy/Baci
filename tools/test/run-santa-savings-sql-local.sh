@@ -36,12 +36,12 @@ CREATE TABLE public.products (id uuid PRIMARY KEY, merchant_id uuid, name text, 
 CREATE TABLE public.product_variants (
   id uuid PRIMARY KEY, merchant_id uuid, product_id uuid, price_override numeric,
   is_active boolean, status text, deleted_at timestamptz, archived_at timestamptz,
-  is_inventory_anchor boolean
+  is_inventory_anchor boolean, attributes jsonb, sku text
 );
 -- Only the existing public variant lookup is stubbed. Enrollment calls its real API shape.
 CREATE FUNCTION public.get_storefront_product_variants(uuid[])
-RETURNS TABLE(id uuid, price_override numeric) LANGUAGE sql STABLE AS
-  'SELECT v.id, v.price_override FROM public.product_variants v WHERE v.product_id=ANY($1) AND v.is_active';
+RETURNS TABLE(id uuid, price_override numeric, attributes jsonb, sku text) LANGUAGE sql STABLE AS
+  'SELECT v.id, v.price_override, v.attributes, v.sku FROM public.product_variants v WHERE v.product_id=ANY($1)';
 CREATE TABLE public.merchant_feature_settings (
   merchant_id uuid PRIMARY KEY, customer_device_savings_enabled boolean,
   customer_device_savings_auto_debit_enabled boolean
@@ -103,6 +103,7 @@ DECLARE
   a uuid := '20000000-0000-4000-8000-000000000002';
   b uuid := '20000000-0000-4000-8000-000000000003';
   variant uuid := '60000000-0000-4000-8000-000000000001';
+  hidden_variant uuid := '60000000-0000-4000-8000-000000000002';
   owner_a text := '30000000-0000-4000-8000-000000000002';
   owner_b text := '30000000-0000-4000-8000-000000000003';
   deadline date := ((now() + interval '3 days' - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date;
@@ -133,11 +134,31 @@ BEGIN
     IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
   END;
   UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '1 day' WHERE merchant_id=m;
+  INSERT INTO public.product_variants (id,merchant_id,product_id,is_active,archived_at,price_override)
+    VALUES (hidden_variant,m,p,true,now(),90000);
+  BEGIN
+    PERFORM public.create_customer_savings_goal(
+      a,m,p,hidden_variant,'Synthetic iPhone','{}',90000,0,10000,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
+      'manual',NULL,now(),now(),NULL,NULL,0,'{"santaSavingsTargetPercent":80}','','test-hidden-variant','test-hidden-variant'
+    );
+    RAISE EXCEPTION 'Expected a hidden variant to be rejected';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_PRICE_CHANGED' THEN RAISE; END IF;
+  END;
   SELECT goal_id INTO first FROM public.create_customer_savings_goal(
     a,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
     'manual',NULL,now(),now(),NULL,NULL,0,'{"santaSavingsTargetPercent":80}','','test-a','test-a'
   );
   IF first IS NULL THEN RAISE EXCEPTION 'No existing goal RPC result'; END IF;
+  BEGIN
+    PERFORM public.create_customer_savings_goal(
+      a,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
+      'manual',NULL,now(),now(),NULL,NULL,0,'{"santaSavingsTargetPercent":80}','','test-duplicate-a','test-duplicate-a'
+    );
+    RAISE EXCEPTION 'Expected the second Santa goal to be rejected';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_PLAN_EXISTS' THEN RAISE; END IF;
+  END;
   BEGIN
     PERFORM public.submit_santa_savings_letter(m,'My wish','I volunteered.');
     RAISE EXCEPTION 'Expected an unsaved plan to be rejected';
@@ -153,7 +174,8 @@ BEGIN
     IF SQLERRM <> 'SANTA_GOAL_REQUIRED' THEN RAISE; END IF;
   END;
 
-  INSERT INTO public.product_variants (id,merchant_id,product_id,is_active) VALUES (variant,m,p,true);
+  INSERT INTO public.product_variants (id,merchant_id,product_id,is_active,attributes)
+    VALUES (variant,m,p,true,'{"storage":"256 GB","color":"Blue"}');
   BEGIN
     PERFORM public.create_customer_savings_goal(
       b,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',
@@ -184,6 +206,9 @@ BEGIN
     AND source_mode='auto_debit' AND contribution_frequency='daily' AND preferred_debit_time='08:00'
     AND saved_payment_method_id='50000000-0000-4000-8000-000000000003')
   THEN RAISE EXCEPTION 'Scheduled card consent was not retained'; END IF;
+  IF public.get_santa_savings_campaign(m)->'plan'->>'device'
+    IS DISTINCT FROM 'iPhone 15 QA · Color: Blue, Storage: 256 GB'
+  THEN RAISE EXCEPTION 'The public variant description was not retained'; END IF;
   -- Simulate the worker's pending contribution and a wallet already credited
   -- by a synthetic provider response. The actual allocation RPC must move the
   -- whole daily contribution into this goal and tolerate webhook replay.

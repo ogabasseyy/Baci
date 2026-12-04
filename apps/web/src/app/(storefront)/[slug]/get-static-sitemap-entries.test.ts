@@ -82,6 +82,11 @@ describe('getStaticSitemapEntries', () => {
     });
     expect(withOgabasseyTemplate).toEqual(
       expect.arrayContaining([
+        ...['', '/sim-lock', '/blacklist', '/phone-model'].map((path) =>
+          expect.objectContaining({
+            url: `https://ogabassey.com/imei-check${path}`,
+          })
+        ),
         expect.objectContaining({
           url: 'https://ogabassey.com/faq',
           priority: 0.5,
@@ -99,7 +104,10 @@ describe('getStaticSitemapEntries', () => {
       storeUrl: 'https://other-store.usebaci.com',
     });
     expect(
-      withOtherTemplateMerchant.some((entry) => entry.url.endsWith('/faq'))
+      withOtherTemplateMerchant.some(
+        (entry) =>
+          entry.url.endsWith('/faq') || entry.url.includes('/imei-check')
+      )
     ).toBe(false);
   });
 

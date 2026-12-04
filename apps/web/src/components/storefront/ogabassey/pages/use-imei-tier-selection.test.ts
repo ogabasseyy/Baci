@@ -15,9 +15,29 @@ vi.mock('./use-imei-runtime-availability', () => ({
 }));
 beforeEach(() => {
   availability.keys = null;
+  window.history.replaceState(null, '', '/imei-check');
 });
 
 describe('useImeiTierSelection', () => {
+  it.each([
+    ['sim-lock', 'simLock'],
+    ['blacklist', 'blacklist'],
+    ['phone-model', 'basic'],
+  ])('preselects %s from a service link', (slug, tier) => {
+    window.history.replaceState(null, '', `/imei-check#${slug}`);
+    const { result } = renderHook(() => useImeiTierSelection());
+    expect(result.current.selectedTier).toBe(tier);
+    expect(result.current.imei).toBe('');
+  });
+
+  it('does not select an unavailable linked tier', () => {
+    window.history.replaceState(null, '', '/imei-check#sim-lock');
+    availability.keys = ['basic'];
+    const { result } = renderHook(() => useImeiTierSelection());
+    expect(result.current.selectedTier).toBeNull();
+    expect(result.current.displayedTierKeys).toEqual(['basic']);
+  });
+
   it('defaults to the smartphone tab, apple brand, and the recommended tier', () => {
     const { result } = renderHook(() => useImeiTierSelection());
 

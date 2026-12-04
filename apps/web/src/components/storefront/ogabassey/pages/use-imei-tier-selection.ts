@@ -11,6 +11,7 @@ import {
   resolveInputIdentifier,
 } from '@baci/shared/imei';
 import { useEffect, useState } from 'react';
+import { getLinkedImeiService } from '@/config/imei-service-links';
 import {
   getVisibleWebImeiServiceTierKeys,
   hasAdditionalWebImeiServiceTierKeys,
@@ -58,6 +59,13 @@ export function useImeiTierSelection(): UseImeiTierSelectionResult {
   const [imei, setImei] = useState('');
 
   const availability = useImeiRuntimeAvailability(device);
+  useEffect(() => {
+    const tier = getLinkedImeiService(window.location.hash);
+    if (tier) {
+      setSelectedTier(tier);
+      setShowAllServices(tier === 'simLock');
+    }
+  }, []);
   const currentTier =
     IMEI_SERVICE_TIERS[selectedTierKey ?? RECOMMENDED_TIER_BY_DEVICE[device]];
   const identifier = resolveInputIdentifier(
@@ -83,7 +91,7 @@ export function useImeiTierSelection(): UseImeiTierSelectionResult {
   );
   useEffect(() => {
     if (selectedTierKey && !displayedTierKeys.includes(selectedTierKey))
-      setSelectedTier(null);
+      setSelectedTier((tier) => (tier === selectedTierKey ? null : tier));
   }, [displayedTierKeys, selectedTierKey]);
 
   function applyTier(

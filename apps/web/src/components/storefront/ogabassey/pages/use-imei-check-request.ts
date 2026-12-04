@@ -12,6 +12,7 @@ import {
 } from '@baci/shared/imei';
 import { useEffect, useRef, useState } from 'react';
 import { useOptionalCustomerAuth } from '@/contexts/customer-auth-context';
+import { captureClientEvent } from '@/lib/posthog/capture-client-event';
 import { createImeiIdempotencyKey } from './imei-checker-idempotency-key';
 import { performImeiCheck } from './imei-checker-request';
 import type { ImeiRequestIdentity, ImeiResult } from './imei-checker-types';
@@ -103,6 +104,13 @@ export function useImeiCheckRequest(merchantSlug?: string) {
 
     setNeedsSignIn(false);
     submitting.current = true;
+    captureClientEvent('imei_check_attempted', {
+      merchant_slug: merchantSlug,
+      service_tier: selectedTier,
+      device_category: device,
+      payment_currency: paymentCurrency,
+      source: preserveResult ? 'blacklist_follow_up' : 'checker',
+    });
     setIsLoading(true);
     setResultDevice(device);
     if (!preserveResult) setResult(null);

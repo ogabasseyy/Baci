@@ -1,4 +1,8 @@
 import type { MetadataRoute } from 'next';
+import {
+  hasImeiServicePages,
+  IMEI_SERVICE_PAGES,
+} from '@/config/imei-service-pages';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { hasPublishableFaqContent } from '@/lib/has-publishable-faq-content';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
@@ -35,6 +39,16 @@ export function getStaticSitemapEntries({
       priority: 0.9,
     },
   ];
+
+  if (hasImeiServicePages(merchant)) {
+    const checkerUrl = `${storeUrl}/imei-check`;
+    entries.push(
+      { url: checkerUrl },
+      ...IMEI_SERVICE_PAGES.map(({ slug }) => ({
+        url: `${checkerUrl}/${slug}`,
+      }))
+    );
+  }
 
   if (hasPublishableFaqContent(merchant)) {
     entries.push({

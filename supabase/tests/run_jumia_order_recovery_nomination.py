@@ -23,13 +23,20 @@ OAUTH = (
     "20261203206000_jumia_native_oauth_order_retained_selection",
     "20261203207000_jumia_native_oauth_order_manifest_readback",
 )
+ROLLOVER = (
+    "20261203208000_jumia_native_oauth_order_carry",
+    "20261203209000_jumia_native_oauth_order_carry_integration",
+    "20261203210000_jumia_native_oauth_order_carry_finish",
+)
 
 
 def main():
     args = sys.argv[1:]
     sa_only = args == ["--sa-only"]
-    if args and not sa_only and not (len(args) == 2 and args[0] == "-t"):
-        raise SystemExit("usage: run_jumia_order_recovery_nomination.py [--sa-only | -t <name>]")
+    rollover = args == ["--rollover"]
+    if args and not sa_only and not rollover and not (len(args) == 2 and args[0] == "-t"):
+        raise SystemExit("usage: run_jumia_order_recovery_nomination.py [--sa-only | --rollover | -t <name>]")
+    pinned_sources = (() if sa_only else OAUTH) + (ROLLOVER if rollover else ())
     env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C"}
     version = subprocess.check_output(["postgres", "--version"], env=env, text=True, timeout=5).strip()
     if not version.startswith("postgres (PostgreSQL) 17."):
@@ -65,9 +72,9 @@ def main():
                 "-f", MIGRATIONS / "20260930160089_suppress_unchanged_tax_subtotal_rebuilds.sql",
                 "-c", VAT_TRIGGERS,
             ]
-            for name in SOURCES + (() if sa_only else OAUTH):
+            for name in SOURCES + pinned_sources:
                 source = MIGRATIONS / (name + ".sql")
-                if name in OAUTH:
+                if name in pinned_sources:
                     payload = source.read_bytes()
                     pin = (REGISTRY / name / "pending-sources.txt").read_text().strip().split()
                     if pin != [sha256(payload).hexdigest(), source.name]:
@@ -78,9 +85,10 @@ def main():
                     source.write_bytes(payload)
                 setup.extend(["-f", source])
             subprocess.run(psql + setup, env=env, check=True, timeout=35)
+            suite = "rollover" if rollover else "nomination"
             tests = ["pnpm", "--filter", "@baci/web", "exec", "vitest", "run",
-                     "src/lib/jumia/web-order-recovery-nomination.pg.test.ts", "--maxWorkers=1"]
-            tests += ["-t", "Self Authorization"] if sa_only else args
+                     f"src/lib/jumia/web-order-recovery-{suite}.pg.test.ts", "--maxWorkers=1"]
+            tests += ["-t", "Self Authorization"] if sa_only else ([] if rollover else args)
             subprocess.run(tests, cwd=ROOT, env={**env, "JUMIA_ORDER_RECOVERY_TEST_SOCKET": socket},
                            check=True, timeout=110)
         finally:

@@ -6,11 +6,12 @@ import { OxygenResumeBanner } from './OxygenResumeBanner';
 const mockPush = jest.fn();
 const mockRpc = jest.fn();
 let mockUserId = 'owner';
+let mockFocused = true;
 const originalAppState = AppState.currentState;
 
 jest.mock('expo-router', () => ({
   router: { push: (...args: unknown[]) => mockPush(...args) },
-  useIsFocused: () => true,
+  useIsFocused: () => mockFocused,
 }));
 jest.mock('@/services/analytics-core', () => ({ trackEvent: jest.fn() }));
 jest.mock('@/hooks/useTheme', () => ({
@@ -43,6 +44,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   AppState.currentState = 'active';
   mockUserId = 'owner';
+  mockFocused = true;
   mockPush.mockClear();
   mockRpc.mockReset();
   jest.mocked(trackEvent).mockClear();
@@ -127,6 +129,44 @@ it('requires a fresh lookup after signing out and signing back into the same acc
   await readAfterPaint();
   expect(mockRpc).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('does not offer the last order when Home regains focus before the lookup completes', async () => {
+  mockRpc
+    .mockResolvedValueOnce({ data: { orderId, needsBankLink: true } })
+    .mockResolvedValueOnce({ data: null });
+  const view = render(<OxygenResumeBanner />);
+  await readAfterPaint();
+  expect(screen.getByRole('button')).toBeTruthy();
+  mockFocused = false;
+  view.rerender(<OxygenResumeBanner />);
+  expect(screen.queryByRole('button')).toBeNull();
+  mockFocused = true;
+  view.rerender(<OxygenResumeBanner />);
+  expect(screen.queryByRole('button')).toBeNull();
+  await readAfterPaint();
+  expect(mockRpc).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('clears the displayed order while checking again after foregrounding', async () => {
+  mockRpc
+    .mockResolvedValueOnce({ data: { orderId, needsBankLink: false } })
+    .mockResolvedValueOnce({ data: null });
+  const subscribe = jest.mocked(AppState.addEventListener);
+  subscribe.mockClear();
+  render(<OxygenResumeBanner />);
+  await readAfterPaint();
+  expect(screen.getByRole('button')).toBeTruthy();
+  const onAppStateChange = subscribe.mock.lastCall?.[1];
+  if (!onAppStateChange) throw new Error('Missing app state listener');
+  act(() => {
+    onAppStateChange('background');
+    onAppStateChange('active');
+  });
+  expect(screen.queryByRole('button')).toBeNull();
+  await readAfterPaint();
+  expect(mockRpc).toHaveBeenCalledTimes(2);
 });
 
 it('leaves the home feed alone when there is no application', async () => {

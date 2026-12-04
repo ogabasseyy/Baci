@@ -13,10 +13,12 @@ import { useAuthStore } from '@/stores/auth-store';
 
 // Home shows the newest actionable order. Order details can reopen earlier orders.
 export function OxygenResumeBanner() {
+  const focused = useIsFocused();
   const userId = useAuthStore((state) => state.user?.id);
   const customer = useAuthStore((state) => state.customer);
   const profile = getOxygenMobileProfile();
   if (
+    !focused ||
     !profile ||
     !userId ||
     customer?.user_id !== userId ||
@@ -46,11 +48,9 @@ function ScopedOxygenResumeBanner({
   environment: 'production' | 'staging';
 }) {
   const { colors } = useTheme();
-  const focused = useIsFocused();
   const [application, setApplication] = useState<OxygenHomeResume | null>(null);
 
   useEffect(() => {
-    if (!focused) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let request: AbortController | undefined;
     const cancel = () => {
@@ -59,6 +59,7 @@ function ScopedOxygenResumeBanner({
     };
     const schedule = () => {
       cancel();
+      setApplication(null);
       // Let the home feed render and begin its own requests first.
       const current = new AbortController();
       request = current;
@@ -89,15 +90,18 @@ function ScopedOxygenResumeBanner({
     if (AppState.currentState === 'active') schedule();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') schedule();
-      else cancel();
+      else {
+        cancel();
+        setApplication(null);
+      }
     });
     return () => {
       cancel();
       subscription.remove();
     };
-  }, [merchantId, environment, focused]);
+  }, [merchantId, environment]);
 
-  if (!focused || !application) return null;
+  if (!application) return null;
 
   return (
     <Pressable

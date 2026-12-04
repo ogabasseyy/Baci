@@ -69,15 +69,16 @@ test('historical targets remain available to an exact matching historical source
   ]) {
     assert.equal(selectExportRuntime(platform, runtime, 'true').legacy_runtime, '');
   }
-  assert.throws(
-    () =>
-      verifyStorefrontOtaExpoConfig({
+  for (const expectedRuntimeVersion of ['2.1.663', '2.1.690-ios-sdk58-rn0880-splashmotion1']) {
+    assert.throws(
+      () => verifyStorefrontOtaExpoConfig({
         publicConfig: { runtimeVersion: '2.1.690-ios-sdk58-rn0880-splashmotion1-appcheck1' },
         platform: 'ios',
-        expectedRuntimeVersion: '2.1.690-ios-sdk58-rn0880-splashmotion1',
+        expectedRuntimeVersion,
       }),
-    /does not match input runtime_version/
-  );
+      /does not match input runtime_version/
+    );
+  }
 });
 
 test('the workflow preserves configured Quiz admission on valid App Check runtimes', () => {

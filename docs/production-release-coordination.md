@@ -294,6 +294,8 @@ an invalid Santa push fails validation before starting a native job. Existing
 native runs keep their own queues.
 Retain the exact-head squash guard and complete the API deploy and campaign
 configuration before publishing any Santa update.
+After that merge's native jobs have been verified as skipped, remove the
+PR #4665 classifier and its release-gate test in a workflow-only follow-up.
 
 The signed storefront OTA workflow has a compatibility export for iOS
 `2.1.699-ios-sdk58-rn0880-splashmotion1` and Android

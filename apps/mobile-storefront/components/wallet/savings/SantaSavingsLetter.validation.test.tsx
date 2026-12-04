@@ -68,6 +68,8 @@ beforeEach(() => {
 
 it.each([
   ['markup', '<b>I saved for this</b>'],
+  ['Unicode markup', '<é>I saved for this</é>'],
+  ['Unicode markup', '<雪>I saved for this</雪>'],
   ['length', '🎁'.repeat(1501)],
 ])('keeps a typed letter with invalid %s in the input before staging a good deed', (_, invalidLetter) => {
   const refresh = openComposer();

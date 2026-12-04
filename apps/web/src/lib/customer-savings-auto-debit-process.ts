@@ -6,6 +6,7 @@ import {
 } from '@/lib/customer-savings-auto-debit-db';
 import {
   asSavingsNumber,
+  getLagosParts,
   getSavingsAutoDebitPeriodKey,
   getSavingsAutoDebitReference,
   hasSantaSavingsDebitExpired,
@@ -59,8 +60,11 @@ export async function processSavingsGoal(
   input: SavingsAutoDebitProcessDependencies,
   goal: DueSavingsGoalRow
 ): Promise<GoalChargeResult> {
+  // The run timestamp determines the scheduled period and its idempotency
+  // key. Recheck the live deadline before writes and before charging because
+  // a run that was scheduled on time can still cross midnight in Lagos.
   const periodKey = getSavingsAutoDebitPeriodKey(goal, input.now);
-  if (!periodKey || hasSantaSavingsDebitExpired(goal)) {
+  if (!periodKey) {
     return {
       goalId: goal.id,
       idempotencyKey: '',
@@ -106,7 +110,7 @@ export async function processSavingsGoal(
     savedPaymentMethodId: goal.saved_payment_method_id,
     supabase: input.supabase,
   })) as SavedChargeMethod | null;
-  if (hasSantaSavingsDebitExpired(goal)) {
+  if (hasSantaSavingsDebitExpired(goal, getLagosParts(new Date()).date)) {
     return {
       goalId: goal.id,
       idempotencyKey,
@@ -173,7 +177,7 @@ export async function processSavingsGoal(
 
   // A run can cross midnight during the database writes. Void the prepared
   // rows here because no request has been sent to the payment provider.
-  if (hasSantaSavingsDebitExpired(goal)) {
+  if (hasSantaSavingsDebitExpired(goal, getLagosParts(new Date()).date)) {
     const updatedAt = new Date().toISOString();
     const [transactionResult, contributionResult] = await Promise.all([
       input.supabase

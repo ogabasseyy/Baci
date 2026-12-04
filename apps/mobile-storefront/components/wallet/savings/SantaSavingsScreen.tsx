@@ -21,9 +21,13 @@ export function SantaSavingsScreen() {
   const { campaign, userId, merchantId, merchantSlug } = useSantaSavings(true);
   const colors = Colors[useColorScheme() ?? 'light'];
   const [target, setTarget] = useState<number>(80);
-  const [letterOpen, setLetterOpen] = useState(false);
+  const [draftKey, setDraftKey] = useState<string | null>(null);
   const data = campaign.data;
   const plan = data?.plan;
+  const letterKey =
+    userId && plan
+      ? `${merchantId ?? merchantSlug}:${userId}:${plan.goalId}`
+      : null;
   const message = !userId
     ? 'Sign in to join the challenge.'
     : campaign.isError
@@ -69,7 +73,7 @@ export function SantaSavingsScreen() {
           ) : plan.canWrite ? (
             <SantaButton
               label="Write to Santa"
-              onPress={() => setLetterOpen(true)}
+              onPress={() => setDraftKey(letterKey)}
             />
           ) : (
             <Text style={[styles.body, { color: colors.text }]}>
@@ -91,12 +95,12 @@ export function SantaSavingsScreen() {
               }
             />
           ) : null}
-          {letterOpen && userId ? (
+          {letterKey && draftKey === letterKey && userId ? (
             <SantaSavingsLetter
-              key={userId}
+              key={letterKey}
               plan={plan}
               identity={{ merchantId, merchantSlug, userId }}
-              onClose={() => setLetterOpen(false)}
+              onClose={() => setDraftKey(null)}
               onRefresh={() => void campaign.refetch()}
             />
           ) : null}

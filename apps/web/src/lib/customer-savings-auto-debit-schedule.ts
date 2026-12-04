@@ -41,7 +41,7 @@ function getDaysInMonth(dateIso: string) {
 
 export function hasSantaSavingsDebitExpired(
   goal: DueSavingsGoalRow,
-  lagosDate?: string
+  lagosDate: string
 ) {
   const metadata = goal.metadata;
   return (
@@ -49,7 +49,7 @@ export function hasSantaSavingsDebitExpired(
     typeof metadata === 'object' &&
     !Array.isArray(metadata) &&
     Object.hasOwn(metadata, 'santaSavingsTargetPercent') &&
-    (lagosDate ?? getLagosParts(new Date()).date) > goal.maturity_date
+    lagosDate > goal.maturity_date
   );
 }
 

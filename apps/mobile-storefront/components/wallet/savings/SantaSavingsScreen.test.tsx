@@ -10,7 +10,11 @@ jest.mock('@/components/ui/AppKeyboardAwareScrollView', () => ({
   __esModule: true,
   default: ({ children }: { children: import('react').ReactNode }) => children,
 }));
-jest.mock('./SantaSavingsLetter', () => ({ SantaSavingsLetter: () => null }));
+jest.mock('./SantaSavingsLetter', () => {
+  const { Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return { SantaSavingsLetter: () => <Text>Writing a letter</Text> };
+});
 jest.mock('@/lib/santa-savings', () => ({
   SANTA_DATES: '7–25 December 2026',
   SANTA_TARGETS: [80, 95],
@@ -62,4 +66,28 @@ it('does not invite a top-up for a letter that already received a verdict', () =
   expect(
     screen.queryByRole('button', { name: 'Open savings in Wallet' })
   ).toBeNull();
+});
+
+it('closes the draft when a refresh replaces the goal', () => {
+  const plan = {
+    goalId: 'original-goal',
+    device: 'QA phone',
+    saved: 950,
+    target: 900,
+    devicePrice: 1000,
+    targetPercent: 90,
+    canWrite: true,
+  };
+  mockCampaign({ phase: 'open', plan });
+  const view = render(<SantaSavingsScreen />);
+  fireEvent.press(screen.getByRole('button', { name: 'Write to Santa' }));
+  expect(screen.getByText('Writing a letter')).toBeOnTheScreen();
+
+  mockCampaign({
+    phase: 'open',
+    plan: { ...plan, goalId: 'replacement-goal' },
+  });
+  view.rerender(<SantaSavingsScreen />);
+
+  expect(screen.queryByText('Writing a letter')).toBeNull();
 });

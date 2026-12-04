@@ -113,7 +113,12 @@ export function OxygenEmploymentFields({
             }}
           />
         </label>
-        <input type="hidden" name="salary_amount" value={income} />
+        <input
+          type="hidden"
+          name="salary_amount"
+          value={income}
+          data-ph-block
+        />
       </OxygenChatQuestion>
       <OxygenChatQuestion
         current={conversationTurn}

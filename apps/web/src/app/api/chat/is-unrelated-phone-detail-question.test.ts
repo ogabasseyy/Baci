@@ -15,6 +15,13 @@ it.each([
   ['How much is the 128GB one?', false],
   ['Price for the used phone?', false],
   ['How much is the first one?', false],
+  ['Show me OnePlus 13', true],
+  ['Find me Sony Xperia 1', true],
+  ['Show me the second one', false],
+  ['Show me black or blue', false],
+  ['Show me 128GB', false],
+  ['Show me more options', false],
+  ['Show me photos', false],
 ])('detects an unrelated detail question in %s', (text, expected) => {
   expect(isUnrelatedPhoneDetailQuestion(text)).toBe(expected);
 });

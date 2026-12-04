@@ -125,9 +125,14 @@ export async function syncFinalizedEdgeQuizShards(
       }
 
       if (alreadyMaterialized) {
-        const parsedEnd = Date.parse(event.ends_at);
+        const retentionStart = Date.parse(
+          event.admission_settlement_version === 'v2_edge_manifest'
+            ? (event.edge_persisted_close_at ?? event.ends_at)
+            : event.ends_at
+        );
         const eventRetentionMs =
-          (Number.isFinite(parsedEnd) ? parsedEnd : nowMs) + RETENTION_MS;
+          (Number.isFinite(retentionStart) ? retentionStart : nowMs) +
+          RETENTION_MS;
         const parsedPublished = event.results_published_at
           ? Date.parse(event.results_published_at)
           : Number.NaN;
@@ -135,6 +140,8 @@ export async function syncFinalizedEdgeQuizShards(
           client,
           eventId: event.id,
           merchantId: event.merchant_id,
+          manifestSettlement:
+            event.admission_settlement_version === 'v2_edge_manifest',
           retentionExpiresAtMs: eventRetentionMs,
           publishedStatus:
             event.status === 'completed' &&
@@ -157,7 +164,11 @@ export async function syncFinalizedEdgeQuizShards(
         cursorId = nextCursor;
         continue;
       }
-      if (event.status === 'cancelled') {
+      // Archive settlement owns the shard writes even after Postgres has committed the award.
+      if (
+        event.status === 'cancelled' ||
+        event.admission_settlement_version === 'v2_edge_manifest'
+      ) {
         cursorId = nextCursor;
         continue;
       }

@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "4e6e666f0e1d0e30af38ec165c814d21c4d25bc2",
+  "originMainSha": "be3f2feba05f4cd55378ebb4aae670e094651240",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
   "routeTreeSha256": "f9400ea6152ac2d584a394c746ec0d38bfff8d1c38b0470aa7d1cb2b813c729d",
-  "routingProxyInputSha256": "12972eedc147c352a2fa6e870e78af8bca32bba414a4a14c7ee311d1350eb4dd",
+  "routingProxyInputSha256": "1b9b4c10c3e8109bdc97d4f0b9c9f81ef1e22bcd07fcb76034f59fd8f11faf7f",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -1783,20 +1783,6 @@
       "routePattern": "/api/storefront/customer/savings/primary-transfer/pending",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/customer/savings/primary-transfer/pending/route.ts"
-    },
-    {
-      "decision": "origin_dynamic",
-      "id": "api-route:storefront/customer/savings/santa/route.ts",
-      "methods": [
-        "GET",
-        "HEAD",
-        "OPTIONS",
-        "POST"
-      ],
-      "reason": "exact_storefront_api_route",
-      "routePattern": "/api/storefront/customer/savings/santa",
-      "sourceKind": "api_route",
-      "sourcePath": "apps/web/src/app/api/storefront/customer/savings/santa/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -9639,5 +9625,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "d5d39f229edc184da6c05780c82f548b35a2f33aac58d934a0a6ced5a84bd886"
+  "inventorySha256": "8faf558e795c873bc1a39892d17d5cc90f992adc14820844f00916114381a13d"
 }

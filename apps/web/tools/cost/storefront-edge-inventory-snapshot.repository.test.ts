@@ -15,13 +15,14 @@ it('binds the checked-in inventory snapshot to current committed source content'
     expectedPilotCandidateHostnames: ['baci-edge-pilot.usebaci.com'],
   });
 
-  // The Santa Savings API stays on the dynamic origin with other savings APIs.
+  // The receipt-policy links endpoint adds one dynamic origin route.
+  // The check above regenerates the full inventory from committed bytes.
   expect(result).toEqual({
     validationKind: 'repository_snapshot',
     snapshotSha256:
-      'd5d39f229edc184da6c05780c82f548b35a2f33aac58d934a0a6ced5a84bd886',
+      '8faf558e795c873bc1a39892d17d5cc90f992adc14820844f00916114381a13d',
     validatedSourceSha: expect.stringMatching(/^[a-f0-9]{40}$/),
-    rowCount: 662,
+    rowCount: 661,
   });
 });
 

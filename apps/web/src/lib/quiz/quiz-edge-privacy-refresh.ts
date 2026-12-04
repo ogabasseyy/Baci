@@ -4,7 +4,7 @@ import {
 } from './quiz-edge-auto-publish-mapper';
 import {
   CHUNK_SIZE,
-  fetchAllEventAttemptIds,
+  fetchEventPrivacySuppressionIds,
   type QuizFinalizationClient,
   revalidateEventForEdgeActivation,
 } from './quiz-edge-auto-publish-queries';
@@ -18,6 +18,7 @@ interface PrivacyRefreshParams {
   client: QuizFinalizationClient;
   eventId: string;
   merchantId: string;
+  manifestSettlement?: boolean;
   retentionExpiresAtMs?: number;
   publishedStatus?: 'completed' | 'cancelled';
   publishedAtMs?: number;
@@ -48,11 +49,7 @@ export async function refreshMaterializedEventPrivacy(
     if (!ok) return false;
   }
 
-  const suppressionsRes = await fetchAllEventAttemptIds(
-    params.client,
-    'quiz_leaderboard_identity_suppressions',
-    params.eventId
-  );
+  const suppressionsRes = await fetchEventPrivacySuppressionIds(params);
   if (!suppressionsRes.ok) return false;
   if (suppressionsRes.ids.size > 0) {
     const ok = await pushEventPrivacyStateIfChanged({

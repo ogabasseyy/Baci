@@ -1,19 +1,142 @@
+import { type QuizPrivateResultRecord, QuizRoomError } from './contracts';
+import {
+  type CurrentPlayerLookup,
+  readCurrentPlayer,
+} from './read-current-player';
+import type {
+  PublishedShardEventMetadata,
+  ShardEventRow,
+} from './result-shard';
 import type { RoomStorageBackend } from './sqlite-adapter';
-
-type ShardEventRow = {
-  event_id: string;
-  metadata_json: string;
-};
 
 interface EventRetentionMeta {
   retentionExpiresAtMs: number;
 }
 
 export class ResultShardPersistence {
-  private readonly storage: RoomStorageBackend;
+  private schemaInitialized = false;
 
-  constructor(storage: RoomStorageBackend) {
-    this.storage = storage;
+  constructor(private readonly storage: RoomStorageBackend) {}
+
+  ensureSchemaSync(): void {
+    if (this.schemaInitialized) return;
+    this.storage.exec(`
+      CREATE TABLE IF NOT EXISTS shard_published_events (
+        event_id TEXT PRIMARY KEY,
+        metadata_json TEXT NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS shard_results (
+        event_id TEXT NOT NULL,
+        attempt_id TEXT NOT NULL,
+        merchant_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        customer_id TEXT NOT NULL,
+        leaderboard_username TEXT NOT NULL,
+        rank INTEGER NOT NULL,
+        score INTEGER NOT NULL,
+        total_questions INTEGER NOT NULL,
+        attempt_status TEXT NOT NULL,
+        submitted_at_ms INTEGER NOT NULL,
+        total_time_seconds REAL NOT NULL,
+        has_award INTEGER NOT NULL DEFAULT 0,
+        publication_version TEXT,
+        retention_expires_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (event_id, attempt_id)
+      ) WITHOUT ROWID;
+
+      CREATE INDEX IF NOT EXISTS idx_shard_results_user
+        ON shard_results(event_id, user_id);
+
+      CREATE INDEX IF NOT EXISTS idx_shard_results_attempt
+        ON shard_results(attempt_id);
+    `);
+    const columns = this.storage.exec<{ name: string }>(
+      "SELECT name FROM pragma_table_info('shard_results')"
+    ).rows;
+    if (!columns.some((c) => c.name === 'publication_version'))
+      this.storage.exec(
+        'ALTER TABLE shard_results ADD COLUMN publication_version TEXT'
+      );
+    this.ensureProgressSchemaSync();
+    this.schemaInitialized = true;
+  }
+
+  getStoredPublicationVersion(eventId: string) {
+    this.ensureSchemaSync();
+    const sql =
+      "SELECT json_extract(metadata_json,'$.publicationVersion') AS version FROM shard_published_events WHERE event_id=?";
+    return this.storage.exec<{ version: string | null }>(sql, eventId).rows[0]
+      ?.version;
+  }
+
+  materializeResultsBatch(
+    eventMeta: PublishedShardEventMetadata,
+    records: readonly QuizPrivateResultRecord[],
+    options: { publishMetadata?: boolean } = {}
+  ): void {
+    const publishMetadata = options.publishMetadata ?? true;
+    this.storage.transactionSync(() => {
+      const prior = this.getStoredPublicationVersion(eventMeta.eventId);
+      if (prior && prior !== eventMeta.publicationVersion)
+        throw new QuizRoomError(
+          'QUIZ_PUBLICATION_VERSION_CONFLICT',
+          'Result publication version conflict',
+          409
+        );
+      if (publishMetadata) {
+        this.storage.exec(
+          `INSERT INTO shard_published_events (event_id, metadata_json)
+           VALUES (?, ?)
+           ON CONFLICT(event_id) DO UPDATE SET metadata_json = excluded.metadata_json`,
+          eventMeta.eventId,
+          JSON.stringify(eventMeta)
+        );
+      }
+
+      for (const r of records) {
+        this.storage.exec(
+          `INSERT INTO shard_results (
+            event_id, attempt_id, merchant_id, user_id, customer_id,
+            leaderboard_username, rank, score, total_questions, attempt_status,
+            submitted_at_ms, total_time_seconds, has_award, retention_expires_at_ms, publication_version
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(event_id, attempt_id) DO UPDATE SET
+            publication_version = excluded.publication_version,
+            leaderboard_username = CASE WHEN excluded.publication_version IS NOT NULL
+              THEN excluded.leaderboard_username ELSE shard_results.leaderboard_username END,
+            rank = excluded.rank,
+            score = excluded.score,
+            attempt_status = excluded.attempt_status,
+            has_award = excluded.has_award,
+            retention_expires_at_ms = excluded.retention_expires_at_ms`,
+          r.eventId,
+          r.attemptId,
+          r.merchantId,
+          r.userId,
+          r.customerId,
+          r.leaderboardUsername.trim(),
+          r.rank,
+          r.score,
+          r.totalQuestions,
+          r.attemptStatus,
+          r.submittedAtMs,
+          r.totalTimeSeconds,
+          r.hasAward ? 1 : 0,
+          r.retentionExpiresAtMs,
+          eventMeta.publicationVersion ?? null
+        );
+      }
+    });
+  }
+
+  getCurrentPlayer(...lookup: CurrentPlayerLookup) {
+    return readCurrentPlayer(this.storage, ...lookup);
+  }
+
+  deleteAll(): void {
+    this.storage.deleteAll();
+    this.schemaInitialized = false;
   }
 
   ensureProgressSchemaSync(): void {

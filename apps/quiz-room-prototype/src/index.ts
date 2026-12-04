@@ -1,5 +1,8 @@
 /// <reference path="../.wrangler-types/worker-configuration.d.ts" />
 import { DurableObject } from 'cloudflare:workers';
+import { type ArchiveRetry, resumeArchiveActivation } from './archive-alarm';
+import { ArchiveSettlement } from './archive-settlement';
+import { archiveWorkerServices } from './archive-worker-services';
 import type {
   QuizAdmissionTicket,
   QuizAttemptBundle,
@@ -26,6 +29,7 @@ import {
   propagatePrivacyUpdateToResultShards,
 } from './coordinator-edge-internal';
 import { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
+import { LIFECYCLE_BATCH_CONTINUE_DELAY_MS } from './coordinator-lifecycle';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
@@ -35,6 +39,8 @@ import {
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
 import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
+import { fetchOriginWinnerAward } from './fetch-origin-winner-award';
+import { handleManifestArchiveRead } from './handle-manifest-archive-read';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
@@ -42,17 +48,18 @@ import {
   orchestrateMaterializeShards,
   parseMaterializeShardsPayload,
 } from './materialize-shards-orchestrator';
+import { parseResultEventScope } from './parse-result-event-scope';
+import { persistRoomArchiveReceipt } from './persist-room-archive-receipt';
 import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
 } from './queue-consumer';
+import { readArchiveResultRetention } from './read-archive-result-retention';
 import { authenticateResultShardReader } from './result-read-auth';
-import {
-  computeResultShardIndex,
-  type OriginWinnerAwardPayload,
-  ResultShardEngine,
-} from './result-shard';
+import { computeResultShardIndex, ResultShardEngine } from './result-shard';
+import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
+import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
 import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
@@ -88,6 +95,8 @@ interface WorkerEnv extends QuizEventsKvEnv {
   RESULT_SHARD: DurableObjectNamespace<ResultShardDO>;
   EVENT_COORDINATOR: DurableObjectNamespace<EventCoordinatorDO>;
   DEMO_STATE: DurableObjectNamespace<DemoStateDO>;
+  QUIZ_ARCHIVE_SIGNING_SECRET?: string;
+  QUIZ_ARCHIVE_R2?: R2Bucket;
   QUIZ_BATCH_QUEUE?: Queue<QuizPackedQueueMessage>;
   QUIZ_TICKET_SECRET?: string;
   QUIZ_JWT_SECRET?: string;
@@ -367,6 +376,26 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
           })
         );
       }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/manifest-attempt-ownership'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<QuizRoomEngine['ownsManifestAttempt']>[0]
+          >(request);
+        return jsonResponse(this.engine.ownsManifestAttempt(reader));
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/manifest-result-pending'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<QuizRoomEngine['getManifestAttemptPendingAt']>[0]
+          >(request);
+        return jsonResponse(this.engine.getManifestAttemptPendingAt(reader));
+      }
       if (request.method === 'POST' && url.pathname === '/internal/resume') {
         const body = await readJsonBody<{ ticket: QuizAdmissionTicket }>(
           request
@@ -399,12 +428,21 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
           const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
           this.controlState.applySnapshot(snapshot);
         }
-        return jsonResponse(
-          await this.engine.seal(body.persistedCloseAtMs, body.mode, {
+        const manifest = await this.engine.seal(
+          body.persistedCloseAtMs,
+          body.mode,
+          {
             eventId: body.eventId,
             endsAtMs: body.endsAtMs,
-          })
+          }
         );
+        const archive = await archiveRoomSealCheckpoint(
+          manifest,
+          this.engine,
+          this.env.QUIZ_ARCHIVE_R2,
+          this.env.QUIZ_ARCHIVE_SIGNING_SECRET
+        );
+        return jsonResponse(archive.body, archive.status);
       }
       if (
         request.method === 'POST' &&
@@ -554,51 +592,8 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
       storage: this.adapter,
       controlState,
       hooks: {
-        fetchWinnerAwardFromOrigin: async ({
-          attemptId,
-          authorizationHeader,
-        }) => {
-          if (!env.ORIGIN_BASE_URL || !authorizationHeader) {
-            throw new QuizRoomError(
-              'QUIZ_WINNER_ORIGIN_REQUIRED',
-              'Winner award lookup requires ORIGIN_BASE_URL and Authorization',
-              503
-            );
-          }
-          const res = await fetch(
-            `${env.ORIGIN_BASE_URL.replace(/\/$/, '')}/api/quiz/attempts/${encodeURIComponent(attemptId)}/result`,
-            {
-              method: 'GET',
-              headers: {
-                Authorization: authorizationHeader,
-                'X-Baci-Quiz-Contract': '2',
-              },
-            }
-          );
-          if (!res.ok) {
-            throw new QuizRoomError(
-              'QUIZ_WINNER_ORIGIN_FAILED',
-              `Origin winner award lookup returned ${res.status}`,
-              res.status
-            );
-          }
-          const payload = (await res.json()) as {
-            availability?: string;
-            claim?: OriginWinnerAwardPayload['claim'];
-            prizeClaim?: OriginWinnerAwardPayload['prizeClaim'];
-          };
-          if (payload.availability && payload.availability !== 'final') {
-            throw new QuizRoomError(
-              'QUIZ_WINNER_ORIGIN_NOT_FINAL',
-              `Origin winner award lookup returned ${payload.availability}`,
-              503
-            );
-          }
-          return {
-            ...(payload.claim ? { claim: payload.claim } : {}),
-            ...(payload.prizeClaim ? { prizeClaim: payload.prizeClaim } : {}),
-          };
-        },
+        fetchWinnerAwardFromOrigin: (request) =>
+          fetchOriginWinnerAward(env.ORIGIN_BASE_URL, request),
       },
     });
   }
@@ -635,7 +630,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     }
   }
 
-  private readonly lastMissingCommitRefreshMs = new Map<string, number>();
+  private readonly lastPublicationCheckMs = new Map<string, number>();
 
   private async refreshControlStateIfStale(
     eventId: string,
@@ -648,14 +643,17 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     if (!this.env.EVENT_COORDINATOR) {
       return shard;
     }
-    const missingCommitMarker =
-      !shard.controlState.getPublishedEvent(eventId) &&
-      nowMs - (this.lastMissingCommitRefreshMs.get(eventId) ?? 0) >= 2_000;
-    if (shard.controlState.isFresh(nowMs) && !missingCommitMarker) {
+    // Archive settlement commits privacy and publication at the event
+    // coordinator. Readers pull its exact version without shard-wide fanout.
+    const canCheckPublication =
+      nowMs - (this.lastPublicationCheckMs.get(eventId) ?? 0) >= 2_000;
+    if (canCheckPublication) this.lastPublicationCheckMs.set(eventId, nowMs);
+    if (
+      shard.controlState.isFresh(nowMs) &&
+      (!canCheckPublication ||
+        shard.engine.hasCurrentPublicationMarker(eventId))
+    ) {
       return shard;
-    }
-    if (missingCommitMarker) {
-      this.lastMissingCommitRefreshMs.set(eventId, nowMs);
     }
     const coordStub = getWeurStub(this.env.EVENT_COORDINATOR, eventId);
     const csRes = await coordStub.fetch(
@@ -767,14 +765,78 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         );
         return jsonResponse({ ok: true });
       }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/manifest-active'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<ResultShardEngine['recoverManifestAttempt']>[0]
+          >(request);
+        const { engine } = await this.refreshControlStateIfStale(
+          reader.eventId,
+          Date.now()
+        );
+        return jsonResponse(engine.recoverManifestAttempt(reader));
+      }
       if (request.method === 'POST' && url.pathname === '/internal/result') {
         const body = await readJsonBody<{
           attemptId: string;
           callerUserId: string;
           expectedEventId?: string;
+          manifestFallback?: boolean;
           authorizationHeader?: string;
+          ticketRoomId?: string;
+          ticketCustomerId?: string;
         }>(request);
-        const eventId = this.defaultEngine.getEventIdForAttempt(body.attemptId);
+        const eventId = this.defaultEngine.getEventIdForAttempt(
+          body.attemptId,
+          body
+        );
+        if (
+          !eventId &&
+          body.expectedEventId &&
+          body.ticketRoomId &&
+          body.ticketCustomerId &&
+          this.env.EVENT_COORDINATOR
+        ) {
+          const { controlState } = await this.refreshControlStateIfStale(
+            body.expectedEventId,
+            Date.now()
+          );
+          if (
+            !controlState.getPublishedEvent(body.expectedEventId) &&
+            !controlState.isEventCancelled(body.expectedEventId) &&
+            !controlState.isCustomerDeleted(body.ticketCustomerId) &&
+            !controlState.isAttemptBlocked(
+              body.expectedEventId,
+              body.attemptId,
+              body.ticketCustomerId
+            ) &&
+            !controlState.isAttemptDisqualified(body.attemptId)
+          ) {
+            const room = getWeurStub(this.env.QUIZ_ROOM, body.ticketRoomId);
+            const probe = await room.fetch(
+              'https://room.internal/internal/manifest-result-pending',
+              {
+                method: 'POST',
+                body: JSON.stringify({
+                  eventId: body.expectedEventId,
+                  attemptId: body.attemptId,
+                  userId: body.callerUserId,
+                  customerId: body.ticketCustomerId,
+                }),
+              }
+            );
+            const endsAtMs = probe.ok ? await probe.json() : null;
+            if (typeof endsAtMs === 'number' && Number.isFinite(endsAtMs))
+              return jsonResponse({
+                attemptId: body.attemptId,
+                availability: 'pending',
+                availableAt: new Date(endsAtMs).toISOString(),
+              });
+          }
+        }
         const engine = eventId
           ? (await this.refreshControlStateIfStale(eventId, Date.now())).engine
           : this.defaultEngine;
@@ -810,6 +872,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
 }
 
 export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
+  private readonly archive: ArchiveSettlement;
   private readonly engine: EventCoordinatorEngine;
   private readonly alarmController: CoordinatorAlarmController;
   private readonly eventsSnapshotWriter: CoordinatorEventsSnapshotWriter;
@@ -819,6 +882,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     const adapter = new CloudflareSqlStorageAdapter(
       ctx.storage as unknown as CloudflareDoStorageLike
     );
+    this.archive = new ArchiveSettlement(adapter);
     this.engine = new EventCoordinatorEngine({
       storage: adapter,
       roomClient: {
@@ -839,6 +903,13 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
               endsAtMs,
             }),
           });
+          if (res.status === 202) {
+            const pending =
+              (await res.json()) as import('./coordinator').RoomArchivePending;
+            if (pending?.archiveInProgress !== true)
+              throw new Error('Invalid archive continuation');
+            return pending;
+          }
           if (!res.ok) {
             throw new QuizRoomError(
               'QUIZ_ROOM_SEAL_FAILED',
@@ -893,6 +964,20 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
                 502
               );
             }
+            await persistRoomArchiveReceipt({
+              sealUrl,
+              workerJwt: env.QUIZ_BATCH_WORKER_JWT,
+              gatewayKey: env.SUPABASE_ANON_KEY,
+              eventId,
+              roomId,
+              manifest,
+            });
+          }
+          if (manifest.archive) {
+            this.archive.record(manifest);
+            await this.alarmController.scheduleEarlier(
+              Date.now() + LIFECYCLE_BATCH_CONTINUE_DELAY_MS
+            );
           }
           return manifest;
         },
@@ -911,6 +996,16 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
 
   async alarm(): Promise<void> {
     await this.alarmController.runAlarm();
+    await runCoordinatorArchiveAlarm({
+      archive: this.archive,
+      coordinator: this.engine,
+      storage: this.ctx.storage,
+      schedule: (at) => this.alarmController.scheduleEarlier(at),
+      getServices: () =>
+        archiveWorkerServices(this.env, getShardCount(this.env), (name) =>
+          getWeurStub(this.env.RESULT_SHARD, name)
+        ),
+    });
     const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(Date.now());
     if (nextExpiryMs !== null) {
       const currentAlarm = await this.ctx.storage.getAlarm();
@@ -1043,8 +1138,27 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         const body = await readJsonBody<{
           eventId: string;
           snapshot: QuizControlStateSnapshot;
+          retryArchiveActivation?: boolean;
         }>(request);
         const result = this.engine.setControlState(body.eventId, body.snapshot);
+        const cancelled = result.snapshot.cancelledEvents[body.eventId];
+        if (
+          this.archive.pendingEvent() === body.eventId &&
+          (body.retryArchiveActivation === true || cancelled)
+        ) {
+          await resumeArchiveActivation(
+            {
+              clock: Date.now,
+              loadRetry: () =>
+                this.ctx.storage.get<ArchiveRetry>('archive-retry'),
+              saveRetry: async () => {
+                await this.ctx.storage.delete('archive-retry');
+              },
+              schedule: (at) => this.alarmController.scheduleEarlier(at),
+            },
+            cancelled ? 'cancelled' : 'operator'
+          );
+        }
         await this.alarmController.ensureForEvent(body.eventId);
         return jsonResponse(result);
       }
@@ -1446,6 +1560,7 @@ export default {
         const body = await readJsonBody<{
           eventId: string;
           snapshot: QuizControlStateSnapshot;
+          retryArchiveActivation?: boolean;
         }>(request);
         const coordStub = getWeurStub(env.EVENT_COORDINATOR, body.eventId);
         return coordStub.fetch(
@@ -1873,7 +1988,17 @@ export default {
       const resultMatch = /^\/api\/quiz\/attempts\/([^/]+)\/result$/.exec(path);
       if (request.method === 'GET' && resultMatch?.[1]) {
         const attemptId = resultMatch[1];
-        const user = await authenticateResultShardReader(request, env);
+        const expectedEventId = parseResultEventScope(url);
+        // A result bearer may only carry a user identity. The shard checks
+        // ownership and the requested event on the exact attempt.
+        const user = await authenticateResultShardReader(request, env, {
+          expectedEventId,
+          requireCustomerScope: false,
+          readArchiveResultRetentionUntil: (archivedEventId) =>
+            readArchiveResultRetention(archivedEventId, (id) =>
+              getWeurStub(env.EVENT_COORDINATOR, id)
+            ),
+        });
         const shardIdx = await computeResultShardIndex(
           attemptId,
           user.userId,
@@ -1888,12 +2013,22 @@ export default {
           body: JSON.stringify({
             attemptId,
             callerUserId: user.userId,
-            expectedEventId: user.eventId,
+            expectedEventId: user.eventId ?? expectedEventId,
+            ticketRoomId: user.resultRoomId,
+            ticketCustomerId: user.resultRoomId ? user.customerId : undefined,
             authorizationHeader:
               request.headers.get('Authorization') ?? undefined,
           }),
         });
       }
+
+      const manifestRead = handleManifestArchiveRead(request, path, {
+        secret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        countShards: () => getShardCount(env),
+        getShard: (name) => getWeurStub(env.RESULT_SHARD, name),
+        getRoom: (name) => getWeurStub(env.QUIZ_ROOM, name),
+      });
+      if (manifestRead) return await manifestRead;
 
       if (request.method === 'GET' && path === '/api/quiz/leaderboard') {
         const eventId = url.searchParams.get('eventId');
@@ -1906,6 +2041,10 @@ export default {
         }
         const user = await authenticateResultShardReader(request, env, {
           expectedEventId: eventId,
+          readArchiveResultRetentionUntil: (archivedEventId) =>
+            readArchiveResultRetention(archivedEventId, (id) =>
+              getWeurStub(env.EVENT_COORDINATOR, id)
+            ),
         });
         if (!user.merchantId || !user.customerId) {
           throw new QuizRoomError(

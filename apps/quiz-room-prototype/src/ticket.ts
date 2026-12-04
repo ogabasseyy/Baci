@@ -1,3 +1,4 @@
+import { assertAdmissionTicketExpiry } from './assert-admission-ticket-expiry';
 import {
   type QuizAdmissionTicket,
   type QuizMode,
@@ -126,6 +127,7 @@ export interface VerifyAdmissionTicketOptions {
   secret: string;
   nowMs?: number;
   expiryGraceMs?: number;
+  readArchiveResultRetentionUntil?: (eventId: string) => Promise<number | null>;
   expectedEventId?: string;
   expectedRoomId?: string;
   expectedDeviceHash?: string;
@@ -180,15 +182,7 @@ export async function verifyAdmissionTicket(
     );
   }
 
-  const nowMs = options.nowMs ?? Date.now();
-  const expiryGraceMs = options.expiryGraceMs ?? 0;
-  if (nowMs >= ticket.expiresAtMs + expiryGraceMs) {
-    throw new QuizRoomError(
-      'QUIZ_TICKET_EXPIRED',
-      'Quiz admission ticket has expired',
-      401
-    );
-  }
+  await assertAdmissionTicketExpiry(ticket, options);
   if (options.expectedEventId && ticket.eventId !== options.expectedEventId) {
     throw new QuizRoomError(
       'QUIZ_TICKET_SCOPE_MISMATCH',

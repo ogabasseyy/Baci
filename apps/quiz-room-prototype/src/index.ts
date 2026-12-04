@@ -43,6 +43,7 @@ import {
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
 import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
+import { fetchOriginWinnerAward } from './fetch-origin-winner-award';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
@@ -59,11 +60,7 @@ import {
   type QuizQueueBatchLike,
 } from './queue-consumer';
 import { authenticateResultShardReader } from './result-read-auth';
-import {
-  computeResultShardIndex,
-  type OriginWinnerAwardPayload,
-  ResultShardEngine,
-} from './result-shard';
+import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
 import {
@@ -598,51 +595,8 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
       storage: this.adapter,
       controlState,
       hooks: {
-        fetchWinnerAwardFromOrigin: async ({
-          attemptId,
-          authorizationHeader,
-        }) => {
-          if (!env.ORIGIN_BASE_URL || !authorizationHeader) {
-            throw new QuizRoomError(
-              'QUIZ_WINNER_ORIGIN_REQUIRED',
-              'Winner award lookup requires ORIGIN_BASE_URL and Authorization',
-              503
-            );
-          }
-          const res = await fetch(
-            `${env.ORIGIN_BASE_URL.replace(/\/$/, '')}/api/quiz/attempts/${encodeURIComponent(attemptId)}/result`,
-            {
-              method: 'GET',
-              headers: {
-                Authorization: authorizationHeader,
-                'X-Baci-Quiz-Contract': '2',
-              },
-            }
-          );
-          if (!res.ok) {
-            throw new QuizRoomError(
-              'QUIZ_WINNER_ORIGIN_FAILED',
-              `Origin winner award lookup returned ${res.status}`,
-              res.status
-            );
-          }
-          const payload = (await res.json()) as {
-            availability?: string;
-            claim?: OriginWinnerAwardPayload['claim'];
-            prizeClaim?: OriginWinnerAwardPayload['prizeClaim'];
-          };
-          if (payload.availability && payload.availability !== 'final') {
-            throw new QuizRoomError(
-              'QUIZ_WINNER_ORIGIN_NOT_FINAL',
-              `Origin winner award lookup returned ${payload.availability}`,
-              503
-            );
-          }
-          return {
-            ...(payload.claim ? { claim: payload.claim } : {}),
-            ...(payload.prizeClaim ? { prizeClaim: payload.prizeClaim } : {}),
-          };
-        },
+        fetchWinnerAwardFromOrigin: (request) =>
+          fetchOriginWinnerAward(env.ORIGIN_BASE_URL, request),
       },
     });
   }
@@ -2062,6 +2016,8 @@ export default {
       if (request.method === 'GET' && resultMatch?.[1]) {
         const attemptId = resultMatch[1];
         const expectedEventId = parseResultEventScope(url);
+        // A result bearer may only carry a user identity. The shard checks
+        // ownership and the requested event on the exact attempt.
         const user = await authenticateResultShardReader(request, env, {
           expectedEventId,
           requireCustomerScope: false,

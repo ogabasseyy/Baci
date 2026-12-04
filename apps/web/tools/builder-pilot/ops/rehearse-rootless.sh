@@ -15,6 +15,10 @@ fi
 workdir="$(mktemp -d "$rehearsal_root/run.XXXXXXXX")"
 trap 'rm -rf -- "$workdir"' EXIT
 mkdir -p "$workdir/bundle/rootfs/bin" "$workdir/bundle/rootfs/proc"
+# The rehearsal root and workdir stay private to the pilot account. The guest
+# uid still needs to traverse its read-only rootfs under the operator's 077 umask.
+chmod 0755 "$workdir/bundle" "$workdir/bundle/rootfs" \
+  "$workdir/bundle/rootfs/bin" "$workdir/bundle/rootfs/proc"
 install -m 0555 /usr/bin/busybox "$workdir/bundle/rootfs/bin/busybox"
 
 cat > "$workdir/bundle/config.json" <<'JSON'

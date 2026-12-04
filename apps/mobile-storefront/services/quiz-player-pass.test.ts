@@ -1,7 +1,11 @@
 import * as SecureStore from 'expo-secure-store';
 import { quizPlayerPassStore } from './quiz-player-pass';
 
-jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn() }));
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
+}));
 jest.mock('./quiz-auth-headers', () => ({}));
 
 const fingerprint = 'a'.repeat(64);
@@ -39,6 +43,17 @@ it('isolates stored passes by event, user, and device and rejects incomplete key
   expect(
     quizPlayerPassStore.passStorageKey('event-1', 'user-1', 'invalid')
   ).toBeNull();
+});
+
+it('stores the pass with device-only accessibility while preserving its exact scope and expiry', async () => {
+  jest.mocked(SecureStore.setItemAsync).mockResolvedValueOnce(undefined);
+  await quizPlayerPassStore.savePlayerPass('key', scope, pass);
+
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+    'key',
+    JSON.stringify({ ...scope, bootstrap: pass }),
+    { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
+  );
 });
 
 it('serves a valid pass until its exact expiry', async () => {

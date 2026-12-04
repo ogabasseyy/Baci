@@ -53,7 +53,8 @@ async function savePlayerPass(
   if (key)
     await SecureStore.setItemAsync(
       key,
-      JSON.stringify({ ...scope, bootstrap })
+      JSON.stringify({ ...scope, bootstrap }),
+      { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
     ).catch(() => undefined);
 }
 async function forgetPlayerPass(key: string | null) {

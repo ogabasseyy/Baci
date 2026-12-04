@@ -85,7 +85,7 @@ export interface ShardResultRow extends SqlRow {
   retention_expires_at_ms: number;
 }
 
-interface ShardEventRow extends SqlRow {
+export interface ShardEventRow extends SqlRow {
   event_id: string;
   metadata_json: string;
 }
@@ -200,6 +200,13 @@ export class ResultShardEngine {
       attemptId
     ).rows[0];
     return row?.event_id ?? null;
+  }
+
+  hasCurrentPublicationMarker(eventId: string): boolean {
+    const committed = this.controlState.getPublishedEvent(eventId);
+    if (!committed) return false;
+    const stagedVersion = this.persistence.getStoredPublicationVersion(eventId);
+    return !stagedVersion || committed.publicationVersion === stagedVersion;
   }
 
   recoverManifestAttempt(

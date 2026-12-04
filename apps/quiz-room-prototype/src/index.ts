@@ -668,7 +668,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     }
   }
 
-  private readonly lastMissingCommitRefreshMs = new Map<string, number>();
+  private readonly lastPublicationCheckMs = new Map<string, number>();
 
   private async refreshControlStateIfStale(
     eventId: string,
@@ -681,14 +681,17 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     if (!this.env.EVENT_COORDINATOR) {
       return shard;
     }
-    const missingCommitMarker =
-      !shard.controlState.getPublishedEvent(eventId) &&
-      nowMs - (this.lastMissingCommitRefreshMs.get(eventId) ?? 0) >= 2_000;
-    if (shard.controlState.isFresh(nowMs) && !missingCommitMarker) {
+    // Archive settlement commits privacy and publication at the event
+    // coordinator. Readers pull its exact version without shard-wide fanout.
+    const canCheckPublication =
+      nowMs - (this.lastPublicationCheckMs.get(eventId) ?? 0) >= 2_000;
+    if (canCheckPublication) this.lastPublicationCheckMs.set(eventId, nowMs);
+    if (
+      shard.controlState.isFresh(nowMs) &&
+      (!canCheckPublication ||
+        shard.engine.hasCurrentPublicationMarker(eventId))
+    ) {
       return shard;
-    }
-    if (missingCommitMarker) {
-      this.lastMissingCommitRefreshMs.set(eventId, nowMs);
     }
     const coordStub = getWeurStub(this.env.EVENT_COORDINATOR, eventId);
     const csRes = await coordStub.fetch(

@@ -1,14 +1,10 @@
 import { type QuizPrivateResultRecord, QuizRoomError } from './contracts';
 import type {
   PublishedShardEventMetadata,
+  ShardEventRow,
   ShardResultRow,
 } from './result-shard';
 import type { RoomStorageBackend } from './sqlite-adapter';
-
-type ShardEventRow = {
-  event_id: string;
-  metadata_json: string;
-};
 
 interface EventRetentionMeta {
   retentionExpiresAtMs: number;
@@ -63,6 +59,14 @@ export class ResultShardPersistence {
     this.schemaInitialized = true;
   }
 
+  getStoredPublicationVersion(eventId: string) {
+    this.ensureSchemaSync();
+    const sql =
+      "SELECT json_extract(metadata_json,'$.publicationVersion') AS version FROM shard_published_events WHERE event_id=?";
+    return this.storage.exec<{ version: string | null }>(sql, eventId).rows[0]
+      ?.version;
+  }
+
   materializeResultsBatch(
     eventMeta: PublishedShardEventMetadata,
     records: readonly QuizPrivateResultRecord[],
@@ -70,11 +74,7 @@ export class ResultShardPersistence {
   ): void {
     const publishMetadata = options.publishMetadata ?? true;
     this.storage.transactionSync(() => {
-      this.ensureSchemaSync();
-      const prior = this.storage.exec<{ version: string | null }>(
-        "SELECT json_extract(metadata_json,'$.publicationVersion') AS version FROM shard_published_events WHERE event_id=?",
-        eventMeta.eventId
-      ).rows[0]?.version;
+      const prior = this.getStoredPublicationVersion(eventMeta.eventId);
       if (prior && prior !== eventMeta.publicationVersion)
         throw new QuizRoomError(
           'QUIZ_PUBLICATION_VERSION_CONFLICT',

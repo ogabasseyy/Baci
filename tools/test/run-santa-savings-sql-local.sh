@@ -105,6 +105,7 @@ DECLARE
   hidden_variant uuid := '60000000-0000-4000-8000-000000000002';
   owner_a text := '30000000-0000-4000-8000-000000000002';
   owner_b text := '30000000-0000-4000-8000-000000000003';
+  opens_on date := (now() AT TIME ZONE 'Africa/Lagos')::date + 2;
   deadline date := ((now() + interval '3 days' - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date;
   cutoff timestamptz;
   comparison_letter text := 'Dear Santa, a < b and 1<2. Thank you <3';
@@ -132,10 +133,14 @@ BEGIN
     IF SQLERRM <> 'SANTA_SAVINGS_UNAVAILABLE' THEN RAISE; END IF;
   END;
   INSERT INTO public.santa_savings_campaigns(merchant_id) VALUES(m);
-  UPDATE public.santa_savings_campaigns SET opens_at=now()+interval '1 day',
+  UPDATE public.santa_savings_campaigns SET opens_at=opens_on::timestamp AT TIME ZONE 'Africa/Lagos',
     closes_at=now()+interval '3 days' WHERE merchant_id=m;
-  IF public.get_santa_savings_campaign(m)->>'phase' <> 'upcoming' THEN
+  result := public.get_santa_savings_campaign(m);
+  IF result->>'phase' <> 'upcoming' THEN
     RAISE EXCEPTION 'Expected upcoming campaign';
+  END IF;
+  IF (result->>'opensOn')::date IS DISTINCT FROM opens_on THEN
+    RAISE EXCEPTION 'Expected the configured Lagos opening date in the campaign response';
   END IF;
   UPDATE public.merchants SET is_published=false WHERE id=m;
   IF public.get_santa_savings_campaign(m) IS DISTINCT FROM '{"phase":"disabled","plan":null}'::jsonb THEN
@@ -344,6 +349,21 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'SANTA_LETTER_ALREADY_SUBMITTED' THEN RAISE; END IF;
   END;
+  UPDATE public.customer_savings_goals SET status='cancelled' WHERE id=first;
+  BEGIN
+    PERFORM public.create_customer_savings_goal(
+      a,m,p,variant,'Synthetic iPhone','{}',778750.01,0,62300,'daily','08:00',
+      (now() AT TIME ZONE 'Africa/Lagos')::date,deadline,'manual',NULL,now(),now(),NULL,NULL,0,
+      '{"santaSavingsTargetPercent":80}','','test-cancelled-reentry','test-cancelled-reentry'
+    );
+    RAISE EXCEPTION 'A cancelled plan must retain its only Santa campaign entry';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_PLAN_EXISTS' THEN RAISE; END IF;
+  END;
+  result := public.get_santa_savings_campaign(m)->'plan';
+  IF (result->>'goalId')::uuid IS DISTINCT FROM first
+    OR result->>'decision' IS DISTINCT FROM 'review'
+  THEN RAISE EXCEPTION 'Cancelling a goal must preserve the original Santa verdict'; END IF;
   IF (SELECT count(*) FROM public.santa_savings_entries WHERE decision IS NOT NULL AND chatwoot_conversation_id IS NULL) <> 2 THEN
     RAISE EXCEPTION 'Expected both staff follow-ups queued';
   END IF;

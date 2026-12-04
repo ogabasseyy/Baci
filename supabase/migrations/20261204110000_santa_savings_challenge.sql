@@ -25,6 +25,8 @@ CREATE TABLE public.santa_savings_entries (
   chatwoot_attempted_at timestamptz,
   chatwoot_checked_at timestamptz,
   chatwoot_quarantined_at timestamptz,
+  -- A customer keeps one entry and its verdict for this campaign, including
+  -- after cancelling or spending the associated savings plan.
   UNIQUE (merchant_id, customer_id),
   CHECK ((decision IS NULL) = (submitted_at IS NULL))
 );
@@ -213,6 +215,7 @@ BEGIN
 
   RETURN jsonb_build_object('phase', v_phase, 'plan', v_plan,
     'autoDebitEnabled', v_campaign.auto_debit_enabled,
+    'opensOn', (v_campaign.opens_at AT TIME ZONE 'Africa/Lagos')::date,
     'deadline', ((v_campaign.closes_at - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date,
     'today', (v_observed_at AT TIME ZONE 'Africa/Lagos')::date);
 END;

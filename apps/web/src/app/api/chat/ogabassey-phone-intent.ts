@@ -22,13 +22,13 @@ const BUDGET_REFINEMENT =
 const REFERENCE =
   /\b(?:that|this|it|those|them|ones?|first|second|former|latter|both)\b/i;
 const DETAIL =
-  /\b(?:how much|price|cost|stock|available|availability|storage|options|colou?rs?|condition|used|new|open.box|buy|specs?|camera|battery|gaming|performance|display|better|cheaper|recommend|should i get|details|photos?|pictures?|(?:\d+\s*[gt]b))\b/i;
+  /\b(?:how much|price|cost|stock|available|availability|storage|options|colou?rs?|condition|used(?!\s+as\b(?![ -]is\b))|new|open.box|buy|specs?|camera|battery|gaming|performance|display|better|cheaper|recommend|should i get|details|photos?|pictures?|(?:\d+\s*[gt]b))\b/i;
 const CATALOG_LOOKUP =
   /\b(?:do you (?:have|carry|sell|stock)|looking for|can i (?:get|buy)|show me|find me)\b/i;
 const COMPARISON_REFERENCE =
   /\b(?:(than|to|with|vs\.?|versus|over|against)\s+(?:it|that|this|the first|the second|former|latter)|(?:it|that|this|the first|the second|former|latter)(?:\s+one)?\s+(?:compare\s+)?(?:than|to|with|vs\.?|versus|over|against))\b/i;
 const COMPARISON_OPERAND =
-  /\b(?:vs\.?|versus|against|than)\b|\b(?:and|or|with|to)\s+(?=[^.!?]{0,45}\d)/i;
+  /\b(?:vs\.?|versus|against|than)\b|\b(?:and|or|with|to)\s+(?=[^.!?]{0,45}\d|(?:the\s+)?(?:pro(?:\s+max)?|ultra|max|plus|mini|air|edge|lite|fe|base\s+model)\b)/i;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 const UNSUPPORTED_REFINEMENT =
   /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|not|refurbished)\b/i;

@@ -26,3 +26,11 @@ it('checks inventory when the shopper asks whether the phone is in stock or not'
       ?.unsupportedSelection
   ).toBe(true);
 });
+
+it.each([
+  'Can an iPhone 16 be used as a webcam?',
+  'Compare iPhone 15 Pro and Pro Max',
+  'Which is better, iPhone 15 Pro or Pro Max?',
+])('defers an intent that the exact phone path cannot answer: %s', (text) => {
+  expect(resolvePhoneIntent([user(text)])).toBeNull();
+});

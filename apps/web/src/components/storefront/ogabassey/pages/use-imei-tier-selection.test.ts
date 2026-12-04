@@ -30,6 +30,21 @@ describe('useImeiTierSelection', () => {
     expect(result.current.imei).toBe('');
   });
 
+  it('switches to a new service fragment while the checker is open', () => {
+    const { result } = renderHook(() => useImeiTierSelection());
+    act(() => {
+      result.current.onSelectDevice('laptop');
+      result.current.onChangeImei('C02ABCDE1234');
+    });
+    act(() => {
+      window.history.replaceState(null, '', '/imei-check#sim-lock');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(result.current.device).toBe('smartphone');
+    expect(result.current.selectedTier).toBe('simLock');
+    expect(result.current.imei).toBe('');
+  });
+
   it('does not select an unavailable linked tier', () => {
     window.history.replaceState(null, '', '/imei-check#sim-lock');
     availability.keys = ['basic'];

@@ -41,6 +41,7 @@ export function getStaticSitemapEntries({
   ];
 
   if (hasImeiServicePages(merchant)) {
+    // These routes change with releases, independently of merchant profile edits.
     const checkerUrl = `${storeUrl}/imei-check`;
     entries.push(
       { url: checkerUrl },

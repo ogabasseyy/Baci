@@ -60,11 +60,19 @@ export function useImeiTierSelection(): UseImeiTierSelectionResult {
 
   const availability = useImeiRuntimeAvailability(device);
   useEffect(() => {
-    const tier = getLinkedImeiService(window.location.hash);
-    if (tier) {
+    function applyServiceLink() {
+      const tier = getLinkedImeiService(window.location.hash);
+      if (!tier) return;
+      setDevice('smartphone');
+      setBrand(DEFAULT_BRAND);
+      setImei('');
       setSelectedTier(tier);
       setShowAllServices(tier === 'simLock');
     }
+
+    applyServiceLink();
+    window.addEventListener('hashchange', applyServiceLink);
+    return () => window.removeEventListener('hashchange', applyServiceLink);
   }, []);
   const currentTier =
     IMEI_SERVICE_TIERS[selectedTierKey ?? RECOMMENDED_TIER_BY_DEVICE[device]];

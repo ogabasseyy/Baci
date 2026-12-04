@@ -104,6 +104,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
 
     setNeedsSignIn(false);
     submitting.current = true;
+    // Counts valid submissions even if sign-in, payment, or fulfillment later fails.
+    // The source is filterable so report follow-ups can be excluded from primary attempts.
     captureClientEvent('imei_check_attempted', {
       merchant_slug: merchantSlug,
       service_tier: selectedTier,

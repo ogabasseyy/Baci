@@ -1,7 +1,7 @@
 import 'server-only';
 import { createJumiaWebAutomaticStockCommitStore } from './web-stock-commit-store';
 import { jumiaStockLifecycleShapes } from './web-stock-issued-work';
-import type { Identity } from './web-stock-target-proof-shapes';
+import { type Identity, lookup } from './web-stock-target-proof-shapes';
 
 type Acquire = Parameters<typeof createJumiaWebAutomaticStockCommitStore>[0];
 type Session = NonNullable<Awaited<ReturnType<Acquire>>>;
@@ -35,7 +35,29 @@ const statements = {
   load: 'SELECT jumia_stock_private.load_feed_reconciliation($1::uuid) AS result',
   settle:
     'SELECT jumia_stock_private.settle_authorized_feed($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::jsonb) AS result',
+  recoveryHint:
+    'SELECT jumia_stock_private.read_native_issued_stock_work_hint($1::jsonb,$2::uuid) AS result',
+  originalObservation:
+    'SELECT jumia_operational_private.read_observation($1::uuid,$2::jsonb) AS result',
 } as const;
+
+function recoveryScopeJson(scope: Scope): string | null {
+  try {
+    if (!scope || typeof scope !== 'object' || Array.isArray(scope))
+      return null;
+    const entries: [string, unknown][] = [];
+    for (const key of Reflect.ownKeys(scope)) {
+      if (typeof key !== 'string') return null;
+      const field = Object.getOwnPropertyDescriptor(scope, key);
+      if (!field?.enumerable || !Object.hasOwn(field, 'value')) return null;
+      entries.push([key, field.value]);
+    }
+    const parsed = lookup.shape.scope.safeParse(Object.fromEntries(entries));
+    return parsed.success ? JSON.stringify(parsed.data) : null;
+  } catch {
+    return null;
+  }
+}
 
 function hasTag(result: Result | null, command: string) {
   return (
@@ -79,6 +101,12 @@ function validResult(operation: keyof typeof statements, value: unknown) {
   if (value === null) return true;
   if (operation === 'open')
     return jumiaStockLifecycleShapes.uuid.safeParse(value).success;
+  if (operation === 'recoveryHint' || operation === 'originalObservation')
+    return (
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.getPrototypeOf(value) === Object.prototype
+    );
   return typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -149,6 +177,36 @@ export function createJumiaWebStockLifecycleExecutor(acquire: Acquire) {
 
   return Object.freeze({
     ...createJumiaWebAutomaticStockCommitStore(acquire),
+    async read_native_issued_stock_work_hint(
+      { p_scope, p_mapping }: { p_scope: Scope; p_mapping: string },
+      signal: AbortSignal
+    ) {
+      if (
+        signal.aborted ||
+        !jumiaStockLifecycleShapes.uuid.safeParse(p_mapping).success
+      )
+        return null;
+      const scope = recoveryScopeJson(p_scope);
+      return scope === null
+        ? null
+        : await committed('recoveryHint', [scope, p_mapping], signal);
+    },
+    async readOriginalObservation(
+      { scope, observationId }: { scope: Scope; observationId: string },
+      signal: AbortSignal
+    ) {
+      if (
+        signal.aborted ||
+        !jumiaStockLifecycleShapes.uuid.safeParse(observationId).success
+      )
+        return null;
+      const json = recoveryScopeJson(scope);
+      if (json === null) return null;
+      return (
+        (await committed('originalObservation', [observationId, json], signal))
+          ?.value ?? null
+      );
+    },
     loadIssued(
       {
         batchId,

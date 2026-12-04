@@ -12,7 +12,7 @@ export function findOgabasseyDisplayedPhone(
   messages: OgabasseyChatTurn[],
   position: number | undefined,
   isCourtesy: (text: string) => boolean
-): { model: string; name: string } | undefined {
+): { model: string; name: string } | 'multiple' | undefined {
   let context: ReturnType<typeof readOgabasseyChatCardContext> = null;
   for (let index = messages.length - 2; index >= 0; index--) {
     const message = messages[index];
@@ -26,12 +26,8 @@ export function findOgabasseyDisplayedPhone(
   }
   if (!context) return undefined;
   const { cards } = context;
-  const card =
-    position === undefined
-      ? cards.length === 1
-        ? cards[0]
-        : undefined
-      : cards.at(position);
+  if (position === undefined && cards.length > 1) return 'multiple';
+  const card = cards.at(position ?? 0);
   if (!card) return undefined;
   const name = card.name.slice(0, 200);
   const models = namedPhones(name);

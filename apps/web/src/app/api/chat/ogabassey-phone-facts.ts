@@ -30,7 +30,7 @@ export function summarizePhoneFacts(
             card.condition ??
             (listing.conditions.length === 1
               ? (listing.conditions[0] as keyof typeof CONDITION_LABEL)
-              : undefined),
+              : 'new'),
           price: card.price,
         },
       ];
@@ -47,7 +47,7 @@ export function summarizePhoneFacts(
           (variant.attributes.color ?? '').toLowerCase().replace('grey', 'gray')
         )) &&
       (!selection.conditions.length ||
-        (variant.condition && selection.conditions.includes(variant.condition)))
+        selection.conditions.includes(variant.condition ?? 'new'))
   );
   const selected = [
     ...selection.storage.map((size) =>
@@ -83,9 +83,7 @@ export function summarizePhoneFacts(
   );
   const conditions = [
     ...new Set(
-      eligible.flatMap(({ condition }) =>
-        condition ? [CONDITION_LABEL[condition]] : []
-      )
+      eligible.map(({ condition }) => CONDITION_LABEL[condition ?? 'new'])
     ),
   ];
   const colors = [

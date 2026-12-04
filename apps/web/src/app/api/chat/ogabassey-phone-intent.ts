@@ -89,12 +89,13 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   const cardReference =
     REFERENCE.test(latest) ||
     (DETAIL.test(latest) && /^(?:(?:what|how)\s+about|and)\b/i.test(latest));
-  const displayedPhone =
+  const displayed =
     (!models.length || comparisonWithReference) && cardReference
       ? findOgabasseyDisplayedPhone(messages, ordinal, (text) =>
           COURTESY.test(text.trim())
         )
       : undefined;
+  const displayedPhone = displayed === 'multiple' ? undefined : displayed;
   if (displayedPhone && !models.length) models.push(displayedPhone.model);
 
   const refinements = parsePhoneOptions(latest);
@@ -239,6 +240,12 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     else if (compare || MULTIPLE_REFERENTS.test(latest)) targets = previous;
   }
 
+  if (
+    !targets.length &&
+    displayed === 'multiple' &&
+    (compare || MULTIPLE_REFERENTS.test(latest))
+  )
+    return null;
   if (!targets.length && !previous.length && !REFERENCE.test(latest))
     return null;
   if (

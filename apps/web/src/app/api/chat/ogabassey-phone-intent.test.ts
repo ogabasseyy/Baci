@@ -278,3 +278,22 @@ it('keeps a named phone after a non-sensitive warranty question', () => {
   expect(resolveOgabasseyCommerceContext(history).guarded).toBe(false);
   expect(resolvePhoneIntent(history)?.targets).toEqual(['iphone 15']);
 });
+
+it('lets the general responder handle collective questions about several recommended cards', () => {
+  expect(
+    resolvePhoneIntent([
+      user('Recommend phones for photos'),
+      {
+        role: 'assistant',
+        content: appendStorefrontChatCardContext('Here are some options.', [
+          [
+            { id: 'one', name: 'iPhone 11' },
+            { id: 'two', name: 'Galaxy S22 Ultra' },
+            { id: 'three', name: 'Google Pixel 8 Pro' },
+          ],
+        ]),
+      },
+      user('Which one is in stock?'),
+    ])
+  ).toBeNull();
+});

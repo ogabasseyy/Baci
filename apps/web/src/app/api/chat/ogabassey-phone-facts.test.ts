@@ -82,3 +82,27 @@ it.each([
   expect(facts.min).toBe(350000);
   expect(facts.storage).toEqual([capacity]);
 });
+
+it.each([
+  true,
+  false,
+])('uses the catalog new default for legacy entries (with variants: %s)', (withVariants) => {
+  const facts = summarizePhoneFacts(
+    { ...phone, variants: withVariants ? phone.variants : [] },
+    parsePhoneOptions('brand new'),
+    undefined,
+    money
+  );
+  expect(facts.min).toBe(350000);
+  expect(facts.line).toContain('Condition: new.');
+});
+
+it('does not offer an explicitly used variant as new', () => {
+  const facts = summarizePhoneFacts(
+    { ...phone, variants: [{ ...phone.variants[0], condition: 'used' }] },
+    parsePhoneOptions('new'),
+    undefined,
+    money
+  );
+  expect(facts.min).toBeUndefined();
+});

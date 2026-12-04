@@ -39,17 +39,29 @@ vi.mock('@/lib/ensure-action-rate-limit', () => ({
 vi.mock('../onboarding-session', () => ({
   createBuilderOnboardingClient: () => ({ auth: mocks }),
 }));
-vi.mock('../onboarding-flow', () => ({
+vi.mock('../authorize-verified-onboarding', () => ({
   authorizeVerifiedOnboarding: mocks.authorizeVerifiedOnboarding,
+}));
+vi.mock('../build-builder-email-verification', () => ({
   buildBuilderEmailVerification: (email: string, token: string) => ({
     email,
     token,
     type: 'email',
   }),
+}));
+vi.mock('../clear-onboarding-flow', () => ({
   clearOnboardingFlow: mocks.clearOnboardingFlow,
+}));
+vi.mock('../onboarding-path', () => ({
   ONBOARDING_PATH: '/auth/builder-oauth/start',
+}));
+vi.mock('../onboarding-intent', () => ({
   readIntent: mocks.readIntent,
+}));
+vi.mock('../read-approved-intent', () => ({
   readApprovedIntent: mocks.readApprovedIntent,
+}));
+vi.mock('../save-approved-intent', () => ({
   saveApprovedIntent: mocks.saveApprovedIntent,
 }));
 

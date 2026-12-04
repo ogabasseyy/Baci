@@ -8,7 +8,8 @@ import {
 } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { signBuilderOnboardingIntent } from '@/lib/builder-connector/onboarding-proof';
-import { readIntent, saveApprovedIntent } from '../onboarding-flow';
+import { readIntent } from '../onboarding-intent';
+import { saveApprovedIntent } from '../save-approved-intent';
 import BuilderOnboardingPage, { metadata } from './page';
 
 const mocks = vi.hoisted(() => ({

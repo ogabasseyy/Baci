@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-vi.mock('../onboarding-flow', () => ({
+vi.mock('../onboarding-intent', () => ({
   readIntent: (value: string) =>
     value === 'signed-intent'
       ? {

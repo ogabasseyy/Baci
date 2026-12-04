@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { Logo } from '@/components/logo';
-import { readApprovedIntent, readIntent } from '../onboarding-flow';
+import { readIntent } from '../onboarding-intent';
+import { readApprovedIntent } from '../read-approved-intent';
 import {
   approveBuilderOnboarding,
   continueExistingBuilderAccount,

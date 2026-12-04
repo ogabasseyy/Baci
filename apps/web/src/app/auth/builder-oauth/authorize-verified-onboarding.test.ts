@@ -3,14 +3,12 @@ import {
   signBuilderOnboardingIntent,
   verifyBuilderOnboardingReceipt,
 } from '@/lib/builder-connector/onboarding-proof';
-import {
-  authorizeVerifiedOnboarding,
-  buildBuilderEmailVerification,
-  clearOnboardingFlow,
-  readApprovedIntent,
-  readIntent,
-  saveApprovedIntent,
-} from './onboarding-flow';
+import { authorizeVerifiedOnboarding } from './authorize-verified-onboarding';
+import { buildBuilderEmailVerification } from './build-builder-email-verification';
+import { clearOnboardingFlow } from './clear-onboarding-flow';
+import { readIntent } from './onboarding-intent';
+import { readApprovedIntent } from './read-approved-intent';
+import { saveApprovedIntent } from './save-approved-intent';
 
 vi.mock('server-only', () => ({}));
 const getCookie = vi.fn();

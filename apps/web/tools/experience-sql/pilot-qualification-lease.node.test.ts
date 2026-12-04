@@ -12,6 +12,7 @@ test('only broker-stamped pilot grants can renew a live attempt within its hard 
       '20261024072905_experience_private_foundation.sql',
       '20261024073533_experience_job_and_draft_lifecycle.sql',
       '20261203205000_builder_pilot_qualification_lease.sql',
+      '20261204090000_builder_pilot_qualification_connection_lifetime.sql',
     ])
       await fixture.pool.query(
         readFileSync(
@@ -63,7 +64,37 @@ test('only broker-stamped pilot grants can renew a live attempt within its hard 
         )
       );
     await assert.rejects(lease(regular, true), /BUILD_FAILED/);
+    await fixture.providerPool.query(
+      "UPDATE builder_authorization.connections SET expires_at=clock_timestamp()+interval '5 minutes' WHERE id=$1",
+      [pilot]
+    );
+    await assert.rejects(lease(pilot, true), /BUILD_FAILED/);
+    assert.equal(
+      (
+        await fixture.pool.query(
+          'SELECT status FROM public.experience_jobs WHERE id=$1',
+          [job]
+        )
+      ).rows[0].status,
+      'queued'
+    );
+    await fixture.providerPool.query(
+      "UPDATE builder_authorization.connections SET expires_at=clock_timestamp()+interval '1 hour' WHERE id=$1",
+      [pilot]
+    );
     assert.equal((await lease(pilot, true)).rows[0].success, true);
+    assert.equal(
+      (
+        await fixture.pool.query(
+          `SELECT j.pilot_qualification_deadline < c.expires_at AS grant_outlives_attempt
+           FROM public.experience_jobs j
+           JOIN builder_authorization.connections c ON c.id=$2
+           WHERE j.id=$1`,
+          [job, pilot]
+        )
+      ).rows[0].grant_outlives_attempt,
+      true
+    );
     await assert.rejects(lease(pilot, true), /BUILD_FAILED/);
     await assert.rejects(lease(pilot, false, randomUUID()), /BUILD_FAILED/);
     await fixture.pool.query(

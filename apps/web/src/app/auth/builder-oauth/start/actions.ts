@@ -4,17 +4,15 @@ import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { ensureActionRateLimit } from '@/lib/ensure-action-rate-limit';
 import { SITE_ORIGIN } from '../authorize/authorization';
+import { authorizeVerifiedOnboarding } from '../authorize-verified-onboarding';
+import { buildBuilderEmailVerification } from '../build-builder-email-verification';
+import { clearOnboardingFlow } from '../clear-onboarding-flow';
 import { continueBuilderOAuth } from '../continuation';
-import {
-  authorizeVerifiedOnboarding,
-  buildBuilderEmailVerification,
-  clearOnboardingFlow,
-  ONBOARDING_PATH,
-  readApprovedIntent,
-  readIntent,
-  saveApprovedIntent,
-} from '../onboarding-flow';
+import { readIntent } from '../onboarding-intent';
+import { ONBOARDING_PATH } from '../onboarding-path';
 import { createBuilderOnboardingClient } from '../onboarding-session';
+import { readApprovedIntent } from '../read-approved-intent';
+import { saveApprovedIntent } from '../save-approved-intent';
 
 const verifyPath = `${ONBOARDING_PATH}?stage=verify` as const;
 

@@ -6,7 +6,7 @@ import {
   parseBuilderCallback,
 } from '../authorize/authorization';
 import { continuationCookie, continuationCookieOptions } from '../continuation';
-import { readIntent } from '../onboarding-flow';
+import { readIntent } from '../onboarding-intent';
 
 function readDestination(raw: string | undefined) {
   if (!raw || raw.length > 4096) return null;

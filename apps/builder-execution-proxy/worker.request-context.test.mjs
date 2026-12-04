@@ -64,6 +64,8 @@ test('hides missing and malformed origin bindings behind the normal denial', asy
     headers: iframeHeaders,
   });
   const denied = await worker.fetch(input, env);
+  assert.equal(denied.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal(denied.headers.get('X-Content-Type-Options'), 'nosniff');
   for (const secret of [
     undefined,
     'wrong',

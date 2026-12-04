@@ -86,8 +86,10 @@ BEGIN
     SELECT 1 FROM public.customers c
     WHERE c.id = NEW.customer_id AND c.merchant_id = NEW.merchant_id AND c.user_id = auth.uid()
   ) THEN RAISE EXCEPTION 'SANTA_CUSTOMER_REQUIRED' USING ERRCODE = '42501'; END IF;
-  SELECT * INTO v_campaign
-    FROM public.santa_savings_campaigns WHERE merchant_id = NEW.merchant_id;
+  SELECT campaign.* INTO v_campaign
+    FROM public.santa_savings_campaigns AS campaign
+    JOIN public.merchants AS merchant ON merchant.id = campaign.merchant_id
+    WHERE campaign.merchant_id = NEW.merchant_id AND merchant.is_published IS TRUE;
   IF NOT FOUND THEN RAISE EXCEPTION 'SANTA_SAVINGS_UNAVAILABLE'; END IF;
   -- A transaction can have started before the campaign cutoff.
   v_enrolled_at := clock_timestamp();
@@ -200,6 +202,7 @@ BEGIN
       'goalId', e.goal_id, 'device', e.device_name, 'devicePrice', e.device_price,
       'targetPercent', e.target_percent, 'saved', g.current_amount,
       'target', ceil(e.device_price * e.target_percent) / 100,
+      'goalStatus', g.status,
       'canWrite', v_phase = 'open' AND e.decision IS NULL
         AND g.status IN ('active', 'paused', 'completed')
         AND g.product_id = e.product_id AND g.variant_id IS NOT DISTINCT FROM e.variant_id
@@ -263,8 +266,11 @@ BEGIN
   END IF;
   v_decided_at := clock_timestamp();
   IF NOT EXISTS (
-    SELECT 1 FROM public.santa_savings_campaigns c
-    WHERE c.merchant_id = p_merchant_id AND v_decided_at >= c.opens_at AND v_decided_at < c.closes_at
+    SELECT 1
+    FROM public.santa_savings_campaigns AS campaign
+    JOIN public.merchants AS merchant ON merchant.id = campaign.merchant_id
+    WHERE campaign.merchant_id = p_merchant_id AND merchant.is_published IS TRUE
+      AND v_decided_at >= campaign.opens_at AND v_decided_at < campaign.closes_at
   ) THEN RAISE EXCEPTION 'SANTA_CAMPAIGN_CLOSED'; END IF;
   IF v_goal.customer_id IS DISTINCT FROM v_entry.customer_id
     OR v_goal.status NOT IN ('active', 'paused', 'completed')

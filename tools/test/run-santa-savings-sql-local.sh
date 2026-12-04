@@ -171,6 +171,18 @@ BEGIN
     IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
   END;
   UPDATE public.santa_savings_campaigns SET closes_at=now()+interval '3 days' WHERE merchant_id=m;
+  UPDATE public.merchants SET is_published=false WHERE id=m;
+  BEGIN
+    PERFORM public.create_customer_savings_goal(
+      a,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',
+      (now() AT TIME ZONE 'Africa/Lagos')::date,deadline,'manual',NULL,now(),now(),NULL,NULL,0,
+      '{"santaSavingsTargetPercent":80}','','test-unpublished','test-unpublished'
+    );
+    RAISE EXCEPTION 'An unpublished storefront must reject Santa enrollment';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_SAVINGS_UNAVAILABLE' THEN RAISE; END IF;
+  END;
+  UPDATE public.merchants SET is_published=true WHERE id=m;
   INSERT INTO public.product_variants (id,merchant_id,product_id,is_inventory_anchor,price_override)
     VALUES (hidden_variant,m,p,true,90000);
   BEGIN
@@ -287,10 +299,24 @@ BEGIN
   IF (SELECT available_balance FROM public.customer_wallets WHERE merchant_id=m AND customer_id=b) <> 0
     OR (SELECT count(*) FROM public.customer_wallet_transactions WHERE customer_id=b) <> 1
   THEN RAISE EXCEPTION 'Scheduled contribution did not allocate exactly once'; END IF;
+  UPDATE public.merchants SET is_published=false WHERE id=m;
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'My 95% wish');
+    RAISE EXCEPTION 'An unpublished storefront must reject new Santa letters';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
+  END;
+  UPDATE public.merchants SET is_published=true WHERE id=m;
   result := public.submit_santa_savings_letter(m,'My 95% wish');
   IF result->>'decision' IS DISTINCT FROM 'approved' OR (result->>'verifiedAmount')::numeric IS DISTINCT FROM 739812.51 THEN
     RAISE EXCEPTION '95%% approval failed: %',result;
   END IF;
+  UPDATE public.merchants SET is_published=false WHERE id=m;
+  result := public.submit_santa_savings_letter(m,'My 95% wish');
+  IF result->>'decision' IS DISTINCT FROM 'approved'
+    OR result->>'alreadySubmitted' IS DISTINCT FROM 'true'
+  THEN RAISE EXCEPTION 'Unpublishing must preserve a customer replay of the same Santa letter'; END IF;
+  UPDATE public.merchants SET is_published=true WHERE id=m;
 
   PERFORM set_config('request.jwt.claim.sub', owner_a, true);
   INSERT INTO public.customer_wallets (merchant_id,customer_id,available_balance) VALUES (m,a,623000);
@@ -363,7 +389,11 @@ BEGIN
   result := public.get_santa_savings_campaign(m)->'plan';
   IF (result->>'goalId')::uuid IS DISTINCT FROM first
     OR result->>'decision' IS DISTINCT FROM 'review'
-  THEN RAISE EXCEPTION 'Cancelling a goal must preserve the original Santa verdict'; END IF;
+    OR result->>'goalStatus' IS DISTINCT FROM 'cancelled'
+  THEN RAISE EXCEPTION 'Cancelling a goal must preserve the verdict and show the cancelled status'; END IF;
+  UPDATE public.customer_savings_goals SET status='spent' WHERE id=first;
+  IF public.get_santa_savings_campaign(m)->'plan'->>'goalStatus' IS DISTINCT FROM 'spent'
+  THEN RAISE EXCEPTION 'Spent goals must remain visible as spent in the campaign response'; END IF;
   IF (SELECT count(*) FROM public.santa_savings_entries WHERE decision IS NOT NULL AND chatwoot_conversation_id IS NULL) <> 2 THEN
     RAISE EXCEPTION 'Expected both staff follow-ups queued';
   END IF;

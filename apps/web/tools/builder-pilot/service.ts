@@ -7,10 +7,8 @@ import {
   BUILDER_PILOT_MCP_ORIGIN,
 } from '../../src/lib/builder-connector/resource';
 import { createBuilderPilotGateway } from '../../src/lib/builder-gateway/pilot';
-import {
-  createProductionExperiencePilot,
-  installProductionExperiencePilotPreview,
-} from '../../src/lib/experience/production-pilot';
+import { installProductionExperiencePilotPreview } from '../../src/lib/experience/install-production-experience-pilot-preview';
+import { createProductionExperiencePilot } from '../../src/lib/experience/production-pilot';
 import { builderRuntimeSchema } from '../../src/schemas/builder-runtime';
 import { openPilotAuth } from './auth-service';
 import { pilotLifecycle } from './lifecycle';

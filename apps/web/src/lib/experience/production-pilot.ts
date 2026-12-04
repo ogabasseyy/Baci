@@ -1,7 +1,5 @@
 import { BUILDER_PILOT_MCP_ORIGIN } from '@/lib/builder-connector/resource';
 import type { ReadEnrolledPilotTarget } from '../../../tools/builder-auth/pilot-policy';
-import { installExperienceExecutionOrigin } from './execution-origin-runtime';
-import { installPilotExperienceOwnerRuntime } from './owner-runtime';
 import {
   createProductionPrivateExperience,
   type PrivateExperienceSettings,
@@ -35,20 +33,4 @@ export function createProductionExperiencePilot(
       runtime.guardedDelivery(() => runtime.privateDelivery(request)),
     dispose: runtime.dispose,
   };
-}
-
-export function installProductionExperiencePilotPreview(
-  pilot: ReturnType<typeof createProductionExperiencePilot>
-) {
-  const removeOrigin = installExperienceExecutionOrigin(pilot.executionOrigin);
-  try {
-    const removeOwner = installPilotExperienceOwnerRuntime(pilot.owner);
-    return () => {
-      removeOwner();
-      removeOrigin();
-    };
-  } catch (error) {
-    removeOrigin();
-    throw error;
-  }
 }

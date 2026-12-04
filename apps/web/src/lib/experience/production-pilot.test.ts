@@ -7,11 +7,9 @@ import { expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import { createTransientOutputStore } from '../../../tools/experience-runner/transient-output-store';
+import { installProductionExperiencePilotPreview } from './install-production-experience-pilot-preview';
 import { getExperienceOwnerRuntime } from './owner-runtime';
-import {
-  createProductionExperiencePilot,
-  installProductionExperiencePilotPreview,
-} from './production-pilot';
+import { createProductionExperiencePilot } from './production-pilot';
 
 it('installs only the pinned pilot owner preview across separate Node bundles', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'baci-production-pilot-'));

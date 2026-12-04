@@ -38,9 +38,14 @@ vi.mock('../../src/lib/experience/production-pilot', () => ({
     settings,
     dispose: () => state.events.push('dispose'),
   }),
-  installProductionExperiencePilotPreview: () => () =>
-    state.events.push('uninstall'),
 }));
+vi.mock(
+  '../../src/lib/experience/install-production-experience-pilot-preview',
+  () => ({
+    installProductionExperiencePilotPreview: () => () =>
+      state.events.push('uninstall'),
+  })
+);
 vi.mock('./next-service', () => ({
   openPilotNext: async () => ({ close: () => state.events.push('next') }),
 }));

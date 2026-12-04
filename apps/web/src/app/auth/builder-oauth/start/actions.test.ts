@@ -146,6 +146,21 @@ it('requires a verified user for the allowlisted email before proceeding', async
   expect(mocks.authorizeVerifiedOnboarding).not.toHaveBeenCalled();
 });
 
+it('rejects a verified identity for another email before onboarding or broker continuation', async () => {
+  mocks.verifyOtp.mockResolvedValueOnce({
+    data: {
+      user: { ...user, email: 'other@example.com' },
+      session: { access_token: 'other-user-access' },
+    },
+    error: null,
+  });
+  await expect(
+    verifyBuilderOnboardingEmail(form({ code: '123456' }))
+  ).rejects.toThrow('error=code');
+  expect(mocks.authorizeVerifiedOnboarding).not.toHaveBeenCalled();
+  expect(mocks.setCookie).not.toHaveBeenCalled();
+});
+
 it('binds approval to the fresh verified user before continuing to the broker', async () => {
   await expect(
     verifyBuilderOnboardingEmail(form({ code: '123456' }))

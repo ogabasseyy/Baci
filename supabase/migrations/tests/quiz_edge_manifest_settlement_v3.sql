@@ -59,6 +59,8 @@ BEGIN
       'free_skill_competition','Nigeria','synthetic fixture evidence',to_timestamp(1700000001));
   INSERT INTO private.quiz_edge_event_manifests VALUES(e,'v2_edge_manifest',rooms);
   INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id) VALUES(c,m,'manifest@example.invalid','Quiz','Fixture',player);
+  INSERT INTO public.products(id,merchant_id,name,price,status,manage_stock)
+    VALUES(fixture_product_id,m,'Synthetic quiz award',150000,'active',false);
   INSERT INTO public.quiz_prize_reservations(id,event_id,merchant_id,product_id,inventory_kind,state)
     VALUES(gen_random_uuid(),e,m,fixture_product_id,'unlimited','reserved');
   UPDATE public.quiz_runtime_control_v2 SET production_phase=true,production_approved=true,updated_at=clock_timestamp() WHERE singleton;
@@ -266,8 +268,7 @@ BEGIN
   THEN RAISE EXCEPTION 'canonical winner result lacks claim metadata'; END IF;
   PERFORM pg_temp.assert_archive_attempt_result_scope(a, e, viewer, response);
 
-  -- The transfer stub does not create an order. Seed the reserved product order
-  -- it would have created so the real voucher checkout can process the same proof.
+  -- Seed the reserved order omitted by the transfer stub for real voucher checkout.
   SET LOCAL session_replication_role = replica;
   INSERT INTO public.orders (
     id,merchant_id,customer_id,order_number,customer_name,customer_email,total,
@@ -293,7 +294,6 @@ BEGIN
       SELECT 1 FROM public.quiz_awards a WHERE a.id=award_id AND a.status='claimed'
         AND a.route_proof_id=voucher_proof->>'proof_id'
     ) THEN RAISE EXCEPTION 'activated voucher did not claim its reserved product order'; END IF;
-
   PERFORM pg_temp.assert_archive_leaderboard_scope(e, m, viewer, viewer_customer);
 END;
 $$;

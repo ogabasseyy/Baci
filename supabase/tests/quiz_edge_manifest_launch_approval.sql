@@ -23,12 +23,12 @@ BEGIN
   FOREACH event_id IN ARRAY ARRAY[approved_event, other_event] LOOP
     INSERT INTO public.quiz_events (
       id, merchant_id, slug, title, status, mode, contract_version, rules_version,
-      starts_at, ends_at, question_count, time_per_question_seconds, live_window_seconds,
+      starts_at, ends_at, question_count, time_per_question_seconds, maximum_play_seconds, live_window_seconds,
       compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref
     ) VALUES (
       event_id, merchant, 'archive-launch-' || event_id::text, 'Archive approval fixture',
       'draft', 'live', 2, 'live-v1', now() + interval '1 hour', now() + interval '65 minutes',
-      1, 10, 300, true, 'free_skill_competition', 'Nigeria', 'Synthetic fixture'
+      1, 10, 10, 300, true, 'free_skill_competition', 'Nigeria', 'Synthetic fixture'
     );
     INSERT INTO public.quiz_question_slots (id, event_id, slot_index, active)
     VALUES (gen_random_uuid(), event_id, 1, true) RETURNING id INTO slot_id;

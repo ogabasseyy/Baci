@@ -18,6 +18,7 @@ import {
   runSavingsGoalSubmission,
   type UseStartSavingsSubmitInput,
 } from './run-savings-goal-submission';
+import { getSavingsStartReturnTo } from './start-savings-controller.utils';
 import { wholeNairaHeadStart } from './start-savings-wallet-balance';
 import { useWalletPinPrompt } from './use-wallet-pin-prompt';
 import { validateSavingsInput } from './validate-savings-input';
@@ -289,7 +290,7 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
         params: {
           action: 'fund',
           requiredAmount: String(requiredAmount),
-          returnTo: '/wallet/savings/start',
+          returnTo: getSavingsStartReturnTo(input.santaTargetPercent),
         },
       });
     },

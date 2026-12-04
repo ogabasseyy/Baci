@@ -53,15 +53,28 @@ BEGIN
   WHERE pin.event_id = fixture_event_id;
   IF response IS DISTINCT FROM '{"sealed":true,"revision":2}'::jsonb OR recorded_cutoff IS NULL
     THEN RAISE EXCEPTION 'caught-up archive revision did not seal'; END IF;
-  INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id) VALUES (merchant_id, after_seal_id);
   IF response IS DISTINCT FROM public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 2)
     OR public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 1)
       IS DISTINCT FROM '{"sealed":false,"revision":2}'::jsonb
     OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy pin
       WHERE pin.event_id = fixture_event_id AND pin.sealed_at = recorded_cutoff)
-    OR EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
+    THEN RAISE EXCEPTION 'unchanged seal retry moved the cutoff'; END IF;
+
+  -- Simulate a positive seal reply lost before the publication marker.
+  INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id) VALUES (merchant_id, after_seal_id);
+  response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 2);
+  IF response IS DISTINCT FROM '{"sealed":false,"revision":3}'::jsonb
+    OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy pin
+      WHERE pin.event_id = fixture_event_id AND pin.sealed_at IS NULL)
+    OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
       WHERE event_id = fixture_event_id AND subject = after_seal_id)
-    THEN RAISE EXCEPTION 'sealed archive cutoff changed on retry'; END IF;
+    THEN RAISE EXCEPTION 'seal retry omitted privacy changes after a lost reply'; END IF;
+  response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 2);
+  IF response IS DISTINCT FROM '{"sealed":false,"revision":3}'::jsonb
+    THEN RAISE EXCEPTION 'stale revision was allowed to seal after a late restriction'; END IF;
+  response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 3);
+  IF response IS DISTINCT FROM '{"sealed":true,"revision":3}'::jsonb
+    THEN RAISE EXCEPTION 'late restriction revision did not seal after applying it'; END IF;
 
   -- Start a fresh fixture pin over the larger authority set from the delta test.
   DELETE FROM private.quiz_archive_activation_privacy WHERE event_id = fixture_event_id;

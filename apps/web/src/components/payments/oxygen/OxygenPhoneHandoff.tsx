@@ -119,7 +119,10 @@ export function OxygenPhoneHandoff({
           through the selfie.
         </p>
         <div className="mt-6 w-full rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex min-h-60 items-center justify-center rounded-2xl border border-gray-100 bg-white p-3">
+          <div
+            className="flex min-h-60 items-center justify-center rounded-2xl border border-gray-100 bg-white p-3"
+            data-ph-block
+          >
             {handoff && !expired ? (
               <Image
                 src={handoff.qr}

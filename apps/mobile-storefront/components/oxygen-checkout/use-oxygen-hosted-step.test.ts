@@ -60,6 +60,33 @@ it('automatically opens the selfie and closes only on canonical KYC confirmation
   });
   expect(result.current.hosted).toBeNull();
 });
+it('gives pending recovery priority over the hosted selfie and resumes the same workflow afterward', () => {
+  const { options, execute } = setup(false);
+  const { result, rerender } = renderHook(
+    (props: Parameters<typeof useOxygenHostedStep>[0]) =>
+      useOxygenHostedStep(props),
+    { initialProps: options }
+  );
+  expect(result.current.hosted).toBe('selfie');
+  rerender({
+    ...options,
+    disabled: true,
+    snapshot: {
+      ...snapshot,
+      pending: {
+        action: 'refresh_kyc',
+        status: 'indeterminate',
+        idempotencyKey: '33333333-3333-4333-8333-333333333333',
+      },
+    },
+  });
+  expect(result.current.hosted).toBeNull();
+  expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(false);
+  rerender(options);
+  expect(result.current.hosted).toBe('selfie');
+  expect(execute).not.toHaveBeenCalled();
+});
+
 it('does not advance KYC for an unconfirmed selfie, and does not reopen after Back', async () => {
   const { options, execute, refresh } = setup(false);
   const { result, rerender } = renderHook(

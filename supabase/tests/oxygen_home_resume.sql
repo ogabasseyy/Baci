@@ -54,6 +54,15 @@ DO $$ BEGIN
   THEN RAISE EXCEPTION 'Unpaid activation-ready order must remain resumable'; END IF;
 END $$;
 RESET ROLE;
+UPDATE public.orders SET payment_status='pending'
+WHERE id='efaf0000-0000-4000-8000-000000000031';
+SET LOCAL ROLE authenticated;
+DO $$ BEGIN
+  IF public.oxygen_home_resume('efaf0000-0000-4000-8000-000000000011','production') IS DISTINCT FROM
+    '{"orderId":"efaf0000-0000-4000-8000-000000000031","needsBankLink":false}'::jsonb
+  THEN RAISE EXCEPTION 'Pending Oxygen payment must remain resumable'; END IF;
+END $$;
+RESET ROLE;
 UPDATE public.orders SET cancelled_at=now()
 WHERE id='efaf0000-0000-4000-8000-000000000031';
 SET LOCAL ROLE authenticated;

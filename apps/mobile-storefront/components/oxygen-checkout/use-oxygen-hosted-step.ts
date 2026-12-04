@@ -29,7 +29,14 @@ export function useOxygenHostedStep({
   paymentUrl?: string;
   selfieRetryAttempt?: number;
 }) {
-  const [hosted, setHosted] = useState<OxygenHostedKind | null>(null);
+  const [selectedHosted, setHosted] = useState<OxygenHostedKind | null>(null);
+  const state = snapshot.state;
+  // Pending commands need their own recovery controls before a hosted step can resume.
+  const selfieDone = state.kyc?.selfie_status === 'DONE';
+  const hosted =
+    snapshot.pending || (selectedHosted === 'selfie' && selfieDone)
+      ? null
+      : selectedHosted;
   const [approvedPayment, openApprovedPayment] =
     useState<ApprovedPayment | null>(null);
   const [paymentOpened, setPaymentOpened] = useState(false);
@@ -42,7 +49,6 @@ export function useOxygenHostedStep({
   latestRef.current = { hosted, snapshot };
   const selfieSyncInFlight = useRef(false);
   const syncedSelfieWorkflow = useRef<string | null>(null);
-  const state = snapshot.state;
   useEffect(() => {
     if (
       !approvedPayment ||
@@ -124,7 +130,7 @@ export function useOxygenHostedStep({
     ) {
       syncedSelfieWorkflow.current = null;
     }
-    if (hosted === 'selfie' && state.kyc?.selfie_status === 'DONE') {
+    if (selectedHosted === 'selfie' && selfieDone) {
       syncedSelfieWorkflow.current = snapshot.workflowId;
       setHosted(null);
     } else if (
@@ -148,7 +154,8 @@ export function useOxygenHostedStep({
     state.bookingReference,
     state.selfieUrl,
     state.kyc?.selfie_status,
-    hosted,
+    selectedHosted,
+    selfieDone,
   ]);
 
   async function refresh() {

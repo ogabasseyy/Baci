@@ -45,6 +45,25 @@ DO $$ BEGIN
   THEN RAISE EXCEPTION 'New eligibility response should clear stale bank-link instruction'; END IF;
 END $$;
 RESET ROLE;
+UPDATE public.oxygen_workflows SET stage='ready_for_activation'
+WHERE id='efaf0000-0000-4000-8000-000000000041';
+SET LOCAL ROLE authenticated;
+DO $$ BEGIN
+  IF public.oxygen_home_resume('efaf0000-0000-4000-8000-000000000011','production') IS DISTINCT FROM
+    '{"orderId":"efaf0000-0000-4000-8000-000000000031","needsBankLink":false}'::jsonb
+  THEN RAISE EXCEPTION 'Unpaid activation-ready order must remain resumable'; END IF;
+END $$;
+RESET ROLE;
+UPDATE public.orders SET cancelled_at=now()
+WHERE id='efaf0000-0000-4000-8000-000000000031';
+SET LOCAL ROLE authenticated;
+DO $$ BEGIN
+  IF public.oxygen_home_resume('efaf0000-0000-4000-8000-000000000011','production') IS NOT NULL
+  THEN RAISE EXCEPTION 'Cancellation timestamp must exclude the order'; END IF;
+END $$;
+RESET ROLE;
+UPDATE public.orders SET cancelled_at=NULL
+WHERE id='efaf0000-0000-4000-8000-000000000031';
 UPDATE public.orders SET shipping_status='cancelled'
 WHERE id='efaf0000-0000-4000-8000-000000000031';
 SET LOCAL ROLE authenticated;

@@ -42,9 +42,9 @@ export function OxygenResumeBanner() {
     const schedule = () => {
       cancel();
       // Let the home feed render and begin its own requests first.
-      timer = setTimeout(async () => {
-        const current = new AbortController();
-        request = current;
+      const current = new AbortController();
+      request = current;
+      const read = async (retry: boolean) => {
         try {
           const { data, error } = await supabase
             .rpc('oxygen_home_resume', {
@@ -52,17 +52,23 @@ export function OxygenResumeBanner() {
               p_environment: environment,
             })
             .abortSignal(current.signal);
+          if (current.signal.aborted) return;
+          if (error) throw error;
           const parsed = resumeSchema.safeParse(data);
-          if (!current.signal.aborted) {
-            setResult({
-              scope,
-              application: !error && parsed.success ? parsed.data : null,
-            });
-          }
+          setResult({
+            scope,
+            application: parsed.success ? parsed.data : null,
+          });
         } catch {
-          if (!current.signal.aborted) setResult({ scope, application: null });
+          if (current.signal.aborted) return;
+          if (retry) {
+            timer = setTimeout(() => void read(false), 1000);
+            return;
+          }
+          setResult({ scope, application: null });
         }
-      }, 400);
+      };
+      timer = setTimeout(() => void read(true), 400);
     };
     if (AppState.currentState === 'active') schedule();
     const subscription = AppState.addEventListener('change', (state) => {

@@ -181,9 +181,7 @@ export function HomeFeedList({
       {nextDrop && !isSearchOpen && (
         <HomeServiceCards placement="underSearch" />
       )}
-      {CONFIG.MERCHANT_SLUG === 'ogabassey' && !isSearchOpen && (
-        <OxygenResumeBanner />
-      )}
+      {!isSearchOpen && <OxygenResumeBanner />}
       {nextDrop && !nextDropHero && shoppingStories}
       <BlockRenderer
         blocks={headerBlocks}

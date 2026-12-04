@@ -173,22 +173,18 @@ test.describe('owned Oxygen checkout camera', () => {
         body: `<!doctype html><iframe title="synthetic selfie" src="${frameOrigin}/fixture" allow="camera" referrerpolicy="no-referrer"></iframe>`,
       });
     });
-    await page.goto(
+    const response = await page.goto(
       `https://shop.example.test/checkout?oxygenOrderId=${orderId}`
     );
-    const selfie = page
-      .frameLocator('iframe')
-      .getByText('Synthetic selfie page');
-    await expect(selfie).toBeVisible();
-    expect(
-      await selfie.evaluate(() => {
-        const policy = (
-          document as Document & {
-            featurePolicy?: { allowsFeature(feature: string): boolean };
-          }
-        ).featurePolicy;
-        return policy?.allowsFeature('camera');
-      })
-    ).toBe(true);
+    expect(response?.headers()['permissions-policy']).toContain(
+      `camera=(self "${frameOrigin}"`
+    );
+    await expect(page.getByTitle('synthetic selfie')).toHaveAttribute(
+      'allow',
+      'camera'
+    );
+    await expect(
+      page.frameLocator('iframe').getByText('Synthetic selfie page')
+    ).toBeVisible();
   });
 });

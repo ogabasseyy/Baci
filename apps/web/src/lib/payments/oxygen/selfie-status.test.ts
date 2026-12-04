@@ -118,18 +118,43 @@ it('does not treat NOT_DONE or a malformed response as confirmation', async () =
   ).rejects.toThrow();
 });
 
-it('returns saved completion after KYC recovery has removed the selfie link', async () => {
-  m.read.mockResolvedValueOnce({
+it('rechecks the same application after saved KYC completion has cleared the selfie link', async () => {
+  const cleared = {
     ...snapshot,
     state: {
       validated: true,
       applicationReference: id,
       kyc: { selfie_status: 'DONE' },
     },
+  };
+  m.read.mockResolvedValueOnce(cleared);
+  m.rpc.mockResolvedValueOnce({
+    ...cleared,
+    state: {
+      ...cleared.state,
+      kyc: {
+        phone_status: 'DONE',
+        bvn_status: 'DONE',
+        nin_status: 'NOT_DONE',
+        selfie_status: 'DONE',
+        bank_status: 'NOT_DONE',
+        address_status: 'NOT_DONE',
+      },
+    },
+  });
+  call.mockResolvedValueOnce({
+    phone_status: 'DONE',
+    bvn_status: 'DONE',
+    nin_status: 'NOT_DONE',
+    selfie_status: 'PROCESSING',
+    bank_status: 'NOT_DONE',
+    address_status: 'NOT_DONE',
   });
   await expect(
     readOxygenSelfieStatus(user, makeWorker, { call }, 'partner', id)
-  ).resolves.toMatchObject({ confirmed: true });
-  expect(call).not.toHaveBeenCalled();
-  expect(makeWorker).not.toHaveBeenCalled();
+  ).resolves.toMatchObject({ confirmed: false });
+  expect(call).toHaveBeenCalledExactlyOnceWith('kyc', {
+    loan_request_reference: id,
+    partner_reference: 'partner',
+  });
 });

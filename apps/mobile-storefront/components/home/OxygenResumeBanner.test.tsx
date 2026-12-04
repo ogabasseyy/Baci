@@ -102,3 +102,25 @@ it('leaves the home feed alone when there is no application', async () => {
   await readAfterPaint();
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+it('recovers a saved order after one transient lookup failure while Home stays open', async () => {
+  mockRpc
+    .mockResolvedValueOnce({ error: { message: 'Temporary failure' } })
+    .mockResolvedValueOnce({ data: { orderId, needsBankLink: false } });
+  render(<OxygenResumeBanner />);
+  await readAfterPaint();
+  expect(screen.queryByRole('button')).toBeNull();
+  await readAfterPaint();
+  expect(
+    screen.getByRole('button', { name: 'Continue Oxygen application' })
+  ).toBeTruthy();
+  expect(mockRpc).toHaveBeenCalledTimes(2);
+});
+
+it('bounds resume lookup retries after repeated transport failures', async () => {
+  mockRpc.mockRejectedValue(new Error('Offline'));
+  render(<OxygenResumeBanner />);
+  await act(async () => jest.advanceTimersByTimeAsync(5000));
+  expect(mockRpc).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('button')).toBeNull();
+});

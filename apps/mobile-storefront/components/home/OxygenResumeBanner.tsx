@@ -1,17 +1,15 @@
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text } from 'react-native';
-import { z } from 'zod';
 import { useTheme } from '@/hooks/useTheme';
 import { getOxygenMobileProfile } from '@/lib/oxygen-mobile-profile';
 import { supabase } from '@/lib/supabase';
+import {
+  type OxygenHomeResume,
+  oxygenHomeResumeSchema,
+} from '@/schemas/oxygen-home-resume';
 import { trackEvent } from '@/services/analytics-core';
 import { useAuthStore } from '@/stores/auth-store';
-
-const resumeSchema = z.object({
-  orderId: z.guid(), // PostgreSQL UUID values do not require RFC version bits.
-  needsBankLink: z.boolean(),
-});
 
 export function OxygenResumeBanner() {
   const { colors } = useTheme();
@@ -29,7 +27,7 @@ export function OxygenResumeBanner() {
       : null;
   const [result, setResult] = useState<{
     scope: string;
-    application: z.infer<typeof resumeSchema> | null;
+    application: OxygenHomeResume | null;
   } | null>(null);
 
   useEffect(() => {
@@ -55,7 +53,7 @@ export function OxygenResumeBanner() {
             .abortSignal(current.signal);
           if (current.signal.aborted) return;
           if (error) throw error;
-          const parsed = resumeSchema.safeParse(data);
+          const parsed = oxygenHomeResumeSchema.safeParse(data);
           setResult({
             scope,
             application: parsed.success ? parsed.data : null,

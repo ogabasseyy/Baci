@@ -12,6 +12,10 @@ export function assertBuilderPilotEnvironmentPair(
     throw new Error(
       'The dedicated pilot host requires BUILDER_PRIVATE_PILOT=1'
     );
+  if (pilotFlag && (environment.VERCEL === '1' || environment.VERCEL_ENV))
+    throw new Error(
+      'The private builder pilot cannot run in a Vercel deployment'
+    );
 }
 
 export function isPrivateBuilderPilot() {

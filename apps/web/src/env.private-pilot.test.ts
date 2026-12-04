@@ -23,6 +23,8 @@ describe('private Builder pilot environment boot', () => {
     vi.stubEnv('GITHUB_ACTIONS', 'false');
     vi.stubEnv('GITHUB_REPOSITORY', '');
     vi.stubEnv('GITHUB_RUN_ID', '');
+    vi.stubEnv('VERCEL', undefined);
+    vi.stubEnv('VERCEL_ENV', undefined);
     vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
     vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'builder-mcp.usebaci.com');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://supabase.example.com');
@@ -62,6 +64,16 @@ describe('private Builder pilot environment boot', () => {
 
     await expect(loadEnvModule()).rejects.toThrow(
       'The dedicated pilot host requires BUILDER_PRIVATE_PILOT=1'
+    );
+  });
+
+  it.each([
+    ['VERCEL', '1'],
+    ['VERCEL_ENV', 'production'],
+  ])('rejects pilot mode in a Vercel %s deployment before waiving web credentials', async (name, value) => {
+    vi.stubEnv(name, value);
+    await expect(loadEnvModule()).rejects.toThrow(
+      'The private builder pilot cannot run in a Vercel deployment'
     );
   });
 

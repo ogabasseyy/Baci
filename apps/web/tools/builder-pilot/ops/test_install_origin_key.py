@@ -67,6 +67,7 @@ class InstallOriginKeyTest(unittest.TestCase):
             SYNTHETIC_VALUE[:-1],
             SYNTHETIC_VALUE + b"A",
             SYNTHETIC_VALUE[:-1] + b"=",
+            SYNTHETIC_VALUE[:-1] + b"B",  # same bytes, noncanonical pad bits
             SYNTHETIC_VALUE + b"\n\n",
             SYNTHETIC_VALUE + b"\r\n",
             SYNTHETIC_VALUE + b"\n" + b"extra data" * 20,

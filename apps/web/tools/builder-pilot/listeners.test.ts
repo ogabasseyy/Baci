@@ -10,6 +10,21 @@ import {
   reservePort,
 } from './listeners.test-support';
 
+it('rejects a noncanonical output key before binding the loopback listeners', async () => {
+  let close: (() => Promise<void>) | undefined;
+  try {
+    close = await listenPilot(
+      { ...fixture(), originKey: `${'A'.repeat(42)}B` },
+      { auth: 0, web: 0, output: 0 }
+    );
+    throw Error('Accepted noncanonical output key');
+  } catch (error) {
+    expect(error).toMatchObject({ message: 'INVALID_ORIGIN_KEY' });
+  } finally {
+    await close?.();
+  }
+});
+
 it('dispatches only admitted auth, MCP, and web routes on their loopback ports', async () => {
   const { auth, web, deps, close } = await openFixture();
   try {

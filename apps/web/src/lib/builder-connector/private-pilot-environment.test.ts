@@ -9,6 +9,8 @@ afterEach(() => vi.unstubAllEnvs());
 
 it.each([
   [{ NEXT_PUBLIC_ROOT_DOMAIN: 'usebaci.com' }],
+  [{ NEXT_PUBLIC_ROOT_DOMAIN: 'usebaci.com', VERCEL: '1' }],
+  [{ NEXT_PUBLIC_ROOT_DOMAIN: 'usebaci.com', VERCEL_ENV: 'production' }],
   [
     {
       BUILDER_PRIVATE_PILOT: '1',

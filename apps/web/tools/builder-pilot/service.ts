@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { isCanonicalPilotOriginKey } from '@baci/shared/experience/canonical-origin-key';
 import { createClient } from '@supabase/supabase-js';
 import { createBuilderPilotMcpHttpHandler } from '../../builder-mcp-server/pilot-http';
 import {
@@ -47,7 +48,8 @@ export async function startPilot() {
     /^BACI_BUILDER_OUTPUT_ORIGIN_KEY=([A-Za-z0-9_-]{43})\n?$/.exec(
       await readFile(`${credentials}/origin.env`, 'utf8')
     )?.[1];
-  if (!originKey) throw Error('INVALID_ORIGIN_CREDENTIAL');
+  if (!isCanonicalPilotOriginKey(originKey))
+    throw Error('INVALID_ORIGIN_CREDENTIAL');
   const artifactDirectory = `${root}/artifacts`;
   await assertPrivateDirectory(artifactDirectory);
   const life = pilotLifecycle();

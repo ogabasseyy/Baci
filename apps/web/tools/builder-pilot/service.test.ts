@@ -6,15 +6,14 @@ const state = vi.hoisted(() => ({
   events: [] as string[],
   read: vi.fn(),
   listen: vi.fn(),
+  originCredential: `BACI_BUILDER_OUTPUT_ORIGIN_KEY=${'A'.repeat(43)}\n`,
 }));
 vi.mock('./private-config-file', () => ({ readPrivateAuthConfig: state.read }));
 vi.mock('./private-directory', () => ({ assertPrivateDirectory: vi.fn() }));
 vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs/promises')>()),
   readFile: vi.fn(async (path: string) =>
-    path.endsWith('/origin.env')
-      ? `BACI_BUILDER_OUTPUT_ORIGIN_KEY=${'A'.repeat(43)}\n`
-      : 'synthetic CA'
+    path.endsWith('/origin.env') ? state.originCredential : 'synthetic CA'
   ),
 }));
 vi.mock('./production-config', () => ({
@@ -55,6 +54,7 @@ afterEach(() => {
   state.events.length = 0;
 });
 function configure() {
+  state.originCredential = `BACI_BUILDER_OUTPUT_ORIGIN_KEY=${'A'.repeat(43)}\n`;
   const supabase = {
     url: 'https://synthetic.supabase.co',
     anonKey: 'sb_publishable_synthetic',
@@ -82,6 +82,12 @@ function configure() {
       verifierPort: 18796,
     });
 }
+it('rejects a noncanonical output key before opening pilot dependencies', async () => {
+  configure();
+  state.originCredential = `BACI_BUILDER_OUTPUT_ORIGIN_KEY=${'A'.repeat(42)}B\n`;
+  await expect(startPilot()).rejects.toThrow('INVALID_ORIGIN_CREDENTIAL');
+  expect(state.listen).not.toHaveBeenCalled();
+});
 it('stays off by default and rejects a mismatched project before opening listeners', async () => {
   vi.stubEnv('BUILDER_PRIVATE_PILOT', '');
   await expect(startPilot()).rejects.toThrow('PILOT_DISABLED');

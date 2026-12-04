@@ -64,7 +64,12 @@ test('hides missing and malformed origin bindings behind the normal denial', asy
     headers: iframeHeaders,
   });
   const denied = await worker.fetch(input, env);
-  for (const secret of [undefined, 'wrong', '*']) {
+  for (const secret of [
+    undefined,
+    'wrong',
+    '*',
+    `${key.slice(0, -1)}t`, // same decoded bytes with noncanonical pad bits
+  ]) {
     const response = await worker.fetch(input, {
       EXECUTION_ORIGIN_KEY: secret,
     });

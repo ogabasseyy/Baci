@@ -1,3 +1,4 @@
+import { isCanonicalPilotOriginKey } from '../../packages/shared/src/experience/canonical-origin-key.mts';
 import { hasPrivatePreviewFetchContext } from '../../packages/shared/src/experience/private-preview-fetch-context.mts';
 
 const executionOrigin = 'https://baci-builder-output.ogabassey-ai.workers.dev';
@@ -83,10 +84,7 @@ export default {
       )
     )
       return unavailable(404);
-    if (
-      typeof env.EXECUTION_ORIGIN_KEY !== 'string' ||
-      !/^[A-Za-z0-9_-]{43}$/.test(env.EXECUTION_ORIGIN_KEY)
-    ) {
+    if (!isCanonicalPilotOriginKey(env.EXECUTION_ORIGIN_KEY)) {
       return unavailable(404);
     }
     try {

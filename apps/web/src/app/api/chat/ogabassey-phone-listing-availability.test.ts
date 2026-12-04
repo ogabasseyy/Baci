@@ -1,0 +1,67 @@
+import { expect, it, vi } from 'vitest';
+import type { ChatProductResult } from '@/ai/chat-product-result';
+import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import { answerPhoneShopping } from './ogabassey-phone-shopping';
+
+it('checks a generic listing for the requested live variant when the named listing is sold out', async () => {
+  const generic: ChatProductResult = {
+    id: 'generic',
+    slug: 'iphone-16',
+    name: 'Apple iPhone 16',
+    brand: 'Apple',
+    category: 'Phones',
+    image_url: null,
+    description: null,
+    has_variants: true,
+    manage_stock: true,
+    stock: 3,
+    price: 600000,
+    status: 'active',
+  };
+  const named: ChatProductResult = {
+    ...generic,
+    id: 'named',
+    slug: 'iphone-16-128',
+    name: 'Apple iPhone 16 128GB',
+    has_variants: false,
+    stock: 0,
+  };
+  const genericCard: ChatwootProductCard = {
+    name: generic.name,
+    slug: 'iphone-16',
+    price: 600000,
+    currency: 'NGN',
+    availability: 'in_stock',
+    variants: [
+      {
+        id: '128',
+        attributes: { storage: '128 GB' },
+        price: 625000,
+        availability: 'in_stock',
+      },
+    ],
+  };
+  const inspect = vi.fn(
+    async (slug: string): Promise<ChatwootProductCard> =>
+      slug === genericCard.slug
+        ? genericCard
+        : {
+            ...genericCard,
+            name: named.name,
+            slug,
+            availability: 'out_of_stock',
+            variants: [],
+          }
+  );
+  const reply = await answerPhoneShopping({
+    messages: [{ role: 'user', content: 'Is iPhone 16 128GB in stock?' }],
+    currency: 'NGN',
+    search: async () => [generic, named],
+    inspect,
+  });
+  expect(inspect.mock.calls).toEqual([['iphone-16-128'], ['iphone-16']]);
+  expect(reply?.text).toContain('iPhone 16 (128 GB) — In stock, ₦625,000');
+  expect(reply?.events[0].products).toMatchObject([
+    { slug: 'iphone-16', price: 625000 },
+  ]);
+});

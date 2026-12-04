@@ -104,8 +104,8 @@ export async function answerPhoneShopping(input: {
       }
       // More than one exact-model listing may carry a different condition or
       // edition. Let the shopper inspect the listings instead of guessing.
-      const [product] = matches;
-      if (!product?.slug) {
+      const [preferred] = matches;
+      if (!preferred?.slug) {
         return {
           line: `I couldn’t confirm a listing for ${model} in our catalog.`,
           products: [],
@@ -114,21 +114,42 @@ export async function answerPhoneShopping(input: {
       if (matches.length > 1) {
         return {
           line: `I found several listings for ${model}. Please specify the storage, condition, or color so I can identify the right one.`,
-          productName: product.name,
-          spec: await research(product),
+          productName: preferred.name,
+          spec: await research(preferred),
           products: [],
         };
       }
-      const [card, spec] = await Promise.all([
-        intent.unsupportedSelection
-          ? null
-          : input.inspect(product.slug).catch(() => null),
-        research(product),
-      ]);
-      if (card === 'unsupported_condition_offers') return null;
-      const facts = card
-        ? summarizePhoneFacts(card, selection, budgetLimit, money)
-        : null;
+      const inspectListing = async (candidate: ChatProductResult) => {
+        const card =
+          candidate.slug && !intent.unsupportedSelection
+            ? await input.inspect(candidate.slug).catch(() => null)
+            : null;
+        return {
+          candidate,
+          unsupported: card === 'unsupported_condition_offers',
+          facts:
+            card && card !== 'unsupported_condition_offers'
+              ? summarizePhoneFacts(card, selection, budgetLimit, money)
+              : null,
+        };
+      };
+      const specPromise = research(preferred);
+      let listing = await inspectListing(preferred);
+      if (listing.facts?.min === undefined && !intent.unsupportedSelection) {
+        // The best name match can be sold out while a generic listing has
+        // the requested configuration among its live variants.
+        const alternatives = matchingListings
+          .filter(({ score }) => score < bestScore)
+          .sort((a, b) => b.score - a.score);
+        const inspected = await Promise.all(
+          alternatives.map(({ candidate }) => inspectListing(candidate))
+        );
+        listing =
+          inspected.find(({ facts }) => facts?.min !== undefined) ?? listing;
+      }
+      if (listing.unsupported) return null;
+      const { candidate: product, facts } = listing;
+      const spec = await specPromise;
       return {
         facts,
         spec,

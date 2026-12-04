@@ -3,6 +3,10 @@ const COLOR =
   /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean)\s+blue|(?:phantom|midnight|obsidian)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|alpine\s+green|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const EXPLICIT_COLOR =
   /\bcolou?r\s*[:=]\s*([\p{L}]+(?:[ -](?!(?:brand\s+new|new|used|open[ -]?box|with|and|in)\b)[\p{L}]+){0,2})/iu;
+const NEW_CONDITION =
+  /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/i;
+const USED_CONDITION =
+  /\b(?:used(?!\s+(?:in|by|for|on|to|with)\b)|pre[ -]?owned|second[ -]?hand)\b/i;
 
 export function parsePhoneOptions(text: string) {
   const capacities = [...text.matchAll(STORAGE)];
@@ -15,7 +19,7 @@ export function parsePhoneOptions(text: string) {
       match[2].toLowerCase() === 'gb' &&
       Number(match[1]) <= 32 &&
       next &&
-      /^\s*\+\s*$/.test(text.slice(end, next.index)) &&
+      /^\s*[+/]\s*$/.test(text.slice(end, next.index)) &&
       (next[2].toLowerCase() === 'tb' ||
         (Number(next[1]) >= 32 && Number(next[1]) > Number(match[1])));
     if (
@@ -33,10 +37,8 @@ export function parsePhoneOptions(text: string) {
       : [...text.matchAll(COLOR)].map(([color]) => color)
   ).map((color) => color.toLowerCase().replace('grey', 'gray'));
   const conditions = [
-    ...(/\b(?:brand[ -]+new|new)\b/i.test(text) ? ['new'] : []),
-    ...(/\b(?:used|pre[ -]?owned|second[ -]?hand)\b/i.test(text)
-      ? ['used']
-      : []),
+    ...(NEW_CONDITION.test(text) ? ['new'] : []),
+    ...(USED_CONDITION.test(text) ? ['used'] : []),
     ...(/\bopen[ -]?box\b/i.test(text) ? ['open_box'] : []),
   ];
   return { storage, colors, conditions };

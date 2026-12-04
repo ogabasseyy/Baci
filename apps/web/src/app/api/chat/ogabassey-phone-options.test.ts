@@ -26,6 +26,8 @@ describe('phone catalog options', () => {
     ['8GB+256GB', [256]],
     ['12 GB + 1 TB', [1024]],
     ['4GB+32GB', [32]],
+    ['Redmi A5 4GB / 128GB', [128]],
+    ['128GB / 256GB', [128, 256]],
     ['128GB + 256GB', [128, 256]],
     ['8GB or 32GB', [8, 32]],
   ])('interprets compact memory configurations in %s', (text, storage) => {
@@ -38,5 +40,18 @@ describe('phone catalog options', () => {
       'open_box',
     ]);
     expect(parsePhoneOptions('iPhone 15').conditions).toEqual([]);
+  });
+
+  it.each([
+    ['What processor is used in the iPhone 16?', []],
+    ['What are the new features of iPhone 16?', []],
+    ['Do you sell a new iPhone 16?', ['new']],
+    ['How much is a used iPhone 16?', ['used']],
+    [
+      'How much is a used iPhone 16 and what processor is used in it?',
+      ['used'],
+    ],
+  ])('interprets the condition in %s', (text, conditions) => {
+    expect(parsePhoneOptions(text).conditions).toEqual(conditions);
   });
 });

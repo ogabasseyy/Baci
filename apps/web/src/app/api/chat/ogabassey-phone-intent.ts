@@ -10,6 +10,7 @@ import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
+import { getReferencedPhoneComparisonClauses } from './get-referenced-phone-comparison-clauses';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';
@@ -28,8 +29,6 @@ const DETAIL =
   /\b(?:how much|price|cost|stock|available|availability|storage|capacit(?:y|ies)|options|colou?rs?|condition|used(?!\s+as\b(?![ -]is\b))|new|open.box|buy|specs?|camera|battery|gaming|performance|display|better|cheaper|recommend|should i get|details|photos?|pictures?|(?:\d+\s*[gt]b))\b/i;
 const CATALOG_LOOKUP =
   /\b(?:do you (?:have|carry|sell|stock)|looking for|can i (?:get|buy)|show(?:\s+me)?|find me)\b/i;
-const COMPARISON_REFERENCE =
-  /\b(?:(than|to|with|vs\.?|versus|over|against)\s+(?:it|that|this|the first|the second|former|latter)|(?:it|that|this|the first|the second|former|latter)(?:\s+one)?\s+(?:compare\s+)?(?:than|to|with|vs\.?|versus|over|against))\b/i;
 const COMPARISON_OPERAND =
   /\b(?:vs\.?|versus|against|than)\b|\b(?:and|or|with|to)\s+(?=[^.!?]{0,45}\d|(?:the\s+)?(?:pro(?:\s+max)?|ultra|max|plus|mini|air|edge|lite|fe|base\s+model)\b)/i;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
@@ -70,9 +69,11 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     compare && mentions.length === 2 ? namedModels : [...new Set(namedModels)];
   const topic = getOgabasseyPhoneSpecTopic(latest);
   if (topic === null) return null;
-  const comparisonReference =
-    compare && models.length === 1 ? COMPARISON_REFERENCE.exec(latest) : null;
-  const comparisonWithReference = comparisonReference !== null;
+  const comparisonClauses =
+    compare && models.length === 1
+      ? getReferencedPhoneComparisonClauses(latest)
+      : undefined;
+  const comparisonWithReference = Boolean(comparisonClauses);
   if (
     compare &&
     models.length === 1 &&
@@ -263,17 +264,9 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     topic,
     selectionFor(model: string, index = targets.indexOf(model)) {
       const shared = /\b(?:both|each)\b/i.test(latest);
-      if (comparisonReference && targets.length === 2) {
-        const namedComesFirst = Boolean(comparisonReference[1]);
-        const boundary = namedComesFirst
-          ? comparisonReference.index
-          : comparisonReference.index + comparisonReference[0].length;
+      if (comparisonClauses && targets.length === 2) {
         const isNamed = index === 1;
-        const clause =
-          isNamed === namedComesFirst
-            ? latest.slice(0, boundary)
-            : latest.slice(boundary);
-        const options = parsePhoneOptions(clause);
+        const options = parsePhoneOptions(comparisonClauses[index]);
         if (shared && !hasOptions(options)) return selection;
         return isNamed ? options : fillMissingOptions(options, inherited);
       }

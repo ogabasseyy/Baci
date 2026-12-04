@@ -2,6 +2,7 @@ import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-la
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
+import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
@@ -50,6 +51,17 @@ export function groundPhoneShoppingPlan({
   const first = FIRST.exec(text);
   const second = SECOND.exec(text);
   const ordinal = first && !second ? 0 : second && !first ? 1 : undefined;
+  const referenceClauses =
+    named.length === 1 && models.length === 2
+      ? getReferencedPhoneComparisonClauses(text)
+      : undefined;
+  const expandedModels = referenceClauses
+    ? previous.length === 1
+      ? [previous[0].model, named[0].model]
+      : !prior && historyIntent?.targets.length === 2
+        ? historyIntent.targets
+        : undefined
+    : undefined;
   const priorPair =
     previous.length === 2 &&
     referencesPreviousComparison(text) &&
@@ -74,17 +86,19 @@ export function groundPhoneShoppingPlan({
   )
     return null;
 
-  const expected = priorPair
-    ? previous.map(({ model }) => model)
-    : named.length
-      ? named.map(({ model }) => model)
-      : ordinal !== undefined && previous[ordinal]
-        ? [previous[ordinal].model]
-        : previous.length
-          ? models.length === previous.length
-            ? previous.map(({ model }) => model)
-            : undefined
-          : historyIntent?.targets;
+  const expected =
+    expandedModels ??
+    (priorPair
+      ? previous.map(({ model }) => model)
+      : named.length
+        ? named.map(({ model }) => model)
+        : ordinal !== undefined && previous[ordinal]
+          ? [previous[ordinal].model]
+          : previous.length
+            ? models.length === previous.length
+              ? previous.map(({ model }) => model)
+              : undefined
+            : historyIntent?.targets);
   if (expected) {
     if (
       expected.length !== models.length ||
@@ -116,6 +130,8 @@ export function groundPhoneShoppingPlan({
   const sameModelPair =
     namedPeer && models.every((model) => model === namedPeer);
   function optionsFor(index: number) {
+    if (expandedModels && referenceClauses && !SHARED.test(text))
+      return parsePhoneOptions(referenceClauses[index]);
     if (mixed) return parsePhoneOptions(mixed[index]);
     if (named.length === 2 && !SHARED.test(text))
       return getOgabasseyComparisonOptions(text, named, index);
@@ -148,7 +164,10 @@ export function groundPhoneShoppingPlan({
     priority: priority ?? plan.priority,
     targets: plan.targets.map((target, index) => {
       const allowPrior =
-        !named.length || priorPair || target.reference !== undefined;
+        !named.length ||
+        priorPair ||
+        !!expandedModels ||
+        target.reference !== undefined;
       const candidates = previous.filter(
         ({ model }) => model === models[index]
       );

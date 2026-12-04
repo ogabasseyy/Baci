@@ -3,6 +3,7 @@ import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-la
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonBudgets } from '@/app/api/chat/get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
+import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
@@ -85,22 +86,30 @@ export function preserveShoppingBudgets(
     const targets = keepPair
       ? prior.targets.map((target, reference) => ({ ...target, reference }))
       : plan.targets;
+    const namedModels = matchOgabasseyPhoneModels(text);
     const switchedModel =
       prior &&
-      matchOgabasseyPhoneModels(text).some(
+      namedModels.some(
         ({ model }) =>
           !prior.targets.some(
             (target) =>
               matchOgabasseyPhoneModels(target.model)[0]?.model === model
           )
       );
-    const sharedBudget = prior
-      ? !switchedModel && prior.budget?.currency === currency
+    const priorBudget = prior
+      ? prior.budget?.currency === currency
         ? prior.budget
         : null
       : transcriptBudget
         ? { ...transcriptBudget, currency }
         : null;
+    const expandsComparison =
+      targets.length === 2 &&
+      (prior?.targets.length ?? 1) === 1 &&
+      namedModels.length === 1 &&
+      !!getReferencedPhoneComparisonClauses(text);
+    const sharedBudget =
+      switchedModel || expandsComparison ? null : priorBudget;
     return {
       ...plan,
       intent: keepPair ? 'compare' : plan.intent,
@@ -111,10 +120,12 @@ export function preserveShoppingBudgets(
           removal &&
           (!scope || appliesToBudgetTarget(scope, target, index, prior))
             ? null
-            : scope && sharedBudget
-              ? (prior?.targets[target.reference ?? index]?.budget ??
-                sharedBudget)
-              : undefined,
+            : expandsComparison && index === 0
+              ? (prior?.targets[0]?.budget ?? priorBudget ?? undefined)
+              : scope && sharedBudget
+                ? (prior?.targets[target.reference ?? index]?.budget ??
+                  sharedBudget)
+                : undefined,
       })),
     };
   }

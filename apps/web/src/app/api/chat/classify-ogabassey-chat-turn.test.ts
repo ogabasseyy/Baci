@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
 import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 
+it('recognizes ranking language without isolating the shopping session', () => {
+  expect(
+    classifyOgabasseyChatTurn({
+      role: 'user',
+      content: 'Which is my number one choice?',
+    })
+  ).toMatchObject({ currentPersonal: false, isolatesShoppingHistory: false });
+});
+
 it('guards a current warranty question without discarding earlier shopping context', () => {
   expect(
     classifyOgabasseyChatTurn({

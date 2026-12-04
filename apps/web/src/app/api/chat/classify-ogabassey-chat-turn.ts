@@ -11,7 +11,7 @@ const PERSONAL_DETAILS =
 const REQUEST_WORD =
   /\b(?:provide|send|share|enter|give|tell|need|confirm|have|get|collect)\b/i;
 const LIKELY_PERSONAL =
-  /\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|number|account|password|pin|otp)\b/i;
+  /\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|account|password|pin|otp|number(?=\s*(?:is\b|[:=])))\b/i;
 const LONG_NUMBER = /(?:\d[\s().+-]*){7,}/;
 const EXPLICIT_PHONE =
   /\b(?:my|our)\s+(?:phone|mobile|number)(?:\s+number)?\s*(?:is|:|=)\s*\+?\d(?:[\s().+-]*\d){6,14}\b/i;

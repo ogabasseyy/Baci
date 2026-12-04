@@ -47,6 +47,22 @@ it('rejects a comparison with only one explicit phone', () => {
   ).toBeNull();
 });
 
+it('retains the selected phone when the other comparison operand is named', () => {
+  const result = groundPhoneShoppingPlan({
+    latest: 'Compare it with Galaxy S24',
+    plan: {
+      ...lookup,
+      intent: 'compare',
+      targets: [{ ...phone, reference: 0 }, galaxy],
+    },
+    prior: { ...prior, targets: [{ ...prior.targets[0], storage: [128] }] },
+  });
+  expect(result?.targets).toMatchObject([
+    { model: 'iPhone 15', storage: [128] },
+    { model: 'Galaxy S24', storage: [] },
+  ]);
+});
+
 it('defers a comparison asking for more than one specs topic', () => {
   expect(
     groundPhoneShoppingPlan({

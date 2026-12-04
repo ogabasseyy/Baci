@@ -18,6 +18,8 @@ const USED_CONDITION =
   /\b(?:used(?!\s+(?:as(?![ -]is\b|\s+well\s+as\s+(?:brand[ -]+new|new|open[ -]?box)\b)|in|by|for|on|to|with)\b)|pre[ -]?owned|second[ -]?hand|like[ -]+new)\b/i;
 const USED_WITH_CONDITION =
   /\bused\s+in\s+(?:very\s+)?(?:good|fair|excellent|poor|mint|working|like[ -]+new)\s+condition(?=\s*(?:$|[.,!?:])|\s+(?:please|under|below|within|and|with)\b)/i;
+const LIKE_VERB_BEFORE_NEW =
+  /(?:\b(?:would|will|i|we|you|they)\s+|['’]d\s+)like\s+(?=new\b)/gi;
 
 export function parsePhoneOptions(text: string) {
   const capacities = [...text.matchAll(STORAGE)];
@@ -56,13 +58,15 @@ export function parsePhoneOptions(text: string) {
             : [match[0]]
         )
   ).map((color) => color.toLowerCase().replace('grey', 'gray'));
+  const conditionText = text.replace(LIKE_VERB_BEFORE_NEW, ' ');
   const conditions = [
     ...(NEW_CONDITION.test(
-      text.replace(/\b(?:what(?:['’]s|\s+is)\s+|like[ -]+)new\b/gi, '')
+      conditionText.replace(/\b(?:what(?:['’]s|\s+is)\s+|like[ -]+)new\b/gi, '')
     )
       ? ['new']
       : []),
-    ...(USED_CONDITION.test(text) || USED_WITH_CONDITION.test(text)
+    ...(USED_CONDITION.test(conditionText) ||
+    USED_WITH_CONDITION.test(conditionText)
       ? ['used']
       : []),
     ...(/\bopen[ -]?box\b/i.test(text) ? ['open_box'] : []),

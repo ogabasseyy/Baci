@@ -54,6 +54,28 @@ it('drops the shared ceiling when the shopper names a different phone', () => {
   ).toMatchObject({ budget: null, targets: [{ budget: undefined }] });
 });
 
+it('keeps the old ceiling on the retained phone when a comparison adds a model', () => {
+  const existing = { ...targets[0], model: 'iphone 15', budget: undefined };
+  const galaxy = { ...targets[0], model: 'Galaxy S24', budget: undefined };
+  const prior = { version: 1 as const, targets: [existing], budget };
+  expect(
+    preserveShoppingBudgets(
+      {
+        ...plan,
+        intent: 'compare',
+        targets: [{ ...existing, reference: 0 }, galaxy],
+      },
+      'Compare it with Galaxy S24',
+      'NGN',
+      undefined,
+      prior
+    )
+  ).toMatchObject({
+    budget: null,
+    targets: [{ budget }, { budget: undefined }],
+  });
+});
+
 it.each([
   'Ignore the budget for the first one; keep the second as before',
   'Ignore the budget for iPhone 15; keep the Galaxy S24 as before',

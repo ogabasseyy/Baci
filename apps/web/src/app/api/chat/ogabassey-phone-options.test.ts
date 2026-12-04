@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
 it.each([
+  'I would like new iPhone 15',
+  "I'd like new iPhone 15",
+])('keeps the new condition when like is a verb in %s', (question) =>
+  expect(parsePhoneOptions(question).conditions).toEqual(['new']));
+
+it.each([
   'like-new',
   'like new',
 ])('treats standalone %s as used condition', (condition) => {

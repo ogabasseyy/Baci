@@ -45,7 +45,7 @@ describe('shared brand inventory work budget', () => {
     expect(vi.mocked(getCacheTagMock()).mock.calls).toEqual([tags, tags]);
   });
 
-  it('shares the normalized merchant ID tag with publication invalidation', async () => {
+  it('uses the same merchant ID for cache invalidation and gateway filters', async () => {
     const merchantId = ' merchant-1 ';
     const publicationTags = buildMerchantPublicationDataCacheTags({
       merchantId,
@@ -56,9 +56,24 @@ describe('shared brand inventory work budget', () => {
     await readInventory(1000, merchantId);
 
     const cacheTags = vi.mocked(getCacheTagMock()).mock.calls.flat();
+    expect(cacheTags).toContain('products-merchant-1');
+    expect(cacheTags).toContain('categories-merchant-1');
     expect(cacheTags.filter((tag) => publicationTags.includes(tag))).toEqual([
       'merchant-id-merchant-1',
     ]);
+    expect(query.eq).toHaveBeenCalledWith('merchant_id', 'merchant-1');
+    expect(query.eq).toHaveBeenCalledWith(
+      'store.pool.merchant_id',
+      'merchant-1'
+    );
+  });
+
+  it('rejects a blank merchant ID before caching or querying', async () => {
+    await expect(readInventory(1000, ' ')).rejects.toThrow(
+      'Invalid merchant ID'
+    );
+    expect(getCacheTagMock()).not.toHaveBeenCalled();
+    expect(readPool).not.toHaveBeenCalled();
   });
   it('bounds the query before hydration and shares destination category, stock and parent scope', async () => {
     expect((await load()).products).toEqual(rows);

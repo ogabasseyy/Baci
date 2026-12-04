@@ -20,10 +20,11 @@ interface BrandAuthorityCategoryPoolRow {
 }
 
 export function getLiteralBrandFilterValue(brand: string): string {
-  if (!brand.trim() || BRAND_FILTER_METACHARACTERS.test(brand)) {
+  const value = brand.trim();
+  if (!value || BRAND_FILTER_METACHARACTERS.test(value)) {
     throw new Error('Invalid brand authority filter');
   }
-  return brand;
+  return value;
 }
 
 export function buildMultiBrandParentFilter(brandValues: readonly string[]) {

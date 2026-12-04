@@ -2,6 +2,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { createStorefrontReadDeadline } from '@/lib/create-storefront-read-deadline';
 import { hydrateAndSanitizePublicProducts } from '@/lib/hydrate-public-products';
 import { getMerchantPublicationIdCacheTag } from '@/lib/merchant-publication-data-cache-tags';
+import { normalizeMerchantId } from '@/lib/normalize-merchant-id';
 import type { RawDbProduct } from '@/lib/normalize-product';
 import { PRODUCT_KEY_SPECS_RELATION_SELECT } from '@/lib/product-key-specs-select';
 import { generateSlug } from '@/lib/seo-utils';
@@ -276,8 +277,11 @@ export async function getCachedBrandAuthorityInventory(
   entry: BrandAuthorityEntry,
   budget?: BrandAuthorityInventoryBudget
 ) {
+  const normalizedMerchantId = normalizeMerchantId(merchantId);
+  if (!normalizedMerchantId) throw new Error('Invalid merchant ID');
+
   const result = await readCachedBrandAuthorityInventory(
-    merchantId,
+    normalizedMerchantId,
     categorySlug,
     entry,
     budget

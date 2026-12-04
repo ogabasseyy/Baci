@@ -22,13 +22,15 @@ const product = {
   inventory_anchor: [],
 };
 
-function readInventory(brandKey = 'apple') {
+function readInventory(brandKey = 'apple', literalBrand?: string) {
   const entry = brandAuthorityTaxonomy.getEntry('smartphones', brandKey);
   if (!entry) throw new Error(`Missing taxonomy entry for ${brandKey}`);
-  return getCachedBrandAuthorityInventory(merchantId, 'smartphones', entry, {
-    timeoutMs: 1000,
-    maxProducts: 300,
-  });
+  return getCachedBrandAuthorityInventory(
+    merchantId,
+    'smartphones',
+    { ...entry, brandQueryValue: literalBrand ?? entry.brandQueryValue },
+    { timeoutMs: 1000, maxProducts: 300 }
+  );
 }
 
 function stubGateway(resolve: (url: URL) => unknown, responseLatencyMs = 0) {
@@ -65,7 +67,7 @@ describe('bounded brand authority inventory transport', () => {
     }, 600);
 
     await Promise.all([
-      expect(readInventory()).resolves.toMatchObject({
+      expect(readInventory('apple', ' Apple ')).resolves.toMatchObject({
         productCount: 1,
         products: [expect.objectContaining({ id: product.id, stock: 2 })],
       }),
@@ -91,9 +93,9 @@ describe('bounded brand authority inventory transport', () => {
       'store.pool.inventory_anchor.merchant_id': `eq.${merchantId}`,
       'store.pool.inventory_anchor.is_inventory_anchor': 'eq.true',
     });
-    expect(url.searchParams.get('store.pool.or')).toContain(
-      'brand.ilike.Apple'
-    );
+    const brandFilter = url.searchParams.get('store.pool.or');
+    expect(brandFilter).toContain('brand.ilike.Apple)');
+    expect(brandFilter).toContain('brand.ilike.iPhone)');
   });
 
   it('keeps the parent and exact brand filters on the single-brand pool', async () => {
@@ -101,7 +103,7 @@ describe('bounded brand authority inventory transport', () => {
       { id: 'category-1', store: { pool: [] } },
     ]);
 
-    await expect(readInventory('samsung')).resolves.toMatchObject({
+    await expect(readInventory('samsung', ' Samsung ')).resolves.toMatchObject({
       products: [],
     });
 

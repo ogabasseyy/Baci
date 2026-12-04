@@ -11,14 +11,13 @@ import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
+import { hasExternalPhoneCapacity } from './has-external-phone-capacity';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
+import { isUnrelatedPhonePriceQuestion } from './is-unrelated-phone-price-question';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
-import {
-  hasExternalPhoneCapacity,
-  parsePhoneOptions,
-} from './ogabassey-phone-options';
+import { parsePhoneOptions } from './ogabassey-phone-options';
 
 const COMPARE =
   /\b(?:compare|comparison|versus|vs\.?|better|cheaper|difference|between|over|both)\b/i;
@@ -60,6 +59,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   const mentions = matchOgabasseyPhoneModels(latest);
   const ordinal = phoneOrdinal(latest);
   if (
+    (!mentions.length && isUnrelatedPhonePriceQuestion(latest)) ||
     nonCatalogRequest.test(latest) ||
     ACCESSORY_SIGNAL.test(latest) ||
     LAPTOP_SIGNAL.test(latest) ||
@@ -165,7 +165,8 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       if (
         !named.length &&
         !REFERENCE.test(prior.content) &&
-        !DETAIL.test(prior.content) &&
+        (!DETAIL.test(prior.content) ||
+          isUnrelatedPhonePriceQuestion(priorText)) &&
         !BUDGET_REFINEMENT.test(prior.content)
       )
         break;
@@ -202,7 +203,6 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
           priorOrdinal === undefined &&
           MULTIPLE_REFERENTS.test(latest)
         ) {
-          // A comparison may emit one card even when it includes two offers.
           previous = named;
           models.length = 0;
           break;

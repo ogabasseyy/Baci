@@ -4,6 +4,7 @@ import {
   appendStorefrontChatCardContext,
   storefrontChatCardContext,
 } from '@baci/shared/storefront';
+import { fetch as expoFetch } from 'expo/fetch';
 import type { Dispatch, SetStateAction } from 'react';
 import { CONFIG } from '@/lib/config';
 import { createLogger } from '@/lib/logger';
@@ -81,7 +82,8 @@ export async function requestChatReply({
       };
 
       const sendRequest = async () => {
-        const response = await fetch(endpoint, {
+        const fetchChat = santaMode ? fetch : expoFetch;
+        const response = await fetchChat(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

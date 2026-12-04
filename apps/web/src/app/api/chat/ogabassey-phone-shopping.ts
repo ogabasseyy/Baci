@@ -12,10 +12,8 @@ import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
-import {
-  matchesPhoneModel,
-  matchOgabasseyPhoneModels,
-} from './match-ogabassey-phone-models';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { matchesPhoneModel } from './matches-phone-model';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';

@@ -7,31 +7,30 @@ import { createLogger } from '@/lib/logger';
 import { shoppingReplyEnvelope } from '@/schemas/shopping-reply-envelope';
 import { readChatResponseText } from './read-chat-response';
 
-const MAX_SHOPPING_REPLY_LENGTH = 256_000;
+const MAX_SHOPPING_REPLY_BYTES = 256_000;
 const log = createLogger('ChatWidget');
 
-export async function readShoppingChatReply(response: {
-  headers: Pick<Headers, 'get'>;
-  text: () => Promise<string>;
-}): Promise<{ text: string; events: StorefrontAgentUiEvent[] }> {
-  const text = await readChatResponseText(response);
+export async function readShoppingChatReply(
+  response: Parameters<typeof readChatResponseText>[0] & {
+    headers: Pick<Headers, 'get'>;
+  }
+): Promise<{ text: string; events: StorefrontAgentUiEvent[] }> {
+  const text = await readChatResponseText(response, MAX_SHOPPING_REPLY_BYTES);
   const mediaType = response.headers
     .get('content-type')
     ?.split(';', 1)[0]
     .trim()
     .toLowerCase();
-  if (!text) return { text, events: [] };
   const versioned = mediaType === storefrontAgentUiContract.mediaType;
   const incompleteReply = {
     text: 'I received an incomplete reply. Please try again.',
     events: [],
   };
-  if (text.length > MAX_SHOPPING_REPLY_LENGTH) {
-    log.warn('Shopping reply exceeded the body size limit', {
-      length: text.length,
-    });
+  if (text === null) {
+    log.warn('Shopping reply exceeded the body size limit');
     return incompleteReply;
   }
+  if (!text) return { text, events: [] };
   const structured = text.startsWith('{') || text.startsWith('[');
   const errorDocument =
     mediaType === 'text/html' ||

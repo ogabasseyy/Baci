@@ -118,3 +118,6 @@ export const chatHookFixture = {
   mockRouterPush,
   useChat,
 };
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));

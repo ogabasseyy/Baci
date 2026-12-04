@@ -4,6 +4,9 @@ import { fulfilSantaCartActions } from './santa-cart';
 import type { ChatMessage } from './types';
 
 jest.mock('@/lib/config', () => ({ CONFIG: { MERCHANT_SLUG: 'ogabassey' } }));
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));
 
 jest.mock('./santa-cart', () => ({ fulfilSantaCartActions: jest.fn() }));
 

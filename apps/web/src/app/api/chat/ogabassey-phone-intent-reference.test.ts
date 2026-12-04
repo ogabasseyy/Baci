@@ -45,3 +45,12 @@ it.each([
 ])('defers an intent that the exact phone path cannot answer: %s', (text) => {
   expect(resolvePhoneIntent([user(text)])).toBeNull();
 });
+
+it('does not quote the previous phone when a new price question names an unrelated subject', () => {
+  expect(
+    resolvePhoneIntent([user('Show me iPhone 15'), user('How much is rent?')])
+  ).toBeNull();
+  expect(
+    resolvePhoneIntent([user('Show me iPhone 15'), user('How much?')])?.targets
+  ).toEqual(['iphone 15']);
+});

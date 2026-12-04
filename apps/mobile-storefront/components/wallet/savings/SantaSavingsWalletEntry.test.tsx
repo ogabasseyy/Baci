@@ -10,13 +10,27 @@ jest.mock('@/lib/santa-savings', () => ({
   useSantaSavings: jest.fn(),
 }));
 
+function showCampaign(
+  campaign: Partial<ReturnType<typeof useSantaSavings>['campaign']>
+) {
+  jest.mocked(useSantaSavings).mockReturnValue({
+    campaign: campaign as ReturnType<typeof useSantaSavings>['campaign'],
+    isAuthInitialized: true,
+    merchantId: null,
+    merchantSlug: 'ogabassey',
+    queryKey: ['santa-savings', null, 'ogabassey', 'user-1'],
+    userId: 'user-1',
+  });
+}
+
 it.each([
   'disabled',
   'closed',
-])('hides a %s campaign for shoppers with no plan', (phase) => {
-  jest.mocked(useSantaSavings).mockReturnValue({
-    campaign: { data: { phase, plan: null }, isError: true },
-  } as ReturnType<typeof useSantaSavings>);
+] as const)('hides a %s campaign for shoppers with no plan', (phase) => {
+  showCampaign({
+    data: { phase, plan: null, autoDebitEnabled: false },
+    isError: true,
+  });
   render(<SantaSavingsWalletEntry />);
   expect(
     screen.queryByRole('button', { name: 'Santa Savings Challenge' })
@@ -29,9 +43,7 @@ it.each([
 it('lets the shopper retry the first campaign request if it fails', () => {
   const refetch =
     jest.fn<ReturnType<typeof useSantaSavings>['campaign']['refetch']>();
-  jest.mocked(useSantaSavings).mockReturnValue({
-    campaign: { data: undefined, isError: true, refetch },
-  } as ReturnType<typeof useSantaSavings>);
+  showCampaign({ data: undefined, isError: true, refetch });
 
   render(<SantaSavingsWalletEntry />);
   expect(screen.getByText('Could not load the challenge.')).toBeTruthy();
@@ -43,9 +55,9 @@ it('lets the shopper retry the first campaign request if it fails', () => {
 });
 
 it('opens the campaign from Wallet while enrollment is upcoming', () => {
-  jest.mocked(useSantaSavings).mockReturnValue({
-    campaign: { data: { phase: 'upcoming', plan: null } },
-  } as ReturnType<typeof useSantaSavings>);
+  showCampaign({
+    data: { phase: 'upcoming', plan: null, autoDebitEnabled: false },
+  });
   render(<SantaSavingsWalletEntry />);
   fireEvent.press(
     screen.getByRole('button', { name: 'Santa Savings Challenge' })

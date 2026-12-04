@@ -6,6 +6,7 @@ SET LOCAL request.jwt.claim.role='quiz_edge_batch_worker';
 SET LOCAL request.jwt.claims='{"role":"quiz_edge_batch_worker"}';
 CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid,award_id uuid);
 \ir quiz_edge_manifest_settlement_v3_late_eligibility.sql
+\ir quiz_edge_exclusion_snapshot_batches.sql
 \ir quiz_edge_archive_activation_privacy_seal.sql
 \ir quiz_edge_archive_activation_privacy.sql
 \ir quiz_edge_manifest_settlement_v3_leaderboard.sql
@@ -111,6 +112,12 @@ BEGIN
     PERFORM public.settle_quiz_edge_candidates_v3(e,v,rooms,bad,0,true,private.quiz_edge_candidate_proof_v3(e,v,rooms,0,true,candidates));
     RAISE EXCEPTION 'candidate substitution accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  -- Run the large exclusion replay in a savepoint, then restore the small fixture.
+  BEGIN
+    PERFORM pg_temp.assert_edge_exclusion_snapshot_batches(e,m,v,rooms,candidates);
+    RAISE SQLSTATE 'QZ099';
+  EXCEPTION WHEN SQLSTATE 'QZ099' THEN NULL;
+  END;
   page:=public.read_quiz_edge_exclusions_v3(e,v,NULL,1);
   IF page->>'nextCursor' IS NULL THEN RAISE EXCEPTION 'expected paginated exclusion snapshot'; END IF;
   -- Remove the authorities after capture. Subsequent pages and retries must observe the frozen set.

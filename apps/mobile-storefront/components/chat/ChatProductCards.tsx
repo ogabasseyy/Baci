@@ -4,8 +4,8 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMerchant } from '@/hooks/use-merchant';
 import { useUIStore } from '@/stores/ui-store';
-import { formatPrice } from '@/types/product';
 import { getChatDisplayProducts } from './get-chat-display-products';
 
 interface Props {
@@ -14,6 +14,13 @@ interface Props {
 }
 
 export function ChatProductCards({ events, colors }: Props) {
+  const { data: merchant } = useMerchant();
+  const currency = merchant?.payout_currency?.trim();
+  const { format: formatPrice } = new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: currency && /^[a-z]{3}$/i.test(currency) ? currency : 'NGN',
+    minimumFractionDigits: 0,
+  });
   return getChatDisplayProducts(events).map((product) => {
     const { imageUrl, slug } = product;
     // Legacy HTTP thumbnails use a placeholder. The card remains selectable.

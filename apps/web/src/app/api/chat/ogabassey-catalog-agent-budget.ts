@@ -1,4 +1,5 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+import { isIndependentTopic } from './is-ogabassey-independent-topic';
 
 export interface CatalogBudgetLimit {
   amount: number;
@@ -73,7 +74,8 @@ export function hasInvalidLatestBudget(
 
 export function resolveConversationBudgetLimit(
   messages: CatalogChatMessage[],
-  currencyCode: string
+  currencyCode: string,
+  knownTopicGroup?: string
 ): CatalogBudgetLimit | undefined {
   const userMessages = messages.filter((message) => message.role === 'user');
   const latestUser = userMessages.at(-1);
@@ -93,7 +95,8 @@ export function resolveConversationBudgetLimit(
     return undefined;
   }
 
-  const latestGroup = detectProductTopicGroup(latestUser.content);
+  const latestGroup =
+    knownTopicGroup ?? detectProductTopicGroup(latestUser.content);
   const hasContinuationCue = CONTINUATION_FOLLOW_UP_CUE.test(
     latestUser.content
   );
@@ -101,7 +104,14 @@ export function resolveConversationBudgetLimit(
   let activeGroup = latestGroup;
   for (let i = userMessages.length - 2; i >= 0; i -= 1) {
     const priorContent = userMessages[i].content;
-    const priorGroup = detectProductTopicGroup(priorContent);
+    if (knownTopicGroup && isIndependentTopic(priorContent)) return undefined;
+    const detectedGroup = detectProductTopicGroup(priorContent);
+    const priorGroup =
+      knownTopicGroup === 'phone' &&
+      detectedGroup === 'camera' &&
+      CONTINUATION_FOLLOW_UP_CUE.test(priorContent)
+        ? knownTopicGroup
+        : detectedGroup;
     if (activeGroup && priorGroup && activeGroup !== priorGroup) {
       return undefined;
     }

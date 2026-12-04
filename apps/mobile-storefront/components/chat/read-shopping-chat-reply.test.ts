@@ -144,6 +144,25 @@ describe('iOS shopping chat transport', () => {
     ).resolves.toEqual({ text: 'New protocol', events: [] });
   });
 
+  it.each([
+    '[In stock] The iPhone is available.',
+    '[2026 iPhone lineup](https://ogabassey.com/phones)',
+    '{Stock} options are available.',
+  ])('preserves bracket-prefixed legacy text: %s', async (text) => {
+    await expect(
+      readShoppingChatReply(response(text, 'text/plain'))
+    ).resolves.toEqual({ text, events: [] });
+  });
+
+  it('keeps malformed envelope JSON out of a plain-text response', async () => {
+    await expect(
+      readShoppingChatReply(response('{"version":1,"text":"', 'text/plain'))
+    ).resolves.toEqual({
+      text: 'I received an incomplete reply. Please try again.',
+      events: [],
+    });
+  });
+
   it('preserves plain text sent with the versioned content type', async () => {
     await expect(
       readShoppingChatReply(response('The catalog is temporarily unavailable.'))

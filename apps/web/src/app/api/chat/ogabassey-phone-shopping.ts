@@ -6,9 +6,13 @@ import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { ACCESSORY_SIGNAL } from './fast-catalog-language';
 import type { FastCatalogReply } from './fast-catalog-reply';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+
+const REPLACEMENT_PART =
+  /\b(?:replacement\s+(?:screen|display|battery|housing|glass)|(?:lcd|oled|amoled|touch)\s+(?:screen|display)|(?:screen|display)\s+assembly|digitizer|back\s+glass|(?:screen|battery|housing))\s*(?:assembly|replacement)?\s*$/i;
 
 type Messages = Parameters<typeof resolvePhoneIntent>[0];
 
@@ -35,6 +39,9 @@ export async function answerPhoneShopping(input: {
   const budget = analyzeFastCatalogBudget(intent.latest, input.currency);
   if (budget.invalid || budget.unsupportedCurrency || budget.ambiguousCurrency)
     return null;
+  const budgetLimit =
+    budget.price ??
+    resolveConversationBudgetLimit(input.messages, input.currency, 'phone');
   const money = new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency: input.currency,
@@ -63,7 +70,8 @@ export async function answerPhoneShopping(input: {
           !/\b(?:parts?|repairs?|accessor\w*)\b/i.test(
             candidate.category ?? ''
           ) &&
-          !ACCESSORY_SIGNAL.test(candidate.name)
+          !ACCESSORY_SIGNAL.test(candidate.name) &&
+          !REPLACEMENT_PART.test(candidate.name)
         );
       });
       const qualifierKeys = ['storage', 'conditions', 'colors'] as const;
@@ -119,7 +127,7 @@ export async function answerPhoneShopping(input: {
       ]);
       if (card === 'unsupported_condition_offers') return null;
       const facts = card
-        ? summarizePhoneFacts(card, selection, budget.price, money)
+        ? summarizePhoneFacts(card, selection, budgetLimit, money)
         : null;
       return {
         facts,

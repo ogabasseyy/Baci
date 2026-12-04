@@ -4,6 +4,10 @@ import { Alert } from 'react-native';
 import { ChatProductCards } from './ChatProductCards';
 
 const mockPush = jest.fn();
+let mockCurrency = 'NGN';
+jest.mock('@/hooks/use-merchant', () => ({
+  useMerchant: () => ({ data: { payout_currency: mockCurrency } }),
+}));
 const mockCloseChat = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: (...args: unknown[]) => mockPush(...args) },
@@ -64,6 +68,29 @@ describe('ChatProductCards', () => {
       })
     ).toBeOnTheScreen();
     expect(screen.queryByText('₦200,000')).toBeNull();
+  });
+
+  it('formats the price in the current merchant currency', () => {
+    mockCurrency = 'USD';
+    try {
+      render(
+        <ChatProductCards
+          events={[
+            {
+              ...events[0],
+              products: [{ ...events[0].products[1], price: 500, stock: 2 }],
+            },
+          ]}
+          colors={colors}
+        />
+      );
+      expect(
+        screen.getByRole('button', { name: /View Galaxy S22 Ultra, .*\$500/ })
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('₦500')).toBeNull();
+    } finally {
+      mockCurrency = 'NGN';
+    }
   });
 
   it('shows placeholders for unavailable and non-HTTPS thumbnails', () => {

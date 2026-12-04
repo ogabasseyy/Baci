@@ -104,6 +104,11 @@ it('still renders cards when the storefront is verified', async () => {
   expect((await request('ogabassey', true)).messages[0].events).toHaveLength(1);
 });
 
+it('requests product-page-only cards in regular mobile chat', async () => {
+  const { send } = await request('ogabassey', true);
+  expect(send.mock.calls[0][1].headers['x-baci-chat-view-only-cart']).toBe('1');
+});
+
 it('caps the latest turn to the same limit as the history', async () => {
   const { send } = await request('ogabassey', false, 'x'.repeat(10001));
   expect(JSON.parse(send.mock.calls[0][1].body).messages[0].content).toBe(

@@ -89,6 +89,9 @@ export async function requestChatReply({
               ? 'text/plain'
               : `${storefrontAgentUiContract.mediaType}, text/plain`,
             'Cache-Control': 'no-cache',
+            ...(santaMode
+              ? {}
+              : { [storefrontAgentUiContract.viewOnlyCartHeader]: '1' }),
             [STOREFRONT_MERCHANT_SLUG_HEADER]: CONFIG.MERCHANT_SLUG.trim(),
           },
           signal: controller.signal,

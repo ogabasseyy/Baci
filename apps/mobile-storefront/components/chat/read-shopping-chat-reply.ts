@@ -50,7 +50,9 @@ export async function readShoppingChatReply(response: {
   } catch {
     // An intermediary can preserve the media type but replace the body.
     // Render readable plain text while keeping partial protocol JSON out of chat.
-    if (structured) return incompleteReply;
+    const looksLikeEnvelope = /^(?:\{\s*["}]|\[\s*(?:\[|\{|"))/.test(text);
+    if (structured && (mediaType !== 'text/plain' || looksLikeEnvelope))
+      return incompleteReply;
     const readable =
       storefrontAgentUiContract.responseSchema.shape.text.safeParse(text);
     return readable.success

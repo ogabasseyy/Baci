@@ -1,0 +1,81 @@
+import { expect, it } from 'vitest';
+import type { ChatProductResult } from '@/ai/chat-product-result';
+import { answerPhoneShopping } from './ogabassey-phone-shopping';
+
+const user = (content: string) => ({ role: 'user' as const, content });
+const expensivePhone: ChatProductResult = {
+  id: 'iphone',
+  slug: 'iphone-16',
+  name: 'Apple iPhone 16',
+  brand: 'Apple',
+  category: 'Phones',
+  image_url: null,
+  description: null,
+  has_variants: false,
+  manage_stock: true,
+  stock: 5,
+  price: 550000,
+  status: 'active',
+};
+const cheaperPhone = {
+  ...expensivePhone,
+  id: 'galaxy',
+  slug: 'galaxy-s22-ultra',
+  name: 'Samsung Galaxy S22 Ultra',
+  brand: 'Samsung',
+  price: 450000,
+};
+
+it.each([
+  'Which has the better camera?',
+  'Which is in stock?',
+])('keeps the comparison budget for a follow-up: %s', async (followUp) => {
+  const reply = await answerPhoneShopping({
+    messages: [
+      user('Compare iPhone 16 and Galaxy S22 Ultra under ₦500,000'),
+      user(followUp),
+    ],
+    currency: 'NGN',
+    search: async (name) =>
+      name === 'iphone 16' ? [expensivePhone] : [cheaperPhone],
+    inspect: async (slug) => ({
+      name:
+        slug === expensivePhone.slug ? expensivePhone.name : cheaperPhone.name,
+      slug,
+      currency: 'NGN',
+      price:
+        slug === expensivePhone.slug
+          ? expensivePhone.price
+          : cheaperPhone.price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+
+  expect(reply?.text).toContain(
+    'no matching option meets your ₦500,000 budget'
+  );
+  expect(reply?.events[0].products.map(({ id }) => id)).toEqual(['galaxy']);
+});
+
+it.each([
+  ['iPhone 16 LCD Screen', null],
+  ['iPhone 16 battery', 'Screens'],
+  ['iPhone 16 housing', 'Parts'],
+])('does not offer a replacement item as a phone: %s', async (name, category) => {
+  const reply = await answerPhoneShopping({
+    messages: [user('How much is the iPhone 16?')],
+    currency: 'NGN',
+    search: async () => [{ ...expensivePhone, name, category }],
+    inspect: async () => ({
+      name,
+      slug: expensivePhone.slug,
+      currency: 'NGN',
+      price: expensivePhone.price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.text).toContain('couldn’t confirm a listing');
+  expect(reply?.events).toEqual([]);
+});

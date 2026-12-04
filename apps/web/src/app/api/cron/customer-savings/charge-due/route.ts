@@ -12,7 +12,10 @@ function formatChargeDueResponse(
     failed: result.failed,
     processed: result.processed,
     skipped: result.skipped,
-    success: result.errored === 0,
+    ...(result.santaPreparationSweepFailed && {
+      santaPreparationSweepFailed: result.santaPreparationSweepFailed,
+    }),
+    success: result.errored === 0 && !result.santaPreparationSweepFailed,
   };
 }
 
@@ -24,12 +27,14 @@ export async function POST(request: Request) {
 
   try {
     const supabase = createServiceClient();
-    const result = await chargeDueCustomerSavingsGoals({ supabase });
+    const body = formatChargeDueResponse(
+      await chargeDueCustomerSavingsGoals({ supabase })
+    );
 
-    // An unexpected per-goal error fails the run so schedulers alert; ordinary
-    // declines are counted in `failed` and keep it a successful run.
-    return NextResponse.json(formatChargeDueResponse(result), {
-      status: result.errored > 0 ? 500 : 200,
+    // Ordinary declines remain counted in `failed`. Operational failures alert
+    // whether they occur while processing a goal or sweeping stale attempts.
+    return NextResponse.json(body, {
+      status: body.success ? 200 : 500,
     });
   } catch (error) {
     const message =

@@ -24,7 +24,13 @@ it('sweeps old Santa preparations without selecting a due goal or charging a car
       chargeAuthorizationFn,
       supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
     })
-  ).resolves.toMatchObject({ errored: 0, processed: 0, skipped: 0 });
+  ).resolves.toEqual({
+    errored: 0,
+    failed: 0,
+    processed: 0,
+    results: [],
+    skipped: 0,
+  });
   expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith(sweepRpc);
   expect(chargeAuthorizationFn).not.toHaveBeenCalled();
 });
@@ -56,6 +62,11 @@ it('reports an aging sweep failure without holding back ordinary savings', async
         provider_customer_email: 'qa@example.invalid',
       }),
     })
-  ).resolves.toMatchObject({ errored: 1, processed: 1 });
+  ).resolves.toMatchObject({
+    errored: 0,
+    failed: 0,
+    processed: 1,
+    santaPreparationSweepFailed: true,
+  });
   expect(chargeAuthorizationFn).toHaveBeenCalledOnce();
 });

@@ -37,8 +37,15 @@ export function useSantaSavings(
     ),
     queryKey,
     retry: false,
-    // Wallet re-enables the query when it regains focus or the app resumes.
-    ...(isWallet ? { staleTime: 0 } : {}),
+    // Reuse a successful Wallet preview across brief focus and app transitions.
+    ...(isWallet
+      ? {
+          staleTime: (query) =>
+            query.state.status === 'success'
+              ? WALLET_PREVIEW_REFRESH_INTERVAL_MS
+              : 0,
+        }
+      : {}),
     // The Wallet preview can refresh less often than date and eligibility checks in setup.
     refetchInterval: isWallet
       ? (query) => {

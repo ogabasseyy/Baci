@@ -30,11 +30,12 @@ interface ChargeDueInput {
 }
 
 export interface ChargeDueCustomerSavingsGoalsResult {
-  /** Unexpected worker errors that make the cron fail. */
+  /** Due goals that hit unexpected errors. */
   errored: number;
   failed: number;
   processed: number;
   results: GoalChargeResult[];
+  santaPreparationSweepFailed?: true;
   skipped: number;
 }
 
@@ -42,20 +43,22 @@ function getLagosDate(now: Date) {
   return getLagosParts(now).date;
 }
 
-async function countSantaAgingErrors(supabase: SavingsAutoDebitDatabaseClient) {
+async function sweepSantaPreparations(
+  supabase: SavingsAutoDebitDatabaseClient
+) {
   try {
     const { data, error } = await supabase.rpc(
       'retire_expired_prior_day_santa_debits'
     );
     if (!error && data !== null && Number.isInteger(data) && data >= 0)
-      return 0;
+      return true;
   } catch {
     // Report the sweep failure while allowing ordinary savings to proceed.
   }
   logger.error({
     message: 'Could not retire expired Santa Savings debit preparations',
   });
-  return 1;
+  return false;
 }
 
 /**
@@ -143,7 +146,7 @@ export async function chargeDueCustomerSavingsGoals({
   readExecutionTime = () => new Date(),
   supabase,
 }: ChargeDueInput): Promise<ChargeDueCustomerSavingsGoalsResult> {
-  const santaAgingErrors = await countSantaAgingErrors(supabase);
+  const santaPreparationSweepFailed = !(await sweepSantaPreparations(supabase));
   const fetchLimit = Math.max(
     batchSize * AUTO_DEBIT_FETCH_MULTIPLIER,
     batchSize
@@ -217,10 +220,11 @@ export async function chargeDueCustomerSavingsGoals({
   const results = [...charged.results, ...skippedResults];
 
   return {
-    errored: charged.errored + santaAgingErrors,
+    errored: charged.errored,
     failed: results.filter((result) => result.status === 'failed').length,
     processed: results.filter((result) => result.status === 'charged').length,
     results,
+    ...(santaPreparationSweepFailed && { santaPreparationSweepFailed }),
     skipped: results.filter((result) => result.status === 'skipped').length,
   };
 }

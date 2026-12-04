@@ -172,6 +172,27 @@ describe('/api/cron/customer-savings/charge-due', () => {
     });
   });
 
+  it('answers 500 for a Santa sweep failure without counting it as a goal error', async () => {
+    mockChargeDueCustomerSavingsGoals.mockResolvedValue({
+      errored: 0,
+      failed: 0,
+      processed: 1,
+      results: [],
+      skipped: 0,
+      santaPreparationSweepFailed: true,
+    });
+    const response = await POST(request());
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      errored: 0,
+      failed: 0,
+      processed: 1,
+      skipped: 0,
+      santaPreparationSweepFailed: true,
+      success: false,
+    });
+  });
+
   it('stays 200 when goals only failed for ordinary reasons (declines)', async () => {
     mockChargeDueCustomerSavingsGoals.mockResolvedValue({
       errored: 0,

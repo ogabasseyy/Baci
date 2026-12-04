@@ -1,28 +1,19 @@
 .oga-wishlist {
-  --wish-paper: #faf8f5;
-  --wish-soft: #f4efea;
-  --wish-card: #fff;
-  --wish-ink: #231f1c;
-  --wish-muted: #625a53;
-  --wish-line: #e7ded7;
-  --wish-accent: #a12127;
-  --wish-active: #f9e7e5;
+  --wish-paper: var(--store-background);
+  --wish-soft: var(--store-secondary, var(--wish-paper));
+  --wish-card: var(--store-surface, var(--wish-paper));
+  --wish-ink: var(--store-background-text, var(--store-foreground));
+  --wish-muted: color-mix(in srgb, var(--wish-ink) 76%, var(--wish-paper));
+  --wish-line: var(--store-border, color-mix(in srgb, var(--wish-ink) 16%, var(--wish-paper)));
+  --wish-primary: var(--store-primary);
+  --wish-primary-ink: var(--store-primary-text);
+  --wish-accent: var(--store-accent, var(--wish-primary));
+  --wish-active: color-mix(in srgb, var(--wish-accent) 12%, var(--wish-paper));
   min-height: min(44rem, 80svh);
   padding: clamp(1rem, 3.5vw, 3rem) clamp(1rem, 3vw, 2.5rem)
     clamp(3rem, 6vw, 6rem);
   background: var(--wish-paper);
   color: var(--wish-ink);
-}
-
-.dark .oga-wishlist {
-  --wish-paper: #141414;
-  --wish-soft: #292623;
-  --wish-card: #1e1e1e;
-  --wish-ink: #f8f4ef;
-  --wish-muted: #c9c0b9;
-  --wish-line: #48403a;
-  --wish-accent: #ffaaa5;
-  --wish-active: #392425;
 }
 
 .oga-wishlist-heading {
@@ -122,8 +113,8 @@
 
 .oga-wishlist-cta {
   border-radius: 999px;
-  background: #a12127;
-  color: #fff;
+  background: var(--wish-primary);
+  color: var(--wish-primary-ink);
 }
 
 .oga-wishlist-cta svg {

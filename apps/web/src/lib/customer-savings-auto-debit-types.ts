@@ -129,9 +129,16 @@ type SavingsAutoDebitDatabase = {
           p_goal_id: string;
           p_idempotency_key: string;
           p_gateway_reference: string;
-          p_action: 'recover' | 'release' | 'cancel' | 'dispatch';
+          p_action:
+            | 'recover'
+            | 'release'
+            | 'cancel'
+            | 'dispatch'
+            | 'cancel_authorized';
           p_transaction_id: string | null;
           p_contribution_id: string | null;
+          p_saved_payment_method_id: string | null;
+          p_dispatch_receipt: string | null;
         };
         Returns: Json;
       };

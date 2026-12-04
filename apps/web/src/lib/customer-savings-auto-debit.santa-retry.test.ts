@@ -17,6 +17,7 @@ const cutoff = '2026-12-25T23:00:00Z';
 const open = { data: cutoff, error: null };
 const prepareRpc = 'prepare_santa_savings_auto_debit';
 const transitionRpc = 'transition_santa_savings_auto_debit';
+const dispatchReceipt = '80000000-0000-4000-8000-000000000003';
 const failure = {
   data: null,
   error: { message: 'temporary database failure' },
@@ -65,7 +66,7 @@ it.each([
       if (args?.p_action === 'dispatch') {
         state = 'dispatch_authorized';
         return {
-          data: { outcome: 'dispatch_authorized', cutoff },
+          data: { outcome: 'dispatch_authorized', cutoff, dispatchReceipt },
           error: null,
         };
       }
@@ -119,14 +120,25 @@ it.each([
 it.each([
   { response: failure, errored: 1 },
   {
+    response: { data: { outcome: 'dispatch_authorized', cutoff }, error: null },
+    errored: 1,
+  },
+  {
     response: {
-      data: { outcome: 'dispatch_authorized', cutoff: 'infinity' },
+      data: {
+        outcome: 'dispatch_authorized',
+        cutoff: 'infinity',
+        dispatchReceipt,
+      },
       error: null,
     },
     errored: 1,
   },
   {
-    response: { data: { outcome: 'dispatch_authorized', cutoff }, error: null },
+    response: {
+      data: { outcome: 'dispatch_authorized', cutoff, dispatchReceipt },
+      error: null,
+    },
     errored: 0,
   },
 ])('never submits with an unknown authorization or a receipt from the previous Lagos day', async ({
@@ -168,5 +180,12 @@ it.each([
     transitionRpc,
     expect.objectContaining({ p_action: 'release' })
   );
+  const cancelAuthorized = expect.objectContaining({
+    p_action: 'cancel_authorized',
+    p_dispatch_receipt: dispatchReceipt,
+  });
+  if (errored)
+    expect(rpc).not.toHaveBeenCalledWith(transitionRpc, cancelAuthorized);
+  else expect(rpc).toHaveBeenCalledWith(transitionRpc, cancelAuthorized);
   expect(chargeAuthorizationFn).not.toHaveBeenCalled();
 });

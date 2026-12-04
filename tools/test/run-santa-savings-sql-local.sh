@@ -84,6 +84,7 @@ CREATE TABLE public.customer_savings_contributions (
   UNIQUE (merchant_id, idempotency_key)
 );
 GRANT ALL ON public.transactions, public.customer_savings_contributions, public.customer_savings_goals TO service_role;
+GRANT SELECT ON public.customer_saved_payment_methods TO service_role;
 CREATE TABLE public.customer_savings_events (goal_id uuid, merchant_id uuid, customer_id uuid, event_type text, actor_type text, metadata jsonb);
 SQL
 
@@ -93,6 +94,7 @@ SQL
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204173520_honor_santa_savings_discovery_settings.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204174559_release_unsent_santa_savings_debit_claims.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204191407_fence_and_recover_santa_debit_preparations.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204193100_guard_santa_debit_live_amount_and_receipt.sql"
 
 "${psql[@]}" -v santa_unsent_checks="$worktree/tools/test/santa-savings-unsent-debit.sql" <<'SQL'
 INSERT INTO public.merchants VALUES ('10000000-0000-4000-8000-000000000001','ogabassey','Ogabassey QA');

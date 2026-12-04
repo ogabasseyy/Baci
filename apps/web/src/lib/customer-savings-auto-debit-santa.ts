@@ -5,6 +5,7 @@ import type {
   DueSavingsGoalRow,
   SavingsAutoDebitDatabaseClient,
 } from '@/lib/customer-savings-auto-debit-types';
+import { logger } from '@/lib/logger';
 
 const preparedRowsSchema = z.object({
   transactionId: z.uuid(),
@@ -16,6 +17,7 @@ const outcomeSchema = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('dispatch_authorized'),
     cutoff: z.iso.datetime({ offset: true }),
+    dispatchReceipt: z.uuid(),
   }),
 ]);
 
@@ -29,8 +31,9 @@ type SantaDebitScope = {
 async function transitionSantaDebit(
   supabase: SavingsAutoDebitDatabaseClient,
   scope: SantaDebitScope,
-  action: 'recover' | 'release' | 'cancel' | 'dispatch',
-  rows?: z.infer<typeof preparedRowsSchema>
+  action: 'recover' | 'release' | 'cancel' | 'dispatch' | 'cancel_authorized',
+  rows?: z.infer<typeof preparedRowsSchema>,
+  dispatchReceipt?: string
 ) {
   const { data, error } = await supabase.rpc(
     'transition_santa_savings_auto_debit',
@@ -42,6 +45,9 @@ async function transitionSantaDebit(
       p_action: action,
       p_transaction_id: rows?.transactionId ?? null,
       p_contribution_id: rows?.contributionId ?? null,
+      p_saved_payment_method_id:
+        action === 'dispatch' ? scope.goal.saved_payment_method_id : null,
+      p_dispatch_receipt: dispatchReceipt ?? null,
     }
   );
   const parsed = outcomeSchema.safeParse(data);
@@ -118,7 +124,23 @@ export async function prepareSantaDebitForDispatch({
   if (
     !(executionTime.getTime() < Date.parse(result.cutoff)) ||
     getLagosParts(executionTime).date !== scope.periodKey
-  )
+  ) {
+    // This invocation holds the receipt and has not called the provider.
+    const cancelled = await transitionSantaDebit(
+      supabase,
+      scope,
+      'cancel_authorized',
+      rows,
+      result.dispatchReceipt
+    ).catch(() => null);
+    if (cancelled?.outcome !== 'cancelled') {
+      logger.warn({
+        message: 'Could not cancel the late Santa Savings debit authorization',
+        goalId: scope.goal.id,
+        merchantId: scope.goal.merchant_id,
+      });
+    }
     return null;
+  }
   return rows;
 }

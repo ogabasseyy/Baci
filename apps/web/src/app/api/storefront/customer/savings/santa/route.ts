@@ -15,7 +15,6 @@ const conflicts: Record<string, string> = {
   SANTA_CAMPAIGN_CLOSED: 'The Santa Savings Challenge is closed.',
   SANTA_GOAL_CHANGED:
     'This device plan is no longer eligible for its Santa letter.',
-  SANTA_GOAL_REQUIRED: 'Create a Santa challenge plan first.',
   SANTA_TARGET_NOT_REACHED: 'Reach your savings target to send your letter.',
   SANTA_GOOD_DEED_REQUIRED: 'Tell Santa one good thing you did this year.',
   SANTA_LETTER_ALREADY_SUBMITTED: 'A different letter is already on file.',
@@ -58,6 +57,12 @@ function rpcFailure(error: { message: string; code: string }) {
   if (error.code === 'P0001') {
     if (error.message === invalidLetterCode)
       return failure(400, invalidLetterMessage, invalidLetterCode);
+    if (error.message === 'SANTA_GOAL_REQUIRED')
+      return failure(
+        404,
+        'Create a Santa challenge plan first.',
+        error.message
+      );
     if (Object.hasOwn(conflicts, error.message)) {
       return failure(409, conflicts[error.message], error.message);
     }

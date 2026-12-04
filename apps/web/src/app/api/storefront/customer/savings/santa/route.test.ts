@@ -196,7 +196,6 @@ describe('Santa savings customer boundary', () => {
   it.each([
     'SANTA_CAMPAIGN_CLOSED',
     'SANTA_GOAL_CHANGED',
-    'SANTA_GOAL_REQUIRED',
     'SANTA_TARGET_NOT_REACHED',
     'SANTA_GOOD_DEED_REQUIRED',
     'SANTA_LETTER_ALREADY_SUBMITTED',
@@ -214,6 +213,24 @@ describe('Santa savings customer boundary', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
       code,
+    });
+  });
+
+  it('returns a missing plan without treating it as a letter conflict', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: 'P0001', message: 'SANTA_GOAL_REQUIRED' },
+    });
+    const response = await POST(
+      new NextRequest(url, {
+        body: JSON.stringify({ letter: 'My letter' }),
+        method: 'POST',
+      })
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      code: 'SANTA_GOAL_REQUIRED',
+      error: 'Create a Santa challenge plan first.',
     });
   });
 });

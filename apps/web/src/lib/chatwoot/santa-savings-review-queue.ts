@@ -7,7 +7,8 @@ import { createServiceClient } from '@/lib/supabase/service';
 const configuredMerchantIdsSchema = z.array(z.guid());
 
 function bindQueueDatabase() {
-  // Keep the shared factory private to the queue table and the binding probe.
+  // The factory uses the shared service-role credential. Keep the full client
+  // inside this closure and expose only the case table and binding probe.
   const client = createServiceClient();
   return {
     entries: () => client.from('santa_savings_entries'),

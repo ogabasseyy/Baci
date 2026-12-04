@@ -151,6 +151,7 @@ export function createAutoDebitSupabase({
             data: {
               outcome: 'dispatch_authorized',
               cutoff: '2026-12-25T23:00:00Z',
+              dispatchReceipt: '80000000-0000-4000-8000-000000000003',
             },
             error: null,
           });

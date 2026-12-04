@@ -1,4 +1,4 @@
--- DB Replay exercises the installed goal and letter RPCs with isolated rows.
+-- DB Replay exercises the installed goal, letter and debit RPCs with isolated rows.
 -- No provider calls are made and every fixture change rolls back.
 BEGIN;
 
@@ -34,7 +34,8 @@ INSERT INTO public.customers(id, merchant_id, user_id, email, first_name) VALUES
   (pg_temp.santa_id(21), pg_temp.santa_id(10), pg_temp.santa_id(1), 'santa-replay-one@example.test', 'Reviewer'),
   (pg_temp.santa_id(22), pg_temp.santa_id(10), pg_temp.santa_id(2), 'santa-replay-two@example.test', 'Approver');
 INSERT INTO public.products(id, merchant_id, name, price, status, stock_quantity)
-VALUES (pg_temp.santa_id(11), pg_temp.santa_id(10), 'Santa replay device', 100.01, 'active', 3);
+VALUES (pg_temp.santa_id(11), pg_temp.santa_id(10), 'Santa replay device', 100.01, 'active', 3),
+  (pg_temp.santa_id(12), pg_temp.santa_id(10), 'Replacement replay device', 100.01, 'active', 3);
 INSERT INTO public.merchant_feature_settings(merchant_id,
   customer_device_savings_enabled, customer_device_savings_auto_debit_enabled)
 VALUES (pg_temp.santa_id(10), true, true)
@@ -118,6 +119,18 @@ BEGIN
   END;
 
   RESET ROLE;
+  BEGIN
+    UPDATE public.customer_savings_goals SET contribution_frequency = 'weekly' WHERE id = review_goal;
+    RAISE EXCEPTION 'An enrolled Santa schedule must remain daily';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_SCHEDULE_LOCKED' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE public.customer_savings_goals SET product_id = pg_temp.santa_id(12) WHERE id = review_goal;
+    RAISE EXCEPTION 'An enrolled device must remain fixed while the campaign is open';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'santa_savings_device_not_swappable' THEN RAISE; END IF;
+  END;
   -- Synthetic balances let us exercise the exact kobo thresholds without payment.
   UPDATE public.customer_savings_goals SET current_amount = 80.00 WHERE id = review_goal;
   UPDATE public.customer_savings_goals SET current_amount = 95.01 WHERE id = approve_goal;
@@ -168,6 +181,77 @@ BEGIN
     AND campaign->'plan'->'saved' = '95.01'::jsonb
     AND campaign->'plan'->'verifiedAmount' = '95.01'::jsonb,
     'The signed-in customer must receive only their own numeric savings snapshot');
+  RESET ROLE;
+END;
+$$;
+
+DO $$
+DECLARE
+  merchant uuid := pg_temp.santa_id(10);
+  shopper uuid := pg_temp.santa_id(23);
+  card uuid := pg_temp.santa_id(31);
+  scheduled_at timestamptz := clock_timestamp();
+  lagos_day date := (scheduled_at AT TIME ZONE 'Africa/Lagos')::date;
+  deadline date;
+  debit_goal uuid;
+  payment_key text;
+  provider_reference text;
+  prepared jsonb;
+  payment_id uuid;
+  contribution_id uuid;
+BEGIN
+  INSERT INTO public.customers(id, merchant_id, user_id, email, first_name)
+  VALUES (shopper, merchant, pg_temp.santa_id(3), 'santa-replay-debit@example.test', 'Debit fixture');
+  INSERT INTO public.customer_saved_payment_methods(id, merchant_id, customer_id, provider,
+    provider_customer_email, authorization_code, authorization_signature, reusable, is_active)
+  VALUES (card, merchant, shopper, 'paystack', 'santa-replay-debit@example.test',
+    'AUTH_SYNTHETIC_SANTA_REPLAY', 'synthetic-santa-replay-signature', true, true);
+  UPDATE public.santa_savings_campaigns SET auto_debit_enabled = true
+  WHERE merchant_id = merchant
+  RETURNING ((closes_at - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date INTO deadline;
+
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claim.sub', pg_temp.santa_id(3)::text, true);
+  SELECT goal_id INTO STRICT debit_goal FROM public.create_customer_savings_goal(
+    shopper, merchant, pg_temp.santa_id(11), NULL, 'Santa debit fixture', '{}'::jsonb,
+    100.01, 0, 10, 'daily', '08:00', lagos_day, deadline, 'auto_debit', card,
+    now(), now(), now(), NULL, 0, '{"santaSavingsTargetPercent":80}'::jsonb,
+    '', 'debit-plan', 'debit-plan'
+  ) WHERE success;
+  RESET ROLE;
+
+  payment_key := 'savings:' || debit_goal::text || ':' || lagos_day::text;
+  provider_reference := 'SVG-' || left(replace(debit_goal::text, '-', ''), 12) || '-' || lagos_day::text;
+  SET LOCAL ROLE service_role;
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  prepared := public.prepare_santa_savings_auto_debit(
+    merchant, debit_goal, shopper, 10, payment_key, provider_reference, scheduled_at
+  );
+  payment_id := (prepared->>'transactionId')::uuid;
+  contribution_id := (prepared->>'contributionId')::uuid;
+  PERFORM pg_temp.santa_assert(payment_id IS NOT NULL AND contribution_id IS NOT NULL,
+    'The worker must prepare one transaction and contribution');
+  PERFORM pg_temp.santa_assert(public.transition_santa_savings_auto_debit(
+    merchant, debit_goal, payment_key, provider_reference, 'recover', NULL, NULL, NULL, NULL
+  )->>'outcome' = 'unchanged', 'The worker must leave a live preparation lease intact');
+
+  UPDATE public.transactions SET metadata = metadata || jsonb_build_object(
+    'santa_prepare_until', clock_timestamp() - interval '1 second') WHERE id = payment_id;
+  PERFORM pg_temp.santa_assert(public.transition_santa_savings_auto_debit(
+    merchant, debit_goal, payment_key, provider_reference, 'recover', NULL, NULL, NULL, NULL
+  )->>'outcome' = 'cancelled', 'The worker must recover an expired unsent preparation');
+  PERFORM pg_temp.santa_assert(EXISTS (
+    SELECT 1 FROM public.transactions WHERE id = payment_id AND status = 'cancelled'
+      AND gateway_reference <> provider_reference AND gateway_response IS NULL
+      AND NOT (metadata ? 'santa_dispatch_authorized_at')
+      AND metadata->>'undispatched_gateway_reference' = provider_reference
+  ) AND EXISTS (
+    SELECT 1 FROM public.customer_savings_contributions WHERE id = contribution_id
+      AND status = 'cancelled' AND idempotency_key <> payment_key
+      AND wallet_transaction_id IS NULL AND processed_at IS NULL
+      AND metadata->>'undispatched_idempotency_key' = payment_key
+  ), 'Recovery must release both keys without provider dispatch or wallet settlement');
   RESET ROLE;
 END;
 $$;

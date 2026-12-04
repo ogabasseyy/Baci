@@ -190,12 +190,42 @@ export function usePodPageState(merchantId?: string) {
     }, 'Failed to delete rule');
   };
 
+  const handleSwitchToSelectedOnly = async (
+    allowAllRule: PayOnDeliveryRule
+  ) => {
+    if (!merchantId || !state) return;
+    const hasCustomBounds = Boolean(
+      allowAllRule.minimumProductSubtotal || allowAllRule.maximumProductSubtotal
+    );
+    if (hasCustomBounds) {
+      await withBusy(async () => {
+        setState(
+          await upsertPodRule({
+            merchantId,
+            expectedSettingsVersion: state.settings.settingsVersion,
+            ruleId: allowAllRule.id,
+            expectedRowVersion: allowAllRule.rowVersion,
+            targetType: 'all',
+            targetId: null,
+            effect: 'allow',
+            minimumProductSubtotal: allowAllRule.minimumProductSubtotal,
+            maximumProductSubtotal: allowAllRule.maximumProductSubtotal,
+            active: false,
+          })
+        );
+        toast({ title: 'Switched to selected products only' });
+      }, 'Failed to update products');
+      return;
+    }
+    await handleDeleteRule(allowAllRule, 'Switched to selected products only');
+  };
+
   const handleToggleBrandAllow = async (
     brand: PayOnDeliverySelectorItem,
     existingRule: PayOnDeliveryRule | null
   ) => {
     if (!merchantId || !state) return;
-    if (existingRule?.active) {
+    if (existingRule?.active && existingRule.effect === 'allow') {
       const hasCustomBounds = Boolean(
         existingRule.minimumProductSubtotal ||
           existingRule.maximumProductSubtotal
@@ -233,8 +263,14 @@ export function usePodPageState(merchantId?: string) {
           targetType: 'brand',
           targetId: brand.id,
           effect: 'allow',
-          minimumProductSubtotal: existingRule?.minimumProductSubtotal ?? null,
-          maximumProductSubtotal: existingRule?.maximumProductSubtotal ?? null,
+          minimumProductSubtotal:
+            existingRule?.effect === 'allow'
+              ? (existingRule.minimumProductSubtotal ?? null)
+              : null,
+          maximumProductSubtotal:
+            existingRule?.effect === 'allow'
+              ? (existingRule.maximumProductSubtotal ?? null)
+              : null,
           active: true,
         })
       );
@@ -290,6 +326,7 @@ export function usePodPageState(merchantId?: string) {
     },
     handleSaveSettings,
     handleAllowAllProducts,
+    handleSwitchToSelectedOnly,
     handleToggleBrandAllow,
     handleUpsertRule,
     handleDeleteRule,

@@ -27,6 +27,7 @@ export default function PayOnDeliverySettingsPage() {
     closeEditor,
     handleSaveSettings,
     handleAllowAllProducts,
+    handleSwitchToSelectedOnly,
     handleToggleBrandAllow,
     handleUpsertRule,
     handleDeleteRule,
@@ -100,10 +101,7 @@ export default function PayOnDeliverySettingsPage() {
             busy={busy}
             onAllowAllProducts={() => void handleAllowAllProducts()}
             onSwitchToSelectedOnly={(allowAllRule) =>
-              void handleDeleteRule(
-                allowAllRule,
-                'Switched to selected products only'
-              )
+              void handleSwitchToSelectedOnly(allowAllRule)
             }
             onToggleBrandAllow={(brand, existingRule) =>
               void handleToggleBrandAllow(brand, existingRule)

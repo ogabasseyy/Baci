@@ -234,7 +234,9 @@ export function PayOnDeliveryQuickCatalogCard({
             <View style={styles.chipWrap}>
               {visibleBrands.map((brand) => {
                 const existingRule = findBrandAllowRule(state.rules, brand.id);
-                const isAllowed = Boolean(existingRule?.active);
+                const isAllowed = Boolean(
+                  existingRule?.active && existingRule.effect === 'allow'
+                );
                 return (
                   <Pressable
                     key={brand.id}
@@ -279,13 +281,7 @@ export function PayOnDeliveryQuickCatalogCard({
             onPress={onOpenRuleEditor}
             disabled={busy}
             accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.outlineBtn,
-              {
-                borderColor: colors.border,
-                transform: [{ scale: pressed ? 0.97 : 1 }],
-              },
-            ]}
+            style={[styles.outlineBtn, { borderColor: colors.border }]}
           >
             <Text
               style={{ color: colors.text, fontWeight: '600', fontSize: 13 }}

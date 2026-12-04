@@ -20,6 +20,7 @@ import {
 } from './pod-admin-api';
 import {
   buildMobilePodBrandToggleInput,
+  buildMobilePodDeactivateRuleInput,
   buildMobilePodSettingsPatch,
 } from './pod-summary';
 import type { PayOnDeliveryRuleSubmitInput } from './usePayOnDeliveryRuleEditorState';
@@ -201,6 +202,13 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     allowAllRule: PayOnDeliveryRule
   ) => {
     if (!state || !merchantId) return;
+    if (
+      allowAllRule.minimumProductSubtotal ||
+      allowAllRule.maximumProductSubtotal
+    ) {
+      await handleUpsertRule(buildMobilePodDeactivateRuleInput(allowAllRule));
+      return;
+    }
     await runMutation(
       () =>
         deleteMobilePodRule({
@@ -219,11 +227,9 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
   ) => {
     if (!state || !merchantId) return;
     const plan = buildMobilePodBrandToggleInput(brand, existingRule);
-    if (plan.action === 'delete') {
-      await handleSwitchToSelectedOnly(plan.rule);
-      return;
-    }
-    await handleUpsertRule(plan.input);
+    await (plan.action === 'delete'
+      ? handleSwitchToSelectedOnly(plan.rule)
+      : handleUpsertRule(plan.input));
   };
 
   const handleDeleteRule = (rule: PayOnDeliveryRule) => {
@@ -237,16 +243,11 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            void runMutation(
-              () =>
-                deleteMobilePodRule({
-                  merchantId,
-                  ruleId: rule.id,
-                  expectedSettingsVersion: state.settings.settingsVersion,
-                  expectedRowVersion: rule.rowVersion,
-                }),
-              'Delete failed'
-            );
+            void handleSwitchToSelectedOnly({
+              ...rule,
+              minimumProductSubtotal: null,
+              maximumProductSubtotal: null,
+            });
           },
         },
       ]

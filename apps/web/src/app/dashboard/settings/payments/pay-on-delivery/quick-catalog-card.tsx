@@ -261,7 +261,9 @@ export function PodQuickCatalogCard({
                     state.rules,
                     brand.id
                   );
-                  const isAllowed = Boolean(existingRule?.active);
+                  const isAllowed = Boolean(
+                    existingRule?.active && existingRule.effect === 'allow'
+                  );
                   return (
                     <button
                       key={brand.id}

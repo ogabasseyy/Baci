@@ -33,13 +33,11 @@ export function findBrandAllowRule(
   rules: PayOnDeliveryRule[],
   brandId: string
 ): PayOnDeliveryRule | null {
-  const isMatch = (rule: PayOnDeliveryRule) =>
-    rule.targetType === 'brand' &&
-    rule.targetId === brandId &&
-    rule.effect === 'allow';
+  const isBrand = (rule: PayOnDeliveryRule) =>
+    rule.targetType === 'brand' && rule.targetId === brandId;
   return (
-    rules.find((rule) => isMatch(rule) && rule.active) ??
-    rules.find(isMatch) ??
+    rules.find((rule) => isBrand(rule) && rule.active) ??
+    rules.find((rule) => isBrand(rule) && rule.effect === 'allow') ??
     null
   );
 }
@@ -112,11 +110,9 @@ function summarizeProducts(rules: PayOnDeliveryRule[]): string {
 
 function summarizeLocations(state: PayOnDeliveryManagementState): string {
   if (state.settings.locationMode === 'all') return 'Everywhere';
-  const count = state.locations?.length ?? 0;
-  if (count === 0) return 'No areas selected';
-  const labels = (state.locations ?? [])
-    .map((loc) => loc.label)
-    .filter(Boolean);
+  const activeLocations = (state.locations ?? []).filter((loc) => loc.isActive);
+  if (activeLocations.length === 0) return 'No areas selected';
+  const labels = activeLocations.map((loc) => loc.label).filter(Boolean);
   if (labels.length <= 2) return labels.join(', ');
   return `${labels.slice(0, 2).join(', ')} +${labels.length - 2} more`;
 }
@@ -133,7 +129,14 @@ function summarizeLimits(state: PayOnDeliveryManagementState): string {
   if (maximumProductSubtotal) {
     return `Max ${currency} ${Number(maximumProductSubtotal).toLocaleString()}`;
   }
-  return 'No order limit';
+  const hasRuleBounds = state.rules.some(
+    (rule) =>
+      rule.active &&
+      rule.effect === 'allow' &&
+      (rule.targetType === 'all' || rule.isTargetValid) &&
+      Boolean(rule.minimumProductSubtotal || rule.maximumProductSubtotal)
+  );
+  return hasRuleBounds ? 'Rule-specific limits' : 'No order limit';
 }
 
 export function formatPodLiveSummary(

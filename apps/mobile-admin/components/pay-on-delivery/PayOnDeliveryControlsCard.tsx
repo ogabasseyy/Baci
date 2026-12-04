@@ -1,6 +1,6 @@
 import type { PayOnDeliveryManagementState } from '@baci/shared/contracts';
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { payOnDeliveryScreenStyles as styles } from './pay-on-delivery-screen.styles';
@@ -35,6 +35,18 @@ export function PayOnDeliveryControlsCard({
       state.settings.maximumProductSubtotal
   );
   const [limitsOpen, setLimitsOpen] = useState(hasSavedLimits);
+
+  useEffect(() => {
+    if (
+      state.settings.minimumProductSubtotal ||
+      state.settings.maximumProductSubtotal
+    ) {
+      setLimitsOpen(true);
+    }
+  }, [
+    state.settings.minimumProductSubtotal,
+    state.settings.maximumProductSubtotal,
+  ]);
 
   const summary = formatPodLiveSummary(state);
   const showLimits = limitsOpen;

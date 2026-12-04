@@ -5,6 +5,19 @@ import type {
   PayOnDeliverySettingsPatch,
 } from '@baci/shared/contracts';
 
+export function buildMobilePodDeactivateRuleInput(rule: PayOnDeliveryRule) {
+  return {
+    ruleId: rule.id,
+    expectedRowVersion: rule.rowVersion,
+    targetType: rule.targetType,
+    targetId: rule.targetId,
+    effect: rule.effect,
+    minimumProductSubtotal: rule.minimumProductSubtotal,
+    maximumProductSubtotal: rule.maximumProductSubtotal,
+    active: false,
+  };
+}
+
 export function buildMobilePodBrandToggleInput(
   brand: PayOnDeliverySelectorItem,
   existingRule: PayOnDeliveryRule | null
@@ -23,7 +36,7 @@ export function buildMobilePodBrandToggleInput(
         active: boolean;
       };
     } {
-  if (existingRule?.active) {
+  if (existingRule?.active && existingRule.effect === 'allow') {
     const hasBounds = Boolean(
       existingRule.minimumProductSubtotal || existingRule.maximumProductSubtotal
     );
@@ -50,8 +63,14 @@ export function buildMobilePodBrandToggleInput(
       targetType: 'brand',
       targetId: brand.id,
       effect: 'allow',
-      minimumProductSubtotal: existingRule?.minimumProductSubtotal ?? null,
-      maximumProductSubtotal: existingRule?.maximumProductSubtotal ?? null,
+      minimumProductSubtotal:
+        existingRule?.effect === 'allow'
+          ? (existingRule.minimumProductSubtotal ?? null)
+          : null,
+      maximumProductSubtotal:
+        existingRule?.effect === 'allow'
+          ? (existingRule.maximumProductSubtotal ?? null)
+          : null,
       active: true,
     },
   };
@@ -125,13 +144,11 @@ export function findBrandAllowRule(
   rules: PayOnDeliveryRule[],
   brandId: string
 ): PayOnDeliveryRule | null {
-  const isMatch = (rule: PayOnDeliveryRule) =>
-    rule.targetType === 'brand' &&
-    rule.targetId === brandId &&
-    rule.effect === 'allow';
+  const isBrand = (rule: PayOnDeliveryRule) =>
+    rule.targetType === 'brand' && rule.targetId === brandId;
   return (
-    rules.find((rule) => isMatch(rule) && rule.active) ??
-    rules.find(isMatch) ??
+    rules.find((rule) => isBrand(rule) && rule.active) ??
+    rules.find((rule) => isBrand(rule) && rule.effect === 'allow') ??
     null
   );
 }
@@ -202,6 +219,7 @@ function summarizeProducts(rules: PayOnDeliveryRule[]): string {
 function summarizeLocations(state: PayOnDeliveryManagementState): string {
   if (state.settings.locationMode === 'all') return 'Everywhere';
   const labels = (state.locations ?? [])
+    .filter((loc) => loc.isActive)
     .map((loc) => loc.label)
     .filter(Boolean);
   if (labels.length === 0) return 'No areas selected';
@@ -221,7 +239,14 @@ function summarizeLimits(state: PayOnDeliveryManagementState): string {
   if (maximumProductSubtotal) {
     return `Max ${currency} ${Number(maximumProductSubtotal).toLocaleString()}`;
   }
-  return 'No order limit';
+  const hasRuleBounds = state.rules.some(
+    (rule) =>
+      rule.active &&
+      rule.effect === 'allow' &&
+      (rule.targetType === 'all' || rule.isTargetValid) &&
+      Boolean(rule.minimumProductSubtotal || rule.maximumProductSubtotal)
+  );
+  return hasRuleBounds ? 'Rule-specific limits' : 'No order limit';
 }
 
 export function formatPodLiveSummary(

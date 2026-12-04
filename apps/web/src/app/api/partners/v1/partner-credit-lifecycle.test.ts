@@ -162,6 +162,25 @@ describe.runIf(fixtureEnabled)(
         other: tokens.other,
       });
 
+      // An ordinary abandoned checkout is still cancelled, while the aged
+      // partner invoice stays collectible even after merchant approval.
+      expect(
+        fixtureSql(`
+          SET request.jwt.claims = '{"role":"service_role"}';
+          UPDATE public.orders SET created_at = now() - interval '4 days'
+          WHERE id = '${orderId}';
+          INSERT INTO public.orders (id, payment_method, payment_status, created_at)
+          VALUES ('7a100000-0000-4000-8000-000000000199', 'paystack', 'unpaid',
+            now() - interval '4 days');
+          SET ROLE service_role;
+          DO $$ BEGIN PERFORM public.mark_abandoned_orders(72); END $$;
+          RESET ROLE;
+          SELECT payment_status FROM public.orders WHERE id = '${orderId}';
+          SELECT payment_status FROM public.orders
+          WHERE id = '7a100000-0000-4000-8000-000000000199';
+        `)
+      ).toBe('unpaid\ncancelled');
+
       const paymentClient = createClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
         process.env.BACI_PARTNER_LIFECYCLE_PAYMENT_JWT ?? ''

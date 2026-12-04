@@ -5,6 +5,7 @@ ALTER TABLE public.orders
   ADD COLUMN IF NOT EXISTS payment_due_date date,
   ADD COLUMN IF NOT EXISTS is_credit_order boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS credit_notes text,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
   ADD COLUMN IF NOT EXISTS paid_at timestamptz,
   ADD COLUMN IF NOT EXISTS wallet_amount_used numeric DEFAULT 0,
   ADD COLUMN IF NOT EXISTS recorded_by_user_id uuid;
@@ -25,7 +26,7 @@ CREATE TABLE public.customer_savings_redemptions (
 );
 CREATE TABLE public.reconciliation_review (
   issue_type text, txn_id uuid, paystack_ref text, order_id uuid, reason text,
-  candidates jsonb, metadata jsonb
+  candidates jsonb, metadata jsonb, resolved_at timestamptz, resolution_notes text
 );
 CREATE TABLE public.customer_wallet_transactions (
   source_id uuid, merchant_id uuid, source_type text, type text, status text, amount numeric
@@ -44,6 +45,9 @@ GRANT UPDATE (is_credit_order, credit_notes, shipping_status, updated_at)
   ON public.orders TO authenticated;
 GRANT INSERT ON public.order_payment_accounts TO authenticated;
 GRANT SELECT ON public.order_payment_accounts, public.orders, public.transactions TO service_role;
+GRANT UPDATE ON public.orders TO service_role;
+GRANT SELECT, UPDATE ON public.reconciliation_review TO service_role;
+GRANT USAGE ON SCHEMA private TO service_role;
 
 INSERT INTO public.merchants (
   id, email, business_name, slug, is_published, payout_currency, vat_registration_status

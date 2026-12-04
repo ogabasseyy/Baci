@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T20:27:03+00:00",
-  "source_revision": "1a46b086cdce0d2399ae3c3316a4017a0f398c0f",
-  "evidence_digest": "3874debbcd7aa8678a203d05428c4a87794b3a2932643b5ffbd263effe11abaf",
-  "claims_digest": "1cf86b711e3560ea53a8e1a8d5f7c04ddfac1a1e565beed23cb90e43117c7ebc",
-  "review_scope": "Source evidence only. Re-reviewed bounded Builder pilot qualification leases, child sandbox resource limits, and private preview response policies. Retains the Pay on Delivery rules and shared invoice and receipt layout review from main. Deployed ChatGPT access requires separate verification. No production capability promotion.",
+  "reviewed_at": "2026-12-04T06:01:26+00:00",
+  "source_revision": "76c5164bbee3e0207c42ef59af3971f8610356e7",
+  "evidence_digest": "3b0d637abb206d092cc8ac5a59d5c3764ac296e1c4da6bb6812e3124ddb1cf36",
+  "claims_digest": "bcc29f2aad53642d4dcfc7c39e03a259df8926f0fb95e97214361efe505431b9",
+  "review_scope": "Source evidence only. Re-reviewed bounded Builder pilot qualification leases, child sandbox resource limits, and the shared browser-context checks used by the private preview relay and listener. Retains the Pay on Delivery rules and shared invoice and receipt layout review from main. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

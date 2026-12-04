@@ -34,7 +34,7 @@ function matchesNamedPhones(
   named: ReturnType<typeof matchOgabasseyPhoneModels>,
   targets: string[]
 ) {
-  if (!named.length || (named.length === 1 && !targets.length)) return true;
+  if (!named.length) return true;
   return (
     named.length === targets.length &&
     named.every(({ model }, index) => targets[index] === model)

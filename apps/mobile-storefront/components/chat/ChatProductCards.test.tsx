@@ -101,6 +101,21 @@ describe('ChatProductCards', () => {
     }
   });
 
+  it('uses an availability label for a simple product with unknown counted stock', () => {
+    const product = { ...events[0].products[1], stock: null };
+    render(
+      <ChatProductCards
+        colors={colors}
+        events={[{ ...events[0], products: [product] }]}
+      />
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'View Galaxy S22 Ultra, Check availability',
+      })
+    ).toBeOnTheScreen();
+  });
+
   it('links to the listing without guessing its currency while merchant data is unresolved', () => {
     mockCurrency = undefined;
     try {

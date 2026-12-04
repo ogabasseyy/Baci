@@ -209,6 +209,17 @@ it('withholds store availability if the requested network support is unverified'
   expect(turn?.reply.events).toEqual([]);
 });
 
+it('uses the exact native lookup when the planner asks to clarify a named phone', async () => {
+  mock.plan.mockResolvedValue({ ...plan, intent: 'clarify', targets: [] });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    legacyFallback: true,
+    messages: [user('Show me iPhone 15')],
+  });
+  expect(mock.search).toHaveBeenCalledOnce();
+  expect(turn?.reply.text).toContain('₦450,000');
+});
+
 it('does not silently substitute a model selected by the planner for an explicit request', async () => {
   await expect(
     runPhoneShoppingTurn({

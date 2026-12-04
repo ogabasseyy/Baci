@@ -42,7 +42,7 @@ it('preserves the ordinary claim, executor, and attempt-failure RPC', async () =
   ]);
 });
 
-it('fences pilot execution, links optional performance cancellation, and stops before marking failed', async () => {
+it('fences pilot execution, links optional performance work, and stops before marking failed', async () => {
   const { ctx, rpc } = fixture();
   const controller = new AbortController();
   const stop = vi.fn(async () => controller.abort());
@@ -67,7 +67,7 @@ it('fences pilot execution, links optional performance cancellation, and stops b
   ).resolves.toEqual(result);
   const performanceSignal = executePilot.mock.lastCall?.[2];
   expect(performanceSignal).toBeInstanceOf(AbortSignal);
-  expect(performanceSignal).not.toBe(controller.signal);
+  expect(performanceSignal).toBe(controller.signal);
   expect(rpc).not.toHaveBeenCalled();
 
   await attempt.fail();
@@ -78,4 +78,46 @@ it('fences pilot execution, links optional performance cancellation, and stops b
     name: 'AbortError',
   });
   expect(executePilot).toHaveBeenCalledTimes(2);
+});
+
+it('waits for an in-flight performance runner job before enforcing its optional deadline', async () => {
+  const { ctx } = fixture();
+  const controller = new AbortController();
+  vi.mocked(claimPilotBuildLease).mockResolvedValueOnce({
+    signal: controller.signal,
+    stop: vi.fn(async () => controller.abort()),
+  });
+  let now = 1_000;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  let finishPerformance: (() => void) | undefined;
+  const executePilot = vi.fn(async (kind: string, _payload, signal) => {
+    if (kind === 'performance') {
+      await new Promise<void>((resolve) => {
+        finishPerformance = resolve;
+      });
+    }
+    expect(signal).toBe(controller.signal);
+    expect(signal.aborted).toBe(false);
+    return result;
+  });
+  try {
+    const attempt = await startBuildQualificationAttempt(ctx, job, {
+      executePilot,
+    });
+    const performance = attempt.createPerformanceExecutor();
+    const sample = performance?.('performance', {});
+    await vi.waitFor(() => expect(finishPerformance).toBeTypeOf('function'));
+    now += 300_001;
+    expect(controller.signal.aborted).toBe(false);
+    finishPerformance?.();
+    await expect(sample).rejects.toThrow('PERFORMANCE_TIMEOUT');
+    await expect(performance?.('performance', {})).rejects.toThrow(
+      'PERFORMANCE_TIMEOUT'
+    );
+    expect(executePilot).toHaveBeenCalledTimes(1);
+    await expect(attempt.execute('capture', {})).resolves.toEqual(result);
+    expect(executePilot).toHaveBeenCalledTimes(2);
+  } finally {
+    clock.mockRestore();
+  }
 });

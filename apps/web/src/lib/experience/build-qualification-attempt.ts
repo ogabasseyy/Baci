@@ -38,11 +38,16 @@ export async function startBuildQualificationAttempt(
     return result;
   };
   const createPerformanceExecutor = (): QualificationExecutor => {
-    const signal = AbortSignal.any([
-      lease.signal,
-      AbortSignal.timeout(300_000),
-    ]);
-    return (kind, payload) => pilot(kind, payload, signal);
+    const deadline = Date.now() + 300_000;
+    return async (kind, payload) => {
+      lease.signal.throwIfAborted();
+      if (Date.now() >= deadline) throw Error('PERFORMANCE_TIMEOUT');
+      // Let an accepted runner job settle before optional sampling stops.
+      // Aborting only its HTTP request leaves the runner busy for required proofs.
+      const result = await execute(kind, payload);
+      if (Date.now() >= deadline) throw Error('PERFORMANCE_TIMEOUT');
+      return result;
+    };
   };
   return {
     lease,

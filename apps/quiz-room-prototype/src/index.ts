@@ -1,10 +1,6 @@
 /// <reference path="../.wrangler-types/worker-configuration.d.ts" />
 import { DurableObject } from 'cloudflare:workers';
-import {
-  type ArchiveRetry,
-  continueArchiveSettlement,
-  resumeArchiveActivation,
-} from './archive-alarm';
+import { type ArchiveRetry, resumeArchiveActivation } from './archive-alarm';
 import { ArchiveSettlement } from './archive-settlement';
 import { archiveWorkerServices } from './archive-worker-services';
 import type {
@@ -44,11 +40,10 @@ import { verifyEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
 import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
 import { fetchOriginWinnerAward } from './fetch-origin-winner-award';
+import { handleManifestArchiveRead } from './handle-manifest-archive-read';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
-import { readManifestAttempt } from './manifest-attempt-reader';
-import { readManifestLeaderboard } from './manifest-leaderboard-reader';
 import {
   orchestrateMaterializeShards,
   parseMaterializeShardsPayload,
@@ -64,6 +59,7 @@ import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
+import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
 import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
@@ -1000,40 +996,16 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
 
   async alarm(): Promise<void> {
     await this.alarmController.runAlarm();
-    const archiveEvent = this.archive.pendingEvent();
-    if (archiveEvent) {
-      const snapshot = await this.engine.getSnapshot(archiveEvent);
-      if (snapshot.allRoomsSealed) {
-        await continueArchiveSettlement({
-          clock: Date.now,
-          pending: () => !!this.archive.pendingEvent(),
-          loadRetry: () => this.ctx.storage.get<ArchiveRetry>('archive-retry'),
-          saveRetry: async (value) => {
-            if (value) {
-              await this.ctx.storage.put('archive-retry', value);
-              console.warn('[EventCoordinatorDO] Archive settlement deferred', {
-                eventId: archiveEvent,
-                ...value,
-              });
-            } else await this.ctx.storage.delete('archive-retry');
-          },
-          schedule: (at) => this.alarmController.scheduleEarlier(at),
-          step: async () => {
-            const deps = archiveWorkerServices(
-              this.env,
-              getShardCount(this.env),
-              (name) => getWeurStub(this.env.RESULT_SHARD, name)
-            );
-            const cancelled = Boolean(
-              this.engine.getControlState(archiveEvent)?.cancelledEvents[
-                archiveEvent
-              ]
-            );
-            await this.archive.advance({ ...snapshot, cancelled }, deps);
-          },
-        });
-      }
-    }
+    await runCoordinatorArchiveAlarm({
+      archive: this.archive,
+      coordinator: this.engine,
+      storage: this.ctx.storage,
+      schedule: (at) => this.alarmController.scheduleEarlier(at),
+      getServices: () =>
+        archiveWorkerServices(this.env, getShardCount(this.env), (name) =>
+          getWeurStub(this.env.RESULT_SHARD, name)
+        ),
+    });
     const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(Date.now());
     if (nextExpiryMs !== null) {
       const currentAlarm = await this.ctx.storage.getAlarm();
@@ -2050,30 +2022,13 @@ export default {
         });
       }
 
-      if (
-        request.method === 'POST' &&
-        path === '/api/quiz/admin/manifest-attempt'
-      ) {
-        return await readManifestAttempt(
-          request,
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET,
-          getShardCount(env),
-          (name) => getWeurStub(env.RESULT_SHARD, name),
-          (name) => getWeurStub(env.QUIZ_ROOM, name)
-        );
-      }
-
-      if (
-        request.method === 'POST' &&
-        path === '/api/quiz/admin/manifest-leaderboard'
-      ) {
-        return await readManifestLeaderboard(
-          request,
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET,
-          getShardCount(env),
-          (name) => getWeurStub(env.RESULT_SHARD, name)
-        );
-      }
+      const manifestRead = handleManifestArchiveRead(request, path, {
+        secret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        countShards: () => getShardCount(env),
+        getShard: (name) => getWeurStub(env.RESULT_SHARD, name),
+        getRoom: (name) => getWeurStub(env.QUIZ_ROOM, name),
+      });
+      if (manifestRead) return await manifestRead;
 
       if (request.method === 'GET' && path === '/api/quiz/leaderboard') {
         const eventId = url.searchParams.get('eventId');

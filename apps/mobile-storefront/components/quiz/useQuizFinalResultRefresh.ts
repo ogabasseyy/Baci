@@ -3,6 +3,8 @@ import { useEffect, useRef } from 'react';
 import { fetchQuizResult } from '@/services/quiz-results';
 import type { QuizV2Result } from '@/services/quiz-types';
 
+const QUIZ_RESULT_MISS_CONFIRMATION_DELAY_MS = 5_000;
+
 interface UseQuizFinalResultRefreshInput {
   attemptId: string | null;
   enabled: boolean;
@@ -33,21 +35,38 @@ export function useQuizFinalResultRefresh({
     if (!shouldRefresh || !enabled || !attemptId || !expectedUserId) return;
 
     let active = true;
-    void fetchQuizResult({ attemptId, eventId, expectedUserId })
-      .then((result) => {
-        if (!active || currentUserId.current() !== expectedUserId) return;
-        if (
-          result.availability === 'pending' ||
-          (result.availability === 'unavailable' &&
-            result.reason === 'not_found')
-        )
-          return;
-        onResult(result);
-      })
-      .catch(() => undefined);
+    let confirmationTimer: ReturnType<typeof setTimeout> | undefined;
+    const isCurrent = () =>
+      active && currentUserId.current() === expectedUserId;
+
+    const refresh = async (confirming: boolean) => {
+      if (!isCurrent()) return;
+
+      const result = await fetchQuizResult({
+        attemptId,
+        eventId,
+        expectedUserId,
+      });
+      if (!isCurrent() || result.availability === 'pending') return;
+
+      if (
+        !confirming &&
+        result.availability === 'unavailable' &&
+        result.reason === 'not_found'
+      ) {
+        confirmationTimer = setTimeout(() => {
+          void refresh(true).catch(() => undefined);
+        }, QUIZ_RESULT_MISS_CONFIRMATION_DELAY_MS);
+        return;
+      }
+
+      onResult(result);
+    };
+    void refresh(false).catch(() => undefined);
 
     return () => {
       active = false;
+      clearTimeout(confirmationTimer);
     };
   }, [attemptId, enabled, eventId, expectedUserId, isFocused, onResult]);
 }

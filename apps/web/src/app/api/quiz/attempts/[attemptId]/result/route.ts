@@ -21,12 +21,24 @@ import {
   quizActiveAttemptQuerySchema,
   quizAttemptParamsSchema,
 } from '@/schemas/quiz';
-import { quizManifestLeaderboardReaderSchema } from '@/schemas/quiz-leaderboard';
+import { quizManifestResultRecoverySchema } from '@/schemas/quiz-manifest-result-recovery';
 import { getAttemptPrizeAwardClaim } from '../answers/submit-answer-helpers';
 import {
   addSignedPrizeClaim,
   voucherTokenConfigResponse,
 } from '../answers/submit-answer-voucher';
+
+const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' };
+
+function manifestResultRetry() {
+  return NextResponse.json(
+    {
+      code: 'QUIZ_MANIFEST_RESULT_RETRY',
+      error: 'Quiz result recovery is temporarily unavailable',
+    },
+    { status: 503, headers: { ...PRIVATE_HEADERS, 'Retry-After': '5' } }
+  );
+}
 
 export async function GET(
   request: NextRequest,
@@ -85,27 +97,38 @@ export async function GET(
         { p_event_id: eventId }
       );
       if (scopeError) return rpcErrorResponse();
-      const reader = quizManifestLeaderboardReaderSchema.safeParse(scope);
+      const reader = quizManifestResultRecoverySchema.safeParse(scope);
       if (reader.success) {
+        const { cancelledRoomId, ...identity } = reader.data;
+        if (cancelledRoomId) {
+          const result = parseQuizV2PublicResult(
+            await readQuizManifestAttempt({
+              ...identity,
+              kind: 'cancelled-result',
+              eventId,
+              userId: auth.user.id,
+              roomId: cancelledRoomId,
+              attemptId: parsedParams.data.attemptId,
+            })
+          );
+          if (
+            !result.success ||
+            result.data.attemptId !== parsedParams.data.attemptId ||
+            result.data.availability !== 'unavailable' ||
+            !['event_cancelled', 'not_found'].includes(result.data.reason ?? '')
+          )
+            return manifestResultRetry();
+          return NextResponse.json(result.data, { headers: PRIVATE_HEADERS });
+        }
         const terminal = parseQuizV2ActiveAttempt(
           await readQuizManifestAttempt({
-            ...reader.data,
+            ...identity,
             kind: 'active',
             eventId,
             userId: auth.user.id,
           })
         );
-        const headers = { 'Cache-Control': 'private, no-store' };
-        // The shard can be awaiting publication or unreachable. Without a
-        // valid response neither the attempt nor its state is confirmed.
-        if (!terminal.success)
-          return NextResponse.json(
-            {
-              code: 'QUIZ_MANIFEST_RESULT_RETRY',
-              error: 'Quiz result recovery is temporarily unavailable',
-            },
-            { status: 503, headers: { ...headers, 'Retry-After': '5' } }
-          );
+        if (!terminal.success) return manifestResultRetry();
         // The event's publication may have committed between shard reads.
         if (
           terminal.data.availability === 'pending_results' &&
@@ -117,7 +140,7 @@ export async function GET(
               availability: 'pending',
               availableAt: null,
             },
-            { headers }
+            { headers: PRIVATE_HEADERS }
           );
       }
     }
@@ -128,7 +151,7 @@ export async function GET(
         (!fromEdge.data.claim && !fromEdge.data.prizeClaim))
     )
       return NextResponse.json(fromEdge.data, {
-        headers: { 'Cache-Control': 'private, no-store' },
+        headers: PRIVATE_HEADERS,
       });
   }
 

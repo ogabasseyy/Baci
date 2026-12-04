@@ -34,6 +34,7 @@ import {
 import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
 import type { ArchiveProgress } from './room-archive-types';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
+import { ownsManifestAttempt } from './room-manifest-ownership';
 import {
   type ManifestAttemptReader,
   readManifestAttemptPendingAt,
@@ -1429,6 +1430,10 @@ export class QuizRoomEngine {
         nowMs
       );
     });
+  }
+
+  ownsManifestAttempt(reader: ManifestAttemptReader): boolean {
+    return ownsManifestAttempt(this.storage, reader);
   }
 
   getManifestAttemptPendingAt(reader: ManifestAttemptReader): number | null {

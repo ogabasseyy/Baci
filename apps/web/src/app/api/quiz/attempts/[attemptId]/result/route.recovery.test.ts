@@ -127,6 +127,43 @@ describe('v2 quiz result recovery', () => {
     );
   });
 
+  it.each([
+    'event_cancelled',
+    'not_found',
+  ] as const)('returns %s for an event-scoped cancelled result lookup', async (reason) => {
+    const missing = {
+      attemptId: ATTEMPT_ID,
+      availability: 'unavailable',
+      reason: 'not_found',
+    };
+    const cancelledRoomId = `${EVENT_ID}:room-0000`;
+    authenticated(
+      { data: missing, error: null },
+      {
+        data: { customerId: USER_ID, merchantId: EVENT_ID, cancelledRoomId },
+        error: null,
+      }
+    );
+    vi.mocked(readQuizManifestAttempt)
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce({ ...missing, reason });
+
+    const response = await GET(request(EVENT_ID), context());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ...missing, reason });
+    expect(readQuizManifestAttempt).toHaveBeenLastCalledWith({
+      kind: 'cancelled-result',
+      eventId: EVENT_ID,
+      roomId: cancelledRoomId,
+      merchantId: EVENT_ID,
+      customerId: USER_ID,
+      userId: USER_ID,
+      attemptId: ATTEMPT_ID,
+    });
+    expect(createQuizResultClaimToken).not.toHaveBeenCalled();
+  });
+
   it('uses the event-scoped result projection before signing an award', async () => {
     const missing = {
       attemptId: ATTEMPT_ID,

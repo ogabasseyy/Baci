@@ -384,6 +384,16 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
       }
       if (
         request.method === 'POST' &&
+        url.pathname === '/internal/manifest-attempt-ownership'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<QuizRoomEngine['ownsManifestAttempt']>[0]
+          >(request);
+        return jsonResponse(this.engine.ownsManifestAttempt(reader));
+      }
+      if (
+        request.method === 'POST' &&
         url.pathname === '/internal/manifest-result-pending'
       ) {
         const reader =
@@ -2084,7 +2094,8 @@ export default {
           request,
           env.QUIZ_INTERNAL_COORDINATOR_SECRET,
           getShardCount(env),
-          (name) => getWeurStub(env.RESULT_SHARD, name)
+          (name) => getWeurStub(env.RESULT_SHARD, name),
+          (name) => getWeurStub(env.QUIZ_ROOM, name)
         );
       }
 

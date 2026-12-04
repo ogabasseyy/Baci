@@ -58,6 +58,28 @@ BEGIN
   result := public.get_quiz_manifest_result_recovery_scope_v2(event_id);
   IF result IS NOT NULL
     THEN RAISE EXCEPTION 'cancelled attempt was routed to final result recovery'; END IF;
+  UPDATE public.quiz_events
+  SET starts_at = now() - interval '1 minute', ends_at = now() + interval '1 minute',
+    edge_persisted_close_at = now()
+  WHERE id = event_id;
+  IF public.get_quiz_manifest_result_recovery_scope_v2(event_id) IS NOT NULL
+    THEN RAISE EXCEPTION 'customer with no admission got a cancelled attempt reader'; END IF;
+  INSERT INTO public.quiz_event_admissions (
+    event_id, merchant_id, customer_id, user_id, room_index, room_id,
+    device_hash, rules_version, app_version, platform, check_in_request_id, status
+  ) VALUES (
+    event_id, merchant_id, customer_id, player_id, 0, event_id::text || ':room-0000',
+    repeat('a', 64), 'instant-v2', 'fixture', 'ios', gen_random_uuid(), 'cancelled'
+  );
+  result := public.get_quiz_manifest_result_recovery_scope_v2(event_id);
+  IF result IS DISTINCT FROM jsonb_build_object(
+    'customerId', customer_id, 'merchantId', merchant_id, 'cancelledRoomId', event_id::text || ':room-0000'
+  ) THEN RAISE EXCEPTION 'early cancellation did not recover the pinned admission room'; END IF;
+  result := public.resume_quiz_attempt_v2(event_id, NULL);
+  IF result->'manifest_reader' IS DISTINCT FROM jsonb_build_object(
+    'customerId', customer_id, 'merchantId', merchant_id
+  ) THEN RAISE EXCEPTION 'early cancellation did not redirect active-attempt recovery'; END IF;
+
   UPDATE public.quiz_events SET status='completed', edge_persisted_close_at=now()-interval '6 days' WHERE id=event_id;
 
   IF public.get_quiz_manifest_result_recovery_scope_v2(gen_random_uuid()) IS NOT NULL

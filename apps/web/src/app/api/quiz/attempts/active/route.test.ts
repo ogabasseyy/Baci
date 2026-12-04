@@ -66,6 +66,33 @@ beforeEach(() => {
 });
 
 describe('active v2 quiz attempt route', () => {
+  it('returns cancelled for a committed archive without origin attempt rows', async () => {
+    const customerId = '22222222-2222-4222-8222-222222222222';
+    const merchantId = '33333333-3333-4333-8333-333333333333';
+    authenticated({
+      availability: 'unavailable',
+      manifest_reader: { customerId, merchantId },
+    });
+    const cancelled = {
+      availability: 'cancelled',
+      eventEndsAt: '2026-08-05T10:05:00.000Z',
+      serverNow: '2026-08-05T10:00:00.000Z',
+    };
+    vi.mocked(readQuizManifestAttempt).mockResolvedValueOnce(cancelled);
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(cancelled);
+    expect(readQuizManifestAttempt).toHaveBeenCalledWith({
+      kind: 'active',
+      customerId,
+      merchantId,
+      eventId: EVENT_ID,
+      userId: 'user-1',
+    });
+  });
+
   it('recovers an owned terminal manifest attempt without a gameplay ticket', async () => {
     const merchantId = '33333333-3333-4333-8333-333333333333';
     const customerId = '44444444-4444-4444-8444-444444444444';

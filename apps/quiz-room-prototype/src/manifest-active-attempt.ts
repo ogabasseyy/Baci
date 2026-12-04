@@ -48,13 +48,19 @@ export function recoverManifestActiveAttempt(
   )
     return { availability: 'unavailable', ...timing };
 
-  if (
+  const cancelled =
     control.isEventCancelled(reader.eventId) ||
-    event.eventStatus === 'cancelled'
-  )
+    event.eventStatus === 'cancelled';
+  if (
+    cancelled &&
+    committed?.eventStatus === 'cancelled' &&
+    committed.publicationVersion === event.publicationVersion
+  ) {
     return { availability: 'cancelled', ...timing };
+  }
 
   if (
+    cancelled ||
     committed?.publicationVersion !== event.publicationVersion ||
     committed.eventStatus !== 'completed'
   )

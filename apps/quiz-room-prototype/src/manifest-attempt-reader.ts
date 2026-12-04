@@ -1,4 +1,5 @@
 import { QuizRoomError } from './contracts';
+import { readManifestCancelledResult } from './manifest-cancelled-result';
 import { computeResultShardIndex } from './result-shard';
 import { manifestAttemptReaderSchema } from './schemas/manifest-attempt-reader';
 import { verifyInternalCoordinatorAuth } from './ticket';
@@ -8,6 +9,9 @@ export async function readManifestAttempt(
   secret: string | undefined,
   shardCount: number,
   getShard: (name: string) => {
+    fetch(url: string, init: RequestInit): Promise<Response>;
+  },
+  getRoom?: (name: string) => {
     fetch(url: string, init: RequestInit): Promise<Response>;
   }
 ) {
@@ -23,6 +27,15 @@ export async function readManifestAttempt(
     );
 
   const { data } = reader;
+  if (data.kind === 'cancelled-result') {
+    if (!getRoom)
+      throw new QuizRoomError(
+        'QUIZ_MANIFEST_RESULTS_PENDING',
+        'Quiz result recovery is pending',
+        503
+      );
+    return readManifestCancelledResult(data, shardCount, getShard, getRoom);
+  }
   const active = data.kind === 'active';
   const index = await computeResultShardIndex(
     active ? data.eventId : data.attemptId,

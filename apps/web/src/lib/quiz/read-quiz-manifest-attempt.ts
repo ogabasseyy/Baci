@@ -20,6 +20,15 @@ type Reader =
       attemptId: string;
       eventId: string;
       userId: string;
+    }
+  | {
+      kind: 'cancelled-result';
+      attemptId: string;
+      eventId: string;
+      userId: string;
+      customerId: string;
+      merchantId: string;
+      roomId: string;
     };
 
 export async function readQuizManifestAttempt(

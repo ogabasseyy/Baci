@@ -196,6 +196,31 @@ it('keeps a staged letter and waits for a corrected good deed after rejection', 
   });
 });
 
+it('keeps the good deed correction visible while editing the original letter', async () => {
+  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
+    Object.assign(new Error('rejected good deed'), {
+      code: 'SANTA_GOOD_DEED_REQUIRED',
+    })
+  );
+  renderLetter(true);
+  fireEvent.press(screen.getByText('Send'));
+  fireEvent.changeText(screen.getByLabelText('Letter draft'), 'I volunteered.');
+  fireEvent.press(screen.getByText('Send'));
+  expect(await screen.findByText(/Revise your good deed/)).toBeOnTheScreen();
+
+  fireEvent.press(screen.getByText('Edit letter'));
+
+  expect(screen.getByLabelText('Letter draft')).toHaveProp('value', draft);
+  expect(
+    screen.getByText(/couldn’t accept your last good deed/)
+  ).toBeOnTheScreen();
+  expect(screen.queryByText(/Revise your good deed/)).toBeNull();
+
+  fireEvent.press(screen.getByText('Send'));
+  expect(screen.getByText(/Tell me one good thing/)).toBeOnTheScreen();
+  expect(submitSantaLetter).toHaveBeenCalledTimes(1);
+});
+
 it('keeps the rejected draft editable and explains how to correct it', async () => {
   jest.mocked(submitSantaLetter).mockRejectedValueOnce(
     Object.assign(new Error('invalid text'), {

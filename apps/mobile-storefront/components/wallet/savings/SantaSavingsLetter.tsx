@@ -35,6 +35,7 @@ export function SantaSavingsLetter({
   const [submitted, setSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [letter, setLetter] = useState('');
+  const [goodDeedRejected, setGoodDeedRejected] = useState(false);
   const [input, setInput] = useState(
     `Dear Santa, I’ve saved toward the ${plan.device}. Would you consider my wish?`
   );
@@ -66,10 +67,21 @@ export function SantaSavingsLetter({
     setInput('');
   };
 
-  const editLetter = () => {
+  const restoreLetterDraft = () => {
     setInput(letter);
     setLetter('');
+    setGoodDeedRejected(false);
     setMessages((previous) => previous.slice(0, 1));
+  };
+
+  const editLetter = () => {
+    restoreLetterDraft();
+    if (goodDeedRejected) {
+      addMessage(
+        'model',
+        'I couldn’t accept your last good deed. Finish editing your letter first. If I ask for a good deed again, share another example.'
+      );
+    }
   };
 
   async function send(text: string) {
@@ -111,6 +123,7 @@ export function SantaSavingsLetter({
         error instanceof Error && 'code' in error ? error.code : null;
       if (code === 'SANTA_GOOD_DEED_REQUIRED') {
         if (letter) {
+          setGoodDeedRejected(true);
           addMessage('model', 'Revise your good deed, then send it again.');
         } else {
           askForGoodDeed(message);
@@ -121,7 +134,7 @@ export function SantaSavingsLetter({
           'Use plain text and keep your letter to 1,500 characters and your good deed to 1,000 characters.'
         );
       } else if (code === 'SANTA_TARGET_NOT_REACHED') {
-        if (letter) editLetter();
+        if (letter) restoreLetterDraft();
         addMessage(
           'model',
           'Your savings changed. Reach your challenge target before sending your letter.'

@@ -1,4 +1,5 @@
 import { Redirect, router } from 'expo-router';
+import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useWalletBalanceContractWarning } from '@/components/wallet/use-wallet-balance-contract-warning';
 import { useWalletFundingAccountController } from '@/components/wallet/use-wallet-funding-account-controller';
@@ -160,7 +161,19 @@ export function WalletScreen({
     refetch,
   });
   const display = wallet && deriveWalletDisplayData(wallet, goalPin.goalId);
-  goalPin.noteShown(display?.activeSavingsGoal);
+  // A named savings link can open before the wallet cache sees that goal.
+  // Only the requested goal may receive a contribution from this screen.
+  const missingRequestedGoal =
+    routeAction === 'savings' &&
+    Boolean(wallet && goalPin.routeGoalId) &&
+    goalPin.routeGoalId !== display?.activeSavingsGoal?.id;
+  const selectedGoal = missingRequestedGoal
+    ? null
+    : (display?.activeSavingsGoal ?? null);
+  goalPin.noteShown(selectedGoal);
+  useEffect(() => {
+    if (missingRequestedGoal) void refetch();
+  }, [missingRequestedGoal, refetch]);
   const {
     walletContentSavingsProps,
     handleAddSavingsContribution,
@@ -172,7 +185,7 @@ export function WalletScreen({
     walletUpdatedAt: dataUpdatedAt,
     activeMerchantId,
     activeMerchantSlug,
-    goal: display?.activeSavingsGoal ?? null,
+    goal: selectedGoal,
     ...savingsRefs,
     onAddMoney: createOpenSavingsShortfallFunding({
       setFundReturnTo,
@@ -206,6 +219,19 @@ export function WalletScreen({
           isLoading,
           user,
         })}
+        onRetry={refetch}
+        presentation={presentation}
+      />
+    );
+  }
+  if (missingRequestedGoal) {
+    return (
+      <WalletScreenView
+        colors={colors}
+        loadingMessage="Looking for your savings plan…"
+        loadingError={
+          isRefetching ? undefined : "We couldn't find this savings plan."
+        }
         onRetry={refetch}
         presentation={presentation}
       />

@@ -12,6 +12,7 @@ type WalletColors = (typeof Colors)['light'];
 
 interface WalletScreenViewProps {
   colors: WalletColors;
+  loadingError?: string;
   loadingMessage?: string;
   /** Retries a hung or failed wallet load (shown after a timeout). */
   onRetry?: () => unknown;
@@ -21,6 +22,7 @@ interface WalletScreenViewProps {
 
 export function WalletScreenView({
   colors,
+  loadingError,
   loadingMessage,
   onRetry,
   presentation,
@@ -58,6 +60,7 @@ export function WalletScreenView({
         ) : (
           <WalletLoadingState
             colors={colors}
+            errorMessage={loadingError}
             message={loadingMessage}
             onRetry={onRetry}
           />

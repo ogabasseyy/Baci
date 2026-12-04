@@ -20,7 +20,7 @@ const planSchema = z.object({
   goalId: z.uuid(),
   device: z.string(),
   devicePrice: z.number().positive(),
-  targetPercent: z.number(),
+  targetPercent: z.literal(SANTA_TARGETS),
   saved: z.number().nonnegative(),
   target: z.number().positive(),
   canWrite: z.boolean(),
@@ -38,6 +38,7 @@ const campaignSchema = z.object({
 const receiptSchema = z.object({
   decision: decisionSchema,
   verifiedAmount: z.number().nonnegative(),
+  alreadySubmitted: z.boolean().optional(),
 });
 
 export type SantaSavingsPlan = z.infer<typeof planSchema>;

@@ -260,8 +260,11 @@ BEGIN
     RAISE EXCEPTION '80%% review failed: %',result;
   END IF;
   UPDATE public.customer_savings_goals SET current_amount=778750 WHERE id=first;
-  IF public.submit_santa_savings_letter(m,'Different letter')->>'decision' IS DISTINCT FROM 'review' THEN
-    RAISE EXCEPTION 'Replay changed the persisted verdict';
+  result := public.submit_santa_savings_letter(m,'Different letter');
+  IF result->>'decision' IS DISTINCT FROM 'review'
+    OR result->>'alreadySubmitted' IS DISTINCT FROM 'true'
+    OR (SELECT letter FROM public.santa_savings_entries WHERE goal_id=first) IS DISTINCT FROM 'My wish' THEN
+    RAISE EXCEPTION 'Replay must return the original verdict without changing the letter: %', result;
   END IF;
   IF (SELECT count(*) FROM public.santa_savings_entries WHERE decision IS NOT NULL AND chatwoot_conversation_id IS NULL) <> 2 THEN
     RAISE EXCEPTION 'Expected both staff follow-ups queued';

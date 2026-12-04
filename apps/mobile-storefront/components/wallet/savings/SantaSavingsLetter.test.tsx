@@ -111,6 +111,19 @@ it('submits a good deed with a reviewed letter and disables the composer', async
   expect(screen.queryByLabelText('Letter draft')).toBeNull();
 });
 
+it('explains that a previously decided letter remains on file', async () => {
+  jest.mocked(submitSantaLetter).mockResolvedValueOnce({
+    decision: 'approved',
+    verifiedAmount: 950,
+    alreadySubmitted: true,
+  });
+  renderLetter(false);
+  fireEvent.press(screen.getByText('Send'));
+
+  expect(await screen.findByText(/already sent this letter/)).toBeTruthy();
+  expect(screen.queryByLabelText('Letter draft')).toBeNull();
+});
+
 it('keeps a letter editable when current savings requires a good deed', async () => {
   jest.mocked(submitSantaLetter).mockRejectedValueOnce(
     Object.assign(new Error('stale'), {

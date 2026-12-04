@@ -217,7 +217,8 @@ BEGIN
     FOR UPDATE OF e;
   IF NOT FOUND THEN RAISE EXCEPTION 'SANTA_GOAL_REQUIRED'; END IF;
   IF v_entry.decision IS NOT NULL THEN
-    RETURN jsonb_build_object('decision', v_entry.decision, 'verifiedAmount', v_entry.verified_amount);
+    RETURN jsonb_build_object('decision', v_entry.decision,
+      'verifiedAmount', v_entry.verified_amount, 'alreadySubmitted', true);
   END IF;
   v_decided_at := clock_timestamp();
   IF NOT EXISTS (

@@ -11,6 +11,7 @@ const LOAD_ERROR_MESSAGE = 'Unable to load wallet.';
 
 type WalletLoadingStateProps = {
   colors: (typeof Colors)['light'];
+  errorMessage?: string;
   message?: string;
   onRetry?: () => unknown;
 };
@@ -22,6 +23,7 @@ type WalletLoadingStateProps = {
  */
 export function WalletLoadingState({
   colors,
+  errorMessage,
   message,
   onRetry,
 }: WalletLoadingStateProps) {
@@ -36,12 +38,13 @@ export function WalletLoadingState({
     const timer = setTimeout(() => setTimedOut(true), WALLET_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [attempt, retryable]);
-  const failed = onRetry && (timedOut || message === LOAD_ERROR_MESSAGE);
+  const failed =
+    onRetry && (errorMessage || timedOut || message === LOAD_ERROR_MESSAGE);
   if (failed) {
     return (
       <View style={[styles.container, styles.centered]}>
         <Text style={[styles.emptyTitle, { color: colors.text }]}>
-          {WALLET_LOAD_FAILED_COPY}
+          {errorMessage ?? WALLET_LOAD_FAILED_COPY}
         </Text>
         <Pressable
           accessibilityRole="button"

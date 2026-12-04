@@ -88,7 +88,14 @@ export function SantaSavingsLetter({
       submitComplete.current = true;
       setSubmitted(true);
       Keyboard.dismiss();
-      addMessage('user', message);
+      if (result.alreadySubmitted) {
+        addMessage(
+          'model',
+          'You already sent this letter. Here’s the saved decision.'
+        );
+      } else {
+        addMessage('user', message);
+      }
       const verified = formatNgnCurrency(result.verifiedAmount);
       addMessage(
         'model',

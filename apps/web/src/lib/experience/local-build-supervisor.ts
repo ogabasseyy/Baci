@@ -64,7 +64,7 @@ export async function runExperienceBuild(
     });
   if (job.status !== 'queued' || Date.parse(job.expires_at) <= Date.now())
     throw Error('BUILD_FAILED');
-  const { lease, execute, createPerformanceExecutor, fail } =
+  const { lease, execute, createPerformanceExecutor, fail, yieldBusy } =
     await startBuildQualificationAttempt(ctx, job, deps);
   let transientId: string | undefined;
   try {
@@ -291,6 +291,10 @@ export async function runExperienceBuild(
       },
     };
   } catch (error) {
+    if (lease && error instanceof Error && error.message === 'RUNNER_BUSY') {
+      await yieldBusy?.();
+      throw Error('BUILD_BUSY');
+    }
     await fail();
     throw error;
   } finally {

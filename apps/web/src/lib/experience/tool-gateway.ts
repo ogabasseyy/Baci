@@ -84,7 +84,12 @@ export function createExperienceGateway(deps: {
       )
         return send(experienceError('UNAVAILABLE'), 502);
       return send(result.data);
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message === 'BUILD_BUSY' || error.message === 'RUNNER_BUSY')
+      )
+        return send(experienceError('RATE_LIMITED'), 429);
       return send(experienceError('UNAVAILABLE'), 500);
     }
   };

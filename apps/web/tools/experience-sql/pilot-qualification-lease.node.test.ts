@@ -13,6 +13,7 @@ test('only broker-stamped pilot grants can renew a live attempt within its hard 
       '20261024073533_experience_job_and_draft_lifecycle.sql',
       '20261203205000_builder_pilot_qualification_lease.sql',
       '20261204090000_builder_pilot_qualification_connection_lifetime.sql',
+      '20261204153000_builder_pilot_yield_busy_build.sql',
     ])
       await fixture.pool.query(
         readFileSync(
@@ -51,10 +52,11 @@ test('only broker-stamped pilot grants can renew a live attempt within its hard 
       (
         await fixture.pool.query(`
           SELECT has_column_privilege('authenticated','builder_authorization.connections','pilot_qualification','UPDATE') AS stamp,
-            has_function_privilege('anon','public.experience_lease_pilot_build(uuid,uuid,bigint,uuid,uuid,boolean)','EXECUTE') AS anonymous
+            has_function_privilege('anon','public.experience_lease_pilot_build(uuid,uuid,bigint,uuid,uuid,boolean)','EXECUTE') AS anonymous,
+            has_function_privilege('anon','public.experience_yield_pilot_build(uuid,uuid,bigint,uuid,uuid)','EXECUTE') AS anonymous_yield
         `)
       ).rows[0],
-      { stamp: false, anonymous: false }
+      { stamp: false, anonymous: false, anonymous_yield: false }
     );
     const lease = (connection: string, claim: boolean, nonce = attempt) =>
       asActor(client, owner, () =>
@@ -130,6 +132,44 @@ test('only broker-stamped pilot grants can renew a live attempt within its hard 
       ])
     );
     await assert.rejects(lease(pilot, false, retry), /BUILD_FAILED/);
+    const busyJob = randomUUID();
+    const busyAttempt = randomUUID();
+    await fixture.pool.query(
+      "INSERT INTO public.experience_jobs (id,merchant_id,artifact_id,source_digest,retry_key,attempt_nonce,status) VALUES ($1,$2,$3,$4,$5,$6,'queued')",
+      [busyJob, merchant, artifact, 'a'.repeat(64), randomUUID(), busyAttempt]
+    );
+    const busyLease = (nonce: string) =>
+      asActor(client, owner, () =>
+        client.query(
+          'SELECT public.experience_lease_pilot_build($1,$2,1,$3,$4,true)',
+          [merchant, pilot, busyJob, nonce]
+        )
+      );
+    await busyLease(busyAttempt);
+    assert.equal(
+      (
+        await asActor(client, owner, () =>
+          client.query(
+            'SELECT public.experience_yield_pilot_build($1,$2,1,$3,$4) AS yielded',
+            [merchant, pilot, busyJob, busyAttempt]
+          )
+        )
+      ).rows[0].yielded,
+      true
+    );
+    const yielded = (
+      await fixture.pool.query(
+        'SELECT status,attempt_nonce,lease_expires_at,pilot_qualification_deadline,pilot_qualification_attempt FROM public.experience_jobs WHERE id=$1',
+        [busyJob]
+      )
+    ).rows[0];
+    assert.equal(yielded.status, 'queued');
+    assert.notEqual(yielded.attempt_nonce, busyAttempt);
+    assert.equal(yielded.lease_expires_at, null);
+    assert.equal(yielded.pilot_qualification_deadline, null);
+    assert.equal(yielded.pilot_qualification_attempt, null);
+    await assert.rejects(busyLease(busyAttempt), /BUILD_FAILED/);
+    await busyLease(yielded.attempt_nonce);
   } finally {
     client.release();
     await fixture.close();

@@ -171,6 +171,7 @@ export async function startBuilderPilotRunner(settings: {
   const handle = createRunnerHandler({
     key: settings.key,
     toolchainDigest: settings.toolchainDigest,
+    maxActive: 1,
     execute(kind, payload) {
       const entry = entries[kind];
       if (!entry || running || cleanupFailed)

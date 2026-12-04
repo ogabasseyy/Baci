@@ -15,7 +15,7 @@ const args = {
   p_attempt: job.attempt_nonce,
 };
 function fixture() {
-  const rpc = vi.fn(async () => ({ error: null }));
+  const rpc = vi.fn(async () => ({ error: null, data: true }));
   const ctx = {
     supabase: { rpc },
     merchantId: args.p_merchant,
@@ -40,6 +40,25 @@ it('preserves the ordinary claim, executor, and attempt-failure RPC', async () =
     ['experience_claim_build', args],
     ['experience_fail_build', args],
   ]);
+});
+
+it('requeues only a stopped pilot attempt after a runner busy rejection', async () => {
+  const { ctx, rpc } = fixture();
+  const controller = new AbortController();
+  const stop = vi.fn(async () => controller.abort());
+  vi.mocked(claimPilotBuildLease).mockResolvedValueOnce({
+    signal: controller.signal,
+    stop,
+  });
+  const attempt = await startBuildQualificationAttempt(ctx, job, {
+    executePilot: vi.fn(async () => result),
+  });
+  await attempt.yieldBusy?.();
+  expect(stop).toHaveBeenCalledBefore(rpc);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    'experience_yield_pilot_build',
+    args
+  );
 });
 
 it('fences pilot execution, links optional performance work, and stops before marking failed', async () => {

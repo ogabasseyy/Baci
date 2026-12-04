@@ -116,13 +116,16 @@ export function createBuilderPilotRuntimePorts(settings: {
             const expected = kind === 'build' ? 204 : 200;
             if (res.statusCode === expected)
               resolve(Buffer.concat(chunks).toString('utf8'));
+            else if (res.statusCode === 429) reject(Error('RUNNER_BUSY'));
             else reject(Error('VERIFIER_UNAVAILABLE'));
           });
         }
       );
       req.on('error', reject);
       req.end(body);
-    }).catch(() => {
+    }).catch((error) => {
+      if (error instanceof Error && error.message === 'RUNNER_BUSY')
+        throw error;
       throw Error('VERIFIER_UNAVAILABLE');
     });
   };

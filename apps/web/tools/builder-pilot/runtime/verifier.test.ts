@@ -202,6 +202,23 @@ it('passes only the signed capture selector and returns the verifier-produced re
   expect(boundary.verify).not.toHaveBeenCalled();
 });
 
+it('returns an empty retryable busy response only after signed owner admission', async () => {
+  boundary.verify.mockRejectedValueOnce(Error('RUNNER_BUSY'));
+  expect(await post('build', { ...envelope(), ...build })).toEqual({
+    status: 429,
+    body: '',
+  });
+  expect(boundary.query).not.toHaveBeenCalledWith(
+    expect.stringContaining('INSERT INTO public.experience_evidence'),
+    expect.anything()
+  );
+  boundary.capture.mockRejectedValueOnce(Error('RUNNER_BUSY'));
+  expect(await post('capture', { ...envelope(), ...capture })).toEqual({
+    status: 429,
+    body: '',
+  });
+});
+
 it.each([
   ['another owner', { actorUserId: otherId }, 403],
   ['another merchant', { merchantId: otherId }, 403],

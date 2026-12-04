@@ -38,6 +38,42 @@ function setup() {
   };
 }
 describe('trusted runner control plane', () => {
+  it('returns retryable busy before dispatch when the pilot has one sandbox slot', async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const execute = vi.fn(async () => {
+      entered.resolve();
+      await release.promise;
+      return { output: { passed: true }, wallMs: 1, jobId: 'synthetic' };
+    });
+    const handler = createRunnerHandler({
+      key,
+      toolchainDigest,
+      now,
+      maxActive: 1,
+      execute,
+    });
+    const run = createRunnerExecutor({
+      endpoint,
+      key,
+      toolchainDigest,
+      now,
+      fetch: (url, init) => handler(new Request(url, init)),
+    });
+    const first = run('compile', {});
+    try {
+      await entered.promise;
+      await expect(run('capture', {})).rejects.toThrow('RUNNER_BUSY');
+      expect(execute).toHaveBeenCalledOnce();
+    } finally {
+      release.resolve();
+      await first;
+    }
+    await expect(run('capture', {})).resolves.toMatchObject({
+      output: { passed: true },
+    });
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
   it('cancels the in-flight runner transport when its verifier disconnects', async () => {
     const caller = new AbortController();
     const entered = Promise.withResolvers<void>();

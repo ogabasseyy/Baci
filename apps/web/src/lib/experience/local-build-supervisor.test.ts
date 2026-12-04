@@ -61,11 +61,13 @@ vi.mock('./finalize-build', async (importOriginal) => {
     finalizeExperienceBuild: f.finalize,
   };
 });
+vi.mock('./pilot-build-lease', () => ({ claimPilotBuildLease: vi.fn() }));
 
 import { createLocalPrerenderArtifacts } from '../../../tools/experience-runner/prerender-artifacts';
 import { createTransientOutputStore } from '../../../tools/experience-runner/transient-output-store';
 import { runExperienceBuild } from './local-build-supervisor';
 import { digestBytes } from './manifest-digest';
+import { claimPilotBuildLease } from './pilot-build-lease';
 
 const hostOrigin = 'http://127.0.0.1:4100';
 const validCandidate = (javascript = 'export default 1;', css = '') => ({
@@ -100,7 +102,11 @@ const context = {
   merchantId: 'merchant',
   supabase: {
     rpc: vi.fn(async (name: string) =>
-      name === 'experience_fail_build' ? f.fail() : { data: null, error: null }
+      name === 'experience_fail_build'
+        ? f.fail()
+        : name === 'experience_yield_pilot_build'
+          ? { data: true, error: null }
+          : { data: null, error: null }
     ),
     from: vi.fn((table: string) => {
       const query = {
@@ -129,6 +135,38 @@ beforeEach(() => {
   f.job.status = 'queued';
   f.existingBuild = null;
   f.job.expires_at = new Date(Date.now() + 600000).toISOString();
+});
+it('requeues a busy pilot attempt without permanently failing its job', async () => {
+  const controller = new AbortController();
+  const stop = vi.fn(async () => controller.abort());
+  vi.mocked(claimPilotBuildLease).mockResolvedValueOnce({
+    signal: controller.signal,
+    stop,
+  });
+  const pilot = vi.fn(async () => {
+    throw Error('RUNNER_BUSY');
+  });
+  const inputDeps = { ...deps(pilot), executePilot: pilot };
+  const rpc = (context as { supabase: { rpc: ReturnType<typeof vi.fn> } })
+    .supabase.rpc;
+  rpc.mockClear();
+  await expect(
+    runExperienceBuild(
+      context,
+      { jobId: 'j', idempotencyKey: 'i' },
+      inputDeps as never
+    )
+  ).rejects.toThrow('BUILD_BUSY');
+  expect(stop).toHaveBeenCalled();
+  expect(rpc).toHaveBeenCalledWith('experience_yield_pilot_build', {
+    p_job: 'j',
+    p_attempt: 'attempt',
+  });
+  expect(rpc).not.toHaveBeenCalledWith(
+    'experience_fail_build',
+    expect.anything()
+  );
+  expect(f.fail).not.toHaveBeenCalled();
 });
 it('recovers a missing renderer after finalization without creating a second build or repeating capture', async () => {
   const candidate = validCandidate();

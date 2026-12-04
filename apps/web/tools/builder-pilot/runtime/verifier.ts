@@ -234,19 +234,9 @@ export async function startBuilderPilotVerifier(settings: {
           supabase: user.client,
         };
         request.signal.throwIfAborted();
-        if (kind === 'build') {
-          const {
-            merchantId,
-            jobId,
-            attemptNonce,
-            buildDigest,
-            receiptDigest,
-            hostOrigin,
-            workerBuildDigest,
-          } = buildMessage.parse(payload);
-          await verify(
-            ctx,
-            {
+        try {
+          if (kind === 'build') {
+            const {
               merchantId,
               jobId,
               attemptNonce,
@@ -254,18 +244,34 @@ export async function startBuilderPilotVerifier(settings: {
               receiptDigest,
               hostOrigin,
               workerBuildDigest,
-            },
-            request.signal
+            } = buildMessage.parse(payload);
+            await verify(
+              ctx,
+              {
+                merchantId,
+                jobId,
+                attemptNonce,
+                buildDigest,
+                receiptDigest,
+                hostOrigin,
+                workerBuildDigest,
+              },
+              request.signal
+            );
+            return reply(204);
+          }
+          const { buildId, routeId, idempotencyKey } =
+            captureMessage.parse(payload);
+          return Response.json(
+            captureResult.parse(
+              await capture(ctx, { buildId, routeId, idempotencyKey })
+            )
           );
-          return reply(204);
+        } catch (error) {
+          if (error instanceof Error && error.message === 'RUNNER_BUSY')
+            return reply(429);
+          throw error;
         }
-        const { buildId, routeId, idempotencyKey } =
-          captureMessage.parse(payload);
-        return Response.json(
-          captureResult.parse(
-            await capture(ctx, { buildId, routeId, idempotencyKey })
-          )
-        );
       },
     });
     return {

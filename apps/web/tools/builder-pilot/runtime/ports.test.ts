@@ -173,6 +173,17 @@ it.each([
   expect(f.rpc).toHaveBeenCalledTimes(1);
 });
 
+it('preserves a verifier busy response for a retryable build attempt', async () => {
+  const f = await fixture(() => ({ status: 429, body: '' }));
+  await expect(
+    f.ports.build.recordVerifiedEvidence(receipt, {
+      ...f.ctx,
+      actorUserId,
+    })
+  ).rejects.toThrow('RUNNER_BUSY');
+  expect(f.messages).toHaveLength(1);
+});
+
 it('rejects an otherwise valid capture if the owner grant changes during the call', async () => {
   const f = await fixture();
   f.rpc

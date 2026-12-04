@@ -140,6 +140,36 @@ it('returns a safe execution error', async () => {
   expect(r.status).toBe(500);
   expect(await r.text()).not.toContain('private');
 });
+it('returns an explicit retryable result when the runner is busy', async () => {
+  const f = fixture(['storefront.read', 'storefront.write']);
+  f.execute.mockRejectedValue(Error('BUILD_BUSY'));
+  const r = await f.gateway(
+    request(
+      JSON.stringify({
+        storefrontId: id,
+        jobId: id,
+        idempotencyKey: id,
+      })
+    ),
+    'finalize_experience_build'
+  );
+  expect(r.status).toBe(429);
+  expect(await r.json()).toMatchObject({ code: 'RATE_LIMITED' });
+  f.execute.mockRejectedValue(Error('RUNNER_BUSY'));
+  const capture = await f.gateway(
+    request(
+      JSON.stringify({
+        storefrontId: id,
+        buildId: id,
+        routeId: 'home',
+        idempotencyKey: id,
+      })
+    ),
+    'preview_experience'
+  );
+  expect(capture.status).toBe(429);
+  expect(await capture.json()).toMatchObject({ code: 'RATE_LIMITED' });
+});
 it('admits >100 KiB begin_experience_upload manifests within the 8 MiB source wire budget', async () => {
   const f = fixture(['storefront.read', 'storefront.write']);
   const largeSource = `export default () => <main>${'a'.repeat(110_000)}</main>;`;

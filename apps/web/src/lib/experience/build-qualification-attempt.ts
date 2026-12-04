@@ -31,6 +31,11 @@ export async function startBuildQualificationAttempt(
     };
   }
   const lease = await claimPilotBuildLease(ctx, job);
+  const yieldBusy = async () => {
+    await lease.stop();
+    const result = await ctx.supabase.rpc('experience_yield_pilot_build', args);
+    if (result.error || result.data !== true) throw Error('BUILD_FAILED');
+  };
   const execute: QualificationExecutor = async (kind, payload) => {
     lease.signal.throwIfAborted();
     const result = await pilot(kind, payload, lease.signal);
@@ -53,6 +58,7 @@ export async function startBuildQualificationAttempt(
     lease,
     execute,
     createPerformanceExecutor,
+    yieldBusy,
     async fail() {
       await lease.stop();
       await failBuild();

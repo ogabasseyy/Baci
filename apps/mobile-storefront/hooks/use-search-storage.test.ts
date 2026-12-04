@@ -79,7 +79,7 @@ describe('useSearchStorage', () => {
       result.current.saveSearch('galaxy');
     });
     act(() => {
-      result.current.saveSearch('GALAXY');
+      result.current.saveSearch('  GALAXY  ');
     });
     act(() => {
       result.current.saveSearch('i');

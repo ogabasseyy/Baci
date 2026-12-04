@@ -102,14 +102,14 @@ export function useSearchStorage() {
     };
   }, []);
 
-  const saveSearch = (searchTerm: string) => {
+  const saveSearch = (input: string) => {
+    const searchTerm = input.trim();
     // Mirror the submit gate exactly (length AND searchable): older
     // callers length-checked only, so punctuation-only input like "!!"
     // would persist as a chip that can never produce results.
     if (
-      !searchTerm.trim() ||
       searchTerm.length < MIN_SEARCH_QUERY_LENGTH ||
-      !isSearchableQuery(searchTerm.trim())
+      !isSearchableQuery(searchTerm)
     )
       return;
 
@@ -117,8 +117,9 @@ export function useSearchStorage() {
     // subscribers re-read, and subscriber setState never fires during this
     // component's render phase. Saves are discrete user events, so the state
     // snapshot is always fresh here.
+    const searchKey = searchTerm.toLowerCase();
     const filtered = recentSearches.filter(
-      (s) => s.toLowerCase() !== searchTerm.toLowerCase()
+      (term) => term.trim().toLowerCase() !== searchKey
     );
     const updated = [searchTerm, ...filtered].slice(0, MAX_SEARCH_HISTORY);
     // Notify only after successful persistence: the writer stays optimistic

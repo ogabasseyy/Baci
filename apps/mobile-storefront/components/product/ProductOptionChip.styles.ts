@@ -4,7 +4,7 @@ import { RADIUS, SPACING, withAlpha } from '@/constants/Colors';
 
 type OptionChipTheme = Pick<
   typeof Colors.light | typeof Colors.dark,
-  'accent' | 'background' | 'border' | 'text'
+  'accent' | 'background' | 'border' | 'primary' | 'text'
 >;
 
 export const productOptionChipStyles = StyleSheet.create({
@@ -25,7 +25,7 @@ export function getProductOptionChipColors(
   return {
     surface: {
       backgroundColor: selected ? theme.text : withAlpha(theme.accent, 0.06),
-      borderColor: selected ? theme.text : theme.border,
+      borderColor: selected ? theme.primary : theme.border,
     },
     label: selected ? theme.background : theme.text,
   };

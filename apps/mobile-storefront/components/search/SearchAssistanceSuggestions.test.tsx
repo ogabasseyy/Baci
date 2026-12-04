@@ -82,3 +82,16 @@ it('keeps streamed feedback visible when the catalog suggestions hide', () => {
   expect(screen.getByText('Try Apple phones')).toBeTruthy();
   expect(screen.queryByText('Ask about this search')).toBeNull();
 });
+
+it('shows an explanation without applying a whitespace-only query change', () => {
+  render(
+    <SearchAssistanceSuggestions
+      {...props}
+      query=" iphone "
+      assistance={{ ...assistance, proposal: { ...proposal, filters: {} } }}
+    />
+  );
+
+  expect(screen.getByText(proposal.explanation)).toBeTruthy();
+  expect(screen.queryByText('Apply search suggestions')).toBeNull();
+});

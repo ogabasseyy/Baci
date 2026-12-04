@@ -51,7 +51,7 @@ describe('generateAgentRepairsFeed', () => {
       price_currency: 'NGN',
       is_from_price: true,
       availability: 'in_stock',
-      link: 'https://ogabassey.com/repairs/apple-iphone-13?utm_source=agent&utm_medium=feed&utm_campaign=repairs_catalog#repair-quote-1',
+      link: 'https://ogabassey.com/repairs/apple-iphone-13?utm_source=agent&utm_medium=feed&utm_campaign=repairs_catalog&quote=quote-1#repair-quote-1',
       image_link: 'https://cdn.example.com/product-1.jpg',
       description: 'OEM screen replacement',
       merchant_name: 'Ogabassey',

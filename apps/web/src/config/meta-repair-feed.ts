@@ -7,4 +7,5 @@ export const metaRepairFeed = {
   customLabelMax: 100,
   deviceTitleReserve: 8,
   gradeSeparator: ' – ',
+  productType: 'Repair Services',
 } as const;

@@ -1,3 +1,5 @@
+import { metaRepairFeed } from '@/config/meta-repair-feed';
+import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
 import { buildRepairQuoteFeedLink } from './repair-quote-link';
 import type { RepairFeedItem } from './repairs-feed-data';
 
@@ -85,6 +87,3 @@ export function generateAgentRepairsFeed(
     JSON.stringify(buildEntry(item, merchant, baseUrl))
   );
 }
-
-import { metaRepairFeed } from '@/config/meta-repair-feed';
-import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';

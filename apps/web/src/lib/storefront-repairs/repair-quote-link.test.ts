@@ -13,7 +13,7 @@ describe('buildRepairQuoteFeedLink', () => {
     );
 
     expect(link).toBe(
-      `https://example.com/repairs/apple-iphone-13?utm_source=facebook&utm_medium=feed&utm_campaign=repairs_catalog#repair-${quoteId}`
+      `https://example.com/repairs/apple-iphone-13?utm_source=facebook&utm_medium=feed&utm_campaign=repairs_catalog&quote=${quoteId}#repair-${quoteId}`
     );
   });
 
@@ -30,6 +30,7 @@ describe('buildRepairQuoteFeedLink', () => {
 
     expect(link.pathname).toBe('/repairs/sample%2Fphone');
     expect(link.searchParams.get('utm_source')).toBe('agent');
+    expect(link.searchParams.get('quote')).toBe(quoteId);
     expect(decodeURIComponent(link.hash.slice(1))).toBe(
       repairQuoteAnchor(quoteId)
     );

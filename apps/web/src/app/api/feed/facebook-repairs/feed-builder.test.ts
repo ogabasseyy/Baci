@@ -54,10 +54,11 @@ describe('generateRepairsFacebookFeed', () => {
       '<g:image_link>https://cdn.example.com/product-1.jpg</g:image_link>'
     );
     expect(xml).toContain(
-      '<g:link>https://ogabassey.com/repairs/apple-iphone-13?utm_source=facebook&amp;utm_medium=feed&amp;utm_campaign=repairs_catalog#repair-quote-1</g:link>'
+      '<g:link>https://ogabassey.com/repairs/apple-iphone-13?utm_source=facebook&amp;utm_medium=feed&amp;utm_campaign=repairs_catalog&amp;quote=quote-1#repair-quote-1</g:link>'
     );
     expect(xml).toContain('<g:brand>Ogabassey</g:brand>');
     expect(xml).not.toContain('<g:google_product_category>');
+    expect(xml).toContain('<g:product_type>Repair Services</g:product_type>');
     expect(xml).toContain('<g:custom_label_0>Apple</g:custom_label_0>');
     expect(xml).toContain(
       '<g:custom_label_1>Screen Replacement</g:custom_label_1>'
@@ -82,8 +83,12 @@ describe('generateRepairsFacebookFeed', () => {
 
     expect(xml).toContain('<g:id>quote-1</g:id>');
     expect(xml).toContain('<g:id>quote-2</g:id>');
-    expect(xml).toContain('repairs_catalog#repair-quote-1</g:link>');
-    expect(xml).toContain('repairs_catalog#repair-quote-2</g:link>');
+    expect(xml).toContain(
+      'repairs_catalog&amp;quote=quote-1#repair-quote-1</g:link>'
+    );
+    expect(xml).toContain(
+      'repairs_catalog&amp;quote=quote-2#repair-quote-2</g:link>'
+    );
     expect(xml).toContain(
       '<g:title>Apple iPhone 13 Screen Replacement – Aftermarket OLED (Grade B)</g:title>'
     );

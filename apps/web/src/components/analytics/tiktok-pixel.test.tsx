@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 describe('TikTokPixel', () => {
-  it('defers script injection on browsing routes until interaction or post-load idle', () => {
+  it('defers script injection on browsing routes until interaction or post-load idle', async () => {
     vi.useFakeTimers();
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
     mocks.pathname = '/blog/iphone-17-review';
@@ -64,6 +64,7 @@ describe('TikTokPixel', () => {
     act(() => {
       vi.advanceTimersByTime(1);
     });
+    await act(vi.dynamicImportSettled);
     const script = screen.getByTestId('tiktok-pixel-CT123456');
     expect(script).toHaveAttribute('data-strategy', 'afterInteractive');
     expect(script.textContent).toContain(
@@ -71,7 +72,7 @@ describe('TikTokPixel', () => {
     );
   });
 
-  it('injects immediately on user interaction', () => {
+  it('injects immediately on user interaction', async () => {
     render(<TikTokPixel pixelId="CT123456" />);
     expect(
       screen.queryByTestId('tiktok-pixel-CT123456')
@@ -81,6 +82,7 @@ describe('TikTokPixel', () => {
       window.dispatchEvent(new Event('scroll'));
     });
 
+    await act(vi.dynamicImportSettled);
     expect(screen.getByTestId('tiktok-pixel-CT123456')).toBeInTheDocument();
   });
 
@@ -93,16 +95,18 @@ describe('TikTokPixel', () => {
     mocks.pathname = pathname;
     const { rerender } = render(<TikTokPixel pixelId="CT123456" />);
 
+    await act(vi.dynamicImportSettled);
     const script = screen.getByTestId('tiktok-pixel-CT123456');
     expect(script).toHaveAttribute('data-strategy', 'afterInteractive');
 
     await act(async () => {});
     mocks.pathname = '/';
     rerender(<TikTokPixel pixelId="CT123456" />);
+    await act(vi.dynamicImportSettled);
     expect(screen.getByTestId('tiktok-pixel-CT123456')).toBeInTheDocument();
   });
 
-  it('loads immediately on SPA navigation to checkout without interaction', () => {
+  it('loads immediately on SPA navigation to checkout without interaction', async () => {
     mocks.pathname = '/blog/review';
     const { rerender } = render(<TikTokPixel pixelId="CT123456" />);
     expect(
@@ -111,6 +115,7 @@ describe('TikTokPixel', () => {
 
     mocks.pathname = '/checkout';
     rerender(<TikTokPixel pixelId="CT123456" />);
+    await act(vi.dynamicImportSettled);
     expect(screen.getByTestId('tiktok-pixel-CT123456')).toBeInTheDocument();
   });
 

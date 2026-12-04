@@ -1,7 +1,6 @@
 'use client';
 
 import type { PublicBootstrap } from '@baci/shared/experience';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useCartSafe } from '@/hooks/cart/cart-context';
@@ -39,8 +38,10 @@ export function ExperienceEngineFallback({
             </Link>
           </h2>
           {p.image && bootstrap.assets?.[p.image.assetId] && (
-            <Image
-              unoptimized
+            // biome-ignore lint/performance/noImgElement: Keep the already-unoptimized fallback image native so the shared entry does not load the image optimizer.
+            <img
+              loading="lazy"
+              decoding="async"
               src={bootstrap.assets[p.image.assetId]}
               alt={p.image.alt}
               width={160}

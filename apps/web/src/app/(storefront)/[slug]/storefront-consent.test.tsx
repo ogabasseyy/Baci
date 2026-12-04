@@ -175,6 +175,7 @@ describe('storefront consent wiring', () => {
       'PageView',
       {},
     ]);
+    await act(vi.dynamicImportSettled);
     expect(screen.getByTestId('tiktok-pixel-CT123456789')).toHaveTextContent(
       'CT123456789'
     );

@@ -3,12 +3,12 @@
 import { usePathname } from 'next/navigation';
 import Script from 'next/script';
 import { useLayoutEffect } from 'react';
-import { isAnalyticsAllowed } from '@/lib/analytics';
 import {
   activateFacebookPixel,
   facebookPixelReady,
   validFacebookPixelId,
 } from '@/lib/analytics/facebook-pixel-client';
+import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import { useConsentSnapshot } from './use-consent-snapshot';
 import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 

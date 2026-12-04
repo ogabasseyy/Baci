@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from 'vitest';
-import { snapchatEvents } from '@/components/analytics/snapchat-pixel';
-import { tiktokEvents } from '@/components/analytics/tiktok-pixel';
+import { snapchatEvents } from '@/components/analytics/snapchat-pixel-events';
+import { tiktokEvents } from '@/components/analytics/tiktok-pixel-events';
 import { analytics } from '@/lib/analytics';
 import { trackEvent } from '@/lib/event-tracking';
 import type { Product } from '@/lib/products';

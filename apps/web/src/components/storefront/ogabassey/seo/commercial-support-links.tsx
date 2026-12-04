@@ -1,5 +1,3 @@
-'use client';
-
 import type { CommercialSupportLink } from '@/lib/storefront-compare/build-commercial-support-links';
 
 interface CommercialSupportLinksProps {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getLinkedImeiService } from './imei-service-links';
+import { getLinkedImeiService } from './get-linked-imei-service';
 
 describe('getLinkedImeiService', () => {
   it.each([

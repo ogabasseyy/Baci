@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasImeiServicePages } from './imei-service-pages';
+import { hasImeiServicePages } from './has-imei-service-pages';
 
 describe('hasImeiServicePages', () => {
   const merchant = {

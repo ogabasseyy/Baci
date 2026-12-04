@@ -11,7 +11,7 @@ import {
   resolveInputIdentifier,
 } from '@baci/shared/imei';
 import { useEffect, useState } from 'react';
-import { getLinkedImeiService } from '@/config/imei-service-links';
+import { getLinkedImeiService } from '@/config/get-linked-imei-service';
 import {
   getVisibleWebImeiServiceTierKeys,
   hasAdditionalWebImeiServiceTierKeys,

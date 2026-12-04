@@ -3,10 +3,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/seo/json-ld';
 import { OgabasseyImeiCheckerShell } from '@/components/storefront/ogabassey/pages/imei-checker-shell';
-import {
-  hasImeiServicePages,
-  IMEI_SERVICE_PAGES,
-} from '@/config/imei-service-pages';
+import { hasImeiServicePages } from '@/config/has-imei-service-pages';
+import { IMEI_SERVICE_PAGES } from '@/config/imei-service-pages';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,

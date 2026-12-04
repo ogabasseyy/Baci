@@ -1,8 +1,6 @@
 import type { MetadataRoute } from 'next';
-import {
-  hasImeiServicePages,
-  IMEI_SERVICE_PAGES,
-} from '@/config/imei-service-pages';
+import { hasImeiServicePages } from '@/config/has-imei-service-pages';
+import { IMEI_SERVICE_PAGES } from '@/config/imei-service-pages';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { hasPublishableFaqContent } from '@/lib/has-publishable-faq-content';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';

@@ -1,7 +1,5 @@
 import type { ImeiServiceTierKey } from '@baci/shared/imei';
-import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { IMEI_SERVICE_LINKS } from './imei-service-links';
-import { OGABASSEY_TEMPLATE_ID } from './templates';
 
 export const IMEI_SERVICE_PAGES = [
   {
@@ -45,15 +43,3 @@ export const IMEI_SERVICE_PAGES = [
   result: string;
   limitation: string;
 }[];
-
-export function hasImeiServicePages(merchant: {
-  slug: string;
-  template_id?: string | null;
-  is_published?: boolean | null;
-}) {
-  return (
-    merchant.slug === 'ogabassey' &&
-    merchant.template_id === OGABASSEY_TEMPLATE_ID &&
-    !isStorefrontUnpublished(merchant)
-  );
-}

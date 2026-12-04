@@ -5,7 +5,7 @@
   "packageManager": "pnpm@11.22.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 *.node.test.ts"
+    "test": "node --import tsx --test --test-concurrency=1 *.node.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.108.2",
@@ -19,6 +19,7 @@
     "@types/node": "24.10.1",
     "@types/oidc-provider": "9.5.0",
     "@types/pg": "8.23.1",
+    "tsx": "4.22.4",
     "typescript": "6.0.3"
   }
 }

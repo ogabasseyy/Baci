@@ -10,7 +10,7 @@ export async function searchOgabasseyPhoneListings(
 ) {
   const family = model.startsWith('iphone se ')
     ? 'iphone se'
-    : model.replace(/^galaxy (?=note )/, '');
+    : model.replace(/^galaxy (?=(?:note |z (?:fold|flip) ))/, '');
   const listings = await search(family).catch(() => null);
   if (!listings || listings.length < CATALOG_PAGE_LIMIT) return listings;
 

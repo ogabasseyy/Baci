@@ -22,6 +22,10 @@ it.each([
   ['Show me 128GB', false],
   ['Show me more options', false],
   ['Show me photos', false],
+  ['Oppo A58 price', true],
+  ['Oppo A58 availability please', true],
+  ['128GB price?', false],
+  ['Current price?', false],
 ])('detects an unrelated detail question in %s', (text, expected) => {
   expect(isUnrelatedPhoneDetailQuestion(text)).toBe(expected);
 });

@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
 it.each([
+  'iPhone 6s 2GB 16GB',
+  'iPhone 6 1GB 16GB',
+])('uses the storage value in %s', (text) => {
+  expect(parsePhoneOptions(text).storage).toEqual([16]);
+});
+
+it.each([
   'black, blue',
   'black and blue',
   'black, or blue',

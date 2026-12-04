@@ -9,21 +9,28 @@ const BARE_CONFIGURATION =
   /^(?:(?:in|a|an|the)\s+)?(?:brand[ -]new|new|used|open[ -]box|unlocked|black|white|blue|pink|green|red|purple|silver|gold|gray|grey|any(?:thing)?)(?:\s+ones?)?(?:\s+please)?[?.!]*$/i;
 const DIRECT_SHOPPING_SUBJECT =
   /^(?:please\s+)?(?:show(?:\s+me)?|find\s+me|(?:i(?:'m| am)\s+)?looking\s+for)\s+(.+)/i;
+const POSTFIX_DETAIL_SUBJECT =
+  /^(?!(?:what|how|is|are|do|can|does|which)\b)(.+?)\s+(?:price|cost|availability|(?:in\s+)?stock|specs?|specifications|details)(?:\s+please)?[?.!]*$/i;
+const PRICE_REFINEMENT =
+  /^(?:lowest|best|current|latest|normal|your|retail|starting)$/i;
 const DIRECT_REFINEMENT =
   /^(?:more|(?:(?:some|more|other|the|available)\s+)?(?:options?|choices?|specs?|details?|storage|colou?rs?|photos?|pictures?))(?:\s+please)?[?.!]*$/i;
 
 export function isUnrelatedPhoneDetailQuestion(text: string) {
   const availability = AVAILABILITY_SUBJECT.exec(text);
   const direct = DIRECT_SHOPPING_SUBJECT.exec(text)?.[1];
+  const postfix = POSTFIX_DETAIL_SUBJECT.exec(text)?.[1];
   const subject =
     PRICE_SUBJECT.exec(text)?.[1] ??
     availability?.[1] ??
     availability?.[2] ??
-    direct;
+    direct ??
+    postfix;
   return Boolean(
     subject &&
       !PHONE_REFERENT.test(subject) &&
       !BARE_CONFIGURATION.test(subject) &&
+      !(postfix && PRICE_REFINEMENT.test(postfix)) &&
       !(
         direct &&
         (DIRECT_REFINEMENT.test(direct) ||

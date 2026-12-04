@@ -33,7 +33,7 @@ export function parsePhoneOptions(text: string) {
       !/\bstorage\s*[:=-]?\s*$/i.test(before) &&
       /^(?:\s+|\s*[+/]\s*)$/.test(text.slice(end, next.index)) &&
       (next[2].toLowerCase() === 'tb' ||
-        (Number(next[1]) >= 32 && Number(next[1]) > Number(match[1])));
+        (Number(next[1]) >= 16 && Number(next[1]) > Number(match[1])));
     if (
       compactRam ||
       isExternalPhoneCapacityAt(before, after) ||

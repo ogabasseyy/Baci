@@ -36,6 +36,7 @@ function canonicalModel(value: string): string {
     .replace(/^iphone\s*se\b/, 'iphone se')
     .replace(/[ -]+/g, ' ')
     .trim()
+    .replace(/^iphone 10$/, 'iphone x')
     .replace(
       /^iphone se (\d+)(?:st|nd|rd|th)? gen(?:eration)?$/,
       (model, generation: string) =>

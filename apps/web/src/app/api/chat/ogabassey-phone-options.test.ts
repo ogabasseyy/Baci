@@ -63,6 +63,8 @@ describe('phone catalog options', () => {
     ['Do you have an iPhone 16 used as well as new?', ['new', 'used']],
     ['Can the iPhone 16 be used as well for gaming?', []],
     ['What are the new features of iPhone 16?', []],
+    ['What is new in iPhone 16?', []],
+    ['Is the iPhone 16 new in blue?', ['new']],
     ['Do you sell a new iPhone 16?', ['new']],
     ['How much is a used iPhone 16?', ['used']],
     ['Do you have an iPhone 11 used in good condition?', ['used']],

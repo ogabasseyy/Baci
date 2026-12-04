@@ -6,6 +6,10 @@ const mock = vi.hoisted(() => ({
   shopping: vi.fn(),
   snapshot: vi.fn(),
   project: vi.fn(),
+  search: vi.fn(),
+}));
+vi.mock('@/ai/chat-catalog-handlers', () => ({
+  handleSearchProducts: mock.search,
 }));
 vi.mock('./ogabassey-phone-shopping', () => ({
   answerPhoneShopping: mock.shopping,
@@ -124,6 +128,55 @@ describe('Ogabassey phone response', () => {
       merchantId: tenant.merchantId,
       productSlug: 'iphone-11',
     });
+  });
+
+  it('binds searches and same-slug snapshots to each resolved merchant', async () => {
+    const other = {
+      ...tenant,
+      merchantId: 'merchant-2',
+      merchantSlug: 'other-store',
+      currencyCode: 'USD',
+    };
+    const fixture = {
+      'merchant-1': { id: 'local-phone', slug: 'iphone-11', price: 250000 },
+      'merchant-2': { id: 'foreign-phone', slug: 'iphone-11', price: 500 },
+    };
+    mock.search.mockImplementation(async (_, scope: typeof tenant) => ({
+      products: [fixture[scope.merchantId as keyof typeof fixture]],
+    }));
+    mock.snapshot.mockImplementation(
+      async (_, { merchantId }: typeof tenant) => ({
+        status: 'found',
+        value: {
+          kind: 'product',
+          product: fixture[merchantId as keyof typeof fixture],
+        },
+      })
+    );
+    mock.project.mockImplementation(({ product }) => ({ ok: true, product }));
+
+    for (const store of [tenant, other]) {
+      const expected = fixture[store.merchantId as keyof typeof fixture];
+      mock.shopping.mockImplementation(async ({ search, inspect }) => {
+        expect(await search('iphone 11')).toEqual([expected]);
+        expect(await inspect('iphone-11')).toEqual(expected);
+        return { text, events: [] };
+      });
+      await expect(
+        tryOgabasseyPhoneResponse(new Request(url), messages, store, 1000)
+      ).resolves.toMatchObject({ status: 200 });
+      expect(mock.search).toHaveBeenLastCalledWith(
+        { query: 'iphone 11' },
+        store,
+        expect.any(AbortSignal)
+      );
+      expect(mock.project).toHaveBeenLastCalledWith({
+        merchantId: store.merchantId,
+        currency: store.currencyCode,
+        requestedSlug: 'iphone-11',
+        product: expected,
+      });
+    }
   });
 
   it('defers to later responders when time is up or no named phone intent applies', async () => {

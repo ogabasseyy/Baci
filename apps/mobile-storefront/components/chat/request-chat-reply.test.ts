@@ -212,3 +212,47 @@ it('does not retry an empty reply after its original deadline has expired', asyn
     jest.useRealTimers();
   }
 });
+
+it('retries an empty reply with the same bounded conversation history', async () => {
+  const attestation = new Headers({
+    'x-baci-santa-merchant-slug': 'ogabassey',
+  });
+  const send = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      headers: attestation,
+      text: async () => ' ',
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      headers: attestation,
+      text: async () => 'Verified reply',
+    });
+  global.fetch = send;
+  const history: ChatMessage[] = Array.from({ length: 55 }, (_, index) => ({
+    id: `turn-${index}`,
+    role: 'user',
+    text: `Turn ${index}`,
+    timestamp: new Date(index),
+  }));
+  const onReply = jest.fn();
+  await requestChatReply({
+    createMessageId: (prefix) => prefix,
+    history,
+    messageText: 'Next question',
+    onReply,
+    santaMode: false,
+    scrollToBottom: jest.fn(),
+    setIsLoading: jest.fn(),
+    setMessages: jest.fn(),
+  });
+  expect(send).toHaveBeenCalledTimes(2);
+  const body = send.mock.calls[0][1].body;
+  expect(send.mock.calls[1][1].body).toBe(body);
+  const sent = JSON.parse(body).messages;
+  expect(sent).toHaveLength(50);
+  expect(sent[0].content).toBe('Turn 6');
+  expect(sent[49].content).toBe('Next question');
+  expect(onReply).toHaveBeenCalledTimes(1);
+});

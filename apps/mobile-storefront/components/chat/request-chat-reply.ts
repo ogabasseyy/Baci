@@ -102,6 +102,7 @@ export async function requestChatReply({
           throw new Error(`Chat service unavailable (${response.status})`);
         }
 
+        // Both routes attest the resolved storefront using Santa's legacy response header.
         const merchantSlug = response.headers
           .get(SANTA_MERCHANT_SLUG_HEADER)
           ?.trim();

@@ -46,7 +46,9 @@ export function parsePhoneOptions(text: string) {
         )
   ).map((color) => color.toLowerCase().replace('grey', 'gray'));
   const conditions = [
-    ...(NEW_CONDITION.test(text) ? ['new'] : []),
+    ...(NEW_CONDITION.test(text.replace(/\bwhat(?:['’]s|\s+is)\s+new\b/gi, ''))
+      ? ['new']
+      : []),
     ...(USED_CONDITION.test(text) || USED_WITH_CONDITION.test(text)
       ? ['used']
       : []),

@@ -28,6 +28,14 @@ it('matches compact Pixel XL identifiers in catalog titles', () => {
 });
 
 it.each([
+  'iPhone 10',
+  'iPhone10',
+  'iPhone X',
+])('resolves %s to the iPhone X model', (name) => {
+  expect(matchOgabasseyPhoneModels(name)[0]?.model).toBe('iphone x');
+});
+
+it.each([
   'Samsung S20 FE',
   'samsung s20fe 6GB 128GB',
   'Galaxy S20FE',

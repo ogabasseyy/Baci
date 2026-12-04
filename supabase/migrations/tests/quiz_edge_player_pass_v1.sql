@@ -4,6 +4,9 @@ BEGIN;
 SET LOCAL session_replication_role=replica;
 INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
  ('ad200000-0000-4000-8000-000000000001','quiz.fixture@gmail.com',now());
+INSERT INTO public.merchants(id,user_id,email,business_name,slug,payout_currency) VALUES
+ ('ad200000-0000-4000-8000-000000000003','ad200000-0000-4000-8000-000000000001',
+  'quiz.fixture@gmail.com','Quiz Pass Fixture','quiz-pass-fixture','NGN');
 INSERT INTO public.customers(id,merchant_id,user_id,email,username,date_of_birth) VALUES
  ('ad200000-0000-4000-8000-000000000002','ad200000-0000-4000-8000-000000000003','ad200000-0000-4000-8000-000000000001','quiz.fixture+tag@gmail.com','Player','1990-01-01');
 INSERT INTO public.quiz_events(id,merchant_id,slug,title,status,starts_at,ends_at,live_window_seconds,compliance_verified,

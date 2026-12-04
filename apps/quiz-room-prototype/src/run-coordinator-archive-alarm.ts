@@ -33,7 +33,10 @@ export async function runCoordinatorArchiveAlarm({
   archive: Pick<ArchiveSettlement, 'pendingEvent' | 'advance'>;
   coordinator: Pick<
     EventCoordinatorEngine,
-    'getSnapshot' | 'getControlState' | 'refreshControlStateFreshness'
+    | 'getArchiveAlarmEvent'
+    | 'getSnapshot'
+    | 'getControlState'
+    | 'refreshControlStateFreshness'
   >;
   confirmSource: (eventId: string) => Promise<void>;
   storage: Pick<DurableObjectStorage, 'get' | 'put' | 'delete'>;
@@ -41,19 +44,23 @@ export async function runCoordinatorArchiveAlarm({
   getServices: () => ArchiveSettlementServices;
   clock?: () => number;
 }) {
-  const eventId = archive.pendingEvent();
-  if (!eventId) return;
-  const snapshot = await coordinator.getSnapshot(eventId);
-  if (!snapshot.allRoomsSealed) return;
+  const archiveEventId = archive.pendingEvent();
+  const event = coordinator.getArchiveAlarmEvent(archiveEventId);
+  if (!event) return;
+  const { eventId } = event;
 
   const control = coordinator.getControlState(eventId);
   let nextHeartbeat: number | undefined;
   const now = clock();
   const heartbeatDeadline =
-    snapshot.endsAtMs +
+    event.endsAtMs +
     rankProjectionPolling.fastAfterEventMs +
     rankProjectionPolling.settlementWindowMs;
-  if (now < heartbeatDeadline && needsProvisionalControl(eventId, control)) {
+  if (
+    event.sealMode !== 'cancelled' &&
+    now < heartbeatDeadline &&
+    needsProvisionalControl(eventId, control)
+  ) {
     nextHeartbeat = (control?.updatedAtMs ?? 0) + CONTROL_HEARTBEAT_MS;
     if (nextHeartbeat <= now) {
       coordinator.refreshControlStateFreshness(eventId, now);
@@ -82,32 +89,36 @@ export async function runCoordinatorArchiveAlarm({
     }
   }
 
-  await continueArchiveSettlement({
-    clock,
-    pending: () => !!archive.pendingEvent(),
-    loadRetry: () => storage.get<ArchiveRetry>('archive-retry'),
-    saveRetry: async (value) => {
-      if (value) {
-        await storage.put('archive-retry', value);
-        console.warn('[EventCoordinatorDO] Archive settlement deferred', {
-          eventId,
-          ...value,
-        });
-      } else await storage.delete('archive-retry');
-    },
-    schedule,
-    step: async () => {
-      const services = getServices();
-      const cancelled = Boolean(
-        coordinator.getControlState(eventId)?.cancelledEvents[eventId]
-      );
-      await archive.advance({ ...snapshot, cancelled }, services);
-    },
-  });
+  if (archiveEventId && event.allRoomsSealed) {
+    let snapshot: Awaited<ReturnType<EventCoordinatorEngine['getSnapshot']>>;
+    await continueArchiveSettlement({
+      clock,
+      pending: () => !!archive.pendingEvent(),
+      loadRetry: () => storage.get<ArchiveRetry>('archive-retry'),
+      saveRetry: async (value) => {
+        if (value) {
+          await storage.put('archive-retry', value);
+          console.warn('[EventCoordinatorDO] Archive settlement deferred', {
+            eventId,
+            ...value,
+          });
+        } else await storage.delete('archive-retry');
+      },
+      schedule,
+      step: async () => {
+        snapshot ??= await coordinator.getSnapshot(eventId);
+        const services = getServices();
+        const cancelled = Boolean(
+          coordinator.getControlState(eventId)?.cancelledEvents[eventId]
+        );
+        await archive.advance({ ...snapshot, cancelled }, services);
+      },
+    });
+  }
   if (
     nextHeartbeat !== undefined &&
     nextHeartbeat < heartbeatDeadline &&
-    archive.pendingEvent() === eventId &&
+    (!event.allRoomsSealed || archive.pendingEvent() === eventId) &&
     needsProvisionalControl(eventId, coordinator.getControlState(eventId))
   ) {
     await schedule(nextHeartbeat);

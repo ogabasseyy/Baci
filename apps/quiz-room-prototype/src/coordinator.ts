@@ -132,6 +132,12 @@ export class EventCoordinatorEngine {
         PRIMARY KEY (event_id, room_id)
       ) WITHOUT ROWID;
 
+      CREATE TABLE IF NOT EXISTS coordinator_seal_retry (
+        event_id TEXT PRIMARY KEY,
+        failures INTEGER NOT NULL,
+        retry_at_ms INTEGER NOT NULL
+      ) WITHOUT ROWID;
+
       CREATE TABLE IF NOT EXISTS coordinator_control_state (
         event_id TEXT PRIMARY KEY,
         snapshot_json TEXT NOT NULL
@@ -495,6 +501,10 @@ export class EventCoordinatorEngine {
     }
 
     return this.getSnapshot(params.eventId);
+  }
+
+  getArchiveAlarmEvent(eventId: string | null) {
+    return this.lifecycle.getArchiveAlarmEvent(eventId);
   }
 
   async getSnapshot(eventId: string): Promise<CoordinatorStateSnapshot> {

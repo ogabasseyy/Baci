@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest';
+import { EventCoordinatorEngine } from './coordinator';
+import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
 
 it('only advances the pending archive after all rooms seal and passes through cancellation', async () => {
@@ -11,6 +13,7 @@ it('only advances the pending archive after all rooms seal and passes through ca
   });
   const coordinator = {
     getSnapshot: vi.fn(async () => snapshot),
+    getArchiveAlarmEvent: () => snapshot,
     getControlState: vi.fn(() => ({
       cancelledEvents: { [eventId]: true },
       publishedEvents: {},
@@ -76,7 +79,7 @@ it.each([
   const deps = {
     archive: { pendingEvent: () => eventId, advance: vi.fn() },
     coordinator: {
-      getSnapshot: async () => ({
+      getArchiveAlarmEvent: () => ({
         eventId,
         allRoomsSealed: true,
         endsAtMs: 100_000,
@@ -150,4 +153,96 @@ it.each([
   expect(schedule).not.toHaveBeenCalled();
   expect(refreshControlStateFreshness).not.toHaveBeenCalled();
   expect(confirmSource).not.toHaveBeenCalled();
+});
+
+it.each([
+  false,
+  true,
+])('refreshes a closing event before the first room archive (source enrolled: %s)', async (sourceControlRequired) => {
+  const eventId = 'closing';
+  const now = 120_000;
+  const event = { eventId, endsAtMs: 60_000, allRoomsSealed: false };
+  const refreshControlStateFreshness = vi.fn();
+  const confirmSource = vi.fn();
+  const schedule = vi.fn();
+  const getSnapshot = vi.fn();
+  const deps = {
+    archive: { pendingEvent: () => null, advance: vi.fn() },
+    coordinator: {
+      getArchiveAlarmEvent: () => event,
+      getSnapshot,
+      getControlState: () => ({
+        updatedAtMs: 1,
+        sourceConfirmedAtMs: 1,
+        sourceControlRequired,
+        cancelledEvents: {},
+        publishedEvents: {},
+      }),
+      refreshControlStateFreshness,
+    } as never,
+    storage: { get: vi.fn(), put: vi.fn(), delete: vi.fn() } as never,
+    confirmSource,
+    getServices: vi.fn(),
+    schedule,
+    clock: () => now,
+  };
+
+  await runCoordinatorArchiveAlarm(deps);
+  expect(refreshControlStateFreshness).toHaveBeenCalledWith(eventId, now);
+  expect(confirmSource).toHaveBeenCalledTimes(sourceControlRequired ? 1 : 0);
+  expect(getSnapshot).not.toHaveBeenCalled();
+  expect(deps.archive.advance).not.toHaveBeenCalled();
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(now + 30_000);
+});
+
+it('refreshes real pre-archive closing state without shortening durable room retry', async ({
+  onTestFinished,
+}) => {
+  const database = new NodeSqliteAdapter();
+  onTestFinished(() => database.close());
+  const start = 1_760_000_000_000;
+  const eventId = 'legacy';
+  const sealRoom = vi.fn().mockRejectedValue(new Error('archive unavailable'));
+  const roomClient = { sealRoom };
+  const engine = new EventCoordinatorEngine({ storage: database, roomClient });
+  engine.freezeExpectedRooms({
+    eventId,
+    endsAtMs: start,
+    expectedRoomIds: ['legacy:room'],
+    nowMs: start - 100,
+  });
+  expect(engine.getArchiveAlarmEvent(null)).toBeNull();
+  await engine.tickLifecycle(start);
+  await engine.tickLifecycle(start + 15_000);
+  await engine.tickLifecycle(start + 45_000);
+  expect(sealRoom).toHaveBeenCalledTimes(3);
+
+  // An earlier control heartbeat wakes the restarted coordinator while
+  // the only room still has no archive receipt and is backed off.
+  const restarted = new EventCoordinatorEngine({
+    storage: database,
+    roomClient,
+  });
+  const now = start + 61_000;
+  expect(await restarted.tickLifecycle(now)).toEqual({
+    nextAlarmAtMs: start + 105_000,
+  });
+  const getSnapshot = vi.spyOn(restarted, 'getSnapshot');
+  const confirmSource = vi.fn();
+  const schedule = vi.fn();
+  await runCoordinatorArchiveAlarm({
+    archive: { pendingEvent: () => null, advance: vi.fn() },
+    coordinator: restarted,
+    storage: {} as never,
+    confirmSource,
+    getServices: vi.fn(),
+    schedule,
+    clock: () => now,
+  });
+
+  expect(restarted.getControlState(eventId)?.updatedAtMs).toBe(now);
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(now + 30_000);
+  expect(confirmSource).not.toHaveBeenCalled();
+  expect(getSnapshot).not.toHaveBeenCalled();
+  expect(sealRoom).toHaveBeenCalledTimes(3);
 });

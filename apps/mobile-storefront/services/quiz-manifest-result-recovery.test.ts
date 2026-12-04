@@ -72,6 +72,7 @@ it.each([
       edgeBaseUrl: 'https://quiz-edge.example.workers.dev',
       ticket: 'bqt1.expired.signature',
       expectedUserId: 'user',
+      requiresWorkerPin: true,
     });
     await AsyncStorage.setItem(
       `@baci/quiz-edge-event:${eventId}:user`,

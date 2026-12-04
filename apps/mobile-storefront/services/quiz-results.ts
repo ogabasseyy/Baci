@@ -21,7 +21,14 @@ async function fetchQuizResultFromEdge(
   edgeSession: QuizEdgeCheckInSession,
   resultPath: string
 ): Promise<QuizV2Result | null> {
-  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(edgeSession.edgeBaseUrl);
+  const pinnedEdgeBaseUrl = getConfiguredQuizEdgeBaseUrl(
+    edgeSession.edgeBaseUrl
+  );
+  const edgeBaseUrl =
+    pinnedEdgeBaseUrl ??
+    getConfiguredQuizEdgeBaseUrl(edgeSession.edgeBaseUrl, {
+      allowUnconfiguredLegacy: edgeSession.requiresWorkerPin !== true,
+    });
   if (!edgeBaseUrl || !edgeSession.ticket) return null;
   // The Worker owns result expiry, including any longer retained archive deadline.
 
@@ -36,7 +43,12 @@ async function fetchQuizResultFromEdge(
     if (sessionUserId && sessionUserId !== expectedUserId) {
       return null;
     }
-    if (data.session?.access_token && sessionUserId === expectedUserId) {
+    // A legacy origin-issued destination only receives its own scoped ticket.
+    if (
+      pinnedEdgeBaseUrl &&
+      data.session?.access_token &&
+      sessionUserId === expectedUserId
+    ) {
       headers.Authorization = `Bearer ${data.session.access_token}`;
     }
   } catch {

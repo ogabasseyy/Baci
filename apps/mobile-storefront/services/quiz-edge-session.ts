@@ -1,5 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
+import { quizEdgeSessionStorage } from './quiz-edge-session-storage';
 
 export const quizEdgeCheckInResponseSchema = z.object({
   admissionId: z.string().uuid(),
@@ -27,21 +27,18 @@ export type QuizEdgeCheckInSession = z.infer<
 
 const activeEdgeSessions = new Map<string, QuizEdgeCheckInSession>();
 const activeAttemptSessions = new Map<string, QuizEdgeCheckInSession>();
-const EDGE_ATTEMPT_STORAGE_PREFIX = '@baci/quiz-edge-attempt:';
-const EDGE_EVENT_STORAGE_PREFIX = '@baci/quiz-edge-event:';
-const EDGE_MERCHANT_LATEST_PREFIX = '@baci/quiz-edge-merchant-latest:';
-
-function sessionKey(eventId: string, expectedUserId?: string): string {
-  return `${eventId}:${expectedUserId ?? 'anon'}`;
+function sessionKey(id: string, userId: string): string {
+  return JSON.stringify([id, userId]);
 }
 
 function pickLongestLivedMerchantSession(
-  merchantId: string
+  merchantId: string,
+  userId: string
 ): QuizEdgeCheckInSession | undefined {
   let best: QuizEdgeCheckInSession | undefined;
   let bestEndMs = Number.NEGATIVE_INFINITY;
   for (const s of activeEdgeSessions.values()) {
-    if (s.merchantId !== merchantId) continue;
+    if (s.merchantId !== merchantId || s.expectedUserId !== userId) continue;
     const endMs = Date.parse(s.endsAt);
     if (Number.isFinite(endMs) && endMs >= bestEndMs) {
       bestEndMs = endMs;
@@ -55,18 +52,13 @@ export function saveQuizEdgeSession(
   eventId: string,
   session: QuizEdgeCheckInSession
 ): void {
-  const key = sessionKey(eventId, session.expectedUserId);
-  activeEdgeSessions.set(key, session);
-  AsyncStorage.setItem(
-    `${EDGE_EVENT_STORAGE_PREFIX}${key}`,
-    JSON.stringify(session)
-  ).catch(() => undefined);
-  const longest =
-    pickLongestLivedMerchantSession(session.merchantId) ?? session;
-  AsyncStorage.setItem(
-    `${EDGE_MERCHANT_LATEST_PREFIX}${session.merchantId}`,
-    JSON.stringify(longest)
-  ).catch(() => undefined);
+  const userId = session.expectedUserId;
+  if (!userId || session.eventId !== eventId) return;
+  activeEdgeSessions.set(sessionKey(eventId, userId), session);
+  void quizEdgeSessionStorage.write('event', eventId, session);
+  const longest = pickLongestLivedMerchantSession(session.merchantId, userId);
+  if (longest)
+    void quizEdgeSessionStorage.write('merchant', session.merchantId, longest);
 }
 
 const QUIZ_EDGE_TICKET_END_GRACE_MS = 60_000;
@@ -114,10 +106,15 @@ function isUsableEdgeTicketSession(
 
 export function getActiveQuizEdgeTicket(
   nowMs = Date.now(),
-  merchantId?: string
+  merchantId?: string,
+  expectedUserId?: string
 ): string | null {
+  if (!expectedUserId) return null;
   for (const session of Array.from(activeEdgeSessions.values()).reverse()) {
-    if (isUsableEdgeTicketSession(session, nowMs, merchantId)) {
+    if (
+      session.expectedUserId === expectedUserId &&
+      isUsableEdgeTicketSession(session, nowMs, merchantId)
+    ) {
       return session.ticket;
     }
   }
@@ -143,158 +140,143 @@ function parseStoredEdgeSession(
 }
 
 export async function resolveActiveQuizEdgeTicket(
-  merchantId?: string,
-  nowMs = Date.now()
+  merchantId: string | undefined,
+  nowMs: number,
+  expectedUserId?: string
 ): Promise<string | null> {
-  const cached = getActiveQuizEdgeTicket(nowMs, merchantId);
-  if (cached || !merchantId) return cached;
-  try {
-    const raw = await AsyncStorage.getItem(
-      `${EDGE_MERCHANT_LATEST_PREFIX}${merchantId}`
-    );
-    const session = raw ? parseStoredEdgeSession(raw) : undefined;
-    if (!session) return null;
-    activeEdgeSessions.set(
-      sessionKey(session.eventId, session.expectedUserId),
-      session
-    );
-    return isUsableEdgeTicketSession(session, nowMs, merchantId)
-      ? session.ticket
-      : null;
-  } catch {
-    return null;
-  }
+  const cached = getActiveQuizEdgeTicket(nowMs, merchantId, expectedUserId);
+  if (cached || !merchantId || !expectedUserId) return cached;
+  const session = await quizEdgeSessionStorage.read(
+    'merchant',
+    merchantId,
+    expectedUserId,
+    parseStoredEdgeSession,
+    (stored) => isUsableEdgeTicketSession(stored, nowMs, merchantId)
+  );
+  if (!session) return null;
+  activeEdgeSessions.set(sessionKey(session.eventId, expectedUserId), session);
+  return session.ticket;
 }
+
 export async function resolveQuizEdgeSessionForEvent(
   eventId: string,
   expectedUserId?: string
 ): Promise<QuizEdgeCheckInSession | undefined> {
+  if (!expectedUserId) return undefined;
   const key = sessionKey(eventId, expectedUserId);
   const cached = activeEdgeSessions.get(key);
   if (cached) return cached;
-  try {
-    const raw = await AsyncStorage.getItem(
-      `${EDGE_EVENT_STORAGE_PREFIX}${key}`
-    );
-    const session = raw ? parseStoredEdgeSession(raw) : undefined;
-    if (
-      !session ||
-      (expectedUserId &&
-        session.expectedUserId &&
-        session.expectedUserId !== expectedUserId)
-    ) {
-      return undefined;
-    }
-    activeEdgeSessions.set(key, session);
-    return session;
-  } catch {
-    return undefined;
-  }
+  const session = await quizEdgeSessionStorage.read(
+    'event',
+    eventId,
+    expectedUserId,
+    parseStoredEdgeSession,
+    (stored) => stored.eventId === eventId
+  );
+  if (session) activeEdgeSessions.set(key, session);
+  return session;
 }
+
 export function getQuizEdgeSession(
   eventId: string,
   expectedUserId?: string
 ): QuizEdgeCheckInSession | undefined {
+  if (!expectedUserId) return undefined;
   return activeEdgeSessions.get(sessionKey(eventId, expectedUserId));
 }
 
 export function getQuizEdgeSessionForAttempt(
-  attemptId: string
+  attemptId: string,
+  expectedUserId?: string
 ): QuizEdgeCheckInSession | undefined {
-  return activeAttemptSessions.get(attemptId);
+  if (!expectedUserId) return undefined;
+  return activeAttemptSessions.get(sessionKey(attemptId, expectedUserId));
 }
 
 export async function saveQuizEdgeAttemptSession(
   attemptId: string,
   session: QuizEdgeCheckInSession
 ): Promise<void> {
-  activeAttemptSessions.set(attemptId, session);
-  await AsyncStorage.setItem(
-    `${EDGE_ATTEMPT_STORAGE_PREFIX}${attemptId}`,
-    JSON.stringify(session)
-  ).catch(() => undefined);
+  if (!session.expectedUserId) return;
+  activeAttemptSessions.set(
+    sessionKey(attemptId, session.expectedUserId),
+    session
+  );
+  await quizEdgeSessionStorage.write('attempt', attemptId, session);
 }
 
-/**
- * Resolves an edge session for an attempt, hydrating from AsyncStorage after
- * an OS cold restart or background kill and verifying `expectedUserId` match.
- */
+/** Restores an attempt ticket for the authenticated account after a restart. */
 export async function resolveQuizEdgeSessionForAttempt(
   attemptId: string,
   expectedUserId?: string
 ): Promise<QuizEdgeCheckInSession | undefined> {
-  const matchesUser = (s: QuizEdgeCheckInSession) =>
-    !expectedUserId || !s.expectedUserId || s.expectedUserId === expectedUserId;
-
-  const cached = activeAttemptSessions.get(attemptId);
-  if (cached) return matchesUser(cached) ? cached : undefined;
-  try {
-    const raw = await AsyncStorage.getItem(
-      `${EDGE_ATTEMPT_STORAGE_PREFIX}${attemptId}`
-    );
-    const session = raw ? parseStoredEdgeSession(raw) : undefined;
-    if (!session || !matchesUser(session)) return undefined;
-    activeAttemptSessions.set(attemptId, session);
-    return session;
-  } catch {
-    return undefined;
-  }
+  if (!expectedUserId) return undefined;
+  const key = sessionKey(attemptId, expectedUserId);
+  const cached = activeAttemptSessions.get(key);
+  if (cached) return cached;
+  const session = await quizEdgeSessionStorage.read(
+    'attempt',
+    attemptId,
+    expectedUserId,
+    parseStoredEdgeSession,
+    () => true
+  );
+  if (session) activeAttemptSessions.set(key, session);
+  return session;
 }
 
 export function clearQuizEdgeSession(
   eventId: string,
   expectedUserId?: string
 ): void {
+  if (!expectedUserId) return;
   const key = sessionKey(eventId, expectedUserId);
   const existing = activeEdgeSessions.get(key);
   activeEdgeSessions.delete(key);
-  AsyncStorage.removeItem(`${EDGE_EVENT_STORAGE_PREFIX}${key}`).catch(
-    () => undefined
+  const matchesLegacy = (raw: string) => {
+    const stored = parseStoredEdgeSession(raw);
+    return (
+      stored?.eventId === eventId && stored.expectedUserId === expectedUserId
+    );
+  };
+  void quizEdgeSessionStorage.remove(
+    'event',
+    eventId,
+    expectedUserId,
+    matchesLegacy
   );
   if (existing) {
-    const merchantKey = `${EDGE_MERCHANT_LATEST_PREFIX}${existing.merchantId}`;
-    const candidate = pickLongestLivedMerchantSession(existing.merchantId);
-    const replacement =
+    const { merchantId } = existing;
+    const candidate = pickLongestLivedMerchantSession(
+      merchantId,
+      expectedUserId
+    );
+    if (
       candidate &&
-      isUsableEdgeTicketSession(candidate, Date.now(), existing.merchantId)
-        ? candidate
-        : undefined;
-    if (replacement) {
-      AsyncStorage.setItem(merchantKey, JSON.stringify(replacement)).catch(
-        () => undefined
+      isUsableEdgeTicketSession(candidate, Date.now(), merchantId)
+    )
+      void quizEdgeSessionStorage.write('merchant', merchantId, candidate);
+    else
+      void quizEdgeSessionStorage.remove(
+        'merchant',
+        merchantId,
+        expectedUserId,
+        matchesLegacy
       );
-    } else {
-      AsyncStorage.getItem(merchantKey)
-        .then((raw) => {
-          if (!raw) return;
-          const stored = JSON.parse(raw) as {
-            eventId?: string;
-            expectedUserId?: string;
-          };
-          if (
-            stored.eventId === eventId &&
-            (!expectedUserId ||
-              !stored.expectedUserId ||
-              stored.expectedUserId === expectedUserId)
-          ) {
-            return AsyncStorage.removeItem(merchantKey);
-          }
-        })
-        .catch(() => undefined);
-    }
   }
-  const matchesSession = (session: QuizEdgeCheckInSession): boolean =>
-    session === existing ||
-    (session.eventId === eventId &&
-      (!expectedUserId ||
-        !session.expectedUserId ||
-        session.expectedUserId === expectedUserId));
-  for (const [attemptId, session] of activeAttemptSessions.entries()) {
-    if (matchesSession(session)) {
-      activeAttemptSessions.delete(attemptId);
-      AsyncStorage.removeItem(
-        `${EDGE_ATTEMPT_STORAGE_PREFIX}${attemptId}`
-      ).catch(() => undefined);
-    }
+  for (const [attemptKey, session] of activeAttemptSessions.entries()) {
+    if (
+      session.eventId !== eventId ||
+      session.expectedUserId !== expectedUserId
+    )
+      continue;
+    activeAttemptSessions.delete(attemptKey);
+    const [attemptId] = JSON.parse(attemptKey) as [string, string];
+    void quizEdgeSessionStorage.remove(
+      'attempt',
+      attemptId,
+      expectedUserId,
+      matchesLegacy
+    );
   }
 }

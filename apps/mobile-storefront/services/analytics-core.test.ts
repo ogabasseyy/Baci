@@ -108,7 +108,7 @@ describe('analytics core', () => {
         enableSessionReplay: false,
         sessionReplayConfig: expect.objectContaining({
           maskAllTextInputs: true,
-          maskAllImages: true,
+          maskAllImages: false,
           maskAllSandboxedViews: true,
           captureLog: false,
           captureNetworkTelemetry: false,

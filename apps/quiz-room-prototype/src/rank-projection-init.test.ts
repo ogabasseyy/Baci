@@ -1,13 +1,20 @@
 import { expect, it, vi } from 'vitest';
-import worker from './index';
+import worker, { LiveRankIndexDO } from './index';
+import { LiveRankIndexEngine } from './live-rank';
+import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { buildEventConfig } from './room-gameplay.test-support';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 
 it.each([
-  'returned 503',
-  'rejected stub',
-])('retries only the rank projection after committed room initialization (%s)', async (failure) => {
+  { enabled: true, failure: 'returned 503' },
+  { enabled: true, failure: 'rejected stub' },
+  { enabled: false, failure: 'rejected stub' },
+  { enabled: false, failure: null },
+])('initializes the rank tenant independently of publication ($enabled, $failure)', async ({
+  enabled,
+  failure,
+}) => {
   const config = await buildEventConfig();
   const roomIds = [`${config.eventId}:room-0000`];
   const coordinator = vi
@@ -18,11 +25,20 @@ it.each([
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(Response.json({ status: 'already_frozen' }));
   const room = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-  const rank = vi.fn();
+  const storage = new NodeSqliteAdapter(':memory:');
+  const engine = new LiveRankIndexEngine({ storage });
+  const schedule = vi.fn().mockResolvedValue(undefined);
+  const rankIndex: LiveRankIndexDO = Object.assign(
+    Object.create(LiveRankIndexDO.prototype),
+    { engine, projection: enabled ? { schedule } : undefined }
+  );
+  const rank = vi.fn((url: string, init: RequestInit) =>
+    rankIndex.fetch(new Request(url, init))
+  );
   if (failure === 'rejected stub')
     rank.mockRejectedValueOnce(new Error('rank unavailable'));
-  else rank.mockResolvedValueOnce(new Response(null, { status: 503 }));
-  rank.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  if (failure === 'returned 503')
+    rank.mockResolvedValueOnce(new Response(null, { status: 503 }));
 
   function namespace(fetch: typeof room) {
     return { idFromName: (name: string) => name, get: () => ({ fetch }) };
@@ -34,7 +50,7 @@ it.each([
     QUIZ_ROOM: namespace(room),
     LIVE_RANK_INDEX: namespace(rank),
     QUIZ_PUBLISHED_RANK_REPLICA: namespace(vi.fn()),
-    QUIZ_PUBLISHED_RANK_READS_ENABLED: 'true',
+    QUIZ_PUBLISHED_RANK_READS_ENABLED: String(enabled),
   };
   const init = () =>
     worker.fetch(
@@ -46,25 +62,38 @@ it.each([
       env as never
     );
 
-  const first = await init();
-  expect(first.status).toBe(503);
-  expect(await first.json()).toMatchObject({
-    code: 'QUIZ_RANK_PROJECTION_PENDING',
-  });
-  const retry = await init();
-  expect(retry.status).toBe(200);
-  expect(await retry.json()).toEqual({
-    ok: true,
-    eventId: config.eventId,
-    roomCount: 1,
-  });
-  expect(room).toHaveBeenCalledTimes(1);
-  expect(rank).toHaveBeenCalledTimes(2);
-  expect(rank.mock.calls[0]).toEqual(rank.mock.calls[1]);
-  expect(JSON.parse(String(rank.mock.calls[0]?.[1]?.body))).toEqual({
-    eventId: config.eventId,
-    merchantId: config.merchantId,
-    startsAtMs: config.startsAtMs,
-    endsAtMs: config.endsAtMs,
-  });
+  try {
+    let result = await init();
+    if (failure) {
+      expect(result.status).toBe(503);
+      expect(await result.json()).toMatchObject({
+        code: 'QUIZ_RANK_PROJECTION_PENDING',
+      });
+      result = await init();
+      expect(rank.mock.calls[0]).toEqual(rank.mock.calls[1]);
+    }
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({
+      ok: true,
+      eventId: config.eventId,
+      roomCount: 1,
+    });
+    expect(room).toHaveBeenCalledTimes(1);
+    expect(rank).toHaveBeenCalledTimes(failure ? 2 : 1);
+    expect(schedule).toHaveBeenCalledTimes(enabled ? 1 : 0);
+    await expect(
+      engine.getSharedStandings(config.eventId)
+    ).resolves.toMatchObject({
+      merchantId: config.merchantId,
+      participantCount: 0,
+    });
+    expect(JSON.parse(String(rank.mock.calls[0]?.[1]?.body))).toEqual({
+      eventId: config.eventId,
+      merchantId: config.merchantId,
+      startsAtMs: config.startsAtMs,
+      endsAtMs: config.endsAtMs,
+    });
+  } finally {
+    storage.close();
+  }
 });

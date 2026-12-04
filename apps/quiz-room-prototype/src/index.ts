@@ -1631,29 +1631,24 @@ export default {
             getWeurStub(env.EVENT_COORDINATOR, eventId),
           getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
         });
-        if (
-          env.QUIZ_PUBLISHED_RANK_READS_ENABLED === 'true' &&
-          env.QUIZ_PUBLISHED_RANK_REPLICA
-        ) {
-          const rank = getWeurStub(env.LIVE_RANK_INDEX, config.eventId);
-          const started = await rank
-            .fetch('https://rank.internal/internal/start-projection', {
-              method: 'POST',
-              body: JSON.stringify({
-                eventId: config.eventId,
-                merchantId: config.merchantId,
-                startsAtMs: config.startsAtMs,
-                endsAtMs: config.endsAtMs,
-              }),
-            })
-            .catch(() => null);
-          if (!started?.ok)
-            throw new QuizRoomError(
-              'QUIZ_RANK_PROJECTION_PENDING',
-              'Unable to schedule quiz rank publication',
-              503
-            );
-        }
+        const rank = getWeurStub(env.LIVE_RANK_INDEX, config.eventId);
+        const started = await rank
+          .fetch('https://rank.internal/internal/start-projection', {
+            method: 'POST',
+            body: JSON.stringify({
+              eventId: config.eventId,
+              merchantId: config.merchantId,
+              startsAtMs: config.startsAtMs,
+              endsAtMs: config.endsAtMs,
+            }),
+          })
+          .catch(() => null);
+        if (!started?.ok)
+          throw new QuizRoomError(
+            'QUIZ_RANK_PROJECTION_PENDING',
+            'Unable to initialize quiz rankings',
+            503
+          );
         return jsonResponse(result);
       }
 

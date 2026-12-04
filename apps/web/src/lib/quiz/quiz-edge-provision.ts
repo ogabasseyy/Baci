@@ -8,6 +8,7 @@ import {
   formatRollbackSuffix,
   handleInitRoomsWorkerResponse,
 } from '@/lib/quiz/quiz-edge-provision-response';
+import { quizArchiveLaunchApprovalRequired } from './quiz-archive-launch-approval';
 
 const edgeVariantSchema = z.object({
   id: z.string().min(1),
@@ -126,6 +127,8 @@ export async function rollbackQuizEdgeDraftBackendMode(args: {
 }
 
 function mapPrepareRpcError(code?: string): QuizEdgeProvisionResult {
+  if (code === quizArchiveLaunchApprovalRequired.rpcCode)
+    return quizArchiveLaunchApprovalRequired.failure;
   // Defensive mapping for `guard_quiz_event_backend_mode_lock_v2` (QZ060);
   // draft-only gating normally returns QZ061 first for non-draft events.
   if (code === 'QZ060')

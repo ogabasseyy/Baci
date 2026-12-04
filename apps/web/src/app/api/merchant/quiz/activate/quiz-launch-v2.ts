@@ -1,4 +1,5 @@
 import { expireProductBlogCache } from '@/lib/expire-product-blog-cache';
+import { quizArchiveLaunchApprovalRequired } from '@/lib/quiz/quiz-archive-launch-approval';
 import {
   prepareEdgeRoomsBeforeLaunch,
   resolveLateEdgeLaunchFallback,
@@ -60,6 +61,8 @@ function getLiveLaunchFailure(code?: string): {
   message: string;
   ok: false;
 } {
+  if (code === quizArchiveLaunchApprovalRequired.rpcCode)
+    return quizArchiveLaunchApprovalRequired.failure;
   if (code === 'QZ047')
     return {
       code: 'QUIZ_LIVE_REGULATORY_EVIDENCE_REQUIRED',

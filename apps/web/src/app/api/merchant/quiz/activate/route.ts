@@ -1,5 +1,6 @@
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
+import { quizArchiveLaunchApprovalRequired } from '@/lib/quiz/quiz-archive-launch-approval';
 import { syncMerchantQuizEventsSnapshotToEdge } from '@/lib/quiz/quiz-edge-events-snapshot';
 import {
   merchantQuizActivationRequestSchema,
@@ -90,7 +91,12 @@ export async function POST(request: NextRequest) {
     if (!launched.ok) {
       return NextResponse.json(
         { code: launched.code, error: launched.message },
-        { status: 400 }
+        {
+          status:
+            launched.code === quizArchiveLaunchApprovalRequired.failure.code
+              ? 403
+              : 400,
+        }
       );
     }
     scheduleEdgeSnapshotSync();

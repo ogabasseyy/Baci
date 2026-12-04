@@ -4,6 +4,8 @@ Keep live events on `v1_pg_admissions` until the retention and account-deletion 
 
 Keep `v1_pg_admissions` selected for mixed-version live audiences. Before separately approving a live `v2_edge_manifest` event, verify that all admitted mobile builds forward the event ID when recovering a result from origin. In older builds, a player can lose the Edge read ticket or ignore a pending Edge response. Their origin request then contains only an attempt ID, so it cannot distinguish a page that has yet to arrive from an unrelated ID. The launch pin does not enforce a mobile minimum build.
 
+After both decisions are approved and the deletion procedure is verified, a database owner records the exact draft event UUID and the approved decision reference in `private.quiz_edge_manifest_launch_approvals`. Merchant, application and worker roles cannot grant approval. Both preparation and launch require that row for `v2_edge_manifest`. Removing it blocks a prepared draft from launching. For an event that already launched, use the existing cancellation workflow when applicable and retain the decision record.
+
 ## Data and recovery
 
 `QUIZ_ARCHIVE_R2` stores a root and numbered NDJSON parts for each sealed room under `quiz-archive/v2/<eventId>/`. The parts contain per-player IDs, leaderboard usernames, outcomes, and attempt bundles with device hashes and answer transcripts. Treat the objects and any recovery copies as private player data. Restrict access to the Worker and authorized recovery operators.
@@ -15,6 +17,10 @@ The Worker addresses each coordinator by event ID, giving each event its own set
 ## Suppress a published participant’s name
 
 For a manifest-only participant, an authorized operator verifies the event ID, publication version and attempt ID against the signed room archive. Call the private database function `private.suppress_quiz_manifest_identity_v3(event_id, publication_version, attempt_id, actor_id, reason)` with the operator’s identity and the approved reason. The function accepts an activated live event with that exact version and preserves the first audit entry on retry. The periodic privacy refresh delivers the event-scoped attempt ID to result shards. Verify the alias on the public leaderboard after refresh. The canonical attempt suppression workflow remains available for origin-backed attempts.
+
+## Block an attempt before the archive cutoff
+
+An authorized platform operator with `operations.manage` verifies the event ID, publication version and attempt ID against the signed room archive. Run `private.block_quiz_manifest_attempt_v3(event_id, publication_version, attempt_id, actor_id, reason)` through the trusted service-role operator path after the initial exclusion snapshot pins that version. The function records the operator ID, reason and timestamp. Resending the same request preserves the original audit entry. Before activation, the decision also applies to candidate and winner eligibility. After activation, the function still accepts nonwinning attempts until PostgreSQL seals the final privacy revision. An activated award recipient or a new request after the cutoff requires separate operator escalation.
 
 ## Publication visibility
 

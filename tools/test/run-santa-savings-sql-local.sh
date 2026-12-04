@@ -80,11 +80,19 @@ CREATE TABLE public.transactions (
 CREATE TABLE public.customer_savings_contributions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), goal_id uuid, merchant_id uuid, customer_id uuid, wallet_transaction_id uuid,
   transaction_id uuid, amount numeric, source_type text, status text, processed_at timestamptz,
-  failed_at timestamptz, idempotency_key text, metadata jsonb, updated_at timestamptz, scheduled_for timestamptz,
+  failed_at timestamptz, failure_reason text, idempotency_key text, metadata jsonb, updated_at timestamptz, scheduled_for timestamptz,
   UNIQUE (merchant_id, idempotency_key)
 );
 GRANT ALL ON public.transactions, public.customer_savings_contributions, public.customer_savings_goals TO service_role;
 GRANT SELECT ON public.customer_saved_payment_methods TO service_role;
+GRANT ALL ON public.customer_wallet_transactions TO service_role;
+CREATE TABLE public.reconciliation_review (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), issue_type text, merchant_id uuid, txn_id uuid,
+  paystack_ref text, reason text, metadata jsonb, resolved_at timestamptz, resolution_notes text
+);
+CREATE UNIQUE INDEX reconciliation_review_open_test_idx
+  ON public.reconciliation_review (issue_type, txn_id) WHERE resolved_at IS NULL;
+GRANT ALL ON public.reconciliation_review TO service_role;
 CREATE TABLE public.customer_savings_events (goal_id uuid, merchant_id uuid, customer_id uuid, event_type text, actor_type text, metadata jsonb);
 SQL
 
@@ -98,8 +106,10 @@ SQL
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204195045_retire_expired_prior_day_santa_debits.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204195614_expose_santa_savings_exact_cutoff.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204204644_authorize_santa_debits_with_worker_receipt.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204210642_reconcile_stale_santa_debit_authorizations.sql"
 
 "${psql[@]}" -v santa_unsent_checks="$worktree/tools/test/santa-savings-unsent-debit.sql" \
+  -v santa_reconciliation_checks="$worktree/tools/test/santa-savings-debit-reconciliation.sql" \
   -v santa_aging_checks="$worktree/tools/test/santa-savings-debit-aging.sql" <<'SQL'
 INSERT INTO public.merchants VALUES ('10000000-0000-4000-8000-000000000001','ogabassey','Ogabassey QA');
 INSERT INTO public.customers VALUES
@@ -626,6 +636,10 @@ SAVEPOINT santa_aging;
 \i :santa_aging_checks
 ROLLBACK TO SAVEPOINT santa_aging;
 RELEASE SAVEPOINT santa_aging;
+SAVEPOINT santa_reconciliation;
+\i :santa_reconciliation_checks
+ROLLBACK TO SAVEPOINT santa_reconciliation;
+RELEASE SAVEPOINT santa_reconciliation;
 \i :santa_unsent_checks
 DELETE FROM public.customers WHERE id='20000000-0000-4000-8000-000000000002';
 DELETE FROM public.merchants WHERE id='10000000-0000-4000-8000-000000000001';

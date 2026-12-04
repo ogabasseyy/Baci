@@ -266,3 +266,9 @@ to show the original campaign snapshot.
 Santa auto-debit ends at the live campaign cutoff or at the end of the plan’s
 original maturity date in Lagos, whichever comes first. Extending the campaign
 to later calendar days does not extend existing debit authorizations.
+
+If a worker stops after authorizing a debit, the next reconciliation pass files
+an operator review and checks the original reference with Paystack’s read-only
+verification API. A verified payment uses the standard wallet credit and savings
+allocation. A verified failure closes the attempt. Missing, mismatched or
+nonterminal evidence keeps the review open and its payment keys reserved.

@@ -4,6 +4,7 @@ import {
   processSavingsGoal,
   type SavingsAutoDebitProcessDependencies,
 } from '@/lib/customer-savings-auto-debit-process';
+import { reconcileStaleSantaDebits } from '@/lib/customer-savings-auto-debit-reconciliation';
 import {
   getLagosParts,
   getSavingsAutoDebitPeriodKey,
@@ -147,6 +148,13 @@ export async function chargeDueCustomerSavingsGoals({
   supabase,
 }: ChargeDueInput): Promise<ChargeDueCustomerSavingsGoalsResult> {
   const santaPreparationSweepFailed = !(await sweepSantaPreparations(supabase));
+  await reconcileStaleSantaDebits({ supabase, creditWalletTopUpFn }).catch(
+    () => {
+      logger.error({
+        message: 'Could not review stale Santa Savings debit authorizations',
+      });
+    }
+  );
   const fetchLimit = Math.max(
     batchSize * AUTO_DEBIT_FETCH_MULTIPLIER,
     batchSize

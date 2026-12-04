@@ -31,7 +31,7 @@ it('sweeps old Santa preparations without selecting a due goal or charging a car
     results: [],
     skipped: 0,
   });
-  expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith(sweepRpc);
+  expect(supabase.rpc).toHaveBeenNthCalledWith(1, sweepRpc);
   expect(chargeAuthorizationFn).not.toHaveBeenCalled();
 });
 

@@ -145,6 +145,8 @@ export function createAutoDebitSupabase({
       ) => {
         if (name === 'retire_expired_prior_day_santa_debits')
           return Promise.resolve({ data: 0, error: null });
+        if (name === 'claim_stale_santa_debit_reviews')
+          return Promise.resolve({ data: [], error: null });
         if (name === 'savings_goal_ids_bound_to_primary')
           return Promise.resolve({ data: primaryBoundGoalIds, error: null });
         if (name === 'get_santa_savings_auto_debit_cutoff')

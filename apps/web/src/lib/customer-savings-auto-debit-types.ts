@@ -112,6 +112,11 @@ type SavingsAutoDebitDatabase = {
         Returns: string | null;
       };
       retire_expired_prior_day_santa_debits: { Args: never; Returns: number };
+      claim_stale_santa_debit_reviews: { Args: never; Returns: Json };
+      finish_santa_debit_review: {
+        Args: { p_review_id: string; p_outcome: 'settled' | 'failed' };
+        Returns: boolean;
+      };
       prepare_santa_savings_auto_debit: {
         Args: {
           p_merchant_id: string;

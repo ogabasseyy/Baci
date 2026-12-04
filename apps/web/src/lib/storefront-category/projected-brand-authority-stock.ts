@@ -23,7 +23,7 @@ export const BRAND_AUTHORITY_ELIGIBILITY_SELECT = `
 
 export interface BrandAuthorityEligibilityRow extends RawDbProduct {
   inventory_tracking_policy?: string | null;
-  inventory_anchor?: { inventory_tracking_policy: string | null }[];
+  inventory_anchor?: { inventory_tracking_policy?: string | null }[];
 }
 
 /** Eligibility only consumes stock at the product level, so variant products

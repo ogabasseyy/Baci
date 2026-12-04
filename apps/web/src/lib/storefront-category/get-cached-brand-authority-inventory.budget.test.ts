@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import { buildMerchantPublicationDataCacheTags } from '@/lib/merchant-publication-data-cache-tags';
 import {
-  category,
   counts,
   getCacheLifeMock,
+  getCacheTagMock,
   getSignal,
   load,
+  poolResponse,
   query,
-  readCategoryWithCache,
   readInventory,
+  readPool,
   rows,
   setupBrandInventoryTest,
 } from './brand-authority-inventory-budget.test-support';
@@ -25,25 +27,75 @@ describe('shared brand inventory work budget', () => {
   setupBrandInventoryTest();
   it.each([
     1000, 3000,
-  ])('keeps category freshness on the storefront profile for the %ims policy', async (timeoutMs) => {
+  ])('expires both available and unavailable pools on category or publication changes for the %ims policy', async (timeoutMs) => {
     await readInventory(timeoutMs);
     expect(getCacheLifeMock()).toHaveBeenCalledWith('storefront-page');
-    category.mockResolvedValueOnce(null);
+    readPool.mockResolvedValueOnce({ data: null, error: null });
     await expect(readInventory(timeoutMs)).rejects.toThrow(
       'category unavailable'
     );
-    expect(query.range).toHaveBeenCalledTimes(1);
+    expect(readPool).toHaveBeenCalledTimes(2);
+    const tags = [
+      'products',
+      'products-merchant-1',
+      'categories',
+      'categories-merchant-1',
+      'merchant-id-merchant-1',
+    ];
+    expect(vi.mocked(getCacheTagMock()).mock.calls).toEqual([tags, tags]);
+  });
+
+  it('uses the same merchant ID for cache invalidation and gateway filters', async () => {
+    const merchantId = ' merchant-1 ';
+    const publicationTags = buildMerchantPublicationDataCacheTags({
+      merchantId,
+      canonicalMerchantSlug: null,
+      identifiers: [],
+    });
+
+    await readInventory(1000, merchantId);
+
+    const cacheTags = vi.mocked(getCacheTagMock()).mock.calls.flat();
+    expect(cacheTags).toContain('products-merchant-1');
+    expect(cacheTags).toContain('categories-merchant-1');
+    expect(cacheTags.filter((tag) => publicationTags.includes(tag))).toEqual([
+      'merchant-id-merchant-1',
+    ]);
+    expect(query.eq).toHaveBeenCalledWith('merchant_id', 'merchant-1');
+    expect(query.eq).toHaveBeenCalledWith(
+      'store.pool.merchant_id',
+      'merchant-1'
+    );
+  });
+
+  it.each([
+    { merchantId: ' ', reason: 'blank', error: 'Invalid merchant ID' },
+    {
+      merchantId: 'é'.repeat(128),
+      reason: 'too large for a cache tag',
+      error: 'Merchant ID exceeds the publication cache tag limit',
+    },
+  ])('rejects a merchant ID that is $reason before caching or querying', async ({
+    merchantId,
+    error,
+  }) => {
+    await expect(readInventory(1000, merchantId)).rejects.toThrow(error);
+    expect(getCacheTagMock()).not.toHaveBeenCalled();
+    expect(readPool).not.toHaveBeenCalled();
   });
   it('bounds the query before hydration and shares destination category, stock and parent scope', async () => {
     expect((await load()).products).toEqual(rows);
-    expect(query.range).toHaveBeenCalledExactlyOnceWith(0, 300);
+    expect(query.range).toHaveBeenCalledExactlyOnceWith(0, 300, {
+      referencedTable: 'store.pool',
+    });
     expect(query.select).toHaveBeenCalledWith(expect.any(String));
     const select = query.select.mock.calls[0][0] as string;
     expect(select).not.toMatch(/description|images/);
     expect(query.eq).toHaveBeenCalledWith('merchant_id', 'merchant-1');
-    expect(query.eq).toHaveBeenCalledWith('status', 'active');
+    expect(query.eq).toHaveBeenCalledWith('store.pool.status', 'active');
     expect(query.or).toHaveBeenCalledWith(
-      'and(is_parent.eq.true,brand.ilike.Apple),and(parent_product_id.is.null,brand.ilike.Apple),and(is_parent.eq.true,brand.ilike.iPhone),and(parent_product_id.is.null,brand.ilike.iPhone)'
+      'and(is_parent.eq.true,brand.ilike.Apple),and(parent_product_id.is.null,brand.ilike.Apple),and(is_parent.eq.true,brand.ilike.iPhone),and(parent_product_id.is.null,brand.ilike.iPhone)',
+      { referencedTable: 'store.pool' }
     );
     expect(getSignal()).toBeInstanceOf(AbortSignal);
   });
@@ -53,7 +105,7 @@ describe('shared brand inventory work budget', () => {
       updated_at: '2026-10-27T12:00:00Z',
       product_key_specs: { chipset: 'A18' },
     };
-    query.range.mockResolvedValueOnce({ data: [row], count: 1, error: null });
+    readPool.mockResolvedValueOnce(poolResponse([row]));
     const result = await load();
     expect(result.latestUpdatedAt).toBe(row.updated_at);
     expect(result.products[0].product_key_specs).toEqual(row.product_key_specs);
@@ -62,13 +114,14 @@ describe('shared brand inventory work budget', () => {
     expect(select).toContain('product_key_specs (');
   });
   it('rejects oversized pool (301 rows) without hydration or count query', async () => {
-    query.range.mockResolvedValueOnce({
-      data: Array.from({ length: 301 }, (_, i) => ({
-        ...serializedRow,
-        id: `p-${i}`,
-      })),
-      error: null,
-    });
+    readPool.mockResolvedValueOnce(
+      poolResponse(
+        Array.from({ length: 301 }, (_, i) => ({
+          ...serializedRow,
+          id: `p-${i}`,
+        }))
+      )
+    );
     await expect(load()).rejects.toThrow('complete-pool budget');
     expect(counts).not.toHaveBeenCalled();
   });
@@ -78,52 +131,29 @@ describe('shared brand inventory work budget', () => {
         ...rows[0],
         id: `p-${i}`,
       }));
-      query.range.mockResolvedValueOnce({
-        data: products,
-        count: poolSize,
-        error: null,
-      });
+      readPool.mockResolvedValueOnce(poolResponse(products));
       expect((await load()).products).toHaveLength(poolSize);
     }
-    query.range.mockResolvedValueOnce({ data: [], count: 0, error: null });
+    readPool.mockResolvedValueOnce(poolResponse([]));
     expect((await load()).products).toEqual([]);
   });
   it('does not hydrate an oversized complete pool or issue a second page', async () => {
-    query.range.mockResolvedValueOnce({
-      data: Array.from({ length: 301 }, () => serializedRow),
-      count: 301,
-      error: null,
-    });
+    readPool.mockResolvedValueOnce(
+      poolResponse(Array.from({ length: 301 }, () => serializedRow))
+    );
     await expect(load()).rejects.toThrow('complete-pool budget');
     expect(query.range).toHaveBeenCalledTimes(1);
     expect(counts).not.toHaveBeenCalled();
   });
-  it('does not query inventory for inactive categories', async () => {
-    category.mockResolvedValueOnce(null);
+  it('rejects a category whose merchant is unavailable to anonymous reads', async () => {
+    readPool.mockResolvedValueOnce({ data: { store: null }, error: null });
     await expect(load()).rejects.toThrow('category unavailable');
-    expect(query.range).not.toHaveBeenCalled();
+    expect(counts).not.toHaveBeenCalled();
   });
-  it('aborts the total deadline and starts no late product read after category resolution', async () => {
-    vi.useFakeTimers();
-    let resolveCategory: (value: unknown) => void = () => {};
-    category.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveCategory = resolve;
-        })
-    );
-    const result = expect(load()).rejects.toThrow('timed out');
-    await vi.advanceTimersByTimeAsync(1000);
-    await result;
-    expect(getSignal()?.aborted).toBe(true);
-    resolveCategory({ id: 'c-1' });
-    await vi.advanceTimersByTimeAsync(1);
-    expect(query.range).not.toHaveBeenCalled();
-  });
-  it('aborts during product fetch and prevents late hydration', async () => {
+  it('aborts a stalled category pool and prevents late hydration', async () => {
     vi.useFakeTimers();
     let resolveRows: (value: unknown) => void = () => {};
-    query.range.mockImplementationOnce(
+    readPool.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           resolveRows = resolve;
@@ -133,16 +163,13 @@ describe('shared brand inventory work budget', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await result;
     expect(getSignal()?.aborted).toBe(true);
-    resolveRows({ data: [serializedRow], count: 1, error: null });
+    resolveRows(poolResponse([serializedRow]));
     await vi.advanceTimersByTimeAsync(1);
     expect(counts).not.toHaveBeenCalled();
   });
   it('aborts hydration with the same client signal and rejects late results', async () => {
     vi.useFakeTimers();
-    query.range.mockResolvedValueOnce({
-      data: [serializedRow],
-      error: null,
-    });
+    readPool.mockResolvedValueOnce(poolResponse([serializedRow]));
     counts.mockImplementationOnce(() => new Promise(() => {}));
     const result = expect(load()).rejects.toThrow('timed out');
     await vi.advanceTimersByTimeAsync(1000);
@@ -151,7 +178,7 @@ describe('shared brand inventory work budget', () => {
     expect(getSignal()?.aborted).toBe(true);
   });
   it('propagates database errors without returning a partial pool', async () => {
-    query.range.mockResolvedValueOnce({
+    readPool.mockResolvedValueOnce({
       data: null,
       error: new Error('db error'),
     });
@@ -176,7 +203,7 @@ describe('shared brand inventory work budget', () => {
     expect(isExpectedBrandAuthorityInventoryRejection(undefined)).toBe(false);
   });
   it('throws ExpectedBrandAuthorityInventoryRejectionError for oversized pool and unavailable category', async () => {
-    category.mockResolvedValueOnce(null);
+    readPool.mockResolvedValueOnce({ data: null, error: null });
     let caught: unknown;
     try {
       await load();
@@ -188,11 +215,9 @@ describe('shared brand inventory work budget', () => {
       ExpectedBrandAuthorityInventoryRejectionError
     );
 
-    query.range.mockResolvedValueOnce({
-      data: Array.from({ length: 301 }, () => rows[0]),
-      count: 301,
-      error: null,
-    });
+    readPool.mockResolvedValueOnce(
+      poolResponse(Array.from({ length: 301 }, () => rows[0]))
+    );
     caught = undefined;
     try {
       await load();
@@ -203,15 +228,5 @@ describe('shared brand inventory work budget', () => {
     expect(caught).toBeInstanceOf(
       ExpectedBrandAuthorityInventoryRejectionError
     );
-  });
-  it('scopes category read caching to merchant categories', async () => {
-    category.mockResolvedValueOnce({ id: 'cat-1', name: 'Smartphones' });
-    const result = await readCategoryWithCache(
-      'merchant-1',
-      'smartphones',
-      1000
-    );
-    expect(result).toEqual({ id: 'cat-1', name: 'Smartphones' });
-    expect(getCacheLifeMock()).toHaveBeenCalledWith('storefront-page');
   });
 });

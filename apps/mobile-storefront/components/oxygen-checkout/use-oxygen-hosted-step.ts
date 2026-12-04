@@ -36,6 +36,7 @@ export function useOxygenHostedStep({
   const [requesting, setRequesting] = useState(false);
   const requestedAttempt = useRef<number | null>(null);
   const opened = useRef<string | null>(null);
+  const dismissedSelfie = useRef<string | null>(null);
   const lastStatus = useRef<string | null>(null);
   const latestRef = useRef({ hosted, snapshot });
   latestRef.current = { hosted, snapshot };
@@ -130,8 +131,10 @@ export function useOxygenHostedStep({
       !disabled &&
       ready &&
       state.validated &&
+      !state.bookingReference &&
       state.selfieUrl &&
       state.kyc?.selfie_status !== 'DONE' &&
+      dismissedSelfie.current !== snapshot.workflowId &&
       opened.current !== state.selfieUrl
     ) {
       opened.current = state.selfieUrl;
@@ -142,6 +145,7 @@ export function useOxygenHostedStep({
     ready,
     snapshot.workflowId,
     state.validated,
+    state.bookingReference,
     state.selfieUrl,
     state.kyc?.selfie_status,
     hosted,
@@ -210,6 +214,7 @@ export function useOxygenHostedStep({
     await controller.pollHostedStatus();
   }
   function close() {
+    if (hosted === 'selfie') dismissedSelfie.current = snapshot.workflowId;
     setHosted(null);
     if (
       hosted === 'payment' &&

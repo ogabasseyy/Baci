@@ -1,8 +1,8 @@
 import { withTimeout } from '@baci/shared';
 import type { OxygenMobileCapabilities } from '@baci/shared/oxygen';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useRef, useState } from 'react';
-import { AppState, Text, View } from 'react-native';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { AppState, Linking, Text, View } from 'react-native';
 import { useOxygenColors } from './OxygenFormPrimitives';
 import { OxygenHostedHeader } from './OxygenHostedHeader';
 import { OxygenSelfieRecovery } from './OxygenSelfieRecovery';
@@ -25,6 +25,7 @@ export interface OxygenHostedSurfaceProps {
     'hostedOrigins' | 'selfieOrigins'
   >;
   active: boolean;
+  autoOpenSelfie?: boolean;
   onRefresh: () => Promise<unknown>;
   onExit: () => void;
   sessionExpired?: boolean;
@@ -42,6 +43,7 @@ function HostedSurface({
   kind,
   capabilities,
   active,
+  autoOpenSelfie = false,
   onRefresh,
   onExit,
   sessionExpired = false,
@@ -54,6 +56,8 @@ function HostedSurface({
   const [autoPaused, setAutoPaused] = useState(false);
   const [phase, setPhase] = useState<'opening' | 'checking' | null>(null);
   const openingBrowser = useRef(false);
+  const selfieLaunchAttempted = useRef(false);
+  const selfieBrowserFailed = useRef(false);
   const awaitingBrowserReturn = useRef(false);
   const refreshCallback = useRef(onRefresh);
   refreshCallback.current = onRefresh;
@@ -125,11 +129,24 @@ function HostedSurface({
   }
 
   async function openBrowser() {
-    if (!available || openingBrowser.current) return;
+    if (
+      !available ||
+      openingBrowser.current ||
+      (kind === 'selfie' && AppState.currentState !== 'active')
+    )
+      return;
+    selfieLaunchAttempted.current = true;
     openingBrowser.current = true;
     setPhase('opening');
     setError('');
     try {
+      // On an explicit retry after a failed native handoff, use the system
+      // browser with the same allowlisted session link.
+      if (kind === 'selfie' && selfieBrowserFailed.current) {
+        awaitingBrowserReturn.current = true;
+        await Linking.openURL(url);
+        return;
+      }
       // Launch only the current pinned workflow link. The browser handles redirects.
       const result = await WebBrowser.openBrowserAsync(url);
       if (result.type === 'locked') throw new Error('Browser already open');
@@ -141,14 +158,29 @@ function HostedSurface({
       if (kind === 'selfie') recordOxygenSelfieDiagnostic('browser_returned');
       await checkStatus();
     } catch {
-      if (kind === 'selfie')
+      if (kind === 'selfie') {
+        selfieBrowserFailed.current = true;
+        awaitingBrowserReturn.current = false;
         recordOxygenSelfieDiagnostic('browser_open_failed');
+      }
       setError('The provider page could not open. Your progress is saved.');
     } finally {
       openingBrowser.current = false;
       setPhase(null);
     }
   }
+
+  const launchSelfie = useEffectEvent(() => {
+    if (!selfieLaunchAttempted.current) void openBrowser();
+  });
+  useEffect(() => {
+    if (kind !== 'selfie' || !autoOpenSelfie || !available) return;
+    if (AppState.currentState === 'active') launchSelfie();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') launchSelfie();
+    });
+    return () => subscription.remove();
+  }, [kind, autoOpenSelfie, available]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -185,7 +217,9 @@ function HostedSurface({
                   ? 'Opening Oxygen…'
                   : phase === 'checking'
                     ? 'Checking status…'
-                    : 'Continue to Oxygen'
+                    : kind === 'selfie'
+                      ? 'Start selfie'
+                      : 'Continue to Oxygen'
               }
               disabled={phase !== null}
               onPress={() => void openBrowser()}

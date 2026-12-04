@@ -70,9 +70,18 @@ it('does not advance KYC for an unconfirmed selfie, and does not reopen after Ba
   await act(async () => result.current.refresh());
   expect(execute).not.toHaveBeenCalled();
   act(() => result.current.close());
-  rerender({ ...options });
+  const renewed = {
+    ...options.snapshot,
+    state: {
+      ...options.snapshot.state,
+      selfieUrl: 'https://selfie.example/renewed',
+    },
+  };
+  rerender({ ...options, snapshot: renewed });
   expect(result.current.hosted).toBeNull();
   expect(refresh).toHaveBeenCalledTimes(1);
+  act(() => result.current.open('selfie'));
+  expect(result.current.hosted).toBe('selfie');
 });
 it('preserves the OTP success hold before opening an existing selfie link', () => {
   const { options, execute } = setup(false);

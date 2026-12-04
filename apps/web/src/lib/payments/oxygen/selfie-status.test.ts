@@ -117,3 +117,19 @@ it('does not treat NOT_DONE or a malformed response as confirmation', async () =
     readOxygenSelfieStatus(user, makeWorker, { call }, 'partner', id)
   ).rejects.toThrow();
 });
+
+it('returns saved completion after KYC recovery has removed the selfie link', async () => {
+  m.read.mockResolvedValueOnce({
+    ...snapshot,
+    state: {
+      validated: true,
+      applicationReference: id,
+      kyc: { selfie_status: 'DONE' },
+    },
+  });
+  await expect(
+    readOxygenSelfieStatus(user, makeWorker, { call }, 'partner', id)
+  ).resolves.toMatchObject({ confirmed: true });
+  expect(call).not.toHaveBeenCalled();
+  expect(makeWorker).not.toHaveBeenCalled();
+});

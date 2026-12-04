@@ -21,10 +21,18 @@ export async function readOxygenSelfieStatus(
   if (
     !current.executionEnabled ||
     !current.state.validated ||
-    !current.state.selfieUrl ||
+    !current.state.applicationReference ||
     current.state.bookingReference
   )
     throw new Error('Selfie unavailable');
+  if (!current.state.selfieUrl) {
+    assertOxygenProviderEnvironment(provider, current.environment);
+    // The provider can confirm an existing selfie while replacing an expired
+    // link. The journal saves that KYC result and clears the obsolete URL.
+    if (current.state.kyc?.selfie_status === 'DONE')
+      return { confirmed: true, checkedAt: new Date().toISOString() };
+    throw new Error('Selfie unavailable');
+  }
   const worker = await workerClient();
   const scoped = oxygenRuntimeSnapshotSchema.parse(
     await oxygenRuntimeRpc(worker, 'worker_status', workflowId)

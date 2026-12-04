@@ -149,9 +149,7 @@ it('offers selfie recovery when a link expires and launches only the replacement
       onRenew={onRenew}
     />
   );
-  expect(
-    screen.queryByRole('button', { name: 'Continue to Oxygen' })
-  ).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Start selfie' })).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(onRenew).toHaveBeenCalledTimes(1);
   expect(openBrowser).not.toHaveBeenCalled();
@@ -162,7 +160,9 @@ it('offers selfie recovery when a link expires and launches only the replacement
   view.rerender(
     <OxygenHostedSurface {...props} url="https://selfie.example/fresh" />
   );
-  await act(async () => continueToOxygen());
+  await act(async () =>
+    fireEvent.press(screen.getByRole('button', { name: 'Start selfie' }))
+  );
   expect(openBrowser).toHaveBeenCalledWith('https://selfie.example/fresh');
   expect(recordOxygenSelfieDiagnostic).toHaveBeenCalledWith('browser_returned');
   expect(props.onRefresh).toHaveBeenCalledTimes(1);

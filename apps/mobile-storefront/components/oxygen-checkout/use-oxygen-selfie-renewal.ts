@@ -97,6 +97,8 @@ export function useOxygenSelfieRenewal(options: Options) {
       } else {
         await p.controller.execute({ action: 'selfie_link' });
         const state = p.controller.getState();
+        if (!state.error && state.snapshot?.state.kyc?.selfie_status === 'DONE')
+          return;
         const fresh = state.snapshot?.state.selfieUrl;
         const expiry = oxygenSelfieExpiresAt(fresh);
         if (

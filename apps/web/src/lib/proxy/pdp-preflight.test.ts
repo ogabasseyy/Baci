@@ -38,13 +38,15 @@ describe('PDP preflight', () => {
     ).resolves.toBeNull();
   });
 
-  it('redirects a confirmed canonical alias and suppresses the later hard-404', async () => {
+  it('308-redirects a confirmed alias with selection parameters and skips the hard-404', async () => {
     vi.mocked(getStorefrontProductCanonicalRedirectResult).mockResolvedValue({
       kind: 'redirect',
       redirectPath: '/phones/iphone-15',
     });
     const result = await resolveStorefrontPdpCanonicalRedirect(
-      new NextRequest('https://shop.example/phones/old-iphone'),
+      new NextRequest(
+        'https://shop.example/phones/old-iphone?variant_id=v1&offer_id=o1'
+      ),
       '/phones/old-iphone',
       'shop.example',
       'shop'
@@ -52,7 +54,7 @@ describe('PDP preflight', () => {
     expect(result.skipHardNotFound).toBe(true);
     expect(result.response?.status).toBe(308);
     expect(result.response?.headers.get('location')).toBe(
-      'https://shop.example/phones/iphone-15'
+      'https://shop.example/phones/iphone-15?variant_id=v1&offer_id=o1'
     );
   });
 

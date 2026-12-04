@@ -8,6 +8,8 @@ import {
 } from '@/schemas/santa-savings';
 import { useAuthStore } from '@/stores/auth-store';
 
+const SANTA_REFRESH_INTERVAL_MS = 15_000;
+
 export type SantaPlanSetup = {
   targetPercent: number;
   deadline: string;
@@ -15,20 +17,35 @@ export type SantaPlanSetup = {
   autoDebitEnabled: boolean;
 };
 
-export function useSantaSavings(watch = false) {
+export function useSantaSavings(
+  watch: boolean | 'wallet' = false,
+  active = true
+) {
   const isAuthInitialized = useAuthStore((state) => state.isInitialized);
   const userId = useAuthStore((state) => state.user?.id);
   const authMerchantId = useAuthStore((state) => state.merchantId);
   const merchantId = pickMerchantId(authMerchantId, CONFIG.MERCHANT_ID);
   const merchantSlug = CONFIG.MERCHANT_SLUG;
   const queryKey = ['santa-savings', merchantId, merchantSlug, userId] as const;
+  const isWallet = watch === 'wallet';
   const campaign = useQuery({
     enabled: Boolean(
-      isAuthInitialized && userId && (merchantId || merchantSlug)
+      active && isAuthInitialized && userId && (merchantId || merchantSlug)
     ),
     queryKey,
     retry: false,
-    refetchInterval: watch ? 15_000 : false,
+    // Wallet re-enables the query when it regains focus or the app resumes.
+    ...(isWallet ? { staleTime: 0 } : {}),
+    refetchInterval: isWallet
+      ? (query) => {
+          const phase = query.state.data?.phase;
+          return phase === 'upcoming' || phase === 'open'
+            ? SANTA_REFRESH_INTERVAL_MS
+            : false;
+        }
+      : watch
+        ? SANTA_REFRESH_INTERVAL_MS
+        : false,
     queryFn: async ({ signal }) =>
       santaCampaignSchema.parse(
         await getCustomerSavingsApiClient().fetchJson({

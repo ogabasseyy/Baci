@@ -1,10 +1,18 @@
 import { expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { useAppActive } from '@/components/storefront/use-app-active';
 import { useSantaSavings } from '@/lib/santa-savings';
 import { SantaSavingsWalletEntry } from './SantaSavingsWalletEntry';
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+const mockUseIsFocused = jest.fn(() => true);
+jest.mock('expo-router', () => ({
+  useIsFocused: () => mockUseIsFocused(),
+  useRouter: () => ({ push: mockPush }),
+}));
+jest.mock('@/components/storefront/use-app-active', () => ({
+  useAppActive: jest.fn(() => true),
+}));
 jest.mock('@/lib/santa-savings', () => ({
   useSantaSavings: jest.fn(),
 }));
@@ -21,6 +29,25 @@ function showCampaign(
     userId: 'user-1',
   });
 }
+
+it('only watches the campaign when Wallet is focused and the app is active', () => {
+  showCampaign({
+    data: { phase: 'upcoming', plan: null, autoDebitEnabled: false },
+  });
+  const view = render(<SantaSavingsWalletEntry />);
+  expect(useSantaSavings).toHaveBeenLastCalledWith('wallet', true);
+
+  mockUseIsFocused.mockReturnValueOnce(false);
+  view.rerender(<SantaSavingsWalletEntry />);
+  expect(useSantaSavings).toHaveBeenLastCalledWith('wallet', false);
+
+  jest.mocked(useAppActive).mockReturnValueOnce(false);
+  view.rerender(<SantaSavingsWalletEntry />);
+  expect(useSantaSavings).toHaveBeenLastCalledWith('wallet', false);
+
+  view.rerender(<SantaSavingsWalletEntry />);
+  expect(useSantaSavings).toHaveBeenLastCalledWith('wallet', true);
+});
 
 it.each([
   'disabled',

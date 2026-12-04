@@ -11,8 +11,12 @@ const mockUseQuery =
   jest.fn<
     (options: {
       enabled: boolean;
-      refetchInterval: number | false;
+      refetchInterval:
+        | number
+        | false
+        | ((query: { state: { data?: { phase: string } } }) => number | false);
       queryFn: (input: { signal: AbortSignal }) => Promise<unknown>;
+      staleTime?: number;
     }) => void
   >();
 jest.mock('@tanstack/react-query', () => ({
@@ -55,4 +59,32 @@ it('queries only after auth hydrates and watches enrollment when requested', asy
     query: { merchantId: null, merchantSlug: 'ogabassey' },
     signal,
   });
+});
+
+it('refreshes Wallet on entry and only polls an upcoming or open campaign', () => {
+  mockAuthState.isInitialized = true;
+  mockAuthState.user = { id: 'qa-shopper' };
+  const view = renderHook(
+    ({ active }: { active: boolean }) => useSantaSavings('wallet', active),
+    { initialProps: { active: false } }
+  );
+  expect(mockUseQuery).toHaveBeenLastCalledWith(
+    expect.objectContaining({ enabled: false })
+  );
+
+  view.rerender({ active: true });
+  expect(mockUseQuery).toHaveBeenLastCalledWith(
+    expect.objectContaining({ enabled: true, staleTime: 0 })
+  );
+
+  const interval = mockUseQuery.mock.lastCall?.[0].refetchInterval;
+  expect(typeof interval).toBe('function');
+  if (typeof interval !== 'function') return;
+  for (const phase of ['upcoming', 'open']) {
+    expect(interval({ state: { data: { phase } } })).toBe(15_000);
+  }
+  for (const phase of ['disabled', 'closed']) {
+    expect(interval({ state: { data: { phase } } })).toBe(false);
+  }
+  expect(interval({ state: {} })).toBe(false);
 });

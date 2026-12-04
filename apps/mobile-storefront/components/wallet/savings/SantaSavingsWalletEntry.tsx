@@ -1,12 +1,15 @@
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { Pressable, Text } from 'react-native';
+import { useAppActive } from '@/components/storefront/use-app-active';
 import { useSantaSavings } from '@/lib/santa-savings';
 import { formatSantaCampaignRange } from '@/lib/santa-savings-dates';
 import { santaStyles as styles } from './santa-savings.styles';
 
 export function SantaSavingsWalletEntry() {
   const router = useRouter();
-  const { campaign } = useSantaSavings();
+  const isFocused = useIsFocused();
+  const isAppActive = useAppActive();
+  const { campaign } = useSantaSavings('wallet', isFocused && isAppActive);
   const status = campaign.data;
   if (!status && campaign.isError) {
     return (

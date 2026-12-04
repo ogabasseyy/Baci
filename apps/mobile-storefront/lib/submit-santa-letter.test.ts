@@ -30,3 +30,19 @@ it('binds letter submission to the customer and merchant with CSRF protection', 
     query: { merchantId: 'qa-merchant', merchantSlug: 'ogabassey' },
   });
 });
+
+it('uses the merchant slug when the shopper has no merchant ID', async () => {
+  mockFetch.mockResolvedValueOnce({ decision: 'review', verifiedAmount: 800 });
+
+  await submitSantaLetter(
+    { userId: 'qa-shopper', merchantId: null, merchantSlug: 'ogabassey' },
+    { letter: 'Dear Santa', goodDeed: 'I helped a neighbour.' }
+  );
+
+  expect(mockFetch).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      expectedUserId: 'qa-shopper',
+      query: { merchantId: undefined, merchantSlug: 'ogabassey' },
+    })
+  );
+});

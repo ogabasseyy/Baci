@@ -20,7 +20,7 @@ export async function submitSantaLetter(
       method: 'POST',
       path: SANTA_SAVINGS_API_PATH,
       query: {
-        merchantId: identity.merchantId,
+        merchantId: identity.merchantId ?? undefined,
         merchantSlug: identity.merchantSlug,
       },
     })

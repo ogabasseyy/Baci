@@ -1,12 +1,12 @@
 import 'server-only';
-import { preconnect, prefetchDNS, preload } from 'react-dom';
+import { preload } from 'react-dom';
 import {
   OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 import {
   isOgabasseyCdnImageUrl,
   rewriteOgabasseyTransformUrlFormat,
@@ -111,8 +111,7 @@ export function preloadOgabasseyPdpProductResources({
   // this when the resolved image actually lives on the CDN so cold loads for
   // non-CDN merchants don't open an unused connection.
   if (isOgabasseyCdnImageUrl(src)) {
-    prefetchDNS(OGABASSEY_CDN_ORIGIN);
-    preconnect(OGABASSEY_CDN_ORIGIN);
+    prefetchOgabasseyCdnDns();
   }
 
   // Keep PDP image hints out of the page body. Next/Vercel resume can drift

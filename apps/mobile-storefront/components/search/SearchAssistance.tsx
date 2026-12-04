@@ -6,13 +6,14 @@ import {
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, ScrollView, Text } from 'react-native';
 import type Colors from '@/constants/Colors';
+import { resolveSearchAssistanceCurrency } from './search-assistance-currency';
 export default function SearchAssistance({
   query,
   resultQuery,
   products,
   onApply,
   colors,
-  currency = 'NGN',
+  currency,
   activeFilters = {},
 }: {
   query: string;
@@ -28,7 +29,7 @@ export default function SearchAssistance({
     resultQuery,
     products,
     {
-      currency,
+      currency: resolveSearchAssistanceCurrency(currency),
       activeFilters,
     }
   );

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import type { useSearchAssistance } from '@/hooks/use-search-assistance';
 import SearchAssistance from './SearchAssistance';
+import { resolveSearchAssistanceCurrency } from './search-assistance-currency';
 
 export default function SearchAssistanceSuggestions({
   assistance,
@@ -36,9 +37,9 @@ export default function SearchAssistanceSuggestions({
       filters?.minPrice !== undefined
   );
   const budget = filters?.maxPrice;
+  const currency = resolveSearchAssistanceCurrency(props.currency);
   const needsCurrency =
-    !props.currency &&
-    (budget !== undefined || filters?.minPrice !== undefined);
+    !currency && (budget !== undefined || filters?.minPrice !== undefined);
   const canApply =
     !needsCurrency &&
     (hasOtherFilters ||
@@ -47,8 +48,8 @@ export default function SearchAssistanceSuggestions({
         proposal.query.trim().toLowerCase() !==
           props.query.trim().toLowerCase()));
   const applyLabel =
-    budget !== undefined && !hasOtherFilters && props.currency
-      ? `Apply ${formatMoney(budget, props.currency, { minimumFractionDigits: 0 })} limit`
+    budget !== undefined && !hasOtherFilters && currency
+      ? `Apply ${formatMoney(budget, currency, { minimumFractionDigits: 0 })} limit`
       : 'Apply search suggestions';
   return (
     <View>

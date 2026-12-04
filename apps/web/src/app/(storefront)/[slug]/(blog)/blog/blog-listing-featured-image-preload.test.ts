@@ -54,13 +54,13 @@ describe('preloadBlogListingFeaturedImage', () => {
     vi.clearAllMocks();
   });
 
-  it('preconnects the CDN and preloads the AVIF tier the featured-story picture paints for CDN heroes', () => {
+  it('prefetches CDN DNS and preloads the AVIF tier the featured-story picture paints for CDN heroes', () => {
     preloadBlogListingFeaturedImage(
       'https://cdn.ogabassey.com/core-assets/blog/post/hero.jpg'
     );
 
     expect(prefetchDNS).toHaveBeenCalledWith('https://cdn.ogabassey.com');
-    expect(preconnect).toHaveBeenCalledWith('https://cdn.ogabassey.com');
+    expect(preconnect).not.toHaveBeenCalled();
 
     // Explicit `format=avif` twin at the 750 preload width — never the
     // poisonable `format=auto` body (Cloudflare Free ignores Vary: Accept).

@@ -23,6 +23,10 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('@/lib/posthog/wait-for-lcp', () => ({
+  waitForLcpWindowEnd: () => Promise.resolve(),
+}));
+
 vi.mock('@/lib/posthog/report-web-vital', () => ({
   reportPostHogWebVital: mocks.reportPostHogWebVital,
 }));

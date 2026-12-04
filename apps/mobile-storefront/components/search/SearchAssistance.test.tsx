@@ -22,6 +22,7 @@ describe('SearchAssistance', () => {
       />
     );
     expect(screen.getByTestId('search-suggestion-row')).toBeTruthy();
+    expect(screen.queryByLabelText(/Search suggestion: Up to/)).toBeNull();
     fireEvent.press(screen.getByLabelText('Search suggestion: Used iphone'));
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({

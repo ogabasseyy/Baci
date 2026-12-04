@@ -12,11 +12,19 @@ function setDocumentPrerendering(value: boolean): void {
 describe('DeferredPageViewTracker', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubGlobal(
+      'PerformanceObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
   });
 
   afterEach(() => {
     vi.runOnlyPendingTimers();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     Reflect.deleteProperty(document, 'prerendering');
   });
 
@@ -38,7 +46,7 @@ describe('DeferredPageViewTracker', () => {
     expect(loadTrackerModule).not.toHaveBeenCalled();
 
     act(() => {
-      vi.advanceTimersByTime(599);
+      vi.advanceTimersByTime(4999);
     });
 
     expect(screen.queryByText('Tracking merchant-1')).not.toBeInTheDocument();
@@ -125,7 +133,7 @@ describe('DeferredPageViewTracker', () => {
     });
 
     await act(async () => {
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(5000);
       await Promise.resolve();
     });
 

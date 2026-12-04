@@ -112,3 +112,18 @@ it.each([
   expect(screen.getByText(proposal.explanation)).toBeTruthy();
   expect(screen.queryByText('Apply search suggestions')).toBeNull();
 });
+
+it('withholds a budget when the storefront currency is malformed', () => {
+  render(
+    <SearchAssistanceSuggestions
+      {...props}
+      currency="not-a-currency"
+      assistance={{
+        ...assistance,
+        proposal: { ...proposal, filters: { maxPrice: 300 } },
+      }}
+    />
+  );
+  expect(screen.getByText(proposal.explanation)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Apply/ })).toBeNull();
+});

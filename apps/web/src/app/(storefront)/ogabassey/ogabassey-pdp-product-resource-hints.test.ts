@@ -207,7 +207,7 @@ describe('OgabasseyPdpProductResourceHints', () => {
     expect(mockPreload).not.toHaveBeenCalled();
   });
 
-  it('preconnects and prefetches DNS for the CDN origin alongside the hero preload for a CDN-hosted image', () => {
+  it('prefetches DNS without duplicating the HTTP preconnect for the CDN origin alongside the hero preload for a CDN-hosted image', () => {
     const productImage =
       'https://cdn.ogabassey.com/core-assets/products/lenovo-legion.avif';
 
@@ -217,8 +217,7 @@ describe('OgabasseyPdpProductResourceHints', () => {
 
     expect(mockPrefetchDNS).toHaveBeenCalledTimes(1);
     expect(mockPrefetchDNS).toHaveBeenCalledWith(OGABASSEY_CDN_ORIGIN);
-    expect(mockPreconnect).toHaveBeenCalledTimes(1);
-    expect(mockPreconnect).toHaveBeenCalledWith(OGABASSEY_CDN_ORIGIN);
+    expect(mockPreconnect).not.toHaveBeenCalled();
     expect(mockPreload).toHaveBeenCalledTimes(1);
   });
 

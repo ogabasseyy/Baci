@@ -12,7 +12,8 @@ export interface SearchSuggestion {
   proposal: SearchAssistanceProposal;
 }
 export interface CatalogSearchSuggestionOptions {
-  currency?: string;
+  /** Null withholds budget suggestions until the storefront currency is known. */
+  currency?: string | null;
   /** When supplied, suggest only filters that narrow the current selection. */
   activeFilters?: SearchAssistanceProposal['filters'];
 }
@@ -82,7 +83,11 @@ export function buildCatalogSearchSuggestions(
     .map((product) => product.price)
     .filter((price) => Number.isFinite(price) && price > 0)
     .sort((a, b) => a - b);
-  if (prices.length > 1 && prices[0] < prices[prices.length - 1]) {
+  if (
+    options?.currency !== null &&
+    prices.length > 1 &&
+    prices[0] < prices[prices.length - 1]
+  ) {
     const currency = options?.currency?.trim() || 'NGN';
     const median = prices[Math.floor((prices.length - 1) / 2)];
     // Fixed ₦100k steps only fit naira-scale catalogs; other currencies

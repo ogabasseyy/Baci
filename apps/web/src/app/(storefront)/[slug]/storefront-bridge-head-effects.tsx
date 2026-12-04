@@ -1,12 +1,11 @@
 import { Suspense } from 'react';
-import * as ReactDOM from 'react-dom';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
 import { DeferredGoogleStoreWidget } from '@/components/analytics/deferred-google-store-widget';
 import { GoogleAnalytics } from '@/components/analytics/google-analytics';
 import { StorefrontPixels } from '@/components/analytics/storefront-pixels';
 import { DeferredCookieConsent } from '@/components/storefront/deferred-cookie-consent';
 import { DeferredPageViewTracker } from '@/components/storefront/deferred-page-view-tracker';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 import { StorefrontChromeRuntime } from '@/components/storefront/ogabassey/storefront-chrome-runtime';
 import {
   getOgabasseyBasePath,
@@ -44,8 +43,7 @@ export function StorefrontBridgeHeadEffects({
     : false;
 
   if (isOgabassey) {
-    ReactDOM.prefetchDNS(OGABASSEY_CDN_ORIGIN);
-    ReactDOM.preconnect(OGABASSEY_CDN_ORIGIN);
+    prefetchOgabasseyCdnDns();
   }
 
   return (

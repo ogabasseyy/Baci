@@ -1,6 +1,5 @@
-import { preconnect, prefetchDNS } from 'react-dom';
 import { OgabasseyPdpProductResourceHints } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-resource-hints';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { isOgabasseyCdnImageUrl } from '@/lib/ogabassey-cdn-image-url';
@@ -21,8 +20,7 @@ export async function ResponsiveProductImageHint({
   if (slug.toLowerCase() !== OGABASSEY_DOMAIN.toLowerCase()) return null;
 
   // Start the image connection while the catalogue resolves its exact offer.
-  prefetchDNS(OGABASSEY_CDN_ORIGIN);
-  preconnect(OGABASSEY_CDN_ORIGIN);
+  prefetchOgabasseyCdnDns();
 
   const route = await getProductRouteControl(slug, category, productSlug);
   const result = route?.result;

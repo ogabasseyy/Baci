@@ -46,6 +46,25 @@ describe('useSharedCart link', () => {
     vi.mocked(fetchSharedCartProducts).mockResolvedValue(new Map());
   });
 
+  it('skips the guest fetch when the first tenant binding bumps the generation', async () => {
+    writeCartSessionHint(MERCHANT_ID, '0');
+    mockAdopted();
+    const { result, rerender } = renderHook(
+      ({ pending, generation }) =>
+        useSharedCart({
+          bindingPending: pending,
+          enabled: !pending,
+          merchantId: MERCHANT_ID,
+          merchantSlug: SLUG,
+          sessionGeneration: generation,
+        }),
+      { initialProps: { pending: true, generation: 1 } }
+    );
+    rerender({ pending: false, generation: 2 });
+    await waitFor(() => expect(result.current.importStatus).toBe('skipped'));
+    expect(fetchSharedCartSnapshot).not.toHaveBeenCalled();
+  });
+
   it('shows the cached cart instantly, then adopts the server snapshot', async () => {
     saveCartToStorage(
       [cartItem({ id: 'cached-1', name: 'Cached', price: 50, quantity: 2 })],

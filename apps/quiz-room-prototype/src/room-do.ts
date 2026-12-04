@@ -890,7 +890,6 @@ export class QuizRoomEngine {
   startAttempt(input: StartAttemptInput): QuizWireAttemptResponse {
     this.appCounters.roomRequests += 1;
     const nowMs = input.nowMs ?? Date.now();
-    this.controlState.assertFreshForNewStart(nowMs);
 
     if (input.ticket.roomId !== this.roomId) {
       throw new QuizRoomError(
@@ -902,12 +901,15 @@ export class QuizRoomEngine {
 
     return this.storage.transactionSync(() => {
       const config = this.requireConfigSync();
-      if (usesEdgeAdmissions(config)) {
+      const edgeAdmissionEnabled = usesEdgeAdmissions(config);
+      if (edgeAdmissionEnabled) {
         assertAdmissionEligible(
           this.controlState.getSnapshot(),
           input.ticket,
           nowMs
         );
+      } else {
+        this.controlState.assertFreshForNewStart(nowMs);
       }
 
       const alarmState = this.getAlarmStateSync(config);
@@ -936,10 +938,7 @@ export class QuizRoomEngine {
       ) {
         throw new QuizRoomError('QZ400', 'quiz_rules_acceptance_required', 400);
       }
-      if (
-        usesEdgeAdmissions(config) &&
-        input.ticket.expiresAtMs < config.endsAtMs
-      ) {
+      if (edgeAdmissionEnabled && input.ticket.expiresAtMs < config.endsAtMs) {
         throw new QuizRoomError(
           'QUIZ_PASS_INVALID',
           'Refresh your quiz player pass',

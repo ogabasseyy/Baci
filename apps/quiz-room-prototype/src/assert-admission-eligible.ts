@@ -3,6 +3,7 @@ import {
   DEFAULT_CONTROL_STATE_MAX_AGE_MS,
   QuizControlStateStore,
 } from './control-state';
+import { isAdmissionSourceFresh } from './is-admission-source-fresh';
 
 export function assertAdmissionEligible(
   source: QuizControlStateSnapshot | QuizControlStateStore | null,
@@ -21,11 +22,7 @@ export function assertAdmissionEligible(
     !state ||
     !Array.isArray(state.admissionAgeBlockedCustomerIds) ||
     !state.admissionEmailRevisionByCustomer ||
-    typeof confirmed !== 'number' ||
-    !Number.isSafeInteger(confirmed) ||
-    confirmed <= 0 ||
-    confirmed > nowMs ||
-    nowMs - confirmed > DEFAULT_CONTROL_STATE_MAX_AGE_MS
+    !isAdmissionSourceFresh(confirmed, nowMs, DEFAULT_CONTROL_STATE_MAX_AGE_MS)
   )
     throw new QuizRoomError(
       'QUIZ_CONTROL_STATE_STALE',

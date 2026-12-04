@@ -1,5 +1,6 @@
 import type { QuizControlStateSnapshot } from './contracts';
 import type { QuizControlStateStore } from './control-state';
+import { isAdmissionSourceFresh } from './is-admission-source-fresh';
 
 export class RoomAdmissionControlRefresh {
   private inFlight?: Promise<void>;
@@ -18,9 +19,7 @@ export class RoomAdmissionControlRefresh {
     if (
       Array.isArray(admissionAgeBlockedCustomerIds) &&
       admissionEmailRevisionByCustomer &&
-      confirmed &&
-      confirmed <= nowMs &&
-      nowMs - confirmed <= 30_000
+      isAdmissionSourceFresh(confirmed, nowMs, 30_000)
     )
       return;
     if (this.inFlight) return this.inFlight;

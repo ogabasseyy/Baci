@@ -145,8 +145,8 @@ it('refuses a previously admitted player at room start after source expiry or cu
     });
     expect(start).toThrow('Admission unavailable');
     controlState.applySnapshot({
-      ...createEmptyControlState(nowMs, 3),
-      sourceConfirmedAtMs: nowMs,
+      ...createEmptyControlState(nowMs + 1000, 3),
+      sourceConfirmedAtMs: nowMs + 1000,
 
       admissionAgeBlockedCustomerIds: [],
       admissionEmailRevisionByCustomer: {},

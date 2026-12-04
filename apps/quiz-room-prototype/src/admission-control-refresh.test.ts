@@ -22,6 +22,7 @@ it('shares stale control refreshes and uses the source observation as freshness'
   await first;
 
   expect(control.getSnapshot()).toEqual(snapshot);
+  expect(refresh.refresh(control, fetchSnapshot, 97_000)).toBeUndefined();
   expect(refresh.refresh(control, fetchSnapshot, 129_999)).toBeUndefined();
   expect(fetchSnapshot).toHaveBeenCalledTimes(1);
 });

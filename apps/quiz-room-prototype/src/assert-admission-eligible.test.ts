@@ -33,6 +33,37 @@ it('suspends admission after the source stops while the coordinator keeps refres
   ).toThrow('source');
 });
 
+it('accepts bounded source clock skew without certifying stale or impossible observations', () => {
+  const subject = { eventId: 'event', customerId: 'customer', userId: 'user' };
+  const now = 100_000;
+  const state = {
+    ...createEmptyControlState(now),
+    admissionAgeBlockedCustomerIds: [],
+    admissionEmailRevisionByCustomer: {},
+  };
+  expect(() =>
+    assertAdmissionEligible(
+      { ...state, sourceConfirmedAtMs: now + 5000 },
+      subject,
+      now
+    )
+  ).not.toThrow();
+  expect(() =>
+    assertAdmissionEligible(
+      { ...state, sourceConfirmedAtMs: now + 5001 },
+      subject,
+      now
+    )
+  ).toThrow('stale');
+  expect(() =>
+    assertAdmissionEligible(
+      { ...state, sourceConfirmedAtMs: now - 60001 },
+      subject,
+      now
+    )
+  ).toThrow('stale');
+});
+
 it('blocks admission only for an exact age marker with a complete fresh observation', () => {
   const subject = { eventId: 'event', customerId: 'customer', userId: 'user' };
   const base = {

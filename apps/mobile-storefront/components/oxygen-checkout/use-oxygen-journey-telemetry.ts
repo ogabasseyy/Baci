@@ -109,7 +109,9 @@ export function createTrackedOxygenController(
         actionCommand.action
       );
       try {
-        await controller.execute(actionCommand, file);
+        await (file !== undefined
+          ? controller.execute(actionCommand, file)
+          : controller.execute(actionCommand));
         const nextState = controller.getState();
         if (nextState.error || !nextState.snapshot) {
           trackOxygenJourney(

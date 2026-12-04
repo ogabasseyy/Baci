@@ -11,8 +11,12 @@ vi.mock('cloudflare:workers', () => ({
   },
 }));
 
+import {
+  createEmptyControlState,
+  QuizControlStateStore,
+} from './control-state';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
-import worker, { EventCoordinatorDO } from './index';
+import worker, { EventCoordinatorDO, QuizRoomDO } from './index';
 import { signAdmissionTicket } from './ticket';
 
 const TICKET_SECRET = 'test-ticket-secret-32-chars-minimum!';
@@ -183,6 +187,42 @@ describe('worker entrypoint (index.ts)', () => {
     } finally {
       upstream.mockRestore();
     }
+  });
+
+  it('checks source-confirmed eligibility before returning room admission context', async () => {
+    const now = Date.now();
+    const config = { eventId: EVENT_ID };
+    const subject = {
+      eventId: EVENT_ID,
+      userId: USER_ID,
+      customerId: 'customer',
+    };
+    const state = {
+      ...createEmptyControlState(now),
+      sourceConfirmedAtMs: now,
+      admissionAgeBlockedCustomerIds: [subject.customerId],
+    };
+    const controlState = new QuizControlStateStore(state);
+    const refreshAdmissionControl = vi.fn();
+    const room = Object.assign(Object.create(QuizRoomDO.prototype), {
+      engine: { getAdmissionConfig: () => config },
+      controlState,
+      refreshAdmissionControl,
+    }) as InstanceType<typeof QuizRoomDO>;
+    const request = () =>
+      new Request('https://room.internal/internal/admission-context', {
+        method: 'POST',
+        body: JSON.stringify(subject),
+      });
+    expect((await room.fetch(request())).status).toBe(403);
+    expect(refreshAdmissionControl).toHaveBeenCalledExactlyOnceWith(EVENT_ID);
+
+    controlState.applySnapshot({
+      ...state,
+      version: state.version + 1,
+      admissionAgeBlockedCustomerIds: [],
+    });
+    expect((await room.fetch(request())).status).toBe(200);
   });
 
   it('reports that live edge check-in is disabled before reading an admission pass', async () => {

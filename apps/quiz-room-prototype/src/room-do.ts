@@ -2202,15 +2202,7 @@ export class QuizRoomEngine {
       roomChecksumSha256,
     };
 
-    return this.storage.transactionSync(() => {
-      const prior = this.getSealManifest();
-      if (prior) return prior;
-      if (prep.admissionSettlementVersion === 'v2_edge_manifest') {
-        this.archiveStore.freezeFlags(prep.eventId, this.controlState);
-      }
-      this.writeMetaSync('seal_manifest', manifest);
-      return manifest;
-    });
+    return this.archiveStore.commitSealManifest(manifest, this.controlState);
   }
 
   /**

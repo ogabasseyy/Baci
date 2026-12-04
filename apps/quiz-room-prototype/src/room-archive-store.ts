@@ -51,7 +51,20 @@ export class RoomArchiveStore {
     ) => Promise<QuizAttemptBundle>
   ) {}
 
-  freezeFlags(eventId: string, control: QuizControlStateStore) {
+  commitSealManifest(
+    manifest: QuizRoomSealManifest,
+    control: QuizControlStateStore
+  ): QuizRoomSealManifest {
+    return this.storage.transactionSync(() => {
+      const prior = this.meta.read<QuizRoomSealManifest>('seal_manifest');
+      if (prior) return prior;
+      if (manifest.archiveEvent) this.freezeFlags(manifest.eventId, control);
+      this.meta.write('seal_manifest', manifest);
+      return manifest;
+    });
+  }
+
+  private freezeFlags(eventId: string, control: QuizControlStateStore) {
     this.storage.exec(
       'CREATE TABLE IF NOT EXISTS archive_flags(attempt_id TEXT PRIMARY KEY,blocked INTEGER NOT NULL,deleted INTEGER NOT NULL)'
     );

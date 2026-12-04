@@ -14,12 +14,13 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
     admissionSettlementVersion: 'v2_edge_manifest' as const,
   };
   const storage = new NodeSqliteAdapter(':memory:');
+  const control = new QuizControlStateStore(
+    createEmptyControlState(endsAtMs - 30000, 1)
+  );
   const room = new QuizRoomEngine({
     roomId: 'r',
     storage,
-    controlState: new QuizControlStateStore({
-      ...createEmptyControlState(endsAtMs - 30000, 1),
-    }),
+    controlState: control,
     hooks: {
       onPublishBatches: () => {
         throw new Error('Legacy queue used');
@@ -75,9 +76,18 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
   expect(
     room.getManifestAttemptPendingAt({ ...reader, eventId: 'other' })
   ).toBeNull();
+  control.applySnapshot({
+    ...createEmptyControlState(endsAtMs + 1, 2),
+    blockedAttemptIds: [attempt.attemptId],
+  });
+  await expect(room.seal(endsAtMs)).resolves.toEqual(seal);
+  await expect(room.seal(endsAtMs + 1)).rejects.toMatchObject({
+    code: 'QUIZ_SEAL_CONFLICT',
+  });
   const [row] = (await room.getSealedArchivePage('')) ?? [];
   expect(row).toMatchObject({
     attemptId: attempt.attemptId,
+    blocked: false,
     bundle: { answers: [expect.objectContaining({ rawAnswer: 'opt-a' })] },
   });
   storage.close();

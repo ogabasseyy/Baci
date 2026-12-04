@@ -22,6 +22,7 @@ import { DraftServiceError } from '@/lib/website-builder/mutation-authorization'
 import { createListStorefrontsService } from '@/lib/website-builder/read-storefront';
 import { builderInputSchemas } from '@/schemas/builder-mcp';
 import { experienceError } from '@/schemas/experience-tool-results';
+import type { ExperienceToolName } from '@/schemas/experience-tools';
 import {
   pilotBuilderTools,
   pilotExperienceTools,
@@ -87,9 +88,17 @@ export function createBuilderPilotGateway(settings: {
     supabase: settings.supabase,
     resolveLinkedAccessToken: settings.authRuntime.resolveLinkedAccessToken,
   });
-  const resolveUserClient: typeof resolveLinkedUser = async (identity) => {
+  const resolveUserClient = async (
+    identity: BuilderIdentity,
+    operation?: ExperienceToolName
+  ) => {
     await assertPilotIdentity(identity);
-    return resolveLinkedUser(identity);
+    // The local and independent build share one RLS client for a 54-minute
+    // attempt. Short pilot operations keep the normal 30-second threshold.
+    return resolveLinkedUser(
+      identity,
+      operation === 'finalize_experience_build' ? 55 * 60_000 : undefined
+    );
   };
   const list = createListStorefrontsService({ resolveUserClient });
   const legacy = createBuilderGateway({

@@ -181,7 +181,14 @@ export function createBuilderPilotRuntimePorts(settings: {
       result.previewUrl !== expected.href
     )
       throw Error('VERIFIER_UNAVAILABLE');
-    await requireExperienceOwner(ctx);
+    const renewedToken = await settings.resolveLinkedAccessToken(
+      ctx.identity,
+      30000
+    );
+    const renewed = await getLinkedUser(settings.supabase, renewedToken);
+    if (renewed.actorUserId !== ctx.identity.actorUserId)
+      throw Error('VERIFIER_UNAVAILABLE');
+    await requireExperienceOwner({ ...ctx, supabase: renewed.client });
     return result;
   };
 

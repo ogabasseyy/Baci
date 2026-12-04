@@ -160,6 +160,7 @@ export async function createBuilderAuthRuntime(settings: {
     connectionTtlSeconds: settings.connectionTtlSeconds,
     authenticateDisconnect: settings.authenticateDisconnect,
     pilot,
+    readEnrolledTarget,
     ...(onboarding && onboardingFlow && readEnrolledTarget
       ? {
           createOnboardingStart: onboardingFlow.createOnboardingStart,

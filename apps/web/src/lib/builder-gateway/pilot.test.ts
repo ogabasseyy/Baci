@@ -151,6 +151,32 @@ it('uses pilot discovery for gateway auth challenges', async () => {
   );
 });
 
+it('reserves the long JWT lifetime only for a pilot build finalization', async () => {
+  const { gateway, row, resolveLinkedAccessToken } = await fixture();
+  resolveLinkedAccessToken.mockResolvedValue('linked-upstream');
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      id: row.actorUserId,
+      aud: 'authenticated',
+      role: 'authenticated',
+    })
+  );
+  try {
+    const identity = {
+      ...row,
+      scopes: new Set(['storefront.read', 'storefront.write'] as const),
+    };
+    await gateway.resolveUserClient(identity, 'finalize_experience_build');
+    await gateway.resolveUserClient(identity, 'preview_experience');
+    expect(resolveLinkedAccessToken.mock.calls).toEqual([
+      [identity, 55 * 60_000],
+      [identity, undefined],
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('adds only the exact enrolled pair after its private store allocation', async () => {
   const enrolledMerchant = '35555555-5555-4555-8555-555555555555';
   const readTarget = vi

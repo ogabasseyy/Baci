@@ -10,7 +10,11 @@ import {
   readForm,
 } from './interaction-state.ts';
 import { buildConsentDecision, validateConsentPost } from './linking.ts';
-import { type BuilderPilotTarget, builderPilotScopes } from './pilot-policy.ts';
+import {
+  type BuilderPilotTarget,
+  builderPilotScopes,
+  type ReadEnrolledPilotTarget,
+} from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
 import { getLinkedUser, getOwnedMerchant } from './user-client.ts';
@@ -40,6 +44,7 @@ export function createInteractionHandler(deps: {
   supabase: { url: string; anonKey: string; fetchImpl?: typeof fetch };
   connectionTtlSeconds: number;
   pilot?: BuilderPilotTarget;
+  readEnrolledTarget?: ReadEnrolledPilotTarget;
   createOnboardingStart?: CreateOnboardingStart;
   verifyApprovedOnboarding?: VerifyApprovedOnboarding;
 }) {
@@ -220,13 +225,19 @@ export function createInteractionHandler(deps: {
       )
         throw new Error('Reconnect Baci to continue.');
 
+      const approvedMerchantId = await deps.verifyApprovedOnboarding({
+        subject: pending.subject,
+        accessToken: pending.tokens.accessToken,
+        state: pending.onboardingState,
+        clientId,
+      });
+      const enrolled =
+        approvedMerchantId !== null ? null : await deps.readEnrolledTarget?.();
       const merchantId = builderInteractionMerchantId.safeParse(
-        await deps.verifyApprovedOnboarding({
-          subject: pending.subject,
-          accessToken: pending.tokens.accessToken,
-          state: pending.onboardingState,
-          clientId,
-        })
+        approvedMerchantId ??
+          (enrolled?.actorUserId === pending.subject
+            ? enrolled.merchantId
+            : null)
       ).data;
       if (
         !merchantId ||

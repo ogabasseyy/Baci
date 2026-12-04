@@ -40,7 +40,10 @@ import { beginUpload, finalizeUpload, writeChunk } from './upload-service';
 export interface ExperienceDispatcherDependencies {
   rendering?: 'client' | 'prerender-private';
   readPerformance?: PerformanceReader;
-  resolveUserClient(identity: BuilderIdentity): Promise<SupabaseClient>;
+  resolveUserClient(
+    identity: BuilderIdentity,
+    operation?: ExperienceToolName
+  ): Promise<SupabaseClient>;
   finalizeBuild(
     ctx: OwnerRequestContext,
     input: { jobId: string; idempotencyKey: string }
@@ -71,7 +74,7 @@ export function createExperienceToolDispatcher(
         return experienceError('INSUFFICIENT_SCOPE');
       if (!identity.allowedMerchantIds.includes(parsed.storefrontId))
         return experienceError('NOT_FOUND');
-      const client = await deps.resolveUserClient(identity);
+      const client = await deps.resolveUserClient(identity, name);
       const { data, error } = await client
         .from('merchants')
         .select('id,user_id')

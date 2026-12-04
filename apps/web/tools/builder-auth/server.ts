@@ -9,7 +9,10 @@ import {
 } from './interactions.ts';
 import { validateConsentPost } from './linking.ts';
 import { acceptBuilderPilotIngress } from './pilot-ingress.ts';
-import type { BuilderPilotTarget } from './pilot-policy.ts';
+import type {
+  BuilderPilotTarget,
+  ReadEnrolledPilotTarget,
+} from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
 /** Mounted only by the separate TLS auth process after deployment authorization. */
@@ -22,6 +25,7 @@ export function createBuilderAuthHandler(deps: {
   supabase: { url: string; anonKey: string; fetchImpl?: typeof fetch };
   connectionTtlSeconds: number;
   pilot?: BuilderPilotTarget;
+  readEnrolledTarget?: ReadEnrolledPilotTarget;
   createOnboardingStart?: CreateOnboardingStart;
   verifyApprovedOnboarding?: VerifyApprovedOnboarding;
   handleOnboardingReceipt?: (

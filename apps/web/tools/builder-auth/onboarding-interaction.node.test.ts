@@ -18,6 +18,8 @@ function fixture(
     scope?: string;
     clientId?: string;
     accessTokenSubject?: string;
+    enrolledTarget?: boolean;
+    enrolledActorUserId?: string;
   } = {}
 ) {
   let location = '';
@@ -117,6 +119,10 @@ function fixture(
       approvals.push(input);
       return options.approve === false ? null : merchantId;
     },
+    readEnrolledTarget: async () =>
+      options.enrolledTarget
+        ? { actorUserId: options.enrolledActorUserId ?? subject, merchantId }
+        : null,
   } as unknown as Parameters<typeof createInteractionHandler>[0];
   const response = {
     setHeader() {},
@@ -181,6 +187,32 @@ test('finishes the enrolled merchant grant from one verified approval', async ()
 
 test('rejects a fresh pilot actor without verified approval', async () => {
   const f = fixture({ approve: false });
+  assert.equal(await f.run('/upstream/callback?state=verified-state'), true);
+  await assert.rejects(f.run('/interaction/onboarding'), /Reconnect Baci/);
+  assert.deepEqual(f.connections, []);
+});
+
+test('reconnects a previously enrolled owner without repeating the approval receipt', async () => {
+  const f = fixture({ approve: false, enrolledTarget: true });
+  assert.equal(await f.run('/upstream/callback?state=verified-state'), true);
+  assert.equal(await f.run('/interaction/onboarding'), true);
+  assert.equal(f.connections.length, 1);
+  assert.deepEqual(f.grantScopes, ['storefront.read storefront.write']);
+});
+
+test('requires current ownership even for a previously enrolled owner', async () => {
+  const f = fixture({ approve: false, enrolledTarget: true, ownsStore: false });
+  assert.equal(await f.run('/upstream/callback?state=verified-state'), true);
+  await assert.rejects(f.run('/interaction/onboarding'), /Reconnect Baci/);
+  assert.deepEqual(f.connections, []);
+});
+
+test('does not transfer enrolled approval to a different upstream owner', async () => {
+  const f = fixture({
+    approve: false,
+    enrolledTarget: true,
+    enrolledActorUserId: '00000000-0000-4000-8000-000000000009',
+  });
   assert.equal(await f.run('/upstream/callback?state=verified-state'), true);
   await assert.rejects(f.run('/interaction/onboarding'), /Reconnect Baci/);
   assert.deepEqual(f.connections, []);

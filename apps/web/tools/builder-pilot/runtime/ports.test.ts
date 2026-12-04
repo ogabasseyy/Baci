@@ -143,6 +143,7 @@ it('sends signed, operation-bound loopback messages and rechecks owner grants', 
     [f.ctx.identity, 1_360_000],
     [f.ctx.identity, 30000],
     [f.ctx.identity, 330000],
+    [f.ctx.identity, 30000],
   ]);
   expect(f.rpc.mock.calls).toEqual(
     Array(4).fill([
@@ -211,6 +212,30 @@ it('rechecks a long build with renewed linked-user credentials', async () => {
     [f.ctx.identity, 30000],
   ]);
   expect(f.rpc).toHaveBeenCalledTimes(2);
+});
+
+it('rechecks capture with a fresh linked-user client after the original JWT expires', async () => {
+  const f = await fixture();
+  let reads = 0;
+  const aging = {
+    ...f.ctx.supabase,
+    auth: {
+      getUser: async () => {
+        reads++;
+        return reads === 1
+          ? { data: { user: { id: actorUserId } }, error: null }
+          : { data: { user: null }, error: Error('expired') };
+      },
+    },
+  } as unknown as SupabaseClient;
+  await expect(
+    f.ports.remoteCapture({ ...f.ctx, supabase: aging }, selection)
+  ).resolves.toEqual(capture);
+  expect(f.config.resolveLinkedAccessToken.mock.calls).toEqual([
+    [f.ctx.identity, 330000],
+    [f.ctx.identity, 30000],
+  ]);
+  expect(getLinkedUser).toHaveBeenCalledOnce();
 });
 
 it('rejects missing links, wrong merchant and revoked owner grants before contacting the verifier', async () => {

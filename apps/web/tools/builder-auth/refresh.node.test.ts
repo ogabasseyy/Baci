@@ -88,27 +88,54 @@ test('expired canonical connection refuses even a fresh upstream token', async (
 });
 
 test('a long verification refreshes a still-valid token before it can expire mid-run', async () => {
+  for (const minimumValidityMs of [22 * 60_000 + 40_000, 55 * 60_000]) {
+    const row = state();
+    row.tokens.expiresAt = Date.now() + 10 * 60_000;
+    let refreshes = 0;
+    const tokens = await resolveSession(
+      row,
+      {
+        markRefreshing: async () => {},
+        save: async () => {},
+        revoke: async () => {},
+        refresh: async () => {
+          refreshes++;
+          return {
+            accessToken: 'renewed',
+            refreshToken: 'rotated',
+            expiresAt: Date.now() + 60 * 60_000,
+          };
+        },
+        verifyUser: async () => 'owner',
+      },
+      minimumValidityMs
+    );
+    assert.equal(refreshes, 1);
+    assert.equal(tokens.accessToken, 'renewed');
+  }
+});
+
+test('a fresh one-hour upstream token does not refresh for the pilot build window', async () => {
   const row = state();
-  row.tokens.expiresAt = Date.now() + 10 * 60_000;
-  let refreshes = 0;
+  row.tokens.expiresAt = Date.now() + 60 * 60_000;
   const tokens = await resolveSession(
     row,
     {
-      markRefreshing: async () => {},
-      save: async () => {},
-      revoke: async () => {},
+      markRefreshing: async () => {
+        throw Error('unexpected refresh');
+      },
+      save: async () => {
+        throw Error('unexpected refresh');
+      },
+      revoke: async () => {
+        throw Error('unexpected revocation');
+      },
       refresh: async () => {
-        refreshes++;
-        return {
-          accessToken: 'renewed',
-          refreshToken: 'rotated',
-          expiresAt: Date.now() + 60 * 60_000,
-        };
+        throw Error('unexpected refresh');
       },
       verifyUser: async () => 'owner',
     },
-    22 * 60_000 + 40_000
+    55 * 60_000
   );
-  assert.equal(refreshes, 1);
-  assert.equal(tokens.accessToken, 'renewed');
+  assert.equal(tokens.accessToken, 'access');
 });

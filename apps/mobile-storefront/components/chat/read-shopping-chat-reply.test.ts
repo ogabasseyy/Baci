@@ -1,3 +1,4 @@
+import { getChatDisplayProducts } from './get-chat-display-products';
 import { readShoppingChatReply } from './read-shopping-chat-reply';
 
 const mediaType = 'application/vnd.baci.storefront-agent-ui+json';
@@ -71,6 +72,31 @@ describe('iOS shopping chat transport', () => {
       text: 'Readable reply',
       events: [],
     });
+  });
+
+  it('retains useful text and omits an invalid native route from decoded product cards', async () => {
+    const { text, events } = await readShoppingChatReply(
+      response(
+        JSON.stringify({
+          version: 1,
+          text: 'The iPhone 11 is available.',
+          events: [
+            {
+              type: 'present_products',
+              title: 'Phones',
+              intent: 'details',
+              products: [
+                product,
+                { ...product, id: 'invalid-route', slug: '../checkout' },
+              ],
+            },
+          ],
+        })
+      )
+    );
+
+    expect(text).toBe('The iPhone 11 is available.');
+    expect(getChatDisplayProducts(events)).toEqual([product]);
   });
 
   it('keeps a useful reply and valid cards when another card is invalid', async () => {

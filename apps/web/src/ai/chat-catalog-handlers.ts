@@ -58,7 +58,7 @@ function orderProductsByRankedIds<T extends { id: string }>(
 
 export async function handleSearchProducts(
   params: SearchProductsParams,
-  resolvedTenant?: AgenticChatTenant,
+  resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
   signal?: AbortSignal
 ): Promise<{ products: ChatProductResult[]; total: number }> {
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
@@ -132,7 +132,7 @@ export async function handleSearchProducts(
 
 export async function handleGetProductDetails(
   params: GetProductDetailsParams,
-  resolvedTenant?: AgenticChatTenant,
+  resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
   signal?: AbortSignal
 ): Promise<ChatProductResult | null> {
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
@@ -170,7 +170,7 @@ export async function handleGetProductDetails(
 
 export async function handleGetRecommendations(
   params: GetRecommendationsParams,
-  resolvedTenant?: AgenticChatTenant,
+  resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
   signal?: AbortSignal
 ): Promise<ChatProductResult[]> {
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());

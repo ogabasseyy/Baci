@@ -153,9 +153,7 @@ export async function tryOgabasseyPreferredResponse(
   const catalogAgent = await runOgabasseyCatalogAgent({
     abortSignal: request.signal,
     chatProvider: provider,
-    currencyCode: tenant.currencyCode,
-    merchantName: tenant.businessName,
-    merchantSlug: tenant.merchantSlug,
+    tenant,
     messages,
     timeoutMs: remainingRouteMs(),
   });

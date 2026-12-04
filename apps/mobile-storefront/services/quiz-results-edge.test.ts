@@ -10,6 +10,10 @@ import { requestQuizV2 } from './quiz';
 import { resolveQuizEdgeSessionForAttempt } from './quiz-edge-session';
 import { fetchQuizResult } from './quiz-results';
 
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));
+
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -62,13 +66,22 @@ const VALID_RESULT = {
 
 describe('Edge shard result reads', () => {
   const originalFetch = global.fetch;
+  const originalWorker = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = EDGE_SESSION.edgeBaseUrl;
+    jest
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.parse('2026-12-01T09:15:30.000Z'));
   });
 
   afterEach(() => {
     global.fetch = originalFetch;
+    if (originalWorker === undefined)
+      delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = originalWorker;
+    jest.restoreAllMocks();
   });
 
   it('reads finalized results from Cloudflare ResultShardDO without hitting origin', async () => {
@@ -91,6 +104,8 @@ describe('Edge shard result reads', () => {
     expect(global.fetch).toHaveBeenCalledWith(
       `https://quiz-edge.example.workers.dev/api/quiz/attempts/${VALID_RESULT.attemptId}/result?eventId=${EDGE_SESSION.eventId}`,
       expect.objectContaining({
+        redirect: 'error',
+        credentials: 'omit',
         headers: expect.objectContaining({
           'X-Baci-Quiz-Ticket': 'bqt1.payload.sig',
           Authorization: 'Bearer supa-access-token',
@@ -185,6 +200,35 @@ describe('Edge shard result reads', () => {
 
     expect(result).toMatchObject({ availability: 'final', rank: 3 });
     expect(requestQuizV2).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [undefined, EDGE_SESSION.endsAt],
+    ['https://independent.example', EDGE_SESSION.endsAt],
+    [EDGE_SESSION.edgeBaseUrl, '2026-12-01T09:00:00.000Z'],
+  ])('uses origin recovery if the Worker pin or live ticket is unavailable (%s)', async (workerUrl, endsAt) => {
+    if (workerUrl === undefined) delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = workerUrl;
+    jest
+      .mocked(resolveQuizEdgeSessionForAttempt)
+      .mockResolvedValueOnce({ ...EDGE_SESSION, endsAt });
+    const fetchSpy = jest.fn(async () => Response.json(VALID_RESULT));
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_RESULT);
+
+    await expect(
+      fetchQuizResult({
+        attemptId: VALID_RESULT.attemptId,
+        expectedUserId: 'user-1',
+      })
+    ).resolves.toMatchObject({ availability: 'final' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(requestQuizV2).toHaveBeenCalledWith(
+      `/api/quiz/attempts/${VALID_RESULT.attemptId}/result?eventId=${EDGE_SESSION.eventId}`,
+      { method: 'GET' },
+      expect.anything(),
+      { expectedUserId: 'user-1' }
+    );
   });
 
   it('skips edge read when edgeBaseUrl uses non-HTTPS non-loopback scheme', async () => {

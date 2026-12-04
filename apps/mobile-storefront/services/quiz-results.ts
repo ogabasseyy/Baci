@@ -1,11 +1,14 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import { supabase } from '@/lib/supabase';
 import { quizV2ResultResponseSchema } from '@/schemas/quiz-schemas';
+import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
+import { isUsableEdgeTicketSession } from './is-usable-edge-ticket-session';
 import { requestQuizV2 } from './quiz';
-import { resolveQuizEdgeSessionForAttempt } from './quiz-edge-session';
 import {
-  isSafeQuizEdgeBaseUrl,
-  QUIZ_EDGE_READ_TIMEOUT_MS,
-} from './quiz-request';
+  type QuizEdgeCheckInSession,
+  resolveQuizEdgeSessionForAttempt,
+} from './quiz-edge-session';
+import { QUIZ_EDGE_READ_TIMEOUT_MS } from './quiz-request';
 import type { QuizServiceOptions, QuizV2Result } from './quiz-types';
 
 export interface FetchQuizResultInput extends QuizServiceOptions {
@@ -15,21 +18,13 @@ export interface FetchQuizResultInput extends QuizServiceOptions {
 }
 
 async function fetchQuizResultFromEdge(
-  { attemptId, expectedUserId, eventId }: FetchQuizResultInput,
+  { attemptId, expectedUserId }: FetchQuizResultInput,
+  edgeSession: QuizEdgeCheckInSession,
   resultPath: string
 ): Promise<QuizV2Result | null> {
-  const edgeSession = await resolveQuizEdgeSessionForAttempt(
-    attemptId,
-    expectedUserId
-  );
-  if (
-    !edgeSession ||
-    edgeSession.expectedUserId !== expectedUserId ||
-    (eventId && edgeSession.eventId !== eventId) ||
-    !isSafeQuizEdgeBaseUrl(edgeSession.edgeBaseUrl)
-  ) {
+  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(edgeSession.edgeBaseUrl);
+  if (!edgeBaseUrl || !isUsableEdgeTicketSession(edgeSession, Date.now()))
     return null;
-  }
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -56,8 +51,10 @@ async function fetchQuizResultFromEdge(
     controller.abort();
   }, QUIZ_EDGE_READ_TIMEOUT_MS);
   try {
-    const response = await fetch(`${edgeSession.edgeBaseUrl}${resultPath}`, {
+    const response = await expoFetch(`${edgeBaseUrl}${resultPath}`, {
       method: 'GET',
+      redirect: 'error',
+      credentials: 'omit',
       headers,
       signal: controller.signal,
     });
@@ -82,11 +79,10 @@ async function fetchQuizResultFromEdge(
       return null;
     }
     return parsed.data;
-  } catch (error) {
+  } catch {
     console.warn('[quiz-edge] result read failed', {
       attemptId,
       reason: timedOut ? 'timeout' : 'network_error',
-      error: error instanceof Error ? error.message : 'unknown',
     });
     return null;
   } finally {
@@ -98,10 +94,27 @@ export async function fetchQuizResult(
   input: FetchQuizResultInput
 ): Promise<QuizV2Result> {
   const { attemptId, baseUrl, eventId, expectedUserId } = input;
-  const eventQuery = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
+  const storedSession = await resolveQuizEdgeSessionForAttempt(
+    attemptId,
+    expectedUserId
+  );
+  const ownedSession =
+    storedSession?.expectedUserId === expectedUserId
+      ? storedSession
+      : undefined;
+  const scopedEventId = eventId || ownedSession?.eventId;
+  const eventQuery = scopedEventId
+    ? `?eventId=${encodeURIComponent(scopedEventId)}`
+    : '';
   const resultPath = `/api/quiz/attempts/${encodeURIComponent(attemptId)}/result${eventQuery}`;
-  const edgeResult = await fetchQuizResultFromEdge(input, resultPath);
-  if (edgeResult) return edgeResult;
+  if (ownedSession && ownedSession.eventId === scopedEventId) {
+    const edgeResult = await fetchQuizResultFromEdge(
+      input,
+      ownedSession,
+      resultPath
+    );
+    if (edgeResult) return edgeResult;
+  }
 
   return requestQuizV2(
     resultPath,

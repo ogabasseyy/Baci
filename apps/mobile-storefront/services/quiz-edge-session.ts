@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isUsableEdgeTicketSession } from './is-usable-edge-ticket-session';
 import { quizEdgeSessionStorage } from './quiz-edge-session-storage';
 
 export const quizEdgeCheckInResponseSchema = z.object({
@@ -59,49 +60,6 @@ export function saveQuizEdgeSession(
   const longest = pickLongestLivedMerchantSession(session.merchantId, userId);
   if (longest)
     void quizEdgeSessionStorage.write('merchant', session.merchantId, longest);
-}
-
-const QUIZ_EDGE_TICKET_END_GRACE_MS = 60_000;
-
-function readTicketExpiresAtMs(ticket: string): number | null {
-  const parts = ticket.split('.');
-  if (parts.length < 3 || !parts[1]) return null;
-  try {
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const decoded =
-      typeof atob === 'function'
-        ? atob(padded)
-        : Buffer.from(padded, 'base64').toString('utf8');
-    const payload = JSON.parse(decoded) as { expiresAtMs?: unknown };
-    return typeof payload.expiresAtMs === 'number' &&
-      Number.isFinite(payload.expiresAtMs)
-      ? payload.expiresAtMs
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function isUsableEdgeTicketSession(
-  session: QuizEdgeCheckInSession,
-  nowMs: number,
-  merchantId?: string
-): boolean {
-  if (merchantId && session.merchantId !== merchantId) return false;
-  if (!session.ticket) return false;
-  const endsAtMs = Date.parse(session.endsAt);
-  if (
-    !Number.isFinite(endsAtMs) ||
-    endsAtMs + QUIZ_EDGE_TICKET_END_GRACE_MS <= nowMs
-  ) {
-    return false;
-  }
-  const ticketExpMs = readTicketExpiresAtMs(session.ticket);
-  if (ticketExpMs !== null && ticketExpMs <= nowMs) {
-    return false;
-  }
-  return true;
 }
 
 export function getActiveQuizEdgeTicket(
@@ -212,6 +170,7 @@ export async function saveQuizEdgeAttemptSession(
 }
 
 /** Restores an attempt ticket for the authenticated account after a restart. */
+// The attempt association survives gameplay expiry for event-scoped origin recovery.
 export async function resolveQuizEdgeSessionForAttempt(
   attemptId: string,
   expectedUserId?: string

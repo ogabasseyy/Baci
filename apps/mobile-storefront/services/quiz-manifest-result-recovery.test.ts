@@ -10,6 +10,7 @@ import {
 import { createQuizV2StoreActions } from '@/stores/quiz-v2-store-actions';
 import type { FetchImplementation } from '@/types/fetch';
 import { recoverActiveQuizAttempt } from './quiz-attempt-recovery';
+import { resolveQuizEdgeSessionForAttempt } from './quiz-edge-session';
 import { fetchQuizResult } from './quiz-results';
 
 jest.mock('@/lib/supabase', () => ({
@@ -124,8 +125,6 @@ it.each([
           serverNow: reopenedAt,
         })
       );
-    if (hasAttemptTicket)
-      mockFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
     mockFetch.mockResolvedValueOnce(
       Response.json(
         cancelled
@@ -153,6 +152,11 @@ it.each([
     expect(await loadQuizRecoveryEnvelope('user', eventId)).toEqual(envelope);
     expect(resend).not.toHaveBeenCalled();
     expect(terminal).not.toBeNull();
+    const storedAttempt = await resolveQuizEdgeSessionForAttempt(
+      attemptId,
+      'user'
+    );
+    expect(storedAttempt?.eventId).toBe(hasAttemptTicket ? eventId : undefined);
     const result = await fetchQuizResult({
       attemptId: terminal?.attemptId ?? '',
       eventId: terminal?.eventId,
@@ -170,11 +174,6 @@ it.each([
     expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
       `${baseUrl}/api/quiz/attempts/active?eventId=${eventId}`,
       `${baseUrl}/api/quiz/attempts/active?eventId=${eventId}`,
-      ...(hasAttemptTicket
-        ? [
-            `https://quiz-edge.example.workers.dev/api/quiz/attempts/${attemptId}/result?eventId=${eventId}`,
-          ]
-        : []),
       `${baseUrl}/api/quiz/attempts/${attemptId}/result?eventId=${eventId}`,
     ]);
     for (const [url, init] of mockFetch.mock.calls) {

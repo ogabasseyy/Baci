@@ -5,6 +5,7 @@ import {
   quizV2AttemptResponseSchema,
 } from '@/schemas/quiz-schemas';
 import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
+import { isUsableEdgeTicketSession } from './is-usable-edge-ticket-session';
 import { runWithEdgeAttestationRetry } from './quiz-edge-events';
 import {
   clearQuizEdgeSession,
@@ -66,6 +67,13 @@ async function fetchEdgeJson<T>(
 
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (!isUsableEdgeTicketSession(session, Date.now()))
+      throw new QuizServiceError(
+        'Your quiz edge session expired. Please rejoin the quiz.',
+        'QUIZ_EDGE_SESSION_MISSING',
+        409
+      );
+
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {

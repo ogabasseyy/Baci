@@ -36,8 +36,15 @@ vi.mock('@/hooks/use-merchant-client', () => ({
 vi.mock('@/lib/routes', () => ({ asRoute: vi.fn((p: string) => p) }));
 vi.mock('../components/AdUnit', () => ({ AdUnit: () => null }));
 vi.mock('../components/CategoryRecentCarousel', () => ({
-  CategoryRecentCarousel: () => (
-    <section aria-label="Recently added products" />
+  CategoryRecentCarousel: ({
+    prioritizeLeadImage,
+  }: {
+    prioritizeLeadImage?: boolean;
+  }) => (
+    <section
+      aria-label="Recently added products"
+      data-image-priority={String(prioritizeLeadImage)}
+    />
   ),
 }));
 vi.mock('../components/CategoryFiltersSidebar', () => ({
@@ -86,6 +93,10 @@ describe('CategoryPage a11y and first-row LCP prioritization', () => {
     }));
 
     render(<CategoryPage prioritizeFirstRowImages products={products} />);
+
+    expect(
+      screen.getByRole('region', { name: 'Recently added products' })
+    ).toHaveAttribute('data-image-priority', 'false');
 
     const gridButton = screen.getByRole('button', { name: 'Grid view' });
     const listButton = screen.getByRole('button', { name: 'List view' });

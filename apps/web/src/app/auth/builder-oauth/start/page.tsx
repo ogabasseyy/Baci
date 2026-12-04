@@ -3,13 +3,11 @@ import { Suspense } from 'react';
 import { Logo } from '@/components/logo';
 import { readIntent } from '../onboarding-intent';
 import { readApprovedIntent } from '../read-approved-intent';
-import {
-  approveBuilderOnboarding,
-  continueExistingBuilderAccount,
-  declineBuilderOnboarding,
-  resendBuilderOnboardingEmail,
-  verifyBuilderOnboardingEmail,
-} from './actions';
+import { approveBuilderOnboarding } from './approve-builder-onboarding';
+import { continueExistingBuilderAccount } from './continue-existing-builder-account';
+import { declineBuilderOnboarding } from './decline-builder-onboarding';
+import { resendBuilderOnboardingEmail } from './resend-builder-onboarding-email';
+import { verifyBuilderOnboardingEmail } from './verify-builder-onboarding-email';
 
 export const metadata = {
   title: 'Create your Baci store with ChatGPT',

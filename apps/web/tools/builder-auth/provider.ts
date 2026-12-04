@@ -5,10 +5,10 @@ type ConnectionScope =
   | 'storefront.write'
   | 'storefront.publish';
 
+import { matchesPilotConnection } from './matches-pilot-connection.ts';
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
-  matchesPilotConnection,
   type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';

@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
-import { isValidPort } from './verifier-wire';
+import { isValidPort } from './verifier-port';
 
 class PilotInputError extends Error {
   constructor(readonly status: 400 | 413) {

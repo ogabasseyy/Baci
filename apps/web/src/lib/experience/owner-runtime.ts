@@ -32,23 +32,11 @@ export interface ExperienceOwnerRuntime {
   ): Promise<unknown>;
 }
 let installed: ExperienceOwnerRuntime | undefined;
-// A dedicated Node pilot and separately bundled Next routes share this slot.
 const pilotKey = Symbol.for('baci.experience.pilot-owner-runtime');
 type PilotGlobal = typeof globalThis & {
   [pilotKey]?: ExperienceOwnerRuntime;
 };
 
-export function installPilotExperienceOwnerRuntime(
-  runtime: ExperienceOwnerRuntime
-) {
-  const processState = globalThis as PilotGlobal;
-  if (installed || processState[pilotKey])
-    throw Error('Experience runtime already installed');
-  processState[pilotKey] = runtime;
-  return () => {
-    if (processState[pilotKey] === runtime) delete processState[pilotKey];
-  };
-}
 /** No automatic installation or future-service import. Task14 owns Node startup. */
 export function installExperienceOwnerRuntime(runtime: ExperienceOwnerRuntime) {
   if (getExperienceOwnerRuntime())

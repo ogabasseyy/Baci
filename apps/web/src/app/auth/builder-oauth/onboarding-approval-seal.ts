@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createHmac } from 'node:crypto';
-import { parseBuilderOnboardingKey } from '@/lib/builder-connector/onboarding-proof';
+import { parseBuilderOnboardingKey } from '@/lib/builder-connector/parse-builder-onboarding-key';
 import type { ApprovedFlow } from './onboarding-intent';
 
 export function signOnboardingApproval(flow: ApprovedFlow, key: string) {

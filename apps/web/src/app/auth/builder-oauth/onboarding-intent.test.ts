@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { signBuilderOnboardingIntent } from '@/lib/builder-connector/onboarding-proof';
+import { signBuilderOnboardingIntent } from '@/lib/builder-connector/sign-builder-onboarding-intent';
 
 vi.mock('server-only', () => ({}));
 

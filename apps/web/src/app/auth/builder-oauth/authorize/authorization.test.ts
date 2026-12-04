@@ -10,9 +10,8 @@ import {
 } from './authorization.test-support';
 
 const { createClient } = await import('@/lib/supabase/server');
-const { parseBuilderCallback, readBuilderConsent } = await import(
-  './authorization'
-);
+const { parseBuilderCallback } = await import('./parse-builder-callback');
+const { readBuilderConsent } = await import('./read-builder-consent');
 
 async function readConsent() {
   const { auth } = await createClient();

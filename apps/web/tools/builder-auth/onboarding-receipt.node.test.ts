@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
-import {
-  signBuilderOnboardingReceipt,
-  verifyBuilderOnboardingIntent,
-  verifyBuilderOnboardingReceipt,
-} from '../../src/lib/builder-connector/onboarding-proof.ts';
+import { signBuilderOnboardingReceipt } from '../../src/lib/builder-connector/sign-builder-onboarding-receipt.ts';
+import { verifyBuilderOnboardingIntent } from '../../src/lib/builder-connector/verify-builder-onboarding-intent.ts';
+import { verifyBuilderOnboardingReceipt } from '../../src/lib/builder-connector/verify-builder-onboarding-receipt.ts';
 import { createBuilderOnboarding } from './onboarding-receipt.ts';
 
 const key = Buffer.alloc(32, 42).toString('base64url');

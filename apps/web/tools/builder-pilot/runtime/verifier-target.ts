@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { createPilotTargetMatcher } from '../../builder-auth/pilot-policy';
+import { createPilotTargetMatcher } from '../../builder-auth/create-pilot-target-matcher';
 
 export function createVerifierTargetMatcher(
   pool: Pick<Pool, 'query'>,

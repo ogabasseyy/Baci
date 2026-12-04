@@ -1,11 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import {
-  parseBuilderOnboardingKey,
-  signBuilderOnboardingIntent,
-  verifyBuilderOnboardingReceipt,
-} from '../../src/lib/builder-connector/onboarding-proof.ts';
+import { parseBuilderOnboardingKey } from '../../src/lib/builder-connector/parse-builder-onboarding-key.ts';
 import { BUILDER_PILOT_ISSUER } from '../../src/lib/builder-connector/resource.ts';
+import { signBuilderOnboardingIntent } from '../../src/lib/builder-connector/sign-builder-onboarding-intent.ts';
+import { verifyBuilderOnboardingReceipt } from '../../src/lib/builder-connector/verify-builder-onboarding-receipt.ts';
 import type { CreateOnboardingStart } from './interactions.ts';
 import type { AuthStorage } from './storage.ts';
 

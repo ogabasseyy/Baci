@@ -5,12 +5,9 @@ import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { upstreamAuthorizationDecision } from '@/schemas/builder-upstream-oauth';
 import { continueBuilderOAuth } from '../continuation';
-import {
-  AUTHORIZATION_PATH,
-  parseBuilderCallback,
-  readBuilderConsent,
-  SITE_ORIGIN,
-} from './authorization';
+import { AUTHORIZATION_PATH, SITE_ORIGIN } from './authorization';
+import { parseBuilderCallback } from './parse-builder-callback';
+import { readBuilderConsent } from './read-builder-consent';
 
 export async function decideBuilderOAuthAuthorization(formData: FormData) {
   if ((await headers()).get('origin') !== SITE_ORIGIN) notFound();

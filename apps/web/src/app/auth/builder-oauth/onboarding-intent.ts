@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { verifyBuilderOnboardingIntent } from '@/lib/builder-connector/onboarding-proof';
+import { verifyBuilderOnboardingIntent } from '@/lib/builder-connector/verify-builder-onboarding-intent';
 import { BUILDER_CALLBACK } from './authorize/authorization';
 import { getBuilderOnboardingConfig } from './onboarding-config';
 

@@ -1,10 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import {
-  builderInteractionPending,
-  type PendingInteraction,
-} from '../../src/schemas/builder-interaction-pending.ts';
-import { builderPilotScopes } from './pilot-policy.ts';
+import { builderInteractionPending } from '../../src/schemas/builder-interaction-pending.ts';
 import type { AuthStorage } from './storage.ts';
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -16,18 +12,8 @@ function browserSecret(req: IncomingMessage) {
     .find((s) => s.startsWith(`${cookieName}=`))
     ?.slice(cookieName.length + 1);
 }
-export async function readForm(req: IncomingMessage) {
-  let size = 0;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    const b = Buffer.from(chunk);
-    size += b.length;
-    if (size > 8192) throw new Error('Request too large');
-    chunks.push(b);
-  }
-  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-}
-export type { PendingInteraction };
+
+export type { PendingInteraction } from '../../src/schemas/builder-interaction-pending.ts';
 
 export function createInteractionState(storage: AuthStorage) {
   const put = async (res: ServerResponse, value: unknown) => {
@@ -59,24 +45,4 @@ export function createInteractionState(storage: AuthStorage) {
       );
     },
   };
-}
-
-export function getOnboardingScope(value: unknown) {
-  const scopes = String(value ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .sort();
-  if (
-    scopes.length >= builderPilotScopes.length &&
-    new Set(scopes).size === scopes.length &&
-    builderPilotScopes.every((scope) => scopes.includes(scope)) &&
-    scopes.every(
-      (scope) =>
-        builderPilotScopes.includes(scope) ||
-        scope === 'openid' ||
-        scope === 'offline_access'
-    )
-  )
-    return scopes.join(' ');
-  return undefined;
 }

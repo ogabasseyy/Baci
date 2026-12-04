@@ -6,12 +6,12 @@ import {
   BUILDER_PILOT_RESOURCE,
 } from '../../src/lib/builder-connector/resource.ts';
 import { createLinkedEditRunner } from './edit-runner.ts';
+import { matchesPilotConnection } from './matches-pilot-connection.ts';
 import { createBuilderOnboarding } from './onboarding-receipt.ts';
 import { createOpaqueVault } from './opaque-vault.ts';
-import {
-  type BuilderPilotTarget,
-  matchesPilotConnection,
-  type ReadEnrolledPilotTarget,
+import type {
+  BuilderPilotTarget,
+  ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import { createBuilderProvider, type ProviderSettings } from './provider.ts';
 import { createBuilderAuthHandler } from './server.ts';

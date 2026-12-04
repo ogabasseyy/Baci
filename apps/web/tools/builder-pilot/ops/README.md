@@ -44,7 +44,13 @@ Apply all three pilot qualification lease migrations, including the connection-l
 
 The runner listens on `127.0.0.1:18794`, the TLS relay on `127.0.0.1:18795`, and the verifier on `127.0.0.1:18796`. Resolve `builder-runner.baci.internal` to IPv4 loopback locally. Use a dedicated CA and server certificate with that exact SAN. Configure the TLS relay via its packaged unit. Install the public CA as `runner-ca.crt` in the web and verifier config directories. Use fresh certificates before the current 30-day rehearsal trust expires.
 
-Run the basic offline sandbox rehearsal as the pilot account:
+Provision the private rehearsal directory from the root-owned state directory, then run the basic offline sandbox rehearsal as the pilot account:
+
+```sh
+sudo install -d -o baci-builder-pilot -g baci-builder-pilot -m 0700 /var/lib/baci-builder-pilot/rehearsal
+```
+
+The rehearsal script verifies its owner and mode before creating a temporary workdir. Run it as the pilot account:
 
 ```sh
 runuser -u baci-builder-pilot -- /opt/baci-builder-pilot/rehearse-rootless.sh

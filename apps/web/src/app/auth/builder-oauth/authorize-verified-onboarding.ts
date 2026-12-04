@@ -1,9 +1,7 @@
 import 'server-only';
 
-import {
-  parseBuilderCallback,
-  readDedicatedBuilderConsent,
-} from './authorize/authorization';
+import { parseBuilderCallback } from './authorize/parse-builder-callback';
+import { readDedicatedBuilderConsent } from './authorize/read-dedicated-builder-consent';
 import { type ApprovedFlow, readIntent } from './onboarding-intent';
 import type { createBuilderOnboardingClient } from './onboarding-session';
 import { startDedicatedAuthorization } from './start-dedicated-authorization';

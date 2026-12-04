@@ -1,14 +1,20 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { parseBuilderOnboardingKey } from './parse-builder-onboarding-key.ts';
 
-type Request = {
+export type OnboardingProofRequest = {
   state: string;
   clientId: string;
   enrollmentId: string;
   notBefore: number;
 };
-type Intent = Request & { authorizationUrl: string };
-type Receipt = Request & { subject: string; email: string };
-type Proofs = { intent: Intent; receipt: Receipt };
+export type OnboardingIntent = OnboardingProofRequest & {
+  authorizationUrl: string;
+};
+export type OnboardingReceipt = OnboardingProofRequest & {
+  subject: string;
+  email: string;
+};
+type Proofs = { intent: OnboardingIntent; receipt: OnboardingReceipt };
 type Purpose = keyof Proofs;
 type ProofLifetime = { issuedAt: number; expiresAt: number };
 
@@ -19,18 +25,6 @@ const clockSkewMs = 30_000;
 const maxTokenLength = 4096;
 const base64url = /^[A-Za-z0-9_-]+$/;
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
-
-export function parseBuilderOnboardingKey(key: string): Buffer {
-  const bytes = Buffer.from(key, 'base64url');
-  if (
-    key.length !== 43 ||
-    bytes.length !== 32 ||
-    bytes.toString('base64url') !== key
-  ) {
-    throw new Error('Invalid builder onboarding signing key');
-  }
-  return bytes;
-}
 
 function invalidProof(): never {
   throw new Error('Invalid builder onboarding proof');
@@ -139,11 +133,6 @@ function verify<P extends Purpose>(
   return { ...claims, issuedAt, expiresAt };
 }
 
-export const signBuilderOnboardingIntent = (claims: Intent, key: string) =>
-  sign('intent', claims, key);
-export const verifyBuilderOnboardingIntent = (token: string, key: string) =>
-  verify('intent', token, key);
-export const signBuilderOnboardingReceipt = (claims: Receipt, key: string) =>
-  sign('receipt', claims, key);
-export const verifyBuilderOnboardingReceipt = (token: string, key: string) =>
-  verify('receipt', token, key);
+export function createOnboardingProof() {
+  return { sign, verify };
+}

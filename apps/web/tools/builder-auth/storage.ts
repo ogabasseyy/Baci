@@ -1,10 +1,10 @@
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
+import { matchesPilotConnection } from './matches-pilot-connection.ts';
 import type { createOpaqueVault } from './opaque-vault.ts';
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
-  matchesPilotConnection,
   type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import {

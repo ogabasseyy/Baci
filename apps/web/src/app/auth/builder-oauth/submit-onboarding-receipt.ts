@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { signBuilderOnboardingReceipt } from '@/lib/builder-connector/onboarding-proof';
+import { signBuilderOnboardingReceipt } from '@/lib/builder-connector/sign-builder-onboarding-receipt';
 import { BUILDER_CALLBACK } from './authorize/authorization';
 import { getBuilderOnboardingConfig } from './onboarding-config';
 import { type ApprovedFlow, readIntent } from './onboarding-intent';

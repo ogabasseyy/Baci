@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import {
-  signBuilderOnboardingIntent,
-  verifyBuilderOnboardingReceipt,
-} from '@/lib/builder-connector/onboarding-proof';
+import { signBuilderOnboardingIntent } from '@/lib/builder-connector/sign-builder-onboarding-intent';
+import { verifyBuilderOnboardingReceipt } from '@/lib/builder-connector/verify-builder-onboarding-receipt';
 import { authorizeVerifiedOnboarding } from './authorize-verified-onboarding';
 import { buildBuilderEmailVerification } from './build-builder-email-verification';
 import { clearOnboardingFlow } from './clear-onboarding-flow';

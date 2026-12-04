@@ -1,5 +1,5 @@
 import { installExperienceExecutionOrigin } from './execution-origin-runtime';
-import { installPilotExperienceOwnerRuntime } from './owner-runtime';
+import { installPilotExperienceOwnerRuntime } from './pilot-owner-runtime';
 import type { createProductionExperiencePilot } from './production-pilot';
 
 /** Install the pilot preview context shared by separately bundled Node entries. */

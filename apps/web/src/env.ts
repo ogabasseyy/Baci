@@ -1,11 +1,9 @@
 // src/env.ts
 import z from 'zod';
 import { getAddressAutocompleteKvCredentialIssue } from '@/lib/address-autocomplete-kv-credentials';
-import {
-  assertBuilderPilotEnvironmentPair,
-  assertPrivateBuilderPilotServerEnvironment,
-  isPrivateBuilderPilot,
-} from '@/lib/builder-connector/private-pilot-environment';
+import { isPrivateBuilderPilot } from '@/lib/builder-connector/is-private-builder-pilot';
+import { assertBuilderPilotEnvironmentPair } from '@/lib/builder-connector/pilot-environment-pair';
+import { assertPrivateBuilderPilotServerEnvironment } from '@/lib/builder-connector/private-pilot-environment';
 import { DEFAULT_ROOT_DOMAIN } from '@/lib/default-root-domain';
 import { normalizeEnvBoolean } from '@/lib/env-boolean';
 import { readHostedSavingsEnvironment } from '@/lib/hosted-savings-environment';

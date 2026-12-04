@@ -4,7 +4,6 @@ import { z } from 'zod';
 import {
   type CreateOnboardingStart,
   createInteractionHandler,
-  readForm,
   type VerifyApprovedOnboarding,
 } from './interactions.ts';
 import { validateConsentPost } from './linking.ts';
@@ -13,6 +12,7 @@ import type {
   BuilderPilotTarget,
   ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
+import { readForm } from './read-form.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
 /** Mounted only by the separate TLS auth process after deployment authorization. */

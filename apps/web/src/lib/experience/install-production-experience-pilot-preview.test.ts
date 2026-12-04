@@ -2,10 +2,8 @@
 import { expect, it } from 'vitest';
 import { getExperienceExecutionOrigin } from './execution-origin-runtime';
 import { installProductionExperiencePilotPreview } from './install-production-experience-pilot-preview';
-import {
-  getExperienceOwnerRuntime,
-  installPilotExperienceOwnerRuntime,
-} from './owner-runtime';
+import { getExperienceOwnerRuntime } from './owner-runtime';
+import { installPilotExperienceOwnerRuntime } from './pilot-owner-runtime';
 
 const executionOrigin = 'https://baci-builder-output.ogabassey-ai.workers.dev';
 const owner = { createPreviewLaunch: async () => ({}) };

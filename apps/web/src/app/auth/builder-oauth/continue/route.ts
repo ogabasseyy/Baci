@@ -1,10 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { escapeHtmlAttribute } from '@/lib/sanitize';
 import { builderContinuationSchema } from '@/schemas/builder-upstream-oauth';
-import {
-  BUILDER_CALLBACK,
-  parseBuilderCallback,
-} from '../authorize/authorization';
+import { BUILDER_CALLBACK } from '../authorize/authorization';
+import { parseBuilderCallback } from '../authorize/parse-builder-callback';
 import { continuationCookie, continuationCookieOptions } from '../continuation';
 import { readIntent } from '../onboarding-intent';
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { verifyBuilderOnboardingReceipt } from '@/lib/builder-connector/onboarding-proof';
+import { verifyBuilderOnboardingReceipt } from '@/lib/builder-connector/verify-builder-onboarding-receipt';
 
 const readIntent = vi.hoisted(() => vi.fn());
 vi.mock('server-only', () => ({}));

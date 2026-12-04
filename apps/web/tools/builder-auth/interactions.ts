@@ -1,13 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type Provider from 'oidc-provider';
-import { builderInteractionMerchantId } from '../../src/schemas/builder-interaction-pending.ts';
+import { completeOnboardingInteraction } from './complete-onboarding-interaction.ts';
+import { getOnboardingScope } from './get-onboarding-scope.ts';
 import { createInteractionGrantFinalizer } from './interaction-grant.ts';
 import {
   createInteractionState,
-  getOnboardingScope,
   type PendingInteraction,
-  readForm,
 } from './interaction-state.ts';
 import { buildConsentDecision, validateConsentPost } from './linking.ts';
 import {
@@ -15,12 +14,11 @@ import {
   builderPilotScopes,
   type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
+import { readForm } from './read-form.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
 import { getLinkedUser, getOwnedMerchant } from './user-client.ts';
 import { writeConsentPage } from './write-consent-page.ts';
-
-export { readForm } from './interaction-state.ts';
 
 export type VerifyApprovedOnboarding = (input: {
   subject: string;
@@ -215,46 +213,17 @@ export function createInteractionHandler(deps: {
     )
       throw new Error('Reconnect Baci to continue.');
     if (pending.onboardingState) {
-      if (
-        req.method !== 'GET' ||
-        !deps.pilot ||
-        !deps.verifyApprovedOnboarding ||
-        !onboardingScope ||
-        pending.onboardingScope !== onboardingScope ||
-        pending.onboardingClientId !== clientId
-      )
-        throw new Error('Reconnect Baci to continue.');
-
-      const approvedMerchantId = await deps.verifyApprovedOnboarding({
-        subject: pending.subject,
-        accessToken: pending.tokens.accessToken,
-        state: pending.onboardingState,
+      if (!deps.pilot) throw new Error('Reconnect Baci to continue.');
+      await completeOnboardingInteraction(
+        req,
+        res,
+        details,
+        pending,
         clientId,
-      });
-      const enrolled =
-        approvedMerchantId !== null ? null : await deps.readEnrolledTarget?.();
-      const merchantId = builderInteractionMerchantId.safeParse(
-        approvedMerchantId ??
-          (enrolled?.actorUserId === pending.subject
-            ? enrolled.merchantId
-            : null)
-      ).data;
-      if (
-        !merchantId ||
-        (await getOwnedMerchant(
-          deps.supabase,
-          pending.tokens.accessToken,
-          pending.subject,
-          merchantId
-        )) !== merchantId
-      )
-        throw new Error('Reconnect Baci to continue.');
-
-      await finishConsent(req, res, details, pending.subject, pending.tokens, {
-        scopes: ['storefront.read', 'storefront.write'],
-        allowedMerchantIds: [merchantId],
-        allowCreateStore: false,
-      });
+        onboardingScope,
+        deps,
+        finishConsent
+      );
       return true;
     }
     const ownedMerchantId =

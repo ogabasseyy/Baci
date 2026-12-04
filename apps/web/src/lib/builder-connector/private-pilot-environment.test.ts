@@ -1,37 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import {
-  assertBuilderPilotEnvironmentPair,
-  assertPrivateBuilderPilotServerEnvironment,
-  isPrivateBuilderPilot,
-} from './private-pilot-environment';
-
-afterEach(() => vi.unstubAllEnvs());
-
-it.each([
-  [{ NEXT_PUBLIC_ROOT_DOMAIN: 'usebaci.com' }],
-  [{ NEXT_PUBLIC_ROOT_DOMAIN: 'usebaci.com', VERCEL: '1' }],
-  [{ NEXT_PUBLIC_ROOT_DOMAIN: 'usebaci.com', VERCEL_ENV: 'production' }],
-  [
-    {
-      BUILDER_PRIVATE_PILOT: '1',
-      NEXT_PUBLIC_ROOT_DOMAIN: 'builder-mcp.usebaci.com',
-    },
-  ],
-])('accepts a complete primary or pilot environment pair', (environment) => {
-  expect(() => assertBuilderPilotEnvironmentPair(environment)).not.toThrow();
-});
-
-it.each([
-  ['1', 'builder-mcp.usebaci.com', true],
-  ['1', 'mcp.usebaci.com', false],
-  ['1', undefined, false],
-  [undefined, 'builder-mcp.usebaci.com', false],
-  ['true', 'builder-mcp.usebaci.com', false],
-] as const)('requires the exact pilot flag and host (%s, %s)', (flag, host, expected) => {
-  vi.stubEnv('BUILDER_PRIVATE_PILOT', flag);
-  vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', host);
-  expect(isPrivateBuilderPilot()).toBe(expected);
-});
+import { expect, it } from 'vitest';
+import { assertPrivateBuilderPilotServerEnvironment } from './private-pilot-environment';
 
 it('allows NODE_ENV and unset server fields', () => {
   expect(() =>

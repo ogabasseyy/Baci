@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import {
-  parseBuilderOnboardingKey,
-  signBuilderOnboardingIntent,
-  signBuilderOnboardingReceipt,
-  verifyBuilderOnboardingIntent,
-  verifyBuilderOnboardingReceipt,
-} from './onboarding-proof';
+import { parseBuilderOnboardingKey } from './parse-builder-onboarding-key';
+import { signBuilderOnboardingIntent } from './sign-builder-onboarding-intent';
+import { signBuilderOnboardingReceipt } from './sign-builder-onboarding-receipt';
+import { verifyBuilderOnboardingIntent } from './verify-builder-onboarding-intent';
+import { verifyBuilderOnboardingReceipt } from './verify-builder-onboarding-receipt';
 
 const issuedAt = Date.UTC(2026, 11, 3);
 const key = Buffer.alloc(32, 1).toString('base64url');

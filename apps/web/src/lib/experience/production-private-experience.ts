@@ -3,10 +3,8 @@ import type {
   PublicBootstrap,
 } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import {
-  type BuilderPilotAdmission,
-  createPilotTargetMatcher,
-} from '../../../tools/builder-auth/pilot-policy';
+import { createPilotTargetMatcher } from '../../../tools/builder-auth/create-pilot-target-matcher';
+import type { BuilderPilotAdmission } from '../../../tools/builder-auth/pilot-policy';
 import { captureExperience } from '../../../tools/experience-runner/capture-route';
 import { createProductionPreviewDelivery } from '../../../tools/experience-runner/preview-delivery';
 import { createRunnerExecutor } from '../../../tools/experience-runner/runner-transport';

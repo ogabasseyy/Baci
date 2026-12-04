@@ -2,7 +2,8 @@ import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { upstreamAuthorizationId } from '@/schemas/builder-upstream-oauth';
 import { decideBuilderOAuthAuthorization } from './actions';
-import { AUTHORIZATION_PATH, readBuilderConsent } from './authorization';
+import { AUTHORIZATION_PATH } from './authorization';
+import { readBuilderConsent } from './read-builder-consent';
 
 export interface BuilderOAuthConsentProps {
   searchParams: Promise<{

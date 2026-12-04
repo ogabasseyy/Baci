@@ -7,7 +7,7 @@ import {
   Suspense,
 } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { signBuilderOnboardingIntent } from '@/lib/builder-connector/onboarding-proof';
+import { signBuilderOnboardingIntent } from '@/lib/builder-connector/sign-builder-onboarding-intent';
 import { readIntent } from '../onboarding-intent';
 import { saveApprovedIntent } from '../save-approved-intent';
 import BuilderOnboardingPage, { metadata } from './page';
@@ -32,11 +32,19 @@ vi.mock('next/navigation', () => ({
   },
 }));
 vi.mock('@/components/logo', () => ({ Logo: () => <span>Baci</span> }));
-vi.mock('./actions', () => ({
+vi.mock('./approve-builder-onboarding', () => ({
   approveBuilderOnboarding: mocks.approve,
+}));
+vi.mock('./continue-existing-builder-account', () => ({
   continueExistingBuilderAccount: mocks.existing,
+}));
+vi.mock('./decline-builder-onboarding', () => ({
   declineBuilderOnboarding: mocks.decline,
+}));
+vi.mock('./resend-builder-onboarding-email', () => ({
   resendBuilderOnboardingEmail: mocks.resend,
+}));
+vi.mock('./verify-builder-onboarding-email', () => ({
   verifyBuilderOnboardingEmail: mocks.verify,
 }));
 

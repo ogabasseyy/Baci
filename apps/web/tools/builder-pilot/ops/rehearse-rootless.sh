@@ -7,6 +7,11 @@ if [ "$(id -un)" != baci-builder-pilot ]; then
 fi
 
 rehearsal_root=/var/lib/baci-builder-pilot/rehearsal
+if [ ! -d "$rehearsal_root" ] || [ -L "$rehearsal_root" ] ||
+   [ "$(stat -c %U:%G:%a "$rehearsal_root")" != 'baci-builder-pilot:baci-builder-pilot:700' ]; then
+  echo "Provision $rehearsal_root as baci-builder-pilot:baci-builder-pilot mode 0700 before rehearsal." >&2
+  exit 1
+fi
 workdir="$(mktemp -d "$rehearsal_root/run.XXXXXXXX")"
 trap 'rm -rf -- "$workdir"' EXIT
 mkdir -p "$workdir/bundle/rootfs/bin" "$workdir/bundle/rootfs/proc"

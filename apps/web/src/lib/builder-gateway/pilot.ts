@@ -28,10 +28,8 @@ import {
   pilotExperienceTools,
 } from '../../../builder-mcp-server/pilot-tools';
 import type { BuilderMcpDependencies } from '../../../builder-mcp-server/registry';
-import {
-  createPilotTargetMatcher,
-  type ReadEnrolledPilotTarget,
-} from '../../../tools/builder-auth/pilot-policy';
+import { createPilotTargetMatcher } from '../../../tools/builder-auth/create-pilot-target-matcher';
+import type { ReadEnrolledPilotTarget } from '../../../tools/builder-auth/pilot-policy';
 import { type BuilderGatewayHandler, createBuilderGateway } from './gateway';
 
 export function createBuilderPilotGateway(settings: {

@@ -19,14 +19,12 @@ import { loadOwnerPreviewBootstrap } from './bootstrap';
 import { createIndependentBuildVerifier } from './build-verifier';
 import { createVerifierCaptureRecorder } from './capture-recorder';
 import { startPilotLoopback } from './loopback';
-import {
-  initializeVerifierDatabaseSession,
-  verifierDatabaseDeadlines,
-} from './verifier-database-role';
+import { verifierDatabaseDeadlines } from './verifier-database-deadlines';
+import { initializeVerifierDatabaseSession } from './verifier-database-session';
 import { pilotVerifierDeadlines } from './verifier-deadlines';
+import { isValidPort } from './verifier-port';
 import { createVerifierTargetMatcher } from './verifier-target';
 import {
-  isValidPort,
   verifierHost,
   verifierSignature,
   verifierSignatureHeader,

@@ -20,8 +20,8 @@ import {
 import { createTransientOutputStore } from '../../experience-runner/transient-output-store';
 import { loadOwnerPreviewBootstrap } from './bootstrap';
 import { pilotVerifierDeadlines } from './verifier-deadlines';
+import { isValidPort } from './verifier-port';
 import {
-  isValidPort,
   type VerifierKind,
   verifierHost,
   verifierSignature,

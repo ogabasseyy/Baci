@@ -1,8 +1,10 @@
 import 'server-only';
 
+import { requiresProductSelection } from '@baci/shared/lib';
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { formatCurrency } from '@/lib/currency';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
@@ -30,26 +32,41 @@ export async function tryChatwootPhoneShopping(input: {
     return { ok: false, reason: 'unavailable' };
   const cards = turn.reply.events
     .flatMap(({ products }) => products)
-    .map((product) => ({
-      name: product.name,
-      slug: product.slug ?? product.id,
-      imageUrl:
-        product.imageUrl && /^https:\/\//i.test(product.imageUrl)
-          ? product.imageUrl
-          : undefined,
-      productPath: getStorefrontProductHref(
-        {
-          id: product.id,
-          slug: product.slug ?? undefined,
-          name: product.name,
-          category: product.category,
-        },
-        `/${input.tenant.merchantSlug}`
-      ),
-      brand: product.brand ?? undefined,
-      currency: input.tenant.currencyCode,
-      ...(!product.slug ? { storefrontOnly: true } : {}),
-    }));
+    .map((product) => {
+      const price = formatCurrency(
+        product.price,
+        'NG',
+        { minimumFractionDigits: 0, maximumFractionDigits: 2 },
+        input.tenant.currencyCode
+      );
+      const options = requiresProductSelection({
+        has_variants: product.hasVariants,
+        has_condition_offers: product.hasConditionOffers,
+        available_conditions: product.availableConditions,
+        variant_model: product.variantModel,
+      });
+      return {
+        name: product.name,
+        slug: product.slug ?? product.id,
+        imageUrl:
+          product.imageUrl && /^https:\/\//i.test(product.imageUrl)
+            ? product.imageUrl
+            : undefined,
+        productPath: getStorefrontProductHref(
+          {
+            id: product.id,
+            slug: product.slug ?? undefined,
+            name: product.name,
+            category: product.category,
+          },
+          `/${input.tenant.merchantSlug}`
+        ),
+        brand: product.brand ?? undefined,
+        currency: input.tenant.currencyCode,
+        priceLabel: options ? `From ${price}` : price,
+        ...(!product.slug ? { storefrontOnly: true } : {}),
+      };
+    });
   return {
     ok: true,
     reply: {

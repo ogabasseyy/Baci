@@ -57,6 +57,7 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
         name: 'iPhone 15',
         currency: 'NGN',
         productPath: '/ogabassey/smartphones/iphone-15',
+        priceLabel: 'From ₦450,000',
       },
     ],
     shoppingState: state,

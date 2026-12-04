@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import AppKeyboardAwareScrollView from '@/components/ui/AppKeyboardAwareScrollView';
+import { formatDateTimeDisplay } from '@/components/ui/format-date-time-display';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
@@ -51,10 +52,9 @@ export function SantaSavingsScreen() {
           style={styles.artwork}
         />
       </View>
-      {data?.phase === 'open' && data.deadline === '2026-12-25' ? (
+      {data?.phase === 'open' && data.deadline ? (
         <Text style={[styles.note, { color: colors.text }]}>
-          The challenge runs through 25 December and closes at midnight as 26
-          December begins, Lagos time.
+          {`The challenge runs through ${formatDateTimeDisplay(data.deadline, 'date')}, Lagos time.`}
         </Text>
       ) : null}
       {plan ? (

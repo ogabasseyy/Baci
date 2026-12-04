@@ -8,8 +8,8 @@ export default function WalletStartSavingsRoute() {
     santaTarget?: string | string[];
   }>();
   const hasSantaTarget = Array.isArray(santaTarget)
-    ? santaTarget.length > 0
-    : santaTarget !== undefined;
+    ? santaTarget.some((value) => value.trim().length > 0)
+    : Boolean(santaTarget?.trim());
   const target = Array.isArray(santaTarget)
     ? santaTarget.every((value) => value === santaTarget[0])
       ? santaTarget[0]

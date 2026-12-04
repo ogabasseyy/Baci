@@ -28,30 +28,30 @@ function mockCampaign(data: object) {
   } as ReturnType<typeof useSantaSavings>);
 }
 
-const closingTime =
-  'The challenge runs through 25 December and closes at midnight as 26 December begins, Lagos time.';
-
 it('shows the scheduled opening and hides enrollment before the campaign', () => {
   mockCampaign({ phase: 'upcoming', deadline: '2026-12-25', plan: null });
   render(<SantaSavingsScreen />);
   expect(screen.getByText(/opens on 7 December/)).toBeTruthy();
-  expect(screen.queryByText(closingTime)).toBeNull();
+  expect(screen.queryByText(/challenge runs through/)).toBeNull();
   expect(
     screen.queryByRole('button', { name: 'Choose your device' })
   ).toBeNull();
 });
 
-it('keeps enrollment open on 25 December and explains when the challenge closes', () => {
-  mockCampaign({
-    phase: 'open',
-    today: '2026-12-25',
-    deadline: '2026-12-25',
-    plan: null,
-  });
+it.each([
+  { deadline: '2026-12-25', display: '25 December 2026' },
+  { deadline: '2027-01-03', display: '3 January 2027' },
+])('keeps enrollment open through the server deadline $deadline, Lagos time', ({
+  deadline,
+  display,
+}) => {
+  mockCampaign({ phase: 'open', today: deadline, deadline, plan: null });
   render(<SantaSavingsScreen />);
 
   expect(screen.getByText('7–25 December 2026')).toBeOnTheScreen();
-  expect(screen.getByText(closingTime)).toBeOnTheScreen();
+  expect(
+    screen.getByText(`The challenge runs through ${display}, Lagos time.`)
+  ).toBeOnTheScreen();
   expect(
     screen.getByRole('button', { name: 'Choose your device' })
   ).toBeOnTheScreen();

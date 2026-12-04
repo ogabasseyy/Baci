@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { findReplayExposures } from '@/lib/posthog/replay-exposure.test-support';
 import { CryptoCheckoutPage } from './crypto-checkout';
 import { readPendingHandoffEntries } from '@/lib/privacy/pending-handoff.test-support';
 
@@ -435,5 +436,30 @@ describe('CryptoCheckoutPage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('keeps the deposit address out of a recording of the QR image link', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        crypto_payment: {
+          address: 'SecretDepositAddress123',
+          chain: 'TRX',
+          currency: 'USDT',
+          amount: 500000,
+          confirmation_time: '5-10 minutes',
+          payment_id: 'payment-123',
+        },
+        reference: 'REF-123456',
+      }),
+    });
+
+    render(<CryptoCheckoutPage />);
+    await screen.findByRole('img', { name: 'Scan to pay' });
+
+    expect(
+      findReplayExposures(document.body, ['SecretDepositAddress123'])
+    ).toEqual([]);
   });
 });

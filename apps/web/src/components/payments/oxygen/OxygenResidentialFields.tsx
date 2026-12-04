@@ -262,6 +262,7 @@ export function OxygenResidentialFields({
                 ref={fileInputRef}
                 aria-label="Proof of address"
                 type="file"
+                data-ph-block
                 accept="application/pdf,image/jpeg,image/png"
                 disabled={disabled}
                 className="mt-2 block w-full text-xs font-normal file:mr-3 file:rounded-lg file:border-0 file:bg-store-primary/10 file:px-3 file:py-2 file:font-semibold file:text-store-primary"

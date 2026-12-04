@@ -170,6 +170,7 @@ export function DeliveryAddressFields({
                   id="checkout-delivery-state"
                   name="deliveryState"
                   autoComplete="address-level1"
+                  data-ph-block
                   value={newAddressState}
                   onChange={(event) =>
                     editLocality(onStateChange, event.target.value)
@@ -179,7 +180,9 @@ export function DeliveryAddressFields({
                 >
                   <option value="">Select state</option>
                   {newAddressState && !states.includes(newAddressState) && (
-                    <option value={newAddressState}>{newAddressState}</option>
+                    <option value={newAddressState} data-ph-block>
+                      {newAddressState}
+                    </option>
                   )}
                   {states.map((state) => (
                     <option key={state} value={state}>

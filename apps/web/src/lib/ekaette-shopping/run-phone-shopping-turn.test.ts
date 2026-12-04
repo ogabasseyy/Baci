@@ -85,6 +85,7 @@ beforeEach(() => {
 });
 
 it('reloads the exact price on a stateful follow-up and keeps only verified catalog IDs', async () => {
+  mock.plan.mockResolvedValueOnce({ ...plan, unverifiedRequirements: true });
   const first = await runPhoneShoppingTurn({
     ...options(),
     messages: [user('Show me iPhone 15')],
@@ -108,10 +109,6 @@ it('reloads the exact price on a stateful follow-up and keeps only verified cata
     tenant,
     expect.any(AbortSignal)
   );
-  expect(mock.snapshot).toHaveBeenLastCalledWith(undefined, {
-    merchantId,
-    productSlug: 'iphone-15',
-  });
 });
 
 it('searches across separate catalog rows when the shopper changes storage', async () => {

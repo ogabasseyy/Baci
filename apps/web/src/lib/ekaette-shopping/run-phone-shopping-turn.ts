@@ -91,12 +91,10 @@ export async function runPhoneShoppingTurn(input: {
     preserveShoppingBudgets(
       {
         ...plan,
-        ...(hasUnsupportedPhoneSelection(
+        unverifiedRequirements: hasUnsupportedPhoneSelection(
           latest.content,
           explicitTopic ?? undefined
-        )
-          ? { unverifiedRequirements: true }
-          : {}),
+        ),
       },
       latest.content,
       tenant.currencyCode,

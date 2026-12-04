@@ -67,9 +67,9 @@ it.each([
     messages: [user('How much is the iPhone 16?')],
     currency: 'NGN',
     search: async () => [{ ...expensivePhone, name, category }],
-    inspect: async () => ({
+    inspect: async (slug) => ({
       name,
-      slug: expensivePhone.slug,
+      slug,
       currency: 'NGN',
       price: expensivePhone.price,
       availability: 'in_stock',

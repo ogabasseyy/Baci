@@ -17,23 +17,69 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from run_partner_order_real_storefront_writer import ROOT, SQL_TESTS, migration, partner_schema_sql
+from run_partner_order_real_storefront_writer import ROOT, SQL_TESTS, definition, migration, partner_schema_sql
 
 
 DATABASE_PORT = '55469'
 FIXTURE_PROOF_KEY = 'baci-fixture-partner-lifecycle-local-proof-only'
-TEST_FILE = 'src/app/api/partners/v1/partner-lifecycle.test.ts'
+TEST_FILES = [
+    'src/app/api/partners/v1/partner-lifecycle.test.ts',
+    'src/app/api/partners/v1/partner-credit-lifecycle.test.ts',
+]
 
 
-def anon_jwt(secret):
+def fixture_jwt(secret, role):
     def encode(value):
         return urlsafe_b64encode(value).rstrip(b'=')
 
     header = encode(b'{"typ":"JWT","alg":"HS256"}')
-    payload = encode(json.dumps({'role': 'anon', 'exp': int(time.time()) + 300}).encode())
+    payload = encode(json.dumps({'role': role, 'exp': int(time.time()) + 300}).encode())
     data = header + b'.' + payload
     signature = hmac.new(secret.encode(), data, hashlib.sha256).digest()
     return (data + b'.' + encode(signature)).decode()
+
+
+def partner_credit_migration_sql():
+    tests = ROOT / 'supabase/tests'
+    lock_checks = '''
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() AND granted
+        AND relation = 'private.accepted_partner_orders'::regclass
+        AND mode = 'ShareUpdateExclusiveLock'
+      ) OR EXISTS (
+        SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() AND granted
+        AND relation = 'private.accepted_partner_orders'::regclass
+        AND mode IN ('ShareLock', 'ShareRowExclusiveLock', 'ExclusiveLock', 'AccessExclusiveLock')
+      ) THEN
+        RAISE EXCEPTION 'Partner credit validation did not use a write-compatible lock';
+      END IF;
+      IF (SELECT count(*) FROM pg_constraint
+          WHERE conrelid = 'private.accepted_partner_orders'::regclass AND convalidated
+            AND conname IN ('accepted_partner_order_submission_fk',
+              'accepted_partner_order_prepaid_fk', 'accepted_partner_order_prepaid_key_matches')) <> 3 THEN
+        RAISE EXCEPTION 'Partner credit constraints were not all validated before cutover';
+      END IF;
+      RAISE NOTICE 'Partner credit validation permits concurrent writes';
+    END;
+    $$;
+    '''
+    return [
+        (tests / 'partner_credit_migration_seed.sql').read_text(),
+        f"BEGIN;\n{migration('20261204151100')}\nCOMMIT;",
+        f"BEGIN;\n{migration('20261204151200')}\nCOMMIT;",
+        f"BEGIN;\n{migration('20261204151300')}\n{lock_checks}\nCOMMIT;",
+        migration('20261204151400'),
+        migration('20261204151400'),  # An already-built concurrent index is safe to retry.
+        f"BEGIN;\n{migration('20261204151500')}\nCOMMIT;",
+        migration('20261204151600'),
+        migration('20261204151700'),
+        f"BEGIN;\n{migration('20261204151800')}\nCOMMIT;",
+        f"BEGIN;\n{migration('20261204151900')}\nCOMMIT;",
+        migration('20261204152000'),
+        (tests / 'partner_credit_migration_assertions.sql').read_text(),
+    ]
 
 
 def seed_fixture(directory):
@@ -47,7 +93,7 @@ def seed_fixture(directory):
         CREATE SCHEMA vault;
         CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
         CREATE ROLE baci_fixture_api LOGIN NOINHERIT;
-        GRANT anon, authenticated TO baci_fixture_api;
+        GRANT anon, authenticated, service_role TO baci_fixture_api;
         ALTER TABLE public.products ADD COLUMN weight_value numeric DEFAULT 500,
           ADD COLUMN weight_unit text DEFAULT 'g', ADD COLUMN dimensions jsonb;
         GRANT SELECT (id, merchant_id, name, weight_value, weight_unit, dimensions, vat_category_code, vat_rate)
@@ -58,6 +104,20 @@ def seed_fixture(directory):
         f"BEGIN;\n{seed}\nCOMMIT;",
         (ROOT / 'supabase/tests/partner_api_lifecycle_fulfillment_fixture.sql').read_text(),
         migration('20261114100000'),
+        (ROOT / 'supabase/tests/partner_credit_settlement_fixture.sql').read_text(),
+        migration('20260721093205'),
+        migration('20260805173100'),
+        migration('20260928183650'),
+        migration('20260928182000'),
+        migration('20260928182700'),
+        migration('20260928183100'),
+        definition(migration('20261125191500'), 'CREATE OR REPLACE FUNCTION private.credit_direct_net_payable('),
+        definition(migration('20261125191500'), 'CREATE OR REPLACE FUNCTION public.create_payment_transaction('),
+        '''REVOKE ALL ON FUNCTION public.create_payment_transaction(uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb)
+          FROM PUBLIC, anon, authenticated;
+          GRANT EXECUTE ON FUNCTION public.create_payment_transaction(uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb)
+          TO service_role;''',
+        *partner_credit_migration_sql(),
     ])
     subprocess.run(
         ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-h', str(directory), '-p', DATABASE_PORT,
@@ -116,7 +176,7 @@ def postgrest(directory, jwt_secret):
                     with urlopen(base, timeout=0.5) as response:
                         if response.status == 200:
                             break
-                except URLError:
+                except (URLError, TimeoutError):
                     time.sleep(0.1)
             else:
                 raise RuntimeError(f'PostgREST did not become ready:\n{log_path.read_text()}')
@@ -139,13 +199,15 @@ def run():
                 'BACI_PARTNER_LIFECYCLE_SOCKET': str(directory),
                 'BACI_PARTNER_LIFECYCLE_PORT': DATABASE_PORT,
                 'NEXT_PUBLIC_SUPABASE_URL': base,
-                'NEXT_PUBLIC_SUPABASE_ANON_KEY': anon_jwt(jwt_secret),
+                'NEXT_PUBLIC_SUPABASE_ANON_KEY': fixture_jwt(jwt_secret, 'anon'),
+                'BACI_PARTNER_LIFECYCLE_STAFF_JWT': fixture_jwt(jwt_secret, 'authenticated'),
+                'BACI_PARTNER_LIFECYCLE_PAYMENT_JWT': fixture_jwt(jwt_secret, 'service_role'),
                 'SUPABASE_SERVICE_ROLE_KEY': FIXTURE_PROOF_KEY,
                 'SUPABASE_JWT_SECRET': jwt_secret,
                 'SUPABASE_AGENTIC_JWT_PRIVATE_JWK': '',
             }
             subprocess.run(
-                [str(ROOT / 'node_modules/.bin/vitest'), 'run', '--root', 'apps/web', TEST_FILE],
+                [str(ROOT / 'node_modules/.bin/vitest'), 'run', '--root', 'apps/web', *TEST_FILES],
                 cwd=ROOT, env=env, check=True,
             )
 

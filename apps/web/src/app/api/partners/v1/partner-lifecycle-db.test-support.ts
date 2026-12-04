@@ -194,7 +194,7 @@ async function verifyCatalogDriftHold(
       JOIN private.partner_order_review_holds h ON h.submission_id = s.id
       WHERE s.quote_id = '${newQuoteId}' AND h.reason = 'ORDER_REVIEW_REQUIRED'
     );
-    SELECT count(*) FROM public.orders;
+    SELECT count(*) FROM public.orders WHERE merchant_id = (SELECT merchant_id FROM private.partner_delivery_quotes WHERE id = '${quoteId}');
   `)
   ).toBe('t\n1');
 }

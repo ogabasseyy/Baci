@@ -7,6 +7,7 @@ import {
 import type { SavingsAutoDebitDatabaseClient } from './customer-savings-auto-debit-types';
 
 const sweepRpc = 'retire_expired_prior_day_santa_debits';
+const reconciliationRpc = 'claim_stale_santa_debit_reviews';
 
 it('sweeps old Santa preparations without selecting a due goal or charging a card', async () => {
   const { supabase } = createAutoDebitSupabase({ goals: [] });
@@ -35,7 +36,27 @@ it('sweeps old Santa preparations without selecting a due goal or charging a car
   expect(chargeAuthorizationFn).not.toHaveBeenCalled();
 });
 
-it('reports an aging sweep failure without holding back ordinary savings', async () => {
+it.each([
+  {
+    rpc: sweepRpc,
+    response: { data: null, error: { message: 'Temporary database failure' } },
+    flag: 'santaPreparationSweepFailed',
+  },
+  {
+    rpc: reconciliationRpc,
+    response: { data: null, error: { message: 'Temporary database failure' } },
+    flag: 'santaReconciliationClaimFailed',
+  },
+  {
+    rpc: reconciliationRpc,
+    response: { data: 'invalid batch', error: null },
+    flag: 'santaReconciliationClaimFailed',
+  },
+])('reports $rpc failure ($response) while processing ordinary savings', async ({
+  rpc,
+  response,
+  flag,
+}) => {
   const { supabase } = createAutoDebitSupabase({ goals: [baseDueGoal] });
   const chargeAuthorizationFn = vi
     .fn()
@@ -43,12 +64,7 @@ it('reports an aging sweep failure without holding back ordinary savings', async
   const read = supabase.rpc.getMockImplementation();
   if (!read) throw new Error('RPC fixture is missing');
   supabase.rpc.mockImplementation((name, args) =>
-    name === sweepRpc
-      ? Promise.resolve({
-          data: null,
-          error: { message: 'Temporary database failure' },
-        })
-      : read(name, args)
+    name === rpc ? Promise.resolve(response) : read(name, args)
   );
 
   await expect(
@@ -66,7 +82,7 @@ it('reports an aging sweep failure without holding back ordinary savings', async
     errored: 0,
     failed: 0,
     processed: 1,
-    santaPreparationSweepFailed: true,
+    [flag]: true,
   });
   expect(chargeAuthorizationFn).toHaveBeenCalledOnce();
 });

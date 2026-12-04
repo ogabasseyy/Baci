@@ -15,7 +15,13 @@ function formatChargeDueResponse(
     ...(result.santaPreparationSweepFailed && {
       santaPreparationSweepFailed: result.santaPreparationSweepFailed,
     }),
-    success: result.errored === 0 && !result.santaPreparationSweepFailed,
+    ...(result.santaReconciliationClaimFailed && {
+      santaReconciliationClaimFailed: result.santaReconciliationClaimFailed,
+    }),
+    success:
+      result.errored === 0 &&
+      !result.santaPreparationSweepFailed &&
+      !result.santaReconciliationClaimFailed,
   };
 }
 
@@ -32,7 +38,7 @@ export async function POST(request: Request) {
     );
 
     // Ordinary declines remain counted in `failed`. Operational failures alert
-    // whether they occur while processing a goal or sweeping stale attempts.
+    // whether they occur while processing goals or maintaining Santa attempts.
     return NextResponse.json(body, {
       status: body.success ? 200 : 500,
     });

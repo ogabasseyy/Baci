@@ -37,6 +37,13 @@ export const baseDueGoal: DueSavingsGoalRow = {
   target_amount: '800000',
 };
 
+export const santaDebitTestGoal: DueSavingsGoalRow = {
+  ...baseDueGoal,
+  start_date: '2026-12-07',
+  maturity_date: '2026-12-25',
+  metadata: { santaSavingsTargetPercent: 80 },
+};
+
 export const preparedSantaDebit = {
   transactionId: '80000000-0000-4000-8000-000000000001',
   contributionId: '80000000-0000-4000-8000-000000000002',

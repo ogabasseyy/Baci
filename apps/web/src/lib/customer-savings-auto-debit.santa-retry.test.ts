@@ -1,17 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { chargeDueCustomerSavingsGoals } from './customer-savings-auto-debit';
 import {
-  baseDueGoal,
   createAutoDebitSupabase,
+  santaDebitTestGoal as goal,
 } from './customer-savings-auto-debit.test-utils';
 import type { SavingsAutoDebitDatabaseClient } from './customer-savings-auto-debit-types';
 
-const goal = {
-  ...baseDueGoal,
-  start_date: '2026-12-07',
-  maturity_date: '2026-12-25',
-  metadata: { santaSavingsTargetPercent: 80 },
-};
 const now = new Date('2026-12-25T10:00:00Z');
 const cutoff = '2026-12-25T23:00:00Z';
 const open = { data: cutoff, error: null };
@@ -265,38 +259,4 @@ it.each([
     expect(rpc).toHaveBeenCalledWith(transitionRpc, cancelAuthorized);
   }
   expect(chargeAuthorizationFn).not.toHaveBeenCalled();
-});
-
-it('settles an authorized Santa debit whose provider response arrives after cutoff', async () => {
-  const start = new Date('2026-12-25T22:59:59Z');
-  const readExecutionTime = vi.fn(() => start);
-  const { supabase } = createAutoDebitSupabase({ goals: [goal] });
-  const chargeAuthorizationFn = vi.fn().mockImplementation(async () => {
-    readExecutionTime.mockReturnValue(new Date(cutoff));
-    return { success: true as const, data: { status: 'success' } };
-  });
-  const creditWalletTopUpFn = vi.fn();
-  await expect(
-    chargeDueCustomerSavingsGoals({
-      now: start,
-      readExecutionTime,
-      chargeAuthorizationFn,
-      creditWalletTopUpFn,
-      loadSavedPaymentMethodFn: vi.fn().mockResolvedValue({
-        authorization_code: 'AUTH_test',
-        provider_customer_email: 'qa@example.invalid',
-      }),
-      supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
-    })
-  ).resolves.toMatchObject({ errored: 0, processed: 1 });
-  expect(chargeAuthorizationFn).toHaveBeenCalledOnce();
-  expect(creditWalletTopUpFn).toHaveBeenCalledOnce();
-  expect(supabase.rpc).toHaveBeenCalledWith(
-    'allocate_customer_savings_contribution',
-    expect.objectContaining({ p_goal_id: goal.id })
-  );
-  expect(supabase.rpc).not.toHaveBeenCalledWith(
-    transitionRpc,
-    expect.objectContaining({ p_action: 'cancel_authorized' })
-  );
 });

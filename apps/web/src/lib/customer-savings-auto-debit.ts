@@ -37,6 +37,7 @@ export interface ChargeDueCustomerSavingsGoalsResult {
   processed: number;
   results: GoalChargeResult[];
   santaPreparationSweepFailed?: true;
+  santaReconciliationClaimFailed?: true;
   skipped: number;
 }
 
@@ -148,13 +149,15 @@ export async function chargeDueCustomerSavingsGoals({
   supabase,
 }: ChargeDueInput): Promise<ChargeDueCustomerSavingsGoalsResult> {
   const santaPreparationSweepFailed = !(await sweepSantaPreparations(supabase));
-  await reconcileStaleSantaDebits({ supabase, creditWalletTopUpFn }).catch(
-    () => {
-      logger.error({
-        message: 'Could not review stale Santa Savings debit authorizations',
-      });
-    }
-  );
+  let santaReconciliationClaimFailed = false;
+  try {
+    await reconcileStaleSantaDebits({ supabase, creditWalletTopUpFn });
+  } catch {
+    santaReconciliationClaimFailed = true;
+    logger.error({
+      message: 'Could not claim stale Santa Savings debit reviews',
+    });
+  }
   const fetchLimit = Math.max(
     batchSize * AUTO_DEBIT_FETCH_MULTIPLIER,
     batchSize
@@ -233,6 +236,7 @@ export async function chargeDueCustomerSavingsGoals({
     processed: results.filter((result) => result.status === 'charged').length,
     results,
     ...(santaPreparationSweepFailed && { santaPreparationSweepFailed }),
+    ...(santaReconciliationClaimFailed && { santaReconciliationClaimFailed }),
     skipped: results.filter((result) => result.status === 'skipped').length,
   };
 }

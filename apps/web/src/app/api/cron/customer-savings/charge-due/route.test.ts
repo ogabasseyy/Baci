@@ -172,14 +172,17 @@ describe('/api/cron/customer-savings/charge-due', () => {
     });
   });
 
-  it('answers 500 for a Santa sweep failure without counting it as a goal error', async () => {
+  it.each([
+    'santaPreparationSweepFailed',
+    'santaReconciliationClaimFailed',
+  ])('answers 500 for %s without counting it as a goal error', async (flag) => {
     mockChargeDueCustomerSavingsGoals.mockResolvedValue({
       errored: 0,
       failed: 0,
       processed: 1,
       results: [],
       skipped: 0,
-      santaPreparationSweepFailed: true,
+      [flag]: true,
     });
     const response = await POST(request());
     expect(response.status).toBe(500);
@@ -188,7 +191,7 @@ describe('/api/cron/customer-savings/charge-due', () => {
       failed: 0,
       processed: 1,
       skipped: 0,
-      santaPreparationSweepFailed: true,
+      [flag]: true,
       success: false,
     });
   });

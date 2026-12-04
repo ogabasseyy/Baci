@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import './partner-lifecycle-transport.test-support';
+import { describe, expect, it, vi } from 'vitest';
 import { POST as reconcile } from '@/app/api/internal/partner-order-reconciliation/route';
 import { GET as catalog } from './catalog/route';
 import { GET as lookup } from './order-submissions/route';
@@ -14,41 +15,9 @@ import {
   verifyPartnerTracking,
 } from './partner-lifecycle-db.test-support';
 import { verifyPartnerIntake } from './partner-lifecycle-intake.test-support';
+import { usePartnerLifecycleTransport } from './partner-lifecycle-transport.test-support';
 import { POST as quote } from './quotes/route';
 
-vi.mock('@/lib/tenant-rate-limit', () => ({
-  checkTenantRateLimitDetailed: async () => ({ verdict: 'allowed' }),
-}));
-vi.mock('@/app/api/shipping/quotes/resolve-public-merchant-sender', () => ({
-  resolvePublicMerchantSender: async () => ({
-    ok: true,
-    country: 'NG',
-    sender: {
-      address: '1 Merchant Road',
-      phone: '08011112222',
-      city: 'Ikeja',
-      state: 'Lagos',
-      countryCode: 'NG',
-    },
-  }),
-}));
-vi.mock('@/lib/shipping', () => ({
-  shippingService: {
-    getProviderQuotes: async () => [
-      {
-        id: crypto.randomUUID(),
-        provider: 'GIGL',
-        currency: 'NGN',
-        providerRateId: 'fixture-gig-rate',
-        price: 1500,
-        providerCost: 1000,
-        serviceTier: 'Standard',
-        estimatedDays: 2,
-        expiresAt: new Date(Date.now() + 600_000),
-      },
-    ],
-  },
-}));
 vi.mock('./partner-profiles', () => {
   const listings = [
     {
@@ -120,28 +89,7 @@ const tokens = {
 describe.runIf(fixtureEnabled)(
   'partner API lifecycle with real database',
   () => {
-    beforeEach(() => {
-      const fixtureBase = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      if (!fixtureBase || !/^http:\/\/127\.0\.0\.1:\d+$/.test(fixtureBase)) {
-        throw new Error('Partner lifecycle requires a local PostgREST address');
-      }
-      const fetchOriginal = globalThis.fetch;
-      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(String(input));
-        if (
-          url.origin !== fixtureBase ||
-          !url.pathname.startsWith('/rest/v1/')
-        ) {
-          throw new Error(
-            'Unexpected outbound request in partner lifecycle fixture'
-          );
-        }
-        url.pathname = url.pathname.slice('/rest/v1'.length);
-        return fetchOriginal(url, init);
-      });
-    });
-
-    afterEach(() => vi.unstubAllGlobals());
+    usePartnerLifecycleTransport();
 
     it('imports a listing, quotes, reconciles one paid order and exposes its waybill to its connection', async () => {
       const feedPath = 'partners/v1/catalog';
@@ -264,7 +212,11 @@ describe.runIf(fixtureEnabled)(
         202
       );
       expect(held.hold_reason).toBe('SETTLEMENT_REVIEW_REQUIRED');
-      expect(fixtureSql('SELECT count(*) FROM public.orders;')).toBe('0');
+      expect(
+        fixtureSql(
+          `SELECT count(*) FROM public.orders WHERE merchant_id = '7a100000-0000-4000-8000-000000000001';`
+        )
+      ).toBe('0');
 
       const accepted = await verifyConcurrentRetry(
         () => reconcile(request(reconcilePath, tokens.verify, evidence)),
@@ -279,7 +231,7 @@ describe.runIf(fixtureEnabled)(
       ).toBe(orderId);
       expect(
         fixtureSql(`
-      SELECT count(*) FROM public.orders;
+      SELECT count(*) FROM public.orders WHERE merchant_id = '7a100000-0000-4000-8000-000000000001';
       SELECT count(*) FROM public.transactions WHERE gateway = 'partner_settlement' AND amount = 1715;
       SELECT stock_quantity FROM public.products WHERE id = '7a100000-0000-4000-8000-000000000011';
     `)

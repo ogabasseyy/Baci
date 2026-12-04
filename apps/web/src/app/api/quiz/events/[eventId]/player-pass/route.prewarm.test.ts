@@ -51,8 +51,12 @@ vi.mock('@/lib/quiz/quiz-edge-config', () => ({
   getQuizTicketSecret: mocks.getQuizTicketSecret,
 }));
 
-import * as firebaseAppCheck from '@/lib/quiz/quiz-app-check';
+import { claimQuizPlayerPassToken } from '@/lib/quiz/claim-quiz-player-pass-token';
 import { POST as issuePlayerPass } from './route';
+
+vi.mock('@/lib/quiz/claim-quiz-player-pass-token', () => ({
+  claimQuizPlayerPassToken: vi.fn(),
+}));
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '22222222-2222-4222-8222-222222222222';
@@ -94,15 +98,22 @@ describe('player pass prewarming', () => {
             `https://example.com/api/quiz/events/${EVENT_ID}/player-pass`,
             {
               method: 'POST',
-              headers: { 'X-Baci-Quiz-Device-Fingerprint': 'f'.repeat(64) },
+              headers: {
+                'X-Baci-Quiz-Device-Fingerprint': 'f'.repeat(64),
+                'X-Firebase-AppCheck': 'synthetic-limited-token',
+              },
               body: JSON.stringify({ ...VALID_BODY, termsAccepted: false }),
             }
           ),
           { params: Promise.resolve({ eventId: EVENT_ID }) }
         );
+      const claim = vi
+        .mocked(claimQuizPlayerPassToken)
+        .mockResolvedValue('denied');
       mocks.rpc.mockClear().mockResolvedValue({ data: null, error: null });
       expect(await (await issue()).json()).toEqual({ enabled: false });
       expect(mocks.rpc).toHaveBeenCalledTimes(1);
+      expect(claim).not.toHaveBeenCalled();
       mocks.rpc.mockResolvedValue({
         data: null,
         error: { code: '42501', message: 'verified_email_required' },
@@ -127,19 +138,25 @@ describe('player pass prewarming', () => {
         error: null,
       });
       expect((await issue()).status).toBe(401);
-      const verify = vi
-        .spyOn(firebaseAppCheck, 'verifyQuizAppCheckToken')
-        .mockResolvedValueOnce({ ok: true, issuedAt: new Date() });
-      try {
-        const res = await issue();
-        expect(res.status).toBe(200);
-        expect(res.headers.get('Cache-Control')).toContain('no-store');
-        const credentials = await res.json();
-        expect(credentials.pass).toMatch(/^bqp1\./);
-        expect(credentials.ticket).toBeUndefined();
-      } finally {
-        verify.mockRestore();
-      }
+      claim.mockResolvedValueOnce('unavailable');
+      expect((await issue()).status).toBe(500);
+      claim.mockResolvedValueOnce('accepted');
+      const res = await issue();
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Cache-Control')).toContain('no-store');
+      const credentials = await res.json();
+      expect(credentials.pass).toMatch(/^bqp1\./);
+      expect(credentials.ticket).toBeUndefined();
+      expect(claim).toHaveBeenCalledWith(
+        'https://edge.example',
+        'synthetic-limited-token',
+        {
+          eventId: EVENT_ID,
+          userId: USER_ID,
+          deviceHash: DEVICE_HASH,
+          checkInRequestId: REQ_ID,
+        }
+      );
 
       expect(mocks.rpc).not.toHaveBeenCalledWith(
         'check_in_quiz_event_v2',

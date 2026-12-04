@@ -64,6 +64,7 @@ import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
 import { routeEdgePlayerCheckIn } from './route-edge-player-check-in';
+import { routePlayerPassTokenClaim } from './route-player-pass-token-claim';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
 import {
   type CloudflareDoStorageLike,
@@ -1335,6 +1336,8 @@ export default {
     const isSchedulePublication =
       request.method === 'POST' && path === '/api/quiz/admin/events-snapshot';
     try {
+      const passClaim = await routePlayerPassTokenClaim(request, url, env);
+      if (passClaim) return passClaim;
       const checkIn = await routeEdgePlayerCheckIn(
         request,
         path,

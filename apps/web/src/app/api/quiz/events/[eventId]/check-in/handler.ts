@@ -26,7 +26,7 @@ import {
 } from '@/app/api/quiz/_shared/route-helpers';
 import { enforceQuizStartGuards } from '@/app/api/quiz/attempts/start/v2-start-guards';
 import { logger } from '@/lib/logger';
-import { verifyQuizAppCheckToken } from '@/lib/quiz/quiz-app-check';
+import { claimQuizPlayerPassToken } from '@/lib/quiz/claim-quiz-player-pass-token';
 import { resolveQuizDevice } from '@/lib/quiz/quiz-device-hash';
 import {
   getQuizEdgeWorkerUrl,
@@ -34,7 +34,6 @@ import {
 } from '@/lib/quiz/quiz-edge-config';
 import { signQuizEdgeAdmissionTicket } from '@/lib/quiz/quiz-edge-ticket';
 import { issueQuizPlayerPass } from '@/lib/quiz/quiz-player-pass';
-import { getQuizAppCheckConfigEnv } from '@/lib/quiz/quiz-runtime-env';
 import { QuizProductionNotApprovedError } from '@/lib/quiz-compliance-gate';
 import {
   quizEdgeAdmissionRpcResultSchema,
@@ -81,13 +80,11 @@ export async function handleQuizCheckIn(
   if (!parsedBody.success) {
     return invalidInputResponse(parsedBody.error.flatten().fieldErrors);
   }
-
   const mismatch = rejectQuizIdentityMismatch(
     parsedBody.data.expectedUserId,
     auth.user.id
   );
   if (mismatch) return mismatch;
-
   const edgeBaseUrl = getQuizEdgeWorkerUrl();
   const ticketSecret = getQuizTicketSecret();
   if (!edgeBaseUrl || !ticketSecret) {
@@ -99,13 +96,11 @@ export async function handleQuizCheckIn(
       { status: 503 }
     );
   }
-
   const rawFingerprint = request.headers.get('X-Baci-Quiz-Device-Fingerprint');
   const fingerprint = readQuizDeviceFingerprint(request);
   if (rawFingerprint !== null && !fingerprint) {
     return invalidInputResponse({ deviceFingerprint: ['Invalid header'] });
   }
-
   const runtimeResponse = await requireQuizV2Runtime(auth.supabase);
   if (runtimeResponse) return runtimeResponse;
 
@@ -131,7 +126,6 @@ export async function handleQuizCheckIn(
     }
     return rpcErrorResponse();
   }
-
   const device = resolveQuizDevice(request, fingerprint ?? undefined);
   const deviceHash = device.deviceHash;
   if (!deviceHash) {
@@ -145,7 +139,6 @@ export async function handleQuizCheckIn(
     }
     return result;
   };
-
   if (
     process.env.QUIZ_EDGE_ADMISSION_ENABLED === 'true' &&
     (bootstrapOnly ||
@@ -190,11 +183,18 @@ export async function handleQuizCheckIn(
           { status: 403 }
         );
       if (subject.data.mode !== 'live') return rpcErrorResponse();
-      const appCheck = await verifyQuizAppCheckToken(
+      const appCheck = await claimQuizPlayerPassToken(
+        edgeBaseUrl,
         request.headers.get(APP_CHECK_HEADER),
-        getQuizAppCheckConfigEnv()
+        {
+          eventId,
+          userId: auth.user.id,
+          deviceHash,
+          checkInRequestId: parsedBody.data.checkInRequestId,
+        }
       );
-      if (!appCheck.ok)
+      if (appCheck === 'unavailable') return rpcErrorResponse();
+      if (appCheck === 'denied')
         return NextResponse.json(
           {
             code: 'QUIZ_ATTESTATION_REQUIRED',

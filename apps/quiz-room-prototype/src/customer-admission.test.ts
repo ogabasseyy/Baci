@@ -53,6 +53,27 @@ describe('durable admission saga', () => {
     ).rejects.toMatchObject({ code: 'QUIZ_EMAIL_CLAIMED', status: 409 });
   });
 
+  it.each([
+    ['emailHash', 'QUIZ_EMAIL_CLAIMED'],
+    ['deviceHash', 'QUIZ_DEVICE_CAP'],
+  ] as const)('releases only the refused reservation after %s reaches capacity', async (field, code) => {
+    const { env } = runtime();
+    const owner = player('owner');
+    const first = await admitEdgeCustomer(env, owner);
+    const fresh = player('fresh');
+    await expect(
+      admitEdgeCustomer(env, { ...fresh, [field]: owner[field] })
+    ).rejects.toMatchObject({ code, status: 409 });
+
+    await expect(
+      admitEdgeCustomer(env, { ...fresh, jti: 'fresh-retry' })
+    ).resolves.toMatchObject({ reused: false });
+    await expect(admitEdgeCustomer(env, owner)).resolves.toEqual({
+      ...first,
+      reused: true,
+    });
+  });
+
   it('fences an offline room before spending its unused capacity elsewhere', async () => {
     const { env, ROOM_SLOT, SLOT_ALLOCATOR } = runtime();
     const old = await SLOT_ALLOCATOR.getByName('event').grant(

@@ -13,10 +13,11 @@ BEGIN
   INSERT INTO public.quiz_events(id,merchant_id,slug,title,status,mode,contract_version,
     rules_version,backend_mode,expected_room_count,admission_settlement_version,
     starts_at,ends_at,live_window_seconds,claim_window_seconds,compliance_verified,
-    regulatory_basis,regulatory_jurisdiction,regulatory_evidence_ref)
+    regulatory_basis,regulatory_jurisdiction,regulatory_evidence_ref,
+    edge_admission_enabled,edge_admission_entrant_cap)
   VALUES(e,merchant,'source-control-fixture','Source control fixture','active','live',2,
     'instant-v2','edge_rooms',1,'v2_edge_manifest',now(),now()+interval '2 minutes',
-    120,60,true,'free_skill_competition','Nigeria','fixture');
+    120,60,true,'free_skill_competition','Nigeria','fixture',true,20);
   IF public.read_quiz_edge_source_control_v2(e) IS NOT NULL THEN
     RAISE EXCEPTION 'unprovisioned event was certified';
   END IF;
@@ -32,6 +33,26 @@ BEGIN
      OR (snapshot->>'admissionClosed')::boolean
      OR abs((snapshot->>'confirmedAtMs')::bigint - (extract(epoch FROM statement_timestamp())*1000)::bigint) > 1
   THEN RAISE EXCEPTION 'missing ban, deletion or source timestamp'; END IF;
+
+  UPDATE public.quiz_events SET regulatory_basis = NULL, regulatory_jurisdiction = NULL,
+    regulatory_evidence_ref = NULL WHERE id = e;
+  snapshot := public.read_quiz_edge_source_control_v2(e);
+  IF (snapshot->>'admissionClosed')::boolean IS DISTINCT FROM true
+    OR (snapshot->>'cancelled')::boolean IS DISTINCT FROM false
+  THEN RAISE EXCEPTION 'revoked prize approval did not close edge admission'; END IF;
+
+  UPDATE public.quiz_events SET edge_admission_enabled = false, edge_admission_entrant_cap = NULL WHERE id = e;
+  snapshot := public.read_quiz_edge_source_control_v2(e);
+  IF (snapshot->>'admissionClosed')::boolean IS DISTINCT FROM false
+  THEN RAISE EXCEPTION 'edge prize gate changed archive-only admission'; END IF;
+
+  UPDATE public.quiz_events SET edge_admission_enabled = true, edge_admission_entrant_cap = 20,
+    regulatory_basis = 'free_skill_competition', regulatory_jurisdiction = 'Nigeria',
+    regulatory_evidence_ref = 'restored fixture' WHERE id = e;
+  snapshot := public.read_quiz_edge_source_control_v2(e);
+  IF (snapshot->>'admissionClosed')::boolean IS DISTINCT FROM false
+  THEN RAISE EXCEPTION 'restored prize approval did not reopen edge admission'; END IF;
+
   UPDATE public.quiz_events SET status='completed' WHERE id=e;
   snapshot := public.read_quiz_edge_source_control_v2(e);
   IF (snapshot->>'admissionClosed')::boolean IS DISTINCT FROM true OR (snapshot->>'cancelled')::boolean IS DISTINCT FROM false

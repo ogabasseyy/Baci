@@ -51,6 +51,12 @@ export function SantaSavingsScreen() {
           style={styles.artwork}
         />
       </View>
+      {data?.phase === 'open' && data.deadline === '2026-12-25' ? (
+        <Text style={[styles.note, { color: colors.text }]}>
+          The challenge runs through 25 December and closes at midnight as 26
+          December begins, Lagos time.
+        </Text>
+      ) : null}
       {plan ? (
         <View style={[styles.panel, { backgroundColor: colors.card }]}>
           <Text style={[styles.heading, { color: colors.text }]}>

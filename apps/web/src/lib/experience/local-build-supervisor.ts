@@ -30,6 +30,7 @@ import { qualifyBuildRender } from './qualify-build-render';
 import { recordBuildReceipt } from './record-build-receipt';
 import { recoverFinalizedBuild } from './recover-finalized-build';
 import { createExperienceRepository } from './repository';
+import { settleBuildFailure } from './settle-build-failure';
 
 export type { VerifierReceipt } from './local-build-supervisor-types';
 export async function runExperienceBuild(
@@ -291,12 +292,7 @@ export async function runExperienceBuild(
       },
     };
   } catch (error) {
-    if (lease && error instanceof Error && error.message === 'RUNNER_BUSY') {
-      await yieldBusy?.();
-      throw Error('BUILD_BUSY');
-    }
-    await fail();
-    throw error;
+    return settleBuildFailure(error, Boolean(lease), yieldBusy, fail);
   } finally {
     await lease?.stop();
     if (transientId) deps.transient.remove(transientId);

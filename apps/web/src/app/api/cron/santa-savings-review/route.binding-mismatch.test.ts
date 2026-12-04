@@ -23,6 +23,8 @@ vi.mock('@/lib/chatwoot/santa-savings-review', () => ({
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 afterEach(() => vi.restoreAllMocks());
 
+const merchantId = '10000000-0000-4000-8000-000000000001';
+
 it.each([
   {
     outcome: 'binding_mismatch' as const,
@@ -31,6 +33,7 @@ it.each([
     extra: { skipped: 1, bindingStatus: 'missing_binding' },
     warning: {
       message: 'Listed Santa Savings case has no staff inbox binding',
+      merchantId,
     },
   },
   {
@@ -50,7 +53,6 @@ it.each([
   },
 ])('records delivery outcome $outcome separately', async (scenario) => {
   vi.clearAllMocks();
-  const merchantId = '10000000-0000-4000-8000-000000000001';
   queue.findUnboundPending.mockResolvedValue(null);
   queue.rotate.mockResolvedValue(true);
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);

@@ -205,6 +205,7 @@ export function WalletScreen({
           isLoading,
           user,
         })}
+        onRecoverSavings={() => setShowSavingsProgressModal(false)}
         onRetry={refetch}
         presentation={presentation}
       />

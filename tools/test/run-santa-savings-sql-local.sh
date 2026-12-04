@@ -395,6 +395,10 @@ BEGIN
   IF (result->>'target')::numeric IS DISTINCT FROM 700875.01
     OR (result->>'canWrite')::boolean IS DISTINCT FROM false
   THEN RAISE EXCEPTION 'Letter should stay locked below the displayed kobo target: %',result; END IF;
+  IF jsonb_typeof(result->'devicePrice') IS DISTINCT FROM 'number'
+    OR jsonb_typeof(result->'saved') IS DISTINCT FROM 'number'
+    OR jsonb_typeof(result->'target') IS DISTINCT FROM 'number'
+  THEN RAISE EXCEPTION 'Campaign money fields must be JSON numbers'; END IF;
   UPDATE public.customer_savings_goals SET current_amount=700875.01 WHERE id=second;
   IF (public.get_santa_savings_campaign(m)->'plan'->>'canWrite')::boolean
     IS DISTINCT FROM true
@@ -438,8 +442,12 @@ BEGIN
   IF result->>'decision' IS DISTINCT FROM 'approved' OR (result->>'verifiedAmount')::numeric IS DISTINCT FROM 739812.51 THEN
     RAISE EXCEPTION '95%% approval failed: %',result;
   END IF;
-  IF public.get_santa_savings_campaign(m)->'plan'->>'decision' IS DISTINCT FROM 'approved' THEN
+  result := public.get_santa_savings_campaign(m)->'plan';
+  IF result->>'decision' IS DISTINCT FROM 'approved' THEN
     RAISE EXCEPTION 'Turning off enrollment must preserve the existing verdict';
+  END IF;
+  IF jsonb_typeof(result->'verifiedAmount') IS DISTINCT FROM 'number' THEN
+    RAISE EXCEPTION 'The verified amount must be a JSON number';
   END IF;
   RESET ROLE;
   UPDATE public.merchant_feature_settings SET customer_device_savings_enabled=true WHERE merchant_id=m;

@@ -154,13 +154,21 @@ describe('WalletScreenView', () => {
     );
   });
 
-  it('lets shoppers retry a missing plan or explicitly open Wallet without a plan', () => {
+  it.each([
+    { presentation: 'stack', walletPath: '/wallet' },
+    { presentation: 'tab', walletPath: '/(tabs)/wallet' },
+  ] as const)('lets shoppers retry a missing plan or reopen the $presentation Wallet', ({
+    presentation,
+    walletPath,
+  }) => {
+    const recoverSavings = jest.fn();
     const retry = jest.fn();
     render(
       <WalletScreenView
         colors={Colors.light}
+        onRecoverSavings={recoverSavings}
         onRetry={retry}
-        presentation="stack"
+        presentation={presentation}
         savingsGoalUnavailable
       />
     );
@@ -170,10 +178,15 @@ describe('WalletScreenView', () => {
     ).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);
+    expect(recoverSavings).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
 
     fireEvent.press(screen.getByRole('button', { name: 'Open Wallet' }));
-    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/wallet');
+    expect(recoverSavings).toHaveBeenCalledTimes(1);
+    expect(recoverSavings.mock.invocationCallOrder[0]).toBeLessThan(
+      mockReplace.mock.invocationCallOrder[0]
+    );
+    expect(mockReplace).toHaveBeenCalledWith(walletPath);
   });
 
   it('renders a stack loading state with the existing short title', () => {

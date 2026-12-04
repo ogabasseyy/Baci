@@ -281,7 +281,6 @@ describe('Santa Savings review worker', () => {
         error: null,
       }),
     } as unknown as ReturnType<typeof createServiceClient>);
-
     const response = await requestCron();
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({
@@ -292,6 +291,7 @@ describe('Santa Savings review worker', () => {
     if (source === 'list') {
       expect(logger.warn).toHaveBeenCalledExactlyOnceWith({
         message: 'Listed Santa Savings case has no staff inbox binding',
+        merchantId: unboundMerchantId,
       });
     }
     expect(query.update).not.toHaveBeenCalled();

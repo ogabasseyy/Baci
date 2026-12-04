@@ -13,6 +13,7 @@ type WalletColors = (typeof Colors)['light'];
 interface WalletScreenViewProps {
   colors: WalletColors;
   loadingMessage?: string;
+  onRecoverSavings?: () => void;
   /** Retries a hung or failed wallet load (shown after a timeout). */
   onRetry?: () => unknown;
   presentation: 'stack' | 'tab';
@@ -23,6 +24,7 @@ interface WalletScreenViewProps {
 export function WalletScreenView({
   colors,
   loadingMessage,
+  onRecoverSavings,
   onRetry,
   presentation,
   savingsGoalUnavailable,
@@ -67,9 +69,14 @@ export function WalletScreenView({
             }
             message={loadingMessage}
             onOpenWallet={
-              // Replacing with a clean tab route clears the stale goal ID.
+              // Clear the goal ID while preserving the stacked screen's caller.
               savingsGoalUnavailable
-                ? () => router.replace('/(tabs)/wallet')
+                ? () => {
+                    onRecoverSavings?.();
+                    router.replace(
+                      presentation === 'stack' ? '/wallet' : '/(tabs)/wallet'
+                    );
+                  }
                 : undefined
             }
             onRetry={onRetry}

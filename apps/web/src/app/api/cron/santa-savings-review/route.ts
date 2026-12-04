@@ -83,11 +83,12 @@ export async function GET(request: Request) {
     let quarantined = 0;
     let skipped = 0;
     let missingListedBinding = false;
-    const skipUnboundCase = () => {
+    const skipUnboundCase = (merchantId: string) => {
       skipped++;
       missingListedBinding = true;
       logger.warn({
         message: 'Listed Santa Savings case has no staff inbox binding',
+        merchantId,
       });
     };
     const rows = data ?? [];
@@ -95,7 +96,7 @@ export async function GET(request: Request) {
       let stage = 'validate_entry';
       try {
         const binding = bindings.get(row.merchant_id);
-        if (!binding) return skipUnboundCase();
+        if (!binding) return skipUnboundCase(row.merchant_id);
         if (performance.now() + MERCHANT_INBOX_REQUEST_TIMEOUT_MS > deadline) {
           pending++;
           return;
@@ -127,7 +128,9 @@ export async function GET(request: Request) {
           () => queue.reserve(entry.goal_id, entry.chatwoot_attempted_at),
           deadline
         );
-        if (delivery === 'binding_mismatch') return skipUnboundCase();
+        if (delivery === 'binding_mismatch') {
+          return skipUnboundCase(entry.merchant_id);
+        }
         if (delivery === null) {
           pending++;
           return;

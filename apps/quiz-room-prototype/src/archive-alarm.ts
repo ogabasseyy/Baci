@@ -1,4 +1,4 @@
-import { ArchiveWinnerIneligibleError } from './archive-activation';
+import { ArchiveWinnerIneligibleError } from './archive-winner-ineligible-error';
 
 export interface ArchiveRetry {
   failures: number;
@@ -48,7 +48,12 @@ interface ArchiveAlarm {
 export async function resumeArchiveActivation(
   deps: Pick<ArchiveAlarm, 'clock' | 'loadRetry' | 'saveRetry' | 'schedule'>
 ): Promise<void> {
-  if ((await deps.loadRetry())?.retryAtMs !== null) return;
+  const retry = await deps.loadRetry();
+  if (
+    retry?.retryAtMs !== null &&
+    retry?.reason !== ArchiveWinnerIneligibleError.reason
+  )
+    return;
   await deps.schedule(deps.clock());
   await deps.saveRetry(undefined);
 }
@@ -72,11 +77,12 @@ export async function continueArchiveSettlement(
   } catch (error) {
     const failures = Math.min(10, (retry?.failures ?? 0) + 1);
     if (error instanceof ArchiveWinnerIneligibleError) {
-      await deps.saveRetry({
-        failures,
-        retryAtMs: null,
-        reason: error.message,
-      });
+      const retryAtMs =
+        error.retryAfterMs === undefined
+          ? null
+          : Math.max(error.retryAfterMs, deps.clock() + 1_000);
+      await deps.saveRetry({ failures, retryAtMs, reason: error.message });
+      if (retryAtMs !== null) await deps.schedule(retryAtMs);
       return;
     }
     const retryAtMs =

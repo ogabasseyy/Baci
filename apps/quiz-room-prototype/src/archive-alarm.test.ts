@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import { ArchiveWinnerIneligibleError } from './archive-activation';
 import {
   type ArchiveRetry,
   continueArchiveSettlement,
   resumeArchiveActivation,
 } from './archive-alarm';
+import { ArchiveWinnerIneligibleError } from './archive-winner-ineligible-error';
 
 it('continues successful pages immediately and preserves the failed-page deadline across unrelated wakeups', async () => {
   let now = 10000;
@@ -157,4 +157,39 @@ it('holds an ineligible winner without spending periodic retries', async () => {
   expect(retry).toBeUndefined();
   expect(schedule).toHaveBeenCalledOnce();
   expect(schedule).toHaveBeenCalledWith(5_000);
+});
+
+it('rechecks timed winner ineligibility at the origin deadline without an operator', async () => {
+  let now = 5_000;
+  let retry: ArchiveRetry | undefined;
+  let pending = true;
+  const step = vi
+    .fn()
+    .mockRejectedValueOnce(new ArchiveWinnerIneligibleError(30_000))
+    .mockImplementationOnce(async () => {
+      pending = false;
+    });
+  const schedule = vi.fn();
+  const deps = {
+    clock: () => now,
+    pending: () => pending,
+    step,
+    loadRetry: async () => retry,
+    saveRetry: async (value: ArchiveRetry | undefined) => {
+      retry = value;
+    },
+    schedule,
+  };
+
+  await continueArchiveSettlement(deps);
+  expect(schedule).toHaveBeenLastCalledWith(30_000);
+  expect(retry).toMatchObject({ retryAtMs: 30_000 });
+  now = 29_999;
+  await continueArchiveSettlement(deps);
+  expect(step).toHaveBeenCalledOnce();
+
+  now = 30_000;
+  await continueArchiveSettlement(deps);
+  expect(step).toHaveBeenCalledTimes(2);
+  expect(retry).toBeUndefined();
 });

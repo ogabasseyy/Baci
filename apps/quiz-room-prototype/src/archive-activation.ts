@@ -1,8 +1,5 @@
-export class ArchiveWinnerIneligibleError extends Error {
-  constructor() {
-    super('Staged archive winner is no longer eligible');
-  }
-}
+import { ArchiveWinnerIneligibleError } from './archive-winner-ineligible-error';
+import { archiveActivationRetryMsSchema } from './schemas/archive-activation-retry';
 
 export async function commitArchiveActivation(
   rpc: (name: string, body: Record<string, unknown>) => Promise<unknown>,
@@ -22,8 +19,14 @@ export async function commitArchiveActivation(
     decision.archiveReadyForActivation === false &&
     'archiveBlockedReason' in decision &&
     decision.archiveBlockedReason === 'winner_ineligible'
-  )
-    throw new ArchiveWinnerIneligibleError();
+  ) {
+    const retry = archiveActivationRetryMsSchema.safeParse(
+      'archiveRetryAfterMs' in decision
+        ? decision.archiveRetryAfterMs
+        : undefined
+    );
+    throw new ArchiveWinnerIneligibleError(retry.data);
+  }
   if (
     !decision ||
     typeof decision !== 'object' ||

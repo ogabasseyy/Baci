@@ -16,6 +16,7 @@ export interface AdmissionBindings {
 }
 export interface AdmissionInput {
   eventId: string;
+  eventEndsAtMs: number;
   customerId: string;
   emailHash: string;
   deviceHash: string;
@@ -44,6 +45,7 @@ export async function admitEdgeCustomer(
     );
   if (
     !input.eventId ||
+    !Number.isSafeInteger(input.eventEndsAtMs) ||
     !input.customerId ||
     !input.emailHash ||
     !input.deviceHash ||
@@ -58,6 +60,8 @@ export async function admitEdgeCustomer(
       'Invalid admission configuration',
       503
     );
+  if (input.eventEndsAtMs <= Date.now())
+    throw new QuizRoomError('QUIZ_EVENT_CLOSED', 'Quiz event unavailable', 409);
   const reply = await env.CUSTOMER_ADMISSION.getByName(
     JSON.stringify([input.eventId, input.customerId])
   ).admit(input);

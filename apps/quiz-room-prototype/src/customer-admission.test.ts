@@ -8,6 +8,7 @@ function player(customerId: string, roomId = 'one'): AdmissionInput {
     customerId,
     roomId,
     eventId: 'event',
+    eventEndsAtMs: Date.now() + 500_000,
     emailHash: customerId,
     deviceHash: customerId,
     jti: customerId,
@@ -171,4 +172,50 @@ describe('durable admission saga', () => {
       'admissionId'
     );
   });
+});
+
+it('backs off ambiguous commits and stops automatic claims at the event end without releasing', async () => {
+  vi.useFakeTimers();
+  const { env, EMAIL_ADMISSION, CUSTOMER_ADMISSION } = runtime();
+  const started = Date.now();
+  const input = { ...player('a'), eventEndsAtMs: started + 240_000 };
+  const key = JSON.stringify(['event', 'a']);
+  const customer = CUSTOMER_ADMISSION.getByName(key);
+  const storage = (
+    customer as unknown as {
+      ctx: { storage: { setAlarm(at: number): Promise<void> } };
+    }
+  ).ctx.storage;
+  const schedule = vi.spyOn(storage, 'setAlarm');
+  const email = EMAIL_ADMISSION.getByName(key);
+  const change = email.change.bind(email);
+  const outage = vi
+    .spyOn(email, 'change')
+    .mockImplementation(async (...args) => {
+      const result = await change(...args);
+      if (args[1] === 'commit') throw new Error('reply lost');
+      return result;
+    });
+  await expect(admitEdgeCustomer(env, input)).rejects.toMatchObject({
+    status: 503,
+  });
+  expect(schedule).toHaveBeenLastCalledWith(started + 60_000);
+  vi.advanceTimersByTime(60_000);
+  await expect(customer.alarm()).resolves.toBeUndefined();
+  expect(schedule).toHaveBeenLastCalledWith(started + 120_000);
+  vi.advanceTimersByTime(60_000);
+  await expect(customer.alarm()).resolves.toBeUndefined();
+  expect(schedule).toHaveBeenCalledTimes(2);
+  expect(outage.mock.calls.filter((args) => args[1] === 'commit')).toHaveLength(
+    3
+  );
+  vi.advanceTimersByTime(120_000);
+  await expect(customer.alarm()).resolves.toBeUndefined();
+  expect(outage.mock.calls.filter((args) => args[1] === 'commit')).toHaveLength(
+    3
+  );
+  expect(outage.mock.calls.some((args) => args[1] === 'release')).toBe(false);
+  await expect(email.change('another-owner', 'reserve', 1)).resolves.toBe(
+    'full'
+  );
 });

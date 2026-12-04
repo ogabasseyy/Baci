@@ -139,6 +139,7 @@ export async function edgePlayerCheckIn(
   const admission = await admitEdgeCustomer(env, {
     ...token,
     eventId,
+    eventEndsAtMs: config.endsAtMs,
     customerId: pass.customerId,
     emailHash: pass.emailHash,
     deviceHash: pass.deviceHash,

@@ -11,8 +11,11 @@ interface Reservation {
   token: string;
   admissionId: string;
   deadline: number;
+  retryDelayMs?: number;
   phase: 'pending' | 'committing' | 'admitted' | 'releasing' | 'released';
 }
+const MAX_ALARM_RETRY_MS = 5 * 60_000;
+const INITIAL_ALARM_RETRY_MS = 60_000;
 const fail = (code: string, status = 409) => ({ code, status });
 export class CustomerAdmissionDO extends DurableObject<AdmissionBindings> {
   private tail: Promise<unknown> = Promise.resolve();
@@ -28,17 +31,29 @@ export class CustomerAdmissionDO extends DurableObject<AdmissionBindings> {
     return this.serialize(async () => {
       const r = await this.ctx.storage.get<Reservation>('reservation');
       if (!r || r.phase === 'admitted' || r.phase === 'released') return;
-      // A fresh alarm survives prolonged downstream outages and runtime retry exhaustion.
-      await this.ctx.storage.setAlarm(Date.now() + 60_000);
-      if (r.phase === 'committing') {
-        await this.finish(r);
+      const now = Date.now();
+      const eventEndsAt = r.input.eventEndsAtMs ?? r.deadline;
+      if (now >= eventEndsAt) return;
+      if (r.phase === 'pending' && now < r.deadline) {
+        if (r.deadline < eventEndsAt)
+          await this.ctx.storage.setAlarm(r.deadline);
         return;
       }
-      if (r.phase === 'pending' && Date.now() < r.deadline) {
-        await this.ctx.storage.setAlarm(r.deadline);
-        return;
+      try {
+        if (r.phase === 'committing') await this.finish(r);
+        else await this.release(r);
+      } catch {
+        // An ambiguous commit retains its owner and claims. Scheduling stops
+        // at event close without releasing or reopening capacity.
+        const delay = r.retryDelayMs ?? INITIAL_ALARM_RETRY_MS;
+        const next = now + delay;
+        if (next >= eventEndsAt) return;
+        r.retryDelayMs = Math.min(delay * 2, MAX_ALARM_RETRY_MS);
+        await this.ctx.storage.transaction(async (tx) => {
+          await tx.put('reservation', r);
+          await tx.setAlarm(next);
+        });
       }
-      await this.release(r);
     });
   }
   private async run(input: AdmissionInput): Promise<AdmissionReply> {
@@ -61,7 +76,8 @@ export class CustomerAdmissionDO extends DurableObject<AdmissionBindings> {
       const fresh = r;
       await this.ctx.storage.transaction(async (tx) => {
         await tx.put('reservation', fresh);
-        await tx.setAlarm(fresh.deadline);
+        if (fresh.deadline < input.eventEndsAtMs)
+          await tx.setAlarm(fresh.deadline);
       });
     }
     const replay = this.env.APP_CHECK_JTI.getByName(

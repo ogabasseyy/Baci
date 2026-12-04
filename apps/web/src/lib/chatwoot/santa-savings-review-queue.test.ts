@@ -29,6 +29,7 @@ it('exposes only queue operations and opens the database lazily', async () => {
   );
 
   expect(Object.keys(queue ?? {}).sort()).toEqual([
+    'findUnboundPending',
     'list',
     'markDelivered',
     'reserve',
@@ -40,4 +41,38 @@ it('exposes only queue operations and opens the database lazily', async () => {
   expect(from).toHaveBeenCalledWith('santa_savings_entries');
   expect(update).toHaveBeenCalledWith({ chatwoot_conversation_id: 42 });
   expect(eq).toHaveBeenCalledWith('goal_id', 'synthetic-goal');
+});
+
+it('checks only the merchant ID of one pending case outside the configured bindings', async () => {
+  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    not: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+  };
+  vi.mocked(createServiceClient).mockReturnValue({
+    from: vi.fn().mockReturnValue(query),
+  } as unknown as ReturnType<typeof createServiceClient>);
+  const queue = createSantaSavingsReviewQueue(
+    new Headers({ Authorization: 'Bearer synthetic-cron-key' })
+  );
+  const merchantIds = [
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+  ];
+
+  await queue?.findUnboundPending(merchantIds);
+
+  expect(query.select).toHaveBeenCalledWith('merchant_id');
+  expect(query.not).toHaveBeenNthCalledWith(1, 'decision', 'is', null);
+  expect(query.is).toHaveBeenCalledWith('chatwoot_conversation_id', null);
+  expect(query.not).toHaveBeenNthCalledWith(
+    2,
+    'merchant_id',
+    'in',
+    `(${merchantIds.join(',')})`
+  );
+  expect(query.limit).toHaveBeenCalledWith(1);
 });

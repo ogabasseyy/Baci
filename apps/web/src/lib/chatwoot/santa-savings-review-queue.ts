@@ -24,6 +24,18 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
         .order('chatwoot_checked_at', { ascending: true, nullsFirst: true })
         .limit(limit);
     },
+    async findUnboundPending(configuredMerchantIds: string[]) {
+      // These IDs come from the validated merchant-inbox configuration.
+      const { data, error } = await entries()
+        .select('merchant_id')
+        .not('decision', 'is', null)
+        .is('chatwoot_conversation_id', null)
+        .not('merchant_id', 'in', `(${configuredMerchantIds.join(',')})`)
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
     rotate(goalId: string) {
       return entries()
         .update({ chatwoot_checked_at: new Date().toISOString() })

@@ -46,10 +46,22 @@ export async function GET(request: Request) {
         status: 'not_configured',
       });
     }
-    const { data, error } = await queue.list(
-      Array.from(bindings.keys()),
-      DELIVERY_BATCH_SIZE
-    );
+    const merchantIds = Array.from(bindings.keys());
+    const bindingCheck = queue
+      .findUnboundPending(merchantIds)
+      .then((data) => {
+        if (!data) return;
+        logger.error({
+          message: 'Pending Santa Savings case has no staff inbox binding',
+          merchantId: data.merchant_id,
+        });
+        return 'missing_binding';
+      })
+      .catch((error: unknown) => {
+        reportFailure('check_staff_bindings', error);
+        return 'binding_check_failed';
+      });
+    const { data, error } = await queue.list(merchantIds, DELIVERY_BATCH_SIZE);
     if (error) throw error;
 
     let delivered = 0;
@@ -94,22 +106,26 @@ export async function GET(request: Request) {
     }
     if (pending)
       logger.warn({ message: 'Santa Savings staff delivery pending', pending });
-    if (delivered > 0 && failed > 0) {
+    const bindingStatus = await bindingCheck;
+    const counts = {
+      delivered,
+      pending,
+      failed,
+      ...(bindingStatus && { bindingStatus }),
+    };
+    if (delivered > 0 && (failed > 0 || bindingStatus)) {
       logger.error({
         message: 'Santa Savings staff delivery partially failed',
-        delivered,
-        pending,
-        failed,
+        ...counts,
       });
       return NextResponse.json(
-        { delivered, pending, failed, status: 'partial_failure' },
+        { ...counts, status: 'partial_failure' },
         { status: 207 }
       );
     }
-    return NextResponse.json(
-      { delivered, pending, failed },
-      { status: failed > 0 ? 500 : 200 }
-    );
+    return NextResponse.json(counts, {
+      status: failed > 0 ? 500 : bindingStatus ? 503 : 200,
+    });
   } catch (error) {
     reportFailure('list_cases', error);
     return NextResponse.json(

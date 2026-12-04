@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getMerchantInboxBindings } from '@/lib/chatwoot/merchant-inbox-config';
 import { deliverSantaSavingsCase } from '@/lib/chatwoot/santa-savings-review';
+import { logger } from '@/lib/logger';
 import { createServiceClient } from '@/lib/supabase/service';
 import { GET } from './route';
 
@@ -42,7 +43,7 @@ describe('Santa Savings review worker', () => {
     expect(createServiceClient).not.toHaveBeenCalled();
   });
 
-  it('advances a malformed queue row and still delivers the following case', async () => {
+  it('advances a malformed row and delivers healthy cases even when another binding is missing', async () => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     const row = {
       goal_id: '20000000-0000-4000-8000-000000000001',
@@ -82,8 +83,23 @@ describe('Santa Savings review worker', () => {
       limit: vi.fn().mockResolvedValue({ data: [malformed, row], error: null }),
       update,
     };
+    const missingBindingQuery = {
+      select: vi.fn().mockReturnThis(),
+      not: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: { merchant_id: '10000000-0000-4000-8000-000000000003' },
+        error: null,
+      }),
+    };
+    const from = vi.fn().mockImplementation(() => ({
+      select: (columns: string) =>
+        columns === 'merchant_id' ? missingBindingQuery : query,
+      update,
+    }));
     vi.mocked(createServiceClient).mockReturnValue({
-      from: vi.fn().mockReturnValue(query),
+      from,
     } as unknown as ReturnType<typeof createServiceClient>);
     const binding = {
       merchantId: row.merchant_id,
@@ -113,6 +129,11 @@ describe('Santa Savings review worker', () => {
       pending: 0,
       failed: 1,
       status: 'partial_failure',
+      bindingStatus: 'missing_binding',
+    });
+    expect(logger.error).toHaveBeenCalledWith({
+      message: 'Pending Santa Savings case has no staff inbox binding',
+      merchantId: '10000000-0000-4000-8000-000000000003',
     });
     expect(eq).toHaveBeenNthCalledWith(1, 'goal_id', malformed.goal_id);
     expect(query.in).toHaveBeenCalledWith('merchant_id', [row.merchant_id]);
@@ -122,5 +143,53 @@ describe('Santa Savings review worker', () => {
       row.chatwoot_attempted_at
     );
     expect(update).toHaveBeenLastCalledWith({ chatwoot_conversation_id: 42 });
+  });
+
+  it('surfaces an unbound-only queue as unavailable without attempting delivery', async () => {
+    vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
+    vi.mocked(getMerchantInboxBindings).mockReturnValue([
+      {
+        merchantId: '10000000-0000-4000-8000-000000000001',
+        accountId: 1,
+        inboxId: 2,
+        apiAccessToken: 'synthetic-chatwoot-token',
+        apiOrigin: 'https://example.invalid',
+      },
+    ]);
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      not: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn((limit: number) =>
+        limit === 1
+          ? {
+              maybeSingle: async () => ({
+                data: { merchant_id: '10000000-0000-4000-8000-000000000003' },
+                error: null,
+              }),
+            }
+          : Promise.resolve({ data: [], error: null })
+      ),
+    };
+    vi.mocked(createServiceClient).mockReturnValue({
+      from: vi.fn().mockReturnValue(query),
+    } as unknown as ReturnType<typeof createServiceClient>);
+
+    const response = await GET(
+      new Request('https://example.invalid/cron', {
+        headers: { Authorization: 'Bearer synthetic-cron-key' },
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      delivered: 0,
+      pending: 0,
+      failed: 0,
+      bindingStatus: 'missing_binding',
+    });
+    expect(deliverSantaSavingsCase).not.toHaveBeenCalled();
   });
 });

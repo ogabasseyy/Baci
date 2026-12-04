@@ -155,6 +155,20 @@ BEGIN
     pg_temp.expo_oauth_member(delivered)));
   subsequent:=(request->>'leaseId')::uuid;
   BEGIN
+    -- Simulate corrupt stored evidence, not an extra member conflict. The
+    -- rolled-back fixture change does not weaken the production guard.
+    ALTER TABLE jumia_order_private.native_oauth_order_terminal_carry
+      DISABLE TRIGGER jumia_guard_native_oauth_order_terminal_carry;
+    UPDATE jumia_order_private.native_oauth_order_terminal_carry SET evidence_sha256=sha256('wrong mixed digest'::bytea)
+      WHERE lease_id=successor;
+    ASSERT FOUND;
+    ASSERT jumia_order_private.attest_native_oauth_order_window(jsonb_set(request,'{members}',
+      jsonb_build_array(pg_temp.expo_oauth_member(fresh)))) IS NULL,
+      'a mixed predecessor with corrupt supplemental evidence cannot carry an unaffected direct delivery';
+    RAISE SQLSTATE 'PT001';
+  EXCEPTION WHEN SQLSTATE 'PT001' THEN NULL;
+  END;
+  BEGIN
     UPDATE jumia_order_private.work_window SET finished_at=finished_at+interval '1 millisecond'
       WHERE active_lease_id=origin;
     ASSERT jumia_order_private.attest_native_oauth_order_window(request) IS NULL,
@@ -179,6 +193,24 @@ BEGIN
   ASSERT NOT EXISTS(SELECT FROM jumia_order_private.native_oauth_notification_attempt WHERE lease_id=subsequent);
   ASSERT NOT EXISTS(SELECT FROM jumia_order_private.native_oauth_notification_delivery WHERE attempt_id=aid);
   ASSERT (SELECT NOT notification_sent FROM public.jumia_orders WHERE baci_order_id=negative_id);
+
+  -- The requested order is absent in the latest generation, but traversal
+  -- still depends on that generation's authenticated checkpoint and receipt.
+  request:=pg_temp.expo_oauth_successor(subsequent,'2004-01-01T12:44:00Z',jsonb_build_array(pg_temp.expo_oauth_member(fresh)));
+  BEGIN
+    ALTER TABLE jumia_order_private.native_oauth_order_terminal_carry
+      DISABLE TRIGGER jumia_guard_native_oauth_order_terminal_carry;
+    UPDATE jumia_order_private.native_oauth_order_terminal_carry SET evidence_sha256=sha256('wrong skipped digest'::bytea)
+      WHERE lease_id=subsequent;
+    ASSERT FOUND;
+    ASSERT jumia_order_private.attest_native_oauth_order_window(request) IS NULL,
+      'a traversed predecessor cannot skip corrupt supplemental evidence even without the requested order';
+    RAISE SQLSTATE 'PT001';
+  EXCEPTION WHEN SQLSTATE 'PT001' THEN NULL;
+  END;
+  ASSERT jumia_order_private.attest_native_oauth_order_window(request)#>>'{members,0,status}'='completed';
+  ASSERT pg_temp.expo_oauth_carry((request->>'leaseId')::uuid,fresh);
+  ASSERT jumia_order_private.finish_native_oauth_order_window((request->>'leaseId')::uuid,'2004-01-01T12:44:00Z');
 END $exact$;
 
 DO $acl$

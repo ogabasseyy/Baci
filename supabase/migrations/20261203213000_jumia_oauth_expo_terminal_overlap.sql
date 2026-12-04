@@ -63,14 +63,20 @@ RETURNS bytea LANGUAGE sql IMMUTABLE STRICT SECURITY INVOKER SET search_path='' 
     THEN 'jumia-native-oauth-order-terminal-expo-carry/v1' ELSE 'jumia-native-oauth-order-terminal-carry/v1' END,
     encode(p_terminal,'hex'),p_rows)::text,'UTF8'))
 $$;
-CREATE FUNCTION jumia_order_private.lock_native_oauth_expo_carry_terminal(p_window uuid,p_lease uuid,p_terminal bytea)
+-- A finished generation authenticates the whole carry set, not just the
+-- member requested by its successor. Empty sets must have no supplement.
+CREATE FUNCTION jumia_order_private.lock_native_oauth_carry_predecessor_receipt(p_window uuid,p_lease uuid,p_terminal bytea)
 RETURNS boolean LANGUAGE sql VOLATILE STRICT SECURITY INVOKER SET search_path='' SET lock_timeout='200ms' AS $$
-  SELECT coalesce((SELECT jsonb_array_length(rows.proof) BETWEEN 1 AND 1000
-    AND rows.proof @> '[{"proofKind":"expo-no-reachable-devices"}]'::jsonb
-    AND t.evidence_sha256=jumia_order_private.native_oauth_order_finish_carry_hash(p_terminal,rows.proof)
-    FROM jumia_order_private.native_oauth_order_terminal_carry t CROSS JOIN LATERAL
-      (SELECT jumia_order_private.lock_native_oauth_finish_carry_rows(p_window,p_lease) AS proof) rows
-    WHERE t.lease_id=p_lease FOR SHARE OF t NOWAIT),false)
+  WITH proofs AS MATERIALIZED (
+    SELECT jumia_order_private.lock_native_oauth_finish_carry_rows(p_window,p_lease) AS rows
+  ), receipt AS MATERIALIZED (
+    SELECT t.evidence_sha256 FROM jumia_order_private.native_oauth_order_terminal_carry t
+      WHERE t.lease_id=p_lease FOR SHARE OF t NOWAIT
+  )
+  SELECT CASE WHEN jsonb_array_length(p.rows)=0 THEN NOT EXISTS(SELECT FROM receipt)
+    WHEN jsonb_array_length(p.rows)<=1000 THEN EXISTS(SELECT FROM receipt r
+      WHERE r.evidence_sha256=jumia_order_private.native_oauth_order_finish_carry_hash(p_terminal,p.rows))
+    ELSE false END FROM proofs p
 $$;
 
 -- Historical only: no active-lease resend authority and no current registration lookup.
@@ -96,6 +102,13 @@ BEGIN
      'carrier jumia_order_private.native_oauth_order_carry_proofs; delivered timestamptz; ancestor_hash bytea;'),
     ('PERFORM FROM jumia_order_private.native_oauth_order_terminal t',
      'SELECT t.evidence_sha256 INTO ancestor_hash FROM jumia_order_private.native_oauth_order_terminal t'),
+    ($check$IF NOT FOUND THEN RETURN; END IF;
+
+    SELECT m.* INTO old_member$check$,
+     $whole$IF NOT FOUND OR jumia_order_private.lock_native_oauth_carry_predecessor_receipt(w.id,prior.id,ancestor_hash)
+      IS NOT TRUE THEN RETURN; END IF;
+
+    SELECT m.* INTO old_member$whole$),
     ('OR EXISTS(SELECT FROM jumia_order_private.native_oauth_order_carry k WHERE k.window_id=w.id AND k.order_id=old_member.order_id)',
      'OR EXISTS(SELECT FROM jumia_order_private.native_oauth_order_carry_proofs k WHERE k.window_id=w.id AND k.order_id=old_member.order_id)'),
     ($from$SELECT k.* INTO carrier FROM jumia_order_private.native_oauth_order_carry k WHERE k.window_id=w.id
@@ -104,10 +117,6 @@ BEGIN
      $locked$SELECT k.* INTO carrier FROM jumia_order_private.lock_native_oauth_order_carry_proof(w.id,old_member.order_id) k
         WHERE k.lease_id=prior.id AND k.country_code=old_member.country_code
           AND k.carried_at>=prior.opened_at AND k.carried_at<=w.finished_at$locked$),
-    ('candidate_origin:=jsonb_build_array(carrier.origin_window_id,carrier.origin_lease_id,carrier.canonical_id,',
-     $proof$IF carrier.expo_negative AND jumia_order_private.lock_native_oauth_expo_carry_terminal(w.id,prior.id,ancestor_hash)
-        IS NOT TRUE THEN RETURN; END IF;
-      candidate_origin:=jsonb_build_array(carrier.origin_window_id,carrier.origin_lease_id,carrier.canonical_id,$proof$),
     ('carrier.cache_id,carrier.attempt_id,carrier.input_sha256);',
      'carrier.cache_id,carrier.attempt_id,carrier.input_sha256,carrier.expo_negative);'),
     ('IF NOT FOUND OR delivered<a.attempted_at OR delivered>=a.attempt_expires_at OR delivered>w.finished_at THEN RETURN; END IF;',
@@ -174,7 +183,7 @@ REVOKE ALL ON TABLE jumia_order_private.native_oauth_order_expo_carry,jumia_orde
 FROM PUBLIC,anon,authenticated,service_role,authenticator,jumia_order_scheduler,jumia_quota_reserver,jumia_credential_loader,
   jumia_preflight_worker,jumia_preflight_proof_writer,jumia_preflight_credential_reader;
 REVOKE ALL ON FUNCTION jumia_order_private.lock_native_oauth_order_carry_proof(uuid,text),
-  jumia_order_private.lock_native_oauth_expo_carry_terminal(uuid,uuid,bytea),
+  jumia_order_private.lock_native_oauth_carry_predecessor_receipt(uuid,uuid,bytea),
   jumia_order_private.lock_native_oauth_expo_origin_rejection(uuid,uuid,timestamptz),
   jumia_order_private.find_native_oauth_order_carry_proof_origin(uuid,text)
 FROM PUBLIC,anon,authenticated,service_role,authenticator,jumia_order_scheduler,jumia_quota_reserver,jumia_credential_loader,

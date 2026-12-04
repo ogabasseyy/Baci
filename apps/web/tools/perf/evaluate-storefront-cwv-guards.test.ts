@@ -129,6 +129,14 @@ describe('evaluate-storefront-cwv-guards', () => {
     ]);
     expect(html).toContain(`srcSet="${ACCESS_HERO_AVIF}"`);
     expect(preloads).toHaveLength(1);
+    expect(evaluateHomepageHtmlGuard(html).failures).toEqual([]);
+    const mismatched = html.replace(
+      `href="${ACCESS_HERO_AVIF}"`,
+      'href="/ogabassey/not-the-illustration.avif"'
+    );
+    expect(evaluateHomepageHtmlGuard(mismatched).failures).toContain(
+      'Head preload does not match a rendered hero image source'
+    );
   });
 
   it('passes real storefront CSS source guards for all 5 monitored routes at current baseline', () => {
@@ -216,7 +224,7 @@ describe('evaluate-storefront-cwv-guards', () => {
     const hrefOnlyResult = evaluateHomepageHtmlGuard(hrefOnlyPreloadHtml);
     expect(hrefOnlyResult.passed).toBe(false);
     expect(hrefOnlyResult.failures).toContain(
-      'Head preload imageSrcSet does not match hero img srcset'
+      'Head preload does not match a rendered hero image source'
     );
   });
 

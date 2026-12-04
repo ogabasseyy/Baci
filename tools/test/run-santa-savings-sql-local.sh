@@ -153,6 +153,9 @@ BEGIN
   cutoff := clock_timestamp();
   IF cutoff <= now() THEN RAISE EXCEPTION 'Expected wall clock to advance past transaction start'; END IF;
   UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '1 day', closes_at=cutoff WHERE merchant_id=m;
+  IF public.get_santa_savings_campaign(m)->>'phase' IS DISTINCT FROM 'closed' THEN
+    RAISE EXCEPTION 'Campaign phase used the transaction start after the campaign closed';
+  END IF;
   BEGIN
     INSERT INTO public.customer_savings_goals
       (merchant_id,customer_id,product_id,target_amount,contribution_frequency,start_date,maturity_date,source_mode,metadata)

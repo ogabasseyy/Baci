@@ -175,9 +175,10 @@ CREATE TRIGGER keep_santa_savings_device
   EXECUTE FUNCTION public.keep_santa_savings_device();
 
 CREATE FUNCTION public.get_santa_savings_campaign(p_merchant_id uuid) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_campaign public.santa_savings_campaigns%ROWTYPE;
+  v_observed_at timestamptz;
   v_phase text;
   v_plan jsonb;
 BEGIN
@@ -189,8 +190,9 @@ BEGIN
     JOIN public.merchants AS merchant ON merchant.id = campaign.merchant_id
     WHERE campaign.merchant_id = p_merchant_id AND merchant.is_published IS TRUE;
   IF NOT FOUND THEN RETURN jsonb_build_object('phase', 'disabled', 'plan', NULL); END IF;
-  v_phase := CASE WHEN now() < v_campaign.opens_at THEN 'upcoming'
-    WHEN now() >= v_campaign.closes_at THEN 'closed' ELSE 'open' END;
+  v_observed_at := clock_timestamp();
+  v_phase := CASE WHEN v_observed_at < v_campaign.opens_at THEN 'upcoming'
+    WHEN v_observed_at >= v_campaign.closes_at THEN 'closed' ELSE 'open' END;
 
   SELECT jsonb_build_object(
       'goalId', e.goal_id, 'device', e.device_name, 'devicePrice', e.device_price,
@@ -212,7 +214,7 @@ BEGIN
   RETURN jsonb_build_object('phase', v_phase, 'plan', v_plan,
     'autoDebitEnabled', v_campaign.auto_debit_enabled,
     'deadline', ((v_campaign.closes_at - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date,
-    'today', (now() AT TIME ZONE 'Africa/Lagos')::date);
+    'today', (v_observed_at AT TIME ZONE 'Africa/Lagos')::date);
 END;
 $$;
 

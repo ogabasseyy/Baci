@@ -143,13 +143,17 @@ async function assertWorkerCandidateParity(sql: (input: string) => string) {
 }
 
 test('local PostgreSQL archive parity', async (t) => {
+  const unavailable = (reason: string) => {
+    if (process.env.PG_BIN?.trim()) assert.fail(reason);
+    t.skip(reason);
+  };
   if (process.getuid?.() === 0) {
-    t.skip('PostgreSQL initdb requires an unprivileged local user');
+    unavailable('PostgreSQL initdb requires an unprivileged local user');
     return;
   }
   const bin = postgresBinDirectory();
   if (!bin) {
-    t.skip(
+    unavailable(
       'Install a local PostgreSQL server or set PG_BIN to its binary directory'
     );
     return;
@@ -158,7 +162,7 @@ test('local PostgreSQL archive parity', async (t) => {
     try {
       accessSync(join(bin, binary), constants.X_OK);
     } catch {
-      t.skip(
+      unavailable(
         `PostgreSQL binary ${binary} is unavailable in ${bin}; set PG_BIN to the server binary directory`
       );
       return;

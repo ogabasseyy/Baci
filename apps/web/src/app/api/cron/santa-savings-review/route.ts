@@ -145,25 +145,25 @@ export async function GET(request: Request) {
       ...(skipped > 0 && { skipped }),
       ...(bindingStatus && { bindingStatus }),
     };
-    if (delivered > 0 && (failed > 0 || quarantined > 0 || bindingStatus)) {
+    const deliveryFailure = failed > 0 || quarantined > 0;
+    const status = bindingStatus ? 503 : deliveryFailure ? 500 : 200;
+    if (delivered > 0 && status !== 200) {
       logger.error({
         message: 'Santa Savings staff delivery partially failed',
         ...counts,
       });
       return NextResponse.json(
         { ...counts, status: 'partial_failure' },
-        { status: 207 }
+        { status }
       );
     }
     if (quarantined > 0 && !failed && !bindingStatus) {
       return NextResponse.json(
         { ...counts, status: 'quarantined_cases' },
-        { status: 207 }
+        { status }
       );
     }
-    return NextResponse.json(counts, {
-      status: failed > 0 ? 500 : bindingStatus ? 503 : 200,
-    });
+    return NextResponse.json(counts, { status });
   } catch (error) {
     reportFailure('list_cases', error);
     return NextResponse.json(

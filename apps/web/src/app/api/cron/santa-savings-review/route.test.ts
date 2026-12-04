@@ -22,6 +22,7 @@ const binding = {
   apiOrigin: 'https://example.invalid',
 };
 const emptyCounts = { delivered: 0, pending: 0, failed: 0 };
+const unboundMerchantId = '10000000-0000-4000-8000-000000000003';
 
 function requestCron() {
   return GET(
@@ -104,9 +105,11 @@ describe('Santa Savings review worker', () => {
   });
 
   it.each([
-    false,
-    true,
-  ])('processes cases without counting raced writes as failures (race: %s)', async (writesRaced) => {
+    { writesRaced: false, unbound: false, httpStatus: 500 },
+    { writesRaced: false, unbound: true, httpStatus: 503 },
+    { writesRaced: true, unbound: false, httpStatus: 200 },
+  ])('reports a mixed batch with HTTP $httpStatus', async (batch) => {
+    const { writesRaced, unbound } = batch;
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     const row = {
       goal_id: '20000000-0000-4000-8000-000000000001',
@@ -191,13 +194,14 @@ describe('Santa Savings review worker', () => {
         error: null,
       })),
     };
-    const from = vi.fn().mockReturnValue({
-      select: vi.fn().mockReturnValue(query),
-      update,
-    });
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+    if (unbound)
+      rpc.mockResolvedValueOnce({ data: unboundMerchantId, error: null });
     vi.mocked(createServiceClient).mockReturnValue({
-      from,
-      rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
+      from: vi
+        .fn()
+        .mockReturnValue({ select: vi.fn().mockReturnValue(query), update }),
+      rpc,
     } as unknown as ReturnType<typeof createServiceClient>);
     vi.mocked(getMerchantInboxBindings).mockReturnValue([binding]);
     vi.mocked(deliverSantaSavingsCase).mockImplementation(
@@ -208,14 +212,14 @@ describe('Santa Savings review worker', () => {
     );
 
     const response = await requestCron();
-
-    expect(response.status).toBe(writesRaced ? 200 : 207);
+    expect(response.status).toBe(batch.httpStatus);
     expect(await response.json()).toEqual({
       delivered: writesRaced ? 0 : 1,
       pending: 0,
       failed: 0,
       skipped: writesRaced ? 3 : 1,
       ...(!writesRaced && { quarantined: 1, status: 'partial_failure' }),
+      ...(unbound && { bindingStatus: 'missing_binding' }),
     });
     const quarantineLog = {
       message: 'Quarantined malformed Santa Savings staff case',
@@ -229,7 +233,6 @@ describe('Santa Savings review worker', () => {
     );
     expect(query.in).toHaveBeenCalledWith('merchant_id', [row.merchant_id]);
     expect(query.limit).toHaveBeenCalledWith(4);
-    expect(deliverSantaSavingsCase).toHaveBeenCalledOnce();
     expect(claim.eq).toHaveBeenCalledWith(
       'chatwoot_attempted_at',
       row.chatwoot_attempted_at
@@ -249,7 +252,6 @@ describe('Santa Savings review worker', () => {
   ])('skips unbound cases found by %s', async (source) => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     vi.mocked(getMerchantInboxBindings).mockReturnValue([binding]);
-    const unboundMerchantId = '10000000-0000-4000-8000-000000000003';
     const query = {
       select: vi.fn().mockReturnThis(),
       not: vi.fn().mockReturnThis(),

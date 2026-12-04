@@ -217,6 +217,7 @@ jobs:
           pnpm --dir apps/web/tools/builder-auth test
           node --test apps/builder-execution-proxy/worker.*.test.mjs
           python3 -m unittest apps/web/tools/builder-pilot/ops/test_install_origin_key.py
+          node --test apps/web/tools/builder-pilot/ops/rehearse-rootless.test.mjs
           cd apps/web
           pnpm exec tsc -p tsconfig.builder-pilot.json
           node --import tsx --test --test-concurrency=1 tools/builder-pilot/*.node.test.ts

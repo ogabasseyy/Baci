@@ -6,6 +6,8 @@ const state = vi.hoisted(() => ({
   events: [] as string[],
   read: vi.fn(),
   listen: vi.fn(),
+  ready: vi.fn(async () => undefined),
+  next: vi.fn(async () => ({ close: () => state.events.push('next') })),
   originCredential: `BACI_BUILDER_OUTPUT_ORIGIN_KEY=${'A'.repeat(43)}\n`,
 }));
 vi.mock('./private-config-file', () => ({ readPrivateAuthConfig: state.read }));
@@ -47,12 +49,13 @@ vi.mock(
   })
 );
 vi.mock('./next-service', () => ({
-  openPilotNext: async () => ({ close: () => state.events.push('next') }),
+  openPilotNext: state.next,
 }));
 vi.mock('../../builder-mcp-server/pilot-http', () => ({
   createBuilderPilotMcpHttpHandler: () => ({}),
 }));
 vi.mock('./listeners', () => ({ listenPilot: state.listen }));
+vi.mock('./worker-readiness', () => ({ waitForPilotWorkers: state.ready }));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetAllMocks();
@@ -106,6 +109,11 @@ it('pins private preview to one owner and drains listeners before releasing its 
   configure();
   state.listen.mockResolvedValue(() => state.events.push('listen'));
   const close = await startPilot();
+  expect(state.ready).toHaveBeenCalledExactlyOnceWith({
+    runnerEndpoint: 'https://runner.example.test/v1/execute',
+    verifierPort: 18796,
+  });
+  expect(state.ready).toHaveBeenCalledBefore(state.listen);
   expect(state.listen.mock.calls[0][0].pilot.settings).toMatchObject({
     ownerId: 'owner',
     merchantId: 'store',
@@ -121,6 +129,14 @@ it('pins private preview to one owner and drains listeners before releasing its 
     'runner',
     'auth',
   ]);
+});
+it('keeps public listeners closed when a worker never becomes ready', async () => {
+  configure();
+  state.ready.mockRejectedValueOnce(Error('WORKER_NOT_READY'));
+  await expect(startPilot()).rejects.toThrow('PILOT_START_FAILED');
+  expect(state.listen).not.toHaveBeenCalled();
+  expect(state.next).not.toHaveBeenCalled();
+  expect(state.events).toEqual(['uninstall', 'dispose', 'runner', 'auth']);
 });
 it('uninstalls the preview and closes the broker on failed startup', async () => {
   configure();

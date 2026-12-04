@@ -19,6 +19,7 @@ import { assertPrivateDirectory } from './private-directory';
 import { parseProductionAuthConfig } from './production-config';
 import { provisionPrivatePilotStore } from './provision-private-store';
 import { createBuilderPilotRuntimePorts } from './runtime/ports';
+import { waitForPilotWorkers } from './worker-readiness';
 
 const root = '/var/lib/baci-builder-pilot';
 const directory = `${root}/config`;
@@ -98,6 +99,10 @@ export async function startPilot() {
     });
     life.add(pilot.dispose);
     life.add(installProductionExperiencePilotPreview(pilot));
+    await waitForPilotWorkers({
+      runnerEndpoint: runtime.runner.endpoint,
+      verifierPort: runtime.verifierPort,
+    });
     const next = await openPilotNext();
     life.add(next.close);
     const mcp = createBuilderPilotMcpHttpHandler(

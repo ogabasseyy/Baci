@@ -147,6 +147,8 @@ export default defineConfig({
       ...configDefaults.exclude,
       'tools/builder-auth/*.node.test.ts',
       'tools/builder-pilot/*.node.test.ts',
+      // This subprocess suite uses node:test in the CI builder-auth step.
+      'tools/builder-pilot/ops/rehearse-rootless.test.mjs',
       'experience-runtime/*.test.mjs',
       'tools/experience-runner/**',
       'tools/experience-sql/**',

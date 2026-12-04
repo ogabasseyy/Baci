@@ -17,6 +17,7 @@ export function OxygenOrderResume({
     payment_method?: string | null;
     payment_status?: string | null;
     shipping_status?: string | null;
+    cancelled_at?: string | null;
   };
 }) {
   const profile = getOxygenMobileProfile();
@@ -33,6 +34,7 @@ export function OxygenOrderResume({
     !z.uuid().safeParse(order.id).success ||
     order.payment_method !== 'oxygen' ||
     !['unpaid', 'pending'].includes(order.payment_status ?? '') ||
+    order.cancelled_at ||
     isClosedOxygenShippingStatus(order.shipping_status)
   )
     return null;

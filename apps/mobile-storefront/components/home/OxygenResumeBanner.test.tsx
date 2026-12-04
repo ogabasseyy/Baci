@@ -87,20 +87,16 @@ it('does not show a bank-link reminder without the provider signal', async () =>
   expect(screen.queryByText(/check your email/i)).toBeNull();
 });
 
-it('retains the PostgreSQL order ID regardless of UUID variant', async () => {
-  const storedOrderId = '00000000-0000-0000-0000-000000000123';
+it('does not link to an ID that the saved checkout cannot open', async () => {
   mockRpc.mockResolvedValue({
-    data: { orderId: storedOrderId, needsBankLink: false },
+    data: {
+      orderId: '00000000-0000-0000-0000-000000000123',
+      needsBankLink: false,
+    },
   });
   render(<OxygenResumeBanner />);
   await readAfterPaint();
-  fireEvent.press(
-    screen.getByRole('button', { name: 'Continue Oxygen application' })
-  );
-  expect(mockPush).toHaveBeenCalledWith({
-    pathname: '/oxygen-checkout',
-    params: { orderId: storedOrderId },
-  });
+  expect(screen.queryByRole('button')).toBeNull();
 });
 
 it('hides the previous customer’s application after an account switch', async () => {

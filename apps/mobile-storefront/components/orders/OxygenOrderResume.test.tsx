@@ -58,6 +58,7 @@ describe('owned Oxygen history resume', () => {
     { merchant_id: 'another-merchant' },
     { id: 'malformed' },
     { shipping_status: 'cancelled' },
+    { cancelled_at: '2026-12-04T19:43:00Z', payment_status: 'pending' },
     { payment_method: 'credit_direct' },
   ])('does not rebook closed, activated or legacy orders %p', (patch) => {
     render(<OxygenOrderResume order={{ ...order, ...patch }} />);

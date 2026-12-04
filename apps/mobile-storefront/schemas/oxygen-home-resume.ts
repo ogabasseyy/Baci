@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const oxygenHomeResumeSchema = z.object({
-  orderId: z.guid(), // PostgreSQL UUID values do not require RFC version bits.
+  orderId: z.uuid(), // Keep the same order ID contract as the Oxygen checkout API.
   needsBankLink: z.boolean(),
 });
 

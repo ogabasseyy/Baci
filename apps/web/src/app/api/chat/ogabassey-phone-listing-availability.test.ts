@@ -3,6 +3,45 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { answerPhoneShopping } from './ogabassey-phone-shopping';
 
+it('rechecks an exact configuration when the model search fills its first page', async () => {
+  const base: ChatProductResult = {
+    id: 'phone',
+    slug: 'iphone-16-256',
+    name: 'iPhone 16 256GB',
+    brand: 'Apple',
+    category: 'Phones',
+    image_url: null,
+    description: null,
+    has_variants: false,
+    manage_stock: true,
+    stock: 1,
+    price: 600000,
+    status: 'active',
+  };
+  const reply = await answerPhoneShopping({
+    messages: [{ role: 'user', content: 'Is the iPhone 16 256GB in stock?' }],
+    currency: 'NGN',
+    search: async (query) =>
+      query.includes('256GB')
+        ? [base]
+        : Array.from({ length: 10 }, (_, index) => ({
+            ...base,
+            id: `other-${index}`,
+            slug: `iphone-16-128-${index}`,
+            name: 'iPhone 16 128GB',
+          })),
+    inspect: async (slug) => ({
+      slug,
+      name: base.name,
+      currency: 'NGN',
+      price: base.price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.events).toMatchObject([{ products: [{ id: 'phone' }] }]);
+});
+
 it('checks a generic listing for the requested live variant when the named listing is sold out', async () => {
   const generic: ChatProductResult = {
     id: 'generic',

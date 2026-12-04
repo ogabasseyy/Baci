@@ -16,6 +16,7 @@ import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
 
 type Messages = Parameters<typeof resolvePhoneIntent>[0];
 
@@ -85,13 +86,16 @@ export async function answerPhoneShopping(input: {
           : intent.unsupportedSelection ||
             hasInheritedPhoneSelectionConstraint(
               intent.latest,
-              intent.inheritedRequest,
+              intent.inheritedRequests,
               model,
               index
             );
       const limit = perPhoneBudget ? perPhoneBudget[index] : budgetLimit;
-      const family = model.startsWith('iphone se ') ? 'iphone se' : model;
-      const products = await input.search(family).catch(() => null);
+      const products = await searchOgabasseyPhoneListings(
+        model,
+        selection,
+        input.search
+      );
       if (!products)
         return {
           line: `I couldn’t check the catalog for ${model} right now.`,
@@ -128,8 +132,6 @@ export async function answerPhoneShopping(input: {
         }
         return [{ candidate, score }];
       });
-      // Prefer listings that name the requested configuration. Listings with
-      // no name-level qualifier can still be checked via their live variants.
       const bestScore = Math.max(
         0,
         ...matchingListings.map(({ score }) => score)
@@ -143,8 +145,6 @@ export async function answerPhoneShopping(input: {
           products: [],
         };
       }
-      // More than one exact-model listing may carry a different condition or
-      // edition. Let the shopper inspect the listings instead of guessing.
       const [preferred] = matches;
       if (!preferred?.slug) {
         return {

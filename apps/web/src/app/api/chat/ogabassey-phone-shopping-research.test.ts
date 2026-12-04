@@ -111,6 +111,7 @@ it('keeps the supported comparison operand when the other asks for an unlocked p
 
 it.each([
   ['Show me an unlocked iPhone 16', 'How much is it?'],
+  ['Show me iPhone 16', 'Only unlocked ones', 'How much is it?'],
   ['Show me iPhone 16 with 12GB RAM and 256GB storage'],
 ])('does not confirm stock for an unverified configuration: %s', async (...turns) => {
   const inspect = vi.fn(async () => null);

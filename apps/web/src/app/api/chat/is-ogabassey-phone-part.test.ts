@@ -6,6 +6,8 @@ it.each([
   ['How much is a replacement battery for iPhone 15?', true],
   ['How good is the iPhone 15 battery for gaming?', false],
   ['Is the iPhone 15 screen OLED?', false],
+  ['Does the iPhone 15 have an OLED display?', false],
+  ['Can I order an iPhone 15 LCD screen?', true],
 ] as const)('identifies a parts request in %s', (text, expected) => {
   expect(isOgabasseyPhonePart(text)).toBe(expected);
 });

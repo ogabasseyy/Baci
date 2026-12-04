@@ -5,7 +5,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 export function hasInheritedPhoneSelectionConstraint(
   latest: string,
-  priorRequest: string,
+  [priorRequest, ...refinements]: readonly string[],
   model: string,
   index: number
 ) {
@@ -30,8 +30,10 @@ export function hasInheritedPhoneSelectionConstraint(
     previous.length === 2 && !/\b(?:both|each)\b/i.test(priorRequest)
       ? getOgabasseyComparisonClause(priorRequest, previous, position)
       : priorRequest;
-  return hasUnsupportedPhoneSelection(
-    clause,
-    getOgabasseyPhoneSpecTopic(clause) ?? undefined
+  return [clause, ...refinements].some((turn) =>
+    hasUnsupportedPhoneSelection(
+      turn,
+      getOgabasseyPhoneSpecTopic(turn) ?? undefined
+    )
   );
 }

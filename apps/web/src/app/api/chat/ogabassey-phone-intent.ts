@@ -35,7 +35,6 @@ const COMPARISON_OPERAND =
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 
 type Options = ReturnType<typeof parsePhoneOptions>;
-
 function hasOptions(options: Options) {
   return (
     options.storage.length || options.colors.length || options.conditions.length
@@ -128,7 +127,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     return null;
 
   let previous = displayedPhone ? [displayedPhone.model] : [];
-  let inheritedRequest = '';
+  const inheritedRequests: string[] = [];
   let inherited = parsePhoneOptions(displayedPhone?.name ?? '');
   let previousComparison: Options[] = [];
   if (!models.length || comparisonWithReference || displayedPhone) {
@@ -182,14 +181,16 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
           reference !== priorOrdinal
         ) {
           pending = parsePhoneOptions('');
+          inheritedRequests.length = 0;
           continue;
         }
         priorOrdinal ??= reference;
         pending = fillMissingOptions(pending, parsePhoneOptions(priorText));
+        inheritedRequests.push(priorText);
         continue;
       }
       if (displayedPhone && !named.includes(displayedPhone.model)) break;
-      inheritedRequest = priorText;
+      inheritedRequests.unshift(priorText);
       if (hadComparison) {
         previousComparison = priorModels.map((_, index) =>
           getOgabasseyComparisonOptions(priorText, priorMentions, index)
@@ -199,8 +200,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
           priorOrdinal === undefined &&
           MULTIPLE_REFERENTS.test(latest)
         ) {
-          // A comparison may emit only one card when one listing is sold out
-          // or both configurations belong to a single listing.
+          // A comparison may emit one card even when it includes two offers.
           previous = named;
           models.length = 0;
           break;
@@ -267,7 +267,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       : refinements;
   return {
     latest,
-    inheritedRequest,
+    inheritedRequests,
     targets,
     topic,
     selectionFor(model: string, index = targets.indexOf(model)) {

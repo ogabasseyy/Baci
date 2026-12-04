@@ -42,7 +42,8 @@ export type ArchiveSettlementStep = {
   awards: string[];
   part?: ArchiveCursor;
   exclusionCursor?: string;
-  needsRepublish?: true;
+  needsRepublish?: boolean;
+  privacyRevision?: number;
 };
 export interface ArchiveSettlementServices {
   read(key: string): Promise<string>;
@@ -125,7 +126,8 @@ export class ArchiveSettlement {
       awards = state.awards,
       part?: ArchiveSettlementStep['part'],
       exclusionCursor?: string,
-      needsRepublish = state.needsRepublish
+      needsRepublish = state.needsRepublish,
+      privacyRevision = state.privacyRevision
     ) => {
       const updated = this.db.exec(
         'UPDATE settlement_archive_job SET state=? WHERE event=? AND state=? RETURNING id',
@@ -138,6 +140,7 @@ export class ArchiveSettlement {
           part,
           exclusionCursor,
           needsRepublish,
+          privacyRevision,
         }),
         eventId,
         row.state
@@ -238,14 +241,21 @@ export class ArchiveSettlement {
       version,
       state,
       deps,
-      checkpoint: (phase, cursor, exclusionCursor, needsRepublish) =>
+      checkpoint: (
+        phase,
+        cursor,
+        exclusionCursor,
+        needsRepublish,
+        privacyRevision
+      ) =>
         save(
           phase,
           cursor,
           state.awards,
           undefined,
           exclusionCursor,
-          needsRepublish
+          needsRepublish,
+          privacyRevision
         ),
     });
   }

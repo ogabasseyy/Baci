@@ -10,6 +10,7 @@ import type {
 import type { QuizRoomSealManifest } from './contracts';
 import { persistArchiveActivationPage } from './persist-archive-activation-page';
 import type { PublishedShardEventMetadata } from './result-shard';
+import { sealArchiveActivationPrivacy } from './seal-archive-activation-privacy';
 import type { RoomStorageBackend } from './sqlite-adapter';
 
 interface ArchivePublicationContext {
@@ -24,7 +25,8 @@ interface ArchivePublicationContext {
     phase: ArchiveSettlementStep['phase'],
     cursor: number,
     exclusionCursor?: string,
-    needsRepublish?: true
+    needsRepublish?: boolean,
+    privacyRevision?: number
   ): void;
 }
 
@@ -72,6 +74,13 @@ export async function advanceArchivePublication({
       version,
       state.exclusionCursor
     );
+    if (
+      state.exclusionCursor &&
+      page.revision !== (state.privacyRevision ?? 0)
+    ) {
+      checkpoint(phase, 0, undefined, state.needsRepublish, page.revision);
+      return;
+    }
     const identityAliases = await rank.prepareIdentityAliases(
       eventId,
       page.suppressedAttemptIds,
@@ -86,7 +95,7 @@ export async function advanceArchivePublication({
       const needsRepublish =
         state.needsRepublish || rankChanged || rankedNameChanged;
       if (nextCursor) {
-        checkpoint(phase, 0, nextCursor, needsRepublish ? true : undefined);
+        checkpoint(phase, 0, nextCursor, needsRepublish, page.revision);
       } else if (needsRepublish) {
         // Every shard keeps the same staged version. The coordinator's
         // publication marker remains absent until the corrected ranks and names are staged.
@@ -94,9 +103,9 @@ export async function advanceArchivePublication({
           'DELETE FROM settlement_archive_metadata WHERE event=?',
           eventId
         );
-        checkpoint('republish', 0);
+        checkpoint('republish', 0, undefined, false, page.revision);
       } else {
-        checkpoint('complete', 0);
+        checkpoint('complete', 0, undefined, false, page.revision);
       }
       return false;
     });
@@ -116,6 +125,18 @@ export async function advanceArchivePublication({
   }
 
   await deps.markMaterialized(eventId, meta.participantCount);
+  if (meta.eventStatus === 'completed') {
+    const seal = await sealArchiveActivationPrivacy(
+      deps.rpc,
+      eventId,
+      version,
+      state.privacyRevision ?? 0
+    );
+    if (!seal.sealed) {
+      checkpoint('activation_privacy', 0, undefined, false, seal.revision);
+      return;
+    }
+  }
   persistArchiveActivationPage(db, null, meta, version, () => {
     checkpoint('done', 0);
     return true;

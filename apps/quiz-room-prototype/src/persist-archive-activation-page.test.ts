@@ -22,7 +22,11 @@ it('publishes only with the terminal privacy checkpoint and rolls back a stale p
   const deletedCustomerId = 'b8400000-0000-4000-8000-000000000001';
   const suppressedAttemptId = 'b8400000-0000-4000-8000-000000000002';
   const privacy = new CoordinatorPrivacyStore(db);
-  const noModeration = { blockedAttemptIds: [], blockedCustomerIds: [] };
+  const noModeration = {
+    blockedAttemptIds: [],
+    blockedCustomerIds: [],
+    revision: 0,
+  };
   try {
     db.exec(`
       CREATE TABLE settlement_archive_job(event TEXT PRIMARY KEY, state TEXT);

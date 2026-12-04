@@ -55,6 +55,7 @@ it('keeps results staged through the regulatory check and resumable privacy scan
         archiveReadyForActivation: true,
       })
       .mockResolvedValueOnce({
+        revision: 0,
         blockedAttemptIds: [],
         blockedCustomerIds: [],
         suppressedAttemptIds: [],
@@ -63,12 +64,14 @@ it('keeps results staged through the regulatory check and resumable privacy scan
       })
       .mockRejectedValueOnce(new Error('Privacy page unavailable'))
       .mockResolvedValueOnce({
+        revision: 0,
         blockedAttemptIds: [],
         blockedCustomerIds: [],
         suppressedAttemptIds: ['b8400000-0000-4000-8000-000000000001'],
         deletedCustomerIds: [],
         nextCursor: null,
-      });
+      })
+      .mockResolvedValueOnce({ sealed: true, revision: 0 });
     const deps = {
       secret: 'key',
       shards: 1,

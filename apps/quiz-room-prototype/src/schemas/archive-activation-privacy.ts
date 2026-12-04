@@ -17,6 +17,7 @@ const cursor = z.templateLiteral([
 
 export const archiveActivationPrivacyPageSchema = z
   .object({
+    revision: z.int().min(0).max(2_147_483_647),
     blockedAttemptIds: pageIds,
     blockedCustomerIds: pageIds,
     deletedCustomerIds: pageIds,

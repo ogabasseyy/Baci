@@ -159,13 +159,15 @@ export function OxygenWorkflowBody({
     trackOxygenJourney('action_started', trackingOrderId, stage, action);
     try {
       await controller.execute({ action });
-    } finally {
       trackOxygenJourney(
         'action_response_received',
         trackingOrderId,
         stage,
         action
       );
+    } catch (error) {
+      trackOxygenJourney('action_unconfirmed', trackingOrderId, stage, action);
+      throw error;
     }
   };
   if (bookingAddress.prompt) return bookingAddress.prompt;
@@ -191,13 +193,20 @@ export function OxygenWorkflowBody({
           );
           try {
             await controller.execute(actionCommand, file);
-          } finally {
             trackOxygenJourney(
               'action_response_received',
               trackingOrderId,
               stage,
               actionCommand.action
             );
+          } catch (error) {
+            trackOxygenJourney(
+              'action_unconfirmed',
+              trackingOrderId,
+              stage,
+              actionCommand.action
+            );
+            throw error;
           }
         }}
         scopeKey={snapshot.workflowId}

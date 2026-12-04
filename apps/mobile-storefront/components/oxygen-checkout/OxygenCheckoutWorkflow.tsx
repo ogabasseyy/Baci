@@ -1,6 +1,6 @@
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { OxygenClientError } from '@/services/oxygen/errors';
 import {
   type OxygenJourneyStage,
@@ -13,6 +13,7 @@ import { OxygenApplicationLoading } from './OxygenApplicationLoading';
 import { OxygenOtp } from './OxygenOtp';
 import { OxygenWorkflowBody } from './OxygenWorkflowBody';
 import { OxygenWorkflowError } from './OxygenWorkflowError';
+import { oxygenPrebookingStep } from './oxygen-checkout-presentation';
 import type { OxygenFields } from './oxygen-form-utils';
 import { OxygenAction } from './oxygen-presentation';
 import { oxygenShowsInlineRecovery } from './oxygen-screen-layout';
@@ -64,17 +65,40 @@ export function OxygenCheckoutWorkflow({
 
   useEffect(() => {
     trackOxygenJourney('opened', orderId, latestStageRef.current);
+    let previousState = AppState.currentState;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (
+        previousState === 'active' &&
+        (nextState === 'background' || nextState === 'inactive')
+      ) {
+        trackOxygenJourney('page_left', orderId, latestStageRef.current);
+      }
+      previousState = nextState;
+    });
     return () => {
+      subscription.remove();
       trackOxygenJourney('closed', orderId, latestStageRef.current);
     };
   }, [orderId]);
 
   useEffect(() => {
-    const stage = workflow.snapshot?.stage;
-    if (!stage || lastTrackedStageRef.current === stage) return;
-    lastTrackedStageRef.current = stage;
-    trackOxygenJourney('stage_reached', orderId, stage);
-  }, [orderId, workflow.snapshot?.stage]);
+    const snapshot = workflow.snapshot;
+    if (!snapshot) return;
+    // Application form steps and prebooking steps emit their own granular
+    // stage_reached events in OxygenApplicationFlow and OxygenWorkflowBody.
+    if (
+      snapshot.stage === 'application_required' &&
+      !snapshot.state.applicationReference
+    ) {
+      return;
+    }
+    if (oxygenPrebookingStep(snapshot)) {
+      return;
+    }
+    if (lastTrackedStageRef.current === snapshot.stage) return;
+    lastTrackedStageRef.current = snapshot.stage;
+    trackOxygenJourney('stage_reached', orderId, snapshot.stage);
+  }, [orderId, workflow.snapshot]);
 
   useEffect(() => {
     if (

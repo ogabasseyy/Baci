@@ -9,6 +9,7 @@ import Colors, { BRAND } from '@/constants/Colors';
 import { withAlpha } from '@/constants/palette';
 import { OxygenDraftSaveContext } from './OxygenDraftSaveContext';
 import { OxygenField, useOxygenColors } from './OxygenFormPrimitives';
+import { OxygenIdentityFields } from './OxygenIdentityFields';
 
 jest.mock('@/components/useColorScheme', () => ({ useColorScheme: jest.fn() }));
 
@@ -65,4 +66,45 @@ it('requests persistence on blur without saving individual keystrokes', () => {
   expect(save).not.toHaveBeenCalled();
   fireEvent(screen.getByLabelText('BVN'), 'blur');
   expect(save).toHaveBeenCalledTimes(1);
+});
+
+it('renders BVN/NIN USSD lookup hints with 11-digit maxLength and suppresses hints on error', () => {
+  const { rerender } = render(
+    <OxygenIdentityFields
+      fields={{
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'ada@example.com',
+      }}
+      onChange={jest.fn()}
+    />
+  );
+  expect(screen.getByLabelText('BVN').props.maxLength).toBe(11);
+  expect(screen.getByLabelText('NIN').props.maxLength).toBe(11);
+  expect(
+    screen.getByText(
+      '11 digits — dial *565*0# on your BVN-linked phone to check'
+    )
+  ).toBeTruthy();
+  expect(
+    screen.getByText('11 digits — dial *346# on your NIN-linked phone to check')
+  ).toBeTruthy();
+
+  rerender(
+    <OxygenIdentityFields
+      fields={{
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'ada@example.com',
+      }}
+      onChange={jest.fn()}
+      errors={{ bvn: 'Enter a valid 11-digit BVN' }}
+    />
+  );
+  expect(screen.getByText('Enter a valid 11-digit BVN')).toBeTruthy();
+  expect(
+    screen.queryByText(
+      '11 digits — dial *565*0# on your BVN-linked phone to check'
+    )
+  ).toBeNull();
 });

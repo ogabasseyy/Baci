@@ -104,12 +104,6 @@ export function OxygenApplicationFlow(props: OxygenApplicationFlowProps) {
   }, [scopeKey]);
   const previousApplication = useRef(snapshot.state.applicationReference);
   const trackingOrderId = props.orderId ?? snapshot.workflowId;
-  const showingPhoneVerification =
-    ['application_required', 'eligibility_required', 'kyc_required'].includes(
-      snapshot.stage
-    ) &&
-    Boolean(snapshot.state.applicationReference) &&
-    (!snapshot.state.validated || Boolean(props.selfieRequired));
   const showingApplicationSteps =
     snapshot.stage === 'application_required' &&
     !snapshot.state.applicationReference &&
@@ -117,24 +111,13 @@ export function OxygenApplicationFlow(props: OxygenApplicationFlowProps) {
   const lastTrackedFlowStageRef = useRef<OxygenJourneyStage | null>(null);
 
   useEffect(() => {
-    const nextStage: OxygenJourneyStage | null = showingPhoneVerification
-      ? 'phone'
-      : showingApplicationSteps
-        ? step === 0
-          ? 'identity'
-          : step === 1
-            ? 'bank'
-            : 'income'
-        : null;
-    if (!nextStage || lastTrackedFlowStageRef.current === nextStage) return;
+    if (!showingApplicationSteps) return;
+    const nextStage: OxygenJourneyStage =
+      step === 0 ? 'identity' : step === 1 ? 'bank' : 'income';
+    if (lastTrackedFlowStageRef.current === nextStage) return;
     lastTrackedFlowStageRef.current = nextStage;
     trackOxygenJourney('stage_reached', trackingOrderId, nextStage);
-  }, [
-    showingApplicationSteps,
-    showingPhoneVerification,
-    step,
-    trackingOrderId,
-  ]);
+  }, [showingApplicationSteps, step, trackingOrderId]);
 
   useEffect(() => {
     if (

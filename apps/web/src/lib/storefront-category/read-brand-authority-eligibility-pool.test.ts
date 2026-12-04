@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPublicClient } from '@/lib/supabase/public';
 import { brandAuthorityTaxonomy } from './brand-authority-taxonomy';
 import { getCachedBrandAuthorityInventory } from './get-cached-brand-authority-inventory';
-import { readBrandAuthorityEligibilityPool } from './read-brand-authority-eligibility-pool';
+import {
+  buildMultiBrandParentFilter,
+  readBrandAuthorityEligibilityPool,
+} from './read-brand-authority-eligibility-pool';
 
 vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
@@ -141,6 +144,15 @@ describe('bounded brand authority inventory transport', () => {
       )
     ).rejects.toThrow('Invalid brand authority filter');
     expect(gateway).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { brands: [], label: 'no brands' },
+    { brands: ['Apple', 'Phone, Pro'], label: 'separator' },
+  ])('rejects $label in the shared filter builder', ({ brands }) => {
+    expect(() => buildMultiBrandParentFilter(brands)).toThrow(
+      'Invalid brand authority filter'
+    );
   });
 
   it('preserves category and stock eligibility when nullable fields are absent', async () => {

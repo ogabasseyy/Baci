@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { createStorefrontReadDeadline } from '@/lib/create-storefront-read-deadline';
 import { hydrateAndSanitizePublicProducts } from '@/lib/hydrate-public-products';
+import { getMerchantPublicationIdCacheTag } from '@/lib/merchant-publication-data-cache-tags';
 import type { RawDbProduct } from '@/lib/normalize-product';
 import { PRODUCT_KEY_SPECS_RELATION_SELECT } from '@/lib/product-key-specs-select';
 import { generateSlug } from '@/lib/seo-utils';
@@ -12,6 +13,7 @@ import type { BrandAuthorityEntry } from '@/lib/storefront-category/category-hub
 import { hydrateProjectedBrandAuthorityStock } from './projected-brand-authority-stock';
 import {
   buildMultiBrandParentFilter,
+  getLiteralBrandFilterValue,
   readBrandAuthorityEligibilityPool,
 } from './read-brand-authority-eligibility-pool';
 
@@ -95,12 +97,13 @@ async function readCachedBrandAuthorityInventory(
       // The bounded pool joins the published merchant, so publish and
       // unpublish must expire both available and unavailable results.
       cacheLife('storefront-page');
+      const publicationTag = getMerchantPublicationIdCacheTag(merchantId);
       cacheTag(
         'products',
         `products-${merchantId}`,
         'categories',
         `categories-${merchantId}`,
-        `merchant-id-${merchantId}`
+        ...(publicationTag ? [publicationTag] : [])
       );
     } else {
       cacheLife('products');
@@ -207,7 +210,7 @@ async function readFullInventory(
       brandValues.length === 1
         ? baseQuery
             .or('is_parent.eq.true,parent_product_id.is.null')
-            .ilike('brand', brandValues[0])
+            .ilike('brand', getLiteralBrandFilterValue(brandValues[0]))
         : baseQuery.or(buildMultiBrandParentFilter(brandValues));
     const { data, error } = await brandQuery
       .order('updated_at', { ascending: false })

@@ -45,8 +45,8 @@ if (!entry) throw new Error('Missing Apple entry');
 
 export const getCacheLifeMock = () => cacheLife;
 export const getCacheTagMock = () => cacheTag;
-export const readInventory = (timeoutMs: number) =>
-  read('merchant-1', 'smartphones', entry, { maxProducts: 300, timeoutMs });
+export const readInventory = (timeoutMs: number, merchantId = 'merchant-1') =>
+  read(merchantId, 'smartphones', entry, { maxProducts: 300, timeoutMs });
 export const getSignal = () => signal;
 export const load = () => readInventory(1000);
 export const rows = [

@@ -19,12 +19,25 @@ interface BrandAuthorityCategoryPoolRow {
   store?: { pool: BrandAuthorityEligibilityRow[] } | null;
 }
 
+export function getLiteralBrandFilterValue(brand: string): string {
+  if (!brand.trim() || BRAND_FILTER_METACHARACTERS.test(brand)) {
+    throw new Error('Invalid brand authority filter');
+  }
+  return brand;
+}
+
 export function buildMultiBrandParentFilter(brandValues: readonly string[]) {
+  if (brandValues.length === 0) {
+    throw new Error('Invalid brand authority filter');
+  }
   return brandValues
-    .flatMap((brand) => [
-      `and(is_parent.eq.true,brand.ilike.${brand})`,
-      `and(parent_product_id.is.null,brand.ilike.${brand})`,
-    ])
+    .flatMap((brand) => {
+      const value = getLiteralBrandFilterValue(brand);
+      return [
+        `and(is_parent.eq.true,brand.ilike.${value})`,
+        `and(parent_product_id.is.null,brand.ilike.${value})`,
+      ];
+    })
     .join(',');
 }
 
@@ -35,15 +48,6 @@ export async function readBrandAuthorityEligibilityPool(
   brandValues: readonly string[],
   maxProducts: number
 ): Promise<BrandAuthorityEligibilityRow[] | null> {
-  if (
-    brandValues.length === 0 ||
-    brandValues.some(
-      (brand) => !brand.trim() || BRAND_FILTER_METACHARACTERS.test(brand)
-    )
-  ) {
-    throw new Error('Invalid brand authority filter');
-  }
-
   const query = client
     .from('categories')
     .select(CATEGORY_POOL_SELECT)
@@ -61,7 +65,10 @@ export async function readBrandAuthorityEligibilityPool(
           .or('is_parent.eq.true,parent_product_id.is.null', {
             referencedTable: POOL_RELATION,
           })
-          .ilike(`${POOL_RELATION}.brand`, brandValues[0])
+          .ilike(
+            `${POOL_RELATION}.brand`,
+            getLiteralBrandFilterValue(brandValues[0])
+          )
       : query.or(buildMultiBrandParentFilter(brandValues), {
           referencedTable: POOL_RELATION,
         });

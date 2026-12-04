@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { buildMerchantPublicationDataCacheTags } from '@/lib/merchant-publication-data-cache-tags';
 import {
   counts,
   getCacheLifeMock,
@@ -42,6 +43,22 @@ describe('shared brand inventory work budget', () => {
       'merchant-id-merchant-1',
     ];
     expect(vi.mocked(getCacheTagMock()).mock.calls).toEqual([tags, tags]);
+  });
+
+  it('shares the normalized merchant ID tag with publication invalidation', async () => {
+    const merchantId = ' merchant-1 ';
+    const publicationTags = buildMerchantPublicationDataCacheTags({
+      merchantId,
+      canonicalMerchantSlug: null,
+      identifiers: [],
+    });
+
+    await readInventory(1000, merchantId);
+
+    const cacheTags = vi.mocked(getCacheTagMock()).mock.calls.flat();
+    expect(cacheTags.filter((tag) => publicationTags.includes(tag))).toEqual([
+      'merchant-id-merchant-1',
+    ]);
   });
   it('bounds the query before hydration and shares destination category, stock and parent scope', async () => {
     expect((await load()).products).toEqual(rows);

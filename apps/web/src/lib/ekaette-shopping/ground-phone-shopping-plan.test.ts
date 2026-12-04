@@ -1,0 +1,111 @@
+import { expect, it } from 'vitest';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
+
+const phone = { model: 'iPhone 15', storage: [], colors: [], conditions: [] };
+const galaxy = { ...phone, model: 'Galaxy S24' };
+const prior: ShoppingState = {
+  version: 1,
+  targets: [
+    { ...phone, model: 'iphone 15' },
+    { ...galaxy, model: 'galaxy s24' },
+  ],
+  budget: null,
+};
+const lookup: ShoppingPlan = {
+  intent: 'lookup',
+  targets: [phone],
+  priority: 'price',
+  budget: null,
+};
+
+it('overlays requested storage and condition while discarding unsupported colors', () => {
+  const grounded = groundPhoneShoppingPlan({
+    latest: 'Show me a used 256GB iPhone 15',
+    plan: {
+      ...lookup,
+      targets: [{ ...phone, storage: [128], colors: ['blue'] }],
+    },
+  });
+  expect(grounded?.targets[0]).toMatchObject({
+    storage: [256],
+    colors: [],
+    conditions: ['used'],
+  });
+});
+
+it('rejects an invented phone and an incorrect ordinal reference', () => {
+  for (const targets of [
+    [{ ...phone, model: 'iPhone 16' }],
+    [{ ...phone, reference: 0 }],
+  ]) {
+    expect(
+      groundPhoneShoppingPlan({
+        latest: 'How much is the second one?',
+        prior,
+        plan: { ...lookup, targets },
+      })
+    ).toBeNull();
+  }
+});
+
+it('preserves options for the referenced phone and clears an explicitly relaxed axis', () => {
+  const previous = {
+    ...prior,
+    targets: [
+      prior.targets[0],
+      { ...prior.targets[1], storage: [256], colors: ['black'] },
+    ],
+  };
+  const grounded = groundPhoneShoppingPlan({
+    latest: 'For the second one, any color is fine',
+    prior: previous,
+    plan: {
+      ...lookup,
+      targets: [{ ...galaxy, reference: 1, colors: ['blue'] }],
+    },
+  });
+  expect(grounded?.targets[0]).toMatchObject({ storage: [256], colors: [] });
+});
+
+it('leaves an ambiguous singular reference for clarification after a comparison', () => {
+  expect(
+    groundPhoneShoppingPlan({
+      latest: 'How much is it?',
+      prior,
+      plan: lookup,
+    })
+  ).toBeNull();
+});
+
+it.each([
+  ['Which has the better battery?', 'battery'],
+  ['Which has the better screen?', 'display'],
+  ['Which supports a microSD card?', 'expandable_storage'],
+])('grounds the requested feature in %s', (latest, priority) => {
+  const grounded = groundPhoneShoppingPlan({
+    latest,
+    prior,
+    plan: {
+      ...lookup,
+      intent: 'recommend',
+      priority: 'camera',
+      targets: [phone, galaxy],
+    },
+  });
+  expect(grounded?.priority).toBe(priority);
+});
+
+it.each([
+  [[phone, galaxy], true],
+  [[galaxy, phone], false],
+  [[phone, { ...galaxy, model: 'Galaxy S24 Ultra' }], false],
+] as const)('validates a mixed named and referenced comparison: %j', (targets, allowed) => {
+  const grounded = groundPhoneShoppingPlan({
+    latest: 'Compare them, but keep iPhone 15 under ₦500,000',
+    prior,
+    plan: { ...lookup, intent: 'compare', targets: [...targets] },
+  });
+  expect(Boolean(grounded)).toBe(allowed);
+});

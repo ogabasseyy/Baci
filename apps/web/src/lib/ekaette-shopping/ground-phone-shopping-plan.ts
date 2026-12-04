@@ -1,0 +1,159 @@
+import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
+import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
+import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
+import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
+import { referencesPreviousComparison } from './preserve-shopping-budgets';
+
+const FIRST = /\b(?:the first|first (?:one|phone|model|option)|former)\b/i;
+const SECOND = /\b(?:the second|second (?:one|phone|model|option)|latter)\b/i;
+const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
+const SHARED = /\b(?:both|each)\b/i;
+type Condition = ShoppingPlan['targets'][number]['conditions'][number];
+
+function exactModel(text: string) {
+  const matches = matchOgabasseyPhoneModels(text);
+  const [match] = matches;
+  return matches.length === 1 && match?.start === 0 && match.end === text.length
+    ? match.model
+    : undefined;
+}
+
+export function groundPhoneShoppingPlan({
+  latest,
+  plan,
+  prior,
+  historyModels,
+}: {
+  latest: string;
+  plan: ShoppingPlan;
+  prior?: ShoppingState;
+  historyModels?: string[];
+}): ShoppingPlan | null {
+  const text = normalizeCatalogModelPunctuation(latest);
+  const named = matchOgabasseyPhoneModels(text);
+  if (plan.intent === 'other') return plan;
+  if (plan.intent === 'clarify') return named.length ? null : plan;
+  const previous = prior?.targets ?? [];
+  const models = plan.targets.map(({ model }) => exactModel(model));
+  const first = FIRST.test(text);
+  const second = SECOND.test(text);
+  const ordinal = first === second ? undefined : first ? 0 : 1;
+  const priorPair =
+    previous.length === 2 &&
+    referencesPreviousComparison(text) &&
+    (named.length === 0 ||
+      (named.length === 1 &&
+        previous.some(({ model }) => model === named[0].model)));
+
+  if (
+    !named.length &&
+    previous.length === 2 &&
+    ordinal === undefined &&
+    models.length === 1 &&
+    SINGULAR_REFERENCE.test(text)
+  )
+    return null;
+
+  if (
+    plan.targets.some(
+      ({ reference }, index) =>
+        reference !== undefined && previous[reference]?.model !== models[index]
+    )
+  )
+    return null;
+
+  const expected = priorPair
+    ? previous.map(({ model }) => model)
+    : named.length
+      ? named.map(({ model }) => model)
+      : ordinal !== undefined && previous[ordinal]
+        ? [previous[ordinal].model]
+        : previous.length
+          ? models.length === previous.length
+            ? previous.map(({ model }) => model)
+            : undefined
+          : historyModels;
+  if (expected) {
+    if (
+      expected.length !== models.length ||
+      expected.some((model, index) => model !== models[index])
+    )
+      return null;
+  } else if (
+    !models.every((model) => previous.some((target) => target.model === model))
+  ) {
+    return null;
+  }
+  if (
+    !named.length &&
+    ordinal !== undefined &&
+    previous[ordinal] &&
+    plan.targets.some(
+      ({ reference }) => reference !== undefined && reference !== ordinal
+    )
+  )
+    return null;
+
+  const explicit = parsePhoneOptions(text);
+  const keepsPreviousOrder =
+    previous.length === models.length &&
+    previous.every(({ model }, index) => model === models[index]);
+  const topic = getOgabasseyPhoneSpecTopic(text);
+  const priority = (
+    Object.keys(
+      phoneShoppingSpecTopics
+    ) as (keyof typeof phoneShoppingSpecTopics)[]
+  ).find((key) => phoneShoppingSpecTopics[key] === topic);
+  return {
+    ...plan,
+    priority: priority ?? (topic === null ? null : plan.priority),
+    targets: plan.targets.map((target, index) => {
+      const allowPrior =
+        !named.length || priorPair || target.reference !== undefined;
+      const candidates = previous.filter(
+        ({ model }) => model === models[index]
+      );
+      const previousTarget = allowPrior
+        ? (previous[
+            target.reference ?? ordinal ?? (keepsPreviousOrder ? index : -1)
+          ] ?? (candidates.length === 1 ? candidates[0] : undefined))
+        : undefined;
+      const options =
+        named.length === 2 && !SHARED.test(text)
+          ? getOgabasseyComparisonOptions(text, named, index)
+          : priorPair &&
+              named.length === 1 &&
+              named[0].model !== models[index] &&
+              !SHARED.test(text)
+            ? parsePhoneOptions('')
+            : explicit;
+      return {
+        ...target,
+        storage: options.cleared?.includes('storage')
+          ? []
+          : options.storage.length
+            ? options.storage
+            : (previousTarget?.storage ?? []),
+        colors: options.cleared?.includes('colors')
+          ? []
+          : options.colors.length
+            ? options.colors
+            : (previousTarget?.colors ?? []),
+        conditions: options.cleared?.includes('conditions')
+          ? []
+          : options.conditions.length
+            ? options.conditions.filter(
+                (condition): condition is Condition =>
+                  condition === 'new' ||
+                  condition === 'used' ||
+                  condition === 'open_box'
+              )
+            : (previousTarget?.conditions ?? []),
+      };
+    }),
+  };
+}

@@ -3,16 +3,7 @@ import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
-const topics = {
-  camera: 'camera specifications',
-  battery: 'battery and charging specifications',
-  performance: 'processor and memory specifications',
-  expandable_storage: 'expandable storage support',
-  display: 'display specifications',
-  sim: 'SIM and eSIM support',
-  water_resistance: 'water resistance rating',
-  specs: 'key technical specifications',
-} as const;
+import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 
 function sameOptions(
   first: readonly (string | number)[],
@@ -85,8 +76,10 @@ export function compileShoppingIntent(
     (plan.intent === 'compare' && targets.length < 2);
   if (!clarify && !targets.length) return null;
   const topic =
-    plan.priority && plan.priority in topics
-      ? topics[plan.priority as keyof typeof topics]
+    plan.priority && plan.priority in phoneShoppingSpecTopics
+      ? phoneShoppingSpecTopics[
+          plan.priority as keyof typeof phoneShoppingSpecTopics
+        ]
       : undefined;
   const state: ShoppingState =
     clarify && prior ? prior : { version: 1, targets, budget: plan.budget };

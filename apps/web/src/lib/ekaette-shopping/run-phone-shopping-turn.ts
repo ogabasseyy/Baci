@@ -16,6 +16,7 @@ import {
   OGABASSEY_NEGOTIATION,
   OGABASSEY_OPENAI_MODEL_ID,
 } from '@/app/api/chat/ogabassey-model-providers';
+import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -27,36 +28,10 @@ import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapsho
 import { createPublicClient } from '@/lib/supabase/public';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
+import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { planShoppingTurn } from './plan-shopping-turn';
-import {
-  preserveShoppingBudgets,
-  referencesPreviousComparison,
-} from './preserve-shopping-budgets';
+import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 import { rankPhoneSpecs } from './rank-phone-specs';
-
-function matchesNamedPhones(
-  latest: string,
-  named: ReturnType<typeof matchOgabasseyPhoneModels>,
-  targets: string[],
-  prior?: ShoppingState
-) {
-  if (
-    named.length === 1 &&
-    targets.length === 2 &&
-    prior?.targets.length === 2 &&
-    referencesPreviousComparison(latest)
-  ) {
-    return (
-      prior.targets.every(({ model }, index) => targets[index] === model) &&
-      targets.includes(named[0].model)
-    );
-  }
-  if (!named.length) return true;
-  return (
-    named.length === targets.length &&
-    named.every(({ model }, index) => targets[index] === model)
-  );
-}
 
 export async function runPhoneShoppingTurn(input: {
   messages: OgabasseyChatTurn[];
@@ -116,9 +91,6 @@ export async function runPhoneShoppingTurn(input: {
     preserveShoppingBudgets(
       {
         ...plan,
-        ...(explicitTopic === 'expandable storage support'
-          ? { priority: 'expandable_storage' as const }
-          : {}),
         ...(hasUnsupportedPhoneSelection(
           latest.content,
           explicitTopic ?? undefined
@@ -131,20 +103,19 @@ export async function runPhoneShoppingTurn(input: {
       localBudget.price,
       prior
     );
-  const proposedIntent = validatedPlan
-    ? compileShoppingIntent(validatedPlan, tenant.currencyCode, prior)
+  const grounded =
+    validatedPlan &&
+    groundPhoneShoppingPlan({
+      latest: latest.content,
+      plan: validatedPlan,
+      prior,
+      historyModels: prior ? undefined : resolvePhoneIntent(messages)?.targets,
+    });
+  if (plan && !validatedPlan) return null;
+  const plannedIntent = grounded
+    ? compileShoppingIntent(grounded, tenant.currencyCode, prior)
     : null;
-  if (plan && !proposedIntent) return null;
-  const plannedIntent =
-    proposedIntent &&
-    matchesNamedPhones(
-      latest.content,
-      latestModels,
-      proposedIntent.targets,
-      prior
-    )
-      ? proposedIntent
-      : null;
+  if (grounded && !plannedIntent) return null;
   if (!plannedIntent && !input.legacyFallback) return null;
   const reply = await answerPhoneShopping({
     messages,

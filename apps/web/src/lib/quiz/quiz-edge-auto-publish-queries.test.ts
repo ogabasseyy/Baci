@@ -1,8 +1,36 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { UntypedTableClient } from './quiz-edge-auto-publish-mapper';
-import { fetchFinalizedEdgeEventsPage } from './quiz-edge-auto-publish-queries';
+import {
+  fetchEventPrivacySuppressionIds,
+  fetchFinalizedEdgeEventsPage,
+} from './quiz-edge-auto-publish-queries';
 
 describe('quiz-edge-auto-publish-queries', () => {
+  it.each([
+    [false, 'quiz_leaderboard_identity_suppressions'],
+    [true, 'quiz_edge_effective_identity_suppressions'],
+  ])('reads the appropriate event suppression source for manifest=%s', async (manifestSettlement, table) => {
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({
+        data: [{ attempt_id: 'suppressed-attempt' }],
+        error: null,
+      }),
+    };
+    const from = vi.fn().mockReturnValue(query);
+    await expect(
+      fetchEventPrivacySuppressionIds({
+        client: { from } as never,
+        eventId: 'event',
+        manifestSettlement,
+      })
+    ).resolves.toEqual({ ok: true, ids: new Set(['suppressed-attempt']) });
+    expect(from).toHaveBeenCalledExactlyOnceWith(table);
+    expect(query.eq).toHaveBeenCalledExactlyOnceWith('event_id', 'event');
+  });
+
   it('queries completed and cancelled edge events ordered by updated_at and id with composite cursor', async () => {
     const calls: string[] = [];
     const builder = {

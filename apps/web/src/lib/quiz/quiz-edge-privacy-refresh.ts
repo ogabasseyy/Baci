@@ -4,7 +4,7 @@ import {
 } from './quiz-edge-auto-publish-mapper';
 import {
   CHUNK_SIZE,
-  fetchAllEventAttemptIds,
+  fetchEventPrivacySuppressionIds,
   type QuizFinalizationClient,
   revalidateEventForEdgeActivation,
 } from './quiz-edge-auto-publish-queries';
@@ -49,13 +49,7 @@ export async function refreshMaterializedEventPrivacy(
     if (!ok) return false;
   }
 
-  const suppressionsRes = await fetchAllEventAttemptIds(
-    params.client,
-    params.manifestSettlement
-      ? 'quiz_edge_effective_identity_suppressions'
-      : 'quiz_leaderboard_identity_suppressions',
-    params.eventId
-  );
+  const suppressionsRes = await fetchEventPrivacySuppressionIds(params);
   if (!suppressionsRes.ok) return false;
   if (suppressionsRes.ids.size > 0) {
     const ok = await pushEventPrivacyStateIfChanged({

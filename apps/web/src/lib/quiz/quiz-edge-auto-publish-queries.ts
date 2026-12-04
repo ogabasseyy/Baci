@@ -175,6 +175,20 @@ export async function fetchAllEventAttemptIds(
   return { ok: true, ids };
 }
 
+export function fetchEventPrivacySuppressionIds(params: {
+  client: QuizFinalizationClient;
+  eventId: string;
+  manifestSettlement?: boolean;
+}) {
+  return fetchAllEventAttemptIds(
+    params.client,
+    params.manifestSettlement
+      ? 'quiz_edge_effective_identity_suppressions'
+      : 'quiz_leaderboard_identity_suppressions',
+    params.eventId
+  );
+}
+
 export async function loadEventAttemptSets(
   client: QuizFinalizationClient,
   eventId: string

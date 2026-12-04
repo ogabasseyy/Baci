@@ -42,7 +42,8 @@ export function SantaSavingsLetter({
   const [goodDeedRejected, setGoodDeedRejected] = useState(false);
   const [input, setInput] = useState(() => {
     const draft = `Dear Santa, I’ve saved toward the ${plan.device}. Would you consider my wish?`;
-    return draft.length <= SANTA_LETTER_MAX_LENGTH
+    // Count Unicode code points to match PostgreSQL char_length.
+    return Array.from(draft).length <= SANTA_LETTER_MAX_LENGTH
       ? draft
       : 'Dear Santa, I’ve saved toward my chosen device. Would you consider my wish?';
   });

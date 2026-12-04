@@ -43,13 +43,15 @@ jest.mock('@/components/chat/ChatModal', () => {
 
 const draft =
   'Dear Santa, I’ve saved toward the QA phone. Would you consider my wish?';
+const draftInput = () => screen.getByLabelText('Letter draft');
+const typeDraft = (text: string) => fireEvent.changeText(draftInput(), text);
 
 function renderLetter(
   requiresGoodDeed: boolean,
   device = 'QA phone',
   refresh = jest.fn<() => Promise<boolean>>().mockResolvedValue(true)
 ) {
-  render(
+  const composer = (canWrite: boolean) => (
     <SantaSavingsLetter
       identity={{ merchantSlug: 'ogabassey', userId: 'qa-shopper' }}
       onClose={jest.fn()}
@@ -61,14 +63,24 @@ function renderLetter(
         saved: 950,
         target: 800,
         targetPercent: 80,
-        canWrite: true,
+        canWrite,
         decision: null,
         verifiedAmount: null,
         requiresGoodDeed,
       }}
     />
   );
-  return refresh;
+  const view = render(composer(true));
+  return {
+    refresh,
+    rerender: (canWrite: boolean) => view.rerender(composer(canWrite)),
+  };
+}
+
+function rejectLetter(code: string, message = 'Rejected') {
+  return jest
+    .mocked(submitSantaLetter)
+    .mockRejectedValueOnce(Object.assign(new Error(message), { code }));
 }
 
 beforeEach(() => {
@@ -79,7 +91,7 @@ it('uses a complete generic draft when the device name would exceed the letter l
   const longDevice = `QA phone ${'X'.repeat(1450)}`;
   renderLetter(false, longDevice);
 
-  const input = screen.getByLabelText('Letter draft');
+  const input = draftInput();
   expect(input.props.value.length).toBeLessThanOrEqual(1500);
   expect(input).toHaveProp(
     'value',
@@ -87,15 +99,34 @@ it('uses a complete generic draft when the device name would exceed the letter l
   );
 });
 
+it('keeps the chosen device when the draft fits the Unicode character limit', () => {
+  const device = `QA phone ${'🎁'.repeat(1500 - draft.length - 1)}`;
+  renderLetter(false, device);
+
+  expect(draftInput()).toHaveProp('value', draft.replace('QA phone', device));
+});
+
+it('disables sending when refreshed eligibility changes in the mounted composer', () => {
+  const { rerender } = renderLetter(false);
+  typeDraft('Unsent draft');
+  expect(screen.getByText('Send')).toBeOnTheScreen();
+
+  rerender(false);
+  expect(screen.queryByText('Send')).toBeNull();
+  rerender(true);
+  expect(draftInput()).toHaveProp('value', 'Unsent draft');
+  expect(submitSantaLetter).not.toHaveBeenCalled();
+});
+
 it('retries the same draft after a network error and disables the composer after approval', async () => {
   jest
     .mocked(submitSantaLetter)
     .mockRejectedValueOnce(new Error('disconnected'))
     .mockResolvedValueOnce({ decision: 'approved', verifiedAmount: 950 });
-  const refresh = renderLetter(false);
+  const { refresh } = renderLetter(false);
   fireEvent.press(screen.getByText('Send'));
   expect(await screen.findByText(/couldn’t send your letter/)).toBeTruthy();
-  expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
+  expect(draftInput()).toHaveProp('value', draft);
 
   fireEvent.press(screen.getByText('Send'));
   expect(await screen.findByText(/letter was approved/)).toBeTruthy();
@@ -115,10 +146,7 @@ it('submits a good deed with a reviewed letter and disables the composer', async
   expect(await screen.findByText(/Tell me one good thing/)).toBeTruthy();
   expect(submitSantaLetter).not.toHaveBeenCalled();
 
-  fireEvent.changeText(
-    screen.getByLabelText('Letter draft'),
-    'I helped my neighbour.'
-  );
+  typeDraft('I helped my neighbour.');
   fireEvent.press(screen.getByText('Send'));
   expect(await screen.findByText(/team for review/)).toBeTruthy();
   expect(submitSantaLetter).toHaveBeenCalledWith(expect.any(Object), {
@@ -142,12 +170,8 @@ it('explains that a previously decided letter remains on file', async () => {
 });
 
 it('shows the original decision remains available when a changed draft is rejected', async () => {
-  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
-    Object.assign(new Error('Letter changed'), {
-      code: 'SANTA_LETTER_ALREADY_SUBMITTED',
-    })
-  );
-  const refresh = renderLetter(false);
+  rejectLetter('SANTA_LETTER_ALREADY_SUBMITTED');
+  const { refresh } = renderLetter(false);
   fireEvent.press(screen.getByText('Send'));
 
   expect(await screen.findByText(/already submitted a letter/)).toBeTruthy();
@@ -156,34 +180,29 @@ it('shows the original decision remains available when a changed draft is reject
 });
 
 it('keeps a letter editable when current savings requires a good deed', async () => {
-  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
-    Object.assign(new Error('stale'), {
-      code: 'SANTA_GOOD_DEED_REQUIRED',
-    })
-  );
+  rejectLetter('SANTA_GOOD_DEED_REQUIRED');
   renderLetter(false);
   fireEvent.press(screen.getByText('Send'));
 
   expect(await screen.findByText(/Tell me one good thing/)).toBeTruthy();
   fireEvent.press(screen.getByText('Edit letter'));
-  expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
+  expect(draftInput()).toHaveProp('value', draft);
 });
 
 it('keeps a staged letter and waits for a corrected good deed after rejection', async () => {
   const providerMessage = '<b>Provider rejected the previous good deed</b>';
   const firstDeed = 'I volunteered.';
   const correctedDeed = 'I delivered groceries to my neighbour.';
-  jest
-    .mocked(submitSantaLetter)
-    .mockRejectedValueOnce(
-      Object.assign(new Error(providerMessage), {
-        code: 'SANTA_GOOD_DEED_REQUIRED',
-      })
-    )
-    .mockResolvedValueOnce({ decision: 'review', verifiedAmount: 800 });
+  rejectLetter(
+    'SANTA_GOOD_DEED_REQUIRED',
+    providerMessage
+  ).mockResolvedValueOnce({
+    decision: 'review',
+    verifiedAmount: 800,
+  });
   renderLetter(true);
   fireEvent.press(screen.getByText('Send'));
-  fireEvent.changeText(screen.getByLabelText('Letter draft'), firstDeed);
+  typeDraft(firstDeed);
   fireEvent.press(screen.getByText('Send'));
 
   const guidance = await screen.findByText(
@@ -191,7 +210,7 @@ it('keeps a staged letter and waits for a corrected good deed after rejection', 
   );
   expect(guidance).toHaveTextContent(/Revise your good deed/);
   expect(screen.queryByText(providerMessage)).toBeNull();
-  expect(screen.getByLabelText('Letter draft')).toHaveProp('value', firstDeed);
+  expect(draftInput()).toHaveProp('value', firstDeed);
   expect(screen.getAllByText(draft)).toHaveLength(1);
   expect(submitSantaLetter).toHaveBeenCalledTimes(1);
   expect(submitSantaLetter).toHaveBeenNthCalledWith(1, expect.any(Object), {
@@ -199,7 +218,7 @@ it('keeps a staged letter and waits for a corrected good deed after rejection', 
     goodDeed: firstDeed,
   });
 
-  fireEvent.changeText(screen.getByLabelText('Letter draft'), correctedDeed);
+  typeDraft(correctedDeed);
   expect(submitSantaLetter).toHaveBeenCalledTimes(1);
   fireEvent.press(screen.getByText('Send'));
 
@@ -212,20 +231,16 @@ it('keeps a staged letter and waits for a corrected good deed after rejection', 
 });
 
 it('keeps the good deed correction visible while editing the original letter', async () => {
-  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
-    Object.assign(new Error('rejected good deed'), {
-      code: 'SANTA_GOOD_DEED_REQUIRED',
-    })
-  );
+  rejectLetter('SANTA_GOOD_DEED_REQUIRED');
   renderLetter(true);
   fireEvent.press(screen.getByText('Send'));
-  fireEvent.changeText(screen.getByLabelText('Letter draft'), 'I volunteered.');
+  typeDraft('I volunteered.');
   fireEvent.press(screen.getByText('Send'));
   expect(await screen.findByText(/Revise your good deed/)).toBeOnTheScreen();
 
   fireEvent.press(screen.getByText('Edit letter'));
 
-  expect(screen.getByLabelText('Letter draft')).toHaveProp('value', draft);
+  expect(draftInput()).toHaveProp('value', draft);
   expect(
     screen.getByText(/couldn’t accept your last good deed/)
   ).toBeOnTheScreen();
@@ -237,16 +252,12 @@ it('keeps the good deed correction visible while editing the original letter', a
 });
 
 it('keeps the rejected draft editable and explains how to correct it', async () => {
-  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
-    Object.assign(new Error('invalid text'), {
-      code: 'SANTA_INVALID_LETTER',
-    })
-  );
+  rejectLetter('SANTA_INVALID_LETTER');
   renderLetter(false);
   fireEvent.press(screen.getByText('Send'));
 
   expect(await screen.findByText(/Use plain text/)).toBeTruthy();
-  expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
+  expect(draftInput()).toHaveProp('value', draft);
 });
 
 it('keeps the draft but blocks another submission until savings status is refreshed', async () => {
@@ -256,21 +267,14 @@ it('keeps the draft but blocks another submission until savings status is refres
     .mockReturnValueOnce(pendingRefresh.promise)
     .mockResolvedValueOnce(false)
     .mockResolvedValueOnce(true);
-  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
-    Object.assign(new Error('stale'), {
-      code: 'SANTA_TARGET_NOT_REACHED',
-    })
-  );
+  rejectLetter('SANTA_TARGET_NOT_REACHED');
   renderLetter(true, 'QA phone', refresh);
   fireEvent.press(screen.getByText('Send'));
-  fireEvent.changeText(
-    screen.getByLabelText('Letter draft'),
-    'I helped my neighbour.'
-  );
+  typeDraft('I helped my neighbour.');
   fireEvent.press(screen.getByText('Send'));
 
   expect(await screen.findByText(/Reach your challenge target/)).toBeTruthy();
-  expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
+  expect(draftInput()).toHaveProp('value', draft);
   expect(refresh).toHaveBeenCalledTimes(1);
   fireEvent.press(screen.getByText('Send'));
   expect(screen.queryByText(/Tell me one good thing/)).toBeNull();
@@ -279,9 +283,7 @@ it('keeps the draft but blocks another submission until savings status is refres
   await act(async () =>
     pendingRefresh.reject(new Error('Private network error'))
   );
-  expect(
-    screen.getByText(/couldn’t refresh your savings status/)
-  ).toBeOnTheScreen();
+  expect(screen.getByText(/couldn’t refresh your savings/)).toBeOnTheScreen();
   expect(screen.queryByText('Private network error')).toBeNull();
   expect(screen.queryByText('Send')).toBeNull();
 
@@ -289,10 +291,8 @@ it('keeps the draft but blocks another submission until savings status is refres
   expect(await screen.findByText('Check savings status')).toBeOnTheScreen();
   expect(screen.queryByText('Send')).toBeNull();
   fireEvent.press(screen.getByText('Check savings status'));
-  expect(await screen.findByLabelText('Letter draft')).toHaveProp(
-    'value',
-    draft
-  );
+  const restored = await screen.findByLabelText('Letter draft');
+  expect(restored).toHaveProp('value', draft);
   expect(refresh).toHaveBeenCalledTimes(3);
   expect(submitSantaLetter).toHaveBeenCalledTimes(1);
 });

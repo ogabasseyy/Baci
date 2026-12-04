@@ -197,14 +197,19 @@ BEGIN
   WHERE e.goal_id = OLD.id AND e.merchant_id = OLD.merchant_id;
   IF NOT FOUND THEN RETURN NEW; END IF;
 
-  -- Keep the original debit window and Santa marker for the life of the entry.
+  -- The schedule and marker stay locked even after the campaign closes.
   IF NEW.start_date IS DISTINCT FROM OLD.start_date
     OR NEW.maturity_date IS DISTINCT FROM OLD.maturity_date
     OR NEW.contribution_frequency IS DISTINCT FROM OLD.contribution_frequency
     OR (NEW.metadata -> 'santaSavingsTargetPercent') IS DISTINCT FROM (OLD.metadata -> 'santaSavingsTargetPercent')
-  THEN RAISE EXCEPTION 'SANTA_SCHEDULE_LOCKED'; END IF;
+  THEN
+    RAISE EXCEPTION 'SANTA_SCHEDULE_LOCKED';
+  END IF;
+  -- The campaign window only controls when the device can be swapped.
   IF v_closes_at IS NULL OR clock_timestamp() < v_closes_at
-  THEN RAISE EXCEPTION 'santa_savings_device_not_swappable'; END IF;
+  THEN
+    RAISE EXCEPTION 'santa_savings_device_not_swappable';
+  END IF;
   RETURN NEW;
 END;
 $$;

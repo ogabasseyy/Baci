@@ -10,6 +10,14 @@ export const maxDuration = 60;
 // Run one parallel batch to leave space for provider and database calls.
 const DELIVERY_BATCH_SIZE = 4;
 const DELIVERY_HEADROOM_MS = 5_000;
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
+function reviewResponse(body: Record<string, unknown>, status: number) {
+  return NextResponse.json(body, {
+    status,
+    headers: NO_STORE_HEADERS,
+  });
+}
 
 function reportFailure(stage: string, error: unknown, goalId?: string) {
   // Campaign eligibility errors belong to customer RPCs. The worker keeps the
@@ -31,12 +39,21 @@ function reportFailure(stage: string, error: unknown, goalId?: string) {
   });
 }
 
+// Disable Next.js's default delegation of HEAD to the worker.
+export function HEAD(_request: Request) {
+  return new Response(null, {
+    status: 405,
+    headers: { ...NO_STORE_HEADERS, Allow: 'GET' },
+  });
+}
+
+// Vercel Cron invokes scheduled routes with GET and the CRON_SECRET bearer.
 export async function GET(request: Request) {
   const deadline =
     performance.now() + maxDuration * 1_000 - DELIVERY_HEADROOM_MS;
   const queue = createSantaSavingsReviewQueue(request.headers);
   if (!queue) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return reviewResponse({ error: 'Unauthorized' }, 401);
   }
   try {
     const bindings = new Map(
@@ -64,14 +81,14 @@ export async function GET(request: Request) {
           message: 'Santa Savings staff delivery has no configured inbox',
         });
       }
-      return NextResponse.json(
+      return reviewResponse(
         {
           delivered: 0,
           pending: 0,
           failed: 0,
           ...(bindingStatus ? { bindingStatus } : { status: 'not_configured' }),
         },
-        { status: bindingStatus ? 503 : 200 }
+        bindingStatus ? 503 : 200
       );
     }
     const { data, error } = await queue.list(merchantIds, DELIVERY_BATCH_SIZE);
@@ -168,23 +185,17 @@ export async function GET(request: Request) {
         message: 'Santa Savings staff delivery partially failed',
         ...counts,
       });
-      return NextResponse.json(
-        { ...counts, status: 'partial_failure' },
-        { status }
-      );
+      return reviewResponse({ ...counts, status: 'partial_failure' }, status);
     }
     if (quarantined > 0 && !failed && !bindingStatus) {
-      return NextResponse.json(
-        { ...counts, status: 'quarantined_cases' },
-        { status }
-      );
+      return reviewResponse({ ...counts, status: 'quarantined_cases' }, status);
     }
-    return NextResponse.json(counts, { status });
+    return reviewResponse(counts, status);
   } catch (error) {
     reportFailure('list_cases', error);
-    return NextResponse.json(
+    return reviewResponse(
       { error: 'Could not process Santa Savings reviews' },
-      { status: 500 }
+      500
     );
   }
 }

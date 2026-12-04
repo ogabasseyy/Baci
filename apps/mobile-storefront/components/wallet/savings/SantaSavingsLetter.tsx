@@ -15,11 +15,19 @@ import { submitSantaLetter } from '@/lib/submit-santa-letter';
 import type { SantaSavingsPlan } from '@/schemas/santa-savings';
 
 const SANTA_LETTER_MAX_LENGTH = 1500;
+const SANTA_GOOD_DEED_MAX_LENGTH = 1000;
 // The letter RPC rejects tags, declarations, comments and processing instructions.
-const CATALOGUE_MARKUP_PATTERN =
+const LETTER_MARKUP_PATTERN =
   /<\s*\/?\p{L}[\p{L}\p{N}_:-]*(?:\s[^>]*)?\/?>|<!(?:--|\p{L}[^>]*>)|<\?[^>]*\?>/u;
 
 type Identity = Parameters<typeof submitSantaLetter>[0];
+
+function isValidPlainText(text: string, maxLength: number) {
+  // Count Unicode code points to match PostgreSQL char_length.
+  return (
+    Array.from(text).length <= maxLength && !LETTER_MARKUP_PATTERN.test(text)
+  );
+}
 
 export function SantaSavingsLetter({
   identity,
@@ -45,9 +53,7 @@ export function SantaSavingsLetter({
   const [goodDeedRejected, setGoodDeedRejected] = useState(false);
   const [input, setInput] = useState(() => {
     const draft = `Dear Santa, I’ve saved toward the ${plan.device}. Would you consider my wish?`;
-    // Count Unicode code points to match PostgreSQL char_length.
-    return Array.from(draft).length <= SANTA_LETTER_MAX_LENGTH &&
-      !CATALOGUE_MARKUP_PATTERN.test(plan.device)
+    return isValidPlainText(draft, SANTA_LETTER_MAX_LENGTH)
       ? draft
       : 'Dear Santa, I’ve saved toward my chosen device. Would you consider my wish?';
   });
@@ -96,6 +102,7 @@ export function SantaSavingsLetter({
     }
   };
 
+  // The campaign RPC computes canWrite from the settled balance and plan status.
   const canSend = plan.canWrite && !plan.decision;
   const accessoryLabel = refreshRequired
     ? 'Check savings status'
@@ -146,6 +153,18 @@ export function SantaSavingsLetter({
       !message
     )
       return;
+    const maxLength = letter
+      ? SANTA_GOOD_DEED_MAX_LENGTH
+      : SANTA_LETTER_MAX_LENGTH;
+    if (!isValidPlainText(message, maxLength)) {
+      addMessage(
+        'model',
+        letter
+          ? 'Use plain text and keep your good deed to 1,000 characters.'
+          : 'Use plain text and keep your letter to 1,500 characters.'
+      );
+      return;
+    }
     if (!letter && plan.requiresGoodDeed) {
       askForGoodDeed(message);
       return;

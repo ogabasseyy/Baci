@@ -230,6 +230,13 @@ to restore. Use only a compatible retained artifact for application rollback.
 
 ## Santa Savings staff delivery
 
+Vercel Cron calls the scheduled route in `vercel.json` with HTTP GET. HEAD
+returns 405 without running the worker, and responses carry `Cache-Control:
+no-store`. A run checks for an existing staff conversation
+before creating one and must atomically reserve the case's current attempt marker
+before making a provider write. These checks protect against overlapping ticks
+and retries after an interrupted delivery.
+
 `GET /api/cron/santa-savings-review` validates `CRON_SECRET` before its
 server-only queue wrapper can create a database client. Temporary use of the
 shared credential factory is confined to this route and wrapper. The

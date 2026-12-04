@@ -89,10 +89,18 @@ describe('recoverActiveQuizAttempt', () => {
       false,
     ],
     [
-      'requires independent Worker configuration',
+      'requires independent Worker configuration for player-pass tickets',
       undefined,
       'user-1',
       false,
+      false,
+    ],
+    [
+      'uses an origin-issued legacy ticket without a Worker pin',
+      undefined,
+      'user-1',
+      false,
+      true,
       false,
     ],
     [
@@ -109,7 +117,7 @@ describe('recoverActiveQuizAttempt', () => {
       true,
       false,
     ],
-  ])('%s while recovering the active attempt', async (_label, base, storedUser, expired, workerExpected) => {
+  ])('%s while recovering the active attempt', async (_label, base, storedUser, expired, workerExpected, requiresWorkerPin = true) => {
     if (base === undefined) delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
     else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = base;
     const eventId = '11111111-1111-4111-8111-111111111111';
@@ -135,6 +143,7 @@ describe('recoverActiveQuizAttempt', () => {
         edgeBaseUrl: 'https://edge.example/prefix/',
         ticket: 'bqt1.payload.sig',
         expectedUserId: storedUser,
+        ...(requiresWorkerPin ? { requiresWorkerPin: true } : {}),
       })
     );
     const response = {
@@ -165,6 +174,8 @@ describe('recoverActiveQuizAttempt', () => {
             }),
           })
         );
+        const [, init] = mockEdgeFetch.mock.calls[0] ?? [];
+        expect(new Headers(init?.headers).has('Authorization')).toBe(false);
       } else {
         expect(mockEdgeFetch).not.toHaveBeenCalled();
         expect(mockFetch).toHaveBeenCalledTimes(1);

@@ -209,7 +209,9 @@ export async function recoverQuizEdgeAttempt(
   eventId: string,
   expectedUserId: string
 ): Promise<QuizActiveAttemptResponse | null> {
-  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(session.edgeBaseUrl);
+  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(session.edgeBaseUrl, {
+    allowUnconfiguredLegacy: session.requiresWorkerPin !== true,
+  });
   if (
     !edgeBaseUrl ||
     session.eventId !== eventId ||

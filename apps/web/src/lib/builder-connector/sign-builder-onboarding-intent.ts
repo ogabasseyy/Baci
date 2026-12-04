@@ -1,7 +1,7 @@
 import {
   createOnboardingProof,
   type OnboardingIntent,
-} from './onboarding-proof-core.ts';
+} from './onboarding-proof-core';
 
 export function signBuilderOnboardingIntent(
   claims: OnboardingIntent,

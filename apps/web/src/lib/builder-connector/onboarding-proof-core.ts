@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { parseBuilderOnboardingKey } from './parse-builder-onboarding-key.ts';
+import { parseBuilderOnboardingKey } from './parse-builder-onboarding-key';
 
 export type OnboardingProofRequest = {
   state: string;

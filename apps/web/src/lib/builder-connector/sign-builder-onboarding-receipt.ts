@@ -1,7 +1,7 @@
 import {
   createOnboardingProof,
   type OnboardingReceipt,
-} from './onboarding-proof-core.ts';
+} from './onboarding-proof-core';
 
 export function signBuilderOnboardingReceipt(
   claims: OnboardingReceipt,

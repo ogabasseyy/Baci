@@ -88,9 +88,18 @@ export function parseSantaAction(content: string): SantaAction | null {
  * Remove every Santa action directive from a response so the user-facing text
  * never shows the raw `ACTION:...` machinery.
  */
-export function stripSantaActions(content: string): string {
-  return content
-    .replace(SANTA_ACTION_GLOBAL_PATTERN, '')
+export function stripSantaActions(
+  content: string,
+  options: { preserveLineBreaks?: boolean } = {}
+): string {
+  const stripped = content.replace(SANTA_ACTION_GLOBAL_PATTERN, '');
+  if (options.preserveLineBreaks) {
+    return stripped
+      .replace(/[^\S\r\n]{2,}/g, ' ')
+      .replace(/[^\S\r\n]+(?=$|[.,!?;:])/gm, '')
+      .trim();
+  }
+  return stripped
     .replace(/\s{2,}/g, ' ')
     .replace(/\s+([.,!?;:])/g, '$1')
     .trim();

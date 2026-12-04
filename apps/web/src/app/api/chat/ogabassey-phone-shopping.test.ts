@@ -89,6 +89,7 @@ describe('Ekaette named phone shopping', () => {
     expect(result?.text).toContain(
       'iPhone 11 (64 GB) has the lower starting price'
     );
+    expect(result?.events[0].products).toMatchObject([{ id: '11' }]);
   });
 
   it('answers price and availability for the exact model even in Pidgin', async () => {

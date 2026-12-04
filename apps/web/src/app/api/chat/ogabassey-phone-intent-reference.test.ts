@@ -31,6 +31,9 @@ it.each([
   'Can an iPhone 16 be used as a webcam?',
   'Compare iPhone 15 Pro and Pro Max',
   'Which is better, iPhone 15 Pro or Pro Max?',
+  'How many iPhone 16 units are in stock?',
+  'When will iPhone 16 be back in stock?',
+  'Was iPhone 16 in stock yesterday?',
 ])('defers an intent that the exact phone path cannot answer: %s', (text) => {
   expect(resolvePhoneIntent([user(text)])).toBeNull();
 });

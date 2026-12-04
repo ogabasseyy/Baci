@@ -116,13 +116,12 @@ export async function requestChatReply({
         const { text, events } = santaMode
           ? { text: await readChatResponseText(response), events: [] }
           : await readShoppingChatReply(response);
-        let hiddenProducts = 0;
-        getChatDisplayProducts(events, () => hiddenProducts++);
-        if (hiddenProducts > 0) {
-          log.warn(
-            'Shopping reply contained products without usable native routes',
-            { count: hiddenProducts }
-          );
+        let rejectedRoutes = 0;
+        getChatDisplayProducts(events, () => rejectedRoutes++);
+        if (rejectedRoutes > 0) {
+          log.warn('Shopping reply contained unusable native product routes', {
+            count: rejectedRoutes,
+          });
         }
         log.info('Chat response received', {
           endpoint,
@@ -166,7 +165,9 @@ export async function requestChatReply({
       // Strip cart directives without collapsing shopping comparison paragraphs.
       const displayText =
         santaMode || /ACTION:ADD_TO_CART/i.test(aiResponseText)
-          ? stripSantaActions(aiResponseText)
+          ? stripSantaActions(aiResponseText, {
+              preserveLineBreaks: !santaMode,
+            })
           : aiResponseText;
 
       const aiMessage: ChatMessage = {

@@ -5,7 +5,7 @@ import { createChatPresentationEventCollector } from './create-chat-presentation
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { ACCESSORY_SIGNAL } from './fast-catalog-language';
 import type { FastCatalogReply } from './fast-catalog-reply';
-import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-options';
+import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
@@ -221,8 +221,9 @@ export async function answerPhoneShopping(input: {
   )
     return null;
   const collector = createChatPresentationEventCollector();
+  const cards = results.flatMap(({ products }) => products);
   collector.capture('searchProducts', {
-    products: results.flatMap(({ products }) => products),
+    products: [...new Map(cards.map((card) => [card.id, card])).values()],
   });
   const lines = results.map(({ line }) => line);
   const [first, second] = results;

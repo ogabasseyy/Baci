@@ -1,6 +1,7 @@
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import {
   ACCESSORY_SIGNAL,
+  hasUnsupportedStockRequest,
   LAPTOP_SIGNAL,
   nonCatalogRequest,
   normalizeCatalogModelPunctuation,
@@ -60,6 +61,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     ACCESSORY_SIGNAL.test(latest) ||
     LAPTOP_SIGNAL.test(latest) ||
     TABLET_SIGNAL.test(latest) ||
+    hasUnsupportedStockRequest(latest) ||
     isIndependentTopic(latest) ||
     /\b(?:repair|broken|trade[ -]?in|swap|fix|sell my|vs\.?\s+(?:an?\s+)?(?:android|phones?))\b/i.test(
       latest

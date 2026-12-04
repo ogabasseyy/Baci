@@ -2,15 +2,14 @@ import type { QuizControlStateStore } from './control-state';
 import type { LiveRankIndexEngine } from './live-rank';
 import { rankModerationKey } from './published-rank-projection';
 import type { PublishedRankPublisher } from './published-rank-publisher';
+import { rankProjectionPolling } from './rank-projection-polling';
 import { RankProjectionReplicaError } from './rank-projection-transfer';
 import { assertReadSourceFresh } from './read-fanout';
 
 const PROJECTION_COALESCE_MS = 5_000;
 const PROJECTION_DRAIN_MS = 250;
 const PROJECTION_RETRY_MS = 5_000;
-const FAST_AFTER_EVENT_MS = 120_000;
 const SETTLEMENT_POLL_MS = 60_000;
-const SETTLEMENT_POLL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const UNSCHEDULED_EVENT_MS = 30 * 60 * 1000;
 const EVENT_KEY = 'rank-projection-event';
 
@@ -54,7 +53,7 @@ export class PublishedRankAlarm {
         stopAtMs:
           timing === undefined
             ? Date.now() + UNSCHEDULED_EVENT_MS
-            : timing.endsAtMs + FAST_AFTER_EVENT_MS,
+            : timing.endsAtMs + rankProjectionPolling.fastAfterEventMs,
         startAtMs: timing?.startsAtMs,
         scheduled: timing !== undefined,
       };
@@ -100,7 +99,7 @@ export class PublishedRankAlarm {
       await this.arm(nowMs + fastDelay);
     } else if (
       event.scheduled &&
-      nowMs < event.stopAtMs + SETTLEMENT_POLL_WINDOW_MS
+      nowMs < event.stopAtMs + rankProjectionPolling.settlementWindowMs
     ) {
       await this.arm(nowMs + SETTLEMENT_POLL_MS);
     }
@@ -111,7 +110,8 @@ export class PublishedRankAlarm {
     if (!event) return;
     const { eventId } = event;
     const deadlineMs =
-      event.stopAtMs + (event.scheduled ? SETTLEMENT_POLL_WINDOW_MS : 0);
+      event.stopAtMs +
+      (event.scheduled ? rankProjectionPolling.settlementWindowMs : 0);
     if (Date.now() >= deadlineMs) return;
     let stage = 'prepare';
     try {

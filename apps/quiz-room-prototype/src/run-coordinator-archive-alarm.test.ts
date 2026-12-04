@@ -76,7 +76,11 @@ it.each([
   const deps = {
     archive: { pendingEvent: () => eventId, advance: vi.fn() },
     coordinator: {
-      getSnapshot: async () => ({ eventId, allRoomsSealed: true }),
+      getSnapshot: async () => ({
+        eventId,
+        allRoomsSealed: true,
+        endsAtMs: 100_000,
+      }),
       getControlState: () => control,
       refreshControlStateFreshness,
     } as never,
@@ -118,6 +122,23 @@ it.each([
   expect(control.sourceConfirmedAtMs).toBe(sourceControlRequired ? now : 1);
   expect(schedule).toHaveBeenCalledExactlyOnceWith(now + 30_000);
 
+  now = 100_000 + 120_000 + 24 * 60 * 60 * 1000;
+  schedule.mockClear();
+  refreshControlStateFreshness.mockClear();
+  confirmSource.mockClear();
+  await runCoordinatorArchiveAlarm(deps);
+  expect(schedule).not.toHaveBeenCalled();
+  expect(refreshControlStateFreshness).not.toHaveBeenCalled();
+  expect(confirmSource).not.toHaveBeenCalled();
+
+  saved.set('archive-retry', { retryAtMs: now + 60_000 });
+  await runCoordinatorArchiveAlarm(deps);
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(now + 60_000);
+  expect(refreshControlStateFreshness).not.toHaveBeenCalled();
+  expect(confirmSource).not.toHaveBeenCalled();
+
+  now = 150_000;
+  saved.set('archive-retry', { retryAtMs: null });
   control = {
     ...control,
     publishedEvents: { [eventId]: { publicationVersion: 'version' } },

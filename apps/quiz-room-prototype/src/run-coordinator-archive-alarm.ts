@@ -4,6 +4,7 @@ import type {
   ArchiveSettlementServices,
 } from './archive-settlement';
 import type { EventCoordinatorEngine } from './coordinator';
+import { rankProjectionPolling } from './rank-projection-polling';
 
 const CONTROL_HEARTBEAT_MS = 30_000;
 const SOURCE_CHECK_KEY = 'archive-control-source-check';
@@ -47,8 +48,12 @@ export async function runCoordinatorArchiveAlarm({
 
   const control = coordinator.getControlState(eventId);
   let nextHeartbeat: number | undefined;
-  if (needsProvisionalControl(eventId, control)) {
-    const now = clock();
+  const now = clock();
+  const heartbeatDeadline =
+    snapshot.endsAtMs +
+    rankProjectionPolling.fastAfterEventMs +
+    rankProjectionPolling.settlementWindowMs;
+  if (now < heartbeatDeadline && needsProvisionalControl(eventId, control)) {
     nextHeartbeat = (control?.updatedAtMs ?? 0) + CONTROL_HEARTBEAT_MS;
     if (nextHeartbeat <= now) {
       coordinator.refreshControlStateFreshness(eventId, now);
@@ -101,6 +106,7 @@ export async function runCoordinatorArchiveAlarm({
   });
   if (
     nextHeartbeat !== undefined &&
+    nextHeartbeat < heartbeatDeadline &&
     archive.pendingEvent() === eventId &&
     needsProvisionalControl(eventId, coordinator.getControlState(eventId))
   ) {

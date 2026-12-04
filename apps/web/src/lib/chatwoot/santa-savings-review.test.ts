@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
 import { logger } from '@/lib/logger';
 import { santaReviewEntrySchema } from '@/schemas/santa-savings-review';
 import { deliverSantaSavingsCase } from './santa-savings-review';
@@ -36,6 +35,19 @@ const formerlyLinkedContact = {
   contact_inboxes: [{ inbox: { id: 7 }, source_id: 'previous-inbox-source' }],
 };
 const targetLink = { inbox: { id: 8 }, source_id: contact.identifier };
+
+function stubConversationPost(
+  post: (url: URL, request: RequestInit) => Response | Promise<Response> = () =>
+    Response.json({ id: 24, inbox_id: 8 })
+) {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ payload: [contact] }))
+    .mockResolvedValueOnce(Response.json({ payload: [] }))
+    .mockImplementationOnce(post);
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -78,12 +90,7 @@ describe('Santa Savings staff delivery', () => {
   });
 
   it('creates a private note in the merchant inbox without a customer contact address', async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ payload: [contact] }))
-      .mockResolvedValueOnce(Response.json({ payload: [] }))
-      .mockResolvedValueOnce(Response.json({ id: 24, inbox_id: 8 }));
-    vi.stubGlobal('fetch', fetch);
+    const fetch = stubConversationPost();
     const claim = vi.fn(async () => true);
     expect(await deliverSantaSavingsCase(binding, entry, claim)).toBe(24);
     expect(claim).toHaveBeenCalledOnce();
@@ -180,12 +187,7 @@ describe('Santa Savings staff delivery', () => {
   });
 
   it('retries an expired reservation after Chatwoot confirms the case is absent', async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ payload: [contact] }))
-      .mockResolvedValueOnce(Response.json({ payload: [] }))
-      .mockResolvedValueOnce(Response.json({ id: 24, inbox_id: 8 }));
-    vi.stubGlobal('fetch', fetch);
+    const fetch = stubConversationPost();
     const claim = vi.fn(async () => true);
     expect(
       await deliverSantaSavingsCase(
@@ -198,15 +200,16 @@ describe('Santa Savings staff delivery', () => {
     expect(fetch.mock.calls[2][1].method).toBe('POST');
   });
 
-  it('records a rejected case POST without logging the provider body', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(Response.json({ payload: [contact] }))
-        .mockResolvedValueOnce(Response.json({ payload: [] }))
-        .mockResolvedValueOnce(new Response('private details', { status: 503 }))
-    );
+  it.each([
+    { status: 503, reason: 'http' },
+    { status: 200, reason: 'invalid_json' },
+    { status: undefined, reason: 'transport' },
+  ])('redacts $reason POST failures', async ({ status, reason }) => {
+    stubConversationPost(() => {
+      if (status === undefined)
+        throw new TypeError('Private transport details');
+      return new Response('Private provider details', { status });
+    });
 
     await expect(
       deliverSantaSavingsCase(binding, entry, async () => true)
@@ -214,8 +217,8 @@ describe('Santa Savings staff delivery', () => {
     expect(logger.warn).toHaveBeenCalledWith({
       message: 'Santa Savings Chatwoot write failed',
       path: '/conversations',
-      status: 503,
-      reason: 'http',
+      status,
+      reason,
     });
   });
 
@@ -268,25 +271,19 @@ describe('Santa Savings staff delivery', () => {
     expect(claim).not.toHaveBeenCalled();
   });
 
-  it.each([
-    0, 250,
-  ])('defers after reservation with %ims left', async (remaining) => {
+  it.each([0, 250, 7_500])('defers with %ims left', async (remaining) => {
     const deadline = 20_000;
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
     const timeout = vi.spyOn(AbortSignal, 'timeout');
-    const deadlineAbort = AbortSignal.abort();
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ payload: [contact] }))
-      .mockResolvedValueOnce(Response.json({ payload: [] }))
-      .mockImplementationOnce(async (_url, request) => {
-        expect(request.signal).toBe(deadlineAbort);
-        throw deadlineAbort.reason;
-      });
-    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    const fetch = stubConversationPost((_url, request) => {
+      expect(request.signal).toBe(controller.signal);
+      controller.abort(new DOMException('Local timeout', 'TimeoutError'));
+      throw controller.signal.reason;
+    });
     const claim = vi.fn(async () => {
       clock.mockReturnValue(deadline - remaining);
-      timeout.mockReturnValueOnce(deadlineAbort);
+      timeout.mockReturnValueOnce(controller.signal);
       return true;
     });
 
@@ -295,6 +292,7 @@ describe('Santa Savings staff delivery', () => {
     ).resolves.toBeNull();
     expect(claim).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledTimes(remaining ? 3 : 2);
-    if (remaining) expect(timeout).toHaveBeenLastCalledWith(remaining);
+    if (remaining)
+      expect(timeout).toHaveBeenLastCalledWith(Math.min(remaining, 5_000));
   });
 });

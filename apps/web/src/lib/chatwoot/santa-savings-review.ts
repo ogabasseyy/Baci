@@ -66,7 +66,7 @@ async function providerPost<T>(
   } catch (error) {
     // A dispatched POST may still settle at Chatwoot. Leave the reservation
     // intact so a later invocation can reconcile before retrying.
-    if (signal.aborted && remaining <= PROVIDER_WRITE_TIMEOUT_MS) return null;
+    if (signal.aborted) return null;
     reason = error instanceof SyntaxError ? 'invalid_json' : 'transport';
   }
   logger.warn({

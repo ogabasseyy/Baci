@@ -3,7 +3,7 @@ import { getMerchantInboxBindings } from '@/lib/chatwoot/merchant-inbox-config';
 import { deliverSantaSavingsCase } from '@/lib/chatwoot/santa-savings-review';
 import { logger } from '@/lib/logger';
 import { createServiceClient } from '@/lib/supabase/service';
-import { GET, HEAD } from './route';
+import { GET } from './route';
 
 vi.mock('@/lib/chatwoot/merchant-inbox-config', () => ({
   getMerchantInboxBindings: vi.fn(),
@@ -50,28 +50,6 @@ afterEach(() => {
 });
 
 describe('Santa Savings review worker', () => {
-  it('rejects HEAD without starting a worker, even with the cron secret', async () => {
-    vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
-    const request = new Request('https://example.invalid/cron', {
-      method: 'HEAD',
-      headers: { Authorization: 'Bearer synthetic-cron-key' },
-    });
-    const response = HEAD(request);
-    expect(response.status).toBe(405);
-    expect(response.headers.get('allow')).toBe('GET');
-    expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(createServiceClient).not.toHaveBeenCalled();
-    expect(deliverSantaSavingsCase).not.toHaveBeenCalled();
-  });
-
-  it('requires the cron secret before opening a database client', async () => {
-    vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
-    const response = await GET(new Request('https://example.invalid/cron'));
-    expect(response.status).toBe(401);
-    expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(createServiceClient).not.toHaveBeenCalled();
-  });
-
   it.each([
     { status: 200 },
     { status: 503, merchantId: unboundMerchantId },

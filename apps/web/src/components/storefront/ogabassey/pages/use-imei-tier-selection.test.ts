@@ -15,9 +15,46 @@ vi.mock('./use-imei-runtime-availability', () => ({
 }));
 beforeEach(() => {
   availability.keys = null;
+  window.history.replaceState(null, '', '/imei-check');
 });
 
 describe('useImeiTierSelection', () => {
+  it.each([
+    ['sim-lock', 'simLock'],
+    ['blacklist', 'blacklist'],
+    ['phone-model', 'basic'],
+    ['%73im-lock?utm_source=email', 'simLock'],
+    ['%FF', 'full'],
+  ])('preselects %s from a service link', (slug, tier) => {
+    window.history.replaceState(null, '', `/imei-check#${slug}`);
+    const { result } = renderHook(() => useImeiTierSelection());
+    expect(result.current.selectedTier).toBe(tier);
+    expect(result.current.imei).toBe('');
+  });
+
+  it('switches to a new service fragment while the checker is open', () => {
+    const { result } = renderHook(() => useImeiTierSelection());
+    act(() => {
+      result.current.onSelectDevice('laptop');
+      result.current.onChangeImei('C02ABCDE1234');
+    });
+    act(() => {
+      window.history.replaceState(null, '', '/imei-check#SIM-LOCK');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(result.current.device).toBe('smartphone');
+    expect(result.current.selectedTier).toBe('simLock');
+    expect(result.current.imei).toBe('');
+  });
+
+  it('does not select an unavailable linked tier', () => {
+    window.history.replaceState(null, '', '/imei-check#sim-lock');
+    availability.keys = ['basic'];
+    const { result } = renderHook(() => useImeiTierSelection());
+    expect(result.current.selectedTier).toBeNull();
+    expect(result.current.displayedTierKeys).toEqual(['basic']);
+  });
+
   it('defaults to the smartphone tab, apple brand, and the recommended tier', () => {
     const { result } = renderHook(() => useImeiTierSelection());
 

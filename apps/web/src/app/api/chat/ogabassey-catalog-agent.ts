@@ -6,6 +6,7 @@ import type { StorefrontAgentUiEvent } from '@/schemas/storefront-agent-ui-contr
 import { createReadOnlyCatalogTools } from './chat-catalog-tools';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { isBusinessFactRequest } from './fast-catalog-language';
+import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import {
   type CatalogBudgetLimit,
   type CatalogChatMessage,
@@ -26,10 +27,7 @@ import {
   shouldAttemptCatalogAgent,
 } from './ogabassey-catalog-agent-lexicon';
 import { hasAlignedSearchForEmptyResult } from './ogabassey-catalog-agent-search-alignment';
-import {
-  isIndependentTopic,
-  resolveOgabasseyCommerceContext,
-} from './ogabassey-commerce-context';
+import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
 import {
   buildOgabasseyModelProviderOptions,
   getOgabasseyPreferredProviders,

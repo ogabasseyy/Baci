@@ -1,0 +1,26 @@
+import { expect, it } from 'vitest';
+import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
+
+it('guards a current warranty question without discarding earlier shopping context', () => {
+  expect(
+    classifyOgabasseyChatTurn({
+      role: 'user',
+      content: 'Does iPhone 16 come with a warranty?',
+    })
+  ).toMatchObject({
+    currentCommerce: true,
+    isolatesShoppingHistory: false,
+  });
+});
+
+it('isolates an assistant reply containing contact details', () => {
+  expect(
+    classifyOgabasseyChatTurn({
+      role: 'assistant',
+      content: 'Your contact phone number is 08012345678.',
+    })
+  ).toMatchObject({
+    sensitiveContext: true,
+    isolatesShoppingHistory: true,
+  });
+});

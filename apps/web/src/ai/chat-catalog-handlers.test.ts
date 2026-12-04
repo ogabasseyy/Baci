@@ -77,6 +77,50 @@ describe('read-only catalog handlers', () => {
     expect(query.eq).toHaveBeenCalledWith('status', 'active');
   });
 
+  it('uses the resolved storefront and abort signal for all catalog reads', async () => {
+    const tenant = {
+      agenticCheckoutEnabled: false,
+      businessName: 'Another storefront',
+      currencyCode: 'NGN',
+      merchantId: 'other-merchant',
+      merchantSlug: 'another-store',
+      priceNegotiationEnabled: false,
+    };
+    const { signal } = new AbortController();
+    const productQuery = createQueryMock({ data: null, error: null });
+    const searchQuery = createQueryMock({ data: [], error: null });
+    const from = vi
+      .fn()
+      .mockReturnValueOnce(searchQuery)
+      .mockReturnValue(productQuery);
+    mocks.createPublicClient.mockReturnValue({ from });
+    await handleSearchProducts({ query: '' }, tenant, signal);
+    await handleGetProductDetails({ productId: 'product-1' }, tenant, signal);
+    await handleGetRecommendations(
+      { productId: 'product-1', type: 'upsell' },
+      tenant,
+      signal
+    );
+    expect(mocks.resolveAgenticChatTenant).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [
+        { clientInfo: 'baci-chat-catalog', signal },
+      ])
+    );
+    expect(searchQuery.eq).toHaveBeenCalledWith(
+      'merchant_id',
+      'other-merchant'
+    );
+    expect(productQuery.eq).toHaveBeenCalledWith(
+      'merchant_id',
+      'other-merchant'
+    );
+    expect(productQuery.eq).not.toHaveBeenCalledWith(
+      'merchant_id',
+      OGABASSEY_MERCHANT_ID
+    );
+  });
+
   it('restricts recommendations to active Ogabassey products', async () => {
     const sourceQuery = createQueryMock({
       data: {

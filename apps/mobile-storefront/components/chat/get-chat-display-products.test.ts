@@ -69,7 +69,14 @@ it.each([
   '_iphone',
   'iphone.',
   'iphone_',
-  'a'.repeat(201),
+  'a'.repeat(256),
 ])('drops an invalid native route segment %s', (slug) => {
   expect(getChatDisplayProducts([event([{ ...phone, slug }])])).toEqual([]);
+});
+
+it('accepts a valid path at the versioned contract limit', () => {
+  const slug = 'a'.repeat(255);
+  expect(getChatDisplayProducts([event([{ ...phone, slug }])])[0]?.slug).toBe(
+    slug
+  );
 });

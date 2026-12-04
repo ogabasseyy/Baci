@@ -1,6 +1,7 @@
-import type {
-  StorefrontAgentUiEvent,
-  StorefrontAgentUiProduct,
+import {
+  type StorefrontAgentUiEvent,
+  type StorefrontAgentUiProduct,
+  storefrontAgentUiContract,
 } from '@baci/shared/contracts/storefront-agent-ui';
 
 export function getChatDisplayProducts(
@@ -16,7 +17,7 @@ export function getChatDisplayProducts(
       // Keep the catalog's exact casing and dotted slugs for native slug lookup.
       if (
         slug &&
-        slug.length <= 200 &&
+        slug.length <= storefrontAgentUiContract.maxProductSlugLength &&
         !slug.includes('..') &&
         /^(?=[a-z0-9])(?=.*[a-z0-9]$)[a-z0-9_.]+(?:-[a-z0-9_.]+)*$/i.test(slug)
       ) {

@@ -3,12 +3,10 @@ import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
 import { tryFastCatalogResponse } from './fast-catalog-response';
+import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
-import {
-  getOgabasseyShoppingHistory,
-  resolveOgabasseyCommerceContext,
-} from './ogabassey-commerce-context';
+import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
 import { runOgabasseyConversation } from './ogabassey-conversation';
 import { buildOgabasseyOrderAction } from './ogabassey-order-action';
 import { tryOgabasseyPhoneResponse } from './ogabassey-phone-response';

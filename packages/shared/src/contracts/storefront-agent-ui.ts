@@ -1,5 +1,7 @@
 import z from 'zod';
 
+const MAX_PRODUCT_SLUG_LENGTH = 255;
+
 const httpImageUrlSchema = z
   .url()
   .max(2_048)
@@ -29,7 +31,7 @@ const productSchema = z
     name: z.string().trim().min(1).max(200),
     price: z.number().finite().nonnegative().max(1_000_000_000_000),
     quantity: z.number().int().min(1).max(99).optional(),
-    slug: z.string().trim().min(1).max(255).nullable(),
+    slug: z.string().trim().min(1).max(MAX_PRODUCT_SLUG_LENGTH).nullable(),
     stock: z.number().int().nonnegative().nullable(),
   })
   .strict();
@@ -62,6 +64,7 @@ const responseSchema = z
 export const storefrontAgentUiContract = {
   eventSchema,
   maxEvents: 3,
+  maxProductSlugLength: MAX_PRODUCT_SLUG_LENGTH,
   maxProductsPerEvent: 6,
   productSchema,
   mediaType: 'application/vnd.baci.storefront-agent-ui+json',

@@ -58,7 +58,9 @@ export async function requestChatReply({
       const requestBody = {
         messages: [
           ...history
-            .filter((m) => m.text && !m.id.startsWith('error-'))
+            .filter(
+              (m) => m.text && m.id !== 'welcome' && !m.id.startsWith('error-')
+            )
             .slice(-49)
             .map((m) => ({
               role: m.role === 'model' ? 'assistant' : 'user',

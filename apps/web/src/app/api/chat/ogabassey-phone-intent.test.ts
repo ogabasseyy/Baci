@@ -1,9 +1,7 @@
 import { appendStorefrontChatCardContext } from '@baci/shared/storefront';
 import { describe, expect, it } from 'vitest';
-import {
-  getOgabasseyShoppingHistory,
-  resolveOgabasseyCommerceContext,
-} from './ogabassey-commerce-context';
+import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
+import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
 
 const user = (content: string) => ({ role: 'user' as const, content });

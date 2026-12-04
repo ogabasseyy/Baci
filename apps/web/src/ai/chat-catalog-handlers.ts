@@ -23,8 +23,13 @@ async function resolveChatCatalogTenant(): Promise<AgenticChatTenant | null> {
   return await resolveAgenticChatTenant();
 }
 
-function createChatCatalogSupabaseClient(): ChatToolSupabaseClient {
-  return createPublicClient({ clientInfo: 'baci-chat-catalog' });
+function createChatCatalogSupabaseClient(
+  signal?: AbortSignal
+): ChatToolSupabaseClient {
+  return createPublicClient({
+    clientInfo: 'baci-chat-catalog',
+    ...(signal ? { signal } : {}),
+  });
 }
 
 // ============================================
@@ -59,9 +64,7 @@ export async function handleSearchProducts(
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return { products: [], total: 0 };
 
-  const supabase = signal
-    ? createPublicClient({ clientInfo: 'baci-chat-catalog', signal })
-    : createChatCatalogSupabaseClient();
+  const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
   const searchText = buildChatSearchText(params);
   let ranked: Awaited<ReturnType<typeof searchStorefrontProducts>> | null =
@@ -128,12 +131,14 @@ export async function handleSearchProducts(
 // ============================================
 
 export async function handleGetProductDetails(
-  params: GetProductDetailsParams
+  params: GetProductDetailsParams,
+  resolvedTenant?: AgenticChatTenant,
+  signal?: AbortSignal
 ): Promise<ChatProductResult | null> {
-  const tenant = await resolveChatCatalogTenant();
+  const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return null;
 
-  const supabase = createChatCatalogSupabaseClient();
+  const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
 
   try {
@@ -164,12 +169,14 @@ export async function handleGetProductDetails(
 // ============================================
 
 export async function handleGetRecommendations(
-  params: GetRecommendationsParams
+  params: GetRecommendationsParams,
+  resolvedTenant?: AgenticChatTenant,
+  signal?: AbortSignal
 ): Promise<ChatProductResult[]> {
-  const tenant = await resolveChatCatalogTenant();
+  const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return [];
 
-  const supabase = createChatCatalogSupabaseClient();
+  const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
 
   try {

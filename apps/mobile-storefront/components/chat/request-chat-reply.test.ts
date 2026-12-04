@@ -122,7 +122,10 @@ it('keeps displayed card references in the next request without retaining price 
   global.fetch = fetchReply;
   await requestChatReply({
     createMessageId: (prefix) => prefix,
-    history: messages,
+    history: [
+      { id: 'welcome', role: 'model', text: 'Hello!', timestamp: new Date(0) },
+      ...messages,
+    ],
     messageText: 'Which one is in stock?',
     onReply: jest.fn(),
     santaMode: false,
@@ -131,6 +134,7 @@ it('keeps displayed card references in the next request without retaining price 
     setMessages: jest.fn(),
   });
   const body = JSON.parse(fetchReply.mock.calls[0][1].body);
+  expect(body.messages).toHaveLength(2);
   expect(body.messages[0].content).toContain(
     'Previously displayed product cards'
   );

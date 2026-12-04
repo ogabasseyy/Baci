@@ -1,3 +1,4 @@
+import { appendStorefrontChatCardContext } from '@baci/shared/storefront';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
@@ -271,4 +272,24 @@ it.each([
   });
   expect(inspect).toHaveBeenCalledExactlyOnceWith('iphone-16');
   expect(reply?.text).toContain('In stock, ₦500,000');
+});
+
+it.each([
+  ['iPhone 16 128GB vs iPhone 15 256GB', ['iphone 16', 'iphone 15']],
+  ['iPhone 16 128GB vs iPhone 16 256GB', ['iphone 16', 'iphone 16']],
+] as const)('retains each compared configuration on a stock follow-up to %s', (comparison, models) => {
+  const result = resolvePhoneIntent([
+    user(comparison),
+    {
+      role: 'assistant',
+      content: appendStorefrontChatCardContext(
+        'Those configurations have different prices.',
+        [[{ id: 'iphone', name: iphone.name }]]
+      ),
+    },
+    user('Which one is in stock?'),
+  ]);
+  expect(result?.targets).toEqual(models);
+  expect(result?.selectionFor(models[0], 0).storage).toEqual([128]);
+  expect(result?.selectionFor(models[1], 1).storage).toEqual([256]);
 });

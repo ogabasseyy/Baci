@@ -41,6 +41,8 @@ export async function answerPhoneShopping(input: {
     maximumFractionDigits: 2,
   });
   const { topic } = intent;
+  const research = (product: ChatProductResult) =>
+    topic ? input.research?.(product, topic).catch(() => null) : undefined;
   const results = await Promise.all(
     intent.targets.map(async (model, index) => {
       const selection = intent.selectionFor(model, index);
@@ -98,13 +100,13 @@ export async function answerPhoneShopping(input: {
         return {
           line: `I found several listings for ${model}. Please specify the storage, condition, or color so I can identify the right one.`,
           productName: product.name,
-          spec: topic ? await input.research?.(product, topic) : undefined,
+          spec: await research(product),
           products: [],
         };
       }
       const [card, spec] = await Promise.all([
         intent.unsupportedSelection ? null : input.inspect(product.slug),
-        topic ? input.research?.(product, topic) : undefined,
+        research(product),
       ]);
       const facts = card
         ? summarizePhoneFacts(card, selection, budget.price, money)

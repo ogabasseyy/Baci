@@ -15,7 +15,7 @@ import { archivePublicationFixture } from './fixtures/archive-publication-fixtur
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 const { default: worker } = await import('../src/index');
 
-it('keeps ticketed results hidden until reranking and a racing privacy revision are sealed', async ({
+it('recovers a lost seal response without publishing stale moderation or completing shards early', async ({
   onTestFinished,
 }) => {
   const now = Date.now();
@@ -28,7 +28,7 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
   const racingSuppressionId = 'b8400000-0000-4000-8000-000000000003';
   const deletedCustomerId = 'b8400000-0000-4000-8000-000000000002';
   const db = new NodeSqliteAdapter();
-  const job = new ArchiveSettlement(db);
+  let job = new ArchiveSettlement(db);
   const privacy = new CoordinatorPrivacyStore(db);
   const authoritative = createEmptyControlState(now);
   const control = new QuizControlStateStore(authoritative);
@@ -117,6 +117,8 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
     if (snapshot) control.applySnapshot(snapshot);
   };
   let privacyRevision = 0;
+  const lostSealResponse = new Error('Injected lost seal response');
+  let recoveredLostSeal = false;
   const attemptedSeals: number[] = [];
   const materializationMarks: number[] = [];
   const racingAlias = await quizPublicLeaderboardAlias(eventId, 'c3');
@@ -181,13 +183,13 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
                 : [suppressedAttemptId, racingSuppressionId],
             nextCursor: null,
           };
-        case 'seal_quiz_archive_activation_privacy_v3':
-          expect(body).toEqual({
+        case 'seal_quiz_archive_activation_privacy_v3': {
+          expect(body).toMatchObject({
             p_event_id: eventId,
             p_publication_version: version,
-            p_applied_revision: privacyRevision,
           });
-          attemptedSeals.push(privacyRevision);
+          const appliedRevision = Number(body.p_applied_revision);
+          attemptedSeals.push(appliedRevision);
           expect(materializationMarks).toEqual([]);
           refreshControl();
           expect(job.committedVersion(eventId)).toBeNull();
@@ -199,7 +201,15 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
               'Player 3',
               'Player 3',
             ]);
+            expect(appliedRevision).toBe(0);
+            // The origin committed revision zero, then a new suppression
+            // arrived before the worker received the success response.
             privacyRevision = 1;
+            throw lostSealResponse;
+          }
+          if (appliedRevision !== privacyRevision) {
+            expect(appliedRevision).toBe(0);
+            expect(recoveredLostSeal).toBe(true);
             return { sealed: false, revision: privacyRevision };
           }
           expect(storedUsernames(racingSuppressionId)).toEqual([
@@ -207,6 +217,7 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
             racingAlias,
           ]);
           return { sealed: true, revision: privacyRevision };
+        }
         default:
           throw new Error(`Unexpected archive RPC ${name}`);
       }
@@ -223,6 +234,7 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
     metadata: async (index, meta) =>
       getShard(`${eventId}:shard:${index}`).materializeResultsBatch(meta, []),
     markMaterialized: async (id, count) => {
+      expect(job.committedVersion(id)).toBe(version);
       materializationMarks.push(count);
       getShard(`${id}:shard:0`).recordMaterializationProgress(
         id,
@@ -243,11 +255,19 @@ it('keeps ticketed results hidden until reranking and a racing privacy revision 
     allRoomsSealed: true,
   };
   for (let step = 0; step < 100 && job.pendingEvent(); step++) {
-    await job.advance(snapshot, deps);
+    try {
+      await job.advance(snapshot, deps);
+    } catch (error) {
+      if (error !== lostSealResponse) throw error;
+      expect(recoveredLostSeal).toBe(false);
+      recoveredLostSeal = true;
+      job = new ArchiveSettlement(db);
+    }
     refreshControl();
   }
 
-  expect(attemptedSeals).toEqual([0, 1]);
+  expect(recoveredLostSeal).toBe(true);
+  expect(attemptedSeals).toEqual([0, 0, 1]);
   expect(materializationMarks).toEqual([700]);
   expect(job.committedVersion(eventId)).toBe(version);
   const suppressedAlias = await quizPublicLeaderboardAlias(eventId, 'c701');

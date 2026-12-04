@@ -116,6 +116,30 @@ it('reloads the exact price on a stateful follow-up and keeps only verified cata
   });
 });
 
+it('preserves unlimited inventory when the PDP shows zero counted units', async () => {
+  const unlimited = snapshot(450000);
+  mock.snapshot.mockResolvedValueOnce({
+    ...unlimited,
+    value: {
+      ...unlimited.value,
+      product: {
+        ...unlimited.value.product,
+        effective_policy: 'serialized_then_unlimited',
+        stock_quantity: 0,
+        stock: 0,
+      },
+    },
+  });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user('Is the iPhone 15 in stock?')],
+  });
+  expect(turn?.reply.text).toContain('In stock');
+  expect(turn?.reply.events[0]?.products).toMatchObject([
+    { price: 450000, manageStock: false, stock: null },
+  ]);
+});
+
 it('does not silently substitute a model selected by the planner for an explicit request', async () => {
   await expect(
     runPhoneShoppingTurn({

@@ -42,6 +42,54 @@ it('rechecks an exact configuration when the model search fills its first page',
   expect(reply?.events).toMatchObject([{ products: [{ id: 'phone' }] }]);
 });
 
+it('uses verified PDP stock for a card when search still reports zero', async () => {
+  const product: ChatProductResult = {
+    id: 'iphone',
+    slug: 'iphone-16',
+    name: 'iPhone 16',
+    brand: 'Apple',
+    category: 'Phones',
+    image_url: null,
+    description: null,
+    has_variants: false,
+    manage_stock: true,
+    stock: 0,
+    price: 625000,
+    status: 'active',
+  };
+  const liveCard = {
+    name: product.name,
+    slug: 'iphone-16',
+    currency: 'NGN',
+    price: 630000,
+    availability: 'in_stock' as const,
+    variants: [],
+    inventory: { managed: true, quantity: 2 },
+  };
+  const inputs = {
+    messages: [{ role: 'user' as const, content: 'Is iPhone 16 in stock?' }],
+    currency: 'NGN',
+    search: async () => [product],
+  };
+  const available = await answerPhoneShopping({
+    ...inputs,
+    inspect: async () => liveCard,
+  });
+  expect(available?.events[0]?.products).toMatchObject([
+    { price: 630000, stock: 2, manageStock: true },
+  ]);
+  const soldOut = await answerPhoneShopping({
+    ...inputs,
+    inspect: async () => ({
+      ...liveCard,
+      availability: 'out_of_stock',
+      inventory: { managed: true, quantity: 0 },
+    }),
+  });
+  expect(soldOut?.text).toContain('Out of stock');
+  expect(soldOut?.events).toEqual([]);
+});
+
 it('checks a generic listing for the requested live variant when the named listing is sold out', async () => {
   const generic: ChatProductResult = {
     id: 'generic',

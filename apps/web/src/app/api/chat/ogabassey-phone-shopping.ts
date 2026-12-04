@@ -22,6 +22,11 @@ import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { scorePhoneListing } from './score-phone-listing';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
+
+type InspectedPhoneCard = ChatwootProductCard & {
+  inventory?: { managed: boolean; quantity: number | null };
+};
+
 export async function answerPhoneShopping(input: {
   messages: Parameters<typeof resolvePhoneIntent>[0];
   currency: string;
@@ -30,7 +35,7 @@ export async function answerPhoneShopping(input: {
   findProduct?: (id: string) => Promise<ChatProductResult | null>;
   inspect: (
     slug: string
-  ) => Promise<ChatwootProductCard | 'unsupported_condition_offers' | null>;
+  ) => Promise<InspectedPhoneCard | 'unsupported_condition_offers' | null>;
   recommend?: (
     evidence: readonly [EkaetteProductSpecResult, EkaetteProductSpecResult]
   ) => Promise<0 | 1 | null>;
@@ -161,6 +166,10 @@ export async function answerPhoneShopping(input: {
         return {
           candidate,
           unsupported: card === 'unsupported_condition_offers',
+          inventory:
+            card && card !== 'unsupported_condition_offers'
+              ? card.inventory
+              : undefined,
           facts:
             card && card !== 'unsupported_condition_offers'
               ? summarizePhoneFacts(card, selection, limit, money)
@@ -195,7 +204,7 @@ export async function answerPhoneShopping(input: {
         };
       }
       const listing = inspection.value;
-      const { candidate: product, facts } = listing;
+      const { candidate: product, facts, inventory } = listing;
       const spec = await research(product);
       return {
         facts,
@@ -214,10 +223,9 @@ export async function answerPhoneShopping(input: {
                 {
                   ...product,
                   price: facts.min,
-                  stock:
-                    product.manage_stock && product.stock === 0
-                      ? null
-                      : product.stock,
+                  // PDP-backed phone cards only represent eligible options.
+                  manage_stock: inventory?.managed ?? product.manage_stock,
+                  stock: inventory?.quantity ?? null,
                 },
               ],
       };

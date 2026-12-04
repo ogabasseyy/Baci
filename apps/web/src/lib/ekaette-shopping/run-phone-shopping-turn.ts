@@ -17,6 +17,8 @@ import {
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-purchasable-product';
+import { parentEffectiveStock } from '@/lib/chatwoot/product-card-parent-effective-stock';
 import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
@@ -124,7 +126,19 @@ export async function runPhoneShoppingTurn(input: {
         requestedSlug: slug,
         ...(UUID_PATTERN.test(slug) ? { allowIdRoute: true } : {}),
       });
-      if (result.ok) return result.product;
+      if (result.ok) {
+        const managed = isProductStockManaged(snapshot.value.product);
+        return {
+          ...result.product,
+          inventory: {
+            managed,
+            quantity:
+              managed && !result.product.variants.length
+                ? parentEffectiveStock(snapshot.value.product)
+                : null,
+          },
+        };
+      }
       return result.code === 'unsupported_condition_offers'
         ? result.code
         : null;

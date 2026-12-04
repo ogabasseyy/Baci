@@ -13,17 +13,23 @@ interface Props {
   colors: { border: string; muted: string; text: string };
 }
 
+function createPriceFormatter(rawCurrency?: string | null) {
+  const currency = rawCurrency?.trim().toUpperCase();
+  if (!currency || !/^[A-Z]{3}$/.test(currency)) return null;
+  try {
+    return new Intl.NumberFormat(currency === 'NGN' ? 'en-NG' : undefined, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 0,
+    });
+  } catch {
+    return null;
+  }
+}
+
 export function ChatProductCards({ events, colors }: Props) {
   const { data: merchant } = useMerchant();
-  const currency = merchant?.payout_currency?.trim();
-  const priceFormatter =
-    currency && /^[a-z]{3}$/i.test(currency)
-      ? new Intl.NumberFormat('en-NG', {
-          style: 'currency',
-          currency,
-          minimumFractionDigits: 0,
-        })
-      : null;
+  const priceFormatter = createPriceFormatter(merchant?.payout_currency);
   return getChatDisplayProducts(events).map((product) => {
     const { imageUrl, slug } = product;
     // Legacy HTTP thumbnails use a placeholder. The card remains selectable.

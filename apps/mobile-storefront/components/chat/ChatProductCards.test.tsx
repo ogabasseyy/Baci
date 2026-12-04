@@ -118,6 +118,39 @@ describe('ChatProductCards', () => {
     }
   });
 
+  it('keeps the card accessible if the device rejects its currency formatter', () => {
+    mockCurrency = 'ZZZ';
+    const original = Intl.NumberFormat;
+    const formatter = jest
+      .spyOn(Intl, 'NumberFormat')
+      .mockImplementation((locale, options) => {
+        if (options?.currency === 'ZZZ')
+          throw new RangeError('Unsupported currency on this device');
+        return new original(locale, options);
+      });
+    try {
+      render(
+        <ChatProductCards
+          events={[
+            {
+              ...events[0],
+              products: [{ ...events[0].products[1], stock: 2 }],
+            },
+          ]}
+          colors={colors}
+        />
+      );
+      expect(
+        screen.getByRole('button', {
+          name: 'View Galaxy S22 Ultra, View price',
+        })
+      ).toBeOnTheScreen();
+    } finally {
+      formatter.mockRestore();
+      mockCurrency = 'NGN';
+    }
+  });
+
   it('shows placeholders for unavailable and non-HTTPS thumbnails', () => {
     render(
       <ChatProductCards

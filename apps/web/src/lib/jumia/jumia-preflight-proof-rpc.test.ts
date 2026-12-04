@@ -66,8 +66,9 @@ it.each([
     jumia_proof_target: targetId,
     iat: expect.any(Number),
     exp: expect.any(Number),
-    jti: expect.not.stringMatching(new RegExp(targetId)),
+    jti: expect.stringMatching(/^[a-f0-9-]{36}$/),
   });
+  expect(mock.sign.mock.calls[0]?.[0].jti).not.toContain(targetId);
   expect(mock.rpc).toHaveBeenCalledExactlyOnceWith(
     'begin_jumia_preflight_shops_observation',
     {

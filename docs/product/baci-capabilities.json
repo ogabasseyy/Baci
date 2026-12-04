@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T18:52:34+00:00",
-  "source_revision": "be5e0ca28cdac1a5ad695fa021ebd3b3d9f7d200",
-  "evidence_digest": "2a16d3002be4a8ac40c956c8127d8922fe53c090333e741498e77313d047a0ff",
-  "claims_digest": "820134ee0d35641e73f0aa4899391403b32cea9170dc66b5b728cf73bc36df8f",
-  "review_scope": "Source evidence only. Re-reviewed payment configuration and Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after adding merchant-customizable Pay on Delivery location and shipping-zone rules with Store Pickup bypass, preserving full-code storefront MCP and paid-order change evidence from main. Re-reviewed shared invoice, proforma, and receipt rendering and mobile-admin document classification. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-04T07:36:07+00:00",
+  "source_revision": "80abe85a881767a1f10350f5895e78fc142ef4e3",
+  "evidence_digest": "efd96d2b2cd34af6a412980b74305150da208d017182fd49bbee608f530fd16e",
+  "claims_digest": "5b5401f508ab0866def8746ca1d9a4ba921c020dbd6a8b11fd774f0a3ff5f0c7",
+  "review_scope": "Source evidence only. Re-reviewed Jumia dashboard connection feedback, manual order sync and product export after staging quota transport. Manual metering and the replacement automatic order and stock job remain disabled; no access or production capability was promoted. Preserved payment configuration, Pay on Delivery location and shipping-zone eligibility, full-code storefront MCP, paid-order changes, shared document rendering and mobile-admin classification evidence from main.",
   "capabilities": [
     {
       "id": "payments",

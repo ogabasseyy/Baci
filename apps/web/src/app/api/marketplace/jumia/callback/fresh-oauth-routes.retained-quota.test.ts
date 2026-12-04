@@ -66,8 +66,8 @@ vi.mock('@/lib/api-auth', () => ({
 vi.mock('@/lib/merchant-feature-gates', () => ({
   getMerchantFeatureAccess: async () => ({ allowed: true, error: null }),
 }));
-vi.mock('@/lib/jumia/helpers', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/jumia/helpers')>()),
+vi.mock(import('@/lib/jumia/helpers'), async (importOriginal) => ({
+  ...(await importOriginal()),
   exchangeJumiaCode: mock.exchange,
 }));
 vi.mock('@/lib/jumia/client', () => ({
@@ -143,47 +143,51 @@ describe('selected fresh OAuth shop quota in browser and mobile routes', () => {
     expect(mock.rpc).not.toHaveBeenCalled();
   });
 
-  it.each([
-    {
-      case: 'missing merchant cookie',
-      merchantCookie: false,
-      permission: true,
-      reason: 'session_expired',
-    },
-    {
-      case: 'revoked integration access',
-      merchantCookie: true,
-      permission: false,
-      reason: 'forbidden',
-    },
-  ])('does not exchange on browser $case', async ({
-    merchantCookie,
-    permission,
-    reason,
-  }) => {
-    mock.permitted.mockReturnValue(permission);
-    const response = await browserCallback(merchantCookie);
-
-    expect(response.headers.get('location')).toContain(`error=${reason}`);
+  it('does not exchange on revoked browser integration access', async () => {
+    mock.permitted.mockReturnValue(false);
+    const response = await browserCallback();
+    expect(response.headers.get('location')).toContain('error=forbidden');
     expect(mock.exchange).not.toHaveBeenCalled();
     expect(mock.discover).not.toHaveBeenCalled();
   });
 
   it.each([
-    undefined,
-    'sandbox',
-  ])('does not exchange or clear browser state if explicit environment is %s', async (environment) => {
+    ['missing merchant cookie', false, 'production', 'session_expired'],
+    ['missing environment', true, undefined, 'oauth_not_configured'],
+    ['invalid environment', true, 'sandbox', 'oauth_not_configured'],
+  ] as const)('clears browser OAuth state without exchange for %s', async (_, merchantCookie, environment, error) => {
     vi.stubEnv('JUMIA_ENVIRONMENT', environment);
-    const response = await browserCallback();
+    const response = await browserCallback(merchantCookie);
 
-    expect(response.headers.get('location')).toContain(
-      'error=oauth_not_configured'
+    expect(response.headers.get('location')).toBe(
+      `https://usebaci.com/dashboard/channels?error=${error}`
     );
-    expect(response.cookies.get('jumia_oauth_state')).toBeUndefined();
     expect(mock.exchange).not.toHaveBeenCalled();
     expect(mock.discover).not.toHaveBeenCalled();
     expect(mock.getLegacyShops).not.toHaveBeenCalled();
     expect(mock.rpc).not.toHaveBeenCalled();
+    expect({
+      cacheControl: response.headers.get('cache-control'),
+      expiredCookies: response.cookies
+        .getAll()
+        .filter(({ value, expires }) => {
+          const timestamp =
+            expires instanceof Date ? expires.getTime() : expires;
+          return value === '' && timestamp === 0;
+        })
+        .map(({ name }) => name)
+        .sort(),
+    }).toEqual({
+      cacheControl: 'private, no-store',
+      expiredCookies: [
+        'jumia_merchant_id',
+        'jumia_oauth_diagnostic',
+        'jumia_oauth_platform',
+        'jumia_oauth_state',
+        'jumia_oauth_variant',
+        'jumia_ticket_id',
+      ],
+    });
   });
 
   it.each([

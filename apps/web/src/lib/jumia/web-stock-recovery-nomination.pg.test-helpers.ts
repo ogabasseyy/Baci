@@ -81,39 +81,39 @@ export async function closeRecoveryFixture() {
   observerClients.clear();
 }
 
-async function seed(observer: Client, mode: Mode, baseline: boolean) {
-  // Let short-window charges age out normally. Do not reset the quota bucket.
-  await observer.query(
-    "SELECT pg_sleep_until(max(admitted_at)+interval '1251 milliseconds') FROM jumia_quota_private.slots"
-  );
-  const prior = (
-    await observer.query<{ value: Seed }>(
-      'SELECT pg_temp.issue_stock_lifecycle_fixture($1) AS value',
-      [mode]
-    )
-  ).rows[0]?.value;
-  if (!prior) throw new Error('Missing committed seed');
-  if (!baseline) return prior;
-  await observer.query('SELECT pg_temp.apply_stock_lifecycle_baseline($1)', [
-    prior,
-  ]);
-  const next = (
-    await observer.query<{ value: Seed }>(
-      'SELECT pg_temp.issue_next_stock_lifecycle_fixture($1) AS value',
-      [prior]
-    )
-  ).rows[0]?.value;
-  if (!next) throw new Error('Missing next committed seed');
-  return next;
-}
-
 export async function recoveryFixture(mode: Mode, baseline = true) {
   const observer = await connect();
   observerClients.add(observer);
   await observer.query('SET plpgsql.check_asserts = on');
   await observer.query("SET synchronous_commit = 'on'");
   await observer.query(fixture);
-  const candidate = await seed(observer, mode, baseline);
+
+  async function seed(applyBaseline: boolean) {
+    // Let short-window charges age out normally. Do not reset the quota bucket.
+    await observer.query(
+      "SELECT pg_sleep_until(max(admitted_at)+interval '1251 milliseconds') FROM jumia_quota_private.slots"
+    );
+    const prior = (
+      await observer.query<{ value: Seed }>(
+        'SELECT pg_temp.issue_stock_lifecycle_fixture($1) AS value',
+        [mode]
+      )
+    ).rows[0]?.value;
+    if (!prior) throw new Error('Missing committed seed');
+    if (!applyBaseline) return prior;
+    await observer.query('SELECT pg_temp.apply_stock_lifecycle_baseline($1)', [
+      prior,
+    ]);
+    const next = (
+      await observer.query<{ value: Seed }>(
+        'SELECT pg_temp.issue_next_stock_lifecycle_fixture($1) AS value',
+        [prior]
+      )
+    ).rows[0]?.value;
+    if (!next) throw new Error('Missing next committed seed');
+    return next;
+  }
+  const candidate = await seed(baseline);
   const { selected, observation, issued, outboundSid } = candidate;
   const feedId = randomUUID();
   const wire = JSON.stringify({
@@ -295,6 +295,6 @@ export async function recoveryFixture(mode: Mode, baseline = true) {
     slots,
     purgeSeals,
     tick,
-    nextSeed: () => seed(observer, mode, true),
+    nextSeed: () => seed(true),
   };
 }

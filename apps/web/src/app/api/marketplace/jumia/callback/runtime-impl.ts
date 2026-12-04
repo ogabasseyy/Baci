@@ -191,9 +191,11 @@ export async function GET(request: NextRequest) {
 
     const quotaSelected = isJumiaFreshOAuthShopQuotaSelected();
     if (quotaSelected && cookieMerchantId !== merchantId) {
-      return jumiaOAuthCallbackRedirect.create(request, {
+      const response = jumiaOAuthCallbackRedirect.create(request, {
         error: 'session_expired',
       });
+      response.headers.set('Cache-Control', 'private, no-store');
+      return jumiaOAuthCallbackRedirect.clear(response);
     }
     // The selected path must never use the legacy implicit staging default.
     const configuredEnvironment = quotaSelected
@@ -205,9 +207,11 @@ export async function GET(request: NextRequest) {
         ? configuredEnvironment
         : undefined;
     if (quotaSelected && !environment) {
-      return jumiaOAuthCallbackRedirect.create(request, {
+      const response = jumiaOAuthCallbackRedirect.create(request, {
         error: 'oauth_not_configured',
       });
+      response.headers.set('Cache-Control', 'private, no-store');
+      return jumiaOAuthCallbackRedirect.clear(response);
     }
 
     let tokens: Awaited<ReturnType<typeof exchangeJumiaOAuthTokens>>;

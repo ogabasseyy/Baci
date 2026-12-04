@@ -26,9 +26,8 @@ vi.mock('@/lib/supabase/scoped-jwt', () => ({
 vi.mock('./jumia-single-https-attempt', () => ({
   sendJumiaSingleHttpsAttempt: mocks.singleWire,
 }));
-vi.mock('@/lib/supabase/scoped', async (load) => {
-  const { createScopedClient } =
-    await load<typeof import('@/lib/supabase/scoped')>();
+vi.mock(import('@/lib/supabase/scoped'), async (load) => {
+  const { createScopedClient } = await load();
   return {
     createScopedClient: (token: string, guardedWire?: typeof fetch) =>
       createScopedClient(token, async (...args) => {

@@ -33,9 +33,10 @@ export function createJumiaOrderSyncPost(config: {
       if (request.method !== 'POST') {
         return Response.json({ status: 'method-not-allowed' }, { status: 405 });
       }
+      const target = request.url;
       if (
-        new URL(request.url).pathname !== path ||
-        /[?#]/.test(request.url) ||
+        URL.parse(target)?.pathname !== path ||
+        /[?#]/.test(target) ||
         request.body !== null
       ) {
         return Response.json({ status: 'invalid-request' }, { status: 400 });

@@ -78,6 +78,25 @@ describe('fixed Jumia order-sync cron', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a malformed URL', 'https://['],
+    ['a fragment', `${url}#fragment`],
+    ['a bare fragment marker', `${url}#`],
+  ])('returns 400 for %s without starting work', async (_label, target) => {
+    // The standard constructor rejects malformed URLs and normally strips
+    // fragments before transport; exercise the handler's own raw input fence.
+    class NonstandardCronRequest extends Request {
+      override get url() {
+        return target;
+      }
+    }
+    const { handler, run } = configure();
+    const response = await handler(new NonstandardCronRequest(request()));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ status: 'invalid-request' });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('fails closed for missing credentials, invalid environment, or absent job composition', async () => {
     for (const options of [
       { getCronSecret: () => '' },

@@ -1,24 +1,30 @@
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 
+const SPEC_TOPICS: readonly [RegExp, EkaetteProductSpecResult['topic']][] = [
+  [
+    /\b(?:camera|photography|better photos|for photos|video recording|selfie)\b/i,
+    'camera specifications',
+  ],
+  [/\b(?:battery|battery life)\b/i, 'battery and charging specifications'],
+  [
+    /\b(?:gaming|performance|processor|chipset|ram|memory)\b/i,
+    'processor and memory specifications',
+  ],
+  [/\b(?:display|screen|refresh rate)\b/i, 'display specifications'],
+  [/\b(?:e.?sim|dual.sim|physical sim)\b/i, 'SIM and eSIM support'],
+  [/\b(?:waterproof|water.resistan\w*)\b/i, 'water resistance rating'],
+  [
+    /\b(?:supports?\s+[45]g|[45]g\s+(?:support|compatibility))\b/i,
+    'key technical specifications',
+  ],
+];
+
 export function getOgabasseyPhoneSpecTopic(
   text: string
-): EkaetteProductSpecResult['topic'] | undefined {
-  if (
-    /\b(?:camera|photography|better photos|for photos|video recording|selfie)\b/i.test(
-      text
-    )
-  )
-    return 'camera specifications';
-  if (/\b(?:battery|battery life)\b/i.test(text))
-    return 'battery and charging specifications';
-  if (/\b(?:gaming|performance|processor|chipset|ram|memory)\b/i.test(text))
-    return 'processor and memory specifications';
-  if (/\b(?:display|screen|refresh rate)\b/i.test(text))
-    return 'display specifications';
-  if (/\b(?:e.?sim|dual.sim|physical sim)\b/i.test(text))
-    return 'SIM and eSIM support';
-  if (/\b(?:waterproof|water.resistan\w*)\b/i.test(text))
-    return 'water resistance rating';
-  if (/\b(?:features|specifications|specs|5g|4g)\b/i.test(text))
+): EkaetteProductSpecResult['topic'] | null | undefined {
+  const matches = SPEC_TOPICS.filter(([pattern]) => pattern.test(text));
+  if (matches.length > 1) return null;
+  if (matches.length === 1) return matches[0][1];
+  if (/\b(?:features|specifications|specs|[45]g)\b/i.test(text))
     return 'key technical specifications';
 }

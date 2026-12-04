@@ -5,6 +5,9 @@ import { createChatPresentationEventCollector } from './create-chat-presentation
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { ACCESSORY_SIGNAL } from './fast-catalog-language';
 import type { FastCatalogReply } from './fast-catalog-reply';
+import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-options';
+import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
+import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
@@ -43,18 +46,48 @@ export async function answerPhoneShopping(input: {
   const budgetLimit =
     budget.price ??
     resolveConversationBudgetLimit(input.messages, input.currency, 'phone');
+  const { topic } = intent;
+  if (
+    topic &&
+    intent.targets.length === 2 &&
+    !budgetLimit &&
+    /\b(?:best|better|stronger|longer|faster|superior)\b/i.test(intent.latest)
+  )
+    return null;
+  const named = matchOgabasseyPhoneModels(intent.latest);
+  const clauses =
+    named.length === 2 && intent.targets.length === 2
+      ? intent.targets.map((_, index) =>
+          getOgabasseyComparisonClause(intent.latest, named, index)
+        )
+      : [];
+  const clauseBudgets = clauses.map((clause) =>
+    analyzeFastCatalogBudget(clause, input.currency)
+  );
+  const distinctBudgets =
+    clauseBudgets.length === 2 &&
+    clauseBudgets.every(({ hasBudget }) => hasBudget);
+  if (distinctBudgets && clauseBudgets.some(({ price }) => !price)) return null;
   const money = new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency: input.currency,
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });
-  const { topic } = intent;
   const research = (product: ChatProductResult) =>
     topic ? input.research?.(product, topic).catch(() => null) : undefined;
   const results = await Promise.all(
     intent.targets.map(async (model, index) => {
       const selection = intent.selectionFor(model, index);
+      const clause = clauses[index];
+      const unsupportedSelection =
+        clause && !/\b(?:both|each)\b/i.test(intent.latest)
+          ? hasUnsupportedPhoneSelection(
+              clause,
+              getOgabasseyPhoneSpecTopic(clause) ?? undefined
+            )
+          : intent.unsupportedSelection;
+      const limit = distinctBudgets ? clauseBudgets[index].price : budgetLimit;
       const family = model.startsWith('iphone se ') ? 'iphone se' : model;
       const products = await input.search(family).catch(() => null);
       if (!products)
@@ -128,7 +161,7 @@ export async function answerPhoneShopping(input: {
       }
       const inspectListing = async (candidate: ChatProductResult) => {
         const card =
-          candidate.slug && !intent.unsupportedSelection
+          candidate.slug && !unsupportedSelection
             ? await input.inspect(candidate.slug).catch(() => null)
             : null;
         return {
@@ -136,13 +169,13 @@ export async function answerPhoneShopping(input: {
           unsupported: card === 'unsupported_condition_offers',
           facts:
             card && card !== 'unsupported_condition_offers'
-              ? summarizePhoneFacts(card, selection, budgetLimit, money)
+              ? summarizePhoneFacts(card, selection, limit, money)
               : null,
         };
       };
       const specPromise = research(preferred);
       let listing = await inspectListing(preferred);
-      if (listing.facts?.min === undefined && !intent.unsupportedSelection) {
+      if (listing.facts?.min === undefined && !unsupportedSelection) {
         // The best name match can be sold out while a generic listing has
         // the requested configuration among its live variants.
         const alternatives = matchingListings
@@ -212,6 +245,7 @@ export async function answerPhoneShopping(input: {
       }
     }
   } else if (
+    (!topic || /\b(?:price|cost|cheaper|how much)\b/i.test(intent.latest)) &&
     first?.facts?.min !== undefined &&
     second?.facts?.min !== undefined
   ) {

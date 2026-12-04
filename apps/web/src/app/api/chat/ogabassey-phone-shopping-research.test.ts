@@ -82,6 +82,47 @@ it('defers phones with condition offers to the existing offer-aware catalog path
   ).toBeNull();
 });
 
+it('keeps the supported comparison operand when the other asks for an unlocked phone', async () => {
+  const reply = await answerPhoneShopping({
+    messages: [user('Compare an unlocked Galaxy S22 Ultra with iPhone 16')],
+    currency: 'NGN',
+    search: async (name) =>
+      name === 'iphone 16'
+        ? [iphone]
+        : [
+            {
+              ...iphone,
+              id: 'galaxy',
+              name: 'Samsung Galaxy S22 Ultra',
+              slug: 'galaxy',
+            },
+          ],
+    inspect: async (slug) => ({
+      name: iphone.name,
+      slug,
+      currency: 'NGN',
+      price: 550000,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.events[0].products.map(({ id }) => id)).toEqual(['iphone']);
+});
+
+it.each([
+  'What are the iPhone 16 camera and battery specs?',
+  'Which has the better camera, iPhone 16 or Galaxy S22 Ultra?',
+])('defers a technical question that needs more than one independent summary: %s', async (text) => {
+  expect(
+    await answerPhoneShopping({
+      messages: [user(text)],
+      currency: 'NGN',
+      search: async () => [iphone],
+      inspect: async () => null,
+    })
+  ).toBeNull();
+});
+
 it('retains the verified half of a comparison when the other phone has unsupported condition offers', async () => {
   const galaxy = {
     ...iphone,

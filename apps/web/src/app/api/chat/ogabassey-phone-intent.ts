@@ -10,6 +10,7 @@ import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
+import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { parsePhoneOptions } from './ogabassey-phone-options';
@@ -22,7 +23,7 @@ const BUDGET_REFINEMENT =
 const REFERENCE =
   /\b(?:that|this|it|those|them|ones?|first|second|former|latter|both)\b/i;
 const DETAIL =
-  /\b(?:how much|price|cost|stock|available|availability|storage|options|colou?rs?|condition|used(?!\s+as\b(?![ -]is\b))|new|open.box|buy|specs?|camera|battery|gaming|performance|display|better|cheaper|recommend|should i get|details|photos?|pictures?|(?:\d+\s*[gt]b))\b/i;
+  /\b(?:how much|price|cost|stock|available|availability|storage|options|colou?rs?|condition|used(?!\s+as\b(?![ -]is\b|\s+well\b))|new|open.box|buy|specs?|camera|battery|gaming|performance|display|better|cheaper|recommend|should i get|details|photos?|pictures?|(?:\d+\s*[gt]b))\b/i;
 const CATALOG_LOOKUP =
   /\b(?:do you (?:have|carry|sell|stock)|looking for|can i (?:get|buy)|show me|find me)\b/i;
 const COMPARISON_REFERENCE =
@@ -30,8 +31,6 @@ const COMPARISON_REFERENCE =
 const COMPARISON_OPERAND =
   /\b(?:vs\.?|versus|against|than)\b|\b(?:and|or|with|to)\s+(?=[^.!?]{0,45}\d|(?:the\s+)?(?:pro(?:\s+max)?|ultra|max|plus|mini|air|edge|lite|fe|base\s+model)\b)/i;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
-const UNSUPPORTED_REFINEMENT =
-  /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|not|refurbished)\b/i;
 
 type Options = ReturnType<typeof parsePhoneOptions>;
 
@@ -76,6 +75,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   const models =
     compare && mentions.length === 2 ? namedModels : [...new Set(namedModels)];
   const topic = getOgabasseyPhoneSpecTopic(latest);
+  if (topic === null) return null;
   const comparisonReference =
     compare && models.length === 1 ? COMPARISON_REFERENCE.exec(latest) : null;
   const comparisonWithReference = comparisonReference !== null;
@@ -286,12 +286,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       const options = getOgabasseyComparisonOptions(latest, mentions, index);
       return shared && !hasOptions(options) ? selection : options;
     },
-    unsupportedSelection:
-      UNSUPPORTED_REFINEMENT.test(
-        latest.replace(/\bor\s+not(?=\s*(?:[?.,!]|$))/gi, '')
-      ) ||
-      (topic === 'SIM and eSIM support' &&
-        !/\b(?:support\w*|compatible|work\w*|does|capable)\b/i.test(latest)),
+    unsupportedSelection: hasUnsupportedPhoneSelection(latest, topic),
     compareWithMissingReference:
       comparisonWithReference && targets.length === 1,
   };

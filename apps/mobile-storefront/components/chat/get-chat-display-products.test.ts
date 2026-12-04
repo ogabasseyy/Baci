@@ -64,7 +64,6 @@ it.each([
   '../checkout',
   'a..b',
   'a/b',
-  'a--b',
   '.iphone',
   '_iphone',
   'iphone.',
@@ -85,7 +84,8 @@ it.each([
   'dell-–-xps',
   'Téléphone-écran',
   'téléphone',
-])('preserves the catalog spelling of Unicode route %s', (slug) => {
+  'dell--xps',
+])('preserves the catalog spelling of safe route %s', (slug) => {
   expect(getChatDisplayProducts([event([{ ...phone, slug }])])[0]?.slug).toBe(
     slug
   );

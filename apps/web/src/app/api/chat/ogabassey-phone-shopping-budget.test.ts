@@ -58,6 +58,32 @@ it.each([
   expect(reply?.events[0].products.map(({ id }) => id)).toEqual(['galaxy']);
 });
 
+it('respects separate price ceilings on the two phones in a comparison', async () => {
+  const reply = await answerPhoneShopping({
+    messages: [
+      user(
+        'Compare iPhone 16 under ₦550,000 with Galaxy S22 Ultra under ₦500,000'
+      ),
+    ],
+    currency: 'NGN',
+    search: async (name) =>
+      name === 'iphone 16' ? [expensivePhone] : [cheaperPhone],
+    inspect: async (slug) => ({
+      name:
+        slug === expensivePhone.slug ? expensivePhone.name : cheaperPhone.name,
+      slug,
+      currency: 'NGN',
+      price: slug === expensivePhone.slug ? 525000 : 450000,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.events[0].products.map(({ id }) => id)).toEqual([
+    'iphone',
+    'galaxy',
+  ]);
+});
+
 it.each([
   ['iPhone 16 LCD Screen', null],
   ['iPhone 16 battery', 'Screens'],

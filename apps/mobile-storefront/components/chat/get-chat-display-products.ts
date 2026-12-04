@@ -23,7 +23,6 @@ export function getChatDisplayProducts(
         slug &&
         slug.length <= storefrontAgentUiContract.maxProductSlugLength &&
         !slug.includes('..') &&
-        !slug.includes('--') &&
         PRODUCT_ROUTE_SEGMENT.test(slug)
       ) {
         // Map updates retain the first position while keeping the newest complete card.

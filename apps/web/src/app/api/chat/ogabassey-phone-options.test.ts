@@ -55,6 +55,7 @@ describe('phone catalog options', () => {
   it.each([
     ['What processor is used in the iPhone 16?', []],
     ['Can an iPhone 16 be used as a webcam?', []],
+    ['Do you have an iPhone 16 used as well as new?', ['new', 'used']],
     ['What are the new features of iPhone 16?', []],
     ['Do you sell a new iPhone 16?', ['new']],
     ['How much is a used iPhone 16?', ['used']],

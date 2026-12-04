@@ -106,6 +106,9 @@ DECLARE
   owner_a text := '30000000-0000-4000-8000-000000000002';
   owner_b text := '30000000-0000-4000-8000-000000000003';
   deadline date := ((now() + interval '3 days' - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date;
+  cutoff timestamptz;
+  comparison_letter text := 'Dear Santa, a < b and 1<2. Thank you <3';
+  comparison_deed text := 'I helped when funding was < the amount needed.';
   first uuid;
   second uuid;
   debit uuid := '80000000-0000-4000-8000-000000000003';
@@ -142,7 +145,19 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
   END;
-  UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '1 day' WHERE merchant_id=m;
+  cutoff := clock_timestamp();
+  IF cutoff <= now() THEN RAISE EXCEPTION 'Expected wall clock to advance past transaction start'; END IF;
+  UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '1 day', closes_at=cutoff WHERE merchant_id=m;
+  BEGIN
+    INSERT INTO public.customer_savings_goals
+      (merchant_id,customer_id,product_id,target_amount,contribution_frequency,start_date,maturity_date,source_mode,metadata)
+    VALUES(m,a,p,778750,'daily',(now() AT TIME ZONE 'Africa/Lagos')::date,
+      ((cutoff - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date,'manual','{"santaSavingsTargetPercent":80}');
+    RAISE EXCEPTION 'Enrollment used the transaction start after the campaign closed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
+  END;
+  UPDATE public.santa_savings_campaigns SET closes_at=now()+interval '3 days' WHERE merchant_id=m;
   INSERT INTO public.product_variants (id,merchant_id,product_id,is_inventory_anchor,price_override)
     VALUES (hidden_variant,m,p,true,90000);
   BEGIN
@@ -285,15 +300,16 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'SANTA_GOOD_DEED_REQUIRED' THEN RAISE; END IF;
   END;
-  result := public.submit_santa_savings_letter(m,'My wish','I volunteered.');
+  result := public.submit_santa_savings_letter(m,comparison_letter,comparison_deed);
   IF result->>'decision' IS DISTINCT FROM 'review' OR (result->>'verifiedAmount')::numeric IS DISTINCT FROM 623000 THEN
     RAISE EXCEPTION '80%% review failed: %',result;
   END IF;
   UPDATE public.customer_savings_goals SET current_amount=778750 WHERE id=first;
-  result := public.submit_santa_savings_letter(m,'My wish','I volunteered.');
+  result := public.submit_santa_savings_letter(m,comparison_letter,comparison_deed);
   IF result->>'decision' IS DISTINCT FROM 'review'
     OR result->>'alreadySubmitted' IS DISTINCT FROM 'true'
-    OR (SELECT letter FROM public.santa_savings_entries WHERE goal_id=first) IS DISTINCT FROM 'My wish' THEN
+    OR NOT EXISTS (SELECT 1 FROM public.santa_savings_entries
+      WHERE goal_id=first AND letter=comparison_letter AND good_deed=comparison_deed) THEN
     RAISE EXCEPTION 'Replay must return the original verdict without changing the letter: %', result;
   END IF;
   BEGIN

@@ -46,6 +46,7 @@ CREATE FUNCTION public.register_santa_savings_goal() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_campaign public.santa_savings_campaigns%ROWTYPE;
+  v_enrolled_at timestamptz;
   v_percent text := NEW.metadata ->> 'santaSavingsTargetPercent';
   v_price numeric;
   v_name text;
@@ -67,7 +68,9 @@ BEGIN
   SELECT * INTO v_campaign
     FROM public.santa_savings_campaigns WHERE merchant_id = NEW.merchant_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'SANTA_SAVINGS_UNAVAILABLE'; END IF;
-  IF now() < v_campaign.opens_at OR now() >= v_campaign.closes_at THEN
+  -- A transaction can have started before the campaign cutoff.
+  v_enrolled_at := clock_timestamp();
+  IF v_enrolled_at < v_campaign.opens_at OR v_enrolled_at >= v_campaign.closes_at THEN
     RAISE EXCEPTION 'SANTA_CAMPAIGN_CLOSED';
   END IF;
   IF NEW.source_mode = 'auto_debit' AND NOT v_campaign.auto_debit_enabled THEN
@@ -79,7 +82,7 @@ BEGIN
       AND (NEW.source_mode <> 'auto_debit' OR s.customer_device_savings_auto_debit_enabled IS TRUE)
   ) THEN RAISE EXCEPTION 'SANTA_SAVINGS_UNAVAILABLE'; END IF;
   IF NEW.maturity_date <> ((v_campaign.closes_at - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date
-    OR NEW.start_date < (now() AT TIME ZONE 'Africa/Lagos')::date
+    OR NEW.start_date < (v_enrolled_at AT TIME ZONE 'Africa/Lagos')::date
     OR NEW.start_date > NEW.maturity_date OR NEW.contribution_frequency <> 'daily'
   THEN RAISE EXCEPTION 'SANTA_INVALID_SCHEDULE'; END IF;
 
@@ -197,15 +200,17 @@ DECLARE
   v_goal_id uuid;
   v_decided_at timestamptz;
   v_decision text;
+  v_markup_pattern CONSTANT text :=
+    '</?[[:alpha:]][[:alnum:]_:-]*([[:space:]][^>]*)?/?>|<!(--|[[:alpha:]][^>]*>)|<[?][^>]*[?]>';
   v_letter text := regexp_replace(p_letter, '^[[:space:]]+|[[:space:]]+$', '', 'g');
   v_good_deed text := NULLIF(regexp_replace(p_good_deed, '^[[:space:]]+|[[:space:]]+$', '', 'g'), '');
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'authentication_required' USING ERRCODE = '42501'; END IF;
   IF v_letter IS NULL OR char_length(v_letter) NOT BETWEEN 1 AND 1500
     OR char_length(v_good_deed) > 1000
-    -- Both the customer route and direct authenticated RPC accept plain text.
-    OR v_letter ~ '<[[:space:]]*[/!?[:alpha:]]'
-    OR v_good_deed ~ '<[[:space:]]*[/!?[:alpha:]]'
+    -- Reject markup while preserving literal comparisons and hearts in plain text.
+    OR v_letter ~ v_markup_pattern
+    OR v_good_deed ~ v_markup_pattern
   THEN RAISE EXCEPTION 'SANTA_INVALID_LETTER'; END IF;
   SELECT e.goal_id INTO v_goal_id FROM public.santa_savings_entries e
     JOIN public.customers c ON c.id = e.customer_id AND c.merchant_id = e.merchant_id

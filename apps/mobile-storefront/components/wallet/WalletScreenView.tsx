@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
 import type Colors from '@/constants/Colors';
 import { leaveStackedWallet } from '@/lib/leave-stacked-wallet';
@@ -66,6 +66,11 @@ export function WalletScreenView({
                 : undefined
             }
             message={loadingMessage}
+            onOpenWallet={
+              savingsGoalUnavailable
+                ? () => router.replace('/(tabs)/wallet')
+                : undefined
+            }
             onRetry={onRetry}
           />
         )}

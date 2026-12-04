@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import Colors from '@/constants/Colors';
 import type { WalletContentProps } from './WalletContent';
@@ -12,9 +12,14 @@ type ShellProps = {
 
 const mockStackScreen = jest.fn();
 const mockScreenShell = jest.fn();
+const mockReplace = jest.fn();
 
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn(), canGoBack: () => false, replace: jest.fn() },
+  router: {
+    back: jest.fn(),
+    canGoBack: () => false,
+    replace: (...args: unknown[]) => mockReplace(...args),
+  },
   Stack: {
     Screen: (props: unknown) => {
       mockStackScreen(props);
@@ -149,11 +154,12 @@ describe('WalletScreenView', () => {
     );
   });
 
-  it('offers an immediate retry when a linked savings goal is unavailable', () => {
+  it('lets shoppers retry a missing plan or explicitly open Wallet without a plan', () => {
+    const retry = jest.fn();
     render(
       <WalletScreenView
         colors={Colors.light}
-        onRetry={jest.fn()}
+        onRetry={retry}
         presentation="stack"
         savingsGoalUnavailable
       />
@@ -162,7 +168,12 @@ describe('WalletScreenView', () => {
     expect(
       screen.getByText("We couldn't find this savings plan.")
     ).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Open Wallet' }));
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/wallet');
   });
 
   it('renders a stack loading state with the existing short title', () => {

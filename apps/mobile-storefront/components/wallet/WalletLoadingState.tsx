@@ -13,6 +13,7 @@ type WalletLoadingStateProps = {
   colors: (typeof Colors)['light'];
   errorMessage?: string;
   message?: string;
+  onOpenWallet?: () => void;
   onRetry?: () => unknown;
 };
 
@@ -25,6 +26,7 @@ export function WalletLoadingState({
   colors,
   errorMessage,
   message,
+  onOpenWallet,
   onRetry,
 }: WalletLoadingStateProps) {
   const [attempt, setAttempt] = useState(0);
@@ -59,6 +61,17 @@ export function WalletLoadingState({
             Try again
           </Text>
         </Pressable>
+        {onOpenWallet ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onOpenWallet}
+            style={{ minHeight: 44, justifyContent: 'center' }}
+          >
+            <Text style={{ color: colors.text, fontWeight: '700' }}>
+              Open Wallet
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }

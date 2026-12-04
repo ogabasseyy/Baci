@@ -8,6 +8,7 @@ import { generateMetaDescription } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import { isOgabasseyBlogStaticTenant } from '../blog-category-routing';
 import { BlogPostBodyFallback } from './BlogPostBodyFallback';
 import { BlogPostPageFallback } from './BlogPostPageFallback';
 import { resolveBlogCatalogPlainText } from './blog-catalog-plain-text';
@@ -191,6 +192,7 @@ export default async function BlogPostPage({ params }: PageProps) {
     return (
       <BlogPostShell
         blogHref={heroShell.blogHref}
+        editorialTheme={isOgabasseyBlogStaticTenant(slug)}
         header={heroShell.header}
         hero={heroShell.hero}
       >

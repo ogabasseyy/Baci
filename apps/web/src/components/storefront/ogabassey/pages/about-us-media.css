@@ -1,0 +1,76 @@
+.oga-about-media {
+  margin-top: clamp(2.75rem, 6vw, 5.5rem);
+}
+
+.oga-about-founder-card,
+.oga-about-team > li {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--about-line);
+  border-radius: 1.5rem;
+  background: var(--about-card);
+}
+
+.oga-about-founder-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.oga-about-founder-card > div {
+  flex: 1 1 18rem;
+}
+
+.oga-about-media h3 {
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.oga-about-media-detail,
+.oga-about-team a {
+  color: var(--about-red);
+  font-weight: 650;
+}
+
+.oga-about-media .oga-about-copy {
+  margin-top: 0.625rem;
+}
+
+.oga-about-team a {
+  display: inline-block;
+  margin-top: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.oga-about-media-grid {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.oga-about-media img {
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 1rem;
+}
+
+.oga-about-team img {
+  margin-bottom: 0.875rem;
+}
+
+.oga-about-gallery img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+@media (min-width: 48rem) {
+  .oga-about-media-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+
+.oga-about-gallery[data-ikeja="true"] img {
+  aspect-ratio: 3 / 2;
+}

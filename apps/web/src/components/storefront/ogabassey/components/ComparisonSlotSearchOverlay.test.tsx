@@ -59,11 +59,14 @@ describe('ComparisonSlotSearchOverlay', () => {
       })
     );
 
+    fireEvent.keyDown(screen.getByRole('textbox', { name: /search products/i }), {
+      key: 'Escape',
+    });
     expect(setQuery).toHaveBeenCalledWith('galaxy');
     expect(onSelectProduct).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'iphone-17' })
     );
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
   it('uses configurable locale and currency when formatting result prices', () => {

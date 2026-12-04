@@ -1,4 +1,6 @@
 import type { BreadcrumbList, ItemList } from 'schema-dts';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-index.css';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-discovery.css';
 import { ProductIndexCard } from '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
@@ -27,7 +29,7 @@ export type BrandAuthorityPageContentModel = Pick<
   merchant: Pick<
     LoadedBrandAuthorityPage['merchant'],
     'country' | 'payout_currency'
-  >;
+  > & { slug?: string | null };
   familyLinks?: Array<{
     href: string;
     label: string;
@@ -70,6 +72,7 @@ function toProductIndexCardModel(
 export function BrandAuthorityPageContent({
   page,
 }: BrandAuthorityPageContentProps) {
+  const isOgabassey = page.merchant.slug === 'ogabassey';
   const currency = resolveMerchantCurrencyConfig(page.merchant).code;
   const schemas = buildPriceBandPageSchemas({
     breadcrumbItems: page.breadcrumbItems,
@@ -85,9 +88,12 @@ export function BrandAuthorityPageContent({
         data={schemas.breadcrumb as unknown as JsonLdData<BreadcrumbList>}
       />
       <JsonLd data={schemas.itemList as unknown as JsonLdData<ItemList>} />
-      <main className="min-h-[70vh] bg-store-background text-store-background-text">
+      <main
+        data-ogabassey-index={isOgabassey ? 'brand' : undefined}
+        className="min-h-[70vh] bg-store-background text-store-background-text"
+      >
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-          <header className="space-y-3">
+          <header className="oga-index-heading oga-discovery-heading space-y-3">
             <p className="text-sm font-semibold uppercase tracking-wide text-store-primary">
               {page.categoryName}
             </p>
@@ -102,7 +108,7 @@ export function BrandAuthorityPageContent({
             </p>
             <a
               href={page.categoryUrl}
-              className="inline-flex text-sm font-semibold text-store-primary underline-offset-4 hover:underline"
+              className="oga-discovery-link inline-flex text-sm font-semibold text-store-primary underline-offset-4 hover:underline"
             >
               Browse all {page.categoryName.toLowerCase()}
             </a>
@@ -118,7 +124,7 @@ export function BrandAuthorityPageContent({
                   <li key={family.href}>
                     <a
                       href={family.href}
-                      className="inline-flex rounded-full border border-store-border px-4 py-2 text-sm font-semibold text-store-primary underline-offset-4 hover:underline"
+                      className="oga-discovery-pill inline-flex rounded-full border border-store-border px-4 py-2 text-sm font-semibold text-store-primary underline-offset-4 hover:underline"
                     >
                       {family.label} ({family.productCount})
                     </a>
@@ -146,6 +152,8 @@ export function BrandAuthorityPageContent({
                         }
                       )}
                       pathPrefix={page.pathPrefix}
+                      modern={isOgabassey}
+                      headingLevel="h3"
                       product={toProductIndexCardModel(product)}
                     />
                   </li>
@@ -167,7 +175,7 @@ export function BrandAuthorityPageContent({
                 {page.guideLinks.map((link) => (
                   <li
                     key={link.href}
-                    className="space-y-1 rounded-2xl border border-store-border p-4"
+                    className="oga-discovery-guide space-y-1 rounded-2xl border border-store-border p-4"
                   >
                     <a
                       href={link.href}

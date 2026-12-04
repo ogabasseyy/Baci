@@ -59,7 +59,7 @@ describe('CompareIndexPageContent', () => {
         level: 2,
         name: 'Available Smartphones comparisons',
       })
-    ).toHaveClass('sr-only');
+    ).toBeVisible();
     expect(
       screen.getByRole('heading', {
         level: 3,

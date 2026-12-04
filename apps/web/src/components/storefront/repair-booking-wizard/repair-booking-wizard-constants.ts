@@ -45,8 +45,8 @@ export const REPAIR_DEVICE_TYPE_OPTIONS: readonly RepairDeviceTypeOption[] = [
  * confirmation panel instead of the free-text form.
  */
 export interface RepairBookingPreselection {
-  deviceId: string;
-  deviceSlug: string;
+  deviceId?: string;
+  deviceSlug?: string;
   deviceLabel: string;
   deviceType: string | null;
   quoteId?: string;

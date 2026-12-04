@@ -190,6 +190,21 @@ describe('MobileLcpHeroImage', () => {
     expect(lcpImage).not.toHaveClass('max-h-20', 'max-w-20');
   });
 
+  it('does not eagerly fetch the product artwork below the homepage intro', () => {
+    render(
+      <MobileLcpHeroImage
+        alt="Samsung Galaxy A27 5G"
+        belowIntro
+        shouldPrioritizeImage
+        src={HERO_MOBILE_LCP_SRC}
+      />
+    );
+
+    const image = screen.getByRole('img', { name: 'Samsung Galaxy A27 5G' });
+    expect(image).toHaveAttribute('loading', 'lazy');
+    expect(image).toHaveAttribute('fetchpriority', 'low');
+  });
+
   it('gives the img its real src while media-gating desktop to a transparent source', () => {
     const { container } = render(
       <MobileLcpHeroImage

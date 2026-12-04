@@ -43,16 +43,24 @@ const HERO_IMAGE_QUALITY = 70;
 /** Media-scoped desktop hero image. On mobile the `<source media="(max-width: 767px)">`
  *  matches a transparent pixel (zero network), while `<img src>` holds the real
  *  fallback URL so no `fetchpriority="high"` hero `<img>` uses a `data:image/gif` `src`. */
-function HeroBigImage({ alt, src }: { alt: string; src: string }) {
+export function HeroBigImage({
+  alt,
+  belowIntro = false,
+  src,
+}: {
+  alt: string;
+  belowIntro?: boolean;
+  src: string;
+}) {
   const {
     props: { sizes, src: imgSrc, srcSet, ...imgProps },
   } = getImageProps({
     alt,
     decoding: 'async',
-    fetchPriority: 'high',
+    fetchPriority: belowIntro ? 'low' : 'high',
     height: BIG_IMAGE_HEIGHT,
     loader: ogabasseyFallbackImageLoader,
-    loading: 'eager',
+    loading: belowIntro ? 'lazy' : 'eager',
     quality: HERO_IMAGE_QUALITY,
     sizes: BIG_IMAGE_SIZES,
     src,

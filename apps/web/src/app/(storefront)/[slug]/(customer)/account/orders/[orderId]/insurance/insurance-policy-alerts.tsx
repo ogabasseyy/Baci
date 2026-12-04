@@ -6,16 +6,17 @@ interface InsurancePolicyAlertsProps {
 }
 
 const primaryTintStyle = {
-  backgroundColor: 'color-mix(in srgb, var(--store-primary) 10%, transparent)',
-  borderColor: 'var(--store-primary)',
-  color: 'var(--store-primary)',
+  backgroundColor:
+    'var(--account-soft, color-mix(in srgb, var(--store-primary) 10%, transparent))',
+  borderColor: 'var(--account-accent, var(--store-primary))',
+  color: 'var(--account-ink, var(--store-primary))',
 } as const;
 
 export function InsurancePolicyAlerts({ ctaKind }: InsurancePolicyAlertsProps) {
   if (ctaKind === 'inspect') {
     return (
       <div
-        className="flex items-start gap-3 rounded-lg border p-4"
+        className="oga-insurance-alert flex items-start gap-3 rounded-lg border p-4"
         style={primaryTintStyle}
       >
         <AlertTriangle className="size-5 shrink-0 mt-0.5" />
@@ -33,7 +34,7 @@ export function InsurancePolicyAlerts({ ctaKind }: InsurancePolicyAlertsProps) {
 
   if (ctaKind === 'awaiting_delivery') {
     return (
-      <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-4 text-muted-foreground">
+      <div className="oga-insurance-alert flex items-start gap-3 rounded-lg border bg-muted/40 p-4 text-muted-foreground">
         <ShieldCheck className="size-5 shrink-0 mt-0.5" />
         <div className="text-sm">
           <p className="font-semibold text-foreground">
@@ -50,7 +51,7 @@ export function InsurancePolicyAlerts({ ctaKind }: InsurancePolicyAlertsProps) {
 
   if (ctaKind === 'activation_pending') {
     return (
-      <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-4 text-muted-foreground">
+      <div className="oga-insurance-alert flex items-start gap-3 rounded-lg border bg-muted/40 p-4 text-muted-foreground">
         <ShieldCheck className="size-5 shrink-0 mt-0.5" />
         <div className="text-sm">
           <p className="font-semibold text-foreground">

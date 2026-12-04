@@ -19,7 +19,7 @@ export function SearchResultsGrid({
   products,
 }: SearchResultsGridProps) {
   return (
-    <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-3">
+    <div className="oga-index-grid mt-4 grid grid-cols-2 gap-4 xl:grid-cols-3">
       {products.map((product, index) => {
         const formattedPrice =
           product.searchMatch && product.searchMatch.price === undefined

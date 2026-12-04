@@ -13,6 +13,7 @@ export function useSearchAssistance(query: string) {
   const [state, setState] = useState<{
     query: string;
     pending: boolean;
+    status?: string;
     proposal?: SearchAssistanceProposal;
     error?: string;
   }>({ query, pending: false });
@@ -25,8 +26,8 @@ export function useSearchAssistance(query: string) {
       controller.current = null;
     };
   }, [query]);
-  const ask = async () => {
-    controller.current?.abort();
+  const ask = async (question?: string) => {
+    if (controller.current) return;
     const request = new AbortController();
     controller.current = request;
     setState({ query, pending: true });
@@ -43,7 +44,7 @@ export function useSearchAssistance(query: string) {
           'Content-Type': 'application/json',
           'x-baci-storefront-slug': CONFIG.MERCHANT_SLUG,
         },
-        body: JSON.stringify({ query, requestId }),
+        body: JSON.stringify({ query, requestId, question }),
         signal: request.signal,
       });
       await readAssistanceStream(
@@ -52,6 +53,12 @@ export function useSearchAssistance(query: string) {
         request.signal,
         (frame) => {
           if (request !== controller.current || request.signal.aborted) return;
+          if (frame.event.kind === 'status') {
+            const status = frame.event.message;
+            setState((current) =>
+              current.pending ? { ...current, status } : current
+            );
+          }
           if (frame.event.kind === 'proposal')
             setState({ query, pending: false, proposal: frame.event.proposal });
           if (frame.event.kind === 'error')
@@ -67,8 +74,10 @@ export function useSearchAssistance(query: string) {
         });
     } finally {
       clearTimeout(timeout);
-      if (request === controller.current)
+      if (request === controller.current) {
+        controller.current = null;
         setState((s) => ({ ...s, pending: false }));
+      }
     }
   };
   return {

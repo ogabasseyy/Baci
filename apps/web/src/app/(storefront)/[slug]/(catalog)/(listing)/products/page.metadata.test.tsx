@@ -62,6 +62,46 @@ describe('products index page metadata', () => {
     );
   });
 
+  it.each([
+    'ogabassey',
+    'ogabassey.com',
+  ])('resolves default metadata for %s without a pagination parameter', async (slug) => {
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(metadata.description).toBeTruthy();
+    expect(getCachedStorefrontProductIndex).toHaveBeenCalledWith('merchant-1', {
+      page: 1,
+      limit: 20,
+    });
+  });
+
+  it('returns the same not-found result from metadata for a missing store', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce(null);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ slug: 'missing-store' }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow();
+  });
+
+  it('keeps OgaBassey titles, descriptions and canonicals page-specific', async () => {
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ogabassey.com' }),
+      searchParams: Promise.resolve({ page: '2' }),
+    });
+
+    expect(metadata.alternates?.canonical).toMatch(/\/products\?page=2$/);
+    expect(metadata.openGraph?.url).toMatch(/\/products\?page=2$/);
+    expect(metadata.title).toMatchObject({
+      absolute: expect.stringContaining('Page 2'),
+    });
+    expect(metadata.description).toMatch(/Page 2/);
+  });
+
   it('returns noindex metadata for invalid metadata pagination without lookup', async () => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ slug: 'test-store' }),

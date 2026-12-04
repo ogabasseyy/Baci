@@ -30,6 +30,7 @@ interface PendingSavedAction {
 }
 
 interface V2SavedContextType {
+  isHydrated: boolean;
   savedItems: Product[];
   toggleSaved: (product: Product) => void;
   isSaved: (productId: number | string) => boolean;
@@ -45,6 +46,7 @@ const STORAGE_HYDRATION_TIMEOUT_MS = 1200;
 let hasWarnedMissingSavedProvider = false;
 
 const SERVER_SAVED_CONTEXT_FALLBACK: V2SavedContextType = {
+  isHydrated: false,
   savedItems: [],
   toggleSaved: () => undefined,
   isSaved: () => false,
@@ -287,7 +289,14 @@ export const V2SavedProvider: React.FC<{
     setToastState((prev) => ({ ...prev, show: false }));
   };
 
-  const value = { savedItems, toggleSaved, isSaved, toastState, dismissToast };
+  const value = {
+    isHydrated: hasHydratedStorage,
+    savedItems,
+    toggleSaved,
+    isSaved,
+    toastState,
+    dismissToast,
+  };
   const [store] = useState(() => createCommittedSnapshotStore(value));
   useLayoutEffect(() => store.publish(value));
 

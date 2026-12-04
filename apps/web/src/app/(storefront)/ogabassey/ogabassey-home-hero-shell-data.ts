@@ -4,16 +4,21 @@ import 'server-only';
 import { unstable_rethrow } from 'next/navigation';
 import { buildLaunchSlides } from '@/components/storefront/ogabassey/components/build-launch-slides';
 import type { LaunchProductSlide } from '@/components/storefront/ogabassey/components/LaunchCarousel';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { getCachedMerchant } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
-import { loadOgabasseyLaunchProducts } from './ogabassey-home-launch-products';
+import {
+  loadOgabasseyLaunchProducts,
+  loadOgabasseyLaunchRows,
+  selectOgabasseyLaunchProducts,
+} from './ogabassey-home-launch-products';
 
 const OGABASSEY_MERCHANT_SLUG = 'ogabassey';
 
 // The shell lookup runs on the critical path of the home page's FIRST flush
 // (it feeds both the slide-0 preload and request-gated Hero data). It is
 // cached ('use cache: remote'), so it is near-instant on a warm cache and a
-// single round-trip on a cold miss — but a degraded/saturated backend could
+// parallel reads on a cold miss — but a degraded/saturated backend could
 // otherwise stall the entire shell paint. Cap it: past this budget we fail
 // closed by omitting the shopping Hero (losing only the promotional surface,
 // never the page or publication guard).
@@ -34,7 +39,11 @@ export type OgabasseyHomeHeroShellResult =
   | OgabasseyHomeHeroUnpublishedShell;
 
 async function resolveShellSlides(): Promise<OgabasseyHomeHeroShellResult | null> {
-  const merchant = await getCachedMerchant(OGABASSEY_MERCHANT_SLUG);
+  const merchantPromise = getCachedMerchant(OGABASSEY_MERCHANT_SLUG);
+  // Start the public catalog reads alongside the merchant lookup. Only use the
+  // prefetched rows after publication and the resolved tenant ID are checked.
+  const knownRowsPromise = loadOgabasseyLaunchRows(OGABASSEY_MERCHANT_ID);
+  const merchant = await merchantPromise;
   if (!merchant?.id) {
     return null;
   }
@@ -48,10 +57,11 @@ async function resolveShellSlides(): Promise<OgabasseyHomeHeroShellResult | null
   // Per-leg failures inside loadOgabasseyLaunchProducts already degrade to
   // empty arrays, so a single failing feed cannot throw here. The publication-
   // gated Hero then keeps its fixed empty geometry after the guard succeeds.
-  const products = await loadOgabasseyLaunchProducts(
-    merchant.id,
-    resolveMerchantCurrencyConfig(merchant)
-  );
+  const currency = resolveMerchantCurrencyConfig(merchant);
+  const products =
+    merchant.id === OGABASSEY_MERCHANT_ID
+      ? selectOgabasseyLaunchProducts({ ...(await knownRowsPromise), currency })
+      : await loadOgabasseyLaunchProducts(merchant.id, currency);
   // This static shell is shared by the canonical domain, custom/subdomain
   // aliases, and the platform's /ogabassey path. A request-relative prefix
   // cannot be correct for all of those origins without pulling headers() onto

@@ -46,6 +46,7 @@ describe('OgabasseyPdpCriticalProductImage', () => {
     expect(props).toMatchObject({
       alt: 'Pixel 9 Pro',
       'data-ogabassey-pdp-image': 'true',
+      decoding: 'sync',
       fetchPriority: 'high',
       fill: true,
       loading: 'eager',

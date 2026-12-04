@@ -17,7 +17,7 @@ export interface RepairPageRouteProps {
   params: Promise<{
     slug: string;
   }>;
-  searchParams: Promise<{ device?: string; quote?: string }>;
+  searchParams: Promise<{ device?: string; quote?: string; product?: string }>;
 }
 
 export interface RepairPageContentProps extends RepairPageRouteProps {

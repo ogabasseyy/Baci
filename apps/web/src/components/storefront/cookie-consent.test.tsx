@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CookieConsent, useCookieConsent } from './cookie-consent';
@@ -68,6 +68,20 @@ describe('CookieConsent', () => {
     expect(typeof useCookieConsent).toBe('function');
   });
 
+  it('moves focus into preferences and restores it when Escape closes them', async () => {
+    render(<CookieConsent />);
+    await showConsentBanner();
+
+    const customize = screen.getByRole('button', { name: 'Customize' });
+    customize.focus();
+    fireEvent.click(customize);
+
+    const close = screen.getByRole('button', { name: 'Close details' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Customize' })).toHaveFocus();
+  });
+
   it('links the banner policy CTA to the canonical privacy route with a >= 24px touch target', async () => {
     render(<CookieConsent />);
     await showConsentBanner();
@@ -85,6 +99,7 @@ describe('CookieConsent', () => {
     expect(screen.getByRole('dialog', { name: 'Cookie consent' })).toHaveStyle({
       position: 'fixed',
       bottom: '1rem',
+      translate: '0 calc(1rem - var(--storefront-consent-bottom, 1rem))',
       width: 'auto',
       zIndex: 50,
     });

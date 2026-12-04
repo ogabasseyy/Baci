@@ -57,6 +57,28 @@ const groups = [
 ];
 
 describe('RepairDevicePicker', () => {
+  it('shows every supplied brand before search, even with no selected matches', () => {
+    const allGroups = [
+      ...groups,
+      { brand: 'TECNO', devices: [] },
+      { brand: 'HP', devices: [] },
+    ];
+    render(
+      <RepairDevicePicker
+        basePath=""
+        groups={allGroups}
+        notListedHref="/repair"
+      />
+    );
+    for (const brand of ['Apple', 'Samsung', 'TECNO', 'HP']) {
+      const button = screen.getByRole('button', { name: brand });
+      expect(
+        button.compareDocumentPosition(screen.getByRole('searchbox')) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+  });
+
   it('renders every device across all brands by default', () => {
     render(
       <RepairDevicePicker

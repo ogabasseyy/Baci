@@ -162,8 +162,18 @@
     padding-top: 0.75rem;
   }
 
+  .storefront-variant-ogabassey .ogabassey-home-utility-word {
+    color: light-dark(
+      var(--store-primary, hsl(var(--primary))),
+      var(--storefront-dark-accent, var(--store-background-text))
+    );
+  }
+
   .ogabassey-home-product-card__price {
-    color: var(--store-primary, hsl(var(--primary)));
+    color: light-dark(
+      var(--store-primary, hsl(var(--primary))),
+      var(--storefront-dark-accent, var(--store-background-text))
+    );
     font-size: 1.125rem;
     font-weight: 800;
     letter-spacing: -0.025em;

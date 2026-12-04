@@ -24,6 +24,7 @@ import {
   withReceiptClaimedSearchParam,
 } from './receipt-claim-page-utils';
 import { waitForReceiptClaimLoginStartedTrackingWindow } from './wait-for-receipt-claim-login-started-tracking';
+import '@/components/storefront/ogabassey/pages/post-purchase.css';
 
 interface ReceiptClaimPageClientProps {
   initialClaim: ReceiptClaimPreview | null;
@@ -38,8 +39,11 @@ export default function ReceiptClaimPageClient({
 }: ReceiptClaimPageClientProps) {
   const router = useRouter();
   const { basePath, loading: merchantLoading, merchant } = useMerchant();
-  const { isAuthenticated, isLoading: authLoading } = useCustomerAuth();
+  const { isAuthenticated, isLoading: authLoading, logout } = useCustomerAuth();
   const [error, setError] = useState<string | null>(initialError);
+  const [canSwitchAccount, setCanSwitchAccount] = useState(false);
+  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
+  const [switchError, setSwitchError] = useState(false);
   const [isRedeeming, setIsRedeeming] = useState(false);
   const [redeemedToken, setRedeemedToken] = useState<string | null>(null);
   const loginNavigationInFlight = useRef(false);
@@ -79,6 +83,7 @@ export default function ReceiptClaimPageClient({
           { method: 'POST' }
         );
         const data = (await response.json()) as {
+          code?: string;
           error?: string;
           redirectPath?: string;
           success?: boolean;
@@ -87,6 +92,7 @@ export default function ReceiptClaimPageClient({
           return;
         }
         if (!response.ok || !data.success) {
+          setCanSwitchAccount(data.code === 'EMAIL_MISMATCH');
           setError(data.error || `Unable to claim ${documentLabel}`);
           return;
         }
@@ -171,10 +177,27 @@ export default function ReceiptClaimPageClient({
     }
   }
 
+  async function handleSwitchAccount() {
+    setSwitchError(false);
+    setIsSwitchingAccount(true);
+    try {
+      await logout();
+      router.push(asRoute(loginPath));
+    } catch {
+      setSwitchError(true);
+      setIsSwitchingAccount(false);
+    }
+  }
+
   return (
-    <main className="min-h-screen bg-store-background px-4 py-10 text-store-background-text">
+    <main
+      data-ogabassey-post-purchase={
+        merchant?.slug === 'ogabassey' ? 'claim' : undefined
+      }
+      className="min-h-screen bg-store-background px-4 py-10 text-store-background-text"
+    >
       <section className="mx-auto flex min-h-[70vh] max-w-2xl items-center">
-        <Card className="w-full border-store-border bg-store-background shadow-sm">
+        <Card className="oga-post-panel w-full border-store-border bg-store-background shadow-sm">
           <CardHeader className="space-y-4">
             <div className="flex size-12 items-center justify-center rounded-full bg-store-primary/10 text-store-primary">
               {error ? (
@@ -189,23 +212,45 @@ export default function ReceiptClaimPageClient({
                   ? `Welcome ${preview.customerName}`
                   : 'Receipt claim'}
               </CardTitle>
-              <CardDescription className="mt-2 text-base">
-                {preview
-                  ? `Your ${preview.merchantName} purchase is ready to link to your account.`
-                  : `Loading your ${documentLabel} claim.`}
-              </CardDescription>
+              {!error && preview && (
+                <CardDescription className="mt-2 text-base">
+                  {preview.claimed
+                    ? `This ${preview.merchantName} purchase has already been linked.`
+                    : `Your ${preview.merchantName} purchase is ready to link to your account.`}
+                </CardDescription>
+              )}
             </div>
           </CardHeader>
 
           <CardContent className="space-y-6">
             {error ? (
-              <div
-                aria-live="polite"
-                className="rounded-md border border-store-primary/30 bg-store-primary/10 p-4 text-sm font-medium text-store-background-text"
-                role="status"
-              >
-                {error}
-              </div>
+              <>
+                <div
+                  className="rounded-md border border-store-primary/30 bg-store-primary/10 p-4 text-sm font-medium text-store-background-text"
+                  role="status"
+                >
+                  {error}
+                </div>
+                {canSwitchAccount && isAuthenticated && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 w-full"
+                    onClick={handleSwitchAccount}
+                    disabled={isSwitchingAccount}
+                  >
+                    {isSwitchingAccount ? 'Signing out…' : 'Switch account'}
+                  </Button>
+                )}
+                {switchError && (
+                  <p
+                    role="alert"
+                    className="text-sm text-store-background-text"
+                  >
+                    Could not sign out. Check your connection and try again.
+                  </p>
+                )}
+              </>
             ) : preview ? (
               <>
                 <div className="rounded-md border border-store-border bg-store-secondary/60 p-4">

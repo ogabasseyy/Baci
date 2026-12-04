@@ -30,7 +30,7 @@ describe('storefront route-scoped listing, content, utility, and blog-post CSS',
     // Route-unique: only CategoryFiltersSidebar (in this sheet's sources)
     // uses slide-in-from-top-1, so a dropped sidebar @source fails here.
     expect(result.css).toContain('.slide-in-from-top-1');
-    // Deferred shell chrome (CartSidebar / PopupSystem / NegotiationModal) must
+    // Deferred shell chrome (CartSidebar / NegotiationModal) must
     // remain styled on listing routes without StorefrontFullStyleLoader.
     expect(result.css).toContain('.w-screen');
     expect(result.css).toContain('.h-full');
@@ -39,7 +39,6 @@ describe('storefront route-scoped listing, content, utility, and blog-post CSS',
     expect(result.css).toContain('.min-w-6');
     expect(result.css).toContain('.text-store-background-text\\/65');
     expect(result.css).toContain('.z-60');
-    expect(result.css).toContain('.z-70');
     expect(result.css).toContain('.space-y-0\\.5');
     expect(result.css).toContain('.slide-in-from-bottom-2');
     expect(result.css).toContain('.file\\:mr-4');

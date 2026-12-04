@@ -1,4 +1,5 @@
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
+import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 import { InformationalClusterIndex } from '@/components/storefront/ogabassey/seo/informational-cluster-index';
 import { getBlogAuthorPageLinks } from '@/lib/blog-authors';
 import { BLOG_LISTING_PAGE_SIZE } from '@/lib/blog-listing-page-size';
@@ -199,7 +200,6 @@ export async function BlogPageContent({
     currentPage,
     isCleanCategoryRoute,
     itemListSchemaUrl,
-    merchantLogoUrl: merchant.logo_url,
     merchantName: merchant.business_name,
     organizationId,
     posts,
@@ -242,7 +242,11 @@ export async function BlogPageContent({
       totalPages,
     });
     if (templatePage) {
-      return templatePage;
+      return (
+        <StorefrontRouteAppearance identifier={templateId}>
+          {templatePage}
+        </StorefrontRouteAppearance>
+      );
     }
   }
 

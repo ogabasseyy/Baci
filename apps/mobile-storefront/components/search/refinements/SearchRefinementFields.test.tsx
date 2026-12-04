@@ -21,6 +21,7 @@ const props: ComponentProps<typeof SearchRefinementFields> = {
   setBrandQuery: jest.fn(),
   setError: jest.fn(),
   colors: Colors.light,
+  currencyLabel: '₦',
   positions: { current: {} },
   action: (label, onPress, selected, role = 'button', key = label) => (
     <Pressable

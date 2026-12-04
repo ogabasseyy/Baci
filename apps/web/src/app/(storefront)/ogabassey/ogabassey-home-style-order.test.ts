@@ -13,6 +13,7 @@ describe('homepage server stylesheet ownership', () => {
       'utf8'
     );
     expect(shellSource).not.toContain("'use client'");
+    expect(shellSource).toContain('access-styles.css');
     for (const stylesheet of ['storefront-core.css', 'storefront-home.css']) {
       expect(shellSource).not.toContain(stylesheet);
       expect(loaderSource).toContain(

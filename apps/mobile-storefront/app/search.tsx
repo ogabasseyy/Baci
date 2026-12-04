@@ -49,7 +49,11 @@ export default function SearchScreen() {
   } = useSearchMinLengthHint();
   // Shared history state: writes here propagate to the still-mounted home
   // dropdown and overlay through the hook's subscription, with one write.
-  const { recentSearches, saveSearch: saveToHistory } = useSearchStorage();
+  const {
+    recentSearches,
+    saveSearch: saveToHistory,
+    clearHistory,
+  } = useSearchStorage();
   const {
     query,
     setQuery,
@@ -211,6 +215,7 @@ export default function SearchScreen() {
         categoryNames={categoryNames}
         colors={colors}
         committedQuery={hasSearchQuery ? debouncedQuery : ''}
+        currency={merchant?.payout_currency ?? undefined}
         hasMore={hasMore}
         hasSearchQuery={hasSearchQuery}
         isLoading={isLoading}
@@ -229,6 +234,7 @@ export default function SearchScreen() {
           router.push({ pathname: '/category/[slug]', params: { slug } })
         }
         onCategorySelect={handleCategorySelect}
+        onClearRecentSearches={clearHistory}
         onClearQuery={() => {
           setQuery('');
           clearHint();

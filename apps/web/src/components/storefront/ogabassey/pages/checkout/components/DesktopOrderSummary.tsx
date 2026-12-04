@@ -82,7 +82,7 @@ export function DesktopOrderSummary({
 }: DesktopOrderSummaryProps) {
   return (
     <div className="max-lg:hidden lg:block lg:col-span-4 lg:sticky lg:top-24 space-y-6">
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+      <div className="ogabassey-checkout-page__summary bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
         <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
           <span
             aria-hidden="true"

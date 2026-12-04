@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/seo/json-ld';
+import { repairsPageStyles } from '@/components/storefront/ogabassey/pages/repairs-page-styles';
 import { RepairDeviceDetailView } from '@/components/storefront/repairs/RepairDeviceDetailView';
 import {
   type CachedMerchant,
@@ -184,7 +185,10 @@ export default async function RepairDeviceDetailPage({
   const basePath = getStorefrontPathPrefix(await headers(), merchant);
 
   return (
-    <>
+    <div className="ogabassey-repairs-surface">
+      <style href="ogabassey-repairs-design" precedence="default">
+        {repairsPageStyles}
+      </style>
       <JsonLd data={breadcrumbSchema} />
       {deviceRepairSchema && <JsonLd data={deviceRepairSchema} />}
       <RepairDeviceDetailView
@@ -192,6 +196,6 @@ export default async function RepairDeviceDetailPage({
         currency={merchant.payout_currency || 'NGN'}
         detail={detail}
       />
-    </>
+    </div>
   );
 }

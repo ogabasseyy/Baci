@@ -87,7 +87,7 @@ export function BlogPostCard({
           </div>
           <span
             aria-hidden="true"
-            className="text-xl leading-none text-red-600 transition-transform group-hover:translate-x-1 group-hover:text-red-700"
+            className="text-xl leading-none text-store-background-text transition-transform group-hover:translate-x-1"
           >
             →
           </span>

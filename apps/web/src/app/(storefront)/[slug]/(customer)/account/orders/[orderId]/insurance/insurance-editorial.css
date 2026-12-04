@@ -1,0 +1,57 @@
+.ogabassey-account .oga-insurance {
+  width: 100%;
+  max-width: 65rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3rem)
+    clamp(3rem, 6vw, 6rem);
+  overflow-wrap: anywhere;
+}
+
+.ogabassey-account .oga-insurance-heading,
+.ogabassey-account .oga-insurance-notes,
+.ogabassey-account .oga-insurance-alert,
+.ogabassey-account .oga-insurance-device,
+.ogabassey-account .oga-insurance-facts > div {
+  border: 1px solid var(--account-line);
+  background: var(--account-soft);
+  color: var(--account-ink);
+}
+
+.ogabassey-account .oga-insurance-alert svg {
+  color: var(--account-accent);
+}
+
+.ogabassey-account .oga-insurance-heading {
+  padding: clamp(1rem, 3vw, 2.5rem);
+  border-radius: 1.5rem;
+}
+
+.ogabassey-account .oga-insurance h1 {
+  color: var(--account-ink);
+  font-size: clamp(2rem, 4.5vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.ogabassey-account .oga-insurance-heading p {
+  margin-top: 0.75rem;
+}
+
+.ogabassey-account .oga-insurance-facts {
+  gap: 0.75rem;
+}
+
+.ogabassey-account .oga-insurance-facts > div {
+  min-width: 0;
+  padding: clamp(0.625rem, 1.5vw, 1rem);
+  border-radius: 0.875rem;
+}
+
+.ogabassey-account .oga-insurance-facts dd {
+  margin-top: 0.375rem;
+}
+
+.ogabassey-account .oga-insurance [data-slot="button"] {
+  min-height: 2.75rem;
+}

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { RADIUS, SPACING } from '@/constants/Colors';
+import { SPACING } from '@/constants/Colors';
 
 export const variantSelectorStyles = StyleSheet.create({
   container: {
@@ -45,15 +45,6 @@ export const variantSelectorStyles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: SPACING.sm,
-  },
-  storageChip: {
-    paddingHorizontal: SPACING.md,
-    minHeight: 44,
-    justifyContent: 'center',
-    borderRadius: RADIUS.md,
-    borderWidth: 2,
-    minWidth: 80,
-    alignItems: 'center',
   },
   storageValue: {
     fontSize: 15,

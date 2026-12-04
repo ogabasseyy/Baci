@@ -47,7 +47,9 @@ describe('StorefrontNotFound', () => {
 
     render(await StorefrontNotFound());
 
-    expect(screen.getByText('Missing storefront page')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Missing storefront page')
+    ).toBeInTheDocument();
     expect(screen.queryByTestId('eager-full-css')).not.toBeInTheDocument();
     expect(themeProviderAppearances).toEqual([
       { mode: 'system', variant: 'ogabassey' },
@@ -98,7 +100,9 @@ describe('StorefrontNotFound', () => {
 
     render(await StorefrontNotFound());
 
-    expect(screen.getByText('Missing storefront page')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Missing storefront page')
+    ).toBeInTheDocument();
     expect(themeProviderAppearances).toEqual([]);
   });
 
@@ -119,7 +123,9 @@ describe('StorefrontNotFound', () => {
 
     render(await StorefrontNotFound());
 
-    expect(screen.getByText('Missing storefront page')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Missing storefront page')
+    ).toBeInTheDocument();
     expect(themeProviderAppearances).toEqual([]);
   });
 });

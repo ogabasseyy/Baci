@@ -101,6 +101,11 @@ export function renderRootStackScreens({
       }}
     />,
     <Stack.Screen
+      key="track-order/index"
+      name="track-order/index"
+      options={{ title: 'Track order', headerShown: false }}
+    />,
+    <Stack.Screen
       key="search"
       name="search"
       options={{

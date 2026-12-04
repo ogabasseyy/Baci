@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { BnplLauncher } from '@/components/storefront/ogabassey/pages/bnpl-launcher';
+import styles from '@/components/storefront/ogabassey/pages/checkout/components/payment-handoff.module.css';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,
@@ -20,19 +21,15 @@ function BnplCheckoutFallback() {
     <div
       role="status"
       aria-label="Loading BNPL checkout"
-      className="flex min-h-screen flex-col items-center justify-center bg-store-background p-4 text-store-background-text"
+      className={styles.screen}
     >
-      <div className="text-center">
-        <div aria-hidden="true" className="relative size-20 mx-auto mb-6">
+      <div className={styles.panel}>
+        <div aria-hidden="true" className={styles.progressIcon}>
           <div className="absolute inset-0 rounded-full border-4 border-store-background-text/10" />
-          <div className="absolute inset-0 animate-spin rounded-full border-4 border-store-primary border-t-transparent" />
+          <div className="absolute inset-0 motion-safe:animate-spin rounded-full border-4 border-store-primary border-t-transparent" />
         </div>
-        <h1 className="mb-2 text-2xl font-bold text-store-background-text">
-          Secure Checkout
-        </h1>
-        <p className="text-store-background-text/70">
-          Launching payment gateway...
-        </p>
+        <h1 className={styles.title}>Secure Checkout</h1>
+        <p className={styles.muted}>Launching payment gateway...</p>
       </div>
     </div>
   );

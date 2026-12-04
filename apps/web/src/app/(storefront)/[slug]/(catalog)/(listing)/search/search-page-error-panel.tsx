@@ -12,7 +12,7 @@ export function SearchPageErrorPanel({
   query,
 }: SearchPageErrorPanelProps) {
   return (
-    <div className="mt-10 rounded-3xl border border-store-background-text/10 bg-store-background px-6 py-16 text-center shadow-sm">
+    <div className="oga-index-empty mt-10 rounded-3xl border border-store-background-text/10 bg-store-background px-6 py-16 text-center shadow-sm">
       <h2 className="text-xl font-semibold text-store-background-text">
         Search is temporarily unavailable
       </h2>

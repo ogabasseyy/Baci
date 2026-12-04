@@ -100,6 +100,16 @@ describe('OgabasseyV2Blog', () => {
     },
   ];
 
+  it('names the active category archive even when a search has no matches', () => {
+    const { rerender } = render(
+      <OgabasseyV2Blog category="Reviews" posts={mockPosts} />
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Reviews' })).toBeInTheDocument();
+    rerender(<OgabasseyV2Blog category="Reviews" posts={[]} searchQuery="missing" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Reviews' })).toBeInTheDocument();
+    expect(screen.getByText(/no posts match/i)).toBeInTheDocument();
+  });
+
   it('renders grid posts with lazy low-priority images', () => {
     render(<OgabasseyV2Blog posts={mockPosts} storeSlug="/test-store" />);
 
@@ -214,6 +224,21 @@ describe('OgabasseyV2Blog', () => {
     expect(screen.getByRole('link', { name: 'Reviews' })).toHaveAttribute(
       'aria-current',
       'page'
+    );
+  });
+
+  it('renders the only match when the featured story is hidden for a search', () => {
+    render(
+      <OgabasseyV2Blog
+        posts={[mockPosts[0]]}
+        searchQuery="featured"
+        storeSlug="/test-store"
+      />
+    );
+
+    expect(screen.getByRole('link', { name: /featured post/i })).toHaveAttribute(
+      'href',
+      '/test-store/blog/featured-post'
     );
   });
 

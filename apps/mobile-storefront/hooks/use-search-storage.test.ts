@@ -23,21 +23,15 @@ describe('useSearchStorage', () => {
     jest.clearAllMocks();
   });
 
-  it('falls back to default searches when nothing is persisted', () => {
+  it('starts with an empty history when nothing is persisted', () => {
     const { result } = renderHook(() => useSearchStorage());
 
-    expect(result.current.recentSearches).toEqual([
-      'iPhone 15 Pro',
-      'Samsung Galaxy S24',
-      'AirPods Pro',
-      'MacBook Air',
-      'Apple Watch',
-    ]);
+    expect(result.current.recentSearches).toEqual([]);
   });
 
   it('loads persisted history normalized on the first render', () => {
     mockStorageData.search_history = JSON.stringify([
-      'iphone',
+      ' iphone ',
       '  ',
       'iPhone',
       'galaxy',
@@ -79,7 +73,7 @@ describe('useSearchStorage', () => {
       result.current.saveSearch('galaxy');
     });
     act(() => {
-      result.current.saveSearch('GALAXY');
+      result.current.saveSearch('  GALAXY  ');
     });
     act(() => {
       result.current.saveSearch('i');
@@ -153,7 +147,7 @@ describe('useSearchStorage', () => {
     expect(home.result.current.recentSearches).not.toContain('pixel');
   });
 
-  it('keeps the optimistic clear when removal fails without notifying', () => {
+  it('keeps both screens and persisted history consistent when removal fails', () => {
     const home = renderHook(() => useSearchStorage());
     const results = renderHook(() => useSearchStorage());
 
@@ -173,7 +167,8 @@ describe('useSearchStorage', () => {
       results.result.current.clearHistory();
     });
 
-    expect(results.result.current.recentSearches).toEqual([]);
+    expect(results.result.current.recentSearches).toEqual(['pixel']);
+    expect(JSON.parse(mockStorageData.search_history)).toEqual(['pixel']);
     expect(home.result.current.recentSearches).toContain('pixel');
   });
 

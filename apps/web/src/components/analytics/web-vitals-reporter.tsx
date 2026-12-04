@@ -196,6 +196,8 @@ export function WebVitalsReporter({
     // Beacon queued vitals on page-hide so bounce-before-PostHog-boot
     // sessions (the slow cohort) stop dropping their metrics.
     armWebVitalsPageHideFlush();
+    // Start observation during hydration so short visits can enqueue metrics
+    // before the existing page-hide flush runs.
     void registerWebVitals(debug, endpoint);
   }, [debug, endpoint]);
 

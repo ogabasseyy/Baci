@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRERENDER_PLACEHOLDER_STORE_SLUG } from '@/app/(storefront)/[slug]/(catalog)/(pdp)/[category]/[productSlug]/product-static-params';
 import { OGABASSEY_DOMAIN, OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 
 const mockGetCachedCategories = vi.fn();
@@ -31,8 +30,11 @@ describe('resolveCategoryStaticParams', () => {
     expect(mockGetCachedCategories).toHaveBeenCalledWith(OGABASSEY_MERCHANT_ID);
     expect(params).toEqual([
       { slug: OGABASSEY_DOMAIN, category: 'smartphones' },
+      { slug: 'ogabassey', category: 'smartphones' },
       { slug: OGABASSEY_DOMAIN, category: 'laptops' },
+      { slug: 'ogabassey', category: 'laptops' },
       { slug: OGABASSEY_DOMAIN, category: 'gaming-laptops' },
+      { slug: 'ogabassey', category: 'gaming-laptops' },
       { slug: OGABASSEY_DOMAIN, category: 'tablets' },
       { slug: OGABASSEY_DOMAIN, category: 'accessories' },
     ]);
@@ -48,22 +50,27 @@ describe('resolveCategoryStaticParams', () => {
 
     expect(params).toEqual([
       { slug: OGABASSEY_DOMAIN, category: 'smartphones' },
+      { slug: 'ogabassey', category: 'smartphones' },
       { slug: OGABASSEY_DOMAIN, category: 'laptops' },
+      { slug: 'ogabassey', category: 'laptops' },
       { slug: OGABASSEY_DOMAIN, category: 'gaming-laptops' },
+      { slug: 'ogabassey', category: 'gaming-laptops' },
       { slug: OGABASSEY_DOMAIN, category: 'smartwatches' },
     ]);
   });
 
-  it('falls back to the prerender placeholder when getCachedCategories throws', async () => {
+  it('keeps monitored hrefs prerendered if the wider catalog lookup fails', async () => {
     mockGetCachedCategories.mockRejectedValue(new Error('DB unavailable'));
 
     const params = await resolveCategoryStaticParams();
 
-    expect(params).toEqual([
-      {
-        slug: PRERENDER_PLACEHOLDER_STORE_SLUG,
-        category: 'smartphones',
-      },
-    ]);
+    expect(params).toContainEqual({
+      slug: OGABASSEY_DOMAIN,
+      category: 'smartphones',
+    });
+    expect(params).toContainEqual({
+      slug: 'ogabassey',
+      category: 'smartphones',
+    });
   });
 });

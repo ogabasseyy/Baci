@@ -110,6 +110,7 @@ export async function resolveStorefrontLayoutTenant(
   return {
     kind: 'ready' as const,
     appearance,
+    isCanonicalHome: isHomeRequest,
     shellSnapshot,
   };
 }

@@ -4,7 +4,6 @@ import {
   ProductDetailSkeleton,
   ProductGridSkeleton,
   StorefrontHeaderSkeleton,
-  StorefrontPageSkeleton,
 } from '@/components/ui/skeletons';
 
 export { HomeRouteLoading } from './home-route-loading';
@@ -272,7 +271,18 @@ export function BlogPostRouteLoading() {
 function renderPageSkeletonStatus(label: string) {
   return (
     <LoadingStatus label={label}>
-      <StorefrontPageSkeleton />
+      <div
+        aria-hidden="true"
+        className="space-y-4 bg-store-background px-4 py-8 md:px-8"
+      >
+        <div className="space-y-3 rounded-3xl border border-store-border bg-store-background-text/5 p-6 md:p-8">
+          <Skeleton className="h-8 w-3/4 max-w-72 bg-store-background-text/10" />
+          <Skeleton className="h-4 w-2/3 max-w-96 bg-store-background-text/10" />
+        </div>
+        <div className="rounded-2xl border border-store-border p-6 md:p-8">
+          <Skeleton className="h-32 bg-store-background-text/5" />
+        </div>
+      </div>
     </LoadingStatus>
   );
 }

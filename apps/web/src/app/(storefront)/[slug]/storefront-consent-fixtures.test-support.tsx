@@ -31,9 +31,11 @@ export function shell(children: ReactNode) {
 }
 export async function revealPrompt() {
   await act(async () => {
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(32);
+    await import('@/components/storefront/cookie-consent');
+    await import('@/components/analytics/storefront-pixels');
   });
-  act(() => vi.advanceTimersByTime(6000));
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
 }
 export function triggerDeferredPixels() {
   act(() => {

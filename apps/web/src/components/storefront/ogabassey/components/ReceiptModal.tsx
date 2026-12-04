@@ -166,7 +166,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         ref={dialogRef}
         aria-labelledby={titleId}
         aria-modal="true"
-        className="relative z-10 flex h-dvh max-h-dvh w-full max-w-[1440px] animate-in flex-col overflow-hidden rounded-none bg-[var(--store-surface,#ffffff)] shadow-2xl duration-200 zoom-in-95 md:h-[calc(100dvh_-_2rem)] md:max-h-[calc(100dvh_-_2rem)] md:rounded-2xl"
+        className="oga-post-receipt-dialog relative z-10 flex h-dvh max-h-dvh w-full max-w-[1440px] animate-in flex-col overflow-hidden rounded-none bg-[var(--store-surface,#ffffff)] shadow-2xl duration-200 zoom-in-95 md:h-[calc(100dvh_-_2rem)] md:max-h-[calc(100dvh_-_2rem)] md:rounded-2xl"
         onKeyDown={handleDialogKeyDown}
         role="dialog"
       >
@@ -179,7 +179,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         />
 
         {/* Header Actions */}
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--store-border,#f3f4f6)] bg-[var(--store-muted-surface,#f9fafb)] p-4 md:rounded-t-2xl">
+        <div className="oga-post-receipt-dialog-bar flex shrink-0 items-center justify-between border-b border-[var(--store-border,#f3f4f6)] bg-[var(--store-muted-surface,#f9fafb)] p-4 md:rounded-t-2xl">
           <h3
             className="font-bold text-[var(--store-text,#111827)]"
             id={titleId}
@@ -224,7 +224,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         ) : null}
 
         {/* Shared HTML Receipt via iframe */}
-        <div className="flex min-h-0 flex-1 flex-col items-center overflow-auto bg-[var(--store-muted-surface,#f9fafb)] p-3 md:p-5">
+        <div className="oga-post-receipt-dialog-body flex min-h-0 flex-1 flex-col items-center overflow-auto bg-[var(--store-muted-surface,#f9fafb)] p-3 md:p-5">
           {/* react-doctor-disable-next-line react-doctor/no-noninteractive-tabindex -- iframe holds scrollable receipt content; tabIndex={0} is a real focus target so keyboard users can reach and scroll it within the modal focus trap. */}
           <iframe
             ref={iframeRef}

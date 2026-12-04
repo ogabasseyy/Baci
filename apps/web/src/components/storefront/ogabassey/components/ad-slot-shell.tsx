@@ -68,7 +68,7 @@ export function AdSlotShell({
         </span>
         <div
           ref={boxRef}
-          className="ogabassey-ad-slot relative overflow-hidden bg-gray-50 border border-gray-100 flex flex-col items-center justify-center text-center shadow-sm"
+          className="ogabassey-ad-slot relative overflow-hidden bg-store-background text-store-background-text border border-store-background-text/10 flex flex-col items-center justify-center text-center shadow-sm"
           style={slotStyle}
         >
           {children}

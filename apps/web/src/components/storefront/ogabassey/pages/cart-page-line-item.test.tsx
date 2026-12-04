@@ -99,7 +99,7 @@ describe('CartPageLineItem', () => {
     expect(
       screen
         .getByAltText('Test Gadget')
-        .closest('.ogabassey-product-card-image-surface')
+        .closest('.ogabassey-cart-page__image')
     ).toBeInTheDocument();
   });
 

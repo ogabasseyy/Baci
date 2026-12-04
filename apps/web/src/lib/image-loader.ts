@@ -16,6 +16,10 @@ interface ImageLoaderParams {
 
 const MIN_TRANSFORM_WIDTH = 16;
 const MAX_TRANSFORM_WIDTH = 3840;
+const LEGACY_CATALOGUE_UPLOAD =
+  'https://res.cloudinary.com/dfn83v6jq/image/upload/';
+const LEGACY_CATALOGUE_ASSET =
+  /^v\d+\/media\/products\/\d+\/[^/?#]+\.(?:avif|jpe?g|png|webp)$/i;
 
 /**
  * Custom image loader for next/image.
@@ -56,6 +60,14 @@ export default function imageLoader({
         clampDimension(width),
         clampQuality(quality)
       );
+    }
+
+    if (src.startsWith(LEGACY_CATALOGUE_UPLOAD)) {
+      const asset = src.slice(LEGACY_CATALOGUE_UPLOAD.length);
+      if (LEGACY_CATALOGUE_ASSET.test(asset)) {
+        // Cloudinary ignores the generic width and quality query parameters.
+        return `${LEGACY_CATALOGUE_UPLOAD}c_limit,w_${clampDimension(width)},q_${clampQuality(quality)},f_auto/${asset}`;
+      }
     }
 
     return appendLoaderParams(src, width, quality);

@@ -23,6 +23,10 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('@/lib/posthog/wait-for-lcp', () => ({
+  waitForLcpWindowEnd: () => new Promise<void>(() => undefined),
+}));
+
 vi.mock('@/lib/posthog/report-web-vital', () => ({
   reportPostHogWebVital: mocks.reportPostHogWebVital,
 }));
@@ -45,7 +49,7 @@ afterEach(() => {
 });
 
 describe('WebVitalsReporter', () => {
-  it('forwards a flat web_vitals payload with attribution to the queue-aware reporter', async () => {
+  it('registers and forwards attributed metrics while the LCP window is still open', async () => {
     render(<WebVitalsReporter debug={false} />);
 
     await vi.waitFor(() => {

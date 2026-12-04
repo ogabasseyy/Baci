@@ -30,7 +30,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     >
       {showSuggestions && (
         <div className="flex gap-2 overflow-x-auto pb-3 pt-1 hide-scrollbar">
-          {SUGGESTIONS.map((s, i) => (
+          {SUGGESTIONS.map((s) => (
             <button
               type="button"
               key={s.label}
@@ -57,8 +57,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         />
         <button
           type="submit"
+          aria-label={isSanta ? 'Send your wish' : 'Send message'}
           disabled={!input.trim() || isLoading}
-          className={`p-2.5 rounded-full transition-all disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center justify-center w-10 h-10 ${isSanta
+          className={`p-2.5 rounded-full transition-all disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center justify-center w-11 h-11 ${isSanta
             ? 'bg-red-600 hover:bg-red-700 hover:scale-105 active:scale-95'
             : 'bg-red-600 hover:bg-red-700'
           }`}

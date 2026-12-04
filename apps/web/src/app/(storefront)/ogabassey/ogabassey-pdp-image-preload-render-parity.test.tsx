@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
@@ -60,6 +61,7 @@ describe('OgaBassey PDP image preload-vs-render parity', () => {
       <CdnFormatImage
         alt=""
         fill
+        minSrcSetWidth={OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH}
         quality={OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY}
         sizes={OGABASSEY_PDP_PRIMARY_IMAGE_SIZES}
         src={CDN_PRODUCT_IMAGE}
@@ -81,6 +83,15 @@ describe('OgaBassey PDP image preload-vs-render parity', () => {
     expect(renderedAvifSrcSet).toContain('format=avif');
     expect(options.type).toBe('image/avif');
     expect(preloadedAvifSrcSet).toBe(renderedAvifSrcSet);
+    const widths = Array.from(
+      renderedAvifSrcSet.matchAll(/ (\d+)w(?:,|$)/g),
+      ([, width]) => Number(width)
+    );
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(
+      OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH
+    );
+    expect(widths).toContain(640);
+    expect(Math.max(...widths)).toBeGreaterThan(1080);
 
     // Neither side may reintroduce the poisonable auto/jpeg cache keys.
     for (const srcSet of [renderedAvifSrcSet, preloadedAvifSrcSet]) {

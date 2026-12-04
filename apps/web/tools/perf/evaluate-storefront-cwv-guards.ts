@@ -129,12 +129,23 @@ export function evaluateHomepageHtmlGuard(
     const matchesSrcSet =
       Boolean(pSet) &&
       (pSet === iSet || mobileHeroSourceSrcSets.includes(pSet));
+    const preloadHref = extractAttribute(pTag, 'href');
+    const preloadType = extractAttribute(pTag, 'type');
+    const matchesFixedSource =
+      Boolean(preloadHref && preloadType) &&
+      heroPictures.some((picture) =>
+        [...picture.matchAll(/<source\b[^>]*>/gi)].some(
+          ([source]) =>
+            extractAttribute(source, 'type') === preloadType &&
+            extractAttribute(source, 'srcset') === preloadHref
+        )
+      );
     if (headImagePreloads !== 1) {
       failures.push(
         `Expected exactly 1 head image preload, found ${headImagePreloads}`
       );
-    } else if (!matchesSrcSet) {
-      failures.push('Head preload imageSrcSet does not match hero img srcset');
+    } else if (!matchesSrcSet && !matchesFixedSource) {
+      failures.push('Head preload does not match a rendered hero image source');
     }
   }
 

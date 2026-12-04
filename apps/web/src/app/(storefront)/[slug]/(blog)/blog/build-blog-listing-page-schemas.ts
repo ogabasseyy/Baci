@@ -21,7 +21,6 @@ export function buildBlogListingPageSchemas({
   currentPage,
   isCleanCategoryRoute,
   itemListSchemaUrl,
-  merchantLogoUrl,
   merchantName,
   organizationId,
   posts,
@@ -33,7 +32,6 @@ export function buildBlogListingPageSchemas({
   currentPage: number;
   isCleanCategoryRoute: boolean;
   itemListSchemaUrl?: string;
-  merchantLogoUrl: string | null | undefined;
   merchantName: string;
   organizationId: string;
   posts: BlogListingSchemaPost[];
@@ -47,17 +45,7 @@ export function buildBlogListingPageSchemas({
     name: `${merchantName} Blog`,
     description: `Read the latest articles, news, and insights from ${merchantName}.`,
     url: `${baseUrl}/blog`,
-    publisher: {
-      '@type': 'Organization',
-      '@id': organizationId,
-      name: merchantName,
-      logo: merchantLogoUrl
-        ? {
-            '@type': 'ImageObject',
-            url: merchantLogoUrl,
-          }
-        : undefined,
-    },
+    publisher: { '@id': organizationId },
     blogPost: posts.slice(0, 10).map((post) => {
       const imageUrls = getBlogStructuredDataImageUrls(post);
       return {

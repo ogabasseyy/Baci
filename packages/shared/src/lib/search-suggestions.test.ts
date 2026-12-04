@@ -85,3 +85,21 @@ describe('catalog search suggestions', () => {
     ).toEqual(['Used iphone', 'Open-box iphone', 'iphone up to ₦300,000']);
   });
 });
+
+it('only offers mobile refinements that narrow the visible matches', () => {
+  const products = [
+    { price: 370000, condition: 'used' },
+    { price: 540000, condition: 'uk_used' },
+    { price: 710000, condition: 'used' },
+  ];
+  expect(
+    buildCatalogSearchSuggestions('iphone 14', 'iphone 14', products, {
+      activeFilters: {},
+    }).map(({ label }) => label)
+  ).toEqual(['Up to ₦600,000']);
+  expect(
+    buildCatalogSearchSuggestions('iphone 14', 'iphone 14', products, {
+      activeFilters: { condition: 'used', maxPrice: 600000 },
+    })
+  ).toEqual([]);
+});

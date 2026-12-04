@@ -1,4 +1,5 @@
 import { RepairsLabHero } from '@/components/storefront/ogabassey/pages/repairs-lab-hero';
+import { repairsPageStyles } from '@/components/storefront/ogabassey/pages/repairs-page-styles';
 import { isDomainIdentifier } from '@/lib/validation';
 import { isOgabasseyStaticTenant } from '../../ogabassey-static-params';
 
@@ -19,8 +20,11 @@ export async function RepairsLabCommittedHero({
   const basePath = isDomainIdentifier(slug) ? '' : `/${slug}`;
 
   return (
-    <div className="min-h-screen bg-store-secondary pb-24 pt-4 text-store-background-text md:pb-12 md:pt-8">
-      <div className="mx-auto w-full max-w-[1400px] px-4 md:px-6">
+    <div className="ogabassey-repairs-surface pt-4 text-store-background-text md:pt-8">
+      <style href="ogabassey-repairs-design" precedence="default">
+        {repairsPageStyles}
+      </style>
+      <div className="w-full px-4 md:px-6">
         <RepairsLabHero
           repairHref={`${basePath}/repair`}
           swapHref={`${basePath}/swap`}

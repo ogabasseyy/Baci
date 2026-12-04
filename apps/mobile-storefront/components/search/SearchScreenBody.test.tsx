@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
-import { ScrollView } from 'react-native';
 import Colors from '@/constants/Colors';
 import type { Category, Product } from '@/types/product';
 import SearchScreenBody from './SearchScreenBody';
@@ -82,6 +81,62 @@ describe('SearchScreenBody', () => {
     expect(onRecentSearch).toHaveBeenCalledWith('iphone');
     expect(screen.getByLabelText('Category: Phones')).toBeTruthy();
   });
+  it('shows one recent-search chip for equivalent history entries', () => {
+    const onRecentSearch = jest.fn();
+    renderBody({
+      hasSearchQuery: false,
+      onRecentSearch,
+      recentSearches: [' iPhone ', 'iPhone', ' IPHONE ', 'MacBook'],
+    });
+    expect(screen.getAllByLabelText(/^Recent search:/)).toHaveLength(2);
+    fireEvent.press(screen.getByLabelText('Recent search: iPhone'));
+    expect(onRecentSearch).toHaveBeenCalledWith('iPhone');
+    expect(screen.getByLabelText('Recent search: MacBook')).toBeTruthy();
+  });
+  it('shows real category shortcuts and lets shoppers clear their recent searches', () => {
+    const clear = jest.fn();
+    const onCategoryPress = jest.fn();
+    renderBody({
+      hasSearchQuery: false,
+      onClearRecentSearches: clear,
+      onCategoryPress,
+    });
+    expect(screen.getByText('Explore categories')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Clear recent searches'));
+    expect(clear).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByLabelText('Category: Phones'));
+    expect(onCategoryPress).toHaveBeenCalledWith('phones');
+  });
+  it('omits the recent-search section for shoppers with no history', () => {
+    renderBody({ hasSearchQuery: false, recentSearches: [] });
+    expect(screen.queryByText('Recent searches')).toBeNull();
+    expect(screen.getByText('Explore categories')).toBeTruthy();
+  });
+  it('fills remaining featured category slots from published categories', () => {
+    const onCategoryPress = jest.fn();
+    renderBody({
+      onCategoryPress,
+      hasSearchQuery: false,
+      categories: [
+        ...categories,
+        { id: 'cat-2', name: 'Printers', slug: 'printers' },
+        { id: 'cat-3', name: 'Cameras', slug: 'cameras' },
+        { id: 'cat-4', name: 'Monitors', slug: 'monitors' },
+        { id: 'cat-5', name: 'Solar', slug: 'solar' },
+      ],
+    });
+    expect(screen.getAllByLabelText(/^Category:/)).toHaveLength(4);
+    for (const name of ['Phones', 'Printers', 'Cameras', 'Monitors']) {
+      expect(screen.getByLabelText(`Category: ${name}`)).toBeTruthy();
+    }
+    fireEvent.press(
+      screen.getByRole('button', { name: 'View all categories' })
+    );
+    fireEvent.press(screen.getByLabelText('Category: Solar'));
+    expect(onCategoryPress).toHaveBeenCalledWith('solar');
+    fireEvent.press(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(screen.queryByLabelText('Category: Solar')).toBeNull();
+  });
   it('blocks results behind invalid filters, offline, and loading states', () => {
     const invalid = renderBody({ invalidFilters: true });
     expect(invalid.getByRole('alert')).toBeTruthy();
@@ -119,7 +174,7 @@ describe('SearchScreenBody', () => {
       isKeyboardVisible: false,
       keyboardHeight: 0,
     });
-    const scroller = view.UNSAFE_getByType(ScrollView);
+    const scroller = view.getByTestId('search-discovery-scroll');
     expect(scroller.props.keyboardShouldPersistTaps).toBe('handled');
     expect(scroller.props.contentContainerStyle).toEqual({
       paddingBottom: 134,
@@ -131,7 +186,8 @@ describe('SearchScreenBody', () => {
       keyboardHeight: 300,
     });
     expect(
-      keyboard.UNSAFE_getByType(ScrollView).props.contentContainerStyle
+      keyboard.getByTestId('search-discovery-scroll').props
+        .contentContainerStyle
     ).toEqual({ paddingBottom: 400 });
   });
 });

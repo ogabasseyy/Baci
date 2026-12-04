@@ -6,7 +6,6 @@ import { useState } from 'react';
 import { StorefrontChatStyleLoader } from '@/app/(storefront)/storefront-chat-style-loader';
 import { useChatwootLauncherSuppressed } from '@/components/storefront/chatwoot-widget';
 import { useCart } from '@/hooks/cart';
-import { useV2Theme } from '../../providers/v2-theme-context';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
 import type { ChatWidgetProps } from './ChatWidget';
 
@@ -53,14 +52,13 @@ export function DeferredChatWidget({
 }: DeferredChatWidgetProps) {
   const { isCartOpen } = useCart();
   const chatwootLauncherSuppressed = useChatwootLauncherSuppressed();
-  const { theme } = useV2Theme();
   const pathname = usePathname();
   const isFooterVisible = useOgabasseyScrollVisibility();
   const [ChatRuntime, setChatRuntime] =
     useState<ChatWidgetModule['ChatWidget'] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  const isSanta = theme === 'santa';
   const footerOffset = getMobileOffset(pathname);
   const mobileOffset = isFooterVisible ? footerOffset : 'screen';
   const anchorClasses = [
@@ -71,7 +69,6 @@ export function DeferredChatWidget({
     .join(' ');
   const buttonClasses = [
     'ogabassey-chat-button',
-    isSanta && 'ogabassey-chat-button--santa',
     isLoading && 'ogabassey-chat-button--loading',
   ]
     .filter(Boolean)
@@ -83,11 +80,15 @@ export function DeferredChatWidget({
     }
 
     setIsLoading(true);
+    setLoadFailed(false);
     const resolveChatWidget = loadChatWidget ?? loadDefaultChatWidget;
 
     void resolveChatWidget()
       .then((module) => {
         setChatRuntime(() => module.ChatWidget);
+      })
+      .catch(() => {
+        setLoadFailed(true);
       })
       .finally(() => {
         setIsLoading(false);
@@ -111,38 +112,35 @@ export function DeferredChatWidget({
       {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
     >
       <StorefrontChatStyleLoader />
+      {loadFailed && (
+        <p className="ogabassey-chat-load-error" role="status">
+          Chat could not load. Try again.
+        </p>
+      )}
       <div className="relative group">
         <button
           type="button"
           onClick={activateChat}
-          disabled={isLoading}
+          data-chat-loading={isLoading || undefined}
+          aria-busy={isLoading}
+          aria-disabled={isLoading}
+          aria-haspopup="dialog"
+          aria-expanded={false}
           className={buttonClasses}
           aria-label="Open AI chat assistant"
         >
-          {isSanta ? (
-            <div className="relative w-full h-full">
-              <img
-                src="/african-santa-head.svg"
-                alt="Santa"
-                className="w-full h-full object-contain drop-shadow-xl hover:brightness-110 transition-all filter"
-              />
-            </div>
-          ) : (
-            <>
-              <Sparkles
-                size={28}
-                className="md:w-8 md:h-8 drop-shadow-xs"
-                fill="currentColor"
-                fillOpacity={0.1}
-              />
-              <span className="ogabassey-chat-badge">
-                <span className="ogabassey-chat-badge__ping" />
-                <span className="ogabassey-chat-badge__label">
-                  AI
-                </span>
-              </span>
-            </>
-          )}
+          {/* Seasonal artwork belongs in the opened chat. A late launcher
+              image can replace the page content as the LCP candidate. */}
+          <Sparkles
+            size={28}
+            className="md:w-8 md:h-8 drop-shadow-xs"
+            fill="currentColor"
+            fillOpacity={0.1}
+          />
+          <span className="ogabassey-chat-badge">
+            <span className="ogabassey-chat-badge__ping" />
+            <span className="ogabassey-chat-badge__label">AI</span>
+          </span>
         </button>
       </div>
     </div>

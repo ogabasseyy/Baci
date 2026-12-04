@@ -25,6 +25,11 @@
     }
 
     .storefront-variant-ogabassey.storefront-mode-system
+      [data-ogabassey-pdp-commerce-variant-option][data-selected="true"] {
+      background: var(--storefront-dark-muted, var(--store-surface));
+    }
+
+    .storefront-variant-ogabassey.storefront-mode-system
       [data-ogabassey-pdp-commerce-variant-option]:focus-visible {
       border-color: var(
         --storefront-dark-accent,

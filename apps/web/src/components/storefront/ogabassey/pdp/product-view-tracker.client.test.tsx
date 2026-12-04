@@ -6,6 +6,10 @@ const { mockUseMerchantSafe } = vi.hoisted(() => ({
   mockUseMerchantSafe: vi.fn(),
 }));
 
+vi.mock('@/lib/posthog/wait-for-lcp', () => ({
+  waitForLcpWindowEnd: () => Promise.resolve(),
+}));
+
 vi.mock('@/hooks/use-merchant-client', () => ({
   useMerchantSafe: mockUseMerchantSafe,
 }));

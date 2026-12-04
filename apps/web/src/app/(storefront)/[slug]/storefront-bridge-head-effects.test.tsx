@@ -103,7 +103,7 @@ describe('StorefrontBridgeHeadEffects', () => {
     vi.clearAllMocks();
   });
 
-  it('renders analytics pixels, CDN preconnects, and deferred OgaBassey footer/overlay chrome only for ogabassey templates', () => {
+  it('renders analytics pixels, CDN DNS hints, and deferred OgaBassey footer/overlay chrome only for ogabassey templates', async () => {
     const { rerender } = render(
       <StorefrontBridgeHeadEffects
         shellSnapshot={{
@@ -117,11 +117,11 @@ describe('StorefrontBridgeHeadEffects', () => {
     );
 
     expect(mockPrefetchDNS).toHaveBeenCalledTimes(1);
-    expect(mockPreconnect).toHaveBeenCalledTimes(1);
+    expect(mockPreconnect).not.toHaveBeenCalled();
     expect(screen.getByTestId('google-analytics')).toHaveTextContent(
       'G-ACME123'
     );
-    expect(screen.getByTestId('chatgpt-pixel')).toBeInTheDocument();
+    expect(await screen.findByTestId('chatgpt-pixel')).toBeInTheDocument();
     expect(screen.getByTestId('facebook-pixel')).toBeInTheDocument();
     expect(screen.getByTestId('chrome-footer')).toBeInTheDocument();
     expect(screen.getByTestId('chrome-overlay')).toBeInTheDocument();

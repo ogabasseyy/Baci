@@ -16,6 +16,12 @@ it('associates errors with the affected field and reports edits by field name', 
       onChange={onChange}
     />
   );
+  expect(screen.getByRole('textbox', { name: /first name/i })).toHaveClass(
+    'border-gray-200'
+  );
+  expect(screen.getByRole('textbox', { name: /first name/i })).not.toHaveClass(
+    'border-store-primary/40'
+  );
   const email = screen.getByRole('textbox', { name: /email address/i });
   expect(email).toHaveAccessibleDescription('Enter a valid email address');
   expect(email).toHaveAttribute('aria-invalid', 'true');

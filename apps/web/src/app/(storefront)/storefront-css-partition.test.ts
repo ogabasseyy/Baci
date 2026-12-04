@@ -67,7 +67,7 @@ describe('storefront CSS partitioning', () => {
     }
   });
 
-  it('keeps the OgaBassey header and footer on the same chrome background tokens', () => {
+  it('uses the storefront theme for the clean OgaBassey header', () => {
     const coreCss = readStorefrontFile('storefront-core.css');
     const normalizedCoreCss = coreCss.replace(/\s+/g, ' ');
 
@@ -81,7 +81,7 @@ describe('storefront CSS partitioning', () => {
       /\.ogabassey-footer \{ background: var\(--ogabassey-chrome-background\); color: var\(--ogabassey-chrome-text\); content-visibility: auto; contain-intrinsic-size: auto 1100px; \}/
     );
     expect(normalizedCoreCss).toMatch(
-      /\.ogabassey-navbar__top \{ background: var\(--ogabassey-chrome-background\); color: var\(--ogabassey-chrome-text\);/
+      /\.ogabassey-navbar \{ background: var\(--store-background, #fff\); border-bottom: 1px solid var\(--ogabassey-border\); color: var\(--ogabassey-surface-text\);/
     );
     expect(normalizedCoreCss).not.toMatch(
       /\.ogabassey-footer \{ background: #1a1a1a;/

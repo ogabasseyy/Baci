@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
   useParams: vi.fn(() => ({ slug: 'test-store' })),
+  usePathname: () => '/test-store/pages/rewards',
 }));
 
 vi.mock('next/link', () => ({

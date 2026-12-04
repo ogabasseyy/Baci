@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { applyCartPeerPreview } from './cart-peer-preview';
+import { createDeferredCartProvisioning } from './deferred-cart-provisioning';
 import { createCartActions } from './shared-cart-actions';
 import { createExperiencePortForCart } from './shared-cart-experience-runtime';
 import {
@@ -11,7 +12,6 @@ import {
   type UseSharedCartOptions,
   type UseSharedCartResult,
 } from './shared-cart-hook-support';
-import { createCartProvisioning } from './shared-cart-provisioning';
 import { isTerminalCart } from './shared-cart-queue';
 import { createCartRecovery } from './shared-cart-recovery';
 import { deriveSyncStatus } from './shared-cart-reducer';
@@ -67,7 +67,7 @@ export function useSharedCart(
     merchantSlug: string | null;
     promise: Promise<EnsureCartResult>;
   } | null>(null);
-  const provisioning = createCartProvisioning({
+  const provisioning = createDeferredCartProvisioning({
     ...runtime,
     ...snapshots,
     ensureCartFlightRef,

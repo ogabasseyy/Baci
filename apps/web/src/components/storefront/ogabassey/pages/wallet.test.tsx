@@ -99,10 +99,15 @@ describe('OgabasseyV2Wallet', () => {
     });
   });
 
-  it('renders the fetched wallet balance', async () => {
+  it('renders the wallet heading while loading and with the fetched balance', async () => {
     render(<OgabasseyV2Wallet />);
 
+    const heading = () =>
+      screen.getByRole('heading', { name: 'Wallet', level: 1 });
+    expect(heading()).toHaveAttribute('id', 'wallet-page-title');
     expect(await screen.findByText('₦2,500.00')).toBeInTheDocument();
+    expect(heading()).toHaveAttribute('id', 'wallet-page-title');
+    expect(heading()).not.toHaveClass('sr-only');
   });
 
   it('always shows an existing DVA as the wallet account number without any click', async () => {

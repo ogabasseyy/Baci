@@ -1,0 +1,127 @@
+@reference "../../../../app/(storefront)/storefront-theme-tokens.css";
+
+.page {
+  color: var(--store-background-text, #171717);
+  background: color-mix(
+    in srgb,
+    var(--store-background, #fff) 97%,
+    var(--store-accent, var(--store-primary))
+  );
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 24px;
+  padding: clamp(20px, 3vw, 40px);
+  background: color-mix(
+    in srgb,
+    var(--store-background, #fff) 89%,
+    var(--store-accent, var(--store-primary))
+  );
+}
+
+.kicker {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin-top: 8px;
+  font-size: clamp(32px, 4.5vw, 68px);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 6px 12px 6px 16px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  background: var(--store-surface, var(--store-background, #fff));
+}
+
+.featureRow {
+  display: grid;
+  gap: 20px;
+  margin-top: 16px;
+}
+.featured {
+  min-width: 0;
+}
+.featured > section {
+  padding: 0;
+  margin: 0;
+}
+.subtitle {
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 1.5;
+  opacity: 0.75;
+}
+.sustainability {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+  font-size: 12px;
+}
+.sustainability svg {
+  @apply text-store-menu-sustainability;
+  flex-shrink: 0;
+}
+.catalog,
+.catalogWithFilters {
+  display: grid;
+  gap: 24px;
+}
+.results {
+  min-width: 0;
+}
+.productGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (min-width: 768px) {
+  .productGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+  }
+}
+@media (min-width: 1024px) {
+  .featureRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    align-items: stretch;
+  }
+  .featureRow:not(:has(.featured)) {
+    grid-template-columns: 1fr;
+  }
+  .catalogWithFilters {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  .catalogWithFilters {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1440px) {
+  .productGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.gridAd {
+  grid-column: 1 / -1;
+  margin-block: 16px;
+}

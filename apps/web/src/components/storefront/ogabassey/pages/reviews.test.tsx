@@ -1,4 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fetchMock = vi.fn();
@@ -48,7 +54,7 @@ describe('OgabasseyV2Reviews', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('shows the loader, then pending items from delivered orders once the fetch settles', async () => {
+  it('keeps a failed review open for retry and submits the catalog product ID', async () => {
     useCustomerAuthMock.mockReturnValue({
       customer: { email: 'jane@example.com', first_name: 'Jane' },
       isAuthenticated: true,
@@ -56,7 +62,24 @@ describe('OgabasseyV2Reviews', () => {
     useMerchantSafeMock.mockReturnValue({
       merchant: { id: 'merchant-1', slug: 'test-store' },
     });
-    fetchMock.mockImplementation((url: string) => {
+    const submitReview = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            review: {
+              id: 'review-1',
+              product_id: 'product-1',
+              rating: 4,
+              status: 'pending',
+              created_at: '2026-04-02T00:00:00.000Z',
+            },
+          }),
+      });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return submitReview();
       if (url.startsWith('/api/storefront/orders')) {
         return Promise.resolve({
           ok: true,
@@ -100,6 +123,42 @@ describe('OgabasseyV2Reviews', () => {
     expect(screen.getByRole('img', { name: 'iPhone 15 Pro' })).toHaveAttribute(
       'src',
       '/iphone.jpg'
+    );
+
+    const rateButton = screen.getByRole('button', { name: 'Rate Now' });
+    fireEvent.click(rateButton);
+    const dialog = screen.getByRole('dialog', { name: 'iPhone 15 Pro' });
+    const submit = within(dialog).getByRole('button', {
+      name: 'Submit Review',
+    });
+    expect(submit).toBeDisabled();
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Rate 4 out of 5 stars' })
+    );
+    fireEvent.click(submit);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Try again'
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Submit Review' })
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/reviews',
+        expect.objectContaining({
+          method: 'POST',
+          body: expect.stringContaining('"productId":"product-1"'),
+        })
+      );
+    });
+    expect(
+      await screen.findByRole('img', { name: '4 out of 5 stars' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'History (1)' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
     );
   });
 

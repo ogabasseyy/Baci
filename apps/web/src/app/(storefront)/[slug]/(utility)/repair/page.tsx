@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { repairsPageStyles } from '@/components/storefront/ogabassey/pages/repairs-page-styles';
 import type { RepairBookingPreselection } from '@/components/storefront/RepairBookingWizard';
 import {
   type CachedMerchant,
@@ -8,6 +9,7 @@ import {
 } from '@/lib/cached-data';
 import { getRepairDeviceDetailBySlug } from '@/lib/repairs/repairs-catalog-data';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
+import { getStoreRepairProduct } from '@/lib/repairs/store-repair-products';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
@@ -42,8 +44,22 @@ export async function getRepairMerchant(slug: string) {
 
 async function resolveBookingPreselection(
   merchant: CachedMerchant,
-  searchParams: { device?: string; quote?: string }
+  searchParams: { device?: string; quote?: string; product?: string }
 ): Promise<RepairBookingPreselection | undefined> {
+  const parsedProduct = repairBookingSearchParamsSchema.safeParse(searchParams);
+  if (
+    parsedProduct.success &&
+    parsedProduct.data.product &&
+    !parsedProduct.data.device
+  ) {
+    const product = await getStoreRepairProduct(
+      merchant.id,
+      parsedProduct.data.product
+    );
+    return product
+      ? { deviceLabel: product.displayName, deviceType: product.deviceType }
+      : undefined;
+  }
   if (
     !isRepairsCatalogEnabled({
       businessType: merchant.business_type,
@@ -136,7 +152,13 @@ export async function RepairPageResolved(props: RepairPageRouteProps) {
     './repair-page-content'
   );
   const preselection = canUseRepairBooking(merchant)
-    ? await resolveBookingPreselection(merchant, await props.searchParams)
+    ? await resolveBookingPreselection(
+        merchant,
+        await props.searchParams
+      ).catch(() => {
+        console.warn('Storefront repair booking preselection unavailable');
+        return undefined;
+      })
     : undefined;
 
   return RepairPageContent({
@@ -150,7 +172,10 @@ export async function RepairPageResolved(props: RepairPageRouteProps) {
 
 export default function RepairPage(props: RepairPageRouteProps) {
   return (
-    <div className="container mx-auto px-4 pt-6 pb-10 sm:pt-8">
+    <div className="ogabassey-repairs-surface px-4 pt-6 pb-10 sm:px-6 sm:pt-8">
+      <style href="ogabassey-repairs-design" precedence="default">
+        {repairsPageStyles}
+      </style>
       <div className="mx-auto max-w-5xl">
         <RepairBookingLcpIntro />
         <Suspense fallback={<RepairBookingFallback hideIntro />}>

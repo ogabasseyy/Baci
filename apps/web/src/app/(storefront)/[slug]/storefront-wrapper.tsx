@@ -18,7 +18,7 @@ const DynamicPuckStorefront = dynamic(
   { ssr: false } // Client-side only rendering
 );
 
-interface StorefrontWrapperProps {
+export interface StorefrontWrapperProps {
   products?: Product[];
   /** Initial theme for SSR consistency (Phase 1: Cookie-Based Theme) */
   initialTheme?: V2ThemeMode;

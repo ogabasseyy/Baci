@@ -62,7 +62,7 @@ export function useOgabasseyChat({
 
   // Scroll to bottom when messages change
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ block: 'nearest' });
   }, [messages]);
 
   // Opening the chat is a user event: hide the proactive nudge and seed the

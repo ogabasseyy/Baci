@@ -107,3 +107,28 @@ it('uses a red outline and the search-or-question prompt', () => {
     borderWidth: 2,
   });
 });
+
+it('keeps the submitted term separate from the follow-up input', () => {
+  const onSend = jest.fn();
+  const onEdit = jest.fn();
+  const onClearQuery = jest.fn();
+  renderHeader({
+    query: 'iphone 14',
+    onClearQuery,
+    followUp: {
+      term: 'iphone 14',
+      text: 'Which are under ₦600,000?',
+      canSend: true,
+      onChange: jest.fn(),
+      onSend,
+      onEdit,
+    },
+  });
+  expect(screen.getByDisplayValue('Which are under ₦600,000?')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Send follow-up'));
+  expect(onSend).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByLabelText('Edit search: iphone 14'));
+  expect(onEdit).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByLabelText('Start a new search'));
+  expect(onClearQuery).toHaveBeenCalledTimes(1);
+});

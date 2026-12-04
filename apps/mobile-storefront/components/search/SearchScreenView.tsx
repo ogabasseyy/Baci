@@ -14,10 +14,9 @@ import { useKeyboard } from '@/hooks/use-keyboard';
 import { useSearchToolbarVisibility } from '@/hooks/use-search-toolbar-visibility';
 import type { Category, Product } from '@/types/product';
 import { SearchRefinementControls } from './refinements/SearchRefinementControls';
-import SearchAssistanceSuggestions from './SearchAssistanceSuggestions';
 import { SearchComparisonSession } from './SearchComparisonSession';
-import SearchResultsHeader from './SearchResultsHeader';
 import SearchScreenBody from './SearchScreenBody';
+import { SearchScreenComposer } from './SearchScreenComposer';
 import { SearchScreenTopBar } from './SearchScreenTopBar';
 import { SearchToolbarReveal } from './SearchToolbarReveal';
 import styles from './search-screen.styles';
@@ -39,9 +38,8 @@ interface SearchScreenViewProps {
   categories: Category[];
   categoryNames: string[];
   colors: (typeof Colors)['light'];
-  /** The committed (debounced) query behind the current result set. */
   committedQuery: string;
-  /** True when another page exists past the current (possibly empty) one. */
+  currency?: string;
   hasMore: boolean;
   hasSearchQuery: boolean;
   /** True while additional pages are being appended. */
@@ -64,6 +62,7 @@ interface SearchScreenViewProps {
   onProductPress: (product: Product) => void;
   onQueryChange: (query: string) => void;
   onRecentSearch: (query: string) => void;
+  onClearRecentSearches?: () => void;
   onRetry: () => void;
   /** Retries a failed next-page fetch without refetching loaded pages. */
   onRetryNextPage: () => void;
@@ -81,7 +80,6 @@ interface SearchScreenViewProps {
   showMinLengthHint?: boolean;
   selectedCategory: string;
   selectedCondition: string;
-  /** Total matches reported by the search backend. */
   totalCount: number;
   viewMode: 'grid' | 'list';
 }
@@ -103,6 +101,7 @@ export default function SearchScreenView({
   categoryNames,
   colors,
   committedQuery,
+  currency,
   hasMore,
   hasSearchQuery,
   isLoading,
@@ -122,6 +121,7 @@ export default function SearchScreenView({
   onProductPress,
   onQueryChange,
   onRecentSearch,
+  onClearRecentSearches,
   onRetry,
   onRetryNextPage,
   onSelectBrand,
@@ -180,29 +180,22 @@ export default function SearchScreenView({
         <SearchScreenTopBar
           colors={colors}
           onBack={onBack}
-          // Intent and selection count gate the action downstream: a
-          // zero-result refinement must not strand an active comparison
-          // session by removing its only navigation.
+          // Keep comparison reachable even when a refinement has no results.
           showComparison={hasSearchQuery}
         />
-        <SearchResultsHeader
-          suggestions={
-            isKeyboardVisible &&
-            !isLoading &&
-            !searchError &&
-            onApplyAssistance ? (
-              <SearchAssistanceSuggestions
-                query={query}
-                resultQuery={committedQuery}
-                products={products.map((product) => ({
-                  price: product.price,
-                  condition:
-                    product.searchMatch?.condition ?? product.condition,
-                }))}
-                colors={colors}
-                onApply={onApplyAssistance}
-              />
-            ) : null
+        <SearchScreenComposer
+          committedQuery={committedQuery}
+          currency={currency}
+          onApplyAssistance={onApplyAssistance}
+          products={products}
+          refinements={refinements}
+          showCatalogSuggestions={
+            isKeyboardVisible && !isLoading && !searchError
+          }
+          catalogActivity={
+            isOnline && !invalidFilters
+              ? { committedQuery, isLoading }
+              : undefined
           }
           onBottomSpaceChange={setBottomSpace}
           showBackButton={false}
@@ -220,9 +213,9 @@ export default function SearchScreenView({
           query={query}
           showMinLengthHint={showMinLengthHint}
         />
-        <SearchToolbarReveal visible={toolbar.visible}>
-          {hasSearchQuery &&
-            (refinements && onRefinementsChange ? (
+        {hasSearchQuery && (!isKeyboardVisible || isRefinementOpen) && (
+          <SearchToolbarReveal visible={toolbar.visible}>
+            {refinements && onRefinementsChange ? (
               <SearchRefinementControls
                 onPanelOpenChange={setIsRefinementOpen}
                 criteria={refinements}
@@ -232,6 +225,7 @@ export default function SearchScreenView({
                 conditions={availableConditions}
                 processors={processors}
                 colors={colors}
+                currency={currency}
                 invalidFilters={invalidFilters}
                 facetError={facetError}
                 onRetryFacets={onRetryFacets}
@@ -256,8 +250,9 @@ export default function SearchScreenView({
                 viewMode={viewMode}
                 onViewModeChange={onViewModeChange}
               />
-            ))}
-        </SearchToolbarReveal>
+            )}
+          </SearchToolbarReveal>
+        )}
         <SearchScreenBody
           bottomSpace={bottomSpace}
           categories={categories}
@@ -278,6 +273,7 @@ export default function SearchScreenView({
           onEndReached={onEndReached}
           onProductPress={onProductPress}
           onRecentSearch={onRecentSearch}
+          onClearRecentSearches={onClearRecentSearches}
           onRetry={onRetry}
           onRetryNextPage={onRetryNextPage}
           onScroll={toolbar.onScroll}

@@ -219,7 +219,7 @@ describe('OgabasseyImeiChecker', () => {
     fireEvent.click(screen.getByRole('button', { name: /verify now/i }));
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      /usually under a minute/i
+      /keep this page open until your check finishes/i
     );
     expect(await screen.findByText('iPhone 15 Pro')).toBeInTheDocument();
     expect(fetchMock.mock.calls[1]?.[0]).toBe(

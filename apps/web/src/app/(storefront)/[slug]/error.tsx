@@ -12,10 +12,10 @@ interface ErrorProps {
 }
 
 const PRIMARY_ACTION_CLASS_NAME =
-  'inline-flex h-12 min-w-[48px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-store-primary px-8 text-sm font-medium text-store-primary-text ring-offset-background transition-colors hover:bg-store-primary/90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 cursor-pointer touch-manipulation sm:w-auto';
+  'inline-flex h-12 min-w-[48px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-store-primary px-8 text-sm font-medium text-store-primary-text ring-offset-background transition-colors hover:bg-store-primary/90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 cursor-pointer touch-manipulation sm:w-auto';
 
 const OUTLINE_ACTION_CLASS_NAME =
-  'inline-flex h-12 min-w-[48px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-md border border-store-accent bg-transparent px-8 text-sm font-medium text-store-accent ring-offset-background transition-colors hover:bg-store-accent/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 cursor-pointer touch-manipulation sm:w-auto';
+  'inline-flex h-12 min-w-[48px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-store-accent bg-transparent px-8 text-sm font-medium text-store-accent ring-offset-background transition-colors hover:bg-store-accent/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 cursor-pointer touch-manipulation sm:w-auto';
 
 export default function StorefrontError({ error, reset }: ErrorProps) {
   const merchantContext = useMerchantSafe();
@@ -32,13 +32,12 @@ export default function StorefrontError({ error, reset }: ErrorProps) {
   }
 
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center p-8">
-      <div className="text-center space-y-6 max-w-lg">
-        {/* Error icon */}
-        <div className="mx-auto size-20 rounded-full bg-destructive/10 flex items-center justify-center">
+    <div className="flex min-h-[60svh] items-center justify-center bg-store-background px-4 py-12 text-store-background-text sm:px-8">
+      <section className="w-full max-w-2xl space-y-5 rounded-3xl border border-store-border bg-store-background-text/5 p-6 text-center sm:p-10">
+        <div className="mx-auto grid size-12 place-items-center rounded-xl border border-store-border bg-store-background">
           <svg
             aria-hidden="true"
-            className="size-10 text-destructive"
+            className="size-6 text-store-background-text"
             fill="none"
             stroke="currentColor"
             strokeLinecap="round"
@@ -52,16 +51,12 @@ export default function StorefrontError({ error, reset }: ErrorProps) {
           </svg>
         </div>
 
-        <h1
-          className="text-3xl md:text-4xl font-bold"
-          style={{ color: 'var(--store-primary, #1F2937)' }}
-        >
-          Something Went Wrong
+        <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
+          Something went wrong
         </h1>
 
-        <p className="text-muted-foreground text-lg">
-          We encountered an unexpected error while loading this page. Please try
-          again or return to the homepage.
+        <p className="mx-auto max-w-md text-store-background-text/80">
+          We couldn&apos;t load this page. Try again or return to the homepage.
         </p>
 
         {/* Error details for development */}
@@ -89,7 +84,7 @@ export default function StorefrontError({ error, reset }: ErrorProps) {
           >
             <svg
               aria-hidden="true"
-              className="mr-2 size-4"
+              className="size-4"
               fill="none"
               stroke="currentColor"
               strokeLinecap="round"
@@ -110,7 +105,7 @@ export default function StorefrontError({ error, reset }: ErrorProps) {
           >
             <svg
               aria-hidden="true"
-              className="mr-2 size-4"
+              className="size-4"
               fill="none"
               stroke="currentColor"
               strokeLinecap="round"
@@ -126,17 +121,17 @@ export default function StorefrontError({ error, reset }: ErrorProps) {
         </div>
 
         {/* Support message */}
-        <p className="text-sm text-muted-foreground pt-4">
+        <p className="pt-2 text-sm text-store-background-text/80">
           If this problem persists, please{' '}
           <Link
             href={asRoute(`${basePath || ''}/pages/contact`)}
-            className="text-primary hover:underline"
+            className="font-semibold text-store-background-text underline underline-offset-4"
           >
             contact support
           </Link>
           .
         </p>
-      </div>
+      </section>
     </div>
   );
 }

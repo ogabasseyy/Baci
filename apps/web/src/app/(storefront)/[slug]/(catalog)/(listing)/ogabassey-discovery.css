@@ -1,0 +1,69 @@
+[data-ogabassey-index] .oga-discovery-heading {
+  max-width: none;
+  margin-top: 0;
+}
+
+[data-ogabassey-index] .oga-discovery-heading p {
+  max-width: 68ch;
+}
+
+[data-ogabassey-index] :is(.oga-discovery-link, .oga-discovery-guide a) {
+  color: var(--index-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+[data-ogabassey-index] .oga-discovery-pill {
+  min-height: 44px;
+  align-items: center;
+  border-color: var(--index-line);
+  background: var(--index-card);
+  color: var(--index-ink);
+}
+
+[data-ogabassey-index] .oga-discovery-pill:hover {
+  border-color: var(--index-accent);
+  color: var(--index-accent);
+}
+
+[data-ogabassey-index] .oga-discovery-guide {
+  background: var(--index-card);
+  border-color: var(--index-line);
+}
+
+[data-ogabassey-index] .oga-discovery-guide p {
+  color: var(--index-muted);
+}
+
+[data-ogabassey-index="graphics"] {
+  padding-block: 0;
+}
+
+[data-ogabassey-index="collection"] main {
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+}
+
+[data-ogabassey-index="collection"] main > h1 {
+  margin-block-end: 1rem;
+  font-size: clamp(2.125rem, 5vw, 4.75rem);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+[data-ogabassey-index="collection"] main > article {
+  margin-block: 1rem;
+  border: 1px solid var(--index-line);
+  border-radius: 1rem;
+  padding: 1rem;
+  background: var(--index-card);
+}
+
+[data-ogabassey-index="collection"] main a {
+  color: var(--index-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

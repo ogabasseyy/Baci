@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { resolveTrackingCurrency } from '@/lib/analytics/resolve-tracking-currency';
-import { runWhenPageActivated } from '@/lib/dom/run-when-page-activated';
+import { schedulePostLcpActivation } from '@/lib/dom/schedule-post-lcp-activation';
 
 type EventTrackingModule = typeof import('@/lib/event-tracking');
 
@@ -42,7 +42,7 @@ export function OgabasseyPdpProductViewTracker({
   useEffect(() => {
     if (!merchantId || !productId) return;
     let cancelled = false;
-    const cancelActivation = runWhenPageActivated(() => {
+    const cancelActivation = schedulePostLcpActivation(() => {
       void loadTracker()
         .then(({ trackEvent }) => {
           if (cancelled) return;
@@ -55,7 +55,7 @@ export function OgabasseyPdpProductViewTracker({
         .catch(() => {
           // Analytics must never break the product page.
         });
-    });
+    }, { flushOnPageHide: true });
     return () => {
       cancelled = true;
       cancelActivation();

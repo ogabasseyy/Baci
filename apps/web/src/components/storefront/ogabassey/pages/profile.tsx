@@ -67,8 +67,8 @@ const getMenuItems = (storeSlug: string) => {
     {
       icon: Bell,
       label: 'Notifications',
-      desc: 'Offers & order updates',
-      link: `${prefix}/notifications`,
+      desc: 'Device savings updates',
+      link: `${prefix}/account/notifications`,
     },
     {
       icon: Shield,

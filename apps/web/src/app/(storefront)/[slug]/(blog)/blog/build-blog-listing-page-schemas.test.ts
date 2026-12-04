@@ -16,13 +16,15 @@ describe('buildBlogListingPageSchemas', () => {
       baseUrl: 'https://ogabassey.com',
       currentPage: 1,
       isCleanCategoryRoute: false,
-      merchantLogoUrl: 'https://cdn.example.com/logo.png',
       merchantName: 'Ogabassey',
       organizationId: 'https://ogabassey.com/#organization',
       posts: [post],
       totalPosts: 1,
     });
 
+    expect(schemas.blogSchema.publisher).toEqual({
+      '@id': 'https://ogabassey.com/#organization',
+    });
     expect(schemas.blogSchema.name).toBe('Ogabassey Blog');
     expect(schemas.blogSchema.blogPost[0]).toEqual(
       expect.objectContaining({
@@ -51,7 +53,6 @@ describe('buildBlogListingPageSchemas', () => {
       currentPage: 1,
       isCleanCategoryRoute: true,
       itemListSchemaUrl: 'https://ogabassey.com/blog/category/news',
-      merchantLogoUrl: null,
       merchantName: 'Ogabassey',
       organizationId: 'https://ogabassey.com/#organization',
       posts: [post],

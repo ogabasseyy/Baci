@@ -8,9 +8,11 @@ const searchVerticalScallops = Array.from({ length: 5 }, (_, index) => index);
 export function ShortcutTileBackdrop({
   color,
   shortEdgesOnly = false,
+  shortEdgeWidth = 8,
 }: {
   color: string;
   shortEdgesOnly?: boolean;
+  shortEdgeWidth?: number;
 }) {
   const vertical = shortEdgesOnly ? searchVerticalScallops : verticalScallops;
   const fill = { backgroundColor: color };
@@ -18,7 +20,15 @@ export function ShortcutTileBackdrop({
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       <View
-        style={[styles.center, shortEdgesOnly && styles.flatCenter, fill]}
+        style={[
+          styles.center,
+          shortEdgesOnly && styles.flatCenter,
+          shortEdgesOnly && {
+            left: shortEdgeWidth / 2,
+            right: shortEdgeWidth / 2,
+          },
+          fill,
+        ]}
       />
       {!shortEdgesOnly &&
         (['top', 'bottom'] as const).map((edge) => (
@@ -33,7 +43,7 @@ export function ShortcutTileBackdrop({
           key={edge}
           style={[
             styles.vertical,
-            shortEdgesOnly && styles.fullHeight,
+            shortEdgesOnly && [styles.fullHeight, { width: shortEdgeWidth }],
             styles[edge],
           ]}
         >

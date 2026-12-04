@@ -4,6 +4,8 @@ import { peekSettledCanonicalOgabasseyHomeState } from '@/app/(storefront)/ogaba
 import { OgabasseyHomeStaticShellHead } from '@/app/(storefront)/ogabassey/ogabassey-home-static-shell-head';
 import { OgabasseyStaticHomePageContent } from '@/app/(storefront)/ogabassey/ogabassey-static-home-page-content';
 import { OgabasseyStaticResourceHints } from '@/app/(storefront)/ogabassey/ogabassey-static-resource-hints';
+import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 
 export function OgabasseyStaticHomePage({
   pathPrefix,
@@ -15,7 +17,7 @@ export function OgabasseyStaticHomePage({
     peekSettledCanonicalOgabasseyHomeState()?.heroShellSettled === true;
 
   return (
-    <>
+    <StorefrontRouteAppearance identifier={OGABASSEY_TEMPLATE_ID}>
       <OgabasseyStaticResourceHints />
       <OgabasseyHomeStaticShellHead />
       {/*
@@ -40,6 +42,6 @@ export function OgabasseyStaticHomePage({
           />
         </Suspense>
       )}
-    </>
+    </StorefrontRouteAppearance>
   );
 }

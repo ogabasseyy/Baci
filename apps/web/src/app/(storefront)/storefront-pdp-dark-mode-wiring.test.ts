@@ -87,6 +87,9 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
     const summaryCss = readStorefrontFile(
       'storefront-pdp-critical-summary.css'
     );
+    const commerceCss = readStorefrontFile(
+      'storefront-pdp-critical-commerce.css'
+    );
     const summaryDarkCss = readStorefrontFile(
       'storefront-pdp-critical-summary-dark.css'
     );
@@ -132,11 +135,15 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\.ogabassey-pdp-tabs__tab\[data-active="true"\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
 
-    // Filled primary CTA and condition badge keep solid primary fill with white text.
+    // The redesign badge uses the current theme surface and its paired text color.
     expect(criticalCss).toMatch(
-      /\[data-ogabassey-pdp-condition\]\s*\{[\s\S]*?background:\s*var\(--store-primary,\s*#d62027\);[\s\S]*?color:\s*var\(--store-primary-text,\s*#ffffff\);/
+      /\[data-ogabassey-pdp-condition\]\s*\{[^}]*background:\s*var\(--store-background,\s*#fff\);[^}]*color:\s*var\(--store-background-text,\s*#171717\);/
     );
-    expect(summaryCss).toMatch(
+    // The filled CTA still uses the primary fill and matching text token.
+    expect(summaryCss).toContain(
+      '@import "./storefront-pdp-critical-commerce.css";'
+    );
+    expect(commerceCss).toMatch(
       /\[data-ogabassey-pdp-commerce-primary-action\]\s*\{[\s\S]*?background:\s*var\(--store-primary,\s*#d62027\);[\s\S]*?color:\s*var\(--store-on-primary,\s*#ffffff\);/
     );
   });

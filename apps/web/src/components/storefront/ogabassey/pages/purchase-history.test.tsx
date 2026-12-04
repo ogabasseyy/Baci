@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OgabasseyV2PurchaseHistory } from './purchase-history';
 
@@ -13,9 +14,66 @@ vi.mock('@/hooks/use-currency', () => ({
   }),
 }));
 
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    'aria-label': label,
+  }: {
+    href: string;
+    children: ReactNode;
+    'aria-label'?: string;
+  }) => (
+    <a href={href} aria-label={label}>
+      {children}
+    </a>
+  ),
+}));
+
 describe('OgabasseyV2PurchaseHistory', () => {
   beforeEach(() => {
     mockFormatCurrency.mockClear();
+  });
+
+  it('groups items by order and links to details, products, and insurance', () => {
+    render(
+      <OgabasseyV2PurchaseHistory
+        basePath="/ogabassey"
+        orders={[
+          {
+            id: 'order-1',
+            order_number: 'OGA-1042',
+            created_at: '2026-07-01T00:00:00.000Z',
+            total: 10000,
+            items: [
+              {
+                id: 'item-1',
+                product_slug: 'iphone-16-pro',
+                category_slug: 'smartphones',
+                name: 'iPhone 16 Pro',
+                quantity: 1,
+                price: 4500,
+                has_assurance: true,
+              },
+              { id: 'item-2', name: 'iPad Air', quantity: 1, price: 5500 },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByRole('link', { name: /view order details/i })
+    ).toHaveAttribute('href', '/ogabassey/account/orders/order-1');
+    expect(
+      screen.getByRole('link', { name: 'Buy iPhone 16 Pro again' })
+    ).toHaveAttribute('href', '/ogabassey/smartphones/iphone-16-pro');
+    expect(
+      screen.getByRole('link', { name: 'Buy iPad Air again' })
+    ).toHaveAttribute('href', '/ogabassey/search?q=iPad%20Air');
+    expect(
+      screen.getByRole('link', { name: /view insurance policy/i })
+    ).toHaveAttribute('href', '/ogabassey/account/orders/order-1/insurance');
   });
 
   it("formats item prices with each order's stored currency", () => {

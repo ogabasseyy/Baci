@@ -6,6 +6,7 @@ import { resolveVariantSelection } from '@baci/shared/lib';
 import { getVariantConnectivityDisclosure } from '@/lib/storefront-variant-disclosure';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
+  OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
@@ -25,6 +26,7 @@ import {
   useOptionalOgabasseyPdpCriticalCommerce,
 } from './critical-commerce-state.client';
 import { OgabasseyPdpCriticalVariantSelectors } from './critical-variant-selectors.client';
+import { ProductFixedOptions } from './product-fixed-options';
 
 export { OgabasseyPdpCriticalCommerceControls } from './critical-commerce-controls.client';
 export {
@@ -84,6 +86,7 @@ export function OgabasseyPdpCriticalProductImage({
     <CdnFormatImage
       alt={alt}
       data-ogabassey-pdp-image="true"
+      decoding="sync"
       fetchPriority="high"
       fill
       key={image}
@@ -95,6 +98,7 @@ export function OgabasseyPdpCriticalProductImage({
             : new Set(previous).add(image)
         )
       }
+      minSrcSetWidth={OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH}
       quality={OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY}
       sizes={OGABASSEY_PDP_PRIMARY_IMAGE_SIZES}
       src={image}
@@ -143,6 +147,7 @@ export function OgabasseyPdpCriticalCommerceSummary() {
           {formatCriticalPrice(productForCart.price, currency)}
         </span>
       </div>
+      <ProductFixedOptions variants={variants} selectableAxes={renderableVariantAxes} />
       <div data-ogabassey-pdp-summary-variant-slot>
         <OgabasseyPdpCriticalVariantSelectors
           onAttributeSelection={handleAttributeSelection}

@@ -24,8 +24,11 @@ export function TrackOrderScreenHeader({
       >
         <Ionicons name="arrow-back" size={22} color={colors.text} />
       </Pressable>
-      <Text style={[styles.headerTitle, { color: colors.text }]}>
-        Order Details
+      <Text
+        accessibilityRole="header"
+        style={[styles.headerTitle, { color: colors.text }]}
+      >
+        Track order
       </Text>
       <View style={styles.headerSpacer} />
     </View>

@@ -34,7 +34,7 @@ export function ImeiCheckerDeviceSearch({
   const inputId = useId();
 
   return (
-    <div className="mx-auto mb-8 max-w-xl">
+    <div className="imei-checker-device-search mx-auto mb-8 max-w-xl">
       <p className="mb-3 text-center text-sm font-medium text-gray-500">
         What device are you checking?
       </p>
@@ -83,9 +83,7 @@ export function ImeiCheckerDeviceSearch({
                 <div>
                   <p className="font-medium text-gray-900">{product.name}</p>
                   {product.category && (
-                    <p className="text-xs text-gray-500">
-                      {product.category}
-                    </p>
+                    <p className="text-xs text-gray-500">{product.category}</p>
                   )}
                 </div>
               </button>

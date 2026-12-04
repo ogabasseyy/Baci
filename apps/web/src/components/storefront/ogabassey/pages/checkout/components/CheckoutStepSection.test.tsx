@@ -41,3 +41,13 @@ it('omits aria-label and exposes the completed summary and Edit affordance to as
   expect(screen.getByText('Card selected')).not.toHaveAttribute('aria-hidden');
   expect(screen.getByText('Edit')).not.toHaveAttribute('aria-hidden');
 });
+
+it('exposes the active theme state on the checkout section shell', () => {
+  const { rerender } = render(<CheckoutStepSection {...props} active />);
+  const shell = screen
+    .getByRole('button', { name: 'Payment' })
+    .closest('.ogabassey-checkout-page__step');
+  expect(shell).toHaveAttribute('data-active', 'true');
+  rerender(<CheckoutStepSection {...props} active={false} />);
+  expect(shell).toHaveAttribute('data-active', 'false');
+});

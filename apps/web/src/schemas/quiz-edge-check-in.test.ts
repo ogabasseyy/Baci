@@ -62,9 +62,22 @@ describe('quiz-edge-check-in schemas', () => {
       mode: 'live',
       leaderboardUsername: 'Ada',
     };
-    const subject = { ...identity, normalizedEmail: 'ada@example.test' };
+    const verifiedIdentity = {
+      ...identity,
+      normalizedEmail: 'ada@example.test',
+    };
+    const subject = { ...verifiedIdentity, emailIdentityRevision: 0 };
     expect(quizEdgePassSubjectSchema.parse(subject)).toEqual(subject);
     expect(quizEdgePassSubjectSchema.safeParse(identity).success).toBe(false);
+    expect(quizEdgePassSubjectSchema.safeParse(verifiedIdentity).success).toBe(
+      false
+    );
+    expect(
+      quizEdgePassSubjectSchema.safeParse({
+        ...subject,
+        emailIdentityRevision: -1,
+      }).success
+    ).toBe(false);
     expect(
       quizEdgePassSubjectSchema.safeParse({ ...subject, customerId: 'invalid' })
         .success

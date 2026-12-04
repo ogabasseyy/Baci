@@ -10,6 +10,10 @@ import {
 } from './jumia-preflight-bounded-json';
 import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
 import {
+  MAX_JUMIA_EXPO_RECIPIENTS,
+  projectJumiaExpoTickets,
+} from './web-order-expo-ticket-projection';
+import {
   isBoundedJumiaStorageKey,
   isJumiaOrderUuid,
 } from './web-order-sync-selection';
@@ -28,7 +32,6 @@ type NotificationWork = Readonly<{
 
 const HELD = Object.freeze({ kind: 'held' } as const);
 const EXPO_SEND_URL = 'https://exp.host/--/api/v2/push/send';
-const MAX_RECIPIENTS = 100;
 const MAX_MESSAGE_BYTES = 4096;
 const MAX_POST_BYTES = 64 * 1024;
 const MAX_CLAIM_MS = 5 * 60_000;
@@ -77,31 +80,13 @@ const messageShape = z.object({
     .length(3)
     .regex(/^[A-Z]{3}$/),
 });
-const okTicket = z.strictObject({
-  status: z.literal('ok'),
-  // Opaque provider IDs, not UUIDs or registration tokens.
-  id: z
-    .string()
-    .min(1)
-    .max(128)
-    .refine((value) => !/[^A-Za-z0-9._~:+/=-]/.test(value)),
-});
-const ticketEnvelope = z.strictObject({
-  data: z.union([okTicket, z.array(okTicket).max(MAX_RECIPIENTS)]),
-  errors: z.tuple([]).optional(),
-});
-
 type ExpoAcceptance =
   | typeof HELD
-  | Readonly<{
-      kind: 'expo-accepted';
-      claim: NotificationWork['claim'];
-      payloadSha256: string;
-      tickets: readonly Readonly<{
-        registrationId: string;
-        ticketId: string;
-      }>[];
-    }>;
+  | (NonNullable<ReturnType<typeof projectJumiaExpoTickets>> &
+      Readonly<{
+        claim: NotificationWork['claim'];
+        payloadSha256: string;
+      }>);
 
 type Prepared = Readonly<{
   sendOnce: (signal: AbortSignal) => Promise<ExpoAcceptance>;
@@ -174,13 +159,12 @@ export function prepareJumiaWebOrderExpoAcceptance(
             return HELD;
           const decoded = parseBoundedUniqueJumiaJson(raw.text);
           if (!decoded || !remaining()) return HELD;
-          const tickets = correlateTickets(decoded.body, prepared);
-          if (!tickets || !remaining()) return HELD;
+          const projection = projectJumiaExpoTickets(decoded.body, prepared);
+          if (!projection || !remaining()) return HELD;
           return Object.freeze({
-            kind: 'expo-accepted',
+            ...projection,
             claim: prepared.claim,
             payloadSha256: prepared.payloadSha256,
-            tickets,
           });
         } catch {
           // An error is not evidence of non-delivery, and raw replies may
@@ -217,7 +201,7 @@ function projectExpoWork(work: NotificationWork) {
   if (
     !Array.isArray(recipients) ||
     recipients.length < 1 ||
-    recipients.length > MAX_RECIPIENTS
+    recipients.length > MAX_JUMIA_EXPO_RECIPIENTS
   )
     return null;
   const claim = claimShape.safeParse(work.claim);
@@ -271,30 +255,4 @@ function projectExpoWork(work: NotificationWork) {
     payload,
     payloadSha256: createHash('sha256').update(payload).digest('hex'),
   };
-}
-
-function correlateTickets(
-  body: unknown,
-  {
-    registrations,
-    devices,
-  }: { registrations: readonly string[]; devices: readonly string[] }
-) {
-  const parsed = ticketEnvelope.safeParse(body);
-  if (!parsed.success) return null;
-  const tickets = Array.isArray(parsed.data.data)
-    ? parsed.data.data
-    : [parsed.data.data];
-  if (
-    tickets.length !== registrations.length ||
-    // Even a bare or embedded token body can reconstruct a recipient token.
-    tickets.some(({ id }) => devices.some((device) => id.includes(device))) ||
-    new Set(tickets.map(({ id: ticketId }) => ticketId)).size !== tickets.length
-  )
-    return null;
-  return Object.freeze(
-    tickets.map(({ id: ticketId }, index) =>
-      Object.freeze({ registrationId: registrations[index], ticketId })
-    )
-  );
 }

@@ -22,7 +22,6 @@ VERSIONS = ("20261022133541", "20261202222529", "20261203020137", "2026120302013
             "20261203035336", "20261203035345", "20261203035356")
 CLAIM = "SELECT public.claim_jumia_export_preflight('production');"
 
-
 def worker(seconds=15):
     return f"""
     SET SESSION AUTHORIZATION authenticator;
@@ -35,12 +34,10 @@ def worker(seconds=15):
     END $$;
     """
 
-
 def finish(claim):
     # Only runner-created UUIDs and fixed synthetic fixture strings.
     return worker() + f"""SELECT public.finish_jumia_export_preflight(
         '{json.dumps(claim)}','{{"kind":"absent"}}');"""
-
 
 def seed(sql, name, with_destination=True):
     merchant, user, grant, integration, category, batch = [str(uuid.uuid4()) for _ in range(6)]
@@ -69,7 +66,6 @@ def seed(sql, name, with_destination=True):
         sql(f"INSERT INTO jumia_pf.destination(batch_id,environment,authorization_id)"
             f" VALUES('{batch}','production','{grant}')")
     return batch, merchant, user, integration
-
 
 def delayed_conflicts(sql, batch, merchant):
     # Pause on the second ordered INSERT, after eligibility and the unique prefix.
@@ -105,11 +101,9 @@ def delayed_conflicts(sql, batch, merchant):
         print(mode, "expired inside unique insertion: no terminal mutation or partial ownership")
     sql(f"DROP TRIGGER delay_conflict ON jumia_pf.reservation; UPDATE merchants SET plan_expires_at=NULL WHERE id='{merchant}'")
 
-
 def send(proc, statement):
     proc.stdin.write(statement + "\n")
     proc.stdin.flush()
-
 
 def line(proc):
     if not select.select([proc.stdout], [], [], 6)[0]:
@@ -118,7 +112,6 @@ def line(proc):
     if not result:
         raise RuntimeError("holder returned no witness")
     return result
-
 
 def release_when_blocked(proc):
     send(proc, """
@@ -135,7 +128,6 @@ def release_when_blocked(proc):
       SELECT 'released';
     """)
     assert line(proc) == "released"
-
 
 def test(sql, holder, proof_only=False, proof_check="all"):
     sql((HERE / "jumia_export_preflight_fixture.inc.sql").read_text())
@@ -265,7 +257,6 @@ def test(sql, holder, proof_only=False, proof_check="all"):
             assert line(proc) == "done"
         assert json.loads(sql(worker() + CLAIM))["batchId"] == e
         print("Otherwise due first claim skips held deactivation, succeeds only after rollback")
-
 
 def main():
     if not __debug__:

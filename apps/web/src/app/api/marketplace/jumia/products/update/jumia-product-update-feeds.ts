@@ -7,7 +7,10 @@ import {
   resolveSalePrice,
   type SalePriceResult,
 } from './jumia-product-update-sale-price';
-import { getJumiaOAuthScopeError } from './verify-jumia-update-oauth-scope';
+import {
+  getJumiaOAuthScopeError,
+  type RetainedJumiaUpdateOAuthScope,
+} from './verify-jumia-update-oauth-scope';
 
 export function getJumiaProductUpdateReadinessErrors(
   mappings: Array<{ jumia_product_id: string | null }>,
@@ -132,7 +135,8 @@ export async function pushStatusUpdates(
   mappings: IntegrationScopedMapping[],
   isActive: boolean,
   feedIds: string[],
-  feedErrors: string[]
+  feedErrors: string[],
+  retainedScope?: RetainedJumiaUpdateOAuthScope
 ): Promise<void> {
   const readyMappings = mappings.filter((mapping) => mapping.jumia_product_id);
   if (readyMappings.length !== mappings.length) {
@@ -144,7 +148,11 @@ export async function pushStatusUpdates(
     return;
   }
 
-  const scopeError = await getJumiaOAuthScopeError(client, 'Status');
+  const scopeError = await getJumiaOAuthScopeError(
+    client,
+    'Status',
+    retainedScope
+  );
   if (scopeError) {
     feedErrors.push(scopeError);
     return;
@@ -182,7 +190,8 @@ export async function pushPriceUpdates(
   },
   currency: string,
   feedIds: string[],
-  feedErrors: string[]
+  feedErrors: string[],
+  retainedScope?: RetainedJumiaUpdateOAuthScope
 ): Promise<{ submittedSkus: string[] }> {
   const readyMappings = mappings.filter((mapping) => mapping.jumia_product_id);
   if (readyMappings.length !== mappings.length) {
@@ -194,7 +203,11 @@ export async function pushPriceUpdates(
     return { submittedSkus: [] };
   }
 
-  const scopeError = await getJumiaOAuthScopeError(client, 'Price');
+  const scopeError = await getJumiaOAuthScopeError(
+    client,
+    'Price',
+    retainedScope
+  );
   if (scopeError) {
     feedErrors.push(scopeError);
     return { submittedSkus: [] };

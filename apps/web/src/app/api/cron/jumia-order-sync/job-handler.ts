@@ -73,7 +73,8 @@ export function createJumiaOrderSyncPost(config: {
         clearTimeout(timer);
       }
     } catch {
-      // This scheduler response never exposes provider or tenant data.
+      // Keep diagnostics free of request, credential, provider and tenant data.
+      console.error('[Jumia order sync] Unexpected scheduler failure');
       return unavailable();
     }
   };

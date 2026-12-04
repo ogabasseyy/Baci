@@ -118,6 +118,22 @@ describe('fixed Jumia order-sync cron', () => {
     }
   });
 
+  it('logs only a fixed diagnostic on an unexpected job failure', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { handler } = configure({
+      run: vi.fn().mockRejectedValue(new Error('private synthetic detail')),
+    });
+
+    expect((await POST(request())).status).toBe(503);
+    expect(log).not.toHaveBeenCalled();
+    const response = await handler(request());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ status: 'unavailable' });
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      '[Jumia order sync] Unexpected scheduler failure'
+    );
+  });
+
   it('does not start work when the request was already aborted', async () => {
     const controller = new AbortController();
     controller.abort();

@@ -104,7 +104,8 @@ vi.mock('./jumia-product-update-feeds', async () => {
 vi.mock('@/lib/jumia/jumia-marketplace-currency', () => ({
   loadJumiaMarketplaceCurrency: vi.fn(),
 }));
-vi.mock('@/lib/jumia/helpers', () => ({
+vi.mock('@/lib/jumia/helpers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/jumia/helpers')>()),
   JumiaApiError: class extends Error {
     status: number;
     constructor(status: number, message: string) {

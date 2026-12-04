@@ -118,6 +118,8 @@ export async function POST(request: NextRequest) {
       }
       throw err;
     }
+    // Retained quota is deliberately opt-in. When retainedWebQuotaEnabled is
+    // false the binder leaves the existing authorized Web client unchanged.
     bindRetainedJumiaWebClient(jumiaClient, 'actions', request.signal);
 
     // Get item IDs if not provided

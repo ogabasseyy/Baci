@@ -142,7 +142,6 @@ it('is hard-off without a trusted dependency object or without its approval', as
 
   await expect(run(input)).resolves.toEqual({ kind: 'disabled' });
   await expect(run(input, dependencies)).resolves.toEqual({ kind: 'disabled' });
-
   expect(mock.cronSecret).not.toHaveBeenCalled();
   expect(mock.sign).not.toHaveBeenCalled();
   expect(mock.client).not.toHaveBeenCalled();

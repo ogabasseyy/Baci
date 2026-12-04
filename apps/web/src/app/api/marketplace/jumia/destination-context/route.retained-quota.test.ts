@@ -143,7 +143,6 @@ describe('destination context shared quota cutover', () => {
     });
 
     const response = await GET(request());
-
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(expected);
     expect(mocks.legacyLimiter).toHaveBeenCalledExactlyOnceWith(merchantId);
@@ -169,7 +168,6 @@ describe('destination context shared quota cutover', () => {
     });
 
     const response = await GET(request());
-
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(expected);
     expect(query.eq.mock.calls).toEqual([
@@ -220,7 +218,6 @@ describe('destination context shared quota cutover', () => {
     });
 
     const response = await GET(request(controller.signal));
-
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
       error: 'Jumia destinations unavailable',
@@ -265,7 +262,6 @@ describe('destination context shared quota cutover', () => {
     );
 
     const response = await GET(request());
-
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
       error: 'Jumia destinations unavailable',
@@ -297,7 +293,6 @@ describe('destination context shared quota cutover', () => {
         data: integration({ shop_id: null }),
         error: null,
       });
-
     expect((await GET(request())).status).toBe(status);
     expect(mocks.reserve).not.toHaveBeenCalled();
     expect(mocks.send).not.toHaveBeenCalled();

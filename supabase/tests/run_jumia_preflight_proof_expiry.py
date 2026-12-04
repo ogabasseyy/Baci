@@ -3,7 +3,6 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import uuid
 
-
 def install_receipt(sql, batch, expiry):
     # Only internal test-generated UUIDs/deadline expressions. Bypass provider
     # issuance for the consumer race (the SQL proof suite tests issuance).
@@ -20,7 +19,6 @@ def install_receipt(sql, batch, expiry):
         CROSS JOIN receipt r WHERE b.id='{batch}'
         RETURNING extract(epoch FROM proof_expires_at);
     """)
-
 
 def receipt_expiry_during_conflict(sql, holder, seed, worker, send, line, claim):
     winner, merchant, user, _ = seed(sql, "expiry-winner", with_destination=False)
@@ -75,7 +73,6 @@ def receipt_expiry_during_conflict(sql, holder, seed, worker, send, line, claim)
     print("Independent unique conflict: receipt expired while blocked; no terminal status or partial reservation")
     print("Acquired traversal can finish and claim another page after its original receipt expiry")
 
-
 def expired_attempts_do_not_fill_shortlist(sql, seed, worker, claim):
     for i in range(16):
         expired, _, _, _ = seed(sql, f"shortlist-expired-{i}", with_destination=False)
@@ -89,7 +86,6 @@ def expired_attempts_do_not_fill_shortlist(sql, seed, worker, claim):
         assert result and json.loads(result)["batchId"] == target, "expired contender starved the bounded shortlist"
     print("Expired unacquired destinations are absent from the bounded candidate shortlist")
 
-
 def bounded_worker_order(sql, seed, worker, claim):
     continuing, merchant, user, _ = seed(sql, "continuing-order", with_destination=False)
     install_receipt(sql, continuing, "clock_timestamp()+interval '20 seconds'")
@@ -101,7 +97,6 @@ def bounded_worker_order(sql, seed, worker, claim):
     assert sibling["batchId"] == continuing and sibling["itemId"] != first_page["itemId"]
     assert sql(worker() + f"""SELECT public.finish_jumia_export_preflight(
       '{json.dumps(sibling)}','{{"kind":"absent"}}');""") == "t"
-
     earliest, _, _, _ = seed(sql, "cold-order-earliest", with_destination=False)
     batches = [earliest]
     install_receipt(sql, earliest, "clock_timestamp()+interval '20 seconds'")
@@ -122,7 +117,6 @@ def bounded_worker_order(sql, seed, worker, claim):
     sql(f"UPDATE public.jumia_product_export_batches SET status='preflight_blocked' WHERE id IN ({batch_ids})")
     print("A due continuation still runs, then the earliest eligible cold claim wins deterministically with a full queue")
 
-
 def proof_writer(context, batch, receipt):
     return f"""
       SET SESSION AUTHORIZATION authenticator;
@@ -135,7 +129,6 @@ def proof_writer(context, batch, receipt):
       END $$;
     """
 
-
 def enroll_batch(sql, seed, name):
     batch, merchant, user, integration = seed(sql, name, with_destination=False)
     sql(f"""
@@ -147,7 +140,6 @@ def enroll_batch(sql, seed, name):
     """)
     return batch, merchant, user
 
-
 def insert_receipt(sql, scope, seconds, observed="clock_timestamp()"):
     ident = uuid.uuid4()
     deadline = sql(f"""
@@ -158,21 +150,17 @@ def insert_receipt(sql, scope, seconds, observed="clock_timestamp()"):
     """)
     return ident, deadline
 
-
 def stamp(batch, receipt):
     return proof_writer("stamp-receipt", batch, receipt) + f"SELECT public.stamp_jumia_preflight_proof('{receipt}');"
-
 
 def issuer_scope(sql, batch):
     # Synthetic issuer setup only: use the protected evidence for the chosen
     # fixture batch. Production proof discovery and worker claim stay untargeted.
     return sql(f"SELECT jumia_pf.proof_scope('{batch}','production')")
 
-
 def cancel(sql, batch, merchant, user):
     assert sql(f"""SET request.jwt.claim.sub='{user}'; SET ROLE authenticated;
       SELECT status FROM public.cancel_jumia_product_export_batch('{merchant}','{batch}');""") == "cancelled"
-
 
 def stale_cold_shortlist(sql, seed, worker, claim):
     older = [enroll_batch(sql, seed, f"cold-source-drift-{i}") for i in range(8)]
@@ -189,7 +177,6 @@ def stale_cold_shortlist(sql, seed, worker, claim):
         assert deadline == same_deadline
         assert sql(stamp(batch, stale)) == "t"
         sql(f"UPDATE public.products SET sku='drift-'||sku WHERE merchant_id='{old_merchant}'")
-
     assert not sql(worker() + claim), "only eight candidates may be validated by the first call"
     next_claim = sql(worker() + claim)
     assert next_claim and json.loads(next_claim)["batchId"] == healthy, (
@@ -216,7 +203,6 @@ def stale_cold_shortlist(sql, seed, worker, claim):
     assert json.loads(sql(worker() + claim))["batchId"] == restored
     cancel(sql, restored, restored_merchant, restored_user)
     print("Eight stale cold receipts did not starve the healthy ninth; restored source required fresh evidence")
-
 
 def rejection_fences(sql, holder, seed, worker, send, line, claim):
     batch, merchant, user = enroll_batch(sql, seed, "cold-transient-fences")
@@ -264,7 +250,6 @@ def rejection_fences(sql, holder, seed, worker, send, line, claim):
     cancel(sql, batch, merchant, user)
     print("Transient lock/plan denials did not retire proof; a late JWT expiry rolled back the attempted exclusion")
 
-
 def real_receipt_races(sql, holder, seed, worker, send, line, claim):
     def enrolled_batch(name):
         batch, merchant, user = enroll_batch(sql, seed, name)
@@ -272,7 +257,6 @@ def real_receipt_races(sql, holder, seed, worker, send, line, claim):
                     "SELECT public.read_jumia_preflight_proof_candidate('production');")
         assert json.loads(scope)["batchId"] == batch
         return batch, merchant, user, scope
-
     batch, merchant, user, scope = enrolled_batch("cold-claim-winner")
     old, expiry = insert_receipt(sql, scope, 2)
     assert sql(stamp(batch, old)) == "t"
@@ -308,7 +292,6 @@ def real_receipt_races(sql, holder, seed, worker, send, line, claim):
     assert sql(f"SELECT acquired AND proof_receipt_id='{first}' FROM jumia_pf.destination WHERE batch_id='{batch}'") == "t"
     cancel(sql, batch, merchant, user)
     print("Independent sessions: an acquired winner stays fenced and concurrent recovery has one immutable winner")
-
 
 def proof_expiry_checks(sql, holder, seed, worker, send, line, claim, check):
     if check in ("all", "race"):

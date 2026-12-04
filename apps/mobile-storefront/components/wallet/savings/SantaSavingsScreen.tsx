@@ -78,7 +78,9 @@ export function SantaSavingsScreen() {
                 : 'Reach your challenge target to unlock your letter.'}
             </Text>
           )}
-          {data.phase === 'open' && plan.saved < plan.devicePrice ? (
+          {data.phase === 'open' &&
+          !plan.decision &&
+          plan.saved < plan.devicePrice ? (
             <SantaButton
               label="Open savings in Wallet"
               onPress={() =>
@@ -95,7 +97,7 @@ export function SantaSavingsScreen() {
               plan={plan}
               identity={{ merchantId, merchantSlug, userId }}
               onClose={() => setLetterOpen(false)}
-              onSubmitted={() => void campaign.refetch()}
+              onRefresh={() => void campaign.refetch()}
             />
           ) : null}
         </View>

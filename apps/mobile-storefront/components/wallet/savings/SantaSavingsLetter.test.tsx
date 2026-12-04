@@ -1,0 +1,145 @@
+import { beforeEach, expect, it, jest } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import type { ComponentProps } from 'react';
+import type { ChatModal } from '@/components/chat/ChatModal';
+import { submitSantaLetter } from '@/lib/santa-savings';
+import { SantaSavingsLetter } from './SantaSavingsLetter';
+
+jest.mock('@/lib/santa-savings', () => ({ submitSantaLetter: jest.fn() }));
+
+jest.mock('@/components/chat/ChatModal', () => {
+  const { Button, Text, TextInput } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    ChatModal: ({
+      messages,
+      input,
+      composerAccessory,
+      composerDisabled,
+      onSend,
+      onChangeInput,
+    }: ComponentProps<typeof ChatModal>) => (
+      <>
+        {messages.map((message) => (
+          <Text key={message.id}>{message.text}</Text>
+        ))}
+        {composerAccessory}
+        {!composerDisabled && (
+          <TextInput
+            value={input}
+            onChangeText={onChangeInput}
+            accessibilityLabel="Letter draft"
+          />
+        )}
+        {!composerDisabled && (
+          <Button title="Send" onPress={() => onSend(input)} />
+        )}
+      </>
+    ),
+  };
+});
+
+const draft =
+  'Dear Santa, I’ve saved toward the QA phone. Would you consider my wish?';
+
+function renderLetter(requiresGoodDeed: boolean) {
+  const refresh = jest.fn();
+  render(
+    <SantaSavingsLetter
+      identity={{ merchantSlug: 'ogabassey', userId: 'qa-shopper' }}
+      onClose={jest.fn()}
+      onRefresh={refresh}
+      plan={{
+        goalId: 'qa-goal',
+        device: 'QA phone',
+        devicePrice: 1000,
+        saved: 950,
+        target: 800,
+        targetPercent: 80,
+        canWrite: true,
+        decision: null,
+        verifiedAmount: null,
+        requiresGoodDeed,
+      }}
+    />
+  );
+  return refresh;
+}
+
+beforeEach(() => {
+  jest.mocked(submitSantaLetter).mockReset();
+});
+
+it('retries the same draft after a network error and disables the composer after approval', async () => {
+  jest
+    .mocked(submitSantaLetter)
+    .mockRejectedValueOnce(new Error('disconnected'))
+    .mockResolvedValueOnce({ decision: 'approved', verifiedAmount: 950 });
+  const refresh = renderLetter(false);
+  fireEvent.press(screen.getByText('Send'));
+  expect(await screen.findByText(/couldn’t send your letter/)).toBeTruthy();
+  expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
+
+  fireEvent.press(screen.getByText('Send'));
+  expect(await screen.findByText(/letter was approved/)).toBeTruthy();
+  expect(submitSantaLetter).toHaveBeenLastCalledWith(expect.any(Object), {
+    letter: draft,
+  });
+  expect(screen.queryByLabelText('Letter draft')).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('submits a good deed with a reviewed letter and disables the composer', async () => {
+  jest
+    .mocked(submitSantaLetter)
+    .mockResolvedValueOnce({ decision: 'review', verifiedAmount: 800 });
+  renderLetter(true);
+  fireEvent.press(screen.getByText('Send'));
+  expect(await screen.findByText(/Tell me one good thing/)).toBeTruthy();
+  expect(submitSantaLetter).not.toHaveBeenCalled();
+
+  fireEvent.changeText(
+    screen.getByLabelText('Letter draft'),
+    'I helped my neighbour.'
+  );
+  fireEvent.press(screen.getByText('Send'));
+  expect(await screen.findByText(/team for review/)).toBeTruthy();
+  expect(submitSantaLetter).toHaveBeenCalledWith(expect.any(Object), {
+    letter: draft,
+    goodDeed: 'I helped my neighbour.',
+  });
+  expect(screen.queryByLabelText('Letter draft')).toBeNull();
+});
+
+it('keeps a letter editable when current savings requires a good deed', async () => {
+  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
+    Object.assign(new Error('stale'), {
+      code: 'SANTA_GOOD_DEED_REQUIRED',
+    })
+  );
+  renderLetter(false);
+  fireEvent.press(screen.getByText('Send'));
+
+  expect(await screen.findByText(/Tell me one good thing/)).toBeTruthy();
+  fireEvent.press(screen.getByText('Edit letter'));
+  expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
+});
+
+it('restores the first message and refreshes progress when the target is no longer met', async () => {
+  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
+    Object.assign(new Error('stale'), {
+      code: 'SANTA_TARGET_NOT_REACHED',
+    })
+  );
+  const refresh = renderLetter(true);
+  fireEvent.press(screen.getByText('Send'));
+  fireEvent.changeText(
+    screen.getByLabelText('Letter draft'),
+    'I helped my neighbour.'
+  );
+  fireEvent.press(screen.getByText('Send'));
+
+  expect(await screen.findByText(/Reach your challenge target/)).toBeTruthy();
+  expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
+  expect(refresh).toHaveBeenCalledTimes(1);
+});

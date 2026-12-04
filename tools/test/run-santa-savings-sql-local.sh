@@ -151,6 +151,12 @@ BEGIN
   );
   IF first IS NULL THEN RAISE EXCEPTION 'No existing goal RPC result'; END IF;
   BEGIN
+    UPDATE public.customer_savings_goals SET target_amount=800000 WHERE id=first;
+    RAISE EXCEPTION 'Expected the Santa device to be locked during the campaign';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'santa_savings_device_not_swappable' THEN RAISE; END IF;
+  END;
+  BEGIN
     PERFORM public.create_customer_savings_goal(
       a,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
       'manual',NULL,now(),now(),NULL,NULL,0,'{"santaSavingsTargetPercent":80}','','test-duplicate-a','test-duplicate-a'
@@ -263,6 +269,10 @@ BEGIN
   UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '2 days',closes_at=now()-interval '1 day' WHERE merchant_id=m;
   IF public.get_santa_savings_campaign(m)->>'phase' <> 'closed' THEN
     RAISE EXCEPTION 'Expected closed campaign';
+  END IF;
+  UPDATE public.customer_savings_goals SET target_amount=800000 WHERE id=first;
+  IF (SELECT target_amount FROM public.customer_savings_goals WHERE id=first) IS DISTINCT FROM 800000 THEN
+    RAISE EXCEPTION 'An expired campaign must allow ordinary device changes';
   END IF;
 END;
 $$;

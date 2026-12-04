@@ -1,0 +1,65 @@
+import { expect, it, jest } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { useSantaSavings } from '@/lib/santa-savings';
+import { SantaSavingsScreen } from './SantaSavingsScreen';
+
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('expo-image', () => ({ Image: () => null }));
+jest.mock('@/components/ui/AppKeyboardAwareScrollView', () => ({
+  __esModule: true,
+  default: ({ children }: { children: import('react').ReactNode }) => children,
+}));
+jest.mock('./SantaSavingsLetter', () => ({ SantaSavingsLetter: () => null }));
+jest.mock('@/lib/santa-savings', () => ({
+  SANTA_DATES: '7–25 December 2026',
+  SANTA_TARGETS: [80, 95],
+  useSantaSavings: jest.fn(),
+}));
+
+function mockCampaign(data: object) {
+  jest.mocked(useSantaSavings).mockReturnValue({
+    campaign: { data },
+    userId: 'qa-shopper',
+    merchantSlug: 'ogabassey',
+  } as ReturnType<typeof useSantaSavings>);
+}
+
+it('shows the scheduled opening and hides enrollment before the campaign', () => {
+  mockCampaign({ phase: 'upcoming', plan: null });
+  render(<SantaSavingsScreen />);
+  expect(screen.getByText(/opens on 7 December/)).toBeTruthy();
+  expect(
+    screen.queryByRole('button', { name: 'Choose your device' })
+  ).toBeNull();
+});
+
+it('passes the selected target to the device picker during the campaign', () => {
+  mockCampaign({ phase: 'open', plan: null });
+  render(<SantaSavingsScreen />);
+  fireEvent.press(screen.getByRole('button', { name: '95% savings target' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Choose your device' }));
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/wallet/savings/start',
+    params: { santaTarget: '95' },
+  });
+});
+
+it('does not invite a top-up for a letter that already received a verdict', () => {
+  mockCampaign({
+    phase: 'open',
+    plan: {
+      device: 'QA phone',
+      saved: 950,
+      target: 900,
+      devicePrice: 1000,
+      targetPercent: 90,
+      decision: 'approved',
+    },
+  });
+  render(<SantaSavingsScreen />);
+  expect(screen.getByText(/letter was approved/)).toBeTruthy();
+  expect(
+    screen.queryByRole('button', { name: 'Open savings in Wallet' })
+  ).toBeNull();
+});

@@ -1,8 +1,15 @@
 import type { FlashListRef } from '@shopify/flash-list';
 import { useRef, useState } from 'react';
-import { Keyboard, type TextInputInstance } from 'react-native';
+import {
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  type TextInputInstance,
+} from 'react-native';
 import { ChatModal } from '@/components/chat/ChatModal';
 import type { ChatMessage } from '@/components/chat/types';
+import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { type SantaSavingsPlan, submitSantaLetter } from '@/lib/santa-savings';
 
@@ -11,12 +18,12 @@ type Identity = Parameters<typeof submitSantaLetter>[0];
 export function SantaSavingsLetter({
   identity,
   onClose,
-  onSubmitted,
+  onRefresh,
   plan,
 }: {
   identity: Identity;
   onClose: () => void;
-  onSubmitted: () => void;
+  onRefresh: () => void;
   plan: SantaSavingsPlan;
 }) {
   const flatListRef = useRef<FlashListRef<ChatMessage>>(null);
@@ -48,29 +55,40 @@ export function SantaSavingsLetter({
     ]);
   };
 
+  const askForGoodDeed = (draft: string) => {
+    setLetter(draft);
+    addMessage('user', draft);
+    addMessage(
+      'model',
+      'Tell me one good thing you did this year. I’ll share it with the team reviewing your letter.'
+    );
+    setInput('');
+  };
+
+  const editLetter = () => {
+    setInput(letter);
+    setLetter('');
+    setMessages((previous) => previous.slice(0, 1));
+  };
+
   async function send(text: string) {
-    if (pending.current || submitComplete.current || !text.trim()) return;
+    const message = text.trim();
+    if (pending.current || submitComplete.current || !message) return;
     if (!letter && plan.requiresGoodDeed) {
-      setLetter(text.trim());
-      addMessage('user', text.trim());
-      addMessage(
-        'model',
-        'Tell me one good thing you did this year. I’ll share it with the team reviewing your letter.'
-      );
-      setInput('');
+      askForGoodDeed(message);
       return;
     }
     pending.current = true;
     setIsLoading(true);
     try {
       const result = await submitSantaLetter(identity, {
-        letter: letter || text.trim(),
-        ...(letter ? { goodDeed: text.trim() } : {}),
+        letter: letter || message,
+        ...(letter ? { goodDeed: message } : {}),
       });
       submitComplete.current = true;
       setSubmitted(true);
       Keyboard.dismiss();
-      addMessage('user', text.trim());
+      addMessage('user', message);
       const verified = formatNgnCurrency(result.verifiedAmount);
       addMessage(
         'model',
@@ -79,14 +97,25 @@ export function SantaSavingsLetter({
           : `I verified ${verified} in your savings plan. I’ve sent your letter to the Ogabassey team for review.`
       );
       setInput('');
-      onSubmitted();
+      onRefresh();
     } catch (error) {
-      addMessage(
-        'model',
-        error instanceof Error
-          ? error.message
-          : 'I couldn’t send your letter. Try again.'
-      );
+      const code =
+        error instanceof Error && 'code' in error ? error.code : null;
+      if (code === 'SANTA_GOOD_DEED_REQUIRED' && !letter) {
+        askForGoodDeed(message);
+      } else if (code === 'SANTA_TARGET_NOT_REACHED') {
+        if (letter) editLetter();
+        addMessage(
+          'model',
+          'Your savings changed. Reach your challenge target before sending your letter.'
+        );
+        onRefresh();
+      } else if (code === 'SANTA_CAMPAIGN_CLOSED') {
+        addMessage('model', 'The Santa Savings Challenge has closed.');
+        onRefresh();
+      } else {
+        addMessage('model', 'I couldn’t send your letter. Try again.');
+      }
     } finally {
       pending.current = false;
       setIsLoading(false);
@@ -99,6 +128,17 @@ export function SantaSavingsLetter({
       santaMode
       letterMode
       composerDisabled={submitted}
+      composerAccessory={
+        letter && !submitted && !isLoading ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={editLetter}
+            style={styles.editLetter}
+          >
+            <Text style={styles.editLabel}>Edit letter</Text>
+          </Pressable>
+        ) : null
+      }
       poweredByLabel="Powered by Ekaette"
       onClose={onClose}
       messages={messages}
@@ -113,3 +153,8 @@ export function SantaSavingsLetter({
     />
   );
 }
+
+const styles = StyleSheet.create({
+  editLetter: { alignSelf: 'flex-start', paddingVertical: 8 },
+  editLabel: { color: SANTA_SAVINGS_PALETTE.background, fontWeight: '600' },
+});

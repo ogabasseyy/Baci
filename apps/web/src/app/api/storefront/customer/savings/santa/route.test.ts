@@ -83,6 +83,32 @@ describe('Santa savings customer boundary', () => {
     );
     expect(response.status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
+    expect(resolveMerchant).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid CSRF before resolving a merchant', async () => {
+    csrf.mockResolvedValue({ valid: false });
+    const response = await POST(
+      new NextRequest(url, {
+        method: 'POST',
+        body: JSON.stringify({ letter: 'My letter' }),
+      })
+    );
+    expect(response.status).toBe(403);
+    expect(resolveMerchant).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('does not expose a database error when campaign lookup fails', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'internal query detail' },
+    });
+    const response = await GET(new NextRequest(url));
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: 'Santa Savings is temporarily unavailable.',
+    });
   });
 
   it('returns a recoverable conflict if the good deed is missing', async () => {

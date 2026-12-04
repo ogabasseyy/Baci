@@ -135,6 +135,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     if (error) {
       const rpcError = toSavingsRpcError(error);
+      if (rpcError?.message === 'santa_savings_device_not_swappable') {
+        return NextResponse.json(
+          {
+            code: 'SANTA_DEVICE_SWAP_LOCKED',
+            error:
+              'Your Santa Savings device stays fixed until the letter deadline.',
+          },
+          { status: 409 }
+        );
+      }
       const status = mapSavingsRpcErrorStatus(
         rpcError?.message ?? '',
         rpcError?.code

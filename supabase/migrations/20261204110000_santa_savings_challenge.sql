@@ -131,6 +131,27 @@ CREATE TRIGGER register_santa_savings_goal
   FOR EACH ROW WHEN (NEW.metadata ? 'santaSavingsTargetPercent')
   EXECUTE FUNCTION public.register_santa_savings_goal();
 
+CREATE FUNCTION public.keep_santa_savings_device() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.santa_savings_entries e
+    JOIN public.santa_savings_campaigns c ON c.merchant_id = e.merchant_id
+    WHERE e.goal_id = OLD.id AND e.merchant_id = OLD.merchant_id
+      AND clock_timestamp() < c.closes_at
+  ) THEN RAISE EXCEPTION 'santa_savings_device_not_swappable'; END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.keep_santa_savings_device() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER keep_santa_savings_device
+  BEFORE UPDATE OF product_id, variant_id, target_amount ON public.customer_savings_goals
+  FOR EACH ROW WHEN (
+    NEW.product_id IS DISTINCT FROM OLD.product_id OR NEW.variant_id IS DISTINCT FROM OLD.variant_id
+    OR NEW.target_amount IS DISTINCT FROM OLD.target_amount
+  )
+  EXECUTE FUNCTION public.keep_santa_savings_device();
+
 CREATE FUNCTION public.get_santa_savings_campaign(p_merchant_id uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE

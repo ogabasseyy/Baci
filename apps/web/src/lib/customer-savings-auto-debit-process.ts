@@ -60,7 +60,7 @@ export async function processSavingsGoal(
   goal: DueSavingsGoalRow
 ): Promise<GoalChargeResult> {
   const periodKey = getSavingsAutoDebitPeriodKey(goal, input.now);
-  if (!periodKey) {
+  if (!periodKey || hasSantaSavingsDebitExpired(goal)) {
     return {
       goalId: goal.id,
       idempotencyKey: '',
@@ -106,6 +106,15 @@ export async function processSavingsGoal(
     savedPaymentMethodId: goal.saved_payment_method_id,
     supabase: input.supabase,
   })) as SavedChargeMethod | null;
+  if (hasSantaSavingsDebitExpired(goal)) {
+    return {
+      goalId: goal.id,
+      idempotencyKey,
+      reference,
+      reason: 'not_due',
+      status: 'skipped',
+    };
+  }
   if (
     !savedMethod?.authorization_code ||
     !savedMethod.provider_customer_email
@@ -162,11 +171,35 @@ export async function processSavingsGoal(
   }
   const contributionId = contribution.id;
 
+  // A run can cross midnight during the database writes. Void the prepared
+  // rows here because no request has been sent to the payment provider.
+  if (hasSantaSavingsDebitExpired(goal)) {
+    const updatedAt = new Date().toISOString();
+    const [transactionResult, contributionResult] = await Promise.all([
+      input.supabase
+        .from('transactions')
+        .update({ status: 'cancelled', updated_at: updatedAt })
+        .eq('id', transactionId),
+      input.supabase
+        .from('customer_savings_contributions')
+        .update({ status: 'cancelled', updated_at: updatedAt })
+        .eq('id', contributionId),
+    ]);
+    const error = transactionResult.error ?? contributionResult.error;
+    if (error)
+      throw new Error(
+        error.message ?? 'Failed to cancel expired Santa Savings debit'
+      );
+    return {
+      goalId: goal.id,
+      idempotencyKey,
+      reference,
+      reason: 'not_due',
+      status: 'skipped',
+    };
+  }
   let charge: PaystackResult<ChargeAuthorizationResponse>;
   try {
-    if (hasSantaSavingsDebitExpired(goal)) {
-      throw new Error('Santa Savings ended before the scheduled charge');
-    }
     charge = await input.chargeAuthorizationFn({
       amount: Math.round(amount * 100),
       authorization_code: savedMethod.authorization_code,

@@ -25,24 +25,23 @@ function failure(status: number, error: string, code?: string) {
   );
 }
 
-async function getContext(request: NextRequest) {
+async function authenticateCustomer(request: NextRequest) {
   const auth = await authenticateApiRequest(request);
-  if (auth.error || !auth.user || !auth.supabase) {
-    return {
-      response: failure(401, 'Sign in to open the Santa Savings Challenge.'),
-    };
-  }
+  return auth.error || !auth.user ? null : auth.supabase;
+}
+
+async function resolveMerchant(request: NextRequest, supabase: SupabaseClient) {
   const parsed = customerSavingsGoalsQuerySchema.safeParse(
     getSavingsIdentifierParams(request.nextUrl.searchParams)
   );
   if (!parsed.success) return { response: failure(400, 'Invalid storefront.') };
   const merchant = await resolveWalletTopUpMerchant<{ id: string }>(
-    auth.supabase,
+    supabase,
     parsed.data,
     'id'
   );
   if (!merchant) return { response: failure(404, 'Storefront not found.') };
-  return { merchantId: merchant.id, supabase: auth.supabase };
+  return { merchantId: merchant.id };
 }
 
 function rpcFailure(error: { message: string; code?: string }) {
@@ -63,9 +62,12 @@ async function readCampaign(supabase: SupabaseClient, merchantId: string) {
 
 export async function GET(request: NextRequest) {
   try {
-    const context = await getContext(request);
+    const supabase = await authenticateCustomer(request);
+    if (!supabase)
+      return failure(401, 'Sign in to open the Santa Savings Challenge.');
+    const context = await resolveMerchant(request, supabase);
     if (context.response) return context.response;
-    return await readCampaign(context.supabase, context.merchantId);
+    return await readCampaign(supabase, context.merchantId);
   } catch {
     return failure(500, 'Santa Savings is temporarily unavailable.');
   }
@@ -73,8 +75,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const context = await getContext(request);
-    if (context.response) return context.response;
+    const supabase = await authenticateCustomer(request);
+    if (!supabase)
+      return failure(401, 'Sign in to open the Santa Savings Challenge.');
     const csrf = await checkCsrfProtection(request);
     if (!csrf.valid)
       return csrf.response ?? failure(403, 'Request could not be verified.');
@@ -86,15 +89,14 @@ export async function POST(request: NextRequest) {
     const letter = sanitizeText(parsed.data.letter, 1500).trim();
     const goodDeed = sanitizeText(parsed.data.goodDeed ?? '', 1000).trim();
     if (!letter) return failure(400, 'Enter a valid Santa letter.');
+    const context = await resolveMerchant(request, supabase);
+    if (context.response) return context.response;
 
-    const { data, error } = await context.supabase.rpc(
-      'submit_santa_savings_letter',
-      {
-        p_good_deed: goodDeed || null,
-        p_letter: letter,
-        p_merchant_id: context.merchantId,
-      }
-    );
+    const { data, error } = await supabase.rpc('submit_santa_savings_letter', {
+      p_good_deed: goodDeed || null,
+      p_letter: letter,
+      p_merchant_id: context.merchantId,
+    });
     return error ? rpcFailure(error) : NextResponse.json(data, { headers });
   } catch {
     return failure(500, 'Santa Savings is temporarily unavailable.');

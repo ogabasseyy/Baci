@@ -1,6 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { TextInputInstance } from 'react-native';
 import {
   Keyboard,
@@ -33,6 +33,7 @@ interface ChatModalProps {
   poweredByLabel?: string;
   letterMode?: boolean;
   composerDisabled?: boolean;
+  composerAccessory?: ReactNode;
   messages: ChatMessage[];
   input: string;
   isLoading: boolean;
@@ -69,15 +70,12 @@ export function ChatModal({
   );
 }
 
-type ChatModalContentProps = Omit<ChatModalProps, 'visible' | 'onClose'> & {
-  onClose: () => void;
-};
-
 function ChatModalContent({
   santaMode,
   poweredByLabel = CHAT_POWERED_BY_LABEL,
   letterMode = false,
   composerDisabled = false,
+  composerAccessory,
   messages,
   input,
   isLoading,
@@ -88,7 +86,7 @@ function ChatModalContent({
   onChangeInput,
   onSuggestionPress,
   onScrollToBottom,
-}: ChatModalContentProps) {
+}: Omit<ChatModalProps, 'visible'>) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const insets = useSafeAreaInsets();
@@ -234,14 +232,16 @@ function ChatModalContent({
           ]}
           testID="chat-input-container"
         >
-          {!letterMode ? (
+          {letterMode ? (
+            composerAccessory
+          ) : (
             <ChatSuggestionsRow
               colors={colors}
               isLoading={isLoading}
               messagesCount={messages.length}
               onSuggestionPress={onSuggestionPress}
             />
-          ) : null}
+          )}
           {!composerDisabled ? (
             <View style={styles.inputRow}>
               <TextInput

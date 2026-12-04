@@ -1,4 +1,6 @@
 import 'server-only';
+import { createJumiaWebOrderCommitExecutor } from './web-order-commit-executor';
+import { createJumiaWebOrderExpoSettlement } from './web-order-expo-settlement';
 import { createJumiaWebOrderNotificationDelivery } from './web-order-notification-delivery';
 import {
   isBoundedJumiaStorageKey,
@@ -118,7 +120,9 @@ function dispose(session: Session, disposition: Disposition) {
  * emulated status, or public/signed fallback. */
 export function createJumiaWebNativeOAuthOrderNotification(
   acquireSession: Acquire,
-  sendNotification: DeliveryPorts['sendNotification']
+  sendNotification: DeliveryPorts['sendNotification'],
+  loadExpoWork?: Parameters<typeof createJumiaWebOrderExpoSettlement>[1],
+  requireCurrent?: () => void
 ) {
   const write: DeliveryPorts['write_jumia_order_scheduler_notification'] =
     async (op, args, signal) => {
@@ -204,5 +208,24 @@ export function createJumiaWebNativeOAuthOrderNotification(
   return createJumiaWebOrderNotificationDelivery({
     write_jumia_order_scheduler_notification: write,
     sendNotification,
+    expoTerminal: loadExpoWork
+      ? createJumiaWebOrderExpoSettlement(
+          createJumiaWebOrderCommitExecutor(async (signal) => {
+            const session = await acquireSession(signal);
+            return (
+              session && {
+                query: (sql, values) => session.query(sql, values),
+                getTransactionStatus: () => session.getTransactionStatus(),
+                dispose: (disposition) => {
+                  if (session.dispose(disposition) !== true)
+                    throw unconfirmed();
+                },
+              }
+            );
+          }),
+          loadExpoWork,
+          requireCurrent
+        )
+      : undefined,
   });
 }

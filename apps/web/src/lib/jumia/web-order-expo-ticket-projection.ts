@@ -67,7 +67,13 @@ export function projectJumiaExpoTickets(
     seen.add(ticketId);
     accepted.push(Object.freeze({ registrationId, ticketId }));
   }
-  if (accepted.length === 0) return null;
+  if (accepted.length === 0)
+    return rejected.length
+      ? ({
+          kind: 'expo-no-reachable-devices',
+          rejectedRegistrationIds: Object.freeze(rejected),
+        } as const)
+      : null;
   const tickets = Object.freeze(accepted);
   return rejected.length
     ? ({

@@ -51,9 +51,12 @@ export type JumiaWebOrderSyncPorts = Pick<
     signal: AbortSignal
   ) => Promise<
     | { status: 'delivered' }
+    | { status: 'no-reachable-devices' }
     | {
         status: 'claimed';
-        sendAndRecordOnce: (signal: AbortSignal) => Promise<boolean>;
+        sendAndRecordOnce: (
+          signal: AbortSignal
+        ) => Promise<boolean | 'no-reachable-devices'>;
       }
     | null
   >;

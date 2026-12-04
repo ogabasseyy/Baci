@@ -8,6 +8,7 @@ import {
   readStockSyncEnabled,
 } from './order-sync-mappers';
 import { getOrderItems } from './orders';
+import { settleJumiaClaimOnce } from './web-order-notification-delivery';
 import { isExactJumiaWebOrderScope } from './web-order-sync-credential';
 import type { JumiaWebOrderSyncPorts } from './web-order-sync-ports';
 import {
@@ -158,12 +159,7 @@ async function processSelection(
       signal
     );
     requireLive();
-    if (
-      claim?.status !== 'delivered' &&
-      (claim?.status !== 'claimed' ||
-        (await claim.sendAndRecordOnce(signal)) !== true)
-    )
-      return false;
+    if (!(await settleJumiaClaimOnce(claim, signal))) return false;
   }
   requireLive();
   // Never retry a lost or stale finish acknowledgment.

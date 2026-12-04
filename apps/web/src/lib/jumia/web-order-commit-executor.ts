@@ -1,5 +1,6 @@
 import 'server-only';
 import type { ExecuteJumiaOrderSql } from './web-order-durable-ports';
+import type { ExecuteJumiaExpoSql } from './web-order-expo-settlement';
 
 type Result = Readonly<{ command: string; rows: readonly unknown[] }>;
 type Disposition = 'reuse' | 'discard';
@@ -12,7 +13,7 @@ type Session = Readonly<{
   dispose: (disposition: Disposition) => void;
 }>;
 type Acquire = (signal: AbortSignal) => Promise<Session | null>;
-type Call = Parameters<ExecuteJumiaOrderSql>;
+type Call = Parameters<ExecuteJumiaOrderSql> | Parameters<ExecuteJumiaExpoSql>;
 
 const BEGIN = 'BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE';
 const DURABILITY = "SET LOCAL synchronous_commit = 'on'";
@@ -25,6 +26,11 @@ function unconfirmed() {
 // acquisition so a queued caller cannot change what the driver serializes.
 function statement([operation, args]: Call): [string, unknown[]] {
   switch (operation) {
+    case 'order_expo_terminal':
+      return [
+        'SELECT jumia_order_private.order_expo_terminal($1::text,$2::jsonb) AS result',
+        [args.action, JSON.stringify(args.request)],
+      ];
     case 'attest_work_window':
       return [
         'SELECT jumia_order_private.attest_work_window(p_request => $1::jsonb) AS result',
@@ -117,7 +123,7 @@ function dispose(session: Session, disposition: Disposition) {
  * Busy sessions are rejected in addition to requiring that ownership contract. */
 export function createJumiaWebOrderCommitExecutor(
   acquireSession: Acquire
-): ExecuteJumiaOrderSql {
+): (...call: Call) => Promise<unknown> {
   return async (...call) => {
     const signal = call[2];
     if (signal.aborted) throw unconfirmed();

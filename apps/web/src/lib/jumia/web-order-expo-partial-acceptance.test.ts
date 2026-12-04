@@ -47,8 +47,25 @@ it.each([
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+it('binds every rejected position to its intended registration without returning provider text', async () => {
+  const signal = new AbortController().signal;
+  const input = work();
+  const prepared = prepareJumiaWebOrderExpoAcceptance(input, signal);
+  send.mockResolvedValueOnce(
+    wire(JSON.stringify({ data: [rejected, rejected] }))
+  );
+  await expect(prepared?.sendOnce(signal)).resolves.toEqual({
+    kind: 'expo-no-reachable-devices',
+    claim: input.claim,
+    payloadSha256: createHash('sha256')
+      .update(`[${bodyOne},${bodyTwo}]`)
+      .digest('hex'),
+    rejectedRegistrationIds: [idOne, idTwo],
+  });
+  await expect(prepared?.sendOnce(signal)).resolves.toEqual(held);
+});
+
 it.each([
-  ['all rejected', [rejected, rejected]],
   ['missing position', [one]],
   ['extra position', [one, rejected, rejected]],
   [

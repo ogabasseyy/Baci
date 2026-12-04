@@ -89,6 +89,11 @@ type ExpoAcceptance =
       }>);
 
 type Prepared = Readonly<{
+  frame: Readonly<{
+    claim: NotificationWork['claim'];
+    payloadSha256: string;
+    recipients: readonly Readonly<{ id: string; tokenSha256: string }>[];
+  }>;
   sendOnce: (signal: AbortSignal) => Promise<ExpoAcceptance>;
 }>;
 
@@ -113,6 +118,11 @@ export function prepareJumiaWebOrderExpoAcceptance(
 
     let used = false;
     return Object.freeze({
+      frame: Object.freeze({
+        claim: prepared.claim,
+        payloadSha256: prepared.payloadSha256,
+        recipients: prepared.recipients,
+      }),
       async sendOnce(sendSignal: AbortSignal): Promise<ExpoAcceptance> {
         // Consumed even if cancelled or unacknowledged; never refresh/retry.
         if (used) return HELD;
@@ -211,6 +221,7 @@ function projectExpoWork(work: NotificationWork) {
   const registrations = new Set<string>();
   const devices = new Set<string>();
   const messages: string[] = [];
+  const snapshot: Readonly<{ id: string; tokenSha256: string }>[] = [];
   for (const recipient of recipients) {
     const parsed = recipientShape.safeParse(recipient);
     if (!parsed.success) return null;
@@ -243,6 +254,12 @@ function projectExpoWork(work: NotificationWork) {
     if (Buffer.byteLength(bytes) > MAX_MESSAGE_BYTES) return null;
     registrations.add(registrationId);
     devices.add(device);
+    snapshot.push(
+      Object.freeze({
+        id: registrationId,
+        tokenSha256: createHash('sha256').update(token).digest('hex'),
+      })
+    );
     messages.push(bytes);
   }
   const payload =
@@ -251,6 +268,7 @@ function projectExpoWork(work: NotificationWork) {
   return {
     claim: Object.freeze(claim.data),
     registrations: Object.freeze([...registrations]),
+    recipients: Object.freeze(snapshot),
     devices: Object.freeze([...devices]),
     payload,
     payloadSha256: createHash('sha256').update(payload).digest('hex'),

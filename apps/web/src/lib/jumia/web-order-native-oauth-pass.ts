@@ -9,6 +9,7 @@ import {
   type JumiaNativeOAuthOrderSelection,
   parseJumiaNativeOAuthOrderSelection,
 } from './web-order-native-oauth-selection';
+import { settleJumiaClaimOnce } from './web-order-notification-delivery';
 import {
   isExactJumiaWebOrderScope,
   isJumiaNativeOrderBearer,
@@ -26,12 +27,15 @@ type Nomination = Readonly<{
   mode: 'first' | 'retained';
   selection: JumiaNativeOAuthOrderSelection;
 }>;
-
+type NotificationArgs = Parameters<
+  typeof createJumiaWebNativeOAuthOrderNotification
+>;
 type Ports = Pick<
   JumiaWebOrderSyncPorts,
   'loadCredential' | 'reserveVendorSlot' | 'sendVendorRead'
 > &
   Readonly<{
+    loadExpoWork?: NotificationArgs[2];
     acquireSession: Parameters<typeof createJumiaWebNativeOAuthOrderEffects>[0];
     /** Trusted synchronous ownership/revocation check for this nomination;
      * not an I/O operation or a second database lease decision. */
@@ -39,9 +43,7 @@ type Ports = Pick<
       nomination: Nomination,
       signal: AbortSignal
     ) => boolean;
-    sendNotification: Parameters<
-      typeof createJumiaWebNativeOAuthOrderNotification
-    >[1];
+    sendNotification: NotificationArgs[1];
     /** Fixed 207000 read-only command adapter; only confirmed COMMIT wrappers. */
     readBackNativeOAuthOrderManifest: AttestJumiaOrderWindow;
   }>;
@@ -212,7 +214,9 @@ export async function runJumiaWebNativeOAuthOrderPass(
         awaitCurrent(() => {
           notifySignal.throwIfAborted();
           return ports.sendNotification(notification, notifySignal);
-        })
+        }),
+      ports.loadExpoWork,
+      requireCurrent
     );
     const binding = {
       leaseId,
@@ -279,11 +283,7 @@ export async function runJumiaWebNativeOAuthOrderPass(
       const delivery = await awaitCurrent(() =>
         claim(leaseId, order.id, canonical.canonicalId, signal)
       );
-      if (delivery?.status === 'delivered') continue;
-      if (
-        delivery?.status !== 'claimed' ||
-        (await awaitCurrent(() => delivery.sendAndRecordOnce(signal))) !== true
-      )
+      if (!(await awaitCurrent(() => settleJumiaClaimOnce(delivery, signal))))
         return false;
     }
     const finished = await awaitCurrent(() =>

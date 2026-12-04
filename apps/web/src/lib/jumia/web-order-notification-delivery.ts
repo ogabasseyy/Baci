@@ -1,6 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import { createJumiaDeadlineClock } from './jumia-deadline-clock';
+import type { createJumiaWebOrderExpoSettlement } from './web-order-expo-settlement';
 import type { runJumiaWebOrderSync } from './web-order-sync';
 import {
   isBoundedJumiaStorageKey,
@@ -10,6 +11,20 @@ import {
 type ClaimOrderNotification = Parameters<
   typeof runJumiaWebOrderSync
 >[1]['claimOrderNotification'];
+
+export async function settleJumiaClaimOnce(
+  claim: Awaited<ReturnType<ClaimOrderNotification>>,
+  signal: AbortSignal
+) {
+  if (signal.aborted) return false;
+  if (claim?.status === 'delivered' || claim?.status === 'no-reachable-devices')
+    return true;
+  if (claim?.status !== 'claimed') return false;
+  const outcome = await claim.sendAndRecordOnce(signal);
+  return (
+    !signal.aborted && (outcome === true || outcome === 'no-reachable-devices')
+  );
+}
 
 type Binding = Readonly<{
   p_lease_id: string;
@@ -23,6 +38,7 @@ type ReceiptOperation =
   | [operation: 'notification_confirm', args: ReceiptRequest<string>];
 
 type Ports = Readonly<{
+  expoTerminal?: ReturnType<typeof createJumiaWebOrderExpoSettlement>;
   /** Bind the signed operation, lease, external order and canonical order to
    * these exact RPC args. Return only the decoded response to this one call. */
   write_jumia_order_scheduler_notification: (
@@ -71,6 +87,7 @@ async function waitForReceipt(
 export function createJumiaWebOrderNotificationDelivery({
   write_jumia_order_scheduler_notification: writeReceipt,
   sendNotification,
+  expoTerminal,
 }: Ports): ClaimOrderNotification {
   return async (leaseId, jumiaOrderId, canonicalId, claimSignal) => {
     if (
@@ -97,6 +114,14 @@ export function createJumiaWebOrderNotificationDelivery({
         )
       );
       if (claimSignal.aborted) return null;
+      if (raw === null && expoTerminal) {
+        const recorded = await waitForReceipt(claimSignal, () =>
+          expoTerminal.read({ leaseId, jumiaOrderId, canonicalId }, claimSignal)
+        );
+        return !claimSignal.aborted && recorded === true
+          ? { status: 'no-reachable-devices' }
+          : null;
+      }
       const receipt = claimReceipt.safeParse(raw);
       if (!receipt.success) return null;
       if (receipt.data.status === 'delivered') return receipt.data;
@@ -127,6 +152,23 @@ export function createJumiaWebOrderNotificationDelivery({
 
           try {
             if (!isLive()) return false;
+            if (expoTerminal) {
+              const outcome = await waitForReceipt(signal, () =>
+                expoTerminal.sendClaimed(
+                  Object.freeze({
+                    leaseId,
+                    jumiaOrderId,
+                    canonicalId,
+                    attemptId,
+                    expiresAt,
+                  }),
+                  signal
+                )
+              );
+              return outcome === 'no-reachable-devices' && isLive()
+                ? outcome
+                : false;
+            }
             const acknowledged = await waitForReceipt(signal, () =>
               sendNotification(
                 Object.freeze({ leaseId, jumiaOrderId, canonicalId }),

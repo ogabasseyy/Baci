@@ -135,6 +135,7 @@ export function buildGoalRequestFingerprint(
 }
 
 export function mapSavingsRpcErrorStatus(message: string, code?: string) {
+  if (santaGoalErrors.has(message.toUpperCase())) return 409;
   const normalized = message.toLowerCase();
   if (
     code === '22023' ||
@@ -262,11 +263,13 @@ const santaGoalErrors = new Map([
 
 export function createSavingsGoalRpcErrorResponse(error: unknown) {
   const rpcError = toSavingsRpcError(error);
-  const santaError = santaGoalErrors.get(rpcError?.message ?? '');
+  const message = rpcError?.message ?? '';
+  const status = mapSavingsRpcErrorStatus(message, rpcError?.code);
+  const santaError = santaGoalErrors.get(message.toUpperCase());
   if (santaError) {
     return NextResponse.json(
       { code: rpcError?.message, error: santaError },
-      { status: 409 }
+      { status }
     );
   }
   if (
@@ -275,10 +278,6 @@ export function createSavingsGoalRpcErrorResponse(error: unknown) {
   ) {
     return pastSavingsStartDateResponse();
   }
-  const status = mapSavingsRpcErrorStatus(
-    rpcError?.message ?? '',
-    rpcError?.code
-  );
   if (status === 500) {
     console.error('Failed to create savings goal', error);
   }

@@ -243,7 +243,22 @@ describe('/api/storefront/customer/savings/goals', () => {
     );
   });
 
-  it('returns 500 when savings goal creation RPC fails unexpectedly', async () => {
+  it.each([
+    [
+      'XX000',
+      'database unavailable',
+      500,
+      'XX000',
+      'Failed to create savings goal',
+    ],
+    [
+      'P0001',
+      'SANTA_PLAN_EXISTS',
+      409,
+      'SANTA_PLAN_EXISTS',
+      'You already have a Santa challenge plan. Open Wallet to view it.',
+    ],
+  ])('maps a create-goal RPC error %s %s to HTTP %s', async (code, message, status, responseCode, error) => {
     const productQuery = createProductQuery({
       data: simpleProductData(),
       error: null,
@@ -255,8 +270,8 @@ describe('/api/storefront/customer/savings/goals', () => {
         create: {
           data: null,
           error: {
-            code: 'XX000',
-            message: 'database unavailable',
+            code,
+            message,
           },
         },
       }),
@@ -284,10 +299,10 @@ describe('/api/storefront/customer/savings/goals', () => {
     );
     const body = await response.json();
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(status);
     expect(body).toEqual({
-      code: 'XX000',
-      error: 'Failed to create savings goal',
+      code: responseCode,
+      error,
     });
   });
 

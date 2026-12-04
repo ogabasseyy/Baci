@@ -39,6 +39,7 @@ const savingsGoalRow: SavingsGoalRow = {
 
 describe('savings goals route helpers', () => {
   it('returns a conflict pointing to the existing Santa plan on duplicate enrollment', async () => {
+    expect(mapSavingsRpcErrorStatus('SANTA_PLAN_EXISTS', 'P0001')).toBe(409);
     const response = createSavingsGoalRpcErrorResponse({
       code: 'P0001',
       message: 'SANTA_PLAN_EXISTS',

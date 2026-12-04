@@ -100,6 +100,8 @@ export class ResultShardPersistence {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(event_id, attempt_id) DO UPDATE SET
             publication_version = excluded.publication_version,
+            leaderboard_username = CASE WHEN excluded.publication_version IS NOT NULL
+              THEN excluded.leaderboard_username ELSE shard_results.leaderboard_username END,
             rank = excluded.rank,
             score = excluded.score,
             attempt_status = excluded.attempt_status,

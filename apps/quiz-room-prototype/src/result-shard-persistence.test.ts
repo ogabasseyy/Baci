@@ -168,20 +168,29 @@ it('pins a committed publication version and excludes stale attempts from the cu
       retentionExpiresAtMs: meta.retentionExpiresAtMs,
     };
     persistence.materializeResultsBatch(meta, [record]);
+    persistence.materializeResultsBatch(meta, [
+      { ...record, leaderboardUsername: 'Changed on legacy replay' },
+    ]);
     expect(
       persistence.getCurrentPlayer(meta.eventId, record.userId, undefined)
-    ).toMatchObject({ attempt_id: 'stale', publication_version: null });
+    ).toMatchObject({
+      attempt_id: 'stale',
+      publication_version: null,
+      leaderboard_username: 'Player',
+    });
     const committed = { ...meta, publicationVersion: 'version-a' };
     const current = { ...record, attemptId: 'current', rank: 2 };
     persistence.materializeResultsBatch(committed, [current]);
-    persistence.materializeResultsBatch(committed, [{ ...current, score: 9 }]);
+    persistence.materializeResultsBatch(committed, [
+      { ...current, score: 9, leaderboardUsername: ' Quiz Alias ' },
+    ]);
 
     expect(
       persistence.getCurrentPlayer(meta.eventId, record.userId, 'version-a')
     ).toMatchObject({
       attempt_id: 'current',
       publication_version: 'version-a',
-      leaderboard_username: 'Player',
+      leaderboard_username: 'Quiz Alias',
       rank: 2,
       score: 9,
     });

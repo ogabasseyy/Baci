@@ -56,7 +56,7 @@ async function fetchEdgeJson<T>(
   extraHeaders?: Record<string, string>
 ): Promise<T> {
   const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(session.edgeBaseUrl, {
-    allowUnconfiguredLegacy: true,
+    allowUnconfiguredLegacy: session.requiresWorkerPin !== true,
   });
   if (!edgeBaseUrl)
     throw new QuizServiceError(
@@ -206,15 +206,27 @@ export function submitQuizEdgeAnswer(
 
 export async function recoverQuizEdgeAttempt(
   session: QuizEdgeCheckInSession,
-  eventId: string
-): Promise<QuizActiveAttemptResponse> {
+  eventId: string,
+  expectedUserId: string
+): Promise<QuizActiveAttemptResponse | null> {
+  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(session.edgeBaseUrl);
+  if (
+    !edgeBaseUrl ||
+    session.eventId !== eventId ||
+    session.expectedUserId !== expectedUserId ||
+    !isUsableEdgeTicketSession(session, Date.now())
+  )
+    return null;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(
-      `${session.edgeBaseUrl}/api/quiz/attempts/active?eventId=${encodeURIComponent(eventId)}`,
+    const response = await expoFetch(
+      `${edgeBaseUrl}/api/quiz/attempts/active?eventId=${encodeURIComponent(eventId)}`,
       {
         method: 'GET',
+        redirect: 'error',
+        credentials: 'omit',
         headers: {
           Accept: 'application/json',
           'X-Baci-Quiz-Contract': '2',

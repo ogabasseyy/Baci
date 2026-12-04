@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
+import * as SecureStore from 'expo-secure-store';
 import type { FetchImplementation } from '@/types/fetch';
 import { saveQuizEdgeAttemptSession } from './quiz-edge-session';
 
@@ -161,15 +162,29 @@ describe('quiz v2 attempt service', () => {
   });
 });
 
-it('blocks expired edge answers without falling through to origin when the backend hint is absent', async () => {
-  const attemptId = 'expired-edge-attempt';
-  const now = jest
-    .spyOn(Date, 'now')
-    .mockReturnValue(Date.parse('2026-08-04T12:06:01.000Z'));
+it.each([
+  [
+    'expired-edge-attempt',
+    '2026-08-04T12:06:01.000Z',
+    false,
+    409,
+    'QUIZ_EDGE_SESSION_MISSING',
+  ],
+  [
+    'restored-player-pass-attempt',
+    '2026-08-04T12:04:00.000Z',
+    true,
+    503,
+    'QUIZ_EDGE_URL_MISMATCH',
+  ],
+])('blocks unsafe answers without an origin fallback (%s)', async (attemptId, time, requiresPin, status, code) => {
+  const configured = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+  delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse(time));
   mockFetch.mockReset().mockResolvedValueOnce(Response.json(activeAttempt));
   global.fetch = mockFetch;
   try {
-    await saveQuizEdgeAttemptSession(attemptId, {
+    const session = {
       admissionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       eventId: activeAttempt.eventId,
       merchantId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -181,11 +196,20 @@ it('blocks expired edge answers without falling through to origin when the backe
       endsAt: activeAttempt.eventEndsAt,
       rulesVersion: 'v2',
       reused: false,
-      backendMode: 'edge_rooms',
+      backendMode: 'edge_rooms' as const,
       edgeBaseUrl: 'https://edge.example',
       ticket: 'bqt1.payload.sig',
       expectedUserId: 'user-1',
-    });
+    };
+    if (requiresPin) {
+      jest
+        .spyOn(SecureStore, 'getItemAsync')
+        .mockResolvedValueOnce(
+          JSON.stringify({ ...session, requiresWorkerPin: true })
+        );
+    } else {
+      await saveQuizEdgeAttemptSession(attemptId, session);
+    }
     await expect(
       submitQuizAnswerV2({
         attemptId,
@@ -193,9 +217,11 @@ it('blocks expired edge answers without falling through to origin when the backe
         answer: 'option-1',
         expectedUserId: 'user-1',
       })
-    ).rejects.toMatchObject({ code: 'QUIZ_EDGE_SESSION_MISSING', status: 409 });
+    ).rejects.toMatchObject({ code, status });
     expect(mockFetch).not.toHaveBeenCalled();
   } finally {
-    now.mockRestore();
+    jest.restoreAllMocks();
+    if (configured === undefined) delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = configured;
   }
 });

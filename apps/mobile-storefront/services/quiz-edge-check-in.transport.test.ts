@@ -149,6 +149,7 @@ it('loads a pass from the current origin before sending credentials to its worke
     expect(bridge).toHaveBeenCalledTimes(1);
     expect(bridge.mock.calls[0]?.[0]).toBe(newPass);
     expect(session.edgeBaseUrl).toBe('https://new-edge.example/quiz-proxy/v2');
+    expect(session.requiresWorkerPin).toBe(true);
   } finally {
     storedPass.mockRestore();
     bridge.mockRestore();

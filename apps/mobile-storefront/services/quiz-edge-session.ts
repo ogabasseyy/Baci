@@ -24,6 +24,7 @@ export type QuizEdgeCheckInSession = z.infer<
 > & {
   apiOrigin?: string;
   expectedUserId?: string;
+  requiresWorkerPin?: true;
 };
 
 const activeEdgeSessions = new Map<string, QuizEdgeCheckInSession>();
@@ -90,6 +91,7 @@ function parseStoredEdgeSession(
     apiOrigin:
       typeof rawJson.apiOrigin === 'string' ? rawJson.apiOrigin : undefined,
     edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),
+    ...(rawJson.requiresWorkerPin === true ? { requiresWorkerPin: true } : {}),
     expectedUserId:
       typeof rawJson.expectedUserId === 'string'
         ? rawJson.expectedUserId

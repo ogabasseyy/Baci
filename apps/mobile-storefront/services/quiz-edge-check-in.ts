@@ -142,6 +142,7 @@ async function checkInWithCachedPass(
         ...origin,
         apiOrigin: baseUrl,
         edgeBaseUrl,
+        ...(usePlayerPass ? { requiresWorkerPin: true as const } : {}),
         expectedUserId: input.expectedUserId,
       };
       saveQuizEdgeSession(input.eventId, session);
@@ -184,6 +185,7 @@ async function checkInWithCachedPass(
     ...admitted,
     apiOrigin: baseUrl,
     edgeBaseUrl: bootstrap.edgeBaseUrl.replace(/\/+$/, ''),
+    requiresWorkerPin: true,
     expectedUserId: input.expectedUserId,
   };
   saveQuizEdgeSession(input.eventId, session);

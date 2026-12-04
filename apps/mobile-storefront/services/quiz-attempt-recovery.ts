@@ -29,7 +29,12 @@ export async function recoverActiveQuizAttempt({
   );
   if (edgeSession) {
     try {
-      return await recoverQuizEdgeAttempt(edgeSession, eventId);
+      const recovered = await recoverQuizEdgeAttempt(
+        edgeSession,
+        eventId,
+        expectedUserId
+      );
+      if (recovered) return recovered;
     } catch (error) {
       const endsAtMs = Date.parse(edgeSession.endsAt);
       const isExpiredTicketError =

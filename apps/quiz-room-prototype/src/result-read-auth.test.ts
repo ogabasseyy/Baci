@@ -3,7 +3,7 @@ import {
   authenticateResultShardReader,
   RESULT_READ_TICKET_GRACE_MS,
 } from './result-read-auth';
-import { signAdmissionTicket } from './ticket';
+import { signAdmissionTicket, signBearerJwt } from './ticket';
 
 const TICKET_SECRET = 'test-ticket-secret-32-chars-minimum!';
 
@@ -132,4 +132,36 @@ describe('authenticateResultShardReader', () => {
     ).rejects.toMatchObject({ code: 'QUIZ_TICKET_EXPIRED' });
     expect(readArchiveResultRetentionUntil).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  'eventId',
+  'event_id',
+])('binds a bearer %s claim without treating the bearer as a room ticket', async (field) => {
+  const nowMs = 1_760_000_000_000;
+  const jwt = await signBearerJwt(
+    {
+      sub: 'viewer',
+      exp: nowMs / 1000 + 60,
+      [field]: 'event-a',
+    },
+    TICKET_SECRET
+  );
+  const request = new Request(
+    'https://edge.example/api/quiz/attempts/a1/result',
+    {
+      headers: { Authorization: `Bearer ${jwt}` },
+    }
+  );
+  const env = { QUIZ_JWT_SECRET: TICKET_SECRET };
+  const options = { nowMs, requireCustomerScope: false };
+  const viewer = await authenticateResultShardReader(request, env, options);
+  expect(viewer).toMatchObject({ eventId: 'event-a', userId: 'viewer' });
+  expect(viewer.resultRoomId).toBeUndefined();
+  await expect(
+    authenticateResultShardReader(request, env, {
+      ...options,
+      expectedEventId: 'event-b',
+    })
+  ).rejects.toMatchObject({ code: 'QZ031', status: 403 });
 });

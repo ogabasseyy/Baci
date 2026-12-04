@@ -230,6 +230,8 @@ export interface BearerJwtClaims {
   merchant_id?: string;
   customerId?: string;
   customer_id?: string;
+  eventId?: string;
+  event_id?: string;
 }
 
 export async function signBearerJwt(
@@ -367,6 +369,17 @@ export async function verifyBearerJwt(
       ? claims.customer_id
       : undefined;
 
+  const eventClaim =
+    claims.eventId === undefined ? claims.event_id : claims.eventId;
+  if (
+    (eventClaim !== undefined && !isNonEmptyString(eventClaim)) ||
+    (claims.eventId !== undefined &&
+      claims.event_id !== undefined &&
+      claims.eventId !== claims.event_id)
+  ) {
+    throw new QuizRoomError('QUIZ_JWT_INVALID', 'JWT event claim invalid', 401);
+  }
+
   return {
     userId: claims.sub,
     expiresAtMs: claims.exp * 1000,
@@ -377,5 +390,6 @@ export async function verifyBearerJwt(
     ...(typeof claims.role === 'string' ? { role: claims.role } : {}),
     ...(merchantClaim ? { merchantId: merchantClaim } : {}),
     ...(customerClaim ? { customerId: customerClaim } : {}),
+    ...(eventClaim ? { eventId: eventClaim } : {}),
   };
 }

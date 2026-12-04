@@ -70,12 +70,13 @@ it('authenticates each warm Worker read and projects real SQLite standings throu
       Date.now()
     );
     const url = `https://quiz.test/api/quiz/leaderboard/live?eventId=${eventId}`;
-    const read = async (i: number) => {
+    const read = async (i: number, scopedEvent?: string) => {
       const jwt = await signBearerJwt(
         {
           sub: `u${i}`,
           merchantId,
           customerId: `c${i}`,
+          eventId: scopedEvent,
           exp: Math.floor(Date.now() / 1000) + 60,
         },
         secret
@@ -85,7 +86,9 @@ it('authenticates each warm Worker read and projects real SQLite standings throu
         env as never
       );
     };
-    const first = await read(0);
+    expect((await read(0, 'other-event')).status).toBe(403);
+    expect(rank).not.toHaveBeenCalled();
+    const first = await read(0, eventId);
     expect(first.headers.get('cache-control')).toContain('no-store');
     expect(await first.json()).toMatchObject({
       entries: expect.arrayContaining([

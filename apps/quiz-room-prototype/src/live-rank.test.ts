@@ -99,3 +99,46 @@ it('keeps locator revisions and pinned payloads consistent during a projection p
     ).rows[0]?.payload
   ).toContain('"attemptId":"first"');
 });
+
+it('persists a trusted empty event tenant and rejects a different tenant', async ({
+  onTestFinished,
+}) => {
+  const { LiveRankIndexEngine } = await import('./live-rank');
+  const { NodeSqliteAdapter } = await import('./node-sqlite-adapter');
+  const storage = new NodeSqliteAdapter();
+  onTestFinished(() => storage.close());
+  const engine = new LiveRankIndexEngine({ storage });
+  const eventId = 'event';
+  const merchantId = 'merchant';
+  await expect(engine.getSharedStandings(eventId)).resolves.toMatchObject({
+    merchantId: 'unknown',
+  });
+
+  engine.initializeEventTenant(eventId, merchantId);
+  const restarted = new LiveRankIndexEngine({ storage });
+  await expect(restarted.getSharedStandings(eventId)).resolves.toMatchObject({
+    merchantId,
+    participantCount: 0,
+    top100: [],
+  });
+  expect(
+    restarted.recordSubmission({
+      eventId,
+      merchantId: 'foreign',
+      attemptId: 'foreign-attempt',
+      customerId: 'foreign-customer',
+      userId: 'foreign-user',
+      leaderboardUsername: 'Foreign',
+      score: 99,
+      elapsedMs: 50,
+      submittedAtMs: 1_000,
+      attemptStatus: 'submitted',
+    })
+  ).toMatchObject({ accepted: false });
+  const version = restarted.getPublishedManifest(eventId)?.version;
+  restarted.initializeEventTenant(eventId, merchantId);
+  expect(restarted.getPublishedManifest(eventId)?.version).toBe(version);
+  expect(() => restarted.initializeEventTenant(eventId, 'foreign')).toThrow(
+    'not_authorized'
+  );
+});

@@ -216,6 +216,26 @@ export class LiveRankIndexEngine {
     this.storage.resetBillingTotals();
   }
 
+  initializeEventTenant(eventId: string, merchantId: string): void {
+    if (!merchantId || merchantId === 'unknown') {
+      throw new QuizRoomError(
+        'QUIZ_INVALID_INPUT',
+        'Missing standings merchant',
+        400
+      );
+    }
+    this.mutateEvent(eventId, () => {
+      const state = this.loadOrInitEventStateSync(eventId);
+      if (state.merchantId === merchantId) return;
+      if (state.merchantId !== 'unknown') {
+        throw new QuizRoomError('QZ031', 'not_authorized', 403);
+      }
+      state.merchantId = merchantId;
+      state.dirtyStructure = true;
+      this.publishSnapshotInTxSync(eventId, Date.now());
+    });
+  }
+
   private loadOrInitEventStateSync(eventId: string, merchantId?: string) {
     const existing = this.eventStates.get(eventId);
     if (existing) return existing;
@@ -500,6 +520,8 @@ export class LiveRankIndexEngine {
     );
     if (state.merchantId === 'unknown') {
       state.merchantId = submission.merchantId;
+    } else if (state.merchantId !== submission.merchantId) {
+      return { accepted: false, replacedPreviousBest: false };
     }
 
     const candidate: LiveRankEntry = {

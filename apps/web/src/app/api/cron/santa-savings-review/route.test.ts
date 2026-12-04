@@ -205,6 +205,7 @@ describe('Santa Savings review worker', () => {
       malformed.goal_id
     );
     expect(query.in).toHaveBeenCalledWith('merchant_id', [row.merchant_id]);
+    expect(query.limit).toHaveBeenCalledWith(4);
     expect(deliverSantaSavingsCase).toHaveBeenCalledOnce();
     expect(claim.eq).toHaveBeenCalledWith(
       'chatwoot_attempted_at',

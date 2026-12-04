@@ -109,7 +109,7 @@ it('checks only the merchant ID of one pending case outside the configured bindi
   );
   const merchantIds = [
     '10000000-0000-4000-8000-000000000001',
-    '10000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-00000000000A',
   ];
 
   await queue?.findUnboundPending(merchantIds);
@@ -122,9 +122,26 @@ it('checks only the merchant ID of one pending case outside the configured bindi
     2,
     'merchant_id',
     'in',
-    `(${merchantIds.join(',')})`
+    '(10000000-0000-4000-8000-000000000001,10000000-0000-4000-8000-00000000000a)'
   );
   expect(query.limit).toHaveBeenCalledWith(1);
+});
+
+it.each([
+  { merchantIds: [] },
+  { merchantIds: ['invalid-id'] },
+])('rejects a missing or malformed binding list before opening a database client ($merchantIds)', async ({
+  merchantIds,
+}) => {
+  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
+  const queue = createSantaSavingsReviewQueue(
+    new Headers({ Authorization: 'Bearer synthetic-cron-key' })
+  );
+
+  await expect(queue?.findUnboundPending(merchantIds)).rejects.toThrow(
+    'Invalid Santa staff inbox merchant IDs'
+  );
+  expect(createServiceClient).not.toHaveBeenCalled();
 });
 
 it('marks an undelivered case once and reports when another worker marked it', async () => {

@@ -6,8 +6,8 @@ import { logger } from '@/lib/logger';
 import { santaReviewEntrySchema } from '@/schemas/santa-savings-review';
 
 export const maxDuration = 60;
-const DELIVERY_CONCURRENCY = 4;
-const DELIVERY_BATCH_SIZE = 2 * DELIVERY_CONCURRENCY;
+// Run one parallel batch to leave space for provider and database calls.
+const DELIVERY_BATCH_SIZE = 4;
 
 function reportFailure(stage: string, error: unknown, goalId?: string) {
   const code =
@@ -107,11 +107,7 @@ export async function GET(request: Request) {
         reportFailure(stage, error, row.goal_id);
       }
     };
-    for (let offset = 0; offset < rows.length; offset += DELIVERY_CONCURRENCY) {
-      await Promise.all(
-        rows.slice(offset, offset + DELIVERY_CONCURRENCY).map(deliver)
-      );
-    }
+    await Promise.all(rows.map(deliver));
     if (pending)
       logger.warn({ message: 'Santa Savings staff delivery pending', pending });
     const bindingStatus = await bindingCheck;

@@ -33,3 +33,31 @@ it('requires a signed unexpired Firebase App Check jti for the configured app', 
     )
   ).rejects.toMatchObject({ status: 401 });
 });
+
+it('checks the project number in single and multiple Firebase audiences', async () => {
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const jwt = new SignJWT({})
+    .setProtectedHeader({ alg: 'RS256' })
+    .setIssuer('https://firebaseappcheck.googleapis.com/123')
+    .setSubject('app')
+    .setJti('unique')
+    .setIssuedAt()
+    .setExpirationTime('2m');
+  const verify = (token: string) =>
+    verifyAdmissionAppCheck(token, '123', 'app', async () => publicKey);
+  for (const audience of [
+    'projects/123',
+    ['projects/123', 'projects/example'],
+  ]) {
+    await expect(
+      verify(await jwt.setAudience(audience).sign(privateKey))
+    ).resolves.toMatchObject({ jti: 'unique' });
+  }
+  await expect(
+    verify(
+      await jwt
+        .setAudience(['projects/other', 'projects/example'])
+        .sign(privateKey)
+    )
+  ).rejects.toMatchObject({ status: 401 });
+});

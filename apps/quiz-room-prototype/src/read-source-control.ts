@@ -20,7 +20,9 @@ export async function readSourceControl(
   eventId: string,
   fetchImpl: typeof fetch = fetch
 ) {
-  if (!env.SUPABASE_URL?.startsWith('https://') || !env.QUIZ_BATCH_WORKER_JWT)
+  const gatewayKey = env.SUPABASE_ANON_KEY?.trim();
+  const workerJwt = env.QUIZ_BATCH_WORKER_JWT?.trim();
+  if (!env.SUPABASE_URL?.startsWith('https://') || !gatewayKey || !workerJwt)
     throw new Error('Quiz control source unconfigured');
   const response = await fetchImpl(
     new URL('/rest/v1/rpc/read_quiz_edge_source_control_v2', env.SUPABASE_URL),
@@ -28,8 +30,8 @@ export async function readSourceControl(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.QUIZ_BATCH_WORKER_JWT}`,
-        apikey: env.SUPABASE_ANON_KEY ?? env.QUIZ_BATCH_WORKER_JWT,
+        Authorization: `Bearer ${workerJwt}`,
+        apikey: gatewayKey,
       },
       body: JSON.stringify({ p_event_id: eventId }),
       signal: AbortSignal.timeout(3500),

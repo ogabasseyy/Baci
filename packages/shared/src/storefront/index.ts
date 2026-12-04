@@ -31,6 +31,7 @@ export {
 } from './launch-carousel';
 export * from './post-purchase-actions';
 export { prioritizeSmartphoneProducts } from './prioritize-smartphone-products';
+export { retainStorefrontShoppingRationale } from './retain-storefront-shopping-rationale';
 export { storefrontChatCardContext } from './storefront-chat-card-context';
 export {
   parseStrictUtcBoundary,

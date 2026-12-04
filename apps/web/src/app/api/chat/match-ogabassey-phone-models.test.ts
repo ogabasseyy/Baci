@@ -33,6 +33,12 @@ it.each([
   ['Samsung S24 5G', 'galaxy s24'],
   ['Galaxy S24+ 5G', 'galaxy s24 plus'],
   ['Galaxy S24 Ultra 5G', 'galaxy s24 ultra'],
+  ['Samsung S23 5G', 'galaxy s23'],
+  ['Samsung S25 5G', 'galaxy s25'],
+  ['Galaxy S22+ 5G', 'galaxy s22 plus'],
+  ['Galaxy S25 Edge 5G', 'galaxy s25 edge'],
+  ['Samsung Galaxy S23 FE 5G', 'galaxy s23 fe'],
+  ['Samsung Galaxy S26 Ultra 5G', 'galaxy s26 ultra'],
 ])('treats 5G as a capability for %s', (text, model) => {
   expect(matchOgabasseyPhoneModels(text)).toEqual([
     { model, start: 0, end: text.length },

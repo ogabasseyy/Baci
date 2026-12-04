@@ -2,6 +2,7 @@ import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-age
 import { stripSantaActions } from '@baci/shared/lib';
 import {
   appendStorefrontChatCardContext,
+  retainStorefrontShoppingRationale,
   storefrontChatCardContext,
 } from '@baci/shared/storefront';
 import { fetch as expoFetch } from 'expo/fetch';
@@ -70,7 +71,8 @@ export async function requestChatReply({
                 m.role === 'model'
                   ? appendStorefrontChatCardContext(
                       m.shoppingState || m.events?.length
-                        ? 'Catalog options were shown.'
+                        ? retainStorefrontShoppingRationale(m.text) ||
+                            'Catalog options were shown.'
                         : m.text,
                       [
                         getChatDisplayProducts(m.events ?? []).map(

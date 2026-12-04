@@ -43,6 +43,29 @@ it('asks the model to update a bounded shopping state and excludes an earlier pe
   expect(call.prompt).not.toContain('shopper@example.invalid');
 });
 
+it('plans an explanation from the prior rationale without copying stale catalog facts', async () => {
+  mock.generate.mockClear();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({ object: { intent: 'recommend' } });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'Compare iPhone 15 and Galaxy S24 for photos' },
+      {
+        role: 'assistant',
+        content:
+          'iPhone 15 — In stock, ₦750,000.\n\nThe wider lens works better for group photos.',
+      },
+      { role: 'user', content: 'Why?' },
+    ],
+    timeoutMs: 3000,
+  });
+  const prompt = mock.generate.mock.calls[0][0].prompt;
+  expect(prompt).toContain('The wider lens works better for group photos.');
+  expect(prompt).not.toContain('750,000');
+  expect(prompt).not.toContain('In stock');
+});
+
 it('leaves routing to the existing fallback when generation fails', async () => {
   mock.providers.mockReturnValue([{ name: 'openai:test' }]);
   mock.generate.mockRejectedValueOnce(new Error('Provider unavailable'));

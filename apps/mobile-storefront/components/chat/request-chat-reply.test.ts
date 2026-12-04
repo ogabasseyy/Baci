@@ -89,7 +89,10 @@ it('keeps displayed card references in the next request without retaining price 
     createMessageId: (prefix) => prefix,
     history: [
       { id: 'welcome', role: 'model', text: 'Hello!', timestamp: new Date(0) },
-      ...messages,
+      ...messages.map((message) => ({
+        ...message,
+        text: 'In stock at ₦250000.\n\nThe wider lens is better for group photos.',
+      })),
     ],
     messageText: 'Which one is in stock?',
     onReply: jest.fn(),
@@ -107,6 +110,9 @@ it('keeps displayed card references in the next request without retaining price 
     '{"id":"iphone","name":"iPhone 11"}'
   );
   expect(body.messages[0].content).not.toContain('250000');
+  expect(body.messages[0].content).toContain(
+    'The wider lens is better for group photos.'
+  );
 });
 
 it('rejects oversized Santa replies before executing cart directives', async () => {

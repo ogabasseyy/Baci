@@ -55,6 +55,8 @@ export function hasSantaSavingsDebitExpired(
   goal: DueSavingsGoalRow,
   lagosDate: string
 ) {
+  // The original maturity bounds the shopper's debit consent even if staff
+  // later extend the campaign. The live cutoff can stop a debit sooner.
   return (
     isSantaSavingsGoal(goal) &&
     (!calendarDateSchema.safeParse(lagosDate).success ||

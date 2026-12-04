@@ -236,32 +236,15 @@ export async function createSavingsAutoDebitContribution({
   return contribution.id;
 }
 
-export async function cancelUnsentSavingsAutoDebit(
-  supabase: SavingsAutoDebitDatabaseClient,
-  prepared: {
-    goal: DueSavingsGoalRow;
-    transactionId: string;
-    contributionId: string;
-    idempotencyKey: string;
-    reference: string;
-    retryable: boolean;
-  }
+export async function createSavingsAutoDebitClaim(
+  input: Parameters<typeof createSavingsAutoDebitTransaction>[0]
 ) {
-  const { data, error } = await supabase.rpc(
-    'cancel_unsent_santa_savings_auto_debit',
-    {
-      p_merchant_id: prepared.goal.merchant_id,
-      p_goal_id: prepared.goal.id,
-      p_transaction_id: prepared.transactionId,
-      p_contribution_id: prepared.contributionId,
-      p_idempotency_key: prepared.idempotencyKey,
-      p_gateway_reference: prepared.reference,
-      p_retryable: prepared.retryable,
-    }
-  );
-  if (error || data !== true) {
-    throw new Error('Could not safely cancel the unsent Santa Savings debit');
-  }
+  const transactionId = await createSavingsAutoDebitTransaction(input);
+  const contributionId = await createSavingsAutoDebitContribution({
+    ...input,
+    transactionId,
+  });
+  return { transactionId, contributionId };
 }
 
 export async function updateSavingsAutoDebitTransaction(

@@ -1,13 +1,15 @@
 import {
-  cancelUnsentSavingsAutoDebit,
-  createSavingsAutoDebitContribution,
-  createSavingsAutoDebitTransaction,
+  createSavingsAutoDebitClaim,
   getExistingSavingsContribution,
   markSavingsAutoDebitContributionFailed,
   readOpenSantaSavingsAutoDebitCutoff,
   recordSavingsAllocationReconciliation,
   updateSavingsAutoDebitTransaction,
 } from '@/lib/customer-savings-auto-debit-db';
+import {
+  prepareSantaDebitForDispatch,
+  recoverExpiredSantaDebit,
+} from '@/lib/customer-savings-auto-debit-santa';
 import {
   asSavingsNumber,
   getSavingsAutoDebitPeriodKey,
@@ -91,12 +93,22 @@ export async function processSavingsGoal(
   const idempotencyKey = `savings:${goal.id}:${periodKey}`;
   const reference = getSavingsAutoDebitReference(goal.id, periodKey);
   const result = { goalId: goal.id, idempotencyKey, reference };
+  const santaScope = isSantaSavingsGoal(goal)
+    ? { goal, idempotencyKey, periodKey, reference }
+    : null;
   const existing = await getExistingSavingsContribution(
     input.supabase,
     goal.merchant_id,
     idempotencyKey
   );
-  if (existing) {
+  if (
+    existing &&
+    !(
+      santaScope &&
+      existing.status === 'processing' &&
+      (await recoverExpiredSantaDebit(input.supabase, santaScope))
+    )
+  ) {
     return {
       ...result,
       reason: `existing_${existing.status}`,
@@ -121,64 +133,38 @@ export async function processSavingsGoal(
     };
   }
 
-  const isSanta = isSantaSavingsGoal(goal);
-  const readSantaCutoff = () =>
-    readOpenSantaSavingsAutoDebitCutoff(
+  if (santaScope) {
+    // A closed campaign is an ordinary skip. A failed cutoff read prevents
+    // this charge and alerts the scheduler after the other goals finish.
+    const cutoff = await readOpenSantaSavingsAutoDebitCutoff(
       input.supabase,
       goal,
       input.readExecutionTime()
     );
-  if (isSanta) {
-    // A closed campaign is an ordinary skip. A failed cutoff read prevents
-    // this charge and alerts the scheduler after the other goals finish.
-    const cutoff = await readSantaCutoff();
     if (cutoff === null || !(input.readExecutionTime().getTime() < cutoff))
       return notDue;
   }
 
   const nowIso = input.now.toISOString();
-  const transactionId = await createSavingsAutoDebitTransaction({
-    amount,
-    goal,
-    idempotencyKey,
-    nowIso,
-    periodKey,
-    reference,
-    supabase: input.supabase,
-  });
-  const contributionId = await createSavingsAutoDebitContribution({
-    amount,
-    goal,
-    idempotencyKey,
-    nowIso,
-    supabase: input.supabase,
-    transactionId,
-  });
-
-  // The campaign can close or be disabled while the charge is being prepared.
-  if (isSanta) {
-    let allowed = false;
-    let retryable = false;
-    try {
-      const cutoff = await readSantaCutoff();
-      allowed = cutoff !== null && input.readExecutionTime().getTime() < cutoff;
-    } catch (error) {
-      retryable = true;
-      throw error;
-    } finally {
-      if (!allowed) {
-        await cancelUnsentSavingsAutoDebit(input.supabase, {
-          goal,
-          transactionId,
-          contributionId,
-          idempotencyKey,
-          reference,
-          retryable,
-        });
-      }
-    }
-    if (!allowed) return { ...notDue, ...result };
-  }
+  const prepared = santaScope
+    ? await prepareSantaDebitForDispatch({
+        amount,
+        nowIso,
+        scope: santaScope,
+        supabase: input.supabase,
+        readExecutionTime: input.readExecutionTime,
+      })
+    : await createSavingsAutoDebitClaim({
+        amount,
+        goal,
+        idempotencyKey,
+        nowIso,
+        periodKey,
+        reference,
+        supabase: input.supabase,
+      });
+  if (!prepared) return { ...notDue, ...result };
+  const { transactionId, contributionId } = prepared;
   let charge: PaystackResult<ChargeAuthorizationResponse>;
   try {
     charge = await input.chargeAuthorizationFn({

@@ -37,6 +37,11 @@ export const baseDueGoal: DueSavingsGoalRow = {
   target_amount: '800000',
 };
 
+export const preparedSantaDebit = {
+  transactionId: '80000000-0000-4000-8000-000000000001',
+  contributionId: '80000000-0000-4000-8000-000000000002',
+};
+
 export function createAutoDebitSupabase({
   allocationError = null,
   existingContribution = null,
@@ -133,13 +138,29 @@ export function createAutoDebitSupabase({
 
       return createChain({ data: null, error: null });
     }),
-    rpc: vi.fn((name: string) => {
+    rpc: vi.fn((name: string, args?: { p_action?: string }) => {
       if (name === 'savings_goal_ids_bound_to_primary')
         return Promise.resolve({ data: primaryBoundGoalIds, error: null });
       if (name === 'get_santa_savings_auto_debit_cutoff')
         return readSantaCutoff();
-      if (name === 'cancel_unsent_santa_savings_auto_debit')
-        return Promise.resolve({ data: true, error: null });
+      if (name === 'prepare_santa_savings_auto_debit')
+        return Promise.resolve({ data: preparedSantaDebit, error: null });
+      if (name === 'transition_santa_savings_auto_debit') {
+        if (args?.p_action === 'dispatch')
+          return Promise.resolve({
+            data: {
+              outcome: 'dispatch_authorized',
+              cutoff: '2026-12-25T23:00:00Z',
+            },
+            error: null,
+          });
+        return Promise.resolve({
+          data: {
+            outcome: args?.p_action === 'recover' ? 'unchanged' : 'cancelled',
+          },
+          error: null,
+        });
+      }
       return Promise.resolve({
         data: [
           {

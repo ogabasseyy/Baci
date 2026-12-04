@@ -4,6 +4,7 @@ import {
   baseDueGoal,
   createAutoDebitSupabase,
   createChain,
+  preparedSantaDebit,
 } from './customer-savings-auto-debit.test-utils';
 import type {
   DueSavingsGoalRow,
@@ -19,6 +20,8 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     metadata: { santaSavingsTargetPercent: 90 },
   };
   const cutoffRpc = 'get_santa_savings_auto_debit_cutoff';
+  const prepareRpc = 'prepare_santa_savings_auto_debit';
+  const transitionRpc = 'transition_santa_savings_auto_debit';
   const card = {
     authorization_code: 'AUTH_test',
     provider_customer_email: 'qa@example.invalid',
@@ -26,9 +29,12 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
   const cutoff = '2026-12-25T11:00:00+00:00';
   const beforeCutoff = new Date('2026-12-25T10:59:59.999Z');
 
-  it('selects campaign metadata and skips expired Santa goals', async () => {
+  it('keeps consent maturity even when the live campaign would allow a later debit', async () => {
     const goalQuery = createChain({ data: [santaGoal], error: null });
-    const { supabase, transactionInsert } = createAutoDebitSupabase();
+    const readSantaCutoff = vi
+      .fn()
+      .mockResolvedValue({ data: '2026-12-27T23:00:00Z', error: null });
+    const { supabase } = createAutoDebitSupabase({ readSantaCutoff });
     supabase.from.mockReturnValueOnce(goalQuery);
     const chargeAuthorizationFn = vi.fn();
     const result = await chargeDueCustomerSavingsGoals({
@@ -54,7 +60,10 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
       ],
     });
     expect(supabase.rpc).not.toHaveBeenCalledWith(cutoffRpc, expect.anything());
-    expect(transactionInsert).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalledWith(
+      prepareRpc,
+      expect.anything()
+    );
     expect(chargeAuthorizationFn).not.toHaveBeenCalled();
   });
 
@@ -214,8 +223,8 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
       ],
     });
     expect(supabase.rpc).toHaveBeenCalledWith(
-      'cancel_unsent_santa_savings_auto_debit',
-      expect.objectContaining({ p_retryable: false })
+      transitionRpc,
+      expect.objectContaining({ p_action: 'cancel' })
     );
     expect(chargeAuthorizationFn).not.toHaveBeenCalled();
   });
@@ -254,8 +263,10 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
       errored: 1 - skipped,
     });
     expect(supabase.rpc).toHaveBeenCalledWith(
-      'cancel_unsent_santa_savings_auto_debit',
-      expect.objectContaining({ p_retryable: skipped === 0 })
+      transitionRpc,
+      expect.objectContaining({
+        p_action: skipped === 0 ? 'release' : 'cancel',
+      })
     );
     expect(chargeAuthorizationFn).not.toHaveBeenCalled();
   });
@@ -291,13 +302,15 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
   it('cancels prepared rows when a Santa run crosses midnight during the inserts', async () => {
     const now = new Date('2026-12-25T22:59:59.999Z');
     const readExecutionTime = vi.fn(() => now);
-    const { supabase, transactionInsert } = createAutoDebitSupabase({
+    const { supabase } = createAutoDebitSupabase({
       goals: [santaGoal],
     });
-    const insertResult = transactionInsert();
-    transactionInsert.mockImplementationOnce(() => {
-      readExecutionTime.mockReturnValue(new Date('2026-12-25T23:00:00.000Z'));
-      return insertResult;
+    const rpc = supabase.rpc.getMockImplementation();
+    if (!rpc) throw new Error('Missing RPC fixture');
+    supabase.rpc.mockImplementation((name, args) => {
+      if (name === prepareRpc)
+        readExecutionTime.mockReturnValue(new Date('2026-12-25T23:00:00.000Z'));
+      return rpc(name, args);
     });
     const chargeAuthorizationFn = vi.fn();
     const result = await chargeDueCustomerSavingsGoals({
@@ -313,11 +326,11 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     expect(result).toMatchObject({ processed: 0, skipped: 1, failed: 0 });
     expect(chargeAuthorizationFn).not.toHaveBeenCalled();
     expect(supabase.rpc).toHaveBeenCalledWith(
-      'cancel_unsent_santa_savings_auto_debit',
+      transitionRpc,
       expect.objectContaining({
-        p_transaction_id: 'txn-1',
-        p_contribution_id: 'contribution-1',
-        p_retryable: false,
+        p_transaction_id: preparedSantaDebit.transactionId,
+        p_contribution_id: preparedSantaDebit.contributionId,
+        p_action: 'cancel',
       })
     );
   });

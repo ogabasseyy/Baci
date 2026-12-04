@@ -13,15 +13,29 @@ const goal = {
   metadata: { santaSavingsTargetPercent: 80 },
 };
 const now = new Date('2026-12-25T10:00:00Z');
-const open = { data: '2026-12-25T23:00:00Z', error: null };
-const releaseRpc = 'cancel_unsent_santa_savings_auto_debit';
+const cutoff = '2026-12-25T23:00:00Z';
+const open = { data: cutoff, error: null };
+const prepareRpc = 'prepare_santa_savings_auto_debit';
+const transitionRpc = 'transition_santa_savings_auto_debit';
+const failure = {
+  data: null,
+  error: { message: 'temporary database failure' },
+};
+const unchanged = { data: { outcome: 'unchanged' }, error: null };
+const cancelled = { data: { outcome: 'cancelled' }, error: null };
+const rowIds = {
+  transactionId: '80000000-0000-4000-8000-000000000001',
+  contributionId: '80000000-0000-4000-8000-000000000002',
+};
 
 it.each([
-  { data: null, error: { message: 'transient database failure' } },
-  { data: 'infinity', error: null },
-])('retries a proven unsent attempt once after a failed final cutoff', async (finalCutoff) => {
-  let claimed = false;
-  let contribution: string | null = null;
+  { finalCutoff: failure },
+  { finalCutoff: { data: 'infinity', error: null } },
+])('recovers a failed cleanup only after lease expiry and authorizes one retry', async ({
+  finalCutoff,
+}) => {
+  let state: 'prepared' | 'dispatch_authorized' | null = null;
+  let expired = false;
   const readSantaCutoff = vi
     .fn()
     .mockResolvedValue(open)
@@ -31,42 +45,43 @@ it.each([
     goals: [goal],
     readSantaCutoff,
     readExistingContribution: () =>
-      contribution ? { id: contribution, status: 'processing' } : null,
+      state ? { id: rowIds.contributionId, status: 'processing' } : null,
   });
-  let attempt = 0;
-  fixture.transactionInsert.mockImplementation(() => ({
-    select: vi.fn().mockReturnValue({
-      single: vi.fn(async () => {
-        if (claimed)
-          return { data: null, error: { message: 'duplicate reference' } };
-        claimed = true;
-        attempt++;
-        return { data: { id: `txn-${attempt}` }, error: null };
-      }),
-    }),
-  }));
-  fixture.contributionInsert.mockImplementation(() => ({
-    select: vi.fn().mockReturnValue({
-      single: vi.fn(async () => {
-        contribution = `contribution-${attempt}`;
-        return { data: { id: contribution }, error: null };
-      }),
-    }),
-  }));
-  const query = fixture.supabase.rpc.getMockImplementation();
-  fixture.supabase.rpc.mockImplementation((name) => {
-    if (name !== releaseRpc)
-      return query?.(name) ?? Promise.resolve({ data: null, error: null });
-    claimed = false;
-    contribution = null;
-    return Promise.resolve({ data: true, error: null });
+  const fallback = fixture.supabase.rpc.getMockImplementation();
+  const call = vi.fn(async (name: string, args?: Record<string, unknown>) => {
+    if (name === prepareRpc) {
+      if (state) return { data: null, error: null };
+      state = 'prepared';
+      return { data: rowIds, error: null };
+    }
+    if (name === transitionRpc) {
+      if (args?.p_action === 'release') return failure;
+      if (state !== 'prepared') return unchanged;
+      if (args?.p_action === 'recover' && expired) {
+        state = null;
+        expired = false;
+        return cancelled;
+      }
+      if (args?.p_action === 'dispatch') {
+        state = 'dispatch_authorized';
+        return {
+          data: { outcome: 'dispatch_authorized', cutoff },
+          error: null,
+        };
+      }
+      return unchanged;
+    }
+    return fallback?.(name);
   });
   const chargeAuthorizationFn = vi
     .fn()
     .mockRejectedValue(new Error('Provider outcome unknown'));
   const run = () =>
     chargeDueCustomerSavingsGoals({
-      supabase: fixture.supabase as unknown as SavingsAutoDebitDatabaseClient,
+      supabase: {
+        ...fixture.supabase,
+        rpc: call,
+      } as unknown as SavingsAutoDebitDatabaseClient,
       chargeAuthorizationFn,
       loadSavedPaymentMethodFn: vi.fn().mockResolvedValue({
         authorization_code: 'AUTH_test',
@@ -77,26 +92,81 @@ it.each([
     });
 
   await expect(run()).resolves.toMatchObject({ errored: 1, processed: 0 });
+  expect(call).toHaveBeenCalledWith(
+    transitionRpc,
+    expect.objectContaining({ p_action: 'release' })
+  );
+  await expect(run()).resolves.toMatchObject({ skipped: 1, processed: 0 });
   expect(chargeAuthorizationFn).not.toHaveBeenCalled();
-  const reference = 'SVG-111111111111-2026-12-25';
-  expect(fixture.supabase.rpc).toHaveBeenCalledWith(releaseRpc, {
-    p_merchant_id: goal.merchant_id,
-    p_goal_id: goal.id,
-    p_transaction_id: 'txn-1',
-    p_contribution_id: 'contribution-1',
-    p_idempotency_key: `savings:${goal.id}:2026-12-25`,
-    p_gateway_reference: reference,
-    p_retryable: true,
-  });
 
+  expired = true;
   await Promise.all([run(), run()]);
   expect(chargeAuthorizationFn).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ reference })
+    expect.objectContaining({ reference: 'SVG-111111111111-2026-12-25' })
   );
-  expect(readSantaCutoff).toHaveBeenCalledTimes(5);
+  expect(call).toHaveBeenCalledWith(
+    transitionRpc,
+    expect.objectContaining({
+      p_action: 'dispatch',
+      p_transaction_id: rowIds.transactionId,
+    })
+  );
+  expired = true;
   await expect(run()).resolves.toMatchObject({ skipped: 1, processed: 0 });
   expect(chargeAuthorizationFn).toHaveBeenCalledOnce();
-  expect(
-    fixture.supabase.rpc.mock.calls.filter(([name]) => name === releaseRpc)
-  ).toHaveLength(1);
+});
+
+it.each([
+  { response: failure, errored: 1 },
+  {
+    response: {
+      data: { outcome: 'dispatch_authorized', cutoff: 'infinity' },
+      error: null,
+    },
+    errored: 1,
+  },
+  {
+    response: { data: { outcome: 'dispatch_authorized', cutoff }, error: null },
+    errored: 0,
+  },
+])('never submits with an unknown authorization or a receipt from the previous Lagos day', async ({
+  response,
+  errored,
+}) => {
+  const start = new Date('2026-12-24T22:59:59Z');
+  const readExecutionTime = vi.fn(() => start);
+  const fixture = createAutoDebitSupabase({ goals: [goal] });
+  const fallback = fixture.supabase.rpc.getMockImplementation();
+  const rpc = vi.fn(async (name: string, args?: { p_action?: string }) => {
+    if (name === transitionRpc && args?.p_action === 'dispatch') {
+      readExecutionTime.mockReturnValue(new Date('2026-12-24T23:00:00Z'));
+      return response;
+    }
+    return fallback?.(name, args);
+  });
+  const chargeAuthorizationFn = vi.fn();
+  await expect(
+    chargeDueCustomerSavingsGoals({
+      supabase: {
+        ...fixture.supabase,
+        rpc,
+      } as unknown as SavingsAutoDebitDatabaseClient,
+      now: start,
+      readExecutionTime,
+      chargeAuthorizationFn,
+      loadSavedPaymentMethodFn: vi.fn().mockResolvedValue({
+        authorization_code: 'AUTH_test',
+        provider_customer_email: 'qa@example.invalid',
+      }),
+    })
+  ).resolves.toMatchObject({ errored, processed: 0 });
+  expect(rpc).toHaveBeenCalledWith(
+    transitionRpc,
+    expect.objectContaining({ p_action: 'dispatch' })
+  );
+  expect(rpc).not.toHaveBeenCalledWith(
+    transitionRpc,
+    expect.objectContaining({ p_action: 'release' })
+  );
+  expect(chargeAuthorizationFn).not.toHaveBeenCalled();
 });

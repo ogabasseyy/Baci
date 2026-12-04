@@ -69,7 +69,7 @@ export function SavingsContributionSection({
         >
           {tooBig}
         </Text>
-      ) : (
+      ) : !controller.santaTargetPercent ? (
         <SavingsTimelinePreview
           colors={colors}
           targetAmount={controller.targetValue}
@@ -78,8 +78,8 @@ export function SavingsContributionSection({
           maturityDate={controller.maturityDate}
           initialContributionEnabled={controller.initialContributionEnabled}
         />
-      )}
-      {!tooBig && longPlan ? (
+      ) : null}
+      {!controller.santaTargetPercent && !tooBig && longPlan ? (
         <Text
           accessibilityLiveRegion="polite"
           style={[styles.subheading, { color: colors.textSecondary }]}

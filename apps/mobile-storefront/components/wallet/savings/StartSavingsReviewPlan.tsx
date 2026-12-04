@@ -24,10 +24,11 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
   const product = controller.selectedProduct;
   // Counted from today to the plan's end date, so a later start is included.
   const daysToGo = daysUntil(controller.maturityDate, new Date());
+  const santa = Boolean(controller.santaTargetPercent);
   const auto = controller.sourceMode === 'auto_debit';
   // A head start that covers the whole price completes the plan today, so
   // the timeline runs today to today (never a later start before its end).
-  const completeToday = headStartShare(controller) === 'all';
+  const completeToday = !santa && headStartShare(controller) === 'all';
   const today = localDay(new Date());
   const startDate = completeToday ? today : controller.startDate;
   const phoneDate = completeToday ? today : controller.maturityDate;
@@ -57,14 +58,23 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
           {savingsPaceWords(controller.frequency)}
         </Text>
         <Text style={[styles.sub, { color: colors.textSecondary }]}>
-          {yoursLine(
-            daysToGo,
-            controller.maturityDate,
-            headStartShare(controller)
-          )}
+          {santa
+            ? 'Save toward your device through the Santa letter deadline.'
+            : yoursLine(
+                daysToGo,
+                controller.maturityDate,
+                headStartShare(controller)
+              )}
         </Text>
       </View>
-      <View accessible accessibilityLabel={timelineLabel(startDate, phoneDate)}>
+      <View
+        accessible
+        accessibilityLabel={
+          santa
+            ? `From ${formatDateTimeDisplay(startDate, 'date')} to the letter deadline on ${formatDateTimeDisplay(phoneDate, 'date')}`
+            : timelineLabel(startDate, phoneDate)
+        }
+      >
         <View style={styles.barRow}>
           <Ionicons name="flag-outline" size={16} color={BRAND.primary} />
           <View style={styles.bar}>
@@ -74,7 +84,12 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
         </View>
         <View style={styles.barLabels}>
           <DateLabel colors={colors} label="Start" date={startDate} />
-          <DateLabel colors={colors} label="It's yours" date={phoneDate} end />
+          <DateLabel
+            colors={colors}
+            label={santa ? 'Letter deadline' : "It's yours"}
+            date={phoneDate}
+            end
+          />
         </View>
       </View>
       <View style={[styles.rows, { borderColor: colors.border }]}>

@@ -7,6 +7,28 @@ import { createStartSavingsController } from './start-savings-controller.test-su
 jest.mock('expo-image', () => ({ Image: () => null }));
 
 describe('StartSavingsReviewPlan with PiggyVest off', () => {
+  it('keeps the Santa letter deadline when the initial contribution covers the device', () => {
+    render(
+      <StartSavingsReviewPlan
+        colors={Colors.light}
+        controller={createStartSavingsController({
+          santaTargetPercent: 95,
+          effectiveInitialContribution: 250_000,
+          targetValue: 250_000,
+          startDate: '2026-12-07',
+          maturityDate: '2026-12-25',
+        })}
+      />
+    );
+    const deadline = formatDateTimeDisplay('2026-12-25', 'date');
+    expect(screen.getByText(deadline)).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText(
+        `From ${formatDateTimeDisplay('2026-12-07', 'date')} to the letter deadline on ${deadline}`
+      )
+    ).toBeOnTheScreen();
+  });
+
   beforeEach(() => {
     jest.useFakeTimers({ now: new Date(2026, 10, 12, 10) });
   });

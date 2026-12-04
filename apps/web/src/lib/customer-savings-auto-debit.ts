@@ -137,7 +137,7 @@ export async function chargeDueCustomerSavingsGoals({
     const { data, error } = await supabase
       .from('customer_savings_goals')
       .select(
-        'id, merchant_id, customer_id, target_amount, current_amount, contribution_amount, contribution_frequency, preferred_debit_time, start_date, maturity_date, saved_payment_method_id'
+        'id, merchant_id, customer_id, target_amount, current_amount, contribution_amount, contribution_frequency, preferred_debit_time, start_date, maturity_date, saved_payment_method_id, metadata'
       )
       .eq('status', 'active')
       .eq('source_mode', 'auto_debit')

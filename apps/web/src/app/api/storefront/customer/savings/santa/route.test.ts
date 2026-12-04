@@ -1,0 +1,104 @@
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { authenticate, csrf, resolveMerchant, rpc } = vi.hoisted(() => ({
+  authenticate: vi.fn(),
+  csrf: vi.fn(),
+  resolveMerchant: vi.fn(),
+  rpc: vi.fn(),
+}));
+
+vi.mock('@/lib/api-auth', () => ({ authenticateApiRequest: authenticate }));
+vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: csrf }));
+vi.mock('@/lib/resolve-wallet-top-up-merchant', () => ({
+  resolveWalletTopUpMerchant: resolveMerchant,
+}));
+
+import { GET, POST } from './route';
+
+const merchantId = 'a0a0a0a0-9a00-4000-8000-000000000001';
+const url =
+  'https://ogabassey.com/api/storefront/customer/savings/santa?merchantSlug=ogabassey';
+
+describe('Santa savings customer boundary', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    authenticate.mockResolvedValue({
+      user: { id: 'customer-auth' },
+      supabase: { rpc },
+    });
+    csrf.mockResolvedValue({ valid: true });
+    resolveMerchant.mockResolvedValue({ id: merchantId });
+  });
+
+  it('returns server-owned campaign status for the signed-in merchant', async () => {
+    rpc.mockResolvedValue({
+      data: { phase: 'upcoming', plan: null },
+      error: null,
+    });
+    const response = await GET(new NextRequest(url));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ phase: 'upcoming', plan: null });
+    expect(rpc).toHaveBeenCalledWith('get_santa_savings_campaign', {
+      p_merchant_id: merchantId,
+    });
+  });
+
+  it('requires auth before any read', async () => {
+    authenticate.mockResolvedValue({ error: 'Not authenticated' });
+    expect((await GET(new NextRequest(url))).status).toBe(401);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('passes only the letter and optional good deed to the savings RPC', async () => {
+    rpc.mockResolvedValue({ data: { decision: 'review' }, error: null });
+    const response = await POST(
+      new NextRequest(url, {
+        body: JSON.stringify({
+          letter: 'Please consider my device.',
+          goodDeed: 'I helped a neighbour.',
+        }),
+        method: 'POST',
+      })
+    );
+    expect(await response.json()).toEqual({ decision: 'review' });
+    expect(rpc).toHaveBeenCalledWith('submit_santa_savings_letter', {
+      p_good_deed: 'I helped a neighbour.',
+      p_letter: 'Please consider my device.',
+      p_merchant_id: merchantId,
+    });
+  });
+
+  it('rejects a caller-supplied balance or verdict', async () => {
+    const response = await POST(
+      new NextRequest(url, {
+        body: JSON.stringify({
+          letter: 'My letter',
+          decision: 'approved',
+          saved: 1_000_000,
+        }),
+        method: 'POST',
+      })
+    );
+    expect(response.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('returns a recoverable conflict if the good deed is missing', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'SANTA_GOOD_DEED_REQUIRED' },
+    });
+    const response = await POST(
+      new NextRequest(url, {
+        body: JSON.stringify({ letter: 'My letter' }),
+        method: 'POST',
+      })
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: 'SANTA_GOOD_DEED_REQUIRED',
+    });
+  });
+});

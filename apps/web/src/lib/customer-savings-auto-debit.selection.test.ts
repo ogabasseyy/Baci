@@ -12,6 +12,62 @@ import type {
 import { logger } from './logger';
 
 describe('chargeDueCustomerSavingsGoals selection', () => {
+  const santaGoal: DueSavingsGoalRow = {
+    ...baseDueGoal,
+    start_date: '2026-12-07',
+    maturity_date: '2026-12-25',
+    preferred_debit_time: '00:00:00',
+    metadata: { santaSavingsTargetPercent: 90 },
+  };
+
+  it('selects campaign metadata and skips expired Santa goals', async () => {
+    const goalQuery = createChain({ data: [santaGoal], error: null });
+    const { supabase, transactionInsert } = createAutoDebitSupabase();
+    supabase.from.mockReturnValueOnce(goalQuery);
+    const chargeAuthorizationFn = vi.fn();
+    const result = await chargeDueCustomerSavingsGoals({
+      chargeAuthorizationFn,
+      now: new Date('2026-12-25T23:00:00.000Z'),
+      supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
+    });
+
+    expect(goalQuery.select).toHaveBeenCalledWith(
+      expect.stringMatching(/\bmetadata\b/)
+    );
+    expect(result).toMatchObject({ processed: 0, skipped: 1 });
+    expect(transactionInsert).not.toHaveBeenCalled();
+    expect(chargeAuthorizationFn).not.toHaveBeenCalled();
+  });
+
+  it('does not send a charge when a Santa run crosses midnight while preparing it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const now = new Date('2026-12-25T22:59:59.999Z');
+      vi.setSystemTime(now);
+      const { supabase, contributionUpdateEq } = createAutoDebitSupabase({
+        goals: [santaGoal],
+      });
+      const chargeAuthorizationFn = vi.fn();
+      await chargeDueCustomerSavingsGoals({
+        chargeAuthorizationFn,
+        loadSavedPaymentMethodFn: vi.fn().mockImplementation(async () => {
+          vi.setSystemTime(new Date('2026-12-25T23:00:00.000Z'));
+          return {
+            authorization_code: 'AUTH_test',
+            provider_customer_email: 'qa@example.invalid',
+          };
+        }),
+        now,
+        supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
+      });
+
+      expect(chargeAuthorizationFn).not.toHaveBeenCalled();
+      expect(contributionUpdateEq).toHaveBeenCalledWith('id', 'contribution-1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('returns zero processed when no auto-debit goals are due', async () => {
     const supabase = {
       from: vi.fn((table: string) => {

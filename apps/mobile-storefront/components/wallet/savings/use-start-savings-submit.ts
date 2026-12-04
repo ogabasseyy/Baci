@@ -50,6 +50,7 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
   const contextKey = JSON.stringify([
     input.activeMerchantId,
     input.activeMerchantSlug,
+    input.santaTargetPercent,
     input.selectedProduct,
     input.sourceMode,
     input.selectedPaymentMethodId,

@@ -8,6 +8,7 @@ import {
   asSavingsNumber,
   getSavingsAutoDebitPeriodKey,
   getSavingsAutoDebitReference,
+  hasSantaSavingsDebitExpired,
 } from '@/lib/customer-savings-auto-debit-schedule';
 import type {
   DueSavingsGoalRow,
@@ -163,6 +164,9 @@ export async function processSavingsGoal(
 
   let charge: PaystackResult<ChargeAuthorizationResponse>;
   try {
+    if (hasSantaSavingsDebitExpired(goal)) {
+      throw new Error('Santa Savings ended before the scheduled charge');
+    }
     charge = await input.chargeAuthorizationFn({
       amount: Math.round(amount * 100),
       authorization_code: savedMethod.authorization_code,

@@ -39,12 +39,29 @@ function getDaysInMonth(dateIso: string) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
+export function hasSantaSavingsDebitExpired(
+  goal: DueSavingsGoalRow,
+  lagosDate?: string
+) {
+  const metadata = goal.metadata;
+  return (
+    metadata !== null &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata) &&
+    Object.hasOwn(metadata, 'santaSavingsTargetPercent') &&
+    (lagosDate ?? getLagosParts(new Date()).date) > goal.maturity_date
+  );
+}
+
 export function getSavingsAutoDebitPeriodKey(
   goal: DueSavingsGoalRow,
   now: Date
 ) {
   const lagos = getLagosParts(now);
-  if (lagos.date < goal.start_date) {
+  if (
+    lagos.date < goal.start_date ||
+    hasSantaSavingsDebitExpired(goal, lagos.date)
+  ) {
     return null;
   }
 

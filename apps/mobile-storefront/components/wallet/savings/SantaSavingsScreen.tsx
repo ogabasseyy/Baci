@@ -1,0 +1,202 @@
+import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import AppKeyboardAwareScrollView from '@/components/ui/AppKeyboardAwareScrollView';
+import { useColorScheme } from '@/components/useColorScheme';
+import Colors from '@/constants/Colors';
+import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
+import { formatNgnCurrency } from '@/lib/format-ngn-currency';
+import {
+  SANTA_DATES,
+  SANTA_TARGETS,
+  type SantaSavingsPlan,
+  useSantaSavings,
+} from '@/lib/santa-savings';
+import { SantaSavingsLetter } from './SantaSavingsLetter';
+import { santaStyles as styles } from './santa-savings.styles';
+
+export function SantaSavingsScreen() {
+  const router = useRouter();
+  const { campaign, userId, merchantId, merchantSlug } = useSantaSavings(true);
+  const colors = Colors[useColorScheme() ?? 'light'];
+  const [target, setTarget] = useState<number>(80);
+  const [letterOpen, setLetterOpen] = useState(false);
+  const data = campaign.data;
+  const plan = data?.plan;
+  const message = !userId
+    ? 'Sign in to join the challenge.'
+    : campaign.isError
+      ? 'Could not load the challenge. Try again.'
+      : data?.phase === 'upcoming'
+        ? 'The challenge opens on 7 December, Lagos time.'
+        : data?.phase === 'closed'
+          ? 'The 2026 challenge has ended.'
+          : data?.phase === 'disabled'
+            ? 'The challenge is unavailable.'
+            : 'Loading the challenge…';
+  return (
+    <AppKeyboardAwareScrollView contentContainerStyle={styles.screen}>
+      <View style={styles.banner}>
+        <View style={styles.bannerCopy}>
+          <Text accessibilityRole="header" style={styles.bannerTitle}>
+            Santa Savings Challenge
+          </Text>
+          <Text style={styles.bannerSubtitle}>{SANTA_DATES}</Text>
+        </View>
+        <Image
+          accessibilityIgnoresInvertColors
+          contentFit="contain"
+          source={require('@/assets/images/campaigns/santa-savings-illustration.webp')}
+          style={styles.artwork}
+        />
+      </View>
+      {plan ? (
+        <View style={[styles.panel, { backgroundColor: colors.card }]}>
+          <Text style={[styles.heading, { color: colors.text }]}>
+            {plan.device}
+          </Text>
+          <PlanProgress plan={plan} color={colors.text} />
+          {plan.decision ? (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.body, { color: colors.text }]}
+            >
+              {plan.decision === 'approved'
+                ? 'Your letter was approved. The Ogabassey team will follow up.'
+                : 'Your letter was sent to the Ogabassey team for review.'}
+            </Text>
+          ) : plan.canWrite ? (
+            <SantaButton
+              label="Write to Santa"
+              onPress={() => setLetterOpen(true)}
+            />
+          ) : (
+            <Text style={[styles.body, { color: colors.text }]}>
+              {data.phase === 'closed'
+                ? 'The letter deadline has passed.'
+                : 'Reach your challenge target to unlock your letter.'}
+            </Text>
+          )}
+          {data.phase === 'open' && plan.saved < plan.devicePrice ? (
+            <SantaButton
+              label="Open savings in Wallet"
+              onPress={() =>
+                router.push({
+                  pathname: '/wallet',
+                  params: { action: 'savings', savingsGoalId: plan.goalId },
+                })
+              }
+            />
+          ) : null}
+          {letterOpen && userId ? (
+            <SantaSavingsLetter
+              key={userId}
+              plan={plan}
+              identity={{ merchantId, merchantSlug, userId }}
+              onClose={() => setLetterOpen(false)}
+              onSubmitted={() => void campaign.refetch()}
+            />
+          ) : null}
+        </View>
+      ) : data?.phase === 'open' ? (
+        <View style={[styles.panel, { backgroundColor: colors.card }]}>
+          <Text style={[styles.heading, { color: colors.text }]}>
+            Wish for a device
+          </Text>
+          <Text style={[styles.body, { color: colors.text }]}>
+            Pick a savings target to unlock your letter. Save 95% of the device
+            price for automatic approval.
+          </Text>
+          <View style={styles.actions}>
+            {SANTA_TARGETS.map((percent) => (
+              <Pressable
+                key={percent}
+                accessibilityRole="button"
+                accessibilityLabel={`${percent}% savings target`}
+                accessibilityState={{ selected: percent === target }}
+                onPress={() => setTarget(percent)}
+                style={[
+                  styles.option,
+                  {
+                    borderColor:
+                      percent === target
+                        ? SANTA_SAVINGS_PALETTE.highlight
+                        : colors.border,
+                  },
+                ]}
+              >
+                <Text style={{ color: colors.text }}>{percent}%</Text>
+              </Pressable>
+            ))}
+          </View>
+          <SantaButton
+            label="Choose your device"
+            onPress={() =>
+              router.push({
+                pathname: '/wallet/savings/start',
+                params: { santaTarget: String(target) },
+              })
+            }
+          />
+        </View>
+      ) : (
+        <View style={[styles.panel, { backgroundColor: colors.card }]}>
+          <Text style={[styles.body, { color: colors.text }]}>{message}</Text>
+          {campaign.isError ? (
+            <SantaButton
+              label="Retry"
+              onPress={() => void campaign.refetch()}
+            />
+          ) : null}
+        </View>
+      )}
+    </AppKeyboardAwareScrollView>
+  );
+}
+
+function PlanProgress({
+  plan,
+  color,
+}: {
+  plan: SantaSavingsPlan;
+  color: string;
+}) {
+  const progress = Math.min(100, (plan.saved / plan.devicePrice) * 100);
+  return (
+    <>
+      <Text style={[styles.amount, { color }]}>
+        {formatNgnCurrency(plan.saved)} saved
+      </Text>
+      <View
+        accessibilityLabel="Savings progress"
+        accessibilityRole="progressbar"
+        accessibilityValue={{ min: 0, max: 100, now: Math.floor(progress) }}
+        style={styles.track}
+      >
+        <View style={[styles.progress, { width: `${progress}%` }]} />
+      </View>
+      <Text style={[styles.body, { color }]}>
+        {plan.targetPercent}% target · {formatNgnCurrency(plan.target)}
+      </Text>
+    </>
+  );
+}
+
+function SantaButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={styles.button}
+    >
+      <Text style={styles.buttonText}>{label}</Text>
+    </Pressable>
+  );
+}

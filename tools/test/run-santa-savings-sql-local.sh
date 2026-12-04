@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+worktree="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+postgres_bin="${POSTGRES_BIN:-/opt/homebrew/opt/postgresql@18/bin}"
+scratch="$(mktemp -d /tmp/baci-santa-sql.XXXXXX)"
+socket="$scratch/socket"
+port="${POSTGRES_PORT:-55471}"
+cleanup() {
+  if [[ -f "$scratch/pgdata/postmaster.pid" ]]; then
+    "$postgres_bin/pg_ctl" -D "$scratch/pgdata" -m immediate stop >/dev/null 2>&1 || true
+  fi
+  find "$scratch" -depth -delete
+}
+trap cleanup EXIT INT TERM
+
+mkdir "$socket"
+"$postgres_bin/initdb" -D "$scratch/pgdata" -A trust -U santa_harness --no-locale >/dev/null
+"$postgres_bin/pg_ctl" -D "$scratch/pgdata" -o "-k '$socket' -h '' -p $port" -l "$scratch/pg.log" start >/dev/null
+psql=("$postgres_bin/psql" -Xq -v ON_ERROR_STOP=1 -h "$socket" -p "$port" -U santa_harness -d postgres)
+
+# Minimal dependency tables for the real goal-creation RPC and the Santa migration.
+"${psql[@]}" <<'SQL'
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role;
+CREATE SCHEMA auth;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
+  'SELECT nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
+CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
+  'SELECT nullif(current_setting(''request.jwt.claim.role'', true), '''')';
+GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+CREATE TABLE public.merchants (id uuid PRIMARY KEY, slug text, business_name text);
+CREATE TABLE public.customers (id uuid PRIMARY KEY, merchant_id uuid, user_id uuid);
+CREATE TABLE public.products (id uuid PRIMARY KEY, merchant_id uuid, name text, status text, price numeric);
+CREATE TABLE public.product_variants (
+  id uuid PRIMARY KEY, merchant_id uuid, product_id uuid, price_override numeric,
+  is_active boolean, status text, deleted_at timestamptz, archived_at timestamptz,
+  is_inventory_anchor boolean
+);
+-- Only the existing public variant lookup is stubbed. Enrollment calls its real API shape.
+CREATE FUNCTION public.get_storefront_product_variants(uuid[])
+RETURNS TABLE(id uuid, price_override numeric) LANGUAGE sql STABLE AS
+  'SELECT v.id, v.price_override FROM public.product_variants v WHERE v.product_id=ANY($1) AND v.is_active';
+CREATE TABLE public.merchant_feature_settings (
+  merchant_id uuid PRIMARY KEY, customer_device_savings_enabled boolean,
+  customer_device_savings_auto_debit_enabled boolean
+);
+CREATE TABLE public.customer_savings_goals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  merchant_id uuid NOT NULL REFERENCES public.merchants(id) ON DELETE CASCADE,
+  customer_id uuid NOT NULL REFERENCES public.customers(id) ON DELETE CASCADE,
+  product_id uuid NOT NULL, variant_id uuid, title text, product_snapshot jsonb, target_amount numeric(12,2) NOT NULL,
+  current_amount numeric(12,2) NOT NULL DEFAULT 0, initial_contribution_amount numeric(12,2) NOT NULL DEFAULT 0,
+  contribution_amount numeric(12,2), contribution_frequency text NOT NULL, preferred_debit_time time,
+  start_date date NOT NULL, maturity_date date NOT NULL, source_mode text NOT NULL, saved_payment_method_id uuid,
+  status text NOT NULL DEFAULT 'active', terms_accepted_at timestamptz, non_withdrawable_accepted_at timestamptz,
+  completed_at timestamptz, updated_at timestamptz,
+  auto_debit_authorized_at timestamptz, early_end_fee_accepted_at timestamptz, break_fee_percent numeric,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now(),
+  goal_idempotency_key text, goal_request_fingerprint text,
+  UNIQUE(merchant_id, customer_id, goal_idempotency_key)
+);
+CREATE TABLE public.customer_saved_payment_methods (
+  id uuid PRIMARY KEY, merchant_id uuid, customer_id uuid, provider text, is_active boolean, reusable boolean
+);
+CREATE TABLE public.customer_wallets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), merchant_id uuid, customer_id uuid,
+  available_balance numeric, updated_at timestamptz
+);
+CREATE TABLE public.customer_wallet_transactions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), wallet_id uuid, customer_id uuid, merchant_id uuid,
+  type text, amount numeric, balance_after numeric, source_type text, source_id uuid, status text, description text, metadata jsonb
+);
+CREATE TABLE public.customer_savings_contributions (
+  id uuid PRIMARY KEY, goal_id uuid, merchant_id uuid, customer_id uuid, wallet_transaction_id uuid,
+  transaction_id uuid, amount numeric, source_type text, status text, processed_at timestamptz,
+  idempotency_key text, metadata jsonb, updated_at timestamptz, UNIQUE (merchant_id, idempotency_key)
+);
+CREATE TABLE public.customer_savings_events (goal_id uuid, merchant_id uuid, customer_id uuid, event_type text, actor_type text, metadata jsonb);
+SQL
+
+"${psql[@]}" -f "$worktree/supabase/migrations/20261008095400_legacy_savings_primary_capacity_fence.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261105190000_fix_savings_goal_create_null_status.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204110000_santa_savings_challenge.sql"
+
+"${psql[@]}" <<'SQL'
+INSERT INTO public.merchants VALUES ('10000000-0000-4000-8000-000000000001','ogabassey','Ogabassey QA');
+INSERT INTO public.customers VALUES
+ ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),
+ ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002'),
+ ('20000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000003');
+INSERT INTO public.products VALUES ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','iPhone 15 QA','active',778750);
+INSERT INTO public.merchant_feature_settings VALUES ('10000000-0000-4000-8000-000000000001',true,true);
+INSERT INTO public.customer_saved_payment_methods VALUES ('50000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','paystack',true,true);
+INSERT INTO public.customer_saved_payment_methods VALUES ('50000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003','paystack',true,true);
+INSERT INTO public.santa_savings_campaigns (merchant_id) VALUES ('10000000-0000-4000-8000-000000000001');
+BEGIN;
+DO $$
+DECLARE
+  m uuid := '10000000-0000-4000-8000-000000000001';
+  p uuid := '40000000-0000-4000-8000-000000000001';
+  a uuid := '20000000-0000-4000-8000-000000000002';
+  b uuid := '20000000-0000-4000-8000-000000000003';
+  variant uuid := '60000000-0000-4000-8000-000000000001';
+  owner_a text := '30000000-0000-4000-8000-000000000002';
+  owner_b text := '30000000-0000-4000-8000-000000000003';
+  deadline date := ((now() + interval '3 days' - interval '1 second') AT TIME ZONE 'Africa/Lagos')::date;
+  first uuid;
+  second uuid;
+  debit uuid := '80000000-0000-4000-8000-000000000003';
+  contribution uuid := '90000000-0000-4000-8000-000000000003';
+  result jsonb;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', owner_a, true);
+  IF NOT EXISTS (SELECT 1 FROM public.santa_savings_campaigns
+     WHERE merchant_id=m AND opens_at='2026-12-06 23:00+00' AND closes_at='2026-12-25 23:00+00')
+  THEN RAISE EXCEPTION 'Incorrect Lagos dates'; END IF;
+  IF has_table_privilege('authenticated', 'public.santa_savings_entries', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.santa_savings_entries', 'UPDATE')
+  THEN RAISE EXCEPTION 'Customer can bypass the campaign RPCs'; END IF;
+  UPDATE public.santa_savings_campaigns SET opens_at=now()+interval '1 day',
+    closes_at=now()+interval '3 days' WHERE merchant_id=m;
+  IF public.get_santa_savings_campaign(m)->>'phase' <> 'upcoming' THEN
+    RAISE EXCEPTION 'Expected upcoming campaign';
+  END IF;
+  BEGIN
+    INSERT INTO public.customer_savings_goals
+      (merchant_id,customer_id,product_id,target_amount,contribution_frequency,start_date,maturity_date,source_mode,metadata)
+    VALUES(m,a,p,778750,'daily',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,'manual','{"santaSavingsTargetPercent":80}');
+    RAISE EXCEPTION 'Expected enrollment to be closed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
+  END;
+  UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '1 day' WHERE merchant_id=m;
+  SELECT goal_id INTO first FROM public.create_customer_savings_goal(
+    a,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
+    'manual',NULL,now(),now(),NULL,NULL,0,'{"santaSavingsTargetPercent":80}','','test-a','test-a'
+  );
+  IF first IS NULL THEN RAISE EXCEPTION 'No existing goal RPC result'; END IF;
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'My wish','I volunteered.');
+    RAISE EXCEPTION 'Expected an unsaved plan to be rejected';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_TARGET_NOT_REACHED' THEN RAISE; END IF;
+  END;
+  PERFORM set_config('request.jwt.claim.sub', owner_b, true);
+  IF public.get_santa_savings_campaign(m)->>'plan' IS NOT NULL THEN RAISE EXCEPTION 'Cross-customer disclosure'; END IF;
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'My wish','I volunteered.');
+    RAISE EXCEPTION 'Expected no cross-customer submission';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_GOAL_REQUIRED' THEN RAISE; END IF;
+  END;
+
+  INSERT INTO public.product_variants (id,merchant_id,product_id,is_active) VALUES (variant,m,p,true);
+  BEGIN
+    PERFORM public.create_customer_savings_goal(
+      b,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',
+      (now() AT TIME ZONE 'Africa/Lagos')::date,deadline,'manual',NULL,now(),now(),NULL,NULL,0,
+      '{"santaSavingsTargetPercent":90}','','test-missing-variant','test-missing-variant'
+    );
+    RAISE EXCEPTION 'Expected the public variant to be required';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_VARIANT_REQUIRED' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.create_customer_savings_goal(
+      b,m,p,variant,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',
+      (now() AT TIME ZONE 'Africa/Lagos')::date,deadline,'auto_debit',
+      '50000000-0000-4000-8000-000000000003',now(),now(),now(),NULL,0,
+      '{"santaSavingsTargetPercent":90}','','test-b','test-b'
+    );
+    RAISE EXCEPTION 'Expected unenabled Santa auto debit to be blocked';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_SAVINGS_UNAVAILABLE' THEN RAISE; END IF;
+  END;
+  UPDATE public.santa_savings_campaigns SET auto_debit_enabled=true WHERE merchant_id=m;
+  SELECT goal_id INTO second FROM public.create_customer_savings_goal(
+    b,m,p,variant,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
+    'auto_debit','50000000-0000-4000-8000-000000000003',now(),now(),now(),NULL,0,'{"santaSavingsTargetPercent":90}','','test-b','test-b'
+  );
+  IF NOT EXISTS (SELECT 1 FROM public.customer_savings_goals WHERE id=second
+    AND source_mode='auto_debit' AND contribution_frequency='daily' AND preferred_debit_time='08:00'
+    AND saved_payment_method_id='50000000-0000-4000-8000-000000000003')
+  THEN RAISE EXCEPTION 'Scheduled card consent was not retained'; END IF;
+  -- Simulate the worker's pending contribution and a wallet already credited
+  -- by a synthetic provider response. The actual allocation RPC must move the
+  -- whole daily contribution into this goal and tolerate webhook replay.
+  UPDATE public.customer_savings_goals SET current_amount=677512.50 WHERE id=second;
+  INSERT INTO public.customer_wallets (merchant_id,customer_id,available_balance) VALUES (m,b,62300);
+  INSERT INTO public.customer_savings_contributions (
+    id,goal_id,merchant_id,customer_id,transaction_id,amount,source_type,status,idempotency_key,metadata
+  ) VALUES (
+    contribution,second,m,b,debit,62300,'paystack_authorization','processing','synthetic-paystack-debit',
+    jsonb_build_object('request_fingerprint', jsonb_build_object(
+      'goalId',second,'customerId',b,'merchantId',m,'amount',62300,'sourceType','paystack_authorization','sourceId',debit
+    ))
+  );
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM public.allocate_customer_savings_contribution(second,b,m,62300,'paystack_authorization',debit,'synthetic-paystack-debit');
+  PERFORM public.allocate_customer_savings_contribution(second,b,m,62300,'paystack_authorization',debit,'synthetic-paystack-debit');
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  IF (SELECT available_balance FROM public.customer_wallets WHERE merchant_id=m AND customer_id=b) <> 0
+    OR (SELECT count(*) FROM public.customer_wallet_transactions WHERE customer_id=b) <> 1
+  THEN RAISE EXCEPTION 'Scheduled contribution did not allocate exactly once'; END IF;
+  result := public.submit_santa_savings_letter(m,'My 95% wish');
+  IF result->>'decision' IS DISTINCT FROM 'approved' OR (result->>'verifiedAmount')::numeric IS DISTINCT FROM 739812.50 THEN
+    RAISE EXCEPTION '95%% approval failed: %',result;
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', owner_a, true);
+  INSERT INTO public.customer_wallets (merchant_id,customer_id,available_balance) VALUES (m,a,623000);
+  PERFORM public.allocate_customer_savings_contribution(first,a,m,623000,'wallet',NULL,'synthetic-wallet-debit');
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,E'\t\n','I volunteered.');
+    RAISE EXCEPTION 'Expected a nonblank letter';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_INVALID_LETTER' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'My wish',E'\t\n');
+    RAISE EXCEPTION 'Expected a good deed prompt';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_GOOD_DEED_REQUIRED' THEN RAISE; END IF;
+  END;
+  result := public.submit_santa_savings_letter(m,'My wish','I volunteered.');
+  IF result->>'decision' IS DISTINCT FROM 'review' OR (result->>'verifiedAmount')::numeric IS DISTINCT FROM 623000 THEN
+    RAISE EXCEPTION '80%% review failed: %',result;
+  END IF;
+  UPDATE public.customer_savings_goals SET current_amount=778750 WHERE id=first;
+  IF public.submit_santa_savings_letter(m,'Different letter')->>'decision' IS DISTINCT FROM 'review' THEN
+    RAISE EXCEPTION 'Replay changed the persisted verdict';
+  END IF;
+  IF (SELECT count(*) FROM public.santa_savings_entries WHERE decision IS NOT NULL AND chatwoot_conversation_id IS NULL) <> 2 THEN
+    RAISE EXCEPTION 'Expected both staff follow-ups queued';
+  END IF;
+  UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '2 days',closes_at=now()-interval '1 day' WHERE merchant_id=m;
+  IF public.get_santa_savings_campaign(m)->>'phase' <> 'closed' THEN
+    RAISE EXCEPTION 'Expected closed campaign';
+  END IF;
+END;
+$$;
+DELETE FROM public.customers WHERE id='20000000-0000-4000-8000-000000000002';
+DELETE FROM public.merchants WHERE id='10000000-0000-4000-8000-000000000001';
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM public.santa_savings_entries) THEN
+    RAISE EXCEPTION 'Deleting accounts must not leave Santa letters behind';
+  END IF;
+END $$;
+ROLLBACK;
+SQL
+
+printf 'Santa Savings SQL contract passed.\n'

@@ -1,7 +1,9 @@
 import { Stack } from 'expo-router';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
 import type Colors from '@/constants/Colors';
+import { CONFIG } from '@/lib/config';
 import { leaveStackedWallet } from '@/lib/leave-stacked-wallet';
+import { SantaSavingsWalletEntry } from './savings/SantaSavingsWalletEntry';
 import { WalletContent, type WalletContentProps } from './WalletContent';
 import { WalletLoadingState } from './WalletLoadingState';
 import { WalletScreenHeader } from './WalletScreenHeader';
@@ -15,7 +17,7 @@ interface WalletScreenViewProps {
   /** Retries a hung or failed wallet load (shown after a timeout). */
   onRetry?: () => unknown;
   presentation: 'stack' | 'tab';
-  walletContentProps?: Omit<WalletContentProps, 'colors'>;
+  walletContentProps?: Omit<WalletContentProps, 'colors' | 'santaSavingsEntry'>;
 }
 
 export function WalletScreenView({
@@ -49,7 +51,15 @@ export function WalletScreenView({
           />
         )}
         {walletContentProps ? (
-          <WalletContent colors={colors} {...walletContentProps} />
+          <WalletContent
+            colors={colors}
+            {...walletContentProps}
+            santaSavingsEntry={
+              CONFIG.MERCHANT_SLUG?.trim() === 'ogabassey' ? (
+                <SantaSavingsWalletEntry />
+              ) : undefined
+            }
+          />
         ) : (
           <WalletLoadingState
             colors={colors}

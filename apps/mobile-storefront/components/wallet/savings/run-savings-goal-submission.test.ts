@@ -52,6 +52,30 @@ describe('runSavingsGoalSubmission', () => {
     );
   });
 
+  it('sends the Santa target and agreed daily card schedule with the regular goal request', async () => {
+    const input = createInput({
+      santaTargetPercent: 80,
+      sourceMode: 'auto_debit',
+      selectedPaymentMethodId: 'synthetic-card',
+      contributionValue: 25000,
+      maturityDate: '2026-12-25',
+    });
+    await runSavingsGoalSubmission(input, validation);
+    expect(mockCreateSavingsGoal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        autoDebitAuthorized: true,
+        contributionAmount: 25000,
+        contributionFrequency: 'daily',
+        initialContributionAmount: 0,
+        maturityDate: '2026-12-25',
+        metadata: { santaSavingsTargetPercent: 80 },
+        preferredDebitTime: '06:20',
+        savedPaymentMethodId: 'synthetic-card',
+        targetAmount: 800000,
+      })
+    );
+  });
+
   it('requires manual resubmission after an idempotency payload mismatch', async () => {
     mockCreateSavingsGoal.mockRejectedValueOnce(
       new Error('mismatched_goal_idempotency_payload')

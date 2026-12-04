@@ -149,6 +149,7 @@ export interface DueSavingsGoalRow {
   customer_id: string;
   id: string;
   maturity_date: string;
+  metadata?: Json;
   merchant_id: string;
   preferred_debit_time: string | null;
   saved_payment_method_id: string | null;

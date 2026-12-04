@@ -34,6 +34,27 @@ describe('customer savings auto-debit schedule helpers', () => {
     ).toBe('2026-05-21');
   });
 
+  it('stops Santa charges at midnight after the final Lagos campaign day', () => {
+    const santaGoal = {
+      ...baseGoal,
+      metadata: { santaSavingsTargetPercent: 80 },
+      start_date: '2026-12-07',
+      maturity_date: '2026-12-25',
+    };
+    expect(
+      getSavingsAutoDebitPeriodKey(
+        santaGoal,
+        new Date('2026-12-25T22:59:59.999Z')
+      )
+    ).toBe('2026-12-25');
+    expect(
+      getSavingsAutoDebitPeriodKey(
+        santaGoal,
+        new Date('2026-12-25T23:00:00.000Z')
+      )
+    ).toBeNull();
+  });
+
   it('creates a deterministic Paystack-safe reference', () => {
     expect(getSavingsAutoDebitReference(baseGoal.id, '2026-05-21')).toBe(
       'SVG-111111111111-2026-05-21'

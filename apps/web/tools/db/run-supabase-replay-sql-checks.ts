@@ -102,6 +102,8 @@ async function ownedFixtureEnvironment({
   }
   return {
     ...env,
+    // Use the IPv4 loopback covered by the Docker binding we just verified.
+    PGHOST: '127.0.0.1',
     PGUSER: 'supabase_admin',
     PGOPTIONS: '-c plpgsql.check_asserts=on',
   };
@@ -111,7 +113,6 @@ export async function runSupabaseReplaySqlChecks(
   options: Options
 ): Promise<void> {
   const { apply, psqlBin, root, run, runtime, sqlChecks } = options;
-  let fixtureEnv: NodeJS.ProcessEnv | undefined;
   for (const [index, check] of sqlChecks.entries()) {
     const sqlPath = await runtime.repositoryPath(root, check);
     const stage = { kind: 'sql-check' as const, ordinal: index + 1, sqlPath };
@@ -122,7 +123,7 @@ export async function runSupabaseReplaySqlChecks(
     if (sqlPath !== path.resolve(root, check)) {
       throw new Error('Replay SQL-check fixture path mismatch');
     }
-    fixtureEnv ??= await ownedFixtureEnvironment(options);
+    const fixtureEnv = await ownedFixtureEnvironment(options);
     await applySupabaseReplaySql(
       (file) =>
         run(

@@ -11,12 +11,19 @@ const SAME_BASENAME = `supabase/migrations/tests/${path.basename(PROOF)}`;
 function setup() {
   const fixture = createSupabaseReplayRuntimeFixture();
   const stages: string[] = [];
-  const checks: { guard?: string; path: string; user?: string }[] = [];
+  const checks: {
+    guard?: string;
+    host?: string;
+    path: string;
+    user?: string;
+  }[] = [];
   const fileUsers: string[] = [];
   const control = {
     adminRejected: false,
     badResources: false,
     dockerPorts: '0.0.0.0:41001\n[::]:41001\n',
+    portAfterOrdinary: 0,
+    statusHost: '127.0.0.1',
   };
   let attestations = 0;
   fixture.deps.assertResources = vi.fn(() => {
@@ -37,7 +44,6 @@ function setup() {
         return { stderr: '', stdout: control.dockerPorts };
       }
       if (path.basename(bin) === 'psql') {
-        expect(options?.env?.PGHOST).toBe('127.0.0.1');
         expect(options?.env?.PGPORT).toBe('41001');
         fileUsers.push(options?.env?.PGUSER ?? 'missing');
         const sqlPath = args[args.indexOf('-f') + 1];
@@ -47,10 +53,14 @@ function setup() {
             guard: args.includes('-c')
               ? args[args.indexOf('-c') + 1]
               : undefined,
+            host: options?.env?.PGHOST,
             path: relative,
             user: options?.env?.PGUSER,
           });
           stages.push(`execute ${relative}`);
+          if (relative === ORDINARY && control.portAfterOrdinary) {
+            control.dockerPorts = `0.0.0.0:${control.portAfterOrdinary}\n`;
+          }
           if (
             control.adminRejected &&
             options?.env?.PGUSER === 'supabase_admin'
@@ -61,7 +71,17 @@ function setup() {
           }
         }
       }
-      return run(bin, args, options);
+      const result = await run(bin, args, options);
+      if (bin === 'supabase' && args[0] === 'status') {
+        return {
+          ...result,
+          stdout: result.stdout.replace(
+            '@127.0.0.1:',
+            `@${control.statusHost}:`
+          ),
+        };
+      }
+      return result;
     };
   };
   return { ...fixture, stages, checks, fileUsers, control };
@@ -84,6 +104,8 @@ describe('owned replay fixture session identity', () => {
       'attest published port',
       `execute ${PROOF}`,
       `execute ${SAME_BASENAME}`,
+      'attest resources',
+      'attest published port',
       `execute ${NOTIFICATION}`,
     ]);
     expect(
@@ -104,6 +126,60 @@ describe('owned replay fixture session identity', () => {
       expect(check.guard).toContain('rolsuper');
       expect(check.guard).toContain('170006');
     }
+  });
+
+  it.each([
+    ['localhost', 'localhost'],
+    ['127.0.0.13', '127.0.0.13'],
+    ['[::1]', '::1'],
+  ])('never uses a status URL host alias (%s) for the fixture admin', async (statusHost, ordinaryHost) => {
+    const fixture = setup();
+    fixture.control.statusHost = statusHost;
+    fixture.control.dockerPorts = '127.0.0.1:41001\n';
+    await runSupabaseHistoryReplay(
+      { ...fixture.replayOptions(), sqlChecks: [PROOF, ORDINARY] },
+      fixture.deps
+    );
+
+    expect(fixture.checks.map(({ user, host }) => [user, host])).toEqual([
+      ['supabase_admin', '127.0.0.1'],
+      ['postgres', ordinaryHost],
+    ]);
+  });
+
+  it('fails before the second privileged connection if its port changed after an ordinary check', async () => {
+    const fixture = setup();
+    fixture.control.portAfterOrdinary = 41002;
+    const failure: unknown = await runSupabaseHistoryReplay(
+      {
+        ...fixture.replayOptions(),
+        sqlChecks: [PROOF, ORDINARY, NOTIFICATION],
+      },
+      fixture.deps
+    ).then(
+      () => null,
+      (error: unknown) => error
+    );
+
+    expect(failure).toMatchObject({
+      message: 'Replay SQL-check fixture port mismatch',
+    });
+    expect(fixture.stages).toEqual([
+      'attest resources',
+      'attest resources',
+      'attest published port',
+      `execute ${PROOF}`,
+      `execute ${ORDINARY}`,
+      'attest resources',
+      'attest published port',
+    ]);
+    expect(
+      fixture.checks.map(({ path: check, user }) => [check, user])
+    ).toEqual([
+      [PROOF, 'supabase_admin'],
+      [ORDINARY, 'postgres'],
+    ]);
+    expect(fixture.removed).toEqual([fixture.workdir]);
   });
 
   it('does not use the fixture connection when ownership attestation fails', async () => {

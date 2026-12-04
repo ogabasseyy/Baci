@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import RewardsLayout, { metadata } from './layout';
+
+const CustomerTenant = createContext<string | null>(null);
 
 vi.mock('@/app/(storefront)/[slug]/customer-auth-layout', () => ({
   default: ({
@@ -11,27 +12,34 @@ vi.mock('@/app/(storefront)/[slug]/customer-auth-layout', () => ({
     children: ReactNode;
     params: { slug: string };
   }) => (
-    <section aria-label={`Customer session for ${params.slug}`}>
+    <CustomerTenant.Provider value={params.slug}>
       {children}
-    </section>
+    </CustomerTenant.Provider>
   ),
 }));
+
+import RewardsLayout, { metadata } from './layout';
 
 describe('RewardsLayout', () => {
   it('marks rewards routes noindex and nofollow', () => {
     expect(metadata.robots).toMatchObject({ follow: false, index: false });
   });
 
-  it('provides a merchant-scoped customer session to the rewards page', async () => {
+  it.each([
+    'Ogabassey.com',
+    'Custom-Store',
+  ])('passes %s to the shared auth boundary for the rewards subtree', async (slug) => {
+    function RewardsAuthConsumer() {
+      const tenant = useContext(CustomerTenant);
+      return <div>{tenant ?? 'Missing customer auth'}</div>;
+    }
+
     render(
       await RewardsLayout({
-        children: <div>Rewards content</div>,
-        params: Promise.resolve({ slug: 'ogabassey.com' }),
+        children: <RewardsAuthConsumer />,
+        params: Promise.resolve({ slug }),
       })
     );
-
-    expect(
-      screen.getByRole('region', { name: 'Customer session for ogabassey.com' })
-    ).toHaveTextContent('Rewards content');
+    expect(screen.getByText(slug)).toBeInTheDocument();
   });
 });

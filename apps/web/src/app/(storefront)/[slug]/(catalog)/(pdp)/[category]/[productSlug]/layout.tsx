@@ -16,7 +16,8 @@ export default function CategoryProductLayout({
       <Suspense fallback={null}>
         <ResponsiveProductImageHint params={params} />
       </Suspense>
-      {children}
+      {/* Cold routes and preflight misses can suspend before the page's own boundary. */}
+      <Suspense fallback={null}>{children}</Suspense>
     </>
   );
 }

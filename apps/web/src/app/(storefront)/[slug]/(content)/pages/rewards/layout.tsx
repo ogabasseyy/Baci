@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import CustomerAuthLayout from '../../../customer-auth-layout';
+import CustomerAuthLayout from '@/app/(storefront)/[slug]/customer-auth-layout';
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -13,10 +13,7 @@ export default async function RewardsLayout({
   children: ReactNode;
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
   return (
-    <CustomerAuthLayout params={{ slug: slug.toLowerCase() }}>
-      {children}
-    </CustomerAuthLayout>
+    <CustomerAuthLayout params={await params}>{children}</CustomerAuthLayout>
   );
 }

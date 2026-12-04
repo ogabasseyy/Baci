@@ -1,6 +1,9 @@
+import { use } from 'react';
+import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getProductRouteControl } from './category-product-route-control';
+import CategoryProductLayout from './layout';
 import { ResponsiveProductImageHint } from './responsive-product-image-hint';
 
 vi.mock('./category-product-route-control', () => ({
@@ -64,4 +67,19 @@ describe('category product static image hint', () => {
     ).toBeNull();
     expect(getProductRouteControl).not.toHaveBeenCalled();
   });
+});
+
+it('contains a cold product route and keeps the layout hint optional', () => {
+  const requestData = new Promise<string>(() => {});
+  function ColdRoute() {
+    return <main>{use(requestData)}</main>;
+  }
+
+  expect(() =>
+    renderToString(
+      <CategoryProductLayout params={params('other.example')}>
+        <ColdRoute />
+      </CategoryProductLayout>
+    )
+  ).not.toThrow();
 });

@@ -9,6 +9,7 @@ import Colors, { BRAND } from '@/constants/Colors';
 import { withAlpha } from '@/constants/palette';
 import { OxygenDraftSaveContext } from './OxygenDraftSaveContext';
 import { OxygenField, useOxygenColors } from './OxygenFormPrimitives';
+import { OxygenIdentityFields } from './OxygenIdentityFields';
 
 jest.mock('@/components/useColorScheme', () => ({ useColorScheme: jest.fn() }));
 
@@ -65,4 +66,50 @@ it('requests persistence on blur without saving individual keystrokes', () => {
   expect(save).not.toHaveBeenCalled();
   fireEvent(screen.getByLabelText('BVN'), 'blur');
   expect(save).toHaveBeenCalledTimes(1);
+});
+
+it('renders BVN/NIN USSD lookup hints, sanitizes formatted pastes to 11 digits, and suppresses hints on error', () => {
+  const onChange = jest.fn();
+  const { rerender } = render(
+    <OxygenIdentityFields
+      fields={{
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'ada@example.com',
+      }}
+      onChange={onChange}
+    />
+  );
+  expect(screen.getByLabelText('BVN').props.maxLength).toBeUndefined();
+  expect(screen.getByLabelText('NIN').props.maxLength).toBeUndefined();
+  fireEvent.changeText(screen.getByLabelText('BVN'), '123 456 789 01');
+  expect(onChange).toHaveBeenCalledWith({ bvn: '12345678901' });
+  fireEvent.changeText(screen.getByLabelText('NIN'), '123-456-789-0123');
+  expect(onChange).toHaveBeenCalledWith({ nin: '12345678901' });
+  expect(
+    screen.getByText(
+      '11 digits — dial *565*0# on your BVN-linked phone to check'
+    )
+  ).toBeTruthy();
+  expect(
+    screen.getByText('11 digits — dial *346# on your NIN-linked phone to check')
+  ).toBeTruthy();
+
+  rerender(
+    <OxygenIdentityFields
+      fields={{
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'ada@example.com',
+      }}
+      onChange={jest.fn()}
+      errors={{ bvn: 'Enter a valid 11-digit BVN' }}
+    />
+  );
+  expect(screen.getByText('Enter a valid 11-digit BVN')).toBeTruthy();
+  expect(
+    screen.queryByText(
+      '11 digits — dial *565*0# on your BVN-linked phone to check'
+    )
+  ).toBeNull();
 });

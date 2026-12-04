@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 
-const SANTA_HEAD_SOURCE = require('../../assets/images/santa-head.jpg');
+const SANTA_HEAD_SOURCE = require('../../assets/images/santa-head.png');
 
 interface SantaAvatarProps {
   size: number;

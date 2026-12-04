@@ -1,9 +1,12 @@
 import { expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import type { ComponentProps } from 'react';
 import { useSantaSavings } from '@/lib/santa-savings';
+import type { SantaSavingsLetter } from './SantaSavingsLetter';
 import { SantaSavingsScreen } from './SantaSavingsScreen';
 
 const mockPush = jest.fn();
+const mockLetterRefresh = jest.fn<(refresh: () => Promise<boolean>) => void>();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('@/components/ui/AppKeyboardAwareScrollView', () => ({
@@ -13,15 +16,22 @@ jest.mock('@/components/ui/AppKeyboardAwareScrollView', () => ({
 jest.mock('./SantaSavingsLetter', () => {
   const { Text } =
     jest.requireActual<typeof import('react-native')>('react-native');
-  return { SantaSavingsLetter: () => <Text>Writing a letter</Text> };
+  return {
+    SantaSavingsLetter: ({
+      onRefresh,
+    }: ComponentProps<typeof SantaSavingsLetter>) => {
+      mockLetterRefresh(onRefresh);
+      return <Text>Writing a letter</Text>;
+    },
+  };
 });
 jest.mock('@/lib/santa-savings', () => ({
   useSantaSavings: jest.fn(),
 }));
 
-function mockCampaign(data: object) {
+function mockCampaign(data: object, refetch?: () => Promise<unknown>) {
   jest.mocked(useSantaSavings).mockReturnValue({
-    campaign: { data },
+    campaign: { data, refetch },
     userId: 'qa-shopper',
     merchantSlug: 'ogabassey',
   } as ReturnType<typeof useSantaSavings>);
@@ -138,6 +148,31 @@ const editablePlan = {
   targetPercent: 90,
   canWrite: true,
 };
+
+it('uses only the refetched open, writable plan to authorize a retry', async () => {
+  const refetch = jest.fn<() => Promise<unknown>>();
+  mockCampaign({ phase: 'open', plan: editablePlan }, refetch);
+  render(<SantaSavingsScreen />);
+  fireEvent.press(screen.getByRole('button', { name: 'Write to Santa' }));
+  const refresh = mockLetterRefresh.mock.lastCall?.[0];
+  if (!refresh) throw new Error('The letter has no refresh callback');
+
+  refetch.mockResolvedValueOnce({
+    data: { phase: 'open', plan: editablePlan },
+  });
+  await expect(refresh()).resolves.toBe(true);
+  expect(refetch).toHaveBeenLastCalledWith({
+    cancelRefetch: true,
+    throwOnError: true,
+  });
+
+  refetch.mockResolvedValueOnce({
+    data: { phase: 'closed', plan: editablePlan },
+  });
+  await expect(refresh()).resolves.toBe(false);
+  refetch.mockRejectedValueOnce(new Error('Offline'));
+  await expect(refresh()).rejects.toThrow('Offline');
+});
 
 it('shows the original device and verified letter amount after the campaign closes', () => {
   const plan = {

@@ -26,7 +26,7 @@ export function SantaSavingsLetter({
 }: {
   identity: Identity;
   onClose: () => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<boolean>;
   plan: SantaSavingsPlan;
 }) {
   const flatListRef = useRef<FlashListRef<ChatMessage>>(null);
@@ -34,8 +34,10 @@ export function SantaSavingsLetter({
   const sequence = useRef(0);
   const pending = useRef(false);
   const submitComplete = useRef(false);
+  const retryBlocked = useRef(false);
   const [submitted, setSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const [letter, setLetter] = useState('');
   const [goodDeedRejected, setGoodDeedRejected] = useState(false);
   const [input, setInput] = useState(() => {
@@ -89,9 +91,56 @@ export function SantaSavingsLetter({
     }
   };
 
+  const canSend = plan.canWrite && !plan.decision;
+  const accessoryLabel = refreshRequired
+    ? 'Check savings status'
+    : letter && canSend
+      ? 'Edit letter'
+      : null;
+
+  async function refreshCampaign() {
+    try {
+      return await onRefresh();
+    } catch {
+      return null;
+    }
+  }
+
+  async function refreshEligibility() {
+    retryBlocked.current = true;
+    const eligible = await refreshCampaign();
+    retryBlocked.current = eligible !== true;
+    setRefreshRequired(retryBlocked.current);
+    if (eligible === null) {
+      addMessage(
+        'model',
+        'I couldn’t refresh your savings status. Check it before sending again.'
+      );
+    }
+  }
+
+  async function checkSavingsStatus() {
+    if (pending.current || submitComplete.current) return;
+    pending.current = true;
+    setIsLoading(true);
+    try {
+      await refreshEligibility();
+    } finally {
+      pending.current = false;
+      setIsLoading(false);
+    }
+  }
+
   async function send(text: string) {
     const message = text.trim();
-    if (pending.current || submitComplete.current || !message) return;
+    if (
+      pending.current ||
+      submitComplete.current ||
+      retryBlocked.current ||
+      !canSend ||
+      !message
+    )
+      return;
     if (!letter && plan.requiresGoodDeed) {
       askForGoodDeed(message);
       return;
@@ -122,7 +171,7 @@ export function SantaSavingsLetter({
           : `I verified ${verified} in your savings plan. I’ve sent your letter to the Ogabassey team for review.`
       );
       setInput('');
-      onRefresh();
+      void refreshCampaign();
     } catch (error) {
       const code =
         error instanceof Error && 'code' in error ? error.code : null;
@@ -133,21 +182,23 @@ export function SantaSavingsLetter({
         } else {
           askForGoodDeed(message);
         }
+        await refreshEligibility();
       } else if (code === 'SANTA_INVALID_LETTER') {
         addMessage(
           'model',
           'Use plain text and keep your letter to 1,500 characters and your good deed to 1,000 characters.'
         );
+        await refreshEligibility();
       } else if (code === 'SANTA_TARGET_NOT_REACHED') {
         if (letter) restoreLetterDraft();
         addMessage(
           'model',
           'Your savings changed. Reach your challenge target before sending your letter.'
         );
-        onRefresh();
+        await refreshEligibility();
       } else if (code === 'SANTA_CAMPAIGN_CLOSED') {
         addMessage('model', 'The Santa Savings Challenge has closed.');
-        onRefresh();
+        await refreshEligibility();
       } else if (code === 'SANTA_LETTER_ALREADY_SUBMITTED') {
         submitComplete.current = true;
         setSubmitted(true);
@@ -155,7 +206,7 @@ export function SantaSavingsLetter({
           'model',
           'You already submitted a letter. Close this chat to see its decision.'
         );
-        onRefresh();
+        void refreshCampaign();
       } else {
         addMessage('model', 'I couldn’t send your letter. Try again.');
       }
@@ -170,15 +221,17 @@ export function SantaSavingsLetter({
       visible
       santaMode
       letterMode
-      composerDisabled={submitted}
+      composerDisabled={submitted || refreshRequired || !canSend}
       composerAccessory={
-        letter && !submitted && !isLoading ? (
+        accessoryLabel && !submitted && !plan.decision && !isLoading ? (
           <Pressable
             accessibilityRole="button"
-            onPress={editLetter}
+            onPress={
+              refreshRequired ? () => void checkSavingsStatus() : editLetter
+            }
             style={styles.editLetter}
           >
-            <Text style={styles.editLabel}>Edit letter</Text>
+            <Text style={styles.editLabel}>{accessoryLabel}</Text>
           </Pressable>
         ) : null
       }

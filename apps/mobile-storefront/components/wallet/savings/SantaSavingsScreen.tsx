@@ -23,6 +23,7 @@ export function SantaSavingsScreen() {
   const data = campaign.data;
   const plan = data?.plan;
   const isClosed = data?.phase === 'closed';
+  const isOpen = data?.phase === 'open';
   const terminalMessage =
     plan?.goalStatus === 'cancelled'
       ? 'Your Santa savings plan was cancelled.'
@@ -39,7 +40,7 @@ export function SantaSavingsScreen() {
       ? `The challenge opens on ${opensOn}, Lagos time.`
       : 'The challenge hasn’t opened yet.';
   const letterKey =
-    userId && plan && !terminalMessage && !isClosed
+    userId && plan && !terminalMessage && isOpen
       ? `${merchantId ?? merchantSlug}:${userId}:${plan.goalId}`
       : null;
   const message = !userId
@@ -106,9 +107,16 @@ export function SantaSavingsScreen() {
                 </Text>
               ) : null}
             </>
-          ) : terminalMessage ? null : !isClosed && plan.canWrite ? (
+          ) : terminalMessage ? null : isOpen && campaign.isError ? (
+            <SantaButton
+              label="Check savings status"
+              disabled={campaign.isFetching}
+              onPress={() => void campaign.refetch()}
+            />
+          ) : isOpen && plan.canWrite ? (
             <SantaButton
               label="Write to Santa"
+              disabled={campaign.isFetching}
               onPress={() => setDraftKey(letterKey)}
             />
           ) : (
@@ -138,7 +146,22 @@ export function SantaSavingsScreen() {
               plan={plan}
               identity={{ merchantId, merchantSlug, userId }}
               onClose={() => setDraftKey(null)}
-              onRefresh={() => void campaign.refetch()}
+              onRefresh={async () => {
+                const { data: latest } = await campaign.refetch({
+                  cancelRefetch: true,
+                  throwOnError: true,
+                });
+                const latestPlan = latest?.plan;
+                return Boolean(
+                  latest?.phase === 'open' &&
+                    latestPlan &&
+                    latestPlan.goalId === plan.goalId &&
+                    latestPlan.canWrite &&
+                    !latestPlan.decision &&
+                    latestPlan.goalStatus !== 'cancelled' &&
+                    latestPlan.goalStatus !== 'spent'
+                );
+              }}
             />
           ) : null}
         </View>
@@ -227,15 +250,19 @@ function PlanProgress({
 }
 
 function SantaButton({
+  disabled = false,
   label,
   onPress,
 }: {
+  disabled?: boolean;
   label: string;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={styles.button}
     >

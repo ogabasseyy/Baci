@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, jest } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 import type { ChatModal } from '@/components/chat/ChatModal';
 import { submitSantaLetter } from '@/lib/submit-santa-letter';
@@ -44,8 +44,11 @@ jest.mock('@/components/chat/ChatModal', () => {
 const draft =
   'Dear Santa, I’ve saved toward the QA phone. Would you consider my wish?';
 
-function renderLetter(requiresGoodDeed: boolean, device = 'QA phone') {
-  const refresh = jest.fn();
+function renderLetter(
+  requiresGoodDeed: boolean,
+  device = 'QA phone',
+  refresh = jest.fn<() => Promise<boolean>>().mockResolvedValue(true)
+) {
   render(
     <SantaSavingsLetter
       identity={{ merchantSlug: 'ogabassey', userId: 'qa-shopper' }}
@@ -246,13 +249,19 @@ it('keeps the rejected draft editable and explains how to correct it', async () 
   expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
 });
 
-it('restores the first message and refreshes progress when the target is no longer met', async () => {
+it('keeps the draft but blocks another submission until savings status is refreshed', async () => {
+  const pendingRefresh = Promise.withResolvers<boolean>();
+  const refresh = jest
+    .fn<() => Promise<boolean>>()
+    .mockReturnValueOnce(pendingRefresh.promise)
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
   jest.mocked(submitSantaLetter).mockRejectedValueOnce(
     Object.assign(new Error('stale'), {
       code: 'SANTA_TARGET_NOT_REACHED',
     })
   );
-  const refresh = renderLetter(true);
+  renderLetter(true, 'QA phone', refresh);
   fireEvent.press(screen.getByText('Send'));
   fireEvent.changeText(
     screen.getByLabelText('Letter draft'),
@@ -263,4 +272,27 @@ it('restores the first message and refreshes progress when the target is no long
   expect(await screen.findByText(/Reach your challenge target/)).toBeTruthy();
   expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
   expect(refresh).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByText('Send'));
+  expect(screen.queryByText(/Tell me one good thing/)).toBeNull();
+  expect(submitSantaLetter).toHaveBeenCalledTimes(1);
+
+  await act(async () =>
+    pendingRefresh.reject(new Error('Private network error'))
+  );
+  expect(
+    screen.getByText(/couldn’t refresh your savings status/)
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Private network error')).toBeNull();
+  expect(screen.queryByText('Send')).toBeNull();
+
+  fireEvent.press(screen.getByText('Check savings status'));
+  expect(await screen.findByText('Check savings status')).toBeOnTheScreen();
+  expect(screen.queryByText('Send')).toBeNull();
+  fireEvent.press(screen.getByText('Check savings status'));
+  expect(await screen.findByLabelText('Letter draft')).toHaveProp(
+    'value',
+    draft
+  );
+  expect(refresh).toHaveBeenCalledTimes(3);
+  expect(submitSantaLetter).toHaveBeenCalledTimes(1);
 });

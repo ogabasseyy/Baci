@@ -23,6 +23,7 @@ import {
   rankProjectionStub,
 } from './published-rank-projection';
 import {
+  assertRankMerchant,
   type CachedRead,
   type FanoutEntry,
   resolveLiveReadAccess,
@@ -134,8 +135,7 @@ export async function readPublishedRank(options: {
       return projection;
     }
   );
-  if (manifest.merchantId === 'unknown' || manifest.merchantId !== merchantId)
-    throw new QuizRoomError('QZ031', 'not_authorized', 403);
+  assertRankMerchant(manifest.merchantId, merchantId);
 
   const top = await cached<FanoutEntry[]>(
     JSON.stringify([

@@ -126,9 +126,9 @@ it('bypasses an older cached manifest after moderation and leaves misses uncache
 });
 
 it.each([
-  ['unknown', 'merchant'],
-  ['merchant', 'other-merchant'],
-])('denies rank reads for a mismatched manifest or locator owner (%s, %s)', async (manifestMerchant, entryMerchant) => {
+  ['unknown', 'merchant', 503],
+  ['merchant', 'other-merchant', 403],
+])('denies rank reads for a mismatched manifest or locator owner (%s, %s)', async (manifestMerchant, entryMerchant, status) => {
   const eventId = 'event';
   const customerId = 'caller';
   const control = createEmptyControlState(Date.now());
@@ -176,5 +176,5 @@ it.each([
         get: () => ({ fetch }),
       } as unknown as RankProjectionNamespace,
     })
-  ).rejects.toMatchObject({ status: 403 });
+  ).rejects.toMatchObject({ status });
 });

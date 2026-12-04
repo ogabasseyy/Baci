@@ -103,5 +103,8 @@ it('allows empty standings only when the snapshot names the caller’s merchant'
       ...input,
       load: async () => ({ ...(await input.load()), merchantId: 'unknown' }),
     })
-  ).rejects.toMatchObject({ status: 403 });
+  ).rejects.toMatchObject({
+    status: 503,
+    code: 'QUIZ_RANK_PROJECTION_PENDING',
+  });
 });

@@ -110,6 +110,7 @@ export class LiveRankIndexEngine {
   private readonly locators: PublishedRankLocators;
   private readonly publishedView: PublishedRankView;
   private readonly projectionEnabled: boolean;
+  private trackProjections = false;
 
   // In-memory working buffer of ranges per event, persisted durably on publishSnapshot().
   private eventStates = new Map<
@@ -184,8 +185,9 @@ export class LiveRankIndexEngine {
         manifest_json TEXT NOT NULL
       ) WITHOUT ROWID;
     `);
-    this.locators.initialize(this.projectionEnabled);
-    if (this.projectionEnabled) ensureRankProjectionOutbox(this.storage);
+    // Keep existing generations consistent if projection reads are paused.
+    this.trackProjections = this.locators.initialize(this.projectionEnabled);
+    if (this.trackProjections) ensureRankProjectionOutbox(this.storage);
     this.schemaInitialized = true;
   }
 
@@ -676,7 +678,7 @@ export class LiveRankIndexEngine {
     let rowsWrittenThisTick = 0;
     let bytesWrittenThisTick = 0;
 
-    if (this.projectionEnabled)
+    if (this.trackProjections)
       rowsWrittenThisTick += preservePendingRankParts(this.storage, eventId, [
         ...Array.from(
           new Set(Array.from(state.dirtyLocators, locatorGroup)),
@@ -697,7 +699,7 @@ export class LiveRankIndexEngine {
         state.customerCurrentEntry.get(id)
       );
     }
-    if (this.projectionEnabled)
+    if (this.trackProjections)
       rowsWrittenThisTick += this.locators.markProjectionGroups(
         eventId,
         state.dirtyLocators,

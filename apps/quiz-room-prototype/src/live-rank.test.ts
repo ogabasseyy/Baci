@@ -52,3 +52,50 @@ it.each([
     storage.close();
   }
 });
+
+it('keeps locator revisions and pinned payloads consistent during a projection pause', async ({
+  onTestFinished,
+}) => {
+  const { LiveRankIndexEngine } = await import('./live-rank');
+  const { NodeSqliteAdapter } = await import('./node-sqlite-adapter');
+  const storage = new NodeSqliteAdapter();
+  onTestFinished(() => storage.close());
+  const eventId = 'paused';
+  const entry = {
+    eventId,
+    merchantId: 'merchant',
+    customerId: 'customer-01',
+    userId: 'user',
+    attemptId: 'first',
+    leaderboardUsername: 'Player',
+    score: 1,
+    elapsedMs: 50,
+    submittedAtMs: 1000,
+    attemptStatus: 'submitted' as const,
+  };
+  const enabled = new LiveRankIndexEngine({ storage, projectionEnabled: true });
+  enabled.recordSubmissionsBatch([entry], 1000);
+  const before = enabled.getProjectionSource(eventId).locatorVersions['01'];
+  expect(before).toBe(1);
+  storage.exec(
+    'INSERT INTO live_rank_projection_outbox(event_id,part_key,version) VALUES(?,?,?)',
+    eventId,
+    'locator:01',
+    before ?? -1
+  );
+
+  const disabled = new LiveRankIndexEngine({ storage });
+  disabled.recordSubmissionsBatch(
+    [{ ...entry, attemptId: 'better', score: 2 }],
+    2000
+  );
+
+  const resumed = new LiveRankIndexEngine({ storage, projectionEnabled: true });
+  expect(resumed.getProjectionSource(eventId).locatorVersions['01']).toBe(2);
+  expect(
+    storage.exec<{ payload: string }>(
+      'SELECT payload FROM live_rank_projection_outbox WHERE event_id=?',
+      eventId
+    ).rows[0]?.payload
+  ).toContain('"attemptId":"first"');
+});

@@ -39,14 +39,15 @@ export class PublishedRankLocators {
    FROM live_rank_ranges r,json_each(r.entries_json) x;
   `);
       });
-    if (trackProjections) this.initializeProjectionGroups();
+    return this.initializeProjectionGroups(trackProjections);
   }
 
-  private initializeProjectionGroups() {
+  private initializeProjectionGroups(trackProjections: boolean) {
     const exists = this.storage.exec(
       "SELECT name FROM sqlite_master WHERE type='table' AND name='live_rank_locator_groups'"
     ).rows.length;
-    if (exists) return;
+    if (exists) return true;
+    if (!trackProjections) return false;
     this.storage.transactionSync(() => {
       this.storage.exec(`
         CREATE INDEX IF NOT EXISTS live_published_locator_group
@@ -61,6 +62,7 @@ export class PublishedRankLocators {
         GROUP BY l.event_id,substr(l.suffix,-2);
       `);
     });
+    return true;
   }
 
   markProjectionGroups(

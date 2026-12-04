@@ -101,6 +101,20 @@ export function resolveLiveReadAccess(options: {
   return state;
 }
 
+export function assertRankMerchant(
+  sourceMerchantId: string,
+  merchantId: string
+) {
+  if (sourceMerchantId === 'unknown')
+    throw new QuizRoomError(
+      'QUIZ_RANK_PROJECTION_PENDING',
+      'Standings are awaiting publication',
+      503
+    );
+  if (sourceMerchantId !== merchantId)
+    throw new QuizRoomError('QZ031', 'not_authorized', 403);
+}
+
 export async function readLiveFanout(options: {
   eventId: string;
   merchantId: string;
@@ -129,8 +143,7 @@ export async function readLiveFanout(options: {
   );
   const match = await sha256Hex(JSON.stringify([eventId, customerId]));
   function personalize(snapshot: SharedStandings) {
-    if (snapshot.merchantId === 'unknown' || snapshot.merchantId !== merchantId)
-      throw new QuizRoomError('QZ031', 'not_authorized', 403);
+    assertRankMerchant(snapshot.merchantId, merchantId);
     return snapshot.top100.map((row) => ({
       ...row.entry,
       isCurrentCustomer: row.match === match,

@@ -15,7 +15,7 @@ import { archivePublicationFixture } from './fixtures/archive-publication-fixtur
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 const { default: worker } = await import('../src/index');
 
-it('recovers a lost seal response without publishing stale moderation or completing shards early', async ({
+it('retries a lost publication receipt without missing a racing privacy revision', async ({
   onTestFinished,
 }) => {
   const now = Date.now();
@@ -25,6 +25,7 @@ it('recovers a lost seal response without publishing stale moderation or complet
   const secret = 'archive-key';
   const disqualifiedAttemptId = 'b8400000-0000-4000-8000-000000000700';
   const suppressedAttemptId = 'b8400000-0000-4000-8000-000000000701';
+  const postCommitSuppressionId = 'b8400000-0000-4000-8000-000000000004';
   const racingSuppressionId = 'b8400000-0000-4000-8000-000000000003';
   const deletedCustomerId = 'b8400000-0000-4000-8000-000000000002';
   const db = new NodeSqliteAdapter();
@@ -74,6 +75,7 @@ it('recovers a lost seal response without publishing stale moderation or complet
     );
   const moderatedAttempts: Partial<Record<number, string>> = {
     3: racingSuppressionId,
+    4: postCommitSuppressionId,
     700: disqualifiedAttemptId,
     701: suppressedAttemptId,
   };
@@ -117,9 +119,11 @@ it('recovers a lost seal response without publishing stale moderation or complet
     if (snapshot) control.applySnapshot(snapshot);
   };
   let privacyRevision = 0;
-  const lostSealResponse = new Error('Injected lost seal response');
-  let recoveredLostSeal = false;
+  const lostCommitResponse = new Error('Injected lost commit response');
+  let recoveredLostCommit = false;
+  let committedRevision: number | undefined;
   const attemptedSeals: number[] = [];
+  const attemptedCommits: number[] = [];
   const materializationMarks: number[] = [];
   const racingAlias = await quizPublicLeaderboardAlias(eventId, 'c3');
   const deps: Parameters<ArchiveSettlement['advance']>[1] = {
@@ -155,6 +159,7 @@ it('recovers a lost seal response without publishing stale moderation or complet
             archiveReadyForActivation: true,
           };
         case 'read_quiz_archive_activation_privacy_v3':
+          expect(committedRevision).toBeUndefined();
           refreshControl();
           expect(job.committedVersion(eventId)).toBeNull();
           await expect(readAs(701, promotedPath)).resolves.toMatchObject({
@@ -191,6 +196,17 @@ it('recovers a lost seal response without publishing stale moderation or complet
           });
           const appliedRevision = Number(body.p_applied_revision);
           attemptedSeals.push(appliedRevision);
+          expect(committedRevision).toBeUndefined();
+          expect(appliedRevision).toBe(privacyRevision);
+          return { sealed: true, revision: privacyRevision };
+        }
+        case 'commit_quiz_archive_publication_v3': {
+          expect(body).toMatchObject({
+            p_event_id: eventId,
+            p_publication_version: version,
+          });
+          const appliedRevision = Number(body.p_applied_revision);
+          attemptedCommits.push(appliedRevision);
           expect(materializationMarks).toEqual([]);
           refreshControl();
           expect(job.committedVersion(eventId)).toBeNull();
@@ -203,21 +219,36 @@ it('recovers a lost seal response without publishing stale moderation or complet
               'Player 3',
             ]);
             expect(appliedRevision).toBe(0);
-            // The origin committed revision zero, then a new suppression
-            // arrived before the worker received the success response.
+            // This write arrived after the provisional seal and before the
+            // authoritative commit could confirm the revision.
             privacyRevision = 1;
-            throw lostSealResponse;
-          }
-          if (appliedRevision !== privacyRevision) {
-            expect(appliedRevision).toBe(0);
-            expect(recoveredLostSeal).toBe(true);
-            return { sealed: false, revision: privacyRevision };
+            return {
+              eventId,
+              publicationVersion: version,
+              committed: false,
+              revision: privacyRevision,
+            };
           }
           expect(storedUsernames(racingSuppressionId)).toEqual([
             racingAlias,
             racingAlias,
           ]);
-          return { sealed: true, revision: privacyRevision };
+          if (committedRevision === undefined) {
+            expect(appliedRevision).toBe(privacyRevision);
+            committedRevision = appliedRevision;
+            // A later suppression belongs to live privacy refresh, even if
+            // the worker has to retry for the original immutable receipt.
+            privacyRevision = 2;
+            throw lostCommitResponse;
+          }
+          expect(recoveredLostCommit).toBe(true);
+          expect(appliedRevision).toBe(committedRevision);
+          return {
+            eventId,
+            publicationVersion: version,
+            committed: true,
+            revision: committedRevision,
+          };
         }
         default:
           throw new Error(`Unexpected archive RPC ${name}`);
@@ -259,16 +290,21 @@ it('recovers a lost seal response without publishing stale moderation or complet
     try {
       await job.advance(snapshot, deps);
     } catch (error) {
-      if (error !== lostSealResponse) throw error;
-      expect(recoveredLostSeal).toBe(false);
-      recoveredLostSeal = true;
+      if (error !== lostCommitResponse) throw error;
+      expect(recoveredLostCommit).toBe(false);
+      recoveredLostCommit = true;
       job = new ArchiveSettlement(db);
     }
     refreshControl();
   }
 
-  expect(recoveredLostSeal).toBe(true);
-  expect(attemptedSeals).toEqual([0, 0, 1]);
+  expect(recoveredLostCommit).toBe(true);
+  expect(attemptedSeals).toEqual([0, 1]);
+  expect(attemptedCommits).toEqual([0, 1, 1]);
+  expect(storedUsernames(postCommitSuppressionId)).toEqual([
+    'Player 4',
+    'Player 4',
+  ]);
   expect(materializationMarks).toEqual([700]);
   expect(job.committedVersion(eventId)).toBe(version);
   const suppressedAlias = await quizPublicLeaderboardAlias(eventId, 'c701');

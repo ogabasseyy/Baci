@@ -66,8 +66,10 @@ it('exposes only queue operations and opens the database lazily', async () => {
   };
   const update = vi.fn().mockReturnValue(updateChain);
   const from = vi.fn().mockReturnValue({ update });
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
   vi.mocked(createServiceClient).mockReturnValue({
     from,
+    rpc,
   } as unknown as ReturnType<typeof createServiceClient>);
   const queue = createSantaSavingsReviewQueue(
     new Headers({ Authorization: 'Bearer synthetic-cron-key' })
@@ -82,9 +84,20 @@ it('exposes only queue operations and opens the database lazily', async () => {
     'rotate',
   ]);
   expect(createServiceClient).not.toHaveBeenCalled();
-  await expect(queue?.markDelivered('synthetic-goal', 42)).resolves.toBe(true);
+  await expect(
+    Promise.all([
+      queue?.findUnboundPending([]),
+      queue?.markDelivered('synthetic-goal', 42),
+    ])
+  ).resolves.toEqual([null, true]);
   await expect(queue?.markDelivered('synthetic-goal', 43)).resolves.toBe(false);
   expect(createServiceClient).toHaveBeenCalledExactlyOnceWith();
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    'find_unbound_santa_savings_case',
+    {
+      p_configured_merchant_ids: [],
+    }
+  );
   expect(from).toHaveBeenCalledWith('santa_savings_entries');
   expect(update).toHaveBeenCalledWith({ chatwoot_conversation_id: 42 });
   expect(updateChain.eq).toHaveBeenCalledWith('goal_id', 'synthetic-goal');
@@ -92,17 +105,16 @@ it('exposes only queue operations and opens the database lazily', async () => {
   expect(updateChain.is).toHaveBeenCalledWith('chatwoot_quarantined_at', null);
 });
 
-it('checks only the merchant ID of one pending case outside the configured bindings', async () => {
+it('passes normalized UUIDs to the pending-case probe and returns the unbound merchant ID', async () => {
   vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
-  const query = {
-    select: vi.fn().mockReturnThis(),
-    not: vi.fn().mockReturnThis(),
-    is: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockReturnThis(),
-    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-  };
+  const unboundMerchantId = '10000000-0000-4000-8000-000000000003';
+  const rpc = vi
+    .fn()
+    .mockResolvedValue({ data: unboundMerchantId, error: null });
+  const from = vi.fn();
   vi.mocked(createServiceClient).mockReturnValue({
-    from: vi.fn().mockReturnValue(query),
+    from,
+    rpc,
   } as unknown as ReturnType<typeof createServiceClient>);
   const queue = createSantaSavingsReviewQueue(
     new Headers({ Authorization: 'Bearer synthetic-cron-key' })
@@ -112,19 +124,19 @@ it('checks only the merchant ID of one pending case outside the configured bindi
     '10000000-0000-4000-8000-00000000000A',
   ];
 
-  await queue?.findUnboundPending(merchantIds);
-
-  expect(query.select).toHaveBeenCalledWith('merchant_id');
-  expect(query.not).toHaveBeenNthCalledWith(1, 'decision', 'is', null);
-  expect(query.is).toHaveBeenCalledWith('chatwoot_conversation_id', null);
-  expect(query.is).toHaveBeenCalledWith('chatwoot_quarantined_at', null);
-  expect(query.not).toHaveBeenNthCalledWith(
-    2,
-    'merchant_id',
-    'in',
-    '(10000000-0000-4000-8000-000000000001,10000000-0000-4000-8000-00000000000a)'
+  await expect(queue?.findUnboundPending(merchantIds)).resolves.toEqual({
+    merchant_id: unboundMerchantId,
+  });
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    'find_unbound_santa_savings_case',
+    {
+      p_configured_merchant_ids: [
+        '10000000-0000-4000-8000-000000000001',
+        '10000000-0000-4000-8000-00000000000a',
+      ],
+    }
   );
-  expect(query.limit).toHaveBeenCalledWith(1);
+  expect(from).not.toHaveBeenCalled();
 });
 
 it('rejects a malformed binding list before opening a database client', async () => {

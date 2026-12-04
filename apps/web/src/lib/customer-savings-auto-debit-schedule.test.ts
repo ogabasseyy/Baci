@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   getSavingsAutoDebitPeriodKey,
   getSavingsAutoDebitReference,
@@ -33,6 +33,47 @@ describe('customer savings auto-debit schedule helpers', () => {
         new Date('2026-05-21T05:20:00.000Z')
       )
     ).toBe('2026-05-21');
+  });
+
+  it('uses 00:05 at Lagos midnight even with a locale that defaults to h24', async () => {
+    class H24DateTimeFormat extends Intl.DateTimeFormat {
+      constructor(
+        locales?: Intl.LocalesArgument,
+        { hour12, ...options }: Intl.DateTimeFormatOptions = {}
+      ) {
+        // Exercise real Intl formatting under a locale with the h24 default.
+        super(
+          locales,
+          hour12 === false ? { ...options, hourCycle: 'h24' } : options
+        );
+      }
+    }
+    vi.resetModules();
+    vi.stubGlobal(
+      'Intl',
+      Object.create(Intl, { DateTimeFormat: { value: H24DateTimeFormat } })
+    );
+    try {
+      const { getLagosParts, getSavingsAutoDebitPeriodKey: periodKey } =
+        await import('./customer-savings-auto-debit-schedule');
+      const afterMidnight = new Date('2026-12-06T23:05:00.000Z');
+      const santaGoal = {
+        ...baseGoal,
+        metadata: { santaSavingsTargetPercent: 80 },
+        start_date: '2026-12-07',
+        maturity_date: '2026-12-25',
+        preferred_debit_time: '08:00:00',
+      };
+
+      expect(getLagosParts(afterMidnight)).toEqual({
+        date: '2026-12-07',
+        time: '00:05:00',
+      });
+      expect(periodKey(santaGoal, afterMidnight)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 
   it('stops Santa charges at midnight after the final Lagos campaign day', () => {

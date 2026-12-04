@@ -36,9 +36,28 @@ ALTER TABLE public.santa_savings_campaigns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.santa_savings_entries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.santa_savings_campaigns, public.santa_savings_entries
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT ON public.santa_savings_entries TO service_role;
+GRANT SELECT (
+  goal_id, merchant_id, customer_id, device_name, device_price, letter, good_deed,
+  verified_amount, decision, chatwoot_attempted_at, chatwoot_checked_at,
+  chatwoot_conversation_id, chatwoot_quarantined_at
+) ON public.santa_savings_entries TO service_role;
 GRANT UPDATE (chatwoot_conversation_id, chatwoot_attempted_at, chatwoot_checked_at, chatwoot_quarantined_at)
   ON public.santa_savings_entries TO service_role;
+
+CREATE FUNCTION public.find_unbound_santa_savings_case(p_configured_merchant_ids uuid[])
+RETURNS uuid
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO '' AS $$
+  SELECT e.merchant_id
+  FROM public.santa_savings_entries e
+  WHERE e.decision IS NOT NULL
+    AND e.chatwoot_conversation_id IS NULL
+    AND e.chatwoot_quarantined_at IS NULL
+    AND e.merchant_id <> ALL (p_configured_merchant_ids)
+  LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION public.find_unbound_santa_savings_case(uuid[])
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.find_unbound_santa_savings_case(uuid[]) TO service_role;
 
 -- The existing goal RPC owns consent, saved-card binding, initial contributions
 -- and idempotency. Enrollment is part of its INSERT transaction.

@@ -71,24 +71,27 @@ describe('Santa Savings review worker', () => {
   }) => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     vi.mocked(getMerchantInboxBindings).mockReturnValue([]);
-    const query = {
-      select: vi.fn().mockReturnThis(),
-      not: vi.fn().mockReturnThis(),
-      is: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
-    };
+    const from = vi.fn();
+    const rpc = vi.fn().mockResolvedValue({
+      data: data?.merchant_id ?? null,
+      error: null,
+    });
     vi.mocked(createServiceClient).mockReturnValue({
-      from: vi.fn().mockReturnValue(query),
+      from,
+      rpc,
     } as unknown as ReturnType<typeof createServiceClient>);
 
     const response = await requestCron();
 
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({ ...emptyCounts, ...expected });
-    expect(query.select).toHaveBeenCalledExactlyOnceWith('merchant_id');
-    expect(query.limit).toHaveBeenCalledExactlyOnceWith(1);
-    expect(query.not.mock.calls).toEqual([['decision', 'is', null]]);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'find_unbound_santa_savings_case',
+      {
+        p_configured_merchant_ids: [],
+      }
+    );
+    expect(from).not.toHaveBeenCalled();
     if (data) {
       expect(logger.error).toHaveBeenCalledWith({
         message: 'Pending Santa Savings case has no staff inbox binding',
@@ -188,20 +191,13 @@ describe('Santa Savings review worker', () => {
         error: null,
       })),
     };
-    const missingBindingQuery = {
-      select: vi.fn().mockReturnThis(),
-      not: vi.fn().mockReturnThis(),
-      is: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-    };
-    const from = vi.fn().mockImplementation(() => ({
-      select: (columns: string) =>
-        columns === 'merchant_id' ? missingBindingQuery : query,
+    const from = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue(query),
       update,
-    }));
+    });
     vi.mocked(createServiceClient).mockReturnValue({
       from,
+      rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
     } as unknown as ReturnType<typeof createServiceClient>);
     vi.mocked(getMerchantInboxBindings).mockReturnValue([binding]);
     vi.mocked(deliverSantaSavingsCase).mockImplementation(
@@ -253,7 +249,7 @@ describe('Santa Savings review worker', () => {
   ])('skips unbound cases found by %s', async (source) => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     vi.mocked(getMerchantInboxBindings).mockReturnValue([binding]);
-    const unbound = { merchant_id: '10000000-0000-4000-8000-000000000003' };
+    const unboundMerchantId = '10000000-0000-4000-8000-000000000003';
     const query = {
       select: vi.fn().mockReturnThis(),
       not: vi.fn().mockReturnThis(),
@@ -261,25 +257,25 @@ describe('Santa Savings review worker', () => {
       in: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
       update: vi.fn(),
-      limit: vi.fn((limit: number) =>
-        limit === 1
-          ? {
-              maybeSingle: async () => ({
-                data: source === 'probe' ? unbound : null,
-                error: null,
-              }),
-            }
-          : Promise.resolve({
-              data:
-                source === 'list'
-                  ? [{ ...unbound, letter: 'Synthetic private letter' }]
-                  : [],
-              error: null,
-            })
-      ),
+      limit: vi.fn().mockResolvedValue({
+        data:
+          source === 'list'
+            ? [
+                {
+                  merchant_id: unboundMerchantId,
+                  letter: 'Synthetic private letter',
+                },
+              ]
+            : [],
+        error: null,
+      }),
     };
     vi.mocked(createServiceClient).mockReturnValue({
       from: vi.fn().mockReturnValue(query),
+      rpc: vi.fn().mockResolvedValue({
+        data: source === 'probe' ? unboundMerchantId : null,
+        error: null,
+      }),
     } as unknown as ReturnType<typeof createServiceClient>);
 
     const response = await requestCron();

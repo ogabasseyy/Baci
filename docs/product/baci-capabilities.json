@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "reviewed_at": "2026-12-04T12:41:39+00:00",
-  "source_revision": "18539b4ee6cc5d0d4a82c25d9b4e454f9c7cf8ed",
-  "evidence_digest": "761cb00b7e29dd30e9c8395037949769e53fa2f93f8bac72d859242807695ec7",
-  "claims_digest": "01db4b717e63b834cf1aa35de4eafca93512c681612f61affd9c06e1dea087f6",
+  "source_revision": "9cbe945eb8532e21623edc1552e98dc5e0edf418",
+  "evidence_digest": "e707783a37751883cd0625b29cdb8354cd5854838a7458bc4f29a58da4f4400b",
+  "claims_digest": "af84fd55a3b13b975adb38fd7d630d6263dc7dee5c712ae7edb1c76b73f6ff54",
   "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, renewed capture owner checks, enrolled-owner reconnect with authenticated apex enrollment lookup, cancellation state protection, focused proof/consent/runtime modules, guarded rootless rehearsal, private worker startup readiness, append-only connection-lifetime claim guard, and exact-attempt retryable runner-busy yield. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Hosted Auth token lifetime and deployed ChatGPT access require separate verification. No production capability promotion.",
   "capabilities": [
     {

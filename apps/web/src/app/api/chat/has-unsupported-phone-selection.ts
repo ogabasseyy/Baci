@@ -4,6 +4,8 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const SHOPPING_REQUEST =
   /\b(?:show|sell|buy|carry|stock|price|available|looking\s+for|i\s+(?:need|want)|how\s+much\s+is|do\s+you\s+have)\b/i;
+const NEGATED_PHONE_OPTION =
+  /\b(?:not(?:\s+(?:want|need|take|be|have))?|don['’]t\s+(?:want|need|show))\s+(?:(?:an?|the|in|with)\s+)*(?:brand[ -]new|new|used|open[ -]?box|unlocked|\d{1,4}\s*[gt]b|(?:(?:phantom|sierra|midnight|space|natural)\s+)?(?:black|blue|red|white|green|pink|purple|gray|grey|silver|gold|yellow|titanium))\b/i;
 
 function hasUnverifiedNetworkSelection(text: string) {
   if (!/\b(?:[45]g|lte)\b/i.test(text)) return false;
@@ -20,14 +22,17 @@ export function hasUnsupportedPhoneSelection(
   topic?: EkaetteProductSpecResult['topic']
 ) {
   return (
-    /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|not|refurbished)\b/i.test(
-      text.replace(/\bor\s+not(?=\s*(?:[?.,!]|$))/gi, '')
+    /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|refurbished)\b/i.test(
+      text
     ) ||
+    NEGATED_PHONE_OPTION.test(text) ||
     (SHOPPING_REQUEST.test(text) &&
       (/\b(?:\d+\s*gb\s*(?:of\s+)?ram|(?:[1-9]|[12]\d|3[0-2])\s*gb\s*(?:of\s+)?memory)\b/i.test(
         text
       ) ||
-        hasUnverifiedNetworkSelection(text))) ||
+        hasUnverifiedNetworkSelection(text) ||
+        (topic === 'expandable storage support' &&
+          !/\b(?:does|(?:can|will)\s+it)\b/i.test(text)))) ||
     (topic === 'SIM and eSIM support' &&
       !/\b(?:support\w*|compatible|work\w*|does|capable)\b/i.test(text))
   );

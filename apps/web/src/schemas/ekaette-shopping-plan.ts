@@ -42,6 +42,7 @@ export const shoppingPlanSchema = z.strictObject({
       'camera',
       'battery',
       'performance',
+      'expandable_storage',
       'display',
       'sim',
       'water_resistance',

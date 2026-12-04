@@ -7,8 +7,12 @@ const SPEC_TOPICS: readonly [RegExp, EkaetteProductSpecResult['topic']][] = [
   ],
   [/\b(?:battery|battery life)\b/i, 'battery and charging specifications'],
   [
-    /\b(?:gaming|performance|processor|chipset|ram|memory)\b/i,
+    /\b(?:gaming|performance|processor|chipset|ram|memory(?!\s+cards?\b))\b/i,
     'processor and memory specifications',
+  ],
+  [
+    /\b(?:memory\s+cards?|micro[ -]?sd|sd\s+cards?|expandable\s+storage)\b/i,
+    'expandable storage support',
   ],
   [/\b(?:display|screen|refresh rate)\b/i, 'display specifications'],
   [/\b(?:e.?sim|dual.sim|physical sim)\b/i, 'SIM and eSIM support'],

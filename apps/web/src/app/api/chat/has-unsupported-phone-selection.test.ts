@@ -5,7 +5,12 @@ it.each([
   ['Do you have an unlocked iPhone 15?', true],
   ['Compare a refurbished iPhone 16', true],
   ['Is iPhone 16 in stock or not?', false],
+  ['Is iPhone 15 not available?', false],
+  ['Is the iPhone 15 not in stock?', false],
   ['Is iPhone 16 in stock, but not in blue?', true],
+  ['Show me iPhone 15, not used', true],
+  ['I do not want a used iPhone 15', true],
+  ['I don’t want the blue iPhone 15', true],
   ['Do you have a used iPhone 16?', false],
 ] as const)('identifies unsupported configuration language in %s', (text, unsupported) => {
   expect(hasUnsupportedPhoneSelection(text)).toBe(unsupported);

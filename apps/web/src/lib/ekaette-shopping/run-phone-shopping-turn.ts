@@ -7,6 +7,7 @@ import {
 import { researchEkaetteProductSpecs } from '@/ai/ekaette-product-research';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
+import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
@@ -93,12 +94,19 @@ export async function runPhoneShoppingTurn(input: {
         ),
       })
     : null;
+  const explicitTopic = getOgabasseyPhoneSpecTopic(latest.content);
   const validatedPlan =
     plan &&
     preserveShoppingBudgets(
       {
         ...plan,
-        ...(hasUnsupportedPhoneSelection(latest.content)
+        ...(explicitTopic === 'expandable storage support'
+          ? { priority: 'expandable_storage' as const }
+          : {}),
+        ...(hasUnsupportedPhoneSelection(
+          latest.content,
+          explicitTopic ?? undefined
+        )
           ? { unverifiedRequirements: true }
           : {}),
       },

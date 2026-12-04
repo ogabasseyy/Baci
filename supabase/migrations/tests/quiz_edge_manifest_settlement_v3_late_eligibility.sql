@@ -24,7 +24,7 @@ BEGIN
       OR EXISTS(SELECT 1 FROM pg_temp.award_transfers)
       OR EXISTS(SELECT 1 FROM public.quiz_awards WHERE event_id=e)
       OR EXISTS(SELECT 1 FROM private.quiz_edge_award_receipts WHERE event_id=e AND activated_at IS NOT NULL)
-      OR NOT EXISTS(SELECT 1 FROM public.quiz_events WHERE id=e AND status='finalizing'
+      OR NOT EXISTS(SELECT 1 FROM public.quiz_events WHERE id=e AND status='active'
         AND results_published_at IS NULL AND award_finalized_at IS NULL)
       THEN RAISE EXCEPTION 'post-candidate % leaked award or publication',late_exclusion; END IF;
     CASE late_exclusion

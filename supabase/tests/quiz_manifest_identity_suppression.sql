@@ -33,7 +33,7 @@ BEGIN
     OR has_table_privilege('service_role','public.quiz_manifest_identity_suppressions','INSERT')
   THEN RAISE EXCEPTION 'manifest suppression privileges exceed their operator scope'; END IF;
 
-  PERFORM set_config('session_replication_role','replica',true);
+  SET LOCAL session_replication_role = replica;
   INSERT INTO auth.users(id,email) VALUES(actor_id,'manifest-operator@example.invalid');
   INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id)
     VALUES(customer_id,merchant_id,'manifest-player@example.invalid','Manifest','Player',actor_id);
@@ -44,7 +44,7 @@ BEGIN
     regulatory_evidence_ref,edge_persisted_close_at
   ) VALUES (
     fixture_event_id,merchant_id,'manifest-suppression-fixture','Manifest suppression fixture',
-    'finalizing','live',2,'instant-v2','edge_rooms',1,'v2_edge_manifest',
+    'active','live',2,'instant-v2','edge_rooms',1,'v2_edge_manifest',
     now()-interval '2 minutes',now()-interval '1 minute',60,true,
     'free_skill_competition','Nigeria','synthetic fixture',now()-interval '1 minute'
   );
@@ -56,7 +56,7 @@ BEGIN
     VALUES(canonical_id,fixture_event_id,customer_id,'scored',5,now()-interval '2 minutes',now()-interval '1 minute','instant-v2','edge_rooms');
   INSERT INTO public.quiz_leaderboard_identity_suppressions(event_id,attempt_id,customer_id,merchant_id,reason,suppressed_by)
     VALUES(fixture_event_id,canonical_id,customer_id,merchant_id,'existing suppression',actor_id);
-  PERFORM set_config('session_replication_role','origin',true);
+  SET LOCAL session_replication_role = origin;
 
   BEGIN
     PERFORM private.suppress_quiz_manifest_identity_v3(fixture_event_id,publication_version,nonwinner_id,actor_id,'pending archive');
@@ -64,12 +64,12 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
 
-  PERFORM set_config('session_replication_role','replica',true);
+  SET LOCAL session_replication_role = replica;
   UPDATE public.quiz_events event
     SET status='completed',results_published_at=now() WHERE event.id=fixture_event_id;
   UPDATE private.quiz_edge_award_receipts receipt
     SET activated_at=now() WHERE receipt.event_id=fixture_event_id;
-  PERFORM set_config('session_replication_role','origin',true);
+  SET LOCAL session_replication_role = origin;
 
   BEGIN
     PERFORM private.suppress_quiz_manifest_identity_v3(fixture_event_id,repeat('b',64),nonwinner_id,actor_id,'wrong version');

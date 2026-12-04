@@ -35,7 +35,7 @@ BEGIN
     (draft_event, 'v2_edge_manifest', ARRAY[draft_event::text || ':room-0000']),
     (launched_event, 'v2_edge_manifest', ARRAY[launched_event::text || ':room-0000']);
 
-  PERFORM set_config('session_replication_role', 'origin', true);
+  SET LOCAL session_replication_role = origin;
   PERFORM set_config('request.jwt.claim.sub', actor::text, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM set_config('request.jwt.claims',

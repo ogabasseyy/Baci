@@ -26,6 +26,7 @@ DECLARE
   e uuid:='a8400000-0000-4000-8000-000000000001'; m uuid:='a8400000-0000-4000-8000-000000000002';
   c uuid:='a8400000-0000-4000-8000-000000000003'; a uuid:='a8400000-0000-4000-8000-000000000004';
   viewer uuid:=gen_random_uuid(); viewer_customer uuid:=gen_random_uuid();
+  merchant_owner uuid:=gen_random_uuid();
   player uuid:=gen_random_uuid(); banned uuid:=gen_random_uuid(); actor uuid:=gen_random_uuid(); removed uuid:=gen_random_uuid(); soft uuid:=gen_random_uuid();
   blocked uuid:=gen_random_uuid(); hidden uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); page jsonb; after_key text;
   seen_blocked uuid[]:='{}'; seen_customers uuid[]:='{}'; seen_deleted uuid[]:='{}'; seen_hidden uuid[]:='{}';
@@ -42,6 +43,9 @@ DECLARE
   proof_secret text:=repeat('p',32);
   voucher_proof jsonb;
 BEGIN
+  INSERT INTO auth.users(id,email) VALUES(merchant_owner,'settlement-owner@example.invalid');
+  INSERT INTO public.merchants(id,user_id,email,business_name,slug,payout_currency)
+    VALUES(m,merchant_owner,'settlement-owner@example.invalid','Manifest Settlement Fixture','manifest-settlement-merchant','NGN');
   INSERT INTO public.quiz_events(id,merchant_id,slug,title,status,starts_at,ends_at,live_window_seconds,compliance_verified,
     mode,contract_version,rules_version,backend_mode,expected_room_count,admission_settlement_version,claim_window_seconds,
     regulatory_basis,regulatory_jurisdiction,regulatory_evidence_ref,edge_persisted_close_at)
@@ -65,7 +69,7 @@ BEGIN
   INSERT INTO public.quiz_leaderboard_identity_suppressions(event_id,attempt_id,customer_id,merchant_id,reason,suppressed_by)
     VALUES(e,hidden,c,m,'privacy fixture',actor);
   -- Only fixture setup bypasses relational triggers. Exercise actual publication guards on settlement.
-  PERFORM set_config('session_replication_role','origin',true);
+  SET LOCAL session_replication_role = origin;
   candidates:=jsonb_build_array(jsonb_build_object('attemptId',a,'customerId',c,'score',10,'elapsedMs',100,'submittedAtMs',1700000000100));
   bad:=jsonb_build_array(jsonb_build_object('attemptId',gen_random_uuid(),'customerId',gen_random_uuid()));
   v:=encode(extensions.digest('{"eventId":"'||e||'","persistedCloseAtMs":1700000001000,"sealMode":"persisted_close","roomChecksums":['||
@@ -136,8 +140,8 @@ BEGIN
     THEN RAISE EXCEPTION 'provisional settlement replay failed'; END IF;
   IF EXISTS(SELECT 1 FROM pg_temp.award_transfers)
     OR EXISTS(SELECT 1 FROM public.quiz_awards WHERE event_id=e)
-    OR EXISTS(SELECT 1 FROM public.quiz_events WHERE id=e AND results_published_at IS NOT NULL)
-    THEN RAISE EXCEPTION 'provisional settlement exposed an award or publication'; END IF;
+    OR NOT EXISTS(SELECT 1 FROM public.quiz_events WHERE id=e AND status='active' AND results_published_at IS NULL)
+    THEN RAISE EXCEPTION 'provisional settlement changed event status or exposed an award'; END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.quiz_event_results_v2
     WHERE event_id=e AND attempt_id=a AND customer_id=c AND rank=1 AND score=10
@@ -202,6 +206,12 @@ BEGIN
     OR response->'readyForPublication' IS DISTINCT FROM 'false'::jsonb
     OR response->>'archivePublicationVersion' IS DISTINCT FROM v
     THEN RAISE EXCEPTION 'archive readiness exposed the provisional award receipt'; END IF;
+  UPDATE public.quiz_events SET starts_at=now(), ends_at=now()+interval '1 minute' WHERE id=e;
+  IF public.get_quiz_edge_reconciliation_status_v2(e)->'archiveReadyForActivation' IS DISTINCT FROM 'false'::jsonb
+    OR public.activate_quiz_edge_archive_v3(e,v)->'archiveReadyForActivation' IS DISTINCT FROM 'false'::jsonb
+    OR EXISTS(SELECT 1 FROM pg_temp.award_transfers)
+    THEN RAISE EXCEPTION 'archive allowed activation before the event ended'; END IF;
+  UPDATE public.quiz_events SET starts_at=now()-interval '2 minutes', ends_at=now()-interval '1 minute' WHERE id=e;
   BEGIN
     PERFORM public.activate_quiz_edge_archive_v3(e,repeat('f',64));
     RAISE EXCEPTION 'incorrect archive version activated';
@@ -250,7 +260,7 @@ BEGIN
 
   -- The transfer stub does not create an order. Seed the reserved product order
   -- it would have created so the real voucher checkout can process the same proof.
-  PERFORM set_config('session_replication_role','replica',true);
+  SET LOCAL session_replication_role = replica;
   INSERT INTO public.orders (
     id,merchant_id,customer_id,order_number,customer_name,customer_email,total,
     subtotal,payment_status,shipping_status,source
@@ -262,7 +272,7 @@ BEGIN
     VALUES(fixture_item_id,fixture_order_id,'Synthetic quiz award',0,1);
   UPDATE public.quiz_awards a SET reserved_order_id=fixture_order_id,
     reserved_order_item_id=fixture_item_id WHERE a.id=award_id;
-  PERFORM set_config('session_replication_role','origin',true);
+  SET LOCAL session_replication_role = origin;
   SELECT * INTO STRICT redeemed_order FROM public.create_storefront_order_with_quiz_voucher(
     m,'manifest@example.invalid','Quiz Fixture',
     jsonb_build_array(jsonb_build_object('voucher_award_id',award_id,'product_id',fixture_product_id)),

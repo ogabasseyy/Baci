@@ -24,7 +24,7 @@ BEGIN
     regulatory_basis,regulatory_jurisdiction,regulatory_evidence_ref
   ) VALUES (
     event_id,merchant_id,'manifest-recovery-fixture','Manifest Recovery Fixture',
-    'finalizing','live',2,'instant-v2','edge_rooms',1,'v2_edge_manifest',
+    'active','live',2,'instant-v2','edge_rooms',1,'v2_edge_manifest',
     now()-interval '3 minutes',now()-interval '1 minute',120,true,
     'free_skill_competition','Nigeria','Synthetic fixture'
   );

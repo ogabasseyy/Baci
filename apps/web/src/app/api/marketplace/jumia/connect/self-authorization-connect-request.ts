@@ -3,11 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import type { z } from 'zod';
 import { jumiaAuthorizationCrypto } from '@/lib/jumia/authorization-crypto';
-import { findJumiaAuthorizationMetadata } from '@/lib/jumia/find-jumia-authorization-metadata';
 import { JumiaApiError } from '@/lib/jumia/jumia-api-error';
 import type { RetainedSelfAuthorizationOperations } from '@/lib/jumia/self-authorization';
 import {
-  claimJumiaSelfAuthorizationDiscovery,
   createJumiaSelfAuthorizationDiscovery,
   preserveJumiaSelfAuthorizationDiscoveryAfterRotation,
 } from '@/lib/jumia/self-authorization-discovery-store';
@@ -16,13 +14,12 @@ import type {
   jumiaSelfAuthorizationSelectionSchema,
 } from '@/schemas/jumia/self-authorization';
 import { claimJumiaDiscoveryCredentials } from './claim-jumia-discovery-credentials';
-import { cleanupJumiaSelectionDiscovery } from './cleanup-jumia-selection-discovery';
-import { setJumiaDiscoveryRecoveryHeader } from './jumia-discovery-recovery-response';
 import { loadExistingJumiaShopIdsOrResponse } from './load-existing-jumia-shop-ids';
 import { persistJumiaSelectionRotation } from './persist-jumia-selection-rotation';
 import { releaseJumiaDiscoveryClaim } from './release-jumia-discovery-claim';
 import { bindRetainedDiscoveryClaim } from './retained-discovery-claim';
 import { jumiaSelfAuthorizationHandler } from './self-authorization-handler';
+import { createJumiaSelectionRecovery } from './self-authorization-selection-recovery';
 import { validateJumiaSelfAuthorizationForConnect } from './validate-jumia-self-authorization-for-connect';
 
 type DiscoveryBody = z.infer<typeof jumiaSelfAuthorizationDiscoverySchema>;
@@ -201,41 +198,21 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
     );
     if (existingShopIdsResult instanceof NextResponse)
       return existingShopIdsResult;
-    const existingShopIds = existingShopIdsResult;
     const clientKeyHash = hashClientId(body.clientId);
-    const discoveryClaim = await claimJumiaSelfAuthorizationDiscovery(
+    const discoveryClaim = await claimJumiaDiscoveryCredentials({
+      discoveryId: body.discoveryId,
+      merchantId,
+      clientKeyHash,
+      encryptionKey,
       supabase,
-      {
-        discoveryId: body.discoveryId,
-        merchantId,
-        clientKeyHash,
-      }
-    );
+    });
     if (!discoveryClaim) {
       return NextResponse.json(
         { error: 'Jumia shop discovery is busy, expired, or no longer valid' },
         { status: 409 }
       );
     }
-    let storedCredentials: ReturnType<typeof jumiaAuthorizationCrypto.decrypt>;
-    try {
-      storedCredentials = jumiaAuthorizationCrypto.decrypt(
-        discoveryClaim.credentialCiphertext,
-        encryptionKey,
-        jumiaAuthorizationCrypto.buildAuthorizationContext(
-          merchantId,
-          clientKeyHash
-        )
-      );
-    } catch (error) {
-      await releaseJumiaDiscoveryClaim({
-        discoveryId: body.discoveryId,
-        merchantId,
-        claimToken: discoveryClaim.claimToken,
-        supabase,
-      });
-      throw error;
-    }
+    const storedCredentials = discoveryClaim.credentials;
     const expectedRotationVersionRef: { current?: number } = {};
     const recoveryDiscoveryIdRef: { current?: string } = {};
     const retainedClaim = args.retained
@@ -245,6 +222,14 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
           discoveryClaim
         )
       : undefined;
+    const recovery = createJumiaSelectionRecovery({
+      supabase,
+      discoveryId: body.discoveryId,
+      merchantId,
+      clientKeyHash,
+      claimToken: discoveryClaim.claimToken,
+      retainedClaim,
+    });
     try {
       const response = await jumiaSelfAuthorizationHandler.connect({
         credentials: {
@@ -253,7 +238,7 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
         },
         encryptionKey,
         merchantId,
-        existingShopIds,
+        existingShopIds: existingShopIdsResult,
         rpc: async (name, rpcArgs) => supabase.rpc(name, rpcArgs),
         selectedShopIds: body.selectedShopIds,
         validate: (credentials) =>
@@ -292,87 +277,9 @@ export async function handleJumiaSelfAuthorizationConnectRequest(args: {
         encrypt: jumiaAuthorizationCrypto.encrypt,
         expectedRotationVersionRef,
       });
-      if (
-        retainedClaim?.retired &&
-        response.ok &&
-        response.headers.get('x-jumia-discovery-complete') === 'false'
-      ) {
-        // The write receipt can include an unlinked grant ID. Use the same
-        // active-link lookup as the pre-exchange gate before offering a resume.
-        const hasActiveGrant = await findJumiaAuthorizationMetadata({
-          clientKeyHash,
-          merchantId,
-          requireValidRows: true,
-          supabase,
-        })
-          .then((rows) => rows.length > 0)
-          .catch(() => null);
-        if (hasActiveGrant !== false) {
-          // Keep the sealed replacement for reconciliation, not for retry.
-          return NextResponse.json(
-            {
-              ...(await response.json()),
-              error: hasActiveGrant
-                ? 'The selected Jumia shops were saved, but connecting the remaining shops is unavailable with the stored authorization.'
-                : 'The shop selection was saved, but we could not confirm whether the remaining shops can be connected.',
-              retryable: false,
-            },
-            { status: hasActiveGrant ? 409 : 503, headers: response.headers }
-          );
-        }
-      }
-      const discoveryComplete = setJumiaDiscoveryRecoveryHeader(
-        response,
-        recoveryDiscoveryIdRef.current
-      );
-      if (retainedClaim?.retired) {
-        if (response.ok && discoveryComplete && recoveryDiscoveryIdRef.current)
-          await retainedClaim.cleanupCompleted(recoveryDiscoveryIdRef.current);
-        return response;
-      }
-      if (!response.ok) {
-        await releaseJumiaDiscoveryClaim({
-          discoveryId: body.discoveryId,
-          merchantId,
-          claimToken: discoveryClaim.claimToken,
-          supabase,
-        });
-        return response;
-      }
-      await cleanupJumiaSelectionDiscovery({
-        supabase,
-        discoveryId: body.discoveryId,
-        merchantId,
-        clientKeyHash,
-        claimToken: discoveryClaim.claimToken,
-        discoveryComplete,
-      });
-      return response;
+      return await recovery.complete(response, recoveryDiscoveryIdRef.current);
     } catch (error) {
-      if (!retainedClaim?.retired)
-        await releaseJumiaDiscoveryClaim({
-          discoveryId: body.discoveryId,
-          merchantId,
-          claimToken: discoveryClaim.claimToken,
-          supabase,
-        });
-      if (args.retained && recoveryDiscoveryIdRef.current) {
-        const response = NextResponse.json(
-          {
-            error:
-              error instanceof JumiaApiError
-                ? error.message
-                : 'Jumia shop connection failed',
-          },
-          { status: error instanceof JumiaApiError ? error.status : 502 }
-        );
-        setJumiaDiscoveryRecoveryHeader(
-          response,
-          recoveryDiscoveryIdRef.current
-        );
-        return response;
-      }
-      throw error;
+      return await recovery.recover(error, recoveryDiscoveryIdRef.current);
     }
   } catch (error) {
     if (error instanceof JumiaApiError) {

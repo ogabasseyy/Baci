@@ -151,6 +151,8 @@ export const archivePublicationFixture = {
       return { archiveMerchantId: 'm', archiveMode: 'live' };
     if (name === 'read_quiz_archive_activation_privacy_v3')
       return {
+        blockedAttemptIds: [],
+        blockedCustomerIds: [],
         deletedCustomerIds: ['b8400000-0000-4000-8000-000000000002'],
         suppressedAttemptIds: ['b8400000-0000-4000-8000-000000000001'],
         nextCursor: null,

@@ -14,6 +14,7 @@ import { generateSupabaseReplayTypes } from './generate-supabase-replay-types';
 import { parseReplayCliArguments } from './parse-replay-cli-arguments';
 import * as ownershipTools from './replay-project-ownership';
 import { replayRepository } from './replay-repository-root';
+import { runSupabaseReplaySqlChecks } from './run-supabase-replay-sql-checks';
 import { runSupabaseReplayStage } from './run-supabase-replay-stage';
 import {
   createSupabaseHistoryReplayRuntimeDependencies,
@@ -209,12 +210,17 @@ export async function runSupabaseHistoryReplay(
         startingOrdinal: orderedSources.length + 1,
         workdir,
       });
-    for (const [index, check] of options.sqlChecks.entries())
-      await applySupabaseReplaySql(apply, {
-        kind: 'sql-check',
-        ordinal: index + 1,
-        sqlPath: await runtime.repositoryPath(root, check),
-      });
+    await runSupabaseReplaySqlChecks({
+      apply,
+      databaseUrl,
+      expected,
+      ownership,
+      psqlBin: contract.psqlBin,
+      root,
+      run,
+      runtime,
+      sqlChecks: options.sqlChecks,
+    });
     if ((await version()) !== '170006')
       throw new Error('Local server version mismatch');
     if (options.typesOutput) {

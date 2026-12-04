@@ -23,6 +23,15 @@ describe('phone catalog options', () => {
   });
 
   it.each([
+    ['Does iPhone 16 support a blue-light filter on its display?', []],
+    ['How is the white balance on iPhone 16?', []],
+    ['Does the blue iPhone 16 have a blue light filter?', ['blue']],
+    ['Do you have iPhone 16 in blue?', ['blue']],
+  ])('interprets the finish in %s', (text, colors) => {
+    expect(parsePhoneOptions(text).colors).toEqual(colors);
+  });
+
+  it.each([
     ['8GB+256GB', [256]],
     ['12 GB + 1 TB', [1024]],
     ['4GB+32GB', [32]],

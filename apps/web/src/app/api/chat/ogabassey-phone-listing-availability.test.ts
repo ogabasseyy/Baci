@@ -65,3 +65,42 @@ it('checks a generic listing for the requested live variant when the named listi
     { slug: 'iphone-16', price: 625000 },
   ]);
 });
+
+it('finds a generation-labelled SE without quoting an earlier generation', async () => {
+  const search = vi.fn(async (family: string) =>
+    family === 'iphone se'
+      ? ['iPhone SE 2020', 'iPhone SE (3rd generation)'].map((name, index) => ({
+          id: String(index),
+          slug: index ? 'iphone-se-2022' : 'iphone-se-2020',
+          name,
+          brand: 'Apple',
+          category: 'Phones',
+          image_url: null,
+          description: null,
+          has_variants: false,
+          manage_stock: true,
+          stock: 1,
+          price: 400000,
+          status: 'active',
+        }))
+      : []
+  );
+  const inspect = vi.fn(
+    async (slug: string): Promise<ChatwootProductCard> => ({
+      name: 'iPhone SE (3rd generation)',
+      slug,
+      price: 400000,
+      currency: 'NGN',
+      availability: 'in_stock',
+      variants: [],
+    })
+  );
+  const reply = await answerPhoneShopping({
+    messages: [{ role: 'user', content: 'How much is the iPhone SE 2022?' }],
+    currency: 'NGN',
+    search,
+    inspect,
+  });
+  expect(inspect).toHaveBeenCalledExactlyOnceWith('iphone-se-2022');
+  expect(reply?.events[0].products).toMatchObject([{ slug: 'iphone-se-2022' }]);
+});

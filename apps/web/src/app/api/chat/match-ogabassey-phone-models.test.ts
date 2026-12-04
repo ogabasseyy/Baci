@@ -19,3 +19,16 @@ it('leaves other device families to the general catalog', () => {
     []
   );
 });
+
+it.each([
+  ['iPhone SE 2022', 'iphone se 2022'],
+  ['iPhone SE (3rd generation)', 'iphone se 2022'],
+  ['iPhone SE 2nd gen', 'iphone se 2020'],
+  ['iPhone SE (1st generation)', 'iphone se 2016'],
+  ['iPhone SE 2024', 'iphone se 2024'],
+  ['iPhone SE', 'iphone se'],
+])('keeps the iPhone SE generation in %s', (text, model) => {
+  expect(matchOgabasseyPhoneModels(text)).toEqual([
+    { model, start: 0, end: text.length },
+  ]);
+});

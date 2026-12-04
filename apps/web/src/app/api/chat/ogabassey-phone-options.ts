@@ -3,6 +3,8 @@ const COLOR =
   /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean)\s+blue|(?:phantom|midnight|obsidian)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|alpine\s+green|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const EXPLICIT_COLOR =
   /\bcolou?r\s*[:=]\s*([\p{L}]+(?:[ -](?!(?:brand\s+new|new|used|open[ -]?box|with|and|in)\b)[\p{L}]+){0,2})/iu;
+const TECHNICAL_COLOR_PHRASE =
+  /^[\s-]+(?:light|balance|noise|pixels?|levels?|lines?|tint|shift|eye|screen\s+(?:of|issue))\b/i;
 const NEW_CONDITION =
   /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/i;
 const USED_CONDITION =
@@ -37,7 +39,11 @@ export function parsePhoneOptions(text: string) {
   const colors = (
     explicitColor
       ? [explicitColor]
-      : [...text.matchAll(COLOR)].map(([color]) => color)
+      : [...text.matchAll(COLOR)].flatMap((match) =>
+          TECHNICAL_COLOR_PHRASE.test(text.slice(match.index + match[0].length))
+            ? []
+            : [match[0]]
+        )
   ).map((color) => color.toLowerCase().replace('grey', 'gray'));
   const conditions = [
     ...(NEW_CONDITION.test(text) ? ['new'] : []),

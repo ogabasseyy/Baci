@@ -1,7 +1,14 @@
 import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 
 const MODEL =
-  /\b(?:iphone\s*(?:\d{1,2}(?:e\b)?|se|xr|xs|x)\b(?:[ -]+(?:pro\s+max|pro|max|plus|mini|air|\d+(?:st|nd|rd|th)\s+gen)\b)?|(?:samsung\s+)?galaxy\s*(?:[samf]\s*\d{1,2}s?|z\s*(?:fold|flip)\s*\d{1,2})\b(?:[ -]+(?:ultra|plus|fe|edge|lite)\b|\+)?|samsung\s+[samf]\s*\d{1,2}s?\b(?:[ -]+(?:ultra|plus|fe|edge|lite)\b|\+)?|s\d{2}[ -]+(?:ultra|plus|fe|edge)\b|(?:google\s+)?pixel\s*\d{1,2}(?:a\b)?\b(?:[ -]+(?:pro\s+(?:xl|fold)|pro|xl|fold)\b)?)/gi;
+  /\b(?:iphone\s*(?:\d{1,2}(?:e\b)?|xr|xs|x)\b(?:[ -]+(?:pro\s+max|pro|max|plus|mini|air|\d+(?:st|nd|rd|th)\s+gen)\b)?|(?:samsung\s+)?galaxy\s*(?:[samf]\s*\d{1,2}s?|z\s*(?:fold|flip)\s*\d{1,2})\b(?:[ -]+(?:ultra|plus|fe|edge|lite)\b|\+)?|samsung\s+[samf]\s*\d{1,2}s?\b(?:[ -]+(?:ultra|plus|fe|edge|lite)\b|\+)?|s\d{2}[ -]+(?:ultra|plus|fe|edge)\b|(?:google\s+)?pixel\s*\d{1,2}(?:a\b)?\b(?:[ -]+(?:pro\s+(?:xl|fold)|pro|xl|fold)\b)?)/gi;
+const IPHONE_SE =
+  /\biphone\s*se\b(?:[ -]*\(?[ ]*(?:20\d{2}|\d+(?:st|nd|rd|th)?\s+gen(?:eration)?)\b\)?)?/gi;
+const IPHONE_SE_YEARS: Record<string, string> = {
+  '1': '2016',
+  '2': '2020',
+  '3': '2022',
+};
 
 // Require a recognisable phone family and model number for these brands.
 const LOCAL_MODEL =
@@ -22,13 +29,26 @@ function canonicalModel(value: string): string {
     .replace(/\b(poco)\s*([cfmx])\s*(?=\d)/g, '$1 $2')
     .replace(/\b((?:realme|itel)\s+[acgpnst])\s+(?=\d)/g, '$1')
     .replace(/\b([samf])\s+(?=\d)/g, '$1')
+    .replace(/[()]/g, ' ')
+    .replace(/^iphone\s*se\b/, 'iphone se')
     .replace(/[ -]+/g, ' ')
-    .trim();
+    .trim()
+    .replace(
+      /^iphone se (\d+)(?:st|nd|rd|th)? gen(?:eration)?$/,
+      (model, generation: string) =>
+        IPHONE_SE_YEARS[generation]
+          ? `iphone se ${IPHONE_SE_YEARS[generation]}`
+          : model
+    );
 }
 
 export function matchOgabasseyPhoneModels(text: string) {
   const normalized = normalizeCatalogModelPunctuation(text);
-  return [...normalized.matchAll(MODEL), ...normalized.matchAll(LOCAL_MODEL)]
+  return [
+    ...normalized.matchAll(MODEL),
+    ...normalized.matchAll(IPHONE_SE),
+    ...normalized.matchAll(LOCAL_MODEL),
+  ]
     .sort((left, right) => left.index - right.index)
     .map((match) => ({
       model: canonicalModel(match[0]),

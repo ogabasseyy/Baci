@@ -54,7 +54,8 @@ export async function answerPhoneShopping(input: {
   const lookups = await Promise.all(
     intent.targets.map(async (model, index) => {
       const selection = intent.selectionFor(model, index);
-      const products = await input.search(model).catch(() => null);
+      const family = model.startsWith('iphone se ') ? 'iphone se' : model;
+      const products = await input.search(family).catch(() => null);
       if (!products)
         return {
           line: `I couldn’t check the catalog for ${model} right now.`,
@@ -66,7 +67,11 @@ export async function answerPhoneShopping(input: {
         return (
           candidate.slug &&
           mentions.length > 0 &&
-          mentions.every((mention) => mention.model === model) &&
+          mentions.every(
+            (mention) =>
+              mention.model === model ||
+              (model === 'iphone se' && mention.model.startsWith('iphone se '))
+          ) &&
           !/\b(?:parts?|repairs?|accessor\w*)\b/i.test(
             candidate.category ?? ''
           ) &&

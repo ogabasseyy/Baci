@@ -1,12 +1,25 @@
 .ogabassey-wallet,
 .wallet-savings {
-  --wallet-paper: light-dark(#faf8f5, #141414);
-  --wallet-card: light-dark(#fff, #1e1e1e);
-  --wallet-ink: light-dark(#231f1c, #f8f4ef);
-  --wallet-muted: light-dark(#625a53, #c9c0b9);
-  --wallet-line: light-dark(#e7ded7, #48403a);
-  --wallet-soft: light-dark(#f4efea, #292623);
-  --wallet-accent: light-dark(#a12127, #ffaaa5);
+  --wallet-paper: var(--store-background, hsl(var(--background)));
+  --wallet-ink: var(--store-background-text, hsl(var(--foreground)));
+  --wallet-card: color-mix(in srgb, var(--wallet-paper) 96%, var(--wallet-ink));
+  --wallet-muted: color-mix(
+    in srgb,
+    var(--wallet-ink) 75%,
+    var(--wallet-paper)
+  );
+  --wallet-line: var(--store-border, hsl(var(--border)));
+  --wallet-soft: var(--store-secondary, hsl(var(--secondary)));
+  --wallet-on-soft: var(
+    --store-secondary-text,
+    hsl(var(--secondary-foreground))
+  );
+  --wallet-primary: var(--store-primary, hsl(var(--primary)));
+  --wallet-accent: var(--store-accent, var(--wallet-primary));
+  --wallet-on-primary: var(
+    --store-primary-text,
+    hsl(var(--primary-foreground))
+  );
   background: var(--wallet-paper);
   color: var(--wallet-ink);
 }
@@ -19,13 +32,13 @@
 }
 
 .ogabassey-wallet .wallet-balance {
-  background: light-dark(#29201d, #302220);
-  color: #fff8f3;
-  border: 1px solid #57403a;
+  background: var(--wallet-soft);
+  color: var(--wallet-on-soft);
+  border: 1px solid var(--wallet-line);
 }
 
 .wallet-balance .wallet-balance-label {
-  color: #e0cec5;
+  color: var(--wallet-on-soft);
 }
 
 .wallet-balance .wallet-balance-amount {
@@ -35,12 +48,17 @@
 }
 
 .ogabassey-wallet .wallet-fund {
-  background: #b62229;
+  background: var(--wallet-primary);
+  color: var(--wallet-on-primary);
   min-height: 48px;
 }
 
 .ogabassey-wallet .wallet-fund:hover {
-  background: #9f1f25;
+  background: color-mix(
+    in srgb,
+    var(--wallet-primary) 85%,
+    var(--wallet-paper)
+  );
 }
 
 .ogabassey-wallet :is(.bg-white, .bg-card),
@@ -85,7 +103,7 @@
 }
 
 .ogabassey-wallet .wallet-transaction .text-green-600 {
-  color: light-dark(#245934, #b0e4b4);
+  color: var(--store-success-text, var(--wallet-ink));
 }
 
 .ogabassey-wallet .wallet-transaction .text-red-600 {

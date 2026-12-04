@@ -226,11 +226,10 @@ describe('products index page', () => {
     expect(notFound).toHaveBeenCalled();
   });
 
-  it('renders a single page-specific canonical for the static tenant', async () => {
+  it('leaves the canonical for the static tenant to the metadata API', async () => {
     await renderProductsPageContent('2', 'ogabassey.com');
     const links = document.head.querySelectorAll('link[rel="canonical"]');
-    expect(links).toHaveLength(1);
-    expect(links[0]?.getAttribute('href')).toMatch(/\/products\?page=2$/);
+    expect(links).toHaveLength(0);
   });
 
   it('calls notFound when the slug is invalid before lookup', async () => {

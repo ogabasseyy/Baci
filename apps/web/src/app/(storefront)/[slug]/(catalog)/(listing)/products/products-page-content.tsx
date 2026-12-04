@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import type { BreadcrumbList, CollectionPage } from 'schema-dts';
-import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
 import { ExperienceServerBoundary } from '@/components/storefront/experience/experience-server-boundary';
 import { StorefrontPagination } from '@/components/storefront/ogabassey/components/StorefrontPagination';
@@ -19,12 +18,9 @@ import { asRoute } from '@/lib/routes';
 import {
   generateBreadcrumbSchema,
   generateCollectionPageSchema,
-  getCanonicalStorefrontFilterSearchParams,
-  getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import {
-  buildStorefrontPageHref,
   parseStorefrontPageParam,
   STOREFRONT_PRODUCTS_PER_PAGE,
 } from '@/lib/storefront-pagination';
@@ -112,15 +108,6 @@ export async function ProductsPageContent({
     currentPage > 1
       ? `${baseUrl}/products?page=${currentPage}`
       : `${baseUrl}/products`;
-  const queryRobots = getIndexableRobotsMetadata(resolvedSearchParams);
-  const noindex =
-    typeof queryRobots === 'object' && queryRobots?.index === false;
-  const filterQuery =
-    getCanonicalStorefrontFilterSearchParams(resolvedSearchParams).toString();
-  const queryCanonical = buildStorefrontPageHref(
-    `${baseUrl}/products${filterQuery ? `?${filterQuery}` : ''}`,
-    currentPage
-  );
   const breadcrumbSchema: JsonLdData<BreadcrumbList> = generateBreadcrumbSchema(
     [
       { name: merchant.business_name, url: baseUrl },
@@ -151,7 +138,7 @@ export async function ProductsPageContent({
       ? 0
       : rangeStart + currentProductIndex.products.length - 1;
 
-  const pageContent = (
+  return (
     <ExperienceServerBoundary
       merchant={merchant}
       path="/products"
@@ -289,17 +276,5 @@ export async function ProductsPageContent({
         </>
       }
     />
-  );
-
-  return (
-    <>
-      {isOgabasseyStaticTenant(slug) && (
-        <>
-          <link rel="canonical" href={queryCanonical} />
-          {noindex && <meta name="robots" content="noindex, follow" />}
-        </>
-      )}
-      {pageContent}
-    </>
   );
 }

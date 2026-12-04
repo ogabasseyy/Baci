@@ -65,10 +65,10 @@ describe('products index page metadata', () => {
   it.each([
     'ogabassey',
     'ogabassey.com',
-  ])('resolves static head metadata for %s without request query data', async (slug) => {
+  ])('resolves default metadata for %s without a pagination parameter', async (slug) => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ slug }),
-      searchParams: new Promise(() => {}),
+      searchParams: Promise.resolve({}),
     });
     expect(metadata.description).toBeTruthy();
     expect(getCachedStorefrontProductIndex).toHaveBeenCalledWith('merchant-1', {
@@ -88,14 +88,18 @@ describe('products index page metadata', () => {
     ).rejects.toThrow();
   });
 
-  it('omits the static tenant canonical so the request can supply the only one', async () => {
+  it('keeps OgaBassey titles, descriptions and canonicals page-specific', async () => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ slug: 'ogabassey.com' }),
       searchParams: Promise.resolve({ page: '2' }),
     });
 
-    expect(metadata.alternates).toBeNull();
-    expect(metadata.description).toBeTruthy();
+    expect(metadata.alternates?.canonical).toMatch(/\/products\?page=2$/);
+    expect(metadata.openGraph?.url).toMatch(/\/products\?page=2$/);
+    expect(metadata.title).toMatchObject({
+      absolute: expect.stringContaining('Page 2'),
+    });
+    expect(metadata.description).toMatch(/Page 2/);
   });
 
   it('returns noindex metadata for invalid metadata pagination without lookup', async () => {

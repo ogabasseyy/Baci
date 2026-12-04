@@ -56,8 +56,7 @@ export async function generateMetadata({
   searchParams,
 }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const staticOgaBassey = isOgabasseyStaticTenant(slug);
-  const resolvedSearchParams = staticOgaBassey ? {} : await searchParams;
+  const resolvedSearchParams = await searchParams;
   const currentPage = parseStorefrontPageParam(resolvedSearchParams.page);
 
   if (!currentPage) {
@@ -121,8 +120,7 @@ export async function generateMetadata({
   return {
     title: metadataTitle,
     description,
-    // The streamed listing owns the canonical when its query varies at runtime.
-    alternates: staticOgaBassey ? null : { canonical: paginatedProductsUrl },
+    alternates: { canonical: paginatedProductsUrl },
     robots: getIndexableRobotsMetadata(resolvedSearchParams),
     openGraph: {
       title,

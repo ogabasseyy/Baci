@@ -21,11 +21,9 @@ vi.mock('@/lib/hydrate-public-products', () => ({
   hydrateAndSanitizePublicProducts: (...args: unknown[]) => hydrate(...args),
 }));
 vi.mock(
-  '@/lib/public-serialized-availability-counts',
+  import('@/lib/public-serialized-availability-counts'),
   async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import('@/lib/public-serialized-availability-counts')
-    >()),
+    ...(await importOriginal()),
     fetchPublicSerializedAvailabilityCounts: (...args: unknown[]) =>
       counts(...args),
   })

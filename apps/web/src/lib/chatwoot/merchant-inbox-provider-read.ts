@@ -2,6 +2,9 @@ import 'server-only';
 
 export const MERCHANT_INBOX_REQUEST_TIMEOUT_MS = 8_000;
 
+// Avoid starting a second request when the remaining budget barely covers connection setup.
+const MINIMUM_RETRY_BUDGET_MS = 500;
+
 const TRANSIENT_STATUSES = new Set([408, 500, 502, 503, 504]);
 const TRANSIENT_CODES = new Set([
   'EAI_AGAIN',
@@ -88,7 +91,8 @@ export async function readMerchantInboxProvider(
   const first = await readAttempt(url, init, MERCHANT_INBOX_REQUEST_TIMEOUT_MS);
   const elapsed = performance.now() - start;
   const remaining = Math.floor(MERCHANT_INBOX_REQUEST_TIMEOUT_MS - elapsed);
-  const retried = !first.ok && first.retryable && remaining > 0;
+  const retried =
+    !first.ok && first.retryable && remaining >= MINIMUM_RETRY_BUDGET_MS;
   const result = retried ? await readAttempt(url, init, remaining) : first;
   const elapsedMs = Math.round(performance.now() - start);
   const safePath = path.replace(/\/\d+/g, '/:id');

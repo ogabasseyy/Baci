@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPublicClient } from '@/lib/supabase/public';
 import { brandAuthorityTaxonomy } from './brand-authority-taxonomy';
@@ -109,6 +110,68 @@ describe('bounded brand authority inventory transport', () => {
     expect(url.searchParams.get('store.pool.or')).toBe(
       '(is_parent.eq.true,parent_product_id.is.null)'
     );
+  });
+
+  it('uses the merchant foreign keys declared in the database schema', async () => {
+    const gateway = stubGateway(() => [
+      { id: 'category-1', store: { pool: [] } },
+    ]);
+    await readInventory();
+
+    const url = new URL(String(gateway.mock.calls[0]?.[0]));
+    const selection = url.searchParams.get('select') ?? '';
+    const categoryHint = selection.match(/store:merchants!(\w+)\(/)?.[1];
+    const productHint = selection.match(/pool:products!(\w+)\(/)?.[1];
+    const schema = readFileSync(
+      new URL(
+        '../../../../../supabase/migrations/20260418000000_baseline.sql',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    for (const [table, hint] of [
+      ['categories', categoryHint],
+      ['products', productHint],
+    ]) {
+      expect(hint).toBeDefined();
+      expect(schema).toContain(
+        `ALTER TABLE ONLY "public"."${table}"\n    ADD CONSTRAINT "${hint}" FOREIGN KEY ("merchant_id") REFERENCES "public"."merchants"("id")`
+      );
+    }
+  });
+
+  it('round-trips ampersands and plus signs inside an alias filter', async () => {
+    const gateway = stubGateway(() => [
+      { id: 'category-1', store: { pool: [] } },
+    ]);
+    await readInventory('apple', 'Sound & Audio+');
+
+    const url = new URL(String(gateway.mock.calls[0]?.[0]));
+    expect(url.searchParams.get('store.pool.or')).toContain(
+      'brand.ilike.Sound & Audio+)'
+    );
+    expect(url.searchParams.get('store.pool.status')).toBe('eq.active');
+  });
+
+  it('stops an already cancelled inventory read before network I/O', async () => {
+    const gateway = stubGateway(() => []);
+    const client = createPublicClient({
+      clientInfo: 'test-brand-authority',
+      signal: AbortSignal.abort(new Error('Inventory request cancelled')),
+    });
+
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        ['Apple'],
+        300
+      )
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('Inventory request cancelled'),
+    });
+    expect(gateway).not.toHaveBeenCalled();
   });
 
   it('distinguishes an active category with no brand products from an unavailable category', async () => {

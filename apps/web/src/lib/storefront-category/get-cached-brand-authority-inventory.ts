@@ -84,6 +84,7 @@ export interface BrandAuthorityInventoryBudget {
 
 async function readCachedBrandAuthorityInventory(
   merchantId: string,
+  publicationTag: string,
   categorySlug: string,
   entry: BrandAuthorityEntry,
   budget?: BrandAuthorityInventoryBudget
@@ -95,13 +96,12 @@ async function readCachedBrandAuthorityInventory(
       // The bounded pool joins the published merchant, so publish and
       // unpublish must expire both available and unavailable results.
       cacheLife('storefront-page');
-      const publicationTag = getMerchantPublicationIdCacheTag(merchantId);
       cacheTag(
         'products',
         `products-${merchantId}`,
         'categories',
         `categories-${merchantId}`,
-        ...(publicationTag ? [publicationTag] : [])
+        publicationTag
       );
     } else {
       cacheLife('products');
@@ -276,9 +276,12 @@ export async function getCachedBrandAuthorityInventory(
 ) {
   const normalizedMerchantId = normalizeMerchantId(merchantId);
   if (!normalizedMerchantId) throw new Error('Invalid merchant ID');
+  const publicationTag = getMerchantPublicationIdCacheTag(normalizedMerchantId);
+  if (!publicationTag) throw new Error('Invalid merchant ID');
 
   const result = await readCachedBrandAuthorityInventory(
     normalizedMerchantId,
+    publicationTag,
     categorySlug,
     entry,
     budget

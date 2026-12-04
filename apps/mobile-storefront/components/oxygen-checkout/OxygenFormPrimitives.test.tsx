@@ -68,7 +68,8 @@ it('requests persistence on blur without saving individual keystrokes', () => {
   expect(save).toHaveBeenCalledTimes(1);
 });
 
-it('renders BVN/NIN USSD lookup hints with 11-digit maxLength and suppresses hints on error', () => {
+it('renders BVN/NIN USSD lookup hints, sanitizes formatted pastes to 11 digits, and suppresses hints on error', () => {
+  const onChange = jest.fn();
   const { rerender } = render(
     <OxygenIdentityFields
       fields={{
@@ -76,11 +77,15 @@ it('renders BVN/NIN USSD lookup hints with 11-digit maxLength and suppresses hin
         last_name: 'Lovelace',
         email: 'ada@example.com',
       }}
-      onChange={jest.fn()}
+      onChange={onChange}
     />
   );
-  expect(screen.getByLabelText('BVN').props.maxLength).toBe(11);
-  expect(screen.getByLabelText('NIN').props.maxLength).toBe(11);
+  expect(screen.getByLabelText('BVN').props.maxLength).toBeUndefined();
+  expect(screen.getByLabelText('NIN').props.maxLength).toBeUndefined();
+  fireEvent.changeText(screen.getByLabelText('BVN'), '123 456 789 01');
+  expect(onChange).toHaveBeenCalledWith({ bvn: '12345678901' });
+  fireEvent.changeText(screen.getByLabelText('NIN'), '123-456-789-0123');
+  expect(onChange).toHaveBeenCalledWith({ nin: '12345678901' });
   expect(
     screen.getByText(
       '11 digits — dial *565*0# on your BVN-linked phone to check'

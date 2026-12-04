@@ -1,8 +1,4 @@
-import type {
-  OxygenRuntimeAction,
-  OxygenRuntimeSnapshot,
-  OxygenTransientFile,
-} from '@baci/shared/oxygen';
+import type { OxygenRuntimeSnapshot } from '@baci/shared/oxygen';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { OxygenClient } from '@/services/oxygen/client';
 import {
@@ -98,9 +94,9 @@ export function createTrackedOxygenController(
   return {
     ...controller,
     execute: async (
-      actionCommand: OxygenRuntimeAction,
-      file?: OxygenTransientFile
+      ...args: Parameters<OxygenWorkflowController['execute']>
     ) => {
+      const [actionCommand] = args;
       const stageBefore = stageRef.current;
       trackOxygenJourney(
         'action_started',
@@ -109,9 +105,7 @@ export function createTrackedOxygenController(
         actionCommand.action
       );
       try {
-        await (file !== undefined
-          ? controller.execute(actionCommand, file)
-          : controller.execute(actionCommand));
+        await controller.execute(...args);
         const nextState = controller.getState();
         if (nextState.error || !nextState.snapshot) {
           trackOxygenJourney(

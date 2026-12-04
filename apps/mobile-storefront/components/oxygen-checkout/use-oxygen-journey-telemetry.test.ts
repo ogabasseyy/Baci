@@ -96,7 +96,16 @@ describe('createTrackedOxygenController', () => {
     const tracked = createTrackedOxygenController('order-1', controller, {
       current: 'plan_required',
     });
-    await tracked.execute({ action: 'refresh_kyc' });
+    await tracked.execute({ action: 'refresh_kyc' }, undefined, {
+      version: 2,
+      bookingReference: 'bk-1',
+    } as never);
+
+    expect(controller.execute).toHaveBeenCalledWith(
+      { action: 'refresh_kyc' },
+      undefined,
+      { version: 2, bookingReference: 'bk-1' }
+    );
 
     expect(trackEvent).toHaveBeenNthCalledWith(
       1,

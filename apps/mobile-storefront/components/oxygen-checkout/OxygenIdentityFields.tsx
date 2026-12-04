@@ -97,11 +97,12 @@ export function OxygenIdentityFields({
           label={label}
           hint={hint}
           value={fields[key]}
-          onChange={(value) => onChange({ [key]: value.replace(/\D/g, '') })}
+          onChange={(value) =>
+            onChange({ [key]: value.replace(/\D/g, '').slice(0, 11) })
+          }
           editable={!busy}
           error={errors?.[key]}
           keyboardType="number-pad"
-          maxLength={11}
           secureTextEntry
         />
       ))}

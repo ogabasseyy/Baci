@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T07:16:09+00:00",
-  "source_revision": "d9db74d6155f65021e348fbf011ed7d10bb9f438",
-  "evidence_digest": "d9536049d55b00fd7f2ec10b203bbac4ff3a65d8a0ad3c482034d43452a92bd0",
-  "claims_digest": "c343d985e5ac213fcd373cab3a65f5db3d05476da02a2b34128c7d22155b788c",
-  "review_scope": "Source evidence only. Re-reviewed bounded Builder pilot qualification leases, child sandbox resource limits, and the shared browser-context checks used by the private preview relay and listener. Retains the Pay on Delivery rules and shared invoice and receipt layout review from main. Deployed ChatGPT access requires separate verification. No production capability promotion.",
+  "reviewed_at": "2026-12-04T08:00:58+00:00",
+  "source_revision": "48686d5796c37ff1d92f53d7f1f7649ed4896e83",
+  "evidence_digest": "b17d6afd00d756762f6477f262add3be43178dcb45e5e95afe20db8bfc5d8e37",
+  "claims_digest": "4df1132ece20c55eaf6f9b357721f3817524dec68f8983712076e4648430dc1c",
+  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory extraction and linked-user credential renewal through independent qualification, plus bounded leases, child sandbox limits, and private preview browser-context checks. Retains the Pay on Delivery rules and shared invoice and receipt layout review from main. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
@@ -245,7 +245,7 @@
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-tools.ts",
         "apps/web/src/lib/builder-gateway/pilot.ts",
-        "apps/web/src/lib/experience/production-integration.ts",
+        "apps/web/src/lib/experience/production-private-experience.ts",
         "apps/web/src/lib/experience/pilot-build-lease.ts",
         "apps/web/src/app/auth/builder-oauth/start/actions.ts",
         "apps/web/src/app/auth/builder-oauth/authorize/actions.ts",

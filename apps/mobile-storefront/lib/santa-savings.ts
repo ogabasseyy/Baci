@@ -20,7 +20,9 @@ const planSchema = z.object({
   goalId: z.uuid(),
   device: z.string(),
   devicePrice: z.number().positive(),
-  targetPercent: z.literal(SANTA_TARGETS),
+  targetPercent: z
+    .number()
+    .refine((value) => SANTA_TARGETS.some((target) => value === target)),
   saved: z.number().nonnegative(),
   target: z.number().positive(),
   canWrite: z.boolean(),

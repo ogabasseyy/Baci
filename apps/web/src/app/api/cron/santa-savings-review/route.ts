@@ -36,7 +36,15 @@ export async function GET(request: Request) {
       getMerchantInboxBindings().map((binding) => [binding.merchantId, binding])
     );
     if (!bindings.size) {
-      return NextResponse.json({ delivered: 0, pending: 0, failed: 0 });
+      logger.warn({
+        message: 'Santa Savings staff delivery has no configured inbox',
+      });
+      return NextResponse.json({
+        delivered: 0,
+        pending: 0,
+        failed: 0,
+        status: 'not_configured',
+      });
     }
     const client = createServiceClient();
     const { data, error } = await client
@@ -113,6 +121,18 @@ export async function GET(request: Request) {
     }
     if (pending)
       logger.warn({ message: 'Santa Savings staff delivery pending', pending });
+    if (delivered > 0 && failed > 0) {
+      logger.error({
+        message: 'Santa Savings staff delivery partially failed',
+        delivered,
+        pending,
+        failed,
+      });
+      return NextResponse.json(
+        { delivered, pending, failed, status: 'partial_failure' },
+        { status: 207 }
+      );
+    }
     return NextResponse.json(
       { delivered, pending, failed },
       { status: failed > 0 ? 500 : 200 }

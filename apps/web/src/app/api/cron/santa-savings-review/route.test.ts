@@ -27,6 +27,21 @@ describe('Santa Savings review worker', () => {
     expect(createServiceClient).not.toHaveBeenCalled();
   });
 
+  it('reports that staff delivery is unavailable when no inbox is configured', async () => {
+    vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
+    vi.mocked(getMerchantInboxBindings).mockReturnValue([]);
+
+    const response = await GET(
+      new Request('https://example.invalid/cron', {
+        headers: { Authorization: 'Bearer synthetic-cron-key' },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'not_configured' });
+    expect(createServiceClient).not.toHaveBeenCalled();
+  });
+
   it('advances a malformed queue row and still delivers the following case', async () => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     const row = {
@@ -91,11 +106,12 @@ describe('Santa Savings review worker', () => {
       })
     );
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(207);
     expect(await response.json()).toEqual({
       delivered: 1,
       pending: 0,
       failed: 1,
+      status: 'partial_failure',
     });
     expect(eq).toHaveBeenNthCalledWith(1, 'goal_id', malformed.goal_id);
     expect(query.in).toHaveBeenCalledWith('merchant_id', [row.merchant_id]);

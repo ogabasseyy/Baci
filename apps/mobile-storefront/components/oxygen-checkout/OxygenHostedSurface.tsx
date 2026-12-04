@@ -57,7 +57,6 @@ function HostedSurface({
   const [phase, setPhase] = useState<'opening' | 'checking' | null>(null);
   const openingBrowser = useRef(false);
   const selfieLaunchAttempted = useRef(false);
-  const selfieBrowserFailed = useRef(false);
   const awaitingBrowserReturn = useRef(false);
   const refreshCallback = useRef(onRefresh);
   refreshCallback.current = onRefresh;
@@ -128,7 +127,7 @@ function HostedSurface({
     }
   }
 
-  async function openBrowser() {
+  async function openBrowser(useSystemBrowser = false) {
     if (
       !available ||
       openingBrowser.current ||
@@ -140,9 +139,9 @@ function HostedSurface({
     setPhase('opening');
     setError('');
     try {
-      // On an explicit retry after a failed native handoff, use the system
-      // browser with the same allowlisted session link.
-      if (kind === 'selfie' && selfieBrowserFailed.current) {
+      // A provider page can load without opening the camera. Offer a different
+      // browser context for the retry, using the same allowlisted session link.
+      if (useSystemBrowser) {
         awaitingBrowserReturn.current = true;
         await Linking.openURL(url);
         return;
@@ -159,7 +158,6 @@ function HostedSurface({
       await checkStatus();
     } catch {
       if (kind === 'selfie') {
-        selfieBrowserFailed.current = true;
         awaitingBrowserReturn.current = false;
         recordOxygenSelfieDiagnostic('browser_open_failed');
       }
@@ -222,7 +220,11 @@ function HostedSurface({
                       : 'Continue to Oxygen'
               }
               disabled={phase !== null}
-              onPress={() => void openBrowser()}
+              onPress={() =>
+                void openBrowser(
+                  kind === 'selfie' && selfieLaunchAttempted.current
+                )
+              }
             />
             {autoPaused ? (
               <OxygenAction

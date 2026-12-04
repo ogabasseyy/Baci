@@ -168,6 +168,7 @@ export function OxygenHostedSelfie({
             title="Oxygen selfie verification"
             src={url}
             allow="camera"
+            aria-busy={!loaded}
             referrerPolicy="no-referrer"
             onLoad={() => setLoaded(true)}
             className={`h-full w-full border-0 bg-white ${!loaded || showConfirming ? 'invisible' : ''}`}

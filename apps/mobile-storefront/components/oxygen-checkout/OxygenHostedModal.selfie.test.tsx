@@ -64,6 +64,22 @@ it('starts verification directly when the customer taps the fallback after an au
   external.mockRestore();
 });
 
+it('opens the same session in the system browser if the in-app camera did not start', async () => {
+  const external = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  try {
+    render(<OxygenHostedModal {...props} />);
+    showModal();
+    await act(async () => {});
+    await act(async () =>
+      fireEvent.press(screen.getByRole('button', { name: 'Start selfie' }))
+    );
+    expect(openBrowser).toHaveBeenCalledTimes(1);
+    expect(external).toHaveBeenCalledWith(url);
+  } finally {
+    external.mockRestore();
+  }
+});
+
 it('opens only the replacement when resuming an expired link', async () => {
   const onRenew = jest.fn();
   const visit = render(

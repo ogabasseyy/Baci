@@ -104,7 +104,10 @@ it('offers a direct camera link when the embedded camera takes too long', () => 
     expect(
       screen.getByRole('link', { name: 'Open camera in a new tab' })
     ).toHaveAttribute('href', url);
-    fireEvent.load(screen.getByTitle('Oxygen selfie verification'));
+    const frame = screen.getByTitle('Oxygen selfie verification');
+    expect(frame).toHaveAttribute('aria-busy', 'true');
+    fireEvent.load(frame);
+    expect(frame).toHaveAttribute('aria-busy', 'false');
     expect(
       screen.queryByText('Camera taking longer than expected?')
     ).toBeNull();

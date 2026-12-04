@@ -185,7 +185,7 @@ export function OxygenCheckoutWorkflow({
           justifyContent: 'flex-start',
         }}
       >
-        {showRecovery ? (
+        {focused && showRecovery ? (
           <OxygenWorkflowError
             busy={workflow.busy || Boolean(refreshing)}
             capabilityUnavailable={capabilityUnavailable}
@@ -249,14 +249,14 @@ export function OxygenCheckoutWorkflow({
         ) : !showRecovery ? (
           <OxygenApplicationLoading />
         ) : null}
-        {!showRecovery &&
+        {focused &&
+        !showRecovery &&
         !completion &&
         !workflow.busy &&
         !refreshing &&
         oxygenShowsInlineRecovery(workflow.snapshot) ? (
           <OxygenAction
             label="Check for an update"
-            disabled={workflow.busy}
             onPress={() => void refresh()}
           />
         ) : null}

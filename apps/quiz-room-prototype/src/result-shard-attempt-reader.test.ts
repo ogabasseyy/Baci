@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { QuizPrivateResultRecord } from '../src/contracts';
+import type { QuizPrivateResultRecord } from './contracts';
 import {
   createEmptyControlState,
   QuizControlStateStore,
-} from '../src/control-state';
-import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
+} from './control-state';
+import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import {
   type PublishedShardEventMetadata,
   ResultShardEngine,
-} from '../src/result-shard';
+} from './result-shard';
 
 function sampleEventMeta(): PublishedShardEventMetadata {
   return {

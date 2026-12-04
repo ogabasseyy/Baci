@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +21,7 @@ const commerce = vi.hoisted(
   () => ({ value: null }) as { value: { productForCart: { image: string } } | null }
 );
 
-vi.mock('./critical-commerce-state.client', () => ({
+vi.mock('./critical-commerce-state-context.client', () => ({
   useOptionalOgabasseyPdpCriticalCommerce: () => commerce.value,
   useOgabasseyPdpCriticalCommerce: () => commerce.value,
   OgabasseyPdpCriticalCommerceProvider: ({
@@ -31,7 +31,7 @@ vi.mock('./critical-commerce-state.client', () => ({
   }) => children,
 }));
 
-import { OgabasseyPdpCriticalProductImage } from './critical-commerce.client';
+import { OgabasseyPdpCriticalProductImage } from './critical-product-image';
 
 const VARIANT_IMAGE = 'https://cdn.ogabassey.com/variant.avif';
 const BASE_IMAGE = 'https://cdn.ogabassey.com/base.avif';
@@ -44,6 +44,7 @@ describe('OgabasseyPdpCriticalProductImage', () => {
       <OgabasseyPdpCriticalProductImage
         alt="Test phone"
         fallbackImage={BASE_IMAGE}
+        initialImage={VARIANT_IMAGE}
       />
     );
 
@@ -53,33 +54,33 @@ describe('OgabasseyPdpCriticalProductImage', () => {
     );
   });
 
-  it('removes the image instead of reusing a known-broken source when all candidates fail', () => {
+  it('removes the image instead of reusing a known-broken source when all candidates fail', async () => {
     commerce.value = { productForCart: { image: VARIANT_IMAGE } };
 
     render(
       <OgabasseyPdpCriticalProductImage
         alt="Test phone"
         fallbackImage={BASE_IMAGE}
+        initialImage={VARIANT_IMAGE}
       />
     );
 
     act(() => {
       fireEvent.error(screen.getByAltText('Test phone'));
     });
-    act(() => {
-      fireEvent.error(screen.getByAltText('Test phone'));
-    });
+    fireEvent.error(await screen.findByAltText('Test phone'));
 
     expect(screen.queryByAltText('Test phone')).not.toBeInTheDocument();
   });
 
-  it('falls back to the base image when the above-the-fold image 404s', () => {
+  it('falls back to the base image when the above-the-fold image 404s', async () => {
     commerce.value = { productForCart: { image: VARIANT_IMAGE } };
 
     render(
       <OgabasseyPdpCriticalProductImage
         alt="Test phone"
         fallbackImage={BASE_IMAGE}
+        initialImage={VARIANT_IMAGE}
       />
     );
 
@@ -92,9 +93,8 @@ describe('OgabasseyPdpCriticalProductImage', () => {
       fireEvent.error(image);
     });
 
-    expect(screen.getByAltText('Test phone')).toHaveAttribute(
-      'src',
-      BASE_IMAGE
-    );
+    await waitFor(() => {
+      expect(screen.getByAltText('Test phone')).toHaveAttribute('src', BASE_IMAGE);
+    });
   });
 });

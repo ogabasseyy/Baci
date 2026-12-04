@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCriticalCartProduct } from './critical-cart-product';
@@ -6,8 +6,8 @@ import {
   OgabasseyPdpCriticalCommerceControls,
   OgabasseyPdpCriticalCommerceProvider,
   OgabasseyPdpCriticalCommerceSummary,
-  OgabasseyPdpCriticalProductImage,
 } from './critical-commerce.client';
+import { OgabasseyPdpCriticalProductImage } from './critical-product-image';
 
 const cartMocks = vi.hoisted(() => ({
   addToCart: vi.fn(),
@@ -219,7 +219,7 @@ describe('createCriticalCartProduct variant payload trimming', () => {
     ]);
   });
 
-  it('supports variant selection, image fallback switching, stock enforcement, and addToCart after trimming', () => {
+  it('supports variant selection, image fallback switching, stock enforcement, and addToCart after trimming', async () => {
     const trimmed = createCriticalCartProduct(
       buildCriticalCartInput({
         has_variants: true,
@@ -257,7 +257,7 @@ describe('createCriticalCartProduct variant payload trimming', () => {
         variantAxes={['storage', 'color']}
         variantCount={2}
       >
-        <OgabasseyPdpCriticalProductImage alt={trimmed.name} fallbackImage={trimmed.image} />
+        <OgabasseyPdpCriticalProductImage alt={trimmed.name} fallbackImage={trimmed.image} initialImage="https://cdn.ogabassey.com/black.avif" />
         <OgabasseyPdpCriticalCommerceSummary />
         <OgabasseyPdpCriticalCommerceControls cartHref="/cart" productName={trimmed.name} />
       </OgabasseyPdpCriticalCommerceProvider>
@@ -272,10 +272,12 @@ describe('createCriticalCartProduct variant payload trimming', () => {
     fireEvent.click(screen.getByRole('button', { name: /select silver color/i }));
 
     expect(screen.getByText(/690,000/)).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: trimmed.name })).toHaveAttribute(
-      'src',
-      'https://cdn.ogabassey.com/silver-1.avif'
-    );
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: trimmed.name })).toHaveAttribute(
+        'src',
+        'https://cdn.ogabassey.com/silver-1.avif'
+      );
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /add to cart/i }));
 

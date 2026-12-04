@@ -8,11 +8,9 @@ import {
   type CurrencyConfig,
   formatCurrencyWithConfig,
 } from '@/lib/currency';
-import {
-  OgabasseyPdpCriticalConditionBadge,
-  OgabasseyPdpCriticalProductImage,
-} from './critical-commerce.client';
+import { OgabasseyPdpCriticalConditionBadge } from './critical-commerce-condition.client';
 import { DEFAULT_CRITICAL_PRICE_CURRENCY } from './critical-commerce-selection';
+import { OgabasseyPdpCriticalProductImage } from './critical-product-image';
 import type { OgabasseyPdpCriticalProduct } from './critical-product';
 
 interface OgabasseyPdpCriticalShellProps {
@@ -21,6 +19,7 @@ interface OgabasseyPdpCriticalShellProps {
   children?: ReactNode;
   currency?: CurrencyConfig;
   fallbackImage?: string | null;
+  initialImage?: string | null;
   product: OgabasseyPdpCriticalProduct;
   summaryCommerce?: ReactNode;
 }
@@ -104,6 +103,7 @@ export function OgabasseyPdpCriticalShell({
   children,
   currency = DEFAULT_CRITICAL_PRICE_CURRENCY,
   fallbackImage,
+  initialImage,
   product,
   summaryCommerce,
 }: OgabasseyPdpCriticalShellProps) {
@@ -155,6 +155,7 @@ export function OgabasseyPdpCriticalShell({
             <OgabasseyPdpCriticalProductImage
               alt={product.name}
               fallbackImage={fallbackImage || product.image}
+              initialImage={initialImage || product.image}
             />
             <OgabasseyPdpCriticalConditionBadge
               fallbackCondition={product.condition}

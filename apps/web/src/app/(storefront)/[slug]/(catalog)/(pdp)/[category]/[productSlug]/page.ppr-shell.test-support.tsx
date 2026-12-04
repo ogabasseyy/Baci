@@ -151,6 +151,32 @@ vi.mock('@/components/storefront/ogabassey/pdp/critical-commerce', () => ({
 }));
 
 vi.mock(
+  '@/components/storefront/ogabassey/pdp/critical-product-image',
+  async () => {
+    const fixtures = await vi.importMock<Record<string, unknown>>(
+      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
+    );
+    return {
+      OgabasseyPdpCriticalProductImage:
+        fixtures.OgabasseyPdpCriticalProductImage,
+    };
+  }
+);
+
+vi.mock(
+  '@/components/storefront/ogabassey/pdp/critical-commerce-condition.client',
+  async () => {
+    const fixtures = await vi.importMock<Record<string, unknown>>(
+      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
+    );
+    return {
+      OgabasseyPdpCriticalConditionBadge:
+        fixtures.OgabasseyPdpCriticalConditionBadge,
+    };
+  }
+);
+
+vi.mock(
   '@/components/storefront/ogabassey/pdp/critical-commerce.client',
   () => ({
     OgabasseyPdpCriticalProductImage: ({

@@ -696,6 +696,7 @@ export default async function CategoryProductPage({
             basePathPromise={criticalBasePathPromise}
             currency={criticalCurrency ?? undefined}
             fallbackImage={criticalFallbackProductImage}
+            initialImage={pagePreloadProductImage}
             product={criticalCommerceContext.product}
             summaryCommerce={<OgabasseyPdpCriticalCommerceSummary />}
           >

@@ -26,7 +26,7 @@ describe('shared brand inventory work budget', () => {
   setupBrandInventoryTest();
   it.each([
     1000, 3000,
-  ])('keeps category freshness on the storefront profile for the %ims policy', async (timeoutMs) => {
+  ])('expires both available and unavailable pools on category or publication changes for the %ims policy', async (timeoutMs) => {
     await readInventory(timeoutMs);
     expect(getCacheLifeMock()).toHaveBeenCalledWith('storefront-page');
     readPool.mockResolvedValueOnce({ data: null, error: null });
@@ -34,12 +34,14 @@ describe('shared brand inventory work budget', () => {
       'category unavailable'
     );
     expect(readPool).toHaveBeenCalledTimes(2);
-    expect(getCacheTagMock()).toHaveBeenCalledWith(
+    const tags = [
       'products',
       'products-merchant-1',
       'categories',
-      'categories-merchant-1'
-    );
+      'categories-merchant-1',
+      'merchant-id-merchant-1',
+    ];
+    expect(vi.mocked(getCacheTagMock()).mock.calls).toEqual([tags, tags]);
   });
   it('bounds the query before hydration and shares destination category, stock and parent scope', async () => {
     expect((await load()).products).toEqual(rows);

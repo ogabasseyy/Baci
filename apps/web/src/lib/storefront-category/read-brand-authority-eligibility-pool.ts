@@ -5,9 +5,11 @@ import {
 } from './projected-brand-authority-stock';
 
 const POOL_RELATION = 'store.pool';
+const BRAND_FILTER_METACHARACTERS = /[,().:"\\%_*]/;
 // Use the active category as the root so PostgREST reads its published
 // merchant's brand pool only when the category exists. Product category
 // membership may come from a legacy label or either of the category joins.
+// The relationship hints match the foreign keys in the baseline schema.
 const CATEGORY_POOL_SELECT: string = `id,
   store:merchants!categories_merchant_id_fkey(
     pool:products!products_merchant_id_fkey(${BRAND_AUTHORITY_ELIGIBILITY_SELECT})
@@ -33,6 +35,15 @@ export async function readBrandAuthorityEligibilityPool(
   brandValues: readonly string[],
   maxProducts: number
 ): Promise<BrandAuthorityEligibilityRow[] | null> {
+  if (
+    brandValues.length === 0 ||
+    brandValues.some(
+      (brand) => !brand.trim() || BRAND_FILTER_METACHARACTERS.test(brand)
+    )
+  ) {
+    throw new Error('Invalid brand authority filter');
+  }
+
   const query = client
     .from('categories')
     .select(CATEGORY_POOL_SELECT)

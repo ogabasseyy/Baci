@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPublicClient } from '@/lib/supabase/public';
 import { brandAuthorityTaxonomy } from './brand-authority-taxonomy';
 import { getCachedBrandAuthorityInventory } from './get-cached-brand-authority-inventory';
+import { readBrandAuthorityEligibilityPool } from './read-brand-authority-eligibility-pool';
 
 vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
@@ -70,6 +72,7 @@ describe('bounded brand authority inventory transport', () => {
     expect(gateway).toHaveBeenCalledTimes(1);
     const url = new URL(String(gateway.mock.calls[0]?.[0]));
     const headers = new Headers(gateway.mock.calls[0]?.[1]?.headers);
+    // For GET, the SDK unwraps the gateway's one-row array in maybeSingle().
     expect(headers.get('accept')).toBe(
       'application/vnd.pgrst.array+json;nulls=stripped'
     );
@@ -114,5 +117,64 @@ describe('bounded brand authority inventory transport', () => {
 
     gateway.mockResolvedValueOnce(Response.json([]));
     await expect(readInventory()).rejects.toThrow('category unavailable');
+  });
+
+  it.each([
+    { brands: [], label: 'no brands' },
+    { brands: [' '], label: 'blank brand' },
+    { brands: ['App%'], label: 'single-brand wildcard' },
+    { brands: ['Apple', 'Phone, Pro'], label: 'multi-brand separator' },
+    { brands: ['Apple', 'Phone: Pro'], label: 'reserved colon' },
+  ])('rejects $label before querying the gateway', async ({ brands }) => {
+    const gateway = stubGateway(() => [
+      { id: 'category-1', store: { pool: [] } },
+    ]);
+    const client = createPublicClient({ clientInfo: 'test-brand-authority' });
+
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        brands,
+        300
+      )
+    ).rejects.toThrow('Invalid brand authority filter');
+    expect(gateway).not.toHaveBeenCalled();
+  });
+
+  it('preserves category and stock eligibility when nullable fields are absent', async () => {
+    const sparseProduct = {
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      brand: product.brand,
+      price: product.price,
+      manage_stock: false,
+    };
+    const linkedProduct = {
+      ...sparseProduct,
+      product_categories: [
+        { categories: { id: 'category-1', slug: 'smartphones' } },
+      ],
+    };
+    const gateway = stubGateway(() => [
+      {
+        id: 'category-1',
+        store: {
+          pool: [
+            linkedProduct,
+            { ...sparseProduct, id: 'no-category' },
+            { ...linkedProduct, id: 'no-stock', manage_stock: true },
+          ],
+        },
+      },
+    ]);
+
+    await expect(readInventory()).resolves.toMatchObject({
+      productCount: 1,
+      products: [expect.objectContaining({ id: linkedProduct.id })],
+    });
+    expect(gateway).toHaveBeenCalledTimes(1);
   });
 });

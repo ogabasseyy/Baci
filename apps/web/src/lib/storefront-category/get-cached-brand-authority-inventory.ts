@@ -91,14 +91,16 @@ async function readCachedBrandAuthorityInventory(
   'use cache';
 
   try {
-    // Category activity must refresh at least as often as storefront pages.
     if (budget) {
+      // The bounded pool joins the published merchant, so publish and
+      // unpublish must expire both available and unavailable results.
       cacheLife('storefront-page');
       cacheTag(
         'products',
         `products-${merchantId}`,
         'categories',
-        `categories-${merchantId}`
+        `categories-${merchantId}`,
+        `merchant-id-${merchantId}`
       );
     } else {
       cacheLife('products');

@@ -7,6 +7,7 @@ import { useOxygenWorkflow } from './use-oxygen-workflow';
 
 jest.mock('expo-router', () => ({
   router: { replace: jest.fn(), push: jest.fn() },
+  Stack: { Screen: () => null },
   useIsFocused: () => true,
 }));
 jest.mock('@/services/analytics-core', () => ({
@@ -214,5 +215,72 @@ describe('OxygenCheckoutWorkflow telemetry lifecycle', () => {
           ([name]) => name === 'oxygen_application_load_failed'
         )
     ).toHaveLength(1);
+  });
+
+  it('tracks activated stage even when controller is present and OxygenWorkflowBody unmounts', () => {
+    const controller = {
+      getState: jest.fn(),
+      subscribe: jest.fn(() => () => undefined),
+      initialize: jest.fn(async () => undefined),
+      refresh: jest.fn(async () => undefined),
+      execute: jest.fn(async () => undefined),
+      recover: jest.fn(async () => undefined),
+      dispose: jest.fn(),
+    };
+    const snapshot = {
+      workflowId: 'wf-1',
+      version: 1,
+      stage: 'activated',
+      executionEnabled: true,
+      pending: null,
+      state: {
+        eligible: true,
+        validated: true,
+        paymentComplete: true,
+        setupComplete: true,
+      },
+    } as unknown as OxygenRuntimeSnapshot;
+
+    jest.mocked(useOxygenWorkflow).mockReturnValue({
+      snapshot,
+      busy: false,
+      capabilities: {} as never,
+      error: null,
+      controller: controller as never,
+      refresh: controller.refresh,
+      execute: controller.execute,
+      recover: controller.recover,
+    });
+
+    const { unmount } = render(
+      <OxygenCheckoutWorkflow
+        orderId="order-3"
+        context={{
+          session: {
+            userId: 'user-1',
+            profile: { merchantId: 'm-1', storagePrefix: 'pfx' },
+            client: {},
+            workflow: jest.fn(),
+          } as never,
+          total: 100000,
+          orderPaymentStatus: 'pending',
+        }}
+      />
+    );
+    unmount();
+
+    expect(trackEvent).toHaveBeenCalledWith(
+      'oxygen_application_stage_reached',
+      {
+        order_id: 'order-3',
+        provider: 'oxygen',
+        stage: 'activated',
+      }
+    );
+    expect(trackEvent).toHaveBeenCalledWith('oxygen_application_closed', {
+      order_id: 'order-3',
+      provider: 'oxygen',
+      stage: 'activated',
+    });
   });
 });

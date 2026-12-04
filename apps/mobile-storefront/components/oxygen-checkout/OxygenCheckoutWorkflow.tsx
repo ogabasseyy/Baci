@@ -60,7 +60,11 @@ export function OxygenCheckoutWorkflow({
     ? deriveOxygenJourneyStage(workflow.snapshot)
     : 'loading';
   const latestStageRef = useRef<OxygenJourneyStage>(currentStage);
-  if (!workflow.snapshot || !workflow.controller) {
+  if (
+    !workflow.snapshot ||
+    !workflow.controller ||
+    workflow.snapshot.stage === 'activated'
+  ) {
     latestStageRef.current = currentStage;
   }
   const lastTrackedStageRef = useRef<OxygenJourneyStage | null>(null);
@@ -93,7 +97,9 @@ export function OxygenCheckoutWorkflow({
 
   useEffect(() => {
     const snapshot = workflow.snapshot;
-    if (!snapshot || workflow.controller) return;
+    if (!snapshot || (workflow.controller && snapshot.stage !== 'activated')) {
+      return;
+    }
     const stage = deriveOxygenJourneyStage(snapshot);
     latestStageRef.current = stage;
     if (lastTrackedStageRef.current === stage) return;

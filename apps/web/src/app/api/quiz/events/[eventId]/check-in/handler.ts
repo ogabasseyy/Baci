@@ -42,11 +42,11 @@ import {
   quizEdgeCheckInRequestSchema,
   quizEdgePassSubjectSchema,
 } from '@/schemas/quiz-edge-check-in';
+import { matchesQuizRpcError } from './matches-quiz-rpc-error';
 
 const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
 const CHALLENGE_HEADER = 'X-Baci-Quiz-Attestation-Nonce';
 const TICKET_GRACE_MS = 60_000;
-
 export async function handleQuizCheckIn(
   request: NextRequest,
   context: { params: Promise<{ eventId: string }> },
@@ -157,8 +157,11 @@ export async function handleQuizCheckIn(
     );
     if (projection.error) {
       if (
-        projection.error.code === '42501' &&
-        projection.error.message === 'verified_email_required'
+        matchesQuizRpcError(
+          projection.error,
+          '42501',
+          'verified_email_required'
+        )
       ) {
         return NextResponse.json(
           {
@@ -227,10 +230,7 @@ export async function handleQuizCheckIn(
   });
 
   if (error) {
-    if (
-      error.code === 'QZ062' &&
-      error.message === 'quiz_edge_check_in_required'
-    ) {
+    if (matchesQuizRpcError(error, 'QZ062', 'quiz_edge_check_in_required')) {
       return withCookie(
         NextResponse.json(
           {

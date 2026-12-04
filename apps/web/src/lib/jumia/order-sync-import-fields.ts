@@ -2,6 +2,8 @@ import { sanitizeText } from '@/lib/sanitize-core';
 import type { JumiaOrder, JumiaOrderItem } from '@/schemas/jumia';
 import {
   calculateJumiaOrderMoney,
+  calculateJumiaOrderMoneyWithoutDiagnostics,
+  type JumiaOrderMoney,
   mapJumiaPaymentStatus,
 } from './order-sync-money';
 
@@ -81,16 +83,32 @@ export function buildJumiaCanonicalFields(
   order: JumiaOrder,
   items: JumiaOrderItem[]
 ) {
+  return projectJumiaCanonicalFields(order, items, () =>
+    calculateJumiaOrderMoney(order.id, order.totalAmount.value, items)
+  );
+}
+
+/** Evidence-only projection must not disclose provider diagnostics. */
+export function buildJumiaCanonicalFieldsWithoutDiagnostics(
+  order: JumiaOrder,
+  items: JumiaOrderItem[]
+) {
+  return projectJumiaCanonicalFields(order, items, () =>
+    calculateJumiaOrderMoneyWithoutDiagnostics(order.totalAmount.value, items)
+  );
+}
+
+function projectJumiaCanonicalFields(
+  order: JumiaOrder,
+  items: JumiaOrderItem[],
+  calculateMoney: () => JumiaOrderMoney
+) {
   if (items.length === 0) {
     throw new Error(
       `Cannot build canonical Jumia order ${order.id} (${order.number}) without order items`
     );
   }
-  const money = calculateJumiaOrderMoney(
-    order.id,
-    order.totalAmount.value,
-    items
-  );
+  const money = calculateMoney();
   const shippingAddress = sanitizeShippingAddress(order.shippingAddress);
   const jumiaOrderNumber = sanitizeText(order.number, 120);
   const jumiaStatus = sanitizeText(order.status, 80);

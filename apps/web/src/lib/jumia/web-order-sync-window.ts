@@ -1,11 +1,10 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { stableStringify } from '@/lib/stable-stringify';
 import type { JumiaOrder } from '@/schemas/jumia';
 import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 import { getJumiaOrderQueryFilters } from './order-query-filters';
 import { getOrders, type JumiaOrderReadClient, MAX_PAGES } from './orders';
+import { getJumiaOrderListingFingerprint } from './web-order-listing-fingerprint';
 import {
   getJumiaOAuthOrderQueryFilters,
   getJumiaScopedOAuthOrderCountry,
@@ -18,6 +17,8 @@ import {
   isBoundedJumiaStorageKey,
   validJumiaIssuedOrderRange,
 } from './web-order-sync-selection';
+
+export { getJumiaOrderListingFingerprint } from './web-order-listing-fingerprint';
 
 // The SQL finish operation cannot attest a larger lease manifest.
 export const MAX_ORDER_LEASE_MEMBERS = 1_000;
@@ -86,17 +87,6 @@ const readyReceipt = z.strictObject({
     })
   ),
 });
-
-export function getJumiaOrderListingFingerprint(order: JumiaOrder): string {
-  // Hash the entire parsed listing, including nested and optional fields, so
-  // updating a mapper cannot silently leave a newly consumed field unbound.
-  // v1 uses UTF-8 of a domain separator and stable JSON, not raw wire bytes.
-  const digest = createHash('sha256')
-    .update('jumia-order-listing/v1\0', 'utf8')
-    .update(stableStringify(order), 'utf8')
-    .digest('hex');
-  return `v1:sha256:${digest}`;
-}
 
 export function pinJumiaOrderWindow(window: OrderWindow): OrderWindow | null {
   const upperMs = Date.parse(window.updatedBefore);

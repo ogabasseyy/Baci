@@ -49,6 +49,7 @@ export async function readBrandAuthorityEligibilityPool(
     .select(CATEGORY_POOL_SELECT)
     .eq('merchant_id', merchantId)
     .eq('slug', categorySlug)
+    // The categories_public_read policy already excludes NULL and false.
     .eq('is_active', true)
     .eq(`${POOL_RELATION}.merchant_id`, merchantId)
     .eq(`${POOL_RELATION}.status`, 'active')

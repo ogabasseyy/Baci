@@ -1,5 +1,6 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 export interface CatalogBudgetLimit {
   amount: number;
@@ -16,6 +17,7 @@ const BUDGET_OVERRIDE_CUE =
 
 const CONTINUATION_FOLLOW_UP_CUE =
   /\b(?:it|this|that|these|those|one|ones|same|still|instead|cheaper|less|more|better|over-ear|wireless|options?|another|what\s+about|how\s+about)\b/i;
+const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 
 function detectProductTopicGroup(text: string): string | undefined {
   if (
@@ -105,7 +107,12 @@ export function resolveConversationBudgetLimit(
   for (let i = userMessages.length - 2; i >= 0; i -= 1) {
     const priorContent = userMessages[i].content;
     if (knownTopicGroup && isIndependentTopic(priorContent)) return undefined;
-    const detectedGroup = detectProductTopicGroup(priorContent);
+    const detectedGroup =
+      detectProductTopicGroup(priorContent) ??
+      (knownTopicGroup === 'phone' &&
+      matchOgabasseyPhoneModels(priorContent).length
+        ? 'phone'
+        : undefined);
     const priorGroup =
       knownTopicGroup === 'phone' &&
       detectedGroup === 'camera' &&
@@ -133,7 +140,16 @@ export function resolveConversationBudgetLimit(
     }
 
     const budget = analyzeFastCatalogBudget(priorContent, currencyCode);
-    if (!budget.hasBudget) continue;
+    if (!budget.hasBudget) {
+      if (
+        knownTopicGroup === 'phone' &&
+        !priorGroup &&
+        !COURTESY.test(priorContent.trim()) &&
+        !CONTINUATION_FOLLOW_UP_CUE.test(priorContent)
+      )
+        return undefined;
+      continue;
+    }
     if (budget.invalid || !budget.price) return undefined;
 
     if (hasContinuationCue || (latestGroup && latestGroup === priorGroup)) {

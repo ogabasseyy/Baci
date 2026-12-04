@@ -84,6 +84,28 @@ it('respects separate price ceilings on the two phones in a comparison', async (
   ]);
 });
 
+it('expires a phone budget after an unrelated question', async () => {
+  const reply = await answerPhoneShopping({
+    messages: [
+      user('Show iPhone 15 under ₦500,000'),
+      user('What is the capital of Ghana?'),
+      user('How much is iPhone 16?'),
+    ],
+    currency: 'NGN',
+    search: async () => [expensivePhone],
+    inspect: async (slug) => ({
+      name: expensivePhone.name,
+      slug,
+      currency: 'NGN',
+      price: expensivePhone.price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.text).toContain('In stock, ₦550,000');
+  expect(reply?.events[0].products).toMatchObject([{ id: 'iphone' }]);
+});
+
 it.each([
   ['iPhone 16 LCD Screen', null],
   ['iPhone 16 battery', 'Screens'],

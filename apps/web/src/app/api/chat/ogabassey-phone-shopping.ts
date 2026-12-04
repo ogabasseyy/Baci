@@ -228,6 +228,8 @@ export async function answerPhoneShopping(input: {
   });
   const lines = results.map(({ line }) => line);
   const [first, second] = results;
+  const firstAvailable = first?.facts?.min !== undefined;
+  const secondAvailable = second?.facts?.min !== undefined;
   const comparingStorage =
     /\b(?:which|compare|more|most|larger)\b/i.test(intent.latest) &&
     /\bstorage\b/i.test(intent.latest);
@@ -264,11 +266,8 @@ export async function answerPhoneShopping(input: {
         'Both start at the same price. Compare the available storage and condition before choosing.'
       );
     }
-  } else if (
-    second &&
-    (first.facts?.min !== undefined || second.facts?.min !== undefined)
-  ) {
-    const available = first.facts?.min !== undefined ? first : second;
+  } else if (second && firstAvailable !== secondAvailable) {
+    const available = firstAvailable ? first : second;
     lines.push(
       `If you’re buying now, ${available.productName} is the option I could confirm for your request.`
     );

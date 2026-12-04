@@ -20,6 +20,13 @@ it('leaves other device families to the general catalog', () => {
   );
 });
 
+it('matches compact Pixel XL identifiers in catalog titles', () => {
+  const names = ['Google Pixel 3xl 4GB 128GB', 'Pixel 4XL'];
+  expect(
+    names.map((name) => matchOgabasseyPhoneModels(name)[0]?.model)
+  ).toEqual(['pixel 3 xl', 'pixel 4 xl']);
+});
+
 it.each([
   ['iPhone SE 2022', 'iphone se 2022'],
   ['iPhone SE (3rd generation)', 'iphone se 2022'],

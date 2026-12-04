@@ -263,6 +263,7 @@ describe('Ekaette named phone shopping', () => {
       'couldn’t verify camera specifications for Samsung'
     );
     expect(result?.events[0].products).toHaveLength(2);
+    expect(result?.text).not.toContain('the option I could confirm');
   });
 
   it('does not carry phone context into a new device category', async () => {

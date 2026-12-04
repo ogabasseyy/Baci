@@ -16,10 +16,13 @@ it.each([
 ])('queries the exact issued first-floor bound without using legacy cursor %s', async (last_sync_at) => {
   const job = setup();
   const firstFloor = '2026-04-25T08:00:00Z';
+  // Deliberately add a legacy field to an untrusted runtime row. It is not
+  // part of the native selection contract and must not influence traversal.
+  const legacyRow = { ...row, last_sync_at };
   job.ports.selectActiveIntegrations.mockResolvedValueOnce([
     {
       ...selection(),
-      row: { ...row, last_sync_at: last_sync_at as string },
+      row: legacyRow,
       priorCursor: firstFloor,
       updatedAfter: firstFloor,
     },

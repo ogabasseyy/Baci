@@ -77,11 +77,15 @@ it('keeps the committed launch intact on HTTP and transport failures', async () 
 
   expect(logger.warn).toHaveBeenNthCalledWith(1, {
     event: 'quiz_admission_launch_confirmation_failed',
+
+    message: 'Quiz admission source confirmation will retry in the Worker.',
     eventId: input.eventId,
     status: 503,
   });
   expect(logger.warn).toHaveBeenNthCalledWith(2, {
     event: 'quiz_admission_launch_confirmation_failed',
+
+    message: 'Quiz admission source confirmation will retry in the Worker.',
     eventId: input.eventId,
   });
 });

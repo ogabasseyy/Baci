@@ -44,12 +44,16 @@ export async function confirmQuizAdmissionLaunch({
     if (response.ok) return;
     logger.warn({
       event: 'quiz_admission_launch_confirmation_failed',
+
+      message: 'Quiz admission source confirmation will retry in the Worker.',
       eventId,
       status: response.status,
     });
   } catch {
     logger.warn({
       event: 'quiz_admission_launch_confirmation_failed',
+
+      message: 'Quiz admission source confirmation will retry in the Worker.',
       eventId,
     });
   }

@@ -48,6 +48,7 @@ export type ChatAutoReplyOutcome =
 
 const HISTORY_DEADLINE_MS = 6_000;
 const WORK_DEADLINE_MS = 30_000;
+const LATEST_MESSAGE_RESERVE_MS = 2_000;
 // The merchant alert starts at the queue move and runs alongside the customer
 // message and the labels, so this only bounds what is left of it afterwards: a
 // hung alert must not hold the webhook run (and invite a redelivery).
@@ -178,6 +179,8 @@ export async function runChatAutoReply(
   const question = (event.content ?? '')
     .trim()
     .slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH);
+  const generationDeadline =
+    Date.now() + WORK_DEADLINE_MS - LATEST_MESSAGE_RESERVE_MS;
   const work = await withDeadline(
     (async () => {
       const history = await withDeadline(
@@ -190,6 +193,7 @@ export async function runChatAutoReply(
         conversationId,
         question,
         history,
+        deadlineMs: generationDeadline,
       });
       const latest = await isLatestChatMessage(
         binding,

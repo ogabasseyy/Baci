@@ -1,6 +1,18 @@
 import { expect, it } from 'vitest';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
+it('keeps Smart 9 HD separate from the standard Smart 9 listing', () => {
+  const comparison = 'Infinix Smart 9 HD 3GB 64GB vs Infinix Smart 9 3GB 128GB';
+  const matches = matchOgabasseyPhoneModels(comparison);
+  expect(matches.map(({ model }) => model)).toEqual([
+    'infinix smart 9 hd',
+    'infinix smart 9',
+  ]);
+  expect(comparison.slice(matches[0].start, matches[0].end)).toBe(
+    'Infinix Smart 9 HD'
+  );
+});
+
 it.each([
   'Samsung S10e',
   'Galaxy S10e',

@@ -10,6 +10,7 @@ const IPHONE_SE_YEARS: Record<string, string> = {
   '3': '2022',
 };
 const SAMSUNG_NETWORK_EDITION = /^[ -]+(5g|lte|4g(?:[ -]+lte)?)\b/i;
+const INFINIX_SMART_HD = /^[ -]+hd\b/i;
 // Samsung ships these flagship models with 5G across their network editions.
 const GALAXY_STANDARD_5G =
   /^galaxy (?:s2[1-6](?: plus| ultra)?|s2[13456] fe|s25 edge)$/;
@@ -67,6 +68,15 @@ export function matchOgabasseyPhoneModels(text: string) {
     .map((match) => {
       const model = canonicalModel(match[0]);
       const end = match.index + match[0].length;
+      const hd = /^infinix smart 9$/.test(model)
+        ? INFINIX_SMART_HD.exec(normalized.slice(end))
+        : null;
+      if (hd)
+        return {
+          model: `${model} hd`,
+          start: match.index,
+          end: end + hd[0].length,
+        };
       const edition = model.startsWith('galaxy ')
         ? SAMSUNG_NETWORK_EDITION.exec(normalized.slice(end))
         : null;

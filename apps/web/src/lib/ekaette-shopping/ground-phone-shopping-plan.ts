@@ -113,13 +113,16 @@ export function groundPhoneShoppingPlan({
   const mixed = namedPeer
     ? getMixedPhoneComparisonClauses(text, named[0], models)
     : undefined;
+  const sameModelPair =
+    namedPeer && models.every((model) => model === namedPeer);
   function optionsFor(index: number) {
     if (mixed) return parsePhoneOptions(mixed[index]);
     if (named.length === 2 && !SHARED.test(text))
       return getOgabasseyComparisonOptions(text, named, index);
     if (namedPeer && namedPeer !== models[index] && !SHARED.test(text))
       return noOptions;
-    if (named.length || models.length !== 2) return explicit;
+    if ((named.length && !sameModelPair) || models.length !== 2)
+      return explicit;
     if (first && second) {
       const mention = index === 0 ? first : second;
       const other = index === 0 ? second : first;

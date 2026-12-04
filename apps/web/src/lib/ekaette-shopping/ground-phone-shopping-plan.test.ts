@@ -98,6 +98,25 @@ it('overlays requested storage and condition while discarding unsupported colors
   });
 });
 
+it('keeps a named configuration change scoped to the ordinal when both phones share a model', () => {
+  const selected = {
+    ...prior,
+    targets: [
+      { ...prior.targets[0], conditions: ['new' as const] },
+      { ...prior.targets[0], conditions: ['used' as const] },
+    ],
+  };
+  const result = groundPhoneShoppingPlan({
+    latest: 'Compare them; make the first iPhone 15 black',
+    plan: { ...lookup, intent: 'compare', targets: [phone, phone] },
+    prior: selected,
+  });
+  expect(result?.targets).toMatchObject([
+    { colors: ['black'], conditions: ['new'] },
+    { colors: [], conditions: ['used'] },
+  ]);
+});
+
 it('rejects an invented phone and an incorrect ordinal reference', () => {
   for (const targets of [
     [{ ...phone, model: 'iPhone 16' }],

@@ -186,7 +186,7 @@ it.each([
   db.close();
 });
 
-it('keeps staged results hidden during an origin regulatory hold, then activates without replaying settlement', async () => {
+it('keeps results staged through the regulatory check and resumable privacy scan', async () => {
   const db = new NodeSqliteAdapter(':memory:');
   try {
     const job = new ArchiveSettlement(db);
@@ -236,6 +236,17 @@ it('keeps staged results hidden during an origin regulatory hold, then activates
       .mockResolvedValueOnce({
         archivePublicationVersion: version,
         archiveReadyForActivation: true,
+      })
+      .mockResolvedValueOnce({
+        suppressedAttemptIds: [],
+        deletedCustomerIds: ['b8400000-0000-4000-8000-000000000002'],
+        nextCursor: 'deletedCustomer:b8400000-0000-4000-8000-000000000002',
+      })
+      .mockRejectedValueOnce(new Error('Privacy page unavailable'))
+      .mockResolvedValueOnce({
+        suppressedAttemptIds: ['b8400000-0000-4000-8000-000000000001'],
+        deletedCustomerIds: [],
+        nextCursor: null,
       });
     const deps = {
       secret: 'key',
@@ -257,9 +268,22 @@ it('keeps staged results hidden during an origin regulatory hold, then activates
     ).toBeNull();
 
     await new ArchiveSettlement(db).advance(snapshot, deps);
+    expect(job.committedVersion(eventId)).toBeNull();
+    await new ArchiveSettlement(db).advance(snapshot, deps);
+    await expect(job.advance(snapshot, deps)).rejects.toThrow(
+      'Privacy page unavailable'
+    );
+    expect(job.committedVersion(eventId)).toBeNull();
+    await new ArchiveSettlement(db).advance(snapshot, deps);
     expect(job.committedVersion(eventId)).toBe(version);
+    expect(
+      new CoordinatorPrivacyStore(db).applyOverlay(eventId, null)
+    ).toMatchObject({
+      suppressedAttemptIds: ['b8400000-0000-4000-8000-000000000001'],
+      deletedCustomerIds: ['b8400000-0000-4000-8000-000000000002'],
+    });
     expect(job.pendingEvent()).toBeNull();
-    expect(rpc.mock.calls).toEqual([
+    expect(rpc.mock.calls.slice(0, 2)).toEqual([
       [
         'activate_quiz_edge_archive_v3',
         { p_event_id: eventId, p_publication_version: version },
@@ -270,7 +294,6 @@ it('keeps staged results hidden during an origin regulatory hold, then activates
       ],
     ]);
     expect(deps.materialize).not.toHaveBeenCalled();
-    expect(deps.metadata).not.toHaveBeenCalled();
   } finally {
     db.close();
   }

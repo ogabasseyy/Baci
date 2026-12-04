@@ -122,15 +122,33 @@ async function getMaterialization(
 }
 
 export const archivePublicationFixture = {
+  suppressedAttemptId: 'b8400000-0000-4000-8000-000000000001',
+  deletedCustomerId: 'b8400000-0000-4000-8000-000000000002',
   checkpoint(name: string, version: string) {
     if (name === 'get_quiz_edge_reconciliation_status_v2')
       return { archiveMerchantId: 'm', archiveMode: 'live' };
+    if (name === 'read_quiz_archive_activation_privacy_v3')
+      return {
+        deletedCustomerIds: ['b8400000-0000-4000-8000-000000000002'],
+        suppressedAttemptIds: ['b8400000-0000-4000-8000-000000000001'],
+        nextCursor: null,
+      };
     if (name === 'activate_quiz_edge_archive_v3')
       return {
         archivePublicationVersion: version,
         archiveReadyForActivation: true,
       };
   },
+  redactedEntries: expect.arrayContaining([
+    expect.objectContaining({
+      rank: 1,
+      displayName: expect.not.stringMatching('Player 0'),
+    }),
+    expect.objectContaining({
+      rank: 2,
+      displayName: expect.not.stringMatching('Player 1'),
+    }),
+  ]),
   makeSeal,
   getResult,
   getMaterialization,

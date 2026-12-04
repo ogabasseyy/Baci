@@ -1,4 +1,10 @@
-import { commitArchiveActivation } from './archive-activation';
+import { markArchiveMaterialized } from './archive-activation';
+import {
+  applyArchiveActivationPrivacy,
+  emptyPrivacyPage,
+  readArchiveActivationPrivacy,
+  recordArchivePublication,
+} from './archive-activation-privacy';
 import { settleArchiveCandidates } from './archive-candidates';
 import { ArchiveExclusions } from './archive-exclusions';
 import {
@@ -7,13 +13,15 @@ import {
   verifySignedRoomSeal,
 } from './archive-page-reader';
 import { ArchiveRanking } from './archive-ranking';
-import { archiveResultMetadata } from './archive-result-metadata';
+import {
+  archiveResultMetadata,
+  archiveResultRecords,
+} from './archive-result-metadata';
 import {
   type ArchiveSealEvent,
   loadArchiveSeals,
 } from './archive-seal-consistency';
 import type { QuizRoomSealManifest } from './contracts';
-import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
 import type { MaterializeShardsPayload } from './materialize-shards-validation';
 import type { PublishedShardEventMetadata } from './result-shard';
 import type { RoomStorageBackend } from './sqlite-adapter';
@@ -31,6 +39,7 @@ type Step = {
     | 'award'
     | 'publish'
     | 'metadata'
+    | 'activation_privacy'
     | 'cancelled_receipts'
     | 'cancelled_metadata'
     | 'done';
@@ -239,22 +248,7 @@ export class ArchiveSettlement {
         save('metadata', 0);
         return;
       }
-      const records = page.map((r) => ({
-        eventId,
-        merchantId: r.merchantId,
-        customerId: r.customerId,
-        userId: r.userId,
-        attemptId: r.attemptId,
-        leaderboardUsername: r.leaderboardUsername,
-        rank: r.rank,
-        score: r.score,
-        totalQuestions: r.totalQuestions,
-        attemptStatus: r.status as 'submitted' | 'scored',
-        submittedAtMs: r.submittedAtMs,
-        totalTimeSeconds: r.elapsedMs / 1000,
-        hasAward: state.awards.includes(r.attemptId),
-        retentionExpiresAtMs: meta.retentionExpiresAtMs,
-      }));
+      const records = archiveResultRecords(page, eventId, state.awards, meta);
       await deps.materialize({
         eventMeta: meta,
         records,
@@ -264,37 +258,41 @@ export class ArchiveSettlement {
       save('publish', state.cursor + records.length);
       return;
     }
-    if (state.cursor < deps.shards) {
+    if (state.phase !== 'activation_privacy' && state.cursor < deps.shards) {
       await deps.metadata(state.cursor, meta);
       save(state.phase, state.cursor + 1);
       return;
     }
-    await deps.markMaterialized(eventId, meta.participantCount);
-    if (meta.eventStatus === 'completed')
-      await commitArchiveActivation(deps.rpc, eventId, version);
+    if (
+      state.phase !== 'activation_privacy' &&
+      (await markArchiveMaterialized(deps, meta, version))
+    ) {
+      save('activation_privacy', 0);
+      return;
+    }
+    const page =
+      state.phase === 'activation_privacy'
+        ? await readArchiveActivationPrivacy(
+            deps.rpc,
+            eventId,
+            version,
+            state.exclusionCursor
+          )
+        : emptyPrivacyPage;
     this.db.transactionSync(() => {
-      const privacy = new CoordinatorPrivacyStore(this.db).mergePrivacyState({
-        eventId,
-        authoritative: null,
-        suppressedAttemptIds: [],
-        deletedCustomerIds: [],
-        updatedAtMs: first.persistedCloseAtMs,
-        retentionExpiresAtMs: meta.retentionExpiresAtMs,
-        publishedAtMs: first.persistedCloseAtMs,
-        publishedStatus: meta.eventStatus,
-        publicationVersion: version,
-      });
-      save('done', 0);
-      this.db.exec(
-        "UPDATE settlement_archive_job SET state=json_set(state,'$.publishedAtMs',?,'$.eventStatus',?) WHERE event=?",
+      const status = applyArchiveActivationPrivacy(
+        this.db,
+        page,
+        meta,
         first.persistedCloseAtMs,
-        privacy.publishedEvents[eventId]?.eventStatus ?? meta.eventStatus,
-        eventId
+        version
       );
-      // The signed R2 archive remains the recovery source.
-      this.db.exec(
-        'DROP TABLE IF EXISTS archive_exclusions; DROP TABLE IF EXISTS archive_best; DROP TABLE IF EXISTS archive_candidates; DROP TABLE IF EXISTS archive_rank_anchors; DELETE FROM settlement_archive_seals; DELETE FROM settlement_archive_metadata;'
-      );
+      if (page.nextCursor) {
+        save('activation_privacy', 0, state.awards, undefined, page.nextCursor);
+        return;
+      }
+      save('done', 0);
+      recordArchivePublication(this.db, meta, status);
     });
   }
 }

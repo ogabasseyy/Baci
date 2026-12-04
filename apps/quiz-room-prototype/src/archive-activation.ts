@@ -1,3 +1,5 @@
+import type { PublishedShardEventMetadata } from './result-shard';
+
 export class ArchiveWinnerIneligibleError extends Error {
   constructor() {
     super('Staged archive winner is no longer eligible');
@@ -33,4 +35,18 @@ export async function commitArchiveActivation(
     decision.archiveReadyForActivation !== true
   )
     throw new Error('Archive publication is not ready for activation');
+}
+
+export async function markArchiveMaterialized(
+  deps: {
+    markMaterialized(eventId: string, participantCount: number): Promise<void>;
+    rpc(name: string, body: Record<string, unknown>): Promise<unknown>;
+  },
+  meta: PublishedShardEventMetadata,
+  version: string
+) {
+  await deps.markMaterialized(meta.eventId, meta.participantCount);
+  if (meta.eventStatus !== 'completed') return false;
+  await commitArchiveActivation(deps.rpc, meta.eventId, version);
+  return true;
 }

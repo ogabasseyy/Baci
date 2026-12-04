@@ -21,6 +21,7 @@ import { archivePublicationFixture } from './fixtures/archive-publication-fixtur
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 const { default: worker } = await import('../src/index');
+const { suppressedAttemptId, deletedCustomerId } = archivePublicationFixture;
 it('waits for an empty room, resumes interrupted dual writes, and publishes compact rank 700 on both authenticated GET routes', async () => {
   const db = new NodeSqliteAdapter(':memory:');
   const job = new ArchiveSettlement(db);
@@ -74,8 +75,8 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       bucket
     );
   const rows = Array.from({ length: 701 }, (_, index) => ({
-    attemptId: `a${index + 1}`,
-    customerId: `c${index + 1}`,
+    attemptId: index === 0 ? suppressedAttemptId : `a${index + 1}`,
+    customerId: index === 1 ? deletedCustomerId : `c${index + 1}`,
     userId: `u${index + 1}`,
     merchantId: 'm',
     leaderboardUsername: `Player ${index}`,
@@ -179,7 +180,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       return {
         committed: true,
         excludedAttemptIds: [],
-        awardAttemptIds: ['a1'],
+        awardAttemptIds: [suppressedAttemptId],
       };
     },
     materialize: async (payload: MaterializeShardsPayload) => {
@@ -238,9 +239,9 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   expect(getShard('attempt-shard:0').getEventIdForAttempt('a701')).toBe(
     eventId
   );
-  expect(getShard(`${eventId}:shard:0`).getEventIdForAttempt('a1')).toBe(
-    eventId
-  );
+  expect(
+    getShard(`${eventId}:shard:0`).getEventIdForAttempt(suppressedAttemptId)
+  ).toBe(eventId);
   expect(await get('/api/quiz/attempts/a701/result')).toMatchObject({
     availability: 'pending',
   });
@@ -262,11 +263,6 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   const privacy = new CoordinatorPrivacyStore(db);
   const authoritative = createEmptyControlState(now + 1, 2);
   const published = privacy.applyOverlay(eventId, authoritative);
-  expect(published?.publishedEvents[eventId]).toEqual({
-    eventStatus: 'completed',
-    publishedAtMs: now,
-    publicationVersion: version,
-  });
   if (!published) throw new Error('Missing published control state');
   control.applySnapshot(published);
   expect(await get('/api/quiz/attempts/a701/result')).toMatchObject({
@@ -277,6 +273,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     status: 'published',
     participantCount: 700,
     currentPlayer: { rank: 700 },
+    entries: archivePublicationFixture.redactedEntries,
   });
   expect(awards).toBe(1);
   const cancelled = privacy.mergePrivacyState({

@@ -1,4 +1,4 @@
-import type { ArchiveRanking } from './archive-ranking';
+import type { ArchiveRanking, RankedAttempt } from './archive-ranking';
 import type { QuizRoomSealManifest } from './contracts';
 import type { PublishedShardEventMetadata } from './result-shard';
 import type { RoomStorageBackend } from './sqlite-adapter';
@@ -72,4 +72,28 @@ export function archiveResultMetadata(
     JSON.stringify(metadata)
   );
   return metadata;
+}
+
+export function archiveResultRecords(
+  page: RankedAttempt[],
+  eventId: string,
+  awards: string[],
+  meta: PublishedShardEventMetadata
+) {
+  return page.map((r) => ({
+    eventId,
+    merchantId: r.merchantId,
+    customerId: r.customerId,
+    userId: r.userId,
+    attemptId: r.attemptId,
+    leaderboardUsername: r.leaderboardUsername,
+    rank: r.rank,
+    score: r.score,
+    totalQuestions: r.totalQuestions,
+    attemptStatus: r.status as 'submitted' | 'scored',
+    submittedAtMs: r.submittedAtMs,
+    totalTimeSeconds: r.elapsedMs / 1000,
+    hasAward: awards.includes(r.attemptId),
+    retentionExpiresAtMs: meta.retentionExpiresAtMs,
+  }));
 }

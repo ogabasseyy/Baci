@@ -73,6 +73,7 @@ export async function startPilot() {
     const ports = createBuilderPilotRuntimePorts({
       ...runtime,
       previewOrigin: BUILDER_PILOT_MCP_ORIGIN,
+      supabase: config.supabase,
       resolveLinkedAccessToken: auth.authRuntime.resolveLinkedAccessToken,
     });
     life.add(ports.close);

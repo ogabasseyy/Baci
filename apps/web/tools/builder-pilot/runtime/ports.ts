@@ -12,6 +12,7 @@ import {
   captureSelection,
   verifierReceipt,
 } from '@/schemas/builder-pilot-verifier';
+import { getLinkedUser } from '../../builder-auth/user-client';
 import {
   type createRunnerExecutor,
   runnerEndpoint,
@@ -36,7 +37,11 @@ export function createBuilderPilotRuntimePorts(settings: {
   verifierKey: Uint8Array;
   verifierPort: number;
   previewOrigin: string;
-  resolveLinkedAccessToken(identity: BuilderIdentity): Promise<string>;
+  supabase: { url: string; anonKey: string };
+  resolveLinkedAccessToken(
+    identity: BuilderIdentity,
+    minimumValidityMs?: number
+  ): Promise<string>;
 }) {
   runnerEndpoint(settings.runner.endpoint);
   const previewOrigin = productionOrigin(settings.previewOrigin);
@@ -55,10 +60,16 @@ export function createBuilderPilotRuntimePorts(settings: {
     kind: VerifierKind,
     identity: BuilderIdentity,
     selection: Record<string, unknown>,
-    callerSignal?: AbortSignal
+    callerSignal?: AbortSignal,
+    verifiedAccessToken?: string
   ) => {
     controller.signal.throwIfAborted();
-    const accessToken = await settings.resolveLinkedAccessToken(identity);
+    const accessToken =
+      verifiedAccessToken ??
+      (await settings.resolveLinkedAccessToken(
+        identity,
+        pilotVerifierDeadlines[kind].client + 30000
+      ));
     const payload = {
       version: 1,
       nonce: randomBytes(32).toString('hex'),
@@ -119,11 +130,30 @@ export function createBuilderPilotRuntimePorts(settings: {
   const recordVerifiedEvidence: ExperienceBuildDependencies['recordVerifiedEvidence'] =
     async (receipt, inputCtx, signal) => {
       const parsed = verifierReceipt.parse(receipt);
-      const ctx = await requireExperienceOwner(inputCtx);
+      const identity = inputCtx.identity;
+      if (!identity || inputCtx.merchantId !== parsed.merchantId)
+        throw Error('VERIFIER_UNAVAILABLE');
+      const freshOwner = async (minimumValidityMs: number) => {
+        const accessToken = await settings.resolveLinkedAccessToken(
+          identity,
+          minimumValidityMs
+        );
+        const user = await getLinkedUser(settings.supabase, accessToken);
+        if (user.actorUserId !== identity.actorUserId)
+          throw Error('VERIFIER_UNAVAILABLE');
+        const ctx = await requireExperienceOwner({
+          ...inputCtx,
+          supabase: user.client,
+        });
+        return { ctx, accessToken };
+      };
+      const { ctx, accessToken } = await freshOwner(
+        pilotVerifierDeadlines.build.client + 30000
+      );
       if (!ctx.identity || ctx.merchantId !== parsed.merchantId)
         throw Error('VERIFIER_UNAVAILABLE');
-      await call('build', ctx.identity, parsed, signal);
-      await requireExperienceOwner(ctx);
+      await call('build', ctx.identity, parsed, signal, accessToken);
+      await freshOwner(30000);
     };
 
   const remoteCapture: ReturnType<

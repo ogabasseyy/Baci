@@ -4,7 +4,10 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { BuilderIdentity } from '@/lib/builder-connector/types';
+import { getLinkedUser } from '../../builder-auth/user-client';
 import { createBuilderPilotRuntimePorts } from './ports';
+
+vi.mock('../../builder-auth/user-client', () => ({ getLinkedUser: vi.fn() }));
 
 const merchantId = '10000000-0000-4000-8000-000000000001';
 const buildId = '20000000-0000-4000-8000-000000000002';
@@ -36,6 +39,7 @@ const capture = {
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close();
+  vi.clearAllMocks();
 });
 
 function settings(verifierPort: number) {
@@ -49,6 +53,7 @@ function settings(verifierPort: number) {
     verifierKey,
     verifierPort,
     previewOrigin,
+    supabase: { url: 'https://example.supabase.co', anonKey: 'anon' },
     resolveLinkedAccessToken: vi.fn(
       async (_identity: BuilderIdentity) => 'synthetic.token'
     ),
@@ -117,6 +122,11 @@ async function fixture(
       allowCreateStore: false,
     } satisfies BuilderIdentity,
   };
+  vi.mocked(getLinkedUser).mockResolvedValue({
+    actorUserId,
+    client: ctx.supabase,
+    user: { id: actorUserId },
+  } as Awaited<ReturnType<typeof getLinkedUser>>);
   return { ports, messages, rpc, ctx, config };
 }
 
@@ -130,8 +140,9 @@ it('sends signed, operation-bound loopback messages and rechecks owner grants', 
     capture
   );
   expect(f.config.resolveLinkedAccessToken.mock.calls).toEqual([
-    [f.ctx.identity],
-    [f.ctx.identity],
+    [f.ctx.identity, 1_360_000],
+    [f.ctx.identity, 30000],
+    [f.ctx.identity, 330000],
   ]);
   expect(f.rpc.mock.calls).toEqual(
     Array(4).fill([
@@ -178,6 +189,28 @@ it('sends signed, operation-bound loopback messages and rechecks owner grants', 
     expect(envelope.expiresAt).toBeGreaterThan(Date.now());
   }
   expect(envelopes[0].nonce).not.toBe(envelopes[1].nonce);
+});
+
+it('rechecks a long build with renewed linked-user credentials', async () => {
+  const f = await fixture();
+  const stale = {
+    ...f.ctx.supabase,
+    auth: {
+      getUser: async () => ({ data: { user: null }, error: Error('expired') }),
+    },
+  } as unknown as SupabaseClient;
+  await expect(
+    f.ports.build.recordVerifiedEvidence(receipt, {
+      ...f.ctx,
+      supabase: stale,
+    })
+  ).resolves.toBeUndefined();
+  expect(getLinkedUser).toHaveBeenCalledTimes(2);
+  expect(f.config.resolveLinkedAccessToken.mock.calls).toEqual([
+    [f.ctx.identity, 1_360_000],
+    [f.ctx.identity, 30000],
+  ]);
+  expect(f.rpc).toHaveBeenCalledTimes(2);
 });
 
 it('rejects missing links, wrong merchant and revoked owner grants before contacting the verifier', async () => {

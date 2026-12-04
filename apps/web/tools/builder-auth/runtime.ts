@@ -142,10 +142,13 @@ export async function createBuilderAuthRuntime(settings: {
     verifyUser: async (token) =>
       (await getLinkedUser(settings.supabase, token)).actorUserId,
   });
-  const resolveLinkedAccessToken: typeof resolveSession = async (identity) => {
+  const resolveLinkedAccessToken: typeof resolveSession = async (
+    identity,
+    minimumValidityMs
+  ) => {
     if (pilot && !(await readConnection(identity.connectionId)))
       throw new Error('Reconnect Baci to continue.');
-    return resolveSession(identity);
+    return resolveSession(identity, minimumValidityMs);
   };
   const handler = createBuilderAuthHandler({
     provider,

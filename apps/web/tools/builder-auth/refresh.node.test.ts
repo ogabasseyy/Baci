@@ -86,3 +86,29 @@ test('expired canonical connection refuses even a fresh upstream token', async (
   );
   assert.equal(calls, 0);
 });
+
+test('a long verification refreshes a still-valid token before it can expire mid-run', async () => {
+  const row = state();
+  row.tokens.expiresAt = Date.now() + 10 * 60_000;
+  let refreshes = 0;
+  const tokens = await resolveSession(
+    row,
+    {
+      markRefreshing: async () => {},
+      save: async () => {},
+      revoke: async () => {},
+      refresh: async () => {
+        refreshes++;
+        return {
+          accessToken: 'renewed',
+          refreshToken: 'rotated',
+          expiresAt: Date.now() + 60 * 60_000,
+        };
+      },
+      verifyUser: async () => 'owner',
+    },
+    22 * 60_000 + 40_000
+  );
+  assert.equal(refreshes, 1);
+  assert.equal(tokens.accessToken, 'renewed');
+});

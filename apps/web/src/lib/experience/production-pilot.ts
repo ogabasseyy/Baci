@@ -3,7 +3,7 @@ import type { ReadEnrolledPilotTarget } from '../../../tools/builder-auth/pilot-
 import {
   createProductionPrivateExperience,
   type PrivateExperienceSettings,
-} from './production-integration';
+} from './production-private-experience';
 
 /** Private pilot ports share the same in-process vault. The only supported
  * ingress for its untrusted output is the dedicated HTTPS origin. */

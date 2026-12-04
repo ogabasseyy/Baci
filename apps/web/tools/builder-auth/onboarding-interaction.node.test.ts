@@ -66,6 +66,7 @@ function fixture(
       },
     },
     storage: {
+      readTransaction: async () => pending,
       takeTransaction: async () => {
         const value = pending;
         pending = null;
@@ -282,4 +283,6 @@ test('rejects cancellation with a state from another interaction', async () => {
     /Reconnect Baci/
   );
   assert.deepEqual(f.grants, []);
+  assert.equal(await f.run('/onboarding/cancel?state=verified-state'), true);
+  assert.equal(f.location(), '/interaction/onboarding');
 });

@@ -30,7 +30,7 @@ export async function decideBuilderOAuthAuthorization(formData: FormData) {
     notFound();
   const { authorizationId, decision } = parsed.data;
   const oauth = supabase.auth.oauth;
-  const consent = await readBuilderConsent(oauth, authorizationId, user.id);
+  const consent = await readBuilderConsent(supabase, authorizationId, user.id);
   if (!consent) notFound();
   if (consent.kind === 'approved') {
     // Stopping a reconnect discards this redirect. Existing grants are managed

@@ -14,8 +14,8 @@ const { parseBuilderCallback } = await import('./parse-builder-callback');
 const { readBuilderConsent } = await import('./read-builder-consent');
 
 async function readConsent() {
-  const { auth } = await createClient();
-  return readBuilderConsent(auth.oauth, authorizationId, actorUserId);
+  const supabase = await createClient();
+  return readBuilderConsent(supabase, authorizationId, actorUserId);
 }
 
 it('accepts the pending authorization only for the configured client and owner', async () => {

@@ -26,6 +26,9 @@ test('persists only hash-bound state and consumes it using the secure browser co
       records.delete(key);
       return value;
     },
+    async readTransaction(id: string, browser: string) {
+      return records.get(`${id}:${browser}`) ?? null;
+    },
   } as AuthStorage;
   const headers = new Map<string, string>();
   const response = {
@@ -49,6 +52,10 @@ test('persists only hash-bound state and consumes it using the secure browser co
   );
   await assert.rejects(state.take(request()), /Reconnect Baci/);
   await assert.rejects(state.take(request(`${cookieName}=wrong-browser`)));
+  assert.deepEqual(
+    await state.peek(request(`other=value; ${cookieName}=${secret}`)),
+    pending
+  );
   assert.deepEqual(
     await state.take(request(`other=value; ${cookieName}=${secret}`)),
     pending

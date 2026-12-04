@@ -33,5 +33,14 @@ export function createTransactionStorage(
         ? opaque.open(r.rows[0].sealed, `transaction:${idHash}`)
         : null;
     },
+    async readTransaction(idHash: string, browserHash: string) {
+      const r = await pool.query<{ sealed: SealedSession }>(
+        'SELECT sealed FROM builder_authorization.transactions WHERE id_hash=$1 AND browser_hash=$2 AND expires_at>now()',
+        [idHash, browserHash]
+      );
+      return r.rows[0]
+        ? opaque.open(r.rows[0].sealed, `transaction:${idHash}`)
+        : null;
+    },
   };
 }

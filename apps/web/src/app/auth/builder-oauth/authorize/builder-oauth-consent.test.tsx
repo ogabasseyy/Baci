@@ -4,10 +4,16 @@ import {
   approveAuthorization,
   authorizationId,
   callback,
+  checkEnrollment,
+  consentDetails,
   denyAuthorization,
   getAuthorizationDetails,
+  getReconnectIntent,
   getUser,
+  otherId,
+  readIntent,
   redirect,
+  upstreamClientId,
 } from './authorization.test-support';
 
 vi.mock('@/components/login-form', () => ({
@@ -41,6 +47,26 @@ it('sends signed-out users through the normal login flow with the validated cons
     `/auth/builder-oauth/authorize?authorization_id=${authorizationId}`
   );
   expect(getAuthorizationDetails).not.toHaveBeenCalled();
+});
+
+it('shows normal approval to a previously enrolled owner on the signed existing-account path', async () => {
+  getUser.mockResolvedValue({ data: { user: { id: otherId } }, error: null });
+  getReconnectIntent.mockReturnValue({ value: 'signed-intent' });
+  readIntent.mockReturnValue({
+    upstreamClientId,
+    intent: { enrollmentId: '20e6bf89-cd0e-46cf-8907-90db5809fdbb' },
+  });
+  checkEnrollment.mockResolvedValue({ data: true, error: null });
+  getAuthorizationDetails.mockResolvedValue({
+    data: { ...consentDetails, user: { id: otherId } },
+    error: null,
+  });
+  render(await page());
+  expect(
+    screen.getByRole('button', { name: 'Allow linked access' })
+  ).toBeVisible();
+  expect(approveAuthorization).not.toHaveBeenCalled();
+  expect(checkEnrollment).toHaveBeenCalledOnce();
 });
 
 it('shows the consent prompt without exposing upstream user or client fields', async () => {

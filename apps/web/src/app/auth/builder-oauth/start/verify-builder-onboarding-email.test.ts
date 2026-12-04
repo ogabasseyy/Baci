@@ -75,6 +75,7 @@ it('binds approval to the fresh verified user before continuing to the broker', 
   expect(mocks.authorizeVerifiedOnboarding).toHaveBeenCalledBefore(
     mocks.clearOnboardingFlow
   );
+  expect(mocks.setCookie).toHaveBeenCalledTimes(1);
 });
 
 it('never enrolls a previously created identity', async () => {

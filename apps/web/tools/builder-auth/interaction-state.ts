@@ -35,9 +35,17 @@ export function createInteractionState(storage: AuthStorage) {
       await storage.takeTransaction(hash(secret), hash(`browser:${secret}`))
     );
   };
+  const peek = async (req: IncomingMessage) => {
+    const secret = browserSecret(req);
+    if (!secret) throw new Error('Reconnect Baci to continue.');
+    return builderInteractionPending.parse(
+      await storage.readTransaction(hash(secret), hash(`browser:${secret}`))
+    );
+  };
   return {
     put,
     take,
+    peek,
     clear(res: ServerResponse) {
       res.setHeader(
         'set-cookie',

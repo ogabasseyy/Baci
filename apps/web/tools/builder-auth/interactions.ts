@@ -53,7 +53,7 @@ export function createInteractionHandler(deps: {
   )
     throw new Error('Invalid connection lifetime');
   const { provider, storage, upstream } = deps;
-  const { put, take, clear } = createInteractionState(storage);
+  const { put, take, peek, clear } = createInteractionState(storage);
   const { finishConsent, declineConsent } = createInteractionGrantFinalizer(
     deps,
     clear
@@ -64,7 +64,7 @@ export function createInteractionHandler(deps: {
   ): Promise<boolean> {
     const url = new URL(req.url ?? '/', deps.issuer);
     if (url.pathname === '/onboarding/cancel' && req.method === 'GET') {
-      const pending = await take(req);
+      const pending = await peek(req);
       if (
         !deps.createOnboardingStart ||
         pending.stage !== 'upstream' ||
@@ -73,9 +73,16 @@ export function createInteractionHandler(deps: {
         url.searchParams.get('state') !== pending.onboardingState
       )
         throw new Error('Reconnect Baci to continue.');
-      await put(res, { ...pending, stage: 'cancelled' });
+      const consumed = await take(req);
+      if (
+        consumed.stage !== 'upstream' ||
+        consumed.uid !== pending.uid ||
+        consumed.onboardingState !== pending.onboardingState
+      )
+        throw new Error('Reconnect Baci to continue.');
+      await put(res, { ...consumed, stage: 'cancelled' });
       res.writeHead(303, {
-        location: `/interaction/${encodeURIComponent(pending.uid)}`,
+        location: `/interaction/${encodeURIComponent(consumed.uid)}`,
       });
       res.end();
       return true;

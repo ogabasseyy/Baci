@@ -47,11 +47,7 @@ export async function BuilderOAuthConsent({
     });
     redirect(`/login?${login}`);
   }
-  const consent = await readBuilderConsent(
-    supabase.auth.oauth,
-    authorizationId,
-    user.id
-  );
+  const consent = await readBuilderConsent(supabase, authorizationId, user.id);
   if (!consent) notFound();
 
   // GoTrue can consume an authorization when it recognizes an existing grant.

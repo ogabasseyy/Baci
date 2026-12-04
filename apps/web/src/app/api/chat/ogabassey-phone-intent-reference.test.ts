@@ -111,3 +111,15 @@ it.each([
   ]);
   expect(intent?.selectionFor('iphone 15')).toMatchObject(expected);
 });
+
+it('switches from iPhone 6 to the explicitly requested iPhone 6s', () => {
+  expect(
+    resolvePhoneIntent([user('Show iPhone 6'), user('Show iPhone 6s')])?.targets
+  ).toEqual(['iphone 6s']);
+});
+
+it('does not recover the previous model for an unrecognized named iPhone', () => {
+  expect(
+    resolvePhoneIntent([user('Show iPhone 11'), user('Show iPhone 99z')])
+  ).toBeNull();
+});

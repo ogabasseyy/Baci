@@ -170,3 +170,19 @@ it('uses a single listing finish for storage-only variants', () => {
   expect(facts.min).toBe(350000);
   expect(facts.line).toContain('Colors: deep purple.');
 });
+
+it('uses the catalog variant for a named Samsung finish', () => {
+  const card = {
+    ...phone,
+    name: 'Samsung Galaxy S24',
+    variants: [{ ...phone.variants[0], attributes: { color: 'Onyx Black' } }],
+  };
+  const facts = summarizePhoneFacts(
+    card,
+    parsePhoneOptions('Galaxy S24 in Onyx Black'),
+    undefined,
+    money
+  );
+  expect(facts.min).toBe(350000);
+  expect(facts.line).toContain('(onyx black)');
+});

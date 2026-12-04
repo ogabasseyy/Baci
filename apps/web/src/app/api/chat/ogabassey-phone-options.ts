@@ -2,7 +2,7 @@ import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
 
 const STORAGE = /\b(\d{1,4}(?:\.\d+)?)\s*([gt]b)\b/gi;
 const COLOR =
-  /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific)\s+blue|(?:midnight|alpine|forest)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
+  /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific|sapphire)\s+blue|(?:midnight|alpine|forest|jade)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian|onyx)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const COLOR_VALUE = String.raw`[\p{L}]+(?:[ -](?!(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks)\b)[\p{L}]+){0,2}`;
 const EXPLICIT_COLORS = new RegExp(
   String.raw`\bcolou?rs?\s*[:=]\s*(${COLOR_VALUE}(?:\s+or\s+${COLOR_VALUE})*)`,

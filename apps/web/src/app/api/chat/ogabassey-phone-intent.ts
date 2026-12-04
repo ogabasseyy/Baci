@@ -27,7 +27,7 @@ const REFERENCE =
 const DETAIL =
   /\b(?:how much|price|cost|stock|available|availability|storage|capacit(?:y|ies)|options|colou?rs?|condition|used(?!\s+as\b(?![ -]is\b))|new|open.box|buy|specs?|camera|battery|gaming|performance|display|better|cheaper|recommend|should i get|details|photos?|pictures?|(?:\d+\s*[gt]b))\b/i;
 const CATALOG_LOOKUP =
-  /\b(?:do you (?:have|carry|sell|stock)|looking for|can i (?:get|buy)|show me|find me)\b/i;
+  /\b(?:do you (?:have|carry|sell|stock)|looking for|can i (?:get|buy)|show(?:\s+me)?|find me)\b/i;
 const COMPARISON_REFERENCE =
   /\b(?:(than|to|with|vs\.?|versus|over|against)\s+(?:it|that|this|the first|the second|former|latter)|(?:it|that|this|the first|the second|former|latter)(?:\s+one)?\s+(?:compare\s+)?(?:than|to|with|vs\.?|versus|over|against))\b/i;
 const COMPARISON_OPERAND =

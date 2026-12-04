@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T11:14:00+00:00",
-  "source_revision": "213860ae30c81e7b80ed37e607214017d8a4c927",
-  "evidence_digest": "24889460a697565b4165f808ba715915fe85008b7b8e0ec5834c784f97f25f3a",
-  "claims_digest": "df341b6e3c44c698a404dd62da38caf48a265f2ed2d0b8294ac195c1852a1c3e",
-  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, renewed capture owner checks, enrolled-owner reconnect with authenticated apex enrollment lookup, cancellation state protection, focused proof/consent/runtime modules, guarded rootless rehearsal, and append-only connection-lifetime claim guard. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Hosted Auth token lifetime and deployed ChatGPT access require separate verification. No production capability promotion.",
+  "reviewed_at": "2026-12-04T12:12:33+00:00",
+  "source_revision": "51941df8d8fb06e25e9c5aadc70d3bacbdbb0a45",
+  "evidence_digest": "077ec44188466b52e9558b182d1855395d8a262b5c6982207dd5ebe542bb6817",
+  "claims_digest": "744b2d6b018646c4514afd7971cc3d44cbe2aac81db8c083195a1baa7c5e2d52",
+  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, renewed capture owner checks, enrolled-owner reconnect with authenticated apex enrollment lookup, cancellation state protection, focused proof/consent/runtime modules, guarded rootless rehearsal, private worker startup readiness, and append-only connection-lifetime claim guard. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Hosted Auth token lifetime and deployed ChatGPT access require separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

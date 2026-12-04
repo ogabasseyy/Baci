@@ -104,3 +104,40 @@ it('bounds stale coordinator data across replica and edge cache lifetimes', asyn
   await expect(read()).resolves.toEqual({ blocked: true });
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it('keeps control, standings and player buckets in distinct per-event lanes', async () => {
+  const { readViaReplica } = await import('./read-replica');
+  const idFromName = vi.fn((name: string) => name);
+  const replica = {
+    idFromName,
+    get: () => ({ fetch: () => Promise.resolve(Response.json({})) }),
+  };
+  const env = {
+    QUIZ_READ_REPLICA: replica,
+    LIVE_RANK_INDEX: replica,
+    EVENT_COORDINATOR: replica,
+  } as never;
+  await readViaReplica(env, { eventId: 'event-a', kind: 'control' });
+  await readViaReplica(env, { eventId: 'event-a', kind: 'standings' });
+  await readViaReplica(env, { eventId: 'event-b', kind: 'control' });
+  await readViaReplica(env, {
+    eventId: 'event-a',
+    kind: 'positions',
+    bucket: '123',
+  });
+  await readViaReplica(env, {
+    eventId: 'event-a',
+    kind: 'positions',
+    bucket: '456',
+  });
+  expect(new Set(idFromName.mock.calls.flat()).size).toBe(5);
+  expect(
+    idFromName.mock.calls
+      .slice(-2)
+      .flat()
+      .map((name) => JSON.parse(name))
+  ).toEqual([
+    ['event-a', 'positions', '123'],
+    ['event-a', 'positions', '456'],
+  ]);
+});

@@ -183,7 +183,10 @@ it('serves cold and warm per-player standings exclusively from published shards'
 it('refuses a partially available publication without falling back to the rank origin', async () => {
   const { read, replica, legacyRank } = await setup('published-partial');
   replica.dropRange();
-  expect((await read(100)).status).toBe(503);
+  const pending = await read(100);
+  expect(pending.status).toBe(503);
+  expect(pending.headers.get('Cache-Control')).toBe('no-store');
+  expect(pending.headers.get('Retry-After')).toBe('5');
   expect(legacyRank).not.toHaveBeenCalled();
 });
 

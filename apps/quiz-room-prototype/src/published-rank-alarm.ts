@@ -96,9 +96,11 @@ export class PublishedRankAlarm {
         assertReadSourceFresh(snapshot, nowMs);
         if (!this.control.isFresh(nowMs))
           throw new Error('Unable to verify quiz rank projection control');
+        const publication = this.control.getPublishedEvent(eventId);
         terminal =
           this.control.isEventCancelled(eventId) ||
-          this.control.getPublishedEvent(eventId) !== null;
+          publication?.eventStatus === 'cancelled' ||
+          Boolean(publication?.publicationVersion);
         const moderation = await rankModerationKey(eventId, snapshot);
         if (snapshot !== this.control.getSnapshot())
           throw new Error('Quiz rank projection control changed');

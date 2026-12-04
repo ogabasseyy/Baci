@@ -67,3 +67,53 @@ it('masks names on a new privacy revision even while the immutable manifest is w
   expect(JSON.stringify(masked)).not.toContain('other-customer');
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it('bypasses an older cached manifest after moderation and leaves misses uncached', async () => {
+  const eventId = 'event';
+  const control = createEmptyControlState(Date.now());
+  const revised = { ...control, blockedAttemptIds: ['blocked'] };
+  let moderationKey = await rankModerationKey(eventId, control);
+  const fetch = vi.fn(() =>
+    Promise.resolve(
+      Response.json({
+        generation: 1,
+        moderationKey,
+        merchantId: 'merchant',
+        participantCount: 0,
+        locatorVersions: {},
+        top100: [],
+      })
+    )
+  );
+  const cache = new Map<string, unknown>();
+  const options = {
+    eventId,
+    merchantId: 'merchant',
+    customerId: 'requester',
+    userId: 'user',
+    control,
+    namespace: {
+      idFromName: (id: string) => id,
+      get: () => ({ fetch }),
+    } as unknown as RankProjectionNamespace,
+    cached: async <T>(key: string, fill: () => Promise<T>) => {
+      if (!cache.has(key)) cache.set(key, await fill());
+      return cache.get(key) as T;
+    },
+  };
+  await readPublishedRank(options);
+  await expect(
+    readPublishedRank({ ...options, control: revised })
+  ).rejects.toMatchObject({
+    code: 'QUIZ_RANK_PROJECTION_PENDING',
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+
+  moderationKey = await rankModerationKey(eventId, revised);
+  await expect(
+    readPublishedRank({ ...options, control: revised })
+  ).resolves.toMatchObject({
+    status: 'live',
+  });
+  expect(fetch).toHaveBeenCalledTimes(3);
+});

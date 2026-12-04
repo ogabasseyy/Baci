@@ -114,24 +114,26 @@ export async function readPublishedRank(options: {
   const state = resolveLiveReadAccess(options);
   if (!state) return unavailableLiveLeaderboard;
 
+  // A rank-affecting control change must bypass the cached old manifest.
+  // Validate at fill time so a lane that has not applied it cannot poison the
+  // cache for readers arriving once publication catches up.
+  const moderationKey = await rankModerationKey(eventId, control);
   const manifest = await cached<PublishedRankProjection>(
-    JSON.stringify(['rank-projection-manifest', eventId]),
-    () =>
-      readReplica(
+    JSON.stringify(['rank-projection-manifest', eventId, moderationKey]),
+    async () => {
+      const projection = await readReplica<PublishedRankProjection>(
         namespace,
         eventId,
         'manifest',
         undefined,
         rankManifestLane(customerId)
-      )
+      );
+      if (projection.moderationKey !== moderationKey) projectionUnavailable();
+      return projection;
+    }
   );
   if (manifest.merchantId !== 'unknown' && manifest.merchantId !== merchantId)
     throw new QuizRoomError('QZ031', 'not_authorized', 403);
-
-  // A newer block/revocation may change rank positions. Never serve that
-  // older generation, even if its parts are still warm at this edge.
-  if (manifest.moderationKey !== (await rankModerationKey(eventId, control)))
-    projectionUnavailable();
 
   const top = await cached<FanoutEntry[]>(
     JSON.stringify([

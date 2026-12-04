@@ -84,5 +84,35 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
   });
   await alarm.run();
   expect(fetch).toHaveBeenCalledTimes(RANK_MANIFEST_LANES);
+  expect(atMs).toBe(25_000);
+
+  now = 25_000;
+  atMs = null;
+  control.applySnapshot({
+    ...createEmptyControlState(now, 3),
+    blockedAttemptIds: ['moderated'],
+    publishedEvents: {
+      event: { publishedAtMs: 20_000, eventStatus: 'completed' },
+    },
+  });
+  await alarm.run();
+  expect(fetch).toHaveBeenCalledTimes(2 * RANK_MANIFEST_LANES);
+  expect(atMs).toBe(30_000);
+
+  now = 30_000;
+  atMs = null;
+  control.applySnapshot({
+    ...createEmptyControlState(now, 4),
+    blockedAttemptIds: ['moderated'],
+    publishedEvents: {
+      event: {
+        publishedAtMs: 20_000,
+        eventStatus: 'completed',
+        publicationVersion: 'a'.repeat(64),
+      },
+    },
+  });
+  await alarm.run();
+  expect(fetch).toHaveBeenCalledTimes(2 * RANK_MANIFEST_LANES);
   expect(atMs).toBeNull();
 });

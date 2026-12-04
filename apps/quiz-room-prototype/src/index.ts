@@ -161,11 +161,14 @@ function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers: mergedHeaders });
 }
 
-function withPublicationRetryGuidance(response: Response): Response {
+function withPublicationRetryGuidance(
+  response: Response,
+  retryAfter = '60'
+): Response {
   if (response.status !== 503) return response;
   const headers = new Headers(response.headers);
   headers.set('Cache-Control', 'no-store');
-  if (!headers.has('Retry-After')) headers.set('Retry-After', '60');
+  if (!headers.has('Retry-After')) headers.set('Retry-After', retryAfter);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -2244,8 +2247,12 @@ export default {
         });
       }
 
-      const fanoutResponse = await handleReadFanoutRoute(request, url, env);
-      if (fanoutResponse) return fanoutResponse;
+      try {
+        const fanoutResponse = await handleReadFanoutRoute(request, url, env);
+        if (fanoutResponse) return fanoutResponse;
+      } catch (error) {
+        return withPublicationRetryGuidance(errorResponse(error), '5');
+      }
 
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {

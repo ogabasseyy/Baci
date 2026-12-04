@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T09:49:24+00:00",
-  "source_revision": "58be5e3859de455b6ddd2a2accbf1be51661def2",
-  "evidence_digest": "370c0ab163e1e59a18ae138ba5181240d356e2f2629d410832f46d6c9186093c",
-  "claims_digest": "8fb5e1a282bab8d6ccac2c8c3e6492b56e8bbc4ba959ef6748f7fb3aa8d07046",
-  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, renewed capture owner checks, enrolled-owner reconnect, focused proof/consent/runtime modules, guarded rootless rehearsal, and append-only connection-lifetime claim guard. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Hosted Auth token lifetime and deployed ChatGPT access require separate verification. No production capability promotion.",
+  "reviewed_at": "2026-12-04T11:14:00+00:00",
+  "source_revision": "213860ae30c81e7b80ed37e607214017d8a4c927",
+  "evidence_digest": "7f468be07477b779105198e1c966bfa426bda9fcc5b528a1b390552c501f7888",
+  "claims_digest": "9c23606a9a5ef4f519e77446925ccda263c224fdf3136b38bfeebfd6c7944dd0",
+  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, renewed capture owner checks, enrolled-owner reconnect with authenticated apex enrollment lookup, cancellation state protection, focused proof/consent/runtime modules, guarded rootless rehearsal, and append-only connection-lifetime claim guard. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Hosted Auth token lifetime and deployed ChatGPT access require separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
@@ -241,7 +241,7 @@
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
       "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
-      "limitations": "The pilot requires activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS relay. The relay checks browser context, requires its key and an active ticket, and allows sandboxed subresource CORS from the opaque origin only. Onboarding requires one exact email and enrollment start time and the same verifier enrollment ID. It creates a private store without adopting an existing one. Longer build qualification requires a live attempt on a broker-stamped pilot connection, only when the broker connection outlives its bounded deadline, with per-sandbox limits. Pilot MCP tools exclude store creation, applying drafts, publication, rollback, orders, payments, and Baci AI. Deployed ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
+      "limitations": "The pilot requires activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS relay. The relay checks browser context, requires its key and an active ticket, and allows sandboxed subresource CORS from the opaque origin only. Onboarding requires one exact email and enrollment start time and the same verifier enrollment ID. It creates a private store without adopting an existing one. Enrolled-owner reconnect requires authenticated apex enrollment lookup and a signed intent. Longer build qualification requires a live attempt on a broker-stamped pilot connection, only when the broker connection outlives its bounded deadline, with per-sandbox limits. Pilot MCP tools exclude store creation, applying drafts, publication, rollback, orders, payments, and Baci AI. Deployed ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-tools.ts",
         "apps/web/src/lib/builder-gateway/pilot.ts",
@@ -249,6 +249,8 @@
         "apps/web/src/lib/experience/pilot-build-lease.ts",
         "apps/web/src/app/auth/builder-oauth/authorize-verified-onboarding.ts",
         "apps/web/src/app/auth/builder-oauth/authorize/actions.ts",
+        "apps/web/src/app/auth/builder-oauth/authorize/read-builder-consent.ts",
+        "apps/web/src/app/auth/builder-oauth/reconnect-intent-cookie.ts",
         "apps/web/tools/builder-auth/onboarding-receipt.ts",
         "apps/web/tools/builder-pilot/enrolled-store.ts",
         "apps/web/tools/builder-auth/runtime.ts",
@@ -260,6 +262,7 @@
         "supabase/migrations/20261203144000_builder_pilot_create_only_enrollment.sql",
         "supabase/migrations/20261203204900_builder_pilot_qualification_grant.sql",
         "supabase/migrations/20261204090000_builder_pilot_qualification_connection_lifetime.sql",
+        "supabase/migrations/20261204100000_builder_pilot_apex_enrollment_read.sql",
         "apps/builder-execution-proxy/worker.mjs",
         "packages/shared/src/experience/private-preview-fetch-context.mts",
         "apps/web/tools/experience-runner/preview-delivery.ts"

@@ -1,3 +1,5 @@
+import { hasUnrecognizedHandset } from './has-unrecognized-handset';
+
 const PRICE_SUBJECT =
   /^(?:please\s+)?(?:how\s+much\s+(?:(?:is|are|was|were)\s+|does\s+)|(?:(?:what(?:['’]s|\s+is)\s+)?(?:the\s+)?)?(?:price|cost)\s+(?:of|for)\s+)(.+)$/i;
 const PHONE_REFERENT =
@@ -17,6 +19,7 @@ const DIRECT_REFINEMENT =
   /^(?:more|(?:(?:some|more|other|the|available)\s+)?(?:options?|choices?|specs?|details?|storage|colou?rs?|photos?|pictures?))(?:\s+please)?[?.!]*$/i;
 
 export function isUnrelatedPhoneDetailQuestion(text: string) {
+  if (hasUnrecognizedHandset(text)) return true;
   const availability = AVAILABILITY_SUBJECT.exec(text);
   const direct = DIRECT_SHOPPING_SUBJECT.exec(text)?.[1];
   const postfix = POSTFIX_DETAIL_SUBJECT.exec(text)?.[1];

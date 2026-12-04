@@ -14,6 +14,10 @@ it.each([
   ['What are the iPhone 15 screen specs?', true, false],
   ['How much better is the iPhone 15 battery?', true, false],
   ['Show me Samsung Galaxy J7', false, true],
+  ['How is the camera on Oppo A58?', false, true],
+  ['How long does the OnePlus Nord 4 battery last?', false, true],
+  ['Compare the cameras on iPhone 15 and Oppo A58', true, true],
+  ['How is the camera on that phone?', false, false],
 ])('routes %s to the relevant responder', (text, named, expected) => {
   expect(shouldDeferPhoneIntent(text, named)).toBe(expected);
 });

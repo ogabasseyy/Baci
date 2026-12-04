@@ -6,6 +6,7 @@ import {
   TABLET_SIGNAL,
 } from './fast-catalog-language';
 import { hasExternalPhoneCapacity } from './has-external-phone-capacity';
+import { hasUnrecognizedHandset } from './has-unrecognized-handset';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
 import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';
@@ -15,6 +16,7 @@ const UNRECOGNIZED_MODEL =
 
 export function shouldDeferPhoneIntent(latest: string, hasModel: boolean) {
   return (
+    hasUnrecognizedHandset(latest) ||
     (!hasModel &&
       (UNRECOGNIZED_MODEL.test(latest) ||
         isUnrelatedPhoneDetailQuestion(latest))) ||

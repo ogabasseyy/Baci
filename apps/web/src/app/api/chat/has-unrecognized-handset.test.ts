@@ -1,0 +1,14 @@
+import { expect, it } from 'vitest';
+import { hasUnrecognizedHandset } from './has-unrecognized-handset';
+
+it.each([
+  ['How is the Oppo A58 camera?', true],
+  ['How long does the OnePlus Nord 4 battery last?', true],
+  ['Does the Moto G85 support eSIM?', true],
+  ['Compare the Pixel 8 Pro with a Vivo V30', true],
+  ['Does the Galaxy S24 have a good camera?', false],
+  ['Tell me about the iPhone 15 camera.', false],
+  ['How is the camera on that phone?', false],
+] as const)('detects an unsupported named phone in %s', (text, expected) => {
+  expect(hasUnrecognizedHandset(text)).toBe(expected);
+});

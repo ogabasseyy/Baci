@@ -79,19 +79,19 @@ export async function GET(request: Request) {
     let quarantined = 0;
     let skipped = 0;
     let missingListedBinding = false;
+    const skipUnboundCase = () => {
+      skipped++;
+      missingListedBinding = true;
+      logger.warn({
+        message: 'Listed Santa Savings case has no staff inbox binding',
+      });
+    };
     const rows = data ?? [];
     const deliver = async (row: (typeof rows)[number]) => {
       let stage = 'validate_entry';
       try {
         const binding = bindings.get(row.merchant_id);
-        if (!binding) {
-          skipped++;
-          missingListedBinding = true;
-          logger.warn({
-            message: 'Listed Santa Savings case has no staff inbox binding',
-          });
-          return;
-        }
+        if (!binding) return skipUnboundCase();
         const parsed = santaReviewEntrySchema.safeParse(row);
         if (!parsed.success) {
           stage = 'quarantine_case';
@@ -113,17 +113,16 @@ export async function GET(request: Request) {
           return;
         }
         stage = 'deliver_case';
-        const conversationId = await deliverSantaSavingsCase(
-          binding,
-          entry,
-          () => queue.reserve(entry.goal_id, entry.chatwoot_attempted_at)
+        const delivery = await deliverSantaSavingsCase(binding, entry, () =>
+          queue.reserve(entry.goal_id, entry.chatwoot_attempted_at)
         );
-        if (conversationId === null) {
+        if (delivery === 'binding_mismatch') return skipUnboundCase();
+        if (delivery === null) {
           pending++;
           return;
         }
         stage = 'save_case_id';
-        if (await queue.markDelivered(entry.goal_id, conversationId)) {
+        if (await queue.markDelivered(entry.goal_id, delivery)) {
           delivered++;
         } else {
           skipped++;

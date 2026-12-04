@@ -127,8 +127,8 @@ export async function deliverSantaSavingsCase(
   binding: MerchantInboxBinding,
   entry: SantaReviewEntry,
   reserveAttempt: () => Promise<boolean>
-): Promise<number | null> {
-  if (binding.merchantId !== entry.merchant_id) return null;
+): Promise<number | 'binding_mismatch' | null> {
+  if (binding.merchantId !== entry.merchant_id) return 'binding_mismatch';
   // An internal case contact is deliberately unaddressable. No email/phone or
   // customer message leaves the app. A stable identifier recovers lost replies.
   const identifier = `santa-${entry.goal_id}`;

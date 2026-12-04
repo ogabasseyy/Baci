@@ -157,26 +157,39 @@ CREATE TRIGGER register_santa_savings_goal
   FOR EACH ROW WHEN (NEW.metadata ? 'santaSavingsTargetPercent')
   EXECUTE FUNCTION public.register_santa_savings_goal();
 
-CREATE FUNCTION public.keep_santa_savings_device() RETURNS trigger
+CREATE FUNCTION public.guard_santa_savings_goal() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE
+  v_closes_at timestamptz;
 BEGIN
-  IF EXISTS (
-    SELECT 1 FROM public.santa_savings_entries e
-    JOIN public.santa_savings_campaigns c ON c.merchant_id = e.merchant_id
-    WHERE e.goal_id = OLD.id AND e.merchant_id = OLD.merchant_id
-      AND clock_timestamp() < c.closes_at
-  ) THEN RAISE EXCEPTION 'santa_savings_device_not_swappable'; END IF;
+  SELECT c.closes_at INTO v_closes_at
+  FROM public.santa_savings_entries e
+  LEFT JOIN public.santa_savings_campaigns c ON c.merchant_id = e.merchant_id
+  WHERE e.goal_id = OLD.id AND e.merchant_id = OLD.merchant_id;
+  IF NOT FOUND THEN RETURN NEW; END IF;
+
+  -- Keep the original debit window and Santa marker for the life of the entry.
+  IF NEW.start_date IS DISTINCT FROM OLD.start_date
+    OR NEW.maturity_date IS DISTINCT FROM OLD.maturity_date
+    OR NEW.contribution_frequency IS DISTINCT FROM OLD.contribution_frequency
+    OR (NEW.metadata -> 'santaSavingsTargetPercent') IS DISTINCT FROM (OLD.metadata -> 'santaSavingsTargetPercent')
+  THEN RAISE EXCEPTION 'SANTA_SCHEDULE_LOCKED'; END IF;
+  IF clock_timestamp() < v_closes_at THEN RAISE EXCEPTION 'santa_savings_device_not_swappable'; END IF;
   RETURN NEW;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.keep_santa_savings_device() FROM PUBLIC, anon, authenticated;
-CREATE TRIGGER keep_santa_savings_device
-  BEFORE UPDATE OF product_id, variant_id, target_amount ON public.customer_savings_goals
+REVOKE ALL ON FUNCTION public.guard_santa_savings_goal() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER guard_santa_savings_goal
+  BEFORE UPDATE OF product_id, variant_id, target_amount, start_date, maturity_date, contribution_frequency, metadata
+  ON public.customer_savings_goals
   FOR EACH ROW WHEN (
     NEW.product_id IS DISTINCT FROM OLD.product_id OR NEW.variant_id IS DISTINCT FROM OLD.variant_id
     OR NEW.target_amount IS DISTINCT FROM OLD.target_amount
+    OR NEW.start_date IS DISTINCT FROM OLD.start_date OR NEW.maturity_date IS DISTINCT FROM OLD.maturity_date
+    OR NEW.contribution_frequency IS DISTINCT FROM OLD.contribution_frequency
+    OR (NEW.metadata -> 'santaSavingsTargetPercent') IS DISTINCT FROM (OLD.metadata -> 'santaSavingsTargetPercent')
   )
-  EXECUTE FUNCTION public.keep_santa_savings_device();
+  EXECUTE FUNCTION public.guard_santa_savings_goal();
 
 CREATE FUNCTION public.get_santa_savings_campaign(p_merchant_id uuid) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path TO '' AS $$

@@ -95,6 +95,27 @@ INSERT INTO public.customer_saved_payment_methods VALUES ('50000000-0000-4000-80
 INSERT INTO public.customer_saved_payment_methods VALUES ('50000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003','paystack',true,true);
 INSERT INTO public.santa_savings_campaigns (merchant_id) VALUES ('10000000-0000-4000-8000-000000000001');
 BEGIN;
+CREATE FUNCTION pg_temp.assert_santa_schedule_locked(goal_id uuid, phase text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  change text;
+BEGIN
+  FOREACH change IN ARRAY ARRAY[
+    'start_date = start_date + 1',
+    'maturity_date = maturity_date + 1',
+    'contribution_frequency = ''weekly''',
+    'metadata = jsonb_set(metadata, ''{santaSavingsTargetPercent}'', ''100'')',
+    'metadata = metadata - ''santaSavingsTargetPercent'''
+  ] LOOP
+    BEGIN
+      EXECUTE format('UPDATE public.customer_savings_goals SET %s WHERE id = $1', change) USING goal_id;
+      RAISE EXCEPTION 'Expected the Santa schedule guard to block % while %', change, phase;
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'SANTA_SCHEDULE_LOCKED' THEN RAISE; END IF;
+    END;
+  END LOOP;
+END;
+$$;
 DO $$
 DECLARE
   m uuid := '10000000-0000-4000-8000-000000000001';
@@ -112,6 +133,7 @@ DECLARE
   comparison_deed text := 'I helped when funding was < the amount needed.';
   first uuid;
   second uuid;
+  regular uuid;
   debit uuid := '80000000-0000-4000-8000-000000000003';
   contribution uuid := '90000000-0000-4000-8000-000000000003';
   result jsonb;
@@ -199,6 +221,19 @@ BEGIN
     'manual',NULL,now(),now(),NULL,NULL,0,'{"santaSavingsTargetPercent":80}','','test-a','test-a'
   );
   IF first IS NULL THEN RAISE EXCEPTION 'No existing goal RPC result'; END IF;
+  PERFORM pg_temp.assert_santa_schedule_locked(first, 'open');
+  UPDATE public.customer_savings_goals SET metadata=metadata || '{"testNote":"ordinary update"}' WHERE id=first;
+  IF (SELECT metadata FROM public.customer_savings_goals WHERE id=first)
+    IS DISTINCT FROM '{"santaSavingsTargetPercent":80,"testNote":"ordinary update"}'::jsonb
+  THEN RAISE EXCEPTION 'Unrelated metadata on a Santa goal must remain editable'; END IF;
+  INSERT INTO public.customer_savings_goals
+    (merchant_id,customer_id,product_id,target_amount,contribution_frequency,start_date,maturity_date,source_mode)
+  VALUES(m,a,p,778750,'daily',deadline-1,deadline,'manual') RETURNING id INTO regular;
+  UPDATE public.customer_savings_goals SET maturity_date=deadline+1,contribution_frequency='weekly'
+    WHERE id=regular;
+  IF NOT EXISTS (SELECT 1 FROM public.customer_savings_goals WHERE id=regular
+    AND maturity_date=deadline+1 AND contribution_frequency='weekly')
+  THEN RAISE EXCEPTION 'Regular goals must retain their ordinary schedule updates'; END IF;
   BEGIN
     UPDATE public.customer_savings_goals SET target_amount=800000 WHERE id=first;
     RAISE EXCEPTION 'Expected the Santa device to be locked during the campaign';
@@ -401,6 +436,7 @@ BEGIN
   IF public.get_santa_savings_campaign(m)->>'phase' <> 'closed' THEN
     RAISE EXCEPTION 'Expected closed campaign';
   END IF;
+  PERFORM pg_temp.assert_santa_schedule_locked(second, 'closed');
   UPDATE public.customer_savings_goals SET target_amount=800000 WHERE id=first;
   IF (SELECT target_amount FROM public.customer_savings_goals WHERE id=first) IS DISTINCT FROM 800000 THEN
     RAISE EXCEPTION 'An expired campaign must allow ordinary device changes';

@@ -125,8 +125,9 @@ describe('Santa Savings staff delivery', () => {
         { ...entry, merchant_id: 'other' },
         claim
       )
-    ).toBeNull();
+    ).toBe('binding_mismatch');
     expect(fetch).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
     expect(
       await deliverSantaSavingsCase(
         binding,

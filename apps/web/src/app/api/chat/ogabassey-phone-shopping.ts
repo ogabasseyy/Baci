@@ -9,15 +9,12 @@ import { getOgabasseyComparisonBudgets } from './get-ogabassey-comparison-budget
 import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
+import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { parsePhoneOptions } from './ogabassey-phone-options';
-
-const REPLACEMENT_PART =
-  /\b(?:replacement\s+(?:screen|display|battery|housing|glass)|(?:lcd|oled|amoled|touch)\s+(?:screen|display)|(?:screen|display)\s+assembly|digitizer|back\s+glass|(?:screen|battery|housing)\s+(?:assembly\s+)?(?:for|compatible\s+with))\b/i;
-const PART_AFTER_MODEL = /^[\s:–—-]+(?:screen|battery|housing)\b/i;
 
 type Messages = Parameters<typeof resolvePhoneIntent>[0];
 
@@ -108,8 +105,7 @@ export async function answerPhoneShopping(input: {
             candidate.category ?? ''
           ) &&
           !ACCESSORY_SIGNAL.test(candidate.name) &&
-          !REPLACEMENT_PART.test(candidate.name) &&
-          !PART_AFTER_MODEL.test(candidate.name.slice(mentions[0].end))
+          !isOgabasseyPhonePart(candidate.name, mentions[0].end)
         );
       });
       const qualifierKeys = ['storage', 'conditions', 'colors'] as const;

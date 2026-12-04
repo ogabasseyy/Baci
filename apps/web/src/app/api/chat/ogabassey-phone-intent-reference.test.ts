@@ -36,6 +36,8 @@ it.each([
   'Was iPhone 16 in stock yesterday?',
   'What’s new in iPhone 16?',
   "What's new with the iPhone 16?",
+  'Do you have an iPhone 15 replacement screen?',
+  'How much is an iPhone 15 replacement battery?',
 ])('defers an intent that the exact phone path cannot answer: %s', (text) => {
   expect(resolvePhoneIntent([user(text)])).toBeNull();
 });

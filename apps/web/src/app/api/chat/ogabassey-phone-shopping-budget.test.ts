@@ -87,11 +87,14 @@ it.each([
   ]);
 });
 
-it('expires a phone budget after an unrelated question', async () => {
+it.each([
+  'What is the capital of Ghana?',
+  'Tell me more about Ghana',
+])('expires a phone budget after the unrelated question %s', async (unrelatedQuestion) => {
   const reply = await answerPhoneShopping({
     messages: [
       user('Show iPhone 15 under ₦500,000'),
-      user('What is the capital of Ghana?'),
+      user(unrelatedQuestion),
       user('How much is iPhone 16?'),
     ],
     currency: 'NGN',

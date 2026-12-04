@@ -13,6 +13,7 @@ import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-option
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
+import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
@@ -61,6 +62,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     ACCESSORY_SIGNAL.test(latest) ||
     LAPTOP_SIGNAL.test(latest) ||
     TABLET_SIGNAL.test(latest) ||
+    isOgabasseyPhonePart(latest) ||
     /\bwhat(?:['’]s|\s+is)\s+new\b/i.test(latest) ||
     hasUnsupportedStockRequest(latest) ||
     isIndependentTopic(latest) ||

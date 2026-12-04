@@ -1,6 +1,7 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { resolvePhoneIntent } from './ogabassey-phone-intent';
 
 export interface CatalogBudgetLimit {
   amount: number;
@@ -145,7 +146,7 @@ export function resolveConversationBudgetLimit(
         knownTopicGroup === 'phone' &&
         !priorGroup &&
         !COURTESY.test(priorContent.trim()) &&
-        !CONTINUATION_FOLLOW_UP_CUE.test(priorContent)
+        !resolvePhoneIntent(userMessages.slice(0, i + 1))?.targets.length
       )
         return undefined;
       continue;

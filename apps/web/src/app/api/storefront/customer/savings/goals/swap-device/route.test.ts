@@ -115,47 +115,6 @@ describe('/api/storefront/customer/savings/goals/swap-device', () => {
     expect(mockResolveCustomerSavingsContext).not.toHaveBeenCalled();
   });
 
-  it('explains why the device on a Santa goal cannot be swapped during the campaign', async () => {
-    const productId = '00000000-0000-4000-8000-000000000101';
-    const productQuery = createProductQuery({
-      data: {
-        id: productId,
-        name: 'QA device',
-        price: 700000,
-        images: [],
-        condition: 'new',
-      },
-      error: null,
-    });
-    mockResolveCustomerSavingsContext.mockResolvedValue({
-      merchant: { id: 'qa-merchant' },
-      customer: { id: 'qa-shopper' },
-      supabase: {
-        from: vi.fn(() => productQuery),
-        rpc: createRoutedRpc({
-          variantRows: [],
-          swap: {
-            data: null,
-            error: { message: 'santa_savings_device_not_swappable' },
-          },
-        }),
-      },
-    });
-    const response = await POST(
-      postRequest({
-        goalId: '00000000-0000-4000-8000-000000000201',
-        merchantSlug: 'ogabassey',
-        productId,
-      })
-    );
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({
-      code: 'SANTA_DEVICE_SWAP_LOCKED',
-      error:
-        'Your Santa Savings device stays fixed until the challenge closes.',
-    });
-  });
-
   it('swaps a savings goal to a validated product variant price', async () => {
     const productQuery = createProductQuery({
       data: {

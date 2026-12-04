@@ -242,7 +242,11 @@ describe('fetchQuizEventsFromEdge', () => {
     const eventId = VALID_EVENT.id;
     clearQuizEdgeSession(eventId, 'user-1');
     expect(
-      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:05:00.000Z'))
+      getActiveQuizEdgeTicket(
+        Date.parse('2026-12-01T09:05:00.000Z'),
+        undefined,
+        'user-1'
+      )
     ).toBeNull();
 
     saveQuizEdgeSession(eventId, {
@@ -264,10 +268,18 @@ describe('fetchQuizEventsFromEdge', () => {
     });
 
     expect(
-      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:15:30.000Z'))
+      getActiveQuizEdgeTicket(
+        Date.parse('2026-12-01T09:15:30.000Z'),
+        undefined,
+        'user-1'
+      )
     ).toBe('bqt1.valid.sig');
     expect(
-      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:16:05.000Z'))
+      getActiveQuizEdgeTicket(
+        Date.parse('2026-12-01T09:16:05.000Z'),
+        undefined,
+        'user-1'
+      )
     ).toBeNull();
     clearQuizEdgeSession(eventId, 'user-1');
   });

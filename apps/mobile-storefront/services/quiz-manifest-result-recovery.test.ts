@@ -10,6 +10,7 @@ import {
 import { createQuizV2StoreActions } from '@/stores/quiz-v2-store-actions';
 import type { FetchImplementation } from '@/types/fetch';
 import { recoverActiveQuizAttempt } from './quiz-attempt-recovery';
+import { resolveQuizEdgeSessionForAttempt } from './quiz-edge-session';
 import { fetchQuizResult } from './quiz-results';
 
 jest.mock('@/lib/supabase', () => ({
@@ -26,15 +27,18 @@ jest.mock('@/lib/supabase', () => ({
 }));
 
 const eventId = '11111111-1111-4111-8111-111111111111';
-const attemptId = '33333333-3333-4333-8333-333333333333';
 const baseUrl = 'https://origin.example';
 const endsAt = '2026-12-01T09:15:00.000Z';
 const reopenedAt = '2026-12-01T09:17:00.000Z';
 
 it.each([
-  true,
-  false,
-])('restores a nonwinner result after a cold start (cached attempt ticket: %s)', async (hasAttemptTicket) => {
+  [true, false],
+  [false, false],
+  [false, true],
+])('restores a terminal result after cold start (cached ticket: %s, cancelled: %s)', async (hasAttemptTicket, cancelled) => {
+  const attemptId = hasAttemptTicket
+    ? '33333333-3333-4333-8333-333333333333'
+    : '44444444-4444-4444-8444-444444444444';
   const mockFetch = jest.fn<FetchImplementation>();
   const originalFetch = global.fetch;
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.parse(reopenedAt));
@@ -68,6 +72,7 @@ it.each([
       edgeBaseUrl: 'https://quiz-edge.example.workers.dev',
       ticket: 'bqt1.expired.signature',
       expectedUserId: 'user',
+      requiresWorkerPin: true,
     });
     await AsyncStorage.setItem(
       `@baci/quiz-edge-event:${eventId}:user`,
@@ -115,23 +120,29 @@ it.each([
       .mockResolvedValueOnce(new Response('{}', { status: 503 }))
       .mockResolvedValueOnce(
         Response.json({
-          availability: 'pending_results',
-          attemptId,
+          availability: cancelled ? 'cancelled' : 'pending_results',
+          ...(cancelled ? {} : { attemptId }),
           eventEndsAt: endsAt,
           serverNow: reopenedAt,
         })
       );
-    if (hasAttemptTicket)
-      mockFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
     mockFetch.mockResolvedValueOnce(
-      Response.json({
-        attemptId,
-        availability: 'final',
-        availableAt: endsAt,
-        rank: 3,
-        score: 8,
-        totalQuestions: 10,
-      })
+      Response.json(
+        cancelled
+          ? {
+              attemptId,
+              availability: 'unavailable',
+              reason: 'event_cancelled',
+            }
+          : {
+              attemptId,
+              availability: 'final',
+              availableAt: endsAt,
+              rank: 3,
+              score: 8,
+              totalQuestions: 10,
+            }
+      )
     );
 
     await expect(recover(resend)).resolves.toBe('retry');
@@ -142,21 +153,28 @@ it.each([
     expect(await loadQuizRecoveryEnvelope('user', eventId)).toEqual(envelope);
     expect(resend).not.toHaveBeenCalled();
     expect(terminal).not.toBeNull();
+    const storedAttempt = await resolveQuizEdgeSessionForAttempt(
+      attemptId,
+      'user'
+    );
+    expect(storedAttempt?.eventId).toBe(hasAttemptTicket ? eventId : undefined);
     const result = await fetchQuizResult({
       attemptId: terminal?.attemptId ?? '',
       eventId: terminal?.eventId,
       expectedUserId: 'user',
       baseUrl,
     });
-    expect(result).toMatchObject({ attemptId, availability: 'final', rank: 3 });
+    expect(result).toMatchObject(
+      cancelled
+        ? { attemptId, availability: 'unavailable', reason: 'event_cancelled' }
+        : { attemptId, availability: 'final', rank: 3 }
+    );
+    expect(state.v2LifecycleStatus).toBe(
+      cancelled ? 'event_cancelled' : 'pending_results'
+    );
     expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
       `${baseUrl}/api/quiz/attempts/active?eventId=${eventId}`,
       `${baseUrl}/api/quiz/attempts/active?eventId=${eventId}`,
-      ...(hasAttemptTicket
-        ? [
-            `https://quiz-edge.example.workers.dev/api/quiz/attempts/${attemptId}/result?eventId=${eventId}`,
-          ]
-        : []),
       `${baseUrl}/api/quiz/attempts/${attemptId}/result?eventId=${eventId}`,
     ]);
     for (const [url, init] of mockFetch.mock.calls) {

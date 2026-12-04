@@ -1,9 +1,11 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import type { z } from 'zod';
 import {
   quizV2ActiveAttemptResponseSchema,
   quizV2AttemptResponseSchema,
 } from '@/schemas/quiz-schemas';
-import { getQuizAttestationHeaders } from './quiz-app-attestation';
+import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
+import { isUsableEdgeTicketSession } from './is-usable-edge-ticket-session';
 import { runWithEdgeAttestationRetry } from './quiz-edge-events';
 import {
   clearQuizEdgeSession,
@@ -13,14 +15,12 @@ import {
   quizEdgeCheckInResponseSchema,
   resolveQuizEdgeSessionForAttempt,
   saveQuizEdgeAttemptSession,
-  saveQuizEdgeSession,
 } from './quiz-edge-session';
 import {
   getQuizAppMetadata,
   QUIZ_CONTRACT_HEADER,
   QUIZ_CONTRACT_VERSION,
   QUIZ_REQUEST_TIMEOUT_MS,
-  requestQuizV2,
 } from './quiz-request';
 import {
   getQuizErrorCode,
@@ -37,6 +37,7 @@ import { QuizServiceError } from './quiz-types';
 
 export const QUIZ_TICKET_HEADER = 'X-Baci-Quiz-Ticket';
 
+export { checkInQuizEdgeEvent } from './quiz-edge-check-in';
 export {
   clearQuizEdgeSession,
   getQuizEdgeSession,
@@ -46,57 +47,6 @@ export {
   resolveQuizEdgeSessionForAttempt,
 };
 
-export async function checkInQuizEdgeEvent(
-  input: StartQuizAttemptV2Input & { checkInRequestId: string }
-): Promise<QuizEdgeCheckInSession> {
-  if (input.mode === 'live' && !input.deviceFingerprint) {
-    throw new QuizServiceError(
-      'This app needs a device identity before a live quiz can start.',
-      'QUIZ_DEVICE_REQUIRED',
-      409
-    );
-  }
-  const { appVersion, platform } = getQuizAppMetadata();
-  const attestationHeaders =
-    input.mode === 'live'
-      ? await getQuizAttestationHeaders(input.eventId, {
-          baseUrl: input.baseUrl,
-          expectedUserId: input.expectedUserId,
-        })
-      : null;
-
-  const admitted = await requestQuizV2(
-    `/api/quiz/events/${encodeURIComponent(input.eventId)}/check-in`,
-    {
-      method: 'POST',
-      headers: attestationHeaders ?? undefined,
-      body: JSON.stringify({
-        acceptedRulesVersion: input.acceptedRulesVersion,
-        appVersion,
-        checkInRequestId: input.checkInRequestId,
-        expectedUserId: input.expectedUserId,
-        integrityTier: input.integrityTier,
-        platform,
-        termsAccepted: input.termsAccepted,
-      }),
-    },
-    quizEdgeCheckInResponseSchema,
-    {
-      baseUrl: input.baseUrl,
-      deviceFingerprint: input.deviceFingerprint,
-      expectedUserId: input.expectedUserId,
-    }
-  );
-
-  const session: QuizEdgeCheckInSession = {
-    ...admitted,
-    edgeBaseUrl: admitted.edgeBaseUrl.replace(/\/$/, ''),
-    expectedUserId: input.expectedUserId,
-  };
-  saveQuizEdgeSession(input.eventId, session);
-  return session;
-}
-
 async function fetchEdgeJson<T>(
   session: QuizEdgeCheckInSession,
   path: string,
@@ -105,8 +55,25 @@ async function fetchEdgeJson<T>(
   maxAttempts: number,
   extraHeaders?: Record<string, string>
 ): Promise<T> {
+  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(session.edgeBaseUrl, {
+    allowUnconfiguredLegacy: session.requiresWorkerPin !== true,
+  });
+  if (!edgeBaseUrl)
+    throw new QuizServiceError(
+      'Quiz worker does not match this app configuration.',
+      'QUIZ_EDGE_URL_MISMATCH',
+      503
+    );
+
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (!isUsableEdgeTicketSession(session, Date.now()))
+      throw new QuizServiceError(
+        'Your quiz edge session expired. Please rejoin the quiz.',
+        'QUIZ_EDGE_SESSION_MISSING',
+        409
+      );
+
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -115,8 +82,10 @@ async function fetchEdgeJson<T>(
     }, QUIZ_REQUEST_TIMEOUT_MS);
 
     try {
-      const response = await fetch(`${session.edgeBaseUrl}${path}`, {
+      const response = await expoFetch(`${edgeBaseUrl}${path}`, {
         method: 'POST',
+        redirect: 'error',
+        credentials: 'omit',
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
@@ -237,15 +206,29 @@ export function submitQuizEdgeAnswer(
 
 export async function recoverQuizEdgeAttempt(
   session: QuizEdgeCheckInSession,
-  eventId: string
-): Promise<QuizActiveAttemptResponse> {
+  eventId: string,
+  expectedUserId: string
+): Promise<QuizActiveAttemptResponse | null> {
+  const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl(session.edgeBaseUrl, {
+    allowUnconfiguredLegacy: session.requiresWorkerPin !== true,
+  });
+  if (
+    !edgeBaseUrl ||
+    session.eventId !== eventId ||
+    session.expectedUserId !== expectedUserId ||
+    !isUsableEdgeTicketSession(session, Date.now())
+  )
+    return null;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(
-      `${session.edgeBaseUrl}/api/quiz/attempts/active?eventId=${encodeURIComponent(eventId)}`,
+    const response = await expoFetch(
+      `${edgeBaseUrl}/api/quiz/attempts/active?eventId=${encodeURIComponent(eventId)}`,
       {
         method: 'GET',
+        redirect: 'error',
+        credentials: 'omit',
         headers: {
           Accept: 'application/json',
           'X-Baci-Quiz-Contract': '2',

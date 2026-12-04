@@ -13,6 +13,12 @@
       { "name": "LIVE_RANK_INDEX", "class_name": "LiveRankIndexDO" },
       { "name": "RESULT_SHARD", "class_name": "ResultShardDO" },
       { "name": "EVENT_COORDINATOR", "class_name": "EventCoordinatorDO" },
+      { "name": "CUSTOMER_ADMISSION", "class_name": "CustomerAdmissionDO" },
+      { "name": "EMAIL_ADMISSION", "class_name": "EmailAdmissionDO" },
+      { "name": "DEVICE_CAP", "class_name": "DeviceCapDO" },
+      { "name": "APP_CHECK_JTI", "class_name": "AppCheckJtiDO" },
+      { "name": "ROOM_SLOT", "class_name": "RoomSlotDO" },
+      { "name": "SLOT_ALLOCATOR", "class_name": "SlotAllocatorDO" },
       { "name": "DEMO_STATE", "class_name": "DemoStateDO" }
     ]
   },
@@ -39,6 +45,17 @@
         "ResultShardDO",
         "EventCoordinatorDO",
         "DemoStateDO"
+      ]
+    },
+    {
+      "tag": "v2-edge-admission",
+      "new_sqlite_classes": [
+        "CustomerAdmissionDO",
+        "EmailAdmissionDO",
+        "DeviceCapDO",
+        "AppCheckJtiDO",
+        "RoomSlotDO",
+        "SlotAllocatorDO"
       ]
     }
   ]

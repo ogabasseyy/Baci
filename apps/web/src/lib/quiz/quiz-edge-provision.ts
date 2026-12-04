@@ -31,6 +31,7 @@ const edgeProvisionPayloadSchema = z.object({
     admissionSettlementVersion: z
       .enum(['v1_pg_admissions', 'v2_edge_manifest'])
       .optional(),
+    edgeAdmissionEnabled: z.boolean().optional(),
     expectedRoomIds: z.array(z.string().min(1)).min(1).max(256).optional(),
     deviceCap: z.number().int().positive().optional(),
     maxEntrants: z.number().int().positive().nullable().optional(),
@@ -60,7 +61,6 @@ const edgeProvisionPayloadSchema = z.object({
       .min(1),
   }),
 });
-
 export interface QuizEdgeProvisionSupabase {
   rpc: (
     fn: string,
@@ -218,7 +218,6 @@ export async function provisionQuizEdgeRooms(args: {
     });
     return mapPrepareRpcError(error.code);
   }
-
   const parsed = edgeProvisionPayloadSchema.safeParse(data);
   const pinValid =
     parsed.success &&
@@ -250,6 +249,17 @@ export async function provisionQuizEdgeRooms(args: {
     };
   }
 
+  if (
+    parsed.data.config.edgeAdmissionEnabled &&
+    process.env.QUIZ_EDGE_ADMISSION_ENABLED !== 'true'
+  ) {
+    const rolledBack = await rollbackQuizEdgeDraftBackendMode(args);
+    return {
+      code: 'QUIZ_EDGE_ADMISSION_DISABLED',
+      message: `Quiz edge admission is temporarily paused${formatRollbackSuffix(rolledBack)}.`,
+      ok: false,
+    };
+  }
   const fetchFn = args.fetchImpl ?? fetch;
   try {
     const response = await fetchFn(`${edgeBaseUrl}/api/quiz/admin/init-rooms`, {

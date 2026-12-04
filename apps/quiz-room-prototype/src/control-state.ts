@@ -90,10 +90,18 @@ export class QuizControlStateStore {
       return archiveModerationApplied;
     }
     if (next.version === this.snapshot.version) {
+      if (
+        (next.sourceConfirmedAtMs ?? 0) <
+        (this.snapshot.sourceConfirmedAtMs ?? 0)
+      )
+        return archiveModerationApplied;
+      const sourceAdvanced =
+        (next.sourceConfirmedAtMs ?? 0) >
+        (this.snapshot.sourceConfirmedAtMs ?? 0);
       const nextPrivacyRev = next.privacyRevision ?? 0;
       const curPrivacyRev = this.snapshot.privacyRevision ?? 0;
       if (nextPrivacyRev < curPrivacyRev) {
-        if (next.updatedAtMs <= this.snapshot.updatedAtMs) {
+        if (!sourceAdvanced && next.updatedAtMs <= this.snapshot.updatedAtMs) {
           return archiveModerationApplied;
         }
         this.snapshot = {
@@ -111,12 +119,14 @@ export class QuizControlStateStore {
       }
       if (
         nextPrivacyRev === curPrivacyRev &&
+        !sourceAdvanced &&
         next.updatedAtMs <= this.snapshot.updatedAtMs
       ) {
         return archiveModerationApplied;
       }
       if (
         nextPrivacyRev > curPrivacyRev &&
+        !sourceAdvanced &&
         next.updatedAtMs < this.snapshot.updatedAtMs
       ) {
         // Preserve fresher same-version authoritative fields while adopting newer privacy overlay.
@@ -196,6 +206,10 @@ export class QuizControlStateStore {
 
   isTesterRevoked(eventId: string, userId: string): boolean {
     return this.revokedTesters.has(makeEventScopedKey(eventId, userId));
+  }
+
+  isCustomerBlocked(eventId: string, customerId: string): boolean {
+    return this.blockedCustomers.has(makeEventScopedKey(eventId, customerId));
   }
 
   isAttemptBlocked(

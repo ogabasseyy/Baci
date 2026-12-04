@@ -1,26 +1,15 @@
-import Constants from 'expo-constants';
+import { fetch as expoFetch } from 'expo/fetch';
 import { quizEventsResponseSchema } from '@/schemas/quiz-schemas';
 import { getQuizAuthHeaders } from '@/services/quiz-auth-headers';
 import {
-  isSafeQuizEdgeBaseUrl,
   QUIZ_EDGE_READ_TIMEOUT_MS,
   QUIZ_REQUEST_TIMEOUT_MS,
 } from '@/services/quiz-request';
 import type { QuizEvent } from '@/services/quiz-types';
+import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
 
 const EDGE_EVENTS_PAGE_LIMIT = 50;
 const MAX_EDGE_PAGES = 20;
-
-function getConfiguredQuizEdgeBaseUrl(): string | null {
-  const extra = Constants.expoConfig?.extra as
-    | Record<string, unknown>
-    | undefined;
-  const extraUrl =
-    typeof extra?.quizEdgeUrl === 'string' ? extra.quizEdgeUrl.trim() : '';
-  const raw = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL?.trim() || extraUrl;
-  if (!raw || !isSafeQuizEdgeBaseUrl(raw)) return null;
-  return raw.replace(/\/+$/, '');
-}
 
 function buildEdgePagePath(
   pathOrBuilder:
@@ -73,6 +62,7 @@ export async function fetchQuizEventsFromEdge(
         headers: {
           Accept: 'application/json',
           'X-Baci-Quiz-Ticket': ticket,
+          'X-Baci-Quiz-Pass-Version': 'bqp1',
         },
         signal: controller.signal,
       });
@@ -138,7 +128,8 @@ export async function requestQuizEdgeAttestationNonce(
   edgeBaseUrl: string,
   eventId: string
 ): Promise<string | null> {
-  if (!isSafeQuizEdgeBaseUrl(edgeBaseUrl)) return null;
+  const pinnedBaseUrl = getConfiguredQuizEdgeBaseUrl(edgeBaseUrl);
+  if (!pinnedBaseUrl) return null;
   const authResult = await getQuizAuthHeaders().catch(() => null);
   const authorization = authResult?.headers.Authorization;
   if (!authorization) return null;
@@ -146,10 +137,12 @@ export async function requestQuizEdgeAttestationNonce(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(
-      `${edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/attestation/challenge`,
+    const response = await expoFetch(
+      `${pinnedBaseUrl}/api/quiz/attestation/challenge`,
       {
         method: 'POST',
+        redirect: 'error',
+        credentials: 'omit',
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',

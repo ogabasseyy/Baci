@@ -19,6 +19,7 @@ import type {
   SubmitQuizAnswerInput,
 } from '@/services/quiz-types';
 import { QuizServiceError } from '@/services/quiz-types';
+import { useAuthStore } from '@/stores/auth-store';
 
 export {
   getQuizApiBaseUrl,
@@ -85,9 +86,15 @@ export async function fetchQuizEvents(
     const extra = getExpoExtraConfig(Constants.expoConfig?.extra);
     const resolvedMerchantId =
       extra?.merchantId ?? getOptionalString(CONFIG.MERCHANT_ID);
-    const admissionTicket =
-      await resolveActiveQuizEdgeTicket(resolvedMerchantId);
-    if (admissionTicket) {
+    const userId = useAuthStore.getState().user?.id;
+    const admissionTicket = userId
+      ? await resolveActiveQuizEdgeTicket(
+          resolvedMerchantId,
+          Date.now(),
+          userId
+        )
+      : null;
+    if (admissionTicket && useAuthStore.getState().user?.id === userId) {
       const edgeEvents = await fetchQuizEventsFromEdge(
         (pagination) => getQuizEventsPath(pagination),
         { admissionTicket }
@@ -102,7 +109,7 @@ export async function fetchQuizEvents(
   for (;;) {
     const payload = await requestQuizV2(
       getQuizEventsPath({ limit: QUIZ_EVENTS_PAGE_LIMIT, offset }),
-      { method: 'GET' },
+      { method: 'GET', headers: { 'X-Baci-Quiz-Pass-Version': 'bqp1' } },
       quizEventsResponseSchema,
       options
     );

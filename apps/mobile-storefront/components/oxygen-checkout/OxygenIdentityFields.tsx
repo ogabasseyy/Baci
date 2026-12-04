@@ -80,15 +80,26 @@ export function OxygenIdentityFields({
       )}
       {(
         [
-          ['bvn', 'BVN'],
-          ['nin', 'NIN'],
+          [
+            'bvn',
+            'BVN',
+            '11 digits — dial *565*0# on your BVN-linked phone to check',
+          ],
+          [
+            'nin',
+            'NIN',
+            '11 digits — dial *346# on your NIN-linked phone to check',
+          ],
         ] as const
-      ).map(([key, label]) => (
+      ).map(([key, label, hint]) => (
         <OxygenField
           key={key}
           label={label}
+          hint={hint}
           value={fields[key]}
-          onChange={(value) => onChange({ [key]: value })}
+          onChange={(value) =>
+            onChange({ [key]: value.replace(/\D/g, '').slice(0, 11) })
+          }
           editable={!busy}
           error={errors?.[key]}
           keyboardType="number-pad"

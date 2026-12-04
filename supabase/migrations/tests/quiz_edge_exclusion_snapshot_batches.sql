@@ -57,5 +57,8 @@ BEGIN
         AND subject IN (low_id, retained_id)) <> 2
     OR EXISTS (SELECT 1 FROM private.quiz_edge_award_receipts WHERE event_id = fixture_event_id)
     THEN RAISE EXCEPTION 'resumed exclusions dropped a restriction or leaked a provisional award'; END IF;
+  -- Roll back this stress fixture while propagating every assertion failure.
+  RAISE SQLSTATE 'QZ099';
+EXCEPTION WHEN SQLSTATE 'QZ099' THEN NULL;
 END;
 $$;

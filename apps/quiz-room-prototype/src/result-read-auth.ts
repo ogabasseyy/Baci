@@ -22,7 +22,7 @@ export interface ResultReadAuthEnv {
  * Authenticates a player read against ResultShardDO (`GET /result` or
  * `GET /leaderboard`). Accepts either:
  * 1. `X-Baci-Quiz-Ticket` signed with `QUIZ_TICKET_SECRET` (with a 7-day
- *    post-expiry grace window matching shard retention), or
+ *    post-expiry grace window or the exact archived event retention), or
  * 2. `Authorization: Bearer <jwt>` signed with `QUIZ_JWT_SECRET`.
  */
 export async function authenticateResultShardReader(
@@ -32,6 +32,9 @@ export async function authenticateResultShardReader(
     expectedEventId?: string;
     nowMs?: number;
     requireCustomerScope?: boolean;
+    readArchiveResultRetentionUntil?: (
+      eventId: string
+    ) => Promise<number | null>;
   } = {}
 ): Promise<QuizVerifiedBearerUser & { resultRoomId?: string }> {
   const nowMs = options.nowMs ?? Date.now();
@@ -43,10 +46,11 @@ export async function authenticateResultShardReader(
     );
     const ticket = await verifyAdmissionTicket(ticketHeader, {
       secret: ticketSecret,
-      // Allow post-quiz result/leaderboard reads throughout the 7-day shard retention.
+      // Archived reads can use the confirmed persisted-close deadline.
       nowMs,
       expiryGraceMs: RESULT_READ_TICKET_GRACE_MS,
       expectedEventId: options.expectedEventId,
+      readArchiveResultRetentionUntil: options.readArchiveResultRetentionUntil,
     });
     return {
       userId: ticket.userId,

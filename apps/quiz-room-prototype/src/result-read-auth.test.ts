@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   authenticateResultShardReader,
   RESULT_READ_TICKET_GRACE_MS,
@@ -77,5 +77,59 @@ describe('authenticateResultShardReader', () => {
         { nowMs: expiresAtMs + RESULT_READ_TICKET_GRACE_MS + 1 }
       )
     ).rejects.toMatchObject({ code: 'QUIZ_TICKET_EXPIRED', status: 401 });
+  });
+  it('accepts a signed ticket through the exact later archived retention deadline', async () => {
+    const eventId = '11111111-1111-4111-8111-111111111111';
+    const expiresAtMs = 1_760_000_000_000;
+    const oldDeadline = expiresAtMs + RESULT_READ_TICKET_GRACE_MS;
+    const retainedUntilMs = oldDeadline + 60_000;
+    const token = await signAdmissionTicket(
+      {
+        userId: 'user-1',
+        customerId: 'customer-1',
+        merchantId: 'merchant-1',
+        eventId,
+        roomId: 'room',
+        deviceHash: 'device',
+        leaderboardUsername: 'Player',
+        expiresAtMs,
+      },
+      TICKET_SECRET
+    );
+    const request = new Request('https://edge.test/result', {
+      headers: { 'X-Baci-Quiz-Ticket': token },
+    });
+    const readArchiveResultRetentionUntil = vi
+      .fn()
+      .mockResolvedValue(retainedUntilMs);
+    const env = { QUIZ_TICKET_SECRET: TICKET_SECRET };
+
+    await expect(
+      authenticateResultShardReader(request, env, {
+        expectedEventId: eventId,
+        nowMs: oldDeadline + 1_000,
+        readArchiveResultRetentionUntil,
+      })
+    ).resolves.toMatchObject({ eventId, userId: 'user-1' });
+    expect(readArchiveResultRetentionUntil).toHaveBeenCalledExactlyOnceWith(
+      eventId
+    );
+    await expect(
+      authenticateResultShardReader(request, env, {
+        expectedEventId: eventId,
+        nowMs: retainedUntilMs,
+        readArchiveResultRetentionUntil,
+      })
+    ).rejects.toMatchObject({ code: 'QUIZ_TICKET_EXPIRED' });
+
+    readArchiveResultRetentionUntil.mockClear();
+    await expect(
+      authenticateResultShardReader(request, env, {
+        expectedEventId: '22222222-2222-4222-8222-222222222222',
+        nowMs: oldDeadline + 1_000,
+        readArchiveResultRetentionUntil,
+      })
+    ).rejects.toMatchObject({ code: 'QUIZ_TICKET_EXPIRED' });
+    expect(readArchiveResultRetentionUntil).not.toHaveBeenCalled();
   });
 });

@@ -24,7 +24,7 @@ An authorized platform operator with `operations.manage` verifies the event ID, 
 
 ## Publication visibility
 
-Manifest result shards and periodic privacy refreshes use the persisted event close plus seven days for expiry. A seal after the scheduled end keeps the privacy refresh active through the result retention window.
+Manifest result shards and periodic privacy refreshes use the persisted event close plus seven days for expiry. A signed admission ticket can read its published archive through that same deadline. The result gateway uses the exact event’s versioned coordinator marker when the ordinary ticket grace period has elapsed. A seal after the scheduled end keeps the privacy refresh active through the result retention window.
 
 Archive settlement stages each result page and its metadata in both the attempt and event shard namespaces. The Worker then asks PostgreSQL to activate the exact staged version. PostgreSQL rechecks live readiness and transfers the prize or releases the reservation in the same transaction that publishes the origin result. A canonical winner claim can become available at that commit. PostgreSQL rejects a new cancellation once the activation receipt is committed. An activation retry for the same version reuses the immutable award receipt.
 

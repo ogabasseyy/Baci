@@ -59,6 +59,7 @@ import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
 } from './queue-consumer';
+import { readArchiveResultRetention } from './read-archive-result-retention';
 import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
@@ -2021,6 +2022,10 @@ export default {
         const user = await authenticateResultShardReader(request, env, {
           expectedEventId,
           requireCustomerScope: false,
+          readArchiveResultRetentionUntil: (archivedEventId) =>
+            readArchiveResultRetention(archivedEventId, (id) =>
+              getWeurStub(env.EVENT_COORDINATOR, id)
+            ),
         });
         const shardIdx = await computeResultShardIndex(
           attemptId,
@@ -2081,6 +2086,10 @@ export default {
         }
         const user = await authenticateResultShardReader(request, env, {
           expectedEventId: eventId,
+          readArchiveResultRetentionUntil: (archivedEventId) =>
+            readArchiveResultRetention(archivedEventId, (id) =>
+              getWeurStub(env.EVENT_COORDINATOR, id)
+            ),
         });
         if (!user.merchantId || !user.customerId) {
           throw new QuizRoomError(

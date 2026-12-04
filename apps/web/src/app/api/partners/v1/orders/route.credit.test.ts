@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   scopedClient: vi.fn(),
   proof: vi.fn(),
   rateLimit: vi.fn(),
+  warn: vi.fn(),
 }));
+vi.mock('@/lib/logger', () => ({ logger: { warn: mocks.warn } }));
 vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => ({ rpc: mocks.anonRpc }),
 }));
@@ -65,7 +67,6 @@ describe('partner credit order intake', () => {
       403,
       'INVALID_CREDIT_HANDOFF_PROOF',
     ],
-    ['PBC01', 'partner_credit_order_changed', 409, 'ORDER_REVIEW_REQUIRED'],
   ] as const)('returns %s/%s as a credit handoff client error', async (code, message, status, responseCode) => {
     mocks.scopedRpc.mockResolvedValue({ data: null, error: { code, message } });
 
@@ -74,6 +75,40 @@ describe('partner credit order intake', () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({
       error: { code: responseCode },
+    });
+    expect(mocks.anonRpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['partner_quote_economics_invalid', 'partner_quote_economics_invalid'],
+    ['partner_quote_economics_mismatch', 'partner_quote_economics_mismatch'],
+    ['partner_recipient_incomplete', 'partner_recipient_incomplete'],
+    ['partner_credit_order_changed', 'partner_credit_order_changed'],
+    ['partner_order_tax_changed', 'partner_order_tax_changed'],
+    [
+      'partner_order_price_or_items_changed',
+      'partner_order_price_or_items_changed',
+    ],
+    ['unrecognized database message', 'unknown'],
+  ])('logs a safe credit rejection reason for %s', async (message, reason) => {
+    mocks.scopedRpc.mockResolvedValue({
+      data: null,
+      error: { code: 'PBC01', message, details: 'private recipient details' },
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body).toEqual({
+      error: { code: 'ORDER_REVIEW_REQUIRED' },
+      request_id: expect.any(String),
+    });
+    expect(mocks.warn).toHaveBeenCalledExactlyOnceWith({
+      message: 'Partner credit handoff requires review',
+      connectionId: 'crossrem-ogabassey',
+      requestId: body.request_id,
+      reason,
     });
     expect(mocks.anonRpc).not.toHaveBeenCalled();
   });

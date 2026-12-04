@@ -5,6 +5,7 @@ import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { POST as shipOnCredit } from '@/app/api/orders/[id]/ship-on-credit/route';
 import { confirmPaystackDvaByOrderAccount } from '@/lib/payments/confirm-paystack-dva-by-order-account';
+import { GET as readSubmission } from './order-submissions/route';
 import { GET as readOrder } from './orders/[orderId]/route';
 import { POST as submit } from './orders/route';
 import { tokens } from './partner-credit-lifecycle.test-support';
@@ -40,6 +41,12 @@ describe.runIf(fixtureEnabled)(
           201,
           'POST /quotes'
         );
+      const rejectedQuote = await creditQuote();
+      expect(rejectedQuote.quote_id).toMatch(/^[a-f0-9-]{36}$/);
+      fixtureSql(`
+        UPDATE private.partner_delivery_quotes SET snapshot = snapshot - 'merchant_payable_minor'
+        WHERE id = '${rejectedQuote.quote_id}';
+      `);
       const quoted = await creditQuote();
       const credit = {
         quote_id: quoted.quote_id,
@@ -58,12 +65,37 @@ describe.runIf(fixtureEnabled)(
             'Idempotency-Key': key,
           })
         );
+      const rejected = await send(
+        { ...credit, quote_id: rejectedQuote.quote_id },
+        'crossrem-credit-fixture-rejected'
+      );
+      expect(await expectJson(rejected, 409, 'POST /orders')).toMatchObject({
+        error: { code: 'ORDER_REVIEW_REQUIRED' },
+      });
+      expect(
+        fixtureSql(`SELECT count(*) FROM private.partner_order_submissions
+          WHERE quote_id = '${rejectedQuote.quote_id}'`)
+      ).toBe('0');
+
+      // The rejected transaction rolled back its claim on the Square capture.
       const results = await Promise.all([send(), send()]);
       const receipt = await expectJson(results[0], 200, 'POST /orders');
       const replay = await expectJson(results[1], 200, 'POST /orders');
       expect(replay.order_id).toBe(receipt.order_id);
       expect(receipt.order_id).toMatch(/^[a-f0-9-]{36}$/);
       const orderId = String(receipt.order_id);
+      const lookup = await readSubmission(
+        request(
+          'partners/v1/order-submissions?partner_order_id=crossrem-fixture-order',
+          tokens.creditOrder
+        )
+      );
+      expect(
+        await expectJson(lookup, 200, 'GET /order-submissions')
+      ).toMatchObject({
+        status: 'accepted',
+        order_id: orderId,
+      });
       expect(
         fixtureSql(`SELECT payment_status, is_credit_order, total::numeric(10,2), billing_company_name,
       purchase_order_reference FROM public.orders WHERE id = '${orderId}'`)

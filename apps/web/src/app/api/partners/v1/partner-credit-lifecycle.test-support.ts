@@ -45,7 +45,13 @@ vi.mock('@/lib/payments/persist-paystack-dva-assignment', () => ({
     return null;
   },
 }));
-vi.mock('./partner-profiles', () => {
+vi.mock('./partner-profiles', async (importOriginal) => {
+  const { getPartnerProfiles } =
+    await importOriginal<typeof import('./partner-profiles')>();
+  const profile = getPartnerProfiles().find(
+    ({ id }) => id === 'crossrem-ogabassey'
+  );
+  if (!profile) throw new Error('CrossRem partner profile is missing');
   const listings = [
     {
       listing_id: 'fixture-new-phone',
@@ -68,8 +74,7 @@ vi.mock('./partner-profiles', () => {
   return {
     getPartnerProfiles: () => [
       {
-        id: 'crossrem-ogabassey',
-        merchantId: creditMerchantId,
+        ...profile,
         credentials: [
           { token: tokens.creditQuote, scopes: ['quotes:write'] },
           {

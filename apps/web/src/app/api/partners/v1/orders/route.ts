@@ -10,6 +10,15 @@ import { orderSchema } from '@/schemas/partner-order-submission';
 import { authorizePartnerProfile } from '../partner-profile';
 import { getPartnerProfiles } from '../partner-profiles';
 
+const creditReviewReasons = new Set([
+  'partner_quote_economics_invalid',
+  'partner_quote_economics_mismatch',
+  'partner_recipient_incomplete',
+  'partner_credit_order_changed',
+  'partner_order_tax_changed',
+  'partner_order_price_or_items_changed',
+]);
+
 export async function POST(request: Request) {
   const requestId = randomUUID();
   const headers = { 'Cache-Control': 'private, no-store' };
@@ -113,6 +122,14 @@ export async function POST(request: Request) {
     )
       return invalid(409, 'QUOTE_EXPIRED');
     if (credit && error?.code === 'PBC01') {
+      logger.warn({
+        message: 'Partner credit handoff requires review',
+        connectionId,
+        requestId,
+        reason: creditReviewReasons.has(error.message)
+          ? error.message
+          : 'unknown',
+      });
       return invalid(409, 'ORDER_REVIEW_REQUIRED');
     }
     if (

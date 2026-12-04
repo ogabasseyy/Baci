@@ -140,12 +140,13 @@ paths:
         '409':
           description: >-
             Payment amount mismatch, expired credit quote, order terms changed, or a conflict with a previous submission.
-            For Ship on Credit, ORDER_REVIEW_REQUIRED rejects the handoff without creating an order or submission receipt.
+            For Ship on Credit, ORDER_REVIEW_REQUIRED and QUOTE_EXPIRED roll back the submission and release its
+            claim on the Square reference.
             Check the recipient, delivery address, items, and quoted totals. Correct the request and obtain a fresh quote
             if the address or order terms changed or the API returned QUOTE_EXPIRED. For a corrected submission, use a new
             idempotency key and retain the original partner order and Square payment references.
-            A Square payment reference can belong to only one credit handoff per merchant connection.
-            Reusing it for a different handoff returns ORDER_CONFLICT.
+            An accepted handoff reserves its Square reference per merchant connection.
+            Reusing a reserved reference with a changed request returns ORDER_CONFLICT.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}

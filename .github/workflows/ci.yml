@@ -465,6 +465,10 @@ jobs:
           SUPABASE_CLI_SHA256: 31ee8a152e9c8c8eddae072c6bc7c9119748a96c8cdaf21a6d31c9ce7e62cc18
           SUPABASE_CLI_VERSION: 2.111.0
         run: bash .github/scripts/install-supabase-replay-toolchain.sh
+      - name: Verify Worker ranking and candidate signatures in PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/18/bin
+        run: pnpm --filter @baci/quiz-room-prototype test:ranking-parity
       # The ~50 s pinned-image download runs while the PostgreSQL suites below run; the
       # "Prepare pinned Supabase database image" step waits for it before the replay needs it.
       - name: Start pinned Supabase database image download

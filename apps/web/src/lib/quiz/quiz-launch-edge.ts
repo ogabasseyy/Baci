@@ -8,6 +8,7 @@ import {
   isQuizEdgeProvisioningConfigured,
   provisionQuizEdgeRooms,
   type QuizEdgeLaunchConfig,
+  type QuizSettlementVersion,
   rollbackQuizEdgeDraftBackendMode,
 } from '@/lib/quiz/quiz-edge-provision';
 
@@ -16,6 +17,7 @@ export type QuizEdgeLaunchOutcome =
   | { code: string; message: string; ok: false };
 
 export type QuizLaunchedWithBackend = QuizDraftEvent & {
+  admission_settlement_version?: string;
   backend_mode?: string;
   expected_room_count?: number | null;
 };
@@ -27,7 +29,9 @@ export async function findLaunchedMerchantQuizWithBackendV2(args: {
 }): Promise<QuizLaunchedWithBackend | null> {
   const { data, error } = await args.supabase
     .from('quiz_events')
-    .select('id, slug, status, title, backend_mode, expected_room_count')
+    .select(
+      'id, slug, status, title, backend_mode, expected_room_count, admission_settlement_version'
+    )
     .eq('id', args.eventId)
     .eq('merchant_id', args.merchantId)
     .eq('contract_version', 2)
@@ -36,10 +40,12 @@ export async function findLaunchedMerchantQuizWithBackendV2(args: {
 
   if (error || !isQuizDraftEvent(data)) return null;
   const row = data as {
+    admission_settlement_version?: string;
     backend_mode?: unknown;
     expected_room_count?: unknown;
   };
   return {
+    admission_settlement_version: row.admission_settlement_version,
     ...(typeof row.backend_mode === 'string'
       ? { backend_mode: row.backend_mode }
       : {}),
@@ -56,7 +62,8 @@ export async function findLaunchedMerchantQuizWithBackendV2(args: {
 
 export function resolveAlreadyLaunchedEdgeResult(
   alreadyLaunched: QuizLaunchedWithBackend,
-  expectedRoomCount: number
+  expectedRoomCount: number,
+  version: QuizSettlementVersion = 'v1_pg_admissions'
 ): QuizEdgeLaunchOutcome {
   if (alreadyLaunched.backend_mode !== 'edge_rooms') {
     return {
@@ -64,6 +71,17 @@ export function resolveAlreadyLaunchedEdgeResult(
       message:
         'This quiz is already launched on Standard Postgres and cannot be switched to Edge Rooms.',
       ok: false,
+    };
+  }
+  if (
+    (alreadyLaunched.admission_settlement_version ?? 'v1_pg_admissions') !==
+    version
+  ) {
+    return {
+      ok: false,
+      code: 'QUIZ_SETTLEMENT_VERSION_LOCKED',
+      message:
+        'This quiz is already launched with a different settlement version.',
     };
   }
   if (alreadyLaunched.expected_room_count !== expectedRoomCount) {
@@ -92,6 +110,7 @@ export function resolveAlreadyLaunchedEdgeResult(
 export async function prepareEdgeRoomsBeforeLaunch(args: {
   eventId: string;
   expectedRoomCount: number;
+  admissionSettlementVersion?: QuizSettlementVersion;
   launchConfig: QuizEdgeLaunchConfig;
   merchantId: string;
   supabase: QuizSupabaseClient;
@@ -109,6 +128,7 @@ export async function prepareEdgeRoomsBeforeLaunch(args: {
     eventId: args.eventId,
     expectedRoomCount: args.expectedRoomCount,
     launchConfig: args.launchConfig,
+    admissionSettlementVersion: args.admissionSettlementVersion,
     merchantId: args.merchantId,
     supabase: args.supabase,
   });
@@ -123,7 +143,8 @@ export async function prepareEdgeRoomsBeforeLaunch(args: {
     if (alreadyLaunched) {
       return resolveAlreadyLaunchedEdgeResult(
         alreadyLaunched,
-        args.expectedRoomCount
+        args.expectedRoomCount,
+        args.admissionSettlementVersion
       );
     }
   }
@@ -137,6 +158,7 @@ export async function prepareEdgeRoomsBeforeLaunch(args: {
 export async function resolveLateEdgeLaunchFallback(args: {
   eventId: string;
   expectedRoomCount: number;
+  admissionSettlementVersion?: QuizSettlementVersion;
   merchantId: string;
   raceLabel: string;
   supabase: QuizSupabaseClient;
@@ -149,7 +171,8 @@ export async function resolveLateEdgeLaunchFallback(args: {
   if (!alreadyLaunched) return null;
   const resolved = resolveAlreadyLaunchedEdgeResult(
     alreadyLaunched,
-    args.expectedRoomCount
+    args.expectedRoomCount,
+    args.admissionSettlementVersion
   );
   if (!resolved.ok) {
     logger.warn({

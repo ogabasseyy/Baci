@@ -141,7 +141,9 @@ describe('syncFinalizedEdgeQuizShards privacy & cancellation', () => {
           merchant_id: 'merch-1',
           mode: 'live',
           status: 'completed',
+          admission_settlement_version: 'v1_pg_admissions',
           ends_at: '2026-12-01T09:15:00.000Z',
+          edge_persisted_close_at: '2026-12-01T09:16:00.000Z',
           question_count: 10,
         },
       ],
@@ -196,6 +198,7 @@ describe('syncFinalizedEdgeQuizShards privacy & cancellation', () => {
     expect(privacyBodies).toContainEqual(
       expect.objectContaining({
         eventId: 'evt-4',
+        retentionExpiresAtMs: Date.parse('2026-12-08T09:15:00.000Z'),
         suppressedAttemptIds: ['att-suppressed-later'],
         deletedCustomerIds: [],
         mode: 'append',

@@ -11,11 +11,12 @@ import type { QuizServiceOptions, QuizV2Result } from './quiz-types';
 export interface FetchQuizResultInput extends QuizServiceOptions {
   attemptId: string;
   expectedUserId: string;
+  eventId?: string | null;
 }
 
 async function fetchQuizResultFromEdge(
-  attemptId: string,
-  expectedUserId: string
+  { attemptId, expectedUserId, eventId }: FetchQuizResultInput,
+  resultPath: string
 ): Promise<QuizV2Result | null> {
   const edgeSession = await resolveQuizEdgeSessionForAttempt(
     attemptId,
@@ -24,6 +25,7 @@ async function fetchQuizResultFromEdge(
   if (
     !edgeSession ||
     edgeSession.expectedUserId !== expectedUserId ||
+    (eventId && edgeSession.eventId !== eventId) ||
     !isSafeQuizEdgeBaseUrl(edgeSession.edgeBaseUrl)
   ) {
     return null;
@@ -54,10 +56,11 @@ async function fetchQuizResultFromEdge(
     controller.abort();
   }, QUIZ_EDGE_READ_TIMEOUT_MS);
   try {
-    const response = await fetch(
-      `${edgeSession.edgeBaseUrl}/api/quiz/attempts/${encodeURIComponent(attemptId)}/result`,
-      { method: 'GET', headers, signal: controller.signal }
-    );
+    const response = await fetch(`${edgeSession.edgeBaseUrl}${resultPath}`, {
+      method: 'GET',
+      headers,
+      signal: controller.signal,
+    });
     if (!response.ok) {
       if (response.status !== 404) {
         console.warn('[quiz-edge] result read fallback', {
@@ -91,16 +94,17 @@ async function fetchQuizResultFromEdge(
   }
 }
 
-export async function fetchQuizResult({
-  attemptId,
-  baseUrl,
-  expectedUserId,
-}: FetchQuizResultInput): Promise<QuizV2Result> {
-  const edgeResult = await fetchQuizResultFromEdge(attemptId, expectedUserId);
+export async function fetchQuizResult(
+  input: FetchQuizResultInput
+): Promise<QuizV2Result> {
+  const { attemptId, baseUrl, eventId, expectedUserId } = input;
+  const eventQuery = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
+  const resultPath = `/api/quiz/attempts/${encodeURIComponent(attemptId)}/result${eventQuery}`;
+  const edgeResult = await fetchQuizResultFromEdge(input, resultPath);
   if (edgeResult) return edgeResult;
 
   return requestQuizV2(
-    `/api/quiz/attempts/${encodeURIComponent(attemptId)}/result`,
+    resultPath,
     { method: 'GET' },
     quizV2ResultResponseSchema,
     { baseUrl, expectedUserId }

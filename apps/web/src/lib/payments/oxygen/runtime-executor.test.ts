@@ -47,16 +47,15 @@ describe('selfie link recovery', () => {
   };
 
   it.each([
-    'DONE',
-    'PROCESSING',
-    'NOT_DONE',
-  ] as const)('reads KYC for the same application after the already-completed rejection (%s)', async (selfieStatus) => {
+    ['DONE', 'Selfie validation done'],
+    ['DONE', '  Selfie  validation done. '],
+    ['PROCESSING', 'Selfie validation done'],
+    ['NOT_DONE', 'Selfie validation done'],
+  ] as const)('reads KYC for the same application after the already-completed rejection (%s, %s)', async (selfieStatus, message) => {
     const kyc = { ...context.state.kyc, selfie_status: selfieStatus };
     const fetch = vi
       .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(
-        Response.json({ message: 'Selfie validation done' }, { status: 400 })
-      )
+      .mockResolvedValueOnce(Response.json({ message }, { status: 400 }))
       .mockResolvedValueOnce(Response.json(kyc));
     const provider = createOxygenProvider({
       token: async () => 'test-token',
@@ -106,6 +105,28 @@ describe('selfie link recovery', () => {
       executeOxygenAction(saved, { action: 'selfie_link' }, provider, new Set())
     ).rejects.toBeInstanceOf(OxygenProviderFailure);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces a failed KYC lookup without confirming the selfie', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ message: 'Selfie validation done' }, { status: 400 })
+      )
+      .mockResolvedValueOnce(
+        Response.json({ message: 'Unavailable' }, { status: 503 })
+      );
+    const provider = createOxygenProvider({
+      token: async () => 'test-token',
+      environment: 'staging',
+      fetch,
+    });
+    await expect(
+      executeOxygenAction(saved, { action: 'selfie_link' }, provider, new Set())
+    ).rejects.toMatchObject({
+      diagnostic: { operation: 'kyc', httpStatus: 503 },
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
 

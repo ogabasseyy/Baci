@@ -148,8 +148,11 @@ export async function executeOxygenAction(
           failure.outcome !== 'rejected' ||
           failure.diagnostic?.operation !== 'selfie' ||
           failure.diagnostic.httpStatus !== 400 ||
-          failure.diagnostic.providerMessage?.trim().toLowerCase() !==
-            'selfie validation done'
+          failure.diagnostic.providerMessage
+            ?.trim()
+            .replace(/\s+/g, ' ')
+            .replace(/[.!?]+$/, '')
+            .toLowerCase() !== 'selfie validation done'
         ) {
           throw failure;
         }

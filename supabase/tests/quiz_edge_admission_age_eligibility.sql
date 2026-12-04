@@ -1,6 +1,14 @@
 BEGIN;
 SET LOCAL session_replication_role = replica;
 
+INSERT INTO auth.users (id, email)
+VALUES
+  ('ad300000-0000-4000-8000-000000000011','merchant-one@example.invalid'),
+  ('ad300000-0000-4000-8000-000000000012','merchant-two@example.invalid'),
+  ('ad300000-0000-4000-8000-000000000031','adult@example.invalid'),
+  ('ad300000-0000-4000-8000-000000000032','other-adult@example.invalid'),
+  ('ad300000-0000-4000-8000-000000000033','never-adult@example.invalid');
+
 INSERT INTO public.merchants (id, user_id, email, business_name, slug, payout_currency)
 VALUES
   ('ad300000-0000-4000-8000-000000000001','ad300000-0000-4000-8000-000000000011',

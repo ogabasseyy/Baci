@@ -167,7 +167,7 @@ it('backs off room retries without waking archive settlement before all rooms ar
     setAlarm: vi.fn(async (at: number | Date) => {
       next = Number(at);
     }),
-    get: vi.fn(),
+    get: vi.fn(async (_key: string) => undefined),
   };
   const archiveStep = vi.fn();
   const coordinator = Object.assign(
@@ -187,6 +187,9 @@ it('backs off room retries without waking archive settlement before all rooms ar
   next = null;
   await coordinator.alarm();
   expect(ctxStorage.setAlarm).toHaveBeenNthCalledWith(2, now + 30_000);
-  expect(ctxStorage.get).not.toHaveBeenCalled();
+  expect(ctxStorage.get.mock.calls).toEqual([
+    ['source-control-event'],
+    ['source-control-event'],
+  ]);
   expect(archiveStep).not.toHaveBeenCalled();
 });

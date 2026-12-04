@@ -1,3 +1,4 @@
+import { assertAdmissionEligible } from './assert-admission-eligible';
 import {
   computeAttemptBundleChecksumSha256,
   type PackedMessageWithMetrics,
@@ -31,6 +32,7 @@ import {
   quizAnswerKeyHash,
   sha256Hex,
 } from './crypto';
+import { getRoomAdmissionConfig } from './room-admission-config';
 import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
 import type { ArchiveProgress } from './room-archive-types';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
@@ -40,6 +42,7 @@ import {
   readManifestAttemptPendingAt,
 } from './room-manifest-recovery';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
+import { usesEdgeAdmissions } from './uses-edge-admissions';
 
 interface SelectedQuestionPlan {
   questionId: string;
@@ -381,6 +384,14 @@ export class QuizRoomEngine {
         this.variantIndex.set(variant.id, variant);
       }
     }
+  }
+
+  usesEdgeAdmissions() {
+    return usesEdgeAdmissions(this.requireConfigSync());
+  }
+
+  getAdmissionConfig() {
+    return getRoomAdmissionConfig(this.requireConfigSync(), this.roomId);
   }
 
   private requireConfigSync(): QuizEventConfig {
@@ -879,7 +890,6 @@ export class QuizRoomEngine {
   startAttempt(input: StartAttemptInput): QuizWireAttemptResponse {
     this.appCounters.roomRequests += 1;
     const nowMs = input.nowMs ?? Date.now();
-    this.controlState.assertFreshForNewStart(nowMs);
 
     if (input.ticket.roomId !== this.roomId) {
       throw new QuizRoomError(
@@ -891,6 +901,17 @@ export class QuizRoomEngine {
 
     return this.storage.transactionSync(() => {
       const config = this.requireConfigSync();
+      const edgeAdmissionEnabled = usesEdgeAdmissions(config);
+      if (edgeAdmissionEnabled) {
+        assertAdmissionEligible(
+          this.controlState.getSnapshot(),
+          input.ticket,
+          nowMs
+        );
+      } else {
+        this.controlState.assertFreshForNewStart(nowMs);
+      }
+
       const alarmState = this.getAlarmStateSync(config);
 
       if (input.ticket.eventId !== config.eventId) {
@@ -916,6 +937,13 @@ export class QuizRoomEngine {
         input.acceptedRulesVersion !== config.rulesVersion
       ) {
         throw new QuizRoomError('QZ400', 'quiz_rules_acceptance_required', 400);
+      }
+      if (edgeAdmissionEnabled && input.ticket.expiresAtMs < config.endsAtMs) {
+        throw new QuizRoomError(
+          'QUIZ_PASS_INVALID',
+          'Refresh your quiz player pass',
+          401
+        );
       }
       if (
         config.mode === 'test' &&

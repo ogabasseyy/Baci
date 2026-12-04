@@ -21,7 +21,9 @@ import {
   type FreezeCompatibilityParams,
 } from './coordinator-provisioning';
 import { sha256Hex } from './crypto';
+import type { SourceControl } from './read-source-control';
 import { selectRoomsForSeal } from './select-rooms-for-seal';
+import { SourceControlStore } from './source-control';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 export type { RoomArchivePending } from './coordinator-archive-checkpoint';
@@ -81,6 +83,7 @@ export class EventCoordinatorEngine {
   private readonly roomClient: CoordinatorRoomClient;
   private readonly provisioning: CoordinatorProvisioningStore;
   private readonly lifecycle: CoordinatorLifecycleDriver;
+  private readonly sourceControl: SourceControlStore;
   private readonly privacyStore: CoordinatorPrivacyStore;
   private schemaInitialized = false;
 
@@ -90,6 +93,7 @@ export class EventCoordinatorEngine {
   }) {
     this.storage = options.storage;
     this.roomClient = options.roomClient;
+    this.sourceControl = new SourceControlStore(options.storage);
     this.privacyStore = new CoordinatorPrivacyStore(options.storage);
     this.provisioning = new CoordinatorProvisioningStore({
       storage: options.storage,
@@ -169,10 +173,17 @@ export class EventCoordinatorEngine {
   }
 
   getControlState(eventId: string): QuizControlStateSnapshot | null {
-    return this.privacyStore.applyOverlay(
+    return this.sourceControl.apply(
       eventId,
-      this.getAuthoritativeControlState(eventId)
+      this.privacyStore.applyOverlay(
+        eventId,
+        this.getAuthoritativeControlState(eventId)
+      )
     );
+  }
+
+  recordSourceControl(eventId: string, snapshot: SourceControl) {
+    this.sourceControl.record(eventId, snapshot);
   }
 
   setControlState(
@@ -233,7 +244,7 @@ export class EventCoordinatorEngine {
         eventId,
         JSON.stringify(next)
       );
-      return this.privacyStore.applyOverlay(eventId, next) ?? next;
+      return this.getControlState(eventId) ?? next;
     });
   }
 

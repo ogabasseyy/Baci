@@ -38,7 +38,8 @@ export function eventsPreflightResponse(): Response {
     headers: {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'X-Baci-Quiz-Ticket, Content-Type',
+      'Access-Control-Allow-Headers':
+        'X-Baci-Quiz-Ticket, X-Baci-Quiz-Pass-Version, Content-Type',
       'Access-Control-Max-Age': '600',
     },
   });
@@ -88,20 +89,17 @@ async function assertEventsCustomerNotDeleted(
       `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
       { method: 'GET' }
     );
-    if (csRes.status === 404) {
-      deletedIds = new Set();
-    } else if (!csRes.ok) {
+    if (!csRes.ok) {
       throw new QuizRoomError(
         'QUIZ_CONTROL_STATE_UNAVAILABLE',
         'Unable to verify customer revocation state',
         503
       );
-    } else {
-      const snap = (await csRes.json()) as { deletedCustomerIds?: string[] };
-      deletedIds = new Set(
-        Array.isArray(snap.deletedCustomerIds) ? snap.deletedCustomerIds : []
-      );
     }
+    const snap = (await csRes.json()) as { deletedCustomerIds?: string[] };
+    deletedIds = new Set(
+      Array.isArray(snap.deletedCustomerIds) ? snap.deletedCustomerIds : []
+    );
     if (deletedCustomersCache.size >= MAX_CACHED_REVOCATIONS) {
       const oldest = deletedCustomersCache.keys().next().value;
       if (oldest !== undefined) deletedCustomersCache.delete(oldest);
@@ -178,14 +176,16 @@ export async function handleEdgeEventsGet(
   if (snapshot.hasActiveTestEvents) {
     headers['X-Baci-Quiz-Has-Test-Events'] = '1';
   }
-  return deps.jsonResponse(
-    projectEventsSnapshotAtTime(snapshot, nowMs, {
-      limit: normLimit,
-      offset: normOffset,
-    }),
-    200,
-    headers
-  );
+  const page = projectEventsSnapshotAtTime(snapshot, nowMs, {
+    limit: normLimit,
+    offset: normOffset,
+  });
+  if (request.headers.get('X-Baci-Quiz-Pass-Version') !== 'bqp1') {
+    page.events = page.events.map(
+      ({ edgeAdmissionEnabled: _admission, ...event }) => event
+    );
+  }
+  return deps.jsonResponse(page, 200, headers);
 }
 
 function forbiddenStore() {

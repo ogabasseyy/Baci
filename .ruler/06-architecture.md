@@ -3,6 +3,8 @@
 ## ADR-001: Supabase over Firebase
 We use Supabase for PostgreSQL, RLS, and open source. Do NOT suggest migrating to Firebase or adding Firebase SDK.
 
+Owner-approved exception (2026-12-04). The Ogabassey mobile-storefront quiz bridge may link `FirebaseAppCheck` on iOS and `firebase-appcheck-playintegrity` on Android solely to mint limited-use App Check tokens for quiz attestation. This approval covers those two native libraries and the quiz bridge. Follow the `docs/runbooks/quiz-edge-admission.md` before enabling live admission.
+
 ## ADR-002: Biome over ESLint
 We migrated from ESLint to Biome. Do NOT add `.eslintrc` files or suggest ESLint plugins.
 

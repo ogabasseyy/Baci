@@ -2,80 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { QuizAdmissionTicket, QuizEventConfig } from '../src/contracts';
 import {
   createEmptyControlState,
   QuizControlStateStore,
 } from '../src/control-state';
-import { md5Hex, quizAnswerKeyHash } from '../src/crypto';
+import { md5Hex } from '../src/crypto';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { QuizRoomEngine } from '../src/room-do';
+import {
+  buildEventConfig,
+  makeTicket,
+} from '../src/room-gameplay.test-support';
 import { signAdmissionTicket, verifyAdmissionTicket } from '../src/ticket';
 
 const TICKET_SECRET = 'test-stage1-hmac-secret-2026';
-
-async function buildEventConfig(
-  overrides?: Partial<QuizEventConfig>
-): Promise<QuizEventConfig> {
-  const correctHash = await quizAnswerKeyHash('opt-a');
-  const slots = Array.from({ length: 10 }, (_, idx) => {
-    const slotNum = idx + 1;
-    const slotId = `00000000-0000-4000-8000-${String(slotNum).padStart(12, '0')}`;
-    return {
-      id: slotId,
-      slotIndex: slotNum,
-      active: true,
-      variants: [1, 2, 3].map((vNum) => ({
-        id: `10000000-0000-4000-8000-${String(slotNum * 10 + vNum).padStart(12, '0')}`,
-        slotId,
-        prompt: `Question ${slotNum} variant ${vNum}?`,
-        options: [
-          { id: 'opt-a', label: 'Option A' },
-          { id: 'opt-b', label: 'Option B' },
-          { id: 'opt-c', label: 'Option C' },
-          { id: 'opt-d', label: 'Option D' },
-        ],
-        answerKeyHash: correctHash,
-        active: true,
-      })),
-    };
-  });
-
-  return {
-    eventId: 'evt-stage1-001',
-    merchantId: 'merch-ogabassey',
-    mode: 'live',
-    contractVersion: 2,
-    rulesVersion: 'live-v1',
-    questionCount: 10,
-    timePerQuestionSeconds: 10,
-    maxAttempts: 1,
-    startsAtMs: 1_700_000_000_000,
-    endsAtMs: 1_700_000_120_000,
-    status: 'active',
-    slots,
-    retentionPeriodMs: 60_000,
-    ...overrides,
-  };
-}
-
-function makeTicket(
-  overrides?: Partial<QuizAdmissionTicket>
-): QuizAdmissionTicket {
-  return {
-    userId: 'user-1',
-    customerId: 'cust-1',
-    merchantId: 'merch-ogabassey',
-    eventId: 'evt-stage1-001',
-    roomId: 'room-001',
-    deviceHash: 'a'.repeat(64),
-    leaderboardUsername: 'AdaLovelace',
-    expiresAtMs: 1_700_000_200_000,
-    admissionId: 'adm-1',
-    mode: 'live',
-    ...overrides,
-  };
-}
 
 const tempDirs: string[] = [];
 
@@ -273,8 +213,17 @@ describe('QuizRoomEngine gameplay, deadlines, restarts, and SQLite counters', ()
       nowMs: 1_700_000_012_500,
     });
     // Still on Q2 with Q2's original issuedAt (clock NOT reset!)
+    expect(retryQ1.attemptId).toBe(s1.attemptId);
+    expect(retryQ1.question?.deadlineAt).toBe(q2.deadlineAt);
     expect(retryQ1.question?.id).toBe(q2.id);
     expect(retryQ1.question?.issuedAt).toBe(q2.issuedAt);
+
+    expect(() =>
+      room.resumeAttempt(
+        { ...ticket, deviceHash: 'different-device' },
+        1_700_000_013_000
+      )
+    ).toThrow('quiz_device_binding_required');
 
     // Resume check also returns Q2 without resetting clock
     const resumed = room.resumeAttempt(ticket, 1_700_000_013_000);

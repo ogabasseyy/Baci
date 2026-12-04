@@ -1,5 +1,6 @@
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
+import { confirmQuizAdmissionLaunch } from '@/lib/quiz/confirm-quiz-admission-launch';
 import { quizArchiveLaunchApprovalRequired } from '@/lib/quiz/quiz-archive-launch-approval';
 import { syncMerchantQuizEventsSnapshotToEdge } from '@/lib/quiz/quiz-edge-events-snapshot';
 import {
@@ -72,6 +73,7 @@ export async function POST(request: NextRequest) {
         supabase: context.supabase,
       });
       if (alreadyLaunched) {
+        await confirmQuizAdmissionLaunch(parsedV2.data);
         scheduleEdgeSnapshotSync();
         return NextResponse.json({ event: alreadyLaunched }, { status: 200 });
       }

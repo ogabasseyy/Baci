@@ -17,6 +17,9 @@ export const mockFetch = jest.fn<FetchImplementation>();
 export const mockGetSession = jest.fn<() => Promise<MockSessionResult>>();
 export const mockGetUser = jest.fn<() => Promise<MockUserResult>>();
 export const mockLogWarn = jest.fn();
+export const mockAuthState = jest.fn<() => { user: { id: string } | null }>();
+export const mockResolveTicket = jest.fn<() => Promise<string | null>>();
+export const mockFetchEdgeEvents = jest.fn<() => Promise<unknown[] | null>>();
 export const mockConfig = {
   MERCHANT_ID: '',
   MERCHANT_SLUG: 'ogabassey',
@@ -48,6 +51,15 @@ jest.mock('expo-constants', () => ({
 }));
 
 jest.mock('@/lib/config', () => ({ CONFIG: mockConfig }));
+jest.mock('@/services/quiz-edge-session', () => ({
+  resolveActiveQuizEdgeTicket: mockResolveTicket,
+}));
+jest.mock('@/services/quiz-edge-events', () => ({
+  fetchQuizEventsFromEdge: mockFetchEdgeEvents,
+}));
+jest.mock('@/stores/auth-store', () => ({
+  useAuthStore: { getState: mockAuthState },
+}));
 
 jest.mock('@/lib/supabase', () => ({
   supabase: {
@@ -78,6 +90,9 @@ export function resetQuizServiceMocks() {
   mockGetSession.mockReset();
   mockGetUser.mockReset();
   mockLogWarn.mockReset();
+  mockAuthState.mockReset().mockReturnValue({ user: null });
+  mockResolveTicket.mockReset();
+  mockFetchEdgeEvents.mockReset();
   mockExpoConstants.expoConfig = {
     extra: {
       merchantId: 'merchant-1',

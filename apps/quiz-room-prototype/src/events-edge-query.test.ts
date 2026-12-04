@@ -118,4 +118,110 @@ describe('events-edge-query', () => {
       )
     ).rejects.toMatchObject({ status: 403, code: 'QUIZ_CUSTOMER_DELETED' });
   });
+
+  it('refuses to cache an absent coordinator as a clean revocation observation', async () => {
+    const merchantId = '22222222-2222-4222-8222-222222222222';
+    const url = new URL(
+      `https://edge.test/api/quiz/events?merchantId=${merchantId}`
+    );
+    const ticket = await signAdmissionTicket(
+      {
+        merchantId,
+        eventId: 'event',
+        customerId: 'deleted-customer',
+        userId: 'user',
+        roomId: 'room',
+        deviceHash: 'device',
+        leaderboardUsername: 'Ada',
+        expiresAtMs: Date.now() + 60_000,
+      },
+      'secret-123456'
+    );
+    const request = new Request(url, {
+      headers: { 'X-Baci-Quiz-Ticket': ticket },
+    });
+    const read = vi.fn(async () => new Response(null, { status: 404 }));
+    const schedule = vi.fn(async () =>
+      Response.json({ merchantId, events: [], updatedAtMs: Date.now() })
+    );
+    const readEvents = () =>
+      handleEdgeEventsGet(request, url, {
+        ticketSecret: 'secret-123456',
+        getCoordinatorStub: (key) => ({
+          fetch: key === 'event' ? read : schedule,
+        }),
+        jsonResponse: (data, status, headers) =>
+          Response.json(data, { status, headers }),
+      });
+    await expect(readEvents()).rejects.toMatchObject({
+      status: 503,
+      code: 'QUIZ_CONTROL_STATE_UNAVAILABLE',
+    });
+    expect(schedule).not.toHaveBeenCalled();
+
+    read.mockResolvedValueOnce(
+      Response.json({ deletedCustomerIds: ['deleted-customer'] })
+    );
+    await expect(readEvents()).rejects.toMatchObject({
+      status: 403,
+      code: 'QUIZ_CUSTOMER_DELETED',
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns admission metadata only for opted-in schedule requests', async () => {
+    const nowMs = Date.now();
+    const merchantId = '22222222-2222-4222-8222-222222222222';
+    const eventId = '11111111-1111-4111-8111-111111111111';
+    const ticket = await signAdmissionTicket(
+      {
+        merchantId,
+        customerId: 'customer',
+        userId: 'user',
+        eventId,
+        roomId: 'room',
+        deviceHash: 'device',
+        leaderboardUsername: 'Ada',
+        expiresAtMs: nowMs + 60_000,
+      },
+      'secret-123456'
+    );
+    const url = new URL(
+      `https://edge.test/api/quiz/events?merchantId=${merchantId}`
+    );
+    const deps = {
+      ticketSecret: 'secret-123456',
+      getCoordinatorStub: () => ({
+        fetch: async (input: RequestInfo | URL) =>
+          String(input).includes('/internal/control-state')
+            ? Response.json({ deletedCustomerIds: [] })
+            : Response.json({
+                merchantId,
+                updatedAtMs: nowMs,
+                events: [
+                  { id: eventId, status: 'active', edgeAdmissionEnabled: true },
+                ],
+              }),
+      }),
+      jsonResponse: (data: unknown, status?: number, headers?: HeadersInit) =>
+        Response.json(data, { status, headers }),
+    };
+    for (const optIn of [false, true]) {
+      const headers = {
+        'X-Baci-Quiz-Ticket': ticket,
+        ...(optIn ? { 'X-Baci-Quiz-Pass-Version': 'bqp1' } : {}),
+      };
+      const response = await handleEdgeEventsGet(
+        new Request(url, { headers }),
+        url,
+        deps
+      );
+      expect(response.status).toBe(200);
+      const { events } = (await response.json()) as {
+        events: { edgeAdmissionEnabled?: boolean }[];
+      };
+      expect(events).toHaveLength(1);
+      expect(events[0]?.edgeAdmissionEnabled).toBe(optIn ? true : undefined);
+    }
+  });
 });

@@ -34,3 +34,11 @@ it.each([
       .isolatesShoppingHistory
   ).toBe(false);
 });
+it('keeps an unmarked local-currency ceiling in shopping history', () => {
+  const classified = classifyOgabasseyChatTurn({
+    role: 'user',
+    content: 'Keep both under 1000000',
+  });
+  expect(classified.currentPersonal).toBe(false);
+  expect(classified.isolatesShoppingHistory).toBe(false);
+});

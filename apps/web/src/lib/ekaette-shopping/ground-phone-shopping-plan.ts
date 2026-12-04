@@ -1,4 +1,5 @@
 import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
+import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
@@ -109,7 +110,11 @@ export function groundPhoneShoppingPlan({
   const noOptions = parsePhoneOptions('');
   const namedPeer =
     priorPair && named.length === 1 ? named[0].model : undefined;
+  const mixed = namedPeer
+    ? getMixedPhoneComparisonClauses(text, named[0], models)
+    : undefined;
   function optionsFor(index: number) {
+    if (mixed) return parsePhoneOptions(mixed[index]);
     if (named.length === 2 && !SHARED.test(text))
       return getOgabasseyComparisonOptions(text, named, index);
     if (namedPeer && namedPeer !== models[index] && !SHARED.test(text))

@@ -61,6 +61,28 @@ it('defers a comparison asking for more than one specs topic', () => {
   ).toBeNull();
 });
 
+it('keeps mixed ordinal and named changes on their own phones', () => {
+  const prior = {
+    version: 1 as const,
+    targets: [
+      { ...phone, model: 'iphone 15' },
+      { ...galaxy, model: 'galaxy s24' },
+    ],
+    budget: null,
+  };
+  const result = groundPhoneShoppingPlan({
+    latest: 'Compare them: make the first one 256GB and Galaxy S24 black',
+    plan: { ...lookup, intent: 'compare', targets: [phone, galaxy] },
+    prior,
+  });
+  expect(
+    result?.targets.map(({ storage, colors }) => [storage, colors])
+  ).toEqual([
+    [[256], []],
+    [[], ['black']],
+  ]);
+});
+
 it('overlays requested storage and condition while discarding unsupported colors', () => {
   const grounded = groundPhoneShoppingPlan({
     latest: 'Show me a used 256GB iPhone 15',

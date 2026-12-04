@@ -1,5 +1,6 @@
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
+import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonBudgets } from '@/app/api/chat/get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
@@ -122,10 +123,39 @@ export function preserveShoppingBudgets(
     referencesPreviousComparison(normalized) &&
     NAMED_CEILING.test(normalized.slice(named[0].end))
   ) {
-    const targets = plan.targets.map((target) => ({
+    const models = plan.targets.map(
+      ({ model }) => matchOgabasseyPhoneModels(model)[0]?.model
+    );
+    const mixed = getMixedPhoneComparisonClauses(normalized, named[0], models);
+    if (mixed) {
+      const limits = mixed.map((clause) =>
+        analyzeFastCatalogBudget(clause, currency)
+      );
+      if (
+        limits.some(
+          (limit) =>
+            limit.invalid ||
+            limit.unsupportedCurrency ||
+            limit.ambiguousCurrency
+        )
+      )
+        return null;
+      return {
+        ...plan,
+        budget: prior.budget?.currency === currency ? prior.budget : null,
+        targets: plan.targets.map((target, index) => {
+          const price = limits[index].price;
+          return {
+            ...target,
+            budget: price ? { ...price, currency } : undefined,
+          };
+        }),
+      };
+    }
+    const targets = plan.targets.map((target, index) => ({
       ...target,
       budget:
-        matchOgabasseyPhoneModels(target.model)[0]?.model === named[0].model
+        models[index] === named[0].model
           ? { ...explicitBudget, currency }
           : undefined,
     }));

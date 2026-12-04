@@ -124,3 +124,17 @@ it('retains a shared ceiling only on the phone whose limit was kept', () => {
     budget,
   ]);
 });
+
+it('preserves both limits when one phone is named and the other is referenced', () => {
+  const pair = [targets[0], { ...targets[0], model: 'Galaxy S24' }];
+  const result = preserveShoppingBudgets(
+    { ...plan, targets: pair, intent: 'compare' },
+    'Compare them, keep the first under ₦500,000 and Galaxy S24 under ₦700,000',
+    'NGN',
+    { amount: 700000, exclusive: true },
+    { version: 1, targets: pair, budget: null }
+  );
+  expect(result?.targets.map((target) => target.budget?.amount)).toEqual([
+    500000, 700000,
+  ]);
+});

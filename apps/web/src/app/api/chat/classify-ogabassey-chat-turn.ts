@@ -13,7 +13,6 @@ const REQUEST_WORD =
 const LIKELY_PERSONAL =
   /\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|number|account|password|pin|otp)\b/i;
 const LONG_NUMBER = /(?:\d[\s().+-]*){7,}/;
-const MARKED_NAIRA_AMOUNT = /₦\s*\d|\bngn\s*\d|\bn(?=\d)|\d\s+(?:naira|ngn)\b/i;
 const EXPLICIT_PHONE =
   /\b(?:my|our)\s+(?:phone|mobile|number)(?:\s+number)?\s*(?:is|:|=)\s*\+?\d(?:[\s().+-]*\d){6,14}\b/i;
 const ASSISTANT_PHONE_DECLARATION =
@@ -39,7 +38,6 @@ function containsEmail(text: string): boolean {
 function isLikelyPersonal(text: string): boolean {
   if (LIKELY_PERSONAL.test(text) || containsEmail(text)) return true;
   if (!LONG_NUMBER.test(text)) return false;
-  if (!MARKED_NAIRA_AMOUNT.test(text)) return true;
   const budget = analyzeFastCatalogBudget(text, 'NGN');
   return !budget.price || budget.invalid || LONG_NUMBER.test(budget.searchText);
 }

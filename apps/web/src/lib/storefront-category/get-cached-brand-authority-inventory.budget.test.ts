@@ -4,7 +4,6 @@ import {
   counts,
   getCacheLifeMock,
   getSignal,
-  hydrate,
   load,
   query,
   readCategoryWithCache,
@@ -16,6 +15,11 @@ import {
   ExpectedBrandAuthorityInventoryRejectionError,
   isExpectedBrandAuthorityInventoryRejection,
 } from './brand-authority-inventory-rejection';
+
+const serializedRow = {
+  ...rows[0],
+  inventory_tracking_policy: 'serialized_strict',
+};
 
 describe('shared brand inventory work budget', () => {
   setupBrandInventoryTest();
@@ -60,13 +64,13 @@ describe('shared brand inventory work budget', () => {
   it('rejects oversized pool (301 rows) without hydration or count query', async () => {
     query.range.mockResolvedValueOnce({
       data: Array.from({ length: 301 }, (_, i) => ({
-        ...rows[0],
+        ...serializedRow,
         id: `p-${i}`,
       })),
       error: null,
     });
     await expect(load()).rejects.toThrow('complete-pool budget');
-    expect(hydrate).not.toHaveBeenCalled();
+    expect(counts).not.toHaveBeenCalled();
   });
   it('accepts a complete pool exactly at the ceiling, large merchant brand pools (155 and 197), and an empty pool', async () => {
     for (const poolSize of [155, 197, 300]) {
@@ -86,13 +90,13 @@ describe('shared brand inventory work budget', () => {
   });
   it('does not hydrate an oversized complete pool or issue a second page', async () => {
     query.range.mockResolvedValueOnce({
-      data: Array.from({ length: 301 }, () => rows[0]),
+      data: Array.from({ length: 301 }, () => serializedRow),
       count: 301,
       error: null,
     });
     await expect(load()).rejects.toThrow('complete-pool budget');
     expect(query.range).toHaveBeenCalledTimes(1);
-    expect(hydrate).not.toHaveBeenCalled();
+    expect(counts).not.toHaveBeenCalled();
   });
   it('does not query inventory for inactive categories', async () => {
     category.mockResolvedValueOnce(null);
@@ -129,14 +133,14 @@ describe('shared brand inventory work budget', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await result;
     expect(getSignal()?.aborted).toBe(true);
-    resolveRows({ data: rows, count: 1, error: null });
+    resolveRows({ data: [serializedRow], count: 1, error: null });
     await vi.advanceTimersByTimeAsync(1);
-    expect(hydrate).not.toHaveBeenCalled();
+    expect(counts).not.toHaveBeenCalled();
   });
   it('aborts hydration with the same client signal and rejects late results', async () => {
     vi.useFakeTimers();
     query.range.mockResolvedValueOnce({
-      data: [{ ...rows[0], inventory_tracking_policy: 'serialized_strict' }],
+      data: [serializedRow],
       error: null,
     });
     counts.mockImplementationOnce(() => new Promise(() => {}));
@@ -152,7 +156,7 @@ describe('shared brand inventory work budget', () => {
       error: new Error('db error'),
     });
     await expect(load()).rejects.toThrow('db error');
-    expect(hydrate).not.toHaveBeenCalled();
+    expect(counts).not.toHaveBeenCalled();
   });
   it('identifies expected fail-closed rejection errors', () => {
     const error = new ExpectedBrandAuthorityInventoryRejectionError(

@@ -18,11 +18,9 @@ import { useWalletFundRedeemPanels } from './use-wallet-fund-redeem-panels';
 import { useWalletSavedCards } from './use-wallet-saved-cards';
 import { useWalletSavingsAmount } from './use-wallet-savings-amount';
 import { useWalletSavingsController } from './use-wallet-savings-controller';
+import { useWalletSavingsGoalDisplay } from './use-wallet-savings-goal-display';
 import { useWalletSavingsRefs } from './use-wallet-savings-refs';
-import {
-  useWalletSavingsGoalDisplay,
-  useWalletSavingsSheetState,
-} from './use-wallet-savings-sheet-state';
+import { useWalletSavingsSheetState } from './use-wallet-savings-sheet-state';
 import { useWalletScreenCustomer } from './use-wallet-screen-customer';
 import { walletPurchaseProps } from './wallet-purchase-props';
 import {

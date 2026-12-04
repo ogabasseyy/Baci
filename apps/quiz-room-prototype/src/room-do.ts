@@ -32,10 +32,7 @@ import {
   quizAnswerKeyHash,
   sha256Hex,
 } from './crypto';
-import {
-  getRoomAdmissionConfig,
-  usesEdgeAdmissions,
-} from './room-admission-config';
+import { getRoomAdmissionConfig } from './room-admission-config';
 import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
 import type { ArchiveProgress } from './room-archive-types';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
@@ -45,6 +42,7 @@ import {
   readManifestAttemptPendingAt,
 } from './room-manifest-recovery';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
+import { usesEdgeAdmissions } from './uses-edge-admissions';
 
 interface SelectedQuestionPlan {
   questionId: string;

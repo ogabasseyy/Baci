@@ -1,12 +1,5 @@
 import { type QuizEventConfig, QuizRoomError } from './contracts';
-
-export function usesEdgeAdmissions(config: QuizEventConfig) {
-  return (
-    config.edgeAdmissionEnabled === true &&
-    config.admissionSettlementVersion === 'v2_edge_manifest' &&
-    config.mode === 'live'
-  );
-}
+import { usesEdgeAdmissions } from './uses-edge-admissions';
 
 export function getRoomAdmissionConfig(cfg: QuizEventConfig, roomId: string) {
   if (

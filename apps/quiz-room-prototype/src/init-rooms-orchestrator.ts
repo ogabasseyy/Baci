@@ -1,6 +1,6 @@
 import { type QuizEventConfig, QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
-import { usesEdgeAdmissions } from './room-admission-config';
+import { usesEdgeAdmissions } from './uses-edge-admissions';
 
 export interface InitRoomsFetchStub {
   fetch(input: string, init?: RequestInit): Promise<Response>;

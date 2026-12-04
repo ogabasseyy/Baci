@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest';
 import type { QuizEventConfig } from './contracts';
-import {
-  getRoomAdmissionConfig,
-  usesEdgeAdmissions,
-} from './room-admission-config';
+import { getRoomAdmissionConfig } from './room-admission-config';
 
 const config: QuizEventConfig = {
   contractVersion: 2,
@@ -26,7 +23,6 @@ const config: QuizEventConfig = {
 };
 
 it('returns only the admission context for a pinned room', () => {
-  expect(usesEdgeAdmissions(config)).toBe(true);
   expect(getRoomAdmissionConfig(config, 'room')).toEqual({
     eventId: 'event',
     merchantId: 'merchant',
@@ -49,11 +45,6 @@ it('leaves legacy and test rooms outside live admission', () => {
     ...config,
     admissionSettlementVersion: 'v1_pg_admissions',
   } as const;
-  expect(usesEdgeAdmissions(legacy)).toBe(false);
-  expect(usesEdgeAdmissions({ ...config, edgeAdmissionEnabled: false })).toBe(
-    false
-  );
-  expect(usesEdgeAdmissions({ ...config, mode: 'test' })).toBe(false);
   expect(() => getRoomAdmissionConfig(legacy, 'room')).toThrow(
     'Room unavailable for edge admissions'
   );

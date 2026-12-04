@@ -4,7 +4,6 @@ import { getSavingsIdentifierParams } from '@/app/api/storefront/customer/saving
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { resolveWalletTopUpMerchant } from '@/lib/resolve-wallet-top-up-merchant';
-import { sanitizeText } from '@/lib/sanitize-core';
 import { customerSavingsGoalsQuerySchema } from '@/schemas/customer-savings';
 import { santaSavingsLetterSchema } from '@/schemas/santa-savings';
 
@@ -92,15 +91,13 @@ export async function POST(request: NextRequest) {
     );
     if (!parsed.success)
       return failure(400, invalidLetterMessage, invalidLetterCode);
-    const letter = sanitizeText(parsed.data.letter, 1500).trim();
-    const goodDeed = sanitizeText(parsed.data.goodDeed ?? '', 1000).trim();
-    if (!letter) return failure(400, invalidLetterMessage, invalidLetterCode);
     const context = await resolveMerchant(request, supabase);
     if (context.response) return context.response;
 
+    // The RPC validates plain text for both HTTP requests and direct callers.
     const { data, error } = await supabase.rpc('submit_santa_savings_letter', {
-      p_good_deed: goodDeed || null,
-      p_letter: letter,
+      p_good_deed: parsed.data.goodDeed ?? null,
+      p_letter: parsed.data.letter,
       p_merchant_id: context.merchantId,
     });
     return error ? rpcFailure(error) : NextResponse.json(data, { headers });

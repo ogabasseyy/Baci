@@ -133,12 +133,17 @@ describe('Santa savings customer boundary', () => {
     const response = await POST(
       new NextRequest(url, {
         method: 'POST',
-        body: JSON.stringify({ letter: 'My letter' }),
+        body: JSON.stringify({ letter: '<b>My letter</b>' }),
       })
     );
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
       code: 'SANTA_INVALID_LETTER',
+    });
+    expect(rpc).toHaveBeenCalledWith('submit_santa_savings_letter', {
+      p_good_deed: null,
+      p_letter: '<b>My letter</b>',
+      p_merchant_id: merchantId,
     });
   });
 

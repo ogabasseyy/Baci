@@ -88,6 +88,10 @@ export interface QuizQuestionSlot {
 }
 
 export interface QuizEventConfig {
+  admissionSettlementVersion?: 'v1_pg_admissions' | 'v2_edge_manifest';
+  expectedRoomIds?: readonly string[];
+  maxEntrants?: number | null;
+  deviceCap?: number;
   eventId: string;
   merchantId: string;
   mode: QuizMode;
@@ -187,6 +191,8 @@ export interface QuizAttemptBundle {
 }
 
 export interface QuizRoomSealManifest {
+  archiveEvent?: { merchantId: string; mode: QuizMode };
+  archive?: import('./room-archive-types').ArchiveReceipt;
   eventId: string;
   roomId: string;
   persistedCloseAtMs: number;

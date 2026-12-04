@@ -7,6 +7,10 @@ import {
   type QuizRoomSealMode,
 } from './contracts';
 import { createEmptyControlState } from './control-state';
+import {
+  persistArchiveCheckpoint,
+  type RoomArchivePending,
+} from './coordinator-archive-checkpoint';
 import { CoordinatorLifecycleDriver } from './coordinator-lifecycle';
 import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
 import {
@@ -17,7 +21,10 @@ import {
   type FreezeCompatibilityParams,
 } from './coordinator-provisioning';
 import { sha256Hex } from './crypto';
+import { selectRoomsForSeal } from './select-rooms-for-seal';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
+
+export type { RoomArchivePending } from './coordinator-archive-checkpoint';
 
 export interface CoordinatorRoomClient {
   sealRoom(params: {
@@ -26,7 +33,7 @@ export interface CoordinatorRoomClient {
     persistedCloseAtMs: number;
     mode: QuizRoomSealMode;
     endsAtMs: number;
-  }): Promise<QuizRoomSealManifest>;
+  }): Promise<QuizRoomSealManifest | RoomArchivePending>;
 }
 
 export interface CoordinatorStateSnapshot {
@@ -41,6 +48,7 @@ export interface CoordinatorStateSnapshot {
   totalAnswers: number;
   totalBatches: number;
   manifestChecksumSha256: string | null;
+  archiveInProgress?: boolean;
   pendingRoomIds: readonly string[];
   failedRooms: Readonly<Record<string, string>>;
 }
@@ -421,16 +429,16 @@ export class EventCoordinatorEngine {
         params.eventId
       ).rows;
 
-      const limit = params.maxRoomsPerSweep ?? pendingRows.length;
       return {
         endsAtMs: meta.ends_at_ms,
         persistedCloseAtMs,
         sealMode: (meta.seal_mode as QuizRoomSealMode | null) ?? mode,
-        pendingRoomIds: pendingRows.slice(0, limit).map((r) => r.room_id),
+        pendingRooms: selectRoomsForSeal(pendingRows, params.maxRoomsPerSweep),
       };
     });
 
-    for (const roomId of prep.pendingRoomIds) {
+    for (const room of prep.pendingRooms) {
+      const roomId = room.room_id;
       try {
         const manifest = await this.roomClient.sealRoom({
           eventId: params.eventId,
@@ -439,6 +447,15 @@ export class EventCoordinatorEngine {
           mode: prep.sealMode,
           endsAtMs: prep.endsAtMs,
         });
+        if ('archiveInProgress' in manifest) {
+          persistArchiveCheckpoint(
+            this.storage,
+            params.eventId,
+            room,
+            manifest
+          );
+          continue;
+        }
         this.storage.transactionSync(() => {
           this.storage.exec(
             `UPDATE coordinator_room_seals
@@ -456,10 +473,11 @@ export class EventCoordinatorEngine {
           this.storage.exec(
             `UPDATE coordinator_room_seals
              SET status = 'retry', last_error = ?, attempts = attempts + 1
-             WHERE event_id = ? AND room_id = ? AND status <> 'sealed'`,
+             WHERE event_id = ? AND room_id = ? AND status <> 'sealed' AND attempts = ?`,
             message,
             params.eventId,
-            roomId
+            roomId,
+            room.attempts
           );
         });
       }
@@ -548,6 +566,9 @@ export class EventCoordinatorEngine {
       totalAnswers,
       totalBatches,
       manifestChecksumSha256,
+      ...(rows.some((r) => r.status === 'archiving')
+        ? { archiveInProgress: true }
+        : {}),
       pendingRoomIds,
       failedRooms,
     };

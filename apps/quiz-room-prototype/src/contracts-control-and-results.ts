@@ -1,6 +1,12 @@
 export interface QuizControlStateSnapshot {
   version: number;
   privacyRevision?: number;
+  archiveModeration?: {
+    eventId: string;
+    revision: number;
+    blockedAttemptIds: readonly string[];
+    blockedCustomerIds: readonly string[];
+  };
   updatedAtMs: number;
   cancelledEvents: Readonly<
     Record<string, { cancelledAtMs: number; reason?: string }>
@@ -18,6 +24,7 @@ export interface QuizControlStateSnapshot {
         publishedAtMs: number;
         eventStatus: 'completed' | 'cancelled';
         manifestChecksumSha256?: string;
+        publicationVersion?: string;
       }
     >
   >;

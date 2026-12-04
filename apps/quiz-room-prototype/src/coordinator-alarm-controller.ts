@@ -4,6 +4,7 @@ import type {
   CoordinatorStateSnapshot,
   EventCoordinatorEngine,
 } from './coordinator';
+import { LIFECYCLE_BATCH_CONTINUE_DELAY_MS } from './coordinator-lifecycle';
 
 export interface CoordinatorAlarmStorageLike {
   getAlarm?: () => Promise<number | null>;
@@ -98,7 +99,12 @@ export class CoordinatorAlarmController {
     try {
       const snapshot = await sweep();
       if (!snapshot.allRoomsSealed) {
-        await this.scheduleEarlier(Date.now() + ALARM_FALLBACK_RETRY_MS);
+        await this.scheduleEarlier(
+          Date.now() +
+            (snapshot.archiveInProgress
+              ? LIFECYCLE_BATCH_CONTINUE_DELAY_MS
+              : ALARM_FALLBACK_RETRY_MS)
+        );
       }
       return snapshot;
     } finally {

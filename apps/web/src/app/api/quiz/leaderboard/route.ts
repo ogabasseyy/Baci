@@ -7,9 +7,11 @@ import {
 } from '@/app/api/quiz/_shared/route-auth';
 import { logger } from '@/lib/logger';
 import { mapQuizLeaderboardRows } from '@/lib/quiz/map-quiz-leaderboard-rows';
+import { readQuizManifestLeaderboard } from '@/lib/quiz/read-quiz-manifest-leaderboard';
 import {
   quizLeaderboardProjectionSchema,
   quizLeaderboardQuerySchema,
+  quizManifestLeaderboardReaderSchema,
 } from '@/schemas/quiz-leaderboard';
 
 export async function GET(request: NextRequest) {
@@ -45,6 +47,36 @@ export async function GET(request: NextRequest) {
       userId: auth.user.id,
     });
     return rpcErrorResponse();
+  }
+
+  if (data && typeof data === 'object' && 'manifest_reader' in data) {
+    const reader = quizManifestLeaderboardReaderSchema.safeParse(
+      data.manifest_reader
+    );
+    if (!reader.success) return rpcErrorResponse();
+
+    const board = await readQuizManifestLeaderboard({
+      ...reader.data,
+      eventId: parsed.data.eventId,
+      userId: auth.user.id,
+    });
+    return board
+      ? NextResponse.json(board, {
+          headers: { 'Cache-Control': 'private, no-store' },
+        })
+      : NextResponse.json(
+          {
+            code: 'QUIZ_LEADERBOARD_PENDING',
+            error: 'The leaderboard is temporarily unavailable',
+          },
+          {
+            status: 503,
+            headers: {
+              'Cache-Control': 'private, no-store',
+              'Retry-After': '5',
+            },
+          }
+        );
   }
 
   // Keep this endpoint as the compatibility path for existing storefronts.

@@ -1,6 +1,7 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { ACCESSORY_SIGNAL } from './fast-catalog-language';
@@ -11,17 +12,18 @@ import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
-import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import {
+  matchesPhoneModel,
+  matchOgabasseyPhoneModels,
+} from './match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
 
-type Messages = Parameters<typeof resolvePhoneIntent>[0];
-
 export async function answerPhoneShopping(input: {
-  messages: Messages;
+  messages: Parameters<typeof resolvePhoneIntent>[0];
   currency: string;
   search: (model: string) => Promise<ChatProductResult[]>;
   inspect: (
@@ -105,12 +107,10 @@ export async function answerPhoneShopping(input: {
       const exactMatches = products.filter((candidate) => {
         const mentions = matchOgabasseyPhoneModels(candidate.name);
         return (
-          candidate.slug &&
+          (candidate.slug || UUID_PATTERN.test(candidate.id)) &&
           mentions.length > 0 &&
-          mentions.every(
-            (mention) =>
-              mention.model === model ||
-              (model === 'iphone se' && mention.model.startsWith('iphone se '))
+          mentions.every(({ model: listed }) =>
+            matchesPhoneModel(listed, model)
           ) &&
           !/\b(?:parts?|repairs?|accessor\w*)\b/i.test(
             candidate.category ?? ''
@@ -146,7 +146,7 @@ export async function answerPhoneShopping(input: {
         };
       }
       const [preferred] = matches;
-      if (!preferred?.slug) {
+      if (!preferred) {
         return {
           line: `I couldn’t confirm a listing for ${model} in our catalog.`,
           products: [],
@@ -154,17 +154,17 @@ export async function answerPhoneShopping(input: {
       }
       if (matches.length > 1) {
         return {
-          line: `I found several listings for ${model}. Please specify the storage, condition, or color so I can identify the right one.`,
+          line: `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`,
           productName: preferred.name,
           spec: await research(preferred),
           products: [],
         };
       }
       const inspectListing = async (candidate: ChatProductResult) => {
-        const card =
-          candidate.slug && !unsupportedSelection
-            ? await input.inspect(candidate.slug).catch(() => null)
-            : null;
+        const identifier = candidate.slug || candidate.id;
+        const card = unsupportedSelection
+          ? null
+          : await input.inspect(identifier).catch(() => null);
         return {
           candidate,
           unsupported: card === 'unsupported_condition_offers',
@@ -177,16 +177,17 @@ export async function answerPhoneShopping(input: {
       const specPromise = research(preferred);
       let listing = await inspectListing(preferred);
       if (listing.facts?.min === undefined && !unsupportedSelection) {
-        // The best name match can be sold out while a generic listing has
-        // the requested configuration among its live variants.
+        // Generic listings can carry configurations that sold out elsewhere.
         const alternatives = matchingListings
           .filter(({ score }) => score < bestScore)
           .sort((a, b) => b.score - a.score);
-        const inspected = await Promise.all(
-          alternatives.map(({ candidate }) => inspectListing(candidate))
-        );
-        listing =
-          inspected.find(({ facts }) => facts?.min !== undefined) ?? listing;
+        for (const { candidate } of alternatives) {
+          const fallback = await inspectListing(candidate);
+          if (fallback.facts?.min !== undefined) {
+            listing = fallback;
+            break;
+          }
+        }
       }
       const { candidate: product, facts } = listing;
       const spec = await specPromise;
@@ -207,8 +208,7 @@ export async function answerPhoneShopping(input: {
                 {
                   ...product,
                   price: facts.min,
-                  // The inspected listing is available, but we don't have a
-                  // verified quantity if the search snapshot says zero.
+                  // An available listing with stale zero stock has no verified quantity.
                   stock:
                     product.manage_stock && product.stock === 0
                       ? null

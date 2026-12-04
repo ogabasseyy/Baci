@@ -14,6 +14,17 @@ it('preserves order and positions of independently matched phone models', () => 
   ]);
 });
 
+it.each([
+  ['Samsung A16 5G', 'galaxy a16 5g'],
+  ['Samsung Galaxy A16 LTE', 'galaxy a16 lte'],
+  ['Galaxy A16 4G LTE', 'galaxy a16 lte'],
+  ['Samsung S20 FE 5G', 'galaxy s20 fe 5g'],
+])('preserves the Samsung network edition in %s', (text, model) => {
+  expect(matchOgabasseyPhoneModels(text)).toEqual([
+    { model, start: 0, end: text.length },
+  ]);
+});
+
 it('leaves other device families to the general catalog', () => {
   expect(matchOgabasseyPhoneModels('MacBook Air and PlayStation 5')).toEqual(
     []

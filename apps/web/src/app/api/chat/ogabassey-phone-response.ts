@@ -2,6 +2,7 @@ import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { researchEkaetteProductSpecs } from '@/ai/ekaette-product-research';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
 import { acceptsAgentUi } from './accepts-agent-ui';
@@ -42,6 +43,7 @@ export async function tryOgabasseyPhoneResponse(
       search: async (query) =>
         (await handleSearchProducts({ query }, tenant, signal)).products,
       inspect: async (slug) => {
+        if (signal.aborted) return null;
         const client = createPublicClient({
           clientInfo: 'baci-chat-phone-facts',
           signal: AbortSignal.any([signal, AbortSignal.timeout(3_500)]),
@@ -57,6 +59,7 @@ export async function tryOgabasseyPhoneResponse(
           merchantId: tenant.merchantId,
           product: snapshot.value.product,
           requestedSlug: slug,
+          ...(UUID_PATTERN.test(slug) ? { allowIdRoute: true } : {}),
         });
         if (result.ok) return result.product;
         return result.code === 'unsupported_condition_offers'

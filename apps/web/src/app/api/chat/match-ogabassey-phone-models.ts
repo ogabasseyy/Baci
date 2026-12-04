@@ -9,6 +9,7 @@ const IPHONE_SE_YEARS: Record<string, string> = {
   '2': '2020',
   '3': '2022',
 };
+const SAMSUNG_NETWORK_EDITION = /^[ -]+(5g|lte|4g(?:[ -]+lte)?)\b/i;
 
 // Require a recognisable phone family and model number for these brands.
 const LOCAL_MODEL =
@@ -54,9 +55,27 @@ export function matchOgabasseyPhoneModels(text: string) {
     ...normalized.matchAll(LOCAL_MODEL),
   ]
     .sort((left, right) => left.index - right.index)
-    .map((match) => ({
-      model: canonicalModel(match[0]),
-      start: match.index,
-      end: match.index + match[0].length,
-    }));
+    .map((match) => {
+      const model = canonicalModel(match[0]);
+      const end = match.index + match[0].length;
+      const edition = model.startsWith('galaxy ')
+        ? SAMSUNG_NETWORK_EDITION.exec(normalized.slice(end))
+        : null;
+      return {
+        model: edition
+          ? model + (/^5g$/i.test(edition[1]) ? ' 5g' : ' lte')
+          : model,
+        start: match.index,
+        end: end + (edition?.[0].length ?? 0),
+      };
+    });
+}
+
+export function matchesPhoneModel(listing: string, requested: string) {
+  return (
+    listing === requested ||
+    (requested === 'iphone se' && listing.startsWith('iphone se ')) ||
+    (listing.startsWith('galaxy ') &&
+      listing.replace(/ (?:5g|lte)$/, '') === requested)
+  );
 }

@@ -95,13 +95,63 @@ it('checks a generic listing for the requested live variant when the named listi
   const reply = await answerPhoneShopping({
     messages: [{ role: 'user', content: 'Is iPhone 16 128GB in stock?' }],
     currency: 'NGN',
-    search: async () => [generic, named],
+    search: async () => [
+      generic,
+      named,
+      { ...generic, id: 'unused', slug: 'iphone-16-other' },
+    ],
     inspect,
   });
   expect(inspect.mock.calls).toEqual([['iphone-16-128'], ['iphone-16']]);
   expect(reply?.text).toContain('iPhone 16 (128 GB) — In stock, ₦625,000');
   expect(reply?.events[0].products).toMatchObject([
     { slug: 'iphone-16', price: 625000 },
+  ]);
+});
+
+it('uses the catalog UUID for a matching listing without a slug', async () => {
+  const id = '1181f79c-262a-4232-af7a-ed48ec2a8460';
+  const product: ChatProductResult = {
+    id,
+    slug: null,
+    name: 'Samsung Galaxy A16 5G',
+    brand: 'Samsung',
+    category: 'Phones',
+    image_url: null,
+    description: null,
+    has_variants: false,
+    manage_stock: true,
+    stock: 1,
+    price: 300000,
+    status: 'active',
+  };
+  const inspect = vi.fn(
+    async (slug: string): Promise<ChatwootProductCard> => ({
+      slug,
+      name: product.name,
+      price: product.price,
+      currency: 'NGN',
+      availability: 'in_stock',
+      variants: [],
+    })
+  );
+  const reply = await answerPhoneShopping({
+    messages: [{ role: 'user', content: 'How much is the Samsung A16 5G?' }],
+    currency: 'NGN',
+    search: async () => [
+      {
+        ...product,
+        id: 'lte',
+        name: 'Samsung Galaxy A16 LTE',
+        slug: 'samsung-a16-lte',
+      },
+      product,
+    ],
+    inspect,
+  });
+  expect(inspect.mock.calls).toEqual([[id]]);
+  expect(reply?.events).toMatchObject([
+    { products: [{ id, slug: null, price: 300000 }] },
   ]);
 });
 

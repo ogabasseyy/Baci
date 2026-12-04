@@ -4,6 +4,28 @@ import { chatHookFixture } from './use-chat.test-support';
 const { state: mockChatState, makeMockResponse, useChat } = chatHookFixture;
 
 describe('useChat requests', () => {
+  it('displays and submits the same trimmed, bounded pasted message', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(makeMockResponse('AI reply'));
+    global.fetch = fetchMock;
+    mockChatState.isChatOpen = true;
+    const { result } = renderHook(() => useChat(false));
+    const body = 'x'.repeat(10_000);
+
+    await act(async () => {
+      result.current.handleSend(`${' '.repeat(10_001)}${body}tail`);
+    });
+
+    expect(result.current.messages.find((m) => m.role === 'user')?.text).toBe(
+      body
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).messages.at(-1)).toEqual(
+      {
+        role: 'user',
+        content: body,
+      }
+    );
+  });
+
   it('adds user message to messages array after handleSend', async () => {
     // Arrange
     global.fetch = jest.fn().mockResolvedValue(makeMockResponse('AI reply'));

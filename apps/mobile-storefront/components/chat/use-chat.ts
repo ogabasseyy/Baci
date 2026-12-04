@@ -1,3 +1,4 @@
+import { storefrontChatCardContext } from '@baci/shared/storefront';
 import type { FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -59,7 +60,11 @@ export function useChat(santaMode: boolean) {
   }
 
   const handleSend = (messageText: string) => {
-    if (!messageText.trim() || isLoading) return;
+    const text = messageText
+      .trim()
+      .slice(0, storefrontChatCardContext.maxMessageLength)
+      .trimEnd();
+    if (!text || isLoading) return;
 
     if (Platform.OS === 'ios') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
@@ -70,7 +75,7 @@ export function useChat(santaMode: boolean) {
     const userMessage: ChatMessage = {
       id: `user-${++_msgCounter.current}`,
       role: 'user',
-      text: messageText.trim(),
+      text,
       timestamp: new Date(),
     };
 
@@ -84,7 +89,7 @@ export function useChat(santaMode: boolean) {
     void requestChatReply({
       createMessageId: (prefix) => `${prefix}-${++_msgCounter.current}`,
       history: messages,
-      messageText,
+      messageText: text,
       onReply: notifyReply,
       santaMode,
       scrollToBottom,

@@ -26,3 +26,26 @@ it('honors an earlier ticket expiry and the requested merchant', () => {
     false
   );
 });
+
+it('enforces signed ticket expiry before event end without atob or Buffer', () => {
+  const expiresAtMs = endMs - 10_000;
+  const payload = Buffer.from(JSON.stringify({ expiresAtMs })).toString(
+    'base64url'
+  );
+  const scoped = { ...session, ticket: `bqt1.${payload}.sig` };
+  const atob = globalThis.atob;
+  const buffer = globalThis.Buffer;
+  Reflect.deleteProperty(globalThis, 'atob');
+  Reflect.deleteProperty(globalThis, 'Buffer');
+  let beforeExpiry: boolean;
+  let atExpiry: boolean;
+  try {
+    beforeExpiry = isUsableEdgeTicketSession(scoped, expiresAtMs - 1);
+    atExpiry = isUsableEdgeTicketSession(scoped, expiresAtMs);
+  } finally {
+    globalThis.atob = atob;
+    globalThis.Buffer = buffer;
+  }
+  expect(beforeExpiry).toBe(true);
+  expect(atExpiry).toBe(false);
+});

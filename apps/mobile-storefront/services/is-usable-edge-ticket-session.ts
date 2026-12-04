@@ -1,3 +1,4 @@
+import { decodeBase64UrlToUtf8 } from '@/lib/cart/base64url';
 import type { QuizEdgeCheckInSession } from './quiz-edge-session';
 
 const QUIZ_EDGE_TICKET_END_GRACE_MS = 60_000;
@@ -6,13 +7,9 @@ function readTicketExpiresAtMs(ticket: string): number | null {
   const parts = ticket.split('.');
   if (parts.length < 3 || !parts[1]) return null;
   try {
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const decoded =
-      typeof atob === 'function'
-        ? atob(padded)
-        : Buffer.from(padded, 'base64').toString('utf8');
-    const payload = JSON.parse(decoded) as { expiresAtMs?: unknown };
+    const payload = JSON.parse(decodeBase64UrlToUtf8(parts[1])) as {
+      expiresAtMs?: unknown;
+    };
     return typeof payload.expiresAtMs === 'number' &&
       Number.isFinite(payload.expiresAtMs)
       ? payload.expiresAtMs

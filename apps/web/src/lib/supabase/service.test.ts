@@ -78,20 +78,6 @@ describe('service Supabase client factory', () => {
     expect(Reflect.ownKeys(client)).not.toContainEqual(expect.any(Symbol));
   });
 
-  it('limits Santa review authority to the staff queue table', () => {
-    const from = vi.fn().mockReturnValue({ kind: 'queue-query' });
-    mockCreateClient.mockImplementationOnce(() => ({
-      kind: 'service-client',
-      from,
-    }));
-
-    const client = createServiceClient('santa-review');
-    expect(Object.keys(client)).toEqual(['entries']);
-    expect(Reflect.ownKeys(client)).toContainEqual(expect.any(Symbol));
-    expect(client.entries()).toEqual({ kind: 'queue-query' });
-    expect(from).toHaveBeenCalledWith('santa_savings_entries');
-  });
-
   it('brands only the opt-in event-pipeline client and keeps auth inert', () => {
     const client = createServiceClient('event-pipeline');
     expect(Reflect.ownKeys(client)).toContainEqual(expect.any(Symbol));

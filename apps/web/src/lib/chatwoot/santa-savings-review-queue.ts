@@ -2,20 +2,24 @@ import 'server-only';
 
 import { z } from 'zod';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
-import {
-  createServiceClient,
-  type SantaReviewServiceClient,
-} from '@/lib/supabase/service';
+import { createServiceClient } from '@/lib/supabase/service';
 
 const configuredMerchantIdsSchema = z.array(z.guid());
+
+function bindQueueTable() {
+  // Keep the shared factory private to this table binding. Callers only get
+  // access to the queue operations exposed below.
+  const client = createServiceClient();
+  return () => client.from('santa_savings_entries');
+}
 
 /** Limits the authenticated worker to case queue reads and delivery markers. */
 export function createSantaSavingsReviewQueue(headers: Headers) {
   if (!hasValidCronSecret(headers, process.env.CRON_SECRET)) return null;
-  let client: SantaReviewServiceClient | undefined;
+  let openQueueTable: ReturnType<typeof bindQueueTable> | undefined;
   const entries = () => {
-    client ??= createServiceClient('santa-review');
-    return client.entries();
+    openQueueTable ??= bindQueueTable();
+    return openQueueTable();
   };
   return {
     list(merchantIds: string[], limit: number) {

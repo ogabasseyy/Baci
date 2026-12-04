@@ -28,7 +28,7 @@ export function useSantaSavings(
   const merchantSlug = CONFIG.MERCHANT_SLUG;
   const queryKey = ['santa-savings', merchantId, merchantSlug, userId] as const;
   const isWallet = watch === 'wallet';
-  const campaign = useQuery({
+  const campaign = useQuery<ReturnType<typeof santaCampaignSchema.parse>>({
     enabled: Boolean(
       active && isAuthInitialized && userId && (merchantId || merchantSlug)
     ),

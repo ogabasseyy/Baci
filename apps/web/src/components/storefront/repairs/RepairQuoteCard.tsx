@@ -2,6 +2,7 @@ import type { RepairQuoteSummary } from '@baci/shared/repairs';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
+import { repairQuoteAnchor } from '@/lib/storefront-repairs/repair-quote-anchor';
 
 interface RepairQuoteCardProps {
   quote: RepairQuoteSummary;
@@ -22,7 +23,10 @@ export function RepairQuoteCard({
   const priceLabel = `${quote.isFromPrice ? 'From ' : ''}${formatDisplayCurrency(quote.price, currency, { minimumFractionDigits: 0 })}`;
 
   return (
-    <div className="flex flex-col rounded-2xl border border-store-border bg-store-background p-5">
+    <div
+      className="flex scroll-mt-32 flex-col rounded-2xl border border-store-border bg-store-background p-5"
+      id={repairQuoteAnchor(quote.id)}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-store-background-text">

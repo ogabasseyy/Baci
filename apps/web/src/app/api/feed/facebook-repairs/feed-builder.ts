@@ -1,3 +1,7 @@
+import { metaRepairFeed } from '@/config/meta-repair-feed';
+import { getProductSeoMoneyCandidates } from '@/lib/get-product-seo-money-candidates';
+import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
+import { buildRepairQuoteFeedLink } from '@/lib/storefront-repairs/repair-quote-link';
 import type { RepairFeedItem } from '@/lib/storefront-repairs/repairs-feed-data';
 import { escapeXml } from '@/lib/xml-utils';
 
@@ -7,31 +11,102 @@ export interface RepairsFeedMerchant {
   logo_url?: string | null;
 }
 
-const REPAIRS_FEED_UTM_QUERY =
-  'utm_source=facebook&utm_medium=feed&utm_campaign=repairs_catalog';
-// Placeholder Google product taxonomy path for repair services. Meta treats
-// service-as-product listings as policy-gray — validate this feed in a Meta
-// Commerce Manager test catalog before pointing a live page at it.
-const REPAIRS_GOOGLE_PRODUCT_CATEGORY =
-  'Service > Repair & Installation Service';
+function limitText(value: string, limit: number): string {
+  return Array.from(value).slice(0, Math.max(0, limit)).join('').trimEnd();
+}
 
-function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
-  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
-  return `${normalizedBaseUrl}/repairs/${deviceSlug}?${REPAIRS_FEED_UTM_QUERY}`;
+function limitTitlePart(value: string, limit: number): string {
+  const characters = Array.from(value);
+  if (characters.length <= limit || limit <= 1) {
+    return limitText(value, limit);
+  }
+  // Preserve suffixes such as “Pro Max” and “(Grade A)”.
+  const startLength = Math.ceil((limit - 1) / 2);
+  const endLength = limit - 1 - startLength;
+  return `${characters.slice(0, startLength).join('')}…${characters.slice(characters.length - endLength).join('')}`;
 }
 
 function buildItemTitle(item: RepairFeedItem): string {
-  return `${item.deviceBrand} ${item.deviceModel} ${item.serviceTypeName}`.trim();
+  const { titleMax, deviceTitleReserve, gradeSeparator } = metaRepairFeed;
+  const device = [item.deviceBrand, item.deviceModel]
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .join(' ');
+  const service = item.serviceTypeName.trim();
+  const quality = item.partQuality?.trim() || '';
+  const offer = [service, quality].filter(Boolean).join(gradeSeparator);
+  const title = [device, offer].filter(Boolean).join(' ');
+  if (Array.from(title).length <= titleMax) {
+    return title;
+  }
+
+  const deviceSpace = device
+    ? Math.min(Array.from(device).length, deviceTitleReserve) + 1
+    : 0;
+  const offerBudget = titleMax - deviceSpace;
+  const serviceBudget =
+    service && quality ? Math.floor(offerBudget / 2) : offerBudget;
+  const serviceTitle = limitTitlePart(service, serviceBudget);
+  const gradeBudget =
+    offerBudget -
+    Array.from(serviceTitle).length -
+    (serviceTitle && quality ? gradeSeparator.length : 0);
+  const offerTitle = [serviceTitle, limitTitlePart(quality, gradeBudget)]
+    .filter(Boolean)
+    .join(gradeSeparator);
+  const deviceBudget =
+    titleMax - Array.from(offerTitle).length - (offerTitle ? 1 : 0);
+  return [limitTitlePart(device, deviceBudget), offerTitle]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function hasStartingPriceNotice(
+  description: string,
+  price: number,
+  currency: string
+): boolean {
+  if (/\bstarting prices?\b/i.test(description)) {
+    return true;
+  }
+
+  return getProductSeoMoneyCandidates(description).some((candidate) => {
+    if (
+      candidate.amount !== price ||
+      (candidate.marker && !candidate.currencies.includes(currency))
+    ) {
+      return false;
+    }
+    // A bare number before a colon may be a time, as in “starting at 9:00”.
+    if (!candidate.marker && /^:\d/.test(description.slice(candidate.end))) {
+      return false;
+    }
+    const prefix = description.slice(0, candidate.start);
+    return /\b(?:starting (?:at|from)|prices? starts? at|from)\s+$/i.test(
+      prefix
+    );
+  });
 }
 
 function buildItemDescription(
   item: RepairFeedItem,
-  merchantName: string
+  merchantName: string,
+  currency: string
 ): string {
-  return (
-    item.description ||
-    `${buildItemTitle(item)} repair service from ${merchantName}. Transparent, upfront pricing.`
+  const description = limitText(
+    item.description?.trim() || `${buildItemTitle(item)} from ${merchantName}.`,
+    metaRepairFeed.descriptionMax
   );
+  const listingDescription =
+    item.isFromPrice &&
+    !hasStartingPriceNotice(description, item.price, currency)
+      ? `Starting price. Final quote is confirmed after inspection. ${description}`
+      : description;
+  const paddedDescription =
+    Array.from(listingDescription).length < metaRepairFeed.descriptionMin
+      ? `${listingDescription} View repair details and book online.`
+      : listingDescription;
+  return limitText(paddedDescription, metaRepairFeed.descriptionMax);
 }
 
 function resolveItemImage(
@@ -49,11 +124,19 @@ function buildItemXml(args: {
   merchantName: string;
 }): string {
   const { currency, imageUrl, item, link, merchantName } = args;
+  const brandLabel = limitText(
+    item.deviceBrand.trim(),
+    metaRepairFeed.customLabelMax
+  );
+  const serviceLabel = limitText(
+    item.serviceTypeName.trim(),
+    metaRepairFeed.customLabelMax
+  );
 
   const lines = [
     `        <g:id>${escapeXml(item.quoteId)}</g:id>`,
     `        <g:title>${escapeXml(buildItemTitle(item))}</g:title>`,
-    `        <g:description>${escapeXml(buildItemDescription(item, merchantName))}</g:description>`,
+    `        <g:description>${escapeXml(buildItemDescription(item, merchantName, currency))}</g:description>`,
     // Repair slots are always bookable — there is no inventory concept for a
     // service quote, unlike physical product stock.
     '        <g:availability>in stock</g:availability>',
@@ -61,8 +144,20 @@ function buildItemXml(args: {
     `        <g:link>${escapeXml(link)}</g:link>`,
     `        <g:image_link>${escapeXml(imageUrl)}</g:image_link>`,
     `        <g:brand>${escapeXml(merchantName)}</g:brand>`,
+    // Use Meta's numbered custom labels for the brand and service dimensions.
+    ...(brandLabel
+      ? [
+          `        <g:custom_label_0>${escapeXml(brandLabel)}</g:custom_label_0>`,
+        ]
+      : []),
+    ...(serviceLabel
+      ? [
+          `        <g:custom_label_1>${escapeXml(serviceLabel)}</g:custom_label_1>`,
+        ]
+      : []),
     '        <g:condition>new</g:condition>',
-    `        <g:google_product_category>${escapeXml(REPAIRS_GOOGLE_PRODUCT_CATEGORY)}</g:google_product_category>`,
+    `        <g:product_type>${escapeXml(metaRepairFeed.productType)}</g:product_type>`,
+    `        <g:google_product_category>${escapeXml(metaRepairFeed.googleProductCategory)}</g:google_product_category>`,
   ];
 
   return `    <item>\n${lines.join('\n')}\n    </item>`;
@@ -70,7 +165,9 @@ function buildItemXml(args: {
 
 /**
  * Builds a Meta (Facebook/Instagram) Commerce Manager-compatible RSS/XML
- * catalog feed, one `<item>` per active repair quote. Mirrors
+ * catalog feed, one `<item>` per active repair quote. Part grades are
+ * independently bookable offers with their own prices and landing anchors, so
+ * each gets its own catalog card. Mirrors
  * `generateFacebookCatalogFeed` (the product feed) structurally.
  */
 export function generateRepairsFacebookFeed(
@@ -78,7 +175,7 @@ export function generateRepairsFacebookFeed(
   merchant: RepairsFeedMerchant,
   baseUrl: string
 ): string {
-  const currency = merchant.payout_currency || 'NGN';
+  const currency = normalizeCurrencyCode(merchant.payout_currency) || 'NGN';
   const brandName = merchant.business_name;
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
   const fallbackImageUrl = merchant.logo_url || null;
@@ -94,7 +191,12 @@ export function generateRepairsFacebookFeed(
         currency,
         imageUrl,
         item,
-        link: buildDeviceLink(normalizedBaseUrl, item.deviceSlug),
+        link: buildRepairQuoteFeedLink(
+          normalizedBaseUrl,
+          item.deviceSlug,
+          item.quoteId,
+          'facebook'
+        ),
         merchantName: brandName,
       });
     })

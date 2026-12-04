@@ -18,6 +18,33 @@ const plan = {
   budget,
 };
 
+it('clears newly invented budgets and keeps only previously grounded budgets', () => {
+  const withoutPrior = preserveShoppingBudgets(
+    { ...plan, targets: plan.targets.map((target) => ({ ...target, budget })) },
+    'Show me iPhone 16 in black',
+    'NGN'
+  );
+  expect(withoutPrior?.budget).toBeNull();
+  expect(withoutPrior?.targets.every((target) => !target.budget)).toBe(true);
+
+  const first = preserveShoppingBudgets(plan, question, 'NGN', budget);
+  const prior = first ? compileShoppingIntent(first, 'NGN')?.state : undefined;
+  const changed = preserveShoppingBudgets(
+    { ...plan, targets: plan.targets.map((target) => ({ ...target, budget })) },
+    'Which is available in black?',
+    'NGN',
+    undefined,
+    prior
+  );
+  const state = changed
+    ? compileShoppingIntent(changed, 'NGN', prior)?.state
+    : undefined;
+  expect(state?.budget).toBeNull();
+  expect(state?.targets.map((target) => target.budget?.amount)).toEqual([
+    550000, 500000,
+  ]);
+});
+
 it('keeps different price ceilings for each phone and carries them through a follow-up', async () => {
   const prepared = preserveShoppingBudgets(plan, question, 'NGN', budget);
   expect(prepared).not.toBeNull();

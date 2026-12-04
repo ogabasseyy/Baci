@@ -1,12 +1,10 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
-import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import type { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
-import { ACCESSORY_SIGNAL } from './fast-catalog-language';
 import type { FastCatalogReply } from './fast-catalog-reply';
 import { getOgabasseyComparisonBudgets } from './get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
@@ -14,9 +12,8 @@ import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { inspectPhoneOptions } from './inspect-phone-options';
-import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
+import { isMatchingPhoneListing } from './is-matching-phone-listing';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
-import { matchesPhoneModel } from './matches-phone-model';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
@@ -113,30 +110,21 @@ export async function answerPhoneShopping(input: {
           budgetLimit);
       const id = input.plannedIntent?.productIdFor(index);
       const pinned = id && (await input.findProduct?.(id).catch(() => null));
-      const products = pinned
-        ? [pinned]
-        : await searchOgabasseyPhoneListings(model, selection, input.search);
+      const products =
+        pinned &&
+        isMatchingPhoneListing(pinned, model) &&
+        scorePhoneListing(pinned.name, selection) !== null
+          ? [pinned]
+          : await searchOgabasseyPhoneListings(model, selection, input.search);
       if (!products)
         return {
           line: `I couldn’t check the catalog for ${model} right now.`,
           catalogUnavailable: true,
           products: [],
         };
-      const exactMatches = products.filter((candidate) => {
-        const mentions = matchOgabasseyPhoneModels(candidate.name);
-        return (
-          (candidate.slug || UUID_PATTERN.test(candidate.id)) &&
-          mentions.length > 0 &&
-          mentions.every(({ model: listed }) =>
-            matchesPhoneModel(listed, model)
-          ) &&
-          !/\b(?:parts?|repairs?|accessor\w*)\b/i.test(
-            candidate.category ?? ''
-          ) &&
-          !ACCESSORY_SIGNAL.test(candidate.name) &&
-          !isOgabasseyPhonePart(candidate.name, mentions[0].end)
-        );
-      });
+      const exactMatches = products.filter((candidate) =>
+        isMatchingPhoneListing(candidate, model)
+      );
       const matchingListings = exactMatches.flatMap((candidate) => {
         const score = scorePhoneListing(candidate.name, selection);
         return score === null ? [] : [{ candidate, score }];

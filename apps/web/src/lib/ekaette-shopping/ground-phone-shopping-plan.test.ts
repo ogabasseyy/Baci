@@ -79,6 +79,25 @@ it('leaves an ambiguous singular reference for clarification after a comparison'
   ).toBeNull();
 });
 
+it('limits a new color to the specified phone in a continuing comparison', () => {
+  const previous = {
+    ...prior,
+    targets: [
+      { ...prior.targets[0], storage: [128] },
+      { ...prior.targets[1], storage: [256], colors: ['blue'] },
+    ],
+  };
+  const grounded = groundPhoneShoppingPlan({
+    latest: 'Compare them, but keep the first one in black',
+    prior: previous,
+    plan: { ...lookup, intent: 'compare', targets: [phone, galaxy] },
+  });
+  expect(grounded?.targets).toMatchObject([
+    { storage: [128], colors: ['black'] },
+    { storage: [256], colors: ['blue'] },
+  ]);
+});
+
 it.each([
   ['Which has the better battery?', 'battery'],
   ['Which has the better screen?', 'display'],

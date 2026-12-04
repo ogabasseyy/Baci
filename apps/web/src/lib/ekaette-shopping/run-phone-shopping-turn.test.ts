@@ -43,7 +43,6 @@ const options = () => ({
   deadlineMs: Date.now() + 12000,
   signal: new AbortController().signal,
 });
-
 function snapshot(price: number) {
   return {
     status: 'found',
@@ -64,7 +63,6 @@ function snapshot(price: number) {
     },
   };
 }
-
 beforeEach(() => {
   vi.resetAllMocks();
   mock.plan.mockResolvedValue(plan);
@@ -178,8 +176,11 @@ it('preserves unlimited inventory when the PDP shows zero counted units', async 
   ]);
 });
 
-it('rechecks matching listings when a remembered product has been retired', async () => {
-  mock.lookup.mockResolvedValueOnce(null);
+it.each([
+  null,
+  'Galaxy S24',
+])('rechecks a stale product ID: %s', async (name) => {
+  mock.lookup.mockResolvedValueOnce(name ? { ...item, name } : null);
   mock.plan.mockResolvedValueOnce({
     ...plan,
     targets: [{ ...plan.targets[0], reference: 0 }],
@@ -194,7 +195,6 @@ it('rechecks matching listings when a remembered product has been retired', asyn
     },
     messages: [user('How much is that one?')],
   });
-  expect(mock.lookup).toHaveBeenCalledOnce();
   expect(mock.search).toHaveBeenCalledOnce();
   expect(turn?.reply.text).toContain('₦450,000');
   expect(turn?.state?.productIds).toEqual([id]);

@@ -12,6 +12,8 @@ const EXPLICIT_TARGET_SCOPE =
   /\b(?:for|on|keep|cap|limit)\s+(?:the\s+)?(first|second|former|latter)\b/gi;
 const NAMED_CEILING =
   /^\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?:under|below|within|up to|less than|at most|no more than)\b/i;
+const CLEAR_BUDGET =
+  /\b(?:no budget(?: limit)?|(?:ignore|forget|remove|drop) (?:the |my )?(?:budget|price limit)|any price is fine)\b/i;
 
 export function referencesPreviousComparison(text: string) {
   return /\b(?:compare (?:them|both)|which of (?:them|(?:the )?two|both))\b/i.test(
@@ -30,7 +32,18 @@ export function preserveShoppingBudgets(
   explicitBudget?: { amount: number; exclusive: boolean },
   prior?: ShoppingState
 ) {
-  if (!explicitBudget) return plan;
+  if (!explicitBudget) {
+    const clear = CLEAR_BUDGET.test(text);
+    return {
+      ...plan,
+      budget:
+        !clear && prior?.budget?.currency === currency ? prior.budget : null,
+      targets: plan.targets.map((target) => ({
+        ...target,
+        budget: clear ? null : undefined,
+      })),
+    };
+  }
   const normalized = normalizeCatalogModelPunctuation(text);
   const named = matchOgabasseyPhoneModels(normalized);
   const scoped =

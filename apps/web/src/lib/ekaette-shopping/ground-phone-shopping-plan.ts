@@ -39,9 +39,9 @@ export function groundPhoneShoppingPlan({
   if (plan.intent === 'clarify') return named.length ? null : plan;
   const previous = prior?.targets ?? [];
   const models = plan.targets.map(({ model }) => exactModel(model));
-  const first = FIRST.test(text);
-  const second = SECOND.test(text);
-  const ordinal = first === second ? undefined : first ? 0 : 1;
+  const first = FIRST.exec(text);
+  const second = SECOND.exec(text);
+  const ordinal = first && !second ? 0 : second && !first ? 1 : undefined;
   const priorPair =
     previous.length === 2 &&
     referencesPreviousComparison(text) &&
@@ -99,6 +99,27 @@ export function groundPhoneShoppingPlan({
     return null;
 
   const explicit = parsePhoneOptions(text);
+  const noOptions = parsePhoneOptions('');
+  const namedPeer =
+    priorPair && named.length === 1 ? named[0].model : undefined;
+  function optionsFor(index: number) {
+    if (named.length === 2 && !SHARED.test(text))
+      return getOgabasseyComparisonOptions(text, named, index);
+    if (namedPeer && namedPeer !== models[index] && !SHARED.test(text))
+      return noOptions;
+    if (named.length || models.length !== 2) return explicit;
+    if (first && second) {
+      const mention = index === 0 ? first : second;
+      const other = index === 0 ? second : first;
+      return parsePhoneOptions(
+        text.slice(
+          mention.index,
+          mention.index < other.index ? other.index : undefined
+        )
+      );
+    }
+    return ordinal !== undefined && index !== ordinal ? noOptions : explicit;
+  }
   const keepsPreviousOrder =
     previous.length === models.length &&
     previous.every(({ model }, index) => model === models[index]);
@@ -119,18 +140,10 @@ export function groundPhoneShoppingPlan({
       );
       const previousTarget = allowPrior
         ? (previous[
-            target.reference ?? ordinal ?? (keepsPreviousOrder ? index : -1)
+            target.reference ?? (keepsPreviousOrder ? index : (ordinal ?? -1))
           ] ?? (candidates.length === 1 ? candidates[0] : undefined))
         : undefined;
-      const options =
-        named.length === 2 && !SHARED.test(text)
-          ? getOgabasseyComparisonOptions(text, named, index)
-          : priorPair &&
-              named.length === 1 &&
-              named[0].model !== models[index] &&
-              !SHARED.test(text)
-            ? parsePhoneOptions('')
-            : explicit;
+      const options = optionsFor(index);
       return {
         ...target,
         storage: options.cleared?.includes('storage')

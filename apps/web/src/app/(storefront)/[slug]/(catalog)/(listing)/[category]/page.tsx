@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { CatalogListingLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
+import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 import { CategoryPageContent } from './category-page-content';
 import {
   type CategoryStaticParam,
@@ -24,8 +25,13 @@ export function generateMetadata(props: PageProps): Promise<Metadata> {
   return resolveCategoryPageMetadata(props);
 }
 
-function CategoryListingRuntime(props: PageProps) {
-  return <CategoryPageContent {...props} emitStaticQuerySeoTags />;
+async function CategoryListingRuntime(props: PageProps) {
+  const { slug } = await props.params;
+  return (
+    <StorefrontRouteAppearance identifier={slug}>
+      <CategoryPageContent {...props} emitStaticQuerySeoTags />
+    </StorefrontRouteAppearance>
+  );
 }
 
 export default function CategoryPageRoute(props: PageProps) {

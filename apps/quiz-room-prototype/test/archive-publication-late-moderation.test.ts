@@ -9,7 +9,7 @@ import { CoordinatorPrivacyStore } from '../src/coordinator-privacy-store';
 import { quizPublicLeaderboardAlias } from '../src/crypto';
 import { orchestrateMaterializeShards } from '../src/materialize-shards-orchestrator';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
-import { ResultShardEngine } from '../src/result-shard';
+import { archiveModerationStorage } from './fixtures/archive-moderation-storage';
 import { archivePublicationFixture } from './fixtures/archive-publication-fixture';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
@@ -33,46 +33,9 @@ it('retries a lost publication receipt without missing a racing privacy revision
   const privacy = new CoordinatorPrivacyStore(db);
   const authoritative = createEmptyControlState(now);
   const control = new QuizControlStateStore(authoritative);
-  const shards = new Map<string, ResultShardEngine>();
-  const shardStorage = new Map<string, NodeSqliteAdapter>();
   onTestFinished(() => db.close());
-  const getShard = (name: string) => {
-    let shard = shards.get(name);
-    if (!shard) {
-      const storage = new NodeSqliteAdapter();
-      onTestFinished(() => storage.close());
-      shardStorage.set(name, storage);
-      shard = new ResultShardEngine({
-        storage,
-        controlState: control,
-        shardIndex: 0,
-      });
-      shards.set(name, shard);
-    }
-    return shard;
-  };
-  const objects = new Map<string, string>();
-  const bucket = {
-    async put(key: string, value: string) {
-      if (!objects.has(key)) objects.set(key, value);
-    },
-    async get(key: string) {
-      const value = objects.get(key);
-      return value === undefined
-        ? null
-        : { size: Buffer.byteLength(value), text: async () => value };
-    },
-  };
-  const storedUsernames = (attemptId: string) =>
-    ['attempt-shard:0', `${eventId}:shard:0`].map(
-      (name) =>
-        shardStorage
-          .get(name)
-          ?.exec<{ leaderboard_username: string }>(
-            'SELECT leaderboard_username FROM shard_results WHERE attempt_id = ?',
-            attemptId
-          ).rows[0]?.leaderboard_username
-    );
+  const { bucket, getShard, objects, storedUsernames } =
+    archiveModerationStorage(eventId, control, onTestFinished);
   const moderatedAttempts: Partial<Record<number, string>> = {
     3: racingSuppressionId,
     4: postCommitSuppressionId,

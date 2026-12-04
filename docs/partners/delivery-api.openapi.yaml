@@ -375,7 +375,10 @@ components:
       required: [quote_id, partner_order_id, recipient, payment]
       properties:
         quote_id: {type: string, format: uuid}
-        partner_order_id: {type: string, minLength: 1, maxLength: 128}
+        partner_order_id:
+          type: string
+          pattern: '^\s*\S(?:[\s\S]{0,126}\S)?\s*$'
+          description: Baci trims surrounding whitespace and requires 1 to 128 characters after trimming.
         recipient: {$ref: '#/components/schemas/OrderRecipient'}
         payment:
           type: object

@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getPartnerProfiles } from '../partner-profiles';
 import { POST } from './route';
 
 const mocks = vi.hoisted(() => ({
@@ -58,6 +61,22 @@ describe('partner credit order intake', () => {
     mocks.scopedClient.mockReturnValue({ rpc: mocks.scopedRpc });
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps the database allowlist bound to the configured CrossRem profile', () => {
+    const [profile] = getPartnerProfiles();
+    const sql = readFileSync(
+      resolve(
+        __dirname,
+        '../../../../../../../../supabase/migrations/20261204151500_crossrem_ship_on_credit_handoff.sql'
+      ),
+      'utf8'
+    );
+
+    expect(sql).toContain(`p_connection_id IS DISTINCT FROM '${profile.id}'`);
+    expect(sql).toContain(
+      `p_merchant_id IS DISTINCT FROM '${profile.merchantId}'::uuid`
+    );
+  });
 
   it.each([
     ['22023', 'invalid_partner_credit_order', 503, 'ORDER_INTAKE_UNAVAILABLE'],

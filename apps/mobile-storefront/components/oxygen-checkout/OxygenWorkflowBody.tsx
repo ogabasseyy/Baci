@@ -2,9 +2,13 @@ import type {
   OxygenMobileCapabilities,
   OxygenRuntimeSnapshot,
 } from '@baci/shared/oxygen';
-import { type RefObject, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { OxygenClient } from '@/services/oxygen/client';
+import {
+  type OxygenJourneyStage,
+  trackOxygenJourney,
+} from '@/services/oxygen/journey-events';
 import { resendOxygenPhoneCode } from '@/services/oxygen/resend-phone-code';
 import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
 import { OxygenApplicationFlow } from './OxygenApplicationFlow';
@@ -34,6 +38,7 @@ import { useOxygenHostedStep } from './use-oxygen-hosted-step';
 import { useOxygenInitialNin } from './use-oxygen-initial-nin';
 import { useOxygenPhoneMarker } from './use-oxygen-phone-marker';
 export function OxygenWorkflowBody({
+  orderId,
   focused,
   hostedHandlesForeground,
   onViewOrders,
@@ -47,6 +52,7 @@ export function OxygenWorkflowBody({
   selfieRetryAttempt,
   prefill,
 }: {
+  orderId?: string;
   focused: boolean;
   hostedHandlesForeground?: RefObject<boolean>;
   onViewOrders: () => void;
@@ -74,6 +80,19 @@ export function OxygenWorkflowBody({
   const [tenure, setTenure] = useState<number | null>(null);
   const s = snapshot.state;
   const prebookingStep = oxygenPrebookingStep(snapshot);
+  const trackingOrderId = orderId ?? snapshot.workflowId;
+  const lastPrebookingStepRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!prebookingStep || lastPrebookingStepRef.current === prebookingStep) {
+      return;
+    }
+    lastPrebookingStepRef.current = prebookingStep;
+    trackOxygenJourney(
+      'stage_reached',
+      trackingOrderId,
+      prebookingStep as OxygenJourneyStage
+    );
+  }, [prebookingStep, trackingOrderId]);
   const limits = {
     productAmount,
     eligibleAmount: s.eligibleAmount ?? 0,
@@ -135,12 +154,25 @@ export function OxygenWorkflowBody({
       | 'refresh_payment_setup'
       | 'selfie_link'
   ) => {
-    await controller.execute({ action });
+    const stage: OxygenJourneyStage =
+      (prebookingStep as OxygenJourneyStage | null) ?? snapshot.stage;
+    trackOxygenJourney('action_started', trackingOrderId, stage, action);
+    try {
+      await controller.execute({ action });
+    } finally {
+      trackOxygenJourney(
+        'action_response_received',
+        trackingOrderId,
+        stage,
+        action
+      );
+    }
   };
   if (bookingAddress.prompt) return bookingAddress.prompt;
   return (
     <View style={{ gap: 16 }}>
       <OxygenApplicationFlow
+        orderId={trackingOrderId}
         checkoutHomeAddress={
           prefill?.home_street ? { kind: 'delivery', fields: prefill } : null
         }
@@ -148,7 +180,26 @@ export function OxygenWorkflowBody({
         snapshot={snapshot}
         client={client}
         busy={disabled}
-        onExecute={controller.execute}
+        onExecute={async (actionCommand, file) => {
+          const stage: OxygenJourneyStage =
+            (prebookingStep as OxygenJourneyStage | null) ?? snapshot.stage;
+          trackOxygenJourney(
+            'action_started',
+            trackingOrderId,
+            stage,
+            actionCommand.action
+          );
+          try {
+            await controller.execute(actionCommand, file);
+          } finally {
+            trackOxygenJourney(
+              'action_response_received',
+              trackingOrderId,
+              stage,
+              actionCommand.action
+            );
+          }
+        }}
         scopeKey={snapshot.workflowId}
         phoneSentAt={phoneMarker.sentAt}
         onPhoneSentAt={phoneMarker.mark}

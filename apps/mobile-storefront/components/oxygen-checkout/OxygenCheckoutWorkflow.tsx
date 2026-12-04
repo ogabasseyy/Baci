@@ -2,6 +2,10 @@ import { router, useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { OxygenClientError } from '@/services/oxygen/errors';
+import {
+  type OxygenJourneyStage,
+  trackOxygenJourney,
+} from '@/services/oxygen/journey-events';
 import type { oxygenNativeSession } from '@/services/oxygen/native-session';
 import { OxygenFooterVisibility } from './OxygenActionFooter';
 import { OxygenActivatedOrderStep } from './OxygenActivatedOrderStep';
@@ -51,6 +55,39 @@ export function OxygenCheckoutWorkflow({
     capabilityUnavailable ||
     refreshing === 'recovery';
   const activated = workflow.snapshot?.stage === 'activated';
+  const currentStage: OxygenJourneyStage =
+    workflow.snapshot?.stage ?? 'loading';
+  const latestStageRef = useRef<OxygenJourneyStage>(currentStage);
+  latestStageRef.current = currentStage;
+  const lastTrackedStageRef = useRef<OxygenJourneyStage | null>(null);
+  const trackedLoadFailureRef = useRef(false);
+
+  useEffect(() => {
+    trackOxygenJourney('opened', orderId, latestStageRef.current);
+    return () => {
+      trackOxygenJourney('closed', orderId, latestStageRef.current);
+    };
+  }, [orderId]);
+
+  useEffect(() => {
+    const stage = workflow.snapshot?.stage;
+    if (!stage || lastTrackedStageRef.current === stage) return;
+    lastTrackedStageRef.current = stage;
+    trackOxygenJourney('stage_reached', orderId, stage);
+  }, [orderId, workflow.snapshot?.stage]);
+
+  useEffect(() => {
+    if (
+      workflow.error &&
+      !workflow.snapshot &&
+      !trackedLoadFailureRef.current
+    ) {
+      trackedLoadFailureRef.current = true;
+      trackOxygenJourney('load_failed', orderId, 'loading');
+    } else if (!workflow.error) {
+      trackedLoadFailureRef.current = false;
+    }
+  }, [orderId, workflow.error, workflow.snapshot]);
   const orderPaymentConfirmed = ['paid', 'bnpl_approved'].includes(
     context.orderPaymentStatus
   );
@@ -140,6 +177,7 @@ export function OxygenCheckoutWorkflow({
               }
             >
               <OxygenWorkflowBody
+                orderId={orderId}
                 focused={focused}
                 hostedHandlesForeground={hostedHandlesForeground}
                 selfieRetryAttempt={selfieRetryAttempt}

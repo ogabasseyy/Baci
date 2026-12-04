@@ -591,9 +591,11 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
       ) {
         const body = await readJsonBody<{
           eventId: string;
+          merchantId: string;
           startsAtMs: number;
           endsAtMs: number;
         }>(request);
+        this.engine.initializeEventTenant(body.eventId, body.merchantId);
         await this.projection?.schedule(body.eventId, body);
         return jsonResponse({ ok: true });
       }
@@ -618,15 +620,16 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
           submissions: readonly QuizLiveRankSubmission[];
           publish?: boolean;
         }>(request);
-        const publishNowMs = body.publish === false ? undefined : Date.now();
-        const result = this.engine.recordSubmissionsBatch(
-          body.submissions,
-          publishNowMs
-        );
         const eventId = body.submissions[0]?.eventId;
-        if (eventId && publishNowMs !== undefined)
+        // Arm the durable projection before committing the rank write.
+        if (eventId && body.publish !== false)
           await this.projection?.schedule(eventId);
-        return jsonResponse(result);
+        return jsonResponse(
+          this.engine.recordSubmissionsBatch(
+            body.submissions,
+            body.publish === false ? undefined : Date.now()
+          )
+        );
       }
       if (request.method === 'POST' && url.pathname === '/internal/submit') {
         const body = await readJsonBody<QuizLiveRankSubmission>(request);
@@ -634,9 +637,10 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
       }
       if (request.method === 'POST' && url.pathname === '/internal/publish') {
         const body = await readJsonBody<{ eventId: string }>(request);
-        const result = this.engine.publishSnapshot(body.eventId, Date.now());
         await this.projection?.schedule(body.eventId);
-        return jsonResponse(result);
+        return jsonResponse(
+          this.engine.publishSnapshot(body.eventId, Date.now())
+        );
       }
       if (
         request.method === 'POST' &&
@@ -1632,18 +1636,18 @@ export default {
           env.QUIZ_PUBLISHED_RANK_REPLICA
         ) {
           const rank = getWeurStub(env.LIVE_RANK_INDEX, config.eventId);
-          const started = await rank.fetch(
-            'https://rank.internal/internal/start-projection',
-            {
+          const started = await rank
+            .fetch('https://rank.internal/internal/start-projection', {
               method: 'POST',
               body: JSON.stringify({
                 eventId: config.eventId,
+                merchantId: config.merchantId,
                 startsAtMs: config.startsAtMs,
                 endsAtMs: config.endsAtMs,
               }),
-            }
-          );
-          if (!started.ok)
+            })
+            .catch(() => null);
+          if (!started?.ok)
             throw new QuizRoomError(
               'QUIZ_RANK_PROJECTION_PENDING',
               'Unable to schedule quiz rank publication',
@@ -2250,7 +2254,9 @@ export default {
             callerUserId: user.userId,
             callerCustomerId: user.customerId,
             callerMerchantId: user.merchantId,
-            callerAuthorizedEventId: user.eventId,
+            callerAuthorizedEventId: user.resultRoomId
+              ? user.eventId
+              : undefined,
           }),
         });
       }

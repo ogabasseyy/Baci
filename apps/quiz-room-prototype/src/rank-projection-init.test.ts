@@ -4,7 +4,10 @@ import { buildEventConfig } from './room-gameplay.test-support';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 
-it('retries only the rank projection after committed room initialization', async () => {
+it.each([
+  'returned 503',
+  'rejected stub',
+])('retries only the rank projection after committed room initialization (%s)', async (failure) => {
   const config = await buildEventConfig();
   const roomIds = [`${config.eventId}:room-0000`];
   const coordinator = vi
@@ -15,10 +18,11 @@ it('retries only the rank projection after committed room initialization', async
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(Response.json({ status: 'already_frozen' }));
   const room = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-  const rank = vi
-    .fn()
-    .mockResolvedValueOnce(new Response(null, { status: 503 }))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const rank = vi.fn();
+  if (failure === 'rejected stub')
+    rank.mockRejectedValueOnce(new Error('rank unavailable'));
+  else rank.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  rank.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
   function namespace(fetch: typeof room) {
     return { idFromName: (name: string) => name, get: () => ({ fetch }) };
@@ -57,4 +61,10 @@ it('retries only the rank projection after committed room initialization', async
   expect(room).toHaveBeenCalledTimes(1);
   expect(rank).toHaveBeenCalledTimes(2);
   expect(rank.mock.calls[0]).toEqual(rank.mock.calls[1]);
+  expect(JSON.parse(String(rank.mock.calls[0]?.[1]?.body))).toEqual({
+    eventId: config.eventId,
+    merchantId: config.merchantId,
+    startsAtMs: config.startsAtMs,
+    endsAtMs: config.endsAtMs,
+  });
 });

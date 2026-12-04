@@ -35,12 +35,8 @@ export function summarizePhoneFacts(
         },
       ];
   const storageOf = (variant: (typeof variants)[number]) => {
-    const capacity = variant.attributes.storage?.match(
-      /^(\d+(?:\.\d+)?)\s*([gt]b)(?:\s+(?:SSD|HDD|NVMe|eMMC))?$/i
-    );
-    return capacity
-      ? Number(capacity[1]) * (capacity[2].toLowerCase() === 'tb' ? 1024 : 1)
-      : 0;
+    const { storage } = parsePhoneOptions(variant.attributes.storage ?? '');
+    return storage.length === 1 ? storage[0] : 0;
   };
   const candidates = variants.filter(
     (variant) =>

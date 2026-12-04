@@ -42,6 +42,14 @@ it('does not replace the first displayed product when a later event repeats its 
   ]);
 });
 
+it('updates stock and price for a repeated route without changing its display position', () => {
+  const updated = { ...phone, price: 350000, stock: 0 };
+  const second = { ...phone, id: 'two', slug: 'galaxy-s24.ultra' };
+  expect(
+    getChatDisplayProducts([event([phone, second]), event([updated])])
+  ).toEqual([updated, second]);
+});
+
 it.each([
   null,
   '.',
@@ -50,6 +58,10 @@ it.each([
   'a..b',
   'a/b',
   'a--b',
+  '.iphone',
+  '_iphone',
+  'iphone.',
+  'iphone_',
   'a'.repeat(201),
 ])('drops an invalid native route segment %s', (slug) => {
   expect(getChatDisplayProducts([event([{ ...phone, slug }])])).toEqual([]);

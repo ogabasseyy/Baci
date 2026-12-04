@@ -122,6 +122,17 @@ describe('iOS shopping chat transport', () => {
     });
   });
 
+  it('keeps readable text mislabeled as ordinary JSON', async () => {
+    await expect(
+      readShoppingChatReply(
+        response('The catalog is temporarily unavailable.', 'application/json')
+      )
+    ).resolves.toEqual({
+      text: 'The catalog is temporarily unavailable.',
+      events: [],
+    });
+  });
+
   it('keeps truncated JSON out of the conversation', async () => {
     await expect(
       readShoppingChatReply(response('{"version":1,"text":"'))

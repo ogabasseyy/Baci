@@ -9,6 +9,12 @@ describe('phone catalog options', () => {
     ]);
     expect(parsePhoneOptions('Space Grey').colors).toEqual(['space gray']);
     expect(parsePhoneOptions('color: cerulean').colors).toEqual(['cerulean']);
+    expect(parsePhoneOptions('color: black brand new').colors).toEqual([
+      'black',
+    ]);
+    expect(
+      parsePhoneOptions('color: natural titanium with 256GB').colors
+    ).toEqual(['natural titanium']);
   });
 
   it('separates storage from RAM and converts terabytes', () => {

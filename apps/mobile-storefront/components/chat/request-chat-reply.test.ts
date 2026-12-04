@@ -1,17 +1,22 @@
 import { requestChatReply } from './request-chat-reply';
+import { fulfilSantaCartActions } from './santa-cart';
 import type { ChatMessage } from './types';
 
 jest.mock('@/lib/config', () => ({ CONFIG: { MERCHANT_SLUG: 'ogabassey' } }));
 
+jest.mock('./santa-cart', () => ({ fulfilSantaCartActions: jest.fn() }));
+
 const originalFetch = global.fetch;
 afterEach(() => {
   global.fetch = originalFetch;
+  jest.mocked(fulfilSantaCartActions).mockClear();
 });
 
 async function request(
   tenant?: string,
   rich = false,
-  messageText = 'How much is iPhone 11?'
+  messageText = 'How much is iPhone 11?',
+  santaText?: string
 ) {
   const body = jest.fn(async () =>
     rich
@@ -41,7 +46,7 @@ async function request(
             },
           ],
         })
-      : 'Here is your price.'
+      : (santaText ?? 'Here is your price.')
   );
   const send = jest.fn().mockResolvedValue({
     ok: true,
@@ -61,7 +66,7 @@ async function request(
     history: [],
     messageText,
     onReply: jest.fn(),
-    santaMode: false,
+    santaMode: santaText !== undefined,
     scrollToBottom: jest.fn(),
     setIsLoading: jest.fn(),
     setMessages: (update) => {
@@ -132,4 +137,38 @@ it('keeps displayed card references in the next request without retaining price 
     '{"id":"iphone","name":"iPhone 11"}'
   );
   expect(body.messages[0].content).not.toContain('250000');
+});
+
+it('shows verified Santa text and strips cart directives from the transcript', async () => {
+  const reply =
+    'Granted ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000 and ACTION:ADD_TO_CART|PRODUCT:Case|PRICE:12,000NGN.';
+  const { messages } = await request(
+    'ogabassey',
+    false,
+    'Grant two wishes',
+    reply
+  );
+  expect(fulfilSantaCartActions).toHaveBeenCalledTimes(1);
+  expect(fulfilSantaCartActions).toHaveBeenCalledWith({
+    expectedMerchantSlug: 'ogabassey',
+    resolvedMerchantSlug: 'ogabassey',
+    signal: expect.any(AbortSignal),
+    text: reply,
+  });
+  expect(messages[0].text).toBe('Granted and');
+});
+
+it.each([
+  'winter-store',
+  undefined,
+])('rejects Santa replies without the verified storefront (%s)', async (tenant) => {
+  const { body, messages } = await request(
+    tenant,
+    false,
+    'Add the phone',
+    'Your phone costs ₦450,000. ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000'
+  );
+  expect(body).not.toHaveBeenCalled();
+  expect(fulfilSantaCartActions).not.toHaveBeenCalled();
+  expect(messages[0]).toMatchObject({ id: 'error' });
 });

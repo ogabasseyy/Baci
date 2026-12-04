@@ -63,6 +63,9 @@ it('uses prices only from in-stock options within the requested budget', () => {
 it.each([
   ['128GB eMMC', '128GB', 128],
   ['1TB NVMe', '1TB', 1024],
+  ['128GB ROM', '128GB', 128],
+  ['8GB RAM / 256GB storage', '256GB', 256],
+  ['1.5TB storage', '1.5TB', 1536],
 ])('verifies capacities with storage-medium suffixes: %s', (catalogStorage, requestedStorage, capacity) => {
   const card: ChatwootProductCard = {
     ...phone,

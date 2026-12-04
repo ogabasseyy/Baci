@@ -34,6 +34,7 @@ export function createJumiaOrderSyncPost(config: {
         return Response.json({ status: 'method-not-allowed' }, { status: 405 });
       }
       const target = request.url;
+      // HTTP does not carry fragments, but constructed Request objects can.
       if (
         URL.parse(target)?.pathname !== path ||
         /[?#]/.test(target) ||

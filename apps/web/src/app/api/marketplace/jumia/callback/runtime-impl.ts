@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import {
   getConfiguredAppUrl,
+  getExplicitJumiaEnvironment,
   getJumiaClientId,
   getJumiaClientSecret,
 } from '@/env';
@@ -198,14 +199,9 @@ export async function GET(request: NextRequest) {
       return jumiaOAuthCallbackRedirect.clear(response);
     }
     // The selected path must never use the legacy implicit staging default.
-    const configuredEnvironment = quotaSelected
-      ? process.env.JUMIA_ENVIRONMENT
+    const environment = quotaSelected
+      ? getExplicitJumiaEnvironment()
       : undefined;
-    const environment =
-      configuredEnvironment === 'staging' ||
-      configuredEnvironment === 'production'
-        ? configuredEnvironment
-        : undefined;
     if (quotaSelected && !environment) {
       const response = jumiaOAuthCallbackRedirect.create(request, {
         error: 'oauth_not_configured',
@@ -238,13 +234,17 @@ export async function GET(request: NextRequest) {
         }
       | undefined;
     if (environment !== undefined) {
-      const tokenExpiresAt = new Date(Date.now() + tokens.expires_in * 1000);
-      const shops = await discoverFreshJumiaOAuthShops({
-        accessToken: tokens.access_token,
-        environment,
-        signal: request.signal,
-        tokenExpiresAt,
-      });
+      const now = Date.now();
+      const tokenExpiresAt = new Date(now + tokens.expires_in * 1000);
+      const shops =
+        tokenExpiresAt.getTime() > now
+          ? await discoverFreshJumiaOAuthShops({
+              accessToken: tokens.access_token,
+              environment,
+              signal: request.signal,
+              tokenExpiresAt,
+            })
+          : null;
       if (!shops?.length) {
         // A successful token exchange spent the code. Start a new flow.
         const response = jumiaOAuthCallbackRedirect.create(request, {

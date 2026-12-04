@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { JumiaTokenResponseSchema } from '@/schemas/jumia';
 import { POST } from '../connect/exchange/route';
 import { GET } from './route';
 
@@ -30,7 +31,9 @@ const SHOP = {
     },
   ],
 };
-
+vi.hoisted(() =>
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'synthetic-test-role')
+);
 const mock = vi.hoisted(() => ({
   rpc: vi.fn(),
   getLegacyShops: vi.fn(),
@@ -49,7 +52,8 @@ const supabase = {
   }),
 };
 
-vi.mock('@/env', () => ({
+vi.mock(import('@/env'), async (importOriginal) => ({
+  ...(await importOriginal()),
   getConfiguredAppUrl: () => 'https://usebaci.com',
   getJumiaClientId: () => 'synthetic-client',
   getJumiaClientSecret: () => 'synthetic-secret',
@@ -120,19 +124,18 @@ describe('selected fresh OAuth shop quota in browser and mobile routes', () => {
     mock.rpc.mockResolvedValue({ data: true, error: null });
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
+  afterEach(vi.unstubAllEnvs);
   it.each([
-    { case: 'unavailable', shops: null },
-    { case: 'empty', shops: [] },
-  ])('clears spent browser state without persistence on $case discovery', async ({
-    shops,
-  }) => {
+    ['unavailable discovery', null, 3600, 1],
+    ['empty discovery', [], 3600, 1],
+    ['unrepresentable token expiry', [SHOP], 10_000_000_000_000, 0],
+  ] as const)('clears spent browser state without persistence after %s', async (_, shops, expires_in, reads) => {
+    mock.exchange.mockResolvedValueOnce(
+      JumiaTokenResponseSchema.parse({ ...TOKENS, expires_in })
+    );
     mock.discover.mockResolvedValue(shops);
     const response = await browserCallback();
-
+    expect(mock.discover).toHaveBeenCalledTimes(reads);
     expect(response.headers.get('location')).toBe(
       'https://usebaci.com/dashboard/channels?error=shop_discovery_reconnect'
     );

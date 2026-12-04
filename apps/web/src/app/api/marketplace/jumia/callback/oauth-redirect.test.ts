@@ -46,6 +46,23 @@ describe('Jumia OAuth callback redirect', () => {
     );
   });
 
+  it('keeps the app handoff destination fixed when encoding the ticket', () => {
+    const response = jumiaOAuthCallbackRedirect.mobileHandoff(
+      makeRequest(
+        'jumia_oauth_platform=mobile; jumia_ticket_id=ticket%3Fpart%3D1%26label%3Da'
+      ),
+      'synthetic code'
+    );
+    const location = new URL(response.headers.get('location') ?? '');
+
+    expect(location.protocol).toBe('baciadmin:');
+    expect(location.host).toBe('sales-channels');
+    expect([...location.searchParams]).toEqual([
+      ['code', 'synthetic code'],
+      ['ticketId', 'ticket?part=1&label=a'],
+    ]);
+  });
+
   it('clears diagnostic state and disables caching on a mobile redirect', () => {
     const response = jumiaOAuthCallbackRedirect.create(
       makeRequest(

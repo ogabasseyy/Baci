@@ -16,6 +16,7 @@ import { getOrderItems } from '@/lib/jumia/orders';
 import { logger } from '@/lib/logger';
 import { createClient } from '@/lib/supabase/server';
 import { integrationIdSchema } from '@/schemas/marketplace';
+import { createJumiaActionSubmission } from './action-submission';
 import { executePackAction } from './pack-action';
 import { resolveJumiaActionTargetItems } from './resolve-jumia-action-target-items';
 import { updateJumiaActionOrderStatus } from './sync-jumia-action-status';
@@ -43,7 +44,7 @@ const ActionSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  let submittingAction = false;
+  const { submitMutation, errorMessage } = createJumiaActionSubmission();
   try {
     const { valid, response } = await checkCsrfProtection(request);
     if (!valid) {
@@ -163,9 +164,7 @@ export async function POST(request: NextRequest) {
           isAllItems,
           orderId,
           merchantId,
-          onSubmit: () => {
-            submittingAction = true;
-          },
+          submitMutation,
           updateOrderStatus: (id, merchant, status) =>
             updateJumiaActionOrderStatus(supabase, id, merchant, status),
         });
@@ -179,8 +178,9 @@ export async function POST(request: NextRequest) {
       }
 
       case 'ready_to_ship': {
-        submittingAction = true;
-        const rtsResult = await readyToShip(jumiaClient, targetItemIds);
+        const rtsResult = await submitMutation(() =>
+          readyToShip(jumiaClient, targetItemIds)
+        );
         const rtsStatus = computeActionStatus(
           rtsResult.success?.total ?? 0,
           rtsResult.error?.total ?? 0
@@ -206,8 +206,9 @@ export async function POST(request: NextRequest) {
       }
 
       case 'print_label': {
-        submittingAction = true;
-        const labelResult = await printLabels(jumiaClient, targetItemIds);
+        const labelResult = await submitMutation(() =>
+          printLabels(jumiaClient, targetItemIds)
+        );
         const successTotal = labelResult.success?.total ?? 0;
         const errorTotal = labelResult.error?.total ?? 0;
         const labels = labelResult.success?.labels ?? [];
@@ -220,8 +221,9 @@ export async function POST(request: NextRequest) {
       }
 
       case 'cancel': {
-        submittingAction = true;
-        const cancelResult = await cancelItems(jumiaClient, targetItemIds);
+        const cancelResult = await submitMutation(() =>
+          cancelItems(jumiaClient, targetItemIds)
+        );
         const cancelStatus = computeActionStatus(
           cancelResult.success?.total ?? 0,
           cancelResult.error?.total ?? 0
@@ -258,16 +260,9 @@ export async function POST(request: NextRequest) {
     }
   } catch (error: unknown) {
     logger.error({ message: 'Jumia Action Error', error });
-    if (
-      error instanceof JumiaRetainedTransportError &&
-      error.phase === 'attempted'
-    ) {
+    if (error instanceof JumiaRetainedTransportError) {
       return NextResponse.json(
-        {
-          error: submittingAction
-            ? 'Jumia did not confirm this action. Check Jumia before trying again.'
-            : 'Unable to prepare the Jumia action. No action was sent.',
-        },
+        { error: errorMessage(error) },
         { status: error.status }
       );
     }

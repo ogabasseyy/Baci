@@ -1,4 +1,4 @@
-import { createJumiaMobileReturnUrl } from '@baci/shared';
+import { JUMIA_MOBILE_RETURN_URL } from '@baci/shared';
 import { type NextRequest, NextResponse } from 'next/server';
 import { jumiaOAuthDiagnostic } from '@/lib/jumia/oauth-diagnostic';
 
@@ -38,21 +38,18 @@ function create(
   query?: Record<string, string | undefined>
 ): NextResponse {
   const platform = request.cookies.get('jumia_oauth_platform')?.value;
-  let response: NextResponse;
-
-  if (platform === 'mobile') {
-    // SAFE: this shared helper uses a hard-coded allow-listed deep-link scheme
-    // and URL-encodes every query value.
-    response = NextResponse.redirect(createJumiaMobileReturnUrl(query));
-  } else {
-    const redirectUrl = new URL('/dashboard/channels', request.url);
-    for (const [key, value] of Object.entries(query ?? {})) {
-      if (value !== undefined) {
-        redirectUrl.searchParams.set(key, value);
-      }
+  // The handoff route is fixed before any cookie or callback value enters
+  // query parameters. In particular, the ticket cannot select a destination.
+  const redirectUrl =
+    platform === 'mobile'
+      ? new URL(JUMIA_MOBILE_RETURN_URL)
+      : new URL('/dashboard/channels', request.url);
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined) {
+      redirectUrl.searchParams.set(key, value);
     }
-    response = NextResponse.redirect(redirectUrl);
   }
+  const response = NextResponse.redirect(redirectUrl);
 
   if (request.cookies.has(jumiaOAuthDiagnostic.cookieName)) {
     response.headers.set('Cache-Control', 'private, no-store');

@@ -18,7 +18,7 @@ export async function executePackAction(args: {
   isAllItems: boolean;
   orderId: string;
   merchantId: string;
-  onSubmit?: () => void;
+  submitMutation?: <T>(mutate: () => Promise<T>) => Promise<T>;
   updateOrderStatus: (
     orderId: string,
     merchantId: string,
@@ -48,8 +48,10 @@ export async function executePackAction(args: {
       shipmentProviderId: selection.providerByItem.get(id) as string,
       trackingCode: args.trackingCode,
     }));
-  args.onSubmit?.();
-  const result = await packOrderV2(args.client, packages);
+  const mutate = () => packOrderV2(args.client, packages);
+  const result = await (args.submitMutation
+    ? args.submitMutation(mutate)
+    : mutate());
   // Items without a shipment provider are never submitted to Jumia; they count
   // as failures so the result cannot report "full" for a partial pack.
   const failedItems =

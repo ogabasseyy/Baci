@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getMerchantInboxBindings } from '@/lib/chatwoot/merchant-inbox-config';
 import { deliverSantaSavingsCase } from '@/lib/chatwoot/santa-savings-review';
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
         status: 'not_configured',
       });
     }
-    const client = createServiceClient('santa-staff-review');
+    const client: SupabaseClient = createServiceClient('event-pipeline');
     const { data, error } = await client
       .from('santa_savings_entries')
       .select(

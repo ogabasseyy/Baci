@@ -178,10 +178,6 @@ export function createServiceClient(
 export function createServiceClient(
   sentinel: 'receipt-login-hint'
 ): ReceiptLoginHintServiceClient;
-/** Reserved for the CRON_SECRET-authenticated Santa staff delivery worker. */
-export function createServiceClient(
-  sentinel: 'santa-staff-review'
-): SupabaseClient;
 export function createServiceClient(): SupabaseClient;
 export function createServiceClient(
   sentinel?:
@@ -194,7 +190,6 @@ export function createServiceClient(
     | 'search-analytics'
     | 'loyalty-resolver'
     | 'receipt-login-hint'
-    | 'santa-staff-review'
 ) {
   const url = getSupabaseUrl();
   // `SUPABASE_ADS_CREDENTIAL_KEY` is the preferred deployment secret for the

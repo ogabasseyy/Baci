@@ -104,7 +104,7 @@ describe('event pipeline authority importer boundary', () => {
     const sibling = 'apps/web/src/app/api/cron/santa-savings-sibling/route.ts';
     const source = ts.createSourceFile(
       route,
-      "import { createServiceClient } from '@/lib/supabase/service'; createServiceClient('santa-staff-review');",
+      "import { createServiceClient } from '@/lib/supabase/service'; createServiceClient('event-pipeline');",
       ts.ScriptTarget.Latest,
       true,
       ts.ScriptKind.TS

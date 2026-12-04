@@ -2,6 +2,8 @@ import z from 'zod';
 
 const MAX_PRODUCT_SLUG_LENGTH = 255;
 
+// Keep legacy HTTP thumbnails decodable. Native clients render a placeholder
+// for insecure images while preserving the rest of the product card.
 const httpImageUrlSchema = z
   .url()
   .max(2_048)

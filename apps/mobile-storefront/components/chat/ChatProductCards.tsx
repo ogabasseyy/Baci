@@ -15,7 +15,10 @@ interface Props {
 
 export function ChatProductCards({ events, colors }: Props) {
   return getChatDisplayProducts(events).map((product) => {
-    const { slug } = product;
+    const { imageUrl, slug } = product;
+    // Legacy HTTP thumbnails use a placeholder. The card remains selectable.
+    const thumbnailUrl =
+      imageUrl && /^https:\/\//i.test(imageUrl) ? imageUrl : null;
     const needsSelection = requiresProductSelection({
       has_variants: product.hasVariants,
       has_condition_offers: product.hasConditionOffers,
@@ -44,9 +47,9 @@ export function ChatProductCards({ events, colors }: Props) {
         }}
         style={[cardStyles.card, { borderColor: colors.border }]}
       >
-        {product.imageUrl?.startsWith('https://') ? (
+        {thumbnailUrl ? (
           <Image
-            source={product.imageUrl}
+            source={thumbnailUrl}
             contentFit="contain"
             accessible={false}
             style={[cardStyles.image, { backgroundColor: colors.muted }]}

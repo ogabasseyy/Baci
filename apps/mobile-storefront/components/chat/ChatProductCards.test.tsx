@@ -91,6 +91,30 @@ describe('ChatProductCards', () => {
     ).toHaveLength(2);
   });
 
+  it('renders a secure thumbnail regardless of protocol casing', () => {
+    render(
+      <ChatProductCards
+        events={[
+          {
+            ...events[0],
+            products: [
+              {
+                ...events[0].products[0],
+                imageUrl: 'HTTPS://cdn.ogabassey.com/iphone.jpg',
+              },
+            ],
+          },
+        ]}
+        colors={colors}
+      />
+    );
+    expect(
+      screen.queryByTestId('chat-product-image-placeholder', {
+        includeHiddenElements: true,
+      })
+    ).toBeNull();
+  });
+
   it('closes chat and opens the native product page for variant selection', () => {
     render(<ChatProductCards events={events} colors={colors} />);
     fireEvent.press(

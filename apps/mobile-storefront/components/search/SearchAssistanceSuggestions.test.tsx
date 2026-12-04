@@ -83,11 +83,14 @@ it('keeps streamed feedback visible when the catalog suggestions hide', () => {
   expect(screen.queryByText('Ask about this search')).toBeNull();
 });
 
-it('shows an explanation without applying a whitespace-only query change', () => {
+it.each([
+  ' iphone ',
+  'iPhone',
+])('shows an explanation without applying the equivalent query %s', (query) => {
   render(
     <SearchAssistanceSuggestions
       {...props}
-      query=" iphone "
+      query={query}
       assistance={{ ...assistance, proposal: { ...proposal, filters: {} } }}
     />
   );

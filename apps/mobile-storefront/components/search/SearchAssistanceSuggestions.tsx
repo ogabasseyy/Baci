@@ -39,7 +39,8 @@ export default function SearchAssistanceSuggestions({
   const canApply =
     hasOtherFilters ||
     budget !== undefined ||
-    (proposal && proposal.query.trim() !== props.query.trim());
+    (proposal &&
+      proposal.query.trim().toLowerCase() !== props.query.trim().toLowerCase());
   const applyLabel =
     budget !== undefined && !hasOtherFilters
       ? `Apply ${formatMoney(budget, props.currency ?? 'NGN', { minimumFractionDigits: 0 })} limit`

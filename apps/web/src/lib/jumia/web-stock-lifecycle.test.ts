@@ -19,6 +19,8 @@ vi.mock('./jumia-single-https-attempt', () => ({
 }));
 
 const signal = new AbortController().signal;
+const automaticAdmission =
+  'SELECT jumia_stock_private.commit_automatic_stock_attempt($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::numeric,$7::numeric,$8::text) AS receipt';
 
 function advanceTime(wall: number, elapsed: number) {
   vi.mocked(Date.now).mockReturnValue(wall);
@@ -123,6 +125,7 @@ describe('dormant stock lifecycle', () => {
       observationId: f.observation.leaseId,
     });
     if (!accepted) throw new Error('missing acknowledgement');
+    expect(f.admissionStatements).toEqual([automaticAdmission]);
     expect(f.state()).toBe('accepted');
     expect(await f.make().sendIssued(request, signal)).toBeNull();
     const reconcile = { selected: f.selected, accepted, previousLeaseId: null };
@@ -143,6 +146,14 @@ describe('dormant stock lifecycle', () => {
     expect(f.state()).toBe('settled');
   });
 
+  it('holds SQL NULL from automatic admission without a legacy attempt or POST', async () => {
+    const f = fixture('oauth', { admission: 'missing_history' });
+    expect(await f.make().sendIssued(f, signal)).toBeNull();
+    expect(wire).not.toHaveBeenCalled();
+    expect(f.admissionStatements).toEqual([automaticAdmission]);
+    expect(f.state()).toBe('new');
+  });
+
   it.each([
     { label: 'crossed proof', projection: { proofId: id(99) } },
     { label: 'changed proof time', projection: { proofExpiresAt: now + 7000 } },
@@ -155,11 +166,11 @@ describe('dormant stock lifecycle', () => {
   });
 
   it.each([
-    [{ loseAdmissionAck: true }, 'unknown', 0],
+    [{ admission: 'lose_ack' }, 'unknown', 0],
     [{ loseAcceptanceAck: true }, 'accepted', 1],
     [{ acceptance: 'true' }, 'unknown', 1],
     [{ acceptance: false }, 'unknown', 1],
-    [{ confirmRelease: false }, 'new', 0],
+    [{ admission: 'refuse_release' }, 'unknown', 0],
   ] as const)('holds and never resends after %j', async (options, state, posts) => {
     const f = fixture('self_authorization', options);
     expect(await f.make().sendIssued(f, signal)).toBeNull();

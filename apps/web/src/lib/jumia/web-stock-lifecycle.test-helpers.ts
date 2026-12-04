@@ -23,9 +23,8 @@ export const now = 1_800_000_000_000;
 type Options = {
   projection?: Record<string, unknown>;
   acceptance?: unknown;
-  loseAdmissionAck?: boolean;
+  admission?: 'lose_ack' | 'refuse_release' | 'missing_history';
   loseAcceptanceAck?: boolean;
-  confirmRelease?: boolean;
   crossedFeed?: boolean;
   onBoundary?: (
     stage: 'projection' | 'credential' | 'admission' | 'POST'
@@ -100,6 +99,7 @@ export function fixture(
     mappings: work.mappings,
   };
   const events: string[] = [];
+  const admissionStatements: string[] = [];
   let active = 0;
   let database: 'new' | 'unknown' | 'accepted' | 'settled' = 'new';
   const acquireSession = vi.fn(() => {
@@ -111,7 +111,7 @@ export function fixture(
       dispose(disposition: 'reuse' | 'discard') {
         events.push(disposition);
         active -= 1;
-        return options.confirmRelease ?? true;
+        return write !== 'unknown' || options.admission !== 'refuse_release';
       },
       async query(text: string, values: unknown[] = []) {
         await Promise.resolve(); // Mock ReadyForQuery arrives asynchronously.
@@ -127,7 +127,7 @@ export function fixture(
           if (write) database = write;
           if (write === 'unknown') options.onBoundary?.('admission');
           if (
-            (write === 'unknown' && options.loseAdmissionAck) ||
+            (write === 'unknown' && options.admission === 'lose_ack') ||
             (write === 'accepted' && options.loseAcceptanceAck)
           )
             throw new Error('synthetic lost acknowledgement');
@@ -152,8 +152,13 @@ export function fixture(
           expect(JSON.parse(String(values[4]))).toEqual(scope);
           return row(database === 'new' ? projection : null);
         }
-        if (text.includes('commit_source_stock_attempt')) {
-          if (database !== 'new')
+        if (/\.commit_(automatic|source)_stock_attempt\(/u.test(text)) {
+          admissionStatements.push(text);
+          if (
+            database !== 'new' ||
+            (text.includes('commit_automatic_stock_attempt') &&
+              options.admission === 'missing_history')
+          )
             return { command: 'SELECT', rows: [{ receipt: null }] };
           const [b, l, proof, authority, permitId, , , wireSha256] = values;
           expect([b, l, proof, authority]).toEqual([
@@ -163,23 +168,17 @@ export function fixture(
             authorityId,
           ]);
           write = 'unknown';
-          return {
-            command: 'SELECT',
-            rows: [
-              {
-                receipt: {
-                  status: 'provisional',
-                  batchId,
-                  leaseId,
-                  proofId,
-                  authorityId,
-                  permitId,
-                  wireSha256,
-                  attemptId,
-                },
-              },
-            ],
+          const receipt = {
+            status: 'provisional',
+            batchId,
+            leaseId,
+            proofId,
+            authorityId,
+            permitId,
+            wireSha256,
+            attemptId,
           };
+          return { command: 'SELECT', rows: [{ receipt }] };
         }
         if (text.includes('record_acceptance')) {
           expect(database).toBe('unknown');
@@ -294,6 +293,7 @@ export function fixture(
     issued,
     later,
     events,
+    admissionStatements,
     loadCredential,
     state: () => database,
   };

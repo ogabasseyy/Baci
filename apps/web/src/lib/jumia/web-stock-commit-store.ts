@@ -25,8 +25,10 @@ type AcquireSession = (signal: AbortSignal) => Promise<Session | null>;
 const BEGIN = 'BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE';
 const ENFORCE_DURABILITY = "SET LOCAL synchronous_commit = 'on'";
 const SHOW_FSYNC = 'SHOW fsync';
-const SELECT =
+const SOURCE_ADMISSION =
   'SELECT jumia_stock_private.commit_source_stock_attempt($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::numeric,$7::numeric,$8::text) AS receipt';
+const AUTOMATIC_ADMISSION =
+  'SELECT jumia_stock_private.commit_automatic_stock_attempt($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::numeric,$7::numeric,$8::text) AS receipt';
 const QUOTA_TTL_SECONDS = 15;
 
 function validId(id: unknown): id is string {
@@ -102,7 +104,10 @@ function dispose(session: Session, disposition: Disposition) {
  * call. The acquirer must guarantee direct PostgreSQL commit semantics, no
  * transaction-rollback mode or replay, and destruction on uncertain state.
  */
-export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
+function createCommitStore(
+  acquireSession: AcquireSession,
+  admission: typeof SOURCE_ADMISSION | typeof AUTOMATIC_ADMISSION
+) {
   return {
     async commitExactFrame(
       { batchId, leaseId, proofId, authorityId, permitId, wireSha256 }: Frame,
@@ -175,7 +180,7 @@ export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
         if (scalar(await query(SHOW_FSYNC, 'T'), 'SHOW', 'fsync') !== 'on')
           return null;
         const receipt = scalar(
-          await query(SELECT, 'T', [
+          await query(admission, 'T', [
             batchId,
             leaseId,
             proofId,
@@ -217,4 +222,14 @@ export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
           });
     },
   };
+}
+
+export function createJumiaWebStockCommitStore(acquireSession: AcquireSession) {
+  return createCommitStore(acquireSession, SOURCE_ADMISSION);
+}
+
+export function createJumiaWebAutomaticStockCommitStore(
+  acquireSession: AcquireSession
+) {
+  return createCommitStore(acquireSession, AUTOMATIC_ADMISSION);
 }

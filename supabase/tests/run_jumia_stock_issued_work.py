@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 
+from run_jumia_automatic_stock_admission import ADMISSION
 from run_jumia_stock_authorized_reconciliation import (
     CATALOG, FIXTURE, GENERATION, HANDOFF, MIGRATION, OAUTH, OBSERVATION,
     RECONCILIATION, SETTLEMENT_MIGRATION, SOURCE, STOCK_MIGRATION,
@@ -46,6 +47,7 @@ def main():
             if "--web-only" not in sys.argv:
                 sql((HERE / "jumia_stock_issued_work.sql").read_text())
             if "--web" in sys.argv or "--web-only" in sys.argv:
+                sql(ADMISSION.read_text())
                 subprocess.run(
                     ["pnpm", "--filter", "@baci/web", "exec", "vitest", "run",
                      "src/lib/jumia/web-stock-lifecycle.pg.test.ts", "--maxWorkers=1"],

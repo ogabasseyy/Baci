@@ -1,24 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import type { Socket } from 'node:net';
-import { Client } from 'pg';
+import type { Client } from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reserveJumiaRequestSlot } from './jumia-quota-client';
 import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
 import type { JumiaStockLifecycleObservation } from './web-stock-issued-work';
 import { createJumiaWebStockLifecycle } from './web-stock-lifecycle';
+import {
+  closeFixtureClients,
+  connect,
+  countFixtureQuotaSlots,
+  fixture,
+  socket,
+} from './web-stock-lifecycle.pg.test-helpers';
 
 vi.mock('@/env', () => ({}));
 vi.mock('./jumia-quota-client', () => ({ reserveJumiaRequestSlot: vi.fn() }));
 vi.mock('./jumia-single-https-attempt', () => ({
   sendJumiaSingleHttpsAttempt: vi.fn(),
 }));
-
-// Only the disposable runner supplies this opt-in. Never use a URL or a
-// configured application DATABASE_URL, nor permit TCP or implicit PG params.
-const socket = process.env.JUMIA_STOCK_ISSUED_TEST_SOCKET;
-if (socket && !/^\/tmp\/stock-issued-[a-zA-Z0-9_]+$/u.test(socket))
-  throw new Error('Stock lifecycle requires the isolated fixture socket');
 
 const send = vi.mocked(sendJumiaSingleHttpsAttempt);
 const quota = vi.mocked(reserveJumiaRequestSlot);
@@ -27,41 +27,16 @@ type Dispatch = Parameters<Lifecycle['sendIssued']>[0];
 type Ports = Parameters<typeof createJumiaWebStockLifecycle>[0];
 type Seed = Dispatch & { outboundSid: string };
 type Loss = 'admission' | 'acceptance' | null;
-const statements = readFileSync(
-  new URL(
-    '../../../../../supabase/tests/jumia_stock_issued_work.sql',
-    import.meta.url
-  ),
-  'utf8'
-);
-const fixture = statements.slice(
-  statements.indexOf('CREATE FUNCTION pg_temp.'),
-  statements.indexOf('-- Native fixture assertions start here.')
-);
-const clients = new Set<Client>();
-
-async function connect() {
-  if (!socket) throw new Error('Fixture socket unavailable');
-  const connection = new Client({
-    host: socket,
-    port: 5432,
-    user: 'postgres',
-    database: 'postgres',
-    ssl: false,
-  });
-  await connection.connect();
-  clients.add(connection);
-  return connection;
-}
-
-async function harness(mode: 'oauth' | 'self_authorization') {
+type Mode = 'oauth' | 'self_authorization';
+async function harness(mode: Mode, withHistory = true) {
   const observer = await connect();
-  // The preceding cases leave real quota charges. Wait for the oldest of
-  // the four short-window slots to age out, without clearing the bucket.
+  // Leave room for the fixture's prior POST, next POST and reconciliation GET
+  // in the four-slot window. Existing charges age out; never clear the bucket.
   await observer.query(
-    "SELECT pg_sleep_until(min(admitted_at)+interval '1251 milliseconds') FROM (SELECT admitted_at FROM jumia_quota_private.slots ORDER BY admitted_at DESC LIMIT 4) recent HAVING count(*)=4"
+    "SELECT pg_sleep_until(min(admitted_at)+interval '1251 milliseconds') FROM (SELECT admitted_at FROM jumia_quota_private.slots ORDER BY admitted_at DESC LIMIT 2) recent HAVING count(*)=2"
   );
   await observer.query('SET plpgsql.check_asserts = on');
+  await observer.query("SET synchronous_commit = 'on'");
   await observer.query(fixture);
   const {
     rows: [seed],
@@ -70,7 +45,20 @@ async function harness(mode: 'oauth' | 'self_authorization') {
     [mode]
   );
   if (!seed) throw new Error('Fixture issuance did not commit');
-  const { selected, observation, issued, outboundSid } = seed.value;
+  let candidate = seed.value;
+  if (withHistory) {
+    // Separate native commits: applied stock 3, then exact issued stock 5.
+    await observer.query('SELECT pg_temp.apply_stock_lifecycle_baseline($1)', [
+      seed.value,
+    ]);
+    const { rows } = await observer.query<{ value: Seed }>(
+      'SELECT pg_temp.issue_next_stock_lifecycle_fixture($1) AS value',
+      [seed.value]
+    );
+    if (!rows[0]) throw new Error('Next fixture issuance did not commit');
+    candidate = rows[0].value;
+  }
+  const { selected, observation, issued, outboundSid } = candidate;
   const request = { selected, observation, issued };
   const { batchId } = issued;
   const signal = new AbortController().signal;
@@ -81,7 +69,7 @@ async function harness(mode: 'oauth' | 'self_authorization') {
     const {
       rows: [row],
     } = await observer.query(
-      'SELECT b.state,b.feed_id,b.attempt_id,s.lease_id,m.outcome FROM jumia_stock_private.batch b LEFT JOIN jumia_stock_private.settlement_receipt s ON s.batch_id=b.id LEFT JOIN jumia_stock_private.batch_member m ON m.batch_id=b.id WHERE b.id=$1',
+      'SELECT b.state,b.feed_id,b.attempt_id,s.lease_id,m.stock,m.outcome FROM jumia_stock_private.batch b LEFT JOIN jumia_stock_private.settlement_receipt s ON s.batch_id=b.id LEFT JOIN jumia_stock_private.batch_member m ON m.batch_id=b.id WHERE b.id=$1',
       [batchId]
     );
     return row;
@@ -106,7 +94,7 @@ async function harness(mode: 'oauth' | 'self_authorization') {
           return stream.destroyed;
         },
         async query(sql, values) {
-          if (sql.includes('commit_source_stock_attempt'))
+          if (/\.commit_(automatic|source)_stock_attempt\(/u.test(sql))
             operation = 'admission';
           if (sql.includes('record_acceptance')) operation = 'acceptance';
           const result = await owner.query(sql, values);
@@ -139,7 +127,7 @@ async function harness(mode: 'oauth' | 'self_authorization') {
         'https://vendor-api-staging.jumia.com/feeds/products/stock'
       );
       expect(init.body).toBe(
-        `{"products":[{"sellerSku":" Écran \\"XL\\" 新 ","id":"${outboundSid}","stock":3}]}`
+        `{"products":[{"sellerSku":" Écran \\"XL\\" 新 ","id":"${outboundSid}","stock":${withHistory ? 5 : 3}}]}`
       );
       return Object.defineProperty(
         Response.json({ feedId }, { status: 201 }),
@@ -198,6 +186,7 @@ async function harness(mode: 'oauth' | 'self_authorization') {
     feedId,
     signal,
     requestMethods,
+    slots: () => countFixtureQuotaSlots(observer),
   };
 }
 
@@ -207,8 +196,7 @@ describe.skipIf(!socket)(
     afterEach(async () => {
       send.mockReset();
       quota.mockReset();
-      await Promise.allSettled([...clients].map((client) => client.end()));
-      clients.clear();
+      await closeFixtureClients();
     });
 
     it.each([
@@ -216,15 +204,7 @@ describe.skipIf(!socket)(
       'self_authorization',
     ] as const)('commits and separately reconciles %s', async (mode) => {
       const f = await harness(mode);
-      const slots = async () =>
-        Number(
-          (
-            await f.observer.query(
-              'SELECT count(*) FROM jumia_quota_private.slots'
-            )
-          ).rows[0].count
-        );
-      const before = await slots();
+      const before = await f.slots();
       const accepted = await f.make().sendIssued(f.request, f.signal);
       expect(accepted?.feedId).toBe(f.feedId);
       if (!accepted) throw new Error('No committed acceptance');
@@ -279,10 +259,27 @@ describe.skipIf(!socket)(
         await f.make().reconcileAccepted({ ...input, observation }, f.signal)
       ).toBe('settled');
       expect(f.requestMethods).toEqual(['POST', 'GET quota', 'GET']);
-      expect(await slots()).toBe(before + 2);
+      expect(await f.slots()).toBe(before + 2);
       expect(await f.durable()).toMatchObject({
         outcome: 'applied',
+        stock: 5,
         lease_id: expect.any(String),
+      });
+    });
+
+    it.each([
+      'oauth',
+      'self_authorization',
+    ] as const)('holds missing applied history for %s with no POST or quota charge', async (mode) => {
+      const f = await harness(mode, false);
+      const before = await f.slots();
+      expect(await f.make().sendIssued(f.request, f.signal)).toBeNull();
+      expect(f.requestMethods).toEqual([]);
+      expect(await f.slots()).toBe(before);
+      expect(await f.durable()).toMatchObject({
+        state: 'new',
+        attempt_id: null,
+        stock: null,
       });
     });
 

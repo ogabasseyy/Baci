@@ -1,9 +1,9 @@
 import 'server-only';
-import { createJumiaWebStockCommitStore } from './web-stock-commit-store';
+import { createJumiaWebAutomaticStockCommitStore } from './web-stock-commit-store';
 import { jumiaStockLifecycleShapes } from './web-stock-issued-work';
 import type { Identity } from './web-stock-target-proof-shapes';
 
-type Acquire = Parameters<typeof createJumiaWebStockCommitStore>[0];
+type Acquire = Parameters<typeof createJumiaWebAutomaticStockCommitStore>[0];
 type Session = NonNullable<Awaited<ReturnType<Acquire>>>;
 type Result = Awaited<ReturnType<Session['query']>>;
 type Disposition = Parameters<Session['dispose']>[0];
@@ -83,7 +83,7 @@ function validResult(operation: keyof typeof statements, value: unknown) {
 }
 
 /** Closed owner-side transactions for fixed stock operations only. The
- * existing 182000 commit store owns the one-shot admission / quota receipt. */
+ * shared commit store uses guarded 197000 admission for this automatic path. */
 export function createJumiaWebStockLifecycleExecutor(acquire: Acquire) {
   async function committed(
     operation: keyof typeof statements,
@@ -148,7 +148,7 @@ export function createJumiaWebStockLifecycleExecutor(acquire: Acquire) {
   }
 
   return Object.freeze({
-    ...createJumiaWebStockCommitStore(acquire),
+    ...createJumiaWebAutomaticStockCommitStore(acquire),
     loadIssued(
       {
         batchId,

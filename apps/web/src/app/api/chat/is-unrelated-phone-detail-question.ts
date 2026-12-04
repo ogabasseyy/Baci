@@ -12,7 +12,7 @@ const DIRECT_SHOPPING_SUBJECT =
 const POSTFIX_DETAIL_SUBJECT =
   /^(?!(?:what|how|is|are|do|can|does|which)\b)(.+?)\s+(?:price|cost|availability|(?:in\s+)?stock|specs?|specifications|details)(?:\s+please)?[?.!]*$/i;
 const PRICE_REFINEMENT =
-  /^(?:lowest|best|current|latest|normal|your|retail|starting)$/i;
+  /^(?:(?:the|its|their|your)(?:\s+(?:lowest|best|current|latest|normal|retail|starting))?|lowest|best|current|latest|normal|retail|starting)$/i;
 const DIRECT_REFINEMENT =
   /^(?:more|(?:(?:some|more|other|the|available)\s+)?(?:options?|choices?|specs?|details?|storage|colou?rs?|photos?|pictures?))(?:\s+please)?[?.!]*$/i;
 

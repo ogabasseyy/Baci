@@ -1,11 +1,7 @@
 import type { RankedAttempt } from './archive-ranking';
 import { hmacSha256Base64Url } from './crypto';
 
-function ids(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((v) => typeof v === 'string'))
-    throw new Error('Invalid settlement response');
-  return value;
-}
+import { archiveCandidateSettlementSchema } from './schemas/archive-candidate-settlement';
 
 export async function settleArchiveCandidates(
   event: { eventId: string; expectedRoomIds: readonly string[] },
@@ -42,7 +38,7 @@ export async function settleArchiveCandidates(
     ]),
     deps.secret
   );
-  const result = (await deps.rpc('settle_quiz_edge_candidates_v3', {
+  const response = await deps.rpc('settle_quiz_edge_candidates_v3', {
     p_event_id: event.eventId,
     p_publication_version: publicationVersion,
     p_expected_room_ids: event.expectedRoomIds,
@@ -50,17 +46,27 @@ export async function settleArchiveCandidates(
     p_exhausted: page.length <= 500,
     p_candidates: candidates,
     p_candidate_signature: signature,
-  })) as {
-    committed: boolean;
-    excludedAttemptIds: unknown;
-    nextCursor: number | null;
-    awardAttemptIds: unknown;
-  };
-  const excludedAttemptIds = ids(result.excludedAttemptIds);
-  if (result.committed === true) {
-    return { excludedAttemptIds, awardAttemptIds: ids(result.awardAttemptIds) };
-  }
-  if (result.nextCursor !== 0 || excludedAttemptIds.length === 0)
+  });
+  const parsed = archiveCandidateSettlementSchema.safeParse(response);
+  if (!parsed.success) throw new Error('Invalid settlement response');
+
+  const { committed, nextCursor, excludedAttemptIds, awardAttemptIds } =
+    parsed.data;
+  if (
+    committed
+      ? nextCursor !== null || excludedAttemptIds.length > 0
+      : nextCursor !== 0 ||
+        excludedAttemptIds.length === 0 ||
+        awardAttemptIds.length > 0
+  )
     throw new Error('Invalid candidate continuation');
-  return { excludedAttemptIds, awardAttemptIds: null };
+
+  const sent = new Set(candidates.map(({ attemptId }) => attemptId));
+  if ([...excludedAttemptIds, ...awardAttemptIds].some((id) => !sent.has(id)))
+    throw new Error('Invalid settlement response');
+
+  return {
+    excludedAttemptIds,
+    awardAttemptIds: committed ? awardAttemptIds : null,
+  };
 }

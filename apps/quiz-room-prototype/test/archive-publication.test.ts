@@ -179,6 +179,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       awards++;
       return {
         committed: true,
+        nextCursor: null,
         excludedAttemptIds: [],
         awardAttemptIds: [suppressedAttemptId],
       };

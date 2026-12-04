@@ -145,6 +145,7 @@ it('recovers a lost seal response without publishing stale moderation or complet
         case 'settle_quiz_edge_candidates_v3':
           return {
             committed: true,
+            nextCursor: null,
             awardAttemptIds: ['a1'],
             excludedAttemptIds: [],
           };

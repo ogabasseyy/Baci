@@ -76,6 +76,7 @@ async function assertWorkerCandidateParity(sql: (input: string) => string) {
   const roomArray = `ARRAY[${roomIds.map(sqlString).join(',')}]`;
   const outcome = {
     committed: true,
+    nextCursor: null,
     excludedAttemptIds: [],
     awardAttemptIds: [],
   };

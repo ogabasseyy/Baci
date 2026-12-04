@@ -9,9 +9,12 @@ DECLARE
   merchant_id uuid := gen_random_uuid();
   customer_id uuid := gen_random_uuid();
   actor_id uuid := gen_random_uuid();
+  other_operator_id uuid := gen_random_uuid();
+  visitor_id uuid := gen_random_uuid();
   canonical_id uuid := gen_random_uuid();
   nonwinner_id uuid := gen_random_uuid();
   publication_version text := repeat('a', 64);
+  first_suppressed_at timestamptz;
   suppression_function regprocedure :=
     'private.suppress_quiz_manifest_identity_v3(uuid,text,uuid,uuid,text)'::regprocedure;
 BEGIN
@@ -34,7 +37,13 @@ BEGIN
   THEN RAISE EXCEPTION 'manifest suppression privileges exceed their operator scope'; END IF;
 
   SET LOCAL session_replication_role = replica;
-  INSERT INTO auth.users(id,email) VALUES(actor_id,'manifest-operator@example.invalid');
+  INSERT INTO auth.users(id,email) VALUES
+    (actor_id,'manifest-operator@example.invalid'),
+    (other_operator_id,'manifest-second-operator@example.invalid'),
+    (visitor_id,'manifest-visitor@example.invalid');
+  INSERT INTO public.platform_admin_memberships(user_id,role,reason) VALUES
+    (actor_id,'operations','manifest suppression fixture'),
+    (other_operator_id,'operations','manifest suppression fixture');
   INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id)
     VALUES(customer_id,merchant_id,'manifest-player@example.invalid','Manifest','Player',actor_id);
   INSERT INTO public.quiz_events(
@@ -69,6 +78,8 @@ BEGIN
     SET status='completed',results_published_at=now() WHERE event.id=fixture_event_id;
   UPDATE private.quiz_edge_award_receipts receipt
     SET activated_at=now() WHERE receipt.event_id=fixture_event_id;
+  INSERT INTO private.quiz_archive_activation_privacy(event_id, sealed_at)
+    VALUES (fixture_event_id, now());
   SET LOCAL session_replication_role = origin;
 
   BEGIN
@@ -82,11 +93,38 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
 
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  BEGIN
+    PERFORM private.suppress_quiz_manifest_identity_v3(
+      fixture_event_id,publication_version,nonwinner_id,actor_id,'privacy request');
+    RAISE EXCEPTION 'non-service request allowed suppression';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
   SET LOCAL ROLE service_role;
+  BEGIN
+    PERFORM private.suppress_quiz_manifest_identity_v3(
+      fixture_event_id,publication_version,nonwinner_id,visitor_id,'privacy request');
+    RAISE EXCEPTION 'non-operator allowed suppression';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM private.suppress_quiz_manifest_identity_v3(
     fixture_event_id,publication_version,nonwinner_id,actor_id,'privacy request');
+  SELECT s.suppressed_at INTO STRICT first_suppressed_at
+    FROM public.quiz_manifest_identity_suppressions s WHERE s.attempt_id=nonwinner_id;
   PERFORM private.suppress_quiz_manifest_identity_v3(
-    fixture_event_id,publication_version,nonwinner_id,actor_id,'retry reason');
+    fixture_event_id,publication_version,nonwinner_id,actor_id,'  privacy request  ');
+  BEGIN
+    PERFORM private.suppress_quiz_manifest_identity_v3(
+      fixture_event_id,publication_version,nonwinner_id,actor_id,'changed reason');
+    RAISE EXCEPTION 'different suppression reason accepted as retry';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM private.suppress_quiz_manifest_identity_v3(
+      fixture_event_id,publication_version,nonwinner_id,other_operator_id,'privacy request');
+    RAISE EXCEPTION 'different suppression actor accepted as retry';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   IF (SELECT count(*) FROM public.quiz_edge_effective_identity_suppressions s
       WHERE s.event_id=fixture_event_id AND s.attempt_id IN (nonwinner_id,canonical_id)) <> 2
   THEN RAISE EXCEPTION 'privacy refresh cannot see both legacy and manifest suppressions'; END IF;
@@ -97,7 +135,8 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM public.quiz_manifest_identity_suppressions s WHERE s.attempt_id=nonwinner_id) <> 1
     OR NOT EXISTS (SELECT 1 FROM public.quiz_manifest_identity_suppressions s
-      WHERE s.attempt_id=nonwinner_id AND s.reason='privacy request')
+      WHERE s.attempt_id=nonwinner_id AND s.reason='privacy request'
+        AND s.suppressed_by=actor_id AND s.suppressed_at=first_suppressed_at)
   THEN RAISE EXCEPTION 'nonwinner suppression did not preserve the first audit entry'; END IF;
 END;
 $test$;

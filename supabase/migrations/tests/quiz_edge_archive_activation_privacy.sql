@@ -7,6 +7,7 @@ DECLARE
   foreign_id uuid := gen_random_uuid();
   after_pin_id uuid := gen_random_uuid();
   manifest_suppression_id uuid := gen_random_uuid();
+  operator_id uuid := gen_random_uuid();
   flagged_attempt_id uuid := gen_random_uuid();
   revoked_customer_id uuid := gen_random_uuid();
   revoked_user_id uuid := gen_random_uuid();
@@ -71,9 +72,16 @@ BEGIN
   SET LOCAL session_replication_role = origin;
   INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id)
     VALUES (merchant_id, hard_id), (gen_random_uuid(), foreign_id);
+  INSERT INTO auth.users(id, email) VALUES (operator_id, 'activation-operator@example.invalid');
+  INSERT INTO public.platform_admin_memberships(user_id, role, reason)
+    VALUES (operator_id, 'operations', 'Activation privacy fixture');
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
   PERFORM private.suppress_quiz_manifest_identity_v3(
-    event_id, version, manifest_suppression_id, actor_id, 'activation privacy fixture'
+    event_id, version, manifest_suppression_id, operator_id, 'activation privacy fixture'
   );
+  PERFORM set_config('request.jwt.claim.role', 'quiz_edge_batch_worker', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"quiz_edge_batch_worker"}', true);
   page := public.read_quiz_archive_activation_privacy_v3(event_id, version, NULL, 1);
   IF page->>'nextCursor' IS NULL THEN RAISE EXCEPTION 'expected activation privacy pages'; END IF;
   INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id)

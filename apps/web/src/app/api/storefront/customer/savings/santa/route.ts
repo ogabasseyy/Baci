@@ -47,16 +47,20 @@ async function resolveMerchant(request: NextRequest, supabase: SupabaseClient) {
   return { merchantId: merchant.id };
 }
 
-function rpcFailure(error: { message: string; code?: string }) {
+function rpcFailure(error: { message: string; code: string }) {
   if (error.code === '42501') {
     if (error.message === 'authentication_required')
       return failure(401, signInMessage);
     return failure(403, 'This challenge is unavailable.');
   }
-  if (error.message === invalidLetterCode)
-    return failure(400, invalidLetterMessage, invalidLetterCode);
-  if (Object.hasOwn(conflicts, error.message)) {
-    return failure(409, conflicts[error.message], error.message);
+  // P0001 identifies a deliberate PL/pgSQL raise. These SANTA_* values are
+  // stable RPC identifiers; the route owns the copy displayed to shoppers.
+  if (error.code === 'P0001') {
+    if (error.message === invalidLetterCode)
+      return failure(400, invalidLetterMessage, invalidLetterCode);
+    if (Object.hasOwn(conflicts, error.message)) {
+      return failure(409, conflicts[error.message], error.message);
+    }
   }
   return failure(500, 'Santa Savings is temporarily unavailable.');
 }

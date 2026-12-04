@@ -140,6 +140,23 @@ describe('Santa savings customer boundary', () => {
     });
   });
 
+  it('does not treat a Santa token from an unexpected SQLSTATE as a customer conflict', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: '23514', message: 'SANTA_GOAL_CHANGED' },
+    });
+    const response = await POST(
+      new NextRequest(url, {
+        body: JSON.stringify({ letter: 'My letter' }),
+        method: 'POST',
+      })
+    );
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: 'Santa Savings is temporarily unavailable.',
+    });
+  });
+
   it.each([
     ' \n ',
     'a'.repeat(1501),
@@ -157,7 +174,7 @@ describe('Santa savings customer boundary', () => {
   it('reports database letter validation as a customer-correctable error', async () => {
     rpc.mockResolvedValue({
       data: null,
-      error: { message: 'SANTA_INVALID_LETTER' },
+      error: { code: 'P0001', message: 'SANTA_INVALID_LETTER' },
     });
     const response = await POST(
       new NextRequest(url, {
@@ -177,12 +194,16 @@ describe('Santa savings customer boundary', () => {
   });
 
   it.each([
+    'SANTA_CAMPAIGN_CLOSED',
+    'SANTA_GOAL_CHANGED',
+    'SANTA_GOAL_REQUIRED',
+    'SANTA_TARGET_NOT_REACHED',
     'SANTA_GOOD_DEED_REQUIRED',
     'SANTA_LETTER_ALREADY_SUBMITTED',
   ])('returns the letter conflict %s', async (code) => {
     rpc.mockResolvedValue({
       data: null,
-      error: { message: code },
+      error: { code: 'P0001', message: code },
     });
     const response = await POST(
       new NextRequest(url, {

@@ -285,6 +285,7 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
         Math.ceil(maxNeeded)
       );
 
+      input.setShowTransferModal(false);
       return router.push({
         pathname: '/wallet',
         params: {

@@ -185,7 +185,7 @@ describe('runSavingsGoalSubmission', () => {
     expect(input.setShowSuccessModal).not.toHaveBeenCalled();
   });
 
-  it('opens the transfer modal for insufficient wallet balance errors', async () => {
+  it('switches from review to wallet funding for insufficient balance', async () => {
     const error = Object.assign(new Error('Insufficient wallet balance'), {
       code: 'INSUFFICIENT_WALLET_BALANCE',
     });
@@ -194,11 +194,28 @@ describe('runSavingsGoalSubmission', () => {
 
     await runSavingsGoalSubmission(input, validation);
 
+    expect(input.setShowFundingModal).toHaveBeenCalledWith(false);
+    expect(input.setShowPreviewModal).toHaveBeenCalledWith(false);
     expect(input.setShowTransferModal).toHaveBeenCalledWith(true);
     expect(Alert.alert).not.toHaveBeenCalledWith(
       'Unable to create plan',
       expect.any(String)
     );
+  });
+
+  it('opens wallet funding for a Santa shopper without a funding account', async () => {
+    mockCreateSavingsGoal.mockRejectedValue(
+      Object.assign(new Error('Insufficient wallet balance'), {
+        code: 'INSUFFICIENT_WALLET_BALANCE',
+      })
+    );
+    const input = createInput({ santaTargetPercent: 80, fundingAccount: null });
+
+    await runSavingsGoalSubmission(input, validation);
+
+    expect(input.setShowPreviewModal).toHaveBeenCalledWith(false);
+    expect(input.setShowTransferModal).toHaveBeenCalledWith(true);
+    expect(input.setShowSuccessModal).not.toHaveBeenCalled();
   });
 
   it('falls through to the generic error for insufficient balance without a funding account', async () => {

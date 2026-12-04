@@ -260,7 +260,13 @@ export async function runSavingsGoalSubmission(
       input.setFormError(error.message);
       return;
     }
-    if (isInsufficientWalletError(error) && input.fundingAccount) {
+    if (
+      isInsufficientWalletError(error) &&
+      (input.fundingAccount || input.santaTargetPercent)
+    ) {
+      input.setShowFundingModal(false);
+      input.setShowPreviewModal(false);
+      input.setFormError(null);
       input.setShowTransferModal(true);
       return;
     }

@@ -68,6 +68,7 @@ describe('server keeps PiggyVest off', () => {
     });
     const { result } = renderHook(() => useStartSavingsSubmit(input as never));
     result.current.openWalletFundingScreen();
+    expect(input.setShowTransferModal).toHaveBeenCalledWith(false);
     expect(router.push).toHaveBeenCalledWith(
       expect.objectContaining({
         pathname: '/wallet',

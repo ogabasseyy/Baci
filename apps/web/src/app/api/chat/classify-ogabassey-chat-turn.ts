@@ -13,7 +13,7 @@ const REQUEST_WORD =
 const LIKELY_PERSONAL =
   /\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|number|account|password|pin|otp)\b/i;
 const LONG_NUMBER = /(?:\d[\s().+-]*){7,}/;
-const MARKED_NAIRA_AMOUNT = /₦\s*\d|\bngn\s*\d|\bn(?=\d)|\d\s+naira\b/i;
+const MARKED_NAIRA_AMOUNT = /₦\s*\d|\bngn\s*\d|\bn(?=\d)|\d\s+(?:naira|ngn)\b/i;
 const EXPLICIT_PHONE =
   /\b(?:my|our)\s+(?:phone|mobile|number)(?:\s+number)?\s*(?:is|:|=)\s*\+?\d(?:[\s().+-]*\d){6,14}\b/i;
 const ASSISTANT_PHONE_DECLARATION =

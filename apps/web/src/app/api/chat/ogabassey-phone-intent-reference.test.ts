@@ -1,0 +1,28 @@
+import { expect, it } from 'vitest';
+import { resolvePhoneIntent } from './ogabassey-phone-intent';
+
+const user = (content: string) => ({ role: 'user' as const, content });
+
+it.each([
+  'Compare it with iPhone 16 256GB',
+  'Compare iPhone 16 256GB with that one',
+])('compares two configurations of the same phone across turns: %s', (text) => {
+  const intent = resolvePhoneIntent([
+    user('How much is iPhone 16 128GB?'),
+    user(text),
+  ]);
+  expect(intent?.targets).toEqual(['iphone 16', 'iphone 16']);
+  expect(intent?.selectionFor('iphone 16', 0).storage).toEqual([128]);
+  expect(intent?.selectionFor('iphone 16', 1).storage).toEqual([256]);
+});
+
+it('checks inventory when the shopper asks whether the phone is in stock or not', () => {
+  expect(
+    resolvePhoneIntent([user('Is iPhone 16 in stock or not?')])
+      ?.unsupportedSelection
+  ).toBe(false);
+  expect(
+    resolvePhoneIntent([user('Is iPhone 16 in stock, but not in blue?')])
+      ?.unsupportedSelection
+  ).toBe(true);
+});

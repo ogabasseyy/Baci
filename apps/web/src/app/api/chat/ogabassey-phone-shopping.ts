@@ -17,7 +17,9 @@ export async function answerPhoneShopping(input: {
   messages: Messages;
   currency: string;
   search: (model: string) => Promise<ChatProductResult[]>;
-  inspect: (slug: string) => Promise<ChatwootProductCard | null>;
+  inspect: (
+    slug: string
+  ) => Promise<ChatwootProductCard | 'unsupported_condition_offers' | null>;
   research?: (
     product: ChatProductResult,
     topic: EkaetteProductSpecResult['topic']
@@ -43,10 +45,16 @@ export async function answerPhoneShopping(input: {
   const { topic } = intent;
   const research = (product: ChatProductResult) =>
     topic ? input.research?.(product, topic).catch(() => null) : undefined;
-  const results = await Promise.all(
+  const lookups = await Promise.all(
     intent.targets.map(async (model, index) => {
       const selection = intent.selectionFor(model, index);
-      const products = await input.search(model);
+      const products = await input.search(model).catch(() => null);
+      if (!products)
+        return {
+          line: `I couldn’t check the catalog for ${model} right now.`,
+          catalogUnavailable: true,
+          products: [],
+        };
       const exactMatches = products.filter((candidate) => {
         const mentions = matchOgabasseyPhoneModels(candidate.name);
         return (
@@ -105,9 +113,12 @@ export async function answerPhoneShopping(input: {
         };
       }
       const [card, spec] = await Promise.all([
-        intent.unsupportedSelection ? null : input.inspect(product.slug),
+        intent.unsupportedSelection
+          ? null
+          : input.inspect(product.slug).catch(() => null),
         research(product),
       ]);
+      if (card === 'unsupported_condition_offers') return null;
       const facts = card
         ? summarizePhoneFacts(card, selection, budget.price, money)
         : null;
@@ -139,6 +150,8 @@ export async function answerPhoneShopping(input: {
       };
     })
   );
+  const results = lookups.filter((lookup) => lookup !== null);
+  if (results.length !== lookups.length) return null;
   const collector = createChatPresentationEventCollector();
   collector.capture('searchProducts', {
     products: results.flatMap(({ products }) => products),
@@ -207,6 +220,6 @@ export async function answerPhoneShopping(input: {
   return {
     events: collector.getEvents(),
     text: lines.join('\n\n'),
-    catalogChecked: true,
+    catalogChecked: results.some((result) => !result.catalogUnavailable),
   };
 }

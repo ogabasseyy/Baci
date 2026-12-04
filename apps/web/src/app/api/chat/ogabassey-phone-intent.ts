@@ -230,7 +230,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
 
   let targets = models;
   if (comparisonWithReference && previous.length === 1) {
-    targets = [...new Set([...previous, ...models])];
+    targets = [...previous, ...models];
   } else if (!models.length && previous.length === 1) {
     targets = previous;
   } else if (!models.length && previous.length > 1) {
@@ -270,7 +270,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
         const boundary = namedComesFirst
           ? comparisonReference.index
           : comparisonReference.index + comparisonReference[0].length;
-        const isNamed = models.includes(model);
+        const isNamed = index === 1;
         const clause =
           isNamed === namedComesFirst
             ? latest.slice(0, boundary)
@@ -287,7 +287,9 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       return shared && !hasOptions(options) ? selection : options;
     },
     unsupportedSelection:
-      UNSUPPORTED_REFINEMENT.test(latest) ||
+      UNSUPPORTED_REFINEMENT.test(
+        latest.replace(/\bor\s+not(?=\s*(?:[?.,!]|$))/gi, '')
+      ) ||
       (topic === 'SIM and eSIM support' &&
         !/\b(?:support\w*|compatible|work\w*|does|capable)\b/i.test(latest)),
     compareWithMissingReference:

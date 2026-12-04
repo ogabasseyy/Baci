@@ -35,7 +35,9 @@ export function summarizePhoneFacts(
         },
       ];
   const storageOf = (variant: (typeof variants)[number]) => {
-    const { storage } = parsePhoneOptions(variant.attributes.storage ?? '');
+    const { storage } = parsePhoneOptions(
+      variant.attributes.storage ?? variant.attributes.capacity ?? ''
+    );
     return storage.length === 1 ? storage[0] : 0;
   };
   const candidates = variants.filter(

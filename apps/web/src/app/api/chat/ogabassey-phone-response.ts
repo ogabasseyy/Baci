@@ -58,7 +58,10 @@ export async function tryOgabasseyPhoneResponse(
           product: snapshot.value.product,
           requestedSlug: slug,
         });
-        return result.ok ? result.product : null;
+        if (result.ok) return result.product;
+        return result.code === 'unsupported_condition_offers'
+          ? result.code
+          : null;
       },
       research: (product, topic) =>
         researchEkaetteProductSpecs({

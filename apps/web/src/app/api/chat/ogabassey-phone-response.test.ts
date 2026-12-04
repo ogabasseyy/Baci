@@ -2,10 +2,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 
-const mock = vi.hoisted(() => ({ shopping: vi.fn() }));
+const mock = vi.hoisted(() => ({
+  shopping: vi.fn(),
+  snapshot: vi.fn(),
+  project: vi.fn(),
+}));
 vi.mock('./ogabassey-phone-shopping', () => ({
   answerPhoneShopping: mock.shopping,
 }));
+
+vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
+  readStorefrontPdpCoreSnapshot: mock.snapshot,
+}));
+vi.mock('@/lib/chatwoot/product-card-projection', () => ({
+  projectChatwootProductCard: mock.project,
+}));
+vi.mock('@/lib/supabase/public', () => ({ createPublicClient: vi.fn() }));
 
 import { tryOgabasseyPhoneResponse } from './ogabassey-phone-response';
 
@@ -85,6 +97,33 @@ describe('Ogabassey phone response', () => {
     );
     expect(result?.status).toBe(499);
     expect(result?.headers.get('x-baci-santa-merchant-slug')).toBe('ogabassey');
+  });
+
+  it('preserves the condition-offer signal for the shopping responder', async () => {
+    mock.snapshot.mockResolvedValue({
+      status: 'found',
+      value: { kind: 'product', product: {} },
+    });
+    mock.project.mockReturnValue({
+      ok: false,
+      code: 'unsupported_condition_offers',
+    });
+    mock.shopping.mockImplementation(
+      async (input: { inspect: (slug: string) => Promise<unknown> }) => {
+        expect(await input.inspect('iphone-11')).toBe(
+          'unsupported_condition_offers'
+        );
+        return null;
+      }
+    );
+
+    await expect(
+      tryOgabasseyPhoneResponse(new Request(url), messages, tenant, 1000)
+    ).resolves.toBeNull();
+    expect(mock.snapshot).toHaveBeenCalledWith(undefined, {
+      merchantId: tenant.merchantId,
+      productSlug: 'iphone-11',
+    });
   });
 
   it('defers to later responders when time is up or no named phone intent applies', async () => {

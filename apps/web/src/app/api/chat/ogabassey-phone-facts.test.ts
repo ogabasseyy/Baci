@@ -106,3 +106,17 @@ it('does not offer an explicitly used variant as new', () => {
   );
   expect(facts.min).toBeUndefined();
 });
+
+it('reads capacity as a phone storage axis', () => {
+  const facts = summarizePhoneFacts(
+    {
+      ...phone,
+      variants: [{ ...phone.variants[0], attributes: { capacity: '128GB' } }],
+    },
+    parsePhoneOptions('128GB'),
+    undefined,
+    money
+  );
+  expect(facts.min).toBe(350000);
+  expect(facts.storage).toEqual([128]);
+});

@@ -24,3 +24,13 @@ it('isolates an assistant reply containing contact details', () => {
     isolatesShoppingHistory: true,
   });
 });
+
+it.each([
+  '1,000,000 NGN',
+  '1000000 NGN',
+])('keeps a budget with a suffix currency in shopping history: %s', (amount) => {
+  expect(
+    classifyOgabasseyChatTurn({ role: 'user', content: `Under ${amount}` })
+      .isolatesShoppingHistory
+  ).toBe(false);
+});

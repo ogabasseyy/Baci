@@ -46,3 +46,38 @@ it.each([
   );
   expect(reply?.text).toContain('couldn’t verify camera specifications');
 });
+
+it('retains verified price and the product card if the other phone lookup fails', async () => {
+  const reply = await answerPhoneShopping({
+    messages: [user('Compare iPhone 16 with Galaxy S22 Ultra')],
+    currency: 'NGN',
+    search: async (name) => {
+      if (name === 'iphone 16') return [iphone];
+      throw new Error('Catalog temporarily unavailable');
+    },
+    inspect: async () => ({
+      name: iphone.name,
+      slug: 'iphone-16',
+      currency: 'NGN',
+      price: 550000,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.text).toContain('In stock, ₦550,000');
+  expect(reply?.text).toContain(
+    'I couldn’t check the catalog for galaxy s22 ultra'
+  );
+  expect(reply?.events[0].products.map(({ id }) => id)).toEqual(['iphone']);
+});
+
+it('defers phones with condition offers to the existing offer-aware catalog path', async () => {
+  expect(
+    await answerPhoneShopping({
+      messages: [user('How much is the iPhone 16?')],
+      currency: 'NGN',
+      search: async () => [iphone],
+      inspect: async () => 'unsupported_condition_offers' as const,
+    })
+  ).toBeNull();
+});

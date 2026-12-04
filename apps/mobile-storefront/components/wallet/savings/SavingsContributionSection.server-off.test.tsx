@@ -4,6 +4,21 @@ import { SavingsContributionSection } from './SavingsContributionSection';
 import { createStartSavingsController } from './start-savings-controller.test-support';
 
 describe('SavingsContributionSection with PiggyVest off', () => {
+  it('explains the fixed daily schedule on a Santa plan', () => {
+    render(
+      <SavingsContributionSection
+        colors={Colors.light}
+        controller={createStartSavingsController({
+          santaTargetPercent: 80,
+          frequency: 'weekly',
+        })}
+      />
+    );
+    expect(
+      screen.getByText('Pick an amount you can save each day.')
+    ).toBeOnTheScreen();
+  });
+
   it('shows the timeline and filled head-start cards', () => {
     const controller = createStartSavingsController();
     render(

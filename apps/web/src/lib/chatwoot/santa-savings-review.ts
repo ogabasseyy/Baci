@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import type { SantaReviewEntry } from '@/schemas/santa-savings-review';
 import { providerGet } from './merchant-inbox-client';
 import type { MerchantInboxBinding } from './merchant-inbox-config';
+import { MERCHANT_INBOX_REQUEST_TIMEOUT_MS } from './merchant-inbox-provider-read';
 
 const id = z.number().int().positive();
 const inboxSchema = z.object({
@@ -18,16 +19,29 @@ const contactSchema = z.object({
 });
 const conversationSchema = z.object({ id, inbox_id: id });
 const DELIVERY_RESERVATION_MS = 2 * 60 * 1000;
+const PROVIDER_WRITE_TIMEOUT_MS = 5_000;
+
+function hasReadBudget(deadline: number) {
+  // The shared read may retry within this full timeout.
+  return performance.now() + MERCHANT_INBOX_REQUEST_TIMEOUT_MS <= deadline;
+}
 
 async function providerPost<T>(
   binding: MerchantInboxBinding,
   path: '/contacts' | '/conversations',
   body: object,
-  schema: z.ZodType<T>
-): Promise<T> {
+  schema: z.ZodType<T>,
+  deadline: number
+): Promise<T | null> {
   const url = new URL(
     `/api/v1/accounts/${binding.accountId}${path}`,
     binding.apiOrigin
+  );
+  const payload = JSON.stringify(body);
+  const remaining = Math.floor(deadline - performance.now());
+  if (remaining <= 0) return null;
+  const signal = AbortSignal.timeout(
+    Math.min(PROVIDER_WRITE_TIMEOUT_MS, remaining)
   );
   let status: number | undefined;
   let reason = 'http';
@@ -38,10 +52,10 @@ async function providerPost<T>(
         api_access_token: binding.apiAccessToken,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(body),
+      body: payload,
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.timeout(5_000),
+      signal,
     });
     status = response.status;
     if (response.ok) {
@@ -50,6 +64,9 @@ async function providerPost<T>(
       reason = 'invalid_body';
     }
   } catch (error) {
+    // A dispatched POST may still settle at Chatwoot. Leave the reservation
+    // intact so a later invocation can reconcile before retrying.
+    if (signal.aborted && remaining <= PROVIDER_WRITE_TIMEOUT_MS) return null;
     reason = error instanceof SyntaxError ? 'invalid_json' : 'transport';
   }
   logger.warn({
@@ -63,8 +80,10 @@ async function providerPost<T>(
 
 async function getCaseContact(
   binding: MerchantInboxBinding,
-  identifier: string
+  identifier: string,
+  deadline: number
 ) {
+  if (!hasReadBudget(deadline)) return null;
   const response = await providerGet(binding, '/contacts/search', {
     q: identifier,
     include_contact_inboxes: 'true',
@@ -97,8 +116,10 @@ async function getCaseContact(
     },
     z.object({
       payload: z.object({ contact: contactSchema, contact_inbox: inboxSchema }),
-    })
+    }),
+    deadline
   );
+  if (!created) return null;
   if (created.payload.contact_inbox.inbox.id !== binding.inboxId)
     throw new Error('Chatwoot contact was created in a different inbox');
   return {
@@ -126,13 +147,15 @@ function noteContent(entry: SantaReviewEntry) {
 export async function deliverSantaSavingsCase(
   binding: MerchantInboxBinding,
   entry: SantaReviewEntry,
-  reserveAttempt: () => Promise<boolean>
+  reserveAttempt: () => Promise<boolean>,
+  deadline = Number.POSITIVE_INFINITY
 ): Promise<number | 'binding_mismatch' | null> {
   if (binding.merchantId !== entry.merchant_id) return 'binding_mismatch';
   // An internal case contact is deliberately unaddressable. No email/phone or
   // customer message leaves the app. A stable identifier recovers lost replies.
   const identifier = `santa-${entry.goal_id}`;
-  const contact = await getCaseContact(binding, identifier);
+  const contact = await getCaseContact(binding, identifier, deadline);
+  if (!contact || !hasReadBudget(deadline)) return null;
   const existingResponse = await providerGet(
     binding,
     `/contacts/${contact.contactId}/conversations`
@@ -158,7 +181,7 @@ export async function deliverSantaSavingsCase(
       return null;
     }
   }
-  if (!(await reserveAttempt())) return null;
+  if (performance.now() >= deadline || !(await reserveAttempt())) return null;
   const created = await providerPost(
     binding,
     '/conversations',
@@ -173,8 +196,10 @@ export async function deliverSantaSavingsCase(
         private: true,
       },
     },
-    conversationSchema
+    conversationSchema,
+    deadline
   );
+  if (!created) return null;
   if (created.inbox_id !== binding.inboxId)
     throw new Error('Chatwoot case was created in a different inbox');
   return created.id;

@@ -203,7 +203,8 @@ BEGIN
     OR NEW.contribution_frequency IS DISTINCT FROM OLD.contribution_frequency
     OR (NEW.metadata -> 'santaSavingsTargetPercent') IS DISTINCT FROM (OLD.metadata -> 'santaSavingsTargetPercent')
   THEN RAISE EXCEPTION 'SANTA_SCHEDULE_LOCKED'; END IF;
-  IF clock_timestamp() < v_closes_at THEN RAISE EXCEPTION 'santa_savings_device_not_swappable'; END IF;
+  IF v_closes_at IS NULL OR clock_timestamp() < v_closes_at
+  THEN RAISE EXCEPTION 'santa_savings_device_not_swappable'; END IF;
   RETURN NEW;
 END;
 $$;

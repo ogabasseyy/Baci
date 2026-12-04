@@ -493,6 +493,17 @@ BEGIN
   IF (SELECT target_amount FROM public.customer_savings_goals WHERE id=first) IS DISTINCT FROM 800000 THEN
     RAISE EXCEPTION 'An expired campaign must allow ordinary device changes';
   END IF;
+  -- Test the defensive guard in the disposable fixture even without the schema constraint.
+  ALTER TABLE public.santa_savings_campaigns ALTER COLUMN closes_at DROP NOT NULL;
+  UPDATE public.santa_savings_campaigns SET closes_at=NULL WHERE merchant_id=m;
+  BEGIN
+    UPDATE public.customer_savings_goals SET target_amount=800001 WHERE id=first;
+    RAISE EXCEPTION 'A missing campaign close must block device changes';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'santa_savings_device_not_swappable' THEN RAISE; END IF;
+  END;
+  UPDATE public.santa_savings_campaigns SET closes_at=now()-interval '1 day' WHERE merchant_id=m;
+  ALTER TABLE public.santa_savings_campaigns ALTER COLUMN closes_at SET NOT NULL;
 END;
 $$;
 DO $$

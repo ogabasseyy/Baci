@@ -32,7 +32,10 @@ const contact = {
   contact_inboxes: [{ inbox: { id: 8 }, source_id: 'santa-case' }],
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('Santa Savings staff delivery', () => {
   it('creates an internal contact and submits an approved first-time shopper case', async () => {
@@ -177,5 +180,76 @@ describe('Santa Savings staff delivery', () => {
       status: 503,
       reason: 'http',
     });
+  });
+
+  it('does not call Chatwoot when the first read cannot fit before the deadline', async () => {
+    const fetch = vi.fn();
+    const claim = vi.fn(async () => true);
+    vi.stubGlobal('fetch', fetch);
+    vi.spyOn(performance, 'now').mockReturnValue(1_000);
+
+    await expect(
+      deliverSantaSavingsCase(binding, entry, claim, 2_000)
+    ).resolves.toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'contact creation',
+    'conversation lookup',
+    'reservation',
+  ])('checks the deadline again before %s', async (nextStep) => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        if (nextStep !== 'reservation') clock.mockReturnValue(12_000);
+        return Response.json({
+          payload: nextStep === 'contact creation' ? [] : [contact],
+        });
+      })
+      .mockImplementationOnce(async () => {
+        clock.mockReturnValue(12_000);
+        return Response.json({ payload: [] });
+      });
+    const claim = vi.fn(async () => true);
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(
+      deliverSantaSavingsCase(binding, entry, claim, 12_000)
+    ).resolves.toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(nextStep === 'reservation' ? 2 : 1);
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    0, 250,
+  ])('defers after reservation with %ims left', async (remaining) => {
+    const deadline = 20_000;
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const deadlineAbort = AbortSignal.abort();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ payload: [contact] }))
+      .mockResolvedValueOnce(Response.json({ payload: [] }))
+      .mockImplementationOnce(async (_url, request) => {
+        expect(request.signal).toBe(deadlineAbort);
+        throw deadlineAbort.reason;
+      });
+    vi.stubGlobal('fetch', fetch);
+    const claim = vi.fn(async () => {
+      clock.mockReturnValue(deadline - remaining);
+      timeout.mockReturnValueOnce(deadlineAbort);
+      return true;
+    });
+
+    await expect(
+      deliverSantaSavingsCase(binding, entry, claim, deadline)
+    ).resolves.toBeNull();
+    expect(claim).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(remaining ? 3 : 2);
+    if (remaining) expect(timeout).toHaveBeenLastCalledWith(remaining);
   });
 });

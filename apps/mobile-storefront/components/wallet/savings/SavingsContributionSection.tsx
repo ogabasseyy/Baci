@@ -54,7 +54,9 @@ export function SavingsContributionSection({
     <View style={styles.section}>
       <SavingsScheduleFields colors={colors} controller={controller} />
       <Text style={[styles.subheading, { color: colors.textSecondary }]}>
-        Pick an amount that works for you, {controller.frequency}.
+        {controller.santaTargetPercent
+          ? 'Pick an amount you can save each day.'
+          : `Pick an amount that works for you, ${controller.frequency}.`}
       </Text>
       <SavingsAmountInput
         colors={colors}

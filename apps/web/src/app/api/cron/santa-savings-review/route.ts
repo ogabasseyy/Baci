@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getMerchantInboxBindings } from '@/lib/chatwoot/merchant-inbox-config';
+import { MERCHANT_INBOX_REQUEST_TIMEOUT_MS } from '@/lib/chatwoot/merchant-inbox-provider-read';
 import { deliverSantaSavingsCase } from '@/lib/chatwoot/santa-savings-review';
 import { createSantaSavingsReviewQueue } from '@/lib/chatwoot/santa-savings-review-queue';
 import { logger } from '@/lib/logger';
@@ -8,6 +9,7 @@ import { santaReviewEntrySchema } from '@/schemas/santa-savings-review';
 export const maxDuration = 60;
 // Run one parallel batch to leave space for provider and database calls.
 const DELIVERY_BATCH_SIZE = 4;
+const DELIVERY_HEADROOM_MS = 5_000;
 
 function reportFailure(stage: string, error: unknown, goalId?: string) {
   // Campaign eligibility errors belong to customer RPCs. The worker keeps the
@@ -30,6 +32,8 @@ function reportFailure(stage: string, error: unknown, goalId?: string) {
 }
 
 export async function GET(request: Request) {
+  const deadline =
+    performance.now() + maxDuration * 1_000 - DELIVERY_HEADROOM_MS;
   const queue = createSantaSavingsReviewQueue(request.headers);
   if (!queue) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -92,6 +96,10 @@ export async function GET(request: Request) {
       try {
         const binding = bindings.get(row.merchant_id);
         if (!binding) return skipUnboundCase();
+        if (performance.now() + MERCHANT_INBOX_REQUEST_TIMEOUT_MS > deadline) {
+          pending++;
+          return;
+        }
         const parsed = santaReviewEntrySchema.safeParse(row);
         if (!parsed.success) {
           stage = 'quarantine_case';
@@ -113,8 +121,11 @@ export async function GET(request: Request) {
           return;
         }
         stage = 'deliver_case';
-        const delivery = await deliverSantaSavingsCase(binding, entry, () =>
-          queue.reserve(entry.goal_id, entry.chatwoot_attempted_at)
+        const delivery = await deliverSantaSavingsCase(
+          binding,
+          entry,
+          () => queue.reserve(entry.goal_id, entry.chatwoot_attempted_at),
+          deadline
         );
         if (delivery === 'binding_mismatch') return skipUnboundCase();
         if (delivery === null) {

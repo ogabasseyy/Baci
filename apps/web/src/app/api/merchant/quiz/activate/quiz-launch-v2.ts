@@ -1,4 +1,5 @@
 import { expireProductBlogCache } from '@/lib/expire-product-blog-cache';
+import { confirmQuizAdmissionLaunch } from '@/lib/quiz/confirm-quiz-admission-launch';
 import { quizArchiveLaunchApprovalRequired } from '@/lib/quiz/quiz-archive-launch-approval';
 import {
   prepareEdgeRoomsBeforeLaunch,
@@ -148,7 +149,10 @@ export async function launchMerchantQuizDraftV2(args: {
       merchantId,
       supabase,
     });
-    if (edgeOutcome) return edgeOutcome;
+    if (edgeOutcome) {
+      if (edgeOutcome.ok) await confirmQuizAdmissionLaunch(input);
+      return edgeOutcome;
+    }
   }
 
   if (input.mode === 'live') {
@@ -168,6 +172,7 @@ export async function launchMerchantQuizDraftV2(args: {
       p_time_zone: input.timeZone,
     });
     if (isQuizDraftEvent(data)) {
+      await confirmQuizAdmissionLaunch(input);
       expireProductBlogCache(merchantId);
       scheduleReservationProductPurge({
         merchantId,
@@ -195,6 +200,7 @@ export async function launchMerchantQuizDraftV2(args: {
           }).then((event) => (event ? { event, ok: true as const } : null));
       if (fallback) {
         if (fallback.ok) {
+          await confirmQuizAdmissionLaunch(input);
           expireProductBlogCache(merchantId);
           scheduleReservationProductPurge({
             merchantId,

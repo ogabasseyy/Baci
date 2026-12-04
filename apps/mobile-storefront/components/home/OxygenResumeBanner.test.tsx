@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState } from 'react-native';
+import { trackEvent } from '@/services/analytics-core';
 import { OxygenResumeBanner } from './OxygenResumeBanner';
 
 const mockPush = jest.fn();
@@ -11,6 +12,7 @@ jest.mock('expo-router', () => ({
   router: { push: (...args: unknown[]) => mockPush(...args) },
   useIsFocused: () => true,
 }));
+jest.mock('@/services/analytics-core', () => ({ trackEvent: jest.fn() }));
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({
     colors: { card: '#fff', border: '#ddd', text: '#111', primary: '#be123c' },
@@ -43,6 +45,7 @@ beforeEach(() => {
   mockUserId = 'owner';
   mockPush.mockClear();
   mockRpc.mockReset();
+  jest.mocked(trackEvent).mockClear();
 });
 afterEach(() => {
   AppState.currentState = originalAppState;
@@ -84,6 +87,22 @@ it('does not show a bank-link reminder without the provider signal', async () =>
   expect(screen.queryByText(/check your email/i)).toBeNull();
 });
 
+it('retains the PostgreSQL order ID regardless of UUID variant', async () => {
+  const storedOrderId = '00000000-0000-0000-0000-000000000123';
+  mockRpc.mockResolvedValue({
+    data: { orderId: storedOrderId, needsBankLink: false },
+  });
+  render(<OxygenResumeBanner />);
+  await readAfterPaint();
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Continue Oxygen application' })
+  );
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/oxygen-checkout',
+    params: { orderId: storedOrderId },
+  });
+});
+
 it('hides the previous customer’s application after an account switch', async () => {
   mockRpc.mockResolvedValue({ data: { orderId, needsBankLink: true } });
   const view = render(<OxygenResumeBanner />);
@@ -115,6 +134,7 @@ it('recovers a saved order after one transient lookup failure while Home stays o
     screen.getByRole('button', { name: 'Continue Oxygen application' })
   ).toBeTruthy();
   expect(mockRpc).toHaveBeenCalledTimes(2);
+  expect(trackEvent).not.toHaveBeenCalled();
 });
 
 it('bounds resume lookup retries after repeated transport failures', async () => {
@@ -123,4 +143,6 @@ it('bounds resume lookup retries after repeated transport failures', async () =>
   await act(async () => jest.advanceTimersByTimeAsync(5000));
   expect(mockRpc).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('button')).toBeNull();
+  expect(trackEvent).toHaveBeenCalledTimes(1);
+  expect(trackEvent).toHaveBeenCalledWith('oxygen_home_resume_lookup_failed');
 });

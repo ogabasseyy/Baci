@@ -5,10 +5,11 @@ import { z } from 'zod';
 import { useTheme } from '@/hooks/useTheme';
 import { getOxygenMobileProfile } from '@/lib/oxygen-mobile-profile';
 import { supabase } from '@/lib/supabase';
+import { trackEvent } from '@/services/analytics-core';
 import { useAuthStore } from '@/stores/auth-store';
 
 const resumeSchema = z.object({
-  orderId: z.uuid(),
+  orderId: z.guid(), // PostgreSQL UUID values do not require RFC version bits.
   needsBankLink: z.boolean(),
 });
 
@@ -66,6 +67,7 @@ export function OxygenResumeBanner() {
             return;
           }
           setResult({ scope, application: null });
+          trackEvent('oxygen_home_resume_lookup_failed');
         }
       };
       timer = setTimeout(() => void read(true), 400);

@@ -44,7 +44,7 @@ jest.mock('@/components/chat/ChatModal', () => {
 const draft =
   'Dear Santa, I’ve saved toward the QA phone. Would you consider my wish?';
 
-function renderLetter(requiresGoodDeed: boolean) {
+function renderLetter(requiresGoodDeed: boolean, device = 'QA phone') {
   const refresh = jest.fn();
   render(
     <SantaSavingsLetter
@@ -53,7 +53,7 @@ function renderLetter(requiresGoodDeed: boolean) {
       onRefresh={refresh}
       plan={{
         goalId: 'qa-goal',
-        device: 'QA phone',
+        device,
         devicePrice: 1000,
         saved: 950,
         target: 800,
@@ -70,6 +70,18 @@ function renderLetter(requiresGoodDeed: boolean) {
 
 beforeEach(() => {
   jest.mocked(submitSantaLetter).mockReset();
+});
+
+it('uses a complete generic draft when the device name would exceed the letter limit', () => {
+  const longDevice = `QA phone ${'X'.repeat(1450)}`;
+  renderLetter(false, longDevice);
+
+  const input = screen.getByLabelText('Letter draft');
+  expect(input.props.value.length).toBeLessThanOrEqual(1500);
+  expect(input).toHaveProp(
+    'value',
+    'Dear Santa, I’ve saved toward my chosen device. Would you consider my wish?'
+  );
 });
 
 it('retries the same draft after a network error and disables the composer after approval', async () => {

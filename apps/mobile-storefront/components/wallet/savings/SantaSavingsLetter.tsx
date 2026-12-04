@@ -14,6 +14,8 @@ import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { submitSantaLetter } from '@/lib/submit-santa-letter';
 import type { SantaSavingsPlan } from '@/schemas/santa-savings';
 
+const SANTA_LETTER_MAX_LENGTH = 1500;
+
 type Identity = Parameters<typeof submitSantaLetter>[0];
 
 export function SantaSavingsLetter({
@@ -36,9 +38,12 @@ export function SantaSavingsLetter({
   const [isLoading, setIsLoading] = useState(false);
   const [letter, setLetter] = useState('');
   const [goodDeedRejected, setGoodDeedRejected] = useState(false);
-  const [input, setInput] = useState(
-    `Dear Santa, I’ve saved toward the ${plan.device}. Would you consider my wish?`
-  );
+  const [input, setInput] = useState(() => {
+    const draft = `Dear Santa, I’ve saved toward the ${plan.device}. Would you consider my wish?`;
+    return draft.length <= SANTA_LETTER_MAX_LENGTH
+      ? draft
+      : 'Dear Santa, I’ve saved toward my chosen device. Would you consider my wish?';
+  });
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
       id: 'santa-welcome',

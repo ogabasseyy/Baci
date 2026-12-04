@@ -1,8 +1,11 @@
 import { type QuizPrivateResultRecord, QuizRoomError } from './contracts';
+import {
+  type CurrentPlayerLookup,
+  readCurrentPlayer,
+} from './read-current-player';
 import type {
   PublishedShardEventMetadata,
   ShardEventRow,
-  ShardResultRow,
 } from './result-shard';
 import type { RoomStorageBackend } from './sqlite-adapter';
 
@@ -127,19 +130,8 @@ export class ResultShardPersistence {
     });
   }
 
-  getCurrentPlayer(
-    eventId: string,
-    userId: string,
-    publicationVersion: string | undefined,
-    isEligible?: (row: ShardResultRow) => boolean
-  ): ShardResultRow | undefined {
-    const { rows } = this.storage.exec<ShardResultRow>(
-      `SELECT * FROM shard_results WHERE event_id = ? AND user_id = ? AND publication_version IS ? ORDER BY rank ASC ${isEligible ? '' : 'LIMIT 1'}`,
-      eventId,
-      userId,
-      publicationVersion ?? null
-    );
-    return isEligible ? rows.find(isEligible) : rows[0];
+  getCurrentPlayer(...lookup: CurrentPlayerLookup) {
+    return readCurrentPlayer(this.storage, ...lookup);
   }
 
   deleteAll(): void {

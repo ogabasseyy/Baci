@@ -212,6 +212,17 @@ it('pins a committed publication version and excludes stale attempts from the cu
     expect(
       persistence.getCurrentPlayer(meta.eventId, record.userId, 'version-a')
     ).toMatchObject({ rank: 2 });
+    persistence.materializeResultsBatch(committed, [
+      { ...current, attemptId: 'excluded', rank: 1 },
+    ]);
+    expect(
+      persistence.getCurrentPlayer(
+        meta.eventId,
+        record.userId,
+        'version-a',
+        (row) => row.attempt_id !== 'excluded'
+      )
+    ).toMatchObject({ attempt_id: 'current', rank: 2 });
   } finally {
     storage.close();
   }

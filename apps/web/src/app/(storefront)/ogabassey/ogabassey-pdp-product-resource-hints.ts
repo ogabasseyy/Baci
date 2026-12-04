@@ -1,12 +1,12 @@
 import 'server-only';
-import { preload } from 'react-dom';
+import { preconnect, preload } from 'react-dom';
 import {
   OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
-import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
+import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
 import {
   isOgabasseyCdnImageUrl,
   rewriteOgabasseyTransformUrlFormat,
@@ -104,14 +104,10 @@ export function preloadOgabasseyPdpProductResources({
     return;
   }
 
-  // The hero product image owns its own preload below, but the connection to
-  // the CDN origin should open as early as possible in the static shell (not
-  // gated behind connection()-dynamic layout code) so the TCP/TLS handshake is
-  // already warm by the time gallery/thumbnail images request it. Only fire
-  // this when the resolved image actually lives on the CDN so cold loads for
-  // non-CDN merchants don't open an unused connection.
+  // The prerendered response may contain only React's Link headers. Preserve
+  // the connection hint even when this document is served without edge 103s.
   if (isOgabasseyCdnImageUrl(src)) {
-    prefetchOgabasseyCdnDns();
+    preconnect(OGABASSEY_CDN_ORIGIN);
   }
 
   // Keep PDP image hints out of the page body. Next/Vercel resume can drift

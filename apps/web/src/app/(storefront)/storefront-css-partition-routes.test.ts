@@ -80,7 +80,7 @@ describe('storefront CSS partitioning (route sheets)', () => {
     );
   });
 
-  it('validates OgaBassey category PDP route imports critical CSS in page, excludes PDP loading boundary, and keeps full PDP CSS on fallback renderer only', () => {
+  it('validates OgaBassey category PDP route imports critical CSS in page, excludes PDP loading boundary, and keeps full PDP CSS on the generic client implementation', () => {
     const categoryPdpPage = readStorefrontFile(
       '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx'
     );
@@ -119,7 +119,12 @@ describe('storefront CSS partitioning (route sheets)', () => {
         )
       )
     ).toBe(false);
-    expect(defaultRenderer).toMatch(
+    const genericProductDetail = readStorefrontFile(
+      '[slug]/(catalog)/(pdp)/products/[productSlug]/product-detail-client.tsx'
+    );
+    expect(categoryPdpPage).not.toMatch(/storefront-pdp\.css/);
+    expect(defaultRenderer).not.toMatch(/storefront-pdp\.css/);
+    expect(genericProductDetail).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp\.css['"];?/
     );
     expect(defaultDetailClient).not.toMatch(/storefront-pdp\.css/);

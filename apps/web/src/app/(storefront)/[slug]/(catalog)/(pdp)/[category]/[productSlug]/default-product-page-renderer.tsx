@@ -1,4 +1,3 @@
-import '@/app/(storefront)/storefront-pdp.css';
 import type { ReactNode } from 'react';
 import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
 import type { MerchantData, RoutingMode } from '@/hooks/merchant/types';

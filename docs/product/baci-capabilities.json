@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T07:40:17+00:00",
-  "source_revision": "f44d3d598f5a94f1eac44b3522b0f6628bd2d6f9",
-  "evidence_digest": "2fc88ad9045ca2cf5c50144e7073f7b7ca364610348e2a55892625cfa4f73146",
-  "claims_digest": "1ba6554a5554224379af4e98aff610c3bd8e970387625ca64068a66729fb8da7",
+  "reviewed_at": "2026-12-04T07:53:37+00:00",
+  "source_revision": "bd61786eaf4d506ed26fc9e6a64ff16bb361b1c9",
+  "evidence_digest": "2e85a281e479f4331067ae059b8448449770047ff891b92244b2c4905ba082a3",
+  "claims_digest": "faf21dbd6ea37178cef26eefaf7b16e6b7324792c6b2b776a58da8c833f65fe3",
   "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after single-screen UX redesign and hiding duplicate brand/allow-all rows in Exceptions & custom rules, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

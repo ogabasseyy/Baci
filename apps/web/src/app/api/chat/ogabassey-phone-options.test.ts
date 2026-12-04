@@ -30,6 +30,15 @@ describe('phone catalog options', () => {
   });
 
   it.each([
+    ['Does iPhone 15 Pro support microSD cards up to 1TB?', []],
+    ['Can the 256GB Galaxy take a 1TB microSD card?', [256]],
+    ['Can a 128GB handset handle 2GB video files?', [128]],
+    ['Can it record video files of up to 2GB?', []],
+  ])('keeps external media capacities out of handset storage in %s', (text, storage) => {
+    expect(parsePhoneOptions(text).storage).toEqual(storage);
+  });
+
+  it.each([
     ['Does iPhone 16 support a blue-light filter on its display?', []],
     ['How is the white balance on iPhone 16?', []],
     ['Does the blue iPhone 16 have a blue light filter?', ['blue']],
@@ -39,6 +48,15 @@ describe('phone catalog options', () => {
     ['Is iPhone 12 Pro available in Pacific Blue?', ['pacific blue']],
     ['Do you have it in Forest Green?', ['forest green']],
     ['iPhone 17 Pro Max in Cosmic Orange', ['cosmic orange']],
+    ['iPhone 15 color: black or white please', ['black', 'white']],
+    [
+      'color: natural titanium or space grey, used',
+      ['natural titanium', 'space gray'],
+    ],
+    [
+      'colours: cerulean or white or rose gold',
+      ['cerulean', 'white', 'rose gold'],
+    ],
   ])('interprets the finish in %s', (text, colors) => {
     expect(parsePhoneOptions(text).colors).toEqual(colors);
   });

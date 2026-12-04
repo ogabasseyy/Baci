@@ -40,6 +40,8 @@ it.each([
   'How much is an iPhone 15 replacement battery?',
   'Do you have an iPhone 15 LCD screen?',
   'iPhone 15 screen assembly',
+  'Does iPhone 15 Pro support microSD cards up to 1TB?',
+  'Can the iPhone 15 Pro record video files of up to 2GB?',
 ])('defers an intent that the exact phone path cannot answer: %s', (text) => {
   expect(resolvePhoneIntent([user(text)])).toBeNull();
 });

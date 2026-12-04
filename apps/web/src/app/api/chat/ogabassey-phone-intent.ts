@@ -15,7 +15,10 @@ import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection'
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
-import { parsePhoneOptions } from './ogabassey-phone-options';
+import {
+  hasExternalPhoneCapacity,
+  parsePhoneOptions,
+} from './ogabassey-phone-options';
 
 const COMPARE =
   /\b(?:compare|comparison|versus|vs\.?|better|cheaper|difference|between|over|both)\b/i;
@@ -64,6 +67,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     isOgabasseyPhonePart(latest) ||
     /\bwhat(?:['’]s|\s+is)\s+new\b/i.test(latest) ||
     hasUnsupportedStockRequest(latest) ||
+    hasExternalPhoneCapacity(latest) ||
     isIndependentTopic(latest) ||
     /\b(?:repair|broken|trade[ -]?in|swap|fix|sell my|vs\.?\s+(?:an?\s+)?(?:android|phones?))\b/i.test(
       latest
@@ -101,7 +105,6 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       : undefined;
   const displayedPhone = displayed === 'multiple' ? undefined : displayed;
   if (displayedPhone && !models.length) models.push(displayedPhone.model);
-
   const refinements = parsePhoneOptions(latest);
   const referencesPhone =
     DETAIL.test(latest) ||
@@ -125,7 +128,6 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     !REFERENCE.test(latest)
   )
     return null;
-
   let previous = displayedPhone ? [displayedPhone.model] : [];
   const inheritedRequests: string[] = [];
   let inherited = parsePhoneOptions(displayedPhone?.name ?? '');
@@ -240,12 +242,10 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   } else if (!models.length && previous.length === 1) {
     targets = previous;
   } else if (!models.length && previous.length > 1) {
-    if (/\b(?:first|former)\b/i.test(latest)) targets = previous.slice(0, 1);
-    else if (/\b(?:second|latter)\b/i.test(latest))
-      targets = previous.slice(1, 2);
+    if (ordinal === 0) targets = previous.slice(0, 1);
+    else if (ordinal === 1) targets = previous.slice(1, 2);
     else if (compare || MULTIPLE_REFERENTS.test(latest)) targets = previous;
   }
-
   if (
     !targets.length &&
     displayed === 'multiple' &&

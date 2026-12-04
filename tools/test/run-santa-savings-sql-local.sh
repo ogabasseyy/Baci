@@ -300,6 +300,18 @@ BEGIN
     IF SQLERRM <> 'SANTA_INVALID_LETTER' THEN RAISE; END IF;
   END;
   BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'Dear Santa < svg>','I volunteered.');
+    RAISE EXCEPTION 'Expected a spaced tag-like token in a letter to be rejected';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_INVALID_LETTER' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'My wish',E'<\nstrong>I helped');
+    RAISE EXCEPTION 'Expected a multiline tag-like token in a good deed to be rejected';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_INVALID_LETTER' THEN RAISE; END IF;
+  END;
+  BEGIN
     PERFORM public.submit_santa_savings_letter(m,E'\t\n','I volunteered.');
     RAISE EXCEPTION 'Expected a nonblank letter';
   EXCEPTION WHEN raise_exception THEN

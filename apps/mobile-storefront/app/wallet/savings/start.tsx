@@ -7,20 +7,18 @@ export default function WalletStartSavingsRoute() {
   const { santaTarget } = useLocalSearchParams<{
     santaTarget?: string | string[];
   }>();
-  const hasSantaTarget = Array.isArray(santaTarget)
-    ? santaTarget.some((value) => value.trim().length > 0)
-    : Boolean(santaTarget?.trim());
-  const target = Array.isArray(santaTarget)
-    ? santaTarget.every((value) => value === santaTarget[0])
-      ? santaTarget[0]
-      : undefined
-    : santaTarget;
+  const requestedTargets = Array.isArray(santaTarget)
+    ? santaTarget
+    : [santaTarget ?? ''];
+  const [target, conflictingTarget] = new Set(
+    requestedTargets.map((value) => value.trim()).filter(Boolean)
+  );
   return (
     <>
       <Stack.Screen options={{ title: 'Start Savings' }} />
       <StorefrontScreenShell edges={['bottom']} themeBackground>
-        {hasSantaTarget ? (
-          <SantaSavingsPlanSetup target={target ?? ''} />
+        {target ? (
+          <SantaSavingsPlanSetup target={conflictingTarget ? null : target} />
         ) : (
           <StartSavingsScreen />
         )}

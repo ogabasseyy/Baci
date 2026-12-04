@@ -206,7 +206,7 @@ DECLARE
   v_decided_at timestamptz;
   v_decision text;
   v_markup_pattern CONSTANT text :=
-    '</?[[:alpha:]][[:alnum:]_:-]*([[:space:]][^>]*)?/?>|<!(--|[[:alpha:]][^>]*>)|<[?][^>]*[?]>';
+    '<[[:space:]]*/?[[:alpha:]][[:alnum:]_:-]*([[:space:]][^>]*)?/?>|<!(--|[[:alpha:]][^>]*>)|<[?][^>]*[?]>';
   v_letter text := regexp_replace(p_letter, '^[[:space:]]+|[[:space:]]+$', '', 'g');
   v_good_deed text := NULLIF(regexp_replace(p_good_deed, '^[[:space:]]+|[[:space:]]+$', '', 'g'), '');
 BEGIN

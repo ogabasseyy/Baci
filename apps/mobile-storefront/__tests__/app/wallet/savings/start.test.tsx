@@ -23,7 +23,7 @@ jest.mock('@/components/wallet/savings/SantaSavingsPlanSetup', () => {
   const { Text } =
     jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    SantaSavingsPlanSetup: ({ target }: { target: string }) => (
+    SantaSavingsPlanSetup: ({ target }: { target: string | null }) => (
       <Text>{`Santa target: ${target || 'invalid'}`}</Text>
     ),
   };
@@ -36,12 +36,16 @@ it.each([
   { input: '  ', label: 'Regular savings' },
   { input: ['', '  '], label: 'Regular savings' },
   { input: '80', label: 'Santa target: 80' },
-  { input: 'invalid', label: 'Santa target: invalid' },
+  { input: ' 80 ', label: 'Santa target: 80' },
+  { input: '15', label: 'Santa target: 15' },
   { input: ['80', '80'], label: 'Santa target: 80' },
+  { input: ['', ' 80 ', '80', ' '], label: 'Santa target: 80' },
   { input: ['80', '95'], label: 'Santa target: invalid' },
-  { input: ['80', ' '], label: 'Santa target: invalid' },
+  { input: ['80', 'wrong', ' '], label: 'Santa target: invalid' },
 ])('opens $label for $input', ({ input, label }) => {
   mockSantaTarget = input;
   render(<WalletStartSavingsRoute />);
-  expect(screen.getByText(label)).toBeOnTheScreen();
+  expect(
+    screen.getByText(label, { normalizer: (text) => text })
+  ).toBeOnTheScreen();
 });

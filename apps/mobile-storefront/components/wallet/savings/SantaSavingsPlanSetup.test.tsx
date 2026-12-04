@@ -1,12 +1,16 @@
 import { beforeEach, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { type SantaPlanSetup, useSantaSavings } from '@/lib/santa-savings';
 import { SantaSavingsPlanSetup } from './SantaSavingsPlanSetup';
 
+const mockReplace = jest.fn();
 jest.mock('expo-router', () => {
   const { Text } =
     jest.requireActual<typeof import('react-native')>('react-native');
-  return { Redirect: () => <Text>Return to the challenge</Text> };
+  return {
+    Redirect: () => <Text>Return to the challenge</Text>,
+    useRouter: () => ({ replace: mockReplace }),
+  };
 });
 jest.mock('@/lib/santa-savings', () => ({
   useSantaSavings: jest.fn(),
@@ -41,6 +45,25 @@ function showCampaign(plan: object | null, today: string = campaign.today) {
 }
 
 beforeEach(() => showCampaign(null));
+
+it.each([
+  '15',
+  null,
+])('explains an invalid Santa target (%s) and lets the shopper return to the challenge', (target) => {
+  mockReplace.mockClear();
+  render(<SantaSavingsPlanSetup target={target} />);
+
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    /invalid savings target/i
+  );
+  expect(screen.queryByText('Finish savings setup')).toBeNull();
+  expect(mockReplace).not.toHaveBeenCalled();
+
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Back to the challenge' })
+  );
+  expect(mockReplace).toHaveBeenCalledWith('/wallet/savings/santa');
+});
 
 it('waits for a persisted session before opening the selected target', () => {
   jest.mocked(useSantaSavings).mockReturnValue({

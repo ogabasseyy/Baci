@@ -75,12 +75,20 @@ export async function GET(request: Request) {
     let failed = 0;
     let quarantined = 0;
     let skipped = 0;
+    let missingListedBinding = false;
     const rows = data ?? [];
     const deliver = async (row: (typeof rows)[number]) => {
       let stage = 'validate_entry';
       try {
         const binding = bindings.get(row.merchant_id);
-        if (!binding) return;
+        if (!binding) {
+          skipped++;
+          missingListedBinding = true;
+          logger.warn({
+            message: 'Listed Santa Savings case has no staff inbox binding',
+          });
+          return;
+        }
         const parsed = santaReviewEntrySchema.safeParse(row);
         if (!parsed.success) {
           stage = 'quarantine_case';
@@ -125,7 +133,10 @@ export async function GET(request: Request) {
     await Promise.all(rows.map(deliver));
     if (pending)
       logger.warn({ message: 'Santa Savings staff delivery pending', pending });
-    const bindingStatus = await bindingCheck;
+    const probedBindingStatus = await bindingCheck;
+    const bindingStatus = missingListedBinding
+      ? 'missing_binding'
+      : probedBindingStatus;
     const counts = {
       delivered,
       pending,

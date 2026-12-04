@@ -29,6 +29,9 @@ const loyaltyResolverClientBrand: unique symbol = Symbol(
 const receiptLoginHintClientBrand: unique symbol = Symbol(
   'baci.receipt-login-hint.service-role-client'
 );
+const santaReviewClientBrand: unique symbol = Symbol(
+  'baci.santa-review.client'
+);
 const serviceRoleBrandValue: true = true;
 
 export type ServiceRoleClient = SupabaseClient<Database> & {
@@ -142,6 +145,11 @@ export type ReceiptLoginHintServiceClient = SupabaseClient<Database> & {
   readonly [receiptLoginHintClientBrand]: true;
 };
 
+export type SantaReviewServiceClient = {
+  readonly [santaReviewClientBrand]: true;
+  entries(): ReturnType<SupabaseClient['from']>;
+};
+
 /**
  * Creates a Supabase client with service role key for admin operations.
  * This client bypasses RLS policies and should only be used in:
@@ -178,6 +186,9 @@ export function createServiceClient(
 export function createServiceClient(
   sentinel: 'receipt-login-hint'
 ): ReceiptLoginHintServiceClient;
+export function createServiceClient(
+  sentinel: 'santa-review'
+): SantaReviewServiceClient;
 export function createServiceClient(): SupabaseClient;
 export function createServiceClient(
   sentinel?:
@@ -190,6 +201,7 @@ export function createServiceClient(
     | 'search-analytics'
     | 'loyalty-resolver'
     | 'receipt-login-hint'
+    | 'santa-review'
 ) {
   const url = getSupabaseUrl();
   // `SUPABASE_ADS_CREDENTIAL_KEY` is the preferred deployment secret for the
@@ -266,6 +278,13 @@ export function createServiceClient(
     return Object.assign(createClient<Database>(url, serviceRoleKey, options), {
       [receiptLoginHintClientBrand]: serviceRoleBrandValue,
     });
+  }
+  if (sentinel === 'santa-review') {
+    const client = createClient(url, serviceRoleKey, options);
+    return {
+      [santaReviewClientBrand]: serviceRoleBrandValue,
+      entries: () => client.from('santa_savings_entries'),
+    };
   }
   return createClient(url, serviceRoleKey, options);
 }

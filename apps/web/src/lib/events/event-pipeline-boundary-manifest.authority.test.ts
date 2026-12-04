@@ -99,12 +99,12 @@ describe('event pipeline authority importer boundary', () => {
     ]);
   });
 
-  it('keeps the unbranded Santa staff review client exclusive to its queue', () => {
+  it('allows the dedicated Santa staff review sentinel only in its queue', () => {
     const route = 'apps/web/src/lib/chatwoot/santa-savings-review-queue.ts';
     const sibling = 'apps/web/src/app/api/cron/santa-savings-review/route.ts';
     const source = ts.createSourceFile(
       route,
-      "import { createServiceClient } from '@/lib/supabase/service'; createServiceClient();",
+      "import { createServiceClient } from '@/lib/supabase/service'; createServiceClient('santa-review');",
       ts.ScriptTarget.Latest,
       true,
       ts.ScriptKind.TS
@@ -113,6 +113,14 @@ describe('event pipeline authority importer boundary', () => {
     expect(authorityFindings(sibling, source)).toContain(
       `${sibling}: unauthorized service factory importer`
     );
+    const unscoped = ts.createSourceFile(
+      route,
+      "import { createServiceClient } from '@/lib/supabase/service'; createServiceClient();",
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS
+    );
+    expect(authorityFindings(route, unscoped)).not.toEqual([]);
   });
 
   it('allows the dedicated Ads credential sentinel only in its server helper', () => {

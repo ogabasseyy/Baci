@@ -1,6 +1,8 @@
-import { Redirect } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Button, Text, View } from 'react-native';
+import { useColorScheme } from '@/components/useColorScheme';
+import Colors from '@/constants/Colors';
 import { type SantaPlanSetup, useSantaSavings } from '@/lib/santa-savings';
 import { SANTA_TARGETS } from '@/schemas/santa-savings';
 import { LegacyStartSavingsScreen } from './LegacyStartSavingsScreen';
@@ -22,7 +24,9 @@ function ActiveSetup({
   );
 }
 
-export function SantaSavingsPlanSetup({ target }: { target: string }) {
+export function SantaSavingsPlanSetup({ target }: { target: string | null }) {
+  const router = useRouter();
+  const colors = Colors[useColorScheme()];
   // A direct setup link can have no campaign screen underneath it to refresh
   // the Lagos date while the shopper is on the form.
   const { campaign, isAuthInitialized, merchantId, merchantSlug, userId } =
@@ -31,8 +35,21 @@ export function SantaSavingsPlanSetup({ target }: { target: string }) {
   const data = campaign.data;
   if (!isAuthInitialized)
     return <ActivityIndicator accessibilityLabel="Loading Santa plan" />;
-  if (!userId || !targetPercent)
-    return <Redirect href="/wallet/savings/santa" />;
+  if (!targetPercent) {
+    return (
+      <View style={santaStyles.screen}>
+        <Text accessibilityRole="alert" style={{ color: colors.text }}>
+          This link has an invalid savings target. Choose a target on the Santa
+          Savings Challenge screen.
+        </Text>
+        <Button
+          title="Back to the challenge"
+          onPress={() => router.replace('/wallet/savings/santa')}
+        />
+      </View>
+    );
+  }
+  if (!userId) return <Redirect href="/wallet/savings/santa" />;
   if (campaign.isError && !data) {
     return (
       <View style={santaStyles.screen}>

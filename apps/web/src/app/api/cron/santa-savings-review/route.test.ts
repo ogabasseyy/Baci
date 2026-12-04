@@ -14,6 +14,15 @@ vi.mock('@/lib/chatwoot/santa-savings-review', () => ({
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn() }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 
+const binding = {
+  merchantId: '10000000-0000-4000-8000-000000000001',
+  accountId: 1,
+  inboxId: 2,
+  apiAccessToken: 'synthetic-chatwoot-token',
+  apiOrigin: 'https://example.invalid',
+};
+const emptyCounts = { delivered: 0, pending: 0, failed: 0 };
+
 function requestCron() {
   return GET(
     new Request('https://example.invalid/cron', {
@@ -76,12 +85,7 @@ describe('Santa Savings review worker', () => {
     const response = await requestCron();
 
     expect(response.status).toBe(status);
-    expect(await response.json()).toEqual({
-      delivered: 0,
-      pending: 0,
-      failed: 0,
-      ...expected,
-    });
+    expect(await response.json()).toEqual({ ...emptyCounts, ...expected });
     expect(query.select).toHaveBeenCalledExactlyOnceWith('merchant_id');
     expect(query.limit).toHaveBeenCalledExactlyOnceWith(1);
     expect(query.not.mock.calls).toEqual([['decision', 'is', null]]);
@@ -103,7 +107,7 @@ describe('Santa Savings review worker', () => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
     const row = {
       goal_id: '20000000-0000-4000-8000-000000000001',
-      merchant_id: '10000000-0000-4000-8000-000000000001',
+      merchant_id: binding.merchantId,
       customer_id: '30000000-0000-4000-8000-000000000001',
       decision: 'review',
       letter: 'Synthetic letter',
@@ -199,13 +203,6 @@ describe('Santa Savings review worker', () => {
     vi.mocked(createServiceClient).mockReturnValue({
       from,
     } as unknown as ReturnType<typeof createServiceClient>);
-    const binding = {
-      merchantId: row.merchant_id,
-      accountId: 1,
-      inboxId: 2,
-      apiAccessToken: 'synthetic-chatwoot-token',
-      apiOrigin: 'https://example.invalid',
-    };
     vi.mocked(getMerchantInboxBindings).mockReturnValue([binding]);
     vi.mocked(deliverSantaSavingsCase).mockImplementation(
       async (_binding, _entry, reserveAttempt) => {
@@ -245,37 +242,40 @@ describe('Santa Savings review worker', () => {
 
     const retry = await requestCron();
     expect(retry.status).toBe(200);
-    expect(await retry.json()).toEqual({ delivered: 0, pending: 0, failed: 0 });
+    expect(await retry.json()).toEqual(emptyCounts);
     expect(quarantine.eq).toHaveBeenCalledTimes(1);
     expect(deliverSantaSavingsCase).toHaveBeenCalledOnce();
   });
 
-  it('surfaces an unbound-only queue as unavailable without attempting delivery', async () => {
+  it.each([
+    'probe',
+    'list',
+  ])('skips unbound cases found by %s', async (source) => {
     vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
-    vi.mocked(getMerchantInboxBindings).mockReturnValue([
-      {
-        merchantId: '10000000-0000-4000-8000-000000000001',
-        accountId: 1,
-        inboxId: 2,
-        apiAccessToken: 'synthetic-chatwoot-token',
-        apiOrigin: 'https://example.invalid',
-      },
-    ]);
+    vi.mocked(getMerchantInboxBindings).mockReturnValue([binding]);
+    const unbound = { merchant_id: '10000000-0000-4000-8000-000000000003' };
     const query = {
       select: vi.fn().mockReturnThis(),
       not: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
       in: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
+      update: vi.fn(),
       limit: vi.fn((limit: number) =>
         limit === 1
           ? {
               maybeSingle: async () => ({
-                data: { merchant_id: '10000000-0000-4000-8000-000000000003' },
+                data: source === 'probe' ? unbound : null,
                 error: null,
               }),
             }
-          : Promise.resolve({ data: [], error: null })
+          : Promise.resolve({
+              data:
+                source === 'list'
+                  ? [{ ...unbound, letter: 'Synthetic private letter' }]
+                  : [],
+              error: null,
+            })
       ),
     };
     vi.mocked(createServiceClient).mockReturnValue({
@@ -283,14 +283,18 @@ describe('Santa Savings review worker', () => {
     } as unknown as ReturnType<typeof createServiceClient>);
 
     const response = await requestCron();
-
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({
-      delivered: 0,
-      pending: 0,
-      failed: 0,
+      ...emptyCounts,
       bindingStatus: 'missing_binding',
+      ...(source === 'list' && { skipped: 1 }),
     });
+    if (source === 'list') {
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith({
+        message: 'Listed Santa Savings case has no staff inbox binding',
+      });
+    }
+    expect(query.update).not.toHaveBeenCalled();
     expect(deliverSantaSavingsCase).not.toHaveBeenCalled();
   });
 });

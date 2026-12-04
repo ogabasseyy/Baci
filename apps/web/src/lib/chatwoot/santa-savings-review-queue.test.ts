@@ -32,7 +32,7 @@ it('rotates the named case only while it is pending and not quarantined', async 
       .mockResolvedValueOnce({ data: null, error: null }),
   };
   vi.mocked(createServiceClient).mockReturnValue({
-    from: vi.fn().mockReturnValue(query),
+    entries: vi.fn().mockReturnValue(query),
   } as unknown as ReturnType<typeof createServiceClient>);
   const queue = createSantaSavingsReviewQueue(
     new Headers({ Authorization: 'Bearer synthetic-cron-key' })
@@ -65,9 +65,9 @@ it('exposes only queue operations and opens the database lazily', async () => {
       .mockResolvedValueOnce({ data: null, error: null }),
   };
   const update = vi.fn().mockReturnValue(updateChain);
-  const from = vi.fn().mockReturnValue({ update });
+  const entries = vi.fn().mockReturnValue({ update });
   vi.mocked(createServiceClient).mockReturnValue({
-    from,
+    entries,
   } as unknown as ReturnType<typeof createServiceClient>);
   const queue = createSantaSavingsReviewQueue(
     new Headers({ Authorization: 'Bearer synthetic-cron-key' })
@@ -84,8 +84,8 @@ it('exposes only queue operations and opens the database lazily', async () => {
   expect(createServiceClient).not.toHaveBeenCalled();
   await expect(queue?.markDelivered('synthetic-goal', 42)).resolves.toBe(true);
   await expect(queue?.markDelivered('synthetic-goal', 43)).resolves.toBe(false);
-  expect(createServiceClient).toHaveBeenCalledWith();
-  expect(from).toHaveBeenCalledWith('santa_savings_entries');
+  expect(createServiceClient).toHaveBeenCalledExactlyOnceWith('santa-review');
+  expect(entries).toHaveBeenCalledTimes(2);
   expect(update).toHaveBeenCalledWith({ chatwoot_conversation_id: 42 });
   expect(updateChain.eq).toHaveBeenCalledWith('goal_id', 'synthetic-goal');
   expect(updateChain.is).toHaveBeenCalledWith('chatwoot_conversation_id', null);
@@ -102,7 +102,7 @@ it('checks only the merchant ID of one pending case outside the configured bindi
     maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
   };
   vi.mocked(createServiceClient).mockReturnValue({
-    from: vi.fn().mockReturnValue(query),
+    entries: vi.fn().mockReturnValue(query),
   } as unknown as ReturnType<typeof createServiceClient>);
   const queue = createSantaSavingsReviewQueue(
     new Headers({ Authorization: 'Bearer synthetic-cron-key' })
@@ -153,7 +153,7 @@ it('marks an undelivered case once and reports when another worker marked it', a
       .mockResolvedValueOnce({ data: null, error: null }),
   };
   vi.mocked(createServiceClient).mockReturnValue({
-    from: vi.fn().mockReturnValue(query),
+    entries: vi.fn().mockReturnValue(query),
   } as unknown as ReturnType<typeof createServiceClient>);
   const queue = createSantaSavingsReviewQueue(
     new Headers({ Authorization: 'Bearer synthetic-cron-key' })

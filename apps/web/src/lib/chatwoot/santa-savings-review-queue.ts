@@ -1,19 +1,21 @@
 import 'server-only';
 
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
-import { createServiceClient } from '@/lib/supabase/service';
+import {
+  createServiceClient,
+  type SantaReviewServiceClient,
+} from '@/lib/supabase/service';
 
 const configuredMerchantIdsSchema = z.array(z.guid());
 
 /** Limits the authenticated worker to case queue reads and delivery markers. */
 export function createSantaSavingsReviewQueue(headers: Headers) {
   if (!hasValidCronSecret(headers, process.env.CRON_SECRET)) return null;
-  let client: SupabaseClient | undefined;
+  let client: SantaReviewServiceClient | undefined;
   const entries = () => {
-    client ??= createServiceClient();
-    return client.from('santa_savings_entries');
+    client ??= createServiceClient('santa-review');
+    return client.entries();
   };
   return {
     list(merchantIds: string[], limit: number) {

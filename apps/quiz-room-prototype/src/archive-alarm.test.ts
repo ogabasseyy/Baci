@@ -193,3 +193,28 @@ it('rechecks timed winner ineligibility at the origin deadline without an operat
   expect(step).toHaveBeenCalledTimes(2);
   expect(retry).toBeUndefined();
 });
+
+it('overrides ordinary backoff for cancellation but not an operator activation retry', async () => {
+  let retry: ArchiveRetry | undefined = {
+    failures: 8,
+    retryAtMs: 125_000,
+    reason: 'Missing sealed archive',
+  };
+  const schedule = vi.fn();
+  const deps = {
+    clock: () => 5_000,
+    loadRetry: async () => retry,
+    saveRetry: async (value: ArchiveRetry | undefined) => {
+      retry = value;
+    },
+    schedule,
+  };
+
+  await resumeArchiveActivation(deps);
+  expect(retry?.retryAtMs).toBe(125_000);
+  expect(schedule).not.toHaveBeenCalled();
+
+  await resumeArchiveActivation(deps, 'cancelled');
+  expect(retry).toBeUndefined();
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(5_000);
+});

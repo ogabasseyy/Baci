@@ -47,12 +47,15 @@ interface ArchiveAlarm {
 }
 
 export async function resumeArchiveActivation(
-  deps: Pick<ArchiveAlarm, 'clock' | 'loadRetry' | 'saveRetry' | 'schedule'>
+  deps: Pick<ArchiveAlarm, 'clock' | 'loadRetry' | 'saveRetry' | 'schedule'>,
+  reason: 'operator' | 'cancelled' = 'operator'
 ): Promise<void> {
   const retry = await deps.loadRetry();
+  if (!retry) return;
   if (
-    retry?.retryAtMs !== null &&
-    retry?.reason !== ArchiveWinnerIneligibleError.reason
+    reason === 'operator' &&
+    retry.retryAtMs !== null &&
+    retry.reason !== ArchiveWinnerIneligibleError.reason
   )
     return;
   await deps.schedule(deps.clock());

@@ -1214,20 +1214,23 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           retryArchiveActivation?: boolean;
         }>(request);
         const result = this.engine.setControlState(body.eventId, body.snapshot);
+        const cancelled = result.snapshot.cancelledEvents[body.eventId];
         if (
           this.archive.pendingEvent() === body.eventId &&
-          (body.retryArchiveActivation === true ||
-            result.snapshot.cancelledEvents[body.eventId])
+          (body.retryArchiveActivation === true || cancelled)
         ) {
-          await resumeArchiveActivation({
-            clock: Date.now,
-            loadRetry: () =>
-              this.ctx.storage.get<ArchiveRetry>('archive-retry'),
-            saveRetry: async () => {
-              await this.ctx.storage.delete('archive-retry');
+          await resumeArchiveActivation(
+            {
+              clock: Date.now,
+              loadRetry: () =>
+                this.ctx.storage.get<ArchiveRetry>('archive-retry'),
+              saveRetry: async () => {
+                await this.ctx.storage.delete('archive-retry');
+              },
+              schedule: (at) => this.alarmController.scheduleEarlier(at),
             },
-            schedule: (at) => this.alarmController.scheduleEarlier(at),
-          });
+            cancelled ? 'cancelled' : 'operator'
+          );
         }
         await this.alarmController.ensureForEvent(body.eventId);
         return jsonResponse(result);

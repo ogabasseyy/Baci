@@ -3,6 +3,7 @@ import { archiveActivationPrivacyPageSchema } from './archive-activation-privacy
 
 const id = 'b8400000-0000-4000-8000-000000000001';
 const terminal = {
+  revision: 0,
   blockedAttemptIds: [],
   blockedCustomerIds: [],
   deletedCustomerIds: [],
@@ -27,6 +28,8 @@ describe('archiveActivationPrivacyPageSchema', () => {
   });
 
   it.each([
+    ['missing revision', { revision: undefined }],
+    ['negative revision', { revision: -1 }],
     ['malformed customer ID', { deletedCustomerIds: ['not-uuid'] }],
     ['malformed attempt ID', { suppressedAttemptIds: ['not-uuid'] }],
     ['unknown cursor kind', { nextCursor: `customer:${id}` }],

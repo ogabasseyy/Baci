@@ -1,5 +1,8 @@
 import 'server-only';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 import { nativeOAuthOrderEffectsBindings as bindings } from './web-order-native-oauth-effects-bindings';
+import { nativeOAuthOrderEffectsRecoveryBindings as recovery } from './web-order-native-oauth-effects-recovery-bindings';
+import { validJumiaIssuedOrderExpiry } from './web-order-native-oauth-selection';
 
 type Result = Readonly<{ command: string; rows: readonly unknown[] }>;
 type Disposition = 'reuse' | 'discard';
@@ -20,7 +23,16 @@ const IMPORT =
   'SELECT jumia_order_private.import_native_oauth_order_member_with_cache(p_lease => $1::uuid,p_order => $2::text,p_listing => $3::text,p_projection => $4::jsonb,p_items => $5::jsonb,p_cache_frame => $6::jsonb,p_effect_scope => $7::jsonb) AS result';
 const FINISH =
   'SELECT jumia_order_private.finish_native_oauth_order_window(p_lease => $1::uuid,p_upper => $2::timestamptz) AS result';
-type Statement = typeof ATTEST | typeof IMPORT | typeof FINISH;
+const READ_RETAINED =
+  'SELECT jumia_order_private.read_retained_native_oauth_order_selection($1::jsonb) AS result';
+const READ_BACK =
+  'SELECT jumia_order_private.read_back_native_oauth_order_manifest($1::jsonb) AS result';
+type Statement =
+  | typeof ATTEST
+  | typeof IMPORT
+  | typeof FINISH
+  | typeof READ_RETAINED
+  | typeof READ_BACK;
 type Bound<T> = {
   values: readonly string[];
   read: (value: unknown) => T;
@@ -151,5 +163,32 @@ export function createJumiaWebNativeOAuthOrderEffects(acquireSession: Acquire) {
       input: Parameters<typeof bindings.finish>[0],
       signal: AbortSignal
     ) => execute(FINISH, () => bindings.finish(input), signal),
+    async readRetainedSelection(
+      input: Parameters<typeof recovery.readRetainedSelection>[0],
+      signal: AbortSignal
+    ) {
+      if (signal.aborted) return null;
+      const now = createJumiaDeadlineClock();
+      const result = await execute(
+        READ_RETAINED,
+        () => recovery.readRetainedSelection(input),
+        signal
+      );
+      return result &&
+        !signal.aborted &&
+        (result.value === null ||
+          validJumiaIssuedOrderExpiry(result.value.expiresAt, now()))
+        ? result
+        : null;
+    },
+    readBackVerifiedManifest: (
+      input: Parameters<typeof recovery.readBackVerifiedManifest>[0],
+      signal: AbortSignal
+    ) =>
+      execute(
+        READ_BACK,
+        () => recovery.readBackVerifiedManifest(input),
+        signal
+      ),
   });
 }

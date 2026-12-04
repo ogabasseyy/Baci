@@ -37,6 +37,8 @@ it('returns only committed exact attestation after native COMMIT and literal rel
     'attest',
     'finish',
     'importOrder',
+    'readBackVerifiedManifest',
+    'readRetainedSelection',
   ]);
 });
 

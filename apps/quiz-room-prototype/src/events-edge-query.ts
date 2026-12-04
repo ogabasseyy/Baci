@@ -89,20 +89,17 @@ async function assertEventsCustomerNotDeleted(
       `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
       { method: 'GET' }
     );
-    if (csRes.status === 404) {
-      deletedIds = new Set();
-    } else if (!csRes.ok) {
+    if (!csRes.ok) {
       throw new QuizRoomError(
         'QUIZ_CONTROL_STATE_UNAVAILABLE',
         'Unable to verify customer revocation state',
         503
       );
-    } else {
-      const snap = (await csRes.json()) as { deletedCustomerIds?: string[] };
-      deletedIds = new Set(
-        Array.isArray(snap.deletedCustomerIds) ? snap.deletedCustomerIds : []
-      );
     }
+    const snap = (await csRes.json()) as { deletedCustomerIds?: string[] };
+    deletedIds = new Set(
+      Array.isArray(snap.deletedCustomerIds) ? snap.deletedCustomerIds : []
+    );
     if (deletedCustomersCache.size >= MAX_CACHED_REVOCATIONS) {
       const oldest = deletedCustomersCache.keys().next().value;
       if (oldest !== undefined) deletedCustomersCache.delete(oldest);

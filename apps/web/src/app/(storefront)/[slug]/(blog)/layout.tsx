@@ -1,6 +1,8 @@
 import '@/app/(storefront)/storefront-core.css';
 import '@/app/(storefront)/storefront-blog.css';
+import '@/app/(storefront)/storefront-blog-theme.css';
 import type { ReactNode } from 'react';
+import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 
 // Match utility routes: the parent [slug] request boundary otherwise hides
 // leaf loading.tsx during instant static-shell validation, so /blog paints
@@ -11,10 +13,17 @@ export const unstable_instant = false;
 // navigation (https://nextjs.org/docs/app/api-reference/file-conventions/layout).
 // Both filtered and unfiltered listings need their scoped styles on first
 // paint. Waiting for input leaves passive visitors with unstyled content.
-export default function StorefrontBlogCssLayout({
+export default async function StorefrontBlogCssLayout({
   children,
+  params,
 }: {
   children: ReactNode;
+  params: Promise<{ slug: string }>;
 }) {
-  return children;
+  const { slug } = await params;
+  return (
+    <StorefrontRouteAppearance identifier={slug}>
+      {children}
+    </StorefrontRouteAppearance>
+  );
 }

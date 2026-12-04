@@ -121,9 +121,6 @@ describe('ogabassey-home-settled-state', () => {
     const { OgabasseyHomeCommittedLcp } = await import(
       '../[slug]/(home)/ogabassey-home-committed-lcp'
     );
-    const { OgabasseyHomeCommittedSlideZeroPreload } = await import(
-      '../[slug]/(home)/ogabassey-home-committed-slide-zero-preload'
-    );
     const { OgabasseyStaticHomePageContent } = await import(
       './ogabassey-static-home-page-content'
     );
@@ -161,7 +158,6 @@ describe('ogabassey-home-settled-state', () => {
     });
 
     const committedLcpElement = OgabasseyHomeCommittedLcp({ params });
-    const preloadElement = OgabasseyHomeCommittedSlideZeroPreload();
     const staticContentElement = OgabasseyStaticHomePageContent({
       omitCommittedHero: true,
       pathPrefix: '',
@@ -176,8 +172,6 @@ describe('ogabassey-home-settled-state', () => {
 
     expect(isValidElement(committedLcpElement)).toBe(true);
     expect(committedLcpElement).not.toBeInstanceOf(Promise);
-    expect(isValidElement(preloadElement)).toBe(true);
-    expect(preloadElement).not.toBeInstanceOf(Promise);
     expect(isValidElement(staticContentElement)).toBe(true);
     expect(staticContentElement).not.toBeInstanceOf(Promise);
     expect(isValidElement(pageContentElement)).toBe(true);

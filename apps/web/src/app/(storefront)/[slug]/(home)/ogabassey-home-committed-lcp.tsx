@@ -1,4 +1,3 @@
-import { Suspense } from 'react';
 import { OgabasseyHomeCriticalShell } from '@/app/(storefront)/ogabassey/ogabassey-home-critical-shell';
 import { resolveOgabasseyHomeHeroShell } from '@/app/(storefront)/ogabassey/ogabassey-home-hero-shell-data';
 import {
@@ -16,29 +15,16 @@ import {
   isOgabasseyCanonicalDomainSlug,
   isOgabasseyHomeIdentifier,
 } from './is-ogabassey-home-identifier';
-import { OgabasseyHomeCommittedSlideZeroPreload } from './ogabassey-home-committed-slide-zero-preload';
 
 function renderOgabasseyHomeCommittedLcpForSlug(slug: string) {
   if (!isOgabasseyHomeIdentifier(slug)) {
     return null;
   }
 
-  const settledHeroShell =
-    peekSettledCanonicalOgabasseyHomeState()?.heroShellSettled === true;
-
   return (
-    <>
-      <div data-ogabassey-home-lcp-shell="true">
-        <OgabasseyHomeCriticalShell />
-      </div>
-      {settledHeroShell ? (
-        <OgabasseyHomeCommittedSlideZeroPreload />
-      ) : (
-        <Suspense fallback={null}>
-          <OgabasseyHomeCommittedSlideZeroPreload />
-        </Suspense>
-      )}
-    </>
+    <div data-ogabassey-home-lcp-shell="true">
+      <OgabasseyHomeCriticalShell />
+    </div>
   );
 }
 
@@ -72,8 +58,7 @@ async function renderOgabasseyHomeCommittedLcpAsync(
  *
  * This slot awaits `params` only when not already settled for the current
  * request, so it streams in the first flush even when backend reads run slow;
- * the slide-0 preload resolves beneath its own Suspense boundary from the same
- * live slide data the hero renders.
+ * the illustrated hero is the only image preloaded here.
  */
 export function OgabasseyHomeCommittedLcp({
   params,

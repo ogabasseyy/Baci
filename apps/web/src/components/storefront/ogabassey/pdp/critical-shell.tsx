@@ -1,6 +1,8 @@
 import type { Route } from 'next';
 import Link from 'next/link';
 import { type ReactNode, Suspense } from 'react';
+import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import {
   COMPACT_OPTIONS,
   type CurrencyConfig,
@@ -123,7 +125,8 @@ export function OgabasseyPdpCriticalShell({
           aggregateRatingCount === 1 ? 'Rating' : 'Ratings'
         }`;
   return (
-    <section data-ogabassey-pdp-critical-shell>
+    <StorefrontRouteAppearance identifier={OGABASSEY_TEMPLATE_ID}>
+      <section data-ogabassey-pdp-critical-shell>
       <div data-ogabassey-pdp-critical-inner>
         <nav data-ogabassey-pdp-breadcrumbs aria-label="Breadcrumb">
           {basePathPromise ? (
@@ -197,6 +200,7 @@ export function OgabasseyPdpCriticalShell({
           <div data-ogabassey-pdp-commerce-slot>{children}</div>
         </div>
       </div>
-    </section>
+      </section>
+    </StorefrontRouteAppearance>
   );
 }

@@ -189,7 +189,7 @@ export function ProductIndexCard({
             <div
               role="img"
               aria-label={`No image available for ${product.name}`}
-              className="flex h-full items-center justify-center px-4 text-center text-sm font-medium text-store-background-text/45"
+              className="flex h-full items-center justify-center px-4 text-center text-sm font-medium text-store-background-text/75"
             >
               Image coming soon
             </div>
@@ -216,7 +216,7 @@ export function ProductIndexCard({
         >
           <div className="space-y-1">
             {!modern && product.category && (
-              <p className="text-xs font-medium uppercase tracking-[0.12em] text-store-primary/80">
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-store-background-text/80">
                 {product.category}
               </p>
             )}
@@ -242,7 +242,7 @@ export function ProductIndexCard({
               {formattedPrice}
             </p>
             {!modern && (
-              <span className="text-xs font-medium text-store-background-text/45">
+              <span className="text-xs font-medium text-store-background-text/75">
                 View
               </span>
             )}

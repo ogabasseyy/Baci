@@ -26,6 +26,7 @@ interface ProductCardProps {
   contentVisibilityClassName?: string;
   /** First-screen category candidates must not wait for lazy-load layout. */
   imagePriority?: boolean;
+  imageLoading?: "eager" | "lazy";
 }
 
 /** Strips HTML tags iteratively to prevent bypass via nested tags like `<<script>script>`. */
@@ -88,6 +89,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   appearance,
   contentVisibilityClassName,
   imagePriority = false,
+  imageLoading,
 }) => {
   const category = appearance === 'category';
   const contentVisibilityClasses =
@@ -194,6 +196,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           product={product}
           sizes={STOREFRONT_PRODUCT_CARD_IMAGE_SIZES}
           imagePriority={imagePriority}
+          imageLoading={imageLoading}
           className={
             category
               ? categoryStyles.photo

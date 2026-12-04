@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
+import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { CatalogListingLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { getCachedStorefrontProductIndex } from '@/lib/cached-storefront-product-index';
@@ -55,7 +56,9 @@ export async function generateMetadata({
   searchParams,
 }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const resolvedSearchParams = await searchParams;
+  const resolvedSearchParams = isOgabasseyStaticTenant(slug)
+    ? {}
+    : await searchParams;
   const currentPage = parseStorefrontPageParam(resolvedSearchParams.page);
 
   if (!currentPage) {
@@ -146,14 +149,36 @@ export async function generateMetadata({
   };
 }
 
-function ProductsListingRuntime(props: PageProps) {
-  return <ProductsPageContent {...props} />;
+async function ProductsListing({ params, searchParams }: PageProps) {
+  const { slug } = await params;
+  if (!isOgabasseyStaticTenant(slug)) {
+    return <ProductsPageContent params={params} searchParams={searchParams} />;
+  }
+
+  return (
+    <>
+      <div data-ogabassey-index="products">
+        <div className="oga-index-wrap px-4 pt-6 md:px-6">
+          <header className="oga-index-heading">
+            <h1>Products</h1>
+          </header>
+        </div>
+      </div>
+      <Suspense fallback={<CatalogListingLoading />}>
+        <ProductsPageContent
+          params={params}
+          searchParams={searchParams}
+          renderHeading={false}
+        />
+      </Suspense>
+    </>
+  );
 }
 
 export default function ProductsPage(props: PageProps) {
   return (
     <Suspense fallback={<CatalogListingLoading />}>
-      <ProductsListingRuntime {...props} />
+      <ProductsListing {...props} />
     </Suspense>
   );
 }

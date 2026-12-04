@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { StorefrontEagerListingCssLayout } from '@/app/(storefront)/storefront-eager-listing-css-layout';
+import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 import {
   getOgabasseyStaticParams,
   isOgabasseyStaticTenant,
@@ -34,7 +35,9 @@ export default async function ProductsLayout({
           <span data-ogabassey-products-route hidden />
         </>
       )}
-      {children}
+      <StorefrontRouteAppearance identifier={slug}>
+        {children}
+      </StorefrontRouteAppearance>
     </StorefrontEagerListingCssLayout>
   );
 }

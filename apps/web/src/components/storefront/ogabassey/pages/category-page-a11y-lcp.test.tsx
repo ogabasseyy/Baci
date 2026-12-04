@@ -73,7 +73,7 @@ describe('CategoryPage a11y and first-row LCP prioritization', () => {
     mockRouterPush.mockReset();
   });
 
-  it('prioritizes the first 2 grid cards without over-fetching on mobile and exposes 44px accessible view toggle buttons', () => {
+  it('prioritizes one grid card without over-fetching on mobile and exposes 44px accessible view toggle buttons', () => {
     const products = Array.from({ length: 4 }, (_, index) => ({
       id: String(index + 1),
       name: `Phone ${index + 1}`,
@@ -99,7 +99,7 @@ describe('CategoryPage a11y and first-row LCP prioritization', () => {
     ).toHaveAttribute('data-image-priority', 'true');
     expect(
       screen.getByRole('article', { name: 'Phone 2' })
-    ).toHaveAttribute('data-image-priority', 'true');
+    ).toHaveAttribute('data-image-priority', 'false');
     expect(
       screen.getByRole('article', { name: 'Phone 3' })
     ).toHaveAttribute('data-image-priority', 'false');

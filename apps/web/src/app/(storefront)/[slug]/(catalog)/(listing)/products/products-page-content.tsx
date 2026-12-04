@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import type { BreadcrumbList, CollectionPage } from 'schema-dts';
+import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
 import { ExperienceServerBoundary } from '@/components/storefront/experience/experience-server-boundary';
 import { StorefrontPagination } from '@/components/storefront/ogabassey/components/StorefrontPagination';
@@ -18,10 +19,12 @@ import { asRoute } from '@/lib/routes';
 import {
   generateBreadcrumbSchema,
   generateCollectionPageSchema,
+  getCanonicalStorefrontFilterSearchParams,
+  getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
-import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import {
+  buildStorefrontPageHref,
   parseStorefrontPageParam,
   STOREFRONT_PRODUCTS_PER_PAGE,
 } from '@/lib/storefront-pagination';
@@ -30,13 +33,15 @@ import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
 } from '@/lib/validation';
-import { ProductIndexCard } from './product-index-card';
+import { normalizeProductIndexCategories } from './normalize-product-index-categories';
+import { ProductsCatalogGrid } from './products-catalog-grid';
 import { ProductsPageDeferredLinkModules } from './products-page-deferred-link-modules';
 import '../ogabassey-index.css';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
+  renderHeading?: boolean;
 }
 
 function loadProductsListing(merchantId: string, page: number) {
@@ -49,7 +54,11 @@ function loadProductsListing(merchantId: string, page: number) {
   ]);
 }
 
-export async function ProductsPageContent({ params, searchParams }: PageProps) {
+export async function ProductsPageContent({
+  params,
+  searchParams,
+  renderHeading = true,
+}: PageProps) {
   const { slug } = await params;
   const resolvedSearchParams = await searchParams;
   const currentPage = parseStorefrontPageParam(resolvedSearchParams.page);
@@ -98,39 +107,20 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
   const description =
     merchant.site_description ||
     `Browse all products available at ${merchant.business_name}.`;
-  const displayCategories = Array.from(
-    new Map(
-      categories
-        .filter((category) => category.is_active !== false)
-        .map((category) => {
-          const canonicalSlug = canonicalizeCategorySlug(category.slug);
-          if (canonicalSlug === null) {
-            return null;
-          }
-          // Replace the raw slug with its canonical form so downstream link
-          // rendering always targets the canonical category URL, even when the
-          // retained duplicate happened to have odd casing or whitespace.
-          return {
-            ...category,
-            slug: canonicalSlug,
-            canonicalSlug,
-          };
-        })
-        .filter(
-          (category): category is NonNullable<typeof category> =>
-            category !== null
-        )
-        // Key by the canonical (trimmed + lowercased) form of the merchant's
-        // stored slug. This preserves distinct merchant-defined categories such
-        // as `samsung` and `smartphones` so they each resolve to their own
-        // category page, while still collapsing case/whitespace duplicates.
-        .map((category) => [category.canonicalSlug, category])
-    ).values()
-  );
+  const displayCategories = normalizeProductIndexCategories(categories);
   const productsPageUrl =
     currentPage > 1
       ? `${baseUrl}/products?page=${currentPage}`
       : `${baseUrl}/products`;
+  const queryRobots = getIndexableRobotsMetadata(resolvedSearchParams);
+  const noindex =
+    typeof queryRobots === 'object' && queryRobots?.index === false;
+  const filterQuery =
+    getCanonicalStorefrontFilterSearchParams(resolvedSearchParams).toString();
+  const queryCanonical = buildStorefrontPageHref(
+    `${baseUrl}/products${filterQuery ? `?${filterQuery}` : ''}`,
+    currentPage
+  );
   const breadcrumbSchema: JsonLdData<BreadcrumbList> = generateBreadcrumbSchema(
     [
       { name: merchant.business_name, url: baseUrl },
@@ -167,6 +157,12 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
       path="/products"
       fallback={
         <>
+          {isOgabasseyStaticTenant(slug) &&
+            (noindex ? (
+              <meta name="robots" content="noindex, follow" />
+            ) : currentPage > 1 ? (
+              <link rel="canonical" href={queryCanonical} />
+            ) : null)}
           <JsonLd data={collectionSchema} />
           <JsonLd data={breadcrumbSchema} />
 
@@ -179,7 +175,7 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
             <div className="oga-index-wrap mx-auto max-w-[1400px] px-4 md:px-6">
               <nav
                 aria-label="Breadcrumb"
-                className="flex items-center gap-2 text-sm text-store-background-text/55"
+                className="flex items-center gap-2 text-sm text-store-background-text/75"
               >
                 <ol className="flex flex-wrap items-center gap-2">
                   <li>
@@ -210,9 +206,11 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
 
               <div className="oga-index-heading mt-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                 <div className="space-y-2">
-                  <h1 className="text-3xl font-bold text-store-background-text md:text-4xl">
-                    Products
-                  </h1>
+                  {renderHeading && (
+                    <h1 className="text-3xl font-bold text-store-background-text md:text-4xl">
+                      Products
+                    </h1>
+                  )}
                   <p className="max-w-2xl text-sm text-store-background-text/60 md:text-base">
                     {description}
                   </p>
@@ -252,37 +250,20 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
                   <h2 className="text-xl font-semibold text-store-background-text">
                     No products available
                   </h2>
-                  <p className="mt-2 text-sm text-store-background-text/55">
+                  <p className="mt-2 text-sm text-store-background-text/75">
                     This storefront does not have any published products yet.
                   </p>
                 </div>
               ) : (
                 <>
-                  <section
-                    aria-labelledby="products-catalog-heading"
-                    className="mt-10"
-                  >
-                    <h2 id="products-catalog-heading" className="sr-only">
-                      Product Catalog
-                    </h2>
-                    {/* biome-ignore lint/a11y/useSemanticElements: WAI-ARIA group container for product cards with aria-posinset and aria-setsize */}
-                    <div
-                      role="group"
-                      aria-labelledby="products-catalog-heading"
-                      className="oga-index-grid grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4"
-                    >
-                      {currentProductIndex.products.map((product, index) => (
-                        <ProductIndexCard
-                          key={product.id}
-                          formattedPrice={formatProductPrice(product.price)}
-                          pathPrefix={pathPrefix}
-                          posInSet={rangeStart + index}
-                          product={product}
-                          setSize={currentProductIndex.totalCount}
-                        />
-                      ))}
-                    </div>
-                  </section>
+                  <ProductsCatalogGrid
+                    formatPrice={formatProductPrice}
+                    pathPrefix={pathPrefix}
+                    prioritizeFirstImage={showMaintainedLinkModules}
+                    products={currentProductIndex.products}
+                    rangeStart={rangeStart}
+                    totalCount={currentProductIndex.totalCount}
+                  />
 
                   <StorefrontPagination
                     ariaLabel="Products pagination"

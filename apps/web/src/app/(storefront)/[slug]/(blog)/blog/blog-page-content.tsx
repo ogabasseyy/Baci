@@ -199,7 +199,6 @@ export async function BlogPageContent({
     currentPage,
     isCleanCategoryRoute,
     itemListSchemaUrl,
-    merchantLogoUrl: merchant.logo_url,
     merchantName: merchant.business_name,
     organizationId,
     posts,

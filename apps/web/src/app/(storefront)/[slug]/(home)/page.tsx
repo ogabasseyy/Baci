@@ -29,7 +29,6 @@ import {
   OGABASSEY_DOMAIN_IDENTIFIER,
 } from './is-ogabassey-home-identifier';
 import { OgabasseyHomeCommittedLcp } from './ogabassey-home-committed-lcp';
-import { OgabasseyHomeCommittedSlideZeroPreload } from './ogabassey-home-committed-slide-zero-preload';
 // Statically imported alongside OgabasseyHomeCommittedLcp so
 // renderOgabasseyStaticHomePage returns a synchronous RSC element during
 // RenderStage.Static; GenericStorefrontHomePage remains dynamically imported.
@@ -227,7 +226,6 @@ function renderOgabasseyHomeRouteWithOptionalCommittedShell(
       <div data-ogabassey-home-lcp-shell="true">
         <OgabasseyHomeCriticalShell />
       </div>
-      <OgabasseyHomeCommittedSlideZeroPreload />
       {renderOgabasseyStaticHomePage(slug)}
     </>
   );

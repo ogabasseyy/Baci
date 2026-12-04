@@ -1,0 +1,8 @@
+@layer components {
+  @media (prefers-color-scheme: dark) {
+    .storefront-variant-ogabassey.storefront-mode-system
+      :is(a.text-store-primary, a:hover.hover\:text-store-primary) {
+      color: var(--storefront-dark-accent);
+    }
+  }
+}

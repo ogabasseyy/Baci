@@ -9,7 +9,7 @@ vi.mock(
   })
 );
 
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -269,13 +269,15 @@ describe('products index page', () => {
     expect(mockConnection).not.toHaveBeenCalled();
   });
 
-  it('renders product listings without calling connection()', () => {
-    render(
-      ProductsPage({
-        params: Promise.resolve({ slug: 'test-store' }),
-        searchParams: Promise.resolve({}),
-      })
-    );
+  it('renders product listings without calling connection()', async () => {
+    await act(async () => {
+      render(
+        ProductsPage({
+          params: Promise.resolve({ slug: 'test-store' }),
+          searchParams: Promise.resolve({}),
+        })
+      );
+    });
 
     expect(screen.getByText('Products page content')).toBeInTheDocument();
     expect(mockConnection).not.toHaveBeenCalled();

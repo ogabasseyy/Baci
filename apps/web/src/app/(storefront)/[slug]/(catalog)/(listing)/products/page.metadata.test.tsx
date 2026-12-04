@@ -62,6 +62,21 @@ describe('products index page metadata', () => {
     );
   });
 
+  it.each([
+    'ogabassey',
+    'ogabassey.com',
+  ])('resolves static head metadata for %s without request query data', async (slug) => {
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug }),
+      searchParams: new Promise(() => {}),
+    });
+    expect(metadata.description).toBeTruthy();
+    expect(getCachedStorefrontProductIndex).toHaveBeenCalledWith('merchant-1', {
+      page: 1,
+      limit: 20,
+    });
+  });
+
   it('returns noindex metadata for invalid metadata pagination without lookup', async () => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ slug: 'test-store' }),

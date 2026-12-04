@@ -178,9 +178,11 @@ export function CategoryPageResults({
                       onAddToCart={onAddToCart}
                       isAdded={isAdded}
                       viewMode={viewMode}
-                      imagePriority={
-                        prioritizeFirstRowImages &&
-                        index < (viewMode === 'grid' ? 2 : 1)
+                      imagePriority={prioritizeFirstRowImages && index === 0}
+                      imageLoading={
+                        prioritizeFirstRowImages && viewMode === 'grid' && index === 1
+                          ? 'eager'
+                          : undefined
                       }
                       contentVisibilityClassName={
                         cardContentVisibilityClassName

@@ -1,5 +1,5 @@
 import { AccessHeroIllustrationPreload } from '@/components/storefront/ogabassey/redesign/access-hero-image';
-import { AccessStyles } from '@/components/storefront/ogabassey/redesign/access-styles';
+import '@/components/storefront/ogabassey/redesign/access-styles.css';
 import { OGABASSEY_TITLE } from '@/config/ogabassey';
 import { compactStorefrontLcpCss } from '../compact-storefront-lcp-css';
 import { OGABASSEY_HOME_SECTION_CRITICAL_CSS } from './ogabassey-home-carousel-critical-css';
@@ -15,7 +15,6 @@ export function OgabasseyHomeCriticalShell() {
   return (
     <>
       <AccessHeroIllustrationPreload />
-      <AccessStyles />
       <style href="ogabassey-home-lcp" precedence="high">
         {COMPACT_HOME_LCP_CRITICAL_CSS}
       </style>

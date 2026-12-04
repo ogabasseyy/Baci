@@ -103,7 +103,7 @@ describe('evaluate-storefront-cwv-guards', () => {
     ).toBeLessThanOrEqual(190_000);
   });
 
-  it('preloads the redesigned illustration once and keeps the carousel preload low and media-scoped', () => {
+  it('preloads only the redesigned illustration on the public homepage', () => {
     const html = renderToStaticMarkup(
       createElement(
         'html',
@@ -113,7 +113,6 @@ describe('evaluate-storefront-cwv-guards', () => {
           'body',
           null,
           createElement(OgabasseyHomeCriticalShell),
-          createElement(OgabasseyHomeHeroPreloadLink, { src: SAMPLE_HERO_URL }),
           createElement(AccessHero, {
             omitDocumentHeading: true,
             slides: [],
@@ -129,12 +128,7 @@ describe('evaluate-storefront-cwv-guards', () => {
       ACCESS_HERO_AVIF,
     ]);
     expect(html).toContain(`srcSet="${ACCESS_HERO_AVIF}"`);
-    const secondary = preloads.filter((tag) => !high.includes(tag));
-    expect(secondary).toHaveLength(1);
-    expect(extractAttribute(secondary[0] ?? '', 'fetchPriority')).toBe('low');
-    expect(extractAttribute(secondary[0] ?? '', 'media')).toBe(
-      '(max-width: 767px) and (min-height: 900px)'
-    );
+    expect(preloads).toHaveLength(1);
   });
 
   it('passes real storefront CSS source guards for all 5 monitored routes at current baseline', () => {

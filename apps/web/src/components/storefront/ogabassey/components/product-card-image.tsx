@@ -13,6 +13,7 @@ export interface ProductCardImageProps {
   className: string;
   height?: number;
   imagePriority?: boolean;
+  imageLoading?: "eager" | "lazy";
   maxSrcSetWidth?: number;
   product: Product;
   sizes: string;
@@ -28,6 +29,7 @@ export const ProductCardImage: React.FC<ProductCardImageProps> = ({
   className,
   height = STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
   imagePriority = false,
+  imageLoading = "lazy",
   maxSrcSetWidth = STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH,
   product,
   sizes,
@@ -55,7 +57,7 @@ export const ProductCardImage: React.FC<ProductCardImageProps> = ({
       height={height}
       sizes={sizes}
       maxSrcSetWidth={maxSrcSetWidth}
-      loading={imagePriority ? 'eager' : 'lazy'}
+      loading={imagePriority ? 'eager' : imageLoading}
       fetchPriority={imagePriority ? 'high' : 'auto'}
       className={imageClassName}
     />

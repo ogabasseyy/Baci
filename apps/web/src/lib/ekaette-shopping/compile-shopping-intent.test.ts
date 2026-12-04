@@ -54,6 +54,17 @@ it('rejects a model-generated budget in a currency the storefront does not use',
   ).toBeNull();
 });
 
+it('ranks an explicit feature preference even if the planner calls it a comparison', () => {
+  const latest = 'Which has the better battery, iPhone 15 or Galaxy S24?';
+  const intent = compileShoppingIntent(
+    { ...plan, priority: 'battery', intent: 'compare' },
+    'NGN',
+    prior,
+    latest
+  );
+  expect(intent).toMatchObject({ latest, qualitative: true });
+});
+
 it('keeps a non-shopping request out of the phone executor', () => {
   expect(
     compileShoppingIntent({ ...plan, intent: 'other' }, 'NGN', prior)

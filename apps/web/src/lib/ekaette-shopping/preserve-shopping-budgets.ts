@@ -83,20 +83,22 @@ export function preserveShoppingBudgets(
     const targets = keepPair
       ? prior.targets.map((target, reference) => ({ ...target, reference }))
       : plan.targets;
+    const sharedBudget =
+      prior?.budget?.currency === currency ? prior.budget : null;
     return {
       ...plan,
       intent: keepPair ? 'compare' : plan.intent,
-      budget:
-        (!removal || scope) && prior?.budget?.currency === currency
-          ? prior.budget
-          : null,
+      budget: removal ? null : sharedBudget,
       targets: targets.map((target, index) => ({
         ...target,
         budget:
           removal &&
           (!scope || appliesToBudgetTarget(scope, target, index, prior))
             ? null
-            : undefined,
+            : scope && sharedBudget
+              ? (prior?.targets[target.reference ?? index]?.budget ??
+                sharedBudget)
+              : undefined,
       })),
     };
   }

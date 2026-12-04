@@ -29,7 +29,8 @@ function sameBudget(
 export function compileShoppingIntent(
   plan: ShoppingPlan,
   currency: string,
-  prior?: ShoppingState
+  prior?: ShoppingState,
+  latest = ''
 ) {
   if (
     plan.intent === 'other' ||
@@ -84,7 +85,7 @@ export function compileShoppingIntent(
   const state: ShoppingState =
     clarify && prior ? prior : { version: 1, targets, budget: plan.budget };
   return {
-    latest: '',
+    latest,
     inheritedRequests: [],
     targets: clarify ? [] : targets.map(({ model }) => model),
     topic,
@@ -123,7 +124,10 @@ export function compileShoppingIntent(
       ? { amount: plan.budget.amount, exclusive: plan.budget.exclusive }
       : undefined,
     compareStorage: plan.priority === 'storage',
-    qualitative: plan.intent === 'recommend' && Boolean(topic),
+    qualitative:
+      Boolean(topic) &&
+      (plan.intent === 'recommend' ||
+        /\b(?:best|better|stronger|longer|faster|superior)\b/i.test(latest)),
     state,
   } satisfies NonNullable<ReturnType<typeof resolvePhoneIntent>> & {
     state: ShoppingState;

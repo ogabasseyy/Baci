@@ -1,6 +1,16 @@
 import { expect, it } from 'vitest';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
+it.each([
+  'Samsung S10e',
+  'Galaxy S10e',
+  'Samsung Galaxy S10e',
+])('preserves the e edition in %s', (model) => {
+  expect(matchOgabasseyPhoneModels(model)).toEqual([
+    { model: 'galaxy s10e', start: 0, end: model.length },
+  ]);
+});
+
 it('preserves order and positions of independently matched phone models', () => {
   const text = 'iPhone 11 Pro Max vs Infinix Note40 Pro';
   const matches = matchOgabasseyPhoneModels(text);

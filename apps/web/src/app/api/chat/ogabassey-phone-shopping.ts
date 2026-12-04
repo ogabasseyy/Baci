@@ -49,12 +49,18 @@ export async function answerPhoneShopping(input: {
       text: 'Which phone do you mean? Send the model name, or say first or second if we just compared two.',
     };
   }
-  const budget = analyzeFastCatalogBudget(intent.latest, input.currency);
-  if (budget.invalid || budget.unsupportedCurrency || budget.ambiguousCurrency)
+  const budget = input.plannedIntent
+    ? undefined
+    : analyzeFastCatalogBudget(intent.latest, input.currency);
+  if (
+    budget?.invalid ||
+    budget?.unsupportedCurrency ||
+    budget?.ambiguousCurrency
+  )
     return null;
   const budgetLimit = input.plannedIntent
     ? input.plannedIntent.budget
-    : (budget.price ??
+    : (budget?.price ??
       resolveConversationBudgetLimit(input.messages, input.currency, 'phone'));
   const { topic } = intent;
   const qualitativeComparison =
@@ -73,11 +79,13 @@ export async function answerPhoneShopping(input: {
           getOgabasseyComparisonClause(intent.latest, named, index)
         )
       : [];
-  const perPhoneBudget = getOgabasseyComparisonBudgets(
-    clauses,
-    named[0]?.end ?? 0,
-    input.currency
-  );
+  const perPhoneBudget = input.plannedIntent
+    ? undefined
+    : getOgabasseyComparisonBudgets(
+        clauses,
+        named[0]?.end ?? 0,
+        input.currency
+      );
   if (perPhoneBudget === null) return null;
   const money = new Intl.NumberFormat('en-NG', {
     style: 'currency',

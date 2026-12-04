@@ -114,7 +114,12 @@ export async function runPhoneShoppingTurn(input: {
     });
   if (plan && !validatedPlan) return null;
   const plannedIntent = grounded
-    ? compileShoppingIntent(grounded, tenant.currencyCode, prior)
+    ? compileShoppingIntent(
+        grounded,
+        tenant.currencyCode,
+        prior,
+        latest.content
+      )
     : null;
   if (grounded && !plannedIntent) return null;
   if (!plannedIntent && !input.legacyFallback) return null;

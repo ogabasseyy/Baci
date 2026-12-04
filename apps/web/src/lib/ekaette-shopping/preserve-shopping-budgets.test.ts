@@ -103,3 +103,24 @@ it('keeps both choices when the shopper explicitly preserves the other phone', (
     targets: [{ model: 'iPhone 15', budget: null }, { model: 'Galaxy S24' }],
   });
 });
+
+it('retains a shared ceiling only on the phone whose limit was kept', () => {
+  const other = { ...targets[0], model: 'Galaxy S24', budget: undefined };
+  const prior = {
+    version: 1 as const,
+    targets: [{ ...targets[0], budget: undefined }, other],
+    budget,
+  };
+  const result = preserveShoppingBudgets(
+    { ...plan, targets: prior.targets },
+    'Ignore the budget for the first one; keep the second as before',
+    'NGN',
+    undefined,
+    prior
+  );
+  expect(result?.budget).toBeNull();
+  expect(result?.targets.map((target) => target.budget)).toEqual([
+    null,
+    budget,
+  ]);
+});

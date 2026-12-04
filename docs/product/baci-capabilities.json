@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T07:36:07+00:00",
-  "source_revision": "80abe85a881767a1f10350f5895e78fc142ef4e3",
-  "evidence_digest": "efd96d2b2cd34af6a412980b74305150da208d017182fd49bbee608f530fd16e",
-  "claims_digest": "5b5401f508ab0866def8746ca1d9a4ba921c020dbd6a8b11fd774f0a3ff5f0c7",
-  "review_scope": "Source evidence only. Re-reviewed Jumia dashboard connection feedback, manual order sync and product export after staging quota transport. Manual metering and the replacement automatic order and stock job remain disabled; no access or production capability was promoted. Preserved payment configuration, Pay on Delivery location and shipping-zone eligibility, full-code storefront MCP, paid-order changes, shared document rendering and mobile-admin classification evidence from main.",
+  "reviewed_at": "2026-12-04T07:53:37+00:00",
+  "source_revision": "bd61786eaf4d506ed26fc9e6a64ff16bb361b1c9",
+  "evidence_digest": "2e85a281e479f4331067ae059b8448449770047ff891b92244b2c4905ba082a3",
+  "claims_digest": "faf21dbd6ea37178cef26eefaf7b16e6b7324792c6b2b776a58da8c833f65fe3",
+  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after single-screen UX redesign and hiding duplicate brand/allow-all rows in Exceptions & custom rules, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

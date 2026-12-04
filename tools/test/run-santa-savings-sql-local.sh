@@ -145,6 +145,11 @@ BEGIN
   IF has_table_privilege('authenticated', 'public.santa_savings_entries', 'SELECT')
     OR has_table_privilege('authenticated', 'public.santa_savings_entries', 'UPDATE')
   THEN RAISE EXCEPTION 'Customer can bypass the campaign RPCs'; END IF;
+  IF (SELECT count(*) FROM pg_policies WHERE schemaname='public'
+    AND tablename IN ('santa_savings_campaigns','santa_savings_entries')
+    AND permissive='RESTRICTIVE' AND cmd='ALL'
+    AND roles @> ARRAY['anon'::name,'authenticated'::name] AND qual='false' AND with_check='false') <> 2
+  THEN RAISE EXCEPTION 'Both Santa tables need an explicit restrictive customer policy'; END IF;
   DELETE FROM public.santa_savings_campaigns WHERE merchant_id=m;
   BEGIN
     INSERT INTO public.customer_savings_goals
@@ -296,6 +301,53 @@ BEGIN
     AND source_mode='auto_debit' AND contribution_frequency='daily' AND preferred_debit_time='08:00'
     AND saved_payment_method_id='50000000-0000-4000-8000-000000000003')
   THEN RAISE EXCEPTION 'Scheduled card consent was not retained'; END IF;
+  cutoff := clock_timestamp() + interval '17 minutes';
+  UPDATE public.santa_savings_campaigns SET closes_at=cutoff WHERE merchant_id=m;
+  SET LOCAL ROLE service_role;
+  IF public.get_santa_savings_auto_debit_cutoff(second,m) IS DISTINCT FROM cutoff
+    OR public.get_santa_savings_auto_debit_cutoff(first,m) IS NOT NULL
+    OR public.get_santa_savings_auto_debit_cutoff(regular,m) IS NOT NULL
+    OR public.get_santa_savings_auto_debit_cutoff(second,'10000000-0000-4000-8000-000000000099') IS NOT NULL
+  THEN RAISE EXCEPTION 'The worker must receive the exact live cutoff for only the enrolled auto-debit goal'; END IF;
+  RESET ROLE;
+  UPDATE public.santa_savings_campaigns SET closes_at=clock_timestamp() WHERE merchant_id=m;
+  IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
+    RAISE EXCEPTION 'A shortened same-day cutoff must stop debit before the original maturity date';
+  END IF;
+  UPDATE public.santa_savings_campaigns SET opens_at=now()+interval '1 day', closes_at=now()+interval '3 days' WHERE merchant_id=m;
+  IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
+    RAISE EXCEPTION 'An upcoming campaign must reject automatic debits';
+  END IF;
+  UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '1 day', auto_debit_enabled=false WHERE merchant_id=m;
+  IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
+    RAISE EXCEPTION 'Turning off campaign auto-debit must stop existing goals';
+  END IF;
+  UPDATE public.santa_savings_campaigns SET auto_debit_enabled=true WHERE merchant_id=m;
+  UPDATE public.merchants SET is_published=false WHERE id=m;
+  IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
+    RAISE EXCEPTION 'An unpublished merchant must reject automatic debits';
+  END IF;
+  UPDATE public.merchants SET is_published=true WHERE id=m;
+  UPDATE public.merchant_feature_settings SET customer_device_savings_auto_debit_enabled=false WHERE merchant_id=m;
+  IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
+    RAISE EXCEPTION 'Turning off merchant auto-debit must stop existing goals';
+  END IF;
+  UPDATE public.merchant_feature_settings SET customer_device_savings_auto_debit_enabled=true,
+    customer_device_savings_enabled=false WHERE merchant_id=m;
+  IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
+    RAISE EXCEPTION 'Turning off merchant savings must stop existing Santa debits';
+  END IF;
+  UPDATE public.merchant_feature_settings SET customer_device_savings_enabled=true WHERE merchant_id=m;
+  UPDATE public.customer_savings_goals SET status='paused' WHERE id=second;
+  IF public.get_santa_savings_auto_debit_cutoff(second,m) IS NOT NULL THEN
+    RAISE EXCEPTION 'Pausing the enrolled goal must stop automatic debits';
+  END IF;
+  UPDATE public.customer_savings_goals SET status='active' WHERE id=second;
+  IF NOT has_function_privilege('service_role', 'public.get_santa_savings_auto_debit_cutoff(uuid,uuid)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.get_santa_savings_auto_debit_cutoff(uuid,uuid)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'public.get_santa_savings_auto_debit_cutoff(uuid,uuid)', 'EXECUTE')
+    OR has_table_privilege('service_role', 'public.santa_savings_campaigns', 'SELECT')
+  THEN RAISE EXCEPTION 'The Santa debit cutoff must be available only via the exact worker RPC'; END IF;
   IF public.get_santa_savings_campaign(m)->'plan'->>'device'
     IS DISTINCT FROM 'iPhone 15 QA · Color: Blue, Storage: 256 GB'
   THEN RAISE EXCEPTION 'The public variant description was not retained'; END IF;

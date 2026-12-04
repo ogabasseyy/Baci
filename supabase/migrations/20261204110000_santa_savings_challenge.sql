@@ -36,6 +36,10 @@ CREATE INDEX santa_savings_entries_pending_idx ON public.santa_savings_entries(c
 
 ALTER TABLE public.santa_savings_campaigns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.santa_savings_entries ENABLE ROW LEVEL SECURITY;
+CREATE POLICY santa_savings_campaigns_deny_direct_access ON public.santa_savings_campaigns
+  AS RESTRICTIVE FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
+CREATE POLICY santa_savings_entries_deny_direct_access ON public.santa_savings_entries
+  AS RESTRICTIVE FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 REVOKE ALL ON public.santa_savings_campaigns, public.santa_savings_entries
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT (
@@ -45,6 +49,31 @@ GRANT SELECT (
 ) ON public.santa_savings_entries TO service_role;
 GRANT UPDATE (chatwoot_conversation_id, chatwoot_attempted_at, chatwoot_checked_at, chatwoot_quarantined_at)
   ON public.santa_savings_entries TO service_role;
+
+-- The savings worker can check the live cutoff without reading campaign rows.
+CREATE FUNCTION public.get_santa_savings_auto_debit_cutoff(p_goal_id uuid, p_merchant_id uuid)
+RETURNS timestamptz
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path TO '' AS $$
+  WITH observed AS MATERIALIZED (SELECT clock_timestamp() AS observed_at)
+  SELECT campaign.closes_at
+  FROM public.santa_savings_entries AS entry
+  JOIN public.santa_savings_campaigns AS campaign ON campaign.merchant_id = entry.merchant_id
+  JOIN public.merchants AS merchant ON merchant.id = entry.merchant_id
+  JOIN public.merchant_feature_settings AS settings ON settings.merchant_id = entry.merchant_id
+  JOIN public.customer_savings_goals AS goal
+    ON goal.id = entry.goal_id AND goal.merchant_id = entry.merchant_id AND goal.customer_id = entry.customer_id
+  CROSS JOIN observed
+  WHERE entry.goal_id = p_goal_id AND entry.merchant_id = p_merchant_id
+    AND campaign.auto_debit_enabled IS TRUE AND merchant.is_published IS TRUE
+    AND settings.customer_device_savings_enabled IS TRUE
+    AND settings.customer_device_savings_auto_debit_enabled IS TRUE
+    AND goal.status = 'active' AND goal.source_mode = 'auto_debit'
+    AND goal.start_date <= (observed.observed_at AT TIME ZONE 'Africa/Lagos')::date
+    AND observed.observed_at >= campaign.opens_at AND observed.observed_at < campaign.closes_at;
+$$;
+REVOKE ALL ON FUNCTION public.get_santa_savings_auto_debit_cutoff(uuid, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_santa_savings_auto_debit_cutoff(uuid, uuid) TO service_role;
 
 CREATE FUNCTION public.find_unbound_santa_savings_case(p_configured_merchant_ids uuid[])
 RETURNS uuid
@@ -253,7 +282,8 @@ BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'authentication_required' USING ERRCODE = '42501'; END IF;
   IF v_letter IS NULL OR char_length(v_letter) NOT BETWEEN 1 AND 1500
     OR char_length(v_good_deed) > 1000
-    -- Reject markup while preserving literal comparisons and hearts in plain text.
+    -- Match complete tag-like <...> tokens and markup openers. The SQL contract
+    -- covers plain text such as a < b, 1<2, and <3.
     OR v_letter ~ v_markup_pattern
     OR v_good_deed ~ v_markup_pattern
   THEN RAISE EXCEPTION 'SANTA_INVALID_LETTER'; END IF;

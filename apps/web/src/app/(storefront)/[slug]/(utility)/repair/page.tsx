@@ -152,7 +152,13 @@ export async function RepairPageResolved(props: RepairPageRouteProps) {
     './repair-page-content'
   );
   const preselection = canUseRepairBooking(merchant)
-    ? await resolveBookingPreselection(merchant, await props.searchParams)
+    ? await resolveBookingPreselection(
+        merchant,
+        await props.searchParams
+      ).catch(() => {
+        console.warn('Storefront repair booking preselection unavailable');
+        return undefined;
+      })
     : undefined;
 
   return RepairPageContent({

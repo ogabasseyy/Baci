@@ -11,11 +11,6 @@
 }
 
 .order-tracking.ogabassey-tracking {
-  --tracking-card: light-dark(#fff, #1e1e1e);
-  --tracking-ink: light-dark(#231f1c, #f8f4ef);
-  --tracking-accent: light-dark(#a12127, #ffaaa5);
-  --tracking-active: #b62229;
-  --tracking-active-ink: #fff;
   max-width: 68rem;
 }
 
@@ -60,7 +55,7 @@
 }
 
 .ogabassey-tracking .tracking-submit:hover {
-  background: #9f1f25;
+  filter: brightness(0.94);
 }
 
 .order-tracking :is(a, button, input):focus-visible {

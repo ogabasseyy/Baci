@@ -102,6 +102,31 @@ describe('RepairPage', () => {
     );
   });
 
+  it.each([
+    'product',
+    'device',
+  ])('keeps booking usable when the optional %s lookup fails', async (parameter) => {
+    vi.mocked(getCachedMerchant).mockResolvedValue(enabledMerchant);
+    const isProduct = parameter === 'product';
+    const lookup = isProduct
+      ? mockGetStoreRepairProduct
+      : mockGetRepairDeviceDetailBySlug;
+    lookup.mockRejectedValueOnce(new Error('Catalog unavailable'));
+
+    render(
+      await callRepairPage('ogabassey', {
+        [parameter]: isProduct
+          ? '6b5cb8a4-5575-456c-b936-8cdfae30db74'
+          : 'apple-iphone-13-pro-max',
+      })
+    );
+
+    expect(screen.getByText('Repair booking wizard')).toBeInTheDocument();
+    expect(mockRepairBookingWizard).toHaveBeenCalledWith(
+      expect.objectContaining({ preselection: undefined })
+    );
+  });
+
   it('rejects malformed product identifiers before querying', async () => {
     vi.mocked(getCachedMerchant).mockResolvedValue(enabledMerchant);
     mockGetStoreRepairProduct.mockClear();

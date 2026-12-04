@@ -11,6 +11,7 @@ import {
 import { trackEvent } from '@/services/analytics-core';
 import { useAuthStore } from '@/stores/auth-store';
 
+// Home shows the newest actionable order. Order details can reopen earlier orders.
 export function OxygenResumeBanner() {
   const { colors } = useTheme();
   const focused = useIsFocused();

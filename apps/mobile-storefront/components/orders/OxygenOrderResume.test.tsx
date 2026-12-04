@@ -38,8 +38,11 @@ describe('owned Oxygen history resume', () => {
     merchant_id: mockCustomer.merchant_id,
     shipping_status: 'pending',
   };
-  it('routes only saved identity without initiating a new order or consulting new admission', () => {
-    render(<OxygenOrderResume order={order} />);
+  it.each([
+    'unpaid',
+    'pending',
+  ])('reopens the exact saved order when payment is %s', (payment_status) => {
+    render(<OxygenOrderResume order={{ ...order, payment_status }} />);
     fireEvent.press(screen.getByText('Continue saved Oxygen checkout'));
     expect(router.push).toHaveBeenCalledWith({
       pathname: '/oxygen-checkout',

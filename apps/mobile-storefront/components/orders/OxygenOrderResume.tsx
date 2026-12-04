@@ -6,7 +6,7 @@ import { isClosedOxygenShippingStatus } from '@/services/oxygen/oxygen-order-sta
 import { useAuthStore } from '@/stores/auth-store';
 
 // History shows funded orders through the regular order details and receipt when available.
-// This button opens the actionable financing flow for unpaid orders.
+// This button opens the actionable financing flow for orders awaiting payment.
 export function OxygenOrderResume({
   order,
 }: {
@@ -32,7 +32,7 @@ export function OxygenOrderResume({
     profile.merchantId !== order.merchant_id ||
     !z.uuid().safeParse(order.id).success ||
     order.payment_method !== 'oxygen' ||
-    order.payment_status !== 'unpaid' ||
+    !['unpaid', 'pending'].includes(order.payment_status ?? '') ||
     isClosedOxygenShippingStatus(order.shipping_status)
   )
     return null;

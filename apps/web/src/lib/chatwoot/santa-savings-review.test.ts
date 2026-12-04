@@ -31,6 +31,11 @@ const contact = {
   identifier: `santa-${entry.goal_id}`,
   contact_inboxes: [{ inbox: { id: 8 }, source_id: 'santa-case' }],
 };
+const formerlyLinkedContact = {
+  ...contact,
+  contact_inboxes: [{ inbox: { id: 7 }, source_id: 'previous-inbox-source' }],
+};
+const targetLink = { inbox: { id: 8 }, source_id: contact.identifier };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -92,6 +97,38 @@ describe('Santa Savings staff delivery', () => {
         private: true,
         content: expect.stringContaining('Good deed: I helped a neighbour'),
       },
+    });
+  });
+
+  it('links the existing case contact before creating a private note in the rotated inbox', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ payload: [formerlyLinkedContact] })
+      )
+      .mockResolvedValueOnce(Response.json(targetLink))
+      .mockResolvedValueOnce(
+        Response.json({ payload: [{ id: 23, inbox_id: 7 }] })
+      )
+      .mockResolvedValueOnce(Response.json({ id: 24, inbox_id: 8 }));
+    vi.stubGlobal('fetch', fetch);
+
+    expect(
+      await deliverSantaSavingsCase(binding, entry, async () => true)
+    ).toBe(24);
+    const [linkUrl, linkRequest] = fetch.mock.calls[1];
+    expect(linkUrl.pathname).toBe(
+      '/api/v1/accounts/3/contacts/17/contact_inboxes'
+    );
+    expect(JSON.parse(linkRequest.body)).toEqual({
+      inbox_id: 8,
+      source_id: contact.identifier,
+    });
+    expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({
+      contact_id: 17,
+      inbox_id: 8,
+      source_id: contact.identifier,
+      message: { private: true },
     });
   });
 
@@ -197,6 +234,7 @@ describe('Santa Savings staff delivery', () => {
 
   it.each([
     'contact creation',
+    'inbox linking',
     'conversation lookup',
     'reservation',
   ])('checks the deadline again before %s', async (nextStep) => {
@@ -206,7 +244,14 @@ describe('Santa Savings staff delivery', () => {
       .mockImplementationOnce(async () => {
         if (nextStep !== 'reservation') clock.mockReturnValue(12_000);
         return Response.json({
-          payload: nextStep === 'contact creation' ? [] : [contact],
+          payload:
+            nextStep === 'contact creation'
+              ? []
+              : [
+                  nextStep === 'inbox linking'
+                    ? formerlyLinkedContact
+                    : contact,
+                ],
         });
       })
       .mockImplementationOnce(async () => {

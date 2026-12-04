@@ -28,7 +28,7 @@ function hasReadBudget(deadline: number) {
 
 async function providerPost<T>(
   binding: MerchantInboxBinding,
-  path: '/contacts' | '/conversations',
+  path: '/contacts' | '/conversations' | `/contacts/${number}/contact_inboxes`,
   body: object,
   schema: z.ZodType<T>,
   deadline: number
@@ -71,7 +71,9 @@ async function providerPost<T>(
   }
   logger.warn({
     message: 'Santa Savings Chatwoot write failed',
-    path,
+    path: path.startsWith('/contacts/')
+      ? '/contacts/:id/contact_inboxes'
+      : path,
     status,
     reason,
   });
@@ -102,8 +104,21 @@ async function getCaseContact(
     const source = found.contact_inboxes?.find(
       (entry) => entry.inbox.id === binding.inboxId
     );
-    if (!source) throw new Error('Chatwoot contact is missing its staff inbox');
-    return { contactId: found.id, sourceId: source.source_id };
+    if (source) return { contactId: found.id, sourceId: source.source_id };
+
+    // Same-account inbox rotation can leave the case contact linked only to the
+    // former inbox. A stable source ID makes linking safe to retry after a lost reply.
+    const linked = await providerPost(
+      binding,
+      `/contacts/${found.id}/contact_inboxes`,
+      { inbox_id: binding.inboxId, source_id: identifier },
+      inboxSchema,
+      deadline
+    );
+    if (!linked) return null;
+    if (linked.inbox.id !== binding.inboxId || linked.source_id !== identifier)
+      throw new Error('Chatwoot case contact inbox mismatch');
+    return { contactId: found.id, sourceId: linked.source_id };
   }
 
   const created = await providerPost(

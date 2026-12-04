@@ -6,7 +6,9 @@ const EXPLICIT_COLOR =
 const NEW_CONDITION =
   /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/i;
 const USED_CONDITION =
-  /\b(?:used(?:\s+in\s+(?:\w+\s+)?condition\b|(?!\s+(?:in|by|for|on|to|with)\b))|pre[ -]?owned|second[ -]?hand)\b/i;
+  /\b(?:used(?!\s+(?:in|by|for|on|to|with)\b)|pre[ -]?owned|second[ -]?hand)\b/i;
+const USED_WITH_CONDITION =
+  /\bused\s+in\s+(?:very\s+)?(?:good|fair|excellent|poor|mint|working)\s+condition(?=\s*(?:$|[.,!?:])|\s+(?:please|under|below|within|and|with)\b)/i;
 
 export function parsePhoneOptions(text: string) {
   const capacities = [...text.matchAll(STORAGE)];
@@ -39,7 +41,9 @@ export function parsePhoneOptions(text: string) {
   ).map((color) => color.toLowerCase().replace('grey', 'gray'));
   const conditions = [
     ...(NEW_CONDITION.test(text) ? ['new'] : []),
-    ...(USED_CONDITION.test(text) ? ['used'] : []),
+    ...(USED_CONDITION.test(text) || USED_WITH_CONDITION.test(text)
+      ? ['used']
+      : []),
     ...(/\bopen[ -]?box\b/i.test(text) ? ['open_box'] : []),
   ];
   return { storage, colors, conditions };

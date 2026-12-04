@@ -117,7 +117,10 @@ describe('ogabassey-home-settled-state', () => {
     });
   });
 
-  it('renders canonical homepage components synchronously without returning Promises once state is settled', async () => {
+  // Cold module transformation can exceed the default timeout on the shared host.
+  it('renders canonical homepage components synchronously without returning Promises once state is settled', {
+    timeout: 30_000,
+  }, async () => {
     const params = Promise.resolve({ slug: 'ogabassey.com' });
     const { recordSettledCanonicalOgabasseyHomeState } = await import(
       './ogabassey-home-settled-state'

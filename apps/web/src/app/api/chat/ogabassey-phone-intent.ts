@@ -5,6 +5,7 @@ import {
   normalizeCatalogModelPunctuation,
   TABLET_SIGNAL,
 } from './fast-catalog-language';
+import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
@@ -36,19 +37,9 @@ const COMPARISON_OPERAND =
   /\b(?:vs\.?|versus|against|than)\b|\b(?:and|or|with|to)\s+(?=[^.!?]{0,45}\d)/i;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 const UNSUPPORTED_REFINEMENT =
-  /\b(?:dual.sim|single.sim|e.?sim|unlocked|wi.?fi.only|exclude|except|without|not|refurbished)\b/i;
+  /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|not|refurbished)\b/i;
 
 type Options = ReturnType<typeof parsePhoneOptions>;
-
-function fillMissingOptions(options: Options, fallback: Options) {
-  return {
-    storage: options.storage.length ? options.storage : fallback.storage,
-    colors: options.colors.length ? options.colors : fallback.colors,
-    conditions: options.conditions.length
-      ? options.conditions
-      : fallback.conditions,
-  };
-}
 
 function hasOptions(options: Options) {
   return (
@@ -183,7 +174,12 @@ export function resolvePhoneIntent(messages: Message[]) {
       }
       if (
         isIndependentTopic(prior.content) ||
-        nonCatalogRequest.test(prior.content)
+        nonCatalogRequest.test(
+          prior.content.replace(
+            /\bwarrant(?:y|ies)(?:\s+polic(?:y|ies))?\b/gi,
+            ''
+          )
+        )
       )
         break;
       if (COURTESY.test(prior.content.trim())) continue;
@@ -290,7 +286,10 @@ export function resolvePhoneIntent(messages: Message[]) {
       const options = getOgabasseyComparisonOptions(latest, mentions, index);
       return shared && !hasOptions(options) ? selection : options;
     },
-    unsupportedSelection: UNSUPPORTED_REFINEMENT.test(latest),
+    unsupportedSelection:
+      UNSUPPORTED_REFINEMENT.test(latest) ||
+      (topic === 'SIM and eSIM support' &&
+        !/\b(?:support\w*|compatible|work\w*|does|capable)\b/i.test(latest)),
     compareWithMissingReference:
       comparisonWithReference && targets.length === 1,
   };

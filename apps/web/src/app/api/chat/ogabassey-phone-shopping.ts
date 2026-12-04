@@ -51,7 +51,7 @@ export async function answerPhoneShopping(input: {
           candidate.slug &&
           mentions.length > 0 &&
           mentions.every((mention) => mention.model === model) &&
-          /\b(?:smartphones?|phones?|mobiles?)\b/i.test(
+          !/\b(?:parts?|repairs?|accessor\w*)\b/i.test(
             candidate.category ?? ''
           ) &&
           !ACCESSORY_SIGNAL.test(candidate.name)

@@ -17,3 +17,17 @@ it('keeps leading and trailing qualifiers in their respective model clauses', ()
     conditions: [],
   });
 });
+
+it.each([
+  'and',
+  ',',
+])('does not mistake “with” for the separator before %s', (separator) => {
+  const prompt = `Compare iPhone 11 with 128GB ${separator} iPhone 12 with 256GB`;
+  const phones = matchOgabasseyPhoneModels(prompt);
+  expect(getOgabasseyComparisonOptions(prompt, phones, 0).storage).toEqual([
+    128,
+  ]);
+  expect(getOgabasseyComparisonOptions(prompt, phones, 1).storage).toEqual([
+    256,
+  ]);
+});

@@ -13,7 +13,6 @@ export function getChatDisplayProducts(
   for (const { products } of events) {
     for (const product of products) {
       const slug = product.slug;
-      const existing = ordered.get(product.id);
       // Keep the catalog's exact casing and dotted slugs for native slug lookup.
       if (
         slug &&
@@ -21,18 +20,8 @@ export function getChatDisplayProducts(
         !slug.includes('..') &&
         /^(?=[a-z0-9])(?=.*[a-z0-9]$)[a-z0-9_.]+(?:-[a-z0-9_.]+)*$/i.test(slug)
       ) {
-        // Keep the original route within a reply while accepting fresher inventory.
-        ordered.set(
-          product.id,
-          existing && existing.slug !== slug
-            ? {
-                ...existing,
-                price: product.price,
-                stock: product.stock,
-                manageStock: product.manageStock,
-              }
-            : { ...product, slug }
-        );
+        // Map updates retain the first position while keeping the newest complete card.
+        ordered.set(product.id, { ...product, slug });
       }
     }
   }

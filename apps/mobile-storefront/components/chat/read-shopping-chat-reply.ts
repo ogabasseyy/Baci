@@ -1,9 +1,14 @@
 import {
   type StorefrontAgentUiEvent,
+  type StorefrontAgentUiProduct,
   storefrontAgentUiContract,
 } from '@baci/shared/contracts/storefront-agent-ui';
+import { createLogger } from '@/lib/logger';
 import { shoppingReplyEnvelope } from '@/schemas/shopping-reply-envelope';
 import { readChatResponseText } from './read-chat-response';
+
+const MAX_SHOPPING_REPLY_LENGTH = 256_000;
+const log = createLogger('ChatWidget');
 
 export async function readShoppingChatReply(response: {
   headers: Pick<Headers, 'get'>;
@@ -21,6 +26,12 @@ export async function readShoppingChatReply(response: {
     text: 'I received an incomplete reply. Please try again.',
     events: [],
   };
+  if (text.length > MAX_SHOPPING_REPLY_LENGTH) {
+    log.warn('Shopping reply exceeded the body size limit', {
+      length: text.length,
+    });
+    return incompleteReply;
+  }
   const structured = text.startsWith('{') || text.startsWith('[');
   if (/^<(?:\/?[a-z][\w:-]*(?=[\s/>]|$)|!--|!doctype\b|\?xml\b)/i.test(text))
     return incompleteReply;
@@ -46,28 +57,36 @@ export async function readShoppingChatReply(response: {
   if (!versioned || envelope.version !== 1 || !Array.isArray(envelope.events)) {
     return { text: envelope.text, events: [] };
   }
-  const events = envelope.events
-    .slice(0, storefrontAgentUiContract.maxEvents)
-    .flatMap((event: unknown) => {
-      if (
-        !event ||
-        typeof event !== 'object' ||
-        !('products' in event) ||
-        !Array.isArray(event.products)
-      )
-        return [];
-      const products = event.products
-        .slice(0, storefrontAgentUiContract.maxProductsPerEvent)
-        .flatMap((product: unknown) => {
-          const parsed =
-            storefrontAgentUiContract.productSchema.safeParse(product);
-          return parsed.success ? [parsed.data] : [];
-        });
-      const parsed = storefrontAgentUiContract.eventSchema.safeParse({
-        ...event,
-        products,
-      });
-      return parsed.success ? [parsed.data] : [];
+  const events: StorefrontAgentUiEvent[] = [];
+  const discarded = { events: 0, products: 0 };
+  for (const event of envelope.events) {
+    if (events.length === storefrontAgentUiContract.maxEvents) break;
+    if (
+      !event ||
+      typeof event !== 'object' ||
+      !('products' in event) ||
+      !Array.isArray(event.products)
+    ) {
+      discarded.events++;
+      continue;
+    }
+    const products: StorefrontAgentUiProduct[] = [];
+    for (const product of event.products) {
+      if (products.length === storefrontAgentUiContract.maxProductsPerEvent)
+        break;
+      const parsed = storefrontAgentUiContract.productSchema.safeParse(product);
+      if (parsed.success) products.push(parsed.data);
+      else discarded.products++;
+    }
+    const parsed = storefrontAgentUiContract.eventSchema.safeParse({
+      ...event,
+      products,
     });
+    if (parsed.success) events.push(parsed.data);
+    else discarded.events++;
+  }
+  if (discarded.events || discarded.products) {
+    log.warn('Shopping reply contained unusable card data', discarded);
+  }
   return { text: envelope.text, events };
 }

@@ -2,7 +2,8 @@ import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
 const COMMERCE_ACTION =
-  /\b(?:cart|checkout|orders?|payments?|paid|pay|transfer|bank|cancel\w*|refund\w*|returns?|exchange\w*|receipt|tracking|track|shipping|parcel|package|arriv\w*|deliver\w*|warrant(?:y|ies)|instal{1,2}ments?|add\s+(?:it|this|that|them|these|those|one))\b/i;
+  /\b(?:cart|checkout|orders?|payments?|paid|pay|transfer|bank|cancel\w*|refund\w*|returns?|exchange\w*|receipt|tracking|track|shipping|parcel|package|arriv\w*|deliver\w*|instal{1,2}ments?|add\s+(?:it|this|that|them|these|those|one))\b/i;
+const WARRANTY_POLICY = /\bwarrant(?:y|ies)\b/i;
 const ASSISTANT_ORDER_CONTEXT =
   /\b(?:cart|checkout|payments?|paid|pay|bank transfer|refund\w*|receipt|tracking(?:\s+number)?|parcel|delivery address|(?:your|my|existing|previous|recent|cancelled|confirmed|pending)\s+orders?|orders?\s+(?:number|reference|status|history|in your account))\b|\border\s+#\w+/i;
 const PERSONAL_DETAILS =
@@ -132,7 +133,8 @@ export function resolveOgabasseyCommerceContext(
     topic?.role === 'user' &&
     /\b(?:a|another)\s+joke\b/i.test(topic.content);
   const currentCommerce =
-    last?.role === 'user' && COMMERCE_ACTION.test(last.content);
+    last?.role === 'user' &&
+    (COMMERCE_ACTION.test(last.content) || WARRANTY_POLICY.test(last.content));
   const currentPersonal =
     last?.role === 'user' && isLikelyPersonal(last.content);
   const explicitPersonal = Boolean(

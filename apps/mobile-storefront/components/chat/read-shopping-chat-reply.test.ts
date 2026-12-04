@@ -173,3 +173,36 @@ describe('iOS shopping chat transport', () => {
     });
   });
 });
+
+it('keeps valid cards after unusable events and products', async () => {
+  const event = {
+    type: 'present_products',
+    title: 'Options',
+    intent: 'details',
+    products: [product],
+  };
+  const invalidProduct = { ...product, imageUrl: 'file:///invalid' };
+  const body = JSON.stringify({
+    version: 1,
+    text: 'Here is one phone',
+    events: [
+      null,
+      {},
+      { products: [] },
+      { ...event, products: [...Array(7).fill(invalidProduct), product] },
+    ],
+  });
+  await expect(readShoppingChatReply(response(body))).resolves.toEqual({
+    text: 'Here is one phone',
+    events: [event],
+  });
+});
+
+it('rejects oversized text or envelopes before decoding events', async () => {
+  await expect(
+    readShoppingChatReply(response('x'.repeat(256_001)))
+  ).resolves.toEqual({
+    text: 'I received an incomplete reply. Please try again.',
+    events: [],
+  });
+});

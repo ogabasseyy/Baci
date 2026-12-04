@@ -265,3 +265,18 @@ it('does not combine three comparison operands including repeats', () => {
     ])
   ).toBeNull();
 });
+
+it('keeps a named phone after a non-sensitive warranty question', () => {
+  const turns = [
+    user('Does iPhone 15 have a warranty?'),
+    {
+      role: 'assistant' as const,
+      content: 'Please confirm warranty with the store.',
+    },
+    user('What about the camera?'),
+  ];
+  const history = getOgabasseyShoppingHistory(turns);
+  expect(history).toEqual(turns);
+  expect(resolveOgabasseyCommerceContext(history).guarded).toBe(false);
+  expect(resolvePhoneIntent(history)?.targets).toEqual(['iphone 15']);
+});

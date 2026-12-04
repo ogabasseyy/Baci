@@ -35,11 +35,18 @@ it('keeps real catalog paths in display order and shows each product once', () =
   ).toEqual(['iPhone-11.midnight', 'galaxy-s24.ultra']);
 });
 
-it('refreshes inventory without replacing the first route for a repeated id', () => {
-  const repeated = { ...phone, slug: 'iphone-12', price: 500000, stock: 0 };
-  expect(getChatDisplayProducts([event([phone]), event([repeated])])).toEqual([
-    { ...phone, price: repeated.price, stock: repeated.stock },
-  ]);
+it('uses the newest complete card when a verified product changes route', () => {
+  const updated = {
+    ...phone,
+    name: 'iPhone 11 128GB',
+    slug: 'iphone-11-128gb',
+    price: 500000,
+    stock: 1,
+  };
+  const other = { ...phone, id: 'two', slug: 'galaxy-s24.ultra' };
+  expect(
+    getChatDisplayProducts([event([phone, other]), event([updated])])
+  ).toEqual([updated, other]);
 });
 
 it('updates stock and price for a repeated route without changing its display position', () => {

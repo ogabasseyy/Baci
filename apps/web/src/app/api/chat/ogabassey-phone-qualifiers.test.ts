@@ -216,3 +216,59 @@ describe('named phone qualifiers', () => {
     ]);
   });
 });
+
+it('verifies catalog price alongside a supported eSIM spec question', async () => {
+  const inspect = vi.fn(async () => ({
+    name: iphone.name,
+    slug: 'iphone-16',
+    currency: 'NGN',
+    availability: 'in_stock' as const,
+    price: 500000,
+    variants: [],
+  }));
+  const research = vi.fn(async () => null);
+  const reply = await answerPhoneShopping({
+    messages: [user('Does iPhone 16 support eSIM, and how much is it?')],
+    currency: 'NGN',
+    search: async () => [iphone],
+    inspect,
+    research,
+  });
+  expect(inspect).toHaveBeenCalledExactlyOnceWith('iphone-16');
+  expect(research).toHaveBeenCalledExactlyOnceWith(
+    iphone,
+    'SIM and eSIM support'
+  );
+  expect(reply?.text).toContain('In stock, ₦500,000');
+});
+
+it.each([
+  null,
+  'Gadgets',
+])('accepts an exact phone with a legacy category of %s while ignoring accessories', async (category) => {
+  const inspect = vi.fn(async () => ({
+    name: iphone.name,
+    slug: 'iphone-16',
+    currency: 'NGN',
+    availability: 'in_stock' as const,
+    price: 500000,
+    variants: [],
+  }));
+  const reply = await answerPhoneShopping({
+    messages: [user('How much is an iPhone 16?')],
+    currency: 'NGN',
+    search: async () => [
+      {
+        ...iphone,
+        id: 'case',
+        name: 'iPhone 16 camera case',
+        slug: 'iphone-16-case',
+        category: null,
+      },
+      { ...iphone, category },
+    ],
+    inspect,
+  });
+  expect(inspect).toHaveBeenCalledExactlyOnceWith('iphone-16');
+  expect(reply?.text).toContain('In stock, ₦500,000');
+});

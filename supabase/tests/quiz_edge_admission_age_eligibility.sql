@@ -65,6 +65,21 @@ BEGIN
   THEN RAISE EXCEPTION 'corrected age is not restricted to exact cached admission scope'; END IF;
   RESET ROLE;
 
+  -- Advancing the UTC day does not trigger a profile write. Simulate the
+  -- birthday by changing the fixture DOB while leaving its age marker intact.
+  SET LOCAL session_replication_role = replica;
+  UPDATE public.customers
+  SET date_of_birth = ((statement_timestamp() AT TIME ZONE 'UTC')::date - interval '18 years')::date
+  WHERE id = player;
+  SET LOCAL session_replication_role = origin;
+  IF NOT EXISTS (SELECT 1 FROM private.quiz_edge_admission_age_blocks WHERE customer_id = player)
+  THEN RAISE EXCEPTION 'birthday fixture did not retain the correction marker'; END IF;
+  SET LOCAL ROLE quiz_edge_batch_worker;
+  IF public.read_quiz_edge_source_control_v2(first_event)->'admissionAgeBlockedCustomerIds'
+    IS DISTINCT FROM '[]'::jsonb
+  THEN RAISE EXCEPTION 'recent correction marker still blocked an eligible birthday'; END IF;
+  RESET ROLE;
+
   UPDATE public.customers SET date_of_birth = NULL WHERE id = player;
   SET LOCAL ROLE quiz_edge_batch_worker;
   IF public.read_quiz_edge_source_control_v2(first_event)->'admissionAgeBlockedCustomerIds'

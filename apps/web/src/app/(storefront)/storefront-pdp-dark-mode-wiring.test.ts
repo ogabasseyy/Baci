@@ -5,6 +5,7 @@ import tailwind from '@tailwindcss/postcss';
 import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
 import { readStorefrontFile } from './storefront-css-partition-read';
+import { STOREFRONT_PDP_SEMANTIC_CSS } from './storefront-pdp-semantic-css';
 
 describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
   it('overrides Tailwind prose variables on .prose.ogabassey-pdp-tabs__rich-text outside @layer via storefront-pdp-tabs-contrast.css', async () => {
@@ -93,7 +94,7 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
     const summaryDarkCss = readStorefrontFile(
       'storefront-pdp-critical-summary-dark.css'
     );
-    const semanticCss = readStorefrontFile('storefront-pdp-semantic.css');
+    const semanticCss = STOREFRONT_PDP_SEMANTIC_CSS;
     const tabsContrastCss = readStorefrontFile(
       'storefront-pdp-tabs-contrast.css'
     );
@@ -101,6 +102,7 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
       '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx'
     );
 
+    expect(pdpPage).not.toContain('storefront-pdp-semantic.css');
     expect(pdpPage).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary\.css['"];\s*import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary-dark\.css['"];/
     );

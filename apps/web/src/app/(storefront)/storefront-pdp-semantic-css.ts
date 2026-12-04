@@ -1,4 +1,4 @@
-/* PDP semantic support sections. Loaded by storefront-pdp.css only. */
+export const STOREFRONT_PDP_SEMANTIC_CSS = `
 @layer components {
   .ogabassey-pdp-details-region {
     background: var(--store-background, #ffffff);
@@ -273,3 +273,4 @@
     }
   }
 }
+`;

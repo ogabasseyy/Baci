@@ -16,6 +16,7 @@ import { HomeProductGridStaticFallback } from '../components/home-product-grid-s
 import { OGABASSEY_HOME_SECTION_RESERVE_GEOMETRY } from '../components/home-section-reserve-geometry';
 import { HOMEPAGE_STRIP_AD_BOOT_DELAY_MS } from '../config/ads';
 import { Hero } from '../redesign/access-home-hero';
+import { AccessHeroStyle } from '../redesign/access-hero-style';
 import { OwnershipSections } from '../redesign/ownership-sections';
 import type { Product } from '../types';
 
@@ -83,7 +84,12 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
   return (
     <>
       {/* Mission-led hero reuses the published first product and LCP image descriptor. */}
-      {renderHero && <Hero basePath={routeBasePath} slides={launchSlides} />}
+      {renderHero && (
+        <>
+          <AccessHeroStyle />
+          <Hero basePath={routeBasePath} slides={launchSlides} />
+        </>
+      )}
 
       {/* Suspense boundary keeps the featured-products client gate chunks out
           of <head> (~31 KB JS saved from the critical path). An explicit

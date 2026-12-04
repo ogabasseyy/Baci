@@ -1,5 +1,4 @@
 import { AccessHeroIllustrationPreload } from '@/components/storefront/ogabassey/redesign/access-hero-image';
-import '@/components/storefront/ogabassey/redesign/access-styles.css';
 import { OGABASSEY_TITLE } from '@/config/ogabassey';
 import { compactStorefrontLcpCss } from '../compact-storefront-lcp-css';
 import { OGABASSEY_HOME_SECTION_CRITICAL_CSS } from './ogabassey-home-carousel-critical-css';

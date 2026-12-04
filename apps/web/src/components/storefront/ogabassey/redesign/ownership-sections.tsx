@@ -10,6 +10,7 @@ import {
 import Link from 'next/link';
 import { asRoute } from '@/lib/routes';
 import { OwnershipCompare } from './ownership-compare';
+import './ownership-styles.css';
 
 /** Composed after the homepage hero or its styled streaming reserve. */
 export function OwnershipSections({ basePath = '' }: { basePath?: string }) {

@@ -13,7 +13,13 @@ describe('homepage server stylesheet ownership', () => {
       'utf8'
     );
     expect(shellSource).not.toContain("'use client'");
-    expect(shellSource).toContain('access-styles.css');
+    const staticHeadSource = readFileSync(
+      new URL('./ogabassey-home-static-shell-head.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(staticHeadSource).toContain('<AccessHeroStyle />');
+    expect(shellSource).not.toContain('<AccessHeroStyle />');
+    expect(shellSource).not.toContain('access-styles.css');
     for (const stylesheet of ['storefront-core.css', 'storefront-home.css']) {
       expect(shellSource).not.toContain(stylesheet);
       expect(loaderSource).toContain(

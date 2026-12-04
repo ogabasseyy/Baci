@@ -58,14 +58,20 @@ describe('storefront CSS partitioning (route sheets)', () => {
     }
   });
 
-  it('loads OgaBassey below-fold PDP styles through the deferred PDP stylesheet', () => {
+  it('ships semantic styles with the below-fold server markup and keeps interactive styles deferred', () => {
     const deferredPdpCss = readStorefrontFile(
       'storefront-ogabassey-pdp-deferred.css'
     );
 
-    expect(deferredPdpCss).toMatch(
-      /@import\s+['"]\.\/storefront-pdp-semantic\.css['"];?/
-    );
+    expect(deferredPdpCss).not.toContain('storefront-pdp-semantic.css');
+    for (const file of [
+      '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx',
+      '[slug]/(catalog)/(pdp)/products/[productSlug]/product-page-runtime.tsx',
+    ]) {
+      expect(readStorefrontFile(file)).toContain(
+        '<StorefrontPdpSemanticStyle />'
+      );
+    }
     expect(deferredPdpCss).toMatch(
       /@import\s+['"]\.\/storefront-pdp-tabs\.css['"];?/
     );

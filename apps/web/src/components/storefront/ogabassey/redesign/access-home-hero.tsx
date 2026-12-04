@@ -17,7 +17,6 @@ import { AccessBenefits } from './access-benefits';
 import { ACCESS_HERO_AVIF, AccessHeroIllustrationPreload } from './access-hero-image';
 import { AccessHeroSearch } from './access-hero-search';
 import { AccessServiceNav } from './access-service-nav';
-import './access-styles.css';
 
 interface AccessHomeHeroProps {
   slides: LaunchProductSlide[];

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T08:10:56+00:00",
-  "source_revision": "48686d5796c37ff1d92f53d7f1f7649ed4896e83",
-  "evidence_digest": "60b7d75c765db2bd86ebd23e9d4c78722fb990350b08ae7bb1267bea0041afb3",
-  "claims_digest": "73a7d03fc6b1a8a326bf21293425e1a01e710ca0b39c7f8fda2f9f0b79e54813",
-  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory extraction and linked-user credential renewal through independent qualification, plus bounded leases, child sandbox limits, and private preview browser-context checks. Retains the current-main Pay on Delivery single-screen UX and rule review, and shared invoice and receipt layout review. Deployed ChatGPT access requires separate verification. No production capability promotion.",
+  "reviewed_at": "2026-12-04T08:46:18+00:00",
+  "source_revision": "3204d6f4aed207a4e4be6fe0bb5886e9789763f0",
+  "evidence_digest": "a8355cc3b658387e1efbdab0ed9555986037dbddf76847393ce7eba393e9f7c3",
+  "claims_digest": "f91c14db7868aaa1ddf2629618bac6ec660c303e4f5d00ed1096fcb6bd62a0a6",
+  "review_scope": "Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, and append-only connection-lifetime claim guard. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
@@ -241,13 +241,13 @@
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
       "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
-      "limitations": "The pilot requires activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS relay. The relay checks browser context, requires its key and an active ticket, and allows sandboxed subresource CORS from the opaque origin only. Onboarding requires one exact email and enrollment start time and the same verifier enrollment ID. It creates a private store without adopting an existing one. Longer build qualification requires a live attempt on a broker-stamped pilot connection, with a deadline and per-sandbox limits. Pilot MCP tools exclude store creation, applying drafts, publication, rollback, orders, payments, and Baci AI. Deployed ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
+      "limitations": "The pilot requires activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS relay. The relay checks browser context, requires its key and an active ticket, and allows sandboxed subresource CORS from the opaque origin only. Onboarding requires one exact email and enrollment start time and the same verifier enrollment ID. It creates a private store without adopting an existing one. Longer build qualification requires a live attempt on a broker-stamped pilot connection, only when the broker connection outlives its bounded deadline, with per-sandbox limits. Pilot MCP tools exclude store creation, applying drafts, publication, rollback, orders, payments, and Baci AI. Deployed ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-tools.ts",
         "apps/web/src/lib/builder-gateway/pilot.ts",
         "apps/web/src/lib/experience/production-private-experience.ts",
         "apps/web/src/lib/experience/pilot-build-lease.ts",
-        "apps/web/src/app/auth/builder-oauth/start/actions.ts",
+        "apps/web/src/app/auth/builder-oauth/authorize-verified-onboarding.ts",
         "apps/web/src/app/auth/builder-oauth/authorize/actions.ts",
         "apps/web/tools/builder-auth/onboarding-receipt.ts",
         "apps/web/tools/builder-pilot/enrolled-store.ts",
@@ -259,7 +259,7 @@
         "supabase/migrations/20261203131600_verify_builder_pilot_enrollment.sql",
         "supabase/migrations/20261203144000_builder_pilot_create_only_enrollment.sql",
         "supabase/migrations/20261203204900_builder_pilot_qualification_grant.sql",
-        "supabase/migrations/20261203205000_builder_pilot_qualification_lease.sql",
+        "supabase/migrations/20261204090000_builder_pilot_qualification_connection_lifetime.sql",
         "apps/builder-execution-proxy/worker.mjs",
         "packages/shared/src/experience/private-preview-fetch-context.mts",
         "apps/web/tools/experience-runner/preview-delivery.ts"

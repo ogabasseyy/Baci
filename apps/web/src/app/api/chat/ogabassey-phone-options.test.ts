@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
+it.each([
+  'black, blue',
+  'black and blue',
+  'black, or blue',
+  'black, blue, and white',
+])('preserves all explicit finishes in a list of %s', (colors) => {
+  expect(parsePhoneOptions(`iPhone 15 colors: ${colors}`).colors).toEqual(
+    colors.includes('white') ? ['black', 'blue', 'white'] : ['black', 'blue']
+  );
+});
+
+it('does not interpret conditions after an explicit finish as additional colors', () => {
+  expect(
+    parsePhoneOptions('iPhone 15 colors: black, blue and used')
+  ).toMatchObject({
+    colors: ['black', 'blue'],
+    conditions: ['used'],
+  });
+});
+
 describe('phone catalog options', () => {
   it('recognizes full finish names and keeps them distinct from basic colors', () => {
     expect(parsePhoneOptions('Midnight or Natural Titanium').colors).toEqual([

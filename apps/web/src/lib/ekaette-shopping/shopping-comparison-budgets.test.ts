@@ -96,3 +96,25 @@ it('clears old per-phone ceilings when the shopper gives one new shared ceiling'
   });
   expect(state?.targets.every((target) => !target.budget)).toBe(true);
 });
+
+it('applies an ordinal ceiling to that referenced phone without limiting the other', () => {
+  const preferred = preserveShoppingBudgets(
+    {
+      ...plan,
+      budget: null,
+      targets: plan.targets.map((target, reference) => ({
+        ...target,
+        reference,
+        ...(reference === 0 ? { budget } : {}),
+      })),
+    },
+    'Compare them, but keep the first one under ₦500,000',
+    'NGN',
+    budget
+  );
+  expect(preferred?.budget).toBeNull();
+  expect(preferred?.targets.map((target) => target.budget?.amount)).toEqual([
+    500000,
+    undefined,
+  ]);
+});

@@ -104,7 +104,8 @@ export async function runPhoneShoppingTurn(input: {
       },
       latest.content,
       tenant.currencyCode,
-      localBudget.price
+      localBudget.price,
+      prior
     );
   const proposedIntent = validatedPlan
     ? compileShoppingIntent(validatedPlan, tenant.currencyCode, prior)

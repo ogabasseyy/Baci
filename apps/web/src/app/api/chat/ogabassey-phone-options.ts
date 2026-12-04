@@ -3,9 +3,11 @@ import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
 const STORAGE = /\b(\d{1,4}(?:\.\d+)?)\s*([gt]b)\b/gi;
 const COLOR =
   /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific|sapphire)\s+blue|(?:midnight|alpine|forest|jade)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian|onyx)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
-const COLOR_VALUE = String.raw`[\p{L}]+(?:[ -](?!(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks)\b)[\p{L}]+){0,2}`;
+const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks|under|below|within)\b`;
+const COLOR_VALUE = String.raw`(?!${COLOR_STOP_WORD})[\p{L}]+(?:[ -](?!${COLOR_STOP_WORD})[\p{L}]+){0,2}`;
+const COLOR_SEPARATOR = String.raw`(?:,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+)`;
 const EXPLICIT_COLORS = new RegExp(
-  String.raw`\bcolou?rs?\s*[:=]\s*(${COLOR_VALUE}(?:\s+or\s+${COLOR_VALUE})*)`,
+  String.raw`\bcolou?rs?\s*[:=]\s*(${COLOR_VALUE}(?:${COLOR_SEPARATOR}${COLOR_VALUE})*)`,
   'iu'
 );
 const TECHNICAL_COLOR_PHRASE =
@@ -47,7 +49,7 @@ export function parsePhoneOptions(text: string) {
   const explicitColors = EXPLICIT_COLORS.exec(text)?.[1];
   const colors = (
     explicitColors
-      ? explicitColors.split(/\s+or\s+/i)
+      ? explicitColors.split(new RegExp(COLOR_SEPARATOR, 'iu'))
       : [...text.matchAll(COLOR)].flatMap((match) =>
           TECHNICAL_COLOR_PHRASE.test(text.slice(match.index + match[0].length))
             ? []

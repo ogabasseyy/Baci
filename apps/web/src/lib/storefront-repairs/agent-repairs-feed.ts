@@ -46,7 +46,9 @@ function buildEntry(
   return {
     id: item.quoteId,
     type: 'repair_service',
-    title: [service, partQuality].filter(Boolean).join(' – '),
+    title: [service, partQuality]
+      .filter(Boolean)
+      .join(metaRepairFeed.gradeSeparator),
     service_type: serviceType,
     device,
     device_brand: deviceBrand,
@@ -83,3 +85,5 @@ export function generateAgentRepairsFeed(
     JSON.stringify(buildEntry(item, merchant, baseUrl))
   );
 }
+
+import { metaRepairFeed } from '@/config/meta-repair-feed';

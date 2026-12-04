@@ -86,7 +86,7 @@ describe('repair feed descriptions', () => {
         {
           ...baseItem,
           quoteId: 'quote-6',
-          description: 'From £99 including fitting.',
+          description: 'From ₦25,000 including fitting.',
         },
         {
           ...baseItem,
@@ -101,7 +101,7 @@ describe('repair feed descriptions', () => {
     expect(xml).toContain('<g:description>Starting price – includes fitting.');
     expect(xml).toContain('<g:description>Starting prices depend on the part');
     expect(xml).toContain('<g:description>Includes fitting. Starting at');
-    expect(xml).toContain('<g:description>From £99 including fitting.');
+    expect(xml).toContain('<g:description>From ₦25,000 including fitting.');
     expect(xml).toContain(
       '<g:description>Starting at 25,000 including fitting.'
     );
@@ -109,6 +109,28 @@ describe('repair feed descriptions', () => {
       '<g:description>Starting from ₦25,000. View repair details and book online.</g:description>'
     );
     expect(xml.match(/Starting price/gi)).toHaveLength(3);
+  });
+
+  it.each([
+    'From £25,000 including fitting.',
+    'From ₦99 including fitting.',
+  ])('discloses the feed price when description copy differs (%s)', (description) => {
+    const xml = generateRepairsFacebookFeed(
+      [{ ...baseItem, description }],
+      merchant,
+      'https://ogabassey.com'
+    );
+    expect(xml).toContain('<g:description>Starting price.');
+  });
+
+  it('accepts a matching foreign-currency amount written with a decimal comma', () => {
+    const description = 'Starting at £25.000,50 including fitting.';
+    const xml = generateRepairsFacebookFeed(
+      [{ ...baseItem, price: 25000.5, description }],
+      { ...merchant, payout_currency: 'GBP' },
+      'https://ogabassey.com'
+    );
+    expect(xml).toContain(`<g:description>${description}</g:description>`);
   });
 
   it('still discloses a starting price when the description mentions booking times', () => {

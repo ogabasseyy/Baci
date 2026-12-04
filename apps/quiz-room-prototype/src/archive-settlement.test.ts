@@ -208,3 +208,62 @@ it('validates older pinned checkpoints without a seal consistency receipt', asyn
     db.close();
   }
 });
+
+it('resumes a pending exclusion capture before reading any archive rows', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  try {
+    const job = new ArchiveSettlement(db);
+    const room = {
+      ...(await signedSeal()),
+      eventStatus: 'completed' as const,
+      sealMode: 'persisted_close' as const,
+    };
+    job.record(room);
+    db.exec(
+      'UPDATE settlement_archive_job SET state=? WHERE event=?',
+      JSON.stringify({
+        phase: 'exclusions',
+        cursor: 0,
+        awards: [],
+        sealsValidated: true,
+      }),
+      event.eventId
+    );
+    const deps = services();
+    deps.rpc
+      .mockResolvedValueOnce({ pending: true })
+      .mockResolvedValueOnce({ pending: true })
+      .mockResolvedValueOnce({
+        blockedAttemptIds: ['excluded-attempt'],
+        blockedCustomerIds: [],
+        deletedCustomerIds: [],
+        suppressedAttemptIds: [],
+        nextCursor: null,
+      });
+    const completedEvent = { ...event, sealMode: room.sealMode };
+
+    await job.advance(completedEvent, deps);
+    await new ArchiveSettlement(db).advance(completedEvent, deps);
+    expect(job.committedVersion(event.eventId)).toBeNull();
+    expect(deps.read).not.toHaveBeenCalled();
+    expect(deps.materialize).not.toHaveBeenCalled();
+
+    await job.advance(completedEvent, deps);
+    expect(deps.rpc.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [
+        'read_quiz_edge_exclusions_v3',
+        {
+          p_event_id: event.eventId,
+          p_publication_version: event.manifestChecksumSha256,
+          p_after_key: null,
+          p_limit: 500,
+        },
+      ])
+    );
+    expect(db.exec('SELECT kind,id FROM archive_exclusions').rows).toEqual([
+      { kind: 'attempt', id: 'excluded-attempt' },
+    ]);
+  } finally {
+    db.close();
+  }
+});

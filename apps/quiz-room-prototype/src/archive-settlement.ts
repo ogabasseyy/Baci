@@ -14,6 +14,7 @@ import {
 import type { QuizRoomSealManifest } from './contracts';
 import type { MaterializeShardsPayload } from './materialize-shards-validation';
 import type { PublishedShardEventMetadata } from './result-shard';
+import { archiveExclusionCapturePendingSchema } from './schemas/archive-exclusion-capture';
 import type { RoomStorageBackend } from './sqlite-adapter';
 
 export interface ArchiveEvent extends ArchiveSealEvent {
@@ -180,6 +181,10 @@ export class ArchiveSettlement {
         p_after_key: state.exclusionCursor ?? null,
         p_limit: 500,
       });
+      // Source capture advances durably in PostgreSQL. Retry this first
+      // request without exposing any unfrozen exclusions to ranking.
+      if (archiveExclusionCapturePendingSchema.safeParse(result).success)
+        return;
       this.db.transactionSync(() => {
         const next = exclusions.storePage(result);
         if (next === state.exclusionCursor)

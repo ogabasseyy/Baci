@@ -17,6 +17,7 @@ const campaign = {
   phase: 'open',
   plan,
   autoDebitEnabled: false,
+  opensOn: '2026-12-07',
   today: '2026-12-07',
   deadline: '2026-12-25',
 };
@@ -29,6 +30,16 @@ it('parses the server plan and refuses an unsupported target percentage', () => 
       plan: { ...plan, targetPercent: 81 },
     }).success
   ).toBe(false);
+});
+
+it('validates the server opening date while accepting older campaign responses', () => {
+  expect(
+    santaCampaignSchema.safeParse({ ...campaign, opensOn: '2026-02-31' })
+      .success
+  ).toBe(false);
+  expect(
+    santaCampaignSchema.safeParse({ ...campaign, opensOn: undefined }).success
+  ).toBe(true);
 });
 
 it('preserves the receipt verdict and rejects a negative verified amount', () => {

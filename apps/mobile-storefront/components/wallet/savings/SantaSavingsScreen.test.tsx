@@ -16,7 +16,6 @@ jest.mock('./SantaSavingsLetter', () => {
   return { SantaSavingsLetter: () => <Text>Writing a letter</Text> };
 });
 jest.mock('@/lib/santa-savings', () => ({
-  SANTA_DATES: '7–25 December 2026',
   useSantaSavings: jest.fn(),
 }));
 
@@ -28,33 +27,76 @@ function mockCampaign(data: object) {
   } as ReturnType<typeof useSantaSavings>);
 }
 
-it('shows the scheduled opening and hides enrollment before the campaign', () => {
-  mockCampaign({ phase: 'upcoming', deadline: '2026-12-25', plan: null });
+it.each([
+  {
+    opensOn: '2026-12-07',
+    deadline: '2026-12-25',
+    opening: '7 December 2026',
+    range: '7–25 December 2026',
+  },
+  {
+    opensOn: '2026-12-23',
+    deadline: '2027-01-03',
+    opening: '23 December 2026',
+    range: '23 December 2026–3 January 2027',
+  },
+])('shows the server opening before enrollment $opensOn', ({
+  opensOn,
+  deadline,
+  opening,
+  range,
+}) => {
+  mockCampaign({ phase: 'upcoming', opensOn, deadline, plan: null });
   render(<SantaSavingsScreen />);
-  expect(screen.getByText(/opens on 7 December/)).toBeTruthy();
+  expect(screen.getByText(range)).toBeOnTheScreen();
+  expect(
+    screen.getByText(`The challenge opens on ${opening}, Lagos time.`)
+  ).toBeOnTheScreen();
   expect(screen.queryByText(/challenge runs through/)).toBeNull();
   expect(
     screen.queryByRole('button', { name: 'Choose your device' })
   ).toBeNull();
 });
 
-it.each([
-  { deadline: '2026-12-25', display: '25 December 2026' },
-  { deadline: '2027-01-03', display: '3 January 2027' },
-])('keeps enrollment open through the server deadline $deadline, Lagos time', ({
-  deadline,
-  display,
-}) => {
-  mockCampaign({ phase: 'open', today: deadline, deadline, plan: null });
+it('keeps enrollment open on the last day and explains the one-plan limit', () => {
+  mockCampaign({
+    phase: 'open',
+    opensOn: '2026-12-07',
+    today: '2026-12-25',
+    deadline: '2026-12-25',
+    plan: null,
+  });
   render(<SantaSavingsScreen />);
 
   expect(screen.getByText('7–25 December 2026')).toBeOnTheScreen();
-  expect(
-    screen.getByText(`The challenge runs through ${display}, Lagos time.`)
-  ).toBeOnTheScreen();
+  expect(screen.queryByText(/challenge runs through/)).toBeNull();
+  expect(screen.getByText(/One plan per customer/)).toBeOnTheScreen();
   expect(
     screen.getByRole('button', { name: 'Choose your device' })
   ).toBeOnTheScreen();
+});
+
+it('shows the last day alone for an older open campaign response', () => {
+  mockCampaign({ phase: 'open', deadline: '2027-01-03', plan: null });
+  render(<SantaSavingsScreen />);
+
+  expect(screen.queryByText('7–25 December 2026')).toBeNull();
+  expect(
+    screen.getByText('The challenge runs through 3 January 2027, Lagos time.')
+  ).toBeOnTheScreen();
+});
+
+it.each([
+  { phase: 'upcoming', message: 'The challenge hasn’t opened yet.' },
+  { phase: 'disabled', message: 'The challenge is unavailable.' },
+])('does not guess campaign dates for $phase without an opening date', ({
+  phase,
+  message,
+}) => {
+  mockCampaign({ phase, plan: null });
+  render(<SantaSavingsScreen />);
+  expect(screen.getByText(message)).toBeOnTheScreen();
+  expect(screen.queryByText('7–25 December 2026')).toBeNull();
 });
 
 it('passes the selected target to the device picker during the campaign', () => {

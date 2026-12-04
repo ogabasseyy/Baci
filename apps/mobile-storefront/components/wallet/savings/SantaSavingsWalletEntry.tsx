@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Pressable, Text } from 'react-native';
-import { SANTA_DATES, useSantaSavings } from '@/lib/santa-savings';
+import { useSantaSavings } from '@/lib/santa-savings';
+import { formatSantaCampaignRange } from '@/lib/santa-savings-dates';
 import { santaStyles as styles } from './santa-savings.styles';
 
 export function SantaSavingsWalletEntry() {
@@ -31,6 +32,9 @@ export function SantaSavingsWalletEntry() {
   ) {
     return null;
   }
+  const subtitle = status.plan
+    ? 'View your challenge'
+    : formatSantaCampaignRange(status.opensOn, status.deadline);
   return (
     <Pressable
       accessibilityRole="button"
@@ -39,9 +43,7 @@ export function SantaSavingsWalletEntry() {
       style={styles.walletCard}
     >
       <Text style={styles.bannerTitle}>Santa Savings Challenge</Text>
-      <Text style={styles.bannerSubtitle}>
-        {status.plan ? 'View your challenge' : SANTA_DATES}
-      </Text>
+      {subtitle ? <Text style={styles.bannerSubtitle}>{subtitle}</Text> : null}
     </Pressable>
   );
 }

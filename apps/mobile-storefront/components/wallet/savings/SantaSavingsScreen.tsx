@@ -8,7 +8,8 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
-import { SANTA_DATES, useSantaSavings } from '@/lib/santa-savings';
+import { useSantaSavings } from '@/lib/santa-savings';
+import { formatSantaCampaignRange } from '@/lib/santa-savings-dates';
 import { SANTA_TARGETS, type SantaSavingsPlan } from '@/schemas/santa-savings';
 import { SantaSavingsLetter } from './SantaSavingsLetter';
 import { santaStyles as styles } from './santa-savings.styles';
@@ -21,6 +22,15 @@ export function SantaSavingsScreen() {
   const [draftKey, setDraftKey] = useState<string | null>(null);
   const data = campaign.data;
   const plan = data?.plan;
+  const dateRange =
+    data?.phase === 'disabled'
+      ? null
+      : formatSantaCampaignRange(data?.opensOn, data?.deadline);
+  const opensOn = data?.opensOn && formatDateTimeDisplay(data.opensOn, 'date');
+  const upcomingMessage =
+    opensOn && opensOn !== '—'
+      ? `The challenge opens on ${opensOn}, Lagos time.`
+      : 'The challenge hasn’t opened yet.';
   const letterKey =
     userId && plan
       ? `${merchantId ?? merchantSlug}:${userId}:${plan.goalId}`
@@ -30,9 +40,9 @@ export function SantaSavingsScreen() {
     : campaign.isError
       ? 'Could not load the challenge. Try again.'
       : data?.phase === 'upcoming'
-        ? 'The challenge opens on 7 December, Lagos time.'
+        ? upcomingMessage
         : data?.phase === 'closed'
-          ? 'The 2026 challenge has ended.'
+          ? 'The challenge has ended.'
           : data?.phase === 'disabled'
             ? 'The challenge is unavailable.'
             : 'Loading the challenge…';
@@ -43,7 +53,9 @@ export function SantaSavingsScreen() {
           <Text accessibilityRole="header" style={styles.bannerTitle}>
             Santa Savings Challenge
           </Text>
-          <Text style={styles.bannerSubtitle}>{SANTA_DATES}</Text>
+          {dateRange ? (
+            <Text style={styles.bannerSubtitle}>{dateRange}</Text>
+          ) : null}
         </View>
         <Image
           accessibilityIgnoresInvertColors
@@ -52,7 +64,7 @@ export function SantaSavingsScreen() {
           style={styles.artwork}
         />
       </View>
-      {data?.phase === 'open' && data.deadline ? (
+      {data?.phase === 'open' && data.deadline && !dateRange ? (
         <Text style={[styles.note, { color: colors.text }]}>
           {`The challenge runs through ${formatDateTimeDisplay(data.deadline, 'date')}, Lagos time.`}
         </Text>
@@ -114,7 +126,7 @@ export function SantaSavingsScreen() {
           </Text>
           <Text style={[styles.body, { color: colors.text }]}>
             Pick a savings target to unlock your letter. Save 95% of the device
-            price for automatic approval.
+            price for automatic approval. One plan per customer.
           </Text>
           <View style={styles.actions}>
             {SANTA_TARGETS.map((percent) => (

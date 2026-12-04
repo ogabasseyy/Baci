@@ -22,6 +22,7 @@ const planSchema = z.object({
 export const santaCampaignSchema = z.object({
   phase: z.enum(['disabled', 'upcoming', 'open', 'closed']),
   plan: planSchema.nullable(),
+  opensOn: z.iso.date().optional(),
   deadline: z.iso.date().optional(),
   today: z.iso.date().optional(),
   autoDebitEnabled: z.boolean().default(false),

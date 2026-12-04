@@ -8,8 +8,6 @@ import {
 } from '@/schemas/santa-savings';
 import { useAuthStore } from '@/stores/auth-store';
 
-export const SANTA_DATES = '7–25 December 2026';
-
 export type SantaPlanSetup = {
   targetPercent: number;
   deadline: string;

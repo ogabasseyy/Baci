@@ -21,19 +21,21 @@ describe('live standings fanout', () => {
       }))
     );
     const outside = { ...row, displayName: 'Outside', rank: 101 };
-    const load = vi.fn(async (path: string) =>
-      path === 'standings'
-        ? { merchantId: 'merchant', version: 2, participantCount: 101, top100 }
-        : {
-            version: 2,
-            players: [
-              {
-                match: await sha256Hex(JSON.stringify(['event', 'c100'])),
-                entry: outside,
-              },
-            ],
-          }
-    );
+    const loadStandings = vi.fn(async () => ({
+      merchantId: 'merchant',
+      version: 2,
+      participantCount: 101,
+      top100,
+    }));
+    const loadPositions = vi.fn(async () => ({
+      version: 2,
+      players: [
+        {
+          match: await sha256Hex(JSON.stringify(['event', 'c100'])),
+          entry: outside,
+        },
+      ],
+    }));
     const cache = new Map<string, unknown>();
     const cached = async <T>(key: string, fill: () => Promise<T>) => {
       if (!cache.has(key)) cache.set(key, await fill());
@@ -47,7 +49,8 @@ describe('live standings fanout', () => {
         userId: 'user',
         control,
         cached,
-        load,
+        loadStandings,
+        loadPositions,
       });
     expect(await read('c0')).toMatchObject({
       entries: [
@@ -64,7 +67,7 @@ describe('live standings fanout', () => {
       ...outside,
       isCurrentCustomer: true,
     });
-    expect(load.mock.calls.filter(([p]) => p === 'standings')).toHaveLength(1);
+    expect(loadStandings).toHaveBeenCalledTimes(1);
     control.deletedCustomerIds = ['c100'];
     await expect(read('c100')).rejects.toMatchObject({ status: 403 });
     control.deletedCustomerIds = [];
@@ -81,12 +84,13 @@ it('allows empty standings only when the snapshot names the caller’s merchant'
     userId: 'user',
     control: createEmptyControlState(Date.now()),
     cached: async <T>(_: string, fill: () => Promise<T>) => fill(),
-    load: async () => ({
+    loadStandings: async () => ({
       merchantId: 'merchant',
       version: 0,
       participantCount: 0,
       top100: [],
     }),
+    loadPositions: vi.fn(),
   };
   await expect(readLiveFanout(input)).resolves.toMatchObject({
     status: 'live',
@@ -101,7 +105,10 @@ it('allows empty standings only when the snapshot names the caller’s merchant'
   await expect(
     readLiveFanout({
       ...input,
-      load: async () => ({ ...(await input.load()), merchantId: 'unknown' }),
+      loadStandings: async () => ({
+        ...(await input.loadStandings()),
+        merchantId: 'unknown',
+      }),
     })
   ).rejects.toMatchObject({
     status: 503,

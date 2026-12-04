@@ -3,10 +3,12 @@ import type { RankProjectionNamespace } from './published-rank-projection';
 import {
   assertReadSourceFresh,
   edgeReadCache,
+  type PlayerBucket,
   readLiveFanout,
+  type SharedStandings,
 } from './read-fanout';
 import { readPublishedRank } from './read-published-rank';
-import { readViaReplica } from './read-replica';
+import { type ReplicaRead, readViaReplica } from './read-replica';
 import {
   requireConfiguredSecret,
   verifyAdmissionTicket,
@@ -38,6 +40,26 @@ async function readFanoutControl(
       503
     );
   return (await res.json()) as QuizControlStateSnapshot;
+}
+
+type RankReplicaResult = {
+  standings: SharedStandings;
+  positions: PlayerBucket;
+};
+
+async function readFanoutRank<K extends keyof RankReplicaResult>(
+  env: ReadEnv,
+  kind: K,
+  query: Omit<ReplicaRead, 'kind'>
+): Promise<RankReplicaResult[K]> {
+  const response = await readViaReplica(env, { ...query, kind });
+  if (!response.ok)
+    throw new QuizRoomError(
+      'QUIZ_RANK_UNAVAILABLE',
+      'Live standings unavailable',
+      503
+    );
+  return response.json<RankReplicaResult[K]>();
 }
 
 export async function handleReadFanoutRoute(
@@ -112,22 +134,15 @@ export async function handleReadFanoutRoute(
         })
       : await readLiveFanout({
           ...input,
-          load: async (path, bucket, version) => {
-            const res = await readViaReplica(env, {
-              kind: path,
+          loadStandings: () =>
+            readFanoutRank(env, 'standings', { eventId, control }),
+          loadPositions: (bucket, version) =>
+            readFanoutRank(env, 'positions', {
               eventId,
+              control,
               bucket,
               version,
-              control,
-            });
-            if (!res.ok)
-              throw new QuizRoomError(
-                'QUIZ_RANK_UNAVAILABLE',
-                'Live standings unavailable',
-                503
-              );
-            return res.json();
-          },
+            }),
         });
     return jsonResponse(board, 200, {
       'Cache-Control': 'private, no-store',

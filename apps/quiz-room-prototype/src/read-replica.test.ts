@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { edgeReadCache } from './read-fanout';
+import type { readViaReplica } from './read-replica';
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -9,6 +10,22 @@ vi.mock('cloudflare:workers', () => ({
     ) {}
   },
 }));
+
+const context = {} as DurableObjectState;
+type ReadNamespace = Parameters<typeof readViaReplica>[0]['LIVE_RANK_INDEX'];
+
+function readNamespace(fetch: ReturnType<ReadNamespace['get']>['fetch']) {
+  return {
+    idFromName: vi.fn(
+      (name: string): DurableObjectId => ({
+        name,
+        toString: () => name,
+        equals: (other) => other.name === name,
+      })
+    ),
+    get: () => ({ fetch }),
+  } satisfies ReadNamespace;
+}
 
 it('collapses simultaneous cold reads for the same replica and retries origin failures', async ({
   onTestFinished,
@@ -20,11 +37,11 @@ it('collapses simultaneous cold reads for the same replica and retries origin fa
     .fn()
     .mockResolvedValueOnce(new Response('{}', { status: 503 }))
     .mockImplementation(async () => Response.json({ ok: true }));
-  const source = { idFromName: (id: string) => id, get: () => ({ fetch }) };
-  const replica = new QuizReadReplicaDO(
-    {} as never,
-    { EVENT_COORDINATOR: source, LIVE_RANK_INDEX: source } as never
-  );
+  const source = readNamespace(fetch);
+  const replica = new QuizReadReplicaDO(context, {
+    EVENT_COORDINATOR: source,
+    LIVE_RANK_INDEX: source,
+  });
   const request = () =>
     new Request('https://internal/read', {
       method: 'POST',
@@ -57,11 +74,11 @@ it('bounds stale coordinator data across replica and edge cache lifetimes', asyn
   const { QuizReadReplicaDO } = await import('./read-replica');
   let blocked = false;
   const fetch = vi.fn(() => Promise.resolve(Response.json({ blocked })));
-  const source = { idFromName: (id: string) => id, get: () => ({ fetch }) };
-  const replica = new QuizReadReplicaDO(
-    {} as never,
-    { EVENT_COORDINATOR: source, LIVE_RANK_INDEX: source } as never
-  );
+  const source = readNamespace(fetch);
+  const replica = new QuizReadReplicaDO(context, {
+    EVENT_COORDINATOR: source,
+    LIVE_RANK_INDEX: source,
+  });
   const replicaRead = async () =>
     (
       await replica.fetch(
@@ -107,16 +124,13 @@ it('bounds stale coordinator data across replica and edge cache lifetimes', asyn
 
 it('keeps control, standings and player buckets in distinct per-event lanes', async () => {
   const { readViaReplica } = await import('./read-replica');
-  const idFromName = vi.fn((name: string) => name);
-  const replica = {
-    idFromName,
-    get: () => ({ fetch: () => Promise.resolve(Response.json({})) }),
-  };
+  const replica = readNamespace(() => Promise.resolve(Response.json({})));
+  const { idFromName } = replica;
   const env = {
     QUIZ_READ_REPLICA: replica,
     LIVE_RANK_INDEX: replica,
     EVENT_COORDINATOR: replica,
-  } as never;
+  };
   await readViaReplica(env, { eventId: 'event-a', kind: 'control' });
   await readViaReplica(env, { eventId: 'event-a', kind: 'standings' });
   await readViaReplica(env, { eventId: 'event-b', kind: 'control' });
@@ -144,17 +158,21 @@ it('keeps control, standings and player buckets in distinct per-event lanes', as
 
 it('uses one fallback replica lane for noncanonical position buckets without changing source keys', async () => {
   const { readViaReplica } = await import('./read-replica');
-  const idFromName = vi.fn((name: string) => name);
-  const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
     Response.json({})
   );
-  const replica = { idFromName, get: () => ({ fetch }) };
-  const env = { QUIZ_READ_REPLICA: replica } as never;
+  const replica = readNamespace(fetch);
+  const { idFromName } = replica;
+  const env = {
+    QUIZ_READ_REPLICA: replica,
+    LIVE_RANK_INDEX: replica,
+    EVENT_COORDINATOR: replica,
+  };
   for (const bucket of ['xy!', 'm', '💻👋🛒']) {
     await readViaReplica(env, { eventId: 'event', kind: 'positions', bucket });
   }
   expect(new Set(idFromName.mock.calls.flat()).size).toBe(1);
   expect(
-    fetch.mock.calls.map(([, init]) => JSON.parse(String(init.body)).bucket)
+    fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).bucket)
   ).toEqual(['xy!', 'm', '💻👋🛒']);
 });

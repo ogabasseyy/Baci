@@ -210,6 +210,8 @@ it('renews an active lane without reviving expired versions or expired lanes', a
   expect(await (await replica.part('range:a', 3)).json()).toBe('a3');
 
   replica.advance(PUBLISHED_RANK_LANE_IDLE_MS / 2);
-  expect((await replica.renew()).status).toBe(200);
+  expect((await replica.renew()).status).toBe(409);
   expect((await replica.part('range:a', 3)).status).toBe(404);
+  await replica.alarm();
+  expect((await replica.renew()).status).toBe(200);
 });

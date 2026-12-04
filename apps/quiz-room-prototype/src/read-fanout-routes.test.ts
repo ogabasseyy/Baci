@@ -190,7 +190,8 @@ it('requires an active enrolled event’s upstream confirmation and preserves te
       customerId: 'c',
       control: { ...state, updatedAtMs: now - 120_000 },
       cached: (_, fill) => fill(),
-      load,
+      loadStandings: load,
+      loadPositions: load,
     })
   ).resolves.toEqual({
     status: 'unavailable',
@@ -207,7 +208,8 @@ it('requires an active enrolled event’s upstream confirmation and preserves te
       customerId: 'c',
       control: { ...state, cancelledEvents: {}, publishedEvents: {} },
       cached: (_, fill) => fill(),
-      load,
+      loadStandings: load,
+      loadPositions: load,
     })
   ).rejects.toMatchObject({ status: 503 });
   expect(load).not.toHaveBeenCalled();

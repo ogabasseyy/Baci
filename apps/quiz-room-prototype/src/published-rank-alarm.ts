@@ -21,10 +21,12 @@ interface ProjectionEvent {
   scheduled: boolean;
 }
 
-type ProjectionAlarmStorage = Pick<
-  DurableObjectStorage,
-  'get' | 'put' | 'getAlarm' | 'setAlarm'
->;
+interface ProjectionAlarmStorage {
+  get<T>(key: string): Promise<T | undefined>;
+  put(key: string, value: ProjectionEvent): Promise<void>;
+  getAlarm(): Promise<number | null>;
+  setAlarm(at: number): Promise<void>;
+}
 
 export class PublishedRankAlarm {
   private event?: ProjectionEvent;
@@ -45,8 +47,9 @@ export class PublishedRankAlarm {
     const previous = await this.readEvent();
     if (previous && previous.eventId !== eventId)
       throw new Error('Quiz rank projection event changed');
+    let event = previous;
     if (!previous || (timing && !previous.scheduled)) {
-      this.event = {
+      event = {
         eventId,
         stopAtMs:
           timing === undefined
@@ -55,12 +58,19 @@ export class PublishedRankAlarm {
         startAtMs: timing?.startsAtMs,
         scheduled: timing !== undefined,
       };
-      await this.storage.put(EVENT_KEY, this.event);
+      await this.storage.put(EVENT_KEY, event);
+      this.event = event;
+    }
+    if (!event) return;
+    const now = Date.now();
+    if (now >= event.stopAtMs) {
+      await this.continuePolling(event, PROJECTION_COALESCE_MS);
+      return;
     }
     await this.arm(
       Math.max(
-        Date.now() + PROJECTION_COALESCE_MS,
-        (this.event?.startAtMs ?? 0) - PROJECTION_COALESCE_MS
+        now + PROJECTION_COALESCE_MS,
+        (event.startAtMs ?? 0) - PROJECTION_COALESCE_MS
       )
     );
   }
@@ -103,22 +113,22 @@ export class PublishedRankAlarm {
     const deadlineMs =
       event.stopAtMs + (event.scheduled ? SETTLEMENT_POLL_WINDOW_MS : 0);
     if (Date.now() >= deadlineMs) return;
-    let terminal = false;
     let stage = 'prepare';
     try {
+      await this.refreshControlState(eventId);
+      const snapshot = this.control.getSnapshot();
+      const nowMs = Date.now();
+      assertReadSourceFresh(snapshot, nowMs);
+      if (!this.control.isFresh(nowMs))
+        throw new Error('Unable to verify quiz rank projection control');
+      const publication = this.control.getPublishedEvent(eventId);
+      if (
+        this.control.isEventCancelled(eventId) ||
+        publication?.eventStatus === 'cancelled' ||
+        publication?.publicationVersion
+      )
+        return;
       if (!this.publisher.hasPending(eventId)) {
-        await this.refreshControlState(eventId);
-        const snapshot = this.control.getSnapshot();
-        const nowMs = Date.now();
-        assertReadSourceFresh(snapshot, nowMs);
-        if (!this.control.isFresh(nowMs))
-          throw new Error('Unable to verify quiz rank projection control');
-        const publication = this.control.getPublishedEvent(eventId);
-        terminal =
-          this.control.isEventCancelled(eventId) ||
-          publication?.eventStatus === 'cancelled' ||
-          Boolean(publication?.publicationVersion);
-        if (terminal) return;
         const moderation = await rankModerationKey(eventId, snapshot);
         if (snapshot !== this.control.getSnapshot())
           throw new Error('Quiz rank projection control changed');
@@ -145,7 +155,6 @@ export class PublishedRankAlarm {
     }
     if (this.publisher.hasPending(eventId))
       await this.arm(Date.now() + PROJECTION_DRAIN_MS);
-    else if (!terminal)
-      await this.continuePolling(event, PROJECTION_COALESCE_MS);
+    else await this.continuePolling(event, PROJECTION_COALESCE_MS);
   }
 }

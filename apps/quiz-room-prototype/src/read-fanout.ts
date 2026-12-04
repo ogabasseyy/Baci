@@ -122,13 +122,18 @@ export async function readLiveFanout(options: {
   userId: string;
   control: QuizControlStateSnapshot;
   cached: CachedRead;
-  load: (
-    path: 'standings' | 'positions',
-    bucket?: string,
-    version?: number
-  ) => Promise<unknown>;
+  loadStandings: () => Promise<SharedStandings>;
+  loadPositions: (bucket: string, version: number) => Promise<PlayerBucket>;
 }): Promise<QuizLeaderboardApiResponse> {
-  const { eventId, merchantId, customerId, control, cached, load } = options;
+  const {
+    eventId,
+    merchantId,
+    customerId,
+    control,
+    cached,
+    loadStandings,
+    loadPositions,
+  } = options;
   if (!resolveLiveReadAccess(options)) return unavailableLiveLeaderboard;
   const key = JSON.stringify([
     eventId,
@@ -137,10 +142,7 @@ export async function readLiveFanout(options: {
     control.updatedAtMs,
     control.sourceConfirmedAtMs,
   ]);
-  let board = await cached(
-    `standings:${key}`,
-    async () => (await load('standings')) as SharedStandings
-  );
+  let board = await cached(`standings:${key}`, loadStandings);
   const match = await sha256Hex(JSON.stringify([eventId, customerId]));
   function personalize(snapshot: SharedStandings) {
     assertRankMerchant(snapshot.merchantId, merchantId);
@@ -159,11 +161,7 @@ export async function readLiveFanout(options: {
     const positions = await cached(
       JSON.stringify(['positions', key, board.version, suffix]),
       async () => {
-        const result = (await load(
-          'positions',
-          suffix,
-          board.version
-        )) as PlayerBucket;
+        const result = await loadPositions(suffix, board.version);
         if (
           result.version !== board.version &&
           result.refreshedStandings?.version !== result.version

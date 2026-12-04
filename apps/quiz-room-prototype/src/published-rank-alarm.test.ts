@@ -37,15 +37,15 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
   let atMs: number | null = null;
   const storage = {
     get: async () => undefined,
-    put: vi.fn(),
+    put: vi.fn(async () => undefined),
     getAlarm: async () => atMs,
     setAlarm: async (at: number | Date) => {
       atMs = Number(at);
     },
-  };
+  } satisfies ConstructorParameters<typeof PublishedRankAlarm>[0];
   const refresh = vi.fn(async () => undefined);
   const alarm = new PublishedRankAlarm(
-    storage as never,
+    storage,
     publisher,
     engine,
     control,
@@ -98,11 +98,26 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
   await alarm.run();
   expect(fetch).toHaveBeenCalledTimes(2 * RANK_MANIFEST_LANES);
   expect(atMs).toBe(230_000);
+  now++;
+  await alarm.schedule('event');
+  expect(atMs).toBe(230_000);
 
   now = 230_000;
   atMs = null;
+  fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
   control.applySnapshot({
     ...createEmptyControlState(now, 4),
+    blockedAttemptIds: ['changed-again'],
+  });
+  await alarm.run();
+  expect(publisher.hasPending('event')).toBe(true);
+  expect(atMs).toBe(290_000);
+
+  now = 290_000;
+  atMs = null;
+  fetch.mockClear();
+  control.applySnapshot({
+    ...createEmptyControlState(now, 5),
     blockedAttemptIds: ['moderated'],
     publishedEvents: {
       event: {
@@ -113,13 +128,13 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
     },
   });
   await alarm.run();
-  expect(fetch).toHaveBeenCalledTimes(2 * RANK_MANIFEST_LANES);
+  expect(fetch).not.toHaveBeenCalled();
   expect(atMs).toBeNull();
 
   // Even an event without a final marker has a finite polling deadline.
   now = 170_000 + 24 * 60 * 60 * 1000;
   control.applySnapshot({
-    ...createEmptyControlState(now, 5),
+    ...createEmptyControlState(now, 6),
     publishedEvents: {
       event: { publishedAtMs: 20_000, eventStatus: 'completed' },
     },

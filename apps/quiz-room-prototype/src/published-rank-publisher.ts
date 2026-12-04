@@ -17,6 +17,7 @@ import {
   resolveRankProjectionPayload,
 } from './rank-projection-outbox';
 import {
+  EXPIRED_RANK_LANE,
   inRankWriteBatches,
   MAX_PARTS_PER_ALARM,
   renewRankReplicaLanes,
@@ -27,7 +28,6 @@ import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 const RENEW_MS = 12 * 60 * 60 * 1000;
 const IDLE_EXPIRY_MS = 2 * RENEW_MS;
 const RENEW_GUARD_MS = 5 * 60 * 1000;
-
 interface JournalRow extends SqlRow {
   current_json: string | null;
   pending_json: string | null;
@@ -49,7 +49,6 @@ type ProjectionLedger = Pick<
 
 export class PublishedRankPublisher {
   private initialized = false;
-
   constructor(
     private readonly db: RoomStorageBackend,
     private readonly replicas: RankProjectionNamespace,
@@ -203,15 +202,16 @@ export class PublishedRankPublisher {
   ) {
     const cursor = journal.renew_cursor;
     if (cursor === null) return;
-    const expired =
-      nowMs - journal.renewed_at_ms >= IDLE_EXPIRY_MS - RENEW_GUARD_MS;
-    const next = expired
-      ? null
-      : await renewRankReplicaLanes(this.replicas, eventId, cursor);
+    const next =
+      nowMs - journal.renewed_at_ms >= IDLE_EXPIRY_MS - RENEW_GUARD_MS
+        ? EXPIRED_RANK_LANE
+        : await renewRankReplicaLanes(this.replicas, eventId, cursor);
+    // Anchor a successful cycle at the earliest possible lane renewal.
+    const renewedAt = next === null ? journal.renewed_at_ms + RENEW_MS : null;
     this.db.exec(
       'UPDATE live_rank_projection_journal SET renew_cursor=?,renewed_at_ms=COALESCE(?,renewed_at_ms) WHERE event_id=?',
-      next,
-      expired ? nowMs - IDLE_EXPIRY_MS : next === null ? nowMs : null,
+      next === EXPIRED_RANK_LANE ? null : next,
+      next === EXPIRED_RANK_LANE ? nowMs - IDLE_EXPIRY_MS : renewedAt,
       eventId
     );
   }

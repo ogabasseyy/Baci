@@ -52,6 +52,8 @@ export async function stageRankReplica(
     );
 }
 
+export const EXPIRED_RANK_LANE = -1;
+
 export async function renewRankReplicaLanes(
   replicas: RankProjectionNamespace,
   eventId: string,
@@ -59,6 +61,7 @@ export async function renewRankReplicaLanes(
 ): Promise<number | null> {
   const total = RANK_MANIFEST_LANES + RANK_COMPONENT_LANES;
   const end = Math.min(total, cursor + MAX_PARTS_PER_ALARM);
+  let expired = false;
   await inRankWriteBatches(
     Array.from({ length: end - cursor }, (_, index) => cursor + index),
     async (lanes) => {
@@ -78,11 +81,12 @@ export async function renewRankReplicaLanes(
               body: JSON.stringify({ eventId }),
             }
           );
-          if (!res.ok)
+          if (res.status === 409) expired = true;
+          else if (!res.ok)
             throw new RankProjectionReplicaError('renew', res.status);
         })
       );
     }
   );
-  return end === total ? null : end;
+  return expired ? EXPIRED_RANK_LANE : end === total ? null : end;
 }

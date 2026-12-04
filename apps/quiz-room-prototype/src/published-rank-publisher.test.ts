@@ -142,3 +142,61 @@ it('rebuilds lazily when a stalled renewal could have crossed the replica idle d
     version: 2,
   });
 });
+
+it.each([
+  200, 409,
+])('uses a conservative renewal bound or rebuilds after an expired lane (%s)', async (status) => {
+  const storage = new NodeSqliteAdapter();
+  try {
+    const eventId = 'event';
+    const engine = new LiveRankIndexEngine({
+      storage,
+      projectionEnabled: true,
+    });
+    let renewStatus = 200;
+    const fetch = vi.fn(
+      async (url: string) =>
+        new Response(null, {
+          status: url.endsWith('/renew') ? renewStatus : 200,
+        })
+    );
+    const replicas = {
+      idFromName: (id: string) => id,
+      get: () => ({ fetch }),
+    } as unknown as RankProjectionNamespace;
+    const publisher = new PublishedRankPublisher(storage, replicas);
+    const prepare = (at: number) =>
+      publisher.prepare(
+        eventId,
+        engine.getProjectionSource(eventId),
+        'policy',
+        at
+      );
+    const start = 1_000;
+    const halfDay = 12 * 60 * 60 * 1000;
+    prepare(start);
+    await publisher.advance(eventId, start);
+
+    const firstRenew = start + halfDay;
+    prepare(firstRenew);
+    await publisher.advance(eventId, firstRenew);
+    renewStatus = status;
+    const finishRenew = firstRenew + 10 * 60 * 1000;
+    for (let i = 0; i < 5 && publisher.hasPending(eventId); i++)
+      await publisher.advance(eventId, finishRenew);
+    expect(publisher.hasPending(eventId)).toBe(false);
+
+    // The first lane can already have been purged even though the last was
+    // renewed ten minutes later. A 409 forces a rebuild immediately.
+    const rebuildAt = status === 409 ? finishRenew : firstRenew + 2 * halfDay;
+    fetch.mockClear();
+    prepare(rebuildAt);
+    await publisher.advance(eventId, rebuildAt);
+    expect(fetch).toHaveBeenCalledTimes(RANK_MANIFEST_LANES);
+    expect(fetch.mock.calls.every(([url]) => url.endsWith('/stage'))).toBe(
+      true
+    );
+  } finally {
+    storage.close();
+  }
+});

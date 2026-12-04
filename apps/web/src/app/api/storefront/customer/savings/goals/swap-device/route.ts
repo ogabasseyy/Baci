@@ -140,7 +140,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           {
             code: 'SANTA_DEVICE_SWAP_LOCKED',
             error:
-              'Your Santa Savings device stays fixed until the letter deadline.',
+              'Your Santa Savings device stays fixed until the challenge closes.',
           },
           { status: 409 }
         );

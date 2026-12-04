@@ -151,7 +151,8 @@ describe('/api/storefront/customer/savings/goals/swap-device', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
       code: 'SANTA_DEVICE_SWAP_LOCKED',
-      error: 'Your Santa Savings device stays fixed until the letter deadline.',
+      error:
+        'Your Santa Savings device stays fixed until the challenge closes.',
     });
   });
 

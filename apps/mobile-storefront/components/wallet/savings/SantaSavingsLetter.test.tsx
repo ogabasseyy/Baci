@@ -154,6 +154,48 @@ it('keeps a letter editable when current savings requires a good deed', async ()
   expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
 });
 
+it('keeps a staged letter and waits for a corrected good deed after rejection', async () => {
+  const providerMessage = '<b>Provider rejected the previous good deed</b>';
+  const firstDeed = 'I volunteered.';
+  const correctedDeed = 'I delivered groceries to my neighbour.';
+  jest
+    .mocked(submitSantaLetter)
+    .mockRejectedValueOnce(
+      Object.assign(new Error(providerMessage), {
+        code: 'SANTA_GOOD_DEED_REQUIRED',
+      })
+    )
+    .mockResolvedValueOnce({ decision: 'review', verifiedAmount: 800 });
+  renderLetter(true);
+  fireEvent.press(screen.getByText('Send'));
+  fireEvent.changeText(screen.getByLabelText('Letter draft'), firstDeed);
+  fireEvent.press(screen.getByText('Send'));
+
+  const guidance = await screen.findByText(
+    /Revise your good deed|couldn’t send your letter/
+  );
+  expect(guidance).toHaveTextContent(/Revise your good deed/);
+  expect(screen.queryByText(providerMessage)).toBeNull();
+  expect(screen.getByLabelText('Letter draft')).toHaveProp('value', firstDeed);
+  expect(screen.getAllByText(draft)).toHaveLength(1);
+  expect(submitSantaLetter).toHaveBeenCalledTimes(1);
+  expect(submitSantaLetter).toHaveBeenNthCalledWith(1, expect.any(Object), {
+    letter: draft,
+    goodDeed: firstDeed,
+  });
+
+  fireEvent.changeText(screen.getByLabelText('Letter draft'), correctedDeed);
+  expect(submitSantaLetter).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByText('Send'));
+
+  expect(await screen.findByText(/team for review/)).toBeOnTheScreen();
+  expect(submitSantaLetter).toHaveBeenCalledTimes(2);
+  expect(submitSantaLetter).toHaveBeenNthCalledWith(2, expect.any(Object), {
+    letter: draft,
+    goodDeed: correctedDeed,
+  });
+});
+
 it('keeps the rejected draft editable and explains how to correct it', async () => {
   jest.mocked(submitSantaLetter).mockRejectedValueOnce(
     Object.assign(new Error('invalid text'), {

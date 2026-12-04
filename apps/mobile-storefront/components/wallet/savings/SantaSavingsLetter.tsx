@@ -109,8 +109,12 @@ export function SantaSavingsLetter({
     } catch (error) {
       const code =
         error instanceof Error && 'code' in error ? error.code : null;
-      if (code === 'SANTA_GOOD_DEED_REQUIRED' && !letter) {
-        askForGoodDeed(message);
+      if (code === 'SANTA_GOOD_DEED_REQUIRED') {
+        if (letter) {
+          addMessage('model', 'Revise your good deed, then send it again.');
+        } else {
+          askForGoodDeed(message);
+        }
       } else if (code === 'SANTA_INVALID_LETTER') {
         addMessage(
           'model',

@@ -15,7 +15,7 @@ import { archivePublicationFixture } from './fixtures/archive-publication-fixtur
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 const { default: worker } = await import('../src/index');
 
-it('withholds publication until late disqualification compacts ranks on ticketed GET routes', async ({
+it('keeps ticketed results hidden until reranking and a racing privacy revision are sealed', async ({
   onTestFinished,
 }) => {
   const now = Date.now();
@@ -25,6 +25,7 @@ it('withholds publication until late disqualification compacts ranks on ticketed
   const secret = 'archive-key';
   const disqualifiedAttemptId = 'b8400000-0000-4000-8000-000000000700';
   const suppressedAttemptId = 'b8400000-0000-4000-8000-000000000701';
+  const racingSuppressionId = 'b8400000-0000-4000-8000-000000000003';
   const deletedCustomerId = 'b8400000-0000-4000-8000-000000000002';
   const db = new NodeSqliteAdapter();
   const job = new ArchiveSettlement(db);
@@ -72,6 +73,7 @@ it('withholds publication until late disqualification compacts ranks on ticketed
           ).rows[0]?.leaderboard_username
     );
   const moderatedAttempts: Partial<Record<number, string>> = {
+    3: racingSuppressionId,
     700: disqualifiedAttemptId,
     701: suppressedAttemptId,
   };
@@ -114,7 +116,9 @@ it('withholds publication until late disqualification compacts ranks on ticketed
     const snapshot = privacy.applyOverlay(eventId, authoritative);
     if (snapshot) control.applySnapshot(snapshot);
   };
-  let checkedBeforeReranking = false;
+  let privacyRevision = 0;
+  const attemptedSeals: number[] = [];
+  const racingAlias = await quizPublicLeaderboardAlias(eventId, 'c3');
   const deps: Parameters<ArchiveSettlement['advance']>[1] = {
     secret,
     shards: 1,
@@ -123,7 +127,7 @@ it('withholds publication until late disqualification compacts ranks on ticketed
       if (object === undefined) throw new Error('Missing test archive object');
       return object;
     },
-    rpc: async (name) => {
+    rpc: async (name, body) => {
       switch (name) {
         case 'get_quiz_edge_reconciliation_status_v2':
           return { archiveMerchantId: 'm', archiveMode: 'live' };
@@ -152,25 +156,55 @@ it('withholds publication until late disqualification compacts ranks on ticketed
           await expect(readAs(701, promotedPath)).resolves.toMatchObject({
             availability: 'pending',
           });
-          await expect(readAs(700, disqualifiedPath)).resolves.toMatchObject({
-            availability: 'pending',
-          });
           await expect(readAs(701, leaderboardPath)).resolves.toMatchObject({
             status: 'live_hidden',
           });
-          expect(storedUsernames(suppressedAttemptId)).toEqual([
-            'Player 701',
-            'Player 701',
-          ]);
-          expect(storedUsernames('a2')).toEqual(['Player 2', 'Player 2']);
-          checkedBeforeReranking = true;
+          if (privacyRevision === 0) {
+            await expect(readAs(700, disqualifiedPath)).resolves.toMatchObject({
+              availability: 'pending',
+            });
+            expect(storedUsernames(suppressedAttemptId)).toEqual([
+              'Player 701',
+              'Player 701',
+            ]);
+            expect(storedUsernames('a2')).toEqual(['Player 2', 'Player 2']);
+          }
           return {
+            revision: privacyRevision,
             blockedAttemptIds: [disqualifiedAttemptId],
             blockedCustomerIds: [],
             deletedCustomerIds: [deletedCustomerId],
-            suppressedAttemptIds: [suppressedAttemptId],
+            suppressedAttemptIds:
+              privacyRevision === 0
+                ? [suppressedAttemptId]
+                : [suppressedAttemptId, racingSuppressionId],
             nextCursor: null,
           };
+        case 'seal_quiz_archive_activation_privacy_v3':
+          expect(body).toEqual({
+            p_event_id: eventId,
+            p_publication_version: version,
+            p_applied_revision: privacyRevision,
+          });
+          attemptedSeals.push(privacyRevision);
+          refreshControl();
+          expect(job.committedVersion(eventId)).toBeNull();
+          await expect(readAs(701, leaderboardPath)).resolves.toMatchObject({
+            status: 'live_hidden',
+          });
+          if (privacyRevision === 0) {
+            expect(storedUsernames(racingSuppressionId)).toEqual([
+              'Player 3',
+              'Player 3',
+            ]);
+            privacyRevision = 1;
+            return { sealed: false, revision: privacyRevision };
+          }
+          expect(storedUsernames(racingSuppressionId)).toEqual([
+            racingAlias,
+            racingAlias,
+          ]);
+          return { sealed: true, revision: privacyRevision };
         default:
           throw new Error(`Unexpected archive RPC ${name}`);
       }
@@ -205,12 +239,12 @@ it('withholds publication until late disqualification compacts ranks on ticketed
     manifestChecksumSha256: version,
     allRoomsSealed: true,
   };
-  for (let step = 0; step < 80 && job.pendingEvent(); step++) {
+  for (let step = 0; step < 100 && job.pendingEvent(); step++) {
     await job.advance(snapshot, deps);
     refreshControl();
   }
 
-  expect(checkedBeforeReranking).toBe(true);
+  expect(attemptedSeals).toEqual([0, 1]);
   expect(job.committedVersion(eventId)).toBe(version);
   const suppressedAlias = await quizPublicLeaderboardAlias(eventId, 'c701');
   const deletedAlias = await quizPublicLeaderboardAlias(
@@ -222,6 +256,10 @@ it('withholds publication until late disqualification compacts ranks on ticketed
     suppressedAlias,
   ]);
   expect(storedUsernames('a2')).toEqual([deletedAlias, deletedAlias]);
+  expect(storedUsernames(racingSuppressionId)).toEqual([
+    racingAlias,
+    racingAlias,
+  ]);
   await expect(readAs(701, promotedPath)).resolves.toMatchObject({
     availability: 'final',
     rank: 700,

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { QuizPrivateResultRecord } from '../src/contracts';
+import type { QuizPrivateResultRecord } from './contracts';
 import {
   createEmptyControlState,
   QuizControlStateStore,
-} from '../src/control-state';
-import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
+} from './control-state';
+import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import {
   type PublishedShardEventMetadata,
   ResultShardEngine,
-} from '../src/result-shard';
+} from './result-shard';
 
 function sampleEventMeta(): PublishedShardEventMetadata {
   return {
@@ -44,7 +44,7 @@ function sampleRecord(index: number): QuizPrivateResultRecord {
 }
 
 describe('ResultShardEngine read offload', () => {
-  it('rejects cross-event admission ticket reads and allows matching eventId', async () => {
+  it('returns a generic miss outside the requested event and permits matching eventId', async () => {
     const meta = sampleEventMeta();
     const record = sampleRecord(2);
     const controlState = new QuizControlStateStore({
@@ -71,9 +71,10 @@ describe('ResultShardEngine read offload', () => {
         expectedEventId: '99999999-9999-4999-8999-999999999999',
         nowMs: meta.publishedAtMs + 1_000,
       })
-    ).rejects.toMatchObject({
-      code: 'QUIZ_EVENT_MISMATCH',
-      status: 403,
+    ).resolves.toEqual({
+      attemptId: record.attemptId,
+      availability: 'unavailable',
+      reason: 'not_found',
     });
 
     const okResult = await shard.getAttemptResult({

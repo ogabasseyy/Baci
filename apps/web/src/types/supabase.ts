@@ -19385,8 +19385,11 @@ export type Database = {
           total_count: number;
         }[];
       };
-      get_quiz_attempt_result_v2: {
-        Args: { p_attempt_id: string };
+      get_quiz_attempt_result_v2:
+        | { Args: { p_attempt_id: string }; Returns: Json }
+        | { Args: { p_attempt_id: string; p_event_id: string }; Returns: Json };
+      get_quiz_manifest_result_recovery_scope_v2: {
+        Args: { p_event_id: string };
         Returns: Json;
       };
       get_quiz_event_question_counts: {

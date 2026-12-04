@@ -126,7 +126,7 @@ describe('handleInitRoomsWorkerResponse', () => {
       supabase: { rpc: rpcOk },
     });
     expect(okRes).toEqual({ ok: true, roomCount: 4 });
-    expect(rpcOk).toHaveBeenCalledWith('prepare_quiz_edge_rooms_v2', {
+    expect(rpcOk).toHaveBeenCalledWith('prepare_quiz_edge_rooms_v3', {
       p_event_id: 'evt-1',
       p_expected_room_count: 4,
     });

@@ -8,6 +8,7 @@ export function createMockQuizAutoPublishSupabase(options: {
   awards: Record<string, unknown>[];
   awardsError?: { message: string } | null;
   suppressions?: Record<string, unknown>[];
+  manifestSuppressions?: Record<string, unknown>[];
   suppressionsError?: { message: string } | null;
 }) {
   return {
@@ -98,7 +99,16 @@ export function createMockQuizAutoPublishSupabase(options: {
         };
         return chain;
       }
-      if (table === 'quiz_leaderboard_identity_suppressions') {
+      if (
+        table === 'quiz_leaderboard_identity_suppressions' ||
+        table === 'quiz_edge_effective_identity_suppressions'
+      ) {
+        const suppressions = [
+          ...(options.suppressions ?? []),
+          ...(table === 'quiz_edge_effective_identity_suppressions'
+            ? (options.manifestSuppressions ?? [])
+            : []),
+        ];
         const chain = {
           select: () => chain,
           eq: () => chain,
@@ -106,7 +116,7 @@ export function createMockQuizAutoPublishSupabase(options: {
           range: async (from: number, to: number) => ({
             data: options.suppressionsError
               ? null
-              : (options.suppressions ?? []).slice(from, to + 1),
+              : suppressions.slice(from, to + 1),
             error: options.suppressionsError ?? null,
           }),
         };

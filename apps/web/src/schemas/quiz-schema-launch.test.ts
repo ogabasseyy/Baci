@@ -18,6 +18,15 @@ describe('merchantQuizActivationV2RequestSchema', () => {
     expect(merchantQuizActivationV2RequestSchema.safeParse(input).success).toBe(
       true
     );
+    const manifest = merchantQuizActivationV2RequestSchema.safeParse({
+      ...input,
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 8,
+      admissionSettlementVersion: 'v2_edge_manifest',
+    });
+    expect(manifest.error?.issues.map((issue) => issue.path)).toEqual([
+      ['admissionSettlementVersion'],
+    ]);
     expect(
       merchantQuizActivationV2RequestSchema.safeParse({
         ...input,

@@ -2,12 +2,16 @@
 
 import {
   buildAllowAllPayOnDeliveryRuleInput,
+  buildPodBrandToggleInput,
+  buildPodDeactivateRuleInput,
+  buildPodSettingsPatch,
   type PayOnDeliveryLocationInput,
   type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
   type PayOnDeliveryRuleEffect,
   type PayOnDeliverySelectorItem,
+  resolvePodUpsertInputForExistingTarget,
 } from '@baci/shared/contracts';
 import { useEffect, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
@@ -129,28 +133,16 @@ export function usePodPageState(merchantId?: string) {
     toastTitle?: string;
   }) => {
     if (!merchantId || !state) return;
+    const { toastTitle, ...overrides } = input;
     await withBusy(async () => {
       setState(
-        await savePodSettings({
-          merchantId,
-          expectedSettingsVersion: state.settings.settingsVersion,
-          enabled: input.enabled ?? state.settings.masterEnabled,
-          minimumProductSubtotal:
-            'minimumProductSubtotal' in input
-              ? (input.minimumProductSubtotal ?? null)
-              : state.settings.minimumProductSubtotal,
-          maximumProductSubtotal:
-            'maximumProductSubtotal' in input
-              ? (input.maximumProductSubtotal ?? null)
-              : state.settings.maximumProductSubtotal,
-          currency: state.settings.currency,
-          ...(input.locationMode ? { locationMode: input.locationMode } : {}),
-          ...(input.locations ? { locations: input.locations } : {}),
-        })
+        await savePodSettings(
+          buildPodSettingsPatch(merchantId, state, overrides)
+        )
       );
       toast({
         title:
-          input.toastTitle ??
+          toastTitle ??
           (input.locationMode
             ? 'Pay on Delivery locations saved'
             : 'Pay on Delivery settings saved'),
@@ -194,23 +186,16 @@ export function usePodPageState(merchantId?: string) {
     allowAllRule: PayOnDeliveryRule
   ) => {
     if (!merchantId || !state) return;
-    const hasCustomBounds = Boolean(
-      allowAllRule.minimumProductSubtotal || allowAllRule.maximumProductSubtotal
-    );
-    if (hasCustomBounds) {
+    if (
+      allowAllRule.minimumProductSubtotal ||
+      allowAllRule.maximumProductSubtotal
+    ) {
       await withBusy(async () => {
         setState(
           await upsertPodRule({
             merchantId,
             expectedSettingsVersion: state.settings.settingsVersion,
-            ruleId: allowAllRule.id,
-            expectedRowVersion: allowAllRule.rowVersion,
-            targetType: 'all',
-            targetId: null,
-            effect: 'allow',
-            minimumProductSubtotal: allowAllRule.minimumProductSubtotal,
-            maximumProductSubtotal: allowAllRule.maximumProductSubtotal,
-            active: false,
+            ...buildPodDeactivateRuleInput(allowAllRule),
           })
         );
         toast({ title: 'Switched to selected products only' });
@@ -225,32 +210,9 @@ export function usePodPageState(merchantId?: string) {
     existingRule: PayOnDeliveryRule | null
   ) => {
     if (!merchantId || !state) return;
-    if (existingRule?.active && existingRule.effect === 'allow') {
-      const hasCustomBounds = Boolean(
-        existingRule.minimumProductSubtotal ||
-          existingRule.maximumProductSubtotal
-      );
-      if (hasCustomBounds) {
-        await withBusy(async () => {
-          setState(
-            await upsertPodRule({
-              merchantId,
-              expectedSettingsVersion: state.settings.settingsVersion,
-              ruleId: existingRule.id,
-              expectedRowVersion: existingRule.rowVersion,
-              targetType: 'brand',
-              targetId: existingRule.targetId,
-              effect: 'allow',
-              minimumProductSubtotal: existingRule.minimumProductSubtotal,
-              maximumProductSubtotal: existingRule.maximumProductSubtotal,
-              active: false,
-            })
-          );
-          toast({ title: `${brand.label} paused (custom limits kept)` });
-        }, 'Failed to update brand');
-        return;
-      }
-      await handleDeleteRule(existingRule, `${brand.label} removed`);
+    const plan = buildPodBrandToggleInput(brand, existingRule);
+    if (plan.action === 'delete') {
+      await handleDeleteRule(plan.rule, `${brand.label} removed`);
       return;
     }
     await withBusy(async () => {
@@ -258,23 +220,14 @@ export function usePodPageState(merchantId?: string) {
         await upsertPodRule({
           merchantId,
           expectedSettingsVersion: state.settings.settingsVersion,
-          ruleId: existingRule?.id ?? null,
-          expectedRowVersion: existingRule?.rowVersion ?? 0,
-          targetType: 'brand',
-          targetId: brand.id,
-          effect: 'allow',
-          minimumProductSubtotal:
-            existingRule?.effect === 'allow'
-              ? (existingRule.minimumProductSubtotal ?? null)
-              : null,
-          maximumProductSubtotal:
-            existingRule?.effect === 'allow'
-              ? (existingRule.maximumProductSubtotal ?? null)
-              : null,
-          active: true,
+          ...plan.input,
         })
       );
-      toast({ title: `${brand.label} enabled for Pay on Delivery` });
+      toast({
+        title: plan.input.active
+          ? `${brand.label} enabled for Pay on Delivery`
+          : `${brand.label} paused (custom limits kept)`,
+      });
     }, 'Failed to update brand');
   };
 
@@ -289,17 +242,21 @@ export function usePodPageState(merchantId?: string) {
     active: boolean;
   }) => {
     if (!merchantId || !state) return;
+    const resolvedInput = resolvePodUpsertInputForExistingTarget(
+      state.rules,
+      input
+    );
     await withBusy(async () => {
       setState(
         await upsertPodRule({
           merchantId,
           expectedSettingsVersion: state.settings.settingsVersion,
-          ...input,
+          ...resolvedInput,
         })
       );
       setEditorOpen(false);
       setEditingRule(null);
-      toast({ title: input.ruleId ? 'Rule updated' : 'Rule created' });
+      toast({ title: resolvedInput.ruleId ? 'Rule updated' : 'Rule created' });
     }, 'Failed to save rule');
   };
 

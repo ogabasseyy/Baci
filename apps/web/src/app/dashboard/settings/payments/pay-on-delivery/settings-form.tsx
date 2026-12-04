@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  formatPodLiveSummary,
   type PayOnDeliveryManagementState,
   validatePayOnDeliverySubtotalBoundsInput,
 } from '@baci/shared/contracts';
@@ -11,7 +12,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { formatPodLiveSummary } from './pod-summary';
 
 interface PodSettingsFormProps {
   state: PayOnDeliveryManagementState;

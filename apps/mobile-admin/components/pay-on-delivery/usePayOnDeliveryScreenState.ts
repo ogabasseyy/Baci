@@ -1,11 +1,15 @@
 import {
   buildAllowAllPayOnDeliveryRuleInput,
+  buildPodBrandToggleInput,
+  buildPodDeactivateRuleInput,
+  buildPodSettingsPatch,
   type PayOnDeliveryLocationInput,
   type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
   type PayOnDeliveryRuleEffect,
   type PayOnDeliverySelectorItem,
+  resolvePodUpsertInputForExistingTarget,
   validatePayOnDeliverySubtotalBoundsInput,
 } from '@baci/shared/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,11 +22,6 @@ import {
   saveMobilePodSettings,
   upsertMobilePodRule,
 } from './pod-admin-api';
-import {
-  buildMobilePodBrandToggleInput,
-  buildMobilePodDeactivateRuleInput,
-  buildMobilePodSettingsPatch,
-} from './pod-summary';
 import type { PayOnDeliveryRuleSubmitInput } from './usePayOnDeliveryRuleEditorState';
 
 export function usePayOnDeliveryScreenState(merchantId: string) {
@@ -126,7 +125,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     const ok = await runMutation(
       () =>
         saveMobilePodSettings(
-          buildMobilePodSettingsPatch(merchantId, state, {
+          buildPodSettingsPatch(merchantId, state, {
             enabled: nextEnabled,
           })
         ),
@@ -152,7 +151,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     await runMutation(
       () =>
         saveMobilePodSettings(
-          buildMobilePodSettingsPatch(merchantId, state, {
+          buildPodSettingsPatch(merchantId, state, {
             enabled,
             minimumProductSubtotal: bounds.minimumProductSubtotal,
             maximumProductSubtotal: bounds.maximumProductSubtotal,
@@ -169,21 +168,20 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     if (!state || !merchantId) return;
     await runMutation(
       () =>
-        saveMobilePodSettings(
-          buildMobilePodSettingsPatch(merchantId, state, input)
-        ),
+        saveMobilePodSettings(buildPodSettingsPatch(merchantId, state, input)),
       'Could not save locations'
     );
   };
 
   const handleUpsertRule = async (input: PayOnDeliveryRuleSubmitInput) => {
     if (!state || !merchantId) return;
+    const resolved = resolvePodUpsertInputForExistingTarget(state.rules, input);
     const ok = await runMutation(
       () =>
         upsertMobilePodRule({
           merchantId,
           expectedSettingsVersion: state.settings.settingsVersion,
-          ...input,
+          ...resolved,
         }),
       'Could not save rule'
     );
@@ -206,7 +204,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
       allowAllRule.minimumProductSubtotal ||
       allowAllRule.maximumProductSubtotal
     ) {
-      await handleUpsertRule(buildMobilePodDeactivateRuleInput(allowAllRule));
+      await handleUpsertRule(buildPodDeactivateRuleInput(allowAllRule));
       return;
     }
     await runMutation(
@@ -226,7 +224,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     existingRule: PayOnDeliveryRule | null
   ) => {
     if (!state || !merchantId) return;
-    const plan = buildMobilePodBrandToggleInput(brand, existingRule);
+    const plan = buildPodBrandToggleInput(brand, existingRule);
     await (plan.action === 'delete'
       ? handleSwitchToSelectedOnly(plan.rule)
       : handleUpsertRule(plan.input));

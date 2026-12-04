@@ -1,15 +1,21 @@
 'use client';
 
-import type {
-  PayOnDeliveryManagementState,
-  PayOnDeliveryRule,
-  PayOnDeliverySelectorItem,
+import {
+  findActiveAllowAllRule,
+  findBrandAllowRule,
+  formatAllProductsBanner,
+  getPodCatalogMode,
+  mergeVisibleBrandTargets,
+  type PayOnDeliveryManagementState,
+  type PayOnDeliveryRule,
+  type PayOnDeliverySelectorItem,
 } from '@baci/shared/contracts';
 import {
   AlertTriangle,
   Check,
   Loader2,
   Plus,
+  RefreshCw,
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -24,12 +30,6 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { searchPodTargets } from './pod-api';
-import {
-  findActiveAllowAllRule,
-  findBrandAllowRule,
-  formatAllProductsBanner,
-  getPodCatalogMode,
-} from './pod-summary';
 
 interface PodQuickCatalogCardProps {
   merchantId?: string;
@@ -62,28 +62,31 @@ export function PodQuickCatalogCard({
   const activeAllowAllRule = findActiveAllowAllRule(state.rules);
   const [brands, setBrands] = useState<PayOnDeliverySelectorItem[]>([]);
   const [loadingBrands, setLoadingBrands] = useState(false);
+  const [brandLoadError, setBrandLoadError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [brandSearch, setBrandSearch] = useState('');
 
   useEffect(() => {
+    void reloadTick;
     if (!merchantId) return;
     let cancelled = false;
     const trimmed = brandSearch.trim();
     const run = () => {
       setLoadingBrands(true);
+      setBrandLoadError(false);
       void searchPodTargets({
         merchantId,
         targetType: 'brand',
         search: trimmed,
       })
-        .then((items) => {
-          if (!cancelled) setBrands(items);
-        })
+        .then((items) => !cancelled && setBrands(items))
         .catch(() => {
-          if (!cancelled) setBrands([]);
+          if (!cancelled) {
+            setBrands([]);
+            setBrandLoadError(true);
+          }
         })
-        .finally(() => {
-          if (!cancelled) setLoadingBrands(false);
-        });
+        .finally(() => !cancelled && setLoadingBrands(false));
     };
     const delayMs = trimmed ? 250 : 0;
     const timer = delayMs > 0 ? setTimeout(run, delayMs) : null;
@@ -92,30 +95,12 @@ export function PodQuickCatalogCard({
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [merchantId, brandSearch]);
+  }, [merchantId, brandSearch, reloadTick]);
 
   const showEmptyBanner =
     state.settings.masterEnabled && state.settings.activeAllowRuleCount === 0;
 
-  const activeBrandRules = state.rules.filter(
-    (rule) =>
-      rule.targetType === 'brand' && rule.effect === 'allow' && rule.active
-  );
-
-  const visibleBrands: PayOnDeliverySelectorItem[] = [...brands];
-  for (const rule of activeBrandRules) {
-    if (
-      rule.targetId &&
-      !visibleBrands.some((item) => item.id === rule.targetId)
-    ) {
-      visibleBrands.unshift({
-        id: rule.targetId,
-        label: rule.targetLabel || 'Brand',
-        subtitle: null,
-        isActive: rule.isTargetValid,
-      });
-    }
-  }
+  const visibleBrands = mergeVisibleBrandTargets(brands, state.rules);
 
   return (
     <Card>
@@ -132,38 +117,27 @@ export function PodQuickCatalogCard({
             aria-label="Product eligibility mode"
             className="inline-flex rounded-lg border border-border bg-muted/40 p-1 self-start sm:self-auto"
           >
-            <button
-              type="button"
-              disabled={busy}
-              aria-pressed={mode === 'all'}
-              onClick={() => {
-                if (mode !== 'all') onAllowAllProducts();
-              }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md ${PRESSABLE_CLASS} ${
-                mode === 'all'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              All products
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              aria-pressed={mode === 'selected'}
-              onClick={() => {
-                if (mode === 'all' && activeAllowAllRule) {
-                  onSwitchToSelectedOnly(activeAllowAllRule);
-                }
-              }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md ${PRESSABLE_CLASS} ${
-                mode === 'selected'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Selected only
-            </button>
+            {(['all', 'selected'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                disabled={busy}
+                aria-pressed={mode === option}
+                onClick={() => {
+                  if (option === 'all' && mode !== 'all') onAllowAllProducts();
+                  else if (option === 'selected' && activeAllowAllRule) {
+                    onSwitchToSelectedOnly(activeAllowAllRule);
+                  }
+                }}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md ${PRESSABLE_CLASS} ${
+                  mode === option
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {option === 'all' ? 'All products' : 'Selected only'}
+              </button>
+            ))}
           </fieldset>
         </div>
       </CardHeader>
@@ -244,6 +218,22 @@ export function PodQuickCatalogCard({
               <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                 Loading brands...
+              </div>
+            ) : brandLoadError && visibleBrands.length === 0 ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs">
+                <span className="text-destructive">
+                  Couldn&apos;t load brands.
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReloadTick((prev) => prev + 1)}
+                  className={`h-7 px-2.5 text-xs ${PRESSABLE_CLASS}`}
+                >
+                  <RefreshCw className="size-3 mr-1" aria-hidden="true" />
+                  Retry
+                </Button>
               </div>
             ) : visibleBrands.length === 0 ? (
               <p className="text-xs text-muted-foreground py-1">

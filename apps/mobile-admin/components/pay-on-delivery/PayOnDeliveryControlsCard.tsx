@@ -1,10 +1,12 @@
-import type { PayOnDeliveryManagementState } from '@baci/shared/contracts';
+import {
+  formatPodLiveSummary,
+  type PayOnDeliveryManagementState,
+} from '@baci/shared/contracts';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useEffect, useState } from 'react';
 import { Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { payOnDeliveryScreenStyles as styles } from './pay-on-delivery-screen.styles';
-import { formatPodLiveSummary } from './pod-summary';
 
 interface PayOnDeliveryControlsCardProps {
   state: PayOnDeliveryManagementState;

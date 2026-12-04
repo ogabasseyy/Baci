@@ -1,3 +1,4 @@
+import { getExceptionAndCustomRules } from '@baci/shared/contracts';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Stack } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -8,7 +9,6 @@ import { PayOnDeliveryQuickCatalogCard } from '@/components/pay-on-delivery/PayO
 import { PayOnDeliveryRuleCard } from '@/components/pay-on-delivery/PayOnDeliveryRuleCard';
 import { PayOnDeliveryRuleEditorModal } from '@/components/pay-on-delivery/PayOnDeliveryRuleEditorModal';
 import { payOnDeliveryScreenStyles as styles } from '@/components/pay-on-delivery/pay-on-delivery-screen.styles';
-import { getExceptionAndCustomRules } from '@/components/pay-on-delivery/pod-summary';
 import { usePayOnDeliveryScreenState } from '@/components/pay-on-delivery/usePayOnDeliveryScreenState';
 import { ScreenSkeleton } from '@/components/ui/ScreenSkeleton';
 import { useMerchant } from '@/hooks/useMerchant';

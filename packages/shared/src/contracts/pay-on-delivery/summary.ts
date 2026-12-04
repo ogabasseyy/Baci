@@ -1,11 +1,41 @@
 import type {
   PayOnDeliveryManagementState,
   PayOnDeliveryRule,
+  PayOnDeliveryRuleEditorSubmitInput,
   PayOnDeliverySelectorItem,
   PayOnDeliverySettingsPatch,
-} from '@baci/shared/contracts';
+} from './management';
 
-export function buildMobilePodDeactivateRuleInput(rule: PayOnDeliveryRule) {
+export type PodCatalogMode = 'all' | 'selected';
+
+export interface PodLiveSummary {
+  statusLabel: 'On' | 'Off';
+  productsText: string;
+  locationsText: string;
+  limitsText: string;
+  sentence: string;
+  needsEligibleProducts: boolean;
+}
+
+export function buildPodSettingsPatch(
+  merchantId: string,
+  current: PayOnDeliveryManagementState,
+  overrides: Partial<PayOnDeliverySettingsPatch>
+): PayOnDeliverySettingsPatch {
+  return {
+    merchantId,
+    expectedSettingsVersion: current.settings.settingsVersion,
+    enabled: current.settings.masterEnabled,
+    minimumProductSubtotal: current.settings.minimumProductSubtotal,
+    maximumProductSubtotal: current.settings.maximumProductSubtotal,
+    currency: current.settings.currency,
+    ...overrides,
+  };
+}
+
+export function buildPodDeactivateRuleInput(
+  rule: PayOnDeliveryRule
+): PayOnDeliveryRuleEditorSubmitInput {
   return {
     ruleId: rule.id,
     expectedRowVersion: rule.rowVersion,
@@ -18,24 +48,12 @@ export function buildMobilePodDeactivateRuleInput(rule: PayOnDeliveryRule) {
   };
 }
 
-export function buildMobilePodBrandToggleInput(
+export function buildPodBrandToggleInput(
   brand: PayOnDeliverySelectorItem,
   existingRule: PayOnDeliveryRule | null
 ):
   | { action: 'delete'; rule: PayOnDeliveryRule }
-  | {
-      action: 'upsert';
-      input: {
-        ruleId: string | null;
-        expectedRowVersion: number;
-        targetType: 'brand';
-        targetId: string | null;
-        effect: 'allow';
-        minimumProductSubtotal: string | null;
-        maximumProductSubtotal: string | null;
-        active: boolean;
-      };
-    } {
+  | { action: 'upsert'; input: PayOnDeliveryRuleEditorSubmitInput } {
   if (existingRule?.active && existingRule.effect === 'allow') {
     const hasBounds = Boolean(
       existingRule.minimumProductSubtotal || existingRule.maximumProductSubtotal
@@ -43,16 +61,7 @@ export function buildMobilePodBrandToggleInput(
     if (!hasBounds) return { action: 'delete', rule: existingRule };
     return {
       action: 'upsert',
-      input: {
-        ruleId: existingRule.id,
-        expectedRowVersion: existingRule.rowVersion,
-        targetType: 'brand',
-        targetId: existingRule.targetId,
-        effect: 'allow',
-        minimumProductSubtotal: existingRule.minimumProductSubtotal,
-        maximumProductSubtotal: existingRule.maximumProductSubtotal,
-        active: false,
-      },
+      input: buildPodDeactivateRuleInput(existingRule),
     };
   }
   return {
@@ -76,19 +85,22 @@ export function buildMobilePodBrandToggleInput(
   };
 }
 
-export function buildMobilePodSettingsPatch(
-  merchantId: string,
-  current: PayOnDeliveryManagementState,
-  overrides: Partial<PayOnDeliverySettingsPatch>
-): PayOnDeliverySettingsPatch {
+export function resolvePodUpsertInputForExistingTarget(
+  rules: PayOnDeliveryRule[],
+  input: PayOnDeliveryRuleEditorSubmitInput
+): PayOnDeliveryRuleEditorSubmitInput {
+  if (input.ruleId || !input.active) return input;
+  const existing = rules.find(
+    (rule) =>
+      rule.active &&
+      rule.targetType === input.targetType &&
+      (rule.targetId ?? null) === (input.targetId ?? null)
+  );
+  if (!existing) return input;
   return {
-    merchantId,
-    expectedSettingsVersion: current.settings.settingsVersion,
-    enabled: current.settings.masterEnabled,
-    minimumProductSubtotal: current.settings.minimumProductSubtotal,
-    maximumProductSubtotal: current.settings.maximumProductSubtotal,
-    currency: current.settings.currency,
-    ...overrides,
+    ...input,
+    ruleId: existing.id,
+    expectedRowVersion: existing.rowVersion,
   };
 }
 
@@ -114,15 +126,6 @@ export function mergeVisibleBrandTargets(
     }
   }
   return visible;
-}
-
-export type PodCatalogMode = 'all' | 'selected';
-
-export interface PodLiveSummary {
-  statusLabel: 'On' | 'Off';
-  limitsText: string;
-  sentence: string;
-  needsEligibleProducts: boolean;
 }
 
 export function findActiveAllowAllRule(
@@ -253,6 +256,8 @@ export function formatPodLiveSummary(
   state: PayOnDeliveryManagementState
 ): PodLiveSummary {
   const statusLabel = state.settings.masterEnabled ? 'On' : 'Off';
+  const productsText = summarizeProducts(state.rules);
+  const locationsText = summarizeLocations(state);
   const limitsText = summarizeLimits(state);
   const hasValidEligibleProducts = state.rules.some(
     (rule) =>
@@ -266,6 +271,8 @@ export function formatPodLiveSummary(
   if (!state.settings.masterEnabled) {
     return {
       statusLabel,
+      productsText,
+      locationsText,
       limitsText,
       sentence: 'Turned off — customers pay online at checkout.',
       needsEligibleProducts: false,
@@ -274,16 +281,20 @@ export function formatPodLiveSummary(
   if (needsEligibleProducts) {
     return {
       statusLabel,
+      productsText,
+      locationsText,
       limitsText,
       sentence:
-        'Turned on, but no products are eligible yet. Tap a brand below or allow all products.',
+        'Turned on, but no products are eligible yet. Pick brands below or allow all products.',
       needsEligibleProducts: true,
     };
   }
   return {
     statusLabel,
+    productsText,
+    locationsText,
     limitsText,
-    sentence: `Active for ${summarizeProducts(state.rules)} · ${summarizeLocations(state)} · ${limitsText}`,
+    sentence: `Active for ${productsText} · ${locationsText} · ${limitsText}`,
     needsEligibleProducts: false,
   };
 }

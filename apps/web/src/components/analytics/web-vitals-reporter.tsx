@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect } from 'react';
-import { schedulePostLcpActivation } from '@/lib/dom/schedule-post-lcp-activation';
 import { reportPostHogWebVital } from '@/lib/posthog/report-web-vital';
 import { armWebVitalsPageHideFlush } from '@/lib/posthog/web-vitals-pagehide-flush';
 import { extractWebVitalAttribution } from './web-vital-attribution';
@@ -197,12 +196,9 @@ export function WebVitalsReporter({
     // Beacon queued vitals on page-hide so bounce-before-PostHog-boot
     // sessions (the slow cohort) stop dropping their metrics.
     armWebVitalsPageHideFlush();
-    return schedulePostLcpActivation(
-      () => {
-        void registerWebVitals(debug, endpoint);
-      },
-      { flushOnPageHide: true }
-    );
+    // Start observation during hydration so short visits can enqueue metrics
+    // before the existing page-hide flush runs.
+    void registerWebVitals(debug, endpoint);
   }, [debug, endpoint]);
 
   // This component doesn't render anything

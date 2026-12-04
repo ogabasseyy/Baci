@@ -49,7 +49,6 @@ jobs:
     # cannot be interrupted by CI.
     concurrency:
       group: ios-storefront-app-store-submission
-      queue: max
       cancel-in-progress: false
 
     steps:

@@ -7,6 +7,23 @@ export function SantaSavingsWalletEntry() {
   const router = useRouter();
   const { campaign } = useSantaSavings();
   const status = campaign.data;
+  if (!status && campaign.isError) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Retry Santa Savings Challenge"
+        accessibilityState={{ disabled: campaign.isFetching }}
+        disabled={campaign.isFetching}
+        onPress={() => void campaign.refetch()}
+        style={styles.walletCard}
+      >
+        <Text style={styles.bannerTitle}>Could not load the challenge.</Text>
+        <Text style={styles.bannerSubtitle}>
+          {campaign.isFetching ? 'Loading…' : 'Try again'}
+        </Text>
+      </Pressable>
+    );
+  }
   if (
     !status ||
     status.phase === 'disabled' ||

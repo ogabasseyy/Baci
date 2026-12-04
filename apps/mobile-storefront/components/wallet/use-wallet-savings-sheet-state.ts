@@ -53,16 +53,19 @@ export function useWalletSavingsGoalDisplay({
   const display = wallet && deriveWalletDisplayData(wallet, goalPin.goalId);
   // A cached wallet can omit the linked goal. Refresh it and hold the sheet
   // until it can open the named plan without falling back to another goal.
-  const missingRequestedGoal =
+  const missingRequestedGoalId =
     routeAction === 'savings' &&
-    Boolean(wallet && goalPin.routeGoalId) &&
-    goalPin.routeGoalId !== display?.activeSavingsGoal?.id;
+    wallet &&
+    goalPin.routeGoalId !== display?.activeSavingsGoal?.id
+      ? goalPin.routeGoalId
+      : undefined;
+  const missingRequestedGoal = Boolean(missingRequestedGoalId);
   const selectedGoal = missingRequestedGoal
     ? null
     : (display?.activeSavingsGoal ?? null);
   goalPin.noteShown(selectedGoal);
   useEffect(() => {
-    if (missingRequestedGoal) void refetch();
-  }, [missingRequestedGoal, refetch]);
+    if (missingRequestedGoalId) void refetch();
+  }, [missingRequestedGoalId, refetch]);
   return { display, missingRequestedGoal, selectedGoal };
 }

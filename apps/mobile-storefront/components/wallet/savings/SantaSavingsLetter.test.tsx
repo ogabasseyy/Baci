@@ -2,10 +2,12 @@ import { beforeEach, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 import type { ChatModal } from '@/components/chat/ChatModal';
-import { submitSantaLetter } from '@/lib/santa-savings';
+import { submitSantaLetter } from '@/lib/submit-santa-letter';
 import { SantaSavingsLetter } from './SantaSavingsLetter';
 
-jest.mock('@/lib/santa-savings', () => ({ submitSantaLetter: jest.fn() }));
+jest.mock('@/lib/submit-santa-letter', () => ({
+  submitSantaLetter: jest.fn(),
+}));
 
 jest.mock('@/components/chat/ChatModal', () => {
   const { Button, Text, TextInput } =
@@ -149,6 +151,19 @@ it('keeps a letter editable when current savings requires a good deed', async ()
 
   expect(await screen.findByText(/Tell me one good thing/)).toBeTruthy();
   fireEvent.press(screen.getByText('Edit letter'));
+  expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
+});
+
+it('keeps the rejected draft editable and explains how to correct it', async () => {
+  jest.mocked(submitSantaLetter).mockRejectedValueOnce(
+    Object.assign(new Error('invalid text'), {
+      code: 'SANTA_INVALID_LETTER',
+    })
+  );
+  renderLetter(false);
+  fireEvent.press(screen.getByText('Send'));
+
+  expect(await screen.findByText(/Use plain text/)).toBeTruthy();
   expect(screen.getByLabelText('Letter draft').props.value).toBe(draft);
 });
 

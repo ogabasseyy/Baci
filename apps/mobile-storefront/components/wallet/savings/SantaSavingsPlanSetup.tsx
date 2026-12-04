@@ -1,11 +1,8 @@
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Button, Text, View } from 'react-native';
-import {
-  SANTA_TARGETS,
-  type SantaPlanSetup,
-  useSantaSavings,
-} from '@/lib/santa-savings';
+import { type SantaPlanSetup, useSantaSavings } from '@/lib/santa-savings';
+import { SANTA_TARGETS } from '@/schemas/santa-savings';
 import { LegacyStartSavingsScreen } from './LegacyStartSavingsScreen';
 import { santaStyles } from './santa-savings.styles';
 
@@ -26,9 +23,14 @@ function ActiveSetup({
 }
 
 export function SantaSavingsPlanSetup({ target }: { target: string }) {
-  const { campaign, merchantId, merchantSlug, userId } = useSantaSavings();
+  // A direct setup link can have no campaign screen underneath it to refresh
+  // the Lagos date while the shopper is on the form.
+  const { campaign, isAuthInitialized, merchantId, merchantSlug, userId } =
+    useSantaSavings(true);
   const targetPercent = SANTA_TARGETS.find((value) => String(value) === target);
   const data = campaign.data;
+  if (!isAuthInitialized)
+    return <ActivityIndicator accessibilityLabel="Loading Santa plan" />;
   if (!userId || !targetPercent)
     return <Redirect href="/wallet/savings/santa" />;
   if (campaign.isError && !data) {

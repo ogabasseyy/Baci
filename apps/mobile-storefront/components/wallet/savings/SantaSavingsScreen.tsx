@@ -7,12 +7,8 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
-import {
-  SANTA_DATES,
-  SANTA_TARGETS,
-  type SantaSavingsPlan,
-  useSantaSavings,
-} from '@/lib/santa-savings';
+import { SANTA_DATES, useSantaSavings } from '@/lib/santa-savings';
+import { SANTA_TARGETS, type SantaSavingsPlan } from '@/schemas/santa-savings';
 import { SantaSavingsLetter } from './SantaSavingsLetter';
 import { santaStyles as styles } from './santa-savings.styles';
 

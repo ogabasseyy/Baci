@@ -1,17 +1,27 @@
 import { beforeEach, expect, it, jest } from '@jest/globals';
 import { render, screen } from '@testing-library/react-native';
-import { useSantaSavings } from '@/lib/santa-savings';
+import { type SantaPlanSetup, useSantaSavings } from '@/lib/santa-savings';
 import { SantaSavingsPlanSetup } from './SantaSavingsPlanSetup';
 
-jest.mock('expo-router', () => ({ Redirect: () => null }));
+jest.mock('expo-router', () => {
+  const { Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return { Redirect: () => <Text>Return to the challenge</Text> };
+});
 jest.mock('@/lib/santa-savings', () => ({
-  SANTA_TARGETS: [90],
   useSantaSavings: jest.fn(),
 }));
 jest.mock('./LegacyStartSavingsScreen', () => {
   const { Text } =
     jest.requireActual<typeof import('react-native')>('react-native');
-  return { LegacyStartSavingsScreen: () => <Text>Finish savings setup</Text> };
+  return {
+    LegacyStartSavingsScreen: ({ santa }: { santa: SantaPlanSetup }) => (
+      <>
+        <Text>Finish savings setup</Text>
+        <Text>{santa.today}</Text>
+      </>
+    ),
+  };
 });
 
 const campaign = {
@@ -22,14 +32,41 @@ const campaign = {
   autoDebitEnabled: true,
 } as const;
 
-function showCampaign(plan: object | null) {
+function showCampaign(plan: object | null, today: string = campaign.today) {
   jest.mocked(useSantaSavings).mockReturnValue({
+    isAuthInitialized: true,
     userId: 'customer-1',
-    campaign: { data: { ...campaign, plan }, isError: false },
+    campaign: { data: { ...campaign, plan, today }, isError: false },
   } as ReturnType<typeof useSantaSavings>);
 }
 
 beforeEach(() => showCampaign(null));
+
+it('waits for a persisted session before opening the selected target', () => {
+  jest.mocked(useSantaSavings).mockReturnValue({
+    isAuthInitialized: false,
+    userId: undefined,
+    campaign: { data: undefined, isError: false },
+  } as ReturnType<typeof useSantaSavings>);
+
+  const view = render(<SantaSavingsPlanSetup target="90" />);
+  expect(screen.getByLabelText('Loading Santa plan')).toBeTruthy();
+  expect(screen.queryByText('Return to the challenge')).toBeNull();
+
+  showCampaign(null);
+  view.rerender(<SantaSavingsPlanSetup target="90" />);
+  expect(screen.getByText('Finish savings setup')).toBeTruthy();
+});
+
+it('watches the server day while setup is open by itself and uses the refreshed date', () => {
+  const view = render(<SantaSavingsPlanSetup target="90" />);
+  expect(useSantaSavings).toHaveBeenLastCalledWith(true);
+  expect(screen.getByText('2026-12-07')).toBeTruthy();
+
+  showCampaign(null, '2026-12-08');
+  view.rerender(<SantaSavingsPlanSetup target="90" />);
+  expect(screen.getByText('2026-12-08')).toBeTruthy();
+});
 
 it('lets setup show its completion when a background refresh sees the new plan', () => {
   const view = render(<SantaSavingsPlanSetup target="90" />);

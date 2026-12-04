@@ -4,12 +4,10 @@ import {
   mockGetSession,
 } from '@/lib/wallet-top-up.test-utils';
 
-jest.mock('@/stores/auth-store', () => ({ useAuthStore: jest.fn() }));
-
 const { getCustomerSavingsApiClient } =
   require('@/lib/customer-savings-api') as typeof import('@/lib/customer-savings-api');
 const { submitSantaLetter } =
-  require('@/lib/santa-savings') as typeof import('@/lib/santa-savings');
+  require('@/lib/submit-santa-letter') as typeof import('@/lib/submit-santa-letter');
 
 describe('customer savings API client', () => {
   it('builds merchant identifiers from explicit values and fallback slug', () => {
@@ -86,10 +84,11 @@ describe('customer savings API client', () => {
   });
 
   it.each([
-    'SANTA_GOOD_DEED_REQUIRED',
-    'SANTA_TARGET_NOT_REACHED',
-    'SANTA_CAMPAIGN_CLOSED',
-  ])('preserves the letter conflict %s through the auth and CSRF client', async (code) => {
+    ['SANTA_GOOD_DEED_REQUIRED', 409],
+    ['SANTA_TARGET_NOT_REACHED', 409],
+    ['SANTA_CAMPAIGN_CLOSED', 409],
+    ['SANTA_INVALID_LETTER', 400],
+  ])('preserves the letter error %s through the auth and CSRF client', async (code, status) => {
     mockFetchWithTimeout
       .mockResolvedValueOnce({
         ok: true,
@@ -98,8 +97,8 @@ describe('customer savings API client', () => {
       })
       .mockResolvedValueOnce({
         ok: false,
-        status: 409,
-        json: async () => ({ code, error: 'Synthetic letter conflict' }),
+        status,
+        json: async () => ({ code, error: 'Synthetic letter error' }),
       });
 
     await expect(

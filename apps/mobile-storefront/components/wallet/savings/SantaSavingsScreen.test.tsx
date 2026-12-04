@@ -17,7 +17,6 @@ jest.mock('./SantaSavingsLetter', () => {
 });
 jest.mock('@/lib/santa-savings', () => ({
   SANTA_DATES: '7–25 December 2026',
-  SANTA_TARGETS: [80, 95],
   useSantaSavings: jest.fn(),
 }));
 

@@ -11,7 +11,8 @@ import { ChatModal } from '@/components/chat/ChatModal';
 import type { ChatMessage } from '@/components/chat/types';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
-import { type SantaSavingsPlan, submitSantaLetter } from '@/lib/santa-savings';
+import { submitSantaLetter } from '@/lib/submit-santa-letter';
+import type { SantaSavingsPlan } from '@/schemas/santa-savings';
 
 type Identity = Parameters<typeof submitSantaLetter>[0];
 
@@ -110,6 +111,11 @@ export function SantaSavingsLetter({
         error instanceof Error && 'code' in error ? error.code : null;
       if (code === 'SANTA_GOOD_DEED_REQUIRED' && !letter) {
         askForGoodDeed(message);
+      } else if (code === 'SANTA_INVALID_LETTER') {
+        addMessage(
+          'model',
+          'Use plain text and keep your letter to 1,500 characters and your good deed to 1,000 characters.'
+        );
       } else if (code === 'SANTA_TARGET_NOT_REACHED') {
         if (letter) editLetter();
         addMessage(

@@ -64,17 +64,16 @@ export async function processSavingsGoal(
   input: SavingsAutoDebitProcessDependencies,
   goal: DueSavingsGoalRow
 ): Promise<GoalChargeResult> {
+  const notDue = {
+    goalId: goal.id,
+    idempotencyKey: '',
+    reference: '',
+    reason: 'not_due',
+    status: 'skipped',
+  } as const;
   // The run timestamp determines the period key. The current campaign gates the charge.
   const periodKey = getSavingsAutoDebitPeriodKey(goal, input.now);
-  if (!periodKey) {
-    return {
-      goalId: goal.id,
-      idempotencyKey: '',
-      reference: '',
-      reason: 'not_due',
-      status: 'skipped',
-    };
-  }
+  if (!periodKey) return notDue;
 
   const remaining =
     asSavingsNumber(goal.target_amount) - asSavingsNumber(goal.current_amount);
@@ -92,7 +91,6 @@ export async function processSavingsGoal(
   const idempotencyKey = `savings:${goal.id}:${periodKey}`;
   const reference = getSavingsAutoDebitReference(goal.id, periodKey);
   const result = { goalId: goal.id, idempotencyKey, reference };
-  const notDue = { ...result, reason: 'not_due', status: 'skipped' } as const;
   const existing = await getExistingSavingsContribution(
     input.supabase,
     goal.merchant_id,
@@ -171,7 +169,8 @@ export async function processSavingsGoal(
         );
       }
     }
-    if (!allowed) return notDue;
+    // Keep the references for the transaction and contribution just cancelled.
+    if (!allowed) return { ...notDue, ...result };
   }
   let charge: PaystackResult<ChargeAuthorizationResponse>;
   try {

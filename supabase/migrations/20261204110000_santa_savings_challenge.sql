@@ -246,6 +246,9 @@ BEGIN
   v_phase := CASE WHEN v_observed_at < v_campaign.opens_at THEN 'upcoming'
     WHEN v_observed_at >= v_campaign.closes_at THEN 'closed' ELSE 'open' END;
 
+  -- The entry retains the original device for the letter after the campaign.
+  -- Once closed, the plan can report the saved verdict but canWrite stays false
+  -- even if the customer's regular savings goal later changes devices.
   SELECT jsonb_build_object(
       'goalId', e.goal_id, 'device', e.device_name, 'devicePrice', e.device_price,
       'targetPercent', e.target_percent, 'saved', g.current_amount,

@@ -217,6 +217,7 @@ export function SantaSavingsLetter({
     }
   }
 
+  // The Santa campaign credits Ekaette in the letter header.
   return (
     <ChatModal
       visible

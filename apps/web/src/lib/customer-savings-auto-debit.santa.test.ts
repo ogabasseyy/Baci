@@ -40,7 +40,19 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     expect(goalQuery.select).toHaveBeenCalledWith(
       expect.stringMatching(/\bmetadata\b/)
     );
-    expect(result).toMatchObject({ processed: 0, skipped: 1 });
+    expect(result).toMatchObject({
+      processed: 0,
+      skipped: 1,
+      results: [
+        {
+          goalId: santaGoal.id,
+          idempotencyKey: '',
+          reference: '',
+          reason: 'not_due',
+          status: 'skipped',
+        },
+      ],
+    });
     expect(supabase.rpc).not.toHaveBeenCalledWith(cutoffRpc, expect.anything());
     expect(transactionInsert).not.toHaveBeenCalled();
     expect(chargeAuthorizationFn).not.toHaveBeenCalled();
@@ -62,7 +74,20 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
       supabase: supabase as unknown as SavingsAutoDebitDatabaseClient,
     });
 
-    expect(result).toMatchObject({ processed: 0, skipped: 1, errored: 0 });
+    expect(result).toMatchObject({
+      processed: 0,
+      skipped: 1,
+      errored: 0,
+      results: [
+        {
+          goalId: santaGoal.id,
+          idempotencyKey: '',
+          reference: '',
+          reason: 'not_due',
+          status: 'skipped',
+        },
+      ],
+    });
     expect(supabase.rpc).toHaveBeenCalledWith(cutoffRpc, {
       p_goal_id: santaGoal.id,
       p_merchant_id: santaGoal.merchant_id,
@@ -121,7 +146,20 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     });
 
     expect(readSantaCutoff).toHaveBeenCalledTimes(2);
-    expect(result).toMatchObject({ processed: 0, skipped: 1, errored: 0 });
+    expect(result).toMatchObject({
+      processed: 0,
+      skipped: 1,
+      errored: 0,
+      results: [
+        {
+          goalId: santaGoal.id,
+          idempotencyKey: `savings:${santaGoal.id}:2026-12-25`,
+          reference: 'SVG-111111111111-2026-12-25',
+          reason: 'not_due',
+          status: 'skipped',
+        },
+      ],
+    });
     expect(transactionUpdate).toHaveBeenCalledWith({
       status: 'cancelled',
       updated_at: '2026-12-25T11:00:00.000Z',

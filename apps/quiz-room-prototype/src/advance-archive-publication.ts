@@ -72,17 +72,24 @@ export async function advanceArchivePublication({
       version,
       state.exclusionCursor
     );
+    const identityAliases = await rank.prepareIdentityAliases(
+      eventId,
+      page.suppressedAttemptIds,
+      page.deletedCustomerIds
+    );
     persistArchiveActivationPage(db, page, meta, version, (nextCursor) => {
+      const rankedNameChanged = rank.applyIdentityAliases(identityAliases);
       const rankChanged = rank.excludeModerated(
         page.blockedAttemptIds,
         page.blockedCustomerIds
       );
-      const needsRepublish = state.needsRepublish || rankChanged;
+      const needsRepublish =
+        state.needsRepublish || rankChanged || rankedNameChanged;
       if (nextCursor) {
         checkpoint(phase, 0, nextCursor, needsRepublish ? true : undefined);
       } else if (needsRepublish) {
         // Every shard keeps the same staged version. The coordinator's
-        // publication marker remains absent until the compact ranks are staged.
+        // publication marker remains absent until the corrected ranks and names are staged.
         db.exec(
           'DELETE FROM settlement_archive_metadata WHERE event=?',
           eventId

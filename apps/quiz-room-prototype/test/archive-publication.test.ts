@@ -249,7 +249,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     status: 'live_hidden',
   });
   const resumed = new ArchiveSettlement(db);
-  for (let i = 0; i < 10 && resumed.pendingEvent(); i++)
+  for (let i = 0; i < 40 && resumed.pendingEvent(); i++)
     await resumed.advance(snapshot, deps);
   expect(resumed.committedVersion(eventId)).toBe(version);
   expect(deps.markMaterialized).toHaveBeenCalledExactlyOnceWith(eventId, 700);

@@ -1,3 +1,4 @@
+import { quizPublicLeaderboardAlias } from './crypto';
 import type { RoomStorageBackend } from './sqlite-adapter';
 
 export interface ArchiveAttempt {
@@ -100,9 +101,39 @@ export class ArchiveRanking {
     attemptIds: readonly string[],
     customerIds: readonly string[]
   ): boolean {
-    if (!attemptIds.length && !customerIds.length) return false;
-    const affected = this.storage.exec<{ id: string; producesRank: number }>(
-      `SELECT candidate.id, best.id IS NOT NULL AS producesRank
+    const affected = this.findUnexcludedCandidates(attemptIds, customerIds);
+    if (affected.length) this.exclude(affected.map(({ id }) => id));
+    return affected.some(({ producesRank }) => producesRank === 1);
+  }
+
+  async prepareIdentityAliases(
+    eventId: string,
+    attemptIds: readonly string[],
+    customerIds: readonly string[]
+  ) {
+    const affected = this.findUnexcludedCandidates(attemptIds, customerIds);
+    const aliases = await Promise.all(
+      affected.map(async (row) => ({
+        ...row,
+        alias: await quizPublicLeaderboardAlias(eventId, row.customer),
+      }))
+    );
+    return aliases;
+  }
+
+  private findUnexcludedCandidates(
+    attemptIds: readonly string[],
+    customerIds: readonly string[]
+  ) {
+    if (!attemptIds.length && !customerIds.length) return [];
+    return this.storage.exec<{
+      id: string;
+      customer: string;
+      username: string;
+      producesRank: number;
+    }>(
+      `SELECT candidate.id, candidate.customer, best.id IS NOT NULL AS producesRank,
+         json_extract(candidate.body, '$.leaderboardUsername') AS username
        FROM archive_candidates candidate
        LEFT JOIN archive_best best ON best.customer = candidate.customer AND best.id = candidate.id
        WHERE candidate.excluded = 0 AND (
@@ -112,8 +143,27 @@ export class ArchiveRanking {
       JSON.stringify(attemptIds),
       JSON.stringify(customerIds)
     ).rows;
-    if (affected.length) this.exclude(affected.map(({ id }) => id));
-    return affected.some(({ producesRank }) => producesRank === 1);
+  }
+
+  applyIdentityAliases(
+    aliases: ReadonlyArray<{
+      id: string;
+      username: string;
+      alias: string;
+      producesRank: number;
+    }>
+  ): boolean {
+    let affectsRankedName = false;
+    for (const { id, username, alias, producesRank } of aliases) {
+      if (alias === username) continue;
+      this.storage.exec(
+        "UPDATE archive_candidates SET body=json_set(body,'$.leaderboardUsername',?) WHERE id=?",
+        alias,
+        id
+      );
+      affectsRankedName ||= producesRank === 1;
+    }
+    return affectsRankedName;
   }
 
   prepare() {

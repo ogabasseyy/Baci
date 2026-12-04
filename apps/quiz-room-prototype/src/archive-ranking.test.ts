@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type ArchiveAttempt, ArchiveRanking } from './archive-ranking';
+import { quizPublicLeaderboardAlias } from './crypto';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 
 function attempt(
@@ -77,6 +78,45 @@ describe('archive ranking', () => {
       { attemptId: 'survivor', rank: 1 },
       { attemptId: 'alternate', rank: 2 },
     ]);
+  });
+
+  it('aliases suppressed attempts and every attempt of a deleted customer without changing ranks', async () => {
+    ranking.add([
+      attempt('suppressed', { score: 9 }),
+      attempt('deleted-rank', { customerId: 'deleted' }),
+      attempt('alternate', { customerId: 'deleted', score: 7 }),
+    ]);
+    const aliases = await ranking.prepareIdentityAliases(
+      'event',
+      ['suppressed'],
+      ['deleted']
+    );
+    expect(ranking.applyIdentityAliases(aliases)).toBe(true);
+    const deletedAlias = await quizPublicLeaderboardAlias('event', 'deleted');
+    expect(ranking.page(0, 2)).toMatchObject([
+      {
+        attemptId: 'suppressed',
+        rank: 1,
+        leaderboardUsername: await quizPublicLeaderboardAlias(
+          'event',
+          'suppressed'
+        ),
+      },
+      { attemptId: 'deleted-rank', rank: 2, leaderboardUsername: deletedAlias },
+    ]);
+    ranking.exclude(['deleted-rank']);
+    expect(ranking.page(1, 1)).toMatchObject([
+      { attemptId: 'alternate', rank: 2, leaderboardUsername: deletedAlias },
+    ]);
+    expect(
+      ranking.applyIdentityAliases(
+        await ranking.prepareIdentityAliases(
+          'event',
+          ['suppressed'],
+          ['deleted']
+        )
+      )
+    ).toBe(false);
   });
 
   it('reranks from a fresh anchor after an exclusion and ignores a replayed page', () => {

@@ -6,10 +6,7 @@ import type {
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { OxygenClient } from '@/services/oxygen/client';
-import {
-  type OxygenJourneyStage,
-  trackOxygenJourney,
-} from '@/services/oxygen/journey-events';
+import { trackOxygenJourney } from '@/services/oxygen/journey-events';
 import { OxygenApplicationLoading } from './OxygenApplicationLoading';
 import { OxygenApplicationSteps } from './OxygenApplicationSteps';
 import { OxygenButton, useOxygenColors } from './OxygenFormPrimitives';
@@ -23,6 +20,7 @@ import { useOxygenBanks } from './use-oxygen-banks';
 import { useOxygenIdentityFeedback } from './use-oxygen-identity-feedback';
 export interface OxygenApplicationFlowProps {
   orderId?: string;
+  onFormStepChange?: (step: 0 | 1 | 2) => void;
   prefill?: OxygenFields;
   snapshot: OxygenRuntimeSnapshot;
   client: OxygenClient;
@@ -108,16 +106,11 @@ export function OxygenApplicationFlow(props: OxygenApplicationFlowProps) {
     snapshot.stage === 'application_required' &&
     !snapshot.state.applicationReference &&
     loaded;
-  const lastTrackedFlowStageRef = useRef<OxygenJourneyStage | null>(null);
 
   useEffect(() => {
     if (!showingApplicationSteps) return;
-    const nextStage: OxygenJourneyStage =
-      step === 0 ? 'identity' : step === 1 ? 'bank' : 'income';
-    if (lastTrackedFlowStageRef.current === nextStage) return;
-    lastTrackedFlowStageRef.current = nextStage;
-    trackOxygenJourney('stage_reached', trackingOrderId, nextStage);
-  }, [showingApplicationSteps, step, trackingOrderId]);
+    props.onFormStepChange?.(step);
+  }, [showingApplicationSteps, step, props.onFormStepChange]);
 
   useEffect(() => {
     if (

@@ -97,7 +97,7 @@ export function OxygenIdentityFields({
           label={label}
           hint={hint}
           value={fields[key]}
-          onChange={(value) => onChange({ [key]: value })}
+          onChange={(value) => onChange({ [key]: value.replace(/\D/g, '') })}
           editable={!busy}
           error={errors?.[key]}
           keyboardType="number-pad"

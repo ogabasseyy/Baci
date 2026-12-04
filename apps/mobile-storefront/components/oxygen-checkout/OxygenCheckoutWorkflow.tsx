@@ -13,10 +13,10 @@ import { OxygenApplicationLoading } from './OxygenApplicationLoading';
 import { OxygenOtp } from './OxygenOtp';
 import { OxygenWorkflowBody } from './OxygenWorkflowBody';
 import { OxygenWorkflowError } from './OxygenWorkflowError';
-import { oxygenPrebookingStep } from './oxygen-checkout-presentation';
 import type { OxygenFields } from './oxygen-form-utils';
 import { OxygenAction } from './oxygen-presentation';
 import { oxygenShowsInlineRecovery } from './oxygen-screen-layout';
+import { deriveOxygenJourneyStage } from './use-oxygen-journey-telemetry';
 import { useOxygenOtpCompletion } from './use-oxygen-otp-completion';
 import { useOxygenWorkflow } from './use-oxygen-workflow';
 
@@ -56,12 +56,22 @@ export function OxygenCheckoutWorkflow({
     capabilityUnavailable ||
     refreshing === 'recovery';
   const activated = workflow.snapshot?.stage === 'activated';
-  const currentStage: OxygenJourneyStage =
-    workflow.snapshot?.stage ?? 'loading';
+  const currentStage: OxygenJourneyStage = workflow.snapshot
+    ? deriveOxygenJourneyStage(workflow.snapshot)
+    : 'loading';
   const latestStageRef = useRef<OxygenJourneyStage>(currentStage);
-  latestStageRef.current = currentStage;
+  if (!workflow.snapshot || !workflow.controller) {
+    latestStageRef.current = currentStage;
+  }
   const lastTrackedStageRef = useRef<OxygenJourneyStage | null>(null);
   const trackedLoadFailureRef = useRef(false);
+
+  const handleStageChange = (stage: OxygenJourneyStage) => {
+    latestStageRef.current = stage;
+    if (lastTrackedStageRef.current === stage) return;
+    lastTrackedStageRef.current = stage;
+    trackOxygenJourney('stage_reached', orderId, stage);
+  };
 
   useEffect(() => {
     trackOxygenJourney('opened', orderId, latestStageRef.current);
@@ -83,22 +93,13 @@ export function OxygenCheckoutWorkflow({
 
   useEffect(() => {
     const snapshot = workflow.snapshot;
-    if (!snapshot) return;
-    // Application form steps and prebooking steps emit their own granular
-    // stage_reached events in OxygenApplicationFlow and OxygenWorkflowBody.
-    if (
-      snapshot.stage === 'application_required' &&
-      !snapshot.state.applicationReference
-    ) {
-      return;
-    }
-    if (oxygenPrebookingStep(snapshot)) {
-      return;
-    }
-    if (lastTrackedStageRef.current === snapshot.stage) return;
-    lastTrackedStageRef.current = snapshot.stage;
-    trackOxygenJourney('stage_reached', orderId, snapshot.stage);
-  }, [orderId, workflow.snapshot]);
+    if (!snapshot || workflow.controller) return;
+    const stage = deriveOxygenJourneyStage(snapshot);
+    latestStageRef.current = stage;
+    if (lastTrackedStageRef.current === stage) return;
+    lastTrackedStageRef.current = stage;
+    trackOxygenJourney('stage_reached', orderId, stage);
+  }, [orderId, workflow.snapshot, workflow.controller]);
 
   useEffect(() => {
     if (
@@ -202,6 +203,7 @@ export function OxygenCheckoutWorkflow({
             >
               <OxygenWorkflowBody
                 orderId={orderId}
+                onStageChange={handleStageChange}
                 focused={focused}
                 hostedHandlesForeground={hostedHandlesForeground}
                 selfieRetryAttempt={selfieRetryAttempt}

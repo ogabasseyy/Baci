@@ -3,7 +3,9 @@ import {
   type StorefrontAgentUiProduct,
   storefrontAgentUiContract,
 } from '@baci/shared/contracts/storefront-agent-ui';
+import z from 'zod';
 
+const PRODUCT_UUID = z.guid();
 const PRODUCT_ROUTE_SEGMENT =
   /^(?=[\p{L}\p{N}])(?=.*[\p{L}\p{N}]\p{M}*$)[\p{L}\p{N}\p{M}\p{Pd}\u2212_.]+$/u;
 
@@ -17,7 +19,9 @@ export function getChatDisplayProducts(
   >();
   for (const { products } of events) {
     for (const product of products) {
-      const slug = product.slug;
+      const slug =
+        product.slug ??
+        (PRODUCT_UUID.safeParse(product.id).success ? product.id : null);
       // Expo encodes the route parameter. Keep the catalog spelling for lookup.
       if (
         slug &&

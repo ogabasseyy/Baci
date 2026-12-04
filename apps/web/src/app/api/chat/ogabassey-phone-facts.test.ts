@@ -140,3 +140,33 @@ it('reads capacity as a phone storage axis', () => {
   expect(facts.min).toBe(350000);
   expect(facts.storage).toEqual([128]);
 });
+
+it('uses a single listing storage size for color-only variants', () => {
+  const facts = summarizePhoneFacts(
+    {
+      ...phone,
+      name: 'iPhone 16 128GB',
+      variants: [{ ...phone.variants[0], attributes: { color: 'Black' } }],
+    },
+    parsePhoneOptions('128GB in black'),
+    undefined,
+    money
+  );
+  expect(facts.min).toBe(350000);
+  expect(facts.storage).toEqual([128]);
+});
+
+it('uses a single listing finish for storage-only variants', () => {
+  const facts = summarizePhoneFacts(
+    {
+      ...phone,
+      name: 'iPhone 16 Deep Purple',
+      variants: [{ ...phone.variants[0], attributes: { storage: '128 GB' } }],
+    },
+    parsePhoneOptions('128GB in Deep Purple'),
+    undefined,
+    money
+  );
+  expect(facts.min).toBe(350000);
+  expect(facts.line).toContain('Colors: deep purple.');
+});

@@ -36,11 +36,17 @@ export function summarizePhoneFacts(
         },
       ];
   const storageOf = (variant: (typeof variants)[number]) => {
-    const { storage } = parsePhoneOptions(
-      variant.attributes.storage ?? variant.attributes.capacity ?? ''
-    );
+    const attribute = variant.attributes.storage ?? variant.attributes.capacity;
+    const storage =
+      attribute === undefined
+        ? listing.storage
+        : parsePhoneOptions(attribute).storage;
     return storage.length === 1 ? storage[0] : 0;
   };
+  const colorOf = ({ attributes }: (typeof variants)[number]) =>
+    attributes.color ??
+    attributes.colour ??
+    (listing.colors.length === 1 ? listing.colors[0] : '');
   const conditionOf = (variant: (typeof variants)[number]) =>
     variant.condition ?? listingCondition;
   const candidates = variants.filter(
@@ -49,7 +55,7 @@ export function summarizePhoneFacts(
         selection.storage.includes(storageOf(variant))) &&
       (!selection.colors.length ||
         selection.colors.includes(
-          (variant.attributes.color ?? '').toLowerCase().replace('grey', 'gray')
+          colorOf(variant).toLowerCase().replace('grey', 'gray')
         )) &&
       (!selection.conditions.length ||
         selection.conditions.includes(conditionOf(variant) ?? ''))
@@ -94,13 +100,10 @@ export function summarizePhoneFacts(
       })
     ),
   ];
-  const colors = [
-    ...new Set(
-      eligible.flatMap(({ attributes }) =>
-        attributes.color ? [attributes.color] : []
-      )
-    ),
-  ].slice(0, 8);
+  const colors = [...new Set(eligible.map(colorOf).filter(Boolean))].slice(
+    0,
+    8
+  );
   const details = [
     storage.length
       ? `Storage: ${storage.map((size) => (size >= 1024 && size % 1024 === 0 ? `${size / 1024} TB` : `${size} GB`)).join(', ')}.`

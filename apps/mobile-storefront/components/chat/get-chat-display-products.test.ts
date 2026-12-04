@@ -80,6 +80,14 @@ it('accepts a valid path at the versioned contract limit', () => {
   );
 });
 
+it('uses a product UUID as its native route when the catalog has no slug', () => {
+  const id = '123e4567-e89b-12d3-a456-426614174000';
+  const products = getChatDisplayProducts([
+    event([{ ...phone, id, slug: null }]),
+  ]);
+  expect(products[0]).toMatchObject({ id, slug: id });
+});
+
 it.each([
   'dell-–-xps',
   'Téléphone-écran',

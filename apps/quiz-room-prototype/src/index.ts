@@ -1038,6 +1038,13 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     );
   }
 
+  private async confirmAdmissionSource(eventId: string): Promise<void> {
+    this.engine.recordSourceControl(
+      eventId,
+      await readSourceControl(this.env, eventId)
+    );
+  }
+
   async alarm(): Promise<void> {
     const sourceEvent = await this.ctx.storage.get<string>(
       'source-control-event'
@@ -1047,10 +1054,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
       this.engine.isActiveUnsealedEvent(sourceEvent, Date.now())
     ) {
       try {
-        this.engine.recordSourceControl(
-          sourceEvent,
-          await readSourceControl(this.env, sourceEvent)
-        );
+        await this.confirmAdmissionSource(sourceEvent);
       } catch {
         console.warn(
           '[EventCoordinatorDO] quiz source confirmation unavailable'
@@ -1146,7 +1150,6 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         });
         if (body.sourceControlRequired) {
           await this.ctx.storage.put('source-control-event', body.eventId);
-          await this.alarmController.scheduleEarlier(Date.now() + 1);
         }
         await this.alarmController.scheduleForEndsAt(body.endsAtMs);
         return jsonResponse({ ok: true });
@@ -1240,8 +1243,25 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         const body = await readJsonBody<{
           eventId: string;
           updatedAtMs?: number;
+          refreshAdmissionSource?: boolean;
         }>(request);
         await this.alarmController.ensureForEvent(body.eventId);
+        if (
+          body.refreshAdmissionSource === true &&
+          (await this.ctx.storage.get<string>('source-control-event')) ===
+            body.eventId
+        ) {
+          try {
+            await this.confirmAdmissionSource(body.eventId);
+          } catch {
+            await this.alarmController.scheduleEarlier(Date.now() + 2000);
+            throw new QuizRoomError(
+              'QUIZ_CONTROL_STATE_UNAVAILABLE',
+              'Quiz admission source confirmation unavailable',
+              503
+            );
+          }
+        }
         return jsonResponse(
           this.engine.refreshControlStateFreshness(
             body.eventId,
@@ -1645,6 +1665,7 @@ export default {
         const body = await readJsonBody<{
           eventId: string;
           updatedAtMs?: number;
+          refreshAdmissionSource?: boolean;
         }>(request);
         if (
           typeof body.eventId !== 'string' ||
@@ -1670,6 +1691,9 @@ export default {
             body: JSON.stringify({
               eventId: body.eventId,
               updatedAtMs,
+              ...(body.refreshAdmissionSource === true && {
+                refreshAdmissionSource: true,
+              }),
             }),
           }
         );

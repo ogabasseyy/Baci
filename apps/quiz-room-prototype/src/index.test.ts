@@ -12,7 +12,7 @@ vi.mock('cloudflare:workers', () => ({
 }));
 
 import { issueEdgeAttestationChallenge } from './edge-attestation';
-import worker from './index';
+import worker, { EventCoordinatorDO } from './index';
 import { signAdmissionTicket } from './ticket';
 
 const TICKET_SECRET = 'test-ticket-secret-32-chars-minimum!';
@@ -113,6 +113,76 @@ describe('worker entrypoint (index.ts)', () => {
         retryArchiveActivation: true,
       },
     });
+  });
+
+  it('refreshes prepared admission source from the committed launch heartbeat', async () => {
+    const refreshed = {
+      confirmedAtMs: 1234,
+      cancelled: false,
+      admissionClosed: false,
+      admissionAgeBlockedCustomerIds: [],
+      revokedTesterKeys: [],
+      blockedCustomerKeys: [],
+      deletedCustomerIds: [],
+      disqualifiedAttemptIds: [],
+      suppressedAttemptIds: [],
+    };
+    const upstream = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json(refreshed));
+    try {
+      const recordSourceControl = vi.fn();
+      const scheduleEarlier = vi.fn();
+      const coordinator = Object.assign(
+        Object.create(EventCoordinatorDO.prototype),
+        {
+          ctx: { storage: { get: vi.fn().mockResolvedValue(EVENT_ID) } },
+          env: {
+            SUPABASE_URL: 'https://source.example',
+            SUPABASE_ANON_KEY: 'fixture-gateway',
+            QUIZ_BATCH_WORKER_JWT: 'fixture-jwt',
+          },
+          engine: {
+            recordSourceControl,
+            refreshControlStateFreshness: vi
+              .fn()
+              .mockReturnValue({ updatedAtMs: 1234 }),
+          },
+          alarmController: {
+            ensureForEvent: vi.fn(),
+            scheduleEarlier,
+          },
+        }
+      ) as InstanceType<typeof EventCoordinatorDO>;
+      const env = {
+        QUIZ_INTERNAL_COORDINATOR_SECRET: 'fixture-secret',
+        EVENT_COORDINATOR: createMockNamespace((request) =>
+          coordinator.fetch(request)
+        ),
+      } as never;
+      const heartbeat = (refreshAdmissionSource?: boolean) =>
+        worker.fetch(
+          new Request('https://edge.test/api/quiz/admin/heartbeat', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer fixture-secret' },
+            body: JSON.stringify({ eventId: EVENT_ID, refreshAdmissionSource }),
+          }),
+          env
+        );
+      expect((await heartbeat()).status).toBe(200);
+      expect(upstream).not.toHaveBeenCalled();
+      expect((await heartbeat(true)).status).toBe(200);
+      expect(upstream).toHaveBeenCalledTimes(1);
+      expect(recordSourceControl).toHaveBeenCalledWith(EVENT_ID, refreshed);
+      upstream.mockRejectedValueOnce(new Error('temporarily offline'));
+      expect((await heartbeat(true)).status).toBe(503);
+      expect(recordSourceControl).toHaveBeenCalledTimes(1);
+      expect(scheduleEarlier).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Number)
+      );
+    } finally {
+      upstream.mockRestore();
+    }
   });
 
   it('reports that live edge check-in is disabled before reading an admission pass', async () => {

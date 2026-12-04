@@ -69,14 +69,17 @@ describe('shared brand inventory work budget', () => {
   });
 
   it.each([
-    { merchantId: ' ', reason: 'blank' },
-    { merchantId: 'é'.repeat(128), reason: 'too large for a cache tag' },
+    { merchantId: ' ', reason: 'blank', error: 'Invalid merchant ID' },
+    {
+      merchantId: 'é'.repeat(128),
+      reason: 'too large for a cache tag',
+      error: 'Merchant ID exceeds the publication cache tag limit',
+    },
   ])('rejects a merchant ID that is $reason before caching or querying', async ({
     merchantId,
+    error,
   }) => {
-    await expect(readInventory(1000, merchantId)).rejects.toThrow(
-      'Invalid merchant ID'
-    );
+    await expect(readInventory(1000, merchantId)).rejects.toThrow(error);
     expect(getCacheTagMock()).not.toHaveBeenCalled();
     expect(readPool).not.toHaveBeenCalled();
   });

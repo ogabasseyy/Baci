@@ -277,7 +277,10 @@ export async function getCachedBrandAuthorityInventory(
   const normalizedMerchantId = normalizeMerchantId(merchantId);
   if (!normalizedMerchantId) throw new Error('Invalid merchant ID');
   const publicationTag = getMerchantPublicationIdCacheTag(normalizedMerchantId);
-  if (!publicationTag) throw new Error('Invalid merchant ID');
+  if (!publicationTag) {
+    // Do not cache a result that publish and unpublish cannot invalidate.
+    throw new Error('Merchant ID exceeds the publication cache tag limit');
+  }
 
   const result = await readCachedBrandAuthorityInventory(
     normalizedMerchantId,

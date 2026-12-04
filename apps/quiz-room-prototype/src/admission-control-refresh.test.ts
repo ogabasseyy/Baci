@@ -13,6 +13,7 @@ it('shares stale control refreshes and uses the source observation as freshness'
     sourceConfirmedAtMs: 100_000,
 
     admissionAgeBlockedCustomerIds: [],
+    admissionEmailRevisionByCustomer: {},
   };
   const fetchSnapshot = vi.fn().mockResolvedValue(Response.json(snapshot));
 

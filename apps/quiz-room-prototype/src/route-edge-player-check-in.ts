@@ -30,6 +30,12 @@ export function routeEdgePlayerCheckIn(
         'https://room.internal/internal/admission-context',
         { method: 'POST', body: JSON.stringify(subject) }
       );
+      if (response.status === 401)
+        throw new QuizRoomError(
+          'QUIZ_PASS_INVALID',
+          'Refresh your quiz player pass',
+          401
+        );
       if (!response.ok)
         throw new QuizRoomError(
           response.status === 403

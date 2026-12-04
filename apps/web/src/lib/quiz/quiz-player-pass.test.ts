@@ -14,6 +14,7 @@ it('signs a seven-day pass with event-scoped email and device binding', () => {
     leaderboardUsername: 'Player',
     mode: 'live' as const,
     normalizedEmail: 'player@example.test',
+    emailIdentityRevision: 12,
   };
   const fingerprint = 'synthetic-fingerprint';
   const issuedAtMs = 1_800_000_000_000;

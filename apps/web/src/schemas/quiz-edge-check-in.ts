@@ -52,4 +52,7 @@ export const quizEdgePassSubjectSchema = quizEdgeAdmissionRpcResultSchema
     mode: true,
     leaderboardUsername: true,
   })
-  .extend({ normalizedEmail: z.string().min(1) });
+  .extend({
+    normalizedEmail: z.string().min(1),
+    emailIdentityRevision: z.number().int().nonnegative(),
+  });

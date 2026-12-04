@@ -2,6 +2,7 @@ export interface QuizControlStateSnapshot {
   version: number;
   sourceConfirmedAtMs?: number;
   admissionAgeBlockedCustomerIds?: readonly string[];
+  admissionEmailRevisionByCustomer?: Readonly<Record<string, number>>;
   sourceControlRequired?: boolean;
   admissionClosed?: boolean;
   privacyRevision?: number;

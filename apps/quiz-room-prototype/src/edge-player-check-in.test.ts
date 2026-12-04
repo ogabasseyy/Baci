@@ -15,6 +15,7 @@ const subject = {
   mode: 'live' as const,
   leaderboardUsername: 'Player',
   normalizedEmail: 'player@example.com',
+  emailIdentityRevision: 12,
 };
 it('binds a verified bearer and device to the pass, checks current rules, then mints a room-scoped ticket from the durable admission', async () => {
   const secret = 'test-secret';
@@ -97,6 +98,7 @@ it('binds a verified bearer and device to the pass, checks current rules, then m
       customerId: 'customer',
       userId: 'user',
       admissionId: 'admission',
+      emailIdentityRevision: 12,
     });
     expect(admit).toHaveBeenCalledWith(
       expect.objectContaining({

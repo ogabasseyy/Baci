@@ -134,6 +134,7 @@ describe('player pass prewarming', () => {
           mode: 'live',
           leaderboardUsername: 'Player',
           normalizedEmail: 'player@example.com',
+          emailIdentityRevision: 12,
         },
         error: null,
       });

@@ -61,6 +61,8 @@ export class CustomerAdmissionDO extends DurableObject<AdmissionBindings> {
     let r = await this.ctx.storage.get<Reservation>('reservation');
     if (r && r.phase !== 'released' && r.input.deviceHash !== input.deviceHash)
       return fail('QUIZ_DEVICE_MISMATCH');
+    if (r && r.phase !== 'released' && r.input.emailHash !== input.emailHash)
+      return fail('QUIZ_ADMISSION_EMAIL_CHANGED');
     if (r?.phase === 'releasing') {
       await this.release(r);
     }

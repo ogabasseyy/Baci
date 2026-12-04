@@ -125,6 +125,7 @@ describe('worker entrypoint (index.ts)', () => {
       cancelled: false,
       admissionClosed: false,
       admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
       revokedTesterKeys: [],
       blockedCustomerKeys: [],
       deletedCustomerIds: [],
@@ -201,6 +202,7 @@ describe('worker entrypoint (index.ts)', () => {
       ...createEmptyControlState(now),
       sourceConfirmedAtMs: now,
       admissionAgeBlockedCustomerIds: [subject.customerId],
+      admissionEmailRevisionByCustomer: {},
     };
     const controlState = new QuizControlStateStore(state);
     const refreshAdmissionControl = vi.fn();
@@ -221,6 +223,7 @@ describe('worker entrypoint (index.ts)', () => {
       ...state,
       version: state.version + 1,
       admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
     });
     expect((await room.fetch(request())).status).toBe(200);
   });

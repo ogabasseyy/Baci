@@ -20,6 +20,7 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
     sourceConfirmedAtMs: endsAtMs - 30000,
 
     admissionAgeBlockedCustomerIds: [],
+    admissionEmailRevisionByCustomer: {},
   });
   const room = new QuizRoomEngine({
     roomId: 'r',
@@ -112,6 +113,7 @@ it('refuses a previously admitted player at room start after source expiry or cu
     sourceConfirmedAtMs: nowMs - 60001,
 
     admissionAgeBlockedCustomerIds: [],
+    admissionEmailRevisionByCustomer: {},
   });
   const ticket = makeTicket();
   const room = new QuizRoomEngine({
@@ -138,6 +140,7 @@ it('refuses a previously admitted player at room start after source expiry or cu
       sourceConfirmedAtMs: nowMs,
 
       admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
       blockedCustomerKeys: [`${config.eventId}:${ticket.customerId}`],
     });
     expect(start).toThrow('Admission unavailable');
@@ -146,6 +149,7 @@ it('refuses a previously admitted player at room start after source expiry or cu
       sourceConfirmedAtMs: nowMs,
 
       admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
     });
     expect(start().status).toBe('in_progress');
   } finally {

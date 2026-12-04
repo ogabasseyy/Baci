@@ -8,6 +8,7 @@ export interface PlayerPass {
   customerId: string;
   deviceHash: string;
   emailHash: string;
+  emailIdentityRevision?: number;
   deviceBinding: string;
   roomId: string;
   roomIndex: number;
@@ -16,6 +17,8 @@ export interface PlayerPass {
   issuedAtMs: number;
   expiresAtMs: number;
 }
+const ALLOWED_ORIGIN_CLOCK_SKEW_MS = 30_000;
+
 export async function verifyPlayerPass(
   token: string | null,
   secret: string,
@@ -42,7 +45,8 @@ export async function verifyPlayerPass(
     !pass ||
     !Number.isSafeInteger(pass.issuedAtMs) ||
     !Number.isSafeInteger(pass.expiresAtMs) ||
-    nowMs < pass.issuedAtMs ||
+    nowMs + ALLOWED_ORIGIN_CLOCK_SKEW_MS < pass.issuedAtMs ||
+    pass.expiresAtMs <= pass.issuedAtMs ||
     nowMs >= pass.expiresAtMs ||
     pass.expiresAtMs - pass.issuedAtMs > 7 * 86400000 ||
     pass.mode !== 'live' ||
@@ -57,6 +61,9 @@ export async function verifyPlayerPass(
     !pass.userId ||
     !pass.deviceBinding ||
     !pass.emailHash ||
+    (pass.emailIdentityRevision !== undefined &&
+      (!Number.isSafeInteger(pass.emailIdentityRevision) ||
+        pass.emailIdentityRevision < 0)) ||
     !pass.customerId
   )
     throw invalid();

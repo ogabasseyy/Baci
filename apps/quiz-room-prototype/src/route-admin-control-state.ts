@@ -31,6 +31,7 @@ export async function routeAdminControlState(
   const {
     sourceConfirmedAtMs: _sourceConfirmation,
     admissionAgeBlockedCustomerIds: _admissionAgeBlocks,
+    admissionEmailRevisionByCustomer: _admissionEmailRevisions,
     privacyRevision: _privacyRevision,
     ...authoritativeSnapshot
   } = snapshot;

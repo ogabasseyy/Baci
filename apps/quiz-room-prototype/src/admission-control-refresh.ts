@@ -10,10 +10,14 @@ export class RoomAdmissionControlRefresh {
     fetchSnapshot: () => Promise<Response>,
     nowMs = Date.now()
   ) {
-    const { sourceConfirmedAtMs: confirmed, admissionAgeBlockedCustomerIds } =
-      control.getSnapshot();
+    const {
+      sourceConfirmedAtMs: confirmed,
+      admissionAgeBlockedCustomerIds,
+      admissionEmailRevisionByCustomer,
+    } = control.getSnapshot();
     if (
       Array.isArray(admissionAgeBlockedCustomerIds) &&
+      admissionEmailRevisionByCustomer &&
       confirmed &&
       confirmed <= nowMs &&
       nowMs - confirmed <= 30_000

@@ -38,6 +38,21 @@ describe('durable admission saga', () => {
       admitEdgeCustomer(env, { ...player('a'), deviceHash: 'other' })
     ).rejects.toMatchObject({ code: 'QUIZ_DEVICE_MISMATCH' });
   });
+  it('keeps the original email claim after an admitted player changes their verified email', async () => {
+    const { env } = runtime();
+    const playerA = player('a');
+    await admitEdgeCustomer(env, playerA);
+    await expect(
+      admitEdgeCustomer(env, { ...playerA, emailHash: 'changed-email' })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_ADMISSION_EMAIL_CHANGED',
+      status: 409,
+    });
+    await expect(
+      admitEdgeCustomer(env, { ...player('b'), emailHash: playerA.emailHash })
+    ).rejects.toMatchObject({ code: 'QUIZ_EMAIL_CLAIMED', status: 409 });
+  });
+
   it('fences an offline room before spending its unused capacity elsewhere', async () => {
     const { env, ROOM_SLOT, SLOT_ALLOCATOR } = runtime();
     const old = await SLOT_ALLOCATOR.getByName('event').grant(

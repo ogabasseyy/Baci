@@ -50,6 +50,7 @@ export interface QuizAdmissionTicket {
   leaderboardUsername: string;
   expiresAtMs: number;
   admissionId?: string;
+  emailIdentityRevision?: number;
   mode?: QuizMode;
   issuedAtMs?: number;
 }

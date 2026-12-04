@@ -6,7 +6,12 @@ import {
 
 export function assertAdmissionEligible(
   source: QuizControlStateSnapshot | QuizControlStateStore | null,
-  subject: { eventId: string; customerId: string; userId: string },
+  subject: {
+    eventId: string;
+    customerId: string;
+    userId: string;
+    emailIdentityRevision?: number;
+  },
   nowMs: number
 ) {
   const state =
@@ -15,6 +20,7 @@ export function assertAdmissionEligible(
   if (
     !state ||
     !Array.isArray(state.admissionAgeBlockedCustomerIds) ||
+    !state.admissionEmailRevisionByCustomer ||
     typeof confirmed !== 'number' ||
     !Number.isSafeInteger(confirmed) ||
     confirmed <= 0 ||
@@ -40,4 +46,12 @@ export function assertAdmissionEligible(
     index.isTesterRevoked(subject.eventId, subject.userId)
   )
     throw new QuizRoomError('QUIZ_FORBIDDEN', 'Admission unavailable', 403);
+  const observedEmailRevision =
+    state.admissionEmailRevisionByCustomer[subject.customerId] ?? 0;
+  if ((subject.emailIdentityRevision ?? 0) < observedEmailRevision)
+    throw new QuizRoomError(
+      'QUIZ_PASS_INVALID',
+      'Refresh your quiz player pass',
+      401
+    );
 }

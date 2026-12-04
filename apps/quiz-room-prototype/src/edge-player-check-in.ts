@@ -32,7 +32,10 @@ export async function edgePlayerCheckIn(
   env: CheckInEnv,
   readRoom: (
     roomId: string,
-    subject: Pick<PlayerPass, 'eventId' | 'userId' | 'customerId'>
+    subject: Pick<
+      PlayerPass,
+      'eventId' | 'userId' | 'customerId' | 'emailIdentityRevision'
+    >
   ) => Promise<AdmissionRoomConfig>
 ) {
   if (request.headers.get('X-Baci-Quiz-Contract') !== '2')
@@ -120,6 +123,7 @@ export async function edgePlayerCheckIn(
     eventId,
     userId: user.userId,
     customerId: pass.customerId,
+    emailIdentityRevision: pass.emailIdentityRevision,
   });
   const nowMs = Date.now();
   if (
@@ -155,6 +159,7 @@ export async function edgePlayerCheckIn(
       merchantId: pass.merchantId,
       roomId: admission.roomId,
       admissionId: admission.admissionId,
+      emailIdentityRevision: pass.emailIdentityRevision,
       leaderboardUsername: pass.leaderboardUsername,
       deviceHash: pass.deviceHash,
       mode: pass.mode,

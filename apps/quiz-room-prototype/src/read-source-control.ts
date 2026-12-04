@@ -5,6 +5,10 @@ const sourceSchema = z.object({
   cancelled: z.boolean(),
   admissionClosed: z.boolean(),
   admissionAgeBlockedCustomerIds: z.array(z.string()),
+  admissionEmailRevisionByCustomer: z.record(
+    z.string(),
+    z.number().int().positive()
+  ),
   revokedTesterKeys: z.array(z.string()),
   blockedCustomerKeys: z.array(z.string()),
   deletedCustomerIds: z.array(z.string()),

@@ -344,6 +344,7 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
           eventId: string;
           customerId: string;
           userId: string;
+          emailIdentityRevision?: number;
         }>(request);
         await this.refreshAdmissionControl(config.eventId);
         assertAdmissionEligible(this.controlState, subject, Date.now());

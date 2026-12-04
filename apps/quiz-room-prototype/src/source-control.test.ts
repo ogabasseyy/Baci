@@ -23,6 +23,7 @@ it('refreshes authorization only from a newer upstream observation, including wh
       cancelled: false,
       admissionClosed: false,
       admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
       revokedTesterKeys: [],
       blockedCustomerKeys: [],
       deletedCustomerIds: [],

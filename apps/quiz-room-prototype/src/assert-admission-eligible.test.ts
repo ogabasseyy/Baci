@@ -14,6 +14,7 @@ it('suspends admission after the source stops while the coordinator keeps refres
     sourceConfirmedAtMs: 1000,
 
     admissionAgeBlockedCustomerIds: [],
+    admissionEmailRevisionByCustomer: {},
   });
   const subject = { eventId: 'event', customerId: 'customer', userId: 'user' };
   expect(() =>
@@ -37,6 +38,7 @@ it('blocks admission only for an exact age marker with a complete fresh observat
   const base = {
     ...createEmptyControlState(1_000),
     sourceConfirmedAtMs: 1_000,
+    admissionEmailRevisionByCustomer: {},
   };
   expect(() => assertAdmissionEligible(base, subject, 1_001)).toThrow('stale');
   expect(() =>
@@ -52,4 +54,39 @@ it('blocks admission only for an exact age marker with a complete fresh observat
     'Admission unavailable'
   );
   expect(corrected.blockedCustomerKeys).toEqual([]);
+});
+
+it('requires a new signed pass after a newer email revision is observed for the customer', () => {
+  const state = {
+    ...createEmptyControlState(1_000),
+    sourceConfirmedAtMs: 1_000,
+    admissionAgeBlockedCustomerIds: [],
+    admissionEmailRevisionByCustomer: { customer: 12 },
+  };
+  const subject = { eventId: 'event', customerId: 'customer', userId: 'user' };
+  expect(() => assertAdmissionEligible(state, subject, 1_001)).toThrow(
+    'Refresh your quiz player pass'
+  );
+  expect(() =>
+    assertAdmissionEligible(
+      state,
+      { ...subject, emailIdentityRevision: 11 },
+      1_001
+    )
+  ).toThrow('Refresh your quiz player pass');
+  expect(() =>
+    assertAdmissionEligible(
+      state,
+      { ...subject, emailIdentityRevision: 12 },
+      1_001
+    )
+  ).not.toThrow();
+  expect(() =>
+    assertAdmissionEligible(
+      state,
+      { ...subject, customerId: 'different-customer' },
+      1_001
+    )
+  ).not.toThrow();
+  expect(state.blockedCustomerKeys).toEqual([]);
 });

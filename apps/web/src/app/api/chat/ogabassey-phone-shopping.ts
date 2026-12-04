@@ -47,13 +47,11 @@ export async function answerPhoneShopping(input: {
     budget.price ??
     resolveConversationBudgetLimit(input.messages, input.currency, 'phone');
   const { topic } = intent;
-  if (
+  const qualitativeComparison =
     topic &&
     intent.targets.length === 2 &&
-    !budgetLimit &&
-    /\b(?:best|better|stronger|longer|faster|superior)\b/i.test(intent.latest)
-  )
-    return null;
+    /\b(?:best|better|stronger|longer|faster|superior)\b/i.test(intent.latest);
+  if (qualitativeComparison && !budgetLimit) return null;
   const named = matchOgabasseyPhoneModels(intent.latest);
   const clauses =
     named.length === 2 && intent.targets.length === 2
@@ -230,6 +228,7 @@ export async function answerPhoneShopping(input: {
   const [first, second] = results;
   const firstAvailable = first?.facts?.min !== undefined;
   const secondAvailable = second?.facts?.min !== undefined;
+  if (qualitativeComparison && firstAvailable === secondAvailable) return null;
   const comparingStorage =
     /\b(?:which|compare|more|most|larger)\b/i.test(intent.latest) &&
     /\bstorage\b/i.test(intent.latest);
@@ -269,7 +268,9 @@ export async function answerPhoneShopping(input: {
   } else if (second && firstAvailable !== secondAvailable) {
     const available = firstAvailable ? first : second;
     lines.push(
-      `If you’re buying now, ${available.productName} is the option I could confirm for your request.`
+      qualitativeComparison
+        ? `I can confirm ${available.productName} fits your budget. I couldn’t verify which phone is better for that feature.`
+        : `If you’re buying now, ${available.productName} is the option I could confirm for your request.`
     );
   }
   if (topic) {

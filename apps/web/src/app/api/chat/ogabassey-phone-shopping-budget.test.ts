@@ -106,6 +106,32 @@ it('expires a phone budget after an unrelated question', async () => {
   expect(reply?.events[0].products).toMatchObject([{ id: 'iphone' }]);
 });
 
+it('defers a camera recommendation when both phones meet the budget', async () => {
+  const reply = await answerPhoneShopping({
+    messages: [
+      user(
+        'Which has the better camera under ₦600,000, iPhone 16 or Galaxy S22 Ultra?'
+      ),
+    ],
+    currency: 'NGN',
+    search: async (name) =>
+      name === 'iphone 16' ? [expensivePhone] : [cheaperPhone],
+    inspect: async (slug) => ({
+      name:
+        slug === expensivePhone.slug ? expensivePhone.name : cheaperPhone.name,
+      slug,
+      currency: 'NGN',
+      price:
+        slug === expensivePhone.slug
+          ? expensivePhone.price
+          : cheaperPhone.price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply).toBeNull();
+});
+
 it.each([
   ['iPhone 16 LCD Screen', null],
   ['iPhone 16 battery', 'Screens'],

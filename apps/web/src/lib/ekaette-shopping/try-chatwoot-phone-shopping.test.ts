@@ -68,6 +68,24 @@ it('hands control back to Chatwoot when the shared shopping turn fails', async (
   ).resolves.toBeNull();
 });
 
+it('hands off when the catalog was unavailable to the shopping turn', async () => {
+  mock.run.mockResolvedValueOnce({
+    reply: {
+      text: 'The catalog is unavailable.',
+      events: [],
+      catalogChecked: false,
+    },
+  });
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [],
+      question: 'Is the iPhone 15 in stock?',
+      deadlineMs: Date.now() + 15000,
+    })
+  ).resolves.toEqual({ ok: false, reason: 'unavailable' });
+});
+
 it('skips the engine when the deadline expired or the shop is outside the rollout', async () => {
   mock.run.mockClear();
   const input = {

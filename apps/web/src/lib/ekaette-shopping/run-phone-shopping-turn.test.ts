@@ -188,6 +188,21 @@ it('does not silently substitute a model selected by the planner for an explicit
   expect(mock.search).not.toHaveBeenCalled();
 });
 
+it('rejects an unsolicited extra model even when the named phone is present', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'recommend',
+    targets: [plan.targets[0], { ...plan.targets[0], model: 'Galaxy S24' }],
+  });
+  await expect(
+    runPhoneShoppingTurn({
+      ...options(),
+      messages: [user('How much is iPhone 15?')],
+    })
+  ).resolves.toBeNull();
+  expect(mock.search).not.toHaveBeenCalled();
+});
+
 it.each([
   ['iPhone 16', 'Samsung Galaxy S24'],
   ['Samsung Galaxy S24', 'iPhone 15'],

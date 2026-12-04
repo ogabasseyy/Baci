@@ -32,12 +32,11 @@ function matchesNamedPhones(
   named: ReturnType<typeof matchOgabasseyPhoneModels>,
   targets: string[]
 ) {
-  if (named.length > 1)
-    return (
-      named.length === targets.length &&
-      named.every(({ model }, index) => targets[index] === model)
-    );
-  return !named.length || !targets.length || targets.includes(named[0].model);
+  if (!named.length || (named.length === 1 && !targets.length)) return true;
+  return (
+    named.length === targets.length &&
+    named.every(({ model }, index) => targets[index] === model)
+  );
 }
 
 export async function runPhoneShoppingTurn(input: {

@@ -36,6 +36,7 @@ export type ArchiveSettlementStep = {
     | 'complete'
     | 'cancelled_receipts'
     | 'cancelled_metadata'
+    | 'published'
     | 'done';
   version?: string;
   sealsValidated?: true;
@@ -45,6 +46,7 @@ export type ArchiveSettlementStep = {
   exclusionCursor?: string;
   needsRepublish?: boolean;
   privacyRevision?: number;
+  participantCount?: number;
 };
 export interface ArchiveSettlementServices {
   read(key: string): Promise<string>;
@@ -86,14 +88,14 @@ export class ArchiveSettlement {
   committedVersion(event: string): string | null {
     return (
       this.db.exec<{ version: string }>(
-        "SELECT json_extract(state,'$.version') AS version FROM settlement_archive_job WHERE event=? AND json_extract(state,'$.phase')='done'",
+        "SELECT json_extract(state,'$.version') AS version FROM settlement_archive_job WHERE event=? AND json_extract(state,'$.phase') IN ('published','done')",
         event
       ).rows[0]?.version ?? null
     );
   }
   publishedEvent(eventId: string) {
     const row = this.db.exec<{ state: string }>(
-      "SELECT state FROM settlement_archive_job WHERE event=? AND json_extract(state,'$.phase')='done'",
+      "SELECT state FROM settlement_archive_job WHERE event=? AND json_extract(state,'$.phase') IN ('published','done')",
       eventId
     ).rows[0];
     if (!row) return null;
@@ -121,6 +123,29 @@ export class ArchiveSettlement {
     const version = event.manifestChecksumSha256;
     if (state.version && state.version !== version)
       throw new Error('Archive settlement publication version changed');
+    const replaceState = (nextState: ArchiveSettlementStep) => {
+      const updated = this.db.exec(
+        'UPDATE settlement_archive_job SET state=? WHERE event=? AND state=? RETURNING id',
+        JSON.stringify(nextState),
+        eventId,
+        row.state
+      );
+      // A stale step must roll back any writes in its checkpoint transaction.
+      if (updated.rows.length !== 1)
+        throw new Error('Archive settlement step changed');
+    };
+    if (state.phase === 'published') {
+      const participantCount = state.participantCount;
+      if (
+        typeof participantCount !== 'number' ||
+        !Number.isSafeInteger(participantCount) ||
+        participantCount < 0
+      )
+        throw new Error('Invalid archive participant count');
+      await deps.markMaterialized(eventId, participantCount);
+      replaceState({ ...state, phase: 'done' });
+      return;
+    }
     const save = (
       phase: ArchiveSettlementStep['phase'],
       cursor: number,
@@ -130,25 +155,17 @@ export class ArchiveSettlement {
       needsRepublish = state.needsRepublish,
       privacyRevision = state.privacyRevision
     ) => {
-      const updated = this.db.exec(
-        'UPDATE settlement_archive_job SET state=? WHERE event=? AND state=? RETURNING id',
-        JSON.stringify({
-          phase,
-          cursor,
-          awards,
-          version,
-          sealsValidated: true,
-          part,
-          exclusionCursor,
-          needsRepublish,
-          privacyRevision,
-        }),
-        eventId,
-        row.state
-      );
-      // A stale step must roll back any writes in its checkpoint transaction.
-      if (updated.rows.length !== 1)
-        throw new Error('Archive settlement step changed');
+      replaceState({
+        phase,
+        cursor,
+        awards,
+        version,
+        sealsValidated: true,
+        part,
+        exclusionCursor,
+        needsRepublish,
+        privacyRevision,
+      });
     };
     const beginCancellation = state.phase.startsWith('cancelled_')
       ? !state.sealsValidated

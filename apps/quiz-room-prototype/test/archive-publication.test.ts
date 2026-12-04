@@ -202,7 +202,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     metadata: async (n: number, meta: PublishedShardEventMetadata) =>
       getShard(`event:shard:${n}`).materializeResultsBatch(meta, []),
     markMaterialized: vi.fn(async (id: string, participantCount: number) => {
-      expect(job.committedVersion(id)).toBeNull();
+      expect(job.committedVersion(id)).toBe(version);
       getShard(`${id}:shard:0`).recordMaterializationProgress(
         id,
         participantCount,

@@ -137,9 +137,8 @@ export async function advanceArchivePublication({
       return;
     }
   }
-  await deps.markMaterialized(eventId, meta.participantCount);
   persistArchiveActivationPage(db, null, meta, version, () => {
-    checkpoint('done', 0);
+    checkpoint('published', 0);
     return true;
   });
 }

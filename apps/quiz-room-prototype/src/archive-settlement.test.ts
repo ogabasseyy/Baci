@@ -55,7 +55,7 @@ function services() {
   };
 }
 
-it('resumes the completion marker after a failed write without repeating the shard tombstone', async () => {
+it('retries completion reporting without undoing the published shard tombstone', async () => {
   const db = new NodeSqliteAdapter(':memory:');
   try {
     const job = new ArchiveSettlement(db);
@@ -66,18 +66,23 @@ it('resumes the completion marker after a failed write without repeating the sha
     await job.advance(event, deps);
     await job.advance(event, deps);
     await job.advance(event, deps);
-    await expect(job.advance(event, deps)).rejects.toThrow('Shard unavailable');
     expect(job.publishedEvent(event.eventId)).toBeNull();
+    await job.advance(event, deps);
+    const published = {
+      eventStatus: 'cancelled',
+      publishedAtMs: seal.persistedCloseAtMs,
+      publicationVersion: event.manifestChecksumSha256,
+    };
+    expect(job.publishedEvent(event.eventId)).toEqual(published);
+    expect(deps.markMaterialized).not.toHaveBeenCalled();
+    await expect(job.advance(event, deps)).rejects.toThrow('Shard unavailable');
+    expect(job.publishedEvent(event.eventId)).toEqual(published);
     expect(job.pendingEvent()).toBe(event.eventId);
 
     const resumed = new ArchiveSettlement(db);
     await resumed.advance(event, deps);
     expect(resumed.pendingEvent()).toBeNull();
-    expect(resumed.publishedEvent(event.eventId)).toEqual({
-      eventStatus: 'cancelled',
-      publishedAtMs: seal.persistedCloseAtMs,
-      publicationVersion: event.manifestChecksumSha256,
-    });
+    expect(resumed.publishedEvent(event.eventId)).toEqual(published);
     expect(deps.metadata).toHaveBeenCalledOnce();
     expect(deps.markMaterialized).toHaveBeenNthCalledWith(2, event.eventId, 0);
     expect(deps.rpc).toHaveBeenCalledWith(

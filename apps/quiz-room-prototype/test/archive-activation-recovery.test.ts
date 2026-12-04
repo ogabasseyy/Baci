@@ -128,6 +128,9 @@ it('keeps results staged through the regulatory check and resumable privacy scan
         'b8400000-0000-4000-8000-000000000001',
       ],
     });
+    expect(job.pendingEvent()).toBe(eventId);
+    expect(deps.markMaterialized).not.toHaveBeenCalled();
+    await new ArchiveSettlement(db).advance(snapshot, deps);
     expect(job.pendingEvent()).toBeNull();
     expect(rpc.mock.calls.slice(0, 2)).toEqual([
       [

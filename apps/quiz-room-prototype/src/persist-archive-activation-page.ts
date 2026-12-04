@@ -52,9 +52,10 @@ function recordArchivePublication(
   status: PublishedShardEventMetadata['eventStatus']
 ) {
   db.exec(
-    "UPDATE settlement_archive_job SET state=json_set(state,'$.publishedAtMs',?,'$.eventStatus',?) WHERE event=?",
+    "UPDATE settlement_archive_job SET state=json_set(state,'$.publishedAtMs',?,'$.eventStatus',?,'$.participantCount',?) WHERE event=?",
     meta.publishedAtMs,
     status,
+    status === 'cancelled' ? 0 : meta.participantCount,
     meta.eventId
   );
   // The signed R2 archive remains the recovery source.

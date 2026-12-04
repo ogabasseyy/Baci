@@ -22,6 +22,7 @@ const SAFE_RETRY_REASONS = new Set([
   'Invalid archive part',
   'Invalid archive root',
   'Invalid candidate continuation',
+  'Invalid archive participant count',
   'Invalid signed room seal',
   'Invalid settlement response',
   'Missing archived event identity',

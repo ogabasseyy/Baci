@@ -3,6 +3,8 @@ import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context
 
 const COMMERCE_ACTION =
   /\b(?:cart|checkout|orders?|payments?|paid|pay|transfer|bank|cancel\w*|refund\w*|returns?|exchange\w*|receipt|tracking|track|shipping|parcel|package|arriv\w*|deliver\w*|warrant(?:y|ies)|instal{1,2}ments?|add\s+(?:it|this|that|them|these|those|one))\b/i;
+const ASSISTANT_ORDER_CONTEXT =
+  /\b(?:cart|checkout|payments?|paid|pay|bank transfer|refund\w*|receipt|tracking(?:\s+number)?|parcel|delivery address|(?:your|my|existing|previous|recent|cancelled|confirmed|pending)\s+orders?|orders?\s+(?:number|reference|status|history|in your account))\b|\border\s+#\w+/i;
 const PERSONAL_DETAILS =
   /\b(?:(?:your|the)\s+(?:[\p{L}-]+\s+){0,3}(?:name|phone|address|email|number|details)|recipient|beneficiary)\b/iu;
 const REQUEST_WORD =
@@ -12,7 +14,7 @@ const INDEPENDENT_TOPIC =
 const LIKELY_PERSONAL =
   /\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|number|account|password|pin|otp)\b/i;
 const LONG_NUMBER = /(?:\d[\s().+-]*){7,}/;
-const MARKED_NAIRA_AMOUNT = /₦\s*\d|\bngn\s*\d|\d\s+naira\b/i;
+const MARKED_NAIRA_AMOUNT = /₦\s*\d|\bngn\s*\d|\bn(?=\d)|\d\s+naira\b/i;
 const EXPLICIT_PHONE =
   /\b(?:my|our)\s+(?:phone|mobile|number)(?:\s+number)?\s*(?:is|:|=)\s*\+?\d(?:[\s().+-]*\d){6,14}\b/i;
 const ASSISTANT_PHONE_DECLARATION =
@@ -88,7 +90,7 @@ function isolatesShoppingHistory(message: {
     );
   if (message.role === 'system') return false;
   const text = assistantText(message.content);
-  return COMMERCE_ACTION.test(text) || isSensitiveAssistantText(text);
+  return ASSISTANT_ORDER_CONTEXT.test(text) || isSensitiveAssistantText(text);
 }
 
 export function getOgabasseyShoppingHistory(

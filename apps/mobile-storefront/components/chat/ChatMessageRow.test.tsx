@@ -19,6 +19,42 @@ const baseMessage: ChatMessage = {
 };
 
 describe('ChatMessageRow', () => {
+  it('keeps the answer readable when a product slug cannot be opened', () => {
+    render(
+      <ChatMessageRow
+        item={{
+          ...baseMessage,
+          text: 'The iPhone 11 is available.',
+          events: [
+            {
+              type: 'present_products',
+              intent: 'details',
+              title: 'Phone',
+              products: [
+                {
+                  id: 'iphone-11',
+                  name: 'iPhone 11',
+                  price: 250000,
+                  stock: 1,
+                  slug: '../checkout',
+                  brand: null,
+                  category: null,
+                  description: null,
+                  imageUrl: null,
+                  manageStock: true,
+                  hasVariants: false,
+                },
+              ],
+            },
+          ],
+        }}
+        santaMode={false}
+        colors={colors}
+      />
+    );
+    expect(screen.getByText('The iPhone 11 is available.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /View iPhone/ })).toBeNull();
+  });
   it('renders the AI avatar for assistant messages', () => {
     const { UNSAFE_getByProps } = render(
       <ChatMessageRow item={baseMessage} santaMode={false} colors={colors} />

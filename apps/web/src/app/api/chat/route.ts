@@ -163,7 +163,8 @@ export async function POST(req: Request) {
       chatProvider,
       remainingRouteMs
     );
-    if (fastResponse) return fastResponse;
+    if (fastResponse)
+      return withChatTenantHeader(fastResponse, tenant.merchantSlug);
     const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
     const shouldTryOllama =
       chatProvider === 'auto' || chatProvider === 'ollama';

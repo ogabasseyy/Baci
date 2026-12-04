@@ -212,6 +212,9 @@ describe('POST /api/chat/santa', () => {
     );
     const text = await response.text();
     expect(text).toBe('Ho ho ho!');
+    expect(response.headers.get('x-baci-santa-merchant-slug')).toBe(
+      'demo-store'
+    );
   });
 
   it('sanitizes user messages via sanitizeHtml', async () => {

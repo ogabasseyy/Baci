@@ -217,6 +217,26 @@ it('uses displayed card order through an intervening courtesy exchange', () => {
 });
 
 it.each([
+  'In stock.',
+  'Out of stock for immediate order.',
+])('keeps named phone context after an ordinary reply: %s', (reply) => {
+  const history = [
+    user('iPhone 11'),
+    {
+      role: 'assistant' as const,
+      content: appendStorefrontChatCardContext(reply, [
+        [{ id: 'iphone-11', name: 'iPhone 11' }],
+      ]),
+    },
+    user('What about the camera?'),
+  ];
+  expect(getOgabasseyShoppingHistory(history)).toEqual(history);
+  expect(
+    resolvePhoneIntent(getOgabasseyShoppingHistory(history))?.targets
+  ).toEqual(['iphone 11']);
+});
+
+it.each([
   'Compare iPhone 15 vs OnePlus 12',
   'Compare OnePlus 12 with iPhone 15',
 ])('leaves a partially recognized comparison to the general responder: %s', (prompt) => {

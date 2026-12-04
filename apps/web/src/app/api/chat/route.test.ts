@@ -547,6 +547,9 @@ describe('POST /api/chat', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
     expect(text).toContain('AI assistant is temporarily busy');
+    expect(response.headers.get('x-baci-santa-merchant-slug')).toBe(
+      'demo-store'
+    );
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(

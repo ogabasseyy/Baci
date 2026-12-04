@@ -288,3 +288,13 @@ it('keeps a new product conversation after a checkout discussion', () => {
     ])
   ).toEqual(shopping);
 });
+
+it.each([
+  ['Under N1000000', false],
+  ['Under 1000000 N', true],
+  ['My phone number is 08012345678, budget N1000000', true],
+])('distinguishes marked budgets from contact details in %s', (content, guarded) => {
+  expect(
+    resolveOgabasseyCommerceContext([{ role: 'user', content }]).guarded
+  ).toBe(guarded);
+});

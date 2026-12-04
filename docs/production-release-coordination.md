@@ -288,9 +288,10 @@ nonterminal evidence keeps the review open and its payment keys reserved.
 
 Use the squash subject `feat(storefront): launch Santa Savings Challenge
 [storefront-ota-only]` on one line. The iOS and Android storefront workflows
-skip the native jobs for that single marked push to main from the reviewed base
-commit. A marked push with a different parent or commit count fails validation
-before starting any native job. Existing native runs keep their own queues.
+skip the native jobs when GitHub confirms that single marked push to main is
+the merge commit for PR #4665 on the reviewed parent. An unresolved match or
+an invalid Santa push fails validation before starting a native job. Existing
+native runs keep their own queues.
 Retain the exact-head squash guard and complete the API deploy and campaign
 configuration before publishing any Santa update.
 

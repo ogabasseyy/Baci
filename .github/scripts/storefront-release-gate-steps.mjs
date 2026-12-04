@@ -1,6 +1,7 @@
 // Step-level rules of the storefront release gate. Each one reads a single job
 // block, so a guard moved into another job (which would no longer hold back
 // the job that ships) fails the gate.
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import YAML from 'yaml';
 import { readJob, readJobIds, readStep, readStepNames } from './storefront-release-gate-workflows.mjs';
@@ -140,6 +141,7 @@ function keepsReleaseRefusal(run) {
 }
 
 const SANTA_VALIDATOR = 'validate-santa-ota-only';
+const SANTA_CLASSIFIER_SHA256 = 'a4c6ae871818512273c205dc4d9478860fefeb559768c279b7195ebf58cadabf';
 const SANTA_VALIDATOR_WORKFLOWS = new Map([
   ['.github/workflows/ios-storefront-release.yml', 'build-and-submit'],
   ['.github/workflows/android-storefront-release.yml', 'build-and-deploy'],
@@ -151,16 +153,29 @@ function permitsSantaValidator(workflow, text, jobId, jobs) {
 
   try {
     const { if: condition, ...validator } = YAML.parse(text).jobs[SANTA_VALIDATOR];
-    // Only a permissionless, static failure job may sit beside the native job.
-    return typeof condition === 'string' && isDeepStrictEqual(validator, {
-      name: 'Reject malformed Santa OTA-only push',
+    const [{ run }] = validator.steps;
+    // Pin the one approved API read and reject any extra executable step or credential.
+    return typeof condition === 'string' && typeof run === 'string' &&
+      createHash('sha256').update(run).digest('hex') === SANTA_CLASSIFIER_SHA256 &&
+      isDeepStrictEqual(validator, {
+      name: 'Classify the Santa OTA-only push',
       'runs-on': 'ubuntu-24.04',
-      permissions: {},
+      permissions: { 'pull-requests': 'read' },
       'timeout-minutes': 2,
+      outputs: { skip: '${{ steps.classify.outputs.skip }}' },
       steps: [{
-        name: 'Report invalid native release opt-out',
+        name: 'Match the merged Santa pull request',
+        id: 'classify',
         shell: 'bash',
-        run: "echo '::error::Invalid Santa OTA-only push: expected one Santa squash commit on the approved main parent with matching push and head SHAs.' >&2\nexit 1\n",
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          PUSH_BEFORE: '${{ github.event.before }}',
+          PUSH_AFTER: '${{ github.event.after }}',
+          PUSH_HEAD: '${{ github.event.head_commit.id }}',
+          PUSH_FIRST_COMMIT: '${{ github.event.commits[0].id }}',
+          PUSH_HAS_SECOND_COMMIT: '${{ github.event.commits[1] != null }}',
+        },
+        run,
       }],
     });
   } catch {

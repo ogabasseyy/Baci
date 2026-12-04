@@ -59,32 +59,71 @@ env:
 
 jobs:
   validate-santa-ota-only:
-    name: Reject malformed Santa OTA-only push
+    name: Classify the Santa OTA-only push
     if: >-
       ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main'
         && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]'
           || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
-            fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"')))) && (github.event.before != 'd3ceed5a68162b31d0c08380b50e1ebdf6bdb374'
-          || github.event.after != github.sha || github.event.head_commit.id != github.sha
-          || github.event.commits[0].id != github.sha || github.event.commits[1] != null) }}
+            fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"')))) }}
     runs-on: ubuntu-24.04
-    permissions: {}
+    permissions:
+      pull-requests: read
     timeout-minutes: 2
+    outputs:
+      skip: ${{ steps.classify.outputs.skip }}
     steps:
-      - name: Report invalid native release opt-out
+      - name: Match the merged Santa pull request
+        id: classify
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+          PUSH_HEAD: ${{ github.event.head_commit.id }}
+          PUSH_FIRST_COMMIT: ${{ github.event.commits[0].id }}
+          PUSH_HAS_SECOND_COMMIT: ${{ github.event.commits[1] != null }}
         run: |
-          echo '::error::Invalid Santa OTA-only push: expected one Santa squash commit on the approved main parent with matching push and head SHAs.' >&2
-          exit 1
+          set -euo pipefail
+          if [[ ! "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ || "$PUSH_AFTER" != "$GITHUB_SHA" ||
+                "$PUSH_HEAD" != "$GITHUB_SHA" || "$PUSH_FIRST_COMMIT" != "$GITHUB_SHA" ||
+                "$PUSH_HAS_SECOND_COMMIT" != false ]]; then
+            echo '::error::Invalid Santa OTA-only push: expected one commit with matching push and head SHAs.' >&2
+            exit 1
+          fi
+
+          # The merged flag can lag the main push. Treat unmerged or unknown data as unresolved.
+          merge_sha=''
+          for attempt in 1 2 3; do
+            if merge_sha="$(timeout 10s gh api "repos/$GITHUB_REPOSITORY/pulls/4665" \
+              --jq 'select(.merged == true and .base.ref == "main") | .merge_commit_sha // empty' 2>/dev/null)" &&
+              [[ "$merge_sha" =~ ^[0-9a-f]{40}$ && "$merge_sha" != '0000000000000000000000000000000000000000' ]]; then
+              break
+            fi
+            merge_sha=''
+            if [[ "$attempt" != 3 ]]; then sleep 2; fi
+          done
+          if [[ -z "$merge_sha" ]]; then
+            echo '::error::Could not verify the merged main commit for Santa pull request #4665.' >&2
+            exit 1
+          fi
+          if [[ "$merge_sha" != "$GITHUB_SHA" ]]; then
+            printf 'skip=false\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$PUSH_BEFORE" != 'd3ceed5a68162b31d0c08380b50e1ebdf6bdb374' ]]; then
+            echo '::error::Santa pull request #4665 was merged on an unexpected main parent.' >&2
+            exit 1
+          fi
+          printf 'skip=true\n' >> "$GITHUB_OUTPUT"
 
   build-and-submit:
     name: Build Storefront IPA & Submit to App Store Connect
-    # Keep every recognized Santa opt-out out of the native build queue.
+    needs: validate-santa-ota-only
+    # An unresolved marked push must stop before scheduling native work.
     if: >-
-      ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main'
-        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]'
-          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
-            fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"')))) }}
+      ${{ !cancelled() && (needs.validate-santa-ota-only.result == 'skipped'
+        || (needs.validate-santa-ota-only.result == 'success'
+          && needs.validate-santa-ota-only.outputs.skip == 'false')) }}
     # GitHub's Xcode 27 image is still a preview. To fall back, set the repository
     # variables IOS_XCODE_RUNNER (e.g. macos-26) and IOS_XCODE_VERSION (e.g. 26.2).
     runs-on: ${{ vars.IOS_XCODE_RUNNER || 'xcode-27' }}

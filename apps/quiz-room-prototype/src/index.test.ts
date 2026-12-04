@@ -89,7 +89,7 @@ describe('worker entrypoint (index.ts)', () => {
     } as never;
     const body = {
       eventId: EVENT_ID,
-      snapshot: {},
+      snapshot: { sourceConfirmedAtMs: 42, privacyRevision: 42, version: 3 },
       retryArchiveActivation: true,
     };
     const request = (secret: string) =>
@@ -107,7 +107,11 @@ describe('worker entrypoint (index.ts)', () => {
     expect(await response.json()).toEqual({
       path: '/internal/control-state',
       name: EVENT_ID,
-      body,
+      body: {
+        eventId: EVENT_ID,
+        snapshot: { version: 3 },
+        retryArchiveActivation: true,
+      },
     });
   });
 

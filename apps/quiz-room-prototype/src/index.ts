@@ -63,6 +63,7 @@ import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
+import { routeAdminControlState } from './route-admin-control-state';
 import { routeEdgePlayerCheckIn } from './route-edge-player-check-in';
 import { routePlayerPassTokenClaim } from './route-player-pass-token-claim';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
@@ -1625,28 +1626,13 @@ export default {
         });
       }
 
-      if (
-        request.method === 'POST' &&
-        path === '/api/quiz/admin/control-state'
-      ) {
-        verifyInternalCoordinatorAuth(
-          request.headers.get('Authorization'),
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET
-        );
-        const body = await readJsonBody<{
-          eventId: string;
-          snapshot: QuizControlStateSnapshot;
-          retryArchiveActivation?: boolean;
-        }>(request);
-        const coordStub = getWeurStub(env.EVENT_COORDINATOR, body.eventId);
-        return coordStub.fetch(
-          'https://coord.internal/internal/control-state',
-          {
-            method: 'POST',
-            body: JSON.stringify(body),
-          }
-        );
-      }
+      const adminControlState = await routeAdminControlState(request, path, {
+        secret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        getCoordinator: (eventId) =>
+          getWeurStub(env.EVENT_COORDINATOR, eventId),
+        readJsonBody,
+      });
+      if (adminControlState) return adminControlState;
 
       if (request.method === 'POST' && path === '/api/quiz/admin/heartbeat') {
         verifyInternalCoordinatorAuth(

@@ -41,10 +41,6 @@ export interface ChargeDueCustomerSavingsGoalsResult {
   skipped: number;
 }
 
-function getLagosDate(now: Date) {
-  return getLagosParts(now).date;
-}
-
 async function sweepSantaPreparations(
   supabase: SavingsAutoDebitDatabaseClient
 ) {
@@ -164,6 +160,7 @@ export async function chargeDueCustomerSavingsGoals({
   );
   const dueGoals: DueSavingsGoalRow[] = [];
   const skippedResults: GoalChargeResult[] = [];
+  const lagosDate = getLagosParts(now).date;
   let pageStart = 0;
 
   while (dueGoals.length < batchSize) {
@@ -174,7 +171,11 @@ export async function chargeDueCustomerSavingsGoals({
       )
       .eq('status', 'active')
       .eq('source_mode', 'auto_debit')
-      .lte('start_date', getLagosDate(now))
+      .lte('start_date', lagosDate)
+      // JSONB -> preserves an explicit null marker, which still marks Santa.
+      .or(
+        `metadata->santaSavingsTargetPercent.is.null,maturity_date.gte.${lagosDate}`
+      )
       .order('id', { ascending: true })
       .range(pageStart, pageStart + fetchLimit - 1);
 

@@ -14,6 +14,7 @@ export function createChain(result: unknown) {
     lte: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue(result),
     neq: vi.fn().mockReturnThis(),
+    or: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     range: vi.fn().mockResolvedValue(result),
     select: vi.fn().mockReturnThis(),

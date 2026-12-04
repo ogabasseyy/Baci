@@ -11,6 +11,7 @@ import {
   prepareSantaDebitForDispatch,
   recoverExpiredSantaDebit,
 } from '@/lib/customer-savings-auto-debit-santa';
+import { isDefinitiveSantaChargeOutcome } from '@/lib/customer-savings-auto-debit-santa-provider-outcome';
 import {
   asSavingsNumber,
   getLagosParts,
@@ -217,9 +218,7 @@ export async function processSavingsGoal(
     return { ...result, status: 'failed' };
   }
   // Keep uncertain Santa outcomes fenced for reconciliation.
-  const providerStatus = charge?.success ? charge.data?.status : undefined;
-  if (santaScope && providerStatus !== 'success' && providerStatus !== 'failed')
-    return pending;
+  if (santaScope && !isDefinitiveSantaChargeOutcome(charge)) return pending;
   // Apply confirmed results even when Paystack responds after cutoff.
   const charged = charge.success && charge.data.status === 'success';
   await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {

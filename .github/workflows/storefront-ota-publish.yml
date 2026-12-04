@@ -149,7 +149,14 @@ jobs:
           ios_app_version=''
           ios_build_number=''
           case "$PLATFORM/$RUNTIME_VERSION" in
-            ios/2.1.699-ios-sdk58-rn0880-splashmotion1|android/2.0.1-android-sdk58-rn0880-splashmotion1)
+            ios/2.1.699-ios-sdk58-rn0880-splashmotion1)
+              # Pin the exact App Store binary. It predates the Quiz App Check bridge.
+              legacy_runtime="$RUNTIME_VERSION"
+              ios_app_version='2.1.699'
+              ios_build_number='699'
+              ;;
+            android/2.0.1-android-sdk58-rn0880-splashmotion1)
+              # This Play Store runtime also lacks the App Check bridge.
               legacy_runtime="$RUNTIME_VERSION"
               ;;
             *)
@@ -161,12 +168,12 @@ jobs:
               if [[ "$QUIZ_EDGE_ADMISSION_ENABLED" == 'true' ]]; then
                 quiz_edge_admission_enabled=true
               fi
+              if [[ "$PLATFORM" == 'ios' ]]; then
+                ios_app_version="${RUNTIME_VERSION%%-*}"
+                ios_build_number="${ios_app_version##*.}"
+              fi
               ;;
           esac
-          if [[ "$PLATFORM" == 'ios' ]]; then
-            ios_app_version="${RUNTIME_VERSION%%-*}"
-            ios_build_number="${ios_app_version##*.}"
-          fi
           printf '%s\n' \
             "ios_app_version=$ios_app_version" \
             "ios_build_number=$ios_build_number" \

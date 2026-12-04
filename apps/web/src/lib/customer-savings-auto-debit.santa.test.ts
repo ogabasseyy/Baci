@@ -41,6 +41,9 @@ describe('chargeDueCustomerSavingsGoals Santa deadline', () => {
     expect(goalQuery.select).toHaveBeenCalledWith(
       expect.stringMatching(/\bmetadata\b/)
     );
+    expect(goalQuery.or).toHaveBeenCalledExactlyOnceWith(
+      'metadata->santaSavingsTargetPercent.is.null,maturity_date.gte.2026-12-26'
+    );
     expect(result).toMatchObject({
       processed: 0,
       skipped: 1,

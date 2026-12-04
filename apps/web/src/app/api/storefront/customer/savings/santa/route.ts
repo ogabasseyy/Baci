@@ -8,6 +8,7 @@ import { customerSavingsGoalsQuerySchema } from '@/schemas/customer-savings';
 import { santaSavingsLetterSchema } from '@/schemas/santa-savings';
 
 const headers = { 'Cache-Control': 'no-store' };
+const signInMessage = 'Sign in to open the Santa Savings Challenge.';
 const invalidLetterCode = 'SANTA_INVALID_LETTER';
 const invalidLetterMessage = 'Enter a valid Santa letter.';
 const conflicts: Record<string, string> = {
@@ -47,8 +48,11 @@ async function resolveMerchant(request: NextRequest, supabase: SupabaseClient) {
 }
 
 function rpcFailure(error: { message: string; code?: string }) {
-  if (error.code === '42501')
+  if (error.code === '42501') {
+    if (error.message === 'authentication_required')
+      return failure(401, signInMessage);
     return failure(403, 'This challenge is unavailable.');
+  }
   if (error.message === invalidLetterCode)
     return failure(400, invalidLetterMessage, invalidLetterCode);
   if (Object.hasOwn(conflicts, error.message)) {
@@ -67,8 +71,7 @@ async function readCampaign(supabase: SupabaseClient, merchantId: string) {
 export async function GET(request: NextRequest) {
   try {
     const supabase = await authenticateCustomer(request);
-    if (!supabase)
-      return failure(401, 'Sign in to open the Santa Savings Challenge.');
+    if (!supabase) return failure(401, signInMessage);
     const context = await resolveMerchant(request, supabase);
     if (context.response) return context.response;
     return await readCampaign(supabase, context.merchantId);
@@ -80,8 +83,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const supabase = await authenticateCustomer(request);
-    if (!supabase)
-      return failure(401, 'Sign in to open the Santa Savings Challenge.');
+    if (!supabase) return failure(401, signInMessage);
     const csrf = await checkCsrfProtection(request);
     if (!csrf.valid)
       return csrf.response ?? failure(403, 'Request could not be verified.');

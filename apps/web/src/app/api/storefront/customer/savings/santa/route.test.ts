@@ -51,6 +51,35 @@ describe('Santa savings customer boundary', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it.each([
+    'GET',
+    'POST',
+  ] as const)('returns 401 when the database session is unavailable during %s', async (method) => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: '42501', message: 'authentication_required' },
+    });
+    const request = new NextRequest(
+      url,
+      method === 'POST'
+        ? { method, body: JSON.stringify({ letter: 'My Santa letter.' }) }
+        : { method }
+    );
+    const response =
+      method === 'POST' ? await POST(request) : await GET(request);
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('keeps other database authorization failures forbidden', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: '42501', message: 'Permission denied.' },
+    });
+    expect((await GET(new NextRequest(url))).status).toBe(403);
+  });
+
   it('passes only the letter and optional good deed to the savings RPC', async () => {
     rpc.mockResolvedValue({ data: { decision: 'review' }, error: null });
     const response = await POST(

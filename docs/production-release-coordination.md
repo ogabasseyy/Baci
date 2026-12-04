@@ -288,9 +288,11 @@ nonterminal evidence keeps the review open and its payment keys reserved.
 
 Use the squash subject `feat(storefront): launch Santa Savings Challenge
 [storefront-ota-only]` on one line. The iOS and Android storefront workflows
-skip the native jobs for that single marked push to main. Existing native runs
-keep their own queues. Retain the exact-head squash guard and complete the API
-deploy and campaign configuration before publishing any Santa update.
+skip the native jobs for that single marked push to main from the reviewed base
+commit. A marked push with a different parent or commit count fails validation
+before starting any native job. Existing native runs keep their own queues.
+Retain the exact-head squash guard and complete the API deploy and campaign
+configuration before publishing any Santa update.
 
 The signed storefront OTA workflow has a compatibility export for iOS
 `2.1.699-ios-sdk58-rn0880-splashmotion1` and Android

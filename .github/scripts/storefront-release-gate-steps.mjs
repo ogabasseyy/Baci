@@ -1,6 +1,8 @@
 // Step-level rules of the storefront release gate. Each one reads a single job
 // block, so a guard moved into another job (which would no longer hold back
 // the job that ships) fails the gate.
+import { isDeepStrictEqual } from 'node:util';
+import YAML from 'yaml';
 import { readJob, readJobIds, readStep, readStepNames } from './storefront-release-gate-workflows.mjs';
 
 export const OTA_GUARD_STEP = 'Refuse sources held by the storefront release gate';
@@ -137,6 +139,35 @@ function keepsReleaseRefusal(run) {
   return lines[0] === 'set -euo pipefail' && lines[1] === RELEASE_REFUSAL_IF && refusesInBlock(lines, 1) && lines.length === lines.indexOf('fi') + 1;
 }
 
+const SANTA_VALIDATOR = 'validate-santa-ota-only';
+const SANTA_VALIDATOR_WORKFLOWS = new Map([
+  ['.github/workflows/ios-storefront-release.yml', 'build-and-submit'],
+  ['.github/workflows/android-storefront-release.yml', 'build-and-deploy'],
+]);
+
+function permitsSantaValidator(workflow, text, jobId, jobs) {
+  if (SANTA_VALIDATOR_WORKFLOWS.get(workflow) !== jobId ||
+    jobs.length !== 2 || !jobs.includes(SANTA_VALIDATOR)) return false;
+
+  try {
+    const { if: condition, ...validator } = YAML.parse(text).jobs[SANTA_VALIDATOR];
+    // Only a permissionless, static failure job may sit beside the native job.
+    return typeof condition === 'string' && isDeepStrictEqual(validator, {
+      name: 'Reject malformed Santa OTA-only push',
+      'runs-on': 'ubuntu-24.04',
+      permissions: {},
+      'timeout-minutes': 2,
+      steps: [{
+        name: 'Report invalid native release opt-out',
+        shell: 'bash',
+        run: "echo '::error::Invalid Santa OTA-only push: expected one Santa squash commit on the approved main parent with matching push and head SHAs.' >&2\nexit 1\n",
+      }],
+    });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A store release must refuse a commit that is not on main before it does
  * anything else, so a tag or a manual run can never ship unmerged code.
@@ -144,7 +175,8 @@ function keepsReleaseRefusal(run) {
 export function releaseGuardFailures(workflow, text, jobId) {
   const job = readJob(text, jobId);
   if (job === undefined) return [`${workflow} has no ${jobId} job`];
-  if (readJobIds(text).length !== 1) {
+  const jobs = readJobIds(text);
+  if (jobs.length !== 1 && !permitsSantaValidator(workflow, text, jobId, jobs)) {
     return [`${workflow} must keep ${jobId} as its only job: the on-main guard covers a single job`];
   }
   const names = readStepNames(job);

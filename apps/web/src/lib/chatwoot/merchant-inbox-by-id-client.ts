@@ -7,70 +7,26 @@ import {
 import type { MerchantInboxFailure } from './merchant-inbox-client';
 import type { MerchantInboxBinding } from './merchant-inbox-config';
 import { projectMerchantInboxConversation } from './merchant-inbox-projection';
+import { filterMerchantInboxProvider } from './merchant-inbox-provider-read';
 
-const REQUEST_TIMEOUT_MS = 8_000;
 /** The engine answers a filtered list 25 chats to a page (v4.19.1). */
 const FILTER_PAGE_SIZE = 25;
-const PATH = '/conversations/filter';
 
 /** One request for up to a page of chats; null when no usable answer came. */
 async function filterRows(
   binding: MerchantInboxBinding,
   ids: number[]
 ): Promise<unknown[] | null> {
-  const url = new URL(
-    `/api/v1/accounts/${binding.accountId}${PATH}`,
-    binding.apiOrigin
+  const response = await filterMerchantInboxProvider(
+    binding,
+    [{ attribute_key: 'display_id', filter_operator: 'equal_to', values: ids }],
+    1
   );
-  url.searchParams.set('page', '1');
-  const logFailure = (status: number | null) =>
-    // Status only: never the token or the response body.
-    console.error('[merchant-inbox] provider request failed', {
-      status,
-      path: PATH,
-    });
-  try {
-    // A read: the engine only takes a filter as a request body.
-    const response = await fetch(url, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        accept: 'application/json',
-        'content-type': 'application/json',
-        api_access_token: binding.apiAccessToken,
-      },
-      body: JSON.stringify({
-        payload: [
-          {
-            attribute_key: 'inbox_id',
-            filter_operator: 'equal_to',
-            values: [binding.inboxId],
-            query_operator: 'AND',
-          },
-          {
-            attribute_key: 'display_id',
-            filter_operator: 'equal_to',
-            values: ids,
-          },
-        ],
-      }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      logFailure(response.status);
-      return null;
-    }
-    const parsed = providerInboxFilteredListSchema.safeParse(
-      await response.json()
-    );
-    if (parsed.success) return parsed.data.payload;
-    logFailure(response.status);
-    return null;
-  } catch {
-    logFailure(null);
-    return null;
-  }
+  if (!response.ok) return null;
+  const parsed = providerInboxFilteredListSchema.safeParse(response.body);
+  if (parsed.success) return parsed.data.payload;
+  console.error('[merchant-inbox] filtered provider response unreadable');
+  return null;
 }
 
 /**

@@ -35,13 +35,12 @@ CREATE TABLE public.customers (id uuid PRIMARY KEY, merchant_id uuid, user_id uu
 CREATE TABLE public.products (id uuid PRIMARY KEY, merchant_id uuid, name text, status text, price numeric);
 CREATE TABLE public.product_variants (
   id uuid PRIMARY KEY, merchant_id uuid, product_id uuid, price_override numeric,
-  is_active boolean, status text, deleted_at timestamptz, archived_at timestamptz,
   is_inventory_anchor boolean, attributes jsonb, sku text
 );
--- Only the existing public variant lookup is stubbed. Enrollment calls its real API shape.
+-- Mimic the public variant lookup's exclusion of internal inventory anchors.
 CREATE FUNCTION public.get_storefront_product_variants(uuid[])
 RETURNS TABLE(id uuid, price_override numeric, attributes jsonb, sku text) LANGUAGE sql STABLE AS
-  'SELECT v.id, v.price_override, v.attributes, v.sku FROM public.product_variants v WHERE v.product_id=ANY($1)';
+  'SELECT v.id, v.price_override, v.attributes, v.sku FROM public.product_variants v WHERE v.product_id=ANY($1) AND v.is_inventory_anchor IS NOT TRUE';
 CREATE TABLE public.merchant_feature_settings (
   merchant_id uuid PRIMARY KEY, customer_device_savings_enabled boolean,
   customer_device_savings_auto_debit_enabled boolean
@@ -144,8 +143,8 @@ BEGIN
     IF SQLERRM <> 'SANTA_CAMPAIGN_CLOSED' THEN RAISE; END IF;
   END;
   UPDATE public.santa_savings_campaigns SET opens_at=now()-interval '1 day' WHERE merchant_id=m;
-  INSERT INTO public.product_variants (id,merchant_id,product_id,is_active,archived_at,price_override)
-    VALUES (hidden_variant,m,p,true,now(),90000);
+  INSERT INTO public.product_variants (id,merchant_id,product_id,is_inventory_anchor,price_override)
+    VALUES (hidden_variant,m,p,true,90000);
   BEGIN
     PERFORM public.create_customer_savings_goal(
       a,m,p,hidden_variant,'Synthetic iPhone','{}',90000,0,10000,'daily','08:00',(now() AT TIME ZONE 'Africa/Lagos')::date,deadline,
@@ -190,8 +189,8 @@ BEGIN
     IF SQLERRM <> 'SANTA_GOAL_REQUIRED' THEN RAISE; END IF;
   END;
 
-  INSERT INTO public.product_variants (id,merchant_id,product_id,is_active,attributes,price_override)
-    VALUES (variant,m,p,true,'{"storage":"256 GB","color":"Blue"}',778750.01);
+  INSERT INTO public.product_variants (id,merchant_id,product_id,attributes,price_override)
+    VALUES (variant,m,p,'{"storage":"256 GB","color":"Blue"}',778750.01);
   BEGIN
     PERFORM public.create_customer_savings_goal(
       b,m,p,NULL,'Synthetic iPhone','{}',778750,0,62300,'daily','08:00',
@@ -262,6 +261,18 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', owner_a, true);
   INSERT INTO public.customer_wallets (merchant_id,customer_id,available_balance) VALUES (m,a,623000);
   PERFORM public.allocate_customer_savings_contribution(first,a,m,623000,'wallet',NULL,'synthetic-wallet-debit');
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'<b>My wish</b>','I volunteered.');
+    RAISE EXCEPTION 'Expected direct RPC markup to be rejected';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_INVALID_LETTER' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.submit_santa_savings_letter(m,'My wish','<strong>I helped</strong>');
+    RAISE EXCEPTION 'Expected markup in a direct RPC good deed to be rejected';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'SANTA_INVALID_LETTER' THEN RAISE; END IF;
+  END;
   BEGIN
     PERFORM public.submit_santa_savings_letter(m,E'\t\n','I volunteered.');
     RAISE EXCEPTION 'Expected a nonblank letter';

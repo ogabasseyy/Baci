@@ -112,6 +112,37 @@ describe('Santa savings customer boundary', () => {
   });
 
   it.each([
+    ' \n ',
+    'a'.repeat(1501),
+  ])('rejects a blank or over-length letter before RPC execution', async (letter) => {
+    const response = await POST(
+      new NextRequest(url, {
+        method: 'POST',
+        body: JSON.stringify({ letter }),
+      })
+    );
+    expect(response.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('reports database letter validation as a customer-correctable error', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'SANTA_INVALID_LETTER' },
+    });
+    const response = await POST(
+      new NextRequest(url, {
+        method: 'POST',
+        body: JSON.stringify({ letter: 'My letter' }),
+      })
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: 'SANTA_INVALID_LETTER',
+    });
+  });
+
+  it.each([
     'SANTA_GOOD_DEED_REQUIRED',
     'SANTA_LETTER_ALREADY_SUBMITTED',
   ])('returns the letter conflict %s', async (code) => {

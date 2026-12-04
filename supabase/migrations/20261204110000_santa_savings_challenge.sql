@@ -92,9 +92,6 @@ BEGIN
     JOIN public.product_variants pv ON pv.id = v.id AND pv.product_id = NEW.product_id
       AND pv.merchant_id = NEW.merchant_id
     WHERE (NEW.variant_id IS NULL OR v.id = NEW.variant_id)
-      AND pv.is_active IS DISTINCT FROM false
-      AND (pv.status IS NULL OR pv.status = 'active')
-      AND pv.deleted_at IS NULL AND pv.archived_at IS NULL
       AND pv.is_inventory_anchor IS NOT TRUE
     LIMIT 1;
   IF NEW.variant_id IS NULL AND v_variant_id IS NOT NULL THEN
@@ -203,7 +200,11 @@ DECLARE
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'authentication_required' USING ERRCODE = '42501'; END IF;
   IF v_letter IS NULL OR char_length(v_letter) NOT BETWEEN 1 AND 1500
-    OR char_length(v_good_deed) > 1000 THEN RAISE EXCEPTION 'SANTA_INVALID_LETTER'; END IF;
+    OR char_length(v_good_deed) > 1000
+    -- Both the customer route and direct authenticated RPC accept plain text.
+    OR v_letter ~ '<[[:space:]]*[/!?[:alpha:]]'
+    OR v_good_deed ~ '<[[:space:]]*[/!?[:alpha:]]'
+  THEN RAISE EXCEPTION 'SANTA_INVALID_LETTER'; END IF;
   SELECT e.goal_id INTO v_goal_id FROM public.santa_savings_entries e
     JOIN public.customers c ON c.id = e.customer_id AND c.merchant_id = e.merchant_id
     WHERE e.merchant_id = p_merchant_id AND c.user_id = auth.uid();

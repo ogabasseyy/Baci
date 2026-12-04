@@ -9,6 +9,8 @@ import { customerSavingsGoalsQuerySchema } from '@/schemas/customer-savings';
 import { santaSavingsLetterSchema } from '@/schemas/santa-savings';
 
 const headers = { 'Cache-Control': 'no-store' };
+const invalidLetterCode = 'SANTA_INVALID_LETTER';
+const invalidLetterMessage = 'Enter a valid Santa letter.';
 const conflicts: Record<string, string> = {
   SANTA_CAMPAIGN_CLOSED: 'The Santa Savings Challenge is closed.',
   SANTA_GOAL_CHANGED:
@@ -48,6 +50,8 @@ async function resolveMerchant(request: NextRequest, supabase: SupabaseClient) {
 function rpcFailure(error: { message: string; code?: string }) {
   if (error.code === '42501')
     return failure(403, 'This challenge is unavailable.');
+  if (error.message === invalidLetterCode)
+    return failure(400, invalidLetterMessage, invalidLetterCode);
   if (Object.hasOwn(conflicts, error.message)) {
     return failure(409, conflicts[error.message], error.message);
   }
@@ -86,10 +90,11 @@ export async function POST(request: NextRequest) {
     const parsed = santaSavingsLetterSchema.safeParse(
       await request.json().catch(() => null)
     );
-    if (!parsed.success) return failure(400, 'Enter a valid Santa letter.');
+    if (!parsed.success)
+      return failure(400, invalidLetterMessage, invalidLetterCode);
     const letter = sanitizeText(parsed.data.letter, 1500).trim();
     const goodDeed = sanitizeText(parsed.data.goodDeed ?? '', 1000).trim();
-    if (!letter) return failure(400, 'Enter a valid Santa letter.');
+    if (!letter) return failure(400, invalidLetterMessage, invalidLetterCode);
     const context = await resolveMerchant(request, supabase);
     if (context.response) return context.response;
 

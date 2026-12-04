@@ -6,7 +6,14 @@ import type { JumiaOrder } from '@/schemas/jumia';
 import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 import { getJumiaOrderQueryFilters } from './order-query-filters';
 import { getOrders, type JumiaOrderReadClient, MAX_PAGES } from './orders';
-import type { JumiaWebOrderCredentialScope } from './web-order-sync-credential';
+import {
+  getJumiaOAuthOrderQueryFilters,
+  getJumiaScopedOAuthOrderCountry,
+} from './web-order-oauth-scope';
+import {
+  isExactJumiaWebOrderScope,
+  type JumiaWebOrderCredentialScope,
+} from './web-order-sync-credential';
 import {
   isBoundedJumiaStorageKey,
   validJumiaIssuedOrderRange,
@@ -32,6 +39,7 @@ type OrderWindow = BoundWindow &
       updatedAt: string;
       listingFingerprint: string;
       totalItems: number;
+      countryCode?: string;
     }>[];
   }>;
 
@@ -62,6 +70,7 @@ const readyReceipt = z.strictObject({
     marketplaceKey: z.string().nullable(),
     authorizationId: z.string().nullable(),
     environment: z.enum(['staging', 'production']),
+    oauthAuthority: z.unknown().optional(),
   }),
   priorCursor: z.string(),
   updatedAfter: z.string(),
@@ -72,6 +81,7 @@ const readyReceipt = z.strictObject({
       updatedAt: z.string(),
       listingFingerprint: z.string().regex(/^v1:sha256:[0-9a-f]{64}$/),
       totalItems: z.int().min(1).max(MAX_ITEMS_PER_ORDER),
+      countryCode: z.string().optional(),
       status: z.enum(['pending', 'completed']),
     })
   ),
@@ -140,21 +150,6 @@ export function getJumiaOrderWindowOverflowReason({ members }: OrderWindow) {
   return null;
 }
 
-function exactScope(
-  expected: JumiaWebOrderCredentialScope,
-  actual: JumiaWebOrderCredentialScope
-) {
-  return (
-    actual.merchantId === expected.merchantId &&
-    actual.integrationId === expected.integrationId &&
-    actual.shopId === expected.shopId &&
-    actual.countryCode === expected.countryCode &&
-    actual.marketplaceKey === expected.marketplaceKey &&
-    actual.authorizationId === expected.authorizationId &&
-    actual.environment === expected.environment
-  );
-}
-
 export function readJumiaOrderWindowReadyReceipt(
   window: OrderWindow,
   raw: unknown
@@ -170,29 +165,45 @@ export function readJumiaOrderWindowReadyReceipt(
   const receipt = readyReceipt.safeParse(raw);
   if (!receipt.success) return null;
   const bound = receipt.data;
+  const scope = Object.getOwnPropertyDescriptor(raw, 'scope')?.value;
   if (
     bound.leaseId !== window.leaseId ||
     bound.credentialVersion !== window.credentialVersion ||
     bound.priorCursor !== window.priorCursor ||
     bound.updatedAfter !== window.updatedAfter ||
     bound.updatedBefore !== window.updatedBefore ||
-    !exactScope(window.scope, bound.scope)
+    !isExactJumiaWebOrderScope(window.scope, scope)
   )
     return null;
 
   for (const [index, expected] of window.members.entries()) {
     const member = bound.members[index];
+    const country = Object.getOwnPropertyDescriptor(
+      raw.members[index],
+      'countryCode'
+    );
     if (
       !member ||
       member.orderId !== expected.orderId ||
       member.updatedAt !== expected.updatedAt ||
       member.listingFingerprint !== expected.listingFingerprint ||
-      member.totalItems !== expected.totalItems
+      member.totalItems !== expected.totalItems ||
+      member.countryCode !== expected.countryCode ||
+      (expected.countryCode === undefined
+        ? Object.hasOwn(member, 'countryCode')
+        : !country?.enumerable || country.value !== expected.countryCode)
     )
       return null;
   }
+  if (window.scope.oauthAuthority) bound.scope = window.scope;
   return bound;
 }
+
+type AttestedOrder = {
+  order: JumiaOrder;
+  status: 'pending' | 'completed';
+  countryCode?: string;
+};
 
 export async function getAttestedJumiaWindowOrders({
   client,
@@ -206,27 +217,35 @@ export async function getAttestedJumiaWindowOrders({
   attest: AttestJumiaOrderWindow;
   signal: AbortSignal;
   requireLive: () => void;
-}): Promise<{ order: JumiaOrder; status: 'pending' | 'completed' }[] | null> {
+}): Promise<AttestedOrder[] | null> {
   const { scope, priorCursor, updatedAfter, updatedBefore } = binding;
+  const { oauthAuthority } = scope;
   const filters = {
     updatedAfter,
     updatedBefore,
     size: 100,
-    ...getJumiaOrderQueryFilters(scope),
+    ...(oauthAuthority
+      ? getJumiaOAuthOrderQueryFilters(oauthAuthority)
+      : getJumiaOrderQueryFilters(scope)),
   };
   if (!validJumiaIssuedOrderRange(priorCursor, updatedAfter, updatedBefore))
     return null;
-  const orders: JumiaOrder[] = [];
+  const orders: { order: JumiaOrder; countryCode: string | undefined }[] = [];
   const seenPageTokens = new Set<string>();
   // Never carry a provider token across leases; each re-attestation starts here.
   let nextToken: string | undefined;
   for (let pages = 1; ; pages++) {
     requireLive();
     const page = await getOrders(client, { ...filters, nextToken });
-    // One extra distinct member proves overflow, not traversal completion.
-    orders.push(
-      ...page.orders.slice(0, MAX_ORDER_LEASE_MEMBERS + 1 - orders.length)
-    );
+    for (const order of page.orders) {
+      const countryCode = oauthAuthority
+        ? getJumiaScopedOAuthOrderCountry(oauthAuthority, order)
+        : undefined;
+      if (oauthAuthority && countryCode === undefined) return null;
+      // One extra distinct member proves overflow, not traversal completion.
+      if (orders.length <= MAX_ORDER_LEASE_MEMBERS)
+        orders.push({ order, countryCode });
+    }
     if (page.isLastPage) {
       if (page.nextToken !== null) return null;
       break;
@@ -245,13 +264,14 @@ export async function getAttestedJumiaWindowOrders({
   }
 
   const members = [];
-  for (const order of orders) {
+  for (const { order, countryCode } of orders) {
     if (
       !isBoundedJumiaStorageKey(order.id) ||
       !isBoundedJumiaStorageKey(order.updatedAt) ||
-      order.country.code !== scope.countryCode ||
-      order.shopIds.length !== 1 ||
-      order.shopIds[0] !== scope.shopId
+      (!oauthAuthority &&
+        (order.country.code !== scope.countryCode ||
+          order.shopIds.length !== 1 ||
+          order.shopIds[0] !== scope.shopId))
     )
       return null;
     members.push({
@@ -259,9 +279,9 @@ export async function getAttestedJumiaWindowOrders({
       updatedAt: order.updatedAt,
       listingFingerprint: getJumiaOrderListingFingerprint(order),
       totalItems: order.totalItems,
+      ...(countryCode === undefined ? {} : { countryCode }),
     });
   }
-
   const window = pinJumiaOrderWindow({ ...binding, members });
   if (!window) return null;
   requireLive();
@@ -270,11 +290,11 @@ export async function getAttestedJumiaWindowOrders({
   if (getJumiaOrderWindowOverflowReason(window)) return null;
   const ready = readJumiaOrderWindowReadyReceipt(window, receipt);
   if (!ready) return null;
-  const attested: { order: JumiaOrder; status: 'pending' | 'completed' }[] = [];
-  for (const [index, order] of orders.entries()) {
+  const attested: AttestedOrder[] = [];
+  for (const [index, { order, countryCode }] of orders.entries()) {
     const member = ready.members[index];
     if (!member) return null;
-    attested.push({ order, status: member.status });
+    attested.push({ order, status: member.status, countryCode });
   }
   return attested;
 }

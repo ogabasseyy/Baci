@@ -1,10 +1,20 @@
 import 'server-only';
-import { z } from 'zod';
 import type { JumiaEnvironment } from './helpers';
+import type { MarketplaceIntegrationRow } from './order-sync-mappers';
 import {
-  getJumiaSyncLowerBound,
-  type MarketplaceIntegrationRow,
-} from './order-sync-mappers';
+  isBoundedJumiaStorageKey,
+  isJumiaOrderUuid,
+  parseJumiaNativeOAuthOrderSelection,
+  validJumiaIssuedOrderExpiry,
+  validJumiaIssuedOrderRange,
+} from './web-order-native-oauth-selection';
+import type { JumiaWebOrderCredentialScope } from './web-order-sync-credential';
+
+export {
+  isBoundedJumiaStorageKey,
+  isJumiaOrderUuid,
+  validJumiaIssuedOrderRange,
+};
 
 /** The future selector must attest these fields from one DB-issued lease.
  * This validation checks shape and batch consistency, not DB ownership. */
@@ -20,6 +30,7 @@ type Selection = Readonly<{
   updatedAfter: string;
   checkpoint: string;
   expiresAt: number;
+  oauthAuthority?: unknown;
 }>;
 export type SelectActiveJumiaOrderIntegrations = (
   filter: Readonly<{
@@ -30,28 +41,6 @@ export type SelectActiveJumiaOrderIntegrations = (
   signal: AbortSignal
 ) => Promise<readonly Selection[]>;
 
-const MAX_LEASE_MS = 5 * 60_000;
-const MAX_WINDOW_MS = 24 * 60 * 60_000;
-const cursorTimestamp = z.iso.datetime({ offset: true });
-
-export function isJumiaOrderUuid(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length === 36 &&
-    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
-  );
-}
-export function isBoundedJumiaStorageKey(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= 256 &&
-    !value.includes('\0') &&
-    Buffer.byteLength(value, 'utf8') <= 256 &&
-    Buffer.from(value, 'utf8').toString('utf8') === value &&
-    value.trim() === value
-  );
-}
 function isNamedScope(value: unknown): value is string {
   return (
     isBoundedJumiaStorageKey(value) &&
@@ -65,43 +54,6 @@ function isSyncConfig(value: unknown): boolean {
     (!('stock' in value) || typeof value.stock === 'boolean')
   );
 }
-function utcSecond(value: string) {
-  if (typeof value !== 'string') return Number.NaN;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) &&
-    new Date(ms).toISOString().replace('.000Z', 'Z') === value &&
-    !value.includes('.')
-    ? ms
-    : Number.NaN;
-}
-
-/** Storage pins both endpoints. The first native floor can clamp the normal
- * overlap, so neither the integration cursor nor a recomputed lower bound
- * has authority to widen it. SQL verifies exact equality to the live lease. */
-export function validJumiaIssuedOrderRange(
-  priorCursor: string,
-  updatedAfter: string,
-  updatedBefore: string,
-  now = Date.now()
-) {
-  if (
-    !isBoundedJumiaStorageKey(priorCursor) ||
-    !cursorTimestamp.safeParse(priorCursor).success
-  )
-    return false;
-  const prior = Date.parse(priorCursor);
-  const lower = utcSecond(updatedAfter);
-  const upper = utcSecond(updatedBefore);
-  return (
-    prior >= 0 &&
-    lower >= Date.parse(getJumiaSyncLowerBound(priorCursor)) &&
-    lower <= prior &&
-    upper > prior &&
-    upper <= now &&
-    upper - prior <= MAX_WINDOW_MS
-  );
-}
-
 export async function selectWebOrderSyncRows(
   select: SelectActiveJumiaOrderIntegrations,
   environment: JumiaEnvironment,
@@ -116,8 +68,14 @@ export async function selectWebOrderSyncRows(
   const leases = new Set<string>();
   const shops = new Set<string>();
   const grants = new Map<string, string>();
+  const families = new Map<string, string>();
   const now = Date.now();
   return raw.map((entry: Selection) => {
+    const native =
+      'oauthAuthority' in entry
+        ? parseJumiaNativeOAuthOrderSelection(entry)
+        : undefined;
+    if (native === null) throw Error('Invalid Jumia order selection');
     // Pin values before validating them; do not carry unselected row fields.
     const {
       environment: selectedEnvironment,
@@ -127,7 +85,9 @@ export async function selectWebOrderSyncRows(
       updatedAfter,
       checkpoint,
       expiresAt,
-    } = entry;
+    } = native ?? entry;
+    const oauthAuthority = native?.oauthAuthority;
+    const sourceRow: Selection['row'] = (native ?? entry).row;
     const {
       id,
       merchant_id,
@@ -140,7 +100,7 @@ export async function selectWebOrderSyncRows(
       platform,
       is_active,
       orderSyncScope,
-    } = entry.row;
+    } = sourceRow;
     if (
       selectedEnvironment !== environment ||
       platform !== 'jumia' ||
@@ -148,31 +108,66 @@ export async function selectWebOrderSyncRows(
       !isJumiaOrderUuid(id) ||
       !isJumiaOrderUuid(merchant_id) ||
       !isJumiaOrderUuid(leaseId) ||
-      !isJumiaOrderUuid(jumia_authorization_id) ||
-      connection_method !== 'self_authorization' ||
       !isNamedScope(shop_id) ||
-      !isNamedScope(marketplace_key) ||
-      country_code !== 'NG' ||
-      orderSyncScope !== undefined ||
-      !isSyncConfig(sync_config) ||
-      !validJumiaIssuedOrderRange(priorCursor, updatedAfter, checkpoint, now) ||
-      !Number.isSafeInteger(expiresAt) ||
-      expiresAt <= now ||
-      expiresAt - now > MAX_LEASE_MS ||
-      typeof credentialVersion !== 'string' ||
-      !/^[1-9][0-9]{0,18}$/.test(credentialVersion) ||
-      BigInt(credentialVersion) > 9223372036854775807n ||
       ids.has(id) ||
       leases.has(leaseId) ||
-      shops.has(shop_id) ||
-      (grants.has(jumia_authorization_id) &&
-        grants.get(jumia_authorization_id) !== merchant_id)
+      shops.has(shop_id)
     )
       throw Error('Invalid Jumia order selection');
+    const scopeIds = {
+      environment,
+      merchantId: merchant_id,
+      integrationId: id,
+      shopId: shop_id,
+    };
+    let scope: JumiaWebOrderCredentialScope;
+    if (oauthAuthority === undefined) {
+      if (
+        !isJumiaOrderUuid(jumia_authorization_id) ||
+        connection_method !== 'self_authorization' ||
+        !isNamedScope(marketplace_key) ||
+        country_code !== 'NG' ||
+        orderSyncScope !== undefined ||
+        !isSyncConfig(sync_config) ||
+        !validJumiaIssuedOrderRange(
+          priorCursor,
+          updatedAfter,
+          checkpoint,
+          now
+        ) ||
+        !validJumiaIssuedOrderExpiry(expiresAt, now) ||
+        typeof credentialVersion !== 'string' ||
+        !/^[1-9][0-9]{0,18}$/.test(credentialVersion) ||
+        BigInt(credentialVersion) > 9223372036854775807n ||
+        (grants.has(jumia_authorization_id) &&
+          grants.get(jumia_authorization_id) !== merchant_id)
+      )
+        throw Error('Invalid Jumia order selection');
+      grants.set(jumia_authorization_id, merchant_id);
+      scope = {
+        ...scopeIds,
+        countryCode: country_code,
+        marketplaceKey: marketplace_key,
+        authorizationId: jumia_authorization_id,
+      };
+    } else {
+      if (
+        families.has(oauthAuthority.familyId) &&
+        families.get(oauthAuthority.familyId) !== merchant_id
+      )
+        throw Error('Invalid Jumia order selection');
+      families.set(oauthAuthority.familyId, merchant_id);
+      scope = {
+        ...scopeIds,
+        countryCode: null,
+        marketplaceKey: 'oauth',
+        authorizationId: null,
+        oauthAuthority,
+      };
+    }
     ids.add(id);
     leases.add(leaseId);
     shops.add(shop_id);
-    grants.set(jumia_authorization_id, merchant_id);
     return Object.freeze({
       leaseId,
       credentialVersion,
@@ -192,15 +187,7 @@ export async function selectWebOrderSyncRows(
         last_sync_at: null,
         sync_config: structuredClone(sync_config),
       }),
-      scope: Object.freeze({
-        environment,
-        merchantId: merchant_id,
-        integrationId: id,
-        shopId: shop_id,
-        countryCode: country_code,
-        marketplaceKey: marketplace_key,
-        authorizationId: jumia_authorization_id,
-      }),
+      scope: Object.freeze(scope),
     });
   });
 }

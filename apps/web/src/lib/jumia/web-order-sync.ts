@@ -8,6 +8,7 @@ import {
   readStockSyncEnabled,
 } from './order-sync-mappers';
 import { getOrderItems } from './orders';
+import { isExactJumiaWebOrderScope } from './web-order-sync-credential';
 import type { JumiaWebOrderSyncPorts } from './web-order-sync-ports';
 import {
   isJumiaOrderUuid,
@@ -48,20 +49,23 @@ async function processSelection(
     credentialVersion
   );
   requireLive();
+  if (!credential) return false;
+  const {
+    accessToken,
+    tokenExpiresAt,
+    version,
+    scope: loadedScope,
+  } = credential;
   if (
-    !credential?.scope ||
-    !Number.isSafeInteger(credential.tokenExpiresAt) ||
-    credential.version !== credentialVersion ||
-    credential.scope.integrationId !== scope.integrationId ||
-    credential.scope.merchantId !== scope.merchantId ||
-    credential.scope.shopId !== scope.shopId ||
-    credential.scope.countryCode !== scope.countryCode ||
-    credential.scope.marketplaceKey !== scope.marketplaceKey ||
-    credential.scope.authorizationId !== scope.authorizationId ||
-    credential.scope.environment !== scope.environment
+    !Number.isSafeInteger(tokenExpiresAt) ||
+    version !== credentialVersion ||
+    !isExactJumiaWebOrderScope(scope, loadedScope)
   )
     return false;
-  const client = createClient({ ...credential, scope }, signal);
+  const client = createClient(
+    { accessToken, tokenExpiresAt, version, scope },
+    signal
+  );
   const orders = await getAttestedJumiaWindowOrders({
     client,
     binding: {
@@ -90,10 +94,11 @@ async function processSelection(
     ...orders.filter(({ status }) => status === 'pending'),
     ...orders.filter(({ status }) => status === 'completed'),
   ];
-  for (const { order, status } of ordered) {
+  for (const { order, status, countryCode } of ordered) {
     requireLive();
     const { items, orderNumber } = await getOrderItems(client, order.id);
     requireLive();
+    const orderCountry = scope.oauthAuthority ? countryCode : scope.countryCode;
     if (
       orderNumber !== order.number ||
       !items.length ||
@@ -101,8 +106,7 @@ async function processSelection(
       new Set(items.map((item) => item.id)).size !== items.length ||
       items.some(
         (item) =>
-          item.shopId !== scope.shopId ||
-          item.country.code !== scope.countryCode
+          item.shopId !== scope.shopId || item.country.code !== orderCountry
       )
     )
       return false;

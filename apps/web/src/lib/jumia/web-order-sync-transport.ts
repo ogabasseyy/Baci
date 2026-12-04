@@ -16,6 +16,11 @@ import {
 } from './jumia-preflight-bounded-json';
 import type { JumiaOrderReadClient } from './orders';
 import {
+  isJumiaOAuthOrderListQuery,
+  readJumiaOAuthOrderAuthority,
+} from './web-order-oauth-scope';
+import {
+  isJumiaNativeOrderBearer,
   type JumiaWebOAuthRefreshPorts,
   type JumiaWebOrderCredential,
   refreshJumiaWebOAuthCredential,
@@ -120,7 +125,8 @@ export function createJumiaWebOrderSyncTransport(
   async function sendReadAttempt(
     url: URL,
     token: string,
-    { signal, remaining }: ReturnType<typeof readBudget>
+    { signal, remaining }: ReturnType<typeof readBudget>,
+    canSend = () => true
   ) {
     if (!remaining()) throw notAttempted();
     const requestUrl = url.href;
@@ -136,16 +142,20 @@ export function createJumiaWebOrderSyncTransport(
         JUMIA_ORDER_READ_SPACING_MS - (performance.now() - lastReservationAt)
       );
       if (waitMs > 0) await delay(waitMs, undefined, { signal });
-      if (!remaining()) throw notAttempted();
+      if (!remaining() || !canSend()) throw notAttempted();
       lastReservationAt = performance.now();
       const permit = await ports.reserveVendorSlot({ signal });
-      if (!remaining() || permit?.consume() !== true || !remaining())
+      if (
+        !remaining() ||
+        !canSend() ||
+        permit?.consume() !== true ||
+        !remaining()
+      )
         throw notAttempted();
     } catch {
       throw notAttempted();
     }
-    // Preparation, allocation and async pacing all precede permit consumption.
-    // Never retry a wire error or a redirect.
+    // Once admitted, never retry a wire error or a redirect.
     try {
       return await ports.sendVendorRead(requestUrl, init);
     } catch {
@@ -161,14 +171,17 @@ export function createJumiaWebOrderSyncTransport(
       ? AbortSignal.any([defaultSignal, leaseSignal])
       : defaultSignal;
     let credential = initialState;
+    const family = readJumiaOAuthOrderAuthority(initialState.scope);
+    let familyHeld = family === null;
     function currentToken() {
       const { accessToken } = credential;
-      if (!accessToken || !/^[\w.~+/-]+=*$/.test(accessToken)) {
-        throw new JumiaApiError(401, 'No valid order read token available');
-      }
-      return accessToken;
+      const valid = family
+        ? isJumiaNativeOrderBearer(accessToken)
+        : !!accessToken && /^[\w.~+/-]+=*$/.test(accessToken);
+      if (accessToken && valid) return accessToken;
+      if (family) familyHeld = true;
+      throw new JumiaApiError(401, 'No valid order read token available');
     }
-
     async function refresh() {
       if (jobSignal.aborted) throw notAttempted();
       if (!('prepareOAuthRefresh' in ports))
@@ -179,7 +192,6 @@ export function createJumiaWebOrderSyncTransport(
         ports
       );
     }
-
     return {
       async request<TSchema extends z.ZodType>(
         method: 'GET',
@@ -190,16 +202,33 @@ export function createJumiaWebOrderSyncTransport(
           throw new JumiaApiError(500, 'Unsupported order read');
         if (jobSignal.aborted) throw notAttempted();
         const url = orderUrl(origin, path);
+        if (familyHeld) throw new JumiaApiError(401, 'Native OAuth lease held');
+        if (
+          family &&
+          url.pathname === '/orders' &&
+          !isJumiaOAuthOrderListQuery(family, url.searchParams)
+        )
+          throw new JumiaApiError(500, 'Invalid native OAuth listing scope');
         if (
           !credential.accessToken ||
           !credential.tokenExpiresAt ||
           !(credential.tokenExpiresAt > Date.now() + TOKEN_REFRESH_BUFFER_MS)
         ) {
+          if (family) {
+            familyHeld = true;
+            throw new JumiaApiError(401, 'Native OAuth lease held');
+          }
           await refresh();
         }
         let budget = readBudget(jobSignal);
-        let response = await sendReadAttempt(url, currentToken(), budget);
-        if (response.status === 401 && budget.remaining()) {
+        let response = await sendReadAttempt(
+          url,
+          currentToken(),
+          budget,
+          () => !familyHeld
+        );
+        if (family && response.status === 401) familyHeld = true;
+        if (!family && response.status === 401 && budget.remaining()) {
           discardJumiaPreflightBody(response.body);
           await refresh();
           budget = readBudget(jobSignal);
@@ -212,7 +241,6 @@ export function createJumiaWebOrderSyncTransport(
             'Order read failed after dispatch'
           );
         }
-        // A range or non-JSON response cannot establish a full listing or item set.
         if (
           response.headers.has('content-range') ||
           response.headers
@@ -263,7 +291,7 @@ export function createJumiaWebOrderSyncTransport(
             return parsed.data;
           }
         } catch {
-          // Never attach untrusted response details to the logged error.
+          // Never log provider response details.
         }
         throw new JumiaApiError(502, 'Invalid order read response');
       },

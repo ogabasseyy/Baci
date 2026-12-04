@@ -3,8 +3,12 @@ import { JumiaTokenResponseSchema } from '@/schemas/jumia/auth';
 import { getJumiaBaseUrl, type JumiaEnvironment } from './helpers';
 import { JumiaApiError } from './jumia-api-error';
 import { waitForJumiaRequestSlot } from './jumia-rate-limiter';
+import {
+  type JumiaOAuthOrderScope,
+  readJumiaOAuthOrderAuthority,
+} from './web-order-oauth-scope';
 
-export type JumiaWebOrderCredentialScope = Readonly<{
+type ScopeFields = Readonly<{
   merchantId: string;
   integrationId: string;
   shopId: string;
@@ -14,12 +18,63 @@ export type JumiaWebOrderCredentialScope = Readonly<{
   environment: JumiaEnvironment;
 }>;
 
+export type JumiaWebOrderCredentialScope = ScopeFields &
+  (
+    | Readonly<{ oauthAuthority?: never }>
+    | Readonly<{
+        authorizationId: null;
+        countryCode: null;
+        marketplaceKey: 'oauth';
+        oauthAuthority: JumiaOAuthOrderScope;
+      }>
+  );
+
+export function isExactJumiaWebOrderScope(
+  expected: JumiaWebOrderCredentialScope,
+  actual: ScopeFields | null | undefined
+) {
+  if (
+    !actual ||
+    actual.merchantId !== expected.merchantId ||
+    actual.integrationId !== expected.integrationId ||
+    actual.shopId !== expected.shopId ||
+    actual.countryCode !== expected.countryCode ||
+    actual.marketplaceKey !== expected.marketplaceKey ||
+    actual.authorizationId !== expected.authorizationId ||
+    actual.environment !== expected.environment
+  )
+    return false;
+  const authority = readJumiaOAuthOrderAuthority(actual);
+  const expectedAuthority = expected.oauthAuthority;
+  if (expectedAuthority === undefined) return authority === undefined;
+  return (
+    !!authority &&
+    authority.shopId === expectedAuthority.shopId &&
+    authority.familyId === expectedAuthority.familyId &&
+    authority.credentialVersion === expectedAuthority.credentialVersion &&
+    authority.orderCountries.length ===
+      expectedAuthority.orderCountries.length &&
+    authority.orderCountries.every(
+      (country, index) => country === expectedAuthority.orderCountries[index]
+    )
+  );
+}
+
 export type JumiaWebOrderCredential = Readonly<{
   scope: JumiaWebOrderCredentialScope;
   version: string;
   accessToken: string | null;
   tokenExpiresAt: number | null;
 }>;
+
+const MAX_NATIVE_ORDER_BEARER_LENGTH = 8192;
+export function isJumiaNativeOrderBearer(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_NATIVE_ORDER_BEARER_LENGTH &&
+    /^[\w.~+/-]+=*$/.test(value)
+  );
+}
 
 type OAuthRefreshLease = Readonly<{
   clientId: string;
@@ -49,6 +104,8 @@ export async function refreshJumiaWebOAuthCredential(
   ports: JumiaWebOAuthRefreshPorts
 ): Promise<JumiaWebOrderCredential> {
   const { scope, version } = credential;
+  if ('oauthAuthority' in scope)
+    throw new JumiaApiError(503, 'Native OAuth credential refresh held');
   if (scope.authorizationId !== null) {
     throw new JumiaApiError(503, 'Self Authorization refresh held');
   }

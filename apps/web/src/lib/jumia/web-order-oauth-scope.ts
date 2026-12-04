@@ -1,16 +1,25 @@
 import 'server-only';
 import { z } from 'zod';
 import type { JumiaOrder, JumiaOrderItem } from '@/schemas/jumia';
-import { isJumiaOrderUuid } from './web-order-sync-selection';
 
-const realUuid = z.custom<string>(
-  (value) =>
-    isJumiaOrderUuid(value) &&
-    value !== '00000000-0000-0000-0000-000000000000' &&
-    value !== 'ffffffff-ffff-ffff-ffff-ffffffffffff'
-);
+const realUuid = z
+  .guid()
+  .refine(
+    (value) =>
+      value.length === 36 &&
+      value === value.toLowerCase() &&
+      value !== '00000000-0000-0000-0000-000000000000' &&
+      value !== 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+  );
 const maxCredentialVersion = '9223372036854775807';
 const maxObservedCountries = 11;
+const familyListingParams = new Set([
+  'shopId',
+  'updatedAfter',
+  'updatedBefore',
+  'size',
+  'token',
+]);
 // Match the verified shop observation projection and its owner-side seal
 // (20261203183000); a syntactically valid but unobserved market is not proof.
 const observedCountry = z.enum([
@@ -102,6 +111,17 @@ export function parseJumiaOAuthOrderScope(
   return parsed.success ? parsed.data : null;
 }
 
+/** Missing is the SA variant; a present but malformed field is never absent. */
+export function readJumiaOAuthOrderAuthority(
+  source: object
+): JumiaOAuthOrderScope | null | undefined {
+  if (!('oauthAuthority' in source)) return undefined;
+  const field = Object.getOwnPropertyDescriptor(source, 'oauthAuthority');
+  return field?.enumerable && Object.hasOwn(field, 'value')
+    ? parseJumiaOAuthOrderScope(field.value)
+    : null;
+}
+
 /** OAuth listing is shop-only, even if the shop currently has one country. */
 export function getJumiaOAuthOrderQueryFilters(
   scope: JumiaOAuthOrderScope
@@ -109,17 +129,35 @@ export function getJumiaOAuthOrderQueryFilters(
   return { shopId: scope.shopId };
 }
 
+export function isJumiaOAuthOrderListQuery(
+  scope: JumiaOAuthOrderScope,
+  query: URLSearchParams
+) {
+  return (
+    query.getAll('shopId').length === 1 &&
+    query.get('shopId') === scope.shopId &&
+    [...query.keys()].every((key) => familyListingParams.has(key))
+  );
+}
+
 export function isJumiaOAuthOrderInScope(
   scope: JumiaOAuthOrderScope,
   order: OrderFields
 ): boolean {
+  return getJumiaScopedOAuthOrderCountry(scope, order) !== undefined;
+}
+
+export function getJumiaScopedOAuthOrderCountry(
+  scope: JumiaOAuthOrderScope,
+  order: OrderFields
+): string | undefined {
   const { shopIds, country } = order;
-  return (
-    Array.isArray(shopIds) &&
+  const countryCode = country?.code;
+  return Array.isArray(shopIds) &&
     shopIds.length === 1 &&
-    shopIds[0] === scope.shopId &&
-    scope.orderCountries.some((code) => code === country?.code)
-  );
+    shopIds[0] === scope.shopId
+    ? scope.orderCountries.find((code) => code === countryCode)
+    : undefined;
 }
 
 export function isJumiaOAuthOrderItemInScope(
@@ -127,9 +165,10 @@ export function isJumiaOAuthOrderItemInScope(
   order: OrderFields,
   item: ItemFields
 ): boolean {
+  const countryCode = getJumiaScopedOAuthOrderCountry(scope, order);
   return (
-    isJumiaOAuthOrderInScope(scope, order) &&
+    countryCode !== undefined &&
     item.shopId === scope.shopId &&
-    item.country?.code === order.country?.code
+    item.country?.code === countryCode
   );
 }

@@ -31,6 +31,37 @@ export function selection() {
     expiresAt: Date.now() + 60_000,
   };
 }
+export function nativeOAuthSelection() {
+  return {
+    windowId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    leaseId,
+    environment: 'staging' as const,
+    credentialVersion: '1',
+    priorCursor: '2026-04-25T07:00:00Z',
+    updatedAfter: '2026-04-25T06:50:00Z',
+    checkpoint,
+    expiresAt: Date.now() + 60_000,
+    row: {
+      id: row.id,
+      merchant_id: row.merchant_id,
+      shop_id: 'f1111111-1111-4111-8111-111111111111',
+      country_code: null,
+      marketplace_key: 'oauth',
+      connection_method: 'oauth',
+      jumia_authorization_id: null,
+      sync_config: { orders: true, stock: false },
+      platform: 'jumia' as const,
+      is_active: true as const,
+    },
+    oauthAuthority: {
+      connectionType: 'oauth' as const,
+      shopId: 'f1111111-1111-4111-8111-111111111111',
+      familyId: 'f2222222-2222-4222-8222-222222222222',
+      credentialVersion: '1',
+      orderCountries: ['GH', 'NG'],
+    },
+  };
+}
 export const itemsPage = {
   orderId: order.id,
   orderNumber: order.number,
@@ -72,7 +103,9 @@ export function setup() {
     })
   );
   const ports = {
-    selectActiveIntegrations: vi.fn(async () => [selection()]),
+    selectActiveIntegrations: vi.fn<Ports['selectActiveIntegrations']>(
+      async () => [selection()]
+    ),
     loadCredential,
     attestOrderWindow: vi.fn<Ports['attestOrderWindow']>(async (window) =>
       readyWindow(window)

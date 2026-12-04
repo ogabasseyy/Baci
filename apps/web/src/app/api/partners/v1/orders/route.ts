@@ -116,6 +116,25 @@ export async function POST(request: Request) {
       return invalid(409, 'ORDER_REVIEW_REQUIRED');
     }
     if (
+      credit &&
+      error?.code === '22023' &&
+      error.message === 'invalid_partner_credit_order'
+    ) {
+      return invalid(400, 'INVALID_REQUEST');
+    }
+    if (
+      credit &&
+      error?.code === '42501' &&
+      error.message === 'invalid_partner_credit_order_proof'
+    ) {
+      logger.warn({
+        message: 'Partner credit handoff proof rejected',
+        connectionId,
+        requestId,
+      });
+      return invalid(403, 'INVALID_CREDIT_HANDOFF_PROOF');
+    }
+    if (
       error?.code === '22023' &&
       error.message === 'partner_order_payment_amount_mismatch'
     )

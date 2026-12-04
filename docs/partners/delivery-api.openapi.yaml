@@ -138,7 +138,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409':
-          description: Payment amount mismatch, expired credit quote, order terms changed, or a conflict with a previous submission.
+          description: Payment amount mismatch, expired credit quote, order terms changed, or a conflict with a previous submission. A Square payment reference can belong to only one credit handoff per merchant connection. Reusing it for a different handoff returns ORDER_CONFLICT.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -387,7 +387,10 @@ components:
         partner_order_id: {type: string, minLength: 1, maxLength: 128}
         recipient: {$ref: '#/components/schemas/OrderRecipient'}
         settlement_method: {const: ship_on_credit}
-        square_payment_reference: {type: string, pattern: '^[A-Za-z0-9_-]{1,128}$'}
+        square_payment_reference:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,128}$'
+          description: Unique to one credit handoff per merchant connection. Keep the original reference for an exact replay.
     OrderRecipient:
       type: object
       additionalProperties: false
@@ -434,7 +437,7 @@ components:
           properties:
             code:
               enum: [INVALID_IDEMPOTENCY_KEY, INVALID_REQUEST, UNAUTHORIZED, SCOPE_REQUIRED,
-                ORDER_NOT_FOUND, ORDER_SUBMISSION_NOT_FOUND, QUOTE_NOT_FOUND, LISTING_UNAVAILABLE, ORDER_CONFLICT, ORDER_AMOUNT_MISMATCH, CREDIT_HANDOFF_DISABLED, QUOTE_EXPIRED, ORDER_REVIEW_REQUIRED,
+                ORDER_NOT_FOUND, ORDER_SUBMISSION_NOT_FOUND, QUOTE_NOT_FOUND, LISTING_UNAVAILABLE, ORDER_CONFLICT, ORDER_AMOUNT_MISMATCH, CREDIT_HANDOFF_DISABLED, INVALID_CREDIT_HANDOFF_PROOF, QUOTE_EXPIRED, ORDER_REVIEW_REQUIRED,
                 ADDRESS_UNSERVICEABLE, RATE_LIMITED, CARRIER_UNAVAILABLE, ORDER_INTAKE_UNAVAILABLE,
                 ORDER_LOOKUP_UNAVAILABLE, ORDER_RESPONSE_INVALID, QUOTE_UNAVAILABLE, QUOTE_ORIGIN_UNAVAILABLE, QUOTE_SETTLEMENT_UNAVAILABLE, PAYLOAD_TOO_LARGE]
         request_id: {type: string, format: uuid}

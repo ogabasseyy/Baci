@@ -17,6 +17,8 @@ Catalog reads allow up to 120 requests per connection per minute, including cond
 
 This option requires separate enablement by Baci. After capturing the buyer's payment through Square, submit to `POST /orders` with the active `quote_id`, CrossRem's `partner_order_id`, the delivery `recipient`, `settlement_method: "ship_on_credit"`, and `square_payment_reference`. Reuse the exact payload and idempotency key. Submit a new handoff before the quote expires.
 
+Each Square payment reference can be used for only one handoff per merchant connection. An exact retry returns the original Baci order ID. Reusing the same Square reference for a different handoff returns `409 ORDER_CONFLICT`. Look up the original order before retrying. If the API returns `403 INVALID_CREDIT_HANDOFF_PROOF`, give Baci the response's `request_id` so we can check the handoff.
+
 An accepted response returns the Baci order ID. The order starts unpaid, with the approved naira amount from the quote and the CrossRem order reference on the invoice. Ogabassey approves Ship on Credit, uses its GIG booking workflow, and shares the invoice with CrossRem. Pay the exact naira balance to the active order-specific account on that invoice. Baci confirms the balance using the verified bank payment. Use `GET /orders/{orderId}` to follow payment and tracking status. The Square reference identifies CrossRem's capture for its records. The prepaid submission format below is a separate option.
 
 ## 2. Quote delivery before collecting payment

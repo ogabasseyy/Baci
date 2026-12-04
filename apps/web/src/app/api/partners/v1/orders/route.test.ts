@@ -81,6 +81,26 @@ describe('partner order intake', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
+  it.each([
+    ['22023', 'invalid_partner_credit_order', 400, 'INVALID_REQUEST'],
+    [
+      '42501',
+      'invalid_partner_credit_order_proof',
+      403,
+      'INVALID_CREDIT_HANDOFF_PROOF',
+    ],
+  ] as const)('rejects non-retryable credit RPC error %s/%s', async (code, message, status, responseCode) => {
+    vi.stubEnv('CROSSREM_SHIP_ON_CREDIT_ENABLED', 'true');
+    mocks.rpc.mockResolvedValue({ data: null, error: { code, message } });
+
+    const response = await POST(request(creditInput));
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({
+      error: { code: responseCode },
+    });
+  });
+
   it('creates a scoped credit handoff only when enabled for the connection', async () => {
     vi.stubEnv('CROSSREM_SHIP_ON_CREDIT_ENABLED', 'true');
     const order_id = '20000000-0000-4000-8000-000000000003';

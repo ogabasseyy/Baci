@@ -22,7 +22,10 @@ from run_partner_order_real_storefront_writer import ROOT, SQL_TESTS, definition
 
 DATABASE_PORT = '55469'
 FIXTURE_PROOF_KEY = 'baci-fixture-partner-lifecycle-local-proof-only'
-TEST_FILE = 'src/app/api/partners/v1/partner-lifecycle.test.ts'
+TEST_FILES = [
+    'src/app/api/partners/v1/partner-lifecycle.test.ts',
+    'src/app/api/partners/v1/partner-credit-lifecycle.test.ts',
+]
 
 
 def fixture_jwt(secret, role):
@@ -161,7 +164,7 @@ def run():
                 'SUPABASE_AGENTIC_JWT_PRIVATE_JWK': '',
             }
             subprocess.run(
-                [str(ROOT / 'node_modules/.bin/vitest'), 'run', '--root', 'apps/web', TEST_FILE],
+                [str(ROOT / 'node_modules/.bin/vitest'), 'run', '--root', 'apps/web', *TEST_FILES],
                 cwd=ROOT, env=env, check=True,
             )
 

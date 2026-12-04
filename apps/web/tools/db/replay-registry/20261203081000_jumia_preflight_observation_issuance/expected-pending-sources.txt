@@ -1,0 +1,1 @@
+fe82211c1df98cd142a818cb99fd0ab8500243bacffefa2444f2047fe989b76d 20261203081000_jumia_preflight_observation_issuance.sql

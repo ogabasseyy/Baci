@@ -32,7 +32,6 @@ vi.mock('./order-sync-operations', () => ({
   buildSyncedJumiaCacheRow: vi.fn(),
   loadExistingCanonicalOrders: vi.fn(),
   loadExistingJumiaOrders: vi.fn(),
-  notifySyncedJumiaOrder: vi.fn(),
   upsertCanonicalOrder: vi.fn(),
 }));
 
@@ -41,7 +40,6 @@ import {
   buildSyncedJumiaCacheRow,
   loadExistingCanonicalOrders,
   loadExistingJumiaOrders,
-  notifySyncedJumiaOrder,
   upsertCanonicalOrder,
 } from './order-sync-operations';
 import {
@@ -62,7 +60,7 @@ const dependencies = {
   buildSyncedJumiaCacheRow,
   loadExistingCanonicalOrders,
   loadExistingJumiaOrders,
-  notifySyncedJumiaOrder,
+  notifySyncedJumiaOrder: vi.fn(),
   upsertCanonicalOrder,
 } satisfies SyncJumiaOrderIntegrationDependencies;
 

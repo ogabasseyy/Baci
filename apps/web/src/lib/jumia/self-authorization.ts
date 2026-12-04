@@ -1,6 +1,8 @@
 import { getJumiaBaseUrl, JumiaApiError } from '@/lib/jumia/helpers';
 import {
+  type JumiaSelfAuthorizationTokenResponse,
   JumiaSelfAuthorizationTokenResponseSchema,
+  type JumiaShop,
   JumiaShopsResponseSchema,
 } from '@/schemas/jumia';
 import type { JumiaSelfAuthorizationCredentials } from '@/schemas/jumia/self-authorization';
@@ -23,15 +25,35 @@ export type ValidatedSelfAuthorization = {
   shops: SafeJumiaShop[];
 };
 
-type ValidationDependencies = {
+type RotationPersistence = (value: {
+  credentials: JumiaSelfAuthorizationCredentials & { accessToken: string };
+  accessTokenExpiresAt: string;
+  refreshTokenExpiresAt: string;
+}) => Promise<void>;
+
+type LegacyDependencies = {
+  retained?: undefined;
   fetch?: typeof fetch;
   baseUrl?: string;
-  onCredentialsRotated?: (value: {
-    credentials: JumiaSelfAuthorizationCredentials & { accessToken: string };
-    accessTokenExpiresAt: string;
-    refreshTokenExpiresAt: string;
-  }) => Promise<void>;
+  onCredentialsRotated?: RotationPersistence;
 };
+
+type ValidationDependencies =
+  | LegacyDependencies
+  | {
+      retained: RetainedSelfAuthorizationOperations;
+      beforeRetainedExchange?: () => Promise<void>;
+      onCredentialsRotated: RotationPersistence;
+    };
+
+export type RetainedSelfAuthorizationOperations = Readonly<{
+  assertCurrentClient(clientId: string): void;
+  exchange(
+    credentials: JumiaSelfAuthorizationCredentials,
+    beforeExchange?: () => Promise<void>
+  ): Promise<JumiaSelfAuthorizationTokenResponse>;
+  shops(accessToken: string, expiresAt: Date): Promise<JumiaShop[]>;
+}>;
 
 async function requestWithTimeout<T>(
   fetchImplementation: typeof fetch,
@@ -102,40 +124,87 @@ async function parseJumiaJson<T>(
   }
 }
 
+function legacyOperations(
+  dependencies: LegacyDependencies
+): Pick<RetainedSelfAuthorizationOperations, 'exchange' | 'shops'> {
+  const fetchImplementation = dependencies.fetch ?? fetch;
+  const baseUrl = dependencies.baseUrl ?? getJumiaBaseUrl();
+  return {
+    exchange: (submitted) =>
+      requestWithTimeout(
+        fetchImplementation,
+        `${baseUrl}/token`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'refresh_token',
+            client_id: submitted.clientId,
+            refresh_token: submitted.refreshToken,
+          }),
+        },
+        async (tokenResponse) => {
+          if (!tokenResponse.ok) {
+            throw new JumiaApiError(
+              tokenResponse.status,
+              'Jumia rejected the client ID or refresh token'
+            );
+          }
+          return await parseJumiaJson(
+            tokenResponse,
+            JumiaSelfAuthorizationTokenResponseSchema,
+            'Jumia returned an invalid token response'
+          );
+        }
+      ),
+    shops: (accessToken) =>
+      requestWithTimeout(
+        fetchImplementation,
+        `${baseUrl}/shops`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            Accept: 'application/json',
+          },
+        },
+        async (shopsResponse) => {
+          if (!shopsResponse.ok) {
+            throw new JumiaApiError(
+              shopsResponse.status,
+              'Jumia shop discovery failed'
+            );
+          }
+          const data = await parseJumiaJson(
+            shopsResponse,
+            JumiaShopsResponseSchema,
+            'Jumia returned an invalid shop response'
+          );
+          return data.shops;
+        }
+      ),
+  };
+}
+
 export async function validateJumiaSelfAuthorization(
   submitted: JumiaSelfAuthorizationCredentials,
   dependencies: ValidationDependencies = {}
 ): Promise<ValidatedSelfAuthorization> {
-  const fetchImplementation = dependencies.fetch ?? fetch;
-  const baseUrl = dependencies.baseUrl ?? getJumiaBaseUrl();
-
-  const tokens = await requestWithTimeout(
-    fetchImplementation,
-    `${baseUrl}/token`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        client_id: submitted.clientId,
-        refresh_token: submitted.refreshToken,
-      }),
-    },
-    async (tokenResponse) => {
-      if (!tokenResponse.ok) {
-        throw new JumiaApiError(
-          tokenResponse.status,
-          'Jumia rejected the client ID or refresh token'
-        );
-      }
-      return await parseJumiaJson(
-        tokenResponse,
-        JumiaSelfAuthorizationTokenResponseSchema,
-        'Jumia returned an invalid token response'
-      );
-    }
+  if (
+    dependencies.retained &&
+    typeof dependencies.onCredentialsRotated !== 'function'
+  )
+    throw new JumiaApiError(
+      503,
+      'Jumia rotation persistence is not configured'
+    );
+  const operations = dependencies.retained
+    ? dependencies.retained
+    : legacyOperations(dependencies);
+  const tokens = await operations.exchange(
+    submitted,
+    dependencies.retained ? dependencies.beforeRetainedExchange : undefined
   );
-
   const credentials = {
     clientId: submitted.clientId,
     refreshToken: tokens.refresh_token,
@@ -148,41 +217,18 @@ export async function validateJumiaSelfAuthorization(
     Date.now() + tokens.refresh_expires_in * 1000
   ).toISOString();
 
-  // Self-authorization refreshes rotate the refresh token. Persist the
-  // replacement before discovering shops so a transient provider failure
-  // cannot strand the merchant with an already-invalid submitted token.
+  // Persist rotation/recovery before asking for either quota or shops.
   await dependencies.onCredentialsRotated?.({
     credentials,
     accessTokenExpiresAt,
     refreshTokenExpiresAt,
   });
-
-  const shopsResponseData = await requestWithTimeout(
-    fetchImplementation,
-    `${baseUrl}/shops`,
-    {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${tokens.access_token}`,
-        Accept: 'application/json',
-      },
-    },
-    async (shopsResponse) => {
-      if (!shopsResponse.ok) {
-        throw new JumiaApiError(
-          shopsResponse.status,
-          'Jumia shop discovery failed'
-        );
-      }
-      return await parseJumiaJson(
-        shopsResponse,
-        JumiaShopsResponseSchema,
-        'Jumia returned an invalid shop response'
-      );
-    }
+  const discovered = await operations.shops(
+    tokens.access_token,
+    new Date(accessTokenExpiresAt)
   );
 
-  const shops = shopsResponseData.shops.flatMap((shop) => {
+  const shops = discovered.flatMap((shop) => {
     const marketplaces = shop.businessClients.filter(
       (bc) => bc.status === 'active'
     );

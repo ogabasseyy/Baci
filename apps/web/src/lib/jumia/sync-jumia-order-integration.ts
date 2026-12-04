@@ -1,8 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { JumiaClient } from '@/lib/jumia/client';
 import { getJumiaOrderQueryFilters } from '@/lib/jumia/order-query-filters';
 import type { JumiaOrderSyncResult } from '@/lib/jumia/order-sync-result';
-import type { getAllOrders, getOrderItems } from '@/lib/jumia/orders';
+import type {
+  getAllOrders,
+  getOrderItems,
+  JumiaOrderReadClient,
+} from '@/lib/jumia/orders';
 import { logger } from '@/lib/logger';
 import {
   formatJumiaOrderTimestamp,
@@ -17,9 +20,9 @@ import {
 import type {
   buildExistingJumiaCacheEntry,
   buildSyncedJumiaCacheRow,
+  JumiaOrderNotifier,
   loadExistingCanonicalOrders,
   loadExistingJumiaOrders,
-  notifySyncedJumiaOrder,
   upsertCanonicalOrder,
 } from './order-sync-operations';
 import {
@@ -36,18 +39,23 @@ export type SyncUpdatePayload = Partial<{ last_sync_at: string }> & {
 };
 
 export type SyncJumiaOrderIntegrationDependencies = Readonly<{
+  commitSelectedCursor?: (
+    row: MarketplaceIntegrationRow,
+    patch: SyncUpdatePayload | { sync_error: string }
+  ) => Promise<boolean>;
   createClient: (
     supabase: SupabaseClient,
     merchantId: string,
-    integrationId: string
-  ) => Promise<JumiaClient>;
+    integrationId: string,
+    selected: MarketplaceIntegrationRow
+  ) => Promise<JumiaOrderReadClient>;
   getAllOrders: typeof getAllOrders;
   getOrderItems: typeof getOrderItems;
   buildExistingJumiaCacheEntry: typeof buildExistingJumiaCacheEntry;
   buildSyncedJumiaCacheRow: typeof buildSyncedJumiaCacheRow;
   loadExistingCanonicalOrders: typeof loadExistingCanonicalOrders;
   loadExistingJumiaOrders: typeof loadExistingJumiaOrders;
-  notifySyncedJumiaOrder: typeof notifySyncedJumiaOrder;
+  notifySyncedJumiaOrder: JumiaOrderNotifier;
   upsertCanonicalOrder: typeof upsertCanonicalOrder;
 }>;
 
@@ -66,15 +74,18 @@ export async function syncJumiaOrderIntegration(
   supabase: SupabaseClient,
   integration: MarketplaceIntegrationRow,
   result: JumiaOrderSyncResult,
-  dependencies: SyncJumiaOrderIntegrationDependencies
+  dependencies: SyncJumiaOrderIntegrationDependencies,
+  signal?: AbortSignal
 ) {
-  if (!readOrderSyncEnabled(integration.sync_config)) return;
+  if (signal?.aborted || !readOrderSyncEnabled(integration.sync_config)) return;
 
   const client = await dependencies.createClient(
     supabase,
     integration.merchant_id,
-    integration.id
+    integration.id,
+    integration
   );
+  if (signal?.aborted) return;
   const orderErrorsBefore = result.orderErrors;
   let syncedAnyOrder = false;
   let earliestFailedSyncAt: string | null = null;
@@ -92,12 +103,14 @@ export async function syncJumiaOrderIntegration(
       marketplaceKey: integration.marketplace_key,
     }),
   });
+  if (signal?.aborted) return;
 
   const existingJumiaOrders = await dependencies.loadExistingJumiaOrders(
     supabase,
     integration.merchant_id,
     orders.map((order) => order.id)
   );
+  if (signal?.aborted) return;
   const canonicalOrders = await dependencies.loadExistingCanonicalOrders(
     supabase,
     integration.merchant_id,
@@ -105,6 +118,7 @@ export async function syncJumiaOrderIntegration(
   );
 
   for (const order of orders) {
+    if (signal?.aborted) return;
     try {
       const existingJumia = existingJumiaOrders.get(order.id);
       const existingCanonical = canonicalOrders.get(order.id);
@@ -119,6 +133,7 @@ export async function syncJumiaOrderIntegration(
         existingJumia?.notification_sent !== true &&
         !attemptedNotificationKeys.has(notificationKey);
       const items = (await dependencies.getOrderItems(client, order.id)).items;
+      if (signal?.aborted) return;
 
       const canonicalOrder = await dependencies.upsertCanonicalOrder(
         supabase,
@@ -127,6 +142,8 @@ export async function syncJumiaOrderIntegration(
         items,
         existingCanonical
       );
+      // A canonical write and its items/cleanup finish as one existing unit.
+      if (signal?.aborted) return;
       canonicalOrders.set(order.id, canonicalOrder);
 
       const cacheRow = dependencies.buildSyncedJumiaCacheRow(
@@ -142,6 +159,7 @@ export async function syncJumiaOrderIntegration(
       if (cacheError) {
         throw new Error(`Failed to cache Jumia order: ${cacheError.message}`);
       }
+      if (signal?.aborted) return;
       existingJumiaOrders.set(
         order.id,
         dependencies.buildExistingJumiaCacheEntry(
@@ -163,6 +181,7 @@ export async function syncJumiaOrderIntegration(
           notificationKey,
           attemptedNotificationKeys,
           existingJumiaOrders,
+          signal,
           notifySyncedJumiaOrder: dependencies.notifySyncedJumiaOrder,
           buildExistingJumiaCacheEntry:
             dependencies.buildExistingJumiaCacheEntry,
@@ -175,6 +194,7 @@ export async function syncJumiaOrderIntegration(
       result.synced += 1;
       syncedAnyOrder = true;
     } catch (error) {
+      if (signal?.aborted) return;
       const message = error instanceof Error ? error.message : 'Unknown error';
       const parsedFailedUpdatedAt = Date.parse(order.updatedAt);
       const failedSyncMs = Number.isFinite(parsedFailedUpdatedAt)
@@ -200,6 +220,9 @@ export async function syncJumiaOrderIntegration(
     }
   }
 
+  // Earlier completed side effects keep their durable markers; retry any
+  // unprocessed work from the original cursor on the next run.
+  if (signal?.aborted) return;
   const integrationOrderErrors = result.orderErrors - orderErrorsBefore;
   let syncUpdate: SyncUpdatePayload;
   if (integrationOrderErrors === 0) {
@@ -240,6 +263,15 @@ export async function syncJumiaOrderIntegration(
     };
   }
 
+  if (dependencies.commitSelectedCursor) {
+    if (!(await dependencies.commitSelectedCursor(integration, syncUpdate))) {
+      throw new JumiaSyncCursorUpdateError(
+        'Selected Jumia cursor write not confirmed',
+        syncUpdate
+      );
+    }
+    return;
+  }
   const { error: syncError } = await supabase
     .from('marketplace_integrations')
     .update(syncUpdate)

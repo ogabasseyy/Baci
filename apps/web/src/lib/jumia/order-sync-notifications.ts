@@ -6,7 +6,7 @@ import type { ExistingJumiaOrderRow } from './order-sync-mappers';
 import { JUMIA_NOTIFICATION_MARKER_RETRY_CODES } from './order-sync-notification-retry-codes';
 import type {
   buildExistingJumiaCacheEntry,
-  notifySyncedJumiaOrder,
+  JumiaOrderNotifier,
 } from './order-sync-operations';
 
 const NOTIFICATION_SENT_UPDATE_ATTEMPTS = 3;
@@ -57,7 +57,8 @@ export function getJumiaNotificationAttemptKey(
 export async function shouldSkipDeliveredJumiaNotification(
   supabase: SupabaseClient,
   merchantId: string,
-  jumiaOrderId: string
+  jumiaOrderId: string,
+  signal?: AbortSignal
 ): Promise<boolean> {
   // A previous run may have delivered the push while the marker write
   // failed; the durable attempt log suppresses the resend and the stale
@@ -67,7 +68,7 @@ export async function shouldSkipDeliveredJumiaNotification(
     merchantId,
     jumiaOrderId
   );
-  if (!alreadyDelivered) return false;
+  if (!alreadyDelivered || signal?.aborted) return alreadyDelivered;
   await markJumiaNotificationSent(supabase, merchantId, jumiaOrderId);
   return true;
 }
@@ -103,7 +104,8 @@ export interface SendJumiaOrderNotificationArgs {
   notificationKey: string;
   attemptedNotificationKeys: Set<string>;
   existingJumiaOrders: Map<string, ExistingJumiaOrderRow>;
-  notifySyncedJumiaOrder: typeof notifySyncedJumiaOrder;
+  notifySyncedJumiaOrder: JumiaOrderNotifier;
+  signal?: AbortSignal;
   buildExistingJumiaCacheEntry: typeof buildExistingJumiaCacheEntry;
   onNotified: () => void;
 }
@@ -154,21 +156,25 @@ export async function sendJumiaOrderNotification(
   supabase: SupabaseClient,
   args: SendJumiaOrderNotificationArgs
 ): Promise<void> {
+  if (args.signal?.aborted) return;
   if (
     await shouldSkipDeliveredJumiaNotification(
       supabase,
       args.merchantId,
-      args.order.id
+      args.order.id,
+      args.signal
     )
   ) {
     return;
   }
+  if (args.signal?.aborted) return;
   args.attemptedNotificationKeys.add(args.notificationKey);
   const deliveredTokens = await getDeliveredJumiaNotificationTokens(
     supabase,
     args.merchantId,
     args.order.id
   );
+  if (args.signal?.aborted) return;
   const rawNotificationResult = await args.notifySyncedJumiaOrder(
     args.merchantId,
     args.order,
@@ -197,6 +203,7 @@ export async function sendJumiaOrderNotification(
     notificationResult.failed === 0 &&
     notificationResult.errors.length === 0;
   if (fullyNotified) {
+    // Complete the receipt for an already-started push even after cancel.
     args.onNotified();
     // The push provider accepted the notification. Keep duplicated Jumia
     // pages in this run from rebuilding a stale cache row as unnotified.

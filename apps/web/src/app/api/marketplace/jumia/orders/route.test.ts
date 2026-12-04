@@ -1,7 +1,9 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 
 const mocks = vi.hoisted(() => ({
+  bind: vi.fn(),
   forIntegration: vi.fn(),
   getAllOrders: vi.fn(),
   getMerchantForApiRequest: vi.fn(),
@@ -41,6 +43,10 @@ const mocks = vi.hoisted(() => ({
       throw new Error(`Unexpected table: ${table}`);
     }),
   },
+}));
+
+vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
+  bindRetainedJumiaWebClient: mocks.bind,
 }));
 
 vi.mock('next/headers', () => ({
@@ -172,7 +178,8 @@ describe('Jumia orders POST', () => {
   });
 
   it('syncs orders when marketplace sync is available', async () => {
-    const response = await POST(makePostRequest());
+    const request = makePostRequest();
+    const response = await POST(request);
 
     expect(response.status).toBe(200);
     const json = await response.json();
@@ -181,6 +188,11 @@ describe('Jumia orders POST', () => {
       mocks.supabase,
       '00000000-0000-4000-8000-000000000001',
       INTEGRATION_ID
+    );
+    expect(mocks.bind).toHaveBeenCalledWith(
+      await mocks.forIntegration.mock.results[0]?.value,
+      'manual-orders',
+      request.signal
     );
     expect(mocks.getAllOrders).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -194,6 +206,20 @@ describe('Jumia orders POST', () => {
         createdAfter: expect.any(String),
       })
     );
+  });
+
+  it('does not report an empty successful sync when a provider page is denied quota', async () => {
+    mocks.getAllOrders.mockRejectedValueOnce(
+      new JumiaRetainedTransportError({
+        phase: 'not-sent',
+        reason: 'admission',
+      })
+    );
+
+    const response = await POST(makePostRequest());
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).not.toHaveProperty('synced');
   });
 
   it('syncs orders on the default OAuth integration without country or shop filters', async () => {

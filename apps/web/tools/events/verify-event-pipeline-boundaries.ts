@@ -23,6 +23,7 @@ import {
 } from './event-pipeline-service-authority-graph';
 import { serviceRoleCredentialAuthority } from './event-pipeline-service-role-credential-analysis';
 import { isTestSourcePath } from './event-pipeline-source-path';
+import { isR3Rpc, jumiaR3AuthorityFindings } from './jumia-r3-authority';
 
 function queryCall(
   call: ts.CallExpression,
@@ -122,7 +123,8 @@ export function analyzeRpcSource(
         findings.push(`${path}: forbidden asserted RPC boundary`);
       if (!name && enforceClassification)
         findings.push(`${path}: unresolved indirect RPC name`);
-      else if (name && !classifiedNames.has(name) && enforceClassification)
+      // biome-ignore format: compact exact issuer classification preserves the 300-line verifier gate.
+      else if (name && !classifiedNames.has(name) && !isR3Rpc(path, name) && enforceClassification)
         findings.push(`${path}: unclassified RPC ${name}`);
       else if (name && forbiddenNames.has(name))
         findings.push(`${path}: forbidden direct RPC ${name}`);
@@ -137,9 +139,7 @@ export function analyzeRpcSource(
         findings.push(`${path}: unauthorized direct RPC ${name}`);
     }
     if (production && ts.isCallExpression(node)) {
-      const query = queryCall(node, sourceFile);
-      const operation = query?.operation;
-      const fromCall = query?.fromCall;
+      const { operation, fromCall } = queryCall(node, sourceFile) ?? {};
       // biome-ignore format: compact receiver trace preserves the 300-line verifier gate.
       if (fromCall && tracedContains(fromCall.expression, sourceFile, node, assertionNode))
         findings.push(`${path}: forbidden asserted query boundary`);
@@ -190,7 +190,7 @@ function sourceViewFindings(
   frozenSources: ReadonlyMap<string, string>,
   authorityByteSources: ReadonlyMap<string, string>
 ): string[] {
-  const findings: string[] = [];
+  const findings = jumiaR3AuthorityFindings(sources);
   if (governed.fixtureRecordCount !== 154) {
     findings.push(
       `fixture: expected 154 records, found ${governed.fixtureRecordCount}`

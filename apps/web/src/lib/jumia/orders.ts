@@ -3,6 +3,7 @@
  * Order listing, items, shipment providers
  */
 
+import type { z } from 'zod';
 import type { JumiaClient } from '@/lib/jumia/client';
 import type {
   JumiaOrder,
@@ -18,10 +19,18 @@ import {
 /** Safety limit for paginated fetches to prevent infinite loops. */
 export const MAX_PAGES = 1000;
 
+export type JumiaOrderReadClient = {
+  request<TSchema extends z.ZodType>(
+    method: 'GET',
+    path: string,
+    schema: TSchema
+  ): Promise<z.infer<TSchema>>;
+};
+
 // ── Orders ──
 
 export async function getOrders(
-  client: JumiaClient,
+  client: JumiaOrderReadClient,
   params?: {
     status?: string;
     createdAfter?: string;
@@ -63,7 +72,7 @@ export async function getOrders(
 }
 
 export async function getAllOrders(
-  client: JumiaClient,
+  client: JumiaOrderReadClient,
   params?: Omit<Parameters<typeof getOrders>[1], 'nextToken'>
 ): Promise<JumiaOrder[]> {
   const all: JumiaOrder[] = [];
@@ -97,7 +106,7 @@ export async function getAllOrders(
 // ── Order Items ──
 
 export async function getOrderItems(
-  client: JumiaClient,
+  client: JumiaOrderReadClient,
   orderId: string
 ): Promise<JumiaOrderItemsResponse> {
   const trimmedOrderId = orderId.trim();

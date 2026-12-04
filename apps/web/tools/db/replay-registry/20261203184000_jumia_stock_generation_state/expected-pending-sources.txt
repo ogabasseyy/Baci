@@ -1,0 +1,1 @@
+438ca320f2fa58ac25df86a2aae6fd3f96564dc37c8c4a2af5bd596a589a6412 20261203184000_jumia_stock_generation_state.sql

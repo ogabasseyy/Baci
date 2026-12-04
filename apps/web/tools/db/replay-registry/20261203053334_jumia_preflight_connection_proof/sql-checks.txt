@@ -1,0 +1,2 @@
+supabase/tests/jumia_preflight_connection_proof.sql
+supabase/tests/jumia_preflight_proof_source_scope.sql

@@ -99,6 +99,30 @@ describe('claimJumiaResumedAuthorization', () => {
     expect(result).toBeNull();
     expect(acquireJumiaAuthorizationRefreshLease).not.toHaveBeenCalled();
   });
+  it('refuses a stored grant, even one without refresh expiry, on the selected onboarding path', async () => {
+    vi.mocked(findJumiaAuthorizationMetadata).mockResolvedValue([
+      {
+        id: 'auth',
+        token_expires_at: '2026-08-31T12:00:00Z',
+        refresh_token_expires_at: null,
+        rotation_version: 1,
+      },
+    ]);
+    await expect(
+      claimJumiaResumedAuthorization({
+        requireNoStoredGrant: true,
+        clientKeyHash: 'hash',
+        merchantId: 'merchant',
+        encryptionKey: 'key',
+        supabase: buildSupabase({}),
+      })
+    ).rejects.toMatchObject({ status: 503 });
+    expect(acquireJumiaAuthorizationRefreshLease).not.toHaveBeenCalled();
+    expect(loadJumiaAuthorizationGrant).not.toHaveBeenCalled();
+    expect(findJumiaAuthorizationMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({ requireValidRows: true })
+    );
+  });
 
   it('returns null when the authorization row is missing', async () => {
     const result = await claimJumiaResumedAuthorization({

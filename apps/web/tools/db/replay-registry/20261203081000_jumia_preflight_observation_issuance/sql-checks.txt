@@ -1,0 +1,1 @@
+supabase/tests/jumia_preflight_observation_issuance.sql

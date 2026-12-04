@@ -7,13 +7,16 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import { JumiaClient } from '@/lib/jumia/client';
 import { cancelItems, printLabels, readyToShip } from '@/lib/jumia/fulfillment';
 import { JumiaApiError } from '@/lib/jumia/helpers';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { getOrderItems } from '@/lib/jumia/orders';
 import { logger } from '@/lib/logger';
 import { createClient } from '@/lib/supabase/server';
 import { integrationIdSchema } from '@/schemas/marketplace';
+import { createJumiaActionSubmission } from './action-submission';
 import { executePackAction } from './pack-action';
 import { resolveJumiaActionTargetItems } from './resolve-jumia-action-target-items';
 import { updateJumiaActionOrderStatus } from './sync-jumia-action-status';
@@ -29,16 +32,6 @@ function computeActionStatus(
   return 'failed';
 }
 
-/** Update local order status and return a sync warning if a DB write fails */
-function updateOrderStatus(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  orderId: string,
-  merchantId: string,
-  newStatus: string
-) {
-  return updateJumiaActionOrderStatus(supabase, orderId, merchantId, newStatus);
-}
-
 const ActionSchema = z.object({
   action: z.enum(['pack', 'ready_to_ship', 'print_label', 'cancel']),
   integrationId: integrationIdSchema,
@@ -51,6 +44,7 @@ const ActionSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const { submitMutation, errorMessage } = createJumiaActionSubmission();
   try {
     const { valid, response } = await checkCsrfProtection(request);
     if (!valid) {
@@ -124,6 +118,9 @@ export async function POST(request: NextRequest) {
       }
       throw err;
     }
+    // Retained quota is deliberately opt-in. When retainedWebQuotaEnabled is
+    // false the binder leaves the existing authorized Web client unchanged.
+    bindRetainedJumiaWebClient(jumiaClient, 'actions', request.signal);
 
     // Get item IDs if not provided
     // Track whether the caller targeted all items (eligible for order-level status update)
@@ -169,8 +166,9 @@ export async function POST(request: NextRequest) {
           isAllItems,
           orderId,
           merchantId,
+          submitMutation,
           updateOrderStatus: (id, merchant, status) =>
-            updateOrderStatus(supabase, id, merchant, status),
+            updateJumiaActionOrderStatus(supabase, id, merchant, status),
         });
         if ('error' in packResult) {
           return NextResponse.json(
@@ -182,7 +180,9 @@ export async function POST(request: NextRequest) {
       }
 
       case 'ready_to_ship': {
-        const rtsResult = await readyToShip(jumiaClient, targetItemIds);
+        const rtsResult = await submitMutation(() =>
+          readyToShip(jumiaClient, targetItemIds)
+        );
         const rtsStatus = computeActionStatus(
           rtsResult.success?.total ?? 0,
           rtsResult.error?.total ?? 0
@@ -191,7 +191,7 @@ export async function POST(request: NextRequest) {
         // Only update order-level status when ALL items were targeted (not a subset)
         const rtsSyncWarning =
           rtsStatus === 'full' && isAllItems
-            ? await updateOrderStatus(
+            ? await updateJumiaActionOrderStatus(
                 supabase,
                 orderId,
                 merchantId,
@@ -208,7 +208,9 @@ export async function POST(request: NextRequest) {
       }
 
       case 'print_label': {
-        const labelResult = await printLabels(jumiaClient, targetItemIds);
+        const labelResult = await submitMutation(() =>
+          printLabels(jumiaClient, targetItemIds)
+        );
         const successTotal = labelResult.success?.total ?? 0;
         const errorTotal = labelResult.error?.total ?? 0;
         const labels = labelResult.success?.labels ?? [];
@@ -221,7 +223,9 @@ export async function POST(request: NextRequest) {
       }
 
       case 'cancel': {
-        const cancelResult = await cancelItems(jumiaClient, targetItemIds);
+        const cancelResult = await submitMutation(() =>
+          cancelItems(jumiaClient, targetItemIds)
+        );
         const cancelStatus = computeActionStatus(
           cancelResult.success?.total ?? 0,
           cancelResult.error?.total ?? 0
@@ -230,7 +234,7 @@ export async function POST(request: NextRequest) {
         // Only update order-level status when ALL items were targeted (not a subset)
         const cancelSyncWarning =
           cancelStatus === 'full' && isAllItems
-            ? await updateOrderStatus(
+            ? await updateJumiaActionOrderStatus(
                 supabase,
                 orderId,
                 merchantId,
@@ -258,6 +262,12 @@ export async function POST(request: NextRequest) {
     }
   } catch (error: unknown) {
     logger.error({ message: 'Jumia Action Error', error });
+    if (error instanceof JumiaRetainedTransportError) {
+      return NextResponse.json(
+        { error: errorMessage(error) },
+        { status: error.status }
+      );
+    }
     // ZodError check retained as defense-in-depth for any downstream schema parsing
     const rawStatus =
       error instanceof z.ZodError

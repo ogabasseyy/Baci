@@ -33,6 +33,7 @@ function isMetadataRow(value: unknown): value is JumiaAuthorizationMetadata {
 export async function findJumiaAuthorizationMetadata(args: {
   clientKeyHash: string;
   merchantId: string;
+  requireValidRows?: true;
   supabase: SupabaseClient;
 }): Promise<JumiaAuthorizationMetadata[]> {
   const { data, error } = await args.supabase.rpc(
@@ -47,6 +48,12 @@ export async function findJumiaAuthorizationMetadata(args: {
     throw new Error('Failed to load existing Jumia authorization');
   }
 
+  if (
+    args.requireValidRows &&
+    (!Array.isArray(data) || !data.every(isMetadataRow))
+  ) {
+    throw new Error('Invalid Jumia authorization metadata');
+  }
   const rows = Array.isArray(data) ? data : data ? [data] : [];
   return rows.filter(isMetadataRow);
 }

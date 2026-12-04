@@ -9,6 +9,7 @@ CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid,award_id uuid);
 \ir quiz_edge_exclusion_snapshot_batches.sql
 \ir quiz_edge_archive_activation_privacy_seal.sql
 \ir quiz_edge_archive_activation_privacy.sql
+\ir quiz_edge_archive_cancellation_guard.sql
 \ir quiz_edge_manifest_settlement_v3_leaderboard.sql
 \ir quiz_edge_manifest_settlement_v3_result_scope.sql
 CREATE OR REPLACE FUNCTION private.transfer_quiz_prize_to_winner_v2(p_event_id uuid,p_attempt_id uuid,p_customer_id uuid)
@@ -250,6 +251,7 @@ BEGIN
   response := public.get_quiz_edge_reconciliation_status_v2(e);
   IF response->'readyForPublication' IS DISTINCT FROM 'true'::jsonb
     THEN RAISE EXCEPTION 'activated receipt did not release publication'; END IF;
+  PERFORM pg_temp.assert_activated_archive_cancellation_guard(e,m);
   PERFORM pg_temp.assert_archive_activation_privacy(e,v,m,actor,soft,hidden,blocked,banned);
 
   PERFORM set_config('request.jwt.claim.sub', player::text, true);

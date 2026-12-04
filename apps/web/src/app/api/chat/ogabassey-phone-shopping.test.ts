@@ -170,12 +170,13 @@ describe('Ekaette named phone shopping', () => {
 
   it.each([
     ['Tecno Camon 40 Pro 5G', 'tecno camon 40 pro 5g'],
+    ['Infinix Note 40 Pro', 'infinix note 40 pro', 'Infinix Note 40 Pro 5G'],
     ['Infinix Note 50 Pro', 'infinix note 50 pro'],
     ['Xiaomi Redmi Note 14 Pro+', 'redmi note 14 pro plus'],
     ['Realme C75', 'realme c75'],
     ['itel A80', 'itel a80'],
-  ])('answers stock questions for %s', async (name, model) => {
-    const phone = { ...galaxy, slug: 'local-phone', name };
+  ])('answers stock questions for %s', async (name, model, listed = name) => {
+    const phone = { ...galaxy, slug: 'local-phone', name: listed };
     const search = vi.fn(async () => [phone]);
     const reply = await answerPhoneShopping({
       messages: [
@@ -187,7 +188,7 @@ describe('Ekaette named phone shopping', () => {
       inspect: async () => ({
         ...card,
         slug: phone.slug,
-        name,
+        name: listed,
         price: 180000,
         variants: [],
       }),

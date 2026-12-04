@@ -152,6 +152,18 @@ it('keeps displayed card references in the next request without retaining price 
   expect(body.messages[0].content).not.toContain('250000');
 });
 
+it('rejects oversized Santa replies before executing cart directives', async () => {
+  const reply = `${'x'.repeat(256_001)} ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000`;
+  const { messages } = await request(
+    'ogabassey',
+    false,
+    'Grant my wish',
+    reply
+  );
+  expect(messages[0]).toMatchObject({ id: 'error' });
+  expect(fulfilSantaCartActions).not.toHaveBeenCalled();
+});
+
 it('shows verified Santa text and strips cart directives from the transcript', async () => {
   const reply =
     'Granted ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000 and ACTION:ADD_TO_CART|PRODUCT:Case|PRICE:12,000NGN.';

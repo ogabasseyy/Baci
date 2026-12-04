@@ -7,7 +7,6 @@ import { createLogger } from '@/lib/logger';
 import { shoppingReplyEnvelope } from '@/schemas/shopping-reply-envelope';
 import { readChatResponseText } from './read-chat-response';
 
-const MAX_SHOPPING_REPLY_BYTES = 256_000;
 const log = createLogger('ChatWidget');
 
 export async function readShoppingChatReply(
@@ -15,7 +14,7 @@ export async function readShoppingChatReply(
     headers: Pick<Headers, 'get'>;
   }
 ): Promise<{ text: string; events: StorefrontAgentUiEvent[] }> {
-  const text = await readChatResponseText(response, MAX_SHOPPING_REPLY_BYTES);
+  const text = await readChatResponseText(response);
   const mediaType = response.headers
     .get('content-type')
     ?.split(';', 1)[0]

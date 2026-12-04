@@ -82,8 +82,7 @@ export async function requestChatReply({
       };
 
       const sendRequest = async () => {
-        const fetchChat = santaMode ? fetch : expoFetch;
-        const response = await fetchChat(endpoint, {
+        const response = await expoFetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -119,6 +118,8 @@ export async function requestChatReply({
         const { text, events } = santaMode
           ? { text: await readChatResponseText(response), events: [] }
           : await readShoppingChatReply(response);
+        if (text === null)
+          throw new Error('Chat reply exceeded the body size limit');
         let rejectedRoutes = 0;
         getChatDisplayProducts(events, () => rejectedRoutes++);
         if (rejectedRoutes > 0) {

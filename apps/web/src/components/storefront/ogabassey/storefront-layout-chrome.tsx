@@ -5,16 +5,11 @@ import type React from 'react';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { useCartSafe } from '@/hooks/cart';
 import type { MerchantData } from '@/hooks/merchant/types';
-import {
-  buildMerchantTrustProfile,
-  hasPublishableReturnsPolicy,
-  hasPublishableShippingPolicy,
-  hasPublishableWarrantyPolicy,
-} from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { DeferredShellFeature } from './components/deferred-shell-feature';
 import { GoogleAdManager } from './components/GoogleAdManager';
 import { OfflineNotice } from './components/OfflineNotice';
 import { OgabasseyNavbar as Navbar } from './layout/navbar';
+import type { SemanticFooterLink } from './storefront-semantic-footer-links';
 import {
   type OgabasseyChromeSection,
   shouldHideOgabasseyNavigation,
@@ -43,67 +38,21 @@ interface OgabasseyLayoutChromeProps {
    */
   hideNavigation?: boolean;
   section: OgabasseyChromeSection;
+  semanticFooterLinks?: SemanticFooterLink[];
 }
 
 export type OgabasseyLayoutChromeSection = OgabasseyChromeSection;
 
-function normalizeFooterBasePath(basePath: string): string {
-  const normalized = basePath.trim().replace(/\/+$/g, '');
-  return normalized === '/' ? '' : normalized;
-}
-
-function buildFooterHref(basePath: string, path: string): string {
-  const normalizedBasePath = normalizeFooterBasePath(basePath);
-  return `${normalizedBasePath}${path}`;
-}
-
-type SemanticFooterLink = [label: string, path: string];
-
-function buildSemanticFooterFallbackLinks(
-  basePath: string,
-  merchant: MerchantData | undefined
-): SemanticFooterLink[] {
-  const trustProfile = merchant
-    ? buildMerchantTrustProfile(merchant, normalizeFooterBasePath(basePath))
-    : null;
-  const policyLinks: SemanticFooterLink[] = [
-    trustProfile && hasPublishableReturnsPolicy(trustProfile)
-      ? ['Returns', '/returns']
-      : null,
-    trustProfile && hasPublishableShippingPolicy(trustProfile)
-      ? ['Shipping', '/shipping']
-      : null,
-    trustProfile && hasPublishableWarrantyPolicy(trustProfile)
-      ? ['Warranty', '/warranty']
-      : null,
-  ].filter((link): link is SemanticFooterLink => link !== null);
-
-  return [
-    ['About Us', '/about'],
-    ['All Products', '/products'],
-    ['Swap / Trade-in', '/swap'],
-    ['IMEI Checker', '/imei-check'],
-    ['Repairs', '/repairs'],
-    ['Blog', '/blog'],
-    ['Track Order', '/track-order'],
-    ['Contact Us', '/contact'],
-    ['FAQ', '/faq'],
-    ...policyLinks,
-    ['Terms of Service', '/terms'],
-    ['Privacy Policy', '/privacy'],
-  ];
-}
-
 function StorefrontSemanticFooterFallback({
   basePath,
   footerRef,
-  merchant,
+  links,
 }: {
   basePath: string;
   footerRef?: React.RefObject<HTMLElement | null>;
-  merchant?: MerchantData;
+  links: SemanticFooterLink[];
 }) {
-  const links = buildSemanticFooterFallbackLinks(basePath, merchant);
+  const normalizedBasePath = basePath.trim().replace(/\/+$/g, '');
 
   return (
     <>
@@ -129,7 +78,7 @@ function StorefrontSemanticFooterFallback({
           {links.map(([label, path]) => (
             <a
               className="inline-flex min-h-6 min-w-6 items-center justify-center text-store-background-text/75 underline-offset-4 hover:text-store-primary hover:underline"
-              href={buildFooterHref(basePath, path)}
+              href={`${normalizedBasePath}${path}`}
               key={path}
             >
               {label}
@@ -146,6 +95,7 @@ export function OgabasseyLayoutChrome({
   basePath,
   hideNavigation = false,
   section,
+  semanticFooterLinks = [],
 }: OgabasseyLayoutChromeProps) {
   const pathname = usePathname();
   const cart = useCartSafe();
@@ -180,7 +130,7 @@ export function OgabasseyLayoutChrome({
           <StorefrontSemanticFooterFallback
             basePath={basePath}
             footerRef={footerFallbackRef}
-            merchant={merchant}
+            links={semanticFooterLinks}
           />
         }
         timeoutMs={8000}
@@ -197,7 +147,7 @@ export function OgabasseyLayoutChrome({
             <>
               <StorefrontSemanticFooterFallback
                 basePath={basePath}
-                merchant={merchant}
+                links={semanticFooterLinks}
               />
               {isCartOpen && (
                 <output

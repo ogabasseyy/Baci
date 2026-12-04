@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  lazy,
   type ReactNode,
   Suspense,
   useContext,
@@ -9,10 +10,9 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
-import { useChatwootCustomerLink } from '@/hooks/use-chatwoot-customer-link';
+import { logger } from '@/lib/logger';
 import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
-import { useChatwootInlineCartBridge } from './use-chatwoot-inline-cart-bridge';
 import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
@@ -24,6 +24,16 @@ export {
   requestChatwootOpen,
 } from './request-chatwoot-open';
 export type { ChatwootWidgetConfig };
+
+const ChatwootActiveAddons = lazy(() =>
+  import('./chatwoot-active-addons').catch((error: unknown) => {
+    logger.warn({
+      message: 'Failed to load Chatwoot add-ons',
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { default: () => null };
+  })
+);
 
 const ChatwootSupportActiveContext = createContext(false);
 const ChatwootLauncherSuppressedContext = createContext(false);
@@ -54,11 +64,6 @@ function ChatwootWidgetRuntime({
     onFallbackKeyChange,
     onLoadStart: preloadChatwootInlineCartBridge,
   });
-  useChatwootCustomerLink(config?.storeSlug, widgetStarted);
-  const ChatwootInlineCartBridge = useChatwootInlineCartBridge(
-    widgetStarted && Boolean(config)
-  );
-
   useLayoutEffect(() => {
     onWidgetStartedChange(widgetStarted);
   }, [onWidgetStartedChange, widgetStarted]);
@@ -73,14 +78,10 @@ function ChatwootWidgetRuntime({
   return (
     <>
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
-      {widgetStarted && config && ChatwootInlineCartBridge ? (
-        <ChatwootInlineCartBridge
-          storeSlug={config.storeSlug}
-          widgetOrigin={config.platformOrigin}
-          checkoutEnabled={config.checkoutEnabled === true}
-          oxygenHostedOrigins={config.oxygenHostedOrigins}
-          oxygenSelfieOrigins={config.oxygenSelfieOrigins}
-        />
+      {widgetStarted && config ? (
+        <Suspense fallback={null}>
+          <ChatwootActiveAddons config={config} />
+        </Suspense>
       ) : null}
     </>
   );

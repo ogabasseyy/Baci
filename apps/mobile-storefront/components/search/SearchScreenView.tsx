@@ -225,6 +225,7 @@ export default function SearchScreenView({
                 conditions={availableConditions}
                 processors={processors}
                 colors={colors}
+                currency={currency}
                 invalidFilters={invalidFilters}
                 facetError={facetError}
                 onRetryFacets={onRetryFacets}

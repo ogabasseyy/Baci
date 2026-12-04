@@ -26,6 +26,7 @@ interface Props {
   brands: string[];
   categories: { id: string; name: string }[];
   colors: (typeof Colors)['light'];
+  currency?: string;
   onCommit: (next: SearchRefinements) => void;
   invalidFilters?: boolean;
   facetError?: string | null;
@@ -40,6 +41,7 @@ export function SearchRefinementControls({
   brands,
   categories,
   colors,
+  currency = 'NGN',
   onCommit,
   facetError,
   invalidFilters,
@@ -141,7 +143,7 @@ export function SearchRefinementControls({
     );
   };
   const formatPrice = (price: number) =>
-    formatMoney(price, 'NGN', { minimumFractionDigits: 0 });
+    formatMoney(price, currency, { minimumFractionDigits: 0 });
   const chips = getSearchRefinementChips(criteria, categories, formatPrice);
   return (
     <>
@@ -250,6 +252,7 @@ export function SearchRefinementControls({
         ) : (
           <SearchRefinementFields
             focusGroup={group.current}
+            currencyLabel={currency === 'NGN' ? '₦' : currency}
             {...{
               brands,
               conditions,

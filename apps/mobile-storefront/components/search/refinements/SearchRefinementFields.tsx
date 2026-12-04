@@ -10,6 +10,7 @@ import { styles } from './search-refinement-styles';
 interface Props {
   processors?: string[];
   focusGroup?: string;
+  currencyLabel: string;
   conditions?: NonNullable<SearchRefinements['condition']>[];
   brands: string[];
   categories: { id: string; name: string }[];
@@ -35,6 +36,7 @@ interface Props {
 export function SearchRefinementFields({
   processors = [],
   focusGroup = 'price',
+  currencyLabel,
   conditions = ['new', 'used', 'open_box'],
   brands,
   categories,
@@ -135,9 +137,9 @@ export function SearchRefinementFields({
         'price',
         'Price',
         <View>
-          <Text style={labelStyle}>Minimum price (₦)</Text>
+          <Text style={labelStyle}>{`Minimum price (${currencyLabel})`}</Text>
           <TextInput
-            accessibilityLabel="Minimum price (₦)"
+            accessibilityLabel={`Minimum price (${currencyLabel})`}
             keyboardType="decimal-pad"
             style={[
               styles.input,
@@ -149,9 +151,9 @@ export function SearchRefinementFields({
               setError(null);
             }}
           />
-          <Text style={labelStyle}>Maximum price (₦)</Text>
+          <Text style={labelStyle}>{`Maximum price (${currencyLabel})`}</Text>
           <TextInput
-            accessibilityLabel="Maximum price (₦)"
+            accessibilityLabel={`Maximum price (${currencyLabel})`}
             keyboardType="decimal-pad"
             style={[
               styles.input,

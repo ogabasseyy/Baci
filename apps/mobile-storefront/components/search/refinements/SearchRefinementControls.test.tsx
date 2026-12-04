@@ -42,6 +42,18 @@ describe('native search refinements', () => {
       expect(view.queryByText(`${label} filters`)).toBeNull();
     }
   });
+  it('uses the merchant currency for applied price chips and price inputs', () => {
+    const view = render(
+      <SearchRefinementControls
+        {...props}
+        criteria={{ ...props.criteria, maxPrice: 300 }}
+        currency="USD"
+      />
+    );
+    expect(view.getByLabelText('Remove Up to $300 filter')).toBeTruthy();
+    fireEvent.press(view.getByLabelText('Price'));
+    expect(view.getByLabelText('Maximum price (USD)')).toBeTruthy();
+  });
   it('cancels drafted brand choices and applies combined brands once', () => {
     const commit = jest.fn();
     const view = render(

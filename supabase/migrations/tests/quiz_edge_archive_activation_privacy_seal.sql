@@ -62,5 +62,22 @@ BEGIN
     OR EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
       WHERE event_id = fixture_event_id AND subject = after_seal_id)
     THEN RAISE EXCEPTION 'sealed archive cutoff changed on retry'; END IF;
+
+  -- Start a fresh fixture pin over the larger authority set from the delta test.
+  DELETE FROM private.quiz_archive_activation_privacy WHERE event_id = fixture_event_id;
+  response := public.read_quiz_archive_activation_privacy_v3(fixture_event_id, version, NULL, 1);
+  IF response->>'nextCursor' IS NULL OR response->'revision' IS DISTINCT FROM '0'::jsonb
+    OR response IS DISTINCT FROM public.read_quiz_archive_activation_privacy_v3(fixture_event_id, version, NULL, 1)
+    OR (SELECT count(*) FROM private.quiz_archive_activation_privacy_items WHERE event_id = fixture_event_id) <> 500
+    THEN RAISE EXCEPTION 'initial activation privacy snapshot exceeded the bounded batch'; END IF;
+
+  response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 0);
+  IF response IS DISTINCT FROM '{"sealed":false,"revision":1}'::jsonb
+    OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
+      WHERE event_id = fixture_event_id AND subject = after_seal_id)
+    THEN RAISE EXCEPTION 'publication did not catch up beyond the initial privacy batch'; END IF;
+  response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 1);
+  IF response IS DISTINCT FROM '{"sealed":true,"revision":1}'::jsonb
+    THEN RAISE EXCEPTION 'caught-up initial batch could not seal'; END IF;
 END;
 $$;

@@ -7,10 +7,9 @@ import {
 import { researchEkaetteProductSpecs } from '@/ai/ekaette-product-research';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
-import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
-import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { resolveConversationBudgetLimit } from '@/app/api/chat/ogabassey-catalog-agent-budget';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import {
   OGABASSEY_NEGOTIATION,
@@ -88,21 +87,22 @@ export async function runPhoneShoppingTurn(input: {
         ),
       })
     : null;
-  const explicitTopic = getOgabasseyPhoneSpecTopic(latest.content);
+  const historyIntent = plan
+    ? (resolvePhoneIntent(messages) ?? undefined)
+    : undefined;
+  const transcriptBudget =
+    !prior && !localBudget.price && historyIntent?.inheritedRequests.length
+      ? resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
+      : undefined;
   const validatedPlan =
     plan &&
     preserveShoppingBudgets(
-      {
-        ...plan,
-        unverifiedRequirements: hasUnsupportedPhoneSelection(
-          latest.content,
-          explicitTopic ?? undefined
-        ),
-      },
+      plan,
       latest.content,
       tenant.currencyCode,
       localBudget.price,
-      prior
+      prior,
+      transcriptBudget
     );
   const grounded =
     validatedPlan &&
@@ -110,9 +110,7 @@ export async function runPhoneShoppingTurn(input: {
       latest: latest.content,
       plan: validatedPlan,
       prior,
-      historyIntent: prior
-        ? undefined
-        : (resolvePhoneIntent(messages) ?? undefined),
+      historyIntent: prior ? undefined : historyIntent,
     });
   if (plan && !validatedPlan) return null;
   const plannedIntent = grounded
@@ -120,7 +118,8 @@ export async function runPhoneShoppingTurn(input: {
         grounded,
         tenant.currencyCode,
         prior,
-        latest.content
+        latest.content,
+        historyIntent?.inheritedRequests
       )
     : null;
   if (grounded && !plannedIntent) return null;

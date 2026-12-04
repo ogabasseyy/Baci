@@ -1,9 +1,14 @@
+import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
+import { hasInheritedPhoneSelectionConstraint } from '@/app/api/chat/has-inherited-phone-selection-constraint';
+import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
+import { referencesPreviousComparison } from './preserve-shopping-budgets';
+import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
 
 function sameOptions(
   first: readonly (string | number)[],
@@ -30,7 +35,8 @@ export function compileShoppingIntent(
   plan: ShoppingPlan,
   currency: string,
   prior?: ShoppingState,
-  latest = ''
+  latest = '',
+  inheritedRequests: readonly string[] = []
 ) {
   if (
     plan.intent === 'other' ||
@@ -38,8 +44,17 @@ export function compileShoppingIntent(
     plan.targets.some(({ budget }) => budget && budget.currency !== currency)
   )
     return null;
-  const selected = plan.targets.map((item) => {
-    const matches = matchOgabasseyPhoneModels(item.model);
+  const matchesByTarget = plan.targets.map(({ model }) =>
+    matchOgabasseyPhoneModels(model)
+  );
+  const models = plan.targets.map(
+    ({ model }, index) => matchesByTarget[index][0]?.model ?? model
+  );
+  const clauses = resolvePhoneRequirementClauses(latest, models);
+  const named = matchOgabasseyPhoneModels(latest);
+  const retainsComparison = referencesPreviousComparison(latest);
+  const selected = plan.targets.map((item, index) => {
+    const matches = matchesByTarget[index];
     const matched = matches[0];
     if (
       matches.length !== 1 ||
@@ -53,13 +68,28 @@ export function compileShoppingIntent(
     );
     const referenced =
       item.reference === undefined ? undefined : prior?.targets[item.reference];
-    const previousBudget =
+    const previous =
       referenced?.model === matched.model
-        ? referenced.budget
+        ? referenced
         : matchingPrior?.length === 1
-          ? matchingPrior[0].budget
+          ? matchingPrior[0]
           : undefined;
-    const budget = item.budget === undefined ? previousBudget : item.budget;
+    const budget = item.budget === undefined ? previous?.budget : item.budget;
+    const clause = clauses[index];
+    const retainsRequirement =
+      retainsComparison || !named.some(({ model }) => model === matched.model);
+    const unverifiedRequirements =
+      hasUnsupportedPhoneSelection(
+        clause,
+        getOgabasseyPhoneSpecTopic(clause) ?? undefined
+      ) ||
+      (retainsRequirement && previous?.unverifiedRequirements) ||
+      hasInheritedPhoneSelectionConstraint(
+        latest,
+        inheritedRequests,
+        matched.model,
+        index
+      );
     return {
       model: matched.model,
       storage: Array.from(new Set(item.storage)),
@@ -67,6 +97,9 @@ export function compileShoppingIntent(
         new Set(item.colors.map((color) => color.replace('grey', 'gray')))
       ),
       conditions: Array.from(new Set(item.conditions)),
+      ...(unverifiedRequirements
+        ? { unverifiedRequirements: true as const }
+        : {}),
       ...(budget?.currency === currency ? { budget } : {}),
     };
   });
@@ -96,6 +129,7 @@ export function compileShoppingIntent(
           colors: [],
           conditions: [],
           budget: undefined,
+          unverifiedRequirements: undefined,
         }
       );
     },

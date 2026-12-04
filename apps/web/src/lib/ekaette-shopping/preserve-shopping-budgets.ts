@@ -74,7 +74,8 @@ export function preserveShoppingBudgets(
   text: string,
   currency: string,
   explicitBudget?: { amount: number; exclusive: boolean },
-  prior?: ShoppingState
+  prior?: ShoppingState,
+  transcriptBudget?: { amount: number; exclusive: boolean }
 ) {
   if (!explicitBudget) {
     const removal = CLEAR_BUDGET.exec(text);
@@ -84,8 +85,13 @@ export function preserveShoppingBudgets(
     const targets = keepPair
       ? prior.targets.map((target, reference) => ({ ...target, reference }))
       : plan.targets;
-    const sharedBudget =
-      prior?.budget?.currency === currency ? prior.budget : null;
+    const sharedBudget = prior
+      ? prior.budget?.currency === currency
+        ? prior.budget
+        : null
+      : transcriptBudget
+        ? { ...transcriptBudget, currency }
+        : null;
     return {
       ...plan,
       intent: keepPair ? 'compare' : plan.intent,

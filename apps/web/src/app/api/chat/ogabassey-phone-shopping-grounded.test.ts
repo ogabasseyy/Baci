@@ -35,6 +35,7 @@ const ask = (content: string) => [{ role: 'user' as const, content }];
 it.each([
   'Compare an unlocked Galaxy S22 Ultra with iPhone 16',
   'Compare them, make Galaxy S22 Ultra unlocked and leave the second one as is',
+  'Compare them, make Galaxy S22 Ultra unlocked',
 ])('withholds only the operand with a catalog-unverified requirement for %s', async (latest) => {
   const inspect = vi.fn(async (slug: string) => ({
     slug,

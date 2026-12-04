@@ -4,9 +4,12 @@ CREATE FUNCTION pg_temp.assert_archive_activation_privacy_seal(
 DECLARE
   before_seal_id uuid := gen_random_uuid();
   after_seal_id uuid := gen_random_uuid();
+  before_commit_id uuid := gen_random_uuid();
+  after_commit_id uuid := gen_random_uuid();
   initial_count integer;
   response jsonb;
   recorded_cutoff timestamptz;
+  publication_cutoff timestamptz;
 BEGIN
   PERFORM set_config('request.path', '/rpc/seal_quiz_archive_activation_privacy_v3', true);
   PERFORM set_config('request.method', 'POST', true);
@@ -92,5 +95,46 @@ BEGIN
   response := public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 1);
   IF response IS DISTINCT FROM '{"sealed":true,"revision":1}'::jsonb
     THEN RAISE EXCEPTION 'caught-up initial batch could not seal'; END IF;
+
+  IF to_regprocedure('public.commit_quiz_archive_publication_v3(uuid,text,integer)') IS NULL
+    THEN RAISE EXCEPTION 'missing origin archive publication commit'; END IF;
+  PERFORM set_config('request.path', '/rpc/commit_quiz_archive_publication_v3', true);
+  PERFORM public.enforce_gigl_tracking_worker_request_scope();
+  BEGIN
+    PERFORM public.commit_quiz_archive_publication_v3(fixture_event_id, repeat('f',64), 1);
+    RAISE EXCEPTION 'wrong publication version committed';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+    PERFORM public.commit_quiz_archive_publication_v3(fixture_event_id, version, 1);
+    RAISE EXCEPTION 'non-worker committed archive publication';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id) VALUES (merchant_id, before_commit_id);
+  response := public.commit_quiz_archive_publication_v3(fixture_event_id, version, 1);
+  IF response IS DISTINCT FROM jsonb_build_object('eventId', fixture_event_id, 'publicationVersion', version,
+      'revision', 2, 'committed', false)
+    OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
+      WHERE event_id = fixture_event_id AND subject = before_commit_id)
+    THEN RAISE EXCEPTION 'origin publication commit ignored a newer restriction'; END IF;
+
+  response := public.commit_quiz_archive_publication_v3(fixture_event_id, version, 2);
+  SELECT pin.publication_committed_at INTO publication_cutoff FROM private.quiz_archive_activation_privacy pin
+  WHERE pin.event_id = fixture_event_id;
+  IF response IS DISTINCT FROM jsonb_build_object('eventId', fixture_event_id, 'publicationVersion', version,
+      'revision', 2, 'committed', true) OR publication_cutoff IS NULL
+    THEN RAISE EXCEPTION 'caught-up archive publication did not commit at origin'; END IF;
+
+  INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id, customer_id) VALUES (merchant_id, after_commit_id);
+  IF response IS DISTINCT FROM public.commit_quiz_archive_publication_v3(fixture_event_id, version, 2)
+    OR public.commit_quiz_archive_publication_v3(fixture_event_id, version, 1)->'committed' IS DISTINCT FROM 'false'::jsonb
+    OR public.seal_quiz_archive_activation_privacy_v3(fixture_event_id, version, 2)
+      IS DISTINCT FROM '{"sealed":true,"revision":2}'::jsonb
+    OR NOT EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy pin
+      WHERE pin.event_id = fixture_event_id AND pin.publication_committed_at = publication_cutoff)
+    OR EXISTS(SELECT 1 FROM private.quiz_archive_activation_privacy_items
+      WHERE event_id = fixture_event_id AND subject = after_commit_id)
+    THEN RAISE EXCEPTION 'committed archive publication changed on retry'; END IF;
 END;
 $$;

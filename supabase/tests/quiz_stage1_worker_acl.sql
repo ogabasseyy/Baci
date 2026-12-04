@@ -79,6 +79,10 @@ BEGIN
     v_worker_rpcs := pg_catalog.array_append(v_worker_rpcs,
       'public.seal_quiz_archive_activation_privacy_v3(uuid,text,integer)');
   END IF;
+  IF pg_catalog.to_regprocedure('public.commit_quiz_archive_publication_v3(uuid,text,integer)') IS NOT NULL THEN
+    v_worker_rpcs := pg_catalog.array_append(v_worker_rpcs,
+      'public.commit_quiz_archive_publication_v3(uuid,text,integer)');
+  END IF;
 
   -- EXECUTE only on the narrow worker RPCs, with no other grants in public/private.
   SELECT pg_catalog.count(*)::integer

@@ -14,6 +14,7 @@ DECLARE
   winner_id uuid := gen_random_uuid();
   attempt_id uuid := gen_random_uuid();
   late_attempt uuid := gen_random_uuid();
+  before_commit_attempt uuid := gen_random_uuid();
   rejected_attempt uuid := gen_random_uuid();
   room text := event_id::text || ':room-0000';
   digest text := repeat('a', 64);
@@ -122,6 +123,20 @@ BEGIN
     OR public.seal_quiz_archive_activation_privacy_v3(event_id, publication_version, 1)
       IS DISTINCT FROM '{"sealed":true,"revision":1}'::jsonb
     THEN RAISE EXCEPTION 'archive cutoff failed to seal the applied moderation revision'; END IF;
+
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  PERFORM private.block_quiz_manifest_attempt_v3(event_id, publication_version, before_commit_attempt, operator_id, blocked);
+  PERFORM set_config('request.jwt.claim.role', 'quiz_edge_batch_worker', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"quiz_edge_batch_worker"}', true);
+  IF public.commit_quiz_archive_publication_v3(event_id, publication_version, 1)->'committed'
+      IS DISTINCT FROM 'false'::jsonb
+    THEN RAISE EXCEPTION 'origin committed before applying a new moderation decision'; END IF;
+  page := public.read_quiz_archive_activation_privacy_v3(event_id, publication_version, NULL, 500);
+  IF page->'revision' IS DISTINCT FROM '2'::jsonb OR NOT (page->'blockedAttemptIds' ? before_commit_attempt::text)
+    OR public.commit_quiz_archive_publication_v3(event_id, publication_version, 2)->'committed'
+      IS DISTINCT FROM 'true'::jsonb
+    THEN RAISE EXCEPTION 'origin did not commit the caught-up moderation revision'; END IF;
 
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
   PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);

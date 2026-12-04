@@ -137,7 +137,8 @@ export async function requestChatReply({
 
       let chatReply = await sendRequest();
 
-      if (!chatReply.text) {
+      // A transient empty reply may be retried within the original deadline.
+      if (!chatReply.text && !controller.signal.aborted) {
         log.warn('Empty chat response, retrying once', { endpoint });
         chatReply = await sendRequest();
       }

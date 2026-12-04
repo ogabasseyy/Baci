@@ -133,6 +133,20 @@ describe('iOS shopping chat transport', () => {
     });
   });
 
+  it('keeps a leading less-than symbol while blocking HTML error pages', async () => {
+    await expect(
+      readShoppingChatReply(response('< ₦200,000', 'text/plain'))
+    ).resolves.toEqual({ text: '< ₦200,000', events: [] });
+    await expect(
+      readShoppingChatReply(
+        response('<html><body>Unavailable</body></html>', 'text/plain')
+      )
+    ).resolves.toEqual({
+      text: 'I received an incomplete reply. Please try again.',
+      events: [],
+    });
+  });
+
   it('keeps truncated JSON out of the conversation', async () => {
     await expect(
       readShoppingChatReply(response('{"version":1,"text":"'))

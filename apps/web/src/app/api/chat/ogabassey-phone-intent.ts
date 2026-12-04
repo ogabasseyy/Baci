@@ -119,6 +119,7 @@ export function resolvePhoneIntent(messages: Message[]) {
   const compare =
     COMPARE.test(latest) ||
     (budgetRefinement && /\b(?:which|either)\b/i.test(latest));
+  if (compare && mentions.length > 2) return null;
   const namedModels = mentions.map(({ model }) => model);
   const models =
     compare && mentions.length === 2 ? namedModels : [...new Set(namedModels)];
@@ -133,8 +134,11 @@ export function resolvePhoneIntent(messages: Message[]) {
     COMPARISON_OPERAND.test(latest)
   )
     return null;
+  const cardReference =
+    REFERENCE.test(latest) ||
+    (DETAIL.test(latest) && /^(?:(?:what|how)\s+about|and)\b/i.test(latest));
   const displayedPhone =
-    (!models.length || comparisonWithReference) && REFERENCE.test(latest)
+    (!models.length || comparisonWithReference) && cardReference
       ? displayedPhoneAt(messages, ordinal)
       : undefined;
   if (displayedPhone && !models.length) models.push(displayedPhone.model);

@@ -242,3 +242,26 @@ it.each([
 ])('leaves a partially recognized comparison to the general responder: %s', (prompt) => {
   expect(resolvePhoneIntent([user(prompt)])).toBeNull();
 });
+
+it('uses the only displayed phone for a natural camera follow-up', () => {
+  const result = resolvePhoneIntent([
+    user('Recommend a phone'),
+    {
+      role: 'assistant',
+      content: appendStorefrontChatCardContext('Here is one option.', [
+        [{ id: 'one', name: 'iPhone 11' }],
+      ]),
+    },
+    user('What about the camera?'),
+  ]);
+  expect(result?.targets).toEqual(['iphone 11']);
+  expect(result?.topic).toBe('camera specifications');
+});
+
+it('does not combine three comparison operands including repeats', () => {
+  expect(
+    resolvePhoneIntent([
+      user('iPhone 16 128GB vs iPhone 16 256GB vs iPhone 15 128GB'),
+    ])
+  ).toBeNull();
+});

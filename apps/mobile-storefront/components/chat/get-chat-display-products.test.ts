@@ -35,10 +35,10 @@ it('keeps real catalog paths in display order and shows each product once', () =
   ).toEqual(['iPhone-11.midnight', 'galaxy-s24.ultra']);
 });
 
-it('does not replace the first displayed product when a later event repeats its id', () => {
-  const repeated = { ...phone, slug: 'iphone-12', price: 500000 };
+it('refreshes inventory without replacing the first route for a repeated id', () => {
+  const repeated = { ...phone, slug: 'iphone-12', price: 500000, stock: 0 };
   expect(getChatDisplayProducts([event([phone]), event([repeated])])).toEqual([
-    phone,
+    { ...phone, price: repeated.price, stock: repeated.stock },
   ]);
 });
 

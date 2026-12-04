@@ -1,3 +1,4 @@
+import { CHAT_REQUEST_TIMEOUT_MS } from './constants';
 import { requestChatReply } from './request-chat-reply';
 import { fulfilSantaCartActions } from './santa-cart';
 import type { ChatMessage } from './types';
@@ -171,4 +172,34 @@ it.each([
   expect(body).not.toHaveBeenCalled();
   expect(fulfilSantaCartActions).not.toHaveBeenCalled();
   expect(messages[0]).toMatchObject({ id: 'error' });
+});
+
+it('does not retry an empty reply after its original deadline has expired', async () => {
+  jest.useFakeTimers();
+  try {
+    const send = jest.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers({ 'x-baci-santa-merchant-slug': 'ogabassey' }),
+      text: async () => {
+        jest.advanceTimersByTime(CHAT_REQUEST_TIMEOUT_MS);
+        return '';
+      },
+    });
+    global.fetch = send;
+    const onReply = jest.fn();
+    await requestChatReply({
+      createMessageId: (prefix) => prefix,
+      history: [],
+      messageText: 'Price?',
+      onReply,
+      santaMode: false,
+      scrollToBottom: jest.fn(),
+      setIsLoading: jest.fn(),
+      setMessages: jest.fn(),
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(onReply).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
 });

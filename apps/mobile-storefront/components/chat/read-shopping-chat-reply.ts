@@ -22,7 +22,8 @@ export async function readShoppingChatReply(response: {
     events: [],
   };
   const structured = text.startsWith('{') || text.startsWith('[');
-  if (text.startsWith('<')) return incompleteReply;
+  if (/^<(?:\/?[a-z][\w:-]*(?=[\s/>]|$)|!--|!doctype\b|\?xml\b)/i.test(text))
+    return incompleteReply;
   if (!versioned && !structured && mediaType !== 'application/json') {
     return { text, events: [] };
   }

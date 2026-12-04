@@ -81,6 +81,14 @@ function parseAdmissionTicketPayload(raw: unknown): QuizAdmissionTicket | null {
   if (obj.admissionId !== undefined && !isNonEmptyString(obj.admissionId)) {
     return null;
   }
+  if (
+    obj.emailIdentityRevision !== undefined &&
+    (typeof obj.emailIdentityRevision !== 'number' ||
+      !Number.isSafeInteger(obj.emailIdentityRevision) ||
+      obj.emailIdentityRevision < 0)
+  ) {
+    return null;
+  }
   if (obj.mode !== undefined && !isQuizMode(obj.mode)) {
     return null;
   }
@@ -102,6 +110,9 @@ function parseAdmissionTicketPayload(raw: unknown): QuizAdmissionTicket | null {
     expiresAtMs: obj.expiresAtMs,
     ...(obj.admissionId !== undefined ? { admissionId: obj.admissionId } : {}),
     ...(obj.mode !== undefined ? { mode: obj.mode } : {}),
+    ...(obj.emailIdentityRevision !== undefined
+      ? { emailIdentityRevision: obj.emailIdentityRevision }
+      : {}),
     ...(obj.issuedAtMs !== undefined ? { issuedAtMs: obj.issuedAtMs } : {}),
   };
 }

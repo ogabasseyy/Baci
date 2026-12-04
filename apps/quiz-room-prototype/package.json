@@ -3,6 +3,10 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "dependencies": {
+    "jose": "^5.10.0",
+    "zod": "4.6.6"
+  },
   "scripts": {
     "lint": "biome check .",
     "test:ranking-parity": "tsx --test sql-bench/archive-ranking-parity.test.ts",

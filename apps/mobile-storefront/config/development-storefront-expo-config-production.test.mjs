@@ -120,11 +120,11 @@ test('splash motion native generation has a distinct OTA runtime on both platfor
   );
   assert.equal(
     config.runtimeVersion,
-    `${config.version}-ios-sdk58-rn0880-splashmotion1`
+    `${config.version}-ios-sdk58-rn0880-splashmotion1-appcheck1`
   );
   assert.equal(
     config.android.runtimeVersion,
-    `${config.version}-android-sdk58-rn0880-splashmotion1`
+    `${config.version}-android-sdk58-rn0880-splashmotion1-appcheck1`
   );
   assert.notEqual(config.runtimeVersion, `${config.version}-ios-sdk58-rn0880`);
   assert.notEqual(

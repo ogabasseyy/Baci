@@ -1,5 +1,8 @@
 import { QUIZ_FREE_ENTRY_MODE } from '@baci/shared/constants';
-import { quizV2EventsResponseSchema } from '@baci/shared/schemas';
+import {
+  type QuizV2Event,
+  quizV2EventsResponseSchema,
+} from '@baci/shared/schemas';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   requireQuizV2Contract,
@@ -29,6 +32,11 @@ function normalizeEventsProjection(value: unknown): unknown {
   };
 }
 
+function publicQuizEvents(events: QuizV2Event[], includeAdmission: boolean) {
+  if (includeAdmission) return events;
+  return events.map(({ edgeAdmissionEnabled: _admission, ...event }) => event);
+}
+
 export async function getQuizEventsV2(request: NextRequest) {
   const auth = await requireQuizUser(request);
   if (auth.response) return auth.response;
@@ -45,6 +53,8 @@ export async function getQuizEventsV2(request: NextRequest) {
   const runtimeResponse = await requireQuizV2Runtime(auth.supabase);
   if (runtimeResponse) return runtimeResponse;
 
+  const includeAdmission =
+    request.headers.get('X-Baci-Quiz-Pass-Version') === 'bqp1';
   const { current, limit, merchantId, merchantSlug, offset } = parsedQuery.data;
   let merchantQuery = auth.supabase.from('merchants').select('id');
   if (merchantId) merchantQuery = merchantQuery.eq('id', merchantId);
@@ -77,7 +87,7 @@ export async function getQuizEventsV2(request: NextRequest) {
     return NextResponse.json({
       contractVersion: 2,
       entryMode: QUIZ_FREE_ENTRY_MODE,
-      events: result.events,
+      events: publicQuizEvents(result.events, includeAdmission),
       serverNow: result.serverNow,
     });
   }
@@ -105,5 +115,8 @@ export async function getQuizEventsV2(request: NextRequest) {
     return rpcErrorResponse();
   }
 
-  return NextResponse.json(parsed.data);
+  return NextResponse.json({
+    ...parsed.data,
+    events: publicQuizEvents(parsed.data.events, includeAdmission),
+  });
 }

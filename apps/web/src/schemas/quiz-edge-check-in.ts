@@ -40,3 +40,19 @@ export const quizEdgeAdmissionRpcResultSchema = z.object({
 export type QuizEdgeAdmissionRpcResult = z.infer<
   typeof quizEdgeAdmissionRpcResultSchema
 >;
+
+export const quizEdgePassSubjectSchema = quizEdgeAdmissionRpcResultSchema
+  .pick({
+    eventId: true,
+    userId: true,
+    customerId: true,
+    merchantId: true,
+    roomId: true,
+    roomIndex: true,
+    mode: true,
+    leaderboardUsername: true,
+  })
+  .extend({
+    normalizedEmail: z.string().min(1),
+    emailIdentityRevision: z.number().int().nonnegative(),
+  });

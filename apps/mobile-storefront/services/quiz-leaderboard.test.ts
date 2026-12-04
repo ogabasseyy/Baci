@@ -1,8 +1,7 @@
-import { jest } from '@jest/globals';
+import { afterEach, beforeEach, jest } from '@jest/globals';
 import type { FetchImplementation } from '@/types/fetch';
 
 const mockFetch = jest.fn<FetchImplementation>();
-global.fetch = mockFetch;
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -15,6 +14,17 @@ jest.mock('@/lib/supabase', () => ({
 }));
 const { fetchQuizLeaderboard } =
   require('./quiz-leaderboard') as typeof import('./quiz-leaderboard');
+const originalFetch = global.fetch;
+
+beforeEach(() => {
+  // Expo can initialize global fetch while importing the service.
+  mockFetch.mockReset();
+  global.fetch = mockFetch;
+});
+
+afterEach(() => {
+  global.fetch = originalFetch;
+});
 
 describe('fetchQuizLeaderboard', () => {
   it('parses publication state and the current-player row', async () => {

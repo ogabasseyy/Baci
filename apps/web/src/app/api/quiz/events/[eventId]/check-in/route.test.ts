@@ -108,6 +108,20 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
     mocks.getQuizTicketSecret.mockReturnValue(TICKET_SECRET);
   });
 
+  it('directs a stale event hint to the pinned edge admission lane', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { code: 'QZ062', message: 'quiz_edge_check_in_required' },
+    });
+    const result = await POST(makeRequest(VALID_BODY), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({
+      code: 'QUIZ_EDGE_CHECK_IN_REQUIRED',
+    });
+  });
+
   it('fails closed with 503 when edge worker env is not configured', async () => {
     mocks.getQuizTicketSecret.mockReturnValue(undefined);
     const res = await POST(makeRequest(VALID_BODY), {

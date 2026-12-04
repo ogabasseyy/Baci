@@ -84,9 +84,11 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
     });
     const config = renderConfig(appConfig);
     expect(config.version).toBe('2.0.1');
-    expect(config.runtimeVersion).toBe('2.0.1-ios-sdk58-rn0880-splashmotion1');
+    expect(config.runtimeVersion).toBe(
+      '2.0.1-ios-sdk58-rn0880-splashmotion1-appcheck1'
+    );
     expect(config.android).toMatchObject({
-      runtimeVersion: '2.0.1-android-sdk58-rn0880-splashmotion1',
+      runtimeVersion: '2.0.1-android-sdk58-rn0880-splashmotion1-appcheck1',
       versionCode: 741,
     });
   });

@@ -6,6 +6,7 @@ import {
 } from './control-state';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { QuizRoomEngine } from './room-do';
+import { buildEventConfig, makeTicket } from './room-gameplay.test-support';
 
 it('archives the v2 answer transcript while skipping the legacy queue', async () => {
   const endsAtMs = Date.now() + 30000;
@@ -14,9 +15,13 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
     admissionSettlementVersion: 'v2_edge_manifest' as const,
   };
   const storage = new NodeSqliteAdapter(':memory:');
-  const control = new QuizControlStateStore(
-    createEmptyControlState(endsAtMs - 30000, 1)
-  );
+  const control = new QuizControlStateStore({
+    ...createEmptyControlState(endsAtMs - 30000, 1),
+    sourceConfirmedAtMs: endsAtMs - 30000,
+
+    admissionAgeBlockedCustomerIds: [],
+    admissionEmailRevisionByCustomer: {},
+  });
   const room = new QuizRoomEngine({
     roomId: 'r',
     storage,
@@ -91,4 +96,66 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
     bundle: { answers: [expect.objectContaining({ rawAnswer: 'opt-a' })] },
   });
   storage.close();
+});
+
+it('refuses a previously admitted player at room start after source expiry or customer revocation', async () => {
+  const config = await buildEventConfig({
+    admissionSettlementVersion: 'v2_edge_manifest',
+    edgeAdmissionEnabled: true,
+    expectedRoomIds: ['room-001'],
+    deviceCap: 1,
+    maxEntrants: 2,
+  });
+  const storage = new NodeSqliteAdapter(':memory:');
+  const nowMs = config.startsAtMs + 1000;
+  const controlState = new QuizControlStateStore({
+    ...createEmptyControlState(nowMs, 1),
+    sourceConfirmedAtMs: nowMs - 60001,
+
+    admissionAgeBlockedCustomerIds: [],
+    admissionEmailRevisionByCustomer: {},
+  });
+  const ticket = makeTicket();
+  const room = new QuizRoomEngine({
+    roomId: ticket.roomId,
+    storage,
+    controlState,
+  });
+  try {
+    room.initialize(config);
+    const start = (expiresAtMs = ticket.expiresAtMs) =>
+      room.startAttempt({
+        ticket: { ...ticket, expiresAtMs },
+        integrityTier: 'device',
+        termsAccepted: true,
+        acceptedRulesVersion: config.rulesVersion,
+        startRequestId: 'request',
+        appVersion: '1',
+        platform: 'ios',
+        nowMs,
+      });
+    expect(start).toThrow('source is stale');
+    controlState.applySnapshot({
+      ...createEmptyControlState(nowMs, 2),
+      sourceConfirmedAtMs: nowMs,
+
+      admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
+      blockedCustomerKeys: [`${config.eventId}:${ticket.customerId}`],
+    });
+    expect(start).toThrow('Admission unavailable');
+    controlState.applySnapshot({
+      ...createEmptyControlState(nowMs + 1000, 3),
+      sourceConfirmedAtMs: nowMs + 1000,
+
+      admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
+    });
+    expect(() => start(config.endsAtMs - 1)).toThrow(
+      'Refresh your quiz player pass'
+    );
+    expect(start(config.endsAtMs).status).toBe('in_progress');
+  } finally {
+    storage.close();
+  }
 });

@@ -60,9 +60,11 @@ export function generateStaticParams(): Array<{ slug: string }> {
   }));
 }
 
-async function renderGenericStorefrontHomePage(
-  params: Promise<{ slug: string }>
-) {
+async function GenericStorefrontHomeRoute({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
   const { GenericStorefrontHomePage } = await import(
     './generic-storefront-home-page'
   );
@@ -255,7 +257,11 @@ async function renderStorefrontHomeRouteAsync(
     return renderOgabasseyHomeRouteWithOptionalCommittedShell(slug, params);
   }
 
-  return renderGenericStorefrontHomePage(params);
+  return (
+    <Suspense fallback={null}>
+      <GenericStorefrontHomeRoute params={params} />
+    </Suspense>
+  );
 }
 
 function StorefrontHomeRoute({
@@ -287,9 +293,7 @@ export default function StorefrontPage({
   return (
     <>
       <OgabasseyHomeCommittedLcp params={params} />
-      <Suspense fallback={null}>
-        <StorefrontHomeRoute params={params} />
-      </Suspense>
+      <StorefrontHomeRoute params={params} />
     </>
   );
 }

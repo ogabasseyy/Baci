@@ -47,18 +47,16 @@ function readPersistedSearchHistory(): string[] | null {
       parsed.every((item): item is string => typeof item === 'string')
     ) {
       const seen = new Set<string>();
-      return parsed.filter((item) => {
-        const normalized = item.trim().toLowerCase();
-        if (
-          !normalized ||
-          seen.has(normalized) ||
-          !isSearchableQuery(item.trim())
-        ) {
-          return false;
-        }
-        seen.add(normalized);
-        return true;
-      });
+      return parsed
+        .map((item) => item.trim())
+        .filter((item) => {
+          const normalized = item.toLowerCase();
+          if (!normalized || seen.has(normalized) || !isSearchableQuery(item)) {
+            return false;
+          }
+          seen.add(normalized);
+          return true;
+        });
     }
   } catch (e) {
     // Invalid or missing storage starts with an empty history

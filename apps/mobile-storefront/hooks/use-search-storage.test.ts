@@ -31,7 +31,7 @@ describe('useSearchStorage', () => {
 
   it('loads persisted history normalized on the first render', () => {
     mockStorageData.search_history = JSON.stringify([
-      'iphone',
+      ' iphone ',
       '  ',
       'iPhone',
       'galaxy',

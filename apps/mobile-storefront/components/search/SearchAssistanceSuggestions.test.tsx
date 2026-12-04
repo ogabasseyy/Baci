@@ -53,6 +53,19 @@ it('keeps a failed follow-up visible without replacing search', () => {
   );
 });
 
+it('keeps budget actions currency-neutral until the merchant currency is known', () => {
+  render(
+    <SearchAssistanceSuggestions
+      {...props}
+      assistance={{
+        ...assistance,
+        proposal: { ...proposal, filters: { maxPrice: 300 } },
+      }}
+    />
+  );
+  expect(screen.getByLabelText('Apply search suggestions')).toBeTruthy();
+});
+
 it('keeps streamed feedback visible when the catalog suggestions hide', () => {
   const pending = {
     ...assistance,

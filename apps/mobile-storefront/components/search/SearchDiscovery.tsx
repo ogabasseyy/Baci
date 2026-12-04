@@ -44,8 +44,9 @@ export function SearchDiscovery({
   const [showAllCategories, setShowAllCategories] = useState(false);
   const uniqueSearches = new Map<string, string>();
   for (const search of recentSearches) {
-    const key = search.trim().toLowerCase();
-    if (key && !uniqueSearches.has(key)) uniqueSearches.set(key, search);
+    const term = search.trim();
+    const key = term.toLowerCase();
+    if (key && !uniqueSearches.has(key)) uniqueSearches.set(key, term);
   }
   const categoryBySlug = new Map(
     categories.map((category) => [category.slug, category])

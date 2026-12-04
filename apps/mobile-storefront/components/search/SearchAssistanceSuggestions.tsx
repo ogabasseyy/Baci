@@ -42,8 +42,8 @@ export default function SearchAssistanceSuggestions({
     (proposal &&
       proposal.query.trim().toLowerCase() !== props.query.trim().toLowerCase());
   const applyLabel =
-    budget !== undefined && !hasOtherFilters
-      ? `Apply ${formatMoney(budget, props.currency ?? 'NGN', { minimumFractionDigits: 0 })} limit`
+    budget !== undefined && !hasOtherFilters && props.currency
+      ? `Apply ${formatMoney(budget, props.currency, { minimumFractionDigits: 0 })} limit`
       : 'Apply search suggestions';
   return (
     <View>

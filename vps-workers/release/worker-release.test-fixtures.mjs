@@ -98,7 +98,16 @@ if [ -f apps/web/package.json ]; then mkdir -p "$tsx_dir" && printf '#!/bin/sh\\
   );
   write(
     join(bin, 'node'),
-    '#!/usr/bin/env bash\n[ ! -e "$HOME/fail-preflight" ] || exit 1\n# Like the real preflight: ../.env relative to the resolved script path.\n[ -r "$(dirname "$(readlink -f "$1")")/../.env" ] || exit 3\n',
+    [
+      '#!/usr/bin/env bash',
+      'job="$(readlink -f "$1")" || exit 3',
+      'printf "%s|%s\n" "$job" "$(readlink "$HOME/current" || true)" >> "$HOME/preflight.log"',
+      '[ ! -e "$HOME/fail-preflight" ] || exit 1',
+      'env_file="$BACI_WORKER_ENV"',
+      '[ -n "$env_file" ] || env_file="$(dirname "$job")/../.env"',
+      '[ -r "$env_file" ] || exit 3',
+      '',
+    ].join('\n'),
     0o755
   );
   return bin;

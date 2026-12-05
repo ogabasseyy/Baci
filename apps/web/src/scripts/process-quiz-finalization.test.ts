@@ -23,6 +23,7 @@ describe('process-quiz-finalization', () => {
     const summary = logger.info.mock.calls[0]?.[1] as string;
     expect(JSON.parse(summary)).toEqual({ testClosed: 2, liveAwaitingGate: 1, failed: 0, status: 200 });
     expect(summary).not.toContain('player@example.com');
+    expect(runJob).toHaveBeenCalledWith({ deadlineMode: 'vps-failover' });
   });
 
   it('requires proof secrets before production processing', async () => {

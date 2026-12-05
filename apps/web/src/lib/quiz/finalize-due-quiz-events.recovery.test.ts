@@ -24,7 +24,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({ rpc: mocks.rpc }),
 }));
 vi.mock('@/lib/logger', () => ({
-  logger: { error: vi.fn() },
+  logger: { error: vi.fn(), warn: vi.fn() },
 }));
 vi.mock('./is-quiz-deadline-clock-healthy', () => ({
   isQuizDeadlineClockHealthy: async () => true,

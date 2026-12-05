@@ -32,7 +32,10 @@ describe('GET /api/orders/[id]/invoice', () => {
     );
   });
 
-  it('renders a pinned amendment invoice from one snapshot and leaves original links intact', async () => {
+  it.each([
+    'online_store',
+    'mobile_app',
+  ])('renders original and pinned amendment invoices for %s', async (source) => {
     const version = 'a95fed79-47c8-4cae-bfd0-b61c9900d1cd';
     const rpc = vi.fn(async (_name: string, args: { p_version: string }) => {
       const original = args.p_version === 'original';
@@ -89,7 +92,7 @@ describe('GET /api/orders/[id]/invoice', () => {
       order: {
         data: {
           ...(orderResult.data as object),
-          source: 'online_store',
+          source,
           merchants: {
             ...(orderResult.data as { merchants: object }).merchants,
             vat_registration_status: 'not_registered',
@@ -195,6 +198,140 @@ describe('GET /api/orders/[id]/invoice', () => {
 
     expect(response.status).toBe(503);
     expect(generateReceiptBlob).not.toHaveBeenCalled();
+  });
+
+  it('prints payable fiscal totals and explicit line VAT from the pinned merchant amendment', async () => {
+    const originalPayment = {
+      amount: 151,
+      created_at: '2026-12-01T12:00:00Z',
+      description: 'Original financing',
+      gateway: 'credit_direct',
+      status: 'completed',
+      transaction_type: 'payment',
+    };
+    const topUp = {
+      amount: 21.5,
+      created_at: '2026-12-05T12:00:00Z',
+      description: 'Order change payment',
+      payment_method: 'bank_transfer',
+      status: 'completed',
+      transaction_type: 'payment',
+    };
+    const rpc = vi.fn(async (_name: string, args: { p_version: string }) => ({
+      error: null,
+      data: {
+        amendment: {
+          state: 'settled',
+          holdFulfillment: false,
+          balanceDueMinor: 0,
+          refundOwedMinor: 0,
+          documentId: null,
+          documentNumber: 1,
+        },
+        documentNumber: 1,
+        inputs: {
+          merchantRecordedPricing: true,
+          revisedTaxPinned: true,
+          payments:
+            args.p_version === 'original'
+              ? [originalPayment]
+              : [originalPayment, topUp],
+          order: {
+            total: 172.5,
+            subtotal: 150,
+            shipping_fee: 20,
+            gift_wrapping_fee: 5,
+            discount_amount: 10,
+            amount_paid: 172.5,
+            tax_amount: 7.5,
+            tax_exclusive_amount: 150,
+            tax_inclusive_amount: 157.5,
+            tax_basis: 'exclusive',
+          },
+          items: [
+            {
+              id: 'rounding',
+              name: 'Rounded line',
+              quantity: 1,
+              price: 50,
+              vat_category_code: 'S',
+              vat_rate: 7.5,
+              vat_amount: 0,
+            },
+            {
+              id: 'taxed',
+              name: 'Taxed line',
+              quantity: 1,
+              price: 100,
+              vat_category_code: 'S',
+              vat_rate: 7.5,
+              vat_amount: 7.5,
+            },
+          ],
+          taxSubtotals: [
+            {
+              vat_category_code: 'S',
+              vat_rate: 7.5,
+              taxable_amount: 150,
+              tax_amount: 7.5,
+              exemption_reason: null,
+            },
+          ],
+        },
+      },
+    }));
+    vi.mocked(createClient).mockReturnValue({
+      ...createSupabaseMock(),
+      rpc,
+    } as unknown as ReturnType<typeof createClient>);
+    const response = await GET(
+      new NextRequest(
+        `http://localhost/api/orders/${ORDER_ID}/invoice?revision=current`
+      ),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+    expect(response.status).toBe(200);
+    expect(generatePeppolInvoiceXml).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        tax_exclusive_amount: 165,
+        tax_inclusive_amount: 172.5,
+        total: 172.5,
+      })
+    );
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        gift_wrapping_fee: 5,
+        total: 172.5,
+        transactions: [
+          expect.objectContaining({
+            amount: 151,
+            description: 'Original financing',
+          }),
+          expect.objectContaining({
+            amount: 21.5,
+            metadata: { payment_method: 'bank_transfer' },
+          }),
+        ],
+        items: [
+          expect.objectContaining({ vat_amount: 0 }),
+          expect.objectContaining({ vat_amount: 7.5 }),
+        ],
+      }),
+      expect.anything(),
+      expect.anything()
+    );
+    const original = await GET(
+      new NextRequest(`http://localhost/api/orders/${ORDER_ID}/invoice`),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+    expect(original.status).toBe(200);
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        transactions: [expect.objectContaining({ amount: 151 })],
+      }),
+      expect.anything(),
+      expect.anything()
+    );
   });
 
   it.each([

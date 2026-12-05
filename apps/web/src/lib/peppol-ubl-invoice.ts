@@ -289,6 +289,19 @@ function documentLevelAllowanceCharges(data: InvoiceData) {
     );
   }
 
+  if (data.gift_wrapping_fee && data.gift_wrapping_fee > 0) {
+    charges.push(
+      documentLevelAllowanceCharge({
+        amount: data.gift_wrapping_fee,
+        chargeIndicator: true,
+        currency: data.currency,
+        reason: 'Gift wrapping',
+        vatCategoryCode: 'O',
+        vatRate: 0,
+      })
+    );
+  }
+
   return charges.join('\n');
 }
 
@@ -308,13 +321,14 @@ function getPrepaidAmount(data: InvoiceData) {
 function legalMonetaryTotal(data: InvoiceData) {
   const prepaidAmount = getPrepaidAmount(data);
   const payableAmount = Math.max(data.total - prepaidAmount, 0);
+  const chargeTotal = data.shipping_fee + (data.gift_wrapping_fee ?? 0);
 
   return `<cac:LegalMonetaryTotal>
 ${element('cbc:LineExtensionAmount', formatAmount(data.subtotal), ` currencyID="${escapeXml(data.currency)}"`)}
 ${element('cbc:TaxExclusiveAmount', formatAmount(data.tax_exclusive_amount), ` currencyID="${escapeXml(data.currency)}"`)}
 ${element('cbc:TaxInclusiveAmount', formatAmount(data.tax_inclusive_amount), ` currencyID="${escapeXml(data.currency)}"`)}
 ${data.discount_amount > 0 ? element('cbc:AllowanceTotalAmount', formatAmount(data.discount_amount), ` currencyID="${escapeXml(data.currency)}"`) : ''}
-${data.shipping_fee > 0 ? element('cbc:ChargeTotalAmount', formatAmount(data.shipping_fee), ` currencyID="${escapeXml(data.currency)}"`) : ''}
+${chargeTotal > 0 ? element('cbc:ChargeTotalAmount', formatAmount(chargeTotal), ` currencyID="${escapeXml(data.currency)}"`) : ''}
 ${prepaidAmount > 0 ? element('cbc:PrepaidAmount', formatAmount(prepaidAmount), ` currencyID="${escapeXml(data.currency)}"`) : ''}
 ${element('cbc:PayableAmount', formatAmount(payableAmount), ` currencyID="${escapeXml(data.currency)}"`)}
 </cac:LegalMonetaryTotal>`;

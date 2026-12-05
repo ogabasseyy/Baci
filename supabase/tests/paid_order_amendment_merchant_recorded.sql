@@ -1,0 +1,186 @@
+\set ON_ERROR_STOP on
+\ir fixtures/paid-order-amendments/verified-funding-setup.inc.sql
+
+BEGIN;
+
+DO $$
+DECLARE
+  method text;
+  fixture jsonb;
+  v_order_id uuid;
+  v_merchant_id uuid;
+  original_payments jsonb;
+  quote jsonb;
+  change jsonb;
+BEGIN
+  FOREACH method IN ARRAY ARRAY[
+    'credit_direct','paystack','korapay','klump','juicyway','cash','bank_transfer','pos','synthetic_new_gateway'
+  ] LOOP
+    fixture := pg_temp.verified_funding_fixture(method,true,0);
+    v_order_id := (fixture->>'order')::uuid;
+    v_merchant_id := (fixture->>'merchant')::uuid;
+    DELETE FROM private.paid_order_verified_funding f WHERE f.order_id = v_order_id;
+    UPDATE private.paid_order_amendment_config c
+      SET scenarios = ARRAY['merchant_recorded:serialized_variant:equal']
+      WHERE c.merchant_id = v_merchant_id;
+    SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) INTO original_payments
+      FROM public.transactions t WHERE t.order_id = v_order_id;
+
+    PERFORM set_config('request.jwt.claim.role','authenticated',true);
+    PERFORM set_config('request.jwt.claim.sub',fixture->>'actor',true);
+    IF public.read_paid_order_amendment_workspace(v_order_id)->'canStart' IS DISTINCT FROM 'true'::jsonb THEN
+      RAISE EXCEPTION 'Merchant-recorded swap hidden for previously paid % order', method;
+    END IF;
+    quote := public.preview_paid_order_amendment(v_order_id,jsonb_build_object(
+      'lineId',fixture->>'line','replacement',jsonb_build_object('kind','variant','id',fixture->>'variant')
+    ));
+    change := public.confirm_paid_order_amendment(v_order_id,jsonb_build_object(
+      'previewId',quote->>'previewId','customerAgreed',true,
+      'idempotencyKey','merchant-recorded-equal','reason','Synthetic same-price replacement'
+    ));
+    IF change->>'state' IS DISTINCT FROM 'settled'
+       OR original_payments IS DISTINCT FROM (
+         SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM public.transactions t WHERE t.order_id = v_order_id
+       ) OR NOT EXISTS (SELECT 1 FROM public.order_items i WHERE i.order_id = v_order_id
+         AND i.variant_id = (fixture->>'variant')::uuid) THEN
+      RAISE EXCEPTION 'Same-price swap did not preserve the original payments for %', method;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+DO $$
+DECLARE
+  fixture jsonb;
+  v_order_id uuid;
+  v_merchant_id uuid;
+  v_delta integer;
+  original_payment jsonb;
+  selection jsonb;
+  quote jsonb;
+  payload jsonb;
+  change jsonb;
+  invoice jsonb;
+  original_invoice jsonb;
+  method text;
+BEGIN
+  FOREACH v_delta IN ARRAY ARRAY[2000000,-2000000] LOOP
+    fixture := pg_temp.verified_funding_fixture('credit_direct',false,v_delta);
+    v_order_id := (fixture->>'order')::uuid;
+    v_merchant_id := (fixture->>'merchant')::uuid;
+    method := CASE WHEN v_delta > 0 THEN 'bank_transfer' ELSE 'pos' END;
+    DELETE FROM private.paid_order_bank_evidence e WHERE e.bound_order_id = v_order_id;
+    DELETE FROM private.paid_order_verified_funding f WHERE f.order_id = v_order_id;
+    UPDATE private.paid_order_amendment_config c SET scenarios = ARRAY[
+      'merchant_recorded:serialized_variant:upgrade','merchant_recorded:serialized_variant:downgrade'
+    ] WHERE c.merchant_id = v_merchant_id;
+    SELECT to_jsonb(t) INTO STRICT original_payment FROM public.transactions t WHERE t.order_id = v_order_id;
+    PERFORM set_config('request.jwt.claim.role','authenticated',true);
+    PERFORM set_config('request.jwt.claim.sub',fixture->>'actor',true);
+
+    selection := jsonb_build_object('lineId',fixture->>'line',
+      'replacement',jsonb_build_object('kind','variant','id',fixture->>'variant'));
+    IF public.read_paid_order_amendment_workspace(v_order_id)->>'canStart' IS DISTINCT FROM 'true'
+       OR NOT public.search_paid_order_amendment_replacements(v_order_id,(fixture->>'line')::uuid,'Tecno Pop 20')
+         @> jsonb_build_array(jsonb_build_object('id',fixture->>'variant')) THEN
+      RAISE EXCEPTION 'Signed-delta replacement was not discoverable for %',v_delta;
+    END IF;
+    quote := public.preview_paid_order_amendment(v_order_id,selection);
+    IF quote->>'canRecordMerchantDelta' IS DISTINCT FROM 'true'
+       OR (quote->>'adjustmentMinor')::integer IS DISTINCT FROM v_delta THEN
+      RAISE EXCEPTION 'Preview did not derive the exact signed difference for %',v_delta;
+    END IF;
+    payload := jsonb_build_object('previewId',quote->>'previewId','customerAgreed',true,
+      'idempotencyKey','merchant-recorded-difference','reason','Synthetic difference');
+    BEGIN
+      PERFORM public.confirm_paid_order_amendment(v_order_id,payload);
+      RAISE EXCEPTION 'Confirmation accepted an unrecorded difference';
+    EXCEPTION WHEN invalid_parameter_value THEN
+      IF SQLERRM <> 'invalid_amendment_confirmation' THEN RAISE; END IF;
+    END;
+    payload := payload || jsonb_build_object('recordedDelta',jsonb_build_object(
+      'method',method,'receiptReference',' STAGE-RECEIPT-001 '));
+    change := public.confirm_paid_order_amendment(v_order_id,payload);
+    IF change->>'state' IS DISTINCT FROM 'settled'
+       OR change IS DISTINCT FROM public.confirm_paid_order_amendment(v_order_id,payload)
+       OR original_payment IS DISTINCT FROM (SELECT to_jsonb(t) FROM public.transactions t
+         WHERE t.id = (original_payment->>'id')::uuid)
+       OR (SELECT count(*) FROM public.transactions t WHERE t.order_id = v_order_id) <> 2
+       OR NOT EXISTS (SELECT 1 FROM public.transactions t WHERE t.order_id = v_order_id
+         AND t.gateway = 'manual' AND (t.amount*100)::integer = abs(v_delta)
+         AND t.transaction_type = CASE WHEN v_delta > 0 THEN 'payment' ELSE 'refund' END
+         AND t.metadata->>'payment_method' = method) THEN
+      RAISE EXCEPTION 'Signed difference changed the capture or failed exact-once recording for %',v_delta;
+    END IF;
+    invoice := public.read_paid_order_amendment_document(v_order_id,'current');
+    original_invoice := public.read_paid_order_amendment_document(v_order_id,'original');
+    IF original_invoice#>>'{inputs,items,0,name}' IS DISTINCT FROM 'Tecno Pop 10'
+       OR invoice#>>'{inputs,items,0,name}' IS DISTINCT FROM 'Tecno Pop 20'
+       OR (invoice#>>'{inputs,order,amount_paid}')::numeric IS DISTINCT FROM 129867.50 + v_delta::numeric/100
+       OR (SELECT count(*) FROM private.paid_order_amendment_documents d
+         WHERE d.amendment_id = (change->>'amendmentId')::uuid) <> 1 THEN
+      RAISE EXCEPTION 'Invoice did not preserve the original and show the net difference for %',v_delta;
+    END IF;
+    BEGIN
+      UPDATE public.transactions SET amount = amount + 1 WHERE id = (original_payment->>'id')::uuid;
+      RAISE EXCEPTION 'Original ledger entry could be overwritten';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'amendment_hold' THEN RAISE; END IF;
+    END;
+  END LOOP;
+END;
+$$;
+
+DO $$
+DECLARE
+  f jsonb := pg_temp.verified_funding_fixture('credit_direct',false,0);
+  o uuid := (f->>'order')::uuid;
+  m uuid := (f->>'merchant')::uuid;
+BEGIN
+  DELETE FROM private.paid_order_verified_funding WHERE order_id = o;
+  UPDATE private.paid_order_amendment_config SET scenarios = ARRAY['merchant_recorded:serialized_variant:equal']
+    WHERE merchant_id = m;
+  INSERT INTO public.reconciliation_review(issue_type,order_id,merchant_id,reason)
+  VALUES ('provider_refund_outside_cancellation',o,m,'Synthetic unresolved provider refund');
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  IF public.read_paid_order_amendment_workspace(o)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Unresolved provider refund remained eligible';
+  END IF;
+END;
+$$;
+
+DO $$
+DECLARE
+  f jsonb := pg_temp.verified_funding_fixture('cash');
+  o uuid := (f->>'order')::uuid;
+  m uuid := (f->>'merchant')::uuid;
+  earlier_order uuid := gen_random_uuid();
+  quote jsonb;
+BEGIN
+  DELETE FROM private.paid_order_bank_evidence WHERE bound_order_id = o;
+  DELETE FROM private.paid_order_verified_funding WHERE order_id = o;
+  UPDATE private.paid_order_amendment_config SET scenarios = ARRAY['merchant_recorded:serialized_variant:upgrade']
+    WHERE merchant_id = m;
+  INSERT INTO public.orders(id,merchant_id,order_number,source,currency,total,subtotal)
+  VALUES (earlier_order,m,'STAGE-PREVIOUS-' || earlier_order,'mobile_app','NGN',20000,20000);
+  INSERT INTO private.paid_order_bank_evidence(merchant_id,account_id,bank_transaction_id,direction,
+    amount_minor,currency,occurred_at,statement_entry,collection_method,bound_order_id)
+  SELECT m,c.bank_account_id,'tender:pos:LEGACY-REC-001','incoming',2000000,'NGN',clock_timestamp(),
+    'Previously recorded POS receipt','pos',earlier_order FROM private.paid_order_amendment_config c WHERE c.merchant_id = m;
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  quote := public.preview_paid_order_amendment(o,jsonb_build_object('lineId',f->>'line',
+    'replacement',jsonb_build_object('kind','variant','id',f->>'variant')));
+  BEGIN
+    PERFORM public.confirm_paid_order_amendment(o,jsonb_build_object('previewId',quote->>'previewId',
+      'customerAgreed',true,'idempotencyKey','merchant-receipt-legacy','reason','Synthetic receipt collision',
+      'recordedDelta',jsonb_build_object('method','pos','receiptReference','legacy-rec-001')));
+    RAISE EXCEPTION 'Existing POS receipt was recorded a second time';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_delta_receipt_used' THEN RAISE; END IF;
+  END;
+END;
+$$;
+
+ROLLBACK;

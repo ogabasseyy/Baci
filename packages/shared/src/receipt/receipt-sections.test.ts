@@ -133,6 +133,24 @@ describe('renderTermsHtml', () => {
 });
 
 describe('renderPaymentHistoryHtml', () => {
+  it('prints the recorded transfer method and amount in the payment history', () => {
+    const html = renderPaymentHistoryHtml(
+      {
+        transactions: [
+          {
+            amount: 21_500,
+            created_at: null,
+            description: 'Order change payment',
+            metadata: { payment_method: 'bank_transfer' },
+          },
+        ],
+      } as ReceiptOrder,
+      (amount) => `₦${amount.toLocaleString('en-NG')}`
+    );
+    expect(html).toContain('<td>Bank Transfer</td>');
+    expect(html).toContain('₦21,500');
+  });
+
   it('pins transaction dates to the Lagos document timezone', () => {
     // 23:30 UTC is already the next calendar day in Lagos (UTC+1):
     // the pinned timezone shows 7 Feb regardless of runner locale.

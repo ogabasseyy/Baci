@@ -63,6 +63,7 @@ export interface ReceiptOrder {
   subtotal: number;
   shipping_fee: number;
   gift_wrapping_fee?: number;
+  tax_basis?: 'exclusive' | 'inclusive';
   tax_amount: number;
   discount_amount: number;
   amount_paid: number;

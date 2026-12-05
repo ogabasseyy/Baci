@@ -1,5 +1,15 @@
 import type { ReceiptFulfillmentDetails, ReceiptOrder } from '@baci/shared';
+import { z } from 'zod';
 import type { InvoiceData, InvoiceLineItem } from '@/lib/invoice-generator';
+
+const invoicePaymentSchema = z.object({
+  amount: z.number().positive(),
+  created_at: z.string().nullable(),
+  description: z.string().nullish(),
+  payment_method: z.string().nullish(),
+  status: z.enum(['completed', 'success']),
+  transaction_type: z.literal('payment'),
+});
 
 export interface InvoiceReceiptOrderSource {
   invoice_issue_date?: string | null;
@@ -40,6 +50,7 @@ export interface BuildInvoiceReceiptOrderInput {
     | 'total'
     | 'subtotal'
     | 'shipping_fee'
+    | 'gift_wrapping_fee'
     | 'tax_amount'
     | 'discount_amount'
     | 'customer'
@@ -48,6 +59,8 @@ export interface BuildInvoiceReceiptOrderInput {
   shippingAddress: InvoiceReceiptShippingAddress | null;
   paymentAccount: InvoiceReceiptPaymentAccount | null;
   fulfillmentDetails: ReceiptFulfillmentDetails | null;
+  taxBasis?: ReceiptOrder['tax_basis'] | null;
+  payments?: readonly unknown[];
   items: readonly InvoiceLineItem[];
   sourceItems: readonly InvoiceReceiptSourceItem[];
 }
@@ -59,6 +72,8 @@ export function buildInvoiceReceiptOrder({
   shippingAddress,
   paymentAccount,
   fulfillmentDetails,
+  taxBasis,
+  payments,
   items,
   sourceItems,
 }: BuildInvoiceReceiptOrderInput): ReceiptOrder {
@@ -70,6 +85,10 @@ export function buildInvoiceReceiptOrder({
     total: invoiceData.total,
     subtotal: invoiceData.subtotal,
     shipping_fee: invoiceData.shipping_fee,
+    ...(invoiceData.gift_wrapping_fee
+      ? { gift_wrapping_fee: invoiceData.gift_wrapping_fee }
+      : {}),
+    ...(taxBasis ? { tax_basis: taxBasis } : {}),
     tax_amount: invoiceData.tax_amount,
     discount_amount: invoiceData.discount_amount,
     amount_paid: amountPaid,
@@ -120,6 +139,20 @@ export function buildInvoiceReceiptOrder({
         vat_rate: item.vat_rate,
       };
     }),
-    transactions: [],
+    transactions: (payments ?? []).flatMap((row) => {
+      const { data } = invoicePaymentSchema.safeParse(row);
+      return data
+        ? [
+            {
+              amount: data.amount,
+              created_at: data.created_at,
+              description: data.description ?? null,
+              metadata: data.payment_method
+                ? { payment_method: data.payment_method }
+                : null,
+            },
+          ]
+        : [];
+    }),
   };
 }

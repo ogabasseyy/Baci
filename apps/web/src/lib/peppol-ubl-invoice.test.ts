@@ -140,6 +140,23 @@ describe('generatePeppolInvoiceXml', () => {
     );
   });
 
+  it('includes gift wrapping in document-level charges', () => {
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        gift_wrapping_fee: 500,
+        tax_exclusive_amount: 505500,
+        tax_inclusive_amount: 543000,
+        total: 543000,
+      })
+    );
+    expect(xml).toContain(
+      '<cbc:AllowanceChargeReason>Gift wrapping</cbc:AllowanceChargeReason>'
+    );
+    expect(xml).toContain(
+      '<cbc:ChargeTotalAmount currencyID="NGN">5500.00</cbc:ChargeTotalAmount>'
+    );
+  });
+
   it('emits prepaid amounts and leaves only the outstanding balance payable', () => {
     const xml = generatePeppolInvoiceXml(
       createInvoiceData({

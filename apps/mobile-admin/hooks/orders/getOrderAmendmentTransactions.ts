@@ -46,18 +46,31 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
     const fields = metadata as Record<string, unknown>;
     const entry = { id, amount, recordedAt };
     const method = fields.payment_method;
-    // Top-up ledger rows come from bank evidence restricted to these three
-    // tenders. Credit Direct can fund the original payment or a verified refund.
+    const isOfflineMethod =
+      method === 'cash' || method === 'pos' || method === 'bank_transfer';
+    const amendmentId = fields.paid_order_amendment_id;
     if (
       transaction.transaction_type === 'payment' &&
       (transaction.status === 'success' ||
         transaction.status === 'completed') &&
-      typeof fields.paid_order_amendment_id === 'string' &&
-      (method === 'cash' || method === 'pos' || method === 'bank_transfer')
+      typeof amendmentId === 'string' &&
+      isOfflineMethod
     ) {
       amendment_payments.push({ ...entry, method: methodLabels[method] });
     } else if (settledRefund) {
-      if (typeof fields.paid_order_amendment_refund_id === 'string') {
+      if (
+        transaction.status === 'completed' &&
+        transaction.gateway === 'manual' &&
+        typeof amendmentId === 'string' &&
+        transaction.gateway_reference === `amendment-delta:${amendmentId}` &&
+        isOfflineMethod
+      ) {
+        amendment_refunds.push({
+          ...entry,
+          method: methodLabels[method],
+          merchantRecorded: true,
+        });
+      } else if (typeof fields.paid_order_amendment_refund_id === 'string') {
         amendment_refunds.push({
           ...entry,
           provider: transaction.gateway === 'paystack' ? 'Paystack' : undefined,

@@ -54,7 +54,9 @@ const documentOrderSchema = z.object({
     .union([z.string(), z.record(z.string(), z.unknown())])
     .nullish(),
   tax_amount: money,
+  tax_basis: z.enum(['exclusive', 'inclusive']).nullish(),
   shipping_fee: money,
+  gift_wrapping_fee: money,
   discount_amount: money,
   tax_exclusive_amount: money,
   tax_inclusive_amount: money,
@@ -80,6 +82,7 @@ export const paidOrderDocumentProjectionSchema = z
         })
         .nullish(),
       revisedTaxPinned: z.boolean().optional(),
+      merchantRecordedPricing: z.boolean().optional(),
       taxSubtotals: z
         .array(
           z.object({

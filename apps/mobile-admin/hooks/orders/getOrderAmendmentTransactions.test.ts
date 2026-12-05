@@ -85,3 +85,47 @@ it('labels verified refunds by their actual recorded method', () => {
     },
   ]);
 });
+
+it.each([
+  ['cash', 'Cash'],
+  ['bank_transfer', 'Bank transfer'],
+  ['pos', 'POS'],
+])('includes only completed merchant-recorded %s refunds in audit', (method, label) => {
+  const recordedRefund = {
+    amount: 5000,
+    created_at: '2026-12-03T12:04:00Z',
+    gateway: 'manual',
+    gateway_reference: 'amendment-delta:change-1',
+    transaction_type: 'refund',
+    status: 'completed',
+    metadata: {
+      paid_order_amendment_id: 'change-1',
+      payment_method: method,
+      method,
+    },
+  };
+  expect(
+    getOrderAmendmentTransactions([
+      { ...recordedRefund, id: 'recorded-refund' },
+      { ...recordedRefund, id: 'pending-refund', status: 'pending' },
+      { ...recordedRefund, id: 'other-gateway', gateway: 'paystack' },
+      {
+        ...recordedRefund,
+        id: 'other-change-refund',
+        gateway_reference: 'amendment-delta:change-2',
+      },
+    ])
+  ).toEqual({
+    amount_refunded: 15000,
+    amendment_payments: [],
+    amendment_refunds: [
+      {
+        id: 'recorded-refund',
+        amount: 5000,
+        method: label,
+        merchantRecorded: true,
+        recordedAt: '2026-12-03T12:04:00Z',
+      },
+    ],
+  });
+});

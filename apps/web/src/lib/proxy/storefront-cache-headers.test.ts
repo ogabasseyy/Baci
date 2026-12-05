@@ -256,6 +256,7 @@ describe('Ogabassey IMEI document cache', () => {
     'https://ogabassey.com/imei-check?redirect=%2Faccount',
     'https://ogabassey.com/imei-check/unknown',
     'https://ogabassey.com/imei-check/phone-model/extra',
+    'https://www.ogabassey.com/imei-check',
     'https://other.example/imei-check/phone-model',
   ])('keeps %s outside the shared cache', (url) => {
     const result = getCacheHeaders(url);

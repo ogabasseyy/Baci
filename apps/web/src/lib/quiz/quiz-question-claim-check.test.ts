@@ -33,6 +33,24 @@ describe('quiz question claim check', () => {
     ).toBe(false);
   });
 
+  it('accepts a data structure definition that refers to insertion order', () => {
+    expect(
+      hasUnsupportedQuizQuestionClaim([
+        {
+          ...stableQuestion,
+          prompt:
+            'Which data structure removes the latest element pushed first?',
+          options: [
+            { id: 'a', label: 'A queue' },
+            { id: 'b', label: 'A stack' },
+          ],
+          explanation: 'A stack removes the latest item added first.',
+          topic: 'Data structures',
+        },
+      ])
+    ).toBe(false);
+  });
+
   it.each([
     { prompt: 'What was the most common phone resolution in 2023?' },
     { explanation: 'This was the most widely used resolution.' },

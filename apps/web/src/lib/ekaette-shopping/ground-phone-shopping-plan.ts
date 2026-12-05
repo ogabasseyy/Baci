@@ -1,6 +1,6 @@
 import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
-import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
+import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/has-shared-phone-comparison-options';
@@ -33,6 +33,31 @@ function exactModel(text: string) {
   return matches.length === 1 && match?.start === 0 && match.end === text.length
     ? match.model
     : undefined;
+}
+
+function words(text: string) {
+  return ` ${text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\bgrey\b/g, 'gray')
+    .trim()} `;
+}
+
+function groundedColors(text: string, parsed: string[], proposed: string[]) {
+  const clause = words(text);
+  const explicit = proposed.filter((color) => {
+    const phrase = words(color);
+    return phrase.trim() && clause.includes(phrase);
+  });
+  // Do not turn a word inside a full finish into an alternative finish.
+  const remaining = explicit.reduce(
+    (unmatched, color) => unmatched.replaceAll(words(color), ' '),
+    clause
+  );
+  return [
+    ...parsed.filter((color) => remaining.includes(words(color))),
+    ...explicit,
+  ];
 }
 
 export function groundPhoneShoppingPlan({
@@ -130,8 +155,6 @@ export function groundPhoneShoppingPlan({
   )
     return null;
 
-  const explicit = parsePhoneOptions(text);
-  const noOptions = parsePhoneOptions('');
   const shared = hasSharedPhoneComparisonOptions(text);
   const namedPeer =
     priorPair && named.length === 1 ? named[0].model : undefined;
@@ -140,26 +163,23 @@ export function groundPhoneShoppingPlan({
     : undefined;
   const sameModelPair =
     namedPeer && models.every((model) => model === namedPeer);
-  function optionsFor(index: number) {
+  function clauseFor(index: number) {
     if (expandedModels && referenceClauses && !shared)
-      return parsePhoneOptions(referenceClauses[index]);
-    if (mixed) return parsePhoneOptions(mixed[index]);
+      return referenceClauses[index];
+    if (mixed) return mixed[index];
     if (named.length === 2 && !shared)
-      return getOgabasseyComparisonOptions(text, named, index);
-    if (namedPeer && namedPeer !== models[index] && !shared) return noOptions;
-    if ((named.length && !sameModelPair) || models.length !== 2)
-      return explicit;
+      return getOgabasseyComparisonClause(text, named, index);
+    if (namedPeer && namedPeer !== models[index] && !shared) return '';
+    if ((named.length && !sameModelPair) || models.length !== 2) return text;
     if (first && second) {
       const mention = index === 0 ? first : second;
       const other = index === 0 ? second : first;
-      return parsePhoneOptions(
-        text.slice(
-          mention.index,
-          mention.index < other.index ? other.index : undefined
-        )
+      return text.slice(
+        mention.index,
+        mention.index < other.index ? other.index : undefined
       );
     }
-    return ordinal !== undefined && index !== ordinal ? noOptions : explicit;
+    return ordinal !== undefined && index !== ordinal ? '' : text;
   }
   const keepsPreviousOrder =
     previous.length === models.length &&
@@ -193,7 +213,13 @@ export function groundPhoneShoppingPlan({
           (candidates.length === 1 ? candidates[0] : undefined) ??
           historySelection)
         : undefined;
-      const options = optionsFor(index);
+      const clause = clauseFor(index);
+      const options = parsePhoneOptions(clause);
+      const requestedColors = groundedColors(
+        clause,
+        options.colors,
+        target.colors
+      );
       const storage = targetFields.storage.safeParse(
         options.cleared?.includes('storage')
           ? []
@@ -210,7 +236,9 @@ export function groundPhoneShoppingPlan({
           ? []
           : [
               ...new Set(
-                options.colors.length ? options.colors : previousTarget?.colors
+                requestedColors.length
+                  ? requestedColors
+                  : previousTarget?.colors
               ),
             ]
       );

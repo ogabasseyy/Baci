@@ -31,6 +31,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
+import { planShoppingFallback } from './plan-shopping-fallback';
 import { planShoppingTurn } from './plan-shopping-turn';
 import {
   preserveShoppingBudgets,
@@ -117,7 +118,7 @@ export async function runPhoneShoppingTurn(input: {
       )
     : false;
   if (signal.aborted) return null;
-  const plan = paidBudget
+  const providerPlan = paidBudget
     ? await planShoppingTurn({
         currency: tenant.currencyCode,
         messages,
@@ -129,6 +130,11 @@ export async function runPhoneShoppingTurn(input: {
         ),
       })
     : null;
+  const plan =
+    providerPlan ??
+    (prior && !latestModels.length
+      ? planShoppingFallback(latest.content, prior)
+      : null);
   const historyIntent = plan
     ? (resolvePhoneIntent(messages) ?? undefined)
     : undefined;
@@ -165,6 +171,19 @@ export async function runPhoneShoppingTurn(input: {
       )
     : null;
   if (grounded && !plannedIntent) return null;
+  if (
+    !plannedIntent &&
+    !latestModels.length &&
+    prior?.targets.some((target) => target.unverifiedRequirements)
+  ) {
+    return {
+      reply: {
+        events: [],
+        text: 'I couldn’t verify the requirements for that phone. Which model and options should I check?',
+      },
+      state: prior,
+    };
+  }
   if (!plannedIntent && !input.legacyFallback && paidBudget) return null;
   const reply = await answerPhoneShopping({
     messages,

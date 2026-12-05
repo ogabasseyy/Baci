@@ -47,7 +47,7 @@ function hasOptions(options: Options) {
   );
 }
 
-function phoneOrdinal(text: string) {
+export function phoneOrdinal(text: string) {
   const first = FIRST_ORDINAL.test(text);
   const second = SECOND_ORDINAL.test(text);
   if (first !== second) return first ? 0 : 1;

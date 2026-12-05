@@ -133,6 +133,32 @@ it('overlays requested storage and condition while discarding unsupported colors
   });
 });
 
+it('keeps verbatim finishes outside the dictionary on the correct phone', () => {
+  const grounded = groundPhoneShoppingPlan({
+    latest: 'Compare iPhone 16 in ultramarine and Galaxy S24 in blue',
+    plan: {
+      ...lookup,
+      intent: 'compare',
+      targets: [
+        { ...phone, model: 'iPhone 16', colors: ['ultramarine'] },
+        { ...galaxy, colors: ['ultramarine', 'blue'] },
+      ],
+    },
+  });
+  expect(grounded?.targets.map(({ colors }) => colors)).toEqual([
+    ['ultramarine'],
+    ['blue'],
+  ]);
+});
+
+it('does not offer a partial match to a full finish name', () => {
+  const grounded = groundPhoneShoppingPlan({
+    latest: 'Show me iPhone 15 in Ice Blue',
+    plan: { ...lookup, targets: [{ ...phone, colors: ['ice blue'] }] },
+  });
+  expect(grounded?.targets[0].colors).toEqual(['ice blue']);
+});
+
 it('keeps a named configuration change scoped to the ordinal when both phones share a model', () => {
   const selected = {
     ...prior,

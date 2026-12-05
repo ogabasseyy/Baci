@@ -113,6 +113,52 @@ it('retains a catalog budget from safe transcript history', async () => {
   expect(turn?.reply.events).toEqual([]);
 });
 
+it.each([
+  'denied',
+  'planner unavailable',
+])('remembers an unverified requirement when the planner is %s', async (failure) => {
+  mock.plan.mockResolvedValueOnce({ ...plan, unverifiedRequirements: true });
+  const question = user(
+    'Show me an iPhone 15 with no scratches on the corners'
+  );
+  const first = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [question],
+  });
+  expect(first?.state?.targets[0].unverifiedRequirements).toBe(true);
+  if (failure === 'denied') mock.admit.mockResolvedValue('denied');
+  else mock.plan.mockResolvedValue(null);
+
+  for (const history of [[question], []]) {
+    const turn = await runPhoneShoppingTurn({
+      ...options(),
+      legacyFallback: true,
+      prior: first?.state,
+      messages: [...history, user('How much is it?')],
+    });
+    expect(turn?.reply.text).toContain('couldn’t verify');
+    expect(turn?.reply.events).toEqual([]);
+    expect(turn?.state?.targets[0].unverifiedRequirements).toBe(true);
+  }
+  expect(mock.snapshot).not.toHaveBeenCalled();
+});
+
+it('keeps the selected budget in the fallback after the transcript is trimmed', async () => {
+  const first = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user('Show me an iPhone 15 under ₦400,000')],
+  });
+  mock.admit.mockResolvedValue('denied');
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: first?.state,
+    messages: [user('How much is it?')],
+  });
+  expect(turn?.state?.budget?.amount).toBe(400000);
+  expect(turn?.reply.events).toEqual([]);
+  expect(turn?.reply.text).toContain('₦400,000');
+});
+
 it('does not send accessories or personal details to the shopping planner', async () => {
   for (const message of [
     'Is an iPhone 15 cover available?',

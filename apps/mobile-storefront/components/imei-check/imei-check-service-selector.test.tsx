@@ -63,12 +63,16 @@ describe('ImeiCheckServiceSelector', () => {
       <ImeiCheckServiceSelector {...baseProps} onTierSelect={onTierSelect} />
     );
 
-    fireEvent.press(screen.getByLabelText('What Stolen Check includes'));
+    fireEvent.press(
+      screen.getByLabelText('What IMEI Blacklist Check includes')
+    );
 
     expect(alert).not.toHaveBeenCalled();
-    expect(screen.getByRole('header', { name: 'Stolen Check' })).toBeTruthy();
+    expect(
+      screen.getByRole('header', { name: 'IMEI Blacklist Check' })
+    ).toBeTruthy();
     expect(screen.getByText('GSMA Database')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Choose Stolen Check'));
+    fireEvent.press(screen.getByLabelText('Choose IMEI Blacklist Check'));
     expect(onTierSelect).toHaveBeenCalledWith('blacklist');
     expect(screen.queryByText('GSMA Database')).toBeNull();
   });
@@ -77,8 +81,8 @@ describe('ImeiCheckServiceSelector', () => {
     render(<ImeiCheckServiceSelector {...baseProps} />);
 
     expect(screen.getByText('Full Report')).toBeTruthy();
-    expect(screen.getByText('Stolen Check')).toBeTruthy();
-    expect(screen.getByText('Network Check')).toBeTruthy();
+    expect(screen.getByText('IMEI Blacklist Check')).toBeTruthy();
+    expect(screen.getByText('iPhone Carrier Check')).toBeTruthy();
   });
 
   it('calls onTierSelect when a tier card is pressed', () => {
@@ -87,7 +91,7 @@ describe('ImeiCheckServiceSelector', () => {
       <ImeiCheckServiceSelector {...baseProps} onTierSelect={onTierSelect} />
     );
 
-    fireEvent.press(screen.getByText('Stolen Check'));
+    fireEvent.press(screen.getByText('IMEI Blacklist Check'));
 
     expect(onTierSelect).toHaveBeenCalledWith('blacklist');
   });

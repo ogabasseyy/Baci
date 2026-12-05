@@ -140,9 +140,9 @@ describe('ImeiCheckerScreen', () => {
     render(<ImeiCheckerScreen />);
 
     expect(screen.getByText('Full Report')).toBeTruthy();
-    expect(screen.getByText('Quick ID')).toBeTruthy();
-    expect(screen.getByText('Stolen Check')).toBeTruthy();
-    expect(screen.getByText('Network Check')).toBeTruthy();
+    expect(screen.getByText('Phone Model Check')).toBeTruthy();
+    expect(screen.getByText('IMEI Blacklist Check')).toBeTruthy();
+    expect(screen.getByText('iPhone Carrier Check')).toBeTruthy();
     fireEvent.press(screen.getByText('Full Report'));
     expect(screen.getByText(approvedPrice.fullLabel)).toBeTruthy();
   });
@@ -249,11 +249,11 @@ describe('ImeiCheckerScreen', () => {
     // Selecting a non-Apple brand reveals its checks without needing "show all".
     fireEvent.press(screen.getByText('Samsung'));
 
-    expect(screen.getByText('Quick ID')).toBeTruthy();
-    expect(screen.queryByText('Samsung Info')).toBeNull();
+    expect(screen.getByText('Phone Model Check')).toBeTruthy();
+    expect(screen.queryByText('Samsung IMEI Check')).toBeNull();
     expect(screen.queryByText('Samsung Info PRO')).toBeNull();
     fireEvent.press(screen.getByLabelText('More Device details options'));
-    expect(screen.getByText('Samsung Info')).toBeTruthy();
+    expect(screen.getByText('Samsung IMEI Check')).toBeTruthy();
     expect(screen.getByText('Samsung Info PRO')).toBeTruthy();
   });
 
@@ -297,7 +297,7 @@ describe('ImeiCheckerScreen', () => {
       screen.getByText('Please enter a valid 15-digit IMEI number.')
     ).toBeTruthy();
 
-    fireEvent.press(screen.getByText('Stolen Check'));
+    fireEvent.press(screen.getByText('IMEI Blacklist Check'));
     expect(
       screen.queryByText('Please enter a valid 15-digit IMEI number.')
     ).toBeNull();

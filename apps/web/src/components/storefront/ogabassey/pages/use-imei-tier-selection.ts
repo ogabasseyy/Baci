@@ -63,11 +63,12 @@ export function useImeiTierSelection(): UseImeiTierSelectionResult {
     function applyServiceLink() {
       const tier = getLinkedImeiService(window.location.hash);
       if (!tier) return;
+      const [scope] = IMEI_SERVICE_TIERS[tier].brandScopes;
       setDevice('smartphone');
-      setBrand(DEFAULT_BRAND);
+      setBrand(scope === 'all' ? DEFAULT_BRAND : scope);
       setImei('');
       setSelectedTier(tier);
-      if (tier === 'simLock') setShowAllServices(true);
+      if (tier === 'simLock' || tier === 'icloud') setShowAllServices(true);
     }
 
     applyServiceLink();

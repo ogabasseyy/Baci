@@ -7,6 +7,9 @@ describe('IMEI service pages', () => {
       ['sim-lock', 'simLock'],
       ['blacklist', 'blacklist'],
       ['phone-model', 'basic'],
+      ['icloud', 'icloud'],
+      ['samsung', 'samsung'],
+      ['tecno-infinix-itel', 'transsion'],
     ]);
   });
 

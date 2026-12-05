@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   backoffMs,
   buildCommand,
@@ -26,8 +26,8 @@ it('bounds repeated retry delay', () => {
   expect(backoffMs(1000, 100)).toBe(30000);
 });
 
-it('drops a queued Santa add if a fresh snapshot has that product or a different currency', () => {
-  const intent = {
+function queuedSantaAdd(expiresAt: string) {
+  return {
     kind: 'add' as const,
     quantity: 1,
     product: { ...makeProviderProduct(), max_discount_percentage: 2 },
@@ -44,10 +44,14 @@ it('drops a queued Santa add if a fresh snapshot has that product or a different
         catalogPrice: 100,
         grantedPrice: 98,
         currency: 'NGN',
-        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        expiresAt,
       },
     },
   };
+}
+
+it('drops a queued Santa add if a fresh snapshot has that product or a different currency', () => {
+  const intent = queuedSantaAdd(new Date(Date.now() + 60_000).toISOString());
   const state = {
     ...initialSharedCartState,
     confirmed: makeProviderSnapshot({ currency: 'NGN', lines: [] }),
@@ -73,4 +77,27 @@ it('drops a queued Santa add if a fresh snapshot has that product or a different
       confirmed: makeProviderSnapshot({ currency: 'USD', lines: [] }),
     })
   ).toBeNull();
+});
+
+it('drops an unchanged queued Santa add at the exact expiry instant', () => {
+  const expiresAt = '2026-12-26T00:00:00.000Z';
+  const intent = queuedSantaAdd(expiresAt);
+  const state = {
+    ...initialSharedCartState,
+    confirmed: makeProviderSnapshot({ currency: 'NGN', lines: [] }),
+  };
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse(expiresAt) - 1);
+
+  try {
+    expect(buildCommand(intent, state)).toMatchObject({
+      type: 'add',
+      negotiatedUnitPriceMinor: 9800,
+    });
+    clock.mockReturnValue(Date.parse(expiresAt));
+    expect(buildCommand(intent, state)).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
 });

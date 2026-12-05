@@ -18,7 +18,11 @@ export interface CartState {
   totalSavings: () => number;
 
   // Actions
-  addItem: (item: Omit<CartItem, 'id'>) => void;
+  // A local insertion can return its exact line to a caller that verifies it.
+  addItem: (
+    item: Omit<CartItem, 'id'>,
+    options?: { returnLocalLine: true }
+  ) => CartItem | undefined;
   removeItem: (id: string) => Promise<void>;
   updateQuantity: (id: string, quantity: number) => Promise<void>;
   clearCart: () => Promise<void>;

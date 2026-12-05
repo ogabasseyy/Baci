@@ -1,7 +1,10 @@
 import type { CartItem } from '@/stores/cart-store.types';
 
 const mockAddItem = jest.fn();
+const mockRemoveItem = jest.fn();
 const mockForwardSharedCartWrite = jest.fn();
+const mockHasSharedCartWriter = jest.fn();
+const mockSharedCartWriterGeneration = jest.fn();
 const mockShowCartToast = jest.fn();
 const mockLoggerError = jest.fn();
 let mockItems: CartItem[] = [];
@@ -12,6 +15,7 @@ jest.mock('@/stores/cart-store', () => ({
   useCartStore: {
     getState: () => ({
       addItem: mockAddItem,
+      removeItem: mockRemoveItem,
       items: mockItems,
       sharedCartRef: mockSharedCartRef,
       cartWideNegotiationActive: mockCartWideNegotiationActive,
@@ -22,6 +26,8 @@ jest.mock('@/stores/cart-store', () => ({
 jest.mock('@/stores/shared-cart-writer', () => ({
   forwardSharedCartWrite: (...args: unknown[]) =>
     mockForwardSharedCartWrite(...args),
+  hasSharedCartWriter: () => mockHasSharedCartWriter(),
+  sharedCartWriterGeneration: () => mockSharedCartWriterGeneration(),
 }));
 
 jest.mock('@/hooks/cart-notifications', () => ({
@@ -92,8 +98,15 @@ describe('Santa wish offer redemption', () => {
     mockCartWideNegotiationActive = false;
     mockSharedCartRef = undefined;
     mockForwardSharedCartWrite.mockReturnValue(null);
+    mockHasSharedCartWriter.mockReturnValue(false);
+    mockSharedCartWriterGeneration.mockReturnValue(0);
     mockAddItem.mockImplementation((item: Omit<CartItem, 'id'>) => {
-      mockItems.push({ ...item, id: 'local-line' });
+      const added = { ...item, id: 'local-line' };
+      mockItems = [...mockItems, added];
+      return added;
+    });
+    mockRemoveItem.mockImplementation(async (id: string) => {
+      mockItems = mockItems.filter((line) => line.id !== id);
     });
     mockLookup();
   });
@@ -116,7 +129,8 @@ describe('Santa wish offer redemption', () => {
         max_quantity: 5,
         negotiatedPrice: 931_000,
         negotiationStatus: 'accepted',
-      })
+      }),
+      { returnLocalLine: true }
     );
     expect(mockShowCartToast).toHaveBeenCalledWith(
       expect.stringContaining('iPhone 15'),
@@ -174,12 +188,81 @@ describe('Santa wish offer redemption', () => {
     );
   });
 
+  it('does not accept a voucher line returned by a shared cart writer', async () => {
+    mockForwardSharedCartWrite.mockImplementation(async ({ item }) => {
+      mockItems.push({ ...item, id: 'server-line', voucher_award_id: 'award' });
+    });
+
+    expect(await addSantaWishToCart(currentOffer())).toBe(false);
+    expect(mockRemoveItem).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { negotiatedPrice: 940_000 },
+    { quantity: 2 },
+    { negotiationStatus: 'pending' as const },
+  ])('rolls back the exact newly inserted local line when it differs from the offer (%j)', async (mismatch) => {
+    const previousLine = {
+      id: 'previous',
+      product_id: 'previous-product',
+      slug: 'previous',
+      name: 'Previous',
+      price: 100,
+      quantity: 1,
+    };
+    mockItems = [previousLine];
+    mockAddItem.mockImplementationOnce((item: Omit<CartItem, 'id'>) => {
+      const added = { ...item, ...mismatch, id: 'local-line' };
+      mockItems = [...mockItems, added];
+      return added;
+    });
+
+    expect(await addSantaWishToCart(currentOffer())).toBe(false);
+    expect(mockRemoveItem).toHaveBeenCalledTimes(1);
+    expect(mockRemoveItem).toHaveBeenCalledWith('local-line');
+    expect(mockItems).toEqual([previousLine]);
+  });
+
+  it('does not roll back a shopper replacement of the inserted line', async () => {
+    mockAddItem.mockImplementationOnce((item: Omit<CartItem, 'id'>) => {
+      const inserted = { ...item, id: 'local-line' };
+      const shopperUpdate = { ...inserted, quantity: 3 };
+      mockItems = [shopperUpdate];
+      return inserted;
+    });
+
+    expect(await addSantaWishToCart(currentOffer())).toBe(false);
+    expect(mockRemoveItem).not.toHaveBeenCalled();
+    expect(mockItems[0]?.quantity).toBe(3);
+  });
+
+  it('does not route a local rollback through a shared cart bound during the add', async () => {
+    mockAddItem.mockImplementationOnce((item: Omit<CartItem, 'id'>) => {
+      const inserted = { ...item, id: 'local-line', quantity: 2 };
+      mockItems = [inserted];
+      mockSharedCartRef = { merchantId: 'merchant', cartId: 'shared-cart' };
+      mockHasSharedCartWriter.mockReturnValue(true);
+      return inserted;
+    });
+
+    expect(await addSantaWishToCart(currentOffer())).toBe(false);
+    expect(mockRemoveItem).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a different ID', { ...product, id: 'another-product' }],
     ['a changed slug', { ...product, slug: 'another-product' }],
     ['a changed catalog price', { ...product, price: 975_000 }],
     ['a reduced discount ceiling', { ...product, max_discount_percentage: 1 }],
     ['no stock', { ...product, stock: 0 }],
+    [
+      'null management and no stock evidence',
+      { ...product, manage_stock: null, stock: null },
+    ],
+    [
+      'missing management and no stock evidence',
+      { ...product, manage_stock: undefined, stock: undefined },
+    ],
     ['no product', null],
     ['an invalid product record', { ...product, price: '950000' }],
   ])('declines %s without adding the product at full price', async (_name, found) => {
@@ -187,6 +270,16 @@ describe('Santa wish offer redemption', () => {
     expect(await addSantaWishToCart(currentOffer())).toBe(false);
     expect(mockAddItem).not.toHaveBeenCalled();
     expect(mockForwardSharedCartWrite).not.toHaveBeenCalled();
+  });
+
+  it('allows explicitly unmanaged stock without a count', async () => {
+    mockLookup({ ...product, manage_stock: false, stock: null });
+
+    expect(await addSantaWishToCart(currentOffer())).toBe(true);
+    expect(mockAddItem).toHaveBeenCalledWith(
+      expect.objectContaining({ max_quantity: undefined }),
+      { returnLocalLine: true }
+    );
   });
 
   it('does not let a wish overwrite or merge into an existing product line', async () => {

@@ -7,6 +7,7 @@ import {
   respondByModel,
   wishOpeningTime,
 } from './route.test-support';
+import { logSantaInteraction } from './santa-analytics';
 
 vi.mock('@/ai/chat-santa-offers', () => ({
   SANTA_NO_DEAL_REPLY: 'Ask Santa about another device.',
@@ -71,6 +72,12 @@ describe('Santa verified offer replies', () => {
     ]);
     expect(result.reply).toContain('98,000');
     expect(result.reply).not.toMatch(/95,000|99,000|ACTION/);
+    expect(logSantaInteraction).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        response: result.reply,
+        verifiedOffer: expect.objectContaining(verifiedOffer),
+      })
+    );
   });
 
   it('keeps older clients on their storefront without an unchecked price or action', async () => {

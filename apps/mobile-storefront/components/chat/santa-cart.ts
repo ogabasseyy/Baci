@@ -7,7 +7,11 @@ import type { SantaProductLookupResult } from '@/schemas/santa-product-lookup';
 import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
 import { useCartStore } from '@/stores/cart-store';
 import type { CartItem } from '@/stores/cart-store.types';
-import { forwardSharedCartWrite } from '@/stores/shared-cart-writer';
+import {
+  forwardSharedCartWrite,
+  hasSharedCartWriter,
+  sharedCartWriterGeneration,
+} from '@/stores/shared-cart-writer';
 import {
   API_BASE_URL,
   SANTA_MERCHANT_SLUG_HEADER,
@@ -60,7 +64,7 @@ function matchesOffer(
     product.id === offer.productId &&
     product.slug === offer.slug &&
     product.price === offer.catalogPrice &&
-    (!product.manage_stock || (product.stock ?? 0) > 0) &&
+    (product.manage_stock === false || (product.stock ?? 0) > 0) &&
     offer.grantedPrice <= product.price &&
     isSantaGrantedPriceWithinCeiling(
       product.price,
@@ -82,9 +86,8 @@ function buildSantaCartItem(
     price: product.price,
     quantity: 1,
     image_url: product.image ?? undefined,
-    max_quantity: product.manage_stock
-      ? (product.stock ?? undefined)
-      : undefined,
+    max_quantity:
+      product.manage_stock === false ? undefined : (product.stock ?? undefined),
     negotiatedPrice: hasDiscount ? offer.grantedPrice : undefined,
     negotiationStatus: hasDiscount ? 'accepted' : undefined,
   };
@@ -93,6 +96,29 @@ function buildSantaCartItem(
 function offerNotApplied() {
   showCartToast('Couldn’t add Santa’s offer at the quoted price.', 'error');
   return false;
+}
+
+async function rollbackLocalOfferLine(
+  inserted: CartItem,
+  previousItems: readonly CartItem[],
+  writerGeneration: number
+): Promise<void> {
+  const current = useCartStore.getState();
+  const matching = current.items.filter((line) => line.id === inserted.id);
+  // An ID alone cannot distinguish the insertion from a synchronous shopper
+  // edit. Also keep the rollback out of a cart that was rebound during add.
+  if (
+    matching.length !== 1 ||
+    matching[0] !== inserted ||
+    previousItems.some((line) => line.id === inserted.id) ||
+    current.cartWideNegotiationActive ||
+    current.sharedCartRef ||
+    hasSharedCartWriter() ||
+    sharedCartWriterGeneration() !== writerGeneration
+  ) {
+    return;
+  }
+  await current.removeItem(inserted.id);
 }
 
 /** Cart actions are based only on verified offers received from this storefront. */
@@ -141,6 +167,9 @@ export async function addSantaWishToCart(
       item,
       exclusiveOffer: { currency: offer.currency, expiresAt: offer.expiresAt },
     });
+    let localWrite:
+      | { inserted: CartItem | undefined; writerGeneration: number }
+      | undefined;
     if (forwarded) {
       await forwarded;
     } else {
@@ -153,7 +182,11 @@ export async function addSantaWishToCart(
       ) {
         return offerNotApplied();
       }
-      cart.addItem(item);
+      const writerGeneration = sharedCartWriterGeneration();
+      localWrite = {
+        inserted: cart.addItem(item, { returnLocalLine: true }),
+        writerGeneration,
+      };
     }
 
     const lines = useCartStore
@@ -163,11 +196,24 @@ export async function addSantaWishToCart(
     if (
       lines.length !== 1 ||
       added?.quantity !== 1 ||
+      added.voucher_token ||
+      added.voucher_award_id ||
+      (localWrite &&
+        (added !== localWrite.inserted || added.price !== item.price)) ||
       (item.negotiatedPrice === undefined
-        ? added.price !== offer.grantedPrice
+        ? added.price !== offer.grantedPrice ||
+          added.negotiatedPrice !== undefined ||
+          added.negotiationStatus !== undefined
         : added.negotiationStatus !== 'accepted' ||
           added.negotiatedPrice !== offer.grantedPrice)
     ) {
+      if (localWrite?.inserted?.product_id === offer.productId) {
+        await rollbackLocalOfferLine(
+          localWrite.inserted,
+          cart.items,
+          localWrite.writerGeneration
+        );
+      }
       return offerNotApplied();
     }
     showCartToast(`🎁 ${product.name} added to your cart`, 'success');

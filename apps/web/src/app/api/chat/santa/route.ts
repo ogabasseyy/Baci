@@ -182,6 +182,7 @@ export async function POST(req: Request) {
       reply,
       contentType,
       body: replyBody,
+      verifiedOffer,
     } = buildSantaWishOfferReply(answer, req.headers.get('accept'), Date.now());
 
     // Analytics is deliberately best-effort: its failure must not turn a
@@ -192,6 +193,7 @@ export async function POST(req: Request) {
       response: reply,
       tenant,
       userMessage: latestUserMessage,
+      verifiedOffer,
     }).catch((error) =>
       console.error('[Santa Analytics] Logging error:', error)
     );

@@ -36,6 +36,8 @@ export function buildSantaWishOfferReply(
       offersByProduct.set(offer.productId, offer);
     }
   }
+  // This deadline is for adding the offer. An accepted negotiated cart price
+  // follows the cart's lifetime and is rechecked against live terms at checkout.
   const expiresAt = new Date(now + SANTA_OFFER_LIFETIME_MS).toISOString();
   const offers: SantaWishOffer[] = Array.from(
     offersByProduct.values(),
@@ -70,6 +72,7 @@ export function buildSantaWishOfferReply(
   }
   return {
     reply,
+    verifiedOffer: offers[0],
     contentType: structured
       ? SANTA_WISH_OFFER_MEDIA_TYPE
       : 'text/plain; charset=utf-8',

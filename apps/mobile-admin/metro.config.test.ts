@@ -70,6 +70,19 @@ describe('Metro configuration', () => {
     }
   });
 
+  it('keeps JavaScript and TypeScript tests out of Metro exports', () => {
+    for (const file of [
+      'plugin.test.js',
+      'module.spec.mjs',
+      'screen.test.tsx',
+    ]) {
+      expect(isBlocked(path.join(projectRoot, 'plugins', file))).toBe(true);
+    }
+    expect(isBlocked(path.join(projectRoot, 'plugins', 'plugin.js'))).toBe(
+      false
+    );
+  });
+
   it('detects side-effect dev-only imports', () => {
     expect(DEV_ONLY_IMPORT.test("import 'vitest'")).toBe(true);
     expect(DEV_ONLY_IMPORT.test("import 'vite'")).toBe(true);

@@ -27,6 +27,41 @@ interface ProjectionAlarmStorage {
   setAlarm(at: number): Promise<void>;
 }
 
+function pollingDeadline(event: ProjectionEvent) {
+  return (
+    event.stopAtMs +
+    (event.scheduled ? rankProjectionPolling.settlementWindowMs : 0)
+  );
+}
+
+async function armEarlier(
+  storage: Pick<ProjectionAlarmStorage, 'getAlarm' | 'setAlarm'>,
+  atMs: number
+) {
+  const current = await storage.getAlarm();
+  if (current === null || current > atMs) await storage.setAlarm(atMs);
+}
+
+export async function deferPausedRankProjection(
+  storage: Pick<ProjectionAlarmStorage, 'get' | 'getAlarm' | 'setAlarm'>
+) {
+  const event = await storage.get<ProjectionEvent>(EVENT_KEY);
+  if (!event) return;
+  const now = Date.now();
+  const deadline = pollingDeadline(event);
+  if (now >= deadline) return;
+  await armEarlier(
+    storage,
+    Math.min(
+      deadline,
+      Math.max(
+        now + SETTLEMENT_POLL_MS,
+        (event.startAtMs ?? 0) - PROJECTION_COALESCE_MS
+      )
+    )
+  );
+}
+
 export class PublishedRankAlarm {
   private event?: ProjectionEvent;
   private running?: Promise<void>;
@@ -89,8 +124,7 @@ export class PublishedRankAlarm {
   }
 
   private async arm(atMs: number) {
-    const current = await this.storage.getAlarm();
-    if (current === null || current > atMs) await this.storage.setAlarm(atMs);
+    await armEarlier(this.storage, atMs);
   }
 
   private async continuePolling(event: ProjectionEvent, fastDelay: number) {
@@ -109,10 +143,7 @@ export class PublishedRankAlarm {
     const event = await this.readEvent();
     if (!event) return;
     const { eventId } = event;
-    const deadlineMs =
-      event.stopAtMs +
-      (event.scheduled ? rankProjectionPolling.settlementWindowMs : 0);
-    if (Date.now() >= deadlineMs) return;
+    if (Date.now() >= pollingDeadline(event)) return;
     let stage = 'prepare';
     try {
       await this.refreshControlState(eventId);

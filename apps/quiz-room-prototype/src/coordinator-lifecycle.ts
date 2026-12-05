@@ -59,7 +59,7 @@ export class CoordinatorLifecycleDriver {
            FROM coordinator_events WHERE event_id = ? AND persisted_close_at_ms IS NOT NULL`
         : `SELECT event_id, ends_at_ms, manifest_checksum_sha256, seal_mode
            FROM coordinator_events WHERE persisted_close_at_ms IS NOT NULL
-             AND manifest_checksum_sha256 IS NULL AND seal_mode <> 'cancelled'
+             AND manifest_checksum_sha256 IS NULL AND seal_mode IS NOT 'cancelled'
            ORDER BY ends_at_ms, event_id LIMIT 1`,
       ...(eventId ? [eventId] : [])
     ).rows[0];

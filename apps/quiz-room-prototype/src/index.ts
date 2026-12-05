@@ -53,7 +53,10 @@ import {
 } from './materialize-shards-orchestrator';
 import { parseResultEventScope } from './parse-result-event-scope';
 import { persistRoomArchiveReceipt } from './persist-room-archive-receipt';
-import { PublishedRankAlarm } from './published-rank-alarm';
+import {
+  deferPausedRankProjection,
+  PublishedRankAlarm,
+} from './published-rank-alarm';
 import { PublishedRankPublisher } from './published-rank-publisher';
 import type { PublishedRankReplicaDO } from './published-rank-replica';
 import {
@@ -557,7 +560,8 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
   }
 
   async alarm(): Promise<void> {
-    await this.projection?.run();
+    if (this.projection) await this.projection.run();
+    else await deferPausedRankProjection(this.ctx.storage);
   }
 
   private async refreshControlState(eventId: string): Promise<void> {

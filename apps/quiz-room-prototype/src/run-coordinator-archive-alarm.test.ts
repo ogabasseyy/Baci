@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { EventCoordinatorEngine } from './coordinator';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
@@ -195,9 +195,10 @@ it.each([
   expect(schedule).toHaveBeenCalledExactlyOnceWith(now + 30_000);
 });
 
-it('refreshes real pre-archive closing state without shortening durable room retry', async ({
-  onTestFinished,
-}) => {
+it.each([
+  false,
+  true,
+])('refreshes real pre-archive closing state without shortening durable room retry (missing seal mode: %s)', async (missingSealMode) => {
   const database = new NodeSqliteAdapter();
   onTestFinished(() => database.close());
   const start = 1_760_000_000_000;
@@ -216,6 +217,8 @@ it('refreshes real pre-archive closing state without shortening durable room ret
   await engine.tickLifecycle(start + 15_000);
   await engine.tickLifecycle(start + 45_000);
   expect(sealRoom).toHaveBeenCalledTimes(3);
+  if (missingSealMode)
+    database.exec('UPDATE coordinator_events SET seal_mode = NULL');
 
   // An earlier control heartbeat wakes the restarted coordinator while
   // the only room still has no archive receipt and is backed off.

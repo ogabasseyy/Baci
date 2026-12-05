@@ -18,6 +18,12 @@ const LEGACY_OFFER_REPLY =
 const unverifiedTerms =
   /\p{Sc}|\b(?:naira|kobo|dollars?|pounds?|euros?|ngn|usd|gbp|eur|free|discounts?|half[- ]price|cost price)\b|\b\d{1,3}(?:[,.]\d{3})+\b|\b\d{4,}\b|\b\d+(?:[.,]\d+)?\s*(?:%|k\b)|\b(?:for|pay|costs?|price(?: is)?|offer(?: is)?|can do)\s+\d/iu;
 
+// A short standalone amount or a numeric proposal can be a price even without
+// a currency, including when a shopper-facing qualifier follows. Preserve
+// numbers with product, capacity, quantity or date words, such as "128 GB".
+const unverifiedShortPrice =
+  /^\s*\d+(?:[.,]\d+)?\s*[?!.]?\s*$|\b(?:how about|what about|maybe|would you take|could you do|make it)\s+(?:(?:just|only)\s+)?\d+(?:[.,]\d+)?(?:\s+(?:each|instead|then))?(?![.,]\d)(?=\s*(?:[?!.,;]|$)|\s+(?:if|when|for)\b)/iu;
+
 export function buildSantaWishOfferReply(
   answer: SantaVerifiedAnswer,
   accept: string | null,
@@ -44,7 +50,9 @@ export function buildSantaWishOfferReply(
   let reply: string;
   if (offers.length === 0) {
     reply =
-      !answer.reply.trim() || unverifiedTerms.test(answer.reply)
+      !answer.reply.trim() ||
+      unverifiedTerms.test(answer.reply) ||
+      unverifiedShortPrice.test(answer.reply)
         ? SANTA_NO_DEAL_REPLY
         : answer.reply;
   } else if (structured) {
@@ -52,7 +60,7 @@ export function buildSantaWishOfferReply(
       .map(({ name, grantedPrice, currency }) => {
         const price = formatAmountInCurrency(grantedPrice, currency, {
           maximumFractionDigits: 2,
-          minimumFractionDigits: 2,
+          minimumFractionDigits: Number.isInteger(grantedPrice) ? 0 : 2,
         });
         return `Santa's price for ${name} is ${price}.`;
       })

@@ -1,9 +1,6 @@
 import { stripSantaActions } from '@baci/shared/lib';
 import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
-import {
-  SANTA_WISH_OFFER_MEDIA_TYPE,
-  santaWishOfferReplySchema,
-} from '@baci/shared/lib/santa-wish-offer';
+import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
 import type { FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -26,14 +23,15 @@ import {
   SANTA_MERCHANT_SLUG_HEADER,
   STOREFRONT_MERCHANT_SLUG_HEADER,
 } from './constants';
-import { readChatResponseText } from './read-chat-response';
+import {
+  readChatResponseText,
+  readSantaWishResponse,
+} from './read-chat-response';
 import { fulfilSantaCartActions } from './santa-cart';
 import type { ChatMessage } from './types';
 import { resolveSuggestionRoute, SUGGESTIONS } from './types';
 
 const log = createLogger('ChatWidget');
-const SANTA_OFFER_RETRY =
-  'Santa couldn’t confirm an offer. Please try your wish again.';
 class SantaWishesUnavailable extends Error {}
 
 function createWelcomeMessage(santaMode: boolean): ChatMessage {
@@ -113,31 +111,12 @@ async function requestChatReply({
           throw new Error(`Chat service unavailable (${response.status})`);
         }
 
+        if (santaMode) {
+          return readSantaWishResponse(response, expectedMerchantSlug);
+        }
         const merchantSlug = response.headers
           .get(SANTA_MERCHANT_SLUG_HEADER)
           ?.trim();
-        if (santaMode) {
-          const contentType = response.headers
-            .get('content-type')
-            ?.split(';', 1)[0]
-            ?.trim();
-          if (
-            contentType !== SANTA_WISH_OFFER_MEDIA_TYPE ||
-            !merchantSlug ||
-            merchantSlug !== expectedMerchantSlug
-          ) {
-            return { merchantSlug, text: SANTA_OFFER_RETRY, offers: [] };
-          }
-          const parsed = santaWishOfferReplySchema.safeParse(
-            await response.json()
-          );
-          if (!parsed.success) throw new Error('Invalid Santa offer reply');
-          return {
-            merchantSlug,
-            text: parsed.data.reply.trim(),
-            offers: parsed.data.offers,
-          };
-        }
         const text = await readChatResponseText(response);
         log.info('Chat response received', {
           endpoint,

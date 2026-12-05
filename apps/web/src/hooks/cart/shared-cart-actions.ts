@@ -4,7 +4,7 @@ import {
   cartLineIdentity,
   SHARED_CART_MAX_QUANTITY_PER_LINE,
 } from '@baci/shared/cart';
-
+import { santaMinorUnits } from '@/lib/chatwoot/santa-price-terms';
 import type { Product } from '@/lib/products';
 
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
@@ -62,7 +62,8 @@ export function createCartActions(context: SharedCartRuntime) {
         santaOffer,
         product,
         quantity,
-        current.display.some((line) => line.id === product.id)
+        current.display.some((line) => line.id === product.id),
+        current.confirmed?.currency
       )
     )
       return;
@@ -127,8 +128,8 @@ export function createCartActions(context: SharedCartRuntime) {
       ...(santaOffer && santaOffer.grantedPrice < product.price
         ? {
             attachments: {
-              negotiatedUnitPriceMinor: Math.round(
-                santaOffer.grantedPrice * 100
+              negotiatedUnitPriceMinor: santaMinorUnits(
+                santaOffer.grantedPrice
               ),
               negotiationStatus: 'accepted' as const,
             },

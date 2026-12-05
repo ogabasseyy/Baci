@@ -220,15 +220,15 @@ export function buildCommand(
     // Recheck after a version conflict or delayed session bootstrap.
     if (
       santaOffer &&
-      ((state.confirmed && state.confirmed.currency !== santaOffer.currency) ||
-        !canAddSantaOffer(
-          santaOffer,
-          intent.product,
-          intent.quantity,
-          state.confirmed?.lines.some(
-            (line) => line.item.productId === santaOffer.productId
-          ) ?? false
-        ))
+      !canAddSantaOffer(
+        santaOffer,
+        intent.product,
+        intent.quantity,
+        state.confirmed?.lines.some(
+          (line) => line.item.productId === santaOffer.productId
+        ) ?? false,
+        state.confirmed?.currency
+      )
     )
       return null;
     if (intent.input) {

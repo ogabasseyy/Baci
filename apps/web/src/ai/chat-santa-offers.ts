@@ -144,7 +144,12 @@ export async function verifySantaAnswer(input: {
   if (actions.length === 0) {
     return { reply: visible, offers: [], dropped: false };
   }
-  if (actions.length > CHAT_SANTA_MAX_OFFERS) return refused;
+  if (
+    actions.length > CHAT_SANTA_MAX_OFFERS ||
+    (input.timeoutMs !== undefined && input.timeoutMs <= 0)
+  ) {
+    return refused;
+  }
   try {
     const verifyAll = Promise.all(
       actions.map((action) =>
@@ -157,13 +162,14 @@ export async function verifySantaAnswer(input: {
         })
       )
     );
-    const checked = input.timeoutMs
-      ? await withTimeout(
-          verifyAll,
-          input.timeoutMs,
-          'Santa offer verification timed out'
-        )
-      : await verifyAll;
+    const checked =
+      input.timeoutMs === undefined
+        ? await verifyAll
+        : await withTimeout(
+            verifyAll,
+            input.timeoutMs,
+            'Santa offer verification timed out'
+          );
     const offers = checked.filter(
       (offer): offer is ChatSantaOffer => offer !== null
     );

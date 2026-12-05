@@ -1,6 +1,5 @@
 'use client';
 
-import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
 import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import { useEffect, useRef, useState } from 'react';
 import { SANTA_GREETING } from '@/ai/prompts/santa';
@@ -42,6 +41,7 @@ export function useSantaChat(storefrontSlug?: string) {
     cartCount,
     merchantSlug: cartMerchantSlug,
     setMerchantSlug,
+    sharedCartEnabled,
   } = useCart();
 
   // Server-attested tenant, adopted from Santa response headers. Nothing is
@@ -152,25 +152,25 @@ export function useSantaChat(storefrontSlug?: string) {
         );
         return;
       }
-      if (
-        !canAddSantaOffer(offer, product, 1, false) ||
-        !isSantaGrantedPriceWithinCeiling(
-          product.price,
-          offer.grantedPrice,
-          product.max_discount_percentage ?? 0
-        )
-      ) {
+      if (!canAddSantaOffer(offer, product, 1, false, currency)) {
         showNotification(changedNotice);
         return;
       }
 
-      if (addToCart(product, 1, { santaOffer: offer }) === 'rejected') {
+      const onSettled = (outcome: 'applied' | 'rejected') => {
+        if (requestSignal?.aborted) return;
         showNotification(
-          `Could not add Santa’s offer for ${offer.name}. Check your cart before trying again.`
+          outcome === 'applied'
+            ? `Check your cart for Santa’s price on ${offer.name}.`
+            : `Could not add Santa’s offer for ${offer.name}. Check your cart before trying again.`
         );
-        return;
-      }
-      showNotification(`Check your cart for Santa’s price on ${offer.name}.`);
+      };
+      if (sharedCartEnabled)
+        showNotification('Checking Santa’s price in your cart…');
+      const outcome = addToCart(product, 1, {
+        santaOffer: sharedCartEnabled ? { ...offer, onSettled } : offer,
+      });
+      if (!sharedCartEnabled || outcome === 'rejected') onSettled(outcome);
     } catch (err) {
       if (!requestSignal?.aborted) {
         console.error('[Santa Cart] Error adding to cart:', err);

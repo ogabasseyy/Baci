@@ -53,6 +53,11 @@ export interface CartItem extends Product {
   assuranceRate?: number;
 }
 
+type SantaCartOffer = SantaWishOffer & {
+  /** Reports whether the shared cart confirmed the quoted price. */
+  onSettled?: (outcome: AddToCartOutcome) => void;
+};
+
 export interface AddToCartOptions {
   variantId?: string;
   variantAttributes?: Record<string, string>;
@@ -73,12 +78,12 @@ export interface AddToCartOptions {
   quizVoucherToken?: string;
   platform?: string;
   hasAssurance?: boolean;
-  santaOffer?: SantaWishOffer;
+  santaOffer?: SantaCartOffer;
   [key: string]:
     | string
     | boolean
     | Record<string, string>
-    | SantaWishOffer
+    | SantaCartOffer
     | undefined;
 }
 

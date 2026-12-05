@@ -30,7 +30,7 @@ it('drops a queued Santa add if a fresh snapshot has that product or a different
   const intent = {
     kind: 'add' as const,
     quantity: 1,
-    product: makeProviderProduct(),
+    product: { ...makeProviderProduct(), max_discount_percentage: 2 },
     tempId: 'santa-1',
     attachments: {
       negotiatedUnitPriceMinor: 9800,

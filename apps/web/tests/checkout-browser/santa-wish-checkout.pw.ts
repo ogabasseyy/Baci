@@ -23,7 +23,7 @@ const product = {
   images: ['/phone.svg'],
   max_discount_percentage: 2,
 };
-const quote = `Santa's price for ${product.name} is ₦98,500.00.`;
+const quote = `Santa's price for ${product.name} is ₦98,500.`;
 
 test('the verified Santa quote is the same price in cart and checkout', async ({
   page,

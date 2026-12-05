@@ -3,6 +3,7 @@ import type { Product } from '@/lib/products';
 import { resolveDefaultVariantSelection } from '../../../../../packages/shared/src/lib/product-default-variant';
 import type { AddToCartOptions } from './cart-types';
 import { projectDefaultVariantProduct } from './project-default-variant-product';
+import { canAddSantaOffer } from './santa-offer-add';
 
 interface GatedAdd {
   product: Product;
@@ -16,8 +17,27 @@ interface GatedAdd {
  */
 export function gateAddToCart(
   product: Product,
-  options?: AddToCartOptions
+  options?: AddToCartOptions,
+  context?: {
+    merchant?: { slug?: string; payout_currency?: string | null } | null;
+    cartSlug: string | null;
+  }
 ): GatedAdd | null {
+  const offer = options?.santaOffer;
+  if (
+    offer &&
+    !canAddSantaOffer(
+      offer,
+      product,
+      1,
+      false,
+      context?.merchant?.slug === context?.cartSlug
+        ? context?.merchant?.payout_currency
+        : undefined
+    )
+  )
+    return null;
+
   const defaultVariantSelection =
     product.has_variants && !options?.variantId
       ? resolveDefaultVariantSelection(product)

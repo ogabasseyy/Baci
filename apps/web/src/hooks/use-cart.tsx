@@ -346,13 +346,17 @@ export const CartProvider = ({
         ? projectDefaultVariantProduct(product, defaultVariantSelection)
         : product;
     const santaOffer = normalizedOptions?.santaOffer;
+    const contextMerchant = merchantContext?.merchant;
     if (
       santaOffer &&
       !canAddSantaOffer(
         santaOffer,
         productForCart,
         quantity,
-        cart.some((line) => line.id === productForCart.id)
+        cart.some((line) => line.id === productForCart.id),
+        contextMerchant?.slug === merchantSlug
+          ? contextMerchant?.payout_currency
+          : undefined
       )
     )
       return 'rejected';
@@ -381,7 +385,6 @@ export const CartProvider = ({
     // The add-time assurance default resolves against the live merchant
     // shipping-insurance setting via the shared resolver, mirroring
     // StorefrontCartProvider.
-    const contextMerchant = merchantContext?.merchant;
     const shippingInsuranceEnabled = resolveAssuranceMerchantSetting({
       contextSlug: contextMerchant?.slug,
       contextSetting:

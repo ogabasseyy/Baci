@@ -74,6 +74,23 @@ beforeEach(() => {
 });
 
 describe('verifySantaAnswer', () => {
+  it.each([
+    0, -1,
+  ])('refuses offers without starting lookups with a %dms budget', async (timeoutMs) => {
+    const result = await verifySantaAnswer({
+      ...input(grant(90000)),
+      timeoutMs,
+    });
+
+    expect(result).toEqual({
+      reply: SANTA_NO_DEAL_REPLY,
+      offers: [],
+      dropped: true,
+    });
+    expect(mocks.catalog).not.toHaveBeenCalled();
+    expect(mocks.stock).not.toHaveBeenCalled();
+  });
+
   it('grants a price at the floor, strips the directive and returns the offer', async () => {
     const result = await verifySantaAnswer(input(grant(90000)));
     expect(result).toEqual({

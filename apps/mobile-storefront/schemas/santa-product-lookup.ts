@@ -12,6 +12,7 @@ const santaProductLookupResultSchema = z.object({
 });
 
 export const santaProductLookupResponseSchema = z.object({
+  currency: z.string().min(1).max(8).optional(),
   product: santaProductLookupResultSchema.nullable(),
 });
 

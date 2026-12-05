@@ -45,7 +45,7 @@ async function lookupSantaProduct(
   );
   if (!parsed.success)
     throw new Error('Santa product lookup returned an invalid payload');
-  return parsed.data.product;
+  return parsed.data.currency === offer.currency ? parsed.data.product : null;
 }
 
 function isOfferCurrent(offer: SantaWishOffer) {

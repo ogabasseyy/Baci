@@ -126,6 +126,8 @@ function makeProductResponse(name: string): Response {
         merchant_id: 'ogabassey',
         name,
         price: offer.catalogPrice,
+        manage_stock: true,
+        stock: 5,
         max_discount_percentage: 2,
       },
     },

@@ -83,7 +83,11 @@ export function useStorefrontCartLineHandlers({
     options?: AddToCartOptions
   ): AddToCartOutcome => {
     if (awaitingTenantBindingRef?.current) return 'rejected';
-    const gated = gateAddToCart(product, options);
+    const contextMerchant = merchantContext?.merchant;
+    const gated = gateAddToCart(product, options, {
+      merchant: contextMerchant,
+      cartSlug: merchantSlugRef.current,
+    });
     if (!gated) return 'rejected';
     const productForCart = gated.product;
     const normalizedOptions = gated.options;
@@ -103,7 +107,6 @@ export function useStorefrontCartLineHandlers({
       }
       return sentQuantity > 0 ? 'applied' : 'rejected';
     }
-
     const isQuizPrizeVoucherLine = Boolean(
       normalizedOptions?.quizAwardId || normalizedOptions?.quizVoucherToken
     );
@@ -121,7 +124,6 @@ export function useStorefrontCartLineHandlers({
     // items render (see the shared setting resolver): a definite slug
     // mismatch forces the default off rather than charging a fee with
     // no removal control.
-    const contextMerchant = merchantContext?.merchant;
     const shippingInsuranceEnabled = resolveAssuranceMerchantSetting({
       contextSlug: contextMerchant?.slug,
       contextSetting:

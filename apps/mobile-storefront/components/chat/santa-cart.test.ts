@@ -70,7 +70,8 @@ function currentOffer() {
 
 function mockLookup(
   found: unknown = product,
-  resolvedMerchantSlug = 'ogabassey'
+  resolvedMerchantSlug = 'ogabassey',
+  responseCurrency: { currency?: unknown } = { currency: 'NGN' }
 ) {
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
@@ -78,7 +79,7 @@ function mockLookup(
     headers: new Headers({
       'x-baci-santa-merchant-slug': resolvedMerchantSlug,
     }),
-    json: async () => ({ product: found }),
+    json: async () => ({ product: found, ...responseCurrency }),
   });
 }
 
@@ -257,6 +258,18 @@ describe('Santa wish offer redemption', () => {
     mockLookup(product, 'winter-store');
     expect(await addSantaWishToCart(currentOffer())).toBe(false);
     expect(mockAddItem).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['changed currency at the same catalog price', { currency: 'USD' }],
+    ['missing lookup currency', {}],
+  ])('rejects %s before either cart writer is called', async (_name, response) => {
+    mockLookup(product, 'ogabassey', response);
+
+    expect(await addSantaWishToCart(currentOffer())).toBe(false);
+    expect(mockAddItem).not.toHaveBeenCalled();
+    expect(mockForwardSharedCartWrite).not.toHaveBeenCalled();
+    expect(mockShowCartToast).toHaveBeenCalledWith(expect.any(String), 'error');
   });
 
   it('passes the abort signal to the lookup and quietly handles an aborted request', async () => {

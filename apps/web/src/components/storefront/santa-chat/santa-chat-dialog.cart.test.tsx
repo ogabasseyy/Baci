@@ -1,5 +1,11 @@
 import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
 import { SantaChatDialog } from './santa-chat-dialog';
@@ -9,6 +15,7 @@ const cartMocks = vi.hoisted(() => ({
   applyNegotiatedPrice: vi.fn(),
   cart: [] as Array<{ cartItemId: string }>,
   setMerchantSlug: vi.fn(),
+  sharedCartEnabled: false,
 }));
 
 const adoptedCarts = vi.hoisted(() => ({
@@ -51,6 +58,7 @@ vi.mock('@/hooks/use-cart', () => ({
     cartCount: 0,
     merchantSlug: null,
     setMerchantSlug: cartMocks.setMerchantSlug,
+    sharedCartEnabled: cartMocks.sharedCartEnabled,
   }),
 }));
 
@@ -156,6 +164,8 @@ function startWish({
             slug: 'phone',
             name: 'Phone',
             price: 450_000,
+            manage_stock: true,
+            stock: 5,
             max_discount_percentage: 2,
             ...lookup,
           },
@@ -177,6 +187,7 @@ describe('SantaChatDialog verified cart offers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     adoptedCarts.current = {};
+    cartMocks.sharedCartEnabled = false;
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
     cartMocks.addToCart.mockReturnValue('applied');
   });
@@ -233,6 +244,23 @@ describe('SantaChatDialog verified cart offers', () => {
     );
     expect(cartMocks.addToCart).not.toHaveBeenCalled();
     expect(cartMocks.setMerchantSlug).not.toHaveBeenCalledWith('other-store');
+  });
+
+  it('waits for the shared cart and reports price rejection', async () => {
+    cartMocks.sharedCartEnabled = true;
+    startWish();
+    await screen.findByText('Checking Santa’s price in your cart…');
+    expect(
+      screen.queryByText('Check your cart for Santa’s price on Phone.')
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      const [, , options] = cartMocks.addToCart.mock.calls[0] ?? [];
+      options.santaOffer.onSettled('rejected');
+    });
+    expect(
+      screen.getByText(/Could not add Santa’s offer for Phone/)
+    ).toBeVisible();
   });
 
   it.each([

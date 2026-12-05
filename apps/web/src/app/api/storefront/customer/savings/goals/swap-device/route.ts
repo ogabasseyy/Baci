@@ -12,13 +12,69 @@ import {
 } from '@/lib/customer-savings-device';
 import { logger } from '@/lib/logger';
 import { customerSavingsGoalDeviceSwapSchema } from '@/schemas/customer-savings';
-import {
-  mapSavingsRpcErrorStatus,
-  toSavingsRouteNumber,
-  toSavingsRpcError,
-} from '../route-helpers';
+import { toSavingsRouteNumber, toSavingsRpcError } from '../route-helpers';
 
 const swapFailureMessage = 'Failed to swap savings device';
+const swapBusinessErrors = new Map([
+  [
+    'santa_savings_device_not_swappable',
+    {
+      code: 'SANTA_DEVICE_SWAP_LOCKED',
+      error:
+        'Your Santa Savings device stays fixed until the challenge closes.',
+      status: 409,
+    },
+  ],
+  [
+    'product_not_available_for_savings',
+    {
+      code: 'SAVINGS_DEVICE_PRODUCT_NOT_FOUND',
+      error: 'Savings device is not available',
+      status: 404,
+    },
+  ],
+  [
+    'variant_not_available_for_savings',
+    {
+      code: 'SAVINGS_DEVICE_VARIANT_NOT_FOUND',
+      error: 'Savings device variant is not available',
+      status: 404,
+    },
+  ],
+  [
+    'savings_goal_not_found',
+    {
+      code: 'SAVINGS_GOAL_NOT_FOUND',
+      error: 'This savings goal is no longer available.',
+      status: 404,
+    },
+  ],
+  [
+    'savings_goal_not_swappable',
+    {
+      code: 'SAVINGS_GOAL_NOT_SWAPPABLE',
+      error: 'You can no longer change the device on this savings goal.',
+      status: 409,
+    },
+  ],
+  [
+    'savings_goal_not_swappable_pending_transfer',
+    {
+      code: 'SAVINGS_GOAL_PENDING_TRANSFER',
+      error: 'Wait for your pending savings transfer before changing devices.',
+      status: 409,
+    },
+  ],
+  [
+    'target_amount_below_current_savings',
+    {
+      code: 'SAVINGS_DEVICE_BELOW_CURRENT_SAVINGS',
+      error: 'Choose a device priced at or above the amount you have saved.',
+      status: 409,
+    },
+  ],
+]);
+
 type SwapFailureStage =
   | 'authenticate'
   | 'validate_request'
@@ -34,6 +90,29 @@ function reportSwapFailure(stage: SwapFailureStage, sqlState?: string) {
     stage,
     ...(sqlState && /^[0-9A-Z]{5}$/.test(sqlState) && { code: sqlState }),
   });
+}
+
+function publicSwapRpcError(error: ReturnType<typeof toSavingsRpcError>) {
+  switch (error?.code) {
+    case '22023':
+      return {
+        code: 'SAVINGS_DEVICE_SWAP_INVALID',
+        error: 'The selected device cannot be used for this savings goal.',
+        status: 400,
+      };
+    case '42501':
+      return {
+        code: 'SAVINGS_DEVICE_SWAP_FORBIDDEN',
+        error: 'You do not have access to change this savings device.',
+        status: 403,
+      };
+    // Match only deliberate business exceptions raised by the swap RPC and
+    // its Santa guard. Error details and unexpected messages stay internal.
+    case 'P0001':
+      return swapBusinessErrors.get(error.message);
+    default:
+      return undefined;
+  }
 }
 
 function readDeviceSwapRpcRow(data: unknown) {
@@ -160,33 +239,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     if (error) {
       const rpcError = toSavingsRpcError(error);
-      if (rpcError?.message === 'santa_savings_device_not_swappable') {
-        return NextResponse.json(
-          {
-            code: 'SANTA_DEVICE_SWAP_LOCKED',
-            error:
-              'Your Santa Savings device stays fixed until the challenge closes.',
-          },
-          { status: 409 }
-        );
+      const publicError = publicSwapRpcError(rpcError);
+      if (publicError) {
+        const { status, ...body } = publicError;
+        return NextResponse.json(body, { status });
       }
-      const status = mapSavingsRpcErrorStatus(
-        rpcError?.message ?? '',
-        rpcError?.code
-      );
-      if (status === 500) {
-        reportSwapFailure(stage, rpcError?.code);
-        return NextResponse.json(
-          { code: 'SAVINGS_DEVICE_SWAP_FAILED', error: swapFailureMessage },
-          { status }
-        );
-      }
+      reportSwapFailure(stage, rpcError?.code);
       return NextResponse.json(
-        {
-          code: rpcError?.code ?? 'SAVINGS_DEVICE_SWAP_FAILED',
-          error: rpcError?.message ?? swapFailureMessage,
-        },
-        { status }
+        { code: 'SAVINGS_DEVICE_SWAP_FAILED', error: swapFailureMessage },
+        { status: 500 }
       );
     }
 

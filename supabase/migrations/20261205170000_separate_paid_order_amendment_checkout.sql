@@ -24,6 +24,8 @@ DECLARE
   v_net_payable numeric;
   v_expected_amount_minor bigint;
 BEGIN
+  p_gateway := lower(btrim(p_gateway));
+  p_currency := upper(btrim(p_currency));
   SELECT merchant_id INTO v_merchant FROM public.orders WHERE id = p_order_id;
   IF NOT FOUND THEN RETURN 'untracked'; END IF;
   SELECT paystack_integration_id,integration_wallet_checkout INTO v_integration,v_wallet_checkout

@@ -45,11 +45,12 @@ BEGIN
     END IF;
 
     PERFORM set_config('request.jwt.claim.role','service_role',true);
-    payment_transaction := public.create_payment_transaction(merchant,checkout_order,1000,'NGN',
+    payment_transaction := public.create_payment_transaction(merchant,checkout_order,1000,' ngn ',
       CASE WHEN gateway LIKE 'paystack%' THEN 'paystack' ELSE gateway END,
       reference,0,1000,'fixture-shopper@example.invalid','Synthetic shopper');
     IF NOT EXISTS (SELECT 1 FROM public.transactions
-      WHERE id = payment_transaction AND order_id = checkout_order AND status = 'pending') THEN
+      WHERE id = payment_transaction AND order_id = checkout_order AND status = 'pending'
+        AND currency = 'NGN') THEN
       RAISE EXCEPTION 'Ordinary checkout could not start a payment for %', gateway;
     END IF;
   END LOOP;
@@ -84,7 +85,7 @@ BEGIN
   VALUES (tracked_order,merchant,tracked_order::text,'online_store','NGN','unpaid',
     'pending',1000,1000,0,proof);
   IF public.claim_checkout_for_paid_order_amendment(
-    tracked_order,proof,'paystack_no_subaccount','BAC-ORIGINAL0001','NGN',100000
+    tracked_order,proof,' PAYSTACK_NO_SUBACCOUNT ','BAC-ORIGINAL0001',' ngn ',100000
   ) IS DISTINCT FROM 'claimed_integration' THEN
     RAISE EXCEPTION 'legacy checkout capture could not open a claim';
   END IF;

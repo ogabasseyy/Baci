@@ -42,6 +42,8 @@ DECLARE
   );
   v_request_user_id uuid := auth.uid();
 BEGIN
+  p_currency := upper(btrim(p_currency));
+
   IF p_order_id IS NULL THEN
     RAISE EXCEPTION 'order_id_required';
   END IF;
@@ -112,9 +114,6 @@ BEGIN
     RAISE EXCEPTION 'email_mismatch';
   END IF;
 
-  IF lower(trim(v_order_current_payment_status)) = 'paid' THEN
-    p_currency := upper(btrim(COALESCE(p_currency,'NGN')));
-  END IF;
   IF COALESCE(lower(trim(v_order_current_payment_status)), 'unpaid') IN (
        'bnpl_approved',
        'refunded',

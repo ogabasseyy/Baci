@@ -190,20 +190,25 @@ describe('read-only catalog handlers', () => {
   });
 });
 
-it('retains a product ranked by an affordable option for verified phone inspection', async () => {
+it('keeps a higher parent price eligible for separate option verification', async () => {
   const query = createQueryMock({
     data: [
       { id: 'phone', name: 'iPhone 16', price: 550000, has_variants: true },
     ],
     error: null,
   });
-  mocks.searchStorefrontProducts.mockResolvedValue({
-    count: 1,
-    didYouMean: null,
-    productIds: ['phone'],
-    query: 'iphone 16',
+  const rpc = vi.fn().mockResolvedValue({
+    data: [
+      {
+        product_id: 'phone',
+        total_count: 1,
+        effective_price: 500000,
+        matched_variant_id: 'option',
+      },
+    ],
+    error: null,
   });
-  mocks.createPublicClient.mockReturnValue({ from: vi.fn(() => query) });
+  mocks.createPublicClient.mockReturnValue({ from: vi.fn(() => query), rpc });
 
   const result = await handleSearchProducts(
     { query: 'iphone 16', maxPrice: 500000 },
@@ -212,8 +217,13 @@ it('retains a product ranked by an affordable option for verified phone inspecti
     'ranked-option-price'
   );
 
-  expect(mocks.searchStorefrontProducts).toHaveBeenCalledWith(
-    expect.objectContaining({ filters: { maxPrice: 500000, minPrice: null } })
+  expect(rpc).toHaveBeenCalledWith(
+    'search_storefront_products_refined',
+    expect.objectContaining({
+      search_query: 'iphone 16',
+      max_price_filter: 500000,
+      merchant_id_param: OGABASSEY_MERCHANT_ID,
+    })
   );
   expect(query.lte).not.toHaveBeenCalled();
   expect(result.products).toMatchObject([{ id: 'phone', price: 550000 }]);

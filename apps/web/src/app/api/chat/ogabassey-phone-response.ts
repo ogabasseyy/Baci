@@ -1,11 +1,13 @@
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
+import { rechecksCurrentPhoneChoice } from '@/lib/ekaette-shopping/rechecks-current-phone-choice';
 import { runPhoneShoppingTurn } from '@/lib/ekaette-shopping/run-phone-shopping-turn';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
 import type { FastCatalogReply } from './fast-catalog-reply';
 import { formatFastCatalogText } from './fast-catalog-text';
+import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { OGABASSEY_NEGOTIATION } from './ogabassey-model-providers';
 import {
@@ -19,26 +21,24 @@ export async function tryOgabasseyPhoneResponse(
   tenant: AgenticChatTenant,
   remainingMs: number
 ): Promise<Response | null> {
-  if (
-    remainingMs <= 0 ||
-    OGABASSEY_NEGOTIATION.test(messages.at(-1)?.content ?? '')
-  )
-    return null;
+  const latest = messages.at(-1)?.content ?? '';
+  if (remainingMs <= 0 || OGABASSEY_NEGOTIATION.test(latest)) return null;
 
   const deadline = Math.min(remainingMs, 11_000);
   const signal = AbortSignal.any([
     request.signal,
     AbortSignal.timeout(deadline),
   ]);
+  const prior = readShoppingStateHeader(
+    request.headers.get('x-baci-shopping-state')
+  );
   const turn = await withTimeout(
     runPhoneShoppingTurn({
       messages,
       tenant,
       deadlineMs: Date.now() + deadline,
       signal,
-      prior: readShoppingStateHeader(
-        request.headers.get('x-baci-shopping-state')
-      ),
+      prior,
       legacyFallback: true,
     }),
     deadline,
@@ -57,7 +57,15 @@ export async function tryOgabasseyPhoneResponse(
       tenant.merchantSlug
     );
   if (!turn) return null;
-  const { reply, state } = turn;
+  const { reply } = turn;
+  const retryState =
+    prior &&
+    reply.catalogChecked === false &&
+    rechecksCurrentPhoneChoice(latest) &&
+    getOgabasseyShoppingHistory(messages).length === messages.length
+      ? prior
+      : undefined;
+  const state = turn.state ?? retryState;
   const rich = acceptsAgentUi(request);
 
   const response = withChatTenantHeader(

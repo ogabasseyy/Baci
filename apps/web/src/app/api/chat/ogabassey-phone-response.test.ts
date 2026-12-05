@@ -123,6 +123,46 @@ describe('Ogabassey phone response', () => {
     }
   });
 
+  it.each([
+    ['How much is it?', true],
+    ['How much is the Samsung Galaxy S24?', false],
+  ])('keeps retry state only for the current selection: %s', async (content, keepState) => {
+    const state = encodeURIComponent(
+      JSON.stringify({
+        version: 1,
+        targets: [
+          {
+            model: 'iphone 11',
+            storage: [128],
+            colors: [],
+            conditions: ['used'],
+          },
+        ],
+        budget: null,
+        productIds: ['22222222-2222-4222-8222-222222222222'],
+      })
+    );
+    vi.useFakeTimers();
+    try {
+      mock.shopping.mockImplementation(() => new Promise(() => {}));
+      const response = tryOgabasseyPhoneResponse(
+        new Request(url, { headers: { 'x-baci-shopping-state': state } }),
+        [{ role: 'user', content }],
+        tenant,
+        1000
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+      const result = await response;
+      expect(result?.headers.get('x-baci-chat-catalog')).toBe('unavailable');
+      const stateHeader = result?.headers.get('x-baci-shopping-state');
+      expect(
+        stateHeader ? JSON.parse(decodeURIComponent(stateHeader)) : null
+      ).toEqual(keepState ? JSON.parse(decodeURIComponent(state)) : null);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('returns a tenant-scoped client-closed response on request abort', async () => {
     const abort = new AbortController();
     const request = new Request(url, { signal: abort.signal });

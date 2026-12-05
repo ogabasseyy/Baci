@@ -1,3 +1,8 @@
+import {
+  emptySearchRefinements,
+  getRefinedSearchArgs,
+  readRefinedSearchRows,
+} from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CHAT_PRODUCT_PROJECTION } from '@/ai/chat-product-projection';
 import {
@@ -68,21 +73,42 @@ export async function handleSearchProducts(
   const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
   const searchText = buildChatSearchText(params);
-  let ranked: Awaited<ReturnType<typeof searchStorefrontProducts>> | null =
-    null;
+  let ranked: Pick<
+    Awaited<ReturnType<typeof searchStorefrontProducts>>,
+    'productIds' | 'count'
+  > | null = null;
 
   if (searchText) {
     try {
-      ranked = await searchStorefrontProducts({
-        supabase,
-        filters: {
-          maxPrice: params.maxPrice ?? null,
-          minPrice: params.minPrice ?? null,
-        },
-        limit: 10,
-        merchantId,
-        query: searchText,
-      });
+      const { maxPrice, minPrice } = params;
+      if (
+        priceSource === 'ranked-option-price' &&
+        (maxPrice !== undefined || minPrice !== undefined)
+      ) {
+        const { data, error } = await supabase.rpc(
+          'search_storefront_products_refined',
+          getRefinedSearchArgs(
+            merchantId,
+            searchText,
+            { ...emptySearchRefinements(), maxPrice, minPrice },
+            10
+          )
+        );
+        if (error) throw error;
+        const matches = readRefinedSearchRows(data);
+        ranked = {
+          productIds: matches.map(({ productId }) => productId),
+          count: matches[0]?.total ?? 0,
+        };
+      } else {
+        ranked = await searchStorefrontProducts({
+          supabase,
+          filters: { maxPrice: maxPrice ?? null, minPrice: minPrice ?? null },
+          limit: 10,
+          merchantId,
+          query: searchText,
+        });
+      }
     } catch (error) {
       console.error('[Chat Tools] Search ranking error:', error);
       throw new Error('Catalog search temporarily unavailable');

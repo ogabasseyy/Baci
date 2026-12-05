@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as WebBrowser from 'expo-web-browser';
-import { AppState } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import {
   OxygenHostedSurface,
   type OxygenHostedSurfaceProps,
@@ -125,6 +125,47 @@ it('checks server status after returning even if automatic reads were exhausted'
   }
 });
 
+it('checks selfie status on return without restarting the fallback polling budget on a later foreground', async () => {
+  jest.useFakeTimers();
+  const props = {
+    ...defaults(),
+    url: 'https://selfie.example/verify',
+    kind: 'selfie' as const,
+  };
+  openBrowser.mockRejectedValueOnce(new Error('Camera could not open'));
+  const external = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  try {
+    render(<OxygenHostedSurface {...props} />);
+    const start = () =>
+      fireEvent.press(screen.getByRole('button', { name: 'Start selfie' }));
+    const onState = jest.mocked(AppState.addEventListener).mock.lastCall?.[1];
+    if (!onState) throw new Error('Missing foreground listener');
+    const returnToApp = async () =>
+      act(async () => {
+        onState('background');
+        onState('active');
+      });
+
+    await act(async () => start());
+    await act(async () => start());
+    expect(external).toHaveBeenCalledWith(props.url);
+    await returnToApp();
+    expect(props.onRefresh).toHaveBeenCalledTimes(1);
+
+    await act(async () => start());
+    // Some browser launches don't produce an observable AppState transition.
+    // A subsequent unrelated foreground event cannot refill the budget.
+    for (let index = 0; index < 16; index++) {
+      await act(async () => jest.advanceTimersByTime(15000));
+    }
+    expect(props.onRefresh).toHaveBeenCalledTimes(16);
+    await returnToApp();
+    expect(props.onRefresh).toHaveBeenCalledTimes(16);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it.each([
   'http://pay.example/checkout',
   'https://pay.example.invalid/checkout',
@@ -149,9 +190,7 @@ it('offers selfie recovery when a link expires and launches only the replacement
       onRenew={onRenew}
     />
   );
-  expect(
-    screen.queryByRole('button', { name: 'Continue to Oxygen' })
-  ).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Start selfie' })).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(onRenew).toHaveBeenCalledTimes(1);
   expect(openBrowser).not.toHaveBeenCalled();
@@ -162,7 +201,9 @@ it('offers selfie recovery when a link expires and launches only the replacement
   view.rerender(
     <OxygenHostedSurface {...props} url="https://selfie.example/fresh" />
   );
-  await act(async () => continueToOxygen());
+  await act(async () =>
+    fireEvent.press(screen.getByRole('button', { name: 'Start selfie' }))
+  );
   expect(openBrowser).toHaveBeenCalledWith('https://selfie.example/fresh');
   expect(recordOxygenSelfieDiagnostic).toHaveBeenCalledWith('browser_returned');
   expect(props.onRefresh).toHaveBeenCalledTimes(1);

@@ -10,6 +10,7 @@ type OrderResult = { data: unknown; error: Error | null };
 type PolicyResult = { data: unknown[]; error: Error | null };
 
 const mockRpc = jest.fn<() => Promise<RpcResult>>();
+const mockOrderSelect = jest.fn();
 const mockOrderSingle = jest.fn<() => Promise<OrderResult>>();
 const mockPolicyLimit = jest.fn<() => Promise<PolicyResult>>();
 const mockPolicySelect = jest.fn();
@@ -31,9 +32,12 @@ jest.mock('@/lib/supabase', () => ({
     from: (table: string) =>
       table === 'orders'
         ? {
-            select: () => ({
-              eq: () => ({ eq: () => ({ single: () => mockOrderSingle() }) }),
-            }),
+            select: (columns: string) => {
+              mockOrderSelect(columns);
+              return {
+                eq: () => ({ eq: () => ({ single: () => mockOrderSingle() }) }),
+              };
+            },
           }
         : {
             select: (columns: string) => {
@@ -79,6 +83,9 @@ describe('order-details-data', () => {
       await expect(fetchOrderRecord('order-1', 'cust-1')).resolves.toEqual({
         id: 'order-1',
       });
+      expect(mockOrderSelect).toHaveBeenCalledWith(
+        expect.stringContaining('cancelled_at')
+      );
     });
 
     it('throws when the order fetch errors', async () => {

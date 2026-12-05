@@ -153,6 +153,7 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
       expectedVersion: 4,
     });
     const [line] = makeCartResponse().cart.lines;
+    expect(line.catalogUnitPriceMinor).toBe(CATALOG_MINOR);
     expect(line.unitPriceMinor).toBe(OFFER_MINOR);
     // Apply the same pure negotiation policy used before an order is made.
     const discount = computeEligibleLineDiscount([

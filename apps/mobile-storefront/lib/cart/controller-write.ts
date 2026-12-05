@@ -59,13 +59,23 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
     const offeredMinor = exactSantaMinorUnits(
       item.negotiatedPrice ?? item.price
     );
+    const discounted = item.negotiatedPrice !== undefined;
+    const receiptCatalogMinor =
+      added.catalogUnitPriceMinor ??
+      (discounted ? undefined : added.unitPriceMinor);
     if (
       added.quantity === 1 &&
       offeredMinor !== null &&
+      receiptCatalogMinor === exactSantaMinorUnits(item.price) &&
+      added.unitPriceMinor === offeredMinor &&
       added.lineTotalMinor === offeredMinor &&
-      (item.negotiatedPrice === undefined ||
-        (added.negotiationStatus === 'accepted' &&
-          added.negotiatedUnitPriceMinor === offeredMinor))
+      !added.voucherToken &&
+      !added.voucherAwardId &&
+      (discounted
+        ? added.negotiationStatus === 'accepted' &&
+          added.negotiatedUnitPriceMinor === offeredMinor
+        : added.negotiationStatus === undefined &&
+          added.negotiatedUnitPriceMinor === undefined)
     ) {
       await deps.accept(next);
       return;

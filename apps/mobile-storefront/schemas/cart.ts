@@ -26,6 +26,7 @@ export const nativeCartSnapshotSchema = z.object({
         item: identity,
         quantity: z.number().int().min(1).max(10),
         unitPriceMinor: minor,
+        catalogUnitPriceMinor: minor.optional(),
         lineTotalMinor: minor,
         negotiatedUnitPriceMinor: minor.optional(),
         negotiationStatus: z

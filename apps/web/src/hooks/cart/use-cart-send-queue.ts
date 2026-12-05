@@ -5,7 +5,10 @@ import { useEffect } from 'react';
 import { reportCartCookieStorageFailure } from './cart-cookie-storage-failure';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
 import { createExperienceQueueObserver } from './experience-queue-observer';
-import { reconcileSharedCartCommand } from './reconcile-shared-cart-command';
+import {
+  reconcileSharedCartCommand,
+  resumeSantaCartCleanup,
+} from './reconcile-shared-cart-command';
 import {
   fetchSharedCartSnapshot,
   sendSharedCartCommand,
@@ -46,7 +49,6 @@ export function useCartSendQueue(
     finishImportOp,
     experienceEntriesRef,
   } = context;
-  // One per-cart send queue: strict head-of-line order, one in flight.
   // biome-ignore lint/correctness/useExhaustiveDependencies: ensureCart and finishImportOp close over refs and stable dispatch only; the queue state drives re-runs.
   useEffect(() => {
     if (!enabled || bindingPending || linkPhase !== 'ready') return;
@@ -91,6 +93,8 @@ export function useCartSendQueue(
         (entry) => entry.operationId === head.operationId
       );
       if (pending?.state !== 'queued') return;
+      const cleanup = resumeSantaCartCleanup(context, generation, pending);
+      if (cleanup) return cleanup;
       const rejectSanta = () => {
         if (
           pending.intent.kind === 'add' &&
@@ -120,7 +124,6 @@ export function useCartSendQueue(
         dispatch,
       });
       if (!observer.admit()) return;
-
       if (
         !current.cartId ||
         !current.confirmed ||
@@ -294,5 +297,4 @@ export function useCartSendQueue(
   ]);
 
   useCartDisplayCache(context);
-  return {};
 }

@@ -60,11 +60,30 @@ describe('createNativeCartWrite', () => {
   });
 
   it.each([
-    false,
-    true,
-  ])('cleans up the new line only at the add version when a Santa price changes (concurrent edit: %s)', async (concurrentEdit) => {
+    {
+      changed: 'pending offer price',
+      concurrentEdit: false,
+      stillAccepted: false,
+    },
+    {
+      changed: 'pending offer price',
+      concurrentEdit: true,
+      stillAccepted: false,
+    },
+    { changed: 'catalog price', concurrentEdit: false, stillAccepted: true },
+    {
+      changed: 'catalog price evidence',
+      concurrentEdit: false,
+      stillAccepted: true,
+      omitCatalogPrice: true,
+    },
+  ])('cleans up only at the add version when the $changed changes (concurrent edit: $concurrentEdit)', async ({
+    concurrentEdit,
+    stillAccepted,
+    omitCatalogPrice,
+  }) => {
     const existing = { ...snapshot, currency: 'NGN' };
-    const pending = {
+    const receipt = {
       ...existing,
       version: 4,
       lines: [
@@ -73,15 +92,20 @@ describe('createNativeCartWrite', () => {
           id: 'offer-line',
           item: { productId: 'offered' },
           quantity: 1,
-          unitPriceMinor: 10_500_000,
-          lineTotalMinor: 10_500_000,
+          catalogUnitPriceMinor: omitCatalogPrice
+            ? undefined
+            : stillAccepted
+              ? 9_950_000
+              : 10_500_000,
+          unitPriceMinor: stillAccepted ? 9_800_000 : 10_500_000,
+          lineTotalMinor: stillAccepted ? 9_800_000 : 10_500_000,
           negotiatedUnitPriceMinor: 9_800_000,
-          negotiationStatus: 'pending',
+          negotiationStatus: stillAccepted ? 'accepted' : 'pending',
         },
       ],
     };
     const restored = { ...existing, version: 5 };
-    const command = jest.fn().mockResolvedValueOnce(pending);
+    const command = jest.fn().mockResolvedValueOnce(receipt);
     if (concurrentEdit) {
       command.mockRejectedValueOnce(new NativeCartError('version_conflict'));
     } else {
@@ -142,7 +166,8 @@ describe('createNativeCartWrite', () => {
           id: 'offer-line',
           item: { productId: 'p-1' },
           quantity: 1,
-          unitPriceMinor: 10_000_000,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 9_800_001,
           lineTotalMinor: 9_800_001,
           negotiatedUnitPriceMinor: 9_800_001,
           negotiationStatus: 'accepted',
@@ -187,13 +212,70 @@ describe('createNativeCartWrite', () => {
     );
   });
 
+  it.each([
+    false,
+    true,
+  ])('uses the effective catalog price on older full-price receipts only when unnegotiated (negotiated: %s)', async (negotiated) => {
+    const before = { ...snapshot, currency: 'NGN' };
+    const added = {
+      ...before,
+      version: 4,
+      lines: [
+        ...before.lines,
+        {
+          id: 'offer-line',
+          item: { productId: 'offered' },
+          quantity: 1,
+          unitPriceMinor: 10_000_000,
+          lineTotalMinor: 10_000_000,
+          negotiatedUnitPriceMinor: negotiated ? 10_000_000 : undefined,
+          negotiationStatus: negotiated ? 'accepted' : undefined,
+        },
+      ],
+    };
+    const restored = { ...before, version: 5 };
+    const command = jest
+      .fn()
+      .mockResolvedValueOnce(added)
+      .mockResolvedValueOnce(restored);
+    const { deps, write } = makeWrite({
+      coordinator: { command },
+      ensureCart: async () => before,
+    });
+    const writing = write.write({
+      type: 'add',
+      exclusiveOffer: {
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+      item: {
+        product_id: 'offered',
+        slug: 'phone',
+        name: 'Phone',
+        price: 100_000,
+        quantity: 1,
+      },
+    });
+
+    if (negotiated) {
+      await expect(writing).rejects.toMatchObject({ code: 'invalid_item' });
+      expect(command).toHaveBeenCalledTimes(2);
+      expect(deps.accept).toHaveBeenCalledWith(restored);
+    } else {
+      await expect(writing).resolves.toBeUndefined();
+      expect(command).toHaveBeenCalledTimes(1);
+      expect(deps.accept).toHaveBeenCalledWith(added);
+    }
+  });
+
   describe('unverified Santa command receipts', () => {
     const before = { ...snapshot, currency: 'NGN' };
     const line = {
       id: 'offer-line',
       item: { productId: 'offered' },
       quantity: 1,
-      unitPriceMinor: 10_000_000,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 9_800_000,
       lineTotalMinor: 9_800_000,
       negotiatedUnitPriceMinor: 9_800_000,
       negotiationStatus: 'accepted' as const,

@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { CartContext, useCart, useCartSafe } from '@/hooks/cart/cart-context';
 import {
@@ -40,6 +41,7 @@ import {
 } from '@baci/shared/lib';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
+import { createCommittedSnapshotStore } from '@/lib/committed-snapshot-store';
 import { logger } from '@/lib/logger';
 import type { Product } from '@/lib/products';
 import { projectDefaultVariantProduct } from './cart/project-default-variant-product';
@@ -77,7 +79,15 @@ export const CartProvider = ({
   deferValidationUntilIdle = false,
   validationActivationTimeoutMs = DEFAULT_DEFERRED_VALIDATION_TIMEOUT_MS,
 }: CartProviderProps) => {
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartStore, setCartStore] = useState(() =>
+    createCommittedSnapshotStore<CartItem[]>([])
+  );
+  const activeCartStoreRef = useRef(cartStore);
+  const cart = useSyncExternalStore(
+    cartStore.subscribe,
+    cartStore.getSnapshot,
+    cartStore.getServerSnapshot
+  );
   const [merchantSlug, setMerchantSlugState] = useState<string | null>(
     initialMerchantSlug
   );
@@ -101,8 +111,9 @@ export const CartProvider = ({
 
   const merchantContext = useMerchantSafe();
   useLayoutEffect(() => {
+    activeCartStoreRef.current = cartStore;
     merchantSlugRef.current = merchantSlug;
-  }, [merchantSlug]);
+  }, [cartStore, merchantSlug]);
 
   // Re-sync the slug/user/cart when the identifying props change after the
   // initial hydration. Adjusting during render (a prev-prop comparison) avoids
@@ -123,21 +134,18 @@ export const CartProvider = ({
     const slugToUse = initialMerchantSlug || getMerchantSlugFromStorage();
     setMerchantSlugState(slugToUse);
     setUserId(initialUserId);
-    setCart(getCartFromStorage(slugToUse, initialUserId));
+    setCartStore(
+      createCommittedSnapshotStore(getCartFromStorage(slugToUse, initialUserId))
+    );
   }
 
   // Hydrate cart + identifiers from localStorage after mount (storage is
   // unavailable during SSR); prop-driven changes are handled by the render-time
-  // comparison above. The cart is locally mutable AND localStorage-persisted,
-  // so cleanly eliminating this effect is a useSyncExternalStore migration
-  // (storage as source of truth + mutation-dispatched events) — tracked as a
-  // dedicated follow-up rather than risked in a bulk cleanup. (react-doctor's
-  // set-state-in-effect is a React Compiler diagnostic and cannot be inline-
-  // suppressed; the migration is the real resolution.)
+  // comparison above. The initial snapshot is empty for server rendering.
   // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only hydration; prop changes handled during render
   useEffect(() => {
     const slugToUse = initialMerchantSlug || getMerchantSlugFromStorage();
-    setCart(getCartFromStorage(slugToUse, initialUserId));
+    cartStore.publish(getCartFromStorage(slugToUse, initialUserId));
     setMerchantSlugState(slugToUse);
     setUserId(initialUserId);
     setIsHydrated(true);
@@ -276,25 +284,25 @@ export const CartProvider = ({
 
         if (hasInvalidProducts || hasPriceChanges) {
           // Check if aborted before applying state
-          if (controller.signal.aborted) return;
+          if (
+            controller.signal.aborted ||
+            activeCartStoreRef.current !== cartStore
+          )
+            return;
 
-          setCart((prev) => {
-            const updated = applyValidationResults(prev, validation);
+          const current = cartStore.getSnapshot();
+          const updated = applyValidationResults(current, validation);
+          if (updated.length !== current.length) {
+            logger.info({
+              message: 'Removed ghost products from cart',
+              count: current.length - updated.length,
+              removedIds: validation.invalidProductIds ?? [],
+            });
+          }
 
-            if (updated.length !== prev.length) {
-              logger.info({
-                message: 'Removed ghost products from cart',
-                count: prev.length - updated.length,
-                removedIds: validation.invalidProductIds ?? [],
-              });
-            }
-
-            // 2026 Critical Fix: Update the hash ref AFTER cart changes
-            // to prevent re-validation of the same corrected cart
-            lastValidatedCartHashRef.current = createCartHash(updated);
-
-            return updated;
-          });
+          // Avoid validating the same corrected cart again.
+          lastValidatedCartHashRef.current = createCartHash(updated);
+          cartStore.publish(updated);
         }
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') {
@@ -314,7 +322,7 @@ export const CartProvider = ({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [isHydrated, isValidationActivated, cart]);
+  }, [isHydrated, isValidationActivated, cart, cartStore]);
 
   // Persist to localStorage
   useEffect(() => {
@@ -333,6 +341,18 @@ export const CartProvider = ({
   }, []);
 
   // ========== BASIC CART OPERATIONS ==========
+
+  // React can batch rendering while every operation still reads and updates
+  // the latest cart and returns the outcome of that write to its caller.
+  const updateCart = (update: (current: CartItem[]) => CartItem[]) => {
+    // A callback held across a merchant or account switch has no live cart.
+    if (activeCartStoreRef.current !== cartStore) return false;
+    const current = cartStore.getSnapshot();
+    const next = update(current);
+    if (current === next) return false;
+    cartStore.publish(next);
+    return true;
+  };
 
   const addToCart = (
     product: Product,
@@ -360,22 +380,6 @@ export const CartProvider = ({
         : product;
     const santaOffer = normalizedOptions?.santaOffer;
     const contextMerchant = merchantContext?.merchant;
-    const currency = resolveSantaMerchantCurrency(
-      contextMerchant,
-      merchantSlugRef.current
-    );
-    if (
-      santaOffer &&
-      !canAddSantaOffer(
-        santaOffer,
-        productForCart,
-        quantity,
-        cart.some((line) => line.id === productForCart.id),
-        currency
-      )
-    )
-      return 'rejected';
-
     // Stock validation: Prevent adding out-of-stock items
     if (productForCart.manage_stock && (productForCart.stock ?? 0) <= 0) {
       logger.warn({
@@ -407,7 +411,7 @@ export const CartProvider = ({
       cartSlug: merchantSlug,
     });
 
-    setCart((prev) => {
+    const applied = updateCart((prev) => {
       if (
         santaOffer &&
         !canAddSantaOffer(
@@ -486,6 +490,7 @@ export const CartProvider = ({
         },
       ];
     });
+    if (!applied) return 'rejected';
 
     // Smart Cart Pro: Trigger upsell
     if (enableSmartCartPro) {
@@ -494,8 +499,6 @@ export const CartProvider = ({
         setShowUpsell(true);
       }, 500);
     }
-    // The legacy path has no stock-cap rejections: the guards above are
-    // the only exits that leave the cart unchanged.
     return 'applied';
   };
 
@@ -503,7 +506,7 @@ export const CartProvider = ({
     cartItemIdOrProductId: string,
     variantId?: string
   ) => {
-    setCart((prev) =>
+    updateCart((prev) =>
       prev.filter((item) => {
         // 1. If variantId provided (Platform style), strictly match ID + Variant
         if (variantId) {
@@ -532,7 +535,7 @@ export const CartProvider = ({
     quantity: number,
     variantId?: string
   ) => {
-    setCart((prev) => {
+    updateCart((prev) => {
       // Find item logic matches removeFromCart logic
       const targetIndex = prev.findIndex((item) => {
         if (variantId) {
@@ -572,8 +575,9 @@ export const CartProvider = ({
   };
 
   const clearCart = () => {
-    setCart([]);
+    if (activeCartStoreRef.current !== cartStore) return;
     merchantSlugRef.current = null;
+    cartStore.publish([]);
     setMerchantSlugState(null);
     saveMerchantSlugToStorage(null);
     logger.info({ message: 'Cart cleared' });
@@ -589,7 +593,7 @@ export const CartProvider = ({
 
   const applyNegotiatedPrice = (cartItemId: string, newPrice: number) => {
     if (!enableSmartCartPro) return;
-    setCart((prev) =>
+    updateCart((prev) =>
       prev.map((item) =>
         item.cartItemId === cartItemId
           ? {
@@ -605,31 +609,30 @@ export const CartProvider = ({
   const applyCartWideNegotiation = (newTotal: number) => {
     if (!enableSmartCartPro) return;
 
-    const currentTotal = cart.reduce((sum, item) => {
-      const price = item.negotiatedPrice ?? item.price;
-      return sum + price * item.quantity;
-    }, 0);
+    updateCart((prev) => {
+      const currentTotal = prev.reduce((sum, item) => {
+        const price = item.negotiatedPrice ?? item.price;
+        return sum + price * item.quantity;
+      }, 0);
+      if (currentTotal <= 0) return prev;
+      const ratio = newTotal / currentTotal;
 
-    if (currentTotal <= 0) return;
-    const ratio = newTotal / currentTotal;
-
-    setCart((prev) =>
-      prev.map((item) => {
+      return prev.map((item) => {
         const currentPrice = item.negotiatedPrice ?? item.price;
         return {
           ...item,
           negotiatedPrice: currentPrice * ratio,
           negotiationStatus: 'accepted',
         };
-      })
-    );
+      });
+    });
   };
 
   // ========== SMART CART PRO: DEVICE ASSURANCE ==========
 
   const toggleAssurance = (cartItemId: string) => {
     if (!enableSmartCartPro) return;
-    setCart((prev) =>
+    updateCart((prev) =>
       prev.map((item) =>
         item.cartItemId === cartItemId
           ? { ...item, hasAssurance: !item.hasAssurance }

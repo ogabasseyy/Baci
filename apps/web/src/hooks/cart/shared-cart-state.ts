@@ -1,6 +1,7 @@
 import type {
   CartErrorCode,
   CartInputLine,
+  CartLine,
   CartSnapshot,
 } from '@baci/shared/cart';
 
@@ -59,11 +60,20 @@ export type SharedCartIntent =
 
 export type SharedCartEntryState = 'queued' | 'sending' | 'failed';
 
+export interface SharedCartSantaCleanup {
+  operationId: string;
+  cookieEpoch: string | null | undefined;
+  receipt: CartSnapshot;
+  line: CartLine;
+}
+
 export interface SharedCartPendingEntry {
   operationId: string;
   intent: SharedCartIntent;
   attempts: number;
   state: SharedCartEntryState;
+  /** A confirmed add awaiting removal, retained across cleanup retries. */
+  santaCleanup?: SharedCartSantaCleanup;
   /**
    * Silent entries send through the same queue but never alter the
    * display: the legacy import's effect is already visible via the
@@ -160,6 +170,7 @@ export type SharedCartAction =
       operationId: string;
       code: CartErrorCode;
       retryable: boolean;
+      santaCleanup?: SharedCartSantaCleanup;
     }
   | { type: 'command/retry'; generation: number; operationId: string }
   | { type: 'snapshot/polled'; generation: number; snapshot: CartSnapshot }

@@ -1,9 +1,11 @@
+import type { CartSnapshot } from '@baci/shared/cart';
 import {
   exactSantaMinorUnits,
   isSantaGrantedPriceWithinCeiling,
 } from '@baci/shared/lib';
 import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import type { Product } from '@/lib/products';
+import type { SharedCartIntent } from './shared-cart-state';
 
 export function resolveSantaMerchantCurrency(
   merchant:
@@ -52,5 +54,25 @@ export function canAddSantaOffer(
       product.max_discount_percentage ?? 0
     ) &&
     Date.parse(offer.expiresAt) > Date.now()
+  );
+}
+
+/** Recheck terms after a version conflict or delayed session bootstrap. */
+export function canSendQueuedSantaAdd(
+  intent: Extract<SharedCartIntent, { kind: 'add' }>,
+  confirmed: CartSnapshot | null
+): boolean {
+  const offer = intent.options?.santaOffer;
+  if (!offer) return true;
+
+  const alreadyInCart =
+    confirmed?.lines.some((line) => line.item.productId === offer.productId) ??
+    false;
+  return canAddSantaOffer(
+    offer,
+    intent.product,
+    intent.quantity,
+    alreadyInCart,
+    confirmed?.currency
   );
 }

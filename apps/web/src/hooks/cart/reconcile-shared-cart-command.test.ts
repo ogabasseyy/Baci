@@ -24,8 +24,15 @@ const added = makeProviderCartLine({
   negotiationStatus: 'pending',
 });
 const after = makeProviderSnapshot({ lines: [added], version: 4 });
+const acceptedLine = makeProviderCartLine({
+  catalogUnitPriceMinor: 10000,
+  negotiationStatus: 'accepted',
+  negotiatedUnitPriceMinor: 9800,
+  lineTotalMinor: 9800,
+  unitPriceMinor: 9800,
+});
 
-function setup() {
+function setup(grantedPrice = 98) {
   const onSettled = vi.fn();
   const entry: SharedCartPendingEntry = {
     attempts: 0,
@@ -42,7 +49,7 @@ function setup() {
           slug: 'phone',
           name: 'Phone',
           catalogPrice: 100,
-          grantedPrice: 98,
+          grantedPrice,
           currency: 'NGN',
           expiresAt: new Date(Date.now() + 60_000).toISOString(),
           onSettled,
@@ -69,18 +76,15 @@ describe('reconcileSharedCartCommand', () => {
     vi.mocked(isCartCookieEpochCurrent).mockReturnValue(true);
   });
 
-  it('confirms only the accepted price for the single new unit', async () => {
-    const { context, entry, onSettled } = setup();
-    const accepted = {
-      ...after,
-      lines: [
-        makeProviderCartLine({
-          negotiationStatus: 'accepted',
-          negotiatedUnitPriceMinor: 9800,
-          lineTotalMinor: 9800,
-        }),
-      ],
-    };
+  it.each([
+    { grantedPrice: 98, line: acceptedLine },
+    { grantedPrice: 100, line: makeProviderCartLine() },
+  ])('confirms the exact price for the single new unit (%o)', async ({
+    grantedPrice,
+    line,
+  }) => {
+    const { context, entry, onSettled } = setup(grantedPrice);
+    const accepted = { ...after, lines: [line] };
 
     await reconcileSharedCartCommand(
       context,
@@ -102,8 +106,37 @@ describe('reconcileSharedCartCommand', () => {
   });
 
   it.each([
+    [98, undefined, {}],
+    [98, 12_000, {}],
+    [100, 10_000, { voucherToken: 'voucher' }],
+    [100, 10_000, { negotiatedUnitPriceMinor: 10_000 }],
+  ] as const)('rejects an unverified catalog price or unrelated attachment (%s %s %o)', async (grantedPrice, catalogUnitPriceMinor, attachment) => {
+    const { context, entry, onSettled } = setup(grantedPrice);
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      warnings: [],
+      snapshot: makeProviderSnapshot({ lines: [], version: 5 }),
+    });
+    const base = grantedPrice === 98 ? acceptedLine : makeProviderCartLine();
+    const line = { ...base, catalogUnitPriceMinor, ...attachment };
+
+    await reconcileSharedCartCommand(context, 1, 'epoch', entry, before, {
+      ...after,
+      lines: [line],
+    });
+
+    expect(sendSharedCartCommand).toHaveBeenCalledOnce();
+    expect(onSettled).toHaveBeenCalledWith('rejected');
+    expect(context.finishImportOp).not.toHaveBeenCalled();
+  });
+  it.each([
     { ...after, lines: [] },
     { ...after, lines: [added, { ...added, id: 'another-line' }] },
+    {
+      ...after,
+      lines: [added, { ...added, item: { productId: 'another-product' } }],
+    },
     { ...after, version: 9 },
     { ...after, cartId: 'another-cart' },
   ])('uses only the fresh same-cart state for an ambiguous receipt (%o)', async (ambiguous) => {

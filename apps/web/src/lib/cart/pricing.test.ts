@@ -91,7 +91,11 @@ describe('buildCartSnapshot', () => {
       ])
     );
 
-    expect(snapshot.lines[0].lineTotalMinor).toBe(2000);
+    expect(snapshot.lines[0]).toMatchObject({
+      catalogUnitPriceMinor: 2500,
+      lineTotalMinor: 2000,
+      unitPriceMinor: 2000,
+    });
     expect(snapshot.totalMinor).toBe(2000);
   });
 

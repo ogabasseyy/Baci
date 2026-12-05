@@ -218,7 +218,8 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
         lines: [
           cartLine({
             lineTotalMinor: 9800,
-            unitPriceMinor: 10000,
+            catalogUnitPriceMinor: 10000,
+            unitPriceMinor: 9800,
             negotiatedUnitPriceMinor: 9800,
             negotiationStatus: 'accepted',
           }),

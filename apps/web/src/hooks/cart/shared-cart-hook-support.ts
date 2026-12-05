@@ -14,7 +14,7 @@ import type {
   SharedCartImportStatus,
   SharedCartSyncStatus,
 } from './cart-types';
-import { canAddSantaOffer } from './santa-offer-add';
+import { canSendQueuedSantaAdd } from './santa-offer-add';
 import type { ExperienceCartHostPort } from './shared-cart-experience-runtime';
 
 import {
@@ -218,21 +218,7 @@ export function buildCommand(
     return { type: 'replace', lines: intent.lines };
   if (intent.kind === 'clear') return { type: 'clear' };
   if (intent.kind === 'add') {
-    const santaOffer = intent.options?.santaOffer;
-    // Recheck after a version conflict or delayed session bootstrap.
-    if (
-      santaOffer &&
-      !canAddSantaOffer(
-        santaOffer,
-        intent.product,
-        intent.quantity,
-        state.confirmed?.lines.some(
-          (line) => line.item.productId === santaOffer.productId
-        ) ?? false,
-        state.confirmed?.currency
-      )
-    )
-      return null;
+    if (!canSendQueuedSantaAdd(intent, state.confirmed)) return null;
     if (intent.input) {
       return {
         ...(intent.input.negotiatedUnitPriceMinor != null

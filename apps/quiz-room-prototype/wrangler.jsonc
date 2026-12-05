@@ -3,7 +3,13 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-07-29",
   "compatibility_flags": ["nodejs_compat"],
-  "kv_namespaces": [{ "binding": "QUIZ_EDGE_CONFIG_KV" }],
+  "kv_namespaces": [
+    {
+      "binding": "QUIZ_EDGE_CONFIG_KV",
+      "id": "e3b93faf903a4e4ba6705ebbd6ed3ac8",
+      "preview_id": "396ce4a34770462b83106ebed528d2e3"
+    }
+  ],
   "r2_buckets": [
     { "binding": "QUIZ_ARCHIVE_R2", "bucket_name": "baci-quiz-archive-stage1" }
   ],

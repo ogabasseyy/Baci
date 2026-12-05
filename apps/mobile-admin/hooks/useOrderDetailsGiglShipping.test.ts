@@ -151,7 +151,8 @@ describe('useOrderDetailsGiglShipping', () => {
     expect(result.current.giglShipping).toMatchObject({
       state: 'loading',
       missingFields: [],
-      beginAddressEdit: undefined,
+      beginAddressEdit: shipping.beginAddressEdit,
+      waitingForSavedAddress: true,
     });
 
     savedAddressHook.mockReturnValueOnce({

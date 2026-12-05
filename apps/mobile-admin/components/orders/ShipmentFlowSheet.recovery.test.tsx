@@ -473,6 +473,7 @@ describe('ShipmentFlowSheet prepaid recovery reachability', () => {
       saveAddressAndRequestQuote: vi.fn(),
       missingFields: [],
       quote: null,
+      quoteIsPreview: false,
       state: 'idle',
       wallet: null,
       ensureFreshQuoteForConfirmation: vi

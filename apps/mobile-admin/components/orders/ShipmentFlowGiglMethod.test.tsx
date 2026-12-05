@@ -9,9 +9,11 @@ vi.mock('./ShipmentFlowGiglPanel', () => ({
   ShipmentFlowGiglPanel: ({
     onEditAddress,
     onRefreshQuote,
+    onEnterAddressManually,
   }: {
     onEditAddress?: () => void;
     onRefreshQuote?: () => void;
+    onEnterAddressManually?: () => void;
   }) => (
     <>
       {onEditAddress ? (
@@ -22,6 +24,11 @@ vi.mock('./ShipmentFlowGiglPanel', () => ({
       {onRefreshQuote ? (
         <button type="button" onClick={onRefreshQuote}>
           Refresh
+        </button>
+      ) : null}
+      {onEnterAddressManually ? (
+        <button type="button" onClick={onEnterAddressManually}>
+          Enter delivery address manually
         </button>
       ) : null}
     </>
@@ -90,6 +97,7 @@ describe('ShipmentFlowGiglMethod', () => {
   it('keeps the quote bound when there is a booking charge to recover', () => {
     const shipping = {
       ...fixture(),
+      refreshSavedAddressQuote: vi.fn(),
       wallet: {
         availableBalance: 0,
         canBook: true,
@@ -105,5 +113,21 @@ describe('ShipmentFlowGiglMethod', () => {
       />
     );
     expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
+
+  it('lets staff enter the address while the saved destination loads', () => {
+    const shipping = { ...fixture(), waitingForSavedAddress: true };
+    render(
+      <ShipmentFlowGiglMethod
+        shipping={shipping}
+        selected
+        onSelect={() => true}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Enter delivery address manually' })
+    );
+    expect(shipping.beginAddressEdit).toHaveBeenCalledOnce();
   });
 });

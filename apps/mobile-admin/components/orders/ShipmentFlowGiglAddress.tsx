@@ -139,7 +139,7 @@ export function ShipmentFlowGiglAddress({
       {misplacedAddress ? (
         <ShipmentFlowActionButton
           disabled={loading}
-          label="Use saved text as street address"
+          label="Move street address and enter city"
           onPress={() => {
             onEditAddress?.();
             onPlaceSelect({

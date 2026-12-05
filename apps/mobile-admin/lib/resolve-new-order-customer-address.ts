@@ -19,7 +19,7 @@ export function resolveNewOrderCustomerAddress(customer: SelectableCustomer) {
     country: saved.country,
     country_code: saved.country_code,
     zip_code: saved.postal_code,
-    // A profile map pin may describe a different destination.
+    // Saved delivery addresses have no pin. A profile pin may point elsewhere.
     latitude: undefined,
     longitude: undefined,
   };

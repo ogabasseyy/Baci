@@ -41,6 +41,7 @@ export function useOrderGiglShipping({
     invalidateQuote,
     isBoundTo,
     quote,
+    quoteIsPreview,
     confirm,
     resetConfirmation,
     quoteRef,
@@ -247,8 +248,7 @@ export function useOrderGiglShipping({
   useEffect(() => () => stopPolling(), [enabled, orderId, preview]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: render-local request
   useEffect(() => {
-    // The order refetch after an address save carries the address the bound
-    // quote was priced from: keep that quote instead of asking again.
+    // Keep a bound quote when the order refetch carries its saved destination.
     const keepBound =
       !preview && state === 'ready' && isBoundTo(initialAddressSignature);
     if (!enabled) reset();
@@ -274,7 +274,6 @@ export function useOrderGiglShipping({
     });
     return () => subscription.remove();
   }, []);
-
   return {
     addressDraft,
     beginAddressEdit,
@@ -285,6 +284,7 @@ export function useOrderGiglShipping({
     isEditingAddress: editingAddressRef.current,
     missingFields,
     quote,
+    quoteIsPreview,
     refreshBalance,
     refreshFundingAccount,
     requestQuote: () => requester.refreshPreview(orderId, requestQuote),

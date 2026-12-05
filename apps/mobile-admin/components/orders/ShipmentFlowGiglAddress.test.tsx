@@ -18,7 +18,7 @@ it('offers to move saved street text only when staff can edit the selected desti
     onPlaceSelect,
     onRetryQuote: vi.fn(),
   };
-  const label = 'Use saved text as street address';
+  const label = 'Move street address and enter city';
   const { rerender } = render(
     <ShipmentFlowGiglAddress {...props} selected={false} />
   );

@@ -197,6 +197,18 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(onModeChange).not.toHaveBeenCalled();
   });
 
+  it('does not show a bound destination as a saved preview on an unselected card', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...base}
+        addressDraft={{ address: '14 Plot Road', city: 'Ikeja' }}
+      />
+    );
+
+    expect(screen.getByText('₦11,000')).toBeTruthy();
+    expect(screen.queryByLabelText(/Deliver to/)).toBeNull();
+  });
+
   it('replaces the loading line with the top-up call to action when the wallet turns out short', () => {
     const { rerender } = render(
       <ShipmentFlowGiglPanel

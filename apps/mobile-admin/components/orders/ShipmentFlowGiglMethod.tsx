@@ -10,6 +10,7 @@ export type ShipmentFlowGiglShipping = Omit<
   useSavedAddress?: () => void;
   canEditPreviewAddress?: boolean;
   showsSavedAddressPreview?: boolean;
+  waitingForSavedAddress?: boolean;
   refreshSavedAddressQuote?: () => Promise<unknown>;
   isRefreshingSavedAddressQuote?: boolean;
   confirmSavedAddress?: () => Promise<unknown>;
@@ -33,20 +34,27 @@ export function ShipmentFlowGiglMethod({
     setEditOnSelection(false);
     beginAddressEdit?.();
   }, [selected, editOnSelection, beginAddressEdit]);
+  const selectToEdit = () => {
+    setEditOnSelection(onSelect());
+  };
   const editAddress = selected
     ? beginAddressEdit
     : shipping.canEditPreviewAddress &&
         shipping.quote &&
         shipping.addressDraft.address
-      ? () => {
-          setEditOnSelection(onSelect());
-        }
+      ? selectToEdit
       : undefined;
-  const refreshQuote =
-    shipping.refreshSavedAddressQuote ??
-    (selected && !shipping.wallet?.boundChargeRecovery
-      ? shipping.requestQuote
-      : undefined);
+  const manualAddressEdit = shipping.waitingForSavedAddress
+    ? selected
+      ? beginAddressEdit
+      : shipping.canEditPreviewAddress
+        ? selectToEdit
+        : undefined
+    : undefined;
+  const refreshQuote = shipping.wallet?.boundChargeRecovery
+    ? undefined
+    : (shipping.refreshSavedAddressQuote ??
+      (selected ? shipping.requestQuote : undefined));
 
   return (
     <ShipmentFlowGiglPanel
@@ -58,6 +66,7 @@ export function ShipmentFlowGiglMethod({
       }
       onAddressFieldChange={shipping.updateAddressField}
       onEditAddress={editAddress}
+      onEnterAddressManually={manualAddressEdit}
       onRefreshQuote={refreshQuote ? () => void refreshQuote() : undefined}
       isRefreshingQuote={shipping.isRefreshingSavedAddressQuote}
       onFundWallet={() => void shipping.startFunding()}
@@ -72,7 +81,9 @@ export function ShipmentFlowGiglMethod({
       providerName={SHIPPING_PROVIDER_LABELS.GIGL}
       quote={shipping.quote}
       selected={selected}
-      showsSavedAddressPreview={shipping.showsSavedAddressPreview}
+      showsSavedAddressPreview={
+        shipping.showsSavedAddressPreview || shipping.quoteIsPreview
+      }
       state={shipping.state}
       wallet={shipping.wallet}
     />

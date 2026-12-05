@@ -13,6 +13,7 @@ describe('useOrderGiglQuoteState', () => {
 
     expect(result.current.quote?.price).toBe(11000);
     expect(result.current.quoteRef.current?.price).toBe(11000);
+    expect(result.current.quoteIsPreview).toBe(false);
     expect(result.current.quoteBoundRef.current).toBe(true);
     expect(result.current.wallet).toEqual({
       availableBalance: 1000,
@@ -29,6 +30,7 @@ describe('useOrderGiglQuoteState', () => {
     act(() => result.current.applyQuote(quoteResult, null));
 
     expect(result.current.quote?.price).toBe(11000);
+    expect(result.current.quoteIsPreview).toBe(true);
     expect(result.current.quoteBoundRef.current).toBe(false);
     expect(result.current.isBoundTo('address-a')).toBe(false);
   });

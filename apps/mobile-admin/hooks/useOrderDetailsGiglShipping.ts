@@ -153,7 +153,7 @@ export function useOrderDetailsGiglShipping({
                   state: 'loading' as const,
                   error: null,
                   missingFields: [],
-                  beginAddressEdit: undefined,
+                  waitingForSavedAddress: true,
                   ...(suggestedReceiver
                     ? {
                         addressDraft: suggestedReceiver,

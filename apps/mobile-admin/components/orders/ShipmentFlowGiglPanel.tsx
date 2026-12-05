@@ -49,6 +49,7 @@ interface Props {
   missingFields: OrderGiglMissingField[];
   onAddressFieldChange: (field: OrderGiglMissingField, value: string) => void;
   onEditAddress?: () => void;
+  onEnterAddressManually?: () => void;
   onFundWallet: () => void;
   onPlaceSelect: (place: OrderGiglSelectedPlace) => void;
   onRefreshFundingAccount: () => void;
@@ -79,6 +80,7 @@ export function ShipmentFlowGiglPanel({
   missingFields,
   onAddressFieldChange,
   onEditAddress,
+  onEnterAddressManually,
   onFundWallet,
   onPlaceSelect,
   onRefreshFundingAccount,
@@ -134,9 +136,7 @@ export function ShipmentFlowGiglPanel({
               onPlaceSelect={onPlaceSelect}
               onRetryQuote={onRetryQuote}
               onUseSavedAddress={onUseSavedAddress}
-              showsSavedAddressPreview={
-                showsSavedAddressPreview || Boolean(quote)
-              }
+              showsSavedAddressPreview={showsSavedAddressPreview}
               selected={selected}
             />
           ) : undefined
@@ -168,6 +168,12 @@ export function ShipmentFlowGiglPanel({
           ) : undefined
         }
       />
+      {onEnterAddressManually ? (
+        <ShipmentFlowActionButton
+          label="Enter delivery address manually"
+          onPress={onEnterAddressManually}
+        />
+      ) : null}
 
       {selected &&
       quote &&

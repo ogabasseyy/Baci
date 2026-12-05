@@ -410,6 +410,7 @@ describe('ShipmentFlowSheet', () => {
           missingFields: [],
           state: 'ready',
           quote: null,
+          quoteIsPreview: false,
           error: null,
           fundingAccount: null,
           wallet: null,

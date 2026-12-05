@@ -49,6 +49,9 @@ describe('Ogabassey holiday home banners', () => {
     expect(
       screen.getByRole('link', { name: /explore the challenge/i })
     ).toHaveAttribute('href', '/santa-savings');
+    expect(
+      screen.getByText(/from December 7 through 25, Lagos time/i)
+    ).toBeVisible();
     act(() => {
       vi.setSystemTime(new Date('2026-12-25T23:00:00Z'));
       fireEvent.focus(window);

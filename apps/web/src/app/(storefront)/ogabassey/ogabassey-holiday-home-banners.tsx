@@ -62,7 +62,9 @@ export function OgabasseyHolidayHomeBanners({
         >
           <div className={styles.copy}>
             <h2>Santa Savings Challenge</h2>
-            <p>Save for your next device from December 7–25.</p>
+            <p>
+              Save for your next device from December 7 through 25, Lagos time.
+            </p>
             <span className={styles.action}>
               Explore the challenge <ArrowRight aria-hidden="true" size={16} />
             </span>

@@ -10,7 +10,9 @@ const lagosCalendar = new Intl.DateTimeFormat('en', {
   day: 'numeric',
 });
 
-// The announced 2026 dates, at midnight in Lagos. The server gates enrollment.
+// December 7–25, 2026 are inclusive in Lagos. The exclusive cutoff is midnight
+// at the start of December 26, so all of December 25 is in the window.
+// The server gates enrollment.
 const savingsChallengeOpen = Date.parse('2026-12-06T23:00:00Z');
 const savingsChallengeClose = Date.parse('2026-12-25T23:00:00Z');
 

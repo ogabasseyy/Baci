@@ -83,6 +83,7 @@ async function providerPost<T>(
 async function getCaseContact(
   binding: MerchantInboxBinding,
   identifier: string,
+  reserveWrite: () => Promise<boolean>,
   deadline: number
 ) {
   if (!hasReadBudget(deadline)) return null;
@@ -100,12 +101,14 @@ async function getCaseContact(
   const found = search.data.payload.find(
     (contact) => contact.identifier === identifier
   );
-  if (found) {
-    const source = found.contact_inboxes?.find(
-      (entry) => entry.inbox.id === binding.inboxId
-    );
-    if (source) return { contactId: found.id, sourceId: source.source_id };
+  const source = found?.contact_inboxes?.find(
+    (entry) => entry.inbox.id === binding.inboxId
+  );
+  if (found && source)
+    return { contactId: found.id, sourceId: source.source_id };
 
+  if (!(await reserveWrite())) return null;
+  if (found) {
     // Same-account inbox rotation can leave the case contact linked only to the
     // former inbox. A stable source ID makes linking safe to retry after a lost reply.
     const linked = await providerPost(
@@ -166,10 +169,34 @@ export async function deliverSantaSavingsCase(
   deadline = Number.POSITIVE_INFINITY
 ): Promise<number | 'binding_mismatch' | null> {
   if (binding.merchantId !== entry.merchant_id) return 'binding_mismatch';
+  const attemptedAt = entry.chatwoot_attempted_at
+    ? Date.parse(entry.chatwoot_attempted_at)
+    : null;
+  let reserved = false;
+  const reserveWrite = async () => {
+    if (performance.now() >= deadline) return false;
+    if (
+      attemptedAt !== null &&
+      (!Number.isFinite(attemptedAt) ||
+        Date.now() - attemptedAt < DELIVERY_RESERVATION_MS)
+    ) {
+      return false;
+    }
+    // One per-case reservation fences every POST in this delivery. Reads can
+    // reconcile an earlier write even while its reservation is still active.
+    reserved ||= await reserveAttempt();
+    return reserved;
+  };
+
   // An internal case contact is deliberately unaddressable. No email/phone or
   // customer message leaves the app. A stable identifier recovers lost replies.
   const identifier = `santa-${entry.goal_id}`;
-  const contact = await getCaseContact(binding, identifier, deadline);
+  const contact = await getCaseContact(
+    binding,
+    identifier,
+    reserveWrite,
+    deadline
+  );
   if (!contact || !hasReadBudget(deadline)) return null;
   const existingResponse = await providerGet(
     binding,
@@ -185,18 +212,7 @@ export async function deliverSantaSavingsCase(
     (row) => row.inbox_id === binding.inboxId
   );
   if (conversation) return conversation.id;
-  // Reconcile by contact before retrying an ambiguous write. A reservation
-  // outlives the cron invocation so an overlapping run cannot retry its POST.
-  if (entry.chatwoot_attempted_at) {
-    const attemptedAt = Date.parse(entry.chatwoot_attempted_at);
-    if (
-      !Number.isFinite(attemptedAt) ||
-      Date.now() - attemptedAt < DELIVERY_RESERVATION_MS
-    ) {
-      return null;
-    }
-  }
-  if (performance.now() >= deadline || !(await reserveAttempt())) return null;
+  if (!(await reserveWrite())) return null;
   const created = await providerPost(
     binding,
     '/conversations',

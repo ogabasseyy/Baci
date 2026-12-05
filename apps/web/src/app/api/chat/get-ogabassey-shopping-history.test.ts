@@ -1,5 +1,15 @@
 import { expect, it } from 'vitest';
-import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
+import {
+  getOgabasseyShoppingHistory,
+  interruptsPhoneShoppingHistory,
+} from './get-ogabassey-shopping-history';
+
+it('keeps a warranty question in product history but stops at unrelated support', () => {
+  expect(interruptsPhoneShoppingHistory('What warranty does it have?')).toBe(
+    false
+  );
+  expect(interruptsPhoneShoppingHistory('Tell me a joke.')).toBe(true);
+});
 
 it('keeps a new product conversation after a checkout discussion', () => {
   const shopping = [

@@ -4,6 +4,7 @@ const mock = vi.hoisted(() => ({
   phone: vi.fn(),
   generate: vi.fn(),
   search: vi.fn(),
+  research: vi.fn(),
   providers: vi.fn((): { name: string; model: object }[] => [
     { name: 'openai:gpt-6-luna', model: {} },
   ]),
@@ -18,6 +19,10 @@ vi.mock('@/ai/generate-object-with-chain', () => ({
 }));
 vi.mock('@/ai/chat-catalog-handlers', () => ({
   handleSearchProducts: mock.search,
+}));
+vi.mock('@/ai/ekaette-product-research', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/ai/ekaette-product-research')>()),
+  researchEkaetteProductSpecs: mock.research,
 }));
 vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
   resolveAgenticChatTenant: async () => ({
@@ -99,4 +104,75 @@ it('gives the fallback model the time left after phone planning and catalog look
     })
   ).resolves.toMatchObject({ ok: true });
   expect(mock.generate.mock.calls[0][0].overallTimeoutMs).toBe(14000);
+});
+
+it('returns the generated answer without starting optional research after its deadline', async () => {
+  const start = Date.now();
+  const deadlineMs = start + 28_000;
+  const time = vi.spyOn(Date, 'now').mockReturnValue(start);
+  mock.phone.mockResolvedValueOnce(null);
+  mock.search.mockResolvedValueOnce({
+    products: [
+      { name: 'iPhone 15', slug: 'iphone-15', price: 450000, stock: 2 },
+    ],
+    total: 1,
+  });
+  mock.generate.mockImplementationOnce(async () => {
+    time.mockReturnValue(deadlineMs);
+    return {
+      object: {
+        reply: 'I couldn’t verify a camera specification.',
+        intent: 'details',
+        researchTopic: 'camera',
+        confidence: 0.9,
+        needsHuman: false,
+      },
+    };
+  });
+  await expect(
+    generateChatAutoReply({
+      conversationId: 352,
+      merchantId,
+      question: 'Tell me about the iPhone 15 camera.',
+      history: [],
+      deadlineMs,
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    reply: { reply: 'I couldn’t verify a camera specification.' },
+  });
+  expect(mock.research).not.toHaveBeenCalled();
+});
+
+it('does not start a post-generation catalog query when the deadline has elapsed', async () => {
+  vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  const start = Date.now();
+  const deadlineMs = start + 28_000;
+  const time = vi.spyOn(Date, 'now').mockReturnValue(start);
+  mock.phone.mockResolvedValueOnce(null);
+  mock.search.mockResolvedValue({ products: [], total: 0 });
+  mock.generate.mockImplementationOnce(async () => {
+    time.mockReturnValue(deadlineMs);
+    return {
+      object: {
+        reply: 'Let me look for a phone.',
+        intent: 'recommend',
+        catalogCategory: 'phones',
+        confidence: 0.9,
+        needsHuman: false,
+      },
+    };
+  });
+  await generateChatAutoReply({
+    conversationId: 353,
+    merchantId,
+    question: 'Recommend a phone.',
+    history: [],
+    deadlineMs,
+  });
+  expect(
+    mock.search.mock.calls.some(
+      ([params]) => params.query === '' && params.category === 'phones'
+    )
+  ).toBe(false);
 });

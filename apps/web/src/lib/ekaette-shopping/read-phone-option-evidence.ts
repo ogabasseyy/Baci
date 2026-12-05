@@ -1,6 +1,9 @@
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 
+const PREFERENCE =
+  /^(?:(?:i|we)\s+(?:only\s+)?(?:want|need|prefer|would\s+(?:like|prefer))\b|.+\bwould\s+(?:suit\s+(?:me|us)|work\s+for\s+(?:me|us)|be\s+(?:fine|enough|ideal|best))\b)/i;
+
 export const phoneOptionWords = (value: string) =>
   ` ${value
     .toLowerCase()
@@ -15,7 +18,9 @@ export function readPhoneOptionEvidence(
   const text = phoneOptionWords(clause);
   const quote = (value?: string) => {
     const phrase = phoneOptionWords(value ?? '');
-    return phrase.trim() && text.includes(phrase) ? value : undefined;
+    return value && PREFERENCE.test(phrase.trim()) && text.includes(phrase)
+      ? value
+      : undefined;
   };
   const storageQuote = quote(target.optionEvidence?.storage);
   const finishQuote = quote(target.optionEvidence?.colors);

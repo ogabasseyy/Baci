@@ -31,3 +31,21 @@ it('does not create filters from evidence absent from the selected phone clause'
     conditions: [],
   });
 });
+
+it('requires a current preference instead of an incidental value from the same turn', () => {
+  expect(
+    readPhoneOptionEvidence(
+      'My old phone had 64 GB. I work with blue screens on open box packaging. Is the iPhone 15 available?',
+      {
+        ...target,
+        storage: [64],
+        conditions: ['open_box'],
+        optionEvidence: {
+          storage: 'My old phone had 64 GB',
+          colors: 'blue screens',
+          conditions: 'I work with blue screens on open box packaging',
+        },
+      }
+    )
+  ).toEqual({ storage: [], colors: [], conditions: [] });
+});

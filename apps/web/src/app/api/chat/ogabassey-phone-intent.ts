@@ -3,7 +3,6 @@ import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import {
   ACCESSORY_SIGNAL,
   LAPTOP_SIGNAL,
-  nonCatalogRequest,
   normalizeCatalogModelPunctuation,
   TABLET_SIGNAL,
 } from './fast-catalog-language';
@@ -12,10 +11,10 @@ import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
 import { isStandaloneNairaBudget } from './get-fast-catalog-budget-cues';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
+import { interruptsPhoneShoppingHistory } from './get-ogabassey-shopping-history';
 import { getReferencedPhoneComparisonClauses } from './get-referenced-phone-comparison-clauses';
 import { hasSharedPhoneComparisonOptions } from './has-shared-phone-comparison-options';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
-import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import {
@@ -148,16 +147,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
         if (displayedPhone) break;
         return null;
       }
-      if (
-        isIndependentTopic(prior.content) ||
-        nonCatalogRequest.test(
-          prior.content.replace(
-            /\bwarrant(?:y|ies)(?:\s+polic(?:y|ies))?\b/gi,
-            ''
-          )
-        )
-      )
-        break;
+      if (interruptsPhoneShoppingHistory(prior.content)) break;
       if (COURTESY.test(prior.content.trim())) continue;
       const priorText = normalizeCatalogModelPunctuation(prior.content);
       const priorMentions = matchOgabasseyPhoneModels(priorText);

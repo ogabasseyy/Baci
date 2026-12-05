@@ -70,8 +70,11 @@ it('rejects a foreign storefront response before reading its text', async () => 
   expect(messages[0]).toMatchObject({ id: 'error' });
 });
 
-it('keeps an attested catalog timeout out of the shopping history', async () => {
-  const shopping = { previous: '%7Bprevious%7D', next: '', unavailable: true };
+it.each([
+  'phone',
+  'fast',
+] as const)('keeps an attested %s catalog timeout out of the shopping history', async (unavailable) => {
+  const shopping = { previous: '%7Bprevious%7D', next: '', unavailable };
   const { messages } = await request(
     'ogabassey',
     false,

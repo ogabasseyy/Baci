@@ -376,7 +376,11 @@ describe('Ekaette staging product research', () => {
         reply: expect.stringContaining('iPhone 13 (128GB, Used)'),
       },
     });
-    expect(mocks.search).toHaveBeenLastCalledWith({ query: 'iPhone 13' });
+    expect(mocks.search).toHaveBeenLastCalledWith(
+      { query: 'iPhone 13' },
+      expect.objectContaining({ merchantId: input.merchantId }),
+      expect.any(AbortSignal)
+    );
     expect(mocks.generate).toHaveBeenCalledOnce();
   });
 
@@ -804,10 +808,11 @@ describe('Ekaette staging product research', () => {
         { slug: 'iphone-13-mini' },
       ],
     });
-    expect(mocks.search).toHaveBeenLastCalledWith({
-      query: '',
-      category: 'smartphones',
-    });
+    expect(mocks.search).toHaveBeenLastCalledWith(
+      { query: '', category: 'smartphones' },
+      expect.objectContaining({ merchantId: input.merchantId }),
+      expect.any(AbortSignal)
+    );
   });
 
   it('offers orders only when the shopper asks about a past order', async () => {

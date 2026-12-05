@@ -174,7 +174,9 @@ export async function requestChatReply({
         return {
           catalogUnavailable:
             !santaMode &&
-            response.headers.get('x-baci-chat-catalog') === 'unavailable',
+            (response.headers.get('x-baci-chat-catalog') === 'unavailable' ||
+              response.headers.get('x-baci-chat-fallback') ===
+                'catalog_unavailable'),
           merchantSlug,
           shoppingState,
           text,

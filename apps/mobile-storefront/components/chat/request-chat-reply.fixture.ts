@@ -10,7 +10,7 @@ export async function request(
     previous: string;
     next: string;
     interlude?: string;
-    unavailable?: boolean;
+    unavailable?: 'phone' | 'fast';
   }
 ) {
   const body = jest.fn(async () =>
@@ -50,8 +50,11 @@ export async function request(
     headers: new Headers({
       ...(tenant ? { 'x-baci-santa-merchant-slug': tenant } : {}),
       ...(shopping ? { 'x-baci-shopping-state': shopping.next } : {}),
-      ...(shopping?.unavailable
+      ...(shopping?.unavailable === 'phone'
         ? { 'x-baci-chat-catalog': 'unavailable' }
+        : {}),
+      ...(shopping?.unavailable === 'fast'
+        ? { 'x-baci-chat-fallback': 'catalog_unavailable' }
         : {}),
       ...(rich
         ? { 'Content-Type': 'application/vnd.baci.storefront-agent-ui+json' }

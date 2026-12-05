@@ -45,43 +45,18 @@ import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
   type ChatAutoReply,
-  type ChatComparisonCard,
-  type ChatDeliveryQuote,
-  type ChatSpecHighlight,
-  type ChatSuggestion,
   chatAutoReplySantaSchema,
   chatAutoReplySchema,
-  type checkoutNameSchema,
 } from '@/schemas/chat-auto-reply';
-import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
-import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import type { ChatAutoReplyProduct } from './chat-auto-reply-product';
+import type { ChatAutoReplyResult } from './types/chat-auto-reply-result';
 
 const MAX_AGENT_STEPS = 4;
 
 export type { ChatAutoReplyProduct } from './chat-auto-reply-product';
+export type { ChatAutoReplyResult } from './types/chat-auto-reply-result';
 
 // The schema type depends on the mode, so the intent is compared as text.
 const isWishIntent = (intent: string | undefined) => intent === 'wish';
-
-export type ChatAutoReplyResult =
-  | {
-      ok: true;
-      reply: ChatAutoReply;
-      santaOffers?: ChatSantaOffer[];
-      cards?: ChatAutoReplyProduct[];
-      comparisonCard?: ChatComparisonCard;
-      shoppingState?: ShoppingState;
-      specHighlights?: ChatSpecHighlight[];
-      deliveryQuote?: ChatDeliveryQuote;
-      suggestions?: ChatSuggestion[];
-      checkoutName?: ReturnType<typeof checkoutNameSchema.parse>;
-      cartAction?: {
-        slug: string;
-        options: NonNullable<ChatAutoReply['cartOptions']>;
-      };
-    }
-  | { ok: false; reason: 'rate_limited' | 'unavailable' };
 
 /** Drafts the assistant's answer to one customer message under per-chat/store rate limits. */
 export async function generateChatAutoReply(input: {
@@ -250,19 +225,25 @@ export async function generateChatAutoReply(input: {
       });
       if (wish) return santaWishOutcome(object, wish);
     }
+    const researchTopic = object.researchTopic;
     if (
       shoppingEnabled &&
       namedProduct &&
       object.intent === 'details' &&
       !object.needsHuman &&
-      object.researchTopic &&
+      researchTopic &&
       collector.specHighlights.length === 0
     ) {
-      const spec = await researchEkaetteProductSpecs({
-        model: modelId,
-        topic: object.researchTopic,
-        product: namedProduct,
-      });
+      const spec = await budget
+        .request((abortSignal) =>
+          researchEkaetteProductSpecs({
+            model: modelId,
+            topic: researchTopic,
+            product: namedProduct,
+            abortSignal,
+          })
+        )
+        .catch(() => null);
       if (spec) {
         return {
           ok: true,
@@ -287,6 +268,10 @@ export async function generateChatAutoReply(input: {
       checkoutEnabled,
       canGuidePaySmallSmall,
       toolCollector: collector,
+      searchCatalog: (params) =>
+        budget.request((signal) =>
+          handleSearchProducts(params, tenant, signal)
+        ),
     });
   } catch {
     console.error('[chat-auto-reply] model failed', {

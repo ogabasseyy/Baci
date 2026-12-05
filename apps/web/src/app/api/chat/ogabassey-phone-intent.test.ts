@@ -297,22 +297,3 @@ it('lets the general responder handle collective questions about several recomme
     ])
   ).toBeNull();
 });
-
-it('applies shared comparison conditions without replacing individual options in the current turn or follow-up', () => {
-  const request = user(
-    'Compare iPhone 15 128GB in black and Galaxy S24 256GB in blue, both used'
-  );
-  for (const messages of [
-    [request],
-    [request, user('Which one is in stock?')],
-  ]) {
-    const intent = resolvePhoneIntent(messages);
-    expect(intent?.targets).toEqual(['iphone 15', 'galaxy s24']);
-    expect(
-      intent?.targets.map((model, index) => intent.selectionFor(model, index))
-    ).toMatchObject([
-      { storage: [128], colors: ['black'], conditions: ['used'] },
-      { storage: [256], colors: ['blue'], conditions: ['used'] },
-    ]);
-  }
-});

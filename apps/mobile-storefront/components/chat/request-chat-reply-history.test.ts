@@ -1,4 +1,7 @@
+import { storefrontChatCardContext } from '@baci/shared/storefront';
+import { requestChatReply } from './request-chat-reply';
 import { request } from './request-chat-reply.fixture';
+import type { ChatMessage } from './types';
 
 jest.mock('@/lib/config', () => ({ CONFIG: { MERCHANT_SLUG: 'ogabassey' } }));
 jest.mock('expo/fetch', () => ({
@@ -9,6 +12,46 @@ jest.mock('./santa-cart', () => ({ fulfilSantaCartActions: jest.fn() }));
 const originalFetch = global.fetch;
 afterEach(() => {
   global.fetch = originalFetch;
+});
+
+it('shows a long cardless reply and caps it in the next request', async () => {
+  const { maxMessageLength } = storefrontChatCardContext;
+  const text = 'x'.repeat(maxMessageLength + 1);
+  const headers = new Headers({
+    'x-baci-santa-merchant-slug': 'ogabassey',
+    'Content-Type': 'application/vnd.baci.storefront-agent-ui+json',
+  });
+  const fetchReply = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    headers,
+    text: async () => JSON.stringify({ version: 1, text, events: [] }),
+  });
+  global.fetch = fetchReply;
+  let history: ChatMessage[] = [];
+  function ask(messageText: string) {
+    return requestChatReply({
+      createMessageId: (prefix) => prefix,
+      history,
+      messageText,
+      onReply: jest.fn(),
+      santaMode: false,
+      scrollToBottom: jest.fn(),
+      setIsLoading: jest.fn(),
+      setMessages: (update) => {
+        history = typeof update === 'function' ? update(history) : update;
+      },
+    });
+  }
+
+  await ask('Tell me about the iPhone 11');
+  expect(history[0]?.text).toBe(text);
+  await ask('How much is it?');
+  const followUp = JSON.parse(fetchReply.mock.calls[1][1].body);
+  expect(followUp.messages).toEqual([
+    { role: 'assistant', content: text.slice(0, maxMessageLength) },
+    { role: 'user', content: 'How much is it?' },
+  ]);
 });
 
 it('keeps the latest storefront shopping state outside the visible conversation', async () => {

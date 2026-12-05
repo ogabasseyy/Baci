@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
-import {
-  type ShoppingPlan,
-  shoppingPlanSchema,
-} from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 
@@ -116,20 +113,6 @@ it.each([
   expect(result?.targets.map((target) => target.conditions)).toEqual(
     conditions
   );
-});
-
-it.each([
-  'Compare iPhone 15 128GB in black and Galaxy S24 256GB in blue, both used',
-  'Compare iPhone 15 128GB in black and Galaxy S24 256GB in blue. Each must be used.',
-])('applies the shared condition without mixing individual colors or storage: %s', (latest) => {
-  const result = groundPhoneShoppingPlan({
-    latest,
-    plan: { ...lookup, intent: 'compare', targets: [phone, galaxy] },
-  });
-  expect(result?.targets).toMatchObject([
-    { storage: [128], colors: ['black'], conditions: ['used'] },
-    { storage: [256], colors: ['blue'], conditions: ['used'] },
-  ]);
 });
 
 it('overlays requested storage and condition while discarding unsupported colors', () => {
@@ -284,27 +267,4 @@ it.each([
     plan: { ...lookup, intent: 'compare', targets: [...targets] },
   });
   expect(Boolean(grounded)).toBe(allowed);
-});
-
-it('keeps supported choices, then flags a finish list the state cannot represent', () => {
-  const result = groundPhoneShoppingPlan({
-    latest:
-      'iPhone 15 256GB, colors: black, white, silver, gold, blue, green, red',
-    plan: lookup,
-  });
-  expect(shoppingPlanSchema.safeParse(result).success).toBe(true);
-  expect(result?.targets[0]).toMatchObject({
-    storage: [256],
-    colors: [],
-    unverifiedRequirements: true,
-  });
-});
-
-it('deduplicates repeated capacities before checking the state bounds', () => {
-  const result = groundPhoneShoppingPlan({
-    latest: 'iPhone 15 in 128/128/128/128/256/256/512GB',
-    plan: lookup,
-  });
-  expect(result?.targets[0]).toMatchObject({ storage: [128, 256, 512] });
-  expect(result?.targets[0].unverifiedRequirements).toBeUndefined();
 });

@@ -3,6 +3,7 @@ import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selec
 import { isPhoneBuyingAdvice } from '@/app/api/chat/is-phone-buying-advice';
 import type { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-intent';
 import { OGABASSEY_USED_IPHONE_BATTERY_HEALTH } from '@/config/ogabassey-used-iphone-battery-health';
 import {
@@ -87,7 +88,11 @@ export function readUsedIphoneBatteryGuidance(
   )
     return;
 
-  const options = parsePhoneOptions(question);
+  const options = {
+    ...parsePhoneOptions(question),
+    // A finish changes only when the shopper attaches it to the phone choice.
+    colors: parseRequestedPhoneOptions(question).colors,
+  };
   const { conditions, storage, colors, cleared } = options;
   const selected = conditions.length
     ? conditions

@@ -51,6 +51,13 @@ it('preserves the selected model for a reference and drops it for a switch', () 
   expect(switched?.state).toBeUndefined();
 });
 
+it('applies a finish when the question explicitly names the phone in that finish', () => {
+  expect(
+    read('What is the battery health of a used iPhone 15 in blue?', prior)
+      ?.state?.targets[0].colors
+  ).toEqual(['blue']);
+});
+
 it.each([
   ['It must have battery health above 90%, and I want 128 GB', undefined],
   [

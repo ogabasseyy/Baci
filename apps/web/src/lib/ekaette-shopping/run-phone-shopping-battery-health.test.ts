@@ -120,6 +120,29 @@ it('updates a selected configuration on a battery question before the next price
   ).toEqual([128]);
 });
 
+it('keeps the selected finish and listing when the question mentions an indicator color', async () => {
+  const prior: ShoppingState = {
+    version: 1,
+    targets: [
+      {
+        model: 'iphone 15',
+        storage: [256],
+        colors: ['black'],
+        conditions: ['used'],
+      },
+    ],
+    budget: null,
+    productIds: ['22222222-2222-4222-8222-222222222222'],
+  };
+  const turn = await ask('Is its battery health indicator green?', { prior });
+  expect(turn?.state).toEqual(prior);
+  await ask('How much is it?', { prior: turn?.state });
+  expect(
+    mock.answer.mock.lastCall?.[0]?.plannedIntent?.selectionFor('iphone 15', 0)
+      ?.colors
+  ).toEqual(['black']);
+});
+
 it.each([
   [
     'What is the battery health of the used iPhone 15 under ₦500k?',

@@ -7,6 +7,7 @@ import {
   oxygenPaymentOriginCode,
 } from './payment-origin-error';
 import { OxygenProviderFailure } from './provider';
+import { sanitizeLoggedProviderFields } from './sanitize-logged-provider-fields';
 
 export function logOxygenActionFailure(
   action: OxygenRuntimeAction['action'],
@@ -47,6 +48,7 @@ export function logOxygenActionFailure(
       ...(failure.metadata.httpStatus !== undefined
         ? { httpStatus: failure.metadata.httpStatus }
         : {}),
+      ...sanitizeLoggedProviderFields(failure.metadata),
     });
     return;
   }
@@ -63,6 +65,9 @@ export function logOxygenActionFailure(
         ? { httpStatus: failure.diagnostic.httpStatus }
         : {}),
       ...(failure.code ? { code: failure.code } : {}),
+      ...(failure.diagnostic
+        ? sanitizeLoggedProviderFields(failure.diagnostic)
+        : {}),
     });
     return;
   }

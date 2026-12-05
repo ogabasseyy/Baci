@@ -250,6 +250,7 @@ columns in `santa_savings_entries`, and UPDATE on only the conversation,
 attempt, queue-check and quarantine markers. The wrapper's only RPC,
 `find_unbound_santa_savings_case(uuid[])`, runs with caller privileges and
 returns at most one pending unbound merchant ID.
+Every queue marker update uses both the matched merchant ID and the goal ID.
 
 A run returns HTTP 500 for delivery or queue failures and quarantined cases,
 and HTTP 503 when a pending merchant is missing a binding or the binding

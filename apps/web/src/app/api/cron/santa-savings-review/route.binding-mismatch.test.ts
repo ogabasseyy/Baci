@@ -24,6 +24,7 @@ vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 afterEach(() => vi.restoreAllMocks());
 
 const merchantId = '10000000-0000-4000-8000-000000000001';
+const goalId = '20000000-0000-4000-8000-000000000001';
 
 it.each([
   {
@@ -61,7 +62,7 @@ it.each([
     return {
       data: [
         {
-          goal_id: '20000000-0000-4000-8000-000000000001',
+          goal_id: goalId,
           merchant_id: merchantId,
           customer_id: '30000000-0000-4000-8000-000000000001',
           device_name: 'Synthetic device',
@@ -100,6 +101,11 @@ it.each([
   if (scenario.listDelayMs) {
     expect(queue.rotate).not.toHaveBeenCalled();
     expect(deliverSantaSavingsCase).not.toHaveBeenCalled();
+  } else {
+    expect(queue.rotate).toHaveBeenCalledExactlyOnceWith({
+      goalId,
+      merchantId,
+    });
   }
   expect(queue.markDelivered).not.toHaveBeenCalled();
   expect(queue.reserve).not.toHaveBeenCalled();

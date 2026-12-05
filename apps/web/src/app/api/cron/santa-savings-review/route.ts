@@ -118,10 +118,11 @@ export async function GET(request: Request) {
           pending++;
           return;
         }
+        const scope = { goalId: row.goal_id, merchantId: binding.merchantId };
         const parsed = santaReviewEntrySchema.safeParse(row);
         if (!parsed.success) {
           stage = 'quarantine_case';
-          if (await queue.quarantine(row.goal_id)) {
+          if (await queue.quarantine(scope)) {
             quarantined++;
             logger.error({
               message: 'Quarantined malformed Santa Savings staff case',
@@ -134,7 +135,7 @@ export async function GET(request: Request) {
         }
         const entry = parsed.data;
         stage = 'advance_queue';
-        if (!(await queue.rotate(entry.goal_id))) {
+        if (!(await queue.rotate(scope))) {
           skipped++;
           return;
         }
@@ -142,7 +143,7 @@ export async function GET(request: Request) {
         const delivery = await deliverSantaSavingsCase(
           binding,
           entry,
-          () => queue.reserve(entry.goal_id, entry.chatwoot_attempted_at),
+          () => queue.reserve(scope, entry.chatwoot_attempted_at),
           deadline
         );
         if (delivery === 'binding_mismatch') {
@@ -153,7 +154,7 @@ export async function GET(request: Request) {
           return;
         }
         stage = 'save_case_id';
-        if (await queue.markDelivered(entry.goal_id, delivery)) {
+        if (await queue.markDelivered(scope, delivery)) {
           delivered++;
         } else {
           skipped++;

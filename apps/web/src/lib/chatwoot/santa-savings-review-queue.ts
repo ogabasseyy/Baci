@@ -5,6 +5,7 @@ import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { createServiceClient } from '@/lib/supabase/service';
 
 const configuredMerchantIdsSchema = z.array(z.guid());
+type SantaCaseScope = { goalId: string; merchantId: string };
 
 function bindQueueDatabase() {
   // The factory uses the shared service-role credential. Keep the full client
@@ -52,10 +53,11 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
       if (error) throw error;
       return data === null ? null : { merchant_id: data };
     },
-    async rotate(goalId: string) {
+    async rotate({ goalId, merchantId }: SantaCaseScope) {
       const { data, error } = await entries()
         .update({ chatwoot_checked_at: new Date().toISOString() })
         .eq('goal_id', goalId)
+        .eq('merchant_id', merchantId)
         .is('chatwoot_conversation_id', null)
         .is('chatwoot_quarantined_at', null)
         .select('goal_id')
@@ -63,10 +65,11 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
       if (error) throw error;
       return data !== null;
     },
-    async quarantine(goalId: string) {
+    async quarantine({ goalId, merchantId }: SantaCaseScope) {
       const { error, data } = await entries()
         .update({ chatwoot_quarantined_at: new Date().toISOString() })
         .eq('goal_id', goalId)
+        .eq('merchant_id', merchantId)
         .is('chatwoot_conversation_id', null)
         .is('chatwoot_quarantined_at', null)
         .select('goal_id')
@@ -74,10 +77,14 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
       if (error) throw error;
       return data !== null;
     },
-    async reserve(goalId: string, priorAttempt: string | null) {
+    async reserve(
+      { goalId, merchantId }: SantaCaseScope,
+      priorAttempt: string | null
+    ) {
       const claim = entries()
         .update({ chatwoot_attempted_at: new Date().toISOString() })
         .eq('goal_id', goalId)
+        .eq('merchant_id', merchantId)
         .is('chatwoot_conversation_id', null)
         .is('chatwoot_quarantined_at', null);
       const { error, data } = await (priorAttempt
@@ -89,10 +96,14 @@ export function createSantaSavingsReviewQueue(headers: Headers) {
       if (error) throw error;
       return data !== null;
     },
-    async markDelivered(goalId: string, conversationId: number) {
+    async markDelivered(
+      { goalId, merchantId }: SantaCaseScope,
+      conversationId: number
+    ) {
       const { data, error } = await entries()
         .update({ chatwoot_conversation_id: conversationId })
         .eq('goal_id', goalId)
+        .eq('merchant_id', merchantId)
         .is('chatwoot_conversation_id', null)
         .is('chatwoot_quarantined_at', null)
         .select('goal_id')

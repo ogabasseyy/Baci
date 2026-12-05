@@ -34,6 +34,10 @@ function requestCron() {
 
 function mockCaseWrite(goalId: string, didUpdate: () => boolean) {
   const query = {
+    eq: (column: string, value: string) => {
+      expect([column, value]).toEqual(['merchant_id', binding.merchantId]);
+      return query;
+    },
     is: () => query,
     select: () => query,
     maybeSingle: async () => ({

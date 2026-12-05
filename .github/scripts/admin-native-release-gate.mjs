@@ -207,6 +207,7 @@ if (import.meta.main && process.argv[2] === 'release-run') {
 } else if (import.meta.main) {
   const platform = process.argv[2];
   const storeValue = process.env.ADMIN_STORE_BASELINE;
+  const store = parseStoreBaseline(storeValue);
   let result;
   try {
     result =
@@ -219,7 +220,7 @@ if (import.meta.main && process.argv[2] === 'release-run') {
         : { reason: 'The Expo CI publishing token is missing.' };
     if (
       !result.reason &&
-      !matchesNativeReleaseArtifact(platform, parseStoreBaseline(storeValue))
+      !matchesNativeReleaseArtifact(platform, store)
     ) {
       result = {
         reason: 'The baseline does not match a verified native release fingerprint artifact.',
@@ -239,7 +240,7 @@ if (import.meta.main && process.argv[2] === 'release-run') {
     let outputs = 'eligible=false\n';
     if (result.noChanges) outputs += 'skip_native=true\n';
     else if (!result.reason)
-      outputs = `eligible=true\nversion=${result.version}\nbuild_number=${result.number}\nruntime=${result.runtime}\n`;
+      outputs = `eligible=true\nversion=${result.version}\nbuild_number=${result.number}\nruntime=${result.runtime}\nbaseline=${JSON.stringify(store)}\n`;
     appendFileSync(process.env.GITHUB_OUTPUT, outputs);
   }
   process.stdout.write(summary + '\n');

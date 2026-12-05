@@ -188,6 +188,7 @@ test('ignores Metro-excluded tests and packages outside the Admin dependency gra
     'apps/mobile-admin/components/orders/ShipOrderSheet.test.tsx': 'test',
     'apps/mobile-admin/plugins/with-admin-tiktok-business.test.js': 'plugin test',
     'apps/mobile-admin/plugins/other.spec.mjs': 'module test',
+    'apps/mobile-admin/fastlane/main_release_runs.test.rb': 'Fastlane tests',
     'apps/mobile-admin/components/orders/example.spec.ts': 'spec',
     'apps/mobile-admin/components/__tests__/fixture.ts': 'fixture',
     'apps/mobile-admin/vitest.config.ts': 'vitest configuration',

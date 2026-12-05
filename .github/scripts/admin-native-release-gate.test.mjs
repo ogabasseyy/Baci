@@ -150,10 +150,11 @@ function fixture(t) {
 test('prepares an automatic OTA for either platform using the current public runtime', (t) => {
   const repo = fixture(t);
   for (const platform of ['ios', 'android']) {
-    assert.equal(
-      repo.run({ platform }),
-      `eligible=true\nversion=2.0.639\nbuild_number=639\nruntime=${runtime}\n`,
-    );
+    const [eligible, version, build, runtimeOutput, baseline] = repo.run({ platform }).trim().split('\n');
+    assert.deepEqual([eligible, version, build, runtimeOutput], [
+      'eligible=true', 'version=2.0.639', 'build_number=639', `runtime=${runtime}`,
+    ]);
+    assert.deepEqual(JSON.parse(baseline.slice('baseline='.length)), repo.store);
   }
 });
 

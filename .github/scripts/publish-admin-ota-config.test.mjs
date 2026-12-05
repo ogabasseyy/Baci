@@ -51,6 +51,7 @@ test('the production workflow gates publishing and native suppression on the ver
     /if: github.event_name == 'push' && github.ref == 'refs\/heads\/main'/,
   );
   assert.match(workflow, /if: needs.check.outputs.eligible == 'true'/);
+  assert.match(workflow, /ADMIN_STORE_BASELINE: \x24\{\{ needs.check.outputs.baseline \}\}/);
   assert.match(
     workflow,
     /value: \x24\{\{ jobs.check.outputs.skip_native \|\| jobs.publish.outputs.skip_native \}\}/,

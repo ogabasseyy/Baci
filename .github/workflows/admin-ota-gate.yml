@@ -58,6 +58,7 @@ jobs:
       version: ${{ steps.verify.outputs.version }}
       build_number: ${{ steps.verify.outputs.build_number }}
       runtime: ${{ steps.verify.outputs.runtime }}
+      baseline: ${{ steps.verify.outputs.baseline }}
     steps:
       - name: Check out the release candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,7 +128,8 @@ jobs:
       EXPO_UPDATE_CHANNEL: production
       ADMIN_RELEASE_PLATFORM: ${{ inputs.platform }}
       ADMIN_RELEASE_CANDIDATE: ${{ github.sha }}
-      ADMIN_STORE_BASELINE: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_STORE_BASELINE || inputs.platform == 'android' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
+      # Use the immutable baseline verified against the native artifact above.
+      ADMIN_STORE_BASELINE: ${{ needs.check.outputs.baseline }}
       BACI_ADMIN_OTA_EXPECTED_RUNTIME: ${{ needs.check.outputs.runtime }}
       IOS_APP_VERSION: ${{ inputs.platform == 'ios' && needs.check.outputs.version || '' }}
       IOS_BUILD_NUMBER: ${{ inputs.platform == 'ios' && needs.check.outputs.build_number || '' }}

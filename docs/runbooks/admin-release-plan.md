@@ -45,9 +45,13 @@ The report checks source paths. Release environment, generated native projects, 
 
 Store an Expo publishing token as the GitHub Actions secret `ADMIN_EAS_UPDATE_TOKEN`. Use a dedicated Expo account or robot with permission to publish updates for the Baci Admin EAS project. The secret is used only by the production publish step. Keep `BACI_ADMIN_OTA_EXPECTED_RUNTIME` and `BACI_ADMIN_OTA_EXPECTED_ENV_HASH` reserved for GitHub CI.
 
+Both platforms reject exposed native app secrets in known manifest plugin fields. The iOS job also checks public metadata for the exact TikTok SDK credential. The Android job receives no TikTok credential because the native SDK is iOS-only.
+
 Once a native release with a captured fingerprint is live and recorded, each eligible push to `main` can publish for iOS and Android independently. CI checks the cumulative source changes, confirms the public store baseline, and calculates the candidate's Expo fingerprint with the matching release version and native build inputs. When they match, CI exports one platform and publishes that exact export to the Expo production channel. It checks the returned update and the live bundle and asset hashes before skipping a native build.
 
 The export uses the release environment configured by GitHub. The environment hash is checked by the EAS publish child because that is where `--environment production` can load remote Expo variables and change the resolved configuration.
+
+The publish job uses the baseline returned by the artifact check. It uses that same record when it reconfirms the public store and `main` before publishing and before skipping a native build.
 
 CI reuses an identical bundle, assets, and public Expo configuration already live for this runtime, even when its source SHA differs. An unavailable or stale baseline, missing token, mismatched fingerprint, or unconfirmed update keeps the native path available. Release tags and manual native runs still build natively. Only a native `main` push can seed a store baseline. Look at **Admin Production OTA Gate** in the native release run for the decision.
 

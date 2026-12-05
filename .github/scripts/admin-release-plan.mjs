@@ -9,6 +9,7 @@ const adminSource =
 // Keep test-only paths aligned with the mobile-admin Metro block list.
 const adminTests =
   /^apps\/mobile-admin\/(?:.*\.(?:test|spec)\.(?:[jt]sx?|[cm][jt]s)$|(?:.*\/)?(?:__tests__\/|(?:vitest\.config\.ts|jest\.config\.js)$))/;
+const fastlaneTests = /^apps\/mobile-admin\/fastlane\/.*\.test\.rb$/;
 const nativeInputs =
   /^(apps\/mobile-admin\/|packages\/(shared|tiktok-business)\/|patches\/)/;
 // The production workflows watch these shared inputs on main. Report-only
@@ -68,10 +69,10 @@ export function parseStoreBaseline(value) {
 }
 
 function classifyPath(path, platform) {
+  if (adminTests.test(path) || fastlaneTests.test(path)) return null;
   if (platformInputs[platform].test(path)) return 'native';
   if (Object.values(platformInputs).some((pattern) => pattern.test(path)))
     return null;
-  if (adminTests.test(path)) return null;
   if (adminSource.test(path)) return 'source';
   if (nativeInputs.test(path) || workspaceInputs.has(path)) return 'native';
   return null;

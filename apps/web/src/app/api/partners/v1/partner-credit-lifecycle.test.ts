@@ -9,7 +9,9 @@ import { POST as submit } from './orders/route';
 import {
   expireFixtureInvoiceAccount,
   simulatedCreditPayments,
+  submitConcurrentInvoiceRequests,
   tokens,
+  verifyFixtureDvaCreateCount,
   verifyInstallmentSurvivesCleanup,
   verifyUnpaidInvoiceShippingHold,
 } from './partner-credit-lifecycle.test-support';
@@ -81,7 +83,7 @@ describe.runIf(fixtureEnabled)(
           WHERE quote_id = '${rejectedQuote.quote_id}'`)
       ).toBe('0');
       // The rejected transaction rolled back its claim on the Square capture.
-      const results = await Promise.all([send(), send()]);
+      const results = await submitConcurrentInvoiceRequests(send);
       const receipt = await expectJson(results[0], 200, 'POST /orders');
       const replay = await expectJson(results[1], 200, 'POST /orders');
       expect(replay.order_id).toBe(receipt.order_id);
@@ -89,14 +91,11 @@ describe.runIf(fixtureEnabled)(
         ...credit,
         square_payment_reference: ` ${credit.square_payment_reference} `,
       });
-      expect(await expectJson(paddedReplay, 200, 'POST /orders')).toMatchObject(
-        {
-          order_id: receipt.order_id,
-        }
-      );
+      const paddedReceipt = await expectJson(paddedReplay, 200, 'POST /orders');
+      expect(paddedReceipt.order_id).toBe(receipt.order_id);
       expect(receipt.order_id).toMatch(/^[a-f0-9-]{36}$/);
       const orderId = String(receipt.order_id);
-      expect(receipt).toMatchObject({
+      expect(paddedReceipt).toMatchObject({
         invoice_payment: {
           total_minor: 171500,
           amount_paid_minor: 0,
@@ -212,6 +211,7 @@ describe.runIf(fixtureEnabled)(
         order: { is_credit_order: true, shipping_status: 'processing' },
         virtualAccount: { account_number: '0000000011' },
       });
+      verifyFixtureDvaCreateCount(1);
       await verifyPartnerTracking(orderId, {
         order: tokens.creditOrder,
         other: tokens.other,

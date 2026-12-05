@@ -181,6 +181,7 @@ export async function confirmPaystackDvaByOrderAccount({
         payable_amount_kobo: c.payable_amount_kobo ?? null,
         outstanding_amount_kobo: c.outstanding_amount_kobo ?? null,
         merchant_created: c.merchant_created === true,
+        partner_installment: c.partner_installment === true,
       })),
       metadata: {
         account_number: accountNumber,
@@ -223,7 +224,6 @@ export async function confirmPaystackDvaByOrderAccount({
     };
   }
 
-  // Single match → reserve a pending transaction inside the locked RPC.
   const winner = match.candidate;
   const currency = getPaystackDvaOrderCurrency(rows, winner.order_id) ?? 'NGN';
   const requiresPartialInvoiceBalanceCheck =

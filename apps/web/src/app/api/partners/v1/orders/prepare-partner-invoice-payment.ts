@@ -54,10 +54,42 @@ export async function preparePartnerInvoicePayment({
     ) {
       return invoice;
     }
+    const claim = await db.rpc('claim_partner_invoice_dva', {
+      p_merchant_id: merchantId,
+      p_order_id: orderId,
+      p_connection_id: connectionId,
+      p_route_proof: createShippingQuoteRouteProof({
+        action: 'claim_partner_invoice_dva',
+        merchantId,
+        subjectId: orderId,
+        payload: { connection_id: connectionId },
+      }),
+    });
+    if (claim.error) {
+      logger.warn({
+        message: 'Partner invoice account claim unavailable',
+        connectionId,
+        requestId,
+        code: claim.error.code,
+      });
+      return invoice;
+    }
+    const latest = await readInvoice();
+    if (!latest?.invoice_payment) return invoice;
+    const currentInvoice = latest.invoice_payment;
+    if (
+      claim.data !== true ||
+      currentInvoice.account ||
+      currentInvoice.balance_minor === 0 ||
+      latest.shipping_status === 'cancelled'
+    ) {
+      return currentInvoice;
+    }
     await provisionCreditOrderDva({
       customerEmail: recipient.email,
       customerName: recipient.name,
       orderId,
+      signal: AbortSignal.timeout(25_000),
       supabase: db,
     });
     return (await readInvoice())?.invoice_payment ?? invoice;

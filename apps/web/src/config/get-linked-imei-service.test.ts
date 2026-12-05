@@ -6,6 +6,7 @@ describe('getLinkedImeiService', () => {
     ['#sim-lock', 'simLock'],
     ['#blacklist', 'blacklist'],
     ['#phone-model', 'basic'],
+    ['#icloud', 'icloud'],
     [' #SIM-LOCK ', 'simLock'],
     ['#%73im-lock?utm_source=email', 'simLock'],
     ['#blacklist#details', 'blacklist'],

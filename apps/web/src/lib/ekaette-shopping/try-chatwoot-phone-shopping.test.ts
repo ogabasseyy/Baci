@@ -114,6 +114,38 @@ it('hands control back to Chatwoot when the shared shopping turn fails', async (
   ).resolves.toBeNull();
 });
 
+it('keeps the selected configuration on a transient price check failure', async () => {
+  mock.run.mockRejectedValueOnce(new Error('Catalog timed out'));
+  const history = [
+    {
+      role: 'assistant' as const,
+      content: 'Phone options',
+      shoppingState: state,
+    },
+  ];
+  const failed = await tryChatwootPhoneShopping({
+    tenant,
+    history,
+    question: 'How much is it?',
+    deadlineMs: Date.now() + 15000,
+  });
+  expect(failed).toMatchObject({
+    ok: true,
+    shoppingState: state,
+    reply: { reply: expect.stringContaining('couldn’t check') },
+  });
+
+  mock.run.mockRejectedValueOnce(new Error('Catalog timed out'));
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history,
+      question: 'Show me a used Galaxy S24',
+      deadlineMs: Date.now() + 15000,
+    })
+  ).resolves.toBeNull();
+});
+
 it('hands off when the catalog was unavailable to the shopping turn', async () => {
   mock.run.mockResolvedValueOnce({
     reply: {

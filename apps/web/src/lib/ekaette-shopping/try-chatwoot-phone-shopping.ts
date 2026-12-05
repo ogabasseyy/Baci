@@ -7,6 +7,7 @@ import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { formatCurrency } from '@/lib/currency';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
+import { rechecksCurrentPhoneChoice } from './has-phone-shopping-follow-up';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
 export async function tryChatwootPhoneShopping(input: {
@@ -29,17 +30,36 @@ export async function tryChatwootPhoneShopping(input: {
       !isStorefrontShoppingAcknowledgement(preceding.content)
     );
   })?.shoppingState;
-  const turn = await runPhoneShoppingTurn({
-    tenant: input.tenant,
-    messages: [...input.history, { role: 'user', content: input.question }],
-    deadlineMs: input.deadlineMs,
-    signal: AbortSignal.timeout(left),
-    prior,
-    legacyFallback: true,
-  }).catch(() => null);
-  if (!turn) return null;
+  const failure: ChatAutoReplyResult | null =
+    prior && rechecksCurrentPhoneChoice(input.question)
+      ? {
+          ok: true,
+          reply: {
+            reply:
+              'I couldn’t check the price and stock just now. Say “try again” to recheck your selection.',
+            confidence: 1,
+            needsHuman: false,
+          },
+          shoppingState: prior,
+        }
+      : null;
+  const signal = AbortSignal.timeout(left);
+  let turn: Awaited<ReturnType<typeof runPhoneShoppingTurn>>;
+  try {
+    turn = await runPhoneShoppingTurn({
+      tenant: input.tenant,
+      messages: [...input.history, { role: 'user', content: input.question }],
+      deadlineMs: input.deadlineMs,
+      signal,
+      prior,
+      legacyFallback: true,
+    });
+  } catch {
+    return failure;
+  }
+  if (!turn) return signal.aborted ? failure : null;
   if (turn.reply.catalogChecked === false)
-    return { ok: false, reason: 'unavailable' };
+    return failure ?? { ok: false, reason: 'unavailable' };
   const cards = turn.reply.events
     .flatMap(({ products }) => products)
     .map((product) => {

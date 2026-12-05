@@ -27,3 +27,12 @@ it('keeps the comparison order and distinguishes variants of the same model', ()
     targets: [],
   });
 });
+
+it('retries the exact comparison choice the shopper just asked about', () => {
+  expect(
+    planShoppingFallback('Try again', selected, 'How much is the second one?')
+  ).toMatchObject({
+    intent: 'lookup',
+    targets: [{ model: 'iphone 15', reference: 1 }],
+  });
+});

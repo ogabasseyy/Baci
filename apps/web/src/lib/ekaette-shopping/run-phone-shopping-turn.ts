@@ -30,7 +30,10 @@ import { checkTenantRateLimit } from '@/lib/tenant-rate-limit';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
-import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
+import {
+  hasPhoneShoppingFollowUp,
+  isPhoneShoppingRetry,
+} from './has-phone-shopping-follow-up';
 import { planShoppingFallback } from './plan-shopping-fallback';
 import { planShoppingTurn } from './plan-shopping-turn';
 import {
@@ -133,7 +136,16 @@ export async function runPhoneShoppingTurn(input: {
   const plan =
     providerPlan ??
     (prior && !latestModels.length
-      ? planShoppingFallback(latest.content, prior)
+      ? planShoppingFallback(
+          latest.content,
+          prior,
+          messages
+            .slice(0, -1)
+            .findLast(
+              ({ role, content }) =>
+                role === 'user' && !isPhoneShoppingRetry(content)
+            )?.content
+        )
       : null);
   const historyIntent = plan
     ? (resolvePhoneIntent(messages) ?? undefined)

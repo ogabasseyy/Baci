@@ -9,6 +9,7 @@ import { useCart } from '@/hooks/use-cart';
 import type { Product } from '@/lib/products';
 import { readSantaMerchantSlug } from './read-santa-merchant-slug';
 import {
+  SantaChatAvailabilityError,
   type SantaDialogMessage,
   streamSantaReply,
 } from './stream-santa-reply';
@@ -207,10 +208,12 @@ export function useSantaChat(storefrontSlug?: string) {
       expectedMerchantSlug: storefrontSlug ?? merchantSlug,
       onMerchantSlug: handleMerchantSlug,
     })
-      .catch((err) => {
+      .catch((err: unknown) => {
         console.error('Santa chat error:', err);
         setError(
-          "Oh dear, my elves are telling me there's a bit of a snowstorm interfering with our connection."
+          err instanceof SantaChatAvailabilityError
+            ? err.message
+            : "Oh dear, my elves are telling me there's a bit of a snowstorm interfering with our connection."
         );
       })
       .finally(() => {

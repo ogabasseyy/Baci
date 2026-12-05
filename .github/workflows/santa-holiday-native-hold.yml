@@ -183,10 +183,10 @@ jobs:
           FILES
           )"
 
-          # This exact allowlist fits one 100-file page. Require that whole
-          # page, a matching count, and a unique record per path.
+          # gh --slurp emits one JSON document containing the REST pages.
+          # Read that single document, then unwrap its sole file page.
           if ! pages="$(timeout 25s gh api --paginate --slurp "$pull_endpoint/files?per_page=100" 2>/dev/null)" ||
-            ! jq -se --argjson count "$changed_files" --arg allowed "$allowed_files" '
+            ! jq -ne --argjson count "$changed_files" --arg allowed "$allowed_files" '
               def shared_export_only:
                 .status == "modified" and .additions == 1 and .deletions == 0
                 and (.patch | type == "string" and (
@@ -198,10 +198,11 @@ jobs:
                 and (has("previous_filename") | not)
                 and (.filename | IN($allowed | split("\n")[]))
                 and (if .filename == "packages/shared/package.json" then shared_export_only else true end);
-              select(length == 1) | .[0]
-              | select(type == "array" and length == 1) | .[0]
-              | type == "array" and length == $count and all(.[]; approved_file)
-                and ((map(.filename) | unique | length) == $count)
+              input as $pages
+              | isempty(inputs) and ($pages | type == "array" and length == 1)
+                and ($pages[0] | type == "array" and length == $count
+                  and all(.[]; approved_file)
+                  and ((map(.filename) | unique | length) == $count))
             ' <<<"$pages" >/dev/null 2>&1; then
             echo '::error::Could not confirm the complete approved #4682 file list.'
             exit 1

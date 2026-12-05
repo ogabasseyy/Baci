@@ -240,16 +240,24 @@ describe('streamSantaReply', () => {
     expect(options.onCartAction).not.toHaveBeenCalled();
   });
 
-  it('throws without dispatching cart actions when Santa errors', async () => {
+  it.each([
+    [429, 'Santa’s workshop is busy. Please try again in a moment.'],
+    [
+      503,
+      'Santa chat is unavailable right now. You can still ask a question on the campaign page.',
+    ],
+    [500, 'Failed to get response from Santa'],
+  ])('uses safe customer copy and dispatches no cart actions for status %s', async (status, expected) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(null, { status: 500 }))
+      vi.fn(async () =>
+        Response.json({ message: 'Internal provider error' }, { status })
+      )
     );
     const { options } = makeOptions();
 
-    await expect(streamSantaReply(options)).rejects.toThrow(
-      'Failed to get response from Santa'
-    );
+    await expect(streamSantaReply(options)).rejects.toThrow(expected);
+    expect(options.setMessages).not.toHaveBeenCalled();
     expect(options.onCartAction).not.toHaveBeenCalled();
     expect(options.onMerchantSlug).not.toHaveBeenCalled();
   });

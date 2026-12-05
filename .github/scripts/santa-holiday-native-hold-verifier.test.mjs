@@ -80,7 +80,10 @@ gh() {
     jq -ce --argjson index "$index" '.[$index - 1] | select(. != "error")' "$MOCK_PULLS"
   elif [[ "$*" == "api --paginate --slurp ${endpoint}/files?per_page=100" ]]; then
     printf 'files\\n' >> "$MOCK_CALLS"
-    jq -ce 'select(. != "error")' "$MOCK_FILES"
+    jq -ce 'select(. != "error")' "$MOCK_FILES" || return
+    if [[ -n "$MOCK_EXTRA_FILES_DOCUMENT" ]]; then
+      printf '%s\\n' "$MOCK_EXTRA_FILES_DOCUMENT"
+    fi
   else
     return 98
   fi
@@ -118,6 +121,7 @@ function verify({
         SANTA_HOLIDAY_NATIVE_HOLD_APPROVAL: approval,
         MOCK_CALLS: calls,
         MOCK_FILES: filesPath,
+        MOCK_EXTRA_FILES_DOCUMENT: '',
         MOCK_PULLS: pullsPath,
         ...environment,
       },
@@ -239,4 +243,12 @@ test('rejects partial, duplicate, renamed, unapproved, and expanded-package file
     assert.equal(result.status, 1, result.output);
     assert.deepEqual(result.calls, ['pull', 'files']);
   }
+});
+
+test('consumes one gh-slurped document containing the complete file page', () => {
+  const result = verify({
+    environment: { MOCK_EXTRA_FILES_DOCUMENT: JSON.stringify([[mobileRoute]]) },
+  });
+  assert.equal(result.status, 1, result.output);
+  assert.deepEqual(result.calls, ['pull', 'files']);
 });

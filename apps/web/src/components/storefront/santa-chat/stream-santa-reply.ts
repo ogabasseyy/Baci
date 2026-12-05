@@ -24,6 +24,17 @@ export interface StreamSantaReplyOptions {
   onMerchantSlug: (merchantSlug: string) => void;
 }
 
+export class SantaChatAvailabilityError extends Error {
+  constructor(status: 429 | 503) {
+    super(
+      status === 429
+        ? 'Santa’s workshop is busy. Please try again in a moment.'
+        : 'Santa chat is unavailable right now. You can still ask a question on the campaign page.'
+    );
+    this.name = 'SantaChatAvailabilityError';
+  }
+}
+
 // Module-scope helper: keeps throw-in-try out of the component body so
 // React Compiler can memoize SantaChatDialog.
 export async function streamSantaReply({
@@ -55,6 +66,9 @@ export async function streamSantaReply({
   });
 
   if (!response.ok) {
+    if (response.status === 429 || response.status === 503) {
+      throw new SantaChatAvailabilityError(response.status);
+    }
     const body: unknown =
       response.status === 409 ? await response.json().catch(() => null) : null;
     const notice = parseSantaWishWindowNotice(body);

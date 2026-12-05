@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { IMEI_DOCUMENT_CACHE_POLICY } from '../src/config/imei-document-cache-policy';
+import { withImeiVercelPrerenderBypass } from './imei-vercel-prerender-bypass';
+
+const existing = {
+  name: 'Framework metadata',
+  hasAll: [{ type: 'request.header', key: 'user-agent' }],
+};
+
+describe('Ogabassey IMEI Vercel prerender bypass', () => {
+  it('adds an auth-only rule without changing existing Vercel routes or rules', () => {
+    const config = {
+      version: 3,
+      routes: [{ handle: 'filesystem' }],
+      afterCacheBypass: [existing],
+    };
+    const updated = withImeiVercelPrerenderBypass(config);
+    const [rule] = updated.afterCacheBypass;
+    expect(updated.routes).toEqual(config.routes);
+    expect(updated.afterCacheBypass.slice(1)).toEqual([existing]);
+    expect(withImeiVercelPrerenderBypass(updated)).toEqual(updated);
+
+    expect(rule.hasAll).toEqual([
+      {
+        type: 'request.header',
+        key: 'cookie',
+        value: { re: expect.any(String) },
+      },
+      {
+        type: 'cache.response.header',
+        key: 'x-matched-path',
+        value: {
+          inc: [...IMEI_DOCUMENT_CACHE_POLICY.paths].map(
+            (path) => `/${IMEI_DOCUMENT_CACHE_POLICY.hostname}${path}`
+          ),
+        },
+      },
+    ]);
+    const cookie = new RegExp(rule.hasAll[0].value.re, 'i');
+    expect(cookie.test('theme=dark; sb-project-auth-token.0=test-value')).toBe(
+      true
+    );
+    expect(cookie.test('supabase-auth-token=test-value')).toBe(true);
+    expect(cookie.test('supabase-auth-token.1=test-value')).toBe(true);
+    expect(cookie.test('theme=dark')).toBe(false);
+    expect(cookie.test('sb-project-auth-token-code-verifier=test-value')).toBe(
+      false
+    );
+    expect(cookie.test('sb-project-auth-token=; theme=dark')).toBe(false);
+    expect(cookie.test('theme=sb-project-auth-token=test-value')).toBe(false);
+  });
+
+  it('rejects malformed output or a full rules array', () => {
+    expect(() => withImeiVercelPrerenderBypass({ version: 2 })).toThrow(
+      'version 3'
+    );
+    expect(() =>
+      withImeiVercelPrerenderBypass({ version: 3, afterCacheBypass: {} })
+    ).toThrow('array');
+    expect(() =>
+      withImeiVercelPrerenderBypass({
+        version: 3,
+        afterCacheBypass: [existing, existing, existing],
+      })
+    ).toThrow('three');
+  });
+});

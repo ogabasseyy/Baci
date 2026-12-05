@@ -1,5 +1,6 @@
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
-import { parseRequestedPhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
+import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
 
 const SHOPPING_CUE =
   /\b(?:how much|price|costs?|stock(?![ -]+market\b)|availability|available|left in store|capacity|storage|colou?rs?|condition|finishes|under warranty|worth (?:it|buying)|buys?|compare|comparison|vs\.?|versus|cheaper|cheapest|value for money|recommend\w*|pick|prefer|budget|afford|options?|(?:the )?(?:first|second|former|latter) (?:one|phone|model|option))\b/i;
@@ -10,22 +11,6 @@ const REFERENTIAL_QUESTION =
 
 const QUESTION_START =
   /^(?:who|what|why|when|where|which|how|is|are|can|could|do|does|did|should|would|will|was|were)\b/i;
-const RETRY = /^(?:please\s+)?(?:try|check)\s+again(?:\s+please)?[.!?\s]*$/i;
-const CURRENT_CHOICE =
-  '(?:it|they|both|that one|this one|the (?:first|second) one)';
-const CURRENT_STATUS = new RegExp(
-  `^(?:how much (?:is|are) ${CURRENT_CHOICE}|(?:is|are) ${CURRENT_CHOICE} (?:in stock|available)|what(?:'s| is) (?:its|their|the) price)[.!?\\s]*$`,
-  'i'
-);
-
-export function isPhoneShoppingRetry(text: string): boolean {
-  return RETRY.test(text.trim());
-}
-
-export function rechecksCurrentPhoneChoice(text: string): boolean {
-  return isPhoneShoppingRetry(text) || CURRENT_STATUS.test(text.trim());
-}
-
 export function hasPhoneShoppingFollowUp(text: string) {
   const question = text.trim();
   if (

@@ -6,15 +6,10 @@ import {
 import { hasNegatedPhoneSelection } from './has-negated-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { readBatteryHealthIntent } from './read-battery-health-intent';
+import { requestsPhoneListingFacts } from './requests-phone-listing-facts';
 
-const SHOPPING_REQUEST =
-  /\b(?:show|sell|buy|carry|stock|price|cost|available|availability|cheaper|looking\s+for|i\s+(?:need|want)|how\s+much|do\s+you\s+have)\b/i;
 const CAPABILITY_WITHOUT =
   /\b(?:charge|work|function|run|operate|connect|boot|power on)\s+without\b/i;
-
-export function requestsPhoneListingFacts(text: string): boolean {
-  return SHOPPING_REQUEST.test(text);
-}
 
 function hasUnverifiedNetworkSelection(text: string) {
   if (!/\b(?:[45]g|lte)\b/i.test(text)) return false;
@@ -41,10 +36,10 @@ export function hasUnsupportedPhoneSelection(
       requirement
     ) ||
     (/\bwithout\b/i.test(requirement) &&
-      (SHOPPING_REQUEST.test(requirement) ||
+      (requestsPhoneListingFacts(requirement) ||
         !CAPABILITY_WITHOUT.test(requirement))) ||
     hasNegatedPhoneSelection(text) ||
-    (SHOPPING_REQUEST.test(text) &&
+    (requestsPhoneListingFacts(text) &&
       (/\b(?:\d+\s*gb\s*(?:of\s+)?ram|(?:[1-9]|[12]\d|3[0-2])\s*gb\s*(?:of\s+)?memory)\b/i.test(
         text
       ) ||

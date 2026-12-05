@@ -1,10 +1,6 @@
 import { expect, it } from 'vitest';
-import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
-import {
-  preserveShoppingBudgets,
-  stripShoppingBudgetRemoval,
-} from './preserve-shopping-budgets';
+import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 
 it.each([
   'Show it again with no price limit',
@@ -26,15 +22,6 @@ const plan: ShoppingPlan = {
   budget,
   priority: 'stock',
 };
-
-it('does not require an amount when the shopper is removing a budget', () => {
-  const text = 'Ignore the budget for the first one; keep the second as before';
-  expect(
-    analyzeFastCatalogBudget(stripShoppingBudgetRemoval(text), 'NGN')
-  ).toMatchObject({
-    invalid: false,
-  });
-});
 
 it('clears prior limits only when the shopper removes them', () => {
   const prior = { version: 1 as const, targets, budget };

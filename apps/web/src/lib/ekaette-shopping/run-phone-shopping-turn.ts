@@ -9,7 +9,6 @@ import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-t
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
-import { requestsPhoneListingFacts } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from '@/app/api/chat/ogabassey-catalog-agent-budget';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
@@ -19,6 +18,7 @@ import {
 } from '@/app/api/chat/ogabassey-model-providers';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
+import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -32,17 +32,13 @@ import { checkTenantRateLimit } from '@/lib/tenant-rate-limit';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
-import {
-  hasPhoneShoppingFollowUp,
-  isPhoneShoppingRetry,
-} from './has-phone-shopping-follow-up';
+import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
+import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
 import { planShoppingFallback } from './plan-shopping-fallback';
 import { planShoppingTurn } from './plan-shopping-turn';
-import {
-  preserveShoppingBudgets,
-  stripShoppingBudgetRemoval,
-} from './preserve-shopping-budgets';
+import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 import { rankPhoneSpecs } from './rank-phone-specs';
+import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
 
 export async function runPhoneShoppingTurn(input: {
   messages: OgabasseyChatTurn[];

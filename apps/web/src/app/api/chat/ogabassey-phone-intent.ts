@@ -8,19 +8,18 @@ import {
 } from './fast-catalog-language';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
-import { isStandaloneNairaBudget } from './get-fast-catalog-budget-cues';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from './get-referenced-phone-comparison-clauses';
 import { hasSharedPhoneComparisonOptions } from './has-shared-phone-comparison-options';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { interruptsPhoneShoppingHistory } from './interrupts-phone-shopping-history';
+import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
 import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
-import {
-  parsePhoneOptions,
-  parseRequestedPhoneOptions,
-} from './ogabassey-phone-options';
+import { parsePhoneOptions } from './ogabassey-phone-options';
+import { parseRequestedPhoneOptions } from './parse-requested-phone-options';
+import { readPhoneOrdinals } from './read-phone-ordinals';
 import { shouldDeferPhoneIntent } from './should-defer-phone-intent';
 
 const COMPARE =
@@ -37,8 +36,6 @@ const CATALOG_LOOKUP =
 const COMPARISON_OPERAND =
   /\b(?:vs\.?|versus|against|than)\b|\b(?:and|or|with|to)\s+(?=[^.!?]{0,45}\d|(?:the\s+)?(?:pro(?:\s+max)?|ultra|max|plus|mini|air|edge|lite|fe|base\s+model)\b)/i;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
-const FIRST_ORDINAL = /\b(?:first|former)\b/i;
-const SECOND_ORDINAL = /\b(?:second|latter)\b/i;
 
 type Options = ReturnType<typeof parsePhoneOptions>;
 function hasOptions(options: Options) {
@@ -50,12 +47,6 @@ function hasOptions(options: Options) {
   );
 }
 
-export function phoneOrdinal(text: string) {
-  const first = FIRST_ORDINAL.test(text);
-  const second = SECOND_ORDINAL.test(text);
-  if (first !== second) return first ? 0 : 1;
-}
-
 export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   if (messages.at(-1)?.role !== 'user') return null;
   const turns = messages
@@ -65,9 +56,8 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     turns.at(-1)?.content.trim() ?? ''
   );
   const mentions = matchOgabasseyPhoneModels(latest);
-  const ordinal = phoneOrdinal(latest);
-  const bothOrdinals =
-    FIRST_ORDINAL.test(latest) && SECOND_ORDINAL.test(latest);
+  const { first, second, index: ordinal } = readPhoneOrdinals(latest);
+  const bothOrdinals = first && second;
   if (shouldDeferPhoneIntent(latest, mentions.length > 0)) return null;
   const standaloneBudget = isStandaloneNairaBudget(latest);
   const budgetRefinement =
@@ -110,6 +100,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   if (displayedPhone && !models.length) models.push(displayedPhone.model);
   const refinements = parseRequestedPhoneOptions(latest);
   const referencesPhone =
+    hasOptions(refinements) ||
     DETAIL.test(latest) ||
     CATALOG_LOOKUP.test(latest) ||
     Boolean(topic) ||
@@ -171,7 +162,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       )
         break;
       if (!named.length) {
-        const reference = phoneOrdinal(prior.content);
+        const reference = readPhoneOrdinals(prior.content).index;
         if (bothOrdinals && reference !== undefined) continue;
         if (
           priorOrdinal !== undefined &&

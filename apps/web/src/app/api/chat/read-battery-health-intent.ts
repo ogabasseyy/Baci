@@ -1,3 +1,5 @@
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+
 const BATTERY_HEALTH = /\bbattery[ -]+health\b/i;
 const SELECTION = /\b(?:with|want|need|must have|require)\s+[^.!?;]{0,30}$/i;
 const THRESHOLD_AFTER =
@@ -9,11 +11,18 @@ const SHOPPING_CUE =
 export function readBatteryHealthIntent(text: string) {
   const mention = BATTERY_HEALTH.exec(text);
   if (!mention) return undefined;
-  const before = text.slice(Math.max(0, mention.index - 55), mention.index);
+  const prefix = text.slice(0, mention.index);
+  const before = prefix.slice(-55);
   const after = text.slice(mention.index + mention[0].length);
   const threshold =
     THRESHOLD_BEFORE.test(before) || THRESHOLD_AFTER.test(after);
-  return SHOPPING_CUE.test(before) && (SELECTION.test(before) || threshold)
+  const [model] = matchOgabasseyPhoneModels(prefix);
+  const namedSelection =
+    model &&
+    /^\s*(?:(?:a|an|the|apple)\s+)*$/i.test(prefix.slice(0, model.start));
+  const selection = SELECTION.test(before);
+  return (SHOPPING_CUE.test(before) && (selection || threshold)) ||
+    (namedSelection && selection && threshold)
     ? 'requirement'
     : 'question';
 }

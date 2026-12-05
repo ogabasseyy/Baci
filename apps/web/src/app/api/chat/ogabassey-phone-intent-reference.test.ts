@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
 
+it('applies a short color refinement to the phone in older transcript-only chats', () => {
+  const choice = resolvePhoneIntent([
+    { role: 'user', content: 'Show me iPhone 15' },
+    { role: 'user', content: 'I need blue' },
+  ]);
+  expect(choice?.targets).toEqual(['iphone 15']);
+  expect(choice?.selectionFor('iphone 15').colors).toEqual(['blue']);
+});
+
 const user = (content: string) => ({ role: 'user' as const, content });
 
 it.each([

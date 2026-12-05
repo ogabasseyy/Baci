@@ -1,3 +1,4 @@
+import { isPhoneOptionExcluded } from './is-phone-option-excluded';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const REFERENCE =
@@ -21,7 +22,11 @@ export function getPhoneOptionAttachment(
       end: index + reference.length,
     })),
   ];
-  const standalone = STANDALONE.test(omitOptions(text));
+  const refinement = omitOptions(text).replace(
+    /^\s*(?:i|we)\s+(?:want|need|prefer|would like)\b/i,
+    ''
+  );
+  const standalone = STANDALONE.test(refinement);
   return (start: number, end: number): boolean => {
     if (isPhoneOptionExcluded(text.slice(0, start))) return false;
     return (
@@ -44,5 +49,3 @@ export function getPhoneOptionAttachment(
     );
   };
 }
-
-import { isPhoneOptionExcluded } from './is-phone-option-excluded';

@@ -7,7 +7,7 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
-import { referencesPreviousComparison } from './preserve-shopping-budgets';
+import { referencesPreviousComparison } from './references-previous-comparison';
 import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
 
 function sameOptions(

@@ -10,6 +10,7 @@ import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenc
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { referencesPreviousComparison } from './references-previous-comparison';
 
 const REFERENCED_CEILING =
   /\b(first|second|former|latter)(?:\s+(?:one|phone|option|model))?(?:\s*[,;:]\s*|\s+)(?:(?:keep|cap|limit)\s+(?:it\s+)?|(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?=under\b|below\b|within\b|up to\b|less than\b|at most\b|no more than\b)/gi;
@@ -19,16 +20,6 @@ const NAMED_CEILING =
   /^\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?:under|below|within|up to|less than|at most|no more than)\b/i;
 const KEEP_OTHER_TARGET =
   /\b(?:keep|leave)\s+(?:the\s+)?(?:first|second|former|latter)(?:\s+(?:one|phone|model|option))?\s+(?:as before|as is|unchanged)\b/i;
-
-export function stripShoppingBudgetRemoval(text: string) {
-  return text.replace(CLEAR_SHOPPING_BUDGET, '');
-}
-
-export function referencesPreviousComparison(text: string) {
-  return /\b(?:compare (?:them|both)|which of (?:them|(?:the )?two|both))\b/i.test(
-    text
-  );
-}
 
 function referenceIndex(label: string) {
   return /^(?:first|former)$/i.test(label) ? 0 : 1;

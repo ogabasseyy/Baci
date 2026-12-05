@@ -7,7 +7,7 @@ import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { formatCurrency } from '@/lib/currency';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
-import { rechecksCurrentPhoneChoice } from './has-phone-shopping-follow-up';
+import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
 export async function tryChatwootPhoneShopping(input: {

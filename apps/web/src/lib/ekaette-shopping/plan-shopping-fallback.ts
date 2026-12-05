@@ -1,13 +1,9 @@
-import {
-  phoneOrdinal,
-  resolvePhoneIntent,
-} from '@/app/api/chat/ogabassey-phone-intent';
+import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
+import { readPhoneOrdinals } from '@/app/api/chat/read-phone-ordinals';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import {
-  isPhoneShoppingRetry,
-  rechecksCurrentPhoneChoice,
-} from './has-phone-shopping-follow-up';
+import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
+import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 
 export function planShoppingFallback(
   latest: string,
@@ -33,7 +29,8 @@ export function planShoppingFallback(
   ]);
   if (!intent) return null;
   const { targets } = intent;
-  const ordinal = targets.length === 1 ? phoneOrdinal(question) : undefined;
+  const ordinal =
+    targets.length === 1 ? readPhoneOrdinals(question).index : undefined;
   return {
     intent: !targets.length
       ? 'clarify'

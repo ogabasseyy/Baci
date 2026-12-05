@@ -1,13 +1,12 @@
+import { ekaettePhoneOptionPatterns } from '@/config/ekaette-phone-option-patterns';
 import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { getPhoneOptionAttachment } from './get-phone-option-attachment';
 import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { NEW_PHONE_CONDITION } from './new-phone-condition-pattern';
 import { normalizePhoneStorageUnits } from './normalize-phone-storage-units';
+import { omitPhoneOptions } from './omit-phone-options';
 
-const STORAGE =
-  /\b((?:\d{1,5}(?:\.\d+)?\s*\/\s*)*\d{1,5}(?:\.\d+)?)\s*([gt]b)\b/gi;
-const COLOR =
-  /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific|sapphire)\s+blue|(?:midnight|alpine|forest|jade)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian|onyx)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks|under|below|within)\b`;
 const COLOR_STOP = new RegExp(COLOR_STOP_WORD, 'iu');
 const COLOR_VALUE = String.raw`(?!${COLOR_STOP_WORD})[\p{L}]+(?:[ -](?!${COLOR_STOP_WORD})[\p{L}]+){0,2}`;
@@ -22,8 +21,6 @@ const TECHNICAL_COLOR_PHRASE =
   /^[\s-]+(?:flags?|light|balance|noise|pixels?|levels?|lines?|tint|shift|eye|screen\s+(?:of|issue))\b/i;
 const MONOCHROME_PHOTOGRAPHY =
   /\bblack(?:[ -]+and[ -]+|\s*&\s*)white\s+(?:photograph\w*|photos?|images?|portraits?)\b/gi;
-const NEW_CONDITION =
-  /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/gi;
 const NEW_BEFORE_MODEL = /\b(?:brand[ -]+)?new\s+(?:apple\s+)?$/i;
 const MODEL_FEATURE =
   /^\s*(?:['’]s\s+)?\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|screens?|colors?|colours?)\b/i;
@@ -41,16 +38,6 @@ const CLEAR_AXIS = new RegExp(
   String.raw`\b(?:(?:any|whatever|(?:don['’]t|do not)\s+care\s+about(?:\s+the)?)\s+${AXIS}|${AXIS}\s+(?:doesn['’]t|does not)\s+matter)\b`,
   'gi'
 );
-
-function omitPhoneOptions(text: string) {
-  return normalizePhoneStorageUnits(text)
-    .replace(STORAGE, ' ')
-    .replace(COLOR, ' ')
-    .replace(
-      /\b(?:brand[ -]+new|new|like[ -]+new|used|pre[ -]?owned|second[ -]?hand|open[ -]?box)\b/gi,
-      ' '
-    );
-}
 
 function readAttachedFinish(
   text: string,
@@ -71,39 +58,14 @@ function readAttachedFinish(
   return attached(modifiedStart, end) ? [text.slice(modifiedStart, end)] : [];
 }
 
-export function hasRequestedPhoneFinish(text: string, finish: string) {
-  if (!/^[\p{L} -]{2,32}$/u.test(finish)) return false;
-  const expected = finish.toLowerCase().match(/\p{L}+/gu);
-  if (!expected) return false;
-  const attach = getPhoneOptionAttachment(text, omitPhoneOptions);
-  const words = Array.from(text.matchAll(/\p{L}+/gu));
-  return words.some((first, index) => {
-    let end = first.index;
-    for (const [offset, expectedWord] of expected.entries()) {
-      const next = words[index + offset];
-      if (!next || !/^[ -]*$/.test(text.slice(end, next.index))) return false;
-      const actual = next[0].toLowerCase();
-      if (
-        actual !== expectedWord &&
-        !(expectedWord === 'gray' && actual === 'grey')
-      )
-        return false;
-      end = next.index + next[0].length;
-    }
-    return attach(first.index, end);
-  });
-}
-
-export function parseRequestedPhoneOptions(text: string) {
-  return parsePhoneOptions(text, true);
-}
-
 export function parsePhoneOptions(text: string, requireAttachment = false) {
   const storageText = normalizePhoneStorageUnits(text);
   const storageAttached = requireAttachment
     ? getPhoneOptionAttachment(storageText, omitPhoneOptions)
     : undefined;
-  const capacities = [...storageText.matchAll(STORAGE)];
+  const capacities = [
+    ...storageText.matchAll(ekaettePhoneOptionPatterns.storage),
+  ];
   const storage = capacities.flatMap((match, index) => {
     const before = storageText.slice(0, match.index);
     const end = match.index + match[0].length;
@@ -167,22 +129,24 @@ export function parsePhoneOptions(text: string, requireAttachment = false) {
       ? acceptsList
         ? explicit[1].split(new RegExp(COLOR_SEPARATOR, 'iu'))
         : []
-      : [...colorText.matchAll(COLOR)].flatMap((match) => {
-          if (
-            TECHNICAL_COLOR_PHRASE.test(
-              colorText.slice(match.index + match[0].length)
-            )
-          )
-            return [];
-          return colorAttached
-            ? readAttachedFinish(
-                colorText,
-                match.index,
-                match[0],
-                colorAttached
+      : [...colorText.matchAll(ekaettePhoneOptionPatterns.color)].flatMap(
+          (match) => {
+            if (
+              TECHNICAL_COLOR_PHRASE.test(
+                colorText.slice(match.index + match[0].length)
               )
-            : [match[0]];
-        })
+            )
+              return [];
+            return colorAttached
+              ? readAttachedFinish(
+                  colorText,
+                  match.index,
+                  match[0],
+                  colorAttached
+                )
+              : [match[0]];
+          }
+        )
   ).map((color) => color.toLowerCase().replace('grey', 'gray'));
   const conditionText = normalizeCatalogModelPunctuation(text)
     .replace(LIKE_VERB_BEFORE_NEW, ' ')
@@ -203,7 +167,7 @@ export function parsePhoneOptions(text: string, requireAttachment = false) {
         /\b(?:what(?:['’]s|\s+is)\s+|like[ -]+)new\b/gi,
         ''
       ),
-      NEW_CONDITION,
+      NEW_PHONE_CONDITION,
       requireAttachment
     )
       ? ['new']

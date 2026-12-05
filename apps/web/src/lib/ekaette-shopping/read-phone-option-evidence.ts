@@ -1,3 +1,4 @@
+import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 
@@ -44,5 +45,3 @@ export function readPhoneOptionEvidence(
     ),
   };
 }
-
-import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';

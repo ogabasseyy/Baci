@@ -3,25 +3,23 @@ import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-c
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
+import { hasRequestedPhoneFinish } from '@/app/api/chat/has-requested-phone-finish';
 import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/has-shared-phone-comparison-options';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
-import {
-  hasRequestedPhoneFinish,
-  parsePhoneOptions,
-  parseRequestedPhoneOptions,
-} from '@/app/api/chat/ogabassey-phone-options';
+import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 import {
   type ShoppingPlan,
   shoppingPlanSchema,
 } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
-import { referencesPreviousComparison } from './preserve-shopping-budgets';
 import {
   phoneOptionWords,
   readPhoneOptionEvidence,
 } from './read-phone-option-evidence';
+import { referencesPreviousComparison } from './references-previous-comparison';
 
 const FIRST =
   /\b(?:the first|first (?:one|phone|model|option)|former|first(?=[\s.?!]*$))\b/i;

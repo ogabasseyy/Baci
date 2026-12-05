@@ -6,6 +6,8 @@ it.each([
   ['What does a battery health of 90% mean?', 'question'],
   ['What is wrong with a battery health of 85%?', 'question'],
   ['Find a used iPhone with at least 90% battery health.', 'requirement'],
+  ['iPhone 15 with at least 90% battery health', 'requirement'],
+  ['What is wrong with an iPhone 15 with 85% battery health?', 'question'],
   ['I want an iPhone with good battery health', 'requirement'],
   ['Can you find a phone with battery health above 90%?', 'requirement'],
   ['How long does the battery last?', undefined],

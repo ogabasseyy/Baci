@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MerchantContext } from '@/hooks/merchant/merchant-context';
+import type { MerchantContextType } from '@/hooks/merchant/types';
 import { CartProvider, useCart } from './use-cart';
 
 type AddToCartProduct = Parameters<ReturnType<typeof useCart>['addToCart']>[0];
@@ -69,6 +71,45 @@ describe('useCart - Validation', () => {
     category_id: 'cat-1',
     sku: 'SKU-1',
   };
+
+  it('rejects a Santa add after the cart switches merchants in the same event', async () => {
+    const merchant = {
+      merchant: { slug: 'winter-store', payout_currency: 'NGN' },
+      loading: false,
+    } as MerchantContextType;
+    const { result } = renderHook(() => useCart(), {
+      wrapper: ({ children }) => (
+        <MerchantContext.Provider value={merchant}>
+          <CartProvider merchantSlug="winter-store" deferValidationUntilIdle>
+            {children}
+          </CartProvider>
+        </MerchantContext.Provider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+    const options = {
+      santaOffer: {
+        productId: mockProduct.id,
+        slug: mockProduct.slug,
+        name: mockProduct.name,
+        catalogPrice: 100,
+        grantedPrice: 98,
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    };
+    act(() => {
+      result.current.setMerchantSlug('another-store');
+      expect(
+        result.current.addToCart(
+          { ...mockProduct, max_discount_percentage: 2 } as AddToCartProduct,
+          1,
+          options
+        )
+      ).toBe('rejected');
+    });
+    expect(result.current.cart).toEqual([]);
+  });
 
   it('removes ghost products and updates prices', async () => {
     // Setup initial cart with 2 products

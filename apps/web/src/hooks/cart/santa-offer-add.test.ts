@@ -35,7 +35,12 @@ describe('canAddSantaOffer', () => {
     ).toBe(false);
   });
 
-  it('rejects the same numeric amount in a different cart currency', () => {
-    expect(canAddSantaOffer(offer, product, 1, false, 'USD')).toBe(false);
+  it.each([
+    'USD',
+    null,
+    undefined,
+    '',
+  ])('rejects the quote when the cart currency is %s', (currency) => {
+    expect(canAddSantaOffer(offer, product, 1, false, currency)).toBe(false);
   });
 });

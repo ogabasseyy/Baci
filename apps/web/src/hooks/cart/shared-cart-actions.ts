@@ -21,7 +21,10 @@ import {
 } from './shared-cart-reducer';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
 
-export function createCartActions(context: SharedCartRuntime) {
+export function createCartActions(
+  context: SharedCartRuntime,
+  merchantCurrency?: string | null
+) {
   const { enabled, dispatch, stateRef, generationRef, tempCounterRef } =
     context;
 
@@ -63,7 +66,7 @@ export function createCartActions(context: SharedCartRuntime) {
         product,
         quantity,
         current.display.some((line) => line.id === product.id),
-        current.confirmed?.currency
+        current.confirmed?.currency ?? merchantCurrency
       )
     )
       return;

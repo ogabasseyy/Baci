@@ -3,6 +3,17 @@ import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import { santaMinorUnits } from '@/lib/chatwoot/santa-price-terms';
 import type { Product } from '@/lib/products';
 
+export function resolveSantaMerchantCurrency(
+  merchant:
+    | { slug?: string; payout_currency?: string | null }
+    | null
+    | undefined,
+  cartSlug: string | null
+): string | null {
+  if (!cartSlug || merchant?.slug !== cartSlug) return null;
+  return merchant.payout_currency?.trim().toUpperCase() || null;
+}
+
 /** Santa prices one fresh catalog unit. Existing lines keep their own prices. */
 export function canAddSantaOffer(
   offer: SantaWishOffer,
@@ -18,7 +29,7 @@ export function canAddSantaOffer(
   > & { max_discount_percentage?: number },
   quantity: number,
   existingProduct: boolean,
-  currency?: string | null
+  currency: string | null | undefined
 ): boolean {
   return (
     quantity === 1 &&
@@ -27,7 +38,8 @@ export function canAddSantaOffer(
     (product.minimum_order_quantity ?? 1) <= 1 &&
     offer.productId === product.id &&
     offer.slug === product.slug &&
-    (!currency || offer.currency === currency) &&
+    Boolean(currency) &&
+    offer.currency === currency &&
     (product.manage_stock === false || (product.stock ?? 0) > 0) &&
     offer.catalogPrice === product.price &&
     offer.grantedPrice <= product.price &&

@@ -1,6 +1,12 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { CartContext, useCart, useCartSafe } from '@/hooks/cart/cart-context';
 import {
   findMatchingCartLineIndex,
@@ -37,7 +43,10 @@ import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { logger } from '@/lib/logger';
 import type { Product } from '@/lib/products';
 import { projectDefaultVariantProduct } from './cart/project-default-variant-product';
-import { canAddSantaOffer } from './cart/santa-offer-add';
+import {
+  canAddSantaOffer,
+  resolveSantaMerchantCurrency,
+} from './cart/santa-offer-add';
 
 interface CartProviderProps {
   children: ReactNode;
@@ -72,6 +81,7 @@ export const CartProvider = ({
   const [merchantSlug, setMerchantSlugState] = useState<string | null>(
     initialMerchantSlug
   );
+  const merchantSlugRef = useRef(merchantSlug);
   const [userId, setUserId] = useState<string | null>(initialUserId);
   const [isHydrated, setIsHydrated] = useState(false);
   const [isValidationActivated, setIsValidationActivated] = useState(
@@ -90,6 +100,9 @@ export const CartProvider = ({
   const lastValidatedCartHashRef = useRef<string>('');
 
   const merchantContext = useMerchantSafe();
+  useLayoutEffect(() => {
+    merchantSlugRef.current = merchantSlug;
+  }, [merchantSlug]);
 
   // Re-sync the slug/user/cart when the identifying props change after the
   // initial hydration. Adjusting during render (a prev-prop comparison) avoids
@@ -347,6 +360,10 @@ export const CartProvider = ({
         : product;
     const santaOffer = normalizedOptions?.santaOffer;
     const contextMerchant = merchantContext?.merchant;
+    const currency = resolveSantaMerchantCurrency(
+      contextMerchant,
+      merchantSlugRef.current
+    );
     if (
       santaOffer &&
       !canAddSantaOffer(
@@ -354,9 +371,7 @@ export const CartProvider = ({
         productForCart,
         quantity,
         cart.some((line) => line.id === productForCart.id),
-        contextMerchant?.slug === merchantSlug
-          ? contextMerchant?.payout_currency
-          : undefined
+        currency
       )
     )
       return 'rejected';
@@ -399,7 +414,8 @@ export const CartProvider = ({
           santaOffer,
           productForCart,
           quantity,
-          prev.some((line) => line.id === productForCart.id)
+          prev.some((line) => line.id === productForCart.id),
+          resolveSantaMerchantCurrency(contextMerchant, merchantSlugRef.current)
         )
       )
         return prev;
@@ -557,12 +573,14 @@ export const CartProvider = ({
 
   const clearCart = () => {
     setCart([]);
+    merchantSlugRef.current = null;
     setMerchantSlugState(null);
     saveMerchantSlugToStorage(null);
     logger.info({ message: 'Cart cleared' });
   };
 
   const setMerchantSlug = (slug: string) => {
+    merchantSlugRef.current = slug;
     setMerchantSlugState(slug);
     saveMerchantSlugToStorage(slug);
   };

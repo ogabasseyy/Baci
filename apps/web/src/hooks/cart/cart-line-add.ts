@@ -21,6 +21,7 @@ export interface StorefrontCartLineAddInput {
   product: Product;
   productForCart: Product;
   normalizedOptions?: AddToCartOptions;
+  currency?: string | null;
   quantity: number;
   lineInstanceId?: string;
   caps: SimpleLineAddCaps;
@@ -40,6 +41,7 @@ export function applyStorefrontCartLineAdd({
   product,
   productForCart,
   normalizedOptions,
+  currency,
   quantity,
   lineInstanceId,
   caps,
@@ -52,7 +54,8 @@ export function applyStorefrontCartLineAdd({
       santaOffer,
       productForCart,
       quantity,
-      previousCart.some((line) => line.id === productForCart.id)
+      previousCart.some((line) => line.id === productForCart.id),
+      currency
     )
   ) {
     return previousCart;

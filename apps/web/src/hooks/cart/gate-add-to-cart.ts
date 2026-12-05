@@ -18,24 +18,10 @@ interface GatedAdd {
 export function gateAddToCart(
   product: Product,
   options?: AddToCartOptions,
-  context?: {
-    merchant?: { slug?: string; payout_currency?: string | null } | null;
-    cartSlug: string | null;
-  }
+  currency?: string | null
 ): GatedAdd | null {
   const offer = options?.santaOffer;
-  if (
-    offer &&
-    !canAddSantaOffer(
-      offer,
-      product,
-      1,
-      false,
-      context?.merchant?.slug === context?.cartSlug
-        ? context?.merchant?.payout_currency
-        : undefined
-    )
-  )
+  if (offer && !canAddSantaOffer(offer, product, 1, false, currency))
     return null;
 
   const defaultVariantSelection =

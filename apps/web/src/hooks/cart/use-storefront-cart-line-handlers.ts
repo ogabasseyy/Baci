@@ -17,6 +17,7 @@ import type {
 } from './cart-types';
 import { countAddedUnits } from './count-added-units';
 import { gateAddToCart } from './gate-add-to-cart';
+import { resolveSantaMerchantCurrency } from './santa-offer-add';
 import { trackCartAdd } from './track-cart-add';
 import type { useStorefrontCartDelegation } from './use-storefront-cart-delegation';
 
@@ -84,14 +85,13 @@ export function useStorefrontCartLineHandlers({
   ): AddToCartOutcome => {
     if (awaitingTenantBindingRef?.current) return 'rejected';
     const contextMerchant = merchantContext?.merchant;
-    const gated = gateAddToCart(product, options, {
-      merchant: contextMerchant,
-      cartSlug: merchantSlugRef.current,
-    });
+    const currency = delegated
+      ? delegatedActions.cartCurrency
+      : resolveSantaMerchantCurrency(contextMerchant, merchantSlugRef.current);
+    const gated = gateAddToCart(product, options, currency);
     if (!gated) return 'rejected';
     const productForCart = gated.product;
     const normalizedOptions = gated.options;
-
     if (delegated) {
       const sentQuantity = delegatedActions.addToCart(
         productForCart,
@@ -119,7 +119,6 @@ export function useStorefrontCartLineHandlers({
       offerId: normalizedOptions?.offerId,
       stock: productForCart.stock,
     });
-
     // The add-time assurance default must match the toggle the line
     // items render (see the shared setting resolver): a definite slug
     // mismatch forces the default off rather than charging a fee with
@@ -137,6 +136,7 @@ export function useStorefrontCartLineHandlers({
       product,
       productForCart,
       normalizedOptions,
+      currency,
       quantity,
       caps: addCaps,
       assurance: {

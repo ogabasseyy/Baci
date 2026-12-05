@@ -47,6 +47,8 @@ export interface UseSharedCartResult {
    */
   ownCart?: SharedCartDisplayItem[];
   cartId: string | null;
+  /** From this tab's snapshot or the bound merchant while provisioning. */
+  cartCurrency?: string | null;
   version: number | null;
   isTerminal: boolean;
   cartCount: number;

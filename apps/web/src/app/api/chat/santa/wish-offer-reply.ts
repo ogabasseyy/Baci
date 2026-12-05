@@ -11,7 +11,7 @@ import { formatAmountInCurrency } from '@/lib/resolve-merchant-currency';
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 
 const LEGACY_OFFER_REPLY =
-  'Santa found an offer for you. Open Santa on ogabassey.com to see the checkout price.';
+  'Santa found an offer for you. Open Santa on this store’s website to see the checkout price.';
 
 // Without a verified offer we can still converse, but the model must not
 // quote an amount, expose deal terms, or promise a free product.

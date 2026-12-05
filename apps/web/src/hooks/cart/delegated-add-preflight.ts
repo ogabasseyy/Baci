@@ -24,7 +24,8 @@ export function planDelegatedAddQuantity(
   product: Product,
   quantity: number,
   options?: AddToCartOptions,
-  groupDealActive = false
+  groupDealActive = false,
+  currency?: string | null
 ): number {
   const productRecord = product as unknown as Record<string, unknown>;
   const isVoucherProduct = Boolean(
@@ -43,7 +44,8 @@ export function planDelegatedAddQuantity(
       options.santaOffer,
       product,
       quantity,
-      display.some((line) => line.id === product.id)
+      display.some((line) => line.id === product.id),
+      currency
     )
   )
     return 0;

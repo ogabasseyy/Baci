@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MerchantContext } from '@/hooks/merchant/merchant-context';
+import type { MerchantContextType } from '@/hooks/merchant/types';
 import { useCart } from './cart-context';
 import { clearCartStorage } from './cart-persistence';
 import {
@@ -61,6 +63,11 @@ function delegatedWrapper(extra: Record<string, unknown> = {}) {
   };
 }
 
+const localMerchant = {
+  merchant: { slug: SLUG, payout_currency: 'NGN' },
+  loading: false,
+} as MerchantContextType;
+
 function validateCalls(): string[] {
   return vi
     .mocked(global.fetch)
@@ -119,11 +126,56 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
 
   const santaProduct = () => ({ ...product(), max_discount_percentage: 2 });
 
-  it('adds one Santa unit at the offered price in the local cart', async () => {
+  it('rejects a Santa offer when the local cart has no merchant currency', async () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <StorefrontCartProvider merchantSlug={SLUG}>
         {children}
       </StorefrontCartProvider>
+    );
+    const { result } = renderHook(() => useCart(), { wrapper });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+    });
+    expect(result.current.cart).toEqual([]);
+  });
+
+  it('rejects a Santa offer in a delegated cart with a different currency', async () => {
+    mockAdopted([], 3);
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValue({
+      ok: true,
+      warnings: [],
+      snapshot: snapshot({ currency: 'USD', version: 3 }),
+    });
+    const Provider = delegatedWrapper();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <MerchantContext.Provider value={localMerchant}>
+        <Provider>{children}</Provider>
+      </MerchantContext.Provider>
+    );
+    const { result } = renderHook(() => useCart(), { wrapper });
+    await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(3));
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+    });
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
+
+  it('adds one Santa unit at the offered price in the local cart', async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <MerchantContext.Provider value={localMerchant}>
+        <StorefrontCartProvider merchantSlug={SLUG}>
+          {children}
+        </StorefrontCartProvider>
+      </MerchantContext.Provider>
     );
     const { result } = renderHook(() => useCart(), { wrapper });
     await waitFor(() => expect(result.current.isHydrated).toBe(true));

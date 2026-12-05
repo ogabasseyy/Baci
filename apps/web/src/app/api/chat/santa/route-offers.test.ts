@@ -73,14 +73,19 @@ describe('Santa verified offer replies', () => {
     expect(result.reply).not.toMatch(/95,000|99,000|ACTION/);
   });
 
-  it('keeps older clients on buffered text without an unchecked price or action', async () => {
+  it('keeps older clients on their storefront without an unchecked price or action', async () => {
     const response = await POST(wishRequest('text/plain'));
 
     expect(response.headers.get('content-type')).toBe(
       'text/plain; charset=utf-8'
     );
     const reply = await response.text();
-    expect(reply).toContain('checkout');
+    expect(response.headers.get('x-baci-santa-merchant-slug')).toBe(
+      'demo-store'
+    );
+    expect(reply).toBe(
+      'Santa found an offer for you. Open Santa on this store’s website to see the checkout price.'
+    );
     expect(reply).not.toMatch(/95,000|98,000|ACTION/);
   });
 

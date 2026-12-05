@@ -9,7 +9,6 @@ import {
   provisionQuizEdgeRooms,
   type QuizEdgeLaunchConfig,
   type QuizSettlementVersion,
-  rollbackQuizEdgeDraftBackendMode,
 } from '@/lib/quiz/quiz-edge-provision';
 
 export type QuizEdgeLaunchOutcome =
@@ -104,8 +103,8 @@ export function resolveAlreadyLaunchedEdgeResult(
 
 /**
  * Provisions Cloudflare Edge rooms BEFORE launch commits. Returns `null` when
- * the caller should proceed to launch, or a terminal `QuizEdgeLaunchOutcome`
- * (idempotent success or failure).
+ * a scheduled launch can proceed, the pinned timing for immediate launch,
+ * or a terminal idempotent success or failure.
  */
 export async function prepareEdgeRoomsBeforeLaunch(args: {
   eventId: string;
@@ -114,7 +113,11 @@ export async function prepareEdgeRoomsBeforeLaunch(args: {
   launchConfig: QuizEdgeLaunchConfig;
   merchantId: string;
   supabase: QuizSupabaseClient;
-}): Promise<QuizEdgeLaunchOutcome | null> {
+}): Promise<
+  | QuizEdgeLaunchOutcome
+  | { preparedTiming: { startsAt: string; endsAt: string } }
+  | null
+> {
   if (!isQuizEdgeProvisioningConfigured()) {
     return {
       code: 'QUIZ_EDGE_NOT_CONFIGURED',
@@ -132,7 +135,10 @@ export async function prepareEdgeRoomsBeforeLaunch(args: {
     merchantId: args.merchantId,
     supabase: args.supabase,
   });
-  if (provisioned.ok) return null;
+  if (provisioned.ok)
+    return provisioned.preparedTiming
+      ? { preparedTiming: provisioned.preparedTiming }
+      : null;
 
   if (provisioned.code === 'QUIZ_EVENT_NOT_DRAFT') {
     const alreadyLaunched = await findLaunchedMerchantQuizWithBackendV2({
@@ -185,23 +191,4 @@ export async function resolveLateEdgeLaunchFallback(args: {
     });
   }
   return resolved;
-}
-
-export async function rollbackEdgeDraftAndAnnotateFailure(args: {
-  eventId: string;
-  failure: { code: string; message: string; ok: false };
-  merchantId: string;
-  supabase: QuizSupabaseClient;
-}): Promise<{ code: string; message: string; ok: false }> {
-  const rolledBack = await rollbackQuizEdgeDraftBackendMode({
-    eventId: args.eventId,
-    merchantId: args.merchantId,
-    supabase: args.supabase,
-  });
-  return rolledBack
-    ? args.failure
-    : {
-        ...args.failure,
-        message: `${args.failure.message} Automatic Edge draft reset also failed.`,
-      };
 }

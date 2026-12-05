@@ -261,7 +261,10 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     });
   }
 
-  await runBestEffortQuizEdgeSync(client);
+  await runBestEffortQuizEdgeSync(client, undefined, {
+    paceIdle: deadlineMode === 'database-clock',
+    force: hasLocalMutationOrFailure || hasExternalMutationSinceLastTick,
+  });
 
   if (summary.failed > 0) {
     return {

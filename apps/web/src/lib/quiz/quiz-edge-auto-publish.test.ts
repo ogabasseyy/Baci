@@ -166,4 +166,35 @@ describe('syncFinalizedEdgeQuizShards', () => {
     );
     expect(postCalls).toHaveLength(0);
   });
+  it('confirms idle only after an empty scan from the start of the durable cursor', async () => {
+    const client = createMockQuizAutoPublishSupabase({
+      events: [],
+      results: [],
+      customers: [],
+      awards: [],
+    });
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ cursor: '2026-12-01T09:15:00.000Z|evt-9' })
+      )
+      .mockResolvedValueOnce(Response.json({ applied: true }))
+      .mockResolvedValueOnce(Response.json({ cursor: null }));
+    const options = {
+      fetchImpl,
+      nowMs: Date.parse('2026-12-01T09:17:00.000Z'),
+    };
+
+    expect(
+      (await syncFinalizedEdgeQuizShards(client, options)).idle
+    ).toBeUndefined();
+    expect((await syncFinalizedEdgeQuizShards(client, options)).idle).toBe(
+      true
+    );
+    expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual([
+      'GET',
+      'POST',
+      'GET',
+    ]);
+  });
 });

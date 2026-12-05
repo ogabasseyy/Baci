@@ -45,7 +45,7 @@ export async function syncFinalizedEdgeQuizShards(
     nowMs?: number;
     deadlineMs?: number;
   } = {}
-): Promise<{ eventsPublished: number; eventsFailed: number }> {
+): Promise<{ eventsPublished: number; eventsFailed: number; idle?: true }> {
   const workerUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
   if (!workerUrl || !coordinatorSecret)
@@ -84,6 +84,9 @@ export async function syncFinalizedEdgeQuizShards(
 
     if (eventsError || !rawEvents) break;
     if (rawEvents.length === 0) {
+      if (cursorId === null && cursorLoad.cursor === null) {
+        return { eventsPublished, eventsFailed, idle: true };
+      }
       reachedEnd = true;
       break;
     }

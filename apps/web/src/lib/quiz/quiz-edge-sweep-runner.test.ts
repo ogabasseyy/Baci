@@ -63,4 +63,64 @@ describe('runBestEffortQuizEdgeSync', () => {
     await runBestEffortQuizEdgeSync(fakeClient, 50);
     expect(syncShardsMock).toHaveBeenCalledTimes(2);
   });
+  it('backs off only after both sweeps prove idle and wakes for database changes', async () => {
+    using now = vi.spyOn(Date, 'now').mockReturnValue(100_000);
+    syncShardsMock.mockResolvedValue({ idle: true });
+    syncSnapshotsMock.mockResolvedValue({ idle: true });
+    const run = (force = false) =>
+      runBestEffortQuizEdgeSync(fakeClient, 500, {
+        paceIdle: true,
+        force,
+      });
+
+    await run();
+    now.mockReturnValue(114_999);
+    await run();
+    expect(syncShardsMock).toHaveBeenCalledTimes(1);
+    await run(true);
+    expect(syncShardsMock).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(129_999);
+    await run();
+    expect(syncShardsMock).toHaveBeenCalledTimes(3);
+    now.mockReturnValue(90_000);
+    await run();
+    expect(syncShardsMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps retrying if either sweep fails or may have work', async () => {
+    syncShardsMock.mockResolvedValue({ idle: true });
+    syncSnapshotsMock.mockRejectedValueOnce(new Error('cursor load'));
+    syncSnapshotsMock.mockResolvedValue({});
+    for (let tick = 0; tick < 3; tick += 1) {
+      await runBestEffortQuizEdgeSync(fakeClient, 500, { paceIdle: true });
+    }
+    expect(syncSnapshotsMock).toHaveBeenCalledTimes(3);
+  });
+  it('keeps a database wakeup that arrives during an outstanding empty sweep', async () => {
+    let finish: ((value: { idle: boolean }) => void) | undefined;
+    syncShardsMock.mockImplementationOnce(
+      () =>
+        new Promise<{ idle: boolean }>((resolve) => {
+          finish = resolve;
+        })
+    );
+    syncShardsMock.mockResolvedValue({ idle: true });
+    syncSnapshotsMock.mockResolvedValue({ idle: true });
+    const pending = runBestEffortQuizEdgeSync(fakeClient, 500, {
+      paceIdle: true,
+    });
+    await runBestEffortQuizEdgeSync(fakeClient, 500, {
+      paceIdle: true,
+      force: true,
+    });
+    expect(syncShardsMock).toHaveBeenCalledTimes(1);
+
+    finish?.({ idle: true });
+    await pending;
+    await runBestEffortQuizEdgeSync(fakeClient, 500, { paceIdle: true });
+    expect(syncShardsMock).toHaveBeenCalledTimes(2);
+    expect(syncSnapshotsMock.mock.calls[1]?.[1].snapshotCache).not.toBe(
+      syncSnapshotsMock.mock.calls[0]?.[1].snapshotCache
+    );
+  });
 });

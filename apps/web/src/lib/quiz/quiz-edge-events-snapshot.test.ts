@@ -146,7 +146,7 @@ describe('quiz event schedule synchronization', () => {
     expect(body.events[0].id).toBe('evt-live');
   });
 
-  it('refreshes privacy for this merchant and later events after a mirror-only failure', async () => {
+  it('refreshes privacy even when reusing a confirmed merchant snapshot', async () => {
     const privacy = await import('./quiz-edge-privacy-refresh');
     const refresh = vi
       .spyOn(privacy, 'refreshMaterializedEventPrivacy')
@@ -183,27 +183,39 @@ describe('quiz event schedule synchronization', () => {
             ),
         }),
       } as unknown as SupabaseClient<Database>;
+      let attempts = 0;
       const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
-        if (
-          String(input).includes('/events-snapshot') &&
-          String(init?.body).includes('"merchantId":"one"')
-        )
+        if (!String(input).includes('/events-snapshot')) {
+          return Response.json({ cursor: null });
+        }
+        const body = JSON.parse(String(init?.body));
+        if (body.merchantId === 'one' && attempts++ === 0) {
           return Response.json(
             { code: 'QUIZ_SNAPSHOT_MIRROR_FAILED' },
             { status: 503 }
           );
-        return Response.json({ ok: true, cursor: null });
+        }
+        return Response.json({
+          applied: true,
+          sourceUpdatedAtMs: body.sourceUpdatedAtMs,
+        });
       });
       const { syncActiveEdgeQuizEventSnapshots } = await import(
         './quiz-edge-events-snapshot'
       );
-      expect(
-        await syncActiveEdgeQuizEventSnapshots(client, { fetchImpl })
-      ).toEqual({ merchantsSynced: 1 });
-      expect(refresh.mock.calls.map(([args]) => args.eventId)).toEqual([
-        'one',
-        'two',
-      ]);
+      const snapshotCache = new Map();
+      const now = Date.parse('2026-12-01T09:50:00Z');
+      for (const offset of [0, 1_000, 2_000, 31_000]) {
+        await syncActiveEdgeQuizEventSnapshots(client, {
+          fetchImpl,
+          snapshotCache,
+          nowMs: now + offset,
+        });
+      }
+      expect(attempts).toBe(3);
+      expect(refresh.mock.calls.map(([args]) => args.eventId)).toEqual(
+        Array.from({ length: 4 }, () => ['one', 'two']).flat()
+      );
     } finally {
       refresh.mockRestore();
     }
@@ -251,11 +263,12 @@ describe('quiz event schedule synchronization', () => {
     const { syncActiveEdgeQuizEventSnapshots } = await import(
       './quiz-edge-events-snapshot'
     );
-    await syncActiveEdgeQuizEventSnapshots(client, {
+    const resumed = await syncActiveEdgeQuizEventSnapshots(client, {
       fetchImpl: fetchMock as unknown as typeof fetch,
       nowMs: Date.parse('2026-12-01T09:50:00.000Z'),
     });
 
+    expect(resumed.idle).toBeUndefined();
     expect(calls).toContain('order:updated_at:asc');
     expect(calls).toContain('order:id:asc');
     expect(calls).toContain(

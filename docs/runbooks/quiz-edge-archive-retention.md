@@ -47,3 +47,9 @@ The PostgreSQL preparation RPC generates room IDs by appending `:room-` and a fo
 3. Record when the deletion was approved, completed, and verified. Include the event ID and object count without copying player data into the record. If objects remain, keep the request open and retry cleanup for the same event.
 
 Each part can contain multiple players, and rewriting a part changes its checksum chain. For a request covering one player, the current implementation has no supported selective R2 erase operation that preserves signed recovery. Escalate the request for an approved disposition. A suppressed leaderboard or an expired result shard does not complete R2 deletion.
+
+## VPS Edge polling cadence
+
+The VPS finalizer continues checking database deadlines every tick. After both Edge sweeps successfully find no eligible rows from the start of their durable cursors, only Edge polling can wait up to 15 seconds, plus the time to the next normal tick. A detected database change or a failed finalizer tick resumes Edge polling immediately. Retained results, active schedules, unfinished scans, and failures keep their existing retry and privacy cadence.
+
+A successfully acknowledged merchant snapshot can be reused for up to 30 seconds while its projected content stays identical. Changed content and detected database changes trigger fresh publication on the next eligible sweep. Failed or superseded snapshots remain eligible for immediate retry. The 30-second heartbeat is the normal refresh target for merchants reached by the sweep and leaves headroom within the Worker's five-minute freshness cutoff. Existing pagination, outage recovery, KV propagation, and fail-closed freshness checks still apply.

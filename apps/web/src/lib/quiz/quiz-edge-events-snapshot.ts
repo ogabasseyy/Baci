@@ -15,6 +15,10 @@ import {
   type SnapshotQuizEventRow,
 } from './quiz-edge-events-snapshot-projection';
 import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
+import {
+  pushScheduledQuizSnapshot,
+  type QuizSnapshotCache,
+} from './quiz-edge-snapshot-refresh';
 import { loadDurableCursor, saveDurableCursor } from './quiz-edge-sync-cursor';
 
 export {
@@ -42,9 +46,15 @@ interface UntypedSnapshotClient {
 export async function syncMerchantQuizEventsSnapshotToEdge(
   client: SupabaseClient<Database> | QuizSupabaseClient,
   merchantId: string,
-  options: { fetchImpl?: typeof fetch; nowMs?: number; timeoutMs?: number } = {}
+  options: {
+    fetchImpl?: typeof fetch;
+    nowMs?: number;
+    timeoutMs?: number;
+    snapshotCache?: QuizSnapshotCache;
+  } = {}
 ): Promise<{ pushed: boolean; reason?: string }> {
-  if (!getQuizEdgeWorkerUrl() || !getQuizInternalCoordinatorSecret()) {
+  const workerUrl = getQuizEdgeWorkerUrl();
+  if (!workerUrl || !getQuizInternalCoordinatorSecret()) {
     return { pushed: false, reason: 'edge_worker_not_configured' };
   }
 
@@ -88,18 +98,23 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
     .map((row) => projectRowToPublicV2Event(row, nowMs))
     .filter((evt): evt is Record<string, unknown> => evt !== null);
 
-  return pushQuizEventsSnapshotToEdge(
-    {
-      merchantId,
-      ...(typeof merchant?.slug === 'string' && merchant.slug.trim().length > 0
-        ? { merchantSlug: merchant.slug }
-        : {}),
-      hasActiveTestEvents,
-      sourceUpdatedAtMs: nowMs,
-      events: publicEvents,
-    },
-    options
-  );
+  const snapshot = {
+    merchantId,
+    ...(typeof merchant?.slug === 'string' && merchant.slug.trim().length > 0
+      ? { merchantSlug: merchant.slug }
+      : {}),
+    hasActiveTestEvents,
+    sourceUpdatedAtMs: nowMs,
+    events: publicEvents,
+  };
+  return options.snapshotCache
+    ? pushScheduledQuizSnapshot(
+        workerUrl,
+        snapshot,
+        options.snapshotCache,
+        options
+      )
+    : pushQuizEventsSnapshotToEdge(snapshot, options);
 }
 
 export async function syncActiveEdgeQuizEventSnapshots(
@@ -108,8 +123,9 @@ export async function syncActiveEdgeQuizEventSnapshots(
     fetchImpl?: typeof fetch;
     nowMs?: number;
     deadlineMs?: number;
+    snapshotCache?: QuizSnapshotCache;
   } = {}
-): Promise<{ merchantsSynced: number }> {
+): Promise<{ merchantsSynced: number; idle?: true }> {
   const workerUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
   if (!workerUrl || !coordinatorSecret) {
@@ -160,6 +176,9 @@ export async function syncActiveEdgeQuizEventSnapshots(
     );
     if (error || !rawEvents) break;
     if (rawEvents.length === 0) {
+      if (cursorId === null && cursorLoad.cursor === null) {
+        return { merchantsSynced, idle: true };
+      }
       reachedEnd = true;
       break;
     }
@@ -182,11 +201,16 @@ export async function syncActiveEdgeQuizEventSnapshots(
             fetchImpl: options.fetchImpl,
             nowMs,
             timeoutMs: remainingBudgetMs(),
+            snapshotCache: options.snapshotCache,
           }
         );
         // A mirror-only failure follows a durable coordinator write. Continue
         // privacy work and revisit this merchant on the next sweep cycle.
-        if (!res.pushed && res.reason !== 'mirror_pending') {
+        if (
+          !res.pushed &&
+          res.reason !== 'mirror_pending' &&
+          res.reason !== 'unchanged'
+        ) {
           budgetExhausted = true;
           break;
         }

@@ -43,7 +43,7 @@ export async function readQuizEdgeWorkPriority(
 
   const active = await hasEventRows(() =>
     queryRecentQuizEventsForEdge(client, nowMs, nowMs + START_BUFFER_MS)
-      .abortSignal(signal)
+      .abortSignal(AbortSignal.timeout(1_000))
       .limit(1)
   );
   if (active !== false) return 'active';

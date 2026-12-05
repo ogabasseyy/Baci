@@ -17,7 +17,10 @@ describe('quiz event schedule synchronization', () => {
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = originalSecret;
   });
 
-  it('syncMerchantQuizEventsSnapshotToEdge projects live events and flags active test events', async () => {
+  it.each([
+    'edge_rooms',
+    'postgres',
+  ])('projects %s live events and flags active test events', async (backendMode) => {
     const fetchMock = vi.fn<typeof fetch>(
       async () => new Response('{"ok":true}', { status: 200 })
     );
@@ -47,7 +50,7 @@ describe('quiz event schedule synchronization', () => {
                   title: 'Friday Live Quiz',
                   mode: 'live',
                   status: 'scheduled',
-                  backend_mode: 'edge_rooms',
+                  backend_mode: backendMode,
                   compliance_verified: true,
                   regulatory_basis: 'free_skill_competition',
                   regulatory_jurisdiction: 'NG-LA',
@@ -143,7 +146,7 @@ describe('quiz event schedule synchronization', () => {
     expect(body.merchantSlug).toBe('ogabassey');
     expect(body.hasActiveTestEvents).toBe(true);
     expect(body.events).toHaveLength(1);
-    expect(body.events[0].id).toBe('evt-live');
+    expect(body.events[0]).toMatchObject({ id: 'evt-live', backendMode });
   });
 
   it('refreshes privacy even when reusing a confirmed merchant snapshot', async () => {

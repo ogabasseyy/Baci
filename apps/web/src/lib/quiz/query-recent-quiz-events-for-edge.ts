@@ -5,6 +5,7 @@ export function queryRecentQuizEventsForEdge(
   nowMs: number,
   startsByMs?: number
 ) {
+  // The schedule snapshot also carries origin-backed events and the active test flag.
   const query = client
     .from('quiz_events')
     .select('id, merchant_id, status, updated_at, ends_at')

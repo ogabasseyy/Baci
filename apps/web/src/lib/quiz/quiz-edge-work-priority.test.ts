@@ -6,10 +6,8 @@ const { fetchFinalized, queryRecent } = vi.hoisted(() => ({
   fetchFinalized: vi.fn(),
   queryRecent: vi.fn(),
 }));
-vi.mock('./quiz-edge-auto-publish-queries', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('./quiz-edge-auto-publish-queries')
-  >()),
+vi.mock(import('./quiz-edge-auto-publish-queries'), async (importOriginal) => ({
+  ...(await importOriginal()),
   fetchFinalizedEdgeEventsPage: fetchFinalized,
 }));
 vi.mock('./query-recent-quiz-events-for-edge', () => ({
@@ -20,7 +18,7 @@ const event = [{ id: 'event' }];
 const client = {} as QuizFinalizationClient;
 const now = Date.parse('2026-12-05T10:00:00Z');
 const probe = (data: typeof event | null) => ({
-  abortSignal: vi.fn(() => ({
+  abortSignal: vi.fn((_signal: AbortSignal) => ({
     limit: vi.fn().mockResolvedValue({ data, error: null }),
   })),
 });
@@ -52,6 +50,9 @@ it.each([
   if (recent?.length && retained !== null) {
     expect(queryRecent).toHaveBeenNthCalledWith(2, client, now, now + 120_000);
     expect(liveProbe.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(liveProbe.abortSignal.mock.calls[0]?.[0]).not.toBe(
+      recentProbe.abortSignal.mock.calls[0]?.[0]
+    );
   } else {
     expect(queryRecent).toHaveBeenCalledTimes(1);
   }

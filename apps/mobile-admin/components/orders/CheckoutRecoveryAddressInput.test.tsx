@@ -1,20 +1,30 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
+import { SheetTextInput } from '@/components/ui/SheetTextInput';
 
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ colors: {} }) }));
+vi.mock('@/components/ui/SheetTextInput', () => ({
+  SheetTextInput: () => null,
+}));
 vi.mock('react-native-google-places-autocomplete', () => ({
   GooglePlacesAutocomplete: ({
     onPress,
     textInputProps,
     query,
   }: {
-    textInputProps: { editable: boolean; onChangeText: (text: string) => void };
+    textInputProps: {
+      editable: boolean;
+      InputComp?: typeof SheetTextInput;
+      onChangeText: (text: string) => void;
+    };
     query: Record<string, string>;
     onPress: (data: { description: string }, details: unknown) => void;
   }) => (
     <>
       <input
         aria-label="Search destination"
+        data-sheet-input={textInputProps.InputComp === SheetTextInput}
         disabled={!textInputProps.editable}
         onChange={(event) => textInputProps.onChangeText(event.target.value)}
       />
@@ -56,6 +66,24 @@ vi.mock('react-native-google-places-autocomplete', () => ({
 import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
 
 describe('CheckoutRecoveryAddressInput', () => {
+  it('uses the sheet input through the Places custom input prop', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'test');
+    render(
+      <KeyboardSheetInputContext.Provider value={SheetTextInput}>
+        <CheckoutRecoveryAddressInput
+          onSelect={vi.fn()}
+          onSearchChange={vi.fn()}
+          address=""
+        />
+      </KeyboardSheetInputContext.Provider>
+    );
+    expect(
+      screen
+        .getByLabelText('Search destination')
+        .getAttribute('data-sheet-input')
+    ).toBe('true');
+    vi.unstubAllEnvs();
+  });
   it('returns complete newly selected geometry', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'test');
     const select = vi.fn();

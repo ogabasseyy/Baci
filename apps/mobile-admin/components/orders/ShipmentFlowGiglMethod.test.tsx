@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ShipmentFlowGiglMethod,
@@ -50,32 +51,34 @@ function fixture() {
 describe('ShipmentFlowGiglMethod', () => {
   it('defers an edit until selection succeeds and the selected mode renders', () => {
     const shipping = fixture();
-    const onSelect = vi.fn(() => true);
-    const { rerender } = render(
-      <ShipmentFlowGiglMethod
-        shipping={shipping}
-        selected={false}
-        onSelect={onSelect}
-      />
-    );
+    function SelectableMethod() {
+      const [selected, setSelected] = useState(false);
+      return (
+        <ShipmentFlowGiglMethod
+          shipping={
+            selected ? shipping : { ...shipping, beginAddressEdit: undefined }
+          }
+          selected={selected}
+          onSelect={() => {
+            setSelected(true);
+            return true;
+          }}
+        />
+      );
+    }
+    render(<SelectableMethod />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(shipping.beginAddressEdit).not.toHaveBeenCalled();
-
-    rerender(
-      <ShipmentFlowGiglMethod
-        shipping={shipping}
-        selected
-        onSelect={onSelect}
-      />
-    );
     expect(shipping.beginAddressEdit).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(shipping.requestQuote).toHaveBeenCalledOnce();
   });
 
-  it('does not carry a refused edit into a later selection', () => {
+  it.each([
+    false,
+    true,
+  ])('discards an edit when selection does not commit (%s)', (accepted) => {
     const shipping = fixture();
-    const onSelect = vi.fn(() => false);
+    const onSelect = vi.fn(() => accepted);
     const { rerender } = render(
       <ShipmentFlowGiglMethod
         shipping={shipping}

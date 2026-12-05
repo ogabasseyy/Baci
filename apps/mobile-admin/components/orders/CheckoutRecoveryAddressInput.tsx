@@ -42,6 +42,7 @@ export function CheckoutRecoveryAddressInput({
       query={{ key, language: 'en', components: 'country:NG' }}
       listViewDisplayed={disabled ? false : 'auto'}
       textInputProps={{
+        // Places renders InputComp as its input when supplied by the sheet.
         ...(InputComp ? { InputComp } : {}),
         accessibilityLabel,
         editable: !disabled,

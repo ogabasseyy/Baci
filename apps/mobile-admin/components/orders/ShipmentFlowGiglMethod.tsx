@@ -28,12 +28,12 @@ export function ShipmentFlowGiglMethod({
   onSelect,
 }: Props) {
   const [editOnSelection, setEditOnSelection] = useState(false);
-  // The edit handler belongs to the selected shipment mode after it commits.
   const beginAddressEdit = shipping.beginAddressEdit;
   useEffect(() => {
-    if (!selected || !editOnSelection) return;
+    if (!editOnSelection) return;
+    // Consume this edit with the mode update from the same tap.
     setEditOnSelection(false);
-    beginAddressEdit?.();
+    if (selected) beginAddressEdit?.();
   }, [selected, editOnSelection, beginAddressEdit]);
   const selectToEdit = () => {
     setEditOnSelection(onSelect());

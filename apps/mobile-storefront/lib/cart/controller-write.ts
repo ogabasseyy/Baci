@@ -12,6 +12,17 @@ import { planNativeLegacyMerge } from './legacy-merge';
 import { NativeCartError } from './shared-cart-client';
 import { nativeWriteCommand } from './write-command';
 
+const MAX_TRANSIENT_CLEANUP_RETRIES = 2;
+
+function isTransientCleanupError(error: unknown): boolean {
+  return (
+    error instanceof NativeCartError &&
+    (error.indeterminate ||
+      error.code === 'temporarily_unavailable' ||
+      error.code === 'rate_limited')
+  );
+}
+
 export interface NativeCartWriteDeps {
   accept(next: CartSnapshot): Promise<void>;
   coordinator: ReturnType<typeof createCartCommandCoordinator>;
@@ -84,15 +95,29 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
     }
 
     let expectedVersion = next.version;
-    for (let attempt = 0; ; attempt += 1) {
-      let restored: CartSnapshot;
+    let conflictAttempt = 0;
+    let transientAttempt = 0;
+    let recoveringPending = false;
+    for (;;) {
+      let restored: CartSnapshot | null;
       try {
-        restored = await deps.coordinator.command(before.cartId, {
-          operationId: deps.newOperationId(),
-          expectedVersion,
-          command: { type: 'remove', lineId: added.id },
-        });
+        restored = recoveringPending
+          ? await deps.coordinator.recover()
+          : await deps.coordinator.command(before.cartId, {
+              operationId: deps.newOperationId(),
+              expectedVersion,
+              command: { type: 'remove', lineId: added.id },
+            });
       } catch (error) {
+        if (
+          isTransientCleanupError(error) &&
+          transientAttempt < MAX_TRANSIENT_CLEANUP_RETRIES &&
+          typeof deps.coordinator.recover === 'function'
+        ) {
+          transientAttempt += 1;
+          recoveringPending = true;
+          continue;
+        }
         if (
           !(error instanceof NativeCartError) ||
           error.indeterminate ||
@@ -100,12 +125,13 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         ) {
           throw error;
         }
+        recoveringPending = false;
         await deps.refresh();
         const latest = deps.getSnapshot();
         // A shopper may have edited or moved the line while the remove was
         // in flight. Only retry once, from a newer confirmed cart.
         if (
-          attempt > 0 ||
+          conflictAttempt > 0 ||
           !latest ||
           latest.version <= expectedVersion ||
           !findUnchangedCartLine(latest, next, added)
@@ -113,9 +139,14 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
           throw error;
         }
         expectedVersion = latest.version;
+        conflictAttempt += 1;
         continue;
       }
-      await deps.accept(restored);
+      if (restored) {
+        await deps.accept(restored);
+      } else {
+        await deps.refresh();
+      }
       throw new NativeCartError('invalid_item');
     }
   }

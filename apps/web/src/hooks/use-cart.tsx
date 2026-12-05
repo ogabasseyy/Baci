@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CartContext, useCart, useCartSafe } from '@/hooks/cart/cart-context';
 import {
   findMatchingCartLineIndex,
@@ -16,21 +9,12 @@ import {
 import {
   DEFAULT_DEFERRED_VALIDATION_TIMEOUT_MS,
   generateCartItemId,
-  getCartFromStorage,
-  getMerchantSlugFromStorage,
-  saveCartToStorage,
-  saveMerchantSlugToStorage,
 } from '@/hooks/cart/cart-persistence';
 import type {
   AddToCartOptions,
   CartContextType,
   CartItem,
 } from '@/hooks/cart/cart-types';
-import {
-  applyValidationResults,
-  createCartHash,
-  validateStorefrontCart,
-} from '@/hooks/cart/storefront-cart-validation';
 
 // Re-exported so existing importers keep working; the helper lives in ./cart/cart-persistence.
 export { clearCartStorage } from '@/hooks/cart/cart-persistence';
@@ -41,7 +25,6 @@ import {
 } from '@baci/shared/lib';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
-import { createCommittedSnapshotStore } from '@/lib/committed-snapshot-store';
 import { logger } from '@/lib/logger';
 import type { Product } from '@/lib/products';
 import { projectDefaultVariantProduct } from './cart/project-default-variant-product';
@@ -49,6 +32,7 @@ import {
   canAddSantaOffer,
   resolveSantaMerchantCurrency,
 } from './cart/santa-offer-add';
+import { useLocalCartStore } from './cart/use-local-cart-store';
 
 interface CartProviderProps {
   children: ReactNode;
@@ -79,24 +63,20 @@ export const CartProvider = ({
   deferValidationUntilIdle = false,
   validationActivationTimeoutMs = DEFAULT_DEFERRED_VALIDATION_TIMEOUT_MS,
 }: CartProviderProps) => {
-  const [cartStore, setCartStore] = useState(() =>
-    createCommittedSnapshotStore<CartItem[]>([])
-  );
-  const activeCartStoreRef = useRef(cartStore);
-  const cart = useSyncExternalStore(
-    cartStore.subscribe,
-    cartStore.getSnapshot,
-    cartStore.getServerSnapshot
-  );
-  const [merchantSlug, setMerchantSlugState] = useState<string | null>(
-    initialMerchantSlug
-  );
-  const merchantSlugRef = useRef(merchantSlug);
-  const [userId, setUserId] = useState<string | null>(initialUserId);
-  const [isHydrated, setIsHydrated] = useState(false);
-  const [isValidationActivated, setIsValidationActivated] = useState(
-    !deferValidationUntilIdle
-  );
+  const {
+    cart,
+    merchantSlug,
+    merchantSlugRef,
+    isHydrated,
+    updateCart,
+    clearCart,
+    setMerchantSlug,
+  } = useLocalCartStore({
+    initialMerchantSlug,
+    initialUserId,
+    deferValidationUntilIdle,
+    validationActivationTimeoutMs,
+  });
 
   // Smart Cart Pro state
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -106,230 +86,7 @@ export const CartProvider = ({
   const [showUpsell, setShowUpsell] = useState(false);
   const upsellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 2026 Critical Fix: Track validation state to prevent infinite loops
-  const lastValidatedCartHashRef = useRef<string>('');
-
   const merchantContext = useMerchantSafe();
-  useLayoutEffect(() => {
-    activeCartStoreRef.current = cartStore;
-    merchantSlugRef.current = merchantSlug;
-  }, [cartStore, merchantSlug]);
-
-  // Re-sync the slug/user/cart when the identifying props change after the
-  // initial hydration. Adjusting during render (a prev-prop comparison) avoids
-  // the stale frame a prop-sync effect introduces, and only runs on an actual
-  // prop change. The mount-time hydration (localStorage is unavailable during
-  // SSR) still happens in the effect below until `isHydrated` flips.
-  // See react.dev "Adjusting some state when a prop changes".
-  const [prevInitialMerchantSlug, setPrevInitialMerchantSlug] =
-    useState(initialMerchantSlug);
-  const [prevInitialUserId, setPrevInitialUserId] = useState(initialUserId);
-  if (
-    isHydrated &&
-    (initialMerchantSlug !== prevInitialMerchantSlug ||
-      initialUserId !== prevInitialUserId)
-  ) {
-    setPrevInitialMerchantSlug(initialMerchantSlug);
-    setPrevInitialUserId(initialUserId);
-    const slugToUse = initialMerchantSlug || getMerchantSlugFromStorage();
-    setMerchantSlugState(slugToUse);
-    setUserId(initialUserId);
-    setCartStore(
-      createCommittedSnapshotStore(getCartFromStorage(slugToUse, initialUserId))
-    );
-  }
-
-  // Hydrate cart + identifiers from localStorage after mount (storage is
-  // unavailable during SSR); prop-driven changes are handled by the render-time
-  // comparison above. The initial snapshot is empty for server rendering.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only hydration; prop changes handled during render
-  useEffect(() => {
-    const slugToUse = initialMerchantSlug || getMerchantSlugFromStorage();
-    cartStore.publish(getCartFromStorage(slugToUse, initialUserId));
-    setMerchantSlugState(slugToUse);
-    setUserId(initialUserId);
-    setIsHydrated(true);
-  }, []);
-
-  // If validation should run eagerly (no deferral), activate during render via
-  // a prev-prop comparison rather than synchronously inside the effect. The
-  // initial state already reflects `!deferValidationUntilIdle`, so this only
-  // fires if the prop flips to eager at runtime.
-  const [prevDeferValidation, setPrevDeferValidation] = useState(
-    deferValidationUntilIdle
-  );
-  if (deferValidationUntilIdle !== prevDeferValidation) {
-    setPrevDeferValidation(deferValidationUntilIdle);
-    if (!deferValidationUntilIdle && !isValidationActivated) {
-      setIsValidationActivated(true);
-    }
-  }
-
-  useEffect(() => {
-    if (isValidationActivated || !deferValidationUntilIdle) {
-      return;
-    }
-
-    let cancelled = false;
-    let idleCallbackId: number | undefined;
-    let loadListenerAttached = false;
-    const activateValidation = () => {
-      if (!cancelled) {
-        setIsValidationActivated(true);
-      }
-    };
-
-    const scheduleIdleActivation = () => {
-      if (cancelled || idleCallbackId !== undefined) {
-        return;
-      }
-
-      if (typeof window.requestIdleCallback === 'function') {
-        idleCallbackId = window.requestIdleCallback(activateValidation, {
-          timeout: validationActivationTimeoutMs || 1000,
-        });
-        return;
-      }
-
-      idleCallbackId = window.setTimeout(activateValidation, 0);
-    };
-
-    const handleWindowLoad = () => {
-      window.removeEventListener('load', handleWindowLoad);
-      loadListenerAttached = false;
-      scheduleIdleActivation();
-    };
-
-    const timeoutId =
-      validationActivationTimeoutMs > 0
-        ? window.setTimeout(activateValidation, validationActivationTimeoutMs)
-        : undefined;
-
-    if (document.readyState === 'complete') {
-      scheduleIdleActivation();
-    } else {
-      loadListenerAttached = true;
-      window.addEventListener('load', handleWindowLoad, { once: true });
-    }
-
-    window.addEventListener('pointerdown', activateValidation, {
-      once: true,
-      passive: true,
-    });
-    window.addEventListener('keydown', activateValidation, { once: true });
-    window.addEventListener('scroll', activateValidation, {
-      once: true,
-      passive: true,
-    });
-
-    return () => {
-      cancelled = true;
-
-      if (timeoutId !== undefined) {
-        window.clearTimeout(timeoutId);
-      }
-
-      if (idleCallbackId !== undefined) {
-        if (typeof window.cancelIdleCallback === 'function') {
-          window.cancelIdleCallback(idleCallbackId);
-        } else {
-          window.clearTimeout(idleCallbackId);
-        }
-      }
-
-      if (loadListenerAttached) {
-        window.removeEventListener('load', handleWindowLoad);
-      }
-
-      window.removeEventListener('pointerdown', activateValidation);
-      window.removeEventListener('keydown', activateValidation);
-      window.removeEventListener('scroll', activateValidation);
-    };
-  }, [
-    deferValidationUntilIdle,
-    isValidationActivated,
-    validationActivationTimeoutMs,
-  ]);
-
-  // Background validation: Remove ghost products and update stale prices
-  useEffect(() => {
-    if (!isHydrated || !isValidationActivated || cart.length === 0) return;
-
-    // 2026 Critical Fix: Create a stable hash of cart item IDs+prices+quantities to detect meaningful changes
-    // This prevents infinite loops when validation updates prices
-    const cartHash = createCartHash(cart);
-
-    // Skip if already validating or cart hasn't meaningfully changed
-    if (cartHash === lastValidatedCartHashRef.current) {
-      return;
-    }
-
-    const controller = new AbortController();
-
-    const validateCart = async () => {
-      // 2026 Critical Fix: Set validation lock
-      lastValidatedCartHashRef.current = cartHash;
-
-      try {
-        const validation = await validateStorefrontCart(
-          cart,
-          controller.signal
-        );
-        if (!validation) return;
-
-        // 2026 Critical Fix: Only update if there are actual changes
-        const hasInvalidProducts =
-          (validation.invalidProductIds?.length ?? 0) > 0;
-        const hasPriceChanges = (validation.priceChanges?.length ?? 0) > 0;
-
-        if (hasInvalidProducts || hasPriceChanges) {
-          // Check if aborted before applying state
-          if (
-            controller.signal.aborted ||
-            activeCartStoreRef.current !== cartStore
-          )
-            return;
-
-          const current = cartStore.getSnapshot();
-          const updated = applyValidationResults(current, validation);
-          if (updated.length !== current.length) {
-            logger.info({
-              message: 'Removed ghost products from cart',
-              count: current.length - updated.length,
-              removedIds: validation.invalidProductIds ?? [],
-            });
-          }
-
-          // Avoid validating the same corrected cart again.
-          lastValidatedCartHashRef.current = createCartHash(updated);
-          cartStore.publish(updated);
-        }
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
-          // Expected on cleanup/cancel
-        } else {
-          logger.error({
-            message: 'Cart validation error',
-            error: error as Error,
-          });
-        }
-      }
-    };
-
-    // Run validation after a short delay to not block initial render
-    const timer = setTimeout(validateCart, 500);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [isHydrated, isValidationActivated, cart, cartStore]);
-
-  // Persist to localStorage
-  useEffect(() => {
-    if (isHydrated) {
-      saveCartToStorage(cart, merchantSlug, userId);
-    }
-  }, [cart, isHydrated, merchantSlug, userId]);
 
   // Cleanup upsell timer on unmount
   useEffect(() => {
@@ -341,18 +98,6 @@ export const CartProvider = ({
   }, []);
 
   // ========== BASIC CART OPERATIONS ==========
-
-  // React can batch rendering while every operation still reads and updates
-  // the latest cart and returns the outcome of that write to its caller.
-  const updateCart = (update: (current: CartItem[]) => CartItem[]) => {
-    // A callback held across a merchant or account switch has no live cart.
-    if (activeCartStoreRef.current !== cartStore) return false;
-    const current = cartStore.getSnapshot();
-    const next = update(current);
-    if (current === next) return false;
-    cartStore.publish(next);
-    return true;
-  };
 
   const addToCart = (
     product: Product,
@@ -572,21 +317,6 @@ export const CartProvider = ({
       newCart[targetIndex] = { ...item, quantity: finalQuantity };
       return newCart;
     });
-  };
-
-  const clearCart = () => {
-    if (activeCartStoreRef.current !== cartStore) return;
-    merchantSlugRef.current = null;
-    cartStore.publish([]);
-    setMerchantSlugState(null);
-    saveMerchantSlugToStorage(null);
-    logger.info({ message: 'Cart cleared' });
-  };
-
-  const setMerchantSlug = (slug: string) => {
-    merchantSlugRef.current = slug;
-    setMerchantSlugState(slug);
-    saveMerchantSlugToStorage(slug);
   };
 
   // ========== SMART CART PRO: PRICE NEGOTIATION ==========

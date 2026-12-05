@@ -398,4 +398,116 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
     await result.current.clearCartForCheckout();
     expect(clearCart).not.toHaveBeenCalled();
   });
+
+  it('preserves appliedDiscountAmount for POD re-evaluation in group=pod when negotiated item is outside scopedItems', async () => {
+    const itemsWithNegotiatedPrepaid = [
+      MIXED_ITEMS[0],
+      {
+        ...MIXED_ITEMS[1],
+        negotiatedPrice: 420000,
+        negotiationStatus: 'accepted',
+      },
+    ] as unknown as CartItem[];
+
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: false,
+          reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+          ineligibleProductIds: [ONLINE_PRODUCT],
+          itemEligibility: { [POD_PRODUCT]: true, [ONLINE_PRODUCT]: false },
+          podGroupSummary: {
+            eligible: true,
+            reasonCode: null,
+            subtotal: '200000.00',
+            minimumProductSubtotal: null,
+            maximumProductSubtotal: null,
+            currency: 'NGN',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: true,
+          reasonCode: null,
+          ineligibleProductIds: [],
+          itemEligibility: { [POD_PRODUCT]: true },
+          podGroupSummary: null,
+        }),
+      });
+
+    const { result } = renderHook(() =>
+      useCheckoutPodScope({
+        allItems: itemsWithNegotiatedPrepaid,
+        allSubtotal: 620000,
+        groupParam: 'pod',
+        appliedDiscountAmount: 15000,
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(result.current.podLoading).toBe(false);
+    });
+
+    const discountedBody = JSON.parse(
+      (global.fetch as jest.Mock).mock.calls[1][1].body as string
+    );
+    expect(discountedBody.discountAmount).toBe(15000);
+    expect(discountedBody.items).toHaveLength(1);
+    expect(discountedBody.items[0].productId).toBe(POD_PRODUCT);
+    expect(result.current.items).toHaveLength(1);
+    expect(result.current.items[0]?.id).toBe('line-pod');
+    expect(result.current.podEligible).toBe(true);
+  });
+
+  it('suppresses discountAmount and skips discounted POD re-evaluation when scopedItems contain an accepted negotiated item', async () => {
+    const negotiatedPodItems = [
+      {
+        ...MIXED_ITEMS[0],
+        negotiatedPrice: 180000,
+        negotiationStatus: 'accepted',
+      },
+    ] as unknown as CartItem[];
+
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        eligible: true,
+        reasonCode: null,
+        ineligibleProductIds: [],
+        itemEligibility: { [POD_PRODUCT]: true },
+        podGroupSummary: null,
+      }),
+    });
+
+    const { result } = renderHook(() =>
+      useCheckoutPodScope({
+        allItems: negotiatedPodItems,
+        allSubtotal: 180000,
+        groupParam: 'pod',
+        appliedDiscountAmount: 15000,
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.scopedGroupBlocked).toBe(false);
+      expect(result.current.podLoading).toBe(false);
+    });
+
+    // Wait past the 120ms usePayOnDeliveryEligibility debounce to confirm no discounted re-eval fires.
+    await new Promise((resolve) => setTimeout(resolve, 160));
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(result.current.items).toHaveLength(1);
+    expect(result.current.podEligible).toBe(true);
+  });
 });

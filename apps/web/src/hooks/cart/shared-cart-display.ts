@@ -98,7 +98,11 @@ export function confirmedLineToDisplay(
     variantId: line.item.variantId,
   };
   // Unconditional resets: the cached product shell may carry stale
-  // negotiated or assurance fields that the server snapshot refutes.
+  // negotiated, catalog, or assurance fields that the server snapshot refutes.
+  display.catalogPrice =
+    line.catalogUnitPriceMinor != null
+      ? minorToMajor(line.catalogUnitPriceMinor)
+      : undefined;
   display.negotiatedPrice =
     line.negotiatedUnitPriceMinor != null
       ? minorToMajor(line.negotiatedUnitPriceMinor)

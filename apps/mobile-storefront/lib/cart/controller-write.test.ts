@@ -13,7 +13,10 @@ const snapshot = {
 function makeWrite(overrides: Record<string, unknown> = {}) {
   const deps = {
     accept: jest.fn(async () => {}),
-    coordinator: { command: jest.fn(async () => snapshot) },
+    coordinator: {
+      command: jest.fn(async () => snapshot),
+      recover: jest.fn(async () => null),
+    },
     ensureCart: jest.fn(async () => snapshot),
     getSnapshot: jest.fn(() => null),
     getIncoming: () => null,
@@ -239,6 +242,180 @@ describe('createNativeCartWrite', () => {
     if (editedLine || secondConflict)
       expect(deps.accept).not.toHaveBeenCalled();
     else expect(deps.accept).toHaveBeenCalledWith(restored);
+  });
+
+  it.each([
+    ['temporarily_unavailable', new NativeCartError('temporarily_unavailable')],
+    ['rate_limited', new NativeCartError('rate_limited')],
+    ['an indeterminate error', new NativeCartError('invalid_cart_reply', true)],
+  ])('recovers retained Santa cleanup receipt on %s without issuing a second remove command', async (_reason, transientError) => {
+    const before = { ...snapshot, currency: 'NGN' };
+    const added = {
+      id: 'offer-line',
+      item: { productId: 'offered' },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiationStatus: 'pending' as const,
+      negotiatedUnitPriceMinor: 9_800_000,
+    };
+    const receipt = { ...before, version: 4, lines: [...before.lines, added] };
+    const restored = { ...before, version: 5 };
+    const command = jest
+      .fn()
+      .mockResolvedValueOnce(receipt)
+      .mockRejectedValueOnce(transientError);
+    const recover = jest.fn().mockResolvedValueOnce(restored);
+    const { deps, write } = makeWrite({
+      coordinator: { command, recover },
+      ensureCart: jest.fn(async () => before),
+      newOperationId: jest
+        .fn()
+        .mockReturnValueOnce('offer-add')
+        .mockReturnValueOnce('offer-remove'),
+    });
+
+    await expect(
+      write.write({
+        type: 'add',
+        exclusiveOffer: {
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+        item: {
+          product_id: 'offered',
+          slug: 'phone',
+          name: 'Phone',
+          price: 100_000,
+          quantity: 1,
+          negotiatedPrice: 98_000,
+          negotiationStatus: 'accepted',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+
+    expect(command).toHaveBeenCalledTimes(2);
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(deps.accept).toHaveBeenCalledTimes(1);
+    expect(deps.accept).toHaveBeenCalledWith(restored);
+  });
+
+  it('re-fences once when retained Santa cleanup recovery fails with a definitive version_conflict', async () => {
+    const before = { ...snapshot, currency: 'NGN' };
+    const added = {
+      id: 'offer-line',
+      item: { productId: 'offered' },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiationStatus: 'pending' as const,
+      negotiatedUnitPriceMinor: 9_800_000,
+    };
+    const receipt = { ...before, version: 4, lines: [...before.lines, added] };
+    const unrelated = { ...before.lines[0], quantity: 2 };
+    const latest = {
+      ...receipt,
+      version: 5,
+      lines: [unrelated, { ...added }],
+    };
+    const restored = { ...latest, version: 6, lines: [unrelated] };
+    const command = jest
+      .fn()
+      .mockResolvedValueOnce(receipt)
+      .mockRejectedValueOnce(new NativeCartError('temporarily_unavailable'))
+      .mockResolvedValueOnce(restored);
+    const recover = jest
+      .fn()
+      .mockRejectedValueOnce(new NativeCartError('version_conflict'));
+    const { deps, write } = makeWrite({
+      coordinator: { command, recover },
+      ensureCart: jest.fn(async () => before),
+      getSnapshot: () => latest,
+      newOperationId: jest
+        .fn()
+        .mockReturnValueOnce('offer-add')
+        .mockReturnValueOnce('offer-remove')
+        .mockReturnValueOnce('offer-remove-retry'),
+    });
+
+    await expect(
+      write.write({
+        type: 'add',
+        exclusiveOffer: {
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+        item: {
+          product_id: 'offered',
+          slug: 'phone',
+          name: 'Phone',
+          price: 100_000,
+          quantity: 1,
+          negotiatedPrice: 98_000,
+          negotiationStatus: 'accepted',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(deps.refresh).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledTimes(3);
+    expect(command).toHaveBeenLastCalledWith(before.cartId, {
+      expectedVersion: 5,
+      operationId: 'offer-remove-retry',
+      command: { type: 'remove', lineId: added.id },
+    });
+    expect(deps.accept).toHaveBeenCalledWith(restored);
+  });
+
+  it('stops retrying and rethrows when transient Santa cleanup recovery exceeds max retries', async () => {
+    const before = { ...snapshot, currency: 'NGN' };
+    const added = {
+      id: 'offer-line',
+      item: { productId: 'offered' },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiationStatus: 'pending' as const,
+      negotiatedUnitPriceMinor: 9_800_000,
+    };
+    const receipt = { ...before, version: 4, lines: [...before.lines, added] };
+    const transient = new NativeCartError('temporarily_unavailable');
+    const command = jest
+      .fn()
+      .mockResolvedValueOnce(receipt)
+      .mockRejectedValueOnce(transient);
+    const recover = jest.fn().mockRejectedValue(transient);
+    const { deps, write } = makeWrite({
+      coordinator: { command, recover },
+      ensureCart: jest.fn(async () => before),
+    });
+
+    await expect(
+      write.write({
+        type: 'add',
+        exclusiveOffer: {
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+        item: {
+          product_id: 'offered',
+          slug: 'phone',
+          name: 'Phone',
+          price: 100_000,
+          quantity: 1,
+          negotiatedPrice: 98_000,
+          negotiationStatus: 'accepted',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'temporarily_unavailable' });
+
+    expect(command).toHaveBeenCalledTimes(2);
+    expect(recover).toHaveBeenCalledTimes(2);
+    expect(deps.accept).not.toHaveBeenCalled();
   });
 
   it('adds the one offered unit with its negotiated price in the server command', async () => {

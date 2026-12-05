@@ -24,7 +24,11 @@ const documents = [
 ];
 const prerender = {
   expiration: 300,
-  fallback: 'page.html',
+  fallback: {
+    type: 'FileFsRef',
+    mode: 33188,
+    fsPath: 'imei-check.prerender-fallback.html',
+  },
   initialHeaders: { 'x-nextjs-prerender': '1' },
   experimentalBypassFor: [
     { type: 'header', key: 'user-agent', value: 'Googlebot' },
@@ -33,7 +37,10 @@ const prerender = {
 };
 
 describe('Ogabassey IMEI Vercel prerender bypass', () => {
-  it('updates only the seven document artifacts and preserves framework behavior', () => {
+  it.each([
+    ['CLI file reference', prerender.fallback],
+    ['Build Output API filename', 'imei-check.prerender-fallback.html'],
+  ])('preserves framework behavior with a %s fallback', (_format, fallback) => {
     const output = mkdtempSync(join(tmpdir(), 'imei-vercel-'));
     const artifacts = documents.map((doc) =>
       join(output, 'functions', 'ogabassey.com', `${doc}.prerender-config.json`)
@@ -45,7 +52,8 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
       'imei-check.rsc.prerender-config.json'
     );
     try {
-      const original = JSON.stringify(prerender);
+      const config = { ...prerender, fallback };
+      const original = JSON.stringify(config);
       for (const path of [...artifacts, flight]) {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, original);
@@ -58,6 +66,25 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
       );
       for (const path of artifacts.slice(0, -1)) {
         expect(readFileSync(path, 'utf8')).toBe(original);
+      }
+      for (const invalidFallback of [
+        null,
+        '',
+        '  ',
+        { type: 'FileFsRef' },
+        { type: 'FileFsRef', fsPath: '' },
+        { type: 'FileFsRef', fsPath: '  ' },
+      ]) {
+        writeFileSync(
+          lastArtifact,
+          JSON.stringify({ ...config, fallback: invalidFallback })
+        );
+        expect(() => configureImeiVercelPrerenderBypass(output)).toThrow(
+          'Unexpected Next.js prerender config shape'
+        );
+        for (const path of artifacts.slice(0, -1)) {
+          expect(readFileSync(path, 'utf8')).toBe(original);
+        }
       }
       writeFileSync(lastArtifact, original);
 
@@ -73,7 +100,7 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
         expect(config).toEqual(patched);
       }
       expect(patched).toMatchObject({
-        ...prerender,
+        ...config,
         experimentalBypassFor: [
           prerender.experimentalBypassFor[0],
           { type: 'header', key: 'cookie', value: expect.any(String) },

@@ -14,11 +14,9 @@ import {
   shoppingPlanSchema,
 } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { phoneOptionWords } from './phone-option-words';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
-import {
-  phoneOptionWords,
-  readPhoneOptionEvidence,
-} from './read-phone-option-evidence';
+import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
 
 const FIRST =

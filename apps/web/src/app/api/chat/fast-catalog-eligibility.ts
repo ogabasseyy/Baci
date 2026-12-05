@@ -1,10 +1,10 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { WIFI_ONLY_PHONE_NAME } from '@/config/wifi-only-phone-name-pattern';
 import { resolvePublicProductOption } from '@/lib/resolve-public-product-option';
 import { normalizeStorefrontProductVariants } from '@/lib/storefront-product-variants';
 import {
   hasConnectivityValue,
   isWifiOnlyConnectivity,
-  WIFI_ONLY_PHONE_NAME,
 } from './fast-catalog-wifi';
 
 export interface FastCatalogVariant {

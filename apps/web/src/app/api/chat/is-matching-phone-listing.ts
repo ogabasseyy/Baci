@@ -1,7 +1,7 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { WIFI_ONLY_PHONE_NAME } from '@/config/wifi-only-phone-name-pattern';
 import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import { ACCESSORY_SIGNAL } from './fast-catalog-language';
-import { WIFI_ONLY_PHONE_NAME } from './fast-catalog-wifi';
 import { isOgabasseyPhonePart } from './is-ogabassey-phone-part';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { matchesPhoneModel } from './matches-phone-model';

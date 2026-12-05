@@ -1,8 +1,6 @@
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
-import {
-  CLEAR_SHOPPING_BUDGET,
-  normalizeCatalogModelPunctuation,
-} from './fast-catalog-language';
+import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
+import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { hasNegatedPhoneSelection } from './has-negated-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { normalizePhoneStorageUnits } from './normalize-phone-storage-units';

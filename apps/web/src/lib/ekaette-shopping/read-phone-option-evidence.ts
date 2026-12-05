@@ -1,16 +1,10 @@
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import { phoneOptionWords } from './phone-option-words';
 
 const PREFERENCE =
   /^(?:(?:i|we)\s+(?:only\s+)?(?:want|need|prefer|would\s+(?:like|prefer))\b|.+\bwould\s+(?:suit\s+(?:me|us)|work\s+for\s+(?:me|us)|be\s+(?:fine|enough|ideal|best))\b)/i;
-
-export const phoneOptionWords = (value: string) =>
-  ` ${value
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .replace(/\bgrey\b/g, 'gray')
-    .trim()} `;
 
 export function readPhoneOptionEvidence(
   clause: string,

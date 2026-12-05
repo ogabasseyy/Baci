@@ -1,5 +1,5 @@
+import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
-import { CLEAR_SHOPPING_BUDGET } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';

@@ -1,13 +1,11 @@
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
-import {
-  CLEAR_SHOPPING_BUDGET,
-  normalizeCatalogModelPunctuation,
-} from '@/app/api/chat/fast-catalog-language';
+import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonBudgets } from '@/app/api/chat/get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { referencesPreviousComparison } from './references-previous-comparison';

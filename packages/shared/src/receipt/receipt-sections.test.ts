@@ -133,6 +133,25 @@ describe('renderTermsHtml', () => {
 });
 
 describe('renderPaymentHistoryHtml', () => {
+  it('renders a recorded refund as money sent using its payment method', () => {
+    const html = renderPaymentHistoryHtml(
+      {
+        transactions: [
+          {
+            amount: 5000,
+            created_at: null,
+            description: null,
+            transaction_type: 'refund',
+            metadata: { payment_method: 'bank_transfer' },
+          },
+        ],
+      } as ReceiptOrder,
+      (amount) => `₦${amount.toLocaleString('en-NG')}`
+    );
+    expect(html).toContain('Refund · Bank Transfer');
+    expect(html).toContain('₦-5,000');
+  });
+
   it('prints the recorded transfer method and amount in the payment history', () => {
     const html = renderPaymentHistoryHtml(
       {

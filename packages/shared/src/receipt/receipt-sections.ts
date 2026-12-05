@@ -138,7 +138,8 @@ export function renderPaymentHistoryHtml(
         ['bank_transfer', 'cash', 'pos'].includes(recordedMethod)
           ? formatReceiptPaymentMethod(recordedMethod, true)
           : recordedMethod || tx.description || 'Payment';
-      return `<tr><td>${txDate}</td><td>${escapeHtml(method)}</td><td style="text-align:right;font-weight:600;color:#059669;">${formatMoney(tx.amount)}</td></tr>`;
+      const refund = tx.transaction_type === 'refund';
+      return `<tr><td>${txDate}</td><td>${escapeHtml(refund ? `Refund · ${method}` : method)}</td><td style="text-align:right;font-weight:600;color:${refund ? '#b91c1c' : '#059669'};">${formatMoney(refund ? -tx.amount : tx.amount)}</td></tr>`;
     })
     .join('');
 

@@ -136,6 +136,7 @@ export interface ReceiptOrder {
   }>;
   transactions?: Array<{
     amount: number;
+    transaction_type?: 'payment' | 'refund';
     created_at: string | null;
     description: string | null;
     metadata: { payment_method?: string } | null;

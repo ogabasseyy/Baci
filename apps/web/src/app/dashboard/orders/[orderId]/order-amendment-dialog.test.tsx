@@ -9,9 +9,10 @@ vi.mock('./order-amendment-client', async (importOriginal) => ({
 }));
 
 it.each([
-  [1_000, 'Payment received', 'bank_transfer', 'Bank transfer reference'],
-  [-1_000, 'Refund sent', 'pos', 'POS receipt reference'],
-])('requires a valid recording for a signed difference of %s', async (adjustmentMinor, label, method, referenceLabel) => {
+  [1_000, 'Payment received', 'bank_transfer', 'Bank transfer reference', true],
+  [-1_000, 'Refund sent', 'pos', 'POS receipt reference', true],
+  [-1_000, 'Refund sent', 'pos', 'POS receipt reference', false],
+])('requires an authorized recording for a signed difference of %s', async (adjustmentMinor, label, method, referenceLabel, canRefund) => {
   const request = vi.mocked(requestAmendment);
   request.mockReset();
   const path = '/api/orders/synthetic/amendments';
@@ -41,7 +42,7 @@ it.each([
       path={path}
       items={[{ id: 'original', name: 'Original', quantity: 1, price: 5000 }]}
       currency="NGN"
-      canRefund
+      canRefund={canRefund}
       onClose={vi.fn()}
       onConfirmed={onConfirmed}
       onConflict={vi.fn()}
@@ -64,6 +65,12 @@ it.each([
   const confirm = screen.getByRole('button', { name: 'Confirm change' });
   expect(confirm).toBeDisabled();
 
+  if (!canRefund) {
+    expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('refund permission');
+    expect(request).toHaveBeenCalledTimes(2);
+    return;
+  }
   const methodSelect = screen.getByLabelText(label);
   fireEvent.change(methodSelect, { target: { value: 'cash' } });
   expect(confirm).toBeEnabled();

@@ -8,7 +8,7 @@ const invoicePaymentSchema = z.object({
   description: z.string().nullish(),
   payment_method: z.string().nullish(),
   status: z.enum(['completed', 'success']),
-  transaction_type: z.literal('payment'),
+  transaction_type: z.enum(['payment', 'refund']),
 });
 
 export interface InvoiceReceiptOrderSource {
@@ -145,6 +145,9 @@ export function buildInvoiceReceiptOrder({
         ? [
             {
               amount: data.amount,
+              ...(data.transaction_type === 'refund' && {
+                transaction_type: 'refund' as const,
+              }),
               created_at: data.created_at,
               description: data.description ?? null,
               metadata: data.payment_method

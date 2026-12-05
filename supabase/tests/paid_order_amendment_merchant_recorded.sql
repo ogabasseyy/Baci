@@ -121,6 +121,11 @@ BEGIN
          WHERE d.amendment_id = (change->>'amendmentId')::uuid) <> 1 THEN
       RAISE EXCEPTION 'Invoice did not preserve the original and show the net difference for %',v_delta;
     END IF;
+    IF v_delta < 0 AND (
+      NOT COALESCE(invoice#>'{inputs,payments}' @> jsonb_build_array(jsonb_build_object(
+        'amount',abs(v_delta)::numeric/100,'transaction_type','refund','payment_method',method
+      )),false) OR original_invoice#>'{inputs,payments}' @> '[{"transaction_type":"refund"}]'::jsonb
+    ) THEN RAISE EXCEPTION 'Only the revised invoice should show the merchant-recorded refund'; END IF;
     BEGIN
       UPDATE public.transactions SET amount = amount + 1 WHERE id = (original_payment->>'id')::uuid;
       RAISE EXCEPTION 'Original ledger entry could be overwritten';

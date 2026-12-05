@@ -156,7 +156,13 @@ export function buildStorefrontAccountDocumentBundle({
     order,
     merchantRecordedPricing,
     orderItems,
-    transactions: confirmedTransactions,
+    transactions: merchantRecordedPricing
+      ? transactions.filter(
+          (row) =>
+            isProviderConfirmedTransaction(row) ||
+            (row.transaction_type === 'refund' && row.status === 'completed')
+        )
+      : confirmedTransactions,
     paymentAccount,
     paymentStatus,
     shippingAddress,

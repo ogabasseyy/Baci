@@ -144,6 +144,10 @@ export function buildReceiptOrder(input: BuildReceiptOrderInput): ReceiptOrder {
     })),
     transactions: input.transactions.map((transaction) => ({
       amount: asNumber(transaction.amount),
+      ...(input.merchantRecordedPricing &&
+        transaction.transaction_type === 'refund' && {
+          transaction_type: 'refund' as const,
+        }),
       created_at: transaction.created_at,
       description: transaction.description,
       metadata: mergeTransactionPaymentMethod(transaction),

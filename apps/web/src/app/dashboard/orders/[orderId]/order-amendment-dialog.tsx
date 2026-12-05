@@ -185,7 +185,9 @@ export function OrderAmendmentDialog(props: AmendmentDialogProps) {
                   </dd>
                 </div>
               </dl>
-              {requiresRecordedDelta ? (
+              {requiresRecordedDelta &&
+              preview.adjustmentMinor < 0 &&
+              !canRefund ? null : requiresRecordedDelta ? (
                 <OrderAmendmentRecordedDelta
                   isRefund={preview.adjustmentMinor < 0}
                   amount={money(Math.abs(preview.adjustmentMinor))}

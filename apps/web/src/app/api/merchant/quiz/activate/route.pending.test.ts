@@ -1,6 +1,7 @@
 import { QUIZ_TEST_RULES_VERSION } from '@baci/shared/constants';
 import type { NextRequest } from 'next/server';
 import { expect, it, vi } from 'vitest';
+import { launchMerchantQuizDraftV2 } from './quiz-launch-v2';
 import { POST } from './route';
 
 vi.mock('../generate/quiz-generate-helpers', () => ({
@@ -12,14 +13,19 @@ vi.mock('../generate/quiz-generate-helpers', () => ({
 }));
 
 vi.mock('./quiz-launch-v2', () => ({
-  launchMerchantQuizDraftV2: vi.fn(async () => ({
+  launchMerchantQuizDraftV2: vi.fn(),
+}));
+
+it.each([
+  undefined,
+  '12',
+])('returns the Worker hint or fallback when preparation is pending (%s)', async (retryAfter) => {
+  vi.mocked(launchMerchantQuizDraftV2).mockResolvedValueOnce({
     code: 'QUIZ_EDGE_RANK_PROJECTION_PENDING',
     message: 'Retry the launch with the same settings.',
     ok: false,
-  })),
-}));
-
-it('returns a retry hint when edge launch preparation is still pending', async () => {
+    retryAfter,
+  });
   const request = new Request('https://quiz.test/api/merchant/quiz/activate', {
     method: 'POST',
     body: JSON.stringify({
@@ -38,7 +44,7 @@ it('returns a retry hint when edge launch preparation is still pending', async (
   }) as NextRequest;
   const response = await POST(request);
   expect(response.status).toBe(503);
-  expect(response.headers.get('Retry-After')).toBe('5');
+  expect(response.headers.get('Retry-After')).toBe(retryAfter ?? '5');
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   await expect(response.json()).resolves.toEqual({
     code: 'QUIZ_EDGE_RANK_PROJECTION_PENDING',

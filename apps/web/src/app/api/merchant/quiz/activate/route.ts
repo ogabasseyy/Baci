@@ -97,7 +97,10 @@ export async function POST(request: NextRequest) {
           { code: launched.code, error: launched.message },
           {
             status: 503,
-            headers: { 'Cache-Control': 'no-store', 'Retry-After': '5' },
+            headers: {
+              'Cache-Control': 'no-store',
+              'Retry-After': launched.retryAfter ?? '5',
+            },
           }
         );
       }

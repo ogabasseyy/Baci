@@ -13,7 +13,7 @@ import {
 
 export type QuizEdgeLaunchOutcome =
   | { event: QuizDraftEvent; ok: true }
-  | { code: string; message: string; ok: false };
+  | { code: string; message: string; ok: false; retryAfter?: string };
 
 export type QuizLaunchedWithBackend = QuizDraftEvent & {
   admission_settlement_version?: string;
@@ -154,11 +154,7 @@ export async function prepareEdgeRoomsBeforeLaunch(args: {
       );
     }
   }
-  return {
-    code: provisioned.code,
-    message: provisioned.message,
-    ok: false,
-  };
+  return provisioned;
 }
 
 export async function resolveLateEdgeLaunchFallback(args: {

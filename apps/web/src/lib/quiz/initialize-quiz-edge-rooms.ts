@@ -16,6 +16,8 @@ export async function initializeQuizEdgeRooms({
   edgeBaseUrl: string;
   fetchImpl: typeof fetch;
 }) {
+  // A lost acknowledgement can follow a committed freeze. Replay the same
+  // request at most once when the Worker has not told us to wait.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const response = await fetchImpl(
@@ -34,7 +36,11 @@ export async function initializeQuizEdgeRooms({
         ...args,
         response,
       });
-      if (result.ok || result.code !== pendingEdgeProvisioning.code)
+      if (
+        result.ok ||
+        result.code !== pendingEdgeProvisioning.code ||
+        result.retryAfter
+      )
         return result;
     } catch {
       logger.error({
@@ -45,7 +51,6 @@ export async function initializeQuizEdgeRooms({
           'Cloudflare Worker init-rooms request or acknowledgement failed',
       });
     }
-    // A lost acknowledgement can follow a committed freeze.
   }
   return pendingEdgeProvisioning;
 }

@@ -37,7 +37,7 @@ export type QuizEdgeProvisionResult =
       roomCount: number;
       preparedTiming?: { startsAt: string; endsAt: string };
     }
-  | { code: string; message: string; ok: false };
+  | { code: string; message: string; ok: false; retryAfter?: string };
 
 export function isQuizEdgeProvisioningConfigured(): boolean {
   return Boolean(getQuizEdgeWorkerUrl() && getQuizInternalCoordinatorSecret());

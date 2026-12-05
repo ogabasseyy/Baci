@@ -45,3 +45,41 @@ it.each([
   );
   expect(rpc).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
 });
+
+it.each([
+  { code: 'QUIZ_RANK_PROJECTION_PENDING', hint: '5' },
+  { code: 'gateway_busy', hint: 'Fri, 04 Dec 2026 22:00:00 GMT' },
+])('returns the Worker retry hint after a single attempt for $code', async ({
+  code,
+  hint,
+}) => {
+  const rpc = vi.fn();
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(
+      Response.json({ code }, { status: 503, headers: { 'Retry-After': hint } })
+    );
+  const result = await initializeQuizEdgeRooms({
+    body: '{}',
+    coordinatorSecret: 'test-coordinator',
+    edgeBaseUrl: 'https://edge.example.test',
+    eventId: 'event',
+    expectedRoomCount: 256,
+    fetchImpl,
+    mapPrepareRpcError: () => ({
+      code: 'prepare-failed',
+      message: '',
+      ok: false,
+    }),
+    merchantId: 'merchant',
+    rpcArgs: {},
+    supabase: { rpc },
+  });
+  expect(result).toMatchObject({
+    ok: false,
+    code: 'QUIZ_EDGE_RANK_PROJECTION_PENDING',
+    retryAfter: hint,
+  });
+  expect(fetchImpl).toHaveBeenCalledOnce();
+  expect(rpc).not.toHaveBeenCalled();
+});

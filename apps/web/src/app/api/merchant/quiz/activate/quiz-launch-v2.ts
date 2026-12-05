@@ -17,7 +17,7 @@ import { isQuizDraftEvent } from '../generate/quiz-generate-helpers';
 
 export type QuizLaunchV2Result =
   | { event: QuizDraftEvent; ok: true }
-  | { code: string; message: string; ok: false };
+  | { code: string; message: string; ok: false; retryAfter?: string };
 
 export async function findLaunchedMerchantQuizV2(args: {
   eventId: string;

@@ -84,8 +84,23 @@ export async function handleInitRoomsWorkerResponse(args: {
     if (args.response.status === 409) {
       return mapWorkerConflictResponse(workerErrorCode);
     }
-    if (args.response.status === 408 || args.response.status >= 500)
+    if (args.response.status === 408 || args.response.status >= 500) {
+      const retryAfter = args.response.headers.get('Retry-After');
+      const delaySeconds = retryAfter && /^\d+$/.test(retryAfter);
+      const retryDate =
+        retryAfter?.endsWith(' GMT') &&
+        new Date(retryAfter).toUTCString() === retryAfter;
+      if (retryAfter && (delaySeconds || retryDate)) {
+        return {
+          ...pendingEdgeProvisioning,
+          message: delaySeconds
+            ? `Quiz room preparation was retained. Retry the launch with the same settings in ${retryAfter} seconds.`
+            : pendingEdgeProvisioning.message,
+          retryAfter,
+        };
+      }
       return pendingEdgeProvisioning;
+    }
     return {
       code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
       message: `Cloudflare Edge Worker rejected room provisioning (HTTP ${args.response.status}).`,

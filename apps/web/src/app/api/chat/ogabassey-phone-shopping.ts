@@ -200,8 +200,6 @@ export async function answerPhoneShopping(input: {
       if (inspection.status === 'ambiguous') {
         return {
           line: `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`,
-          productName: preferred.name,
-          spec: await research(preferred),
           products: [],
         };
       }

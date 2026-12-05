@@ -43,7 +43,13 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
     tryChatwootPhoneShopping({
       tenant,
       history: [
-        { role: 'assistant', content: 'Previous reply', shoppingState: state },
+        {
+          role: 'assistant',
+          content: 'Previous reply and cards',
+          productCard: true,
+          shoppingState: state,
+        },
+        { role: 'assistant', content: '', productCard: true },
       ],
       question: 'What about 256 GB?',
       deadlineMs: Date.now() + 15000,
@@ -63,6 +69,27 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
     shoppingState: state,
   });
   expect(mock.run.mock.calls[0][0].prior).toEqual(state);
+});
+
+it('does not restore an older shopping state after a newer general reply', async () => {
+  mock.run.mockResolvedValueOnce(null);
+  await tryChatwootPhoneShopping({
+    tenant,
+    history: [
+      {
+        role: 'assistant',
+        content: 'Phone options',
+        productCard: true,
+        shoppingState: state,
+      },
+      { role: 'assistant', content: 'Here is how to contact the store' },
+    ],
+    question: 'What about that one?',
+    deadlineMs: Date.now() + 15000,
+  });
+  expect(mock.run).toHaveBeenLastCalledWith(
+    expect.objectContaining({ prior: undefined })
+  );
 });
 
 it('hands control back to Chatwoot when the shared shopping turn fails', async () => {

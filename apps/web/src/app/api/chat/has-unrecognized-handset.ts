@@ -3,10 +3,15 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const BRANDED_HANDSET =
   /\b(?:tecno|infinix|itel|xiaomi|redmi|realme|oppo|oneplus|vivo|huawei|honor|nokia|hmd|motorola|moto|nothing(?:\s+phone)?|sony\s+xperia|asus\s+(?:zenfone|rog))\s+(?:[a-z]{1,15}[ -]+){0,2}[a-z]{0,6}[ -]*\d{1,4}[a-z]{0,3}\b/gi;
+const SAMSUNG_SHORTHAND =
+  /\b[samf]\d{2}[se]?\b\+?(?!\s+(?:bionic|chip(?:set)?|processor)\b)/gi;
 
 export function hasUnrecognizedHandset(text: string) {
   const normalized = normalizeCatalogModelPunctuation(text);
-  const candidates = Array.from(normalized.matchAll(BRANDED_HANDSET));
+  const candidates = [
+    ...normalized.matchAll(BRANDED_HANDSET),
+    ...normalized.matchAll(SAMSUNG_SHORTHAND),
+  ];
   if (!candidates.length) return false;
   const supported = matchOgabasseyPhoneModels(normalized);
   return candidates.some(

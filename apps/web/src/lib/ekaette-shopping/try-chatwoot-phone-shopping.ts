@@ -18,7 +18,8 @@ export async function tryChatwootPhoneShopping(input: {
   const left = input.deadlineMs - Date.now();
   if (left <= 0) return null;
   const prior = input.history.findLast(
-    ({ role, productCard }) => role === 'assistant' && !productCard
+    ({ role, productCard, shoppingState }) =>
+      role === 'assistant' && (!productCard || shoppingState)
   )?.shoppingState;
   const turn = await runPhoneShoppingTurn({
     tenant: input.tenant,

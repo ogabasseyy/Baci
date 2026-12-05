@@ -17,6 +17,11 @@ it.each([
   ['How is the camera on Oppo A58?', false, true],
   ['How long does the OnePlus Nord 4 battery last?', false, true],
   ['Compare the cameras on iPhone 15 and Oppo A58', true, true],
+  ['How is the camera on S10+?', false, true],
+  ['Does S24 have a good camera?', false, true],
+  ['Compare iPhone 15 and A15', true, true],
+  ['How fast is the A15 Bionic chip in iPhone 13?', true, false],
+  ['Compare Samsung Galaxy A15 and S22 Ultra', true, false],
   ['How is the camera on that phone?', false, false],
 ])('routes %s to the relevant responder', (text, named, expected) => {
   expect(shouldDeferPhoneIntent(text, named)).toBe(expected);

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
 import { answerPhoneShopping } from './ogabassey-phone-shopping';
@@ -81,6 +81,7 @@ it.each([
   false,
   true,
 ])('keeps available catalog facts when spec research rejects (multiple listings: %s)', async (multiple) => {
+  const research = vi.fn().mockRejectedValue(new Error('Research unavailable'));
   const reply = await answerPhoneShopping({
     messages: [user('How much is the iPhone 16 and how good is the camera?')],
     currency: 'NGN',
@@ -96,14 +97,18 @@ it.each([
       availability: 'in_stock',
       variants: [],
     }),
-    research: async () => {
-      throw new Error('Research unavailable');
-    },
+    research,
   });
   expect(reply?.text).toContain(
     multiple ? 'several listings' : 'In stock, ₦550,000'
   );
-  expect(reply?.text).toContain('couldn’t verify camera specifications');
+  if (multiple) {
+    expect(research).not.toHaveBeenCalled();
+    expect(reply?.events).toEqual([]);
+  } else {
+    expect(research).toHaveBeenCalledOnce();
+    expect(reply?.text).toContain('couldn’t verify camera specifications');
+  }
 });
 
 it('retains verified price and the product card if the other phone lookup fails', async () => {

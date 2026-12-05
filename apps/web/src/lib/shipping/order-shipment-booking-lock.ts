@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
+import { isPartnerInvoiceShippingHold } from '@/lib/shipping/order-shipment-booking-error';
 import { OrderShipmentBookingError } from '@/lib/shipping/order-shipment-booking-utils';
 
 const DEFAULT_LOCK_TIMEOUT_SECONDS = 15 * 60;
@@ -139,8 +140,7 @@ export async function claimOrderShipmentBooking(
 
     if (
       typeof error === 'object' &&
-      (error as RpcErrorLike).message ===
-        'partner_invoice_payment_required_for_shipping'
+      isPartnerInvoiceShippingHold(error as RpcErrorLike)
     ) {
       throw new OrderShipmentBookingError(
         'Record a verified invoice payment before shipping this order.',

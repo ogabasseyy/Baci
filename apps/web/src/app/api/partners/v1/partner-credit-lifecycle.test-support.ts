@@ -23,16 +23,22 @@ vi.mock('@/lib/api-auth', () => ({
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: async () => ({ valid: true }),
 }));
+const fixtureGeneratePaymentAccount = vi.hoisted(() =>
+  vi.fn(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return {
+      success: true,
+      data: {
+        account_number: '0000000011',
+        account_name: 'Fixture invoice',
+        bank_name: 'Fixture Bank',
+      },
+    };
+  })
+);
 vi.mock('@/lib/paystack', async (importOriginal) => ({
   ...(await importOriginal<typeof PaystackModule>()),
-  generatePaymentAccount: async () => ({
-    success: true,
-    data: {
-      account_number: '0000000011',
-      account_name: 'Fixture invoice',
-      bank_name: 'Fixture Bank',
-    },
-  }),
+  generatePaymentAccount: fixtureGeneratePaymentAccount,
 }));
 // Substitute the provider reservation boundary and persist a synthetic account
 // for the real matcher to read through the same relational query.
@@ -212,5 +218,19 @@ export function expireFixtureInvoiceAccount(orderId: string) {
   fixtureSql(`
     UPDATE public.order_payment_accounts SET expires_at = now() - interval '1 second'
     WHERE order_id = '${orderId}' AND provider = 'paystack';
+    UPDATE private.partner_invoice_dva_claims SET expires_at = now() - interval '1 second'
+    WHERE order_id = '${orderId}';
   `);
+}
+
+export async function submitConcurrentInvoiceRequests(
+  send: () => Promise<Response>
+) {
+  const responses = await Promise.all([send(), send()]);
+  verifyFixtureDvaCreateCount(1);
+  return responses;
+}
+
+export function verifyFixtureDvaCreateCount(count: number) {
+  expect(fixtureGeneratePaymentAccount).toHaveBeenCalledTimes(count);
 }

@@ -9,6 +9,7 @@ import {
   handlePaymentForCancelledOrder,
   isOrderClampedAsCancelled,
 } from '@/lib/payments/handle-payment-for-cancelled-order';
+import { isPartnerInvoiceShippingHold } from '@/lib/shipping/order-shipment-booking-error';
 import {
   confirmOrderBodySchema,
   confirmOrderRouteParamsSchema,
@@ -84,9 +85,7 @@ export async function POST(
       .maybeSingle();
 
     if (updateError) {
-      if (
-        updateError.message === 'partner_invoice_payment_required_for_shipping'
-      ) {
+      if (isPartnerInvoiceShippingHold(updateError)) {
         return NextResponse.json(
           {
             error:

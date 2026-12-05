@@ -1,3 +1,14 @@
+export function isPartnerInvoiceShippingHold(error: {
+  code?: string;
+  message?: string;
+}): boolean {
+  return (
+    error.code === '23514' &&
+    error.message?.includes('partner_invoice_payment_required_for_shipping') ===
+      true
+  );
+}
+
 export class OrderShipmentBookingError extends Error {
   constructor(
     message: string,

@@ -585,4 +585,46 @@ describe('useOrderDetailsGiglShipping', () => {
       expect.objectContaining({ enabled: true, preview: false })
     );
   });
+
+  it('suppresses saved-address preview while the stored order still carries an explicit foreign country', () => {
+    const address = {
+      address: 'Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      country: 'Nigeria',
+      countryCode: 'NG',
+    };
+    savedAddressHook.mockReturnValue({ address, countryNeedsReview: false });
+    shippingHook.mockReturnValue({
+      addressDraft: { phone: '08012345678' },
+      beginAddressEdit: vi.fn(),
+      quote: null,
+      selectAddressPlace: vi.fn(),
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          shipping_status: 'processing',
+          customer_phone: '08012345678',
+          shipping_address: {
+            country: 'United Kingdom',
+            countryCode: 'GB',
+          } as HookOrder['shipping_address'],
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(savedPreviewHook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ receiver: undefined })
+    );
+    expect(result.current.giglShipping?.useSavedAddress).toBeTypeOf('function');
+  });
 });

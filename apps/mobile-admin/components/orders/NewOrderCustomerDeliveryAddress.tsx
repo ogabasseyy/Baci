@@ -25,7 +25,10 @@ export function applyCustomerDeliveryAddressUpdate(
     normalizeStreetAddressForComparison(next.state) ===
       normalizeStreetAddressForComparison(previous.state ?? '') &&
     (next.countryCode?.trim().toLowerCase() ?? '') ===
-      (previous.countryCode?.trim().toLowerCase() ?? '');
+      (previous.countryCode?.trim().toLowerCase() ?? '') &&
+    (next.postalCode?.trim() ?? '') === (previous.postalCode?.trim() ?? '') &&
+    (next.latitude ?? null) === (previous.latitude ?? null) &&
+    (next.longitude ?? null) === (previous.longitude ?? null);
   return {
     ...previous,
     deliveryName: sameDestination ? previous.deliveryName : undefined,

@@ -5,6 +5,7 @@ import type { ShipmentFlowStep } from '@/lib/order-shipment';
 
 export function useOrderDetailsBackHandler({
   fulfillmentItemIndex,
+  isShipmentSubmitting = false,
   requiresShipmentDetails,
   selectedOrderItemOpen,
   setFulfillmentItemIndex,
@@ -24,6 +25,7 @@ export function useOrderDetailsBackHandler({
   shipmentFlowStep,
 }: {
   fulfillmentItemIndex: number;
+  isShipmentSubmitting?: boolean;
   requiresShipmentDetails: boolean;
   selectedOrderItemOpen: boolean;
   setFulfillmentItemIndex: (value: number) => void;
@@ -70,6 +72,7 @@ export function useOrderDetailsBackHandler({
           return true;
         }
         if (showShipmentFlow) {
+          if (isShipmentSubmitting) return true;
           if (shipmentFlowStep === 'rider') {
             setShipmentFlowStep('method');
             return true;
@@ -103,6 +106,7 @@ export function useOrderDetailsBackHandler({
     return () => backHandler.remove();
   }, [
     fulfillmentItemIndex,
+    isShipmentSubmitting,
     requiresShipmentDetails,
     selectedOrderItemOpen,
     setFulfillmentItemIndex,

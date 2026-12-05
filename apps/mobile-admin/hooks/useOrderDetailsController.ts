@@ -45,10 +45,7 @@ import {
 } from '@/lib/order-shipment';
 import { orderDetailsRouteParamsSchema } from '@/schemas/order-details-route-params';
 export function useOrderDetailsController() {
-  const rawParams = useLocalSearchParams<{
-    action?: string;
-    id: string;
-  }>();
+  const rawParams = useLocalSearchParams<{ action?: string; id: string }>();
   const { colors } = useTheme();
   const routeResult = orderDetailsRouteParamsSchema.safeParse({
     action: Array.isArray(rawParams.action)
@@ -102,6 +99,7 @@ export function useOrderDetailsController() {
   );
   useOrderDetailsBackHandler({
     fulfillmentItemIndex: uiState.fulfillmentItemIndex,
+    isShipmentSubmitting: uiState.isShipmentSubmitting,
     requiresShipmentDetails,
     selectedOrderItemOpen: uiState.selectedOrderItem !== null,
     setFulfillmentItemIndex: uiState.setFulfillmentItemIndex,

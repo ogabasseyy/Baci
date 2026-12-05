@@ -13,6 +13,30 @@ import {
   type ShipmentCompletionMode,
 } from '@/lib/order-shipment';
 
+function hasExplicitForeignShippingCountry(shippingAddress: unknown) {
+  if (
+    !shippingAddress ||
+    typeof shippingAddress !== 'object' ||
+    Array.isArray(shippingAddress)
+  ) {
+    return false;
+  }
+  const address = shippingAddress as {
+    country?: unknown;
+    countryCode?: unknown;
+    country_code?: unknown;
+  };
+  return [address.country, address.countryCode, address.country_code].some(
+    (value) => {
+      const normalized =
+        typeof value === 'string' ? value.trim().toLowerCase() : '';
+      return (
+        Boolean(normalized) && !['ng', 'nga', 'nigeria'].includes(normalized)
+      );
+    }
+  );
+}
+
 interface UseOrderDetailsGiglShippingParams {
   giglEligible: boolean;
   merchant: Merchant | null;
@@ -95,9 +119,14 @@ export function useOrderDetailsGiglShipping({
       })
     : undefined;
   // State-only matches can still prefill the editor. Automatic pricing needs
-  // explicit domestic country metadata or a local recipient phone.
+  // explicit domestic country metadata or a local recipient phone, and must
+  // not run while the stored order still carries an explicit foreign country
+  // (the strict preview override omits country). Preview never mutates the
+  // order; confirmation saves the destination first, and initialAddress?.phone
+  // is an intentional fallback when a legacy saved address omits phone.
   const previewReceiver =
     suggestedReceiver &&
+    !hasExplicitForeignShippingCountry(order?.shipping_address) &&
     (!countryNeedsReview || isValidNigerianPhone(suggestedReceiver.phone))
       ? suggestedReceiver
       : undefined;

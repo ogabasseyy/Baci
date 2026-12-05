@@ -53,4 +53,27 @@ describe('applyCustomerDeliveryAddressUpdate', () => {
     expect(formatted.deliveryName).toBe('Saved Recipient');
     expect(formatted.deliveryPhone).toBe('08099999999');
   });
+
+  it('clears saved recipient details when postalCode or coordinates change', () => {
+    const postalChanged = applyCustomerDeliveryAddressUpdate(
+      { ...savedCustomer, postalCode: '100001' },
+      (prev) => ({
+        ...prev,
+        postalCode: '900001',
+      })
+    );
+    expect(postalChanged.deliveryName).toBeUndefined();
+    expect(postalChanged.deliveryPhone).toBeUndefined();
+
+    const pinChanged = applyCustomerDeliveryAddressUpdate(
+      { ...savedCustomer, latitude: 6.6, longitude: 3.35 },
+      (prev) => ({
+        ...prev,
+        latitude: 6.45,
+        longitude: 3.4,
+      })
+    );
+    expect(pinChanged.deliveryName).toBeUndefined();
+    expect(pinChanged.deliveryPhone).toBeUndefined();
+  });
 });

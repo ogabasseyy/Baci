@@ -128,4 +128,34 @@ describe('useOrderDetailsBackHandler', () => {
     expect(setShowShipmentFlow).toHaveBeenCalledWith(false);
     expect(setFulfillmentItemIndex).toHaveBeenCalledWith(0);
   });
+
+  it('blocks hardware back while shipment details or submission are saving', () => {
+    const setShowShipmentFlow = vi.fn();
+    const setShipmentFlowStep = vi.fn();
+    const setFulfillmentItemIndex = vi.fn();
+    const setIsShipmentSubmitting = vi.fn();
+
+    renderHook(() =>
+      useOrderDetailsBackHandler(
+        buildParams({
+          fulfillmentItemIndex: 1,
+          isShipmentSubmitting: true,
+          setFulfillmentItemIndex,
+          setIsShipmentSubmitting,
+          setShowShipmentFlow,
+          setShipmentFlowStep,
+          showShipmentFlow: true,
+          shipmentFlowStep: 'details',
+        })
+      )
+    );
+
+    const result = backHandlerMock.state.listener?.();
+
+    expect(result).toBe(true);
+    expect(setShowShipmentFlow).not.toHaveBeenCalled();
+    expect(setShipmentFlowStep).not.toHaveBeenCalled();
+    expect(setFulfillmentItemIndex).not.toHaveBeenCalled();
+    expect(setIsShipmentSubmitting).not.toHaveBeenCalled();
+  });
 });

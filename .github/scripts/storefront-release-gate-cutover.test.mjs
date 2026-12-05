@@ -108,6 +108,16 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
   }
 });
 
+test('uses and removes a run-specific Fastlane keychain without changing the default', () => {
+  const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const refresh = readJob(workflow, 'refresh-app-attest');
+  assert.ok(refresh.includes('FL_SETUP_CI_KEYCHAIN_NAME: ogabassey-profile-${{ github.run_id }}-${{ github.run_attempt }}'));
+  assert.match(refresh, /FL_SETUP_CI_SET_DEFAULT_KEYCHAIN: 'false'/);
+  const cleanup = readStep(refresh, 'Remove runner signing material');
+  assert.match(cleanup?.run, /security delete-keychain "\$keychain"/);
+  assert.match(cleanup?.run, /\$HOME\/Library\/Keychains\/\$FL_SETUP_CI_KEYCHAIN_NAME/);
+});
+
 test('post-cutover checks fail if restored triggers are dropped or the gate marker returns', () => {
   const ios = repository.readFile(IOS_RELEASE);
   const gatedIos = ios.replace(/on:\n  push:\n(?:    .*\n)*?    tags:/, 'on:\n  push:\n    tags:');

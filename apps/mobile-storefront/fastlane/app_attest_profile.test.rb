@@ -99,6 +99,17 @@ Dir.mktmpdir("ogabassey-signing-test") do |clone|
   ready.refresh_storefront_app_attest_profile!
   raise "Regenerated an already valid profile" unless ready.calls.size == 1
 
+  near_expiry = profile.merge("ExpirationDate" => Time.now + 60)
+  expiring_lane = SigningLaneFixture.new(near_expiry, profile)
+  expiring_lane.refresh_storefront_app_attest_profile!
+  raise "Profile must remain valid through the release" unless expiring_lane.calls.last[:force]
+
+  capabilities = Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID).get_capabilities
+  capabilities.clear
+  disabled_lane = SigningLaneFixture.new(profile, profile)
+  disabled_lane.refresh_storefront_app_attest_profile!
+  raise "Renewal must reenable live App Attest" unless capabilities.size == 1 && disabled_lane.calls.last[:force]
+
   invalid_profiles = entitlements.keys.flat_map do |key|
     [entitlements.reject { |field, _value| field == key }, entitlements.merge(key => "invalid")]
       .map { |invalid| profile.merge("Entitlements" => invalid) }

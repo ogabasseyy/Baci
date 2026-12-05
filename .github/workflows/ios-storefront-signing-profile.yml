@@ -36,6 +36,9 @@ jobs:
     runs-on: ${{ vars.IOS_XCODE_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     environment: ios-storefront-signing
+    env:
+      FL_SETUP_CI_KEYCHAIN_NAME: ogabassey-profile-${{ github.run_id }}-${{ github.run_attempt }}
+      FL_SETUP_CI_SET_DEFAULT_KEYCHAIN: 'false'
     concurrency:
       group: ios-storefront-signing-profile
       cancel-in-progress: false
@@ -119,4 +122,8 @@ jobs:
           if [[ -d "$RUNNER_TEMP/ogabassey-match.git" ]]; then
             ruby -rfileutils -e 'FileUtils.remove_entry_secure(ARGV.fetch(0))' "$RUNNER_TEMP/ogabassey-match.git"
           fi
-          security delete-keychain fastlane_match_keychain 2>/dev/null || true
+          for keychain in "$HOME/Library/Keychains/$FL_SETUP_CI_KEYCHAIN_NAME-db" "$HOME/Library/Keychains/$FL_SETUP_CI_KEYCHAIN_NAME"; do
+            if [[ -e "$keychain" ]]; then
+              security delete-keychain "$keychain"
+            fi
+          done

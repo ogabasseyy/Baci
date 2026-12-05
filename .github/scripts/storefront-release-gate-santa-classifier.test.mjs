@@ -18,6 +18,7 @@ const mainRef = 'refs/heads/main';
 const sha = 'a'.repeat(40);
 const firstParent = 'c'.repeat(40);
 const fixturePullRequest = '812';
+const reviewedHead = 'e'.repeat(40);
 const otaOnlySubject = 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]';
 const santaValidatorId = 'validate-santa-ota-only';
 
@@ -34,6 +35,7 @@ function releaseExpression(expression, {
   skip = null,
   cancelled = false,
   prNumber = fixturePullRequest,
+  approval = prNumber + ':' + reviewedHead,
 } = {}) {
   // Flatten the push commit array for the repository's workflow test evaluator.
   return evaluateExpression(
@@ -57,7 +59,7 @@ function releaseExpression(expression, {
       'github.test_cancelled': cancelled,
       'needs.validate-santa-ota-only.result': result,
       'needs.validate-santa-ota-only.outputs.skip': skip,
-      'vars.STOREFRONT_OTA_ONLY_PR': prNumber,
+      'vars.STOREFRONT_OTA_ONLY_APPROVAL': approval,
     }
   );
 }
@@ -69,13 +71,19 @@ function releaseGroup(workflow, context) {
 }
 
 const mockRunner = `timeout() {
-  [[ "$1" == 10s ]] || exit 97
+  [[ "$1" == 10s || "$1" == 25s ]] || exit 97
   shift
   "$@"
 }
 sleep() { [[ "$1" == 2 ]] || exit 96; }
 gh() {
   printf '.\n' >> "$MOCK_CALLS"
+  [[ "$GH_TOKEN" == test-token ]] || exit 95
+  if [[ "$*" == "api --paginate --slurp repos/test/storefront/pulls/$MOCK_PR_NUMBER/files?per_page=100" ]]; then
+    [[ "$MOCK_FILES_RESPONSE" != error ]] || return 1
+    printf '%s\n' "$MOCK_FILES_RESPONSE"
+    return
+  fi
   [[ "$1" == api && "$2" == "repos/test/storefront/pulls/$MOCK_PR_NUMBER" &&
      "$3" == --jq && "$GH_TOKEN" == test-token ]] || exit 95
   local entry
@@ -106,6 +114,8 @@ function runClassifier(step, responses, context = {}) {
         GITHUB_OUTPUT: outputPath,
         MOCK_CALLS: callsPath,
         MOCK_PR_NUMBER: context.prNumber ?? fixturePullRequest,
+        MOCK_FILES_RESPONSE: context.pages === 'error'
+          ? 'error' : JSON.stringify(context.pages ?? [[fileAt('apps/mobile-storefront/components/wallet/WalletScreen.tsx')]]),
         MOCK_RESPONSES: responsesPath,
         ...Object.fromEntries(Object.entries(step.env).map(([name, expression]) => [
           name,
@@ -124,9 +134,11 @@ function runClassifier(step, responses, context = {}) {
   }
 }
 
-function mergedPr(mergeSha = sha) {
-  return { merged: true, base: { ref: 'main' }, merge_commit_sha: mergeSha };
+function mergedPr(mergeSha = sha, changedFiles = 1, headSha = reviewedHead) {
+  return { merged: true, base: { ref: 'main' }, head: { sha: headSha }, merge_commit_sha: mergeSha, changed_files: changedFiles };
 }
+
+const fileAt = (filename, status = 'modified', previous_filename) => ({ filename, status, previous_filename });
 
 for (const [path, platform, jobId, tag] of [
   [IOS_RELEASE, 'ios', 'build-and-submit', 'v42-storefront-ios'],
@@ -176,11 +188,11 @@ for (const [path, platform, jobId, tag] of [
   test(platform + ' trusts the merged main SHA and handles GitHub eventual consistency', () => {
     const step = validator.steps[0];
     for (const [responses, context, output, calls] of [
-      [[mergedPr()], {}, 'skip=true\n', 1],
-      [[mergedPr()], { prNumber: '813' }, 'skip=true\n', 1],
-      [[mergedPr()], { parent: 'b'.repeat(40) }, 'skip=true\n', 1],
+      [[mergedPr()], {}, 'skip=true\n', 2],
+      [[mergedPr()], { prNumber: '813' }, 'skip=true\n', 2],
+      [[mergedPr()], { parent: 'b'.repeat(40) }, 'skip=true\n', 2],
       [[mergedPr('b'.repeat(40))], { parent: 'c'.repeat(40) }, 'skip=false\n', 1],
-      [['error', { ...mergedPr(), merged: false }, mergedPr()], {}, 'skip=true\n', 3],
+      [['error', { ...mergedPr(), merged: false }, mergedPr()], {}, 'skip=true\n', 4],
     ]) {
       assert.deepEqual(runClassifier(step, responses, context), { status: 0, stderr: '', output, calls });
     }
@@ -199,13 +211,49 @@ for (const [path, platform, jobId, tag] of [
     }
   });
 
-  test(platform + ' refuses a marked push before API lookup unless the configured PR number is safe', () => {
-    for (const prNumber of [null, '', '0', '0812', '-812', '+812', ' 812', '812/merge', '812\n']) {
-      const result = runClassifier(validator.steps[0], [mergedPr()], { prNumber });
+  test(platform + ' refuses a marked push before API lookup unless the approval has a safe PR number and reviewed head', () => {
+    const malformed = [null, '', '812', '812:fake', '812:' + 'B'.repeat(40), '812:' + '0'.repeat(40)];
+    for (const approval of [...malformed, ...['0', '0812', '-812', '+812', ' 812', '812/merge', '812\n'].map((pr) => pr + ':' + reviewedHead)]) {
+      const result = runClassifier(validator.steps[0], [mergedPr()], { approval });
       assert.equal(result.status, 1);
       assert.equal(result.calls, 0);
       assert.equal(result.output, '');
-      assert.match(result.stderr, /STOREFRONT_OTA_ONLY_PR must be a positive decimal pull request number/);
+      assert.match(result.stderr, /STOREFRONT_OTA_ONLY_APPROVAL must specify the PR number and reviewed head SHA/);
+    }
+  });
+
+  test(platform + ' requires the reviewed head and a complete, unique OTA-only file list', () => {
+    const step = validator.steps[0];
+    const source = fileAt('apps/mobile-storefront/app/wallet/savings/santa.tsx');
+    const firstPage = Array.from({ length: 100 }, (_, n) => fileAt('apps/web/src/file-' + n + '.ts'));
+    assert.deepEqual(runClassifier(step, [mergedPr(sha, 101)], { pages: [firstPage, [source]] }), {
+      status: 0, stderr: '', output: 'skip=true\n', calls: 2,
+    });
+    for (const metadata of [mergedPr(sha, 1, sha), mergedPr(sha, 0), mergedPr(sha, 1.5), mergedPr(sha, '1'), mergedPr(sha, 3001)]) {
+      const result = runClassifier(step, [metadata]);
+      assert.equal(result.status, 1);
+      assert.equal(result.calls, 1);
+      assert.equal(result.output, '');
+    }
+    for (const [count, pages] of [
+      [1, [[fileAt('apps/mobile-storefront/ios/AppDelegate.swift')]]],
+      [1, [[fileAt('apps/mobile-storefront/config/new-build.js')]]],
+      [1, [[fileAt('.github/workflows/other.yml')]]],
+      [1, [[fileAt('apps/mobile-storefront/package.json')]]],
+      [1, [[fileAt('pnpm-lock.yaml')]]],
+      [1, [[fileAt(source.filename, 'renamed', 'apps/mobile-storefront/android/build.gradle')]]],
+      [1, [[fileAt(source.filename, 'copied')]]],
+      [2, [[source, source]]],
+      [101, [firstPage]],
+      [2, [[source], [firstPage[0]]]],
+      [1, [source]],
+      [1, 'error'],
+    ]) {
+      const result = runClassifier(step, [mergedPr(sha, count)], { pages });
+      assert.equal(result.status, 1);
+      assert.equal(result.calls, 2);
+      assert.equal(result.output, '');
+      assert.match(result.stderr, /complete OTA-only pull request file list/);
     }
   });
 
@@ -233,9 +281,6 @@ for (const [path, platform, jobId, tag] of [
   });
   test(platform + ' release guard rejects any modification that lets another job perform work', () => {
     const yaml = repository.readFile(path);
-    const workflow = YAML.parse(yaml);
-    const validator = workflow.jobs[santaValidatorId];
-    assert.ok(validator);
     for (const mutate of [
       (value) => { value.jobs.unauthorized = { 'runs-on': 'ubuntu-24.04', steps: [{ run: 'true' }] }; },
       (value) => { value.jobs[santaValidatorId].steps.push({ uses: 'actions/checkout@v7' }); },

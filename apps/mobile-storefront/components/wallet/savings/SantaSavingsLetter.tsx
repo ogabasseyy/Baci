@@ -16,7 +16,7 @@ import type { SantaSavingsPlan } from '@/schemas/santa-savings';
 
 const SANTA_LETTER_MAX_LENGTH = 1500;
 const SANTA_GOOD_DEED_MAX_LENGTH = 1000;
-// The letter RPC rejects tags, declarations, comments and processing instructions.
+// Mirrors the tag forms in the letter RPC, which validates with the database locale.
 const LETTER_MARKUP_PATTERN =
   /<\s*\/?\p{L}[\p{L}\p{N}_:-]*(?:\s[^>]*)?\/?>|<!(?:--|\p{L}[^>]*>)|<\?[^>]*\?>/u;
 

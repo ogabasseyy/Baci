@@ -244,6 +244,8 @@ event-pipeline authority checks pin the call path and the existing factory
 hash in `apps/web/src/lib/supabase/service.ts`. The factory uses the Supabase
 service-role key, which bypasses RLS wherever its database grants allow.
 Provisioning a restricted worker role and credential is a separate change.
+The queue reads only `CRON_SECRET` directly, keeping the broader application
+environment outside the queue's import graph.
 
 The migration grants SELECT on the queue's display, filter and ordering
 columns in `santa_savings_entries`, and UPDATE on only the conversation,
@@ -289,16 +291,17 @@ nonterminal evidence keeps the review open and its payment keys reserved.
 
 ## Santa Savings compatibility OTA
 
-Set the repository Actions variable `STOREFRONT_OTA_ONLY_PR` to `4665` for
-the verified merge. Remove it after both store workflows report skipped native
-jobs.
+Set the repository Actions variable `STOREFRONT_OTA_ONLY_APPROVAL` to
+`4665:<full reviewed PR head SHA>` for the verified merge. Remove it after both
+store workflows report skipped native jobs.
 
 Use the squash subject `feat(storefront): launch Santa Savings Challenge
 [storefront-ota-only]` on one line. The iOS and Android storefront workflows
 skip the native jobs when GitHub confirms that single marked push to main is
-the recorded merge commit for the approved PR. An unresolved match, missing
-approval setting, or invalid marked push fails before starting a native job. Existing
-native runs keep their own queues.
+the recorded merge commit for the approved PR head and every changed path is
+eligible for the OTA. An unresolved match, missing approval setting or invalid
+marked push fails before starting a native job. Existing native runs keep their
+own queues.
 Retain the exact-head squash guard and complete the API deploy and campaign
 configuration before publishing any Santa update.
 If `main` advances before the squash, sync the branch and review the new base

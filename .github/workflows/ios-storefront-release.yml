@@ -77,7 +77,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          SANTA_OTA_ONLY_PR: ${{ vars.STOREFRONT_OTA_ONLY_PR }}
+          SANTA_OTA_ONLY_APPROVAL: ${{ vars.STOREFRONT_OTA_ONLY_APPROVAL }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.event.after }}
           PUSH_HEAD: ${{ github.event.head_commit.id }}
@@ -94,16 +94,19 @@ jobs:
             exit 1
           fi
 
-          if [[ ! "${SANTA_OTA_ONLY_PR:-}" =~ ^[1-9][0-9]*$ ]]; then
-            echo '::error::STOREFRONT_OTA_ONLY_PR must be a positive decimal pull request number.' >&2
+          if [[ ! "${SANTA_OTA_ONLY_APPROVAL:-}" =~ ^([1-9][0-9]*):([0-9a-f]{40})$ || "${BASH_REMATCH[2]}" == "$zero_sha" ]]; then
+            echo '::error::STOREFRONT_OTA_ONLY_APPROVAL must specify the PR number and reviewed head SHA (PR:SHA).' >&2
             exit 1
           fi
+          pr_endpoint="repos/$GITHUB_REPOSITORY/pulls/${BASH_REMATCH[1]}"
+          reviewed_head="${BASH_REMATCH[2]}"
 
-          # The merged flag can lag the main push. Treat unmerged or unknown data as unresolved.
+          # GitHub can report the PR as unmerged briefly after the main push.
           merge_sha=''
           for attempt in 1 2 3; do
-            if merge_sha="$(timeout 10s gh api "repos/$GITHUB_REPOSITORY/pulls/$SANTA_OTA_ONLY_PR" \
-              --jq 'select(.merged == true and .base.ref == "main") | .merge_commit_sha // empty' 2>/dev/null)" &&
+            if summary="$(timeout 10s gh api "$pr_endpoint" \
+              --jq 'select(.merged == true and .base.ref == "main") | {merge_commit_sha, head_sha: .head.sha, changed_files}' 2>/dev/null)" &&
+              merge_sha="$(jq -ser 'select(length == 1) | .[0].merge_commit_sha | strings' <<<"$summary" 2>/dev/null)" &&
               [[ "$merge_sha" =~ ^[0-9a-f]{40}$ && "$merge_sha" != "$zero_sha" ]]; then
               break
             fi
@@ -117,6 +120,62 @@ jobs:
           if [[ "$merge_sha" != "$GITHUB_SHA" ]]; then
             printf 'skip=false\n' >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+
+          # The files endpoint cannot prove coverage if GitHub caps the result.
+          if ! changed_files="$(jq -er --arg head "$reviewed_head" '
+            select(.head_sha == $head) | .changed_files
+            | select(type == "number" and . > 0 and . <= 3000 and . == floor)
+          ' <<<"$summary" 2>/dev/null)"; then
+            echo '::error::The merged Santa pull request must match the approved head and have a verifiable changed-file count.' >&2
+            exit 1
+          fi
+
+          if ! pages="$(timeout 25s gh api --paginate --slurp "$pr_endpoint/files?per_page=100" 2>/dev/null)" ||
+            ! jq -se --argjson expected "$changed_files" '
+              def ota_path:
+                type == "string" and test("\\A[A-Za-z0-9_./@()+\\[\\]-]+\\z")
+                and all(split("/")[]; . != "" and . != "." and . != "..")
+                and (
+                  test("\\Aapps/mobile-storefront/(__tests__|app|components|constants|lib|schemas)/.+\\.tsx?\\z")
+                  or test("\\Aapps/web/(src|tools)/.+\\.(tsx?|mjs)\\z")
+                  or test("\\Aapps/web/tools/db/replay-registry/[0-9]+_santa_savings_challenge/(expected-pending-sources|pending-sources|sql-checks)\\.txt\\z")
+                  or test("\\Adocs/.+\\.(md|json)\\z")
+                  or test("\\Asupabase/migrations/[0-9]+_[a-z0-9_]*santa_[a-z0-9_]+\\.sql\\z")
+                  or test("\\Atools/test/santa-savings-[a-z-]+\\.sql\\z")
+                  or IN(
+                    "apps/mobile-storefront/assets/images/campaigns/santa-savings-illustration.webp",
+                    "apps/mobile-storefront/config/development-storefront-expo-config-production.js",
+                    "apps/mobile-storefront/config/storefront-runtime.js",
+                    "apps/mobile-storefront/config/storefront-runtime.test.mjs",
+                    ".github/workflows/ios-storefront-release.yml",
+                    ".github/workflows/android-storefront-release.yml",
+                    ".github/workflows/storefront-ota-publish.yml",
+                    ".github/scripts/storefront-ota-publish-workflow.test.mjs",
+                    ".github/scripts/storefront-release-gate-cutover.test.mjs",
+                    ".github/scripts/storefront-release-gate-santa-classifier.test.mjs",
+                    ".github/scripts/storefront-release-gate-steps.mjs",
+                    "supabase/tests/santa_savings_challenge.sql",
+                    "tools/test/run-santa-savings-sql-local.sh",
+                    "vercel.json"
+                  )
+                );
+              def ota_file:
+                type == "object"
+                and (.status | IN("added", "modified", "removed", "renamed", "copied", "changed"))
+                and (.filename | ota_path)
+                and (if (.status | IN("renamed", "copied")) or has("previous_filename")
+                  then (.previous_filename | ota_path) else true end);
+              select(length == 1) | .[0]
+              | select(type == "array" and length > 0)
+              | select(all(.[]; type == "array" and length > 0 and length <= 100))
+              | select(all(.[0:-1][]; length == 100))
+              | add
+              | length == $expected and all(.[]; ota_file)
+                and (map(.filename) | unique | length) == $expected
+            ' <<<"$pages" >/dev/null 2>&1; then
+            echo '::error::Could not verify a complete OTA-only pull request file list.' >&2
+            exit 1
           fi
           printf 'skip=true\n' >> "$GITHUB_OUTPUT"
 

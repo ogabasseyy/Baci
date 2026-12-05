@@ -8,27 +8,25 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardExtender } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAwareModalContainer } from '@/components/ui/KeyboardAwareModalContainer';
-import { SheetTextInput } from '@/components/ui/SheetTextInput';
+import { isRuntimePlatform } from '@/config/runtime-platform';
 import { RADIUS, SPACING } from '@/constants/theme';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import { useTheme } from '@/hooks/useTheme';
-import type { ShipmentFlowStep } from '@/lib/order-shipment';
-import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
-import { ShipmentFlowMeasurementsContext } from './ShipmentFlowMeasurementsContext';
-import { styles } from './ShipmentFlowSheet.styles';
+import { KeyboardAwareModalContainer } from './KeyboardAwareModalContainer';
+import { KeyboardSheetInputContext } from './KeyboardSheetInputContext';
+import { KeyboardSheetScroll } from './KeyboardSheetScroll';
+import { SheetTextInput } from './SheetTextInput';
 
-const SHEET_SNAP_POINTS = ['60%', '88%'];
-const DETAILS_SNAP_POINTS = ['74%', SHEET_SNAP_POINTS[1]];
-const OPTIONS_INITIAL_SNAP_POINTS = ['44%', '60%'];
+const DEFAULT_SNAP_POINTS = ['60%', '88%'];
+const INITIAL_FIT_SNAP_POINTS = ['44%', '60%'];
 const HANDLE_HEIGHT = 20;
-const MAX_OPTIONS_HEIGHT_RATIO = 0.92;
+const MAX_SHEET_HEIGHT_RATIO = 0.92;
 const MIN_DRAG_RANGE = 48;
 
-function getOptionsSnapPoints(availableHeight: number, heightToFit: number) {
+function getContentSnapPoints(availableHeight: number, heightToFit: number) {
   const expanded = Math.min(
     Math.ceil(heightToFit),
-    Math.floor(availableHeight * MAX_OPTIONS_HEIGHT_RATIO)
+    Math.floor(availableHeight * MAX_SHEET_HEIGHT_RATIO)
   );
   const compact = Math.max(
     1,
@@ -42,7 +40,7 @@ const FooterContentContext = createContext<{
   setHeight: (height: number) => void;
 }>({ footer: null, setHeight: () => undefined });
 
-function ShippingSheetFooter(props: BottomSheetFooterProps) {
+function KeyboardSheetFooter(props: BottomSheetFooterProps) {
   const { bottom } = useSafeAreaInsets();
   const { colors } = useTheme();
   const { footer, setHeight } = useContext(FooterContentContext);
@@ -51,7 +49,7 @@ function ShippingSheetFooter(props: BottomSheetFooterProps) {
     <BottomSheetFooter {...props} bottomInset={bottom}>
       <View
         onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-        testID="shipment-sheet-footer-content"
+        testID="keyboard-sheet-footer-content"
         style={
           footer
             ? {
@@ -68,51 +66,52 @@ function ShippingSheetFooter(props: BottomSheetFooterProps) {
   );
 }
 
-export function ShipmentFlowKeyboardLayout({
+export function AppKeyboardSheet({
   backdrop,
   children,
+  fitContent = false,
   footer,
+  header,
   keyboardFooter,
-  isIos,
-  step,
+  snapPoints: fixedSnapPoints = DEFAULT_SNAP_POINTS,
 }: {
   backdrop: ReactNode;
   children: ReactNode;
+  fitContent?: boolean;
   footer: ReactNode;
+  header?: ReactNode;
   keyboardFooter?: ReactNode;
-  isIos: boolean;
-  step: ShipmentFlowStep;
+  snapPoints?: (string | number)[];
 }) {
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(0);
   const [headerHeight, setHeaderHeight] = useState(0);
-  const [optionsHeight, setOptionsHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
   const { height } = useWindowDimensions();
   const availableHeight = height - insets.top;
-  const optionsReady =
-    headerHeight > 0 && optionsHeight > 0 && footerHeight > 0;
-  const snapPoints =
-    step === 'details'
-      ? DETAILS_SNAP_POINTS
-      : step === 'rider'
-        ? SHEET_SNAP_POINTS
-        : optionsReady && availableHeight > MIN_DRAG_RANGE
-          ? getOptionsSnapPoints(
-              availableHeight,
-              HANDLE_HEIGHT +
-                headerHeight +
-                optionsHeight +
-                footerHeight +
-                insets.bottom
-            )
-          : OPTIONS_INITIAL_SNAP_POINTS;
+  const measurementsReady =
+    (!header || headerHeight > 0) &&
+    contentHeight > 0 &&
+    (!footer || footerHeight > 0);
+  const snapPoints = fitContent
+    ? measurementsReady && availableHeight > MIN_DRAG_RANGE
+      ? getContentSnapPoints(
+          availableHeight,
+          HANDLE_HEIGHT +
+            headerHeight +
+            contentHeight +
+            footerHeight +
+            insets.bottom
+        )
+      : INITIAL_FIT_SNAP_POINTS
+    : fixedSnapPoints;
   const keyboardShown = useKeyboardShown();
   const snapAnimation = useBottomSheetTimingConfigs({ duration: 240 });
   const { colors } = useTheme();
 
-  if (isIos) {
+  if (isRuntimePlatform('ios')) {
     return (
-      <GestureHandlerRootView style={styles.keyboardLayer}>
+      <GestureHandlerRootView style={styles.contentLayer}>
         <View style={StyleSheet.absoluteFill}>{backdrop}</View>
         <FooterContentContext.Provider
           value={{
@@ -130,14 +129,14 @@ export function ShipmentFlowKeyboardLayout({
               borderTopRightRadius: RADIUS.xl,
               borderWidth: StyleSheet.hairlineWidth,
             }}
-            enableContentPanningGesture={step !== 'method'}
+            enableContentPanningGesture={!fitContent}
             enableHandlePanningGesture
             enableDynamicSizing={false}
             enableOverDrag={false}
-            footerComponent={ShippingSheetFooter}
+            footerComponent={KeyboardSheetFooter}
             handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
             handleStyle={
-              step === 'method'
+              fitContent
                 ? {
                     height: HANDLE_HEIGHT,
                     justifyContent: 'center',
@@ -145,21 +144,36 @@ export function ShipmentFlowKeyboardLayout({
                   }
                 : { paddingBottom: SPACING.xs }
             }
-            // Keep two ordered positions when options change size so Gorhom
-            // can retain the active snap point as the waybill form expands.
-            index={step === 'method' ? 1 : 0}
+            // Keep two ordered positions as the form expands so Gorhom can
+            // retain the active snap point.
+            index={fitContent ? 1 : 0}
             snapPoints={snapPoints}
             keyboardBehavior="interactive"
             keyboardBlurBehavior="restore"
             topInset={insets.top}
           >
-            <ShipmentFlowInputContext.Provider value={SheetTextInput}>
-              <ShipmentFlowMeasurementsContext.Provider
-                value={{ footerHeight, setHeaderHeight, setOptionsHeight }}
-              >
-                {children}
-              </ShipmentFlowMeasurementsContext.Provider>
-            </ShipmentFlowInputContext.Provider>
+            <KeyboardSheetInputContext.Provider value={SheetTextInput}>
+              <View style={styles.contentLayer}>
+                {header ? (
+                  <View
+                    onLayout={(event) =>
+                      setHeaderHeight(event.nativeEvent.layout.height)
+                    }
+                    style={styles.sheetHeader}
+                    testID="keyboard-sheet-header"
+                  >
+                    {header}
+                  </View>
+                ) : null}
+                <KeyboardSheetScroll
+                  mode={fitContent ? 'fit-content' : 'sheet'}
+                  footerHeight={footerHeight}
+                  onContentHeight={setContentHeight}
+                >
+                  {children}
+                </KeyboardSheetScroll>
+              </View>
+            </KeyboardSheetInputContext.Provider>
           </BottomSheet>
         </FooterContentContext.Provider>
         {keyboardFooter ? (
@@ -178,12 +192,50 @@ export function ShipmentFlowKeyboardLayout({
     );
   }
 
-  // Android uses the keyboard-aware modal with native inputs. The Gorhom input
-  // requires an ancestor BottomSheet, which only the iOS layout renders.
+  // Native inputs need the keyboard-aware modal on Android, without Gorhom.
   return (
     <KeyboardAwareModalContainer contentContainerStyle={styles.keyboardContent}>
       {backdrop}
-      {children}
+      <View
+        style={[
+          styles.nativeSheet,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            paddingBottom: Math.max(insets.bottom, 16),
+          },
+        ]}
+      >
+        {header}
+        <KeyboardSheetScroll mode="native">{children}</KeyboardSheetScroll>
+        {footer}
+      </View>
     </KeyboardAwareModalContainer>
   );
 }
+
+const styles = StyleSheet.create({
+  contentLayer: {
+    flex: 1,
+  },
+  sheetHeader: {
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.lg,
+  },
+  keyboardContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+    paddingBottom: 0,
+  },
+  nativeSheet: {
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: SPACING.md,
+    maxHeight: '84%',
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+  },
+});

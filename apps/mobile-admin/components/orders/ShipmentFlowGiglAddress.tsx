@@ -1,6 +1,7 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useContext } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useTheme } from '@/hooks/useTheme';
 import type {
   OrderGiglMissingField,
@@ -9,7 +10,6 @@ import type {
 } from '@/lib/order-gigl-shipping';
 import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
 import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
-import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 
 interface Props {
   addressDraft: Partial<OrderGiglReceiver>;
@@ -44,7 +44,7 @@ export function ShipmentFlowGiglAddress({
   showsSavedAddressPreview,
 }: Props) {
   const { colors } = useTheme();
-  const Input = useContext(ShipmentFlowInputContext) ?? TextInput;
+  const Input = useContext(KeyboardSheetInputContext) ?? TextInput;
   const showPlacesSearch =
     missingFields.includes('address') &&
     Boolean(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY);
@@ -134,11 +134,12 @@ export function ShipmentFlowGiglAddress({
       {cityTextToMove ? (
         <ShipmentFlowActionButton
           disabled={loading}
-          label="Move city text to street"
+          label="Move text to street and enter city"
           onPress={() => {
             onEditAddress?.();
             onPlaceSelect({
               address: cityTextToMove,
+              // The previous city text was the street. Require the actual city.
               city: '',
               state: state ?? '',
             });

@@ -254,7 +254,7 @@ describe('ShipmentFlowGiglPanel', () => {
       screen.queryByRole('button', { name: 'Edit shipping address' })
     ).toBeNull();
     expect(
-      screen.getByRole('button', { name: 'Move city text to street' })
+      screen.getByRole('button', { name: 'Move text to street and enter city' })
     ).toBeTruthy();
   });
 

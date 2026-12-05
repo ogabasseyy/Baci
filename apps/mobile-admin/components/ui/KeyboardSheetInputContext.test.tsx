@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { type PropsWithChildren, useContext } from 'react';
 import { expect, it, vi } from 'vitest';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
-import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
+import { KeyboardSheetInputContext } from './KeyboardSheetInputContext';
 
 vi.mock('@/components/ui/SheetTextInput', () => ({
   SheetTextInput: () => null,
@@ -11,17 +11,18 @@ vi.mock('@/components/ui/SheetTextInput', () => ({
 it('uses a provided sheet input and falls back when there is no sheet provider', () => {
   function Wrapper({ children }: PropsWithChildren) {
     return (
-      <ShipmentFlowInputContext.Provider value={SheetTextInput}>
+      <KeyboardSheetInputContext.Provider value={SheetTextInput}>
         {children}
-      </ShipmentFlowInputContext.Provider>
+      </KeyboardSheetInputContext.Provider>
     );
   }
 
   expect(
-    renderHook(() => useContext(ShipmentFlowInputContext)).result.current
+    renderHook(() => useContext(KeyboardSheetInputContext)).result.current
   ).toBeNull();
   expect(
-    renderHook(() => useContext(ShipmentFlowInputContext), { wrapper: Wrapper })
-      .result.current
+    renderHook(() => useContext(KeyboardSheetInputContext), {
+      wrapper: Wrapper,
+    }).result.current
   ).toBe(SheetTextInput);
 });

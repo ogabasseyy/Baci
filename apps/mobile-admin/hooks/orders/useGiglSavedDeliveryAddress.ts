@@ -21,7 +21,10 @@ export function useGiglSavedDeliveryAddress({
   const query = useQuery({
     queryKey: ['gigl-saved-delivery-address', merchantId, customerId, userId],
     enabled: enabled && Boolean(merchantId && customerId && userId),
-    queryFn: async (): Promise<OrderGiglSelectedPlace | null> => {
+    queryFn: async (): Promise<{
+      address: OrderGiglSelectedPlace;
+      countryNeedsReview: boolean;
+    } | null> => {
       if (!merchantId || !customerId || !userId) return null;
       const saved = findDefaultSavedDeliveryAddress(
         await fetchCustomerSavedAddresses(merchantId, customerId),
@@ -52,16 +55,25 @@ export function useGiglSavedDeliveryAddress({
 
       const phone = sanitizePhone(saved.phone ?? '');
       return {
-        address: saved.address,
-        city: saved.city,
-        state: saved.state,
-        ...(phone ? { phone } : {}),
+        address: {
+          address: saved.address,
+          city: saved.city,
+          state: saved.state,
+          ...(phone ? { phone } : {}),
+        },
+        countryNeedsReview: !(
+          saved.country_code?.trim() ||
+          saved.country?.trim() ||
+          /^[1-9]\d{5}$/.test(saved.postal_code?.trim() ?? '')
+        ),
       };
     },
   });
 
+  const saved = enabled ? query.data : undefined;
   return {
-    address: enabled ? query.data : undefined,
+    address: saved === null ? null : saved?.address,
+    countryNeedsReview: saved?.countryNeedsReview ?? false,
     hasError: enabled && query.isError,
     isLoading: enabled && query.isLoading,
   };

@@ -2,6 +2,7 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { toCompleteOrderGiglReceiver } from '@/lib/order-gigl-shipping-state';
 import { useOrderGiglAddressEditor } from './useOrderGiglAddressEditor';
 
 it('keeps complete pinned locality compact and allows manual correction when reopened', () => {
@@ -56,4 +57,15 @@ it('keeps a moved street in the editor during the same action that starts editin
     phone: '0801',
   });
   expect(result.current.missingFields).toContain('city');
+  expect(
+    toCompleteOrderGiglReceiver(result.current.addressDraft)
+  ).toBeUndefined();
+  act(() => result.current.updateAddressField('city', 'Port Harcourt'));
+  expect(
+    toCompleteOrderGiglReceiver(result.current.addressDraft)
+  ).toMatchObject({
+    address: 'Rumuola Road',
+    city: 'Port Harcourt',
+    state: 'Rivers',
+  });
 });

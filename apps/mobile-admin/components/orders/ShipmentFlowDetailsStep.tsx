@@ -1,6 +1,7 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useContext } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import SafeImage from '@/components/ui/SafeImage';
 import { useTheme } from '@/hooks/useTheme';
 import { normalizeFulfillmentIdentifier } from '@/lib/order-fulfillment-identifiers';
@@ -8,7 +9,6 @@ import type { ShipmentFulfillmentDetails } from '@/lib/order-shipment';
 import { withTwentyPercentAlpha } from '@/utils/colors/withTwentyPercentAlpha';
 import { ShipmentField } from './ShipmentField';
 import { identifierStyles } from './ShipmentFlowIdentifier.styles';
-import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { ShipmentInfoCard } from './ShipmentInfoCard';
 
 interface ShipmentFlowDetailsStepProps {
@@ -29,12 +29,14 @@ export function ShipmentFlowDetailsStep({
   fulfillmentItemIndex,
   hasExistingFulfillment,
   isSubmitting,
-  onKeyboardSubmit,
+  onKeyboardSubmit: submitDetails,
   onFulfillmentDetailsChange,
   onScanIdentifier,
 }: ShipmentFlowDetailsStepProps) {
   const { colors } = useTheme();
-  const Input = useContext(ShipmentFlowInputContext) ?? TextInput;
+  const sheetInput = useContext(KeyboardSheetInputContext);
+  const Input = sheetInput ?? TextInput;
+  const onKeyboardSubmit = sheetInput ? submitDetails : undefined;
   const activeItem = fulfillmentDetails.items[fulfillmentItemIndex];
   const imei = activeItem?.imei ?? fulfillmentDetails.imei;
   const serialNumber =

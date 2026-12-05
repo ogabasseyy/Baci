@@ -1,32 +1,27 @@
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { type ReactNode, useContext } from 'react';
-import { ScrollView, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import {
   KeyboardAwareScrollView,
   useKeyboardState,
 } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SPACING } from '@/constants/theme';
-import type { ShipmentFlowStep } from '@/lib/order-shipment';
-import { ShipmentFlowMeasurementsContext } from './ShipmentFlowMeasurementsContext';
-import { styles } from './ShipmentFlowSheet.styles';
 
-export function ShipmentFlowKeyboardScroll({
+export function KeyboardSheetScroll({
   children,
-  footer,
-  isIos,
-  step,
+  footerHeight = 0,
+  mode,
+  onContentHeight,
 }: {
   children: ReactNode;
-  footer: ReactNode;
-  isIos: boolean;
-  step: ShipmentFlowStep;
+  footerHeight?: number;
+  mode: 'fit-content' | 'sheet' | 'native';
+  onContentHeight?: (height: number) => void;
 }) {
   const { bottom } = useSafeAreaInsets();
-  const measurements = useContext(ShipmentFlowMeasurementsContext);
-  const footerHeight = measurements?.footerHeight ?? 0;
   const keyboardHeight = useKeyboardState((state) => state.height);
-  if (isIos && step === 'method') {
+  if (mode === 'fit-content') {
     // Gorhom moves the viewport above the keyboard. Limit the scroll range
     // to the cards and footer so the focused field stays in view.
     return (
@@ -44,14 +39,14 @@ export function ShipmentFlowKeyboardScroll({
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         mode="layout"
-        testID="shipment-options-scroll"
+        testID="keyboard-sheet-fit-scroll"
       >
         <View
           onLayout={(event) =>
-            measurements?.setOptionsHeight(event.nativeEvent.layout.height)
+            onContentHeight?.(event.nativeEvent.layout.height)
           }
           style={{ gap: SPACING.md }}
-          testID="shipment-sheet-options"
+          testID="keyboard-sheet-content"
         >
           {children}
         </View>
@@ -59,7 +54,7 @@ export function ShipmentFlowKeyboardScroll({
     );
   }
 
-  if (isIos) {
+  if (mode === 'sheet') {
     return (
       <BottomSheetScrollView
         bounces={false}
@@ -79,16 +74,15 @@ export function ShipmentFlowKeyboardScroll({
   }
 
   return (
-    <>
-      <ScrollView
-        bounces={false}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        style={styles.content}
-      >
-        {children}
-      </ScrollView>
-      {footer}
-    </>
+    <ScrollView
+      bounces={false}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      style={styles.nativeContent}
+    >
+      {children}
+    </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({ nativeContent: { flexGrow: 0 } });

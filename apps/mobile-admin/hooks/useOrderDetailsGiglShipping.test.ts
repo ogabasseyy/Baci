@@ -109,6 +109,42 @@ describe('useOrderDetailsGiglShipping', () => {
     });
   });
 
+  it.each([
+    ['08012345678', true],
+    ['+1 2025550100', false],
+  ])('requires a local phone to auto-price a saved address with only state evidence (%s)', (phone, autoPrice) => {
+    const address = { address: 'Example Road', city: 'Ikeja', state: 'Lagos' };
+    savedAddressHook.mockReturnValue({ address, countryNeedsReview: true });
+    shippingHook.mockReturnValue({
+      addressDraft: { phone },
+      beginAddressEdit: vi.fn(),
+      quote: null,
+      selectAddressPlace: vi.fn(),
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          shipping_status: 'processing',
+          customer_phone: phone,
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+    expect(savedPreviewHook).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        receiver: autoPrice ? { ...address, phone } : undefined,
+      })
+    );
+    expect(result.current.giglShipping?.useSavedAddress).toBeTypeOf('function');
+  });
+
   it('shows a refresh failure when the previous saved quote has expired', () => {
     savedAddressHook.mockReturnValue({
       address: { address: 'Example Road', city: 'Ikeja', state: 'Lagos' },

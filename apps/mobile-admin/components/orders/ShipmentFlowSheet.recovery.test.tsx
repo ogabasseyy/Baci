@@ -94,29 +94,21 @@ vi.mock('@/config/runtime-platform', () => ({
 }));
 vi.mock('@/components/ui/SafeImage', () => ({ default: () => null }));
 
-vi.mock('./ShipmentFlowKeyboardLayout', () => ({
-  ShipmentFlowKeyboardLayout: ({
+vi.mock('@/components/ui/AppKeyboardSheet', () => ({
+  AppKeyboardSheet: ({
     backdrop,
     children,
+    footer,
+    header,
   }: {
-    backdrop?: ReactNode;
+    backdrop: ReactNode;
     children: ReactNode;
+    footer: ReactNode;
+    header: ReactNode;
   }) => (
     <section>
       {backdrop}
-      {children}
-    </section>
-  ),
-}));
-vi.mock('./ShipmentFlowKeyboardScroll', () => ({
-  ShipmentFlowKeyboardScroll: ({
-    children,
-    footer,
-  }: {
-    children: ReactNode;
-    footer: ReactNode;
-  }) => (
-    <section>
+      {header}
       {children}
       {footer}
     </section>

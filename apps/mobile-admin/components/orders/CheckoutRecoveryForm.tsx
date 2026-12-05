@@ -1,12 +1,12 @@
 import type { Order } from '@baci/shared';
 import { useContext, useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useCheckoutShippingRecovery } from '@/hooks/orders/useCheckoutShippingRecovery';
 import { useTheme } from '@/hooks/useTheme';
 import { checkoutRecoveryInitialStreet } from '@/lib/checkout-recovery-initial-street';
 import { getOrderGiglInitialAddress } from '@/lib/order-shipment';
 import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
-import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 
 export function CheckoutRecoveryForm({
   order,
@@ -20,7 +20,7 @@ export function CheckoutRecoveryForm({
   onBusyChange: (value: boolean) => void;
 }) {
   const { colors } = useTheme();
-  const Input = useContext(ShipmentFlowInputContext) ?? TextInput;
+  const Input = useContext(KeyboardSheetInputContext) ?? TextInput;
   const initialAddress = getOrderGiglInitialAddress(order);
   const recovery = useCheckoutShippingRecovery(order.id, {
     address: checkoutRecoveryInitialStreet(order.shipping_address),

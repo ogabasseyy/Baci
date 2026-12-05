@@ -554,7 +554,7 @@ describe('ShipmentFlowSheet', () => {
     expect(sheet).toHaveAttribute('data-drag-handle', 'true');
 
     rerender(<ShipmentFlowSheet {...defaultProps} step="method" />);
-    const scroll = screen.getByTestId('shipment-options-scroll');
+    const scroll = screen.getByTestId('keyboard-sheet-fit-scroll');
     expect(scroll).toHaveAttribute('data-deceleration', 'fast');
     expect(scroll).toHaveAttribute('data-bottom-offset', '8');
     expect(sheet).toHaveAttribute('data-keyboard-behavior', 'interactive');
@@ -578,17 +578,17 @@ describe('ShipmentFlowSheet', () => {
     const { rerender } = render(<ShipmentFlowSheet {...props} />);
     const sheet = screen.getByTestId('shipment-gorhom-sheet');
 
-    reportLayout('shipment-sheet-header', 160);
-    reportLayout('shipment-sheet-footer-content', 70);
-    reportLayout('shipment-sheet-options', 216);
+    reportLayout('keyboard-sheet-header', 160);
+    reportLayout('keyboard-sheet-footer-content', 70);
+    reportLayout('keyboard-sheet-content', 216);
     // The handle, header, cards, footer, and bottom inset fit in 500 points.
     expect(sheet).toHaveAttribute('data-snap-points', '452,500');
-    const scroll = screen.getByTestId('shipment-options-scroll');
+    const scroll = screen.getByTestId('keyboard-sheet-fit-scroll');
     expect(scroll).toHaveAttribute('data-bottom-offset', '78');
     expect(scroll).toHaveAttribute('data-bottom-padding', '104');
 
     rerender(<ShipmentFlowSheet {...props} selectedMode="external_waybill" />);
-    reportLayout('shipment-sheet-options', 346);
+    reportLayout('keyboard-sheet-content', 346);
     expect(sheet).toHaveAttribute('data-snap-points', '480,630');
 
     runtimeState.keyboardHeight = 320;
@@ -599,11 +599,11 @@ describe('ShipmentFlowSheet', () => {
 
     runtimeState.keyboardHeight = 0;
     rerender(<ShipmentFlowSheet {...props} />);
-    reportLayout('shipment-sheet-options', 216);
+    reportLayout('keyboard-sheet-content', 216);
     expect(sheet).toHaveAttribute('data-snap-points', '452,500');
     expect(scroll).toHaveAttribute('data-bottom-padding', '104');
 
-    reportLayout('shipment-sheet-options', 900);
+    reportLayout('keyboard-sheet-content', 900);
     expect(sheet).toHaveAttribute('data-snap-points', '480,736');
     expect(sheet).toHaveAttribute('data-index', '1');
     expect(sheet).toHaveAttribute('data-content-pan', 'false');

@@ -166,7 +166,7 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     );
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Move city text to street' })
+      screen.getByRole('button', { name: 'Move text to street and enter city' })
     );
     expect(props.onPlaceSelect).toHaveBeenCalledWith({
       address: '36 Bende Street Rumuola Port Harcourt 500102',

@@ -22,32 +22,9 @@ export const styles = StyleSheet.create({
   sheetLayer: {
     flex: 1,
   },
-  keyboardLayer: {
-    flex: 1,
-  },
-  keyboardSheet: {
-    gap: SPACING.md,
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.lg,
-    paddingBottom: SPACING.lg,
-  },
   dismissRegion: {
     flex: 1,
     width: '100%',
-  },
-  keyboardContent: {
-    flexGrow: 1,
-    justifyContent: 'flex-end',
-    paddingBottom: 0,
-  },
-  sheet: {
-    borderTopLeftRadius: RADIUS.xl,
-    borderTopRightRadius: RADIUS.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: SPACING.md,
-    maxHeight: '84%',
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.lg,
   },
   header: {
     alignItems: 'center',
@@ -116,9 +93,6 @@ export const styles = StyleSheet.create({
   stepLabel: {
     fontSize: TYPOGRAPHY.size.xs,
     fontWeight: '600',
-  },
-  content: {
-    flexGrow: 0,
   },
   infoCard: {
     borderRadius: RADIUS.lg,

@@ -2,8 +2,7 @@ import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { SPACING } from '@/constants/theme';
-import { ShipmentFlowKeyboardScroll } from './ShipmentFlowKeyboardScroll';
-import { ShipmentFlowMeasurementsContext } from './ShipmentFlowMeasurementsContext';
+import { KeyboardSheetScroll } from './KeyboardSheetScroll';
 
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ bottom: 20 }),
@@ -35,20 +34,12 @@ vi.mock('react-native-keyboard-controller', () => ({
   ),
 }));
 
-describe('ShipmentFlowKeyboardScroll', () => {
+describe('KeyboardSheetScroll', () => {
   it('accounts for the footer without reserving the keyboard height twice on iOS', () => {
     render(
-      <ShipmentFlowMeasurementsContext.Provider
-        value={{
-          footerHeight: 36,
-          setHeaderHeight: vi.fn(),
-          setOptionsHeight: vi.fn(),
-        }}
-      >
-        <ShipmentFlowKeyboardScroll isIos step="method" footer={null}>
-          GIG waybill
-        </ShipmentFlowKeyboardScroll>
-      </ShipmentFlowMeasurementsContext.Provider>
+      <KeyboardSheetScroll mode="fit-content" footerHeight={36}>
+        GIG waybill
+      </KeyboardSheetScroll>
     );
 
     const scroll = screen.getByRole('region', { name: 'Keyboard scrolling' });
@@ -57,18 +48,11 @@ describe('ShipmentFlowKeyboardScroll', () => {
     expect(screen.getByText('GIG waybill')).toBeTruthy();
   });
 
-  it('keeps the Android footer available outside the scrollable options', () => {
+  it('uses a native scroll area for the Android modal', () => {
     render(
-      <ShipmentFlowKeyboardScroll
-        isIos={false}
-        step="method"
-        footer={<button type="button">Continue</button>}
-      >
-        Shipping methods
-      </ShipmentFlowKeyboardScroll>
+      <KeyboardSheetScroll mode="native">Shipping methods</KeyboardSheetScroll>
     );
     expect(screen.getByText('Shipping methods')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
     expect(
       screen.queryByRole('region', { name: 'Keyboard scrolling' })
     ).toBeNull();

@@ -21,7 +21,7 @@ it.each([
     onPlaceSelect,
     onRetryQuote: vi.fn(),
   };
-  const label = 'Move city text to street';
+  const label = 'Move text to street and enter city';
   const { rerender } = render(
     <ShipmentFlowGiglAddress {...props} selected={false} />
   );

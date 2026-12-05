@@ -67,10 +67,12 @@ describe('useNewOrderCustomerDraftState', () => {
     expect(result.current.canSubmitForCustomer()).toBe(true);
   });
 
-  it('surfaces an unavailable lookup and leaves manual entry available', async () => {
+  it('surfaces a rejected lookup and leaves manual entry available', async () => {
     const { result } = renderHook(() => useNewOrderCustomerDraftState());
     await act(async () =>
-      result.current.trackCustomerSelection(Promise.resolve(false))
+      result.current.trackCustomerSelection(
+        Promise.reject(new Error('Offline'))
+      )
     );
     expect(result.current.isCustomerAddressLookupFailed).toBe(true);
     expect(result.current.isLoadingCustomerAddress).toBe(false);

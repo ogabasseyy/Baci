@@ -80,6 +80,7 @@ describe('useGiglSavedDeliveryAddress', () => {
       })
     );
     expect(db.select).toHaveBeenCalledWith('saved_addresses');
+    expect(result.current.countryNeedsReview).toBe(false);
     expect(db.eq.mock.calls).toEqual([
       ['merchant_id', 'merchant-1'],
       ['id', 'customer-1'],
@@ -155,12 +156,14 @@ describe('useGiglSavedDeliveryAddress', () => {
           : null
       )
     );
+    expect(result.current.countryNeedsReview).toBe(accepted);
   });
 
   it('skips customer lookup when the order is outside the recovery flow', () => {
     const { result } = renderAddressHook({ ...params, enabled: false });
     expect(result.current).toEqual({
       address: undefined,
+      countryNeedsReview: false,
       hasError: false,
       isLoading: false,
     });

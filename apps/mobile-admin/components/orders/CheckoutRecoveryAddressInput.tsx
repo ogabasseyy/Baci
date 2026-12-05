@@ -1,8 +1,8 @@
 import { useContext, useRef } from 'react';
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useTheme } from '@/hooks/useTheme';
 import { parseGoogleAddressDetails } from './google-address-details';
-import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 
 export function CheckoutRecoveryAddressInput({
   onSelect,
@@ -27,7 +27,7 @@ export function CheckoutRecoveryAddressInput({
   }) => void;
 }) {
   const { colors } = useTheme();
-  const InputComp = useContext(ShipmentFlowInputContext);
+  const InputComp = useContext(KeyboardSheetInputContext);
   const selectedDescription = useRef<string | null>(null);
   const isDisabled = useRef(disabled);
   isDisabled.current = disabled;

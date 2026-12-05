@@ -47,7 +47,7 @@ export function useNewOrderCustomerDraftState() {
       latestSelection.current = completed;
       setSelection(completed);
     };
-    void lookup?.then(finishLookup);
+    void lookup?.then(finishLookup, () => finishLookup(false));
   };
 
   return {

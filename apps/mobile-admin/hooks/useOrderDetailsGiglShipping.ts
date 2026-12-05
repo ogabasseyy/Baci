@@ -1,4 +1,4 @@
-import type { Order } from '@baci/shared';
+import { isValidNigerianPhone, type Order } from '@baci/shared';
 import type { ShipmentFlowGiglShipping } from '@/components/orders/ShipmentFlowGiglMethod';
 import { useGiglSavedAddressPreview } from '@/hooks/orders/useGiglSavedAddressPreview';
 import { useGiglSavedDeliveryAddress } from '@/hooks/orders/useGiglSavedDeliveryAddress';
@@ -73,6 +73,7 @@ export function useOrderDetailsGiglShipping({
   const { beginAddressEdit, selectAddressPlace } = giglShippingState;
   const {
     address: savedAddress,
+    countryNeedsReview,
     hasError: savedAddressLookupFailed,
     isLoading: isLoadingSavedAddress,
   } = useGiglSavedDeliveryAddress({
@@ -94,11 +95,18 @@ export function useOrderDetailsGiglShipping({
         phone: savedAddress.phone?.trim() || initialAddress?.phone?.trim(),
       })
     : undefined;
+  // State-only matches can still prefill the editor. Automatic pricing needs
+  // country metadata, a postal code in Nigerian format, or a local phone.
+  const previewReceiver =
+    suggestedReceiver &&
+    (!countryNeedsReview || isValidNigerianPhone(suggestedReceiver.phone))
+      ? suggestedReceiver
+      : undefined;
   const savedPreview = useGiglSavedAddressPreview({
     // Before processing, leave all pricing to the regular quote flow.
     orderId: order?.shipping_status === 'processing' ? order.id : undefined,
     cacheScope: previewCacheScope,
-    receiver: suggestedReceiver,
+    receiver: previewReceiver,
   });
   const editingSuggestedAddress =
     savedAddress && beginAddressEdit
@@ -116,7 +124,7 @@ export function useOrderDetailsGiglShipping({
     : undefined;
   const waitingForSavedDestination =
     canShowSavedDestination &&
-    (isLoadingSavedAddress || (suggestedReceiver && savedPreview?.isLoading));
+    (isLoadingSavedAddress || (previewReceiver && savedPreview?.isLoading));
   const savedAddressError =
     canShowSavedDestination && savedAddressLookupFailed
       ? 'Could not load the saved address. Enter the delivery address to continue.'

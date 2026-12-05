@@ -1,9 +1,16 @@
+import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { ShipmentFlowKeyboardLayout } from './ShipmentFlowKeyboardLayout';
+import { AppKeyboardSheet } from './AppKeyboardSheet';
 
-const keyboard = vi.hoisted(() => ({ shown: false }));
+const keyboard = vi.hoisted(() => ({ shown: false, isIos: true }));
+vi.mock('@/config/runtime-platform', () => ({
+  isRuntimePlatform: (platform: string) => platform === 'ios' && keyboard.isIos,
+}));
+vi.mock('./KeyboardSheetScroll', () => ({
+  KeyboardSheetScroll: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock('@/hooks/useKeyboardShown', () => ({
   useKeyboardShown: () => keyboard.shown,
 }));
@@ -52,20 +59,19 @@ vi.mock('react-native-keyboard-controller', () => ({
 }));
 
 function Layout({ isIos }: { isIos: boolean }) {
+  keyboard.isIos = isIos;
   return (
-    <ShipmentFlowKeyboardLayout
+    <AppKeyboardSheet
       backdrop={null}
       footer={<button type="button">Sheet save</button>}
-      isIos={isIos}
       keyboardFooter={<button type="button">Keyboard save</button>}
-      step="details"
     >
       Enter identifier
-    </ShipmentFlowKeyboardLayout>
+    </AppKeyboardSheet>
   );
 }
 
-describe('ShipmentFlowKeyboardLayout', () => {
+describe('AppKeyboardSheet', () => {
   it('moves the save control from the iOS sheet to the visible keyboard', () => {
     keyboard.shown = false;
     const { rerender } = render(<Layout isIos />);
@@ -81,8 +87,9 @@ describe('ShipmentFlowKeyboardLayout', () => {
     keyboard.shown = true;
     render(<Layout isIos={false} />);
     expect(
-      screen.getByRole('region', { name: 'Android keyboard' }).textContent
-    ).toBe('Enter identifier');
+      screen.getByRole('region', { name: 'Android keyboard' })
+    ).toContainElement(screen.getByRole('button', { name: 'Sheet save' }));
+    expect(screen.getByText('Enter identifier')).toBeTruthy();
     expect(
       screen.queryByRole('region', { name: 'Keyboard controls' })
     ).toBeNull();

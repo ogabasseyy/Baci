@@ -18,7 +18,10 @@ export function readPhoneOptionEvidence(
   const text = phoneOptionWords(clause);
   const quote = (value?: string) => {
     const phrase = phoneOptionWords(value ?? '');
-    return value && PREFERENCE.test(phrase.trim()) && text.includes(phrase)
+    return value &&
+      PREFERENCE.test(phrase.trim()) &&
+      text.includes(phrase) &&
+      !hasNegatedPhoneSelection(value)
       ? value
       : undefined;
   };
@@ -41,3 +44,5 @@ export function readPhoneOptionEvidence(
     ),
   };
 }
+
+import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';

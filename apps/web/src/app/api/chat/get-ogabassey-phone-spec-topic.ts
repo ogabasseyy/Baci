@@ -1,4 +1,5 @@
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
+import { readBatteryHealthIntent } from './read-battery-health-intent';
 
 const SPEC_TOPICS: readonly [RegExp, EkaetteProductSpecResult['topic']][] = [
   [
@@ -30,6 +31,7 @@ export function getOgabasseyPhoneSpecTopic(
   text: string
 ): EkaetteProductSpecResult['topic'] | null | undefined {
   if (
+    readBatteryHealthIntent(text) === 'question' ||
     /\b(?:reverse(?:[ -]+wireless)?[ -]+charging|red[ -]+flags?|downsides?|drawbacks?)\b/i.test(
       text
     )

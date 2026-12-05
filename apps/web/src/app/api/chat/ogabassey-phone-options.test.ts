@@ -14,6 +14,13 @@ it.each([
 });
 
 it.each([
+  'I want no used iPhone 15',
+  'I would avoid a used iPhone 15',
+])('does not treat a rejected condition as selected in %s', (text) => {
+  expect(parseRequestedPhoneOptions(text).conditions).toEqual([]);
+});
+
+it.each([
   'I would like new iPhone 15',
   "I'd like new iPhone 15",
 ])('keeps the new condition when like is a verb in %s', (question) =>

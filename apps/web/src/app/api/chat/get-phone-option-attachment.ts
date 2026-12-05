@@ -22,21 +22,27 @@ export function getPhoneOptionAttachment(
     })),
   ];
   const standalone = STANDALONE.test(omitOptions(text));
-  return (start: number, end: number): boolean =>
-    standalone ||
-    subjects.some((subject) => {
-      if (end <= subject.start) {
-        const gap = text.slice(end, subject.start);
-        return gap.length <= 48 && BETWEEN.test(omitOptions(gap));
-      }
-      if (start >= subject.end) {
-        const gap = text.slice(subject.end, start);
-        return (
-          gap.length <= 48 &&
-          BETWEEN.test(omitOptions(gap)) &&
-          AFTER.test(omitOptions(text.slice(end, end + 96)))
-        );
-      }
-      return false;
-    });
+  return (start: number, end: number): boolean => {
+    if (isPhoneOptionExcluded(text.slice(0, start))) return false;
+    return (
+      standalone ||
+      subjects.some((subject) => {
+        if (end <= subject.start) {
+          const gap = text.slice(end, subject.start);
+          return gap.length <= 48 && BETWEEN.test(omitOptions(gap));
+        }
+        if (start >= subject.end) {
+          const gap = text.slice(subject.end, start);
+          return (
+            gap.length <= 48 &&
+            BETWEEN.test(omitOptions(gap)) &&
+            AFTER.test(omitOptions(text.slice(end, end + 96)))
+          );
+        }
+        return false;
+      })
+    );
+  };
 }
+
+import { isPhoneOptionExcluded } from './is-phone-option-excluded';

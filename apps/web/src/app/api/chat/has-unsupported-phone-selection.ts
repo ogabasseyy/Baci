@@ -3,12 +3,12 @@ import {
   CLEAR_SHOPPING_BUDGET,
   normalizeCatalogModelPunctuation,
 } from './fast-catalog-language';
+import { hasNegatedPhoneSelection } from './has-negated-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { readBatteryHealthIntent } from './read-battery-health-intent';
 
 const SHOPPING_REQUEST =
   /\b(?:show|sell|buy|carry|stock|price|cost|available|availability|cheaper|looking\s+for|i\s+(?:need|want)|how\s+much|do\s+you\s+have)\b/i;
-const NEGATED_PHONE_OPTION =
-  /\b(?:not(?:\s+(?:want|need|take|be|have|like))?|don['’]t\s+(?:want|need|show|like))\s+(?:(?:an?|the|in|with)\s+)*(?:brand[ -]new|new|used|open[ -]?box|unlocked|\d{1,4}\s*[gt]b|(?:(?:phantom|sierra|midnight|space|natural)\s+)?(?:black|blue|red|white|green|pink|purple|gray|grey|silver|gold|yellow|titanium)|colou?rs?\b(?=\s*[:=]))\b/i;
 const CAPABILITY_WITHOUT =
   /\b(?:charge|work|function|run|operate|connect|boot|power on)\s+without\b/i;
 
@@ -32,7 +32,7 @@ export function hasUnsupportedPhoneSelection(
 ) {
   const requirement = text.replace(CLEAR_SHOPPING_BUDGET, '');
   return (
-    /\bbattery[ -]+health\b/i.test(text) ||
+    readBatteryHealthIntent(text) === 'requirement' ||
     /\b(?:factory[ -]+sealed|sealed[ -]+box|original[ -]+seal)\b/i.test(text) ||
     /\b(?:grade[ -]+[a-d]\b|(?:mint|excellent|good|fair|poor)\s+condition\b)/i.test(
       text
@@ -43,7 +43,7 @@ export function hasUnsupportedPhoneSelection(
     (/\bwithout\b/i.test(requirement) &&
       (SHOPPING_REQUEST.test(requirement) ||
         !CAPABILITY_WITHOUT.test(requirement))) ||
-    NEGATED_PHONE_OPTION.test(text) ||
+    hasNegatedPhoneSelection(text) ||
     (SHOPPING_REQUEST.test(text) &&
       (/\b(?:\d+\s*gb\s*(?:of\s+)?ram|(?:[1-9]|[12]\d|3[0-2])\s*gb\s*(?:of\s+)?memory)\b/i.test(
         text

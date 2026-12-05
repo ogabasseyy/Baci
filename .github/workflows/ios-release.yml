@@ -48,6 +48,12 @@ env:
 jobs:
   ota-gate:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: admin-production-ota-ios
+      cancel-in-progress: true
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/admin-ota-gate.yml
     with:
       platform: ios

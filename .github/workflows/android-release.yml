@@ -36,11 +36,6 @@ on:
         default: false
         type: boolean
 
-concurrency:
-  # Per-ref serialization only; VPS resource ownership is job-scoped below.
-  group: android-admin-release-${{ github.ref }}
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -65,6 +60,12 @@ env:
 jobs:
   ota-gate:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: admin-production-ota-android
+      cancel-in-progress: true
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/admin-ota-gate.yml
     with:
       platform: android

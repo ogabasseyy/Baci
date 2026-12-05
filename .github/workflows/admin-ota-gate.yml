@@ -47,6 +47,11 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+    env:
+      ADMIN_STORE_BASELINE: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_STORE_BASELINE || inputs.platform == 'android' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
     outputs:
       eligible: ${{ steps.verify.outputs.eligible }}
       version: ${{ steps.verify.outputs.version }}
@@ -74,6 +79,23 @@ jobs:
           package-manager-cache: false
 
       - name: Verify the public store baseline
+        id: release-run
+        env:
+          ADMIN_RELEASE_PLATFORM: ${{ inputs.platform }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/admin-native-release-gate.mjs release-run "$ADMIN_RELEASE_PLATFORM"
+
+      - name: Download the public build fingerprint from its native release
+        if: steps.release-run.outputs.release_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: admin-${{ inputs.platform }}-native-fingerprint
+          path: ${{ runner.temp }}/admin-public-store-fingerprint
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.release-run.outputs.release_run }}
+
+      - name: Confirm the store listing and release fingerprint
         id: verify
         env:
           ADMIN_HAS_PUBLISH_TOKEN: ${{ secrets.ADMIN_EAS_UPDATE_TOKEN != '' }}
@@ -81,7 +103,8 @@ jobs:
           ADMIN_RELEASE_PLATFORM: ${{ inputs.platform }}
           ADMIN_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           ADMIN_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          ADMIN_STORE_BASELINE: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_STORE_BASELINE || inputs.platform == 'android' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
+          ADMIN_VERIFIED_RELEASE_RUN: ${{ steps.release-run.outputs.release_run }}
+          ADMIN_STORE_FINGERPRINT_DIR: ${{ runner.temp }}/admin-public-store-fingerprint
         run: node .github/scripts/admin-native-release-gate.mjs "$ADMIN_RELEASE_PLATFORM"
 
   publish:
@@ -89,9 +112,6 @@ jobs:
     if: needs.check.outputs.eligible == 'true'
     runs-on: ${{ inputs.platform == 'ios' && (vars.IOS_XCODE_RUNNER || 'xcode-27') || 'ubuntu-latest' }}
     timeout-minutes: 30
-    concurrency:
-      group: admin-production-ota-${{ inputs.platform }}
-      cancel-in-progress: false
     outputs:
       skip_native: ${{ steps.publish.outputs.skip_native }}
     env:

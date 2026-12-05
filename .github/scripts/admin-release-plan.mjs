@@ -50,7 +50,7 @@ function isAncestor(base, candidate) {
 
 export function parseStoreBaseline(value) {
   try {
-    const { sha, runtime, storeBuild, fingerprint } = JSON.parse(value);
+    const { sha, runtime, storeBuild, fingerprint, releaseRun } = JSON.parse(value);
     if (
       typeof sha === 'string' &&
       shaPattern.test(sha) &&
@@ -59,7 +59,7 @@ export function parseStoreBaseline(value) {
       typeof storeBuild === 'string' &&
       publicBuild.test(storeBuild)
     ) {
-      return { sha, runtime, storeBuild, fingerprint };
+      return { sha, runtime, storeBuild, fingerprint, releaseRun };
     }
   } catch {
     // A malformed repository variable cannot supply a store baseline.

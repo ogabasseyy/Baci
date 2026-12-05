@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   ADMIN_IOS_BUNDLE_ID,
   EAS_UPDATE_URL,
@@ -17,6 +18,73 @@ function gitHead(revision) {
   return execFileSync('git', ['rev-parse', revision], {
     encoding: 'utf8',
   }).trim();
+}
+
+async function verifyNativeReleaseRun(platform, store) {
+  const { GITHUB_API_URL, GITHUB_REPOSITORY, GH_TOKEN } = process.env;
+  if (
+    !platforms.has(platform) ||
+    typeof store?.fingerprint !== 'string' ||
+    !fingerprintPattern.test(store.fingerprint) ||
+    !Number.isSafeInteger(store?.releaseRun) ||
+    store.releaseRun <= 0 ||
+    !/^[\w.-]+\/[\w.-]+$/.test(GITHUB_REPOSITORY ?? '') ||
+    !GH_TOKEN
+  ) {
+    return '';
+  }
+
+  const response = await fetch(
+    `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${store.releaseRun}`,
+    {
+      headers: {
+        authorization: `Bearer ${GH_TOKEN}`,
+        accept: 'application/vnd.github+json',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!response.ok) return '';
+  const run = await response.json();
+  if (
+    run.id !== store.releaseRun ||
+    run.path !== `.github/workflows/${platform}-release.yml` ||
+    run.head_branch !== 'main' ||
+    run.head_sha !== store.sha ||
+    run.status !== 'completed' ||
+    run.conclusion !== 'success' ||
+    !['push', 'workflow_dispatch'].includes(run.event)
+  ) {
+    return '';
+  }
+  return String(run.id);
+}
+
+function matchesNativeReleaseArtifact(platform, store) {
+  const {
+    ADMIN_VERIFIED_RELEASE_RUN: run,
+    ADMIN_STORE_FINGERPRINT_DIR: dir,
+  } = process.env;
+  if (!run || run !== String(store.releaseRun) || !dir) return false;
+  try {
+    const name = new RegExp(
+      `^admin-${platform}-fingerprint-${run}-[1-9][0-9]*\\.json$`,
+    );
+    const files = readdirSync(dir).filter((file) => name.test(file));
+    if (files.length !== 1) return false;
+    const receipt = JSON.parse(readFileSync(join(dir, files[0]), 'utf8'));
+    return (
+      receipt.platform === platform &&
+      receipt.sha === store.sha &&
+      receipt.tree === gitHead(`${store.sha}^{tree}`) &&
+      receipt.runtime === store.runtime &&
+      receipt.storeBuild === store.storeBuild &&
+      receipt.fingerprint === store.fingerprint
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function readManifest(response) {
@@ -149,17 +217,34 @@ export async function getProductionManifest(platform, runtime) {
   return readManifest(response);
 }
 
-if (import.meta.main) {
+if (import.meta.main && process.argv[2] === 'release-run') {
+  const store = parseStoreBaseline(process.env.ADMIN_STORE_BASELINE);
+  const verified = await verifyNativeReleaseRun(process.argv[3], store).catch(
+    () => '',
+  );
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, `release_run=${verified}\n`);
+} else if (import.meta.main) {
+  const platform = process.argv[2];
+  const storeValue = process.env.ADMIN_STORE_BASELINE;
   let result;
   try {
     result =
       process.env.ADMIN_HAS_PUBLISH_TOKEN === 'true'
         ? await checkCandidate(
-            process.argv[2],
+            platform,
             process.env.ADMIN_RELEASE_CANDIDATE,
-            process.env.ADMIN_STORE_BASELINE,
+            storeValue,
           )
         : { reason: 'The Expo CI publishing token is missing.' };
+    if (
+      !result.reason &&
+      !matchesNativeReleaseArtifact(platform, parseStoreBaseline(storeValue))
+    ) {
+      result = {
+        reason: 'The baseline does not match a verified native release fingerprint artifact.',
+      };
+    }
   } catch {
     result = { reason: 'The release evidence could not be verified.' };
   }

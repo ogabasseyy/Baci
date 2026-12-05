@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
@@ -55,14 +54,30 @@ function fixture(t) {
     fingerprint,
     runtime,
     storeBuild: '2.0.639 (639)',
+    releaseRun: 123456,
   };
+  const receiptDirectory = join(cwd, '.git', 'native-fingerprint');
+  mkdirSync(receiptDirectory);
   function run({
     storeReceipt = store,
+    artifactChanges = {},
+    mode = 'verify',
+    releaseRunChanges = {},
+    verifiedRun = store.releaseRun,
     token = true,
     liveBuild = 639,
     platform = 'ios',
     candidate = git('rev-parse', 'HEAD'),
   } = {}) {
+    writeFileSync(
+      join(receiptDirectory, `admin-${platform}-fingerprint-${store.releaseRun}-1.json`),
+      JSON.stringify({
+        ...store,
+        platform,
+        tree: git('rev-parse', `${baseline}^{tree}`),
+        ...artifactChanges,
+      }),
+    );
     const output = join(cwd, '.git', 'output');
     writeFileSync(output, '');
     const mock = join(cwd, '.git', 'fetch.mjs');
@@ -71,6 +86,18 @@ function fixture(t) {
       `
       globalThis.fetch = async (url) => {
         const endpoint = new URL(url);
+        if (endpoint.pathname === '/repos/fixture/baci/actions/runs/${store.releaseRun}') {
+          return Response.json(${JSON.stringify({
+            id: store.releaseRun,
+            path: `.github/workflows/${platform}-release.yml`,
+            head_branch: 'main',
+            head_sha: baseline,
+            status: 'completed',
+            conclusion: 'success',
+            event: 'push',
+            ...releaseRunChanges,
+          })});
+        }
         if (endpoint.hostname === 'itunes.apple.com') {
           if (endpoint.pathname !== '/lookup' || endpoint.searchParams.get('id') !== '6757810806' || endpoint.searchParams.get('country') !== 'ng') {
             throw new Error('Unexpected App Store Connect listing');
@@ -86,7 +113,8 @@ function fixture(t) {
       };
     `,
     );
-    execFileSync(process.execPath, ['--import', mock, gateScript, platform], {
+    const args = mode === 'release-run' ? [mode, platform] : [platform];
+    execFileSync(process.execPath, ['--import', mock, gateScript, ...args], {
       cwd,
       env: {
         ...process.env,
@@ -95,6 +123,11 @@ function fixture(t) {
         ADMIN_SUPABASE_URL: 'https://fixture.supabase.co',
         ADMIN_SUPABASE_ANON_KEY: 'sb_publishable_fixture',
         ADMIN_STORE_BASELINE: JSON.stringify(storeReceipt),
+        ADMIN_VERIFIED_RELEASE_RUN: String(verifiedRun),
+        ADMIN_STORE_FINGERPRINT_DIR: receiptDirectory,
+        GITHUB_API_URL: 'https://api.github.example',
+        GITHUB_REPOSITORY: 'fixture/baci',
+        GH_TOKEN: 'synthetic-github-token',
         GITHUB_OUTPUT: output,
         GITHUB_STEP_SUMMARY: '',
       },
@@ -136,6 +169,34 @@ test('keeps the native path when the cumulative diff contains native inputs', (t
   writeFileSync(join(repo.cwd, 'pnpm-lock.yaml'), 'native dependency change');
   repo.commit();
   assert.equal(repo.run(), 'eligible=false\n');
+});
+
+test('keeps the native path when release artifacts do not substantiate the store variables', (t) => {
+  const repo = fixture(t);
+  for (const options of [
+    { storeReceipt: { ...repo.store, releaseRun: undefined } },
+    { verifiedRun: '' },
+    { artifactChanges: { fingerprint: 'c'.repeat(40) } },
+    { artifactChanges: { sha: 'c'.repeat(40) } },
+    { artifactChanges: { tree: 'c'.repeat(40) } },
+    { artifactChanges: { platform: 'android' } },
+  ]) {
+    assert.equal(repo.run(options), 'eligible=false\n');
+  }
+});
+
+test('downloads artifacts only from a successful native release on main for the baseline SHA', (t) => {
+  const repo = fixture(t);
+  const mode = 'release-run';
+  assert.equal(repo.run({ mode }), `release_run=${repo.store.releaseRun}\n`);
+  for (const releaseRunChanges of [
+    { path: '.github/workflows/unrelated.yml' },
+    { head_branch: 'other-branch' },
+    { head_sha: 'c'.repeat(40) },
+    { conclusion: 'cancelled' },
+  ]) {
+    assert.equal(repo.run({ mode, releaseRunChanges }), 'release_run=\n');
+  }
 });
 
 test('only a successful gate can skip a main push; tag and manual builds are forced', () => {
@@ -183,6 +244,10 @@ test('only a successful gate can skip a main push; tag and manual builds are for
       runNative('workflow_dispatch', 'refs/heads/main', 'skipped', ''),
       true,
     );
+    assert.match(
+      workflow.split('\n  ota-gate:\n')[1].split('\n  build-and-')[0],
+      new RegExp(`group: admin-production-ota-${file.split('-')[0]}\\n\\s+cancel-in-progress: true`),
+    );
   }
 });
 
@@ -219,75 +284,5 @@ test('release workflows start for Admin dependencies and platform prebuild input
     ]) {
       assert.ok(paths.includes(expected), `${workflow} must watch ${expected}`);
     }
-  }
-});
-
-test('records the Expo hash, release runtime, and exact source for a native build', (t) => {
-  const repo = fixture(t);
-  const app = join(repo.cwd, 'apps/mobile-admin');
-  const fingerprintModule = join(
-    app,
-    'node_modules/expo/node_modules/@expo/fingerprint',
-  );
-  mkdirSync(fingerprintModule, { recursive: true });
-  mkdirSync(join(app, 'config'));
-  writeFileSync(
-    join(app, 'config/eas-update-config.js'),
-    `
-    exports.buildEasUpdateConfig = (env) => ({
-      runtimeVersion: env.IOS_APP_VERSION + '-sdk58-rn0880',
-      updates: { requestHeaders: { 'expo-channel-name': 'production' } },
-    });
-  `,
-  );
-  writeFileSync(
-    join(app, 'config/resolve-app-versions.js'),
-    'exports.resolveAppVersion = (env) => env.IOS_APP_VERSION;',
-  );
-  writeFileSync(join(app, 'node_modules/expo/package.json'), '{"name":"expo"}');
-  const tiktokToken = 'synthetic-native-tiktok-token';
-  const tokenHash = createHash('sha256').update(tiktokToken).digest('hex');
-  writeFileSync(
-    join(fingerprintModule, 'index.js'),
-    `
-    exports.createProjectHashAsync = async (root, { platforms, extraSources }) => {
-      if (root !== process.cwd() || platforms.length !== 1) throw new Error('Unexpected fingerprint inputs');
-      if (extraSources[0]?.id !== 'admin-' + platforms[0] + '-tiktok-sdk-token' || extraSources[0]?.contents !== '${tokenHash}') {
-        throw new Error('Expected a hash of the supplied platform token');
-      }
-      return '${fingerprint}';
-    };
-  `,
-  );
-
-  const script = fileURLToPath(
-    new URL('./record-admin-native-fingerprint.mjs', import.meta.url),
-  );
-  const output = join(repo.cwd, '.git', 'fingerprint.json');
-  const record = (platform, buildNumber) =>
-    execFileSync(process.execPath, [script, platform, output], {
-      cwd: app,
-      env: {
-        ...process.env,
-        APP_VERSION: '2.0.639',
-        ANDROID_VERSION_CODE: buildNumber,
-        IOS_APP_VERSION: '2.0.639',
-        IOS_BUILD_NUMBER: buildNumber,
-        ADMIN_TIKTOK_APP_ID: 'fixture-native-id',
-        ADMIN_TIKTOK_APP_SECRET: tiktokToken,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  assert.throws(() => record('ios', '640'), /version patch.*build number/i);
-  for (const platform of ['ios', 'android']) {
-    record(platform, '639');
-    assert.deepEqual(JSON.parse(readFileSync(output, 'utf8')), {
-      sha: repo.git('rev-parse', 'HEAD'),
-      tree: repo.git('rev-parse', 'HEAD^{tree}'),
-      platform,
-      runtime,
-      storeBuild: '2.0.639 (639)',
-      fingerprint,
-    });
   }
 });

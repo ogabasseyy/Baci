@@ -181,10 +181,9 @@ if (import.meta.main) {
           candidate,
           artifact,
           stillEligible: async () =>
-            (await isCurrentMain(candidate)) &&
             !(
               await checkCandidate(platform, candidate, storeValue)
-            ).reason,
+            ).reason && (await isCurrentMain(candidate)),
           getManifest: () => getProductionManifest(platform, store.runtime),
           onVerified: (id) => {
             verifiedUpdate = id;

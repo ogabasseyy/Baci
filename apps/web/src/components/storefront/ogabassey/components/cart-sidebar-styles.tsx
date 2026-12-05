@@ -6,7 +6,7 @@ html:has(.ogab-cart-drawer) .ogabassey-chat-anchor { display: none; }
   --drawer-surface: light-dark(#fffaf6, #241c18);
   --drawer-card: light-dark(#fffdfb, #302621);
   --drawer-soft: light-dark(#f9eee7, #392c25);
-  --drawer-image: light-dark(#f3ebe5, #ded0c5);
+  --drawer-image: light-dark(#f3ebe5, var(--ogabassey-thumbnail-dark, #ded0c5));
   --drawer-ink: light-dark(#2b211c, #fff6ef);
   --drawer-muted: light-dark(#67554b, #d6c2b6);
   --drawer-line: light-dark(#e6d8cf, #58453b);

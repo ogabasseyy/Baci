@@ -61,7 +61,7 @@ export function CartSidebarLineItem({
     <div className="ogab-cart-drawer__line">
       <Link
         href={productHref}
-        className="ogab-cart-drawer__image"
+        className="ogab-cart-drawer__image ogabassey-product-card-image-surface"
         tabIndex={-1}
       >
           {conditionBadge && (

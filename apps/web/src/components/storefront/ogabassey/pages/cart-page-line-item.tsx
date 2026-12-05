@@ -59,7 +59,7 @@ export function CartPageLineItem({
       <div className="ogabassey-cart-page__line-main">
         <Link
           href={asRoute(productHref)}
-          className="ogabassey-cart-page__image"
+          className="ogabassey-cart-page__image ogabassey-product-card-image-surface"
         >
           {conditionBadge && (
             <span

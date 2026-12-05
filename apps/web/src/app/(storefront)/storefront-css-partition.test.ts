@@ -49,9 +49,13 @@ describe('storefront CSS partitioning', () => {
     expect(darkModeEntryCss).toMatch(
       /@import\s+['"]\.\/storefront-ogabassey-dark-mode-utilities\.css['"];?/
     );
-    expect(darkModeEntryCss).toMatch(
-      /@import\s+['"]\.\/storefront-ogabassey-dark-mode-checkout-utilities\.css['"];?/
-    );
+    const checkoutSheet =
+      'storefront-ogabassey-dark-mode-checkout-utilities.css';
+    expect(coreCss).not.toContain(checkoutSheet);
+    expect(darkModeEntryCss).not.toContain(checkoutSheet);
+    expect(
+      readStorefrontFile('[slug]/(commerce)/checkout/layout.tsx')
+    ).toContain(`import '@/app/(storefront)/${checkoutSheet}'`);
   });
 
   it('keeps OgaBassey dark-mode utility styles split into auditable chunks', () => {

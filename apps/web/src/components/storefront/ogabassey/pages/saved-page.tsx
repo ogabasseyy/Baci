@@ -108,7 +108,7 @@ export function SavedPage({
                 prefetch={false}
                 className="oga-wishlist-product"
               >
-                <div className="oga-wishlist-image">
+                <div className="oga-wishlist-image ogabassey-product-card-image-surface">
                   <CdnFormatImage
                     src={product.image}
                     alt=""

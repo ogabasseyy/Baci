@@ -28,17 +28,27 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
     );
   });
 
-  it('keeps the cart empty-state styles in the shared storefront core stylesheet', () => {
-    const coreCss = readStorefrontFile('storefront-core.css');
-
-    expect(coreCss).toMatch(/\.ogabassey-cart-empty-state\b/);
-    expect(coreCss).toMatch(
+  it('ships empty cart styles with the cart page, outside shared first paint', () => {
+    const sheet = 'storefront-cart-empty.css';
+    const core = readStorefrontFile('storefront-core.css');
+    expect(core).not.toContain('ogabassey-cart-empty-state');
+    expect(core).not.toContain(sheet);
+    expect(readStorefrontFile('[slug]/(commerce)/cart/page.tsx')).toContain(
+      `import '@/app/(storefront)/${sheet}'`
+    );
+    const cartCss = readStorefrontFile(sheet);
+    expect(cartCss).toContain('@media (max-width: 640px)');
+    expect(cartCss).toContain(
+      '.ogabassey-cart-empty-state__primary-action:focus-visible'
+    );
+    expect(cartCss).toMatch(/\.ogabassey-cart-empty-state\b/);
+    expect(cartCss).toMatch(
       /\.ogabassey-cart-empty-state\s*\{[^}]*var\(--ogabassey-surface\)/s
     );
-    expect(coreCss).toMatch(
+    expect(cartCss).toMatch(
       /\.ogabassey-cart-empty-state__primary-action\s*\{[^}]*var\(--ogabassey-brand\)/s
     );
-    expect(coreCss).not.toMatch(
+    expect(cartCss).not.toMatch(
       /\.ogabassey-cart-empty-state\s*\{[^}]*background:\s*#fff/s
     );
   });

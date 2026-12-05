@@ -131,6 +131,20 @@ describe('storefront-cwv-html-utils', () => {
     }
   });
 
+  it('counts shared layout CSS as well as the product page imports', () => {
+    const src = mkdtempSync(path.join(tmpdir(), 'cwv-pdp-css-'));
+    try {
+      const layout = path.join(src, 'app/(storefront)/[slug]/(catalog)/(pdp)');
+      const product = path.join(layout, '[category]/[productSlug]');
+      mkdirSync(product, { recursive: true });
+      writeFileSync(path.join(layout, 'layout.tsx'), "import './shared.css';");
+      writeFileSync(path.join(product, 'page.tsx'), "import './product.css';");
+      expect(countStorefrontRouteCssImports('pdp', src)).toBe(2);
+    } finally {
+      rmSync(src, { recursive: true, force: true });
+    }
+  });
+
   it('computes inline Next.js RSC Flight byte size', () => {
     const html =
       '<script>self.__next_f.push([1,"hello"])</script><script>console.log(1)</script>';

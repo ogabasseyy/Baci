@@ -163,9 +163,26 @@ describe('storefront CSS partitioning (dark utilities)', () => {
     expect(coreCss).toMatch(categoryHubLightEyebrow);
     expect(coreCss).toMatch(categoryHubDarkAccent);
     expect(coreCss).toMatch(categoryHubDarkEyebrow);
-    expect(coreCss).toMatch(emptyCartDarkAccent);
+    expect(readStorefrontFile('storefront-cart-empty.css')).toMatch(
+      emptyCartDarkAccent
+    );
     expect(combinedUtilityCss).toMatch(checkoutRootBackground);
     expect(combinedUtilityCss).toMatch(imageSurfaceBackground);
+  });
+
+  it('shares the merchant thumbnail colour across the cart, drawer and wish list', () => {
+    expect(readStorefrontFile('storefront-core.css')).toMatch(
+      /--ogabassey-thumbnail-dark:\s*var\(--store-thumbnail-dark,\s*#ded0c5\)/
+    );
+    for (const sheet of [
+      'pages/cart-page-styles.ts',
+      'pages/saved-page.css',
+      'components/cart-sidebar-styles.tsx',
+    ]) {
+      expect(
+        readStorefrontFile(`../../components/storefront/ogabassey/${sheet}`)
+      ).toContain('var(--ogabassey-thumbnail-dark');
+    }
   });
 
   it('marks cart and checkout thumbnails as neutral image surfaces', () => {

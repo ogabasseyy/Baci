@@ -94,7 +94,6 @@ export function finalizeDueQuizEvents({
   if (activeSweepRun) {
     return activeSweepRun;
   }
-  // Serialize different modes too, since both advance the cache baseline.
   const previousRun = [...activeSweepRuns.values()].at(-1);
   const runSweep = () => runFinalizeDueQuizEvents(deadlineMode);
   const run = (
@@ -278,7 +277,8 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     const publication = runQuizEdgeWebPublisher(
       client,
       hasLocalMutation,
-      sweepWatermarks
+      sweepWatermarks,
+      deadlineMode === 'vps-failover'
     ).catch(() =>
       logger.warn({ message: 'Quiz Edge web publisher task failed' })
     );

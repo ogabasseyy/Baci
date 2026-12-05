@@ -38,7 +38,8 @@ export function resetQuizEdgeWebPublisher() {
 export async function runQuizEdgeWebPublisher(
   client: QuizFinalizationClient,
   force: boolean,
-  watermarks?: QuizSweepWatermarks
+  watermarks?: QuizSweepWatermarks,
+  reportPending = false
 ) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
   const cronSecret = process.env.CRON_SECRET?.trim();
@@ -83,14 +84,23 @@ export async function runQuizEdgeWebPublisher(
   let interval = RETAINED_INTERVAL_MS;
   let attempted = false;
   let acknowledged = false;
+  let startWindowDeadline = Number.POSITIVE_INFINITY;
   try {
-    const priority = await readQuizEdgeWorkPriority(client, Date.now());
-    if (priority === 'idle' || priority === 'quiet') {
+    const probeStartedAtMs = Date.now();
+    const probeStartedAt = performance.now();
+    const { kind, startWindowAtMs } = await readQuizEdgeWorkPriority(
+      client,
+      probeStartedAtMs
+    );
+    if (startWindowAtMs !== undefined) {
+      startWindowDeadline = probeStartedAt + startWindowAtMs - probeStartedAtMs;
+    }
+    if (kind === 'idle' || kind === 'quiet') {
       interval = QUIET_INTERVAL_MS;
-    } else if (priority === 'active') {
+    } else if (kind === 'active') {
       interval = ACTIVE_INTERVAL_MS;
     }
-    if (priority === 'idle') return;
+    if (kind === 'idle') return;
     attempted = true;
     lastAttemptAt = performance.now();
     const result = await fetch(PUBLISH_URL, {
@@ -132,7 +142,15 @@ export async function runQuizEdgeWebPublisher(
       typeof body.pending === 'boolean'
     ) {
       acknowledged = true;
-      if (body.pending) interval = ACTIVE_INTERVAL_MS;
+      if (body.pending) {
+        interval = ACTIVE_INTERVAL_MS;
+        if (reportPending) {
+          logger.info({
+            event: 'quiz_edge_web_publish_pending',
+            message: 'Quiz Edge work remains for the next scheduled VPS retry',
+          });
+        }
+      }
     }
   } catch {
     logger.warn({
@@ -144,7 +162,7 @@ export async function runQuizEdgeWebPublisher(
       refreshOnNextPublish ||= requestRefresh;
       interval = Math.min(interval, RETAINED_INTERVAL_MS);
     }
-    nextCheckAt = performance.now() + interval;
+    nextCheckAt = Math.min(performance.now() + interval, startWindowDeadline);
     active = false;
   }
 }

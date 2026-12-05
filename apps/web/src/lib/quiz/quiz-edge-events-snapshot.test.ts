@@ -164,6 +164,7 @@ describe('quiz event schedule synchronization', () => {
       }));
       const query = (data: unknown) => {
         const q = {
+          abortSignal: () => q,
           eq: () => q,
           in: () => q,
           gte: () => q,

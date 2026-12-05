@@ -17,26 +17,38 @@ vi.mock('./query-recent-quiz-events-for-edge', () => ({
 const event = [{ id: 'event' }];
 const client = {} as QuizFinalizationClient;
 const now = Date.parse('2026-12-05T10:00:00Z');
-const probe = (data: typeof event | null) => ({
+const probe = (data: { id: string; starts_at?: string }[] | null) => ({
   abortSignal: vi.fn((_signal: AbortSignal) => ({
     limit: vi.fn().mockResolvedValue({ data, error: null }),
   })),
 });
 
+const entering = [{ id: 'near', starts_at: '2026-12-05T10:01:00Z' }];
+const future = [{ id: 'quiet', starts_at: '2026-12-05T10:02:30Z' }];
+
 it.each([
-  { recent: [], retained: [], live: [], priority: 'idle' },
-  { recent: [], retained: event, live: [], priority: 'retained' },
-  { recent: event, retained: event, live: [], priority: 'retained' },
-  { recent: event, retained: [], live: event, priority: 'active' },
-  { recent: event, retained: [], live: [], priority: 'quiet' },
-  { recent: event, retained: [], live: null, priority: 'active' },
-  { recent: null, retained: [], live: [], priority: 'active' },
-  { recent: [], retained: null, live: [], priority: 'active' },
-])('classifies recent $recent, retained $retained, and imminent $live as $priority', async ({
+  { recent: [], retained: [], live: [], kind: 'idle' },
+  { recent: [], retained: event, live: [], kind: 'retained' },
+  { recent: event, retained: event, live: [], kind: 'retained' },
+  { recent: event, retained: [], live: entering, kind: 'active' },
+  { recent: event, retained: [], live: [], kind: 'quiet' },
+  { recent: event, retained: [], live: future, kind: 'quiet', starts: 30_000 },
+  {
+    recent: event,
+    retained: event,
+    live: future,
+    kind: 'retained',
+    starts: 30_000,
+  },
+  { recent: event, retained: [], live: null, kind: 'active' },
+  { recent: null, retained: [], live: [], kind: 'active' },
+  { recent: [], retained: null, live: [], kind: 'active' },
+])('classifies recent $recent, retained $retained, and earliest start $live as $kind', async ({
   recent,
   retained,
   live,
-  priority,
+  kind,
+  starts,
 }) => {
   queryRecent.mockReset();
   const recentProbe = probe(recent);
@@ -44,11 +56,16 @@ it.each([
   queryRecent.mockReturnValueOnce(recentProbe).mockReturnValueOnce(liveProbe);
   fetchFinalized.mockResolvedValue({ data: retained, error: null });
 
-  expect(await readQuizEdgeWorkPriority(client, now)).toBe(priority);
+  expect(await readQuizEdgeWorkPriority(client, now)).toEqual({
+    kind,
+    ...(starts && { startWindowAtMs: now + starts }),
+  });
   expect(queryRecent).toHaveBeenNthCalledWith(1, client, now);
   expect(recentProbe.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
   if (recent?.length && retained !== null) {
-    expect(queryRecent).toHaveBeenNthCalledWith(2, client, now, now + 120_000);
+    expect(queryRecent).toHaveBeenNthCalledWith(2, client, now, {
+      startCandidatesOnly: true,
+    });
     expect(liveProbe.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
     expect(liveProbe.abortSignal.mock.calls[0]?.[0]).not.toBe(
       recentProbe.abortSignal.mock.calls[0]?.[0]
@@ -75,5 +92,7 @@ it('fails open to bounded publication when a presence probe times out', async ()
     }),
   });
   fetchFinalized.mockResolvedValue({ data: [], error: null });
-  expect(await readQuizEdgeWorkPriority(client, now)).toBe('active');
+  expect(await readQuizEdgeWorkPriority(client, now)).toEqual({
+    kind: 'active',
+  });
 });

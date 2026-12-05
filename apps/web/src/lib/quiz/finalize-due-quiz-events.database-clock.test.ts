@@ -143,6 +143,12 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     expect(completed).toHaveBeenCalledWith(
       expect.objectContaining({ status: 200 })
     );
+    expect(mocks.publishToWeb).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(Boolean),
+      expect.anything(),
+      true
+    );
   });
 
   it('serializes the three modes and joins only a matching in-flight sweep', async () => {

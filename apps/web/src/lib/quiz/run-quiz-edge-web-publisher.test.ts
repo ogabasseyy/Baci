@@ -2,14 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuizFinalizationClient } from './quiz-edge-auto-publish-queries';
 import type { QuizSweepWatermarks } from './quiz-sweep-watermarks';
 
-const { readPriority, warn } = vi.hoisted(() => ({
+const { readPriority, warn, info } = vi.hoisted(() => ({
   readPriority: vi.fn(),
   warn: vi.fn(),
+  info: vi.fn(),
 }));
 vi.mock('./quiz-edge-work-priority', () => ({
   readQuizEdgeWorkPriority: readPriority,
 }));
-vi.mock('@/lib/logger', () => ({ logger: { warn } }));
+vi.mock('@/lib/logger', () => ({ logger: { info, warn } }));
 
 import {
   resetQuizEdgeWebPublisher,
@@ -38,7 +39,9 @@ describe('VPS quiz Edge web publisher', () => {
 
   it('makes no HTTP requests when empty and wakes immediately after a close', async () => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    readPriority.mockResolvedValueOnce('idle').mockResolvedValue('retained');
+    readPriority
+      .mockResolvedValueOnce({ kind: 'idle' })
+      .mockResolvedValue({ kind: 'retained' });
     await publish();
     clock.mockReturnValue(1_000);
     await publish();
@@ -64,7 +67,7 @@ describe('VPS quiz Edge web publisher', () => {
     404, 405,
   ])('recovers at the bounded cadence after status %i', async (status) => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    readPriority.mockResolvedValue('retained');
+    readPriority.mockResolvedValue({ kind: 'retained' });
     fetchMock.mockResolvedValueOnce(new Response(null, { status }));
     await publish();
     clock.mockReturnValue(14_999);
@@ -79,7 +82,7 @@ describe('VPS quiz Edge web publisher', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     clock.mockReturnValue(17_000);
-    readPriority.mockResolvedValue('active');
+    readPriority.mockResolvedValue({ kind: 'active' });
     await publish();
     clock.mockReturnValue(21_999);
     await publish();
@@ -103,7 +106,7 @@ describe('VPS quiz Edge web publisher', () => {
     );
 
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://usebaci.com');
-    readPriority.mockResolvedValue('retained');
+    readPriority.mockResolvedValue({ kind: 'retained' });
     fetchMock.mockRejectedValueOnce(new TypeError('unexpected redirect'));
     await publish();
     clock.mockReturnValue(15_000);
@@ -131,7 +134,7 @@ describe('VPS quiz Edge web publisher', () => {
       hasProbeFailure: false,
     };
     const updated = { ...initial, events: boundary('2026-12-05T09:00:02Z') };
-    readPriority.mockResolvedValue('retained');
+    readPriority.mockResolvedValue({ kind: 'retained' });
     await runQuizEdgeWebPublisher(client, false, initial);
     clock.mockReturnValue(2_000);
     await runQuizEdgeWebPublisher(client, false, updated);
@@ -144,13 +147,13 @@ describe('VPS quiz Edge web publisher', () => {
   });
   it('publishes far-future-only snapshots at 60 seconds and wakes for live work', async () => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    readPriority.mockResolvedValue('quiet');
+    readPriority.mockResolvedValue({ kind: 'quiet' });
     await publish();
     clock.mockReturnValue(59_999);
     await publish();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     clock.mockReturnValue(60_000);
-    readPriority.mockResolvedValue('active');
+    readPriority.mockResolvedValue({ kind: 'active' });
     await publish();
     clock.mockReturnValue(65_000);
     await publish();
@@ -159,7 +162,7 @@ describe('VPS quiz Edge web publisher', () => {
 
   it('retries a timed-out quiet publication within 15 seconds and preserves refresh intent', async () => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    readPriority.mockResolvedValue('quiet');
+    readPriority.mockResolvedValue({ kind: 'quiet' });
     const controller = new AbortController();
     using timeout = vi
       .spyOn(AbortSignal, 'timeout')
@@ -180,7 +183,7 @@ describe('VPS quiz Edge web publisher', () => {
   });
   it('backs off unauthorized publication even when new changes keep arriving', async () => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    readPriority.mockResolvedValue('active');
+    readPriority.mockResolvedValue({ kind: 'active' });
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
     await publish(true);
     for (const tick of [1_000, 15_000, 59_999]) {
@@ -198,7 +201,7 @@ describe('VPS quiz Edge web publisher', () => {
   });
   it('honors Web Retry-After before acting on a new database mutation', async () => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    readPriority.mockResolvedValue('active');
+    readPriority.mockResolvedValue({ kind: 'active' });
     fetchMock.mockResolvedValueOnce(
       new Response(null, {
         status: 503,
@@ -212,5 +215,33 @@ describe('VPS quiz Edge web publisher', () => {
     clock.mockReturnValue(5_000);
     await publish();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('wakes at a known start-window boundary instead of waiting the full quiet interval', async () => {
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    using wall = vi.spyOn(Date, 'now').mockReturnValue(100_000);
+    readPriority
+      .mockResolvedValueOnce({ kind: 'quiet', startWindowAtMs: 130_000 })
+      .mockResolvedValue({ kind: 'active' });
+    await publish();
+
+    wall.mockReturnValue(150_000);
+    clock.mockReturnValue(29_999);
+    await publish();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    clock.mockReturnValue(30_000);
+    await publish();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports pending work independently of a one-shot deadline result', async () => {
+    readPriority.mockResolvedValue({ kind: 'active' });
+    fetchMock.mockResolvedValueOnce(response(true));
+    await runQuizEdgeWebPublisher(client, false, undefined, true);
+    expect(info).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        event: 'quiz_edge_web_publish_pending',
+      })
+    );
   });
 });

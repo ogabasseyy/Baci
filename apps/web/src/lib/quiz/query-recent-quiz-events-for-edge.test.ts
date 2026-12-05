@@ -7,7 +7,7 @@ it('keeps recently cancelled and finalized events eligible for the same snapshot
     eq: vi.fn().mockReturnThis(),
     gte: vi.fn().mockReturnThis(),
     in: vi.fn().mockReturnThis(),
-    lte: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
   };
   const from = vi.fn(() => builder);
@@ -26,18 +26,13 @@ it('keeps recently cancelled and finalized events eligible for the same snapshot
     'ends_at',
     '2026-12-05T09:45:00.000Z'
   );
-  expect(builder.lte).not.toHaveBeenCalled();
-  queryRecentQuizEventsForEdge(
-    client,
-    Date.parse('2026-12-05T10:00:00Z'),
-    Date.parse('2026-12-05T10:02:00Z')
-  );
+  expect(builder.order).not.toHaveBeenCalled();
+  queryRecentQuizEventsForEdge(client, Date.parse('2026-12-05T10:00:00Z'), {
+    startCandidatesOnly: true,
+  });
   expect(builder.in).toHaveBeenLastCalledWith('status', [
     'scheduled',
     'active',
   ]);
-  expect(builder.lte).toHaveBeenCalledWith(
-    'starts_at',
-    '2026-12-05T10:02:00.000Z'
-  );
+  expect(builder.order).toHaveBeenCalledWith('starts_at', { ascending: true });
 });

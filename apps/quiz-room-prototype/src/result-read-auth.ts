@@ -70,8 +70,15 @@ export async function authenticateResultShardReader(
     secret: jwtSecret,
     nowMs,
   });
-  // Bearer tokens authenticate the viewer. The result shard binds the exact
-  // attempt to the requested event while leaderboard reads require tenant claims.
+  if (
+    user.eventId &&
+    options.expectedEventId &&
+    user.eventId !== options.expectedEventId
+  ) {
+    throw new QuizRoomError('QZ031', 'not_authorized', 403);
+  }
+  // Legacy bearer tokens authenticate the viewer without an event claim.
+  // The shard also checks attempt ownership and any requested event.
   if (
     options.expectedEventId &&
     options.requireCustomerScope !== false &&

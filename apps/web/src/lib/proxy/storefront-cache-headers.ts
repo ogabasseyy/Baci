@@ -122,9 +122,9 @@ export function applyResponseCacheHeaders({
       isCacheablePublicStorefrontDocumentRequest(request) &&
       !hasAuthSessionHint &&
       !response.headers.has('set-cookie') &&
-      !request?.headers.has('rsc') &&
-      !request?.headers.has('next-url') &&
-      !request?.headers.has('next-router-segment-prefetch') &&
+      !IMEI_DOCUMENT_CACHE_POLICY.routerHeaders.some((header) =>
+        request?.headers.has(header)
+      ) &&
       !request?.headers.get('accept')?.includes('text/x-component');
     let cacheKind: StorefrontDocumentCacheKind = 'non-cacheable';
     if (cacheable) {

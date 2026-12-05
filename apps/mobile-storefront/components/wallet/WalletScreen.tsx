@@ -1,32 +1,27 @@
 import { Redirect, router } from 'expo-router';
-import { useShallow } from 'zustand/react/shallow';
-import { useWalletBalanceContractWarning } from '@/components/wallet/use-wallet-balance-contract-warning';
 import { useWalletFundingAccountController } from '@/components/wallet/use-wallet-funding-account-controller';
 import { useWalletRouteActionSetup } from '@/components/wallet/use-wallet-route-action-setup';
 import { WalletScreenView } from '@/components/wallet/WalletScreenView';
-import { useRequireAuth } from '@/hooks/use-auth-guard';
 import {
   useCreateWalletFundingAccount,
   useRedeemPoints,
   useWallet,
 } from '@/hooks/use-wallet';
 import { useMerchantPaymentSettings } from '@/hooks/useMerchantPaymentSettings';
-import { CONFIG } from '@/lib/config';
 import { normalizeWalletFundAmountParam } from '@/lib/normalize-wallet-fund-amount-param';
-import { pickMerchantId } from '@/lib/pick-merchant-id';
 import { sanitizeWalletReturnTo } from '@/lib/sanitize-wallet-return-to';
-import { useAuthStore } from '@/stores/auth-store';
 import { createOpenSavingsShortfallFunding } from './open-savings-shortfall-funding';
 import { SampleInterestPreview } from './SampleInterestPreview';
 import { WalletPinSheet } from './savings/WalletPinSheet';
-import { usePrimaryWalletWatch } from './use-primary-wallet-watch';
 import { useWalletAppearance } from './use-wallet-appearance';
 import { useWalletFundRedeemPanels } from './use-wallet-fund-redeem-panels';
 import { useWalletSavedCards } from './use-wallet-saved-cards';
 import { useWalletSavingsAmount } from './use-wallet-savings-amount';
 import { useWalletSavingsController } from './use-wallet-savings-controller';
+import { useWalletSavingsGoalDisplay } from './use-wallet-savings-goal-display';
 import { useWalletSavingsRefs } from './use-wallet-savings-refs';
 import { useWalletSavingsSheetState } from './use-wallet-savings-sheet-state';
+import { useWalletScreenCustomer } from './use-wallet-screen-customer';
 import { walletPurchaseProps } from './wallet-purchase-props';
 import {
   deriveWalletDisplayData,
@@ -48,15 +43,16 @@ export function WalletScreen({
   const routeAction = Array.isArray(action) ? action[0] : action;
   const routeRequiredAmount = normalizeWalletFundAmountParam(requiredAmount);
   const walletReturnTo = sanitizeWalletReturnTo(returnTo);
-  const { isLoading: authLoading, redirectTo } = useRequireAuth();
-  const { customer, merchantId, updateProfile, user } = useAuthStore(
-    useShallow((state) => ({
-      customer: state.customer,
-      merchantId: state.merchantId,
-      updateProfile: state.updateProfile,
-      user: state.user,
-    }))
-  );
+  const {
+    activeMerchantId,
+    activeMerchantSlug,
+    authLoading,
+    customer,
+    hasMerchantContext,
+    redirectTo,
+    updateProfile,
+    user,
+  } = useWalletScreenCustomer();
   const { data, dataUpdatedAt, isError, isLoading, refetch, isRefetching } =
     useWallet({ cachePolicy: 'display' });
   const {
@@ -66,8 +62,6 @@ export function WalletScreen({
   } = useMerchantPaymentSettings();
   const redeemMutation = useRedeemPoints();
   const createFundingAccountMutation = useCreateWalletFundingAccount();
-  const activeMerchantId =
-    pickMerchantId(merchantId, CONFIG.MERCHANT_ID) ?? undefined;
   const {
     fundAmount,
     fundReturnTo,
@@ -87,7 +81,7 @@ export function WalletScreen({
     showRedeemPanel,
   } = useWalletFundRedeemPanels({
     activeMerchantId,
-    activeMerchantSlug: CONFIG.MERCHANT_SLUG?.trim() || undefined,
+    activeMerchantSlug,
     customer,
     redeemPointsMutation: redeemMutation.mutateAsync,
     refetchWalletBalance: refetch,
@@ -107,8 +101,6 @@ export function WalletScreen({
   } = useWalletSavingsSheetState(routeAction, savingsGoalId);
   const savingsRefs = useWalletSavingsRefs();
   const hasSavedCards = useWalletSavedCards(customer?.id, activeMerchantId);
-  const activeMerchantSlug = CONFIG.MERCHANT_SLUG?.trim() || undefined;
-  const hasMerchantContext = Boolean(activeMerchantId || activeMerchantSlug);
   const {
     canCreateFundingAccount,
     createFundingAccountUnavailableMessage,
@@ -126,11 +118,6 @@ export function WalletScreen({
     paymentSettings,
     setShowFundPanel,
     updateProfile,
-  });
-  useWalletBalanceContractWarning({
-    merchantId: activeMerchantId,
-    ownerId: customer?.id ?? user?.id ?? '',
-    walletData: data?.wallet,
   });
   const isWalletFundingSessionReady = useWalletRouteActionSetup({
     bankTransfer: {
@@ -153,14 +140,17 @@ export function WalletScreen({
     setShowSavingsProgressModal,
     walletReturnTo,
   });
-  const wallet = usePrimaryWalletWatch({
-    wallet: data?.wallet,
-    showFundPanel,
-    scopeKey: `${user?.id ?? ''}:${activeMerchantId ?? ''}`,
-    refetch,
-  });
-  const display = wallet && deriveWalletDisplayData(wallet, goalPin.goalId);
-  goalPin.noteShown(display?.activeSavingsGoal);
+  const { display, missingRequestedGoal, selectedGoal } =
+    useWalletSavingsGoalDisplay({
+      wallet: data?.wallet,
+      merchantId: activeMerchantId,
+      ownerId: customer?.id ?? user?.id ?? '',
+      showFundPanel,
+      scopeKey: `${user?.id ?? ''}:${activeMerchantId ?? ''}`,
+      refetch,
+      routeAction,
+      goalPin,
+    });
   const {
     walletContentSavingsProps,
     handleAddSavingsContribution,
@@ -172,7 +162,7 @@ export function WalletScreen({
     walletUpdatedAt: dataUpdatedAt,
     activeMerchantId,
     activeMerchantSlug,
-    goal: display?.activeSavingsGoal ?? null,
+    goal: selectedGoal,
     ...savingsRefs,
     onAddMoney: createOpenSavingsShortfallFunding({
       setFundReturnTo,
@@ -195,10 +185,17 @@ export function WalletScreen({
   if (redirectTo) {
     return <Redirect href={redirectTo} />;
   }
-  if (!user || !hasMerchantContext || isLoading || !data) {
+  if (
+    !user ||
+    !hasMerchantContext ||
+    isLoading ||
+    !data ||
+    missingRequestedGoal
+  ) {
     return (
       <WalletScreenView
         colors={colors}
+        savingsGoalUnavailable={missingRequestedGoal && !isRefetching}
         loadingMessage={getWalletLoadingMessage({
           hasMerchantContext,
           hasWalletData: Boolean(data),
@@ -206,6 +203,7 @@ export function WalletScreen({
           isLoading,
           user,
         })}
+        onRecoverSavings={() => setShowSavingsProgressModal(false)}
         onRetry={refetch}
         presentation={presentation}
       />

@@ -88,7 +88,7 @@ async function findExistingContributionId({
   return getString((data as { id?: unknown }).id);
 }
 
-async function applySavingsContribution({
+export async function applySavingsContribution({
   amount,
   creditWalletTopUpFn,
   customerId,

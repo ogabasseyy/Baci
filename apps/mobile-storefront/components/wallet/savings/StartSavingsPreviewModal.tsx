@@ -3,6 +3,7 @@ import { ModalSheet } from '@/components/ui/ModalSheet';
 import { SPACING } from '@/constants/Colors';
 import { StartSavingsDoneContent } from './StartSavingsDoneContent';
 import { StartSavingsReviewContent } from './StartSavingsReviewContent';
+import { StartSavingsTransferModal } from './StartSavingsTransferModal';
 import { startSavingsStyles as styles } from './start-savings.styles';
 import type { StartSavingsColors } from './start-savings.types';
 import type { StartSavingsController } from './start-savings-controller.types';
@@ -16,10 +17,8 @@ type Props = {
 export const REVIEW_SHEET_MAX_HEIGHT_RATIO = 0.85;
 
 /**
- * One sheet for the whole hand-over: review the plan and create it, then the
- * same sheet confirms it is set. There is no separate payment-method step.
- * Its content scrolls, so many saved cards, a small screen or large text
- * never push the plan summary or a card out of reach.
+ * Keep the native sheet mounted through review, transfer and success so iOS
+ * never has to present a second modal while dismissing the first.
  */
 export function StartSavingsPreviewModal({ colors, controller }: Props) {
   const { height } = useWindowDimensions();
@@ -28,25 +27,33 @@ export function StartSavingsPreviewModal({ colors, controller }: Props) {
       visible={
         controller.showPreviewModal ||
         controller.showFundingModal ||
+        controller.showTransferModal ||
         controller.showSuccessModal
       }
       animationType="slide"
       backdropStyle={styles.modalBackdrop}
       cardStyle={[styles.modalCard, { backgroundColor: colors.background }]}
     >
-      <ScrollView
-        testID="start-savings-review-scroll"
-        style={{ maxHeight: height * REVIEW_SHEET_MAX_HEIGHT_RATIO }}
-        contentContainerStyle={localStyles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {controller.showSuccessModal ? (
-          <StartSavingsDoneContent colors={colors} controller={controller} />
-        ) : (
-          <StartSavingsReviewContent colors={colors} controller={controller} />
-        )}
-      </ScrollView>
+      {controller.showTransferModal && !controller.showSuccessModal ? (
+        <StartSavingsTransferModal colors={colors} controller={controller} />
+      ) : (
+        <ScrollView
+          testID="start-savings-review-scroll"
+          style={{ maxHeight: height * REVIEW_SHEET_MAX_HEIGHT_RATIO }}
+          contentContainerStyle={localStyles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {controller.showSuccessModal ? (
+            <StartSavingsDoneContent colors={colors} controller={controller} />
+          ) : (
+            <StartSavingsReviewContent
+              colors={colors}
+              controller={controller}
+            />
+          )}
+        </ScrollView>
+      )}
     </ModalSheet>
   );
 }

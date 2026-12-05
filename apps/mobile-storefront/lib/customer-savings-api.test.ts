@@ -6,6 +6,8 @@ import {
 
 const { getCustomerSavingsApiClient } =
   require('@/lib/customer-savings-api') as typeof import('@/lib/customer-savings-api');
+const { submitSantaLetter } =
+  require('@/lib/submit-santa-letter') as typeof import('@/lib/submit-santa-letter');
 
 describe('customer savings API client', () => {
   it('builds merchant identifiers from explicit values and fallback slug', () => {
@@ -79,6 +81,32 @@ describe('customer savings API client', () => {
       code: 'INSUFFICIENT_WALLET_BALANCE',
       message: 'Insufficient wallet balance',
     });
+  });
+
+  it.each([
+    ['SANTA_GOOD_DEED_REQUIRED', 409],
+    ['SANTA_TARGET_NOT_REACHED', 409],
+    ['SANTA_CAMPAIGN_CLOSED', 409],
+    ['SANTA_INVALID_LETTER', 400],
+  ])('preserves the letter error %s through the auth and CSRF client', async (code, status) => {
+    mockFetchWithTimeout
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ token: 'synthetic-csrf-token' }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status,
+        json: async () => ({ code, error: 'Synthetic letter error' }),
+      });
+
+    await expect(
+      submitSantaLetter(
+        { merchantSlug: 'ogabassey', userId: 'user-1' },
+        { letter: 'Dear Santa' }
+      )
+    ).rejects.toMatchObject({ code });
   });
 
   it('throws when auth session is missing', async () => {

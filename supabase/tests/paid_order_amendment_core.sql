@@ -123,6 +123,10 @@ BEGIN
   v_preview := public.preview_paid_order_amendment(v_order,jsonb_build_object(
     'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
   v_request := jsonb_set(v_request,'{previewId}',v_preview->'previewId');
+  INSERT INTO private.paid_order_checkout_capture_bindings(
+    reference,order_id,expected_amount_minor,currency,provider_integration_id,order_fingerprint)
+  SELECT 'fixture-pending-winner',id,30000000,'NGN',987,private.paid_order_checkout_fingerprint(o)
+  FROM public.orders o WHERE id = v_order;
   PERFORM public.create_payment_transaction(v_merchant,v_order,300000,'NGN','paystack',
     'fixture-pending-winner',0,300000,NULL,'Synthetic shopper',NULL,'{}');
   BEGIN

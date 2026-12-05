@@ -52,6 +52,10 @@ BEGIN
   INSERT INTO public.merchant_settlements(merchant_id,source_type,source_id,gateway,gateway_reference,
     gross_amount,net_amount,expected_settlement_date,metadata)
   VALUES (m,'order',o,'paystack',capture_reference,300000,299000,current_date,'{"paystack_collection":"integration"}');
+  INSERT INTO private.paid_order_checkout_capture_bindings(
+    reference,order_id,expected_amount_minor,currency,provider_integration_id,order_fingerprint)
+  SELECT 'fixture-race-' || o::text,id,30000000,'NGN',987,private.paid_order_checkout_fingerprint(orders)
+  FROM public.orders WHERE id = o;
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM set_config('request.jwt.claim.sub',actor::text,true);
   preview := public.preview_paid_order_amendment(o,jsonb_build_object(

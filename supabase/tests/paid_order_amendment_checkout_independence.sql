@@ -72,6 +72,13 @@ BEGIN
   UPDATE private.paid_order_amendment_config
   SET checkout_capture_enabled = true, paystack_integration_id = 987
   WHERE merchant_id = merchant;
+  BEGIN
+    PERFORM public.create_payment_transaction(merchant,paid_order,1000,'NGN','paystack',
+      'BAC-PAIDFIXTURE2',0,1000,'fixture-shopper@example.invalid','Synthetic shopper');
+    RAISE EXCEPTION 'legacy enrollment let checkout initialize a new reference on a paid order';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amount_invalid' THEN RAISE; END IF;
+  END;
   INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_status,
     shipping_status,total,subtotal,amount_paid,tracking_token)
   VALUES (tracked_order,merchant,tracked_order::text,'online_store','NGN','unpaid',

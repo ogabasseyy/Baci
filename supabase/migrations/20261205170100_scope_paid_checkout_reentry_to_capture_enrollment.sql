@@ -1,4 +1,6 @@
--- Preserve the ordinary paid-order guard unless checkout capture was explicitly enrolled.
+-- Only an already-bound Paystack checkout can resume initialization on a paid order.
+DROP FUNCTION IF EXISTS public.create_payment_transaction(
+  uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb);
 CREATE OR REPLACE FUNCTION public.create_payment_transaction(
   p_merchant_id uuid,
   p_order_id uuid,
@@ -122,11 +124,12 @@ BEGIN
      OR (
        lower(trim(COALESCE(v_order_current_payment_status, ''))) = 'paid'
        AND (
-         v_gateway IN ('klump', 'credit_direct')
+         v_gateway <> 'paystack'
          OR NOT EXISTS (
-           SELECT 1
-           FROM private.paid_order_amendment_config cfg
-           WHERE cfg.merchant_id = p_merchant_id AND cfg.checkout_capture_enabled
+           SELECT 1 FROM private.paid_order_checkout_capture_bindings binding
+           WHERE binding.order_id = p_order_id AND binding.reference = v_reference
+             AND binding.expected_amount_minor = pg_catalog.round(p_amount * 100)
+             AND binding.currency = COALESCE(p_currency,'NGN')
          )
        )
      ) THEN
@@ -288,3 +291,8 @@ BEGIN
   RETURN v_existing_id;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.create_payment_transaction(
+  uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_payment_transaction(
+  uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb) TO authenticated, service_role;

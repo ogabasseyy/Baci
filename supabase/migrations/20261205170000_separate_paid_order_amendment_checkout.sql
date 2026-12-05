@@ -1,7 +1,7 @@
 -- Preserve checkout capture for pre-existing pilot enrollments, including paused pilots.
 -- New Change items enrollments leave ordinary checkout on its existing payment route.
 ALTER TABLE private.paid_order_amendment_config
-  ADD COLUMN checkout_capture_enabled boolean NOT NULL DEFAULT true;
+  ADD COLUMN IF NOT EXISTS checkout_capture_enabled boolean NOT NULL DEFAULT true;
 
 ALTER TABLE private.paid_order_amendment_config
   ALTER COLUMN checkout_capture_enabled SET DEFAULT false;

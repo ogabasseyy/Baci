@@ -80,7 +80,7 @@ const EXPLICIT_COLORS = new RegExp(
   'iu'
 );
 const TECHNICAL_COLOR_PHRASE =
-  /^[\s-]+(?:light|balance|noise|pixels?|levels?|lines?|tint|shift|eye|screen\s+(?:of|issue))\b/i;
+  /^[\s-]+(?:flags?|light|balance|noise|pixels?|levels?|lines?|tint|shift|eye|screen\s+(?:of|issue))\b/i;
 const MONOCHROME_PHOTOGRAPHY =
   /\bblack(?:[ -]+and[ -]+|\s*&\s*)white\s+(?:photograph\w*|photos?|images?|portraits?)\b/gi;
 const NEW_CONDITION =

@@ -7,7 +7,9 @@ import {
 import { researchEkaetteProductSpecs } from '@/ai/ekaette-product-research';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
+import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
+import { requestsPhoneListingFacts } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from '@/app/api/chat/ogabassey-catalog-agent-budget';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
@@ -197,6 +199,14 @@ export async function runPhoneShoppingTurn(input: {
     };
   }
   if (!plannedIntent && !input.legacyFallback && paidBudget) return null;
+  if (
+    !paidBudget &&
+    getOgabasseyPhoneSpecTopic(latest.content) &&
+    !requestsPhoneListingFacts(latest.content) &&
+    !prior?.budget &&
+    !resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
+  )
+    return null;
   const reply = await answerPhoneShopping({
     messages,
     currency: tenant.currencyCode,

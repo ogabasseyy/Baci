@@ -189,6 +189,18 @@ it('retries a saved phone selection after a failed catalog check', async () => {
   expect(turn?.state?.targets[0].model).toBe('iphone 15');
 });
 
+it('lets the general assistant handle a technical question if research is unavailable', async () => {
+  mock.admit.mockResolvedValue('denied');
+  await expect(
+    runPhoneShoppingTurn({
+      ...options(),
+      legacyFallback: true,
+      messages: [user('Can the iPhone 15 charge without a cable?')],
+    })
+  ).resolves.toBeNull();
+  expect(mock.snapshot).not.toHaveBeenCalled();
+});
+
 it('does not send accessories or personal details to the shopping planner', async () => {
   for (const message of [
     'Is an iPhone 15 cover available?',

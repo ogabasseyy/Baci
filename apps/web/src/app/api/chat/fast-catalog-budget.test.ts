@@ -20,6 +20,18 @@ describe('fast catalog budget analysis', () => {
       analyzeFastCatalogBudget('08031234567', 'NGN').price
     ).toBeUndefined();
   });
+
+  it.each([
+    'Can my 500k',
+    'Would our ₦500,000',
+  ])('treats %s as the shopper’s budget when it asks what the amount covers', (opening) => {
+    const result = analyzeFastCatalogBudget(
+      `${opening} cover an iPhone 15?`,
+      'NGN'
+    );
+    expect(result.price).toEqual({ amount: 500_000, exclusive: false });
+    expect(result.searchText.trim()).toBe('an iPhone 15?');
+  });
   it('uses the same attached-currency span for the limit and product query', () => {
     const result = analyzeFastCatalogBudget('Naira charger under 500k naira');
     expect(result.price).toEqual({ amount: 500_000, exclusive: true });

@@ -1,3 +1,4 @@
+import { isEkaetteManufacturerHost } from '@baci/shared/storefront';
 import { Fragment } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
@@ -19,15 +20,20 @@ interface ChatMessageRowProps {
   colors: ChatMessageTheme;
 }
 
-function trustedStorefrontLink(value: string): boolean {
+function canOpenAssistantLink(value: string, source: boolean): boolean {
   try {
     const url = new URL(value);
     return (
       url.protocol === 'https:' &&
-      url.hostname === 'ogabassey.com' &&
       !url.port &&
       !url.username &&
-      !url.password
+      !url.password &&
+      (url.hostname === 'ogabassey.com' ||
+        (source &&
+          !url.search &&
+          !url.hash &&
+          url.href.length <= 240 &&
+          isEkaetteManufacturerHost(url.hostname)))
     );
   } catch {
     return false;
@@ -58,7 +64,8 @@ function assistantMessageText(text: string) {
       } else break;
     }
     const url = part.slice(0, end);
-    if (!trustedStorefrontLink(url)) return part;
+    const source = /(?:^|\n)Source:[ \t]*$/i.test(parts[index - 1] ?? '');
+    if (!canOpenAssistantLink(url, source)) return part;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: Message text is immutable.
       <Fragment key={`${index}:${part}`}>

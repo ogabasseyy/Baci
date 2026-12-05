@@ -1,5 +1,9 @@
 import 'server-only';
 
+import {
+  getEkaetteManufacturerDomain,
+  isEkaetteManufacturerHost,
+} from '@baci/shared/storefront';
 import { generateText } from 'ai';
 import { z } from 'zod';
 import type { ChatProductResult } from '@/ai/chat-product-result';
@@ -11,27 +15,6 @@ import type {
   ChatAutoReply,
   ekaetteSpecTopics,
 } from '@/schemas/chat-auto-reply';
-
-const MANUFACTURERS = new Map([
-  ['apple', 'apple.com'],
-  ['samsung', 'samsung.com'],
-  ['google', 'google.com'],
-  ['xiaomi', 'mi.com'],
-  ['redmi', 'mi.com'],
-  ['poco', 'po.co'],
-  ['realme', 'realme.com'],
-  ['itel', 'itel-life.com'],
-  ['lenovo', 'lenovo.com'],
-  ['hp', 'hp.com'],
-  ['dell', 'dell.com'],
-  ['sony', 'sony.com'],
-  ['asus', 'asus.com'],
-  ['lg', 'lg.com'],
-  ['oneplus', 'oneplus.com'],
-  ['oppo', 'oppo.com'],
-  ['tecno', 'tecno-mobile.com'],
-  ['infinix', 'infinixmobility.com'],
-]);
 
 const MODEL_QUALIFIER =
   /^(?: pro| max| plus| ultra| mini| se| lite| fe| air)\b/;
@@ -93,7 +76,7 @@ function sourceUrl(raw: string, domain: string) {
     url.username ||
     url.password ||
     url.port ||
-    (url.hostname !== domain && !url.hostname.endsWith(`.${domain}`))
+    !isEkaetteManufacturerHost(url.hostname, domain)
   )
     return null;
   url.search = '';
@@ -116,7 +99,7 @@ export async function researchEkaetteProductSpecs(input: {
   abortSignal?: AbortSignal;
 }): Promise<EkaetteProductSpecResult | null> {
   const { product, topic } = input;
-  const domain = MANUFACTURERS.get(product.brand?.trim().toLowerCase() ?? '');
+  const domain = getEkaetteManufacturerDomain(product.brand);
   const openai = createOgabasseyOpenAIProvider();
   if (
     !domain ||

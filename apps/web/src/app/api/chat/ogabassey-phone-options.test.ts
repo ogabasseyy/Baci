@@ -90,6 +90,7 @@ describe('phone catalog options', () => {
   });
 
   it.each([
+    ['Are there any red flags with the iPhone 15?', []],
     ['Does iPhone 16 support a blue-light filter on its display?', []],
     ['How is the white balance on iPhone 16?', []],
     ['Does the blue iPhone 16 have a blue light filter?', ['blue']],

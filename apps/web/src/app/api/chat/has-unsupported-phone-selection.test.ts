@@ -15,6 +15,8 @@ it.each([
   ['Show me a Grade A used iPhone 15', true],
   ['Is the iPhone 15 available in mint condition?', true],
   ['Show it again without a budget', false],
+  ['Can the iPhone 15 charge without a cable?', false],
+  ['Show me an iPhone 15 without scratches', true],
 ] as const)('identifies unsupported configuration language in %s', (text, unsupported) => {
   expect(hasUnsupportedPhoneSelection(text)).toBe(unsupported);
 });

@@ -47,7 +47,12 @@ function groundedColors(text: string, parsed: string[], proposed: string[]) {
   const clause = words(text);
   const explicit = proposed.filter((color) => {
     const phrase = words(color);
-    return phrase.trim() && clause.includes(phrase);
+    const recognized = parsePhoneOptions(color).colors.includes(color);
+    return (
+      phrase.trim() &&
+      clause.includes(phrase) &&
+      (!recognized || parsed.includes(color))
+    );
   });
   // Do not turn a word inside a full finish into an alternative finish.
   const remaining = explicit.reduce(

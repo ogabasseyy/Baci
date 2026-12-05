@@ -118,6 +118,28 @@ describe('ChatMessageRow', () => {
     open.mockRestore();
   });
 
+  it('opens a manufacturer citation while leaving other external URLs inert', () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const source = 'https://support.apple.com/en-ng/111831';
+    const spoof = 'https://support.apple.com.example.com/111831';
+    const redirect = 'https://www.google.com/url?q=https%3A%2F%2Fexample.com';
+    render(
+      <ChatMessageRow
+        item={{
+          ...baseMessage,
+          text: `See https://www.samsung.com/ first.\nSource: ${source}\nSource: ${spoof}\nSource: ${redirect}`,
+        }}
+        santaMode={false}
+        colors={colors}
+      />
+    );
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    fireEvent.press(screen.getByRole('link', { name: source }));
+    expect(open).toHaveBeenCalledWith(source);
+    open.mockRestore();
+  });
+
   it('keeps sentence punctuation out of storefront link targets', () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const phone = 'https://ogabassey.com/smartphones/iphone-16';

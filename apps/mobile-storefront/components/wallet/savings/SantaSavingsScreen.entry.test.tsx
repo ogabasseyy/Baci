@@ -40,7 +40,7 @@ it('lets a signed-out shopper return to Santa after login from a cold link', () 
   mockEntry({});
   render(<SantaSavingsScreen />);
 
-  expect(screen.getByText('Sign in to join the challenge.')).toBeOnTheScreen();
+  expect(screen.getByText('7–25 December 2026')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
   expect(mockPush).toHaveBeenLastCalledWith({
     pathname: '/auth/login',

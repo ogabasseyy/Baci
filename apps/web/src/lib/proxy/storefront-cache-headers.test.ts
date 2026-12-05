@@ -219,6 +219,7 @@ describe('Ogabassey IMEI document cache', () => {
     ['native session', { 'x-supabase-auth-token': 'test-session' }],
     ['RSC', { rsc: '1' }],
     ['router state', { 'next-router-state-tree': 'test' }],
+    ['router URL', { 'next-url': '/imei-check' }],
     ['router prefetch', { 'next-router-prefetch': '1' }],
     ['segment prefetch', { 'next-router-segment-prefetch': '/example' }],
     ['router content type', { accept: 'text/x-component' }],
@@ -255,6 +256,7 @@ describe('Ogabassey IMEI document cache', () => {
   it.each([
     'https://ogabassey.com/imei-check?redirect=%2Faccount',
     'https://ogabassey.com/imei-check/unknown',
+    'https://ogabassey.com/imei-check/',
     'https://ogabassey.com/imei-check/phone-model/extra',
     'https://www.ogabassey.com/imei-check',
     'https://other.example/imei-check/phone-model',

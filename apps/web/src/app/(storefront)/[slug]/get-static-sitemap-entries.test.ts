@@ -116,7 +116,10 @@ describe('getStaticSitemapEntries', () => {
     expect(
       withOgabasseyTemplate
         .map(({ url }) => new URL(url))
-        .filter(({ pathname }) => pathname.startsWith('/imei-check'))
+        .filter(
+          ({ pathname }) =>
+            pathname === '/imei-check' || pathname.startsWith('/imei-check/')
+        )
         .map(({ href }) => href)
         .sort()
     ).toEqual(

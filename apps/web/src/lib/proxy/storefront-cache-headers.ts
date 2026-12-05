@@ -123,6 +123,7 @@ export function applyResponseCacheHeaders({
       !hasAuthSessionHint &&
       !response.headers.has('set-cookie') &&
       !request?.headers.has('rsc') &&
+      !request?.headers.has('next-url') &&
       !request?.headers.has('next-router-segment-prefetch') &&
       !request?.headers.get('accept')?.includes('text/x-component');
     let cacheKind: StorefrontDocumentCacheKind = 'non-cacheable';

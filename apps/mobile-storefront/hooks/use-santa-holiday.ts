@@ -1,4 +1,5 @@
 import {
+  getMsUntilNextSantaHolidayMidnight,
   getSantaHolidayState,
   hasSantaSavingsChallengeEnded,
 } from '@baci/shared/lib/santa-holiday';
@@ -11,7 +12,6 @@ const inactiveHoliday = {
   showSavingsBanner: false,
   savingsChallengeEnded: false,
 } as const;
-const minute = 60_000;
 
 function readSantaHoliday(now = new Date()) {
   return {
@@ -40,7 +40,7 @@ export function useSantaHoliday() {
           ? previous
           : current
       );
-      timer = setTimeout(refresh, minute - (now.getTime() % minute));
+      timer = setTimeout(refresh, getMsUntilNextSantaHolidayMidnight(now));
     };
     const subscription = AppState.addEventListener('change', (state) => {
       clearTimeout(timer);

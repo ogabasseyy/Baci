@@ -170,6 +170,8 @@ jobs:
           apps/web/tools/cost/validate-storefront-edge-inventory.test.ts
           docs/superpowers/evidence/storefront-edge/task-1a-inventory.json
           packages/shared/package.json
+          packages/shared/src/lib/santa-holiday-midnight.test.ts
+          packages/shared/src/lib/santa-holiday-midnight.ts
           packages/shared/src/lib/santa-holiday.test.ts
           packages/shared/src/lib/santa-holiday.ts
           packages/shared/src/lib/santa-wish-window-notice.test.ts

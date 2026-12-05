@@ -3,6 +3,25 @@ import { subscribeToSantaHolidayClock } from './subscribe-to-santa-holiday-clock
 
 afterEach(() => vi.useRealTimers());
 
+it('wakes only at the next Lagos midnight while the tab stays open', () => {
+  vi.useFakeTimers();
+  const afternoon = new Date('2026-12-24T15:00:00.000Z');
+  const midnight = new Date('2026-12-24T23:00:00.000Z');
+  vi.setSystemTime(afternoon);
+  const refresh = vi.fn();
+
+  const unsubscribe = subscribeToSantaHolidayClock(refresh);
+  try {
+    vi.advanceTimersByTime(midnight.getTime() - afternoon.getTime() - 1);
+    expect(refresh).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenNthCalledWith(2, midnight);
+  } finally {
+    unsubscribe();
+  }
+});
+
 it('schedules a prompt refresh even if the initial update crosses Lagos midnight', () => {
   const beforeMidnight = new Date('2026-12-24T22:59:59.999Z');
   const midnight = new Date('2026-12-24T23:00:00.000Z');

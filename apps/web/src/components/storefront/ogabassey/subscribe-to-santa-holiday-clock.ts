@@ -1,4 +1,4 @@
-const MINUTE_MS = 60_000;
+import { getMsUntilNextSantaHolidayMidnight } from '@baci/shared/lib/santa-holiday';
 
 export function subscribeToSantaHolidayClock(refresh: (now: Date) => void) {
   let timer: ReturnType<typeof setTimeout>;
@@ -6,9 +6,7 @@ export function subscribeToSantaHolidayClock(refresh: (now: Date) => void) {
     clearTimeout(timer);
     const now = new Date();
     refresh(now);
-    // Lagos midnight is aligned to a UTC minute. Use the same timestamp to
-    // read the phase and schedule the next tick across the boundary.
-    timer = setTimeout(update, MINUTE_MS - (now.getTime() % MINUTE_MS));
+    timer = setTimeout(update, getMsUntilNextSantaHolidayMidnight(now));
   };
 
   update();

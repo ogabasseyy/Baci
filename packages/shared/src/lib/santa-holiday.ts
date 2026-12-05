@@ -1,3 +1,4 @@
+export { getMsUntilNextSantaHolidayMidnight } from './santa-holiday-midnight';
 export { parseSantaWishWindowNotice } from './santa-wish-window-notice';
 
 const lagosCalendar = new Intl.DateTimeFormat('en', {

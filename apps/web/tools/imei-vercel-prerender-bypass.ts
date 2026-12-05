@@ -79,10 +79,15 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
       );
     }
 
-    const signed = await read({
+    const sessionHeaders = {
       ...documentHeaders,
       cookie: 'sb-baci-cache-probe-auth-token.0=synthetic',
-    });
+    };
+    let signed = await read(sessionHeaders);
+    // A cold prerender in this Vercel region follows the normal miss flow.
+    if (signed.get('x-vercel-cache') === 'MISS') {
+      signed = await read(sessionHeaders);
+    }
     const signedCloudflare = signed.get('cf-cache-status');
     const vercel = signed.get('x-vercel-cache');
     const cacheControl = signed.get('cache-control') ?? '';

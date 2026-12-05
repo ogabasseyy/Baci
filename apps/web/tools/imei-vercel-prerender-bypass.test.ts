@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { IMEI_DOCUMENT_CACHE_POLICY } from '../src/config/imei-document-cache-policy';
 import {
   verifyImeiVercelPrerenderBypass,
   withImeiVercelPrerenderBypass,
@@ -49,9 +48,15 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
         type: 'cache.response.header',
         key: 'x-matched-path',
         value: {
-          inc: [...IMEI_DOCUMENT_CACHE_POLICY.paths].map(
-            (path) => `/${IMEI_DOCUMENT_CACHE_POLICY.hostname}${path}`
-          ),
+          inc: [
+            '/ogabassey.com/imei-check',
+            '/ogabassey.com/imei-check/sim-lock',
+            '/ogabassey.com/imei-check/blacklist',
+            '/ogabassey.com/imei-check/phone-model',
+            '/ogabassey.com/imei-check/icloud',
+            '/ogabassey.com/imei-check/samsung',
+            '/ogabassey.com/imei-check/tecno-infinix-itel',
+          ],
         },
       },
     ]);

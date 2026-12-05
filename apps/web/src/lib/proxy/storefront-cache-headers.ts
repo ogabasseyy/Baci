@@ -139,11 +139,7 @@ export function applyResponseCacheHeaders({
         ? 'metadata-blocking-bot'
         : 'cacheable-imei-document';
     }
-    applyStorefrontDocumentCacheHeaders(
-      response,
-      cacheKind,
-      getStorefrontPublicationResponseCacheTag(pathname, hostname)
-    );
+    applyStorefrontDocumentCacheHeaders(response, cacheKind, null);
     if (hasAuthSessionHint) {
       appendVaryHeader(response, 'Cookie');
     }

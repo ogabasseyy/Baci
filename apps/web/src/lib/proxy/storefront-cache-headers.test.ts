@@ -201,7 +201,7 @@ describe('Ogabassey IMEI document cache', () => {
   it.each([
     '/imei-check',
     ...Object.keys(IMEI_SERVICE_LINKS).map((slug) => `/imei-check/${slug}`),
-  ])('caches anonymous HTML at both CDN layers for %s', (path) => {
+  ])('caches anonymous HTML only at Cloudflare for %s', (path) => {
     const headers = getCacheHeaders(`https://ogabassey.com${path}`, {
       'sec-fetch-dest': 'document',
     });
@@ -211,10 +211,8 @@ describe('Ogabassey IMEI document cache', () => {
     expect(headers.get('CDN-Cache-Control')).toBe(
       'max-age=270, stale-while-revalidate=30'
     );
-    expect(headers.get('Vercel-CDN-Cache-Control')).toBe(
-      'max-age=270, stale-while-revalidate=30'
-    );
-    expect(headers.get('Vercel-Cache-Tag')).toBe('ph:ogabassey.com');
+    expect(headers.get('Vercel-CDN-Cache-Control')).toBe('private, no-store');
+    expect(headers.get('Vercel-Cache-Tag')).toBeNull();
   });
 
   it.each([

@@ -40,6 +40,7 @@
 // can never retain a private/non-canonical response.
 
 const CACHEABLE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+const IMEI_DOCUMENT_VERCEL_CACHE_CONTROL = 'private, no-store';
 // Keep the freshness and background refresh windows within five minutes so
 // a missed release purge has a short fallback for price and link changes.
 // Omit stale-if-error so an origin outage cannot extend that window.
@@ -96,7 +97,9 @@ export function buildStorefrontDocumentCacheHeaders(
   if (kind === 'cacheable-imei-document') {
     return {
       cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
-      vercelCdnCacheControl: IMEI_DOCUMENT_CDN_CACHE_CONTROL,
+      // Vercel can reuse a document before the proxy checks session cookies.
+      // Keep the shared response at Cloudflare, where the rule checks cookies.
+      vercelCdnCacheControl: IMEI_DOCUMENT_VERCEL_CACHE_CONTROL,
       cdnCacheControl: IMEI_DOCUMENT_CDN_CACHE_CONTROL,
     };
   }

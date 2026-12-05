@@ -160,3 +160,38 @@ it('never uses a typical range to certify a minimum battery requirement', async 
   expect(turn?.reply.text).toContain('85% to 95%');
   expect(turn?.reply.events).toEqual([]);
 });
+
+it('carries a mandatory battery-health follow-up into the next price check', async () => {
+  const prior: ShoppingState = {
+    version: 1,
+    targets: [
+      {
+        model: 'iphone 14 pro max',
+        storage: [128],
+        colors: [],
+        conditions: ['used'],
+      },
+    ],
+    budget: { amount: 800000, currency: 'NGN', exclusive: false },
+  };
+  const requirement = await ask('It must have battery health above 90%', {
+    prior,
+  });
+  expect(requirement?.reply.text).toContain(
+    'can’t confirm that a unit meets your battery health requirement'
+  );
+  expect(requirement?.state).toMatchObject({
+    budget: prior.budget,
+    targets: [{ storage: [128], unverifiedRequirements: true }],
+  });
+  expect(requirement?.reply.events).toEqual([]);
+  expect(mock.answer).not.toHaveBeenCalled();
+
+  await ask('How much is it?', { prior: requirement?.state });
+  expect(
+    mock.answer.mock.lastCall?.[0]?.plannedIntent?.selectionFor(
+      'iphone 14 pro max',
+      0
+    )
+  ).toMatchObject({ unverifiedRequirements: true });
+});

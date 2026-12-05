@@ -4,6 +4,7 @@ import { requiresProductSelection } from '@baci/shared/lib';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
+import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { formatCurrency } from '@/lib/currency';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
@@ -27,7 +28,11 @@ export async function tryChatwootPhoneShopping(input: {
       !turn.shoppingState &&
       turn.content.trim()
   );
-  const history = input.history.slice(cardBoundary + 1);
+  const messages = getOgabasseyShoppingHistory<ChatAutoReplyTurn>([
+    ...input.history.slice(cardBoundary + 1),
+    { role: 'user', content: input.question },
+  ]);
+  const history = messages.slice(0, -1);
   const prior = history.findLast((turn, index) => {
     if (turn.role !== 'assistant') return false;
     if (turn.shoppingState) return true;
@@ -56,7 +61,7 @@ export async function tryChatwootPhoneShopping(input: {
   try {
     turn = await runPhoneShoppingTurn({
       tenant: input.tenant,
-      messages: [...history, { role: 'user', content: input.question }],
+      messages,
       deadlineMs: input.deadlineMs,
       signal,
       prior,

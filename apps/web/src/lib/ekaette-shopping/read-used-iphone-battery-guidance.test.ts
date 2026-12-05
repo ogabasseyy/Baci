@@ -46,6 +46,16 @@ it('preserves the selected model for a reference and drops it for a switch', () 
 });
 
 it.each([
+  'It must have battery health above 90%, and I want 128 GB',
+  'It must have battery health above 90%, and stay under ₦700,000',
+])('leaves a requirement with a new shopping preference to the catalog flow: %s', (question) => {
+  expect(read(question, prior)).toMatchObject({
+    intent: 'requirement',
+    state: undefined,
+  });
+});
+
+it.each([
   'What is battery health on an iPhone 15?',
   'What does battery health mean on an iPhone 15?',
   'What is the battery health of an open-box iPhone 15?',

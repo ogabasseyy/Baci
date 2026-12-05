@@ -1,3 +1,4 @@
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { isPhoneBuyingAdvice } from '@/app/api/chat/is-phone-buying-advice';
 import type { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
@@ -43,17 +44,34 @@ export function readUsedIphoneBatteryGuidance(
   )
     return;
 
-  const { conditions } = parsePhoneOptions(question);
+  const { conditions, storage, colors, cleared } = parsePhoneOptions(question);
   const selected = conditions.length
     ? conditions
     : sameTarget
       ? previous?.conditions
       : [];
   if (selected?.length !== 1 || selected[0] !== 'used') return;
+  const retained =
+    sameTarget && previous?.conditions.includes('used') ? prior : undefined;
+  const batteryOnly =
+    !named &&
+    !storage.length &&
+    !colors.length &&
+    !conditions.length &&
+    !cleared?.length &&
+    !analyzeFastCatalogBudget(question).hasBudget;
+  const state =
+    intent === 'question'
+      ? retained
+      : retained && batteryOnly
+        ? {
+            ...retained,
+            targets: [{ ...previous, unverifiedRequirements: true as const }],
+          }
+        : undefined;
   return {
     intent,
-    state:
-      sameTarget && previous?.conditions.includes('used') ? prior : undefined,
+    state,
     text:
       intent === 'requirement'
         ? `I can’t confirm that a unit meets your battery health requirement. ${OGABASSEY_USED_IPHONE_BATTERY_HEALTH}`

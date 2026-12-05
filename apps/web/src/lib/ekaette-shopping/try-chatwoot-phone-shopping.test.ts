@@ -138,6 +138,42 @@ it('discards the older phone context after an unrelated product card', async () 
   );
 });
 
+it.each([
+  false,
+  true,
+])('keeps only shopping state from after the last privacy boundary (fresh selection: %s)', async (fresh) => {
+  mock.run.mockResolvedValueOnce(null);
+  const earlier = {
+    role: 'assistant' as const,
+    content: 'Earlier phone options',
+    shoppingState: state,
+  };
+  const boundary = { role: 'user' as const, content: 'Where is my order?' };
+  const afterBoundary = fresh
+    ? [
+        { role: 'user' as const, content: 'Show me iPhone 15' },
+        {
+          role: 'assistant' as const,
+          content: 'Here is the iPhone 15.',
+          shoppingState: state,
+        },
+      ]
+    : [];
+  const latest = { role: 'user' as const, content: 'How much is that one?' };
+  await tryChatwootPhoneShopping({
+    tenant,
+    history: [earlier, boundary, ...afterBoundary],
+    question: latest.content,
+    deadlineMs: Date.now() + 15_000,
+  });
+  expect(mock.run).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      messages: [...afterBoundary, latest],
+      prior: fresh ? state : undefined,
+    })
+  );
+});
+
 it('keeps the selected configuration on a transient price check failure', async () => {
   mock.run.mockRejectedValueOnce(new Error('Catalog timed out'));
   const history = [

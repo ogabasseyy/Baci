@@ -1,5 +1,6 @@
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
+import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-intent';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
 
 const SHOPPING_CUE =
@@ -18,7 +19,8 @@ export function hasPhoneShoppingFollowUp(text: string) {
     SHORT_REFERENCE.test(question) ||
     isPhoneShoppingRetry(question) ||
     REFERENTIAL_QUESTION.test(question) ||
-    getOgabasseyPhoneSpecTopic(question)
+    getOgabasseyPhoneSpecTopic(question) ||
+    readBatteryHealthIntent(question) === 'requirement'
   )
     return true;
   if (QUESTION_START.test(question)) return false;

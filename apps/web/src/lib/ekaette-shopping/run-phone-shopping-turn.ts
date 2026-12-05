@@ -72,7 +72,8 @@ export async function runPhoneShoppingTurn(input: {
     latestModels
   );
   if (
-    battery?.intent === 'question' &&
+    battery &&
+    (battery.intent === 'question' || battery.state) &&
     !requestsPhoneListingFacts(latest.content)
   )
     return {

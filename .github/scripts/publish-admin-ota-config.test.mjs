@@ -1,8 +1,25 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const runtime = '2.0.639-sdk58-rn0880';
+
+test('rejects unknown commands and missing publish arguments before reading the export', () => {
+  const script = fileURLToPath(new URL('./publish-admin-ota.mjs', import.meta.url));
+  for (const args of [
+    [],
+    ['fingerprint', 'web', 'receipt.json'],
+    ['publish', 'ios', 'receipt.json'],
+  ]) {
+    const result = spawnSync(process.execPath, [script, ...args], {
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Expected fingerprint.*or publish/);
+  }
+});
 
 test('the EAS config refuses a production publish if remote environment changes the target', async () => {
   const { buildEasUpdateConfig } = await import(

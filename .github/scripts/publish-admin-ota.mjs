@@ -182,6 +182,16 @@ async function isCurrentMain(candidate) {
 if (import.meta.main) {
   const [mode, platform, capturePath, directory, easPath] =
     process.argv.slice(2);
+  if (
+    !['fingerprint', 'publish'].includes(mode) ||
+    !['ios', 'android'].includes(platform) ||
+    !capturePath ||
+    (mode === 'publish' && (!directory || !easPath))
+  ) {
+    throw new Error(
+      'Expected fingerprint <platform> <receipt> or publish <platform> <receipt> <export directory> <EAS CLI>.',
+    );
+  }
   const {
     ADMIN_RELEASE_CANDIDATE: candidate,
     ADMIN_STORE_BASELINE: storeValue,

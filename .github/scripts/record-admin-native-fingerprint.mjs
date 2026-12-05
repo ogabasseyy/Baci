@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { writeFileSync, writeSync } from 'node:fs';
+import { existsSync, writeFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,6 +16,9 @@ if (!['ios', 'android'].includes(platform) || !output) {
 }
 
 const root = process.cwd();
+if (!existsSync(join(root, 'config/eas-update-config.js'))) {
+  fail(6, 'Run the fingerprint recorder from apps/mobile-admin.');
+}
 const require = createRequire(pathToFileURL(join(root, 'package.json')));
 const { buildEasUpdateConfig } = require('./config/eas-update-config.js');
 const { resolveAppVersion, storeVersionMatchesBuildNumber } = require(

@@ -136,12 +136,16 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
 
   if (platform === 'ios') {
     const country = (process.env.ADMIN_IOS_STORE_COUNTRY || 'ng').toLowerCase();
-    if (!/^[a-z]{2}$/.test(country)) return false;
+    const appId = adminEasConfig.submit?.production?.ios?.ascAppId;
+    if (
+      typeof appId !== 'string' ||
+      !/^[1-9][0-9]*$/.test(appId) ||
+      !/^[a-z]{2}$/.test(country)
+    ) {
+      return false;
+    }
     const endpoint = new URL('https://itunes.apple.com/lookup');
-    endpoint.search = new URLSearchParams({
-      id: adminEasConfig.submit.production.ios.ascAppId,
-      country,
-    });
+    endpoint.search = new URLSearchParams({ id: appId, country });
     const response = await fetch(endpoint, options);
     if (!response.ok) return false;
     const { results } = await response.json();

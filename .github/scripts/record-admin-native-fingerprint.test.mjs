@@ -59,9 +59,9 @@ function fixture(t) {
   `);
 
   const output = join(cwd, '.git', 'fingerprint.json');
-  function capture(platform, env = {}) {
+  function capture(platform, env = {}, directory = cwd) {
     return spawnSync(process.execPath, [script, platform, output], {
-      cwd,
+      cwd: directory,
       encoding: 'utf8',
       env: {
         ...process.env,
@@ -75,7 +75,7 @@ function fixture(t) {
       },
     });
   }
-  return { capture, git, output };
+  return { capture, cwd, git, output };
 }
 
 test('records the Expo hash, runtime and exact source on either platform', (t) => {
@@ -95,7 +95,7 @@ test('records the Expo hash, runtime and exact source on either platform', (t) =
 });
 
 test('leaves no artifact and reports distinct safe errors for invalid native captures', (t) => {
-  const { capture, output } = fixture(t);
+  const { capture, cwd, output } = fixture(t);
   const cases = [
     ['web', {}, 1, /expected a platform/i],
     ['ios', { IOS_BUILD_NUMBER: '' }, 2, /release build number/i],
@@ -111,4 +111,8 @@ test('leaves no artifact and reports distinct safe errors for invalid native cap
     assert.doesNotMatch(result.stderr, /Fixture SDK failure/);
     assert.equal(existsSync(output), false);
   }
+  const wrongDirectory = capture('ios', {}, join(cwd, 'config'));
+  assert.equal(wrongDirectory.status, 6);
+  assert.match(wrongDirectory.stderr, /from apps\/mobile-admin/);
+  assert.equal(existsSync(output), false);
 });

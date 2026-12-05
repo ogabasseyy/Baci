@@ -3,6 +3,7 @@ import {
   hasUnsupportedStockRequest,
   LAPTOP_SIGNAL,
   nonCatalogRequest,
+  resolveWifiOnly,
   TABLET_SIGNAL,
 } from './fast-catalog-language';
 import { hasExternalPhoneCapacity } from './has-external-phone-capacity';
@@ -17,6 +18,7 @@ const UNRECOGNIZED_MODEL =
 export function shouldDeferPhoneIntent(latest: string, hasModel: boolean) {
   return (
     hasUnrecognizedHandset(latest) ||
+    resolveWifiOnly(latest).wifiOnly ||
     (!hasModel &&
       (UNRECOGNIZED_MODEL.test(latest) ||
         isUnrelatedPhoneDetailQuestion(latest))) ||

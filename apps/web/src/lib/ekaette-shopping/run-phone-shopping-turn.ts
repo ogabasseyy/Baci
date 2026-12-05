@@ -160,8 +160,14 @@ export async function runPhoneShoppingTurn(input: {
     messages,
     currency: tenant.currencyCode,
     ...(plannedIntent ? { plannedIntent } : {}),
-    search: async (query) =>
-      (await handleSearchProducts({ query }, tenant, signal)).products,
+    search: async (query, maxPrice) =>
+      (
+        await handleSearchProducts(
+          { query, ...(maxPrice === undefined ? {} : { maxPrice }) },
+          tenant,
+          signal
+        )
+      ).products,
     findProduct: (productId) =>
       handleGetProductDetails({ productId }, tenant, signal),
     inspect: async (slug) => {

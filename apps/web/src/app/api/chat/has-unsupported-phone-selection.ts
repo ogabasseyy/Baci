@@ -1,5 +1,8 @@
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
-import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
+import {
+  CLEAR_SHOPPING_BUDGET,
+  normalizeCatalogModelPunctuation,
+} from './fast-catalog-language';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const SHOPPING_REQUEST =
@@ -21,11 +24,15 @@ export function hasUnsupportedPhoneSelection(
   text: string,
   topic?: EkaetteProductSpecResult['topic']
 ) {
+  const requirement = text.replace(CLEAR_SHOPPING_BUDGET, '');
   return (
     /\bbattery[ -]+health\b/i.test(text) ||
     /\b(?:factory[ -]+sealed|sealed[ -]+box|original[ -]+seal)\b/i.test(text) ||
-    /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|refurbished)\b/i.test(
+    /\b(?:grade[ -]+[a-d]\b|(?:mint|excellent|good|fair|poor)\s+condition\b)/i.test(
       text
+    ) ||
+    /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|refurbished)\b/i.test(
+      requirement
     ) ||
     NEGATED_PHONE_OPTION.test(text) ||
     (SHOPPING_REQUEST.test(text) &&

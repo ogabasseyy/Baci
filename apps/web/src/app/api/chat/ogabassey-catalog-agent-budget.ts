@@ -1,4 +1,5 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+import { CLEAR_SHOPPING_BUDGET } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
@@ -94,7 +95,10 @@ export function resolveConversationBudgetLimit(
       : undefined;
   }
 
-  if (BUDGET_OVERRIDE_CUE.test(latestUser.content)) {
+  if (
+    BUDGET_OVERRIDE_CUE.test(latestUser.content) ||
+    CLEAR_SHOPPING_BUDGET.test(latestUser.content)
+  ) {
     return undefined;
   }
 
@@ -126,7 +130,10 @@ export function resolveConversationBudgetLimit(
     if (!activeGroup && priorGroup) {
       activeGroup = priorGroup;
     }
-    if (BUDGET_OVERRIDE_CUE.test(priorContent)) {
+    if (
+      BUDGET_OVERRIDE_CUE.test(priorContent) ||
+      CLEAR_SHOPPING_BUDGET.test(priorContent)
+    ) {
       const overrideTurnBudget = analyzeFastCatalogBudget(
         priorContent,
         currencyCode

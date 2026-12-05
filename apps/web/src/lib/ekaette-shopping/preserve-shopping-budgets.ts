@@ -1,5 +1,8 @@
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
-import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
+import {
+  CLEAR_SHOPPING_BUDGET,
+  normalizeCatalogModelPunctuation,
+} from '@/app/api/chat/fast-catalog-language';
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonBudgets } from '@/app/api/chat/get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
@@ -14,13 +17,11 @@ const EXPLICIT_TARGET_SCOPE =
   /\b(?:for|on|keep|cap|limit)\s+(?:the\s+)?(first|second|former|latter)\b/gi;
 const NAMED_CEILING =
   /^\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?:under|below|within|up to|less than|at most|no more than)\b/i;
-const CLEAR_BUDGET =
-  /\b(?:no budget(?: limit)?|(?:ignore|forget|remove|drop) (?:the |my )?(?:budget|price limit)|any price is fine)\b/i;
 const KEEP_OTHER_TARGET =
   /\b(?:keep|leave)\s+(?:the\s+)?(?:first|second|former|latter)(?:\s+(?:one|phone|model|option))?\s+(?:as before|as is|unchanged)\b/i;
 
 export function stripShoppingBudgetRemoval(text: string) {
-  return text.replace(CLEAR_BUDGET, '');
+  return text.replace(CLEAR_SHOPPING_BUDGET, '');
 }
 
 export function referencesPreviousComparison(text: string) {
@@ -79,7 +80,7 @@ export function preserveShoppingBudgets(
   transcriptBudget?: { amount: number; exclusive: boolean }
 ) {
   if (!explicitBudget) {
-    const removal = CLEAR_BUDGET.exec(text);
+    const removal = CLEAR_SHOPPING_BUDGET.exec(text);
     const scope = removal ? budgetRemovalScope(text, removal) : null;
     const keepPair =
       scope && prior?.targets.length === 2 && KEEP_OTHER_TARGET.test(text);

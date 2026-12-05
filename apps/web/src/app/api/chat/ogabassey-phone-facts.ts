@@ -1,4 +1,5 @@
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import { isWifiOnlyConnectivity } from './fast-catalog-wifi';
 import { formatPhoneStorage } from './format-phone-storage';
 
 import { parsePhoneOptions } from './ogabassey-phone-options';
@@ -52,6 +53,7 @@ export function summarizePhoneFacts(
     variant.condition ?? listingCondition;
   const candidates = variants.filter(
     (variant) =>
+      !isWifiOnlyConnectivity(variant.attributes) &&
       (!selection.storage.length ||
         selection.storage.includes(storageOf(variant))) &&
       (!selection.colors.length ||

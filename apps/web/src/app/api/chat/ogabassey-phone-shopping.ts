@@ -29,7 +29,7 @@ export async function answerPhoneShopping(input: {
   messages: Parameters<typeof resolvePhoneIntent>[0];
   currency: string;
   plannedIntent?: NonNullable<ReturnType<typeof compileShoppingIntent>>;
-  search: (model: string) => Promise<ChatProductResult[]>;
+  search: (model: string, maxPrice?: number) => Promise<ChatProductResult[]>;
   findProduct?: (id: string) => Promise<ChatProductResult | null>;
   inspect: (
     slug: string
@@ -126,7 +126,12 @@ export async function answerPhoneShopping(input: {
         isMatchingPhoneListing(pinned, model) &&
         scorePhoneListing(pinned.name, selection) !== null
           ? [pinned]
-          : await searchOgabasseyPhoneListings(model, selection, input.search);
+          : await searchOgabasseyPhoneListings(
+              model,
+              selection,
+              input.search,
+              limit?.amount
+            );
       if (!products)
         return {
           line: `I couldn’t check the catalog for ${model} right now.`,
@@ -223,7 +228,6 @@ export async function answerPhoneShopping(input: {
                 {
                   ...product,
                   price: facts.min,
-                  // PDP-backed phone cards only represent eligible options.
                   manage_stock: inventory?.managed ?? product.manage_stock,
                   stock: inventory?.quantity ?? null,
                 },

@@ -6,7 +6,8 @@ const CATALOG_PAGE_LIMIT = 10;
 export async function searchOgabasseyPhoneListings(
   model: string,
   selection: ReturnType<typeof parsePhoneOptions>,
-  search: (query: string) => Promise<ChatProductResult[]>
+  search: (query: string, maxPrice?: number) => Promise<ChatProductResult[]>,
+  maxPrice?: number
 ) {
   const family = model.startsWith('iphone se ')
     ? 'iphone se'
@@ -31,11 +32,14 @@ export async function searchOgabasseyPhoneListings(
     : fixed.length
       ? [fixed]
       : [];
-  const configured = await Promise.all(
-    searches.map((terms) =>
+  const configured = await Promise.all([
+    ...searches.map((terms) =>
       search([family, ...terms].join(' ')).catch(() => [])
-    )
-  );
+    ),
+    ...(maxPrice === undefined
+      ? []
+      : [search(family, maxPrice).catch(() => [])]),
+  ]);
   return [
     ...new Map(
       [...listings, ...configured.flat()].map((item) => [item.id, item])

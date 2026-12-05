@@ -34,6 +34,7 @@ it.each([
   { category: 'Repair parts' },
   { name: 'iPhone 15 case' },
   { name: 'iPhone 15 replacement screen' },
+  { name: 'iPhone 15 Wi-Fi-only' },
 ])('excludes a non-matching listing %j', (override) => {
   expect(isMatchingPhoneListing({ ...listing, ...override }, phone)).toBe(
     false

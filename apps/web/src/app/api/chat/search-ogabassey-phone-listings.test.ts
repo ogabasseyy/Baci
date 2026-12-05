@@ -68,6 +68,26 @@ it('keeps the base page if the configured lookup fails', async () => {
   expect(search).toHaveBeenCalledTimes(2);
 });
 
+it('looks for a budget match outside a full relevance page', async () => {
+  const page = Array.from({ length: 10 }, (_, index) => ({
+    ...phone,
+    id: String(index),
+  }));
+  const search = vi
+    .fn()
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce([phone]);
+  await expect(
+    searchOgabasseyPhoneListings(
+      'iphone 16',
+      parsePhoneOptions(''),
+      search,
+      400000
+    )
+  ).resolves.toEqual([...page, phone]);
+  expect(search.mock.calls).toEqual([['iphone 16'], ['iphone 16', 400000]]);
+});
+
 it('looks up each explicitly allowed capacity after a full first page', async () => {
   const page = Array.from({ length: 10 }, (_, index) => ({
     ...phone,

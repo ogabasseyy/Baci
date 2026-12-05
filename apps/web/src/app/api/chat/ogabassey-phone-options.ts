@@ -21,6 +21,13 @@ const USED_WITH_CONDITION =
   /\bused\s+in\s+(?:very\s+)?(?:good|fair|excellent|poor|mint|working|like[ -]+new)\s+condition(?=\s*(?:$|[.,!?:])|\s+(?:please|under|below|within|and|with)\b)/i;
 const LIKE_VERB_BEFORE_NEW =
   /(?:\b(?:would|will|i|we|you|they)\s+|['’]d\s+)like\s+(?=new\b)/gi;
+const USED_AS_VERB =
+  /\b(?:(?:i|we|they|he|she)(?:['’](?:ve|d|s)|\s+(?:have|has|had))?(?:\s+(?:previously|already|always|never|once|only))*\s+used|used(?=\s+(?:an?|the|my|our|your)\b))\b/gi;
+const AXIS = '(storage|capacity|colou?rs?|condition)';
+const CLEAR_AXIS = new RegExp(
+  String.raw`\b(?:(?:any|whatever|(?:don['’]t|do not)\s+care\s+about(?:\s+the)?)\s+${AXIS}|${AXIS}\s+(?:doesn['’]t|does not)\s+matter)\b`,
+  'gi'
+);
 
 export function parsePhoneOptions(text: string) {
   const capacities = [...text.matchAll(STORAGE)];
@@ -73,7 +80,9 @@ export function parsePhoneOptions(text: string) {
             : [match[0]]
         )
   ).map((color) => color.toLowerCase().replace('grey', 'gray'));
-  const conditionText = text.replace(LIKE_VERB_BEFORE_NEW, ' ');
+  const conditionText = text
+    .replace(LIKE_VERB_BEFORE_NEW, ' ')
+    .replace(USED_AS_VERB, ' ');
   const conditions = [
     ...(NEW_CONDITION.test(
       conditionText.replace(/\b(?:what(?:['’]s|\s+is)\s+|like[ -]+)new\b/gi, '')
@@ -87,15 +96,15 @@ export function parsePhoneOptions(text: string) {
     ...(/\bopen[ -]?box\b/i.test(text) ? ['open_box'] : []),
   ];
   const cleared = [
-    ...(/\b(?:any|whatever)\s+(?:storage|capacity)\b/i.test(text)
-      ? ['storage' as const]
-      : []),
-    ...(/\b(?:any|whatever)\s+colou?rs?\b/i.test(text)
-      ? ['colors' as const]
-      : []),
-    ...(/\b(?:any|whatever)\s+condition\b/i.test(text)
-      ? ['conditions' as const]
-      : []),
+    ...new Set(
+      [...text.matchAll(CLEAR_AXIS)].map(([, leading, trailing]) => {
+        const axis = (leading ?? trailing).toLowerCase();
+        if (axis.startsWith('colo')) return 'colors' as const;
+        return axis === 'condition'
+          ? ('conditions' as const)
+          : ('storage' as const);
+      })
+    ),
   ];
   return {
     storage,

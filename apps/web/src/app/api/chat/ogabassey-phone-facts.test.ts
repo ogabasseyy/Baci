@@ -41,6 +41,24 @@ it('does not substitute an in-stock color for a sold-out finish', () => {
   expect(facts.line).toContain('Out of stock');
 });
 
+it('does not quote the price of a Wi-Fi-only variant for a phone request', () => {
+  const card = {
+    ...phone,
+    variants: [
+      ...phone.variants,
+      {
+        ...phone.variants[0],
+        id: 'wifi',
+        price: 210000,
+        attributes: { connectivity: 'Wi-Fi only' },
+      },
+    ],
+  };
+  expect(
+    summarizePhoneFacts(card, parsePhoneOptions(''), undefined, money).min
+  ).toBe(350000);
+});
+
 it('uses prices only from in-stock options within the requested budget', () => {
   const facts = summarizePhoneFacts(
     phone,

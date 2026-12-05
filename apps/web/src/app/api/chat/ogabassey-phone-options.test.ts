@@ -122,6 +122,28 @@ describe('phone catalog options', () => {
     expect(parsePhoneOptions(text).storage).toEqual(storage);
   });
 
+  it('distinguishes past usage from the condition the shopper wants', () => {
+    expect(
+      parsePhoneOptions("I've used Android before; show me an iPhone 15")
+        .conditions
+    ).toEqual([]);
+    expect(
+      parsePhoneOptions("I've used Android before; show me a used iPhone 15")
+        .conditions
+    ).toEqual(['used']);
+    expect(parsePhoneOptions('Do you have used iPhone 15?').conditions).toEqual(
+      ['used']
+    );
+  });
+
+  it.each([
+    ["Color doesn't matter", ['colors']],
+    ["I don't care about storage", ['storage']],
+    ['Condition does not matter', ['conditions']],
+  ])('clears an explicitly relaxed choice in %s', (text, cleared) => {
+    expect(parsePhoneOptions(text).cleared).toEqual(cleared);
+  });
+
   it('recognizes used and open box conditions', () => {
     expect(parsePhoneOptions('second-hand or open box').conditions).toEqual([
       'used',

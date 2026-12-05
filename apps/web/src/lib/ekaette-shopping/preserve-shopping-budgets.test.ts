@@ -6,6 +6,16 @@ import {
   stripShoppingBudgetRemoval,
 } from './preserve-shopping-budgets';
 
+it.each([
+  'Show it again with no price limit',
+  'Show it again without a budget',
+])('clears the prior budget in %s', (text) => {
+  const prior = { version: 1 as const, targets, budget };
+  expect(
+    preserveShoppingBudgets(plan, text, 'NGN', undefined, prior)?.budget
+  ).toBeNull();
+});
+
 const budget = { amount: 550000, currency: 'NGN', exclusive: true };
 const targets = [
   { model: 'iPhone 15', storage: [], colors: [], conditions: [], budget },

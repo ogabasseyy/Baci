@@ -4,6 +4,7 @@ import { normalizeStorefrontProductVariants } from '@/lib/storefront-product-var
 import {
   hasConnectivityValue,
   isWifiOnlyConnectivity,
+  WIFI_ONLY_PHONE_NAME,
 } from './fast-catalog-wifi';
 
 export interface FastCatalogVariant {
@@ -45,9 +46,7 @@ export function selectFastCatalogProducts(
       options.phoneProductIds?.has(product.id) === true;
     if (product.status !== 'active' || product.has_condition_offers)
       return false;
-    const explicitlyNamedWifiOnly = /\bwi[\s-]*fi[\s-]*only\b/i.test(
-      product.name
-    );
+    const explicitlyNamedWifiOnly = WIFI_ONLY_PHONE_NAME.test(product.name);
     const namedWifiOnly =
       explicitlyNamedWifiOnly ||
       options.parentWifiOnlyIds?.has(product.id) === true;

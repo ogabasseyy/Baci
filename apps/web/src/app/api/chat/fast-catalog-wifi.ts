@@ -30,3 +30,5 @@ export function hasConnectivityValue(
 ): boolean {
   return connectivityValues(attributes).length > 0;
 }
+
+export const WIFI_ONLY_PHONE_NAME = /\bwi[\s-]*fi[\s-]*only\b/i;

@@ -255,7 +255,8 @@ export async function GET(
       version.data
     );
     const checkUnamendedFallback =
-      projection.error === 'unavailable' && version.data === 'original';
+      version.data === 'original' &&
+      (projection.error === 'unavailable' || projection.error === 'invalid');
     if (projection.error && !checkUnamendedFallback) {
       return NextResponse.json(
         { error: 'Unable to load invoice revision' },

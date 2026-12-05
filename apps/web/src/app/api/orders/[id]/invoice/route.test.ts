@@ -342,19 +342,34 @@ describe('GET /api/orders/[id]/invoice', () => {
   });
 
   it.each([
-    { summary: null, expectedStatus: 200 },
-    { summary: { state: 'settled' }, expectedStatus: 503 },
-  ])('falls back from a document RPC outage only after confirming the original is unamended ($expectedStatus)', async ({
+    { projectionError: 'unavailable', summary: null, expectedStatus: 200 },
+    {
+      projectionError: 'unavailable',
+      summary: { state: 'settled' },
+      expectedStatus: 503,
+    },
+    { projectionError: 'invalid', summary: null, expectedStatus: 200 },
+    {
+      projectionError: 'invalid',
+      summary: { state: 'settled' },
+      expectedStatus: 503,
+    },
+  ])('falls back after a document projection returns $projectionError only after confirming the original is unamended ($expectedStatus)', async ({
+    projectionError,
     summary,
     expectedStatus,
   }) => {
     const supabase = createSupabaseMock();
     const rpc = vi
       .fn()
-      .mockResolvedValueOnce({
-        error: { code: 'PGRST202' },
-        data: null,
-      })
+      .mockResolvedValueOnce(
+        projectionError === 'unavailable'
+          ? { error: { code: 'PGRST202' }, data: null }
+          : {
+              error: null,
+              data: { inputs: { order: { total: null }, items: [] } },
+            }
+      )
       .mockResolvedValueOnce({ error: null, data: { summary } });
     vi.mocked(createClient).mockReturnValue({
       ...supabase,

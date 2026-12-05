@@ -1644,12 +1644,20 @@ export default {
             }),
           })
           .catch(() => null);
-        if (!started?.ok)
+        if (!started?.ok) {
+          console.warn('[quiz] Rank initialization awaiting retry', {
+            eventId: config.eventId,
+            stage: 'initialize-rank',
+            ...(started
+              ? { status: started.status }
+              : { failure: 'transport' }),
+          });
           throw new QuizRoomError(
             'QUIZ_RANK_PROJECTION_PENDING',
             'Unable to initialize quiz rankings',
             503
           );
+        }
         return jsonResponse(result);
       }
 

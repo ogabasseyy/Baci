@@ -62,6 +62,7 @@ it.each([
       env as never
     );
 
+  const diagnostic = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     let result = await init();
     if (failure) {
@@ -78,6 +79,22 @@ it.each([
       eventId: config.eventId,
       roomCount: 1,
     });
+    if (failure) {
+      expect(diagnostic.mock.calls).toEqual([
+        [
+          '[quiz] Rank initialization awaiting retry',
+          {
+            eventId: config.eventId,
+            stage: 'initialize-rank',
+            ...(failure === 'returned 503'
+              ? { status: 503 }
+              : { failure: 'transport' }),
+          },
+        ],
+      ]);
+    } else {
+      expect(diagnostic).not.toHaveBeenCalled();
+    }
     expect(room).toHaveBeenCalledTimes(1);
     expect(rank).toHaveBeenCalledTimes(failure ? 2 : 1);
     expect(schedule).toHaveBeenCalledTimes(enabled ? 1 : 0);
@@ -94,6 +111,7 @@ it.each([
       endsAtMs: config.endsAtMs,
     });
   } finally {
+    diagnostic.mockRestore();
     storage.close();
   }
 });

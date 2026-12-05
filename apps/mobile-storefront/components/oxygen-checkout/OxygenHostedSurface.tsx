@@ -142,8 +142,13 @@ function HostedSurface({
       // A provider page can load without opening the camera. Offer a different
       // browser context for the retry, using the same allowlisted session link.
       if (useSystemBrowser) {
-        awaitingBrowserReturn.current = true;
+        awaitingBrowserReturn.current = false;
         await Linking.openURL(url);
+        // A system browser has no dismissal callback. Renew the bounded read
+        // budget on this explicit retry, so an unrelated foreground event
+        // cannot reset it later.
+        refreshState.start();
+        setAutoPaused(false);
         return;
       }
       // Launch only the current pinned workflow link. The browser handles redirects.

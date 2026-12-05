@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { EAS_UPDATE_URL } from '../../apps/mobile-admin/config/eas-update-config.js';
+import {
+  ADMIN_IOS_BUNDLE_ID,
+  EAS_UPDATE_URL,
+} from '../../apps/mobile-admin/config/eas-update-config.js';
+import adminEasConfig from '../../apps/mobile-admin/eas.json' with { type: 'json' };
 import { parseStoreBaseline, plan } from './admin-release-plan.mjs';
 
 const fingerprintPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -55,14 +59,16 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
   if (platform === 'ios') {
     // Nigeria is the production storefront this gate tracks. Another region
     // cannot confirm that this rollout reached the target storefront.
-    const response = await fetch(
-      'https://itunes.apple.com/lookup?id=6757810806&country=ng',
-      options,
-    );
+    const endpoint = new URL('https://itunes.apple.com/lookup');
+    endpoint.search = new URLSearchParams({
+      id: adminEasConfig.submit.production.ios.ascAppId,
+      country: 'ng',
+    });
+    const response = await fetch(endpoint, options);
     if (!response.ok) return false;
     const { results } = await response.json();
     return results?.some(
-      (app) => app.bundleId === 'com.ogabassey.baci' && app.version === version,
+      (app) => app.bundleId === ADMIN_IOS_BUNDLE_ID && app.version === version,
     );
   }
 

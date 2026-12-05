@@ -44,13 +44,14 @@ const sdkRequire = createRequire(require.resolve('expo/package.json'));
 const { createProjectHashAsync } = sdkRequire('@expo/fingerprint');
 const tiktokToken = process.env.ADMIN_TIKTOK_APP_SECRET?.trim();
 const extraSources = [];
-if (platform === 'ios' && process.env.ADMIN_TIKTOK_APP_ID?.trim() && tiktokToken) {
-  // The native plugin reads the token outside serializable Expo config.
+if (process.env.ADMIN_TIKTOK_APP_ID?.trim() && tiktokToken) {
+  // The native plugin reads the token outside serializable Expo config. CI
+  // supplies it for iOS today. Any platform given the token must hash it.
   extraSources.push({
     type: 'contents',
-    id: 'admin-ios-tiktok-sdk-token',
+    id: `admin-${platform}-tiktok-sdk-token`,
     contents: createHash('sha256').update(tiktokToken).digest('hex'),
-    reasons: ['Admin iOS native TikTok configuration'],
+    reasons: ['Admin native TikTok configuration'],
   });
 }
 let fingerprint;

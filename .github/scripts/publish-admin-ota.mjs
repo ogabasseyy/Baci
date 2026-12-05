@@ -11,7 +11,7 @@ import { parseStoreBaseline } from './admin-release-plan.mjs';
 import { hashAdminOtaEnvironment } from '../../apps/mobile-admin/config/eas-update-config.js';
 
 const updateId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const sortedHashes = (hashes) => [...new Set(hashes)].sort();
+const sortedHashes = (hashes) => hashes.toSorted();
 
 export function easPublishEnvironment(environment) {
   const env = { ...environment };

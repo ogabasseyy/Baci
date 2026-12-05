@@ -64,6 +64,7 @@ jobs:
             /apps/mobile-admin/config/eas-update-config.js
             /apps/mobile-admin/config/resolve-app-versions.js
             /apps/mobile-admin/config/resolve-update-channel.js
+            /apps/mobile-admin/eas.json
           sparse-checkout-cone-mode: false
 
       - name: Set up Node.js

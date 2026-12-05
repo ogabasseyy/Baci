@@ -16,7 +16,7 @@ const { resolveAndroidGoogleServicesFile } =
     }) => string;
   };
 
-const { buildEasUpdateConfig, createExpoDevClientPlugin } =
+const { ADMIN_IOS_BUNDLE_ID, buildEasUpdateConfig, createExpoDevClientPlugin } =
   require('./config/eas-update-config.js') as typeof import('./config/eas-update-config');
 
 const {
@@ -79,7 +79,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   assetBundlePatterns: ['**/*'],
   ios: {
     supportsTablet: true,
-    bundleIdentifier: 'com.ogabassey.baci',
+    bundleIdentifier: ADMIN_IOS_BUNDLE_ID,
     buildNumber: _iosBuildNumber ?? '13',
     // www.usebaci.com excluded: Vercel 308-redirects www → bare domain,
     // and Apple/Android reject redirects for verification files.

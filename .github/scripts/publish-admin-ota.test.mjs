@@ -131,6 +131,16 @@ test('an already-live export does not publish again', async () => {
   assert.deepEqual(result.calls, []);
 });
 
+test('does not confuse repeated manifest asset entries with the exported list', async () => {
+  const duplicate = {
+    ...matchingManifest,
+    assets: [{ hash: 'asset' }, { hash: 'asset' }],
+  };
+  const result = release({ getManifest: async () => duplicate });
+  assert.equal(await result.result, false);
+  assert.deepEqual(result.calls, ['publish']);
+});
+
 test('does not reuse matching bytes from a legacy manifest that exposes the native TikTok token', async () => {
   const legacy = {
     ...matchingManifest,

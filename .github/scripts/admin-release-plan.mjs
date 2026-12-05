@@ -77,6 +77,12 @@ function classifyPath(path, platform) {
 }
 
 export function plan({ platform, candidate, previewBase, storeValue }) {
+  if (typeof candidate !== 'string' || !shaPattern.test(candidate)) {
+    return {
+      status: 'Unknown',
+      note: 'Candidate must be a full Git commit SHA.',
+    };
+  }
   const receipt = previewBase ? undefined : parseStoreBaseline(storeValue);
   const base = previewBase || receipt?.sha;
   if (!base) {

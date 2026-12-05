@@ -73,8 +73,26 @@ function fixture(t) {
     return readFileSync(summary, 'utf8');
   }
 
-  return { baseline, commit, git, report };
+  return { baseline, commit, cwd, git, report };
 }
+
+test('the planner rejects a candidate passed as a symbolic revision', (t) => {
+  const repo = fixture(t);
+  repo.commit({ [sheet]: 'candidate' });
+  const module = new URL('./admin-release-plan.mjs', import.meta.url);
+  const output = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { plan } from ${JSON.stringify(module.href)};
+      const options = { platform: 'iOS', candidate: 'HEAD', previewBase: ${JSON.stringify(repo.baseline)} };
+      process.stdout.write(JSON.stringify(plan(options)));`,
+    ],
+    { cwd: repo.cwd, encoding: 'utf8' },
+  );
+  assert.equal(JSON.parse(output).status, 'Unknown');
+});
 
 test('classifies the entire deployed-to-candidate diff per platform', (t) => {
   const repo = fixture(t);

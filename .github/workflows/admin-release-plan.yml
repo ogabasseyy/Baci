@@ -90,6 +90,7 @@ jobs:
             /apps/mobile-admin/config/eas-update-config.js
             /apps/mobile-admin/config/resolve-update-channel.js
             /apps/mobile-admin/config/resolve-app-versions.js
+            /apps/mobile-admin/eas.json
             /.github/scripts/review-first-ci/expression.mjs
             /.github/workflows/admin-ota-gate.yml
             /.github/workflows/ios-release.yml

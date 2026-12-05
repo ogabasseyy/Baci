@@ -1,5 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
 
+export const ADMIN_IOS_BUNDLE_ID: string;
 export const EAS_PROJECT_ID: string;
 export const EAS_UPDATE_URL: string;
 

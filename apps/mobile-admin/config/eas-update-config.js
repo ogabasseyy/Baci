@@ -7,6 +7,7 @@ const {
 
 const EAS_PROJECT_ID = '4b258ae6-fc8a-4b3d-bcbe-dfb3402203c9';
 const EAS_UPDATE_URL = `https://u.expo.dev/${EAS_PROJECT_ID}`;
+const ADMIN_IOS_BUNDLE_ID = 'com.ogabassey.baci';
 
 function hashAdminOtaEnvironment(environment) {
   // EAS can inject variables while resolving the manifest for a prebuilt OTA.
@@ -96,6 +97,7 @@ function createExpoDevClientPlugin() {
 }
 
 module.exports = {
+  ADMIN_IOS_BUNDLE_ID,
   EAS_PROJECT_ID,
   EAS_UPDATE_URL,
   buildEasUpdateConfig,

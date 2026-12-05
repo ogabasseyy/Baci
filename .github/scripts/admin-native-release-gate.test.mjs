@@ -72,6 +72,9 @@ function fixture(t) {
       globalThis.fetch = async (url) => {
         const endpoint = new URL(url);
         if (endpoint.hostname === 'itunes.apple.com') {
+          if (endpoint.pathname !== '/lookup' || endpoint.searchParams.get('id') !== '6757810806' || endpoint.searchParams.get('country') !== 'ng') {
+            throw new Error('Unexpected App Store Connect listing');
+          }
           return Response.json({ results: [{ bundleId: 'com.ogabassey.baci', version: '2.0.' + ${liveBuild} }] });
         }
         if (endpoint.pathname === '/rest/v1/mobile_release_gate' &&
@@ -248,8 +251,10 @@ test('records the Expo hash, release runtime, and exact source for a native buil
     join(fingerprintModule, 'index.js'),
     `
     exports.createProjectHashAsync = async (root, { platforms, extraSources }) => {
-      if (root !== process.cwd() || platforms.join(',') !== 'ios') throw new Error('Unexpected fingerprint inputs');
-      if (extraSources[0]?.contents !== '${tokenHash}') throw new Error('Expected a hash of the native token');
+      if (root !== process.cwd() || platforms.length !== 1) throw new Error('Unexpected fingerprint inputs');
+      if (extraSources[0]?.id !== 'admin-' + platforms[0] + '-tiktok-sdk-token' || extraSources[0]?.contents !== '${tokenHash}') {
+        throw new Error('Expected a hash of the supplied platform token');
+      }
       return '${fingerprint}';
     };
   `,
@@ -259,11 +264,13 @@ test('records the Expo hash, release runtime, and exact source for a native buil
     new URL('./record-admin-native-fingerprint.mjs', import.meta.url),
   );
   const output = join(repo.cwd, '.git', 'fingerprint.json');
-  const record = (buildNumber) =>
-    execFileSync(process.execPath, [script, 'ios', output], {
+  const record = (platform, buildNumber) =>
+    execFileSync(process.execPath, [script, platform, output], {
       cwd: app,
       env: {
         ...process.env,
+        APP_VERSION: '2.0.639',
+        ANDROID_VERSION_CODE: buildNumber,
         IOS_APP_VERSION: '2.0.639',
         IOS_BUILD_NUMBER: buildNumber,
         ADMIN_TIKTOK_APP_ID: 'fixture-native-id',
@@ -271,17 +278,16 @@ test('records the Expo hash, release runtime, and exact source for a native buil
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-  assert.throws(() => record('640'), /version patch.*build number/i);
-  record('639');
-  assert.deepEqual(JSON.parse(readFileSync(output, 'utf8')), {
-    sha: execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: app,
-      encoding: 'utf8',
-    }).trim(),
-    tree: repo.git('rev-parse', 'HEAD^{tree}'),
-    platform: 'ios',
-    runtime,
-    storeBuild: '2.0.639 (639)',
-    fingerprint,
-  });
+  assert.throws(() => record('ios', '640'), /version patch.*build number/i);
+  for (const platform of ['ios', 'android']) {
+    record(platform, '639');
+    assert.deepEqual(JSON.parse(readFileSync(output, 'utf8')), {
+      sha: repo.git('rev-parse', 'HEAD'),
+      tree: repo.git('rev-parse', 'HEAD^{tree}'),
+      platform,
+      runtime,
+      storeBuild: '2.0.639 (639)',
+      fingerprint,
+    });
+  }
 });

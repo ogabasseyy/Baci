@@ -6,7 +6,8 @@
   "kv_namespaces": [
     {
       "binding": "QUIZ_EDGE_CONFIG_KV",
-      "id": "e3b93faf903a4e4ba6705ebbd6ed3ac8"
+      "id": "e3b93faf903a4e4ba6705ebbd6ed3ac8",
+      "preview_id": "396ce4a34770462b83106ebed528d2e3"
     }
   ],
   "r2_buckets": [

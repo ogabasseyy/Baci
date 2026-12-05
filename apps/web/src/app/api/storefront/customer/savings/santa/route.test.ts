@@ -43,14 +43,22 @@ describe('Santa savings customer boundary', () => {
   });
 
   it('returns server-owned campaign status for the signed-in merchant', async () => {
+    const campaign = {
+      phase: 'upcoming',
+      plan: null,
+      opensOn: '2026-12-07',
+      deadline: '2026-12-25',
+      today: '2026-12-05',
+      autoDebitEnabled: false,
+    };
     rpc.mockResolvedValue({
-      data: { phase: 'upcoming', plan: null },
+      data: { ...campaign, privateData: 'not a campaign field' },
       error: null,
     });
     const response = await GET(new NextRequest(url));
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(await response.json()).toEqual({ phase: 'upcoming', plan: null });
+    expect(await response.json()).toEqual(campaign);
     expect(rpc).toHaveBeenCalledWith('get_santa_savings_campaign', {
       p_merchant_id: merchantId,
     });
@@ -179,7 +187,7 @@ describe('Santa savings customer boundary', () => {
     {
       run: () => GET(new NextRequest(url)),
       stage: 'campaign_response',
-      data: null,
+      data: { phase: 'open', plan: { internalAuditField: 'private details' } },
     },
     {
       run: submitLetter,

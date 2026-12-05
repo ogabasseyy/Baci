@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger';
 import { resolveWalletTopUpMerchant } from '@/lib/resolve-wallet-top-up-merchant';
 import { customerSavingsGoalsQuerySchema } from '@/schemas/customer-savings';
 import { santaSavingsLetterSchema } from '@/schemas/santa-savings';
+import { santaSavingsCampaignResponseSchema } from '@/schemas/santa-savings-campaign-response';
 
 const headers = { 'Cache-Control': 'no-store' };
 const signInMessage = 'Sign in to open the Santa Savings Challenge.';
@@ -20,7 +21,6 @@ const conflicts: Record<string, string> = {
   SANTA_GOOD_DEED_REQUIRED: 'Tell Santa one good thing you did this year.',
   SANTA_LETTER_ALREADY_SUBMITTED: 'A different letter is already on file.',
 };
-const campaignPhases = new Set(['disabled', 'upcoming', 'open', 'closed']);
 type RpcStage = 'read_campaign' | 'submit_letter';
 type FailureStage =
   | RpcStage
@@ -103,15 +103,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isCampaignResponse(data: unknown) {
-  return (
-    isRecord(data) &&
-    typeof data.phase === 'string' &&
-    campaignPhases.has(data.phase) &&
-    (data.plan === null || isRecord(data.plan))
-  );
-}
-
 function isLetterResponse(data: unknown) {
   return (
     isRecord(data) &&
@@ -140,8 +131,9 @@ export async function GET(request: NextRequest) {
     });
     if (error) return rpcFailure(error, stage, merchantId);
     stage = 'campaign_response';
-    if (!isCampaignResponse(data)) return unexpectedFailure(stage, merchantId);
-    return NextResponse.json(data, { headers });
+    const campaign = santaSavingsCampaignResponseSchema.safeParse(data);
+    if (!campaign.success) return unexpectedFailure(stage, merchantId);
+    return NextResponse.json(campaign.data, { headers });
   } catch {
     return unexpectedFailure(stage, merchantId);
   }

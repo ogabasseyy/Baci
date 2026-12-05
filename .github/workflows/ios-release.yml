@@ -7,6 +7,7 @@ on:
     paths:
       - 'apps/mobile-admin/**'
       - 'packages/shared/**'
+      - 'packages/tiktok-business/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'
       - '.npmrc'
@@ -14,6 +15,7 @@ on:
       # lockfile-only change must still trigger a release build.
       - 'patches/**'
       - 'pnpm-lock.yaml'
+      - '.github/scripts/patch-ios-activesupport.rb'
     tags:
       # Tag pushes bypass the paths filter above (GitHub Actions behaviour).
       - 'v*-admin-ios'

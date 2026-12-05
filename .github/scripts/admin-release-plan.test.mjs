@@ -170,6 +170,8 @@ test('ignores Metro-excluded tests and packages outside the Admin dependency gra
     'apps/mobile-admin/components/orders/ShipOrderSheet.test.tsx': 'test',
     'apps/mobile-admin/components/orders/example.spec.ts': 'spec',
     'apps/mobile-admin/components/__tests__/fixture.ts': 'fixture',
+    'apps/mobile-admin/vitest.config.ts': 'vitest configuration',
+    'apps/mobile-admin/jest.config.js': 'jest configuration',
     'packages/experience-sdk/src/example.ts': 'web SDK',
   });
   const report = repo.report();
@@ -183,6 +185,11 @@ test('flags Android prebuild helpers and the shared OTA workflow', (t) => {
   const first = repo.report();
   assert.match(first, /\| Android \| Native review \|/);
   assert.match(first, /\| iOS \| No Admin changes \|/);
+  const beforeHermes = repo.git('rev-parse', 'HEAD');
+  repo.commit({ '.github/scripts/patch-hermes-gradle.mjs': 'Hermes helper' });
+  const hermes = repo.report({ ADMIN_RELEASE_PREVIEW_BASE: beforeHermes });
+  assert.match(hermes, /\| Android \| Native review \|/);
+  assert.match(hermes, /\| iOS \| No Admin changes \|/);
   repo.commit({ '.github/workflows/admin-ota-gate.yml': 'release routing' });
   assert.match(repo.report(), /\| iOS \| Native review \|/);
 });

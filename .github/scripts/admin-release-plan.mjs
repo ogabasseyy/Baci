@@ -6,8 +6,9 @@ const publicBuild = /^[a-zA-Z0-9][a-zA-Z0-9. ()_-]{0,79}$/;
 const runtimeVersion = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
 const adminSource =
   /^apps\/mobile-admin\/(app|components|constants|context|hooks|lib|schemas|services|stores|types|utils)\/.+\.[jt]sx?$/;
+// Keep test-only paths aligned with the mobile-admin Metro block list.
 const adminTests =
-  /^apps\/mobile-admin\/.*(?:\/(?:__tests__)\/|\.(?:test|spec)\.tsx?$)|^apps\/mobile-admin\/__tests__\//;
+  /^apps\/mobile-admin\/(?:.*\.(?:test|spec)\.tsx?$|(?:.*\/)?(?:__tests__\/|(?:vitest\.config\.ts|jest\.config\.js)$))/;
 const nativeInputs =
   /^(apps\/mobile-admin\/|packages\/(shared|tiktok-business)\/|patches\/|\.github\/actions\/(setup-pnpm-store|pnpm-install-cached)\/)/;
 const workspaceInputs = new Set([
@@ -28,7 +29,7 @@ const workspaceInputs = new Set([
 const platformInputs = {
   iOS: /^(apps\/mobile-admin\/(ios\/|fastlane\/.*|Gemfile(\.lock)?$|GoogleService-Info\.plist$)|\.github\/workflows\/(ios-release|ios-submit|ios-admin-catch-up)\.yml$|\.github\/scripts\/patch-ios-activesupport\.)/,
   Android:
-    /^(apps\/mobile-admin\/(android\/|google-services\.json$)|\.github\/workflows\/android-release\.yml$|\.github\/scripts\/(refuse-superseded-android-build|android-storefront-release)\.sh$|\.github\/scripts\/expoAndroidGradleFixes\.js$)/,
+    /^(apps\/mobile-admin\/(android\/|google-services\.json$)|\.github\/workflows\/android-release\.yml$|\.github\/scripts\/(refuse-superseded-android-build|android-storefront-release)\.sh$|\.github\/scripts\/(expoAndroidGradleFixes\.js|patch-hermes-gradle\.mjs)$)/,
 };
 
 function git(...args) {

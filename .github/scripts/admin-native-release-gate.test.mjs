@@ -119,6 +119,7 @@ test('keeps the native path for missing config, stale store builds, and unverifi
     { storeReceipt: { ...repo.store, fingerprint: undefined } },
     { storeReceipt: { ...repo.store, sha: 'b'.repeat(40) } },
     { storeReceipt: { ...repo.store, runtime: '2.0.627-sdk58-rn0880' } },
+    { storeReceipt: { ...repo.store, storeBuild: '2.0.639 (640)' } },
     { candidate: 'b'.repeat(40) },
     { liveBuild: 640, platform: 'ios' },
     { liveBuild: 640, platform: 'android' },
@@ -178,6 +179,42 @@ test('only a successful gate can skip a main push; tag and manual builds are for
       runNative('workflow_dispatch', 'refs/heads/main', 'skipped', ''),
       true,
     );
+  }
+});
+
+test('release workflows start for Admin dependencies and platform prebuild inputs', () => {
+  for (const [workflow, platformInputs] of [
+    ['ios-release', ['.github/scripts/patch-ios-activesupport.rb']],
+    [
+      'android-release',
+      [
+        '.github/scripts/android-storefront-release.sh',
+        '.github/scripts/expoAndroidGradleFixes.js',
+        '.github/scripts/patch-hermes-gradle.mjs',
+        '.github/actions/setup-pnpm-store/**',
+        '.github/actions/pnpm-install-cached/**',
+        '.github/scripts/pnpm-install-with-retry.sh',
+      ],
+    ],
+  ]) {
+    const yaml = readFileSync(
+      new URL(`../workflows/${workflow}.yml`, import.meta.url),
+      'utf8',
+    );
+    const push = yaml.split('  push:\n')[1].split('    tags:\n')[0];
+    const paths = [...push.matchAll(/^      - '([^']+)'$/gm)].map(
+      ([, path]) => path,
+    );
+    for (const expected of [
+      'apps/mobile-admin/**',
+      'packages/shared/**',
+      'packages/tiktok-business/**',
+      'patches/**',
+      'pnpm-lock.yaml',
+      ...platformInputs,
+    ]) {
+      assert.ok(paths.includes(expected), `${workflow} must watch ${expected}`);
+    }
   }
 });
 

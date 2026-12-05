@@ -17,6 +17,8 @@ In **Settings → Secrets and variables → Actions → Variables**, set `ADMIN_
 
 Advance a baseline once the build is available on the public store track you are targeting. The iOS gate verifies the Nigerian App Store, so visibility in that storefront is required. The Android gate verifies the live Google Play production track. An upload to TestFlight or Play Console alone is insufficient evidence. If a record is missing, malformed, or the commit is outside the candidate history, that platform reports **Unknown**.
 
+Both release workflows use the build number as the patch component of the store version. Keep that convention for automatic OTA eligibility. The public App Store lookup exposes only the version, so CI uses the patch to identify the exact build.
+
 ## Read the result
 
 | Result | Meaning |

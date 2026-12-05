@@ -46,6 +46,8 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
   const build = /^(\d+\.\d+\.\d+) \(([1-9][0-9]*)\)$/.exec(storeBuild);
   if (!build) return false;
   const [, version, number] = build;
+  // App Store lookup exposes the version only. The release workflows encode
+  // the build number in the version patch to identify the exact public binary.
   if (!version.endsWith(`.${number}`) || !runtime.startsWith(`${version}-`))
     return false;
   const options = { redirect: 'error', signal: AbortSignal.timeout(10_000) };

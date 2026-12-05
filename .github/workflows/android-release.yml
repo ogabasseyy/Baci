@@ -7,10 +7,19 @@ on:
     paths:
       - 'apps/mobile-admin/**'
       - 'packages/shared/**'
+      - 'packages/tiktok-business/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'
+      - 'pnpm-lock.yaml'
       - '.npmrc'
+      - 'patches/**'
+      - '.github/actions/setup-pnpm-store/**'
+      - '.github/actions/pnpm-install-cached/**'
       - '.github/workflows/android-release.yml'
+      - '.github/scripts/android-storefront-release.sh'
+      - '.github/scripts/expoAndroidGradleFixes.js'
+      - '.github/scripts/patch-hermes-gradle.mjs'
+      - '.github/scripts/pnpm-install-with-retry.sh'
       - '.github/scripts/refuse-superseded-android-build.sh'
     tags:
       # Tag pushes bypass the paths filter above (GitHub Actions behaviour).

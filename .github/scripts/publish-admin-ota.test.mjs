@@ -256,10 +256,13 @@ test('production rollback directives stop OTA publication', async (t) => {
 test('a confirmed export cannot skip the native build if the candidate became stale', async () => {
   let freshnessChecks = 0;
   const answers = [null, matchingManifest];
+  const verifiedUpdates = [];
   const result = release({
     getManifest: async () => answers.shift(),
     stillEligible: async () => ++freshnessChecks === 1,
+    onVerified: (update) => verifiedUpdates.push(update),
   });
   assert.equal(await result.result, false);
   assert.deepEqual(result.calls, ['publish']);
+  assert.deepEqual(verifiedUpdates, [id]);
 });

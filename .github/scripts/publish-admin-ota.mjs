@@ -77,6 +77,7 @@ export async function releaseAdminOta({
   getManifest,
   publish,
   wait = delay,
+  onVerified,
 }) {
   const existing = await getManifest();
   if (!(await stillEligible())) return false;
@@ -104,8 +105,10 @@ export async function releaseAdminOta({
     if (
       (!update || live?.id === update.id) &&
       matchesArtifact(live, runtime, artifact)
-    )
+    ) {
+      onVerified?.(live.id);
       return stillEligible();
+    }
     if (attempt < 4) await wait(4000);
   }
   return false;
@@ -140,6 +143,7 @@ if (import.meta.main) {
   } = process.env;
   const store = parseStoreBaseline(storeValue);
   let accepted = false;
+  let verifiedUpdate;
   try {
     const capture = JSON.parse(readFileSync(capturePath, 'utf8'));
     accepted =
@@ -160,6 +164,9 @@ if (import.meta.main) {
               await checkCandidate(platform, candidate, storeValue)
             ).reason,
           getManifest: () => getProductionManifest(platform, store.runtime),
+          onVerified: (id) => {
+            verifiedUpdate = id;
+          },
           publish: () =>
             JSON.parse(
               execFileSync(
@@ -203,13 +210,16 @@ if (import.meta.main) {
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `${output}=${accepted}\n`);
   }
-  process.stdout.write(
-    mode === 'publish'
-      ? accepted
-        ? 'Verified the exported OTA on Expo production.\n'
-        : 'The OTA could not be confirmed. Native build required.\n'
-      : accepted
-        ? 'Candidate runtime and fingerprint match the store build.\n'
-        : 'The candidate fingerprint could not be matched. Native build required.\n',
-  );
+  let message = accepted
+    ? 'Candidate runtime and fingerprint match the store build.'
+    : 'The candidate fingerprint could not be matched. Native build required.';
+  if (mode === 'publish') {
+    message = 'The OTA could not be confirmed. Native build required.';
+    if (accepted) message = 'Verified the exported OTA on Expo production.';
+    else if (verifiedUpdate)
+      message = `Verified Expo production update ${verifiedUpdate}, but release eligibility changed or could not be verified. Native build required.`;
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${message}\n`);
+  }
+  process.stdout.write(`${message}\n`);
 }

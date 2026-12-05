@@ -140,6 +140,28 @@ describe('generatePeppolInvoiceXml', () => {
     );
   });
 
+  it('generates XML when pinned net lines reconcile with the document total', () => {
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({ merchantRecordedPricing: true })
+    );
+    expect(xml).toContain(
+      '<cbc:TaxExclusiveAmount currencyID="NGN">505000.00</cbc:TaxExclusiveAmount>'
+    );
+  });
+
+  it('rejects a pinned line total that still includes VAT', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({
+          merchantRecordedPricing: true,
+          tax_exclusive_amount: 467500,
+          tax_inclusive_amount: 505000,
+          total: 505000,
+        })
+      )
+    ).toThrow('Pinned invoice amounts do not reconcile as Peppol net lines');
+  });
+
   it('includes gift wrapping in document-level charges', () => {
     const invoice = createInvoiceData();
     const xml = generatePeppolInvoiceXml(

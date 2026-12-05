@@ -1,15 +1,6 @@
 import type { ReceiptFulfillmentDetails, ReceiptOrder } from '@baci/shared';
-import { z } from 'zod';
 import type { InvoiceData, InvoiceLineItem } from '@/lib/invoice-generator';
-
-const invoicePaymentSchema = z.object({
-  amount: z.number().positive(),
-  created_at: z.string().nullable(),
-  description: z.string().nullish(),
-  payment_method: z.string().nullish(),
-  status: z.enum(['completed', 'success']),
-  transaction_type: z.enum(['payment', 'refund']),
-});
+import type { PinnedMerchantPayment } from '@/schemas/order-amendment-document';
 
 export interface InvoiceReceiptOrderSource {
   invoice_issue_date?: string | null;
@@ -60,7 +51,7 @@ export interface BuildInvoiceReceiptOrderInput {
   paymentAccount: InvoiceReceiptPaymentAccount | null;
   fulfillmentDetails: ReceiptFulfillmentDetails | null;
   taxBasis?: ReceiptOrder['tax_basis'] | null;
-  payments?: readonly unknown[];
+  payments?: readonly PinnedMerchantPayment[];
   items: readonly InvoiceLineItem[];
   sourceItems: readonly InvoiceReceiptSourceItem[];
 }
@@ -139,21 +130,16 @@ export function buildInvoiceReceiptOrder({
         vat_rate: item.vat_rate,
       };
     }),
-    transactions: (payments ?? []).map((row) => {
-      const { data } = invoicePaymentSchema.safeParse(row);
-      if (!data) throw new Error('Invalid pinned invoice payment');
-
-      return {
-        amount: data.amount,
-        ...(data.transaction_type === 'refund' && {
-          transaction_type: 'refund' as const,
-        }),
-        created_at: data.created_at,
-        description: data.description ?? null,
-        metadata: data.payment_method
-          ? { payment_method: data.payment_method }
-          : null,
-      };
-    }),
+    transactions: (payments ?? []).map((data) => ({
+      amount: data.amount,
+      ...(data.transaction_type === 'refund' && {
+        transaction_type: 'refund' as const,
+      }),
+      created_at: data.created_at,
+      description: data.description ?? null,
+      metadata: data.payment_method
+        ? { payment_method: data.payment_method }
+        : null,
+    })),
   };
 }

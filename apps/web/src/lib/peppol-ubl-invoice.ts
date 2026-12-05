@@ -524,6 +524,29 @@ export function generatePeppolInvoiceXml(data: InvoiceData) {
   );
   validatePeppolInvoiceData(normalizedData);
 
+  if (normalizedData.merchantRecordedPricing) {
+    const lineNet = normalizedData.items.reduce(
+      (sum, item) => sum + item.line_extension_amount,
+      0
+    );
+    const netWithCharges =
+      lineNet +
+      normalizedData.shipping_fee +
+      (normalizedData.gift_wrapping_fee ?? 0) -
+      normalizedData.discount_amount;
+    // BR-CO-13 requires net lines. The immutable order can include VAT
+    // in its line prices, which the branded PDF presents as recorded.
+    if (
+      formatAmount(lineNet) !== formatAmount(normalizedData.subtotal) ||
+      formatAmount(netWithCharges) !==
+        formatAmount(normalizedData.tax_exclusive_amount)
+    ) {
+      throw new Error(
+        'Pinned invoice amounts do not reconcile as Peppol net lines'
+      );
+    }
+  }
+
   const buyerReference =
     normalizedData.buyer_reference ||
     normalizedData.purchase_order_reference ||

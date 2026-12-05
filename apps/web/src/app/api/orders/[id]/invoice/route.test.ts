@@ -293,6 +293,7 @@ describe('GET /api/orders/[id]/invoice', () => {
     expect(response.status).toBe(200);
     expect(generatePeppolInvoiceXml).toHaveBeenLastCalledWith(
       expect.objectContaining({
+        merchantRecordedPricing: true,
         tax_exclusive_amount: 165,
         tax_inclusive_amount: 172.5,
         total: 172.5,

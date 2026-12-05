@@ -265,9 +265,10 @@ export async function GET(
     // The document reader validates money and strips fields outside the
     // invoice snapshot before applying historical values.
     if (projection.data) Object.assign(order, projection.data.inputs.order);
-    const sellerTax = projection.data?.inputs.sellerTax;
+    const documentInputs = projection.data?.inputs;
+    const sellerTax = documentInputs?.sellerTax;
     const merchantRecordedPricing =
-      projection.data?.inputs.merchantRecordedPricing === true;
+      documentInputs?.merchantRecordedPricing === true;
     const giftWrappingFee = merchantRecordedPricing
       ? (projection.data?.inputs.order.gift_wrapping_fee ?? 0)
       : 0;
@@ -693,6 +694,7 @@ export async function GET(
       tax_subtotals: invoiceTaxSubtotals,
 
       // Totals
+      ...(merchantRecordedPricing && { merchantRecordedPricing }),
       subtotal: Number(order.subtotal || 0),
       tax_exclusive_amount: taxExclusiveValue,
       tax_amount: taxAmountValue,
@@ -741,9 +743,7 @@ export async function GET(
       paymentAccount,
       fulfillmentDetails: orderFulfillment,
       taxBasis,
-      payments: merchantRecordedPricing
-        ? projection.data?.inputs.payments
-        : undefined,
+      payments: merchantRecordedPricing ? documentInputs.payments : undefined,
       items,
       sourceItems: typedOrderItems,
     });

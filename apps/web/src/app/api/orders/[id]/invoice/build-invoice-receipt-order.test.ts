@@ -86,17 +86,6 @@ describe('buildInvoiceReceiptOrder', () => {
     });
   });
 
-  it('rejects corrupted pinned payment history', () => {
-    const input = createBaseInput({
-      payments: [
-        { amount: -100, status: 'completed', transaction_type: 'payment' },
-      ],
-    });
-    expect(() => buildInvoiceReceiptOrder(input)).toThrow(
-      'Invalid pinned invoice payment'
-    );
-  });
-
   it('normalizes missing billing_company_name to null', () => {
     const result = buildInvoiceReceiptOrder(
       createBaseInput({

@@ -83,6 +83,15 @@ describe('storefront account document data fetching', () => {
         documentNumber: null,
         inputs: {
           merchantRecordedPricing: true,
+          payments: [
+            {
+              amount: 100_000,
+              created_at: '2026-12-01T12:00:00Z',
+              gateway: 'credit_direct',
+              status: 'completed',
+              transaction_type: 'payment',
+            },
+          ],
           order: {
             total: 100_000,
             subtotal: 90_000,
@@ -129,9 +138,13 @@ describe('storefront account document data fetching', () => {
       p_version: 'original',
     });
     expect(data.order.total).toBe(100_000);
+    expect(data.invoiceData.merchantRecordedPricing).toBe(true);
     expect(data.invoiceData.tax_exclusive_amount).toBe(98_000);
     expect(data.invoiceData.tax_inclusive_amount).toBe(100_000);
     expect(data.receiptOrder.gift_wrapping_fee).toBe(2_000);
+    expect(data.receiptOrder.transactions).toEqual([
+      expect.objectContaining({ amount: 100_000 }),
+    ]);
     expect(data.receiptOrder.tax_basis).toBe('inclusive');
     expect(data.receiptOrder.items[0]?.product_name).toBe('Original phone');
   });

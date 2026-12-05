@@ -154,6 +154,7 @@ export interface InvoiceData {
   tax_inclusive_amount: number;
   shipping_fee: number;
   gift_wrapping_fee?: number;
+  merchantRecordedPricing?: boolean;
   discount_amount: number;
   total: number;
   amount_paid?: number;

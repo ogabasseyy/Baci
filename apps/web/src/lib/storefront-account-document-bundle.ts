@@ -258,6 +258,7 @@ export function buildStorefrontAccountDocumentBundle({
     },
     items: invoiceItems,
     tax_subtotals: taxSubtotals,
+    ...(merchantRecordedPricing && { merchantRecordedPricing }),
     subtotal,
     tax_exclusive_amount: documentTaxExclusive,
     tax_amount: taxAmount,

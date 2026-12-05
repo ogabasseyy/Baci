@@ -16,7 +16,9 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 mkdir "$socket"
-"$postgres_bin/initdb" -D "$scratch/pgdata" -A trust -U santa_harness --no-locale >/dev/null
+# Keep Unicode character classes available for the production letter contract.
+"$postgres_bin/initdb" -D "$scratch/pgdata" -A trust -U santa_harness \
+  --locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8 >/dev/null
 "$postgres_bin/pg_ctl" -D "$scratch/pgdata" -o "-k '$socket' -h '' -p $port" -l "$scratch/pg.log" start >/dev/null
 psql=("$postgres_bin/psql" -Xq -v ON_ERROR_STOP=1 -h "$socket" -p "$port" -U santa_harness -d postgres)
 

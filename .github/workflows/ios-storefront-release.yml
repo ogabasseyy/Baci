@@ -77,6 +77,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          SANTA_OTA_ONLY_PR: ${{ vars.STOREFRONT_OTA_ONLY_PR }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.event.after }}
           PUSH_HEAD: ${{ github.event.head_commit.id }}
@@ -93,10 +94,15 @@ jobs:
             exit 1
           fi
 
+          if [[ ! "${SANTA_OTA_ONLY_PR:-}" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error::STOREFRONT_OTA_ONLY_PR must be a positive decimal pull request number.' >&2
+            exit 1
+          fi
+
           # The merged flag can lag the main push. Treat unmerged or unknown data as unresolved.
           merge_sha=''
           for attempt in 1 2 3; do
-            if merge_sha="$(timeout 10s gh api "repos/$GITHUB_REPOSITORY/pulls/4665" \
+            if merge_sha="$(timeout 10s gh api "repos/$GITHUB_REPOSITORY/pulls/$SANTA_OTA_ONLY_PR" \
               --jq 'select(.merged == true and .base.ref == "main") | .merge_commit_sha // empty' 2>/dev/null)" &&
               [[ "$merge_sha" =~ ^[0-9a-f]{40}$ && "$merge_sha" != "$zero_sha" ]]; then
               break
@@ -105,7 +111,7 @@ jobs:
             if [[ "$attempt" != 3 ]]; then sleep 2; fi
           done
           if [[ -z "$merge_sha" ]]; then
-            echo '::error::Could not verify the merged main commit for Santa pull request #4665.' >&2
+            echo '::error::Could not verify the merged main commit for the configured Santa pull request.' >&2
             exit 1
           fi
           if [[ "$merge_sha" != "$GITHUB_SHA" ]]; then

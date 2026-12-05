@@ -288,18 +288,22 @@ nonterminal evidence keeps the review open and its payment keys reserved.
 
 ## Santa Savings compatibility OTA
 
+Set the repository Actions variable `STOREFRONT_OTA_ONLY_PR` to `4665` for
+the verified merge. Remove it after both store workflows report skipped native
+jobs.
+
 Use the squash subject `feat(storefront): launch Santa Savings Challenge
 [storefront-ota-only]` on one line. The iOS and Android storefront workflows
 skip the native jobs when GitHub confirms that single marked push to main is
-the merge commit for PR #4665. An unresolved match or
-an invalid Santa push fails validation before starting a native job. Existing
+the recorded merge commit for the approved PR. An unresolved match, missing
+approval setting, or invalid marked push fails before starting a native job. Existing
 native runs keep their own queues.
 Retain the exact-head squash guard and complete the API deploy and campaign
 configuration before publishing any Santa update.
 If `main` advances before the squash, sync the branch and review the new base
 before merging. The classifier uses GitHub's recorded merge SHA for this PR.
-After that merge's native jobs have been verified as skipped, remove the
-PR #4665 classifier and its release-gate test in a workflow-only follow-up.
+Remove the one-time classifier and its release-gate test in a workflow-only
+follow-up after verifying the merge's skip.
 
 The signed storefront OTA workflow has a compatibility export for iOS
 `2.1.699-ios-sdk58-rn0880-splashmotion1` and Android

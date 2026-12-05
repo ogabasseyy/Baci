@@ -17,6 +17,7 @@ import {
 const mainRef = 'refs/heads/main';
 const sha = 'a'.repeat(40);
 const firstParent = 'c'.repeat(40);
+const fixturePullRequest = '812';
 const otaOnlySubject = 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]';
 const santaValidatorId = 'validate-santa-ota-only';
 
@@ -32,6 +33,7 @@ function releaseExpression(expression, {
   result = 'skipped',
   skip = null,
   cancelled = false,
+  prNumber = fixturePullRequest,
 } = {}) {
   // Flatten the push commit array for the repository's workflow test evaluator.
   return evaluateExpression(
@@ -55,6 +57,7 @@ function releaseExpression(expression, {
       'github.test_cancelled': cancelled,
       'needs.validate-santa-ota-only.result': result,
       'needs.validate-santa-ota-only.outputs.skip': skip,
+      'vars.STOREFRONT_OTA_ONLY_PR': prNumber,
     }
   );
 }
@@ -72,9 +75,9 @@ const mockRunner = `timeout() {
 }
 sleep() { [[ "$1" == 2 ]] || exit 96; }
 gh() {
-  [[ "$1" == api && "$2" == repos/test/storefront/pulls/4665 &&
-     "$3" == --jq && "$GH_TOKEN" == test-token ]] || exit 95
   printf '.\n' >> "$MOCK_CALLS"
+  [[ "$1" == api && "$2" == "repos/test/storefront/pulls/$MOCK_PR_NUMBER" &&
+     "$3" == --jq && "$GH_TOKEN" == test-token ]] || exit 95
   local entry
   entry="$(sed -n "$(wc -l < "$MOCK_CALLS" | tr -d ' ')p" "$MOCK_RESPONSES")"
   [[ "$entry" != error ]] || return 1
@@ -102,6 +105,7 @@ function runClassifier(step, responses, context = {}) {
         GITHUB_SHA: sha,
         GITHUB_OUTPUT: outputPath,
         MOCK_CALLS: callsPath,
+        MOCK_PR_NUMBER: context.prNumber ?? fixturePullRequest,
         MOCK_RESPONSES: responsesPath,
         ...Object.fromEntries(Object.entries(step.env).map(([name, expression]) => [
           name,
@@ -173,6 +177,7 @@ for (const [path, platform, jobId, tag] of [
     const step = validator.steps[0];
     for (const [responses, context, output, calls] of [
       [[mergedPr()], {}, 'skip=true\n', 1],
+      [[mergedPr()], { prNumber: '813' }, 'skip=true\n', 1],
       [[mergedPr()], { parent: 'b'.repeat(40) }, 'skip=true\n', 1],
       [[mergedPr('b'.repeat(40))], { parent: 'c'.repeat(40) }, 'skip=false\n', 1],
       [['error', { ...mergedPr(), merged: false }, mergedPr()], {}, 'skip=true\n', 3],
@@ -191,6 +196,16 @@ for (const [path, platform, jobId, tag] of [
       assert.equal(result.output, '');
       assert.equal(result.calls, 3);
       assert.match(result.stderr, /Could not verify the merged main commit/);
+    }
+  });
+
+  test(platform + ' refuses a marked push before API lookup unless the configured PR number is safe', () => {
+    for (const prNumber of [null, '', '0', '0812', '-812', '+812', ' 812', '812/merge', '812\n']) {
+      const result = runClassifier(validator.steps[0], [mergedPr()], { prNumber });
+      assert.equal(result.status, 1);
+      assert.equal(result.calls, 0);
+      assert.equal(result.output, '');
+      assert.match(result.stderr, /STOREFRONT_OTA_ONLY_PR must be a positive decimal pull request number/);
     }
   });
 

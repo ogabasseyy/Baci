@@ -11,6 +11,7 @@ DECLARE
   cutoff timestamptz;
   comparison_letter text := 'Dear Santa, a < b and 1<2. Thank you <3';
   comparison_deed text := 'I helped when funding was < the amount needed.';
+  invalid_tag text;
   first uuid;
   second uuid;
   regular uuid;
@@ -184,6 +185,14 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', owner_a, true);
   INSERT INTO public.customer_wallets (merchant_id,customer_id,available_balance) VALUES (m,a,623000);
   PERFORM public.allocate_customer_savings_contribution(first,a,m,623000,'wallet',NULL,'synthetic-wallet-debit');
+  FOREACH invalid_tag IN ARRAY ARRAY['<é>My wish</é>', '<雪>My wish</雪>'] LOOP
+    BEGIN
+      PERFORM public.submit_santa_savings_letter(m, invalid_tag, 'I volunteered.');
+      RAISE EXCEPTION 'Expected Unicode tags to be rejected';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'SANTA_INVALID_LETTER' THEN RAISE; END IF;
+    END;
+  END LOOP;
   BEGIN
     PERFORM public.submit_santa_savings_letter(m,'<b>My wish</b>','I volunteered.');
     RAISE EXCEPTION 'Expected direct RPC markup to be rejected';

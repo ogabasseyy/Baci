@@ -141,7 +141,7 @@ function keepsReleaseRefusal(run) {
 }
 
 const SANTA_VALIDATOR = 'validate-santa-ota-only';
-const SANTA_CLASSIFIER_SHA256 = '88d67bd5a8ae90e3d14b5979869297e4fb48653597e4760af4c79f2ae8f4f3fd';
+const SANTA_CLASSIFIER_SHA256 = '7eb6eb5b226cc8eb4735497f205acb10a1665001746842a8aca3bfe730ab761c';
 const SANTA_VALIDATOR_WORKFLOWS = new Map([
   ['.github/workflows/ios-storefront-release.yml', 'build-and-submit'],
   ['.github/workflows/android-storefront-release.yml', 'build-and-deploy'],
@@ -169,6 +169,7 @@ function permitsSantaValidator(workflow, text, jobId, jobs) {
         shell: 'bash',
         env: {
           GH_TOKEN: '${{ github.token }}',
+          SANTA_OTA_ONLY_PR: '${{ vars.STOREFRONT_OTA_ONLY_PR }}',
           PUSH_BEFORE: '${{ github.event.before }}',
           PUSH_AFTER: '${{ github.event.after }}',
           PUSH_HEAD: '${{ github.event.head_commit.id }}',

@@ -11,7 +11,10 @@ import type {
   OrderGiglReceiver,
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
-import { getGiglWalletDetails } from './getGiglWalletDetails';
+import {
+  type GiglWalletSummary,
+  getGiglWalletDetails,
+} from './getGiglWalletDetails';
 import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
 import { ShipmentFlowGiglAddress } from './ShipmentFlowGiglAddress';
 import {
@@ -65,12 +68,7 @@ interface Props {
   showsSavedAddressPreview?: boolean;
   isRefreshingQuote?: boolean;
   state: OrderGiglShippingState;
-  wallet: {
-    availableBalance: number;
-    canBook: boolean;
-    paidByBaci?: boolean;
-    shortfall: number;
-  } | null;
+  wallet: GiglWalletSummary | null;
 }
 
 export function ShipmentFlowGiglPanel({
@@ -101,6 +99,10 @@ export function ShipmentFlowGiglPanel({
   const loading = state === 'loading';
   // Only the GIG radio waits for its quote. The other methods stay available.
   const quoteBusy = loading || isRefreshingQuote;
+  const canEditDestination = selected || showsSavedAddressPreview;
+  const showDestination = Boolean(
+    addressDraft.address?.trim() && (canEditDestination || quote)
+  );
   const description = quote
     ? getQuoteSummary(quote, addressDraft)
     : loading
@@ -125,19 +127,17 @@ export function ShipmentFlowGiglPanel({
         details={details}
         disabled={quoteBusy}
         footer={
-          (selected && missingFields.length > 0) ||
-          ((selected || showsSavedAddressPreview) &&
-            addressDraft.address?.trim()) ? (
+          (selected && missingFields.length > 0) || showDestination ? (
             <ShipmentFlowGiglAddress
               addressDraft={addressDraft}
               loading={quoteBusy}
               missingFields={missingFields}
               onAddressFieldChange={onAddressFieldChange}
-              onEditAddress={onEditAddress}
+              onEditAddress={canEditDestination ? onEditAddress : undefined}
               onPlaceSelect={onPlaceSelect}
               onRetryQuote={onRetryQuote}
               onUseSavedAddress={onUseSavedAddress}
-              showsSavedAddressPreview={showsSavedAddressPreview}
+              showDestination={showDestination}
               selected={selected}
             />
           ) : undefined

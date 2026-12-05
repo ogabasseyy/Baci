@@ -21,7 +21,7 @@ interface Props {
   onRetryQuote: () => void;
   onUseSavedAddress?: () => void;
   selected: boolean;
-  showsSavedAddressPreview?: boolean;
+  showDestination?: boolean;
 }
 
 const FIELD_LABELS: Record<OrderGiglMissingField, string> = {
@@ -30,6 +30,13 @@ const FIELD_LABELS: Record<OrderGiglMissingField, string> = {
   state: 'Shipping state',
   phone: 'Recipient phone',
 };
+
+function normalizeAddressPhrase(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[,\s]+/g, ' ')
+    .trim();
+}
 
 export function ShipmentFlowGiglAddress({
   addressDraft,
@@ -41,7 +48,7 @@ export function ShipmentFlowGiglAddress({
   onRetryQuote,
   onUseSavedAddress,
   selected,
-  showsSavedAddressPreview,
+  showDestination,
 }: Props) {
   const { colors } = useTheme();
   const Input = useContext(KeyboardSheetInputContext) ?? TextInput;
@@ -60,22 +67,21 @@ export function ShipmentFlowGiglAddress({
   );
   const city = addressDraft.city?.trim();
   const state = addressDraft.state?.trim();
-  const addressParts = address
-    .toLowerCase()
-    .split(',')
-    .map((part) => part.trim());
+  const streetPhrase = ` ${normalizeAddressPhrase(address)} `;
   const destination = [
     address,
     ...[city, state].filter(
-      (part) => part && !addressParts.includes(part.toLowerCase())
+      (part, index) =>
+        part &&
+        !streetPhrase.includes(` ${normalizeAddressPhrase(part)} `) &&
+        (index === 0 ||
+          normalizeAddressPhrase(part) !== normalizeAddressPhrase(city ?? ''))
     ),
   ]
     .filter(Boolean)
     .join(', ');
   const showSummary =
-    (selected || showsSavedAddressPreview) &&
-    missingFields.length === 0 &&
-    address;
+    (selected || showDestination) && missingFields.length === 0 && address;
   const showEdit =
     address &&
     (selected || showSummary) &&

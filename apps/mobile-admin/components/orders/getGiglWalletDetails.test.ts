@@ -50,4 +50,15 @@ describe('getGiglWalletDetails', () => {
     expect(details[1]).toMatchObject({ tone: 'warning' });
     expect(details[1].text).toContain('to book');
   });
+
+  it('tells staff how to resume a booking with a held charge', () => {
+    expect(
+      getGiglWalletDetails({
+        availableBalance: 0,
+        boundChargeRecovery: true,
+        canBook: true,
+        shortfall: 0,
+      })
+    ).toEqual([{ text: 'Resume booking with held wallet charge' }]);
+  });
 });

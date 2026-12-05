@@ -226,16 +226,26 @@ describe('ShipmentFlowGiglPanel', () => {
     ]);
   });
 
-  it('does not show a bound destination as a saved preview on an unselected card', () => {
+  it('shows one read-only destination on an unselected priced card', () => {
     render(
       <ShipmentFlowGiglPanel
         {...base}
-        addressDraft={{ address: '14 Plot Road', city: 'Ikeja' }}
+        addressDraft={{
+          address: '14 Example Road Port Harcourt Rivers',
+          city: 'Port  Harcourt',
+          state: 'Rivers',
+        }}
+        onEditAddress={vi.fn()}
       />
     );
 
     expect(screen.getByText('₦11,000')).toBeTruthy();
-    expect(screen.queryByLabelText(/Deliver to/)).toBeNull();
+    expect(
+      screen.getByLabelText('Deliver to 14 Example Road Port Harcourt Rivers')
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Edit shipping address' })
+    ).toBeNull();
   });
 
   it('leaves the street editor available without a standalone pencil for a missing address', () => {

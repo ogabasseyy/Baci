@@ -25,6 +25,7 @@ FIXTURE_PROOF_KEY = 'baci-fixture-partner-lifecycle-local-proof-only'
 TEST_FILES = [
     'src/app/api/partners/v1/partner-lifecycle.test.ts',
     'src/app/api/partners/v1/partner-credit-lifecycle.test.ts',
+    'src/app/api/partners/v1/orders/[orderId]/installments/route.test.ts',
 ]
 
 
@@ -87,6 +88,11 @@ def partner_credit_migration_sql():
 def seed_fixture(directory):
     writer_fixture = (SQL_TESTS / 'partner_order_real_storefront_writer.sql').read_text()
     seed = writer_fixture.split('BEGIN;\n', 1)[1].split('\nDO $$', 1)[0]
+    piggyvest_accounts = migration('20261128120000')
+    piggyvest_request_table = piggyvest_accounts[
+        piggyvest_accounts.index('CREATE TABLE IF NOT EXISTS public.piggyvest_order_account_requests'):
+        piggyvest_accounts.index('-- Settlement ledger:')
+    ]
     sql = '\n'.join([
         *partner_schema_sql(),
         """
@@ -123,6 +129,18 @@ def seed_fixture(directory):
           GRANT EXECUTE ON FUNCTION public.create_payment_transaction(uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb)
           TO service_role;''',
         *partner_credit_migration_sql(),
+        piggyvest_request_table,
+        definition(piggyvest_accounts, 'CREATE OR REPLACE FUNCTION public.file_piggyvest_order_inflow_review('),
+        definition(piggyvest_accounts, 'CREATE OR REPLACE FUNCTION public.attach_piggyvest_order_account('),
+        definition(piggyvest_accounts, 'CREATE OR REPLACE FUNCTION public.claim_piggyvest_order_account_inflow('),
+        (ROOT / 'supabase/tests/partner_piggyvest_installments_fixture.sql').read_text(),
+        definition(migration('20260723000002'), 'CREATE OR REPLACE FUNCTION public.record_merchant_settlement_v2('),
+        '''REVOKE ALL ON FUNCTION public.record_merchant_settlement_v2(uuid,text,uuid,text,text,numeric,numeric,numeric,text,jsonb,text)
+          FROM PUBLIC, anon, authenticated;
+          GRANT EXECUTE ON FUNCTION public.record_merchant_settlement_v2(uuid,text,uuid,text,text,numeric,numeric,numeric,text,jsonb,text)
+          TO service_role;''',
+        migration('20261205110859'),
+        migration('20261205110907'),
     ])
     subprocess.run(
         ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-h', str(directory), '-p', DATABASE_PORT,
@@ -210,9 +228,11 @@ def run():
                 'SUPABASE_SERVICE_ROLE_KEY': FIXTURE_PROOF_KEY,
                 'SUPABASE_JWT_SECRET': jwt_secret,
                 'SUPABASE_AGENTIC_JWT_PRIVATE_JWK': '',
+                'PIGGYVEST_SECRET_KEY': 'fixture-not-a-provider-key',
+                'PIGGYVEST_KILL_SWITCH': 'false',
             }
             subprocess.run(
-                [str(ROOT / 'node_modules/.bin/vitest'), 'run', '--root', 'apps/web', *TEST_FILES],
+                [str(ROOT / 'node_modules/.bin/vitest'), 'run', '--root', 'apps/web', '--no-file-parallelism', *TEST_FILES],
                 cwd=ROOT, env=env, check=True,
             )
 

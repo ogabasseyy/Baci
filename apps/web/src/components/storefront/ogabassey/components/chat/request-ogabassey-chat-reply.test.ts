@@ -85,6 +85,20 @@ describe('requestOgabasseyChatReply', () => {
     await expect(requestOgabasseyChatReply(false, [], 'Track my order', 'ogabassey')).resolves.toMatchObject({ action: 'orders', merchantSlug: 'ogabassey' });
   });
 
+  it.each([
+    ['other-store', encodeURIComponent(JSON.stringify({ version: 1, targets: [], budget: null }))],
+    ['ogabassey', 'malformed-state-header'],
+  ])('drops unusable shopping state for %s', async (slug, shoppingState) => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Here is a phone.', {
+      headers: {
+        'x-baci-santa-merchant-slug': slug,
+        'x-baci-shopping-state': shoppingState,
+      },
+    }));
+    const reply = await requestOgabasseyChatReply(false, [], 'Which phone?', 'ogabassey');
+    expect(reply).not.toHaveProperty('shoppingState');
+  });
+
   it('never accepts or requests order actions in Santa mode', async () => {
     vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Hello.', { headers: {
       'x-baci-santa-merchant-slug': 'ogabassey', 'x-baci-chat-action': 'orders',

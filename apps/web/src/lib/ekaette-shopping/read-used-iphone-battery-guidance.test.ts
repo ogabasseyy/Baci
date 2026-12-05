@@ -46,13 +46,14 @@ it('preserves the selected model for a reference and drops it for a switch', () 
 });
 
 it.each([
+  'What is battery health on an iPhone 15?',
   'What does battery health mean on an iPhone 15?',
   'What is the battery health of an open-box iPhone 15?',
   'What is battery health on the brand-new iPhone 15?',
   'Compare battery health on the iPhone 15 and Galaxy S24',
   'What red flags should I check, including battery health, on a used iPhone 15?',
 ])('leaves questions outside the used iPhone range to the normal flow: %s', (question) => {
-  expect(read(question, prior)).toBeUndefined();
+  expect(read(question)).toBeUndefined();
 });
 
 it('does not attach the range to a different merchant or an unknown phone', () => {

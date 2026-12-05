@@ -1,3 +1,4 @@
+import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { isPhoneBuyingAdvice } from '@/app/api/chat/is-phone-buying-advice';
 import type { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
@@ -22,7 +23,8 @@ export function readUsedIphoneBatteryGuidance(
   if (
     !intent ||
     EXPLANATION.test(question.trim()) ||
-    isPhoneBuyingAdvice(question)
+    isPhoneBuyingAdvice(question) ||
+    hasNegatedPhoneSelection(question)
   )
     return;
 
@@ -47,10 +49,11 @@ export function readUsedIphoneBatteryGuidance(
     : sameTarget
       ? previous?.conditions
       : [];
-  if (selected?.some((condition) => condition !== 'used')) return;
+  if (selected?.length !== 1 || selected[0] !== 'used') return;
   return {
     intent,
-    state: sameTarget ? prior : undefined,
+    state:
+      sameTarget && previous?.conditions.includes('used') ? prior : undefined,
     text:
       intent === 'requirement'
         ? `I can’t confirm that a unit meets your battery health requirement. ${OGABASSEY_USED_IPHONE_BATTERY_HEALTH}`

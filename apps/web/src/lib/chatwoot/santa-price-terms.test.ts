@@ -15,6 +15,7 @@ describe('santaMinorUnits', () => {
     [98000, 9_800_000],
     [97.99, 9799],
     [97.9902, 9800],
+    [134_217_728.04, 13_421_772_804],
     [0, 0],
   ])('rounds %s up to %s', (price, minor) => {
     expect(santaMinorUnits(price)).toBe(minor);
@@ -31,6 +32,13 @@ describe('offerWithinSantaTerms', () => {
       grantedPrice: 98,
       currency: 'NGN',
     });
+  });
+
+  it('refuses a proposed price outside the safe minor-unit range', () => {
+    const price = (Number.MAX_SAFE_INTEGER + 1) / 100;
+    expect(
+      offerWithinSantaTerms({ ...terms, catalogPrice: price }, price, 'NGN')
+    ).toBeNull();
   });
 
   it('keeps a very long product name readable by redemption', () => {

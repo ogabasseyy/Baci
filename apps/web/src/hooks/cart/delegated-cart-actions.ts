@@ -142,7 +142,6 @@ export function createDelegatedCartActions(
     return;
   };
   return {
-    cartCurrency: shared.cartCurrency,
     removeFromCart,
     updateQuantity,
     applyNegotiatedPrice,

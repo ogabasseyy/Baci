@@ -84,11 +84,7 @@ export function useStorefrontCartLineHandlers({
     options?: AddToCartOptions
   ): AddToCartOutcome => {
     if (awaitingTenantBindingRef?.current) return 'rejected';
-    const contextMerchant = merchantContext?.merchant;
-    const currency = delegated
-      ? delegatedActions.cartCurrency
-      : resolveSantaMerchantCurrency(contextMerchant, merchantSlugRef.current);
-    const gated = gateAddToCart(product, options, currency);
+    const gated = gateAddToCart(product, options);
     if (!gated) return 'rejected';
     const productForCart = gated.product;
     const normalizedOptions = gated.options;
@@ -123,6 +119,7 @@ export function useStorefrontCartLineHandlers({
     // items render (see the shared setting resolver): a definite slug
     // mismatch forces the default off rather than charging a fee with
     // no removal control.
+    const contextMerchant = merchantContext?.merchant;
     const shippingInsuranceEnabled = resolveAssuranceMerchantSetting({
       contextSlug: contextMerchant?.slug,
       contextSetting:
@@ -136,7 +133,10 @@ export function useStorefrontCartLineHandlers({
       product,
       productForCart,
       normalizedOptions,
-      currency,
+      currency: resolveSantaMerchantCurrency(
+        contextMerchant,
+        merchantSlugRef.current
+      ),
       quantity,
       caps: addCaps,
       assurance: {

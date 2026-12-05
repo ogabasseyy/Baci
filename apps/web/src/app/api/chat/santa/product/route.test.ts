@@ -44,6 +44,7 @@ const exactProduct = {
   has_variants: false,
   manage_stock: true,
   merchant_id: tenant.merchantId,
+  minimum_order_quantity: 1,
   name: 'Phone Full Catalog Name',
   price: 100_000,
   slug: 'exact-phone',
@@ -203,7 +204,9 @@ describe('Santa product lookup', () => {
       product: {
         id: exactProductId,
         name: exactProduct.name,
+        has_variants: false,
         max_discount_percentage: 1.5,
+        minimum_order_quantity: 1,
       },
     });
   });
@@ -257,6 +260,22 @@ describe('Santa product lookup', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ product: null });
+  });
+
+  it('refuses an exact product whose minimum order quantity now exceeds one', async () => {
+    const query = productQuery({ ...exactProduct, minimum_order_quantity: 2 });
+    mocks.createPublicClient.mockReturnValue({ from: vi.fn(() => query) });
+
+    const response = await POST(
+      request('https://usebaci.com/api/chat/santa/product', {
+        name: 'Phone',
+        productId: exactProductId,
+      })
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ product: null });
+    expect(mocks.loadSantaProductTerms).not.toHaveBeenCalled();
   });
 
   it('refuses an exact product whose verified price has changed', async () => {

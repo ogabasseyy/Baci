@@ -141,8 +141,8 @@ describe('createNativeCartWrite', () => {
           item: { productId: 'p-1' },
           quantity: 1,
           unitPriceMinor: 10_000_000,
-          lineTotalMinor: 9_800_000,
-          negotiatedUnitPriceMinor: 9_800_000,
+          lineTotalMinor: 9_800_001,
+          negotiatedUnitPriceMinor: 9_800_001,
           negotiationStatus: 'accepted',
         },
       ],
@@ -165,7 +165,7 @@ describe('createNativeCartWrite', () => {
         name: 'Phone',
         price: 100_000,
         quantity: 1,
-        negotiatedPrice: 98_000,
+        negotiatedPrice: 98_000.01,
         negotiationStatus: 'accepted',
       },
     });
@@ -178,11 +178,36 @@ describe('createNativeCartWrite', () => {
           type: 'add',
           item: { productId: 'p-1' },
           quantity: 1,
-          negotiatedUnitPriceMinor: 9_800_000,
+          negotiatedUnitPriceMinor: 9_800_001,
           negotiationStatus: 'accepted',
         },
       })
     );
+  });
+
+  it('rejects a fractional kobo quote at the versioned cart writer', async () => {
+    const empty = { ...snapshot, lines: [], currency: 'NGN' };
+    const { deps, write } = makeWrite({ ensureCart: async () => empty });
+
+    await expect(
+      write.write({
+        type: 'add',
+        exclusiveOffer: {
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+        item: {
+          product_id: 'p-1',
+          slug: 'phone',
+          name: 'Phone',
+          price: 100_000,
+          quantity: 1,
+          negotiatedPrice: 98_000.004,
+          negotiationStatus: 'accepted',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(deps.coordinator.command).not.toHaveBeenCalled();
   });
 
   it('declines a Santa offer if a concurrent cart update already added that product', async () => {

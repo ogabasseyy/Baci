@@ -1,4 +1,7 @@
-import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
+import {
+  exactSantaMinorUnits,
+  isSantaGrantedPriceWithinCeiling,
+} from '@baci/shared/lib';
 import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import { showCartToast } from '@/hooks/cart-notifications';
 import { CONFIG } from '@/lib/config';
@@ -61,10 +64,13 @@ function matchesOffer(
   offer: SantaWishOffer
 ) {
   return (
+    !product.has_variants &&
+    (product.minimum_order_quantity ?? 1) <= 1 &&
     product.id === offer.productId &&
     product.slug === offer.slug &&
     product.price === offer.catalogPrice &&
     (product.manage_stock === false || (product.stock ?? 0) > 0) &&
+    exactSantaMinorUnits(offer.grantedPrice) !== null &&
     offer.grantedPrice <= product.price &&
     isSantaGrantedPriceWithinCeiling(
       product.price,

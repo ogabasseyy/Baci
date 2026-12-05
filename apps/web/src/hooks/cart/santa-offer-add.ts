@@ -1,6 +1,8 @@
-import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
+import {
+  exactSantaMinorUnits,
+  isSantaGrantedPriceWithinCeiling,
+} from '@baci/shared/lib';
 import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
-import { santaMinorUnits } from '@/lib/chatwoot/santa-price-terms';
 import type { Product } from '@/lib/products';
 
 export function resolveSantaMerchantCurrency(
@@ -43,7 +45,7 @@ export function canAddSantaOffer(
     (product.manage_stock === false || (product.stock ?? 0) > 0) &&
     offer.catalogPrice === product.price &&
     offer.grantedPrice <= product.price &&
-    santaMinorUnits(offer.grantedPrice) / 100 === offer.grantedPrice &&
+    exactSantaMinorUnits(offer.grantedPrice) !== null &&
     isSantaGrantedPriceWithinCeiling(
       product.price,
       offer.grantedPrice,

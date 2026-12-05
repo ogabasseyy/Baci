@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { isSantaGrantedPriceWithinCeiling } from './santa-granted-price';
+import {
+  exactSantaMinorUnits,
+  isSantaGrantedPriceWithinCeiling,
+} from './santa-granted-price';
+
+describe('exactSantaMinorUnits', () => {
+  it.each([
+    [0, 0],
+    [0.29, 29],
+    [134_217_728.04, 13_421_772_804],
+    [931_000.01, 93_100_001],
+  ])('keeps the exact quote %s at %s minor units', (price, minor) => {
+    expect(exactSantaMinorUnits(price)).toBe(minor);
+  });
+
+  it.each([
+    -1,
+    931_000.004,
+    931_000.006,
+    Number.POSITIVE_INFINITY,
+    (Number.MAX_SAFE_INTEGER + 1) / 100,
+  ])('refuses any quote requiring rounding or unsafe precision (%s)', (price) => {
+    expect(exactSantaMinorUnits(price)).toBeNull();
+  });
+});
 
 describe('isSantaGrantedPriceWithinCeiling', () => {
   it('accepts a grant inside the ceiling', () => {

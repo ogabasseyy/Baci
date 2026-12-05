@@ -3,6 +3,7 @@ import type {
   CartMergeResolution,
   CartSnapshot,
 } from '@baci/shared/cart';
+import { exactSantaMinorUnits } from '@baci/shared/lib';
 import type { CartItem } from '@/stores/cart-store.types';
 import type { SharedCartWrite } from '@/stores/shared-cart-writer';
 import type { createCartCommandCoordinator } from './command-coordinator';
@@ -34,10 +35,13 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
       (line) => line.item.productId === item.product_id
     );
     const added = matching[0];
-    const offeredMinor = Math.round((item.negotiatedPrice ?? item.price) * 100);
+    const offeredMinor = exactSantaMinorUnits(
+      item.negotiatedPrice ?? item.price
+    );
     if (
       matching.length === 1 &&
       added?.quantity === 1 &&
+      offeredMinor !== null &&
       added.lineTotalMinor === offeredMinor &&
       (item.negotiatedPrice === undefined ||
         (added.negotiationStatus === 'accepted' &&

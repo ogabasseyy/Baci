@@ -254,6 +254,8 @@ describe('Santa wish offer redemption', () => {
     ['a changed slug', { ...product, slug: 'another-product' }],
     ['a changed catalog price', { ...product, price: 975_000 }],
     ['a reduced discount ceiling', { ...product, max_discount_percentage: 1 }],
+    ['a product that requires a variant', { ...product, has_variants: true }],
+    ['a minimum order above one', { ...product, minimum_order_quantity: 2 }],
     ['no stock', { ...product, stock: 0 }],
     [
       'null management and no stock evidence',
@@ -270,6 +272,24 @@ describe('Santa wish offer redemption', () => {
     expect(await addSantaWishToCart(currentOffer())).toBe(false);
     expect(mockAddItem).not.toHaveBeenCalled();
     expect(mockForwardSharedCartWrite).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    931_000.004, 931_000.006,
+  ])('rejects a sub-kobo quote (%s) before either cart write', async (grantedPrice) => {
+    expect(await addSantaWishToCart({ ...currentOffer(), grantedPrice })).toBe(
+      false
+    );
+    expect(mockForwardSharedCartWrite).not.toHaveBeenCalled();
+    expect(mockAddItem).not.toHaveBeenCalled();
+  });
+
+  it('honors whole kobo and a minimum order of one', async () => {
+    mockLookup({ ...product, has_variants: false, minimum_order_quantity: 1 });
+    expect(
+      await addSantaWishToCart({ ...currentOffer(), grantedPrice: 931_000.01 })
+    ).toBe(true);
+    expect(mockItems[0]?.negotiatedPrice).toBe(931_000.01);
   });
 
   it('allows explicitly unmanaged stock without a count', async () => {

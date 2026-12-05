@@ -66,7 +66,7 @@ async function handleProductLookup(
     const { data: product, error } = await supabase
       .from('products')
       .select(
-        'id, name, slug, description, price, images, status, merchant_id, stock, stock_quantity, manage_stock, brand, sku, has_variants, variant_model, has_condition_offers, available_conditions'
+        'id, name, slug, description, price, images, status, merchant_id, stock, stock_quantity, manage_stock, brand, sku, has_variants, variant_model, has_condition_offers, available_conditions, minimum_order_quantity'
       )
       .eq('merchant_id', tenant.merchantId)
       .eq(selector.field, selector.value)
@@ -89,12 +89,14 @@ async function handleProductLookup(
       return NextResponse.json({ product: null }, { headers: responseHeaders });
     }
 
-    // Variant-bearing products need an explicit SKU choice that a chat wish
-    // cannot express. Refuse direct insertion rather than ordering the parent
-    // product at its base price without identifying the actual variant.
-    if (productId ? requiresProductSelection(product) : product.has_variants) {
+    // A verified offer adds one unit and must identify a purchasable SKU.
+    const requiresSelection = productId
+      ? requiresProductSelection(product) ||
+        (product.minimum_order_quantity ?? 1) > 1
+      : product.has_variants;
+    if (requiresSelection) {
       logger.info({
-        message: 'Santa Product variant selection required',
+        message: 'Santa Product cannot be added directly',
         productName: safeProductName,
       });
       return NextResponse.json({ product: null }, { headers: responseHeaders });
@@ -157,6 +159,12 @@ async function handleProductLookup(
           merchant_id: product.merchant_id,
           stock,
           manage_stock: product.manage_stock ?? true,
+          ...(productId
+            ? {
+                has_variants: product.has_variants ?? false,
+                minimum_order_quantity: product.minimum_order_quantity ?? 1,
+              }
+            : {}),
           brand: product.brand || '',
           sku: product.sku || '',
           gtin: '',

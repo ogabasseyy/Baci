@@ -182,6 +182,11 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
 
     act(() => {
       expect(
+        result.current.addToCart(santaProduct(), 2, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+      expect(
         result.current.addToCart(santaProduct(), 1, {
           santaOffer: santaOffer(),
         })
@@ -229,6 +234,11 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
 
     act(() => {
       expect(
+        result.current.addToCart(santaProduct(), 2, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+      expect(
         result.current.addToCart(santaProduct(), 1, {
           santaOffer: santaOffer(),
         })
@@ -248,6 +258,16 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
     await waitFor(() =>
       expect(result.current.cart[0]?.negotiatedPrice).toBe(98)
     );
+    await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(4));
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+    });
+    expect(sendSharedCartCommand).toHaveBeenCalledOnce();
+    expect(result.current.cart[0]?.quantity).toBe(1);
   });
 
   it.each([

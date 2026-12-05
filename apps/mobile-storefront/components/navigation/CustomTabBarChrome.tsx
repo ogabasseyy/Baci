@@ -20,6 +20,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { CONFIG } from '@/lib/config';
 import { CustomTabBarItem, type CustomTabOptions } from './CustomTabBarItem';
+import { shouldHideTabBarForRoute } from './tab-bar-visibility';
 import { useWarmTabScreens } from './useWarmTabScreens';
 
 const HAS_EXPO_BLUR = UIManager.hasViewManagerConfig('ExpoBlurView');
@@ -167,8 +168,6 @@ export function CustomTabBarChrome({
           const customOptions = options as CustomTabOptions;
           const isActiveRoute = activeRouteName === route.name;
           const isFocused = optimisticRouteName === route.name;
-          const hidesTabBar =
-            route.name === 'cart' || route.name === 'cart-tab';
 
           const moveCapsule = (shouldPulse: boolean) => {
             targetIndex.set(index);
@@ -227,7 +226,7 @@ export function CustomTabBarChrome({
           const handlePressIn = () => {
             // Cart hides this bar. Let the tab release its native responder
             // before navigating so the first tap on Cart can take it.
-            if (!isActiveRoute && !hidesTabBar) {
+            if (!isActiveRoute && !shouldHideTabBarForRoute(route.name)) {
               commitTabSelection(true);
               pressInHandledRouteKeyRef.current = route.key;
             }

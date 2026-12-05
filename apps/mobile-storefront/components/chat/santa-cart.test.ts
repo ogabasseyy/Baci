@@ -404,19 +404,110 @@ describe('Santa wish offer redemption', () => {
     expect(mockShowCartToast).toHaveBeenCalledWith(expect.any(String), 'error');
   });
 
-  it('passes the abort signal to the lookup and quietly handles an aborted request', async () => {
-    const signal = new AbortController().signal;
+  it('quietly handles an aborted transport', async () => {
     const error = new Error('Aborted');
     error.name = 'AbortError';
     global.fetch = jest.fn().mockRejectedValue(error);
 
-    expect(await addSantaWishToCart(currentOffer(), signal)).toBe(false);
+    expect(await addSantaWishToCart(currentOffer())).toBe(false);
     expect(global.fetch).toHaveBeenCalledWith(
       expect.any(String),
-      expect.objectContaining({ signal })
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
     expect(mockAddItem).not.toHaveBeenCalled();
     expect(mockLoggerError).not.toHaveBeenCalled();
     expect(mockShowCartToast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'headers',
+    'JSON body',
+  ] as const)('releases a product for retry if the lookup stalls at %s', async (phase) => {
+    jest.useFakeTimers();
+    const payload = { product, currency: 'NGN' };
+    const response = {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-baci-santa-merchant-slug': 'ogabassey' }),
+      json: async () => payload,
+    };
+    let finishSlowLookup = () => {};
+    const mockFetch = jest
+      .fn()
+      .mockImplementationOnce(() =>
+        phase === 'headers'
+          ? new Promise((resolve) => {
+              finishSlowLookup = () => resolve(response);
+            })
+          : Promise.resolve({
+              ...response,
+              json: () =>
+                new Promise((resolve) => {
+                  finishSlowLookup = () => resolve(payload);
+                }),
+            })
+      )
+      .mockResolvedValue(response);
+    global.fetch = mockFetch;
+    const settled = jest.fn();
+    const first = addSantaWishToCart(currentOffer()).then(settled);
+
+    try {
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(settled).toHaveBeenCalledWith(false);
+      expect(mockFetch.mock.calls[0][1].signal.aborted).toBe(true);
+      expect(mockAddItem).not.toHaveBeenCalled();
+      expect(mockForwardSharedCartWrite).not.toHaveBeenCalled();
+      expect(mockShowCartToast).toHaveBeenCalledWith(
+        expect.any(String),
+        'error'
+      );
+
+      expect(await addSantaWishToCart(currentOffer())).toBe(true);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      finishSlowLookup();
+      await first;
+      await jest.advanceTimersByTimeAsync(0);
+      jest.useRealTimers();
+    }
+    expect(mockAddItem).toHaveBeenCalledTimes(1);
+    expect(mockForwardSharedCartWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels promptly and quietly when the parent aborts a stalled lookup', async () => {
+    jest.useFakeTimers();
+    const parent = new AbortController();
+    let failLookup = () => {};
+    const mockFetch = jest.fn().mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          failLookup = () => reject(new Error('Late network failure'));
+        })
+    );
+    global.fetch = mockFetch;
+    const settled = jest.fn();
+    const adding = addSantaWishToCart(currentOffer(), parent.signal).then(
+      settled
+    );
+
+    try {
+      parent.abort();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(settled).toHaveBeenCalledWith(false);
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          signal: expect.objectContaining({ aborted: true }),
+        })
+      );
+      expect(mockAddItem).not.toHaveBeenCalled();
+      expect(mockLoggerError).not.toHaveBeenCalled();
+      expect(mockShowCartToast).not.toHaveBeenCalled();
+    } finally {
+      failLookup();
+      await adding;
+      jest.useRealTimers();
+    }
   });
 });

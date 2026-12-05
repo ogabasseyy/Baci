@@ -13,6 +13,10 @@ describe('buildSantaWishOfferReply', () => {
     'Maybe 99.50 for that one?',
     'What about just 95 instead?',
     'Would you take 950?',
+    'I can offer you 950.',
+    'I can make that 99.50 for you.',
+    'The iPhone 13 is available. My final would be 950 today.',
+    'There are 2 phones available for ₦950.',
     '99.50',
   ])('does not surface the unverified short proposal %s', (reply) => {
     const result = buildSantaWishOfferReply(
@@ -32,6 +36,8 @@ describe('buildSantaWishOfferReply', () => {
     'Maybe 99.50 mm?',
     'How about 128 GB if you need more storage?',
     'Maybe 2 devices for a shared setup?',
+    'Are you looking for 2 devices?',
+    'Santa opens on December 25, 2026.',
     'What about 25 December if you can collect it?',
   ])('keeps the non-price follow-up %s', (reply) => {
     const result = buildSantaWishOfferReply(

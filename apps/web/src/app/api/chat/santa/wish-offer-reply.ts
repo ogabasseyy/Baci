@@ -13,16 +13,34 @@ import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 const LEGACY_OFFER_REPLY =
   'Santa found an offer for you. Open Santa on this store’s website to see the checkout price.';
 
-// Without a verified offer we can still converse, but the model must not
-// quote an amount, expose deal terms, or promise a free product.
-const unverifiedTerms =
-  /\p{Sc}|\b(?:naira|kobo|dollars?|pounds?|euros?|ngn|usd|gbp|eur|free|discounts?|half[- ]price|cost price)\b|\b\d{1,3}(?:[,.]\d{3})+\b|\b\d{4,}\b|\b\d+(?:[.,]\d+)?\s*(?:%|k\b)|\b(?:for|pay|costs?|price(?: is)?|offer(?: is)?|can do)\s+\d/iu;
+const explicitDealTerms =
+  /\p{Sc}|\b(?:naira|kobo|dollars?|pounds?|euros?|ngn|usd|gbp|eur|free|discounts?|half[- ]price|cost price)\b|\b\d+(?:[.,]\d+)?\s*(?:%|k\b)/iu;
+const productModelNumber =
+  /\b(?:AirPods|Galaxy|iPad|iPhone|MacBook(?:\s+(?:Air|Pro))?|Pixel|PlayStation|Surface(?:\s+Pro)?)\s+\d{1,2}\b/giu;
+const measurementOrQuantity =
+  /\b\d+(?:[.,]\d+)*\s*(?:cm|mm|GB|TB|inches?|devices?|items?|units?|phones?|laptops?|tablets?|pieces?|days?|weeks?|months?|years?)\b/giu;
+const month =
+  '(?:January|February|March|April|May|June|July|August|September|October|November|December)';
+const day = '(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?';
+const calendarDate = new RegExp(
+  `\\b(?:${day}\\s+${month}|${month}\\s+${day})(?:,?\\s+20\\d{2})?\\b`,
+  'giu'
+);
+const unqualifiedAmount =
+  /\b\d+\b|\b(?:for|pay|costs?|price(?: is)?|offer(?: is)?|can do)\s+\d/iu;
 
-// A short standalone amount or a numeric proposal can be a price even without
-// a currency, including when a shopper-facing qualifier follows. Preserve
-// numbers with product, capacity, quantity or date words, such as "128 GB".
-const unverifiedShortPrice =
-  /^\s*\d+(?:[.,]\d+)?\s*[?!.]?\s*$|\b(?:how about|what about|maybe|would you take|could you do|make it)\s+(?:(?:just|only)\s+)?\d+(?:[.,]\d+)?(?:\s+(?:each|instead|then))?(?![.,]\d)(?=\s*(?:[?!.,;]|$)|\s+(?:if|when|for)\b)/iu;
+function hasUnverifiedPrice(reply: string): boolean {
+  if (explicitDealTerms.test(reply)) return true;
+
+  // A bare number can be a checkout promise regardless of how Santa phrases
+  // it. Ignore only numbers with recognizable non-price context.
+  return unqualifiedAmount.test(
+    reply
+      .replace(productModelNumber, ' ')
+      .replace(measurementOrQuantity, ' ')
+      .replace(calendarDate, ' ')
+  );
+}
 
 export function buildSantaWishOfferReply(
   answer: SantaVerifiedAnswer,
@@ -52,9 +70,7 @@ export function buildSantaWishOfferReply(
   let reply: string;
   if (offers.length === 0) {
     reply =
-      !answer.reply.trim() ||
-      unverifiedTerms.test(answer.reply) ||
-      unverifiedShortPrice.test(answer.reply)
+      !answer.reply.trim() || hasUnverifiedPrice(answer.reply)
         ? SANTA_NO_DEAL_REPLY
         : answer.reply;
   } else if (structured) {

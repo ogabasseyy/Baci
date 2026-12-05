@@ -1,10 +1,12 @@
 import {
   exactSantaMinorUnits,
   isSantaGrantedPriceWithinCeiling,
+  withDeadline,
 } from '@baci/shared/lib';
 import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import { showCartToast } from '@/hooks/cart-notifications';
 import { CONFIG } from '@/lib/config';
+import { SHORT_TIMEOUT } from '@/lib/fetch-with-timeout';
 import { createLogger } from '@/lib/logger';
 import type { SantaProductLookupResult } from '@/schemas/santa-product-lookup';
 import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
@@ -24,10 +26,10 @@ import {
 const log = createLogger('santa-cart');
 const offersInFlight = new Set<string>();
 
-async function lookupSantaProduct(
+async function fetchSantaProduct(
   offer: SantaWishOffer,
   expectedMerchantSlug: string,
-  signal?: AbortSignal
+  signal: AbortSignal
 ): Promise<SantaProductLookupResult | null> {
   const response = await fetch(`${API_BASE_URL}/api/chat/santa/product`, {
     method: 'POST',
@@ -39,6 +41,7 @@ async function lookupSantaProduct(
     signal,
   });
 
+  if (signal.aborted) return null;
   if (!response.ok) {
     throw new Error(`Santa product lookup failed (${response.status})`);
   }
@@ -53,6 +56,45 @@ async function lookupSantaProduct(
   if (!parsed.success)
     throw new Error('Santa product lookup returned an invalid payload');
   return parsed.data.currency === offer.currency ? parsed.data.product : null;
+}
+
+async function lookupSantaProduct(
+  offer: SantaWishOffer,
+  expectedMerchantSlug: string,
+  callerSignal?: AbortSignal
+): Promise<SantaProductLookupResult | null> {
+  if (callerSignal?.aborted) return null;
+  const deadlineMs = Date.now() + SHORT_TIMEOUT;
+  const timeoutMessage = 'Santa product lookup timed out';
+  const controller = new AbortController();
+  let cancelLookup: () => void = () => undefined;
+  const cancelled = new Promise<null>((resolve) => {
+    cancelLookup = () => {
+      resolve(null);
+      controller.abort();
+    };
+  });
+  callerSignal?.addEventListener('abort', cancelLookup, { once: true });
+
+  try {
+    // The chat renders independently. Bound both headers and JSON parsing
+    // even when a transport does not settle its promise on abort.
+    const product = await withDeadline(
+      Promise.race([
+        fetchSantaProduct(offer, expectedMerchantSlug, controller.signal),
+        cancelled,
+      ]),
+      deadlineMs,
+      timeoutMessage
+    );
+    if (Date.now() >= deadlineMs) throw new Error(timeoutMessage);
+    return product;
+  } catch (error) {
+    controller.abort();
+    throw error;
+  } finally {
+    callerSignal?.removeEventListener('abort', cancelLookup);
+  }
 }
 
 function isOfferCurrent(offer: SantaWishOffer) {
@@ -145,6 +187,7 @@ export async function addSantaWishToCart(
   signal?: AbortSignal,
   expectedMerchantSlug = CONFIG.MERCHANT_SLUG.trim()
 ): Promise<boolean> {
+  if (signal?.aborted) return false;
   if (!isOfferCurrent(offer)) return offerNotApplied();
 
   const productKey = JSON.stringify([expectedMerchantSlug, offer.productId]);
@@ -231,7 +274,12 @@ export async function addSantaWishToCart(
     showCartToast(`🎁 ${product.name} added to your cart`, 'success');
     return true;
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return false;
+    if (
+      signal?.aborted ||
+      (error instanceof Error && error.name === 'AbortError')
+    ) {
+      return false;
+    }
     log.error('Failed to add Santa wish to cart:', error);
     return offerNotApplied();
   } finally {

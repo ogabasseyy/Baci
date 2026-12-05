@@ -40,7 +40,10 @@ function canOpenAssistantLink(value: string, source: boolean): boolean {
   }
 }
 
-function assistantMessageText(text: string) {
+function assistantMessageText(
+  text: string,
+  verifiedSources?: readonly string[]
+) {
   const parts = text.split(/(https?:\/\/[^\s<>"']+)/gi);
   return parts.map((part, index) => {
     let parentheses = 0;
@@ -63,8 +66,9 @@ function assistantMessageText(text: string) {
         end--;
       } else break;
     }
+    if (verifiedSources?.includes(part)) end = part.length;
     const url = part.slice(0, end);
-    const source = /(?:^|\n)Source:[ \t]*$/i.test(parts[index - 1] ?? '');
+    const source = verifiedSources?.includes(url) === true;
     if (!canOpenAssistantLink(url, source)) return part;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: Message text is immutable.
@@ -135,7 +139,9 @@ export function ChatMessageRow({
             { color: isUser ? '#FFFFFF' : colors.text },
           ]}
         >
-          {isUser ? item.text : assistantMessageText(item.text)}
+          {isUser
+            ? item.text
+            : assistantMessageText(item.text, item.verifiedSources)}
         </Text>
         {!isUser && !santaMode && item.events?.length ? (
           <ChatProductCards events={item.events} colors={colors} />

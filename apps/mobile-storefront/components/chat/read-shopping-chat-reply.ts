@@ -3,17 +3,34 @@ import {
   type StorefrontAgentUiProduct,
   storefrontAgentUiContract,
 } from '@baci/shared/contracts/storefront-agent-ui';
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { shoppingReplyEnvelope } from '@/schemas/shopping-reply-envelope';
 import { readChatResponseText } from './read-chat-response';
 
 const log = createLogger('ChatWidget');
+const verifiedSourcesSchema = z.array(z.string().max(240)).min(1).max(2);
+
+function readVerifiedSources(headers: Pick<Headers, 'get'>) {
+  const value = headers.get(storefrontAgentUiContract.verifiedSourcesHeader);
+  if (!value || value.length > 500) return undefined;
+  try {
+    const parsed = verifiedSourcesSchema.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export async function readShoppingChatReply(
   response: Parameters<typeof readChatResponseText>[0] & {
     headers: Pick<Headers, 'get'>;
   }
-): Promise<{ text: string; events: StorefrontAgentUiEvent[] }> {
+): Promise<{
+  text: string;
+  events: StorefrontAgentUiEvent[];
+  verifiedSources?: string[];
+}> {
   const text = await readChatResponseText(response);
   const mediaType = response.headers
     .get('content-type')
@@ -108,5 +125,10 @@ export async function readShoppingChatReply(
   if (discarded.events || discarded.products) {
     log.warn('Shopping reply contained unusable card data', discarded);
   }
-  return { text: envelope.text, events };
+  const verifiedSources = readVerifiedSources(response.headers);
+  return {
+    text: envelope.text,
+    events,
+    ...(verifiedSources ? { verifiedSources } : {}),
+  };
 }

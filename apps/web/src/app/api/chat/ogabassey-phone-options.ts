@@ -74,6 +74,7 @@ function normalizeStorageUnits(text: string): string {
 const COLOR =
   /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific|sapphire)\s+blue|(?:midnight|alpine|forest|jade)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian|onyx)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks|under|below|within)\b`;
+const COLOR_STOP = new RegExp(COLOR_STOP_WORD, 'iu');
 const COLOR_VALUE = String.raw`(?!${COLOR_STOP_WORD})[\p{L}]+(?:[ -](?!${COLOR_STOP_WORD})[\p{L}]+){0,2}`;
 const COLOR_SEPARATOR = String.raw`(?:,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+)`;
 const EXPLICIT_COLORS = new RegExp(
@@ -85,14 +86,15 @@ const TECHNICAL_COLOR_PHRASE =
 const MONOCHROME_PHOTOGRAPHY =
   /\bblack(?:[ -]+and[ -]+|\s*&\s*)white\s+(?:photograph\w*|photos?|images?|portraits?)\b/gi;
 const NEW_CONDITION =
-  /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/i;
+  /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/gi;
 const NEW_BEFORE_MODEL = /\b(?:brand[ -]+)?new\s+(?:apple\s+)?$/i;
 const MODEL_FEATURE =
   /^\s*(?:['’]s\s+)?\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|screens?|colors?|colours?)\b/i;
 const USED_CONDITION =
-  /\b(?:used(?!\s+(?:as(?![ -]is\b|\s+well\s+as\s+(?:brand[ -]+new|new|open[ -]?box)\b)|in|by|for|on|to|with)\b)|pre[ -]?owned|second[ -]?hand|like[ -]+new)\b/i;
+  /\b(?:used(?!\s+(?:as(?![ -]is\b|\s+well\s+as\s+(?:brand[ -]+new|new|open[ -]?box)\b)|in|by|for|on|to|with)\b)|pre[ -]?owned|second[ -]?hand|like[ -]+new)\b/gi;
 const USED_WITH_CONDITION =
-  /\bused\s+in\s+(?:very\s+)?(?:good|fair|excellent|poor|mint|working|like[ -]+new)\s+condition(?=\s*(?:$|[.,!?:])|\s+(?:please|under|below|within|and|with)\b)/i;
+  /\bused\s+in\s+(?:very\s+)?(?:good|fair|excellent|poor|mint|working|like[ -]+new)\s+condition(?=\s*(?:$|[.,!?:])|\s+(?:please|under|below|within|and|with)\b)/gi;
+const OPEN_BOX_CONDITION = /\bopen[ -]?box\b/gi;
 const LIKE_VERB_BEFORE_NEW =
   /(?:\b(?:would|will|i|we|you|they)\s+|['’]d\s+)like\s+(?=new\b)/gi;
 const USED_AS_VERB =
@@ -126,8 +128,7 @@ function readAttachedFinish(
   const modifier = /\bin\s+(?:the\s+)?([\p{L}]+(?:[ -][\p{L}]+)?)\s+$/iu.exec(
     text.slice(Math.max(0, start - 48), start)
   );
-  if (!modifier || new RegExp(COLOR_STOP_WORD, 'iu').test(modifier[1]))
-    return [];
+  if (!modifier || COLOR_STOP.test(modifier[1])) return [];
   const modifiedStart =
     start - modifier[0].length + modifier[0].lastIndexOf(modifier[1]);
   return attached(modifiedStart, end) ? [text.slice(modifiedStart, end)] : [];
@@ -135,20 +136,25 @@ function readAttachedFinish(
 
 export function hasRequestedPhoneFinish(text: string, finish: string) {
   if (!/^[\p{L} -]{2,32}$/u.test(finish)) return false;
+  const expected = finish.toLowerCase().match(/\p{L}+/gu);
+  if (!expected) return false;
   const attach = getPhoneOptionAttachment(text, omitPhoneOptions);
-  // A proposed finish comes from a bounded schema, but may still contain
-  // whitespace or hyphens that differed in the shopper’s spelling.
-  const phrase = finish
-    .trim()
-    .replace(/[ -]+/g, '[ -]+')
-    .replaceAll('gray', 'gr[ae]y');
-  if (!phrase) return false;
-  const matches = text.matchAll(
-    new RegExp(`(?<![\\p{L}])${phrase}(?![\\p{L}])`, 'giu')
-  );
-  return Array.from(matches).some((match) =>
-    attach(match.index, match.index + match[0].length)
-  );
+  const words = Array.from(text.matchAll(/\p{L}+/gu));
+  return words.some((first, index) => {
+    let end = first.index;
+    for (const [offset, expectedWord] of expected.entries()) {
+      const next = words[index + offset];
+      if (!next || !/^[ -]*$/.test(text.slice(end, next.index))) return false;
+      const actual = next[0].toLowerCase();
+      if (
+        actual !== expectedWord &&
+        !(expectedWord === 'gray' && actual === 'grey')
+      )
+        return false;
+      end = next.index + next[0].length;
+    }
+    return attach(first.index, end);
+  });
 }
 
 export function parseRequestedPhoneOptions(text: string) {
@@ -254,7 +260,7 @@ export function parsePhoneOptions(text: string, requireAttachment = false) {
     mentionsCondition(conditionText, USED_WITH_CONDITION, requireAttachment)
       ? ['used']
       : []),
-    ...(mentionsCondition(text, /\bopen[ -]?box\b/i, requireAttachment)
+    ...(mentionsCondition(text, OPEN_BOX_CONDITION, requireAttachment)
       ? ['open_box']
       : []),
   ];
@@ -282,9 +288,10 @@ function mentionsCondition(
   pattern: RegExp,
   requireAttachment: boolean
 ) {
-  if (!requireAttachment) return pattern.test(text);
+  const matches = text.matchAll(pattern);
+  if (!requireAttachment) return !matches.next().done;
   const attach = getPhoneOptionAttachment(text, omitPhoneOptions);
-  return Array.from(text.matchAll(new RegExp(pattern.source, 'gi'))).some(
-    (match) => attach(match.index, match.index + match[0].length)
+  return Array.from(matches).some((match) =>
+    attach(match.index, match.index + match[0].length)
   );
 }

@@ -137,8 +137,12 @@ export async function requestChatReply({
               : 'Chat storefront header missing'
           );
         }
-        const { text, events } = santaMode
-          ? { text: await readChatResponseText(response), events: [] }
+        const { text, events, verifiedSources } = santaMode
+          ? {
+              text: await readChatResponseText(response),
+              events: [],
+              verifiedSources: undefined,
+            }
           : await readShoppingChatReply(response);
         if (text === null)
           throw new Error('Chat reply exceeded the body size limit');
@@ -175,6 +179,7 @@ export async function requestChatReply({
           shoppingState,
           text,
           events,
+          verifiedSources,
         };
       };
 
@@ -220,6 +225,9 @@ export async function requestChatReply({
           ? { shoppingState: chatReply.shoppingState }
           : {}),
         ...(chatReply.events.length ? { events: chatReply.events } : {}),
+        ...(chatReply.verifiedSources
+          ? { verifiedSources: chatReply.verifiedSources }
+          : {}),
         timestamp: new Date(),
       };
 

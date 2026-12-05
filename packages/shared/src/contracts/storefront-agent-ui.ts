@@ -17,6 +17,7 @@ export const storefrontAgentUiContract = {
   maxProductsPerEvent: 6,
   productSchema,
   mediaType: 'application/vnd.baci.storefront-agent-ui+json',
+  verifiedSourcesHeader: 'x-baci-chat-verified-sources',
   viewOnlyCartHeader: 'x-baci-chat-view-only-cart',
   responseSchema,
 } as const;

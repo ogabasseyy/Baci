@@ -1,8 +1,10 @@
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
 import { runPhoneShoppingTurn } from '@/lib/ekaette-shopping/run-phone-shopping-turn';
+import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
+import type { FastCatalogReply } from './fast-catalog-reply';
 import { formatFastCatalogText } from './fast-catalog-text';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { OGABASSEY_NEGOTIATION } from './ogabassey-model-providers';
@@ -41,7 +43,7 @@ export async function tryOgabasseyPhoneResponse(
     }),
     deadline,
     'Phone catalog lookup timed out'
-  ).catch(() => ({
+  ).catch((): { reply: FastCatalogReply; state: undefined } => ({
     reply: {
       events: [],
       text: 'I couldn’t check phone prices and stock right now. Please try again or open the product page.',
@@ -56,14 +58,13 @@ export async function tryOgabasseyPhoneResponse(
     );
   if (!turn) return null;
   const { reply, state } = turn;
+  const rich = acceptsAgentUi(request);
 
   const response = withChatTenantHeader(
     await negotiateChatAgentUiResponse(
       request,
       new Response(
-        acceptsAgentUi(request)
-          ? reply.text
-          : formatFastCatalogText(reply, tenant.currencyCode),
+        rich ? reply.text : formatFastCatalogText(reply, tenant.currencyCode),
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',
@@ -81,6 +82,12 @@ export async function tryOgabasseyPhoneResponse(
     ),
     tenant.merchantSlug
   );
+  if (rich && reply.verifiedSources?.length) {
+    response.headers.set(
+      storefrontAgentUiContract.verifiedSourcesHeader,
+      JSON.stringify(reply.verifiedSources)
+    );
+  }
   if (state)
     response.headers.set(
       'x-baci-shopping-state',

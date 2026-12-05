@@ -65,6 +65,40 @@ describe('Ogabassey phone response', () => {
     else expect(await result?.text()).toContain(text);
   });
 
+  it('attaches research sources without changing the existing reply schema', async () => {
+    const source = 'https://support.apple.com/111831';
+    const text = `Source: ${source}`;
+    const request = new Request(url, {
+      headers: { Accept: storefrontAgentUiContract.mediaType },
+    });
+    mock.shopping.mockResolvedValueOnce({ text, events: [] });
+    const plainCitation = await tryOgabasseyPhoneResponse(
+      request,
+      messages,
+      tenant,
+      1000
+    );
+    expect(plainCitation?.headers.has('x-baci-chat-verified-sources')).toBe(
+      false
+    );
+
+    mock.shopping.mockResolvedValueOnce({
+      text,
+      events: [],
+      verifiedSources: [source],
+    });
+    const research = await tryOgabasseyPhoneResponse(
+      request,
+      messages,
+      tenant,
+      1000
+    );
+    expect(research?.headers.get('x-baci-chat-verified-sources')).toBe(
+      JSON.stringify([source])
+    );
+    expect(await research?.json()).toEqual({ text, events: [], version: 1 });
+  });
+
   it('returns a scoped, honest fallback when shopping does not finish before the deadline', async () => {
     vi.useFakeTimers();
     try {
@@ -168,7 +202,8 @@ describe('Ogabassey phone response', () => {
       expect(mock.search).toHaveBeenLastCalledWith(
         { query: 'iphone 11' },
         store,
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        'ranked-option-price'
       );
       expect(mock.project).toHaveBeenLastCalledWith({
         merchantId: store.merchantId,

@@ -75,6 +75,10 @@ it('distinguishes the better camera from the phone the shopper can afford', asyn
   expect(reply?.text).toContain('Apple iPhone 16 fits your budget');
   expect(reply?.text).not.toContain('couldn’t verify which phone is better');
   expect(reply?.events[0]?.products.map(({ id }) => id)).toEqual(['iphone']);
+  expect(reply?.verifiedSources).toEqual([
+    'https://apple.com/',
+    'https://samsung.com/',
+  ]);
 });
 
 it.each([

@@ -43,6 +43,27 @@ describe('iOS shopping chat transport', () => {
     ).resolves.toEqual({ text: 'In stock', events });
   });
 
+  it.each([
+    [1, mediaType, true],
+    [2, mediaType, false],
+    [1, 'text/plain', false],
+  ])('reads verified sources only from a supported reply (%s, %s)', async (version, type, verified) => {
+    const source = 'https://support.apple.com/111831';
+    const text = `Source: ${source}`;
+    const reply = response(JSON.stringify({ text, events: [], version }), type);
+    reply.headers.set('x-baci-chat-verified-sources', JSON.stringify([source]));
+    await expect(readShoppingChatReply(reply)).resolves.toEqual({
+      text,
+      events: [],
+      ...(verified ? { verifiedSources: [source] } : {}),
+    });
+    reply.headers.set('x-baci-chat-verified-sources', 'malformed');
+    await expect(readShoppingChatReply(reply)).resolves.toEqual({
+      text,
+      events: [],
+    });
+  });
+
   it('works against legacy or degraded plain-text servers', async () => {
     await expect(
       readShoppingChatReply(response('  Please try again.  ', 'text/plain'))

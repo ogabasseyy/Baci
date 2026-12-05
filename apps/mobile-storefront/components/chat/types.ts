@@ -11,6 +11,7 @@ export interface ChatMessage {
   text: string;
   timestamp: Date;
   events?: StorefrontAgentUiEvent[];
+  verifiedSources?: string[];
   shoppingState?: string;
 }
 

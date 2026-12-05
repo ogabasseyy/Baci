@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { isLiveStoreBuild } from './admin-native-release-gate.mjs';
 
 const gateScript = fileURLToPath(
   new URL('./admin-native-release-gate.mjs', import.meta.url),
@@ -162,6 +163,14 @@ test('verifies the configured iOS rollout storefront', (t) => {
   const repo = fixture(t);
   assert.match(repo.run({ iosStoreCountry: 'GB' }), /^eligible=true\n/);
   assert.equal(repo.run({ iosStoreCountry: 'GB-us' }), 'eligible=false\n');
+});
+
+test('returns false when Apple has no matching public result', async (t) => {
+  for (const listings of [{}, { results: [] }, { results: [{ bundleId: 'unrelated' }] }]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json(listings));
+    assert.equal(await isLiveStoreBuild('ios', { storeBuild: '2.0.639 (639)', runtime }), false);
+    t.mock.restoreAll();
+  }
 });
 
 test('keeps the native path for missing config, stale store builds, and unverified source', (t) => {

@@ -33,6 +33,15 @@ test('rejects multipart and JSON rollback directives and accepts an empty respon
   assert.equal(await getProductionManifest('ios', runtime), null);
 });
 
+test('reports no live update for an explicit no-update directive', async (t) => {
+  const directive = { type: 'noUpdateAvailable' };
+  for (const response of [multipartFixture('directive', directive), Response.json(directive)]) {
+    t.mock.method(globalThis, 'fetch', async () => response);
+    assert.equal(await getProductionManifest('ios', runtime), null);
+    t.mock.restoreAll();
+  }
+});
+
 test('hashes resolved Expo extras recursively regardless of serialization order', () => {
   const extra = { router: {}, integration: { first: 1, second: 2 } };
   assert.equal(hashPublicExpoExtra(extra), hashPublicExpoExtra({

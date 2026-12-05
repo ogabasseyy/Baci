@@ -118,8 +118,11 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
     const response = await fetch(endpoint, options);
     if (!response.ok) return false;
     const { results } = await response.json();
-    return results?.some(
-      (app) => app.bundleId === ADMIN_IOS_BUNDLE_ID && app.version === version,
+    return (
+      Array.isArray(results) &&
+      results.some(
+        (app) => app?.bundleId === ADMIN_IOS_BUNDLE_ID && app.version === version,
+      )
     );
   }
 

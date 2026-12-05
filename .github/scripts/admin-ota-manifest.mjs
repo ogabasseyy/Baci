@@ -18,11 +18,17 @@ function updateDirectiveError() {
   return error;
 }
 
+async function decodeJsonPart(part) {
+  return JSON.parse(typeof part === 'string' ? part : await part.text());
+}
+
 async function readManifest(response) {
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.toLowerCase().startsWith('multipart/mixed;')) {
     const manifest = await response.json();
-    if (manifest?.type || manifest?.directive) {
+    const directive = manifest?.directive ?? (manifest?.type ? manifest : null);
+    if (directive) {
+      if (directive.type === 'noUpdateAvailable' && !manifest.id) return null;
       throw updateDirectiveError();
     }
     return manifest;
@@ -39,9 +45,15 @@ async function readManifest(response) {
     },
   }).formData();
   const manifest = form.get('manifest');
-  if (form.has('directive')) throw updateDirectiveError();
+  const directive = form.get('directive');
+  if (directive !== null) {
+    if (manifest === null && (await decodeJsonPart(directive))?.type === 'noUpdateAvailable') {
+      return null;
+    }
+    throw updateDirectiveError();
+  }
   if (manifest === null) return null;
-  return JSON.parse(typeof manifest === 'string' ? manifest : await manifest.text());
+  return decodeJsonPart(manifest);
 }
 
 export async function getProductionManifest(platform, runtime) {

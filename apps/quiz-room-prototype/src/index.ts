@@ -1143,6 +1143,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     await runCoordinatorArchiveAlarm({
       archive: this.archive,
       coordinator: this.engine,
+      sourceEvent,
       confirmSource: (eventId) => this.confirmAdmissionSource(eventId),
       storage: this.ctx.storage,
       schedule: (at) => this.alarmController.scheduleEarlier(at),

@@ -24,6 +24,7 @@ function needsProvisionalControl(
 export async function runCoordinatorArchiveAlarm({
   archive,
   coordinator,
+  sourceEvent,
   storage,
   schedule,
   confirmSource,
@@ -38,6 +39,7 @@ export async function runCoordinatorArchiveAlarm({
     | 'getControlState'
     | 'refreshControlStateFreshness'
   >;
+  sourceEvent?: string;
   confirmSource: (eventId: string) => Promise<void>;
   storage: Pick<DurableObjectStorage, 'get' | 'put' | 'delete'>;
   schedule: (at: number) => Promise<void>;
@@ -66,9 +68,9 @@ export async function runCoordinatorArchiveAlarm({
       coordinator.refreshControlStateFreshness(eventId, now);
       nextHeartbeat = now + CONTROL_HEARTBEAT_MS;
     }
-    if (control?.sourceControlRequired) {
+    if (sourceEvent === eventId) {
       const sourceDue =
-        (control.sourceConfirmedAtMs ?? 0) + CONTROL_HEARTBEAT_MS;
+        (control?.sourceConfirmedAtMs ?? 0) + CONTROL_HEARTBEAT_MS;
       let nextSource = sourceDue;
       if (sourceDue <= now) {
         const attemptedAt = await storage.get<number>(SOURCE_CHECK_KEY);

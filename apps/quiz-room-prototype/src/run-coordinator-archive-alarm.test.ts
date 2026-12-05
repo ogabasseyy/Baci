@@ -108,7 +108,6 @@ it.each([
   let control = {
     ...createEmptyControlState(1),
     sourceConfirmedAtMs: 1,
-    sourceControlRequired,
   };
   const schedule = vi.fn();
   const refreshControlStateFreshness = vi.fn((_eventId: string, at: number) => {
@@ -122,8 +121,11 @@ it.each([
     .mockRejectedValueOnce(new Error('outage'));
   const saved = new Map<string, unknown>([
     ['archive-retry', { retryAtMs: null }],
+    ['source-control-event', sourceControlRequired ? eventId : 'other-event'],
   ]);
+  const storage = alarmStorage(saved);
   const deps = {
+    sourceEvent: await storage.get<string>('source-control-event'),
     archive: { pendingEvent: () => eventId, advance: vi.fn() },
     coordinator: {
       getArchiveAlarmEvent: () => ({
@@ -136,7 +138,7 @@ it.each([
       getControlState: () => control,
       refreshControlStateFreshness,
     },
-    storage: alarmStorage(saved),
+    storage,
     confirmSource,
     getServices: vi.fn(),
     schedule,
@@ -215,6 +217,7 @@ it.each([
   const schedule = vi.fn();
   const getSnapshot = vi.fn();
   const deps = {
+    sourceEvent: sourceControlRequired ? eventId : undefined,
     archive: { pendingEvent: () => null, advance: vi.fn() },
     coordinator: {
       getArchiveAlarmEvent: () => event,
@@ -222,9 +225,6 @@ it.each([
       getControlState: () => ({
         ...createEmptyControlState(1),
         sourceConfirmedAtMs: 1,
-        sourceControlRequired,
-        cancelledEvents: {},
-        publishedEvents: {},
       }),
       refreshControlStateFreshness,
     },

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-05T22:22:58Z",
-  "source_revision": "d8be6a482065cc5103f5db075b950a9d0b9760ec",
-  "evidence_digest": "abe07b33914c73bf1c1ac4380d5f3ebfaaa9737f1e8b67839c98a1ce23cd981e",
-  "claims_digest": "8d4ba5114cef2af1c1d662079a47c8bd7a2740c2898dc82fa0978ce4d8f30de3",
+  "reviewed_at": "2026-12-05T23:04:00Z",
+  "source_revision": "f389cdbcd91c3ee08a6bfaf8c4ab1fe3ac9e985d",
+  "evidence_digest": "c523ef751a210b918ea9af31802d75a9829a3a752fe76d29fdfe2497ab048aa5",
+  "claims_digest": "a2d7128814a4d4a293024c8938fd30c931beeb45cc76e41ca20c99f318d9a5ae",
   "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after the merchant-recorded difference path. No production capability promotion.",
   "capabilities": [
     {
@@ -110,7 +110,8 @@
         "apps/web/src/schemas/order-amendment-document.ts",
         "supabase/migrations/20261205214000_preserve_immutable_financing_and_invoice_tax_bases.sql",
         "supabase/migrations/20261205215000_guard_merchant_recorded_settlement_and_bank_references.sql",
-        "supabase/migrations/20261205221600_reject_inconsistent_paid_order_amendment_vat.sql"
+        "supabase/migrations/20261205221600_reject_inconsistent_paid_order_amendment_vat.sql",
+        "supabase/migrations/20261205224000_preserve_exemption_reasons_in_pinned_amendment_tax.sql"
       ]
     },
     {

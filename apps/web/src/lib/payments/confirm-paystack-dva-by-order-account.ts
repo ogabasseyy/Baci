@@ -4,6 +4,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { findCustomerWalletPaymentAccountByReceiver } from '@/lib/customer-wallet-payment-accounts';
 import { logger } from '@/lib/logger';
+import { loadPartnerInstallmentOrderIds } from '@/lib/payments/load-partner-installment-order-ids';
 import { matchPaystackDvaCandidates } from '@/lib/payments/paystack-dva-multi-key-match';
 import {
   getPaystackCustomerName,
@@ -31,10 +32,6 @@ export type ConfirmPaystackDvaByOrderAccountTransaction = {
   gateway_reference: string | null;
 };
 
-// Discriminated by `kind` so callers can narrow:
-//   - 'none'  → no match; caller falls through to gateway_reference lookup
-//   - 'match' → pending txn inserted (or reused on 23505); caller flips it
-//   - 'review' → ambiguous; caller returns the supplied status/body
 export type ConfirmPaystackDvaByOrderAccountResult =
   | { kind: 'none' }
   | { kind: 'error'; status: number; body: Record<string, unknown> }
@@ -78,13 +75,11 @@ export async function confirmPaystackDvaByOrderAccount({
     return { kind: 'none' };
   }
 
-  // Lookup by (provider, account_number) — multiple rows possible because
-  // Paystack can reuse DVAs across a customer's sequential orders.
-  // FK-join to orders gives us merchant_id + customer_email + total.
+  // Paystack can reuse the same account across sequential orders.
   const { data: rows, error: lookupError } = await supabase
     .from('order_payment_accounts')
     .select(
-      'order_id, payable_amount, assignment_customer_email, assignment_customer_email_source, created_at, assigned_at, expires_at, orders!inner(id, merchant_id, customer_email, total, amount_paid, currency, payment_status, shipping_status, recorded_by_user_id)'
+      'order_id, payable_amount, assignment_customer_email, assignment_customer_email_source, created_at, assigned_at, expires_at, orders!inner(id, merchant_id, customer_email, total, amount_paid, currency, payment_status, shipping_status, recorded_by_user_id, source, payment_method)'
     )
     .eq('provider', 'paystack')
     .eq('account_number', accountNumber);
@@ -113,6 +108,18 @@ export async function confirmPaystackDvaByOrderAccount({
 
   if (candidates.length === 0) {
     return { kind: 'none' };
+  }
+
+  const installments = await loadPartnerInstallmentOrderIds(supabase, rows);
+  if (installments.error) {
+    return {
+      body: { error: 'Paystack DVA matching temporarily unavailable' },
+      kind: 'error',
+      status: 500,
+    };
+  }
+  for (const candidate of candidates) {
+    candidate.partner_installment = installments.ids.has(candidate.order_id);
   }
 
   const match = matchPaystackDvaCandidates(candidates, {
@@ -219,7 +226,8 @@ export async function confirmPaystackDvaByOrderAccount({
   // Single match → reserve a pending transaction inside the locked RPC.
   const winner = match.candidate;
   const currency = getPaystackDvaOrderCurrency(rows, winner.order_id) ?? 'NGN';
-  const requiresPartialInvoiceBalanceCheck = winner.merchant_created === true;
+  const requiresPartialInvoiceBalanceCheck =
+    winner.merchant_created === true || winner.partner_installment === true;
   const reservationFees = calculatePlatformFee(
     Math.round(verifiedAmount.amount * 100)
   );

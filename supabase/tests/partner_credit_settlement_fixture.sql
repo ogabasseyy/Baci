@@ -29,6 +29,12 @@ CREATE TABLE public.reconciliation_review (
   candidates jsonb, metadata jsonb, resolved_at timestamptz, resolution_notes text
 );
 CREATE TABLE public.oxygen_workflows (order_id uuid PRIMARY KEY);
+CREATE TABLE public.customer_wallet_payment_accounts (
+  id uuid, merchant_id uuid, customer_id uuid, provider text,
+  provider_customer_code text, provider_subaccount_code text, provider_account_id text,
+  account_number text, account_name text, bank_name text, bank_slug text,
+  currency text, status text, metadata jsonb, consented_at timestamptz
+);
 CREATE TABLE public.customer_wallet_transactions (
   source_id uuid, merchant_id uuid, source_type text, type text, status text, amount numeric
 );
@@ -38,13 +44,26 @@ CREATE TABLE public.order_payment_accounts (
   order_id uuid REFERENCES public.orders(id), provider text, account_number text,
   payable_amount numeric, assignment_customer_email text,
   assignment_customer_email_source text, created_at timestamptz DEFAULT now(),
-  assigned_at timestamptz DEFAULT now(), expires_at timestamptz
+  assigned_at timestamptz DEFAULT now(), expires_at timestamptz,
+  account_name text, bank_name text, UNIQUE (order_id, provider, account_number)
 );
+-- The provider settlement ledger is outside the disposable checkout fixture.
+CREATE TABLE public.fixture_invoice_settlements (reference text PRIMARY KEY);
+CREATE FUNCTION public.record_merchant_settlement_gigl_v1(
+  p_merchant_id uuid, p_source_type text, p_source_id uuid, p_gateway text,
+  p_gateway_reference text, p_gross_amount numeric, p_gateway_fee numeric,
+  p_platform_fee numeric, p_description text, p_metadata jsonb
+) RETURNS uuid LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO public.fixture_invoice_settlements VALUES (p_gateway_reference);
+  RETURN p_source_id;
+END $$;
 
 GRANT SELECT ON public.merchants, public.orders TO authenticated;
 GRANT UPDATE (is_credit_order, credit_notes, shipping_status, updated_at)
   ON public.orders TO authenticated;
-GRANT INSERT ON public.order_payment_accounts TO authenticated;
+GRANT INSERT, SELECT, UPDATE ON public.order_payment_accounts TO authenticated;
+GRANT SELECT ON public.customer_wallet_payment_accounts TO service_role;
 GRANT SELECT ON public.order_payment_accounts, public.orders, public.transactions TO service_role;
 GRANT UPDATE ON public.orders TO service_role;
 GRANT SELECT, UPDATE ON public.reconciliation_review TO service_role;

@@ -78,6 +78,7 @@ def partner_credit_migration_sql():
         f"BEGIN;\n{migration('20261204151800')}\nCOMMIT;",
         f"BEGIN;\n{migration('20261204151900')}\nCOMMIT;",
         migration('20261204152000'),
+        migration('20261205084138'),
         (tests / 'partner_credit_migration_assertions.sql').read_text(),
     ]
 
@@ -107,6 +108,8 @@ def seed_fixture(directory):
         (ROOT / 'supabase/tests/partner_credit_settlement_fixture.sql').read_text(),
         migration('20260721093205'),
         migration('20260805173100'),
+        migration('20260808090000'),
+        migration('20260903215400'),
         migration('20260928183650'),
         migration('20260928182000'),
         migration('20260928182700'),

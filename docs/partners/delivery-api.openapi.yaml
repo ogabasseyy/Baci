@@ -199,6 +199,7 @@ paths:
                   shipping_status:
                     type: string
                     enum: [pending, processing, shipped, picked_up, in_transit, out_for_delivery, delivered, cancelled, returned, failed, unknown]
+                  invoice_payment: {$ref: '#/components/schemas/PartnerInvoicePayment'}
                   tracking:
                     oneOf:
                       - {type: 'null'}
@@ -413,6 +414,25 @@ components:
         name: {type: string, minLength: 1, maxLength: 160}
         phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
         email: {type: string, format: email, maxLength: 254}
+    PartnerInvoicePayment:
+      type: object
+      description: Installment balances and the active payment account for an accepted credit order.
+      required: [total_minor, amount_paid_minor, balance_minor, balance_due_on_delivery, account]
+      properties:
+        total_minor: {type: integer, minimum: 0}
+        amount_paid_minor: {type: integer, minimum: 0}
+        balance_minor: {type: integer, minimum: 0}
+        balance_due_on_delivery: {type: boolean}
+        account:
+          oneOf:
+            - {type: 'null'}
+            - type: object
+              required: [account_number, account_name, bank_name, expires_at]
+              properties:
+                account_number: {type: string, pattern: '^[0-9]{6,20}$'}
+                account_name: {type: string}
+                bank_name: {type: string}
+                expires_at: {type: string, format: date-time}
     OrderReceipt:
       type: object
       required: [submission_id, partner_order_id, received_at, status, request_id]
@@ -422,6 +442,7 @@ components:
         received_at: {type: string, format: date-time}
         status: {enum: [pending_verification, payment_verified, settlement_verified, review_required, accepted]}
         order_id: {type: string, format: uuid}
+        invoice_payment: {$ref: '#/components/schemas/PartnerInvoicePayment'}
         review_reason: {enum: [SETTLEMENT_REVIEW_REQUIRED, ORDER_REVIEW_REQUIRED]}
         request_id: {type: string, format: uuid}
       allOf:

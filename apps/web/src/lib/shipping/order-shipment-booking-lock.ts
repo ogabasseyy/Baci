@@ -137,6 +137,18 @@ export async function claimOrderShipmentBooking(
       );
     }
 
+    if (
+      typeof error === 'object' &&
+      (error as RpcErrorLike).message ===
+        'partner_invoice_payment_required_for_shipping'
+    ) {
+      throw new OrderShipmentBookingError(
+        'Record a verified invoice payment before shipping this order.',
+        409,
+        'PARTNER_INVOICE_PAYMENT_REQUIRED'
+      );
+    }
+
     // Partial refunds leave payment_status paid: the claim rejects while a
     // merchandise refund is still settling so the booking cannot ship
     // stale pre-refund units. No lock was acquired, so nothing to release;

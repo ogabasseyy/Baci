@@ -137,7 +137,7 @@ describe('order GIG shipping API', () => {
     });
   });
 
-  it('omits saved recipient name from the serialized quote override', async () => {
+  it('omits saved recipient name and country metadata from the serialized quote override', async () => {
     fetchMock.mockResolvedValue(response(quotePayload));
     await getOrderGiglQuote(
       'order-1',
@@ -145,6 +145,8 @@ describe('order GIG shipping API', () => {
         address: '1 Allen',
         city: 'Ikeja',
         state: 'Lagos',
+        country: 'Nigeria',
+        countryCode: 'NG',
         phone: '08012345678',
         name: 'Recipient Name',
       },
@@ -164,6 +166,8 @@ describe('order GIG shipping API', () => {
       preview: true,
     });
     expect(body.receiver).not.toHaveProperty('name');
+    expect(body.receiver).not.toHaveProperty('country');
+    expect(body.receiver).not.toHaveProperty('countryCode');
   });
 
   it('preserves server missing-field details on quote errors', async () => {

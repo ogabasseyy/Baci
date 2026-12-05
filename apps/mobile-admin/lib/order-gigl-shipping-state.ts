@@ -128,6 +128,8 @@ export function toCompleteOrderGiglReceiver(
     ...(draft.name ? { name: draft.name } : {}),
     ...(draft.city ? { city: draft.city } : {}),
     ...(draft.state ? { state: draft.state } : {}),
+    ...(draft.country ? { country: draft.country } : {}),
+    ...(draft.countryCode ? { countryCode: draft.countryCode } : {}),
     phone,
     ...pin,
   };

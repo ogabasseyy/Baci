@@ -18,6 +18,41 @@ const storedAddress = {
   state: 'Lagos',
 };
 
+it('replaces explicit foreign country metadata when confirming a Nigerian saved address', () => {
+  expect(
+    planOrderGiglAddressSave(
+      {
+        customer_name: 'Buyer',
+        shipping_address: {
+          country: 'United Kingdom',
+          countryCode: 'GB',
+          country_code: 'GB',
+        },
+      },
+      {
+        address: 'Example Road',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 'Nigeria',
+        countryCode: 'NG',
+        phone: '08012345678',
+        name: 'Delivery Contact',
+      }
+    )
+  ).toEqual({
+    kind: 'save',
+    shippingAddress: {
+      address: 'Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      country: 'Nigeria',
+      countryCode: 'NG',
+      phone: '08012345678',
+      name: 'Delivery Contact',
+    },
+  });
+});
+
 it('stores the selected saved-address recipient instead of the buyer', () => {
   expect(
     planOrderGiglAddressSave(

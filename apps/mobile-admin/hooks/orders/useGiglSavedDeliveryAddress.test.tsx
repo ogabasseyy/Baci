@@ -77,6 +77,8 @@ describe('useGiglSavedDeliveryAddress', () => {
         address: 'Example Road',
         city: 'Port Harcourt',
         state: 'Rivers',
+        country: 'Nigeria',
+        countryCode: 'NG',
         name: 'Delivery Contact',
         phone: '0801 234 5678',
       })
@@ -154,6 +156,8 @@ describe('useGiglSavedDeliveryAddress', () => {
               address: 'Example Road',
               city: 'Test city',
               state: location.state,
+              country: 'Nigeria',
+              countryCode: 'NG',
             }
           : null
       )

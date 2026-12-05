@@ -70,6 +70,8 @@ export interface OrderGiglReceiver {
   name?: string;
   city?: string;
   state?: string;
+  country?: string;
+  countryCode?: string;
   phone: string;
   latitude?: number;
   longitude?: number;
@@ -80,6 +82,8 @@ export interface OrderGiglSelectedPlace {
   name?: string;
   city: string;
   state: string;
+  country?: string;
+  countryCode?: string;
   phone?: string;
   latitude?: number;
   longitude?: number;
@@ -126,9 +130,14 @@ export async function getOrderGiglQuote(
   signal?: AbortSignal,
   preview = false
 ) {
-  // A saved recipient name is written to the order before binding.
-  // The preview API accepts only routing fields in its override.
-  const { name: _name, ...routingAddress } = receiver ?? {};
+  // A saved recipient name and country are written to the order before binding.
+  // The preview API accepts only routing fields in its strict override.
+  const {
+    name: _name,
+    country: _country,
+    countryCode: _countryCode,
+    ...routingAddress
+  } = receiver ?? {};
   const response = await createAuthenticatedFetch(
     `${BASE_URL}/api/orders/${encodeURIComponent(orderId)}/shipping/gigl-quote`,
     {

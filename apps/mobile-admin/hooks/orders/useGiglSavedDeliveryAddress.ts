@@ -57,6 +57,8 @@ export function useGiglSavedDeliveryAddress({
           address: saved.address,
           city: saved.city,
           state: saved.state,
+          country: 'Nigeria',
+          countryCode: 'NG',
           ...(saved.full_name ? { name: saved.full_name } : {}),
           ...(saved.phone ? { phone: saved.phone } : {}),
         },

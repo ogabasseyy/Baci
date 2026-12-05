@@ -51,14 +51,19 @@ describe('order-gigl-address-draft', () => {
     );
   });
 
-  it('replaces stale city, state and pin when a place has none', () => {
-    const next = applySelectedPlace(picked, {
-      address: 'Somewhere',
-      city: '',
-      state: '',
-    });
+  it('replaces stale city, state, country and pin when a place has none', () => {
+    const next = applySelectedPlace(
+      { ...picked, country: 'United Kingdom', countryCode: 'GB' },
+      {
+        address: 'Somewhere',
+        city: '',
+        state: '',
+      }
+    );
     expect(next).toEqual({ address: 'Somewhere', city: '', state: '' });
     expect('latitude' in next).toBe(false);
+    expect('country' in next).toBe(false);
+    expect('countryCode' in next).toBe(false);
   });
 
   it('uses the phone attached to a saved place and preserves the draft phone otherwise', () => {

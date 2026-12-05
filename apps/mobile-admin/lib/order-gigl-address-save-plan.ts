@@ -95,6 +95,25 @@ export function planOrderGiglAddressSave(
     next.name = name;
     changed = true;
   }
+  const country = sanitizeText(receiver.country ?? '', 100);
+  if (country && country !== trimmed(stored.country)) {
+    next.country = country;
+    changed = true;
+  }
+  const nextCountryCode = sanitizeText(
+    receiver.countryCode ?? '',
+    10
+  ).toUpperCase();
+  if (
+    nextCountryCode &&
+    (nextCountryCode !==
+      trimmed(stored.countryCode ?? stored.country_code).toUpperCase() ||
+      'country_code' in next)
+  ) {
+    next.countryCode = nextCountryCode;
+    delete next.country_code;
+    changed = true;
+  }
   const { latitude, longitude } = receiver;
   if (latitude !== undefined && longitude !== undefined) {
     if (

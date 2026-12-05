@@ -1,3 +1,4 @@
+import type { StorefrontAgentUiEvent } from '@baci/shared/contracts/storefront-agent-ui';
 import type Ionicons from '@react-native-vector-icons/ionicons';
 import type { Href } from 'expo-router';
 import type { ComponentProps } from 'react';
@@ -9,6 +10,9 @@ export interface ChatMessage {
   role: 'user' | 'model';
   text: string;
   timestamp: Date;
+  events?: StorefrontAgentUiEvent[];
+  verifiedSources?: string[];
+  shoppingState?: string;
 }
 
 export interface ChatWidgetProps {

@@ -1,5 +1,5 @@
-const BUDGET_CUE =
-  /\b(?:under|below|budget(?:\s+(?:of|is))?|within|less\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)/giu;
+import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
+
 const AMOUNT =
   /^\s*(?:(₦|ngn\s*|n(?=\d))\s*)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(million|thousand|[km]))?(?:\s*(naira|ngn|₦))?(?![\p{L}\p{N}_]|[,.]\d)/iu;
 const SYMBOL_CODES: Readonly<Record<string, string>> = {
@@ -178,9 +178,8 @@ export function analyzeFastCatalogBudget(
   let ambiguousCurrency = false;
   let unsupportedCurrency = false;
 
-  for (const cue of text.matchAll(new RegExp(BUDGET_CUE.source, 'giu'))) {
-    const start = cue.index;
-    const tail = text.slice(start + cue[0].length);
+  for (const { amountSpan, phrase, start } of getFastCatalogBudgetCues(text)) {
+    const tail = text.slice(start + phrase.length);
     const prefixCurrency = currencyToken(tail);
     const amountTail = tail.slice(prefixCurrency?.length ?? 0);
     const amount = AMOUNT.exec(amountTail);
@@ -208,7 +207,7 @@ export function analyzeFastCatalogBudget(
         malformedMultiplier?.[0].length ||
         rawSuffixCurrency?.length ||
         0);
-    const modelMax = /^max\b/i.test(cue[0]) && isProductModelMax(text, start);
+    const modelMax = /^max\b/i.test(phrase) && isProductModelMax(text, start);
     if (modelMax) {
       if (
         amount &&
@@ -248,7 +247,7 @@ export function analyzeFastCatalogBudget(
     );
     if (wrongCurrency) unsupportedCurrency = true;
     if (
-      /^between\b/i.test(cue[0]) ||
+      /^between\b/i.test(phrase) ||
       range ||
       !amount ||
       wrongCurrency ||
@@ -257,8 +256,8 @@ export function analyzeFastCatalogBudget(
       invalid = true;
       // Keep a range in the query so its lower bound cannot be discarded by a
       // later maximum. Other incomplete cues can be superseded by an answer.
-      if (!/^between\b/i.test(cue[0]) && !range)
-        spans.push({ start, end: start + cue[0].length + consumed });
+      if (!/^between\b/i.test(phrase) && !range)
+        spans.push({ start, end: start + phrase.length + consumed });
       continue;
     }
     const value = Number(amount[2].replaceAll(',', ''));
@@ -270,14 +269,14 @@ export function analyzeFastCatalogBudget(
     const limit = value * multiplier;
     if (!Number.isFinite(limit) || limit <= 0 || limit > 1_000_000_000_000) {
       invalid = true;
-      spans.push({ start, end: start + cue[0].length + consumed });
+      spans.push({ start, end: start + phrase.length + consumed });
       continue;
     }
     price = {
       amount: limit,
-      exclusive: /^(?:under|below|less\s+than)$/i.test(cue[0]),
+      exclusive: /^(?:under|below|less\s+than)$/i.test(phrase),
     };
-    spans.push({ start, end: start + cue[0].length + consumed });
+    spans.push(amountSpan(consumed));
   }
 
   const fragments: string[] = [];

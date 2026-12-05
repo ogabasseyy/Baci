@@ -1,5 +1,5 @@
 import {
-  ACCESSORY_SIGNAL,
+  hasAccessorySignal,
   normalizeCatalogModelPunctuation,
   normalizeCatalogSearchNouns,
 } from './fast-catalog-language';
@@ -103,7 +103,7 @@ export function catalogMatchesModel(
         }
       } else {
         const clause = suffix.split(/\b(?:with|and|including)\b|[,;]/i, 1)[0];
-        if (clause.length > 120 || ACCESSORY_SIGNAL.test(clause)) {
+        if (clause.length > 120 || hasAccessorySignal(clause)) {
           ambiguous = true;
           return [];
         }

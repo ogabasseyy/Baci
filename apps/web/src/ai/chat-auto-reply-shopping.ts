@@ -3,7 +3,7 @@ import 'server-only';
 import { requiresProductSelection } from '@baci/shared/lib';
 import { withCartLimit, withNarrowDownNudge } from '@/ai/chat-auto-reply-nudge';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
-import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
+import type { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteToolCollector } from '@/ai/ekaette-chatwoot-tools';
 import { findNamedEkaetteProduct } from '@/ai/ekaette-product-research';
@@ -97,6 +97,7 @@ export async function buildShoppingAutoReplyOutcome(input: {
   checkoutEnabled: boolean;
   canGuidePaySmallSmall: boolean;
   toolCollector?: EkaetteToolCollector;
+  searchCatalog: typeof handleSearchProducts;
 }): Promise<Extract<ChatAutoReplyResult, { ok: true }>> {
   const {
     object,
@@ -162,7 +163,7 @@ export async function buildShoppingAutoReplyOutcome(input: {
       query && !initialProduct
         ? findNamedEkaetteProduct(
             query,
-            (await withLookupDeadline(handleSearchProducts({ query }))).products
+            (await input.searchCatalog({ query })).products
           )
         : undefined;
     const product = initialProduct ?? fallbackProduct;
@@ -221,16 +222,15 @@ export async function buildShoppingAutoReplyOutcome(input: {
     object.intent !== 'other';
   const recommended =
     object.intent === 'discover' || object.intent === 'recommend';
+  const { catalogCategory } = object;
   const catalog =
     shoppingEnabled &&
     recommended &&
-    object.catalogCategory &&
+    catalogCategory &&
     !allKnownProducts.some(
-      (product) => product.category?.toLowerCase() === object.catalogCategory
+      (product) => product.category?.toLowerCase() === catalogCategory
     )
-      ? await withLookupDeadline(
-          handleSearchProducts({ query: '', category: object.catalogCategory })
-        )
+      ? await input.searchCatalog({ query: '', category: catalogCategory })
       : search;
   const { cards, comparisonCard } = resolveAutoReplyCardsAndComparison({
     canShowCards: Boolean(canShowCards),

@@ -146,6 +146,8 @@ export function AgentUiEventRenderer({ events }: AgentUiEventRendererProps) {
               const availableProduct = product.manageStock
                 ? { ...product, quantity: outstandingQuantity, stock: Math.max(0, (product.stock ?? 0) - cartQuantity) }
                 : { ...product, quantity: outstandingQuantity };
+              const optionsRequired = needsSelection(product);
+              const quantityUnknown = product.manageStock && product.stock === null;
               const isOutOfStock =
                 availableProduct.manageStock && (availableProduct.stock ?? 0) <= 0;
 
@@ -205,12 +207,12 @@ export function AgentUiEventRenderer({ events }: AgentUiEventRendererProps) {
                     >
                       View product
                     </Link>
-                    {needsSelection(product) ? (
+                    {optionsRequired || quantityUnknown ? (
                       <Link
                         className="flex items-center justify-center rounded-lg bg-[var(--store-primary)] px-2 py-2 text-center text-xs font-semibold text-[var(--store-primary-foreground)]"
                         href={href}
                       >
-                        Choose options
+                        {optionsRequired ? 'Choose options' : 'Check availability'}
                       </Link>
                     ) : (
                       <button

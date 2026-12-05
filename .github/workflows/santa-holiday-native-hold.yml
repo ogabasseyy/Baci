@@ -113,8 +113,12 @@ jobs:
           apps/mobile-storefront/stores/ui-store.ts
           apps/web/public/campaigns/santa-savings-illustration.webp
           apps/web/src/ai/chat-auto-reply.santa.test.ts
+          apps/web/src/app/(storefront)/[slug]/black-friday/page.test.ts
+          apps/web/src/app/(storefront)/[slug]/black-friday/page.tsx
           apps/web/src/app/(storefront)/[slug]/santa-savings/page.test.tsx
           apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx
+          apps/web/src/app/(storefront)/ogabassey/black-friday-countdown.test.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-black-friday-page.test.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-black-friday-page.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday-home-banners.module.css
           apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday-home-banners.test.tsx

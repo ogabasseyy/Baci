@@ -10,15 +10,14 @@ const savingsIllustration = require('@/assets/images/campaigns/santa-savings-ill
 export function HomeSantaBanners() {
   const { phase, showSavingsBanner } = useSantaHoliday();
   if (phase === 'off') return null;
+  const wishesOpen = phase === 'wishes';
 
   return (
     <View style={styles.banners}>
       <SantaBanner
-        title="Santa is Coming"
+        title={wishesOpen ? 'Christmas Wishes' : 'Santa is Coming'}
         subtitle={
-          phase === 'wishes'
-            ? 'Send your wish to Santa'
-            : 'Wishes open 25 December'
+          wishesOpen ? 'Send your wish to Santa' : 'Wishes open 25 December'
         }
         href="/santa"
         artwork={santaHead}

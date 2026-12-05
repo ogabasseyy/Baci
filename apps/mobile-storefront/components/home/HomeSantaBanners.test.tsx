@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { HomeSantaBanners } from './HomeSantaBanners';
 
 const mockPush = jest.fn();
@@ -39,10 +39,26 @@ it('keeps the regular Santa banner after the savings promotion ends', () => {
   render(<HomeSantaBanners />);
   expect(
     screen.getByRole('button', {
-      name: 'Santa is Coming, Send your wish to Santa',
+      name: 'Christmas Wishes, Send your wish to Santa',
     })
   ).toBeTruthy();
   expect(screen.queryByText('Santa Savings Challenge')).toBeNull();
+});
+
+it('updates the wish title at midnight in Lagos while Savings stays visible', () => {
+  jest.setSystemTime(new Date('2026-12-24T22:59:59Z'));
+  render(<HomeSantaBanners />);
+  expect(screen.getByText('Santa is Coming')).toBeTruthy();
+
+  act(() => jest.advanceTimersByTime(1_000));
+
+  fireEvent.press(
+    screen.getByRole('button', {
+      name: 'Christmas Wishes, Send your wish to Santa',
+    })
+  );
+  expect(mockPush).toHaveBeenCalledWith('/santa');
+  expect(screen.getByText('Santa Savings Challenge')).toBeTruthy();
 });
 
 it('hides holiday banners outside December and for other merchants', () => {

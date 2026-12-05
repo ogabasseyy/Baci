@@ -29,9 +29,8 @@ export function OgabasseyBlackFridayPage(props: BlackFridayPageProps) {
             <p className={styles.preview}>Sample lineup</p>
           ) : null}
           <h1 className={styles.title}>
-            Santa is <span className={styles.accent}>Coming</span>
+            Santa <span className={styles.accent}>Season</span>
           </h1>
-          <BlackFridayCountdown />
           <div className={styles.heroDetails}>
             <Suspense fallback={null}>
               <BlackFridayHeroDetails lineup={lineup} />
@@ -71,6 +70,7 @@ export async function BlackFridayHeroDetails({ lineup }: { lineup: Lineup }) {
 
   return (
     <>
+      <BlackFridayCountdown />
       <p className={styles.description}>
         Find your next upgrade in our festive Santa lineup.
       </p>

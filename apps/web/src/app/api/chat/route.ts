@@ -19,7 +19,6 @@
  */
 
 import { headers } from 'next/headers';
-import z from 'zod';
 import { checkRateLimit } from '@/ai/provider';
 import { withChatTenantHeader } from '@/app/api/chat/chat-tenant';
 import { negotiateChatAgentUiResponse } from '@/app/api/chat/negotiate-chat-agent-ui-response';
@@ -55,27 +54,10 @@ import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
+import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
+import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
-
-const chatRequestSchema = z.object({
-  messages: z
-    .array(
-      z.object({
-        role: z.enum(['user', 'assistant', 'system']),
-        content: z.string().min(1).max(10000),
-      })
-    )
-    .min(1)
-    .max(50),
-  sessionId: z
-    .string()
-    .trim()
-    .min(16)
-    .max(128)
-    .regex(/^[A-Za-z0-9:_-]+$/)
-    .optional(),
-});
 
 export async function POST(req: Request) {
   try {
@@ -119,7 +101,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const validation = chatRequestSchema.safeParse(body);
+    const validation = agenticChatRequestSchema.safeParse(body);
     if (!validation.success) {
       return new Response(
         JSON.stringify({
@@ -133,11 +115,9 @@ export async function POST(req: Request) {
     const { messages, sessionId: providedSessionId } = validation.data;
     const sessionId = providedSessionId || generateChatSessionId(clientIp);
 
-    // The chat tools self-resolve this same tenant; resolving here fails the
-    // whole request closed (503) instead of letting providers run unscoped,
-    // and attests the resolving tenant on every response below. The lookup
-    // shares the request-wide deadline so a stalled dependency cannot push
-    // the handler past maxDuration before the providers start.
+    // Resolve and attest the chat tenant before a provider can run.
+    const cartCardsEnabled =
+      req.headers.get(storefrontAgentUiContract.viewOnlyCartHeader) !== '1';
     const tenant = await withTimeout(
       resolveAgenticChatTenant(req),
       remainingRouteMs(),
@@ -163,7 +143,8 @@ export async function POST(req: Request) {
       chatProvider,
       remainingRouteMs
     );
-    if (fastResponse) return fastResponse;
+    if (fastResponse)
+      return withChatTenantHeader(fastResponse, tenant.merchantSlug);
     const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
     const shouldTryOllama =
       chatProvider === 'auto' || chatProvider === 'ollama';
@@ -187,6 +168,7 @@ export async function POST(req: Request) {
           model: chatModel,
           messages: buildChatMessages(sanitizedMessages, chatModel, {
             checkoutEnabled: tenant.agenticCheckoutEnabled,
+            cartCardsEnabled,
             currency: getCurrencyConfig(undefined, tenant.currencyCode),
             merchantName: tenant.businessName,
             toolsEnabled: false,
@@ -219,6 +201,7 @@ export async function POST(req: Request) {
       if (ollamaBaseUrl) {
         const response = await runOllamaChat(req, sanitizedMessages, {
           agenticCheckoutEnabled: tenant.agenticCheckoutEnabled,
+          cartCardsEnabled,
           baseUrl: ollamaBaseUrl,
           model: getAiChatModel(),
           basicAuth: getOllamaBasicAuth(),
@@ -245,6 +228,7 @@ export async function POST(req: Request) {
         messages: sanitizedMessages,
         abortSignal: req.signal,
         agenticCheckoutEnabled: tenant.agenticCheckoutEnabled,
+        cartCardsEnabled,
         currency: getCurrencyConfig(undefined, tenant.currencyCode),
         merchantName: tenant.businessName,
         sessionId,

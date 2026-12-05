@@ -1,13 +1,14 @@
 import type { AiChatProvider } from '@/env';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
 import { tryFastCatalogResponse } from './fast-catalog-response';
+import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
 import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
 import { runOgabasseyConversation } from './ogabassey-conversation';
 import { buildOgabasseyOrderAction } from './ogabassey-order-action';
+import { tryOgabasseyPhoneResponse } from './ogabassey-phone-response';
 import {
   createClientClosedRequestResponse,
   createStaticChatFallbackResponse,
@@ -44,9 +45,11 @@ export async function tryOgabasseyPreferredResponse(
     }
     const action = buildOgabasseyOrderAction(messages);
     if (action) {
+      const supportsOrderActions =
+        request.headers.get('x-baci-chat-order-actions') === '1';
       const response = new Response(
         'You can securely view your order and payment status or request a cancellation from your account. Choose an order and confirm before any cancellation.' +
-          (acceptsAgentUi(request)
+          (supportsOrderActions
             ? ''
             : '\n\nhttps://ogabassey.com/account/orders'),
         {
@@ -56,7 +59,7 @@ export async function tryOgabasseyPreferredResponse(
           },
         }
       );
-      if (request.headers.get('x-baci-chat-order-actions') === '1') {
+      if (supportsOrderActions) {
         response.headers.set('x-baci-chat-action', action);
       }
       return withChatTenantHeader(
@@ -73,6 +76,18 @@ export async function tryOgabasseyPreferredResponse(
         ),
         tenant.merchantSlug
       );
+    }
+    const phoneHistory = commerceContext.isolateHistory
+      ? getOgabasseyShoppingHistory(messages)
+      : messages;
+    if (!resolveOgabasseyCommerceContext(phoneHistory).guarded) {
+      const phone = await tryOgabasseyPhoneResponse(
+        request,
+        phoneHistory,
+        tenant,
+        remainingRouteMs()
+      );
+      if (phone) return phone;
     }
   }
 
@@ -139,9 +154,7 @@ export async function tryOgabasseyPreferredResponse(
   const catalogAgent = await runOgabasseyCatalogAgent({
     abortSignal: request.signal,
     chatProvider: provider,
-    currencyCode: tenant.currencyCode,
-    merchantName: tenant.businessName,
-    merchantSlug: tenant.merchantSlug,
+    tenant,
     messages,
     timeoutMs: remainingRouteMs(),
   });

@@ -1,3 +1,8 @@
+import {
+  emptySearchRefinements,
+  getRefinedSearchArgs,
+  readRefinedSearchRows,
+} from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CHAT_PRODUCT_PROJECTION } from '@/ai/chat-product-projection';
 import {
@@ -23,8 +28,13 @@ async function resolveChatCatalogTenant(): Promise<AgenticChatTenant | null> {
   return await resolveAgenticChatTenant();
 }
 
-function createChatCatalogSupabaseClient(): ChatToolSupabaseClient {
-  return createPublicClient({ clientInfo: 'baci-chat-catalog' });
+function createChatCatalogSupabaseClient(
+  signal?: AbortSignal
+): ChatToolSupabaseClient {
+  return createPublicClient({
+    clientInfo: 'baci-chat-catalog',
+    ...(signal ? { signal } : {}),
+  });
 }
 
 // ============================================
@@ -52,29 +62,53 @@ function orderProductsByRankedIds<T extends { id: string }>(
 }
 
 export async function handleSearchProducts(
-  params: SearchProductsParams
+  params: SearchProductsParams,
+  resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
+  signal?: AbortSignal,
+  priceSource: 'parent-price' | 'ranked-option-price' = 'parent-price'
 ): Promise<{ products: ChatProductResult[]; total: number }> {
-  const tenant = await resolveChatCatalogTenant();
+  const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return { products: [], total: 0 };
 
-  const supabase = createChatCatalogSupabaseClient();
+  const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
   const searchText = buildChatSearchText(params);
-  let ranked: Awaited<ReturnType<typeof searchStorefrontProducts>> | null =
-    null;
+  let ranked: Pick<
+    Awaited<ReturnType<typeof searchStorefrontProducts>>,
+    'productIds' | 'count'
+  > | null = null;
 
   if (searchText) {
     try {
-      ranked = await searchStorefrontProducts({
-        supabase,
-        filters: {
-          maxPrice: params.maxPrice ?? null,
-          minPrice: params.minPrice ?? null,
-        },
-        limit: 10,
-        merchantId,
-        query: searchText,
-      });
+      const { maxPrice, minPrice } = params;
+      if (
+        priceSource === 'ranked-option-price' &&
+        (maxPrice !== undefined || minPrice !== undefined)
+      ) {
+        const { data, error } = await supabase.rpc(
+          'search_storefront_products_refined',
+          getRefinedSearchArgs(
+            merchantId,
+            searchText,
+            { ...emptySearchRefinements(), maxPrice, minPrice },
+            10
+          )
+        );
+        if (error) throw error;
+        const matches = readRefinedSearchRows(data);
+        ranked = {
+          productIds: matches.map(({ productId }) => productId),
+          count: matches[0]?.total ?? 0,
+        };
+      } else {
+        ranked = await searchStorefrontProducts({
+          supabase,
+          filters: { maxPrice: maxPrice ?? null, minPrice: minPrice ?? null },
+          limit: 10,
+          merchantId,
+          query: searchText,
+        });
+      }
     } catch (error) {
       console.error('[Chat Tools] Search ranking error:', error);
       throw new Error('Catalog search temporarily unavailable');
@@ -96,12 +130,15 @@ export async function handleSearchProducts(
     query = query.in('id', ranked.productIds);
   }
 
-  // Apply price filters
-  if (params.maxPrice !== undefined) {
-    query = query.lte('price', params.maxPrice);
-  }
-  if (params.minPrice !== undefined) {
-    query = query.gte('price', params.minPrice);
+  // Phone shopping rechecks the matching option on the product page. The
+  // parent price can be higher or lower than the ranked variant/offer price.
+  if (!ranked || priceSource === 'parent-price') {
+    if (params.maxPrice !== undefined) {
+      query = query.lte('price', params.maxPrice);
+    }
+    if (params.minPrice !== undefined) {
+      query = query.gte('price', params.minPrice);
+    }
   }
 
   const { data, error, count } = await query;
@@ -124,12 +161,14 @@ export async function handleSearchProducts(
 // ============================================
 
 export async function handleGetProductDetails(
-  params: GetProductDetailsParams
+  params: GetProductDetailsParams,
+  resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
+  signal?: AbortSignal
 ): Promise<ChatProductResult | null> {
-  const tenant = await resolveChatCatalogTenant();
+  const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return null;
 
-  const supabase = createChatCatalogSupabaseClient();
+  const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
 
   try {
@@ -160,12 +199,14 @@ export async function handleGetProductDetails(
 // ============================================
 
 export async function handleGetRecommendations(
-  params: GetRecommendationsParams
+  params: GetRecommendationsParams,
+  resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
+  signal?: AbortSignal
 ): Promise<ChatProductResult[]> {
-  const tenant = await resolveChatCatalogTenant();
+  const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return [];
 
-  const supabase = createChatCatalogSupabaseClient();
+  const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
 
   try {

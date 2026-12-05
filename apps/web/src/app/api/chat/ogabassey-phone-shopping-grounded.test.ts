@@ -173,3 +173,24 @@ it.each([
   expect(findProduct.mock.calls).toEqual([[selected.id], [selected.id]]);
   expect(search).not.toHaveBeenCalled();
 });
+
+it('applies a bare coverage question to the referenced phone’s budget', async () => {
+  const phone = { ...phones[1], price: 550000 };
+  const reply = await answerPhoneShopping({
+    messages: [...ask('Show me an iPhone 16'), ...ask('Will ₦500k cover?')],
+    currency: 'NGN',
+    search: async () => [phone],
+    inspect: async (slug) => ({
+      name: phone.name,
+      slug,
+      currency: 'NGN',
+      price: phone.price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.text).toContain(
+    'no matching option meets your ₦500,000 budget'
+  );
+  expect(reply?.events).toEqual([]);
+});

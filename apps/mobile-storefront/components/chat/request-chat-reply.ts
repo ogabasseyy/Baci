@@ -92,12 +92,13 @@ export async function requestChatReply({
       };
 
       const previous = history.findLast((message, index) => {
-        if (message.role !== 'model' || message.id.startsWith('error-'))
-          return false;
+        if (message.role !== 'model') return false;
+        // A catalog outage can still acknowledge an updated selection.
+        if (message.shoppingState) return true;
+        if (message.id.startsWith('error-')) return false;
         const preceding = history[index - 1];
         return Boolean(
-          message.shoppingState ||
-            message.events?.length ||
+          message.events?.length ||
             preceding?.role !== 'user' ||
             !isStorefrontShoppingAcknowledgement(preceding.text)
         );

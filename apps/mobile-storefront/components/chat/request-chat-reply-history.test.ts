@@ -112,3 +112,53 @@ it.each([
     retained ? previous : undefined
   );
 });
+
+it.each([
+  '%7Bnew256GB%7D',
+  undefined,
+])('uses state from an unavailable reply only when the server supplied it: %s', async (updatedState) => {
+  const previous = '%7Bold128GB%7D';
+  const fetchReply = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'x-baci-santa-merchant-slug': 'ogabassey' }),
+    text: async () => 'Here is the current price.',
+  });
+  global.fetch = fetchReply;
+  await requestChatReply({
+    createMessageId: (prefix) => `${prefix}-next`,
+    history: [
+      {
+        id: 'ai-128',
+        role: 'model',
+        text: 'The 128 GB choice.',
+        timestamp: new Date(),
+        shoppingState: previous,
+      },
+      {
+        id: 'user-256',
+        role: 'user',
+        text: 'Do you have the 256 GB one?',
+        timestamp: new Date(),
+      },
+      {
+        id: 'error-256',
+        role: 'model',
+        text: 'I couldn’t check the catalog right now.',
+        timestamp: new Date(),
+        shoppingState: updatedState,
+      },
+    ],
+    messageText: 'How much is it?',
+    onReply: jest.fn(),
+    santaMode: false,
+    scrollToBottom: jest.fn(),
+    setIsLoading: jest.fn(),
+    setMessages: jest.fn(),
+  });
+  const payload = fetchReply.mock.calls[0][1];
+  expect(payload.headers['x-baci-shopping-state']).toBe(
+    updatedState ?? previous
+  );
+  expect(payload.body).not.toContain('couldn’t check the catalog');
+});

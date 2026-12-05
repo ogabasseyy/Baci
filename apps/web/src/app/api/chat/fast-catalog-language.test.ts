@@ -119,6 +119,10 @@ describe('catalog conversation language', () => {
 
 it('routes a phone cover to accessories but a budget that will cover a phone to phones', () => {
   const categories = [{ slug: 'accessories' }, { slug: 'smartphones' }];
+  expect(hasCatalogProductCue('Will ₦500k cover?')).toBe(false);
+  expect(
+    resolveCatalogCategory('Will ₦500k cover?', categories)
+  ).toBeUndefined();
   expect(
     resolveCatalogCategory('Will ₦500,000 cover an iPhone 15?', categories)
   ).toEqual(categories[1]);

@@ -1,7 +1,7 @@
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import {
-  ACCESSORY_SIGNAL,
+  hasAccessorySignal,
   LAPTOP_SIGNAL,
   normalizeCatalogModelPunctuation,
   TABLET_SIGNAL,
@@ -132,7 +132,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     let pending = parsePhoneOptions('');
     for (const prior of turns.slice(0, -1).reverse()) {
       if (
-        ACCESSORY_SIGNAL.test(prior.content) ||
+        hasAccessorySignal(prior.content) ||
         LAPTOP_SIGNAL.test(prior.content) ||
         TABLET_SIGNAL.test(prior.content)
       ) {

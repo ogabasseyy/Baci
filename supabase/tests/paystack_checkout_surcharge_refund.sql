@@ -54,6 +54,10 @@ BEGIN
   END IF;
   SELECT id INTO STRICT v_payment FROM public.transactions WHERE gateway_reference = v_ref;
   PERFORM public.complete_order_gateway_payment(v_payment,v_order,v_capture,'fixture-webhook',NULL);
+  IF public.create_payment_transaction(v_merchant,v_order,100,'NGN','paystack',
+    v_ref,0,99,'fixture-surcharge-shopper@example.invalid','Synthetic shopper') IS DISTINCT FROM v_payment THEN
+    RAISE EXCEPTION 'no-subaccount checkout did not recover its canonical Paystack payment';
+  END IF;
   IF (SELECT gateway_response->>'baci_paystack_checkout_customer_fee_minor'
     FROM public.transactions WHERE id = v_payment) IS DISTINCT FROM '157' THEN
     RAISE EXCEPTION 'capture did not acquire the certified fee proof';

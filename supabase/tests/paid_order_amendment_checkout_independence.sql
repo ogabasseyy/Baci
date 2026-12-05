@@ -70,7 +70,7 @@ BEGIN
 
   -- Disabling capture must preserve an already-open checkout claim.
   UPDATE private.paid_order_amendment_config
-  SET checkout_capture_enabled = true, paystack_integration_id = 987
+  SET checkout_capture_enabled = true, integration_wallet_checkout = true, paystack_integration_id = 987
   WHERE merchant_id = merchant;
   BEGIN
     PERFORM public.create_payment_transaction(merchant,paid_order,1000,'NGN','paystack',
@@ -84,8 +84,8 @@ BEGIN
   VALUES (tracked_order,merchant,tracked_order::text,'online_store','NGN','unpaid',
     'pending',1000,1000,0,proof);
   IF public.claim_checkout_for_paid_order_amendment(
-    tracked_order,proof,'paystack','BAC-ORIGINAL0001','NGN',100000
-  ) IS DISTINCT FROM 'claimed' THEN
+    tracked_order,proof,'paystack_no_subaccount','BAC-ORIGINAL0001','NGN',100000
+  ) IS DISTINCT FROM 'claimed_integration' THEN
     RAISE EXCEPTION 'legacy checkout capture could not open a claim';
   END IF;
   UPDATE private.paid_order_amendment_config

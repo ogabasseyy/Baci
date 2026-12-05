@@ -32,7 +32,8 @@ BEGIN
   FOR SHARE;
   v_capture_enabled := FOUND;
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('baci_order_payment:' || p_order_id::text, 0));
-  -- The claim row is removed when a pending payment takes over the checkout fence.
+  -- A pending payment inherits the claim fence under the canonical paystack gateway.
+  -- paystack_no_subaccount is a claim route, and both routes persist paystack.
   v_checkout_held := EXISTS (SELECT 1 FROM private.paid_order_amendments WHERE order_id = p_order_id)
     OR EXISTS (SELECT 1 FROM private.paid_order_checkout_claims WHERE order_id = p_order_id)
     OR EXISTS (

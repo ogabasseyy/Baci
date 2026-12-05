@@ -1,4 +1,4 @@
--- Only an already-bound Paystack checkout can resume initialization on a paid order.
+-- Both Paystack claim routes use the canonical paystack gateway for paid recovery.
 DROP FUNCTION IF EXISTS public.create_payment_transaction(
   uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb);
 CREATE OR REPLACE FUNCTION public.create_payment_transaction(

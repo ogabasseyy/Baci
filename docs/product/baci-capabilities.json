@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-05T21:52:01Z",
-  "source_revision": "fbda86b7bbb1560f0975353e19748b7db63a6297",
-  "evidence_digest": "a1a58cb0c943645bc9977b7c2cc6c827eefa4dbeceb503408c7405c4278cd7ac",
-  "claims_digest": "38f4863fa4d2572c25d17c4fb5d74c12b4b622fc632cbf4446fe1230ed350005",
+  "reviewed_at": "2026-12-05T21:59:51Z",
+  "source_revision": "558732c8f2e4f481020cda45f54050c5a3008c61",
+  "evidence_digest": "c73eb196f97438d97d4aa409a85d62db0c498be515030d7543761aa71071ac45",
+  "claims_digest": "00f942526c3a57f1a757697eab0b3c32626ced78238caa7a30f5afed28578fa7",
   "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after the merchant-recorded difference path. No production capability promotion.",
   "capabilities": [
     {

@@ -156,6 +156,31 @@ describe('streamSantaReply', () => {
     expect(options.onCartAction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['200 characters after trimming', ` ${'x'.repeat(200)} `, 'x'.repeat(200)],
+    [
+      '201 characters',
+      'x'.repeat(201),
+      'Santa is taking a break. You can still ask us a question.',
+    ],
+  ])('handles a wish notice with %s', async (_case, message, expected) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { code: 'SANTA_WISHES_NOT_OPEN', message },
+          { status: 409 }
+        )
+      )
+    );
+    const { messages, options } = makeOptions();
+
+    await streamSantaReply(options);
+
+    expect(messages[0]?.content).toBe(expected);
+    expect(options.onCartAction).not.toHaveBeenCalled();
+  });
+
   it('throws without dispatching cart actions when Santa errors', async () => {
     vi.stubGlobal(
       'fetch',

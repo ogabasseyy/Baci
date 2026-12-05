@@ -25,8 +25,6 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   const colors = Colors[colorScheme ?? 'light'];
   const { phase } = useSantaHoliday();
   const showSantaAvatar = phase !== 'off';
-  const wishesOpen = phase === 'wishes';
-  const openLabel = wishesOpen ? 'Open Santa wishes' : 'Open chat assistant';
   const pathname = usePathname();
   const previousPathnameRef = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -85,7 +83,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   const { proactiveMsg, nudgeFadeAnim, dismissNudge } =
     useProactiveNudge(isChatOpen);
 
-  const santaMode = wishesOpen && chatMode === 'wish';
+  const santaMode = phase === 'wishes' && chatMode === 'wish';
 
   // Check if chat should be hidden on current screen or if dismissed by user
   const shouldHide = isChatDismissed || isChatHiddenRoute(pathname);
@@ -111,8 +109,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
     if (Platform.OS === 'ios') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
-    if (wishesOpen) openChat(undefined, 'wish');
-    else openChat();
+    openChat();
   }
 
   const fabStyle = [
@@ -204,9 +201,11 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
           <GestureDetector gesture={composedGesture}>
             <View
               accessibilityRole="button"
-              accessibilityLabel={`${openLabel}. Drag to move.`}
+              accessibilityLabel="Open chat assistant. Drag to move."
               accessibilityHint="Double tap to open chat, or drag to reposition"
-              accessibilityActions={[{ name: 'activate', label: openLabel }]}
+              accessibilityActions={[
+                { name: 'activate', label: 'Open chat assistant' },
+              ]}
               onAccessibilityTap={handleOpen}
               onAccessibilityAction={(event) => {
                 if (event.nativeEvent.actionName === 'activate') {
@@ -224,7 +223,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
               style={fabStyle}
               onPress={handleOpen}
               accessibilityRole="button"
-              accessibilityLabel={`${openLabel}. Drag to move.`}
+              accessibilityLabel="Open chat assistant. Drag to move."
               accessibilityHint="Double tap to open chat"
             >
               {fabContent}

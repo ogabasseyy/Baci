@@ -166,6 +166,14 @@ describe('Ogabassey holiday storefront', () => {
     ).toBeVisible();
     expect(screen.getByText(/December 7–25, 2026/)).toBeVisible();
     expect(
+      screen.getByText(
+        'Enrollment opens at midnight on December 7, Lagos time.'
+      )
+    ).toBeVisible();
+    expect(
+      screen.queryByText(/^New shoppers can join\./)
+    ).not.toBeInTheDocument();
+    expect(
       screen.getByRole('link', { name: 'Open challenge in the app' })
     ).toHaveAttribute('href', 'ogabassey://wallet/savings/santa');
     expect(screen.getByRole('link', { name: 'App Store' })).toHaveAttribute(
@@ -176,6 +184,21 @@ describe('Ogabassey holiday storefront', () => {
       'href',
       'https://play.google.com/store/apps/details?id=com.ogabassey.store'
     );
+  });
+
+  it('shows enrollment as open at midnight Lagos on December 7', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-06T23:00:00Z'));
+    render(<OgabasseySantaSavingsDetails pathPrefix="/ogabassey" />);
+
+    expect(screen.getByRole('heading', { name: 'How to join' })).toBeVisible();
+    expect(screen.getByText(/^New shoppers can join\./)).toBeVisible();
+    expect(
+      screen.queryByText(/Enrollment opens at midnight/)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Santa campaign enquiries' })
+    ).toHaveAttribute('href', '/ogabassey/black-friday#wishes');
   });
 
   it('keeps existing plans accessible from the public Savings page after closure', () => {

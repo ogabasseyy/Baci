@@ -192,12 +192,15 @@ describe('Ogabassey holiday chat', () => {
     expect(useChat).toHaveBeenLastCalledWith(false);
   });
 
-  it('keeps explicit enquiries regular when wishes have opened', () => {
+  it('keeps the festive launcher available for ordinary enquiries when wishes are open', () => {
     jest.setSystemTime(new Date('2026-12-24T23:00:00Z'));
     const { rerender } = render(<ChatWidget />);
     expect(useChat).toHaveBeenLastCalledWith(false);
-    fireEvent.press(screen.getByRole('button', { name: /open santa wishes/i }));
-    expect(mockOpenChat).toHaveBeenCalledWith(undefined, 'wish');
+    expect(screen.getByTestId('santa-head-fab')).toBeTruthy();
+    fireEvent.press(
+      screen.getByRole('button', { name: /open chat assistant/i })
+    );
+    expect(mockOpenChat).toHaveBeenCalledWith();
 
     mockChatMode = 'wish';
     rerender(<ChatWidget />);

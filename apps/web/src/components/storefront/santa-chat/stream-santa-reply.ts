@@ -1,3 +1,4 @@
+import { SANTA_WISH_WINDOW_NOTICE_MAX_LENGTH } from '@baci/shared/lib/santa-holiday';
 import type { Dispatch, SetStateAction } from 'react';
 import { readSantaMerchantSlug } from './read-santa-merchant-slug';
 import { parseSantaActions } from './types';
@@ -37,11 +38,12 @@ async function readClosedWishNotice(
     return null;
   }
 
-  return 'message' in body &&
-    typeof body.message === 'string' &&
-    body.message.trim() &&
-    body.message.length <= 200
-    ? body.message
+  const message =
+    'message' in body && typeof body.message === 'string'
+      ? body.message.trim()
+      : '';
+  return message && message.length <= SANTA_WISH_WINDOW_NOTICE_MAX_LENGTH
+    ? message
     : 'Santa is taking a break. You can still ask us a question.';
 }
 

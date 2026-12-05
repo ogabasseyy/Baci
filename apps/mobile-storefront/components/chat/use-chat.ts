@@ -1,4 +1,5 @@
 import { stripSantaActions } from '@baci/shared/lib';
+import { SANTA_WISH_WINDOW_NOTICE_MAX_LENGTH } from '@baci/shared/lib/santa-holiday';
 import type { FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -107,7 +108,7 @@ async function requestChatReply({
             if (
               failure?.code === 'SANTA_WISHES_NOT_OPEN' &&
               message.length > 0 &&
-              message.length <= 240
+              message.length <= SANTA_WISH_WINDOW_NOTICE_MAX_LENGTH
             ) {
               throw new SantaWishesUnavailable(message);
             }

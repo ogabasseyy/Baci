@@ -8,12 +8,17 @@ import {
 } from '@/config/platform';
 import { asRoute } from '@/lib/routes';
 
+// The announced opening is midnight on December 7 in Africa/Lagos.
+const savingsChallengeOpen = Date.parse('2026-12-06T23:00:00Z');
+
 export function OgabasseySantaSavingsDetails({
   pathPrefix,
 }: {
   pathPrefix: string;
 }) {
-  const ended = hasSantaSavingsChallengeEnded();
+  const now = new Date();
+  const upcoming = now.getTime() < savingsChallengeOpen;
+  const ended = hasSantaSavingsChallengeEnded(now);
   return (
     <section
       aria-labelledby="santa-savings-heading"
@@ -33,7 +38,9 @@ export function OgabasseySantaSavingsDetails({
           <p>
             {ended
               ? 'The challenge has ended. You can still view your plan in Wallet.'
-              : 'Pick a device and save towards it in the Ogabassey app.'}
+              : upcoming
+                ? 'Enrollment opens at midnight on December 7, Lagos time.'
+                : 'Pick a device and save towards it in the Ogabassey app.'}
           </p>
         </div>
         <Image
@@ -48,7 +55,9 @@ export function OgabasseySantaSavingsDetails({
       <div className="mt-7 space-y-4">
         {ended ? null : (
           <>
-            <h2 className="font-semibold text-xl">How to join</h2>
+            <h2 className="font-semibold text-xl">
+              {upcoming ? 'How to join when enrollment opens' : 'How to join'}
+            </h2>
             <ol className="list-decimal space-y-2 pl-6">
               <li>
                 Sign in to the Ogabassey app and open the challenge in Wallet.
@@ -62,7 +71,12 @@ export function OgabasseySantaSavingsDetails({
                 app.
               </li>
             </ol>
-            <p>New shoppers can join. Auto-debit is off for this challenge.</p>
+            <p>
+              {upcoming
+                ? 'New shoppers can join once enrollment opens.'
+                : 'New shoppers can join.'}{' '}
+              Auto-debit is off for this challenge.
+            </p>
           </>
         )}
         <div className="flex flex-wrap items-center gap-3">

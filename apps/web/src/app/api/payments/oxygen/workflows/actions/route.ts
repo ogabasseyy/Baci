@@ -6,6 +6,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { logOxygenActionFailure } from '@/lib/payments/oxygen/action-error-logging';
 import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import {
   OxygenActiveLoanPreflightError,
@@ -223,15 +224,15 @@ export async function POST(request: NextRequest) {
       { headers }
     );
   } catch (failure) {
+    logOxygenActionFailure(
+      input.submission.command.action,
+      input.submission.workflowId,
+      failure
+    );
     if (
       failure instanceof OxygenActiveLoanPreflightError ||
       failure instanceof OxygenActionPreflightError
-    ) {
-      console.error('oxygen_workflow_action_preflight_rejected', {
-        action: input.submission.command.action,
-        workflowId: input.submission.workflowId,
-        code: failure.code,
-      });
+    )
       return NextResponse.json(
         {
           code: failure.code,
@@ -240,7 +241,6 @@ export async function POST(request: NextRequest) {
         },
         { status: 409, headers }
       );
-    }
     if (failure instanceof OxygenPaymentOriginUnverifiedError)
       return NextResponse.json(
         { code: oxygenPaymentOriginCode, error: oxygenPaymentOriginMessage },
@@ -290,24 +290,6 @@ export async function POST(request: NextRequest) {
         { status: 409, headers }
       );
     // Do not echo provider payloads, tokens, documents, OTPs or private DB errors.
-    console.error('oxygen_workflow_action_failed', {
-      action: input.submission.command.action,
-      workflowId: input.submission.workflowId,
-      errorKind:
-        failure instanceof OxygenProviderFailure
-          ? `provider_${failure.outcome}`
-          : failure instanceof Error &&
-              failure.message === 'Untrusted hosted link'
-            ? 'untrusted_hosted_link'
-            : 'unexpected_error',
-      ...(failure instanceof OxygenProviderFailure
-        ? {
-            operation: failure.diagnostic?.operation,
-            httpStatus: failure.diagnostic?.httpStatus,
-            code: failure.code,
-          }
-        : {}),
-    });
     return NextResponse.json(
       {
         error:

@@ -6,6 +6,10 @@ import {
   oxygenProviderStateSchema,
   oxygenRuntimeSubmissionSchema,
 } from '@/schemas/oxygen-runtime';
+import {
+  classifyOxygenExecutionError,
+  OxygenActionExecutionError,
+} from './action-error-logging';
 import { OxygenActionPreflightError } from './action-preflight-error';
 import { OxygenActiveLoanPreflightError } from './booking-rejection';
 import { oxygenLocalValidationDiagnostic } from './local-validation-diagnostic';
@@ -178,10 +182,11 @@ export async function performOxygenAction(
       failure.code
     )
       throw failure;
-    throw new Error(
+    throw new OxygenActionExecutionError(
       execution.uncertain()
         ? 'Provider result requires reconciliation'
-        : 'Action failed; please check the details and try again'
+        : 'Action failed; please check the details and try again',
+      classifyOxygenExecutionError(failure, execution.uncertain(), diagnostic)
     );
   }
   // A failed durable write leaves executing intent in place; never send again.

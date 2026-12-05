@@ -43,6 +43,20 @@ BEGIN
   BEGIN
     UPDATE public.quiz_question_variants SET answer_key_hash=changed_answer_hash
       WHERE id=pinned_variant;
+    RAISE EXCEPTION 'authoring unexpectedly bypassed the original column ACL';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'permission denied for table quiz_events' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+
+  -- The existing variant SELECT policy references quiz_events.contract_version.
+  -- Supply that prerequisite only inside this rolled-back authoring fixture.
+  GRANT SELECT (contract_version) ON public.quiz_events TO authenticated;
+  SET LOCAL ROLE authenticated;
+
+  BEGIN
+    UPDATE public.quiz_question_variants SET answer_key_hash=changed_answer_hash
+      WHERE id=pinned_variant;
     RAISE EXCEPTION 'a prepared question answer key was writable';
   EXCEPTION WHEN SQLSTATE 'QZ060' THEN NULL;
   END;

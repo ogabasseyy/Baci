@@ -138,6 +138,20 @@ describe('OgabasseyV2AboutUs', () => {
     expect(within(story).queryByText(/photographed in/i)).toBeNull();
   });
 
+  it('serves all five built-in photos directly from the versioned media CDN', () => {
+    render(<OgabasseyV2AboutUs merchant={{ slug: 'ogabassey' }} />);
+
+    const photos = screen.getAllByRole('img').filter((photo) =>
+      photo.getAttribute('src')?.includes('ikeja-')
+    );
+    expect(photos).toHaveLength(5);
+    for (const photo of photos) {
+      expect(photo.getAttribute('src')).toMatch(
+        /^https:\/\/cdn\.ogabassey\.com\/core-assets\/storefront\/ogabassey\/ikeja-[a-z-]+2023-[a-f0-9]{12}\.webp$/
+      );
+    }
+  });
+
   it('prefers an Ogabassey merchant-configured headquarters photo', () => {
     render(
       <OgabasseyV2AboutUs

@@ -7,14 +7,13 @@ import { generateSlug } from '@/lib/seo-utils';
 import { ExpectedBrandAuthorityInventoryRejectionError } from '@/lib/storefront-category/brand-authority-inventory-rejection';
 import { brandAuthorityPublicData } from '@/lib/storefront-category/brand-authority-public-data';
 import { isBrandAuthorityProductInStock } from '@/lib/storefront-category/brand-authority-stock-filter';
-import { brandAuthorityTaxonomy } from '@/lib/storefront-category/brand-authority-taxonomy';
 import type { BrandAuthorityEntry } from '@/lib/storefront-category/category-hub-types';
 import { getCachedBrandAuthorityCategory } from '@/lib/storefront-category/get-cached-brand-authority-category';
 import {
   BRAND_AUTHORITY_ELIGIBILITY_SELECT,
-  type BrandAuthorityEligibilityRow,
   hydrateProjectedBrandAuthorityStock,
 } from './projected-brand-authority-stock';
+import { readBrandAuthorityPage } from './read-brand-authority-page';
 
 export { BRAND_AUTHORITY_PRODUCT_LIMIT } from '@/lib/storefront-category/brand-authority-product-limit';
 export const BRAND_AUTHORITY_MAX_QUERY_PAGES = 20;
@@ -79,6 +78,9 @@ export function matchesBrandAuthorityCategory(
 
 /** Optional enrichment must prove a complete pool within a fixed work budget. */
 export interface BrandAuthorityInventoryBudget {
+  /** Single-brand PDPs can check category and inventory in one request.
+   * Multi-brand article reads share the cached category lookup instead. */
+  joinCategory?: boolean;
   maxProducts: number;
   timeoutMs: number;
 }
@@ -147,7 +149,7 @@ async function readInventory(
   ) {
     throw new Error('Invalid brand authority inventory budget');
   }
-  if (budget) {
+  if (budget && !budget.joinCategory) {
     const category = await getCachedBrandAuthorityCategory(
       merchantId,
       categorySlug,
@@ -177,47 +179,23 @@ async function readInventory(
     page++
   ) {
     signal?.throwIfAborted();
-    const brandQueryValues = brandAuthorityTaxonomy.getBrandQueryValues(entry);
-    const baseQuery = supabase
-      .from('products')
-      .select(productSelect)
-      .eq('merchant_id', merchantId)
-      .eq('status', 'active');
-    const brandQuery =
-      brandQueryValues.length === 1
-        ? baseQuery
-            .or('is_parent.eq.true,parent_product_id.is.null')
-            .ilike('brand', brandQueryValues[0])
-        : baseQuery.or(
-            brandQueryValues
-              .flatMap((value) => [
-                `and(is_parent.eq.true,brand.ilike.${value})`,
-                `and(parent_product_id.is.null,brand.ilike.${value})`,
-              ])
-              .join(',')
-          );
-    // PostgREST's default left embed filters anchor rows and keeps every parent.
-    const scopedQuery = budget
-      ? brandQuery
-          .eq('inventory_anchor.merchant_id', merchantId)
-          .eq('inventory_anchor.is_inventory_anchor', true)
-      : brandQuery;
-    const { data, error } = await scopedQuery
-      .order('updated_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(
-        from,
-        budget ? budget.maxProducts : from + BRAND_AUTHORITY_QUERY_PAGE_SIZE - 1
-      );
-
+    const rawProducts = await readBrandAuthorityPage(supabase, {
+      merchantId,
+      categorySlug,
+      entry,
+      from,
+      size: budget ? budget.maxProducts + 1 : BRAND_AUTHORITY_QUERY_PAGE_SIZE,
+      select: productSelect,
+      projected: Boolean(budget),
+      joinCategory: budget?.joinCategory ?? false,
+    });
     signal?.throwIfAborted();
-
-    if (error) {
-      throw error;
+    if (!rawProducts) {
+      return {
+        ok: false as const,
+        errorMessage: 'Brand authority category unavailable',
+      };
     }
-
-    const rawProducts = (data ??
-      []) as unknown as BrandAuthorityEligibilityRow[];
     // Deterministic oversized pools resolve inside 'use cache' via the
     // maxProducts + 1 row probe (range(0, maxProducts)) without a COUNT(*) scan.
     // Because budget.maxProducts (300) is below PostgREST's 1000-row cap and

@@ -46,7 +46,7 @@ describe('PDP hub eligibility adapter', () => {
       'merchant-1',
       'smartphones',
       expect.objectContaining({ brandKey: 'apple' }),
-      { maxProducts: 300, timeoutMs: 1000 }
+      { maxProducts: 300, timeoutMs: 1000, joinCategory: true }
     );
     expect(products[0]?.condition).toBe('new');
     const destinations = resolveEligibleCategoryHubDestinations({
@@ -121,6 +121,8 @@ describe('PDP hub eligibility adapter', () => {
       })),
     });
     expect((await load(input))[0].product_key_specs).toMatchObject({
+      battery_mah: null,
+      has_ois: null,
       chipset: 'A18',
     });
   });

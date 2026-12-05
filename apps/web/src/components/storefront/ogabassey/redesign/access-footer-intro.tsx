@@ -25,6 +25,9 @@ export function AccessFooterIntro({
         .oa-footer-intro p,.oa-store-reviews p{line-height:1.6}.oa-footer-kicker{font-size:11px;text-transform:uppercase;letter-spacing:.12em}
         .oa-footer-intro>a{padding:16px 24px;border-radius:99px;background:var(--store-primary,#c52228);color:var(--store-primary-text,#fff);white-space:nowrap;font-weight:700}
         .oa-footer-green{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:20px}.oa-footer-green svg{color:#27804b;flex-shrink:0}
+        .oa-review-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:18px 0 8px}
+        .oa-review-actions button{min-height:44px;padding:10px 20px;border-radius:99px;background:var(--store-primary,#c52228);color:var(--store-primary-text,#fff);font-weight:700}
+        .oa-review-actions a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:4px}
         .oa-store-review-list{display:flex;gap:16px;overflow-x:auto;margin-top:24px;scroll-snap-type:x proximity;padding-bottom:12px}
         .oa-store-review-list article{flex:0 0 min(320px,85vw);padding:24px;border:1px solid var(--ogabassey-border,#ddd);border-radius:20px;scroll-snap-align:start;background:var(--ogabassey-surface,var(--store-background,#fff))}
         .oa-store-review-list blockquote{margin:16px 0;font-size:14px;line-height:1.6}.oa-store-review-list a{font-size:13px;text-decoration:underline;text-underline-offset:4px}

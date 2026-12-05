@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { AccessFooterIntro } from './access-footer-intro';
@@ -9,27 +9,50 @@ vi.mock('next/link', () => import('../pages/home-link.test-support'));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('connected store reviews', () => {
-  it('only fetches when the shopper approaches the review section', async () => {
-    let notify: IntersectionObserverCallback | undefined;
-    const observer = { observe: vi.fn(), disconnect: vi.fn() };
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(callback: IntersectionObserverCallback) {
-        notify = callback;
-        return observer;
-      }
+  it('makes no request on mount and reuses the displayed reviews when reopened', async () => {
+    const fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        rating: 4.7,
+        totalReviews: 12,
+        reviews: [],
+        attributions: [],
+      }),
     });
-    const fetch = vi.fn().mockResolvedValue({ ok: false });
     vi.stubGlobal('fetch', fetch);
     render(<AccessStoreReviews placeId="ChIJ-test" />);
-    expect(observer.observe).toHaveBeenCalledWith(screen.getByRole('region', { name: 'Store reviews from Google' }));
     expect(fetch).not.toHaveBeenCalled();
-    await act(async () => {
-      notify?.([{ isIntersecting: false } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
-      expect(fetch).not.toHaveBeenCalled();
-      notify?.([{ isIntersecting: true } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
-    });
+    const toggle = screen.getByRole('button', { name: 'Show Google reviews' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(await screen.findByText('4.7 / 5')).toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.getByText('4.7 / 5')).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.getByText('4.7 / 5')).toBeVisible();
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(observer.disconnect).toHaveBeenCalled();
+  });
+
+  it('aborts a pending request and resets the disclosure when the place changes', () => {
+    const fetch = vi.fn().mockReturnValue(new Promise(() => {}));
+    vi.stubGlobal('fetch', fetch);
+    const view = render(<AccessStoreReviews placeId="ChIJ-first" />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show Google reviews' })
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Loading Google reviews'
+    );
+    view.rerender(<AccessStoreReviews placeId="ChIJ-second" />);
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('button', { name: 'Show Google reviews' })
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining('ChIJ-second')
+    );
   });
 
   it('uses the merchant place ID, preserves attribution and includes lower-rated feedback', async () => {
@@ -54,8 +77,16 @@ describe('connected store reviews', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<AccessStoreReviews placeId="ChIJ-test" />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show Google reviews' })
+    );
     expect(await screen.findByText('Delivery could improve.')).toBeVisible();
-    expect(screen.getByRole('img', { name: 'A customer profile photo' })).toHaveAttribute('src', 'https://lh3.googleusercontent.com/customer-photo');
+    expect(
+      screen.getByRole('img', { name: 'A customer profile photo' })
+    ).toHaveAttribute(
+      'src',
+      'https://lh3.googleusercontent.com/customer-photo'
+    );
     expect(screen.getByRole('img', { name: '3 out of 5 stars' })).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/google-places/reviews?placeId=ChIJ-test',
@@ -67,7 +98,14 @@ describe('connected store reviews', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false });
     vi.stubGlobal('fetch', fetchMock);
     render(<AccessStoreReviews placeId="ChIJ-test" />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show Google reviews' })
+    );
+    expect(
+      await screen.findByText(/Google reviews are unavailable/)
+    ).toHaveAttribute('role', 'status');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(
       screen.getByRole('link', { name: 'Read reviews on Google Maps ↗' })
     ).toHaveAttribute(
@@ -85,10 +123,10 @@ describe('connected store reviews', () => {
         merchant={
           {
             id: 'merchant-id',
-user_id: 'owner-id',
-business_name: 'Ogabassey',
-business_type: 'electronics',
-feature_settings: {
+            user_id: 'owner-id',
+            business_name: 'Ogabassey',
+            business_type: 'electronics',
+            feature_settings: {
               google_reviews_enabled: false,
               google_place_id: 'ChIJ-test',
             },

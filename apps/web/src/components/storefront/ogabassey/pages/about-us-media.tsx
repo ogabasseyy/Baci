@@ -5,19 +5,19 @@ import './about-us-media.css';
 
 const ikejaOfficeGallery = [
   {
-    src: '/ogabassey/about/ikeja-team-talk-2023.webp',
+    src: 'https://cdn.ogabassey.com/core-assets/storefront/ogabassey/ikeja-team-talk-2023-0ecb9bf2bb93.webp',
     alt: 'An Ogabassey team member speaking during the office gathering',
     width: 900,
     height: 601,
   },
   {
-    src: '/ogabassey/about/ikeja-team-meeting-2023.webp',
+    src: 'https://cdn.ogabassey.com/core-assets/storefront/ogabassey/ikeja-team-meeting-2023-4966e9cc43f8.webp',
     alt: 'The Ogabassey team seated together at the Ikeja office',
     width: 900,
     height: 600,
   },
   {
-    src: '/ogabassey/about/ikeja-team-group-2023.webp',
+    src: 'https://cdn.ogabassey.com/core-assets/storefront/ogabassey/ikeja-team-group-2023-ea662be1d4b5.webp',
     alt: 'The Ogabassey team posing together in the office',
     width: 900,
     height: 600,
@@ -133,6 +133,7 @@ export function AboutUsMedia({
               <li key={photo.src}>
                 <Image
                   src={photo.src}
+                  unoptimized={showIkejaGallery}
                   alt={photo.alt}
                   width={photo.width}
                   height={photo.height}

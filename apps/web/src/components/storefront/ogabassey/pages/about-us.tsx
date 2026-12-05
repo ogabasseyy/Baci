@@ -147,7 +147,8 @@ export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({ merchant }) => {
             {showOfficePhotos && (
               <Image
                 className="oga-about-office-team"
-                src="/ogabassey/about/ikeja-team-2023.webp"
+                unoptimized
+                src="https://cdn.ogabassey.com/core-assets/storefront/ogabassey/ikeja-team-2023-215c0d3b0d86.webp"
                 alt="The Ogabassey team in Ikeja"
                 width={1280}
                 height={854}
@@ -159,7 +160,8 @@ export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({ merchant }) => {
               {showOfficePhotos ? (
                 <Image
                   className="oga-about-office-detail"
-                  src="/ogabassey/about/ikeja-office-2023.webp"
+                  unoptimized
+                  src="https://cdn.ogabassey.com/core-assets/storefront/ogabassey/ikeja-office-2023-31cff88cab3d.webp"
                   alt="Inside the Ogabassey Ikeja office"
                   width={480}
                   height={360}

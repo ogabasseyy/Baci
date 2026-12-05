@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { logOxygenActionFailure } from '@/lib/payments/oxygen/action-error-logging';
+import { logOxygenActionOutcome } from '@/lib/payments/oxygen/action-outcome-logging';
 import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import {
   OxygenActiveLoanPreflightError,
@@ -186,7 +187,7 @@ export async function POST(request: NextRequest) {
       input.file
     );
     if (
-      input.submission.command.action === 'refresh_payment_setup' &&
+      command.action === 'refresh_payment_setup' &&
       snapshot.state.paymentComplete &&
       snapshot.state.setupComplete
     ) {
@@ -205,13 +206,11 @@ export async function POST(request: NextRequest) {
       if (confirmed)
         await connection.completePaidActivation(
           await connection.worker(),
-          input.submission.workflowId
+          workflowId
         );
-      snapshot = await readOxygenSnapshot(
-        userClient,
-        input.submission.workflowId
-      );
+      snapshot = await readOxygenSnapshot(userClient, workflowId);
     }
+    logOxygenActionOutcome(command.action, workflowId, snapshot);
     return NextResponse.json(
       {
         ...oxygenSnapshotForClient(

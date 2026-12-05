@@ -6,9 +6,11 @@ export const shoppingStateSchema = z.strictObject({
   version: z.literal(1),
   targets: z
     .array(
-      shoppingPlanSchema.shape.targets.element.extend({
-        unverifiedRequirements: z.literal(true).optional(),
-      })
+      shoppingPlanSchema.shape.targets.element
+        .omit({ optionEvidence: true })
+        .extend({
+          unverifiedRequirements: z.literal(true).optional(),
+        })
     )
     .max(2),
   budget: shoppingPlanSchema.shape.budget,

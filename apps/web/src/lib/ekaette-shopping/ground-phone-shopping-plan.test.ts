@@ -24,6 +24,70 @@ const lookup: ShoppingPlan = {
   budget: null,
 };
 
+it('honors a preference expressed naturally without matching only the nearest word', () => {
+  const latest =
+    'I need enough room for school. 256 GB would suit me pretty well on the iPhone 15.';
+  const grounded = groundPhoneShoppingPlan({
+    latest,
+    plan: {
+      ...lookup,
+      targets: [
+        {
+          ...phone,
+          storage: [256],
+          optionEvidence: { storage: '256 GB would suit me pretty well' },
+        },
+      ],
+    },
+  });
+  expect(grounded?.targets[0].storage).toEqual([256]);
+});
+
+it('does not replace a direct selection with a quote about the shopper’s older phone', () => {
+  const latest = 'My old phone had 64 GB. I want a 256 GB iPhone 15.';
+  const grounded = groundPhoneShoppingPlan({
+    latest,
+    plan: {
+      ...lookup,
+      targets: [
+        {
+          ...phone,
+          storage: [64],
+          optionEvidence: { storage: 'My old phone had 64 GB' },
+        },
+      ],
+    },
+  });
+  expect(grounded?.targets[0].storage).toEqual([256]);
+});
+
+it.each([
+  ['Black Friday is coming. Is the iPhone 15 in stock?', { colors: ['black'] }],
+  [
+    'Does the iPhone 15 camera capture green birds well?',
+    { colors: ['green'] },
+  ],
+  [
+    'Is an iPhone 15 in stock for my new job?',
+    { conditions: ['new' as const] },
+  ],
+  ['My old phone had 64GB. Do you have the iPhone 15?', { storage: [64] }],
+  [
+    'Do you have the iPhone 15? I worked on open box packaging.',
+    { conditions: ['open_box' as const] },
+  ],
+])('does not turn incidental wording into a proposed catalog constraint in %s', (latest, proposed) => {
+  const grounded = groundPhoneShoppingPlan({
+    latest,
+    plan: { ...lookup, targets: [{ ...phone, ...proposed }] },
+  });
+  expect(grounded?.targets[0]).toMatchObject({
+    colors: [],
+    storage: [],
+    conditions: [],
+  });
+});
+
 it('keeps an exact configuration for clients that send only the transcript', () => {
   const latest = 'How much is it?';
   const historyIntent = resolvePhoneIntent([

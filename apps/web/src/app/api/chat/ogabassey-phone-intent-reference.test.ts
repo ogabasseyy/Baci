@@ -4,6 +4,36 @@ import { resolvePhoneIntent } from './ogabassey-phone-intent';
 const user = (content: string) => ({ role: 'user' as const, content });
 
 it.each([
+  'Is the iPhone 15 available for Black Friday?',
+  'The sky is blue. Is the iPhone 15 in stock?',
+  'Does the iPhone 15 camera capture green birds well?',
+  'Is an iPhone 15 in stock for my new job?',
+  'My old phone had 64GB. Do you have the iPhone 15?',
+])('keeps incidental wording out of deterministic inventory filters in %s', (question) => {
+  const intent = resolvePhoneIntent([user(question)]);
+  expect(intent?.targets).toEqual(['iphone 15']);
+  expect(intent?.selectionFor('iphone 15', 0)).toMatchObject({
+    colors: [],
+    storage: [],
+    conditions: [],
+  });
+});
+
+it('keeps a requested full finish and prevents an exclusion from becoming a positive match', () => {
+  const finish = resolvePhoneIntent([
+    user('Do you have an iPhone 15 in Frosted Coral?'),
+  ]);
+  expect(finish?.selectionFor('iphone 15', 0).colors).toEqual([
+    'frosted coral',
+  ]);
+  const exclusion = resolvePhoneIntent([
+    user('Which iPhone 15 colours are there besides black?'),
+  ]);
+  expect(exclusion?.unsupportedSelection).toBe(true);
+  expect(exclusion?.selectionFor('iphone 15', 0).colors).toEqual([]);
+});
+
+it.each([
   'Compare it with iPhone 16 256GB',
   'Compare iPhone 16 256GB with that one',
 ])('compares two configurations of the same phone across turns: %s', (text) => {

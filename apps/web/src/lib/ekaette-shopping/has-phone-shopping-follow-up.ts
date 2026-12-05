@@ -1,5 +1,5 @@
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
-import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import { parseRequestedPhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 
 const SHOPPING_CUE =
   /\b(?:how much|price|costs?|stock(?![ -]+market\b)|availability|available|left in store|capacity|storage|colou?rs?|condition|finishes|under warranty|worth (?:it|buying)|buys?|compare|comparison|vs\.?|versus|cheaper|cheapest|value for money|recommend\w*|pick|prefer|budget|afford|options?|(?:the )?(?:first|second|former|latter) (?:one|phone|model|option))\b/i;
@@ -37,7 +37,8 @@ export function hasPhoneShoppingFollowUp(text: string) {
   )
     return true;
   if (QUESTION_START.test(question)) return false;
-  const { storage, colors, conditions, cleared } = parsePhoneOptions(question);
+  const { storage, colors, conditions, cleared } =
+    parseRequestedPhoneOptions(question);
   return Boolean(
     storage.length || colors.length || conditions.length || cleared?.length
   );

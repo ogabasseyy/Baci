@@ -37,7 +37,7 @@ export function hasUnsupportedPhoneSelection(
     /\b(?:grade[ -]+[a-d]\b|(?:mint|excellent|good|fair|poor)\s+condition\b)/i.test(
       text
     ) ||
-    /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|refurbished)\b/i.test(
+    /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|besides|other\s+than|refurbished)\b/i.test(
       requirement
     ) ||
     (/\bwithout\b/i.test(requirement) &&

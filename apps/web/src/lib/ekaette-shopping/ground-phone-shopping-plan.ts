@@ -6,7 +6,11 @@ import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenc
 import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/has-shared-phone-comparison-options';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
-import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import {
+  hasRequestedPhoneFinish,
+  parsePhoneOptions,
+  parseRequestedPhoneOptions,
+} from '@/app/api/chat/ogabassey-phone-options';
 import {
   type ShoppingPlan,
   shoppingPlanSchema,
@@ -14,6 +18,10 @@ import {
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { referencesPreviousComparison } from './preserve-shopping-budgets';
+import {
+  phoneOptionWords,
+  readPhoneOptionEvidence,
+} from './read-phone-option-evidence';
 
 const FIRST = /\b(?:the first|first (?:one|phone|model|option)|former)\b/i;
 const SECOND = /\b(?:the second|second (?:one|phone|model|option)|latter)\b/i;
@@ -35,32 +43,25 @@ function exactModel(text: string) {
     : undefined;
 }
 
-function words(text: string) {
-  return ` ${text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .replace(/\bgrey\b/g, 'gray')
-    .trim()} `;
-}
-
 function groundedColors(text: string, parsed: string[], proposed: string[]) {
-  const clause = words(text);
+  const clause = phoneOptionWords(text);
   const explicit = proposed.filter((color) => {
-    const phrase = words(color);
+    const phrase = phoneOptionWords(color);
     const recognized = parsePhoneOptions(color).colors.includes(color);
     return (
       phrase.trim() &&
       clause.includes(phrase) &&
-      (!recognized || parsed.includes(color))
+      (parsed.includes(color) ||
+        (!recognized && hasRequestedPhoneFinish(text, color)))
     );
   });
   // Do not turn a word inside a full finish into an alternative finish.
   const remaining = explicit.reduce(
-    (unmatched, color) => unmatched.replaceAll(words(color), ' '),
+    (unmatched, color) => unmatched.replaceAll(phoneOptionWords(color), ' '),
     clause
   );
   return [
-    ...parsed.filter((color) => remaining.includes(words(color))),
+    ...parsed.filter((color) => remaining.includes(phoneOptionWords(color))),
     ...explicit,
   ];
 }
@@ -219,19 +220,29 @@ export function groundPhoneShoppingPlan({
           historySelection)
         : undefined;
       const clause = clauseFor(index);
-      const options = parsePhoneOptions(clause);
+      const options = parseRequestedPhoneOptions(clause);
+      const evidenced = readPhoneOptionEvidence(clause, target);
       const requestedColors = groundedColors(
         clause,
         options.colors,
         target.colors
       );
+      const explicitStorage = options.storage.length
+        ? options.storage
+        : evidenced.storage;
+      const explicitColors = requestedColors.length
+        ? requestedColors
+        : evidenced.colors;
+      const explicitConditions = options.conditions.length
+        ? options.conditions
+        : evidenced.conditions;
       const storage = targetFields.storage.safeParse(
         options.cleared?.includes('storage')
           ? []
           : [
               ...new Set(
-                options.storage.length
-                  ? options.storage
+                explicitStorage.length
+                  ? explicitStorage
                   : previousTarget?.storage
               ),
             ]
@@ -241,16 +252,14 @@ export function groundPhoneShoppingPlan({
           ? []
           : [
               ...new Set(
-                requestedColors.length
-                  ? requestedColors
-                  : previousTarget?.colors
+                explicitColors.length ? explicitColors : previousTarget?.colors
               ),
             ]
       );
       const conditions = options.cleared?.includes('conditions')
         ? []
-        : (options.conditions.length
-            ? options.conditions
+        : (explicitConditions.length
+            ? explicitConditions
             : (previousTarget?.conditions ?? [])
           ).filter(isCondition);
       return {

@@ -18,7 +18,10 @@ import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection'
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
-import { parsePhoneOptions } from './ogabassey-phone-options';
+import {
+  parsePhoneOptions,
+  parseRequestedPhoneOptions,
+} from './ogabassey-phone-options';
 import { shouldDeferPhoneIntent } from './should-defer-phone-intent';
 
 const COMPARE =
@@ -106,7 +109,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       : undefined;
   const displayedPhone = displayed === 'multiple' ? undefined : displayed;
   if (displayedPhone && !models.length) models.push(displayedPhone.model);
-  const refinements = parsePhoneOptions(latest);
+  const refinements = parseRequestedPhoneOptions(latest);
   const referencesPhone =
     DETAIL.test(latest) ||
     CATALOG_LOOKUP.test(latest) ||
@@ -190,7 +193,10 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
           continue;
         }
         priorOrdinal ??= reference;
-        pending = fillMissingOptions(pending, parsePhoneOptions(priorText));
+        pending = fillMissingOptions(
+          pending,
+          parseRequestedPhoneOptions(priorText)
+        );
         inheritedRequests.push(priorText);
         continue;
       }
@@ -236,7 +242,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
             named[0] !== named[1])
           ? previousComparison[selectedIndex]
           : inherited
-        : parsePhoneOptions(priorText);
+        : parseRequestedPhoneOptions(priorText);
       inherited = fillMissingOptions(
         pending,
         fillMissingOptions(priorOptions ?? inherited, inherited)
@@ -282,7 +288,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
       const shared = hasSharedPhoneComparisonOptions(latest);
       if (comparisonClauses && targets.length === 2) {
         const isNamed = index === 1;
-        const options = parsePhoneOptions(comparisonClauses[index]);
+        const options = parseRequestedPhoneOptions(comparisonClauses[index]);
         if (shared && !hasOptions(options)) return selection;
         return isNamed ? options : fillMissingOptions(options, inherited);
       }

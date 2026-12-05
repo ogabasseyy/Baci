@@ -29,6 +29,13 @@ const target = z.strictObject({
   reference: z.number().int().min(0).max(1).optional(),
   budget: budget.nullable().optional(),
   unverifiedRequirements: z.boolean().optional(),
+  optionEvidence: z
+    .strictObject({
+      storage: z.string().trim().min(10).max(160).optional(),
+      colors: z.string().trim().min(10).max(160).optional(),
+      conditions: z.string().trim().min(10).max(160).optional(),
+    })
+    .optional(),
 });
 
 export const shoppingPlanSchema = z.strictObject({

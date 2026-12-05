@@ -1,0 +1,42 @@
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+
+const REFERENCE =
+  /\b(?:it|them|they|both|(?:that|this) (?:one|phone)|(?:first|second|former|latter)(?: (?:one|phone|option|model))?)\b/gi;
+const BETWEEN =
+  /^(?:[\s,/:+–-]*\b(?:a|an|the|apple|and|or|but|in|with|on|is|are|that|must|should|be|available|come|comes|stock|only|please|storage|colou?rs?|condition|capacity|version|option|finish|of)\b)*[\s,/:+–-]*$/i;
+const AFTER =
+  /^(?:\s*[.,!?;:]|\s*$|\s+(?:and|or|but|thanks|please|instead|now|today|currently|in stock|available|(?:of )?storage|capacity|version|variant|finish|colou?rs?|condition|under|below|within|cost|price)\b)/i;
+const STANDALONE =
+  /^(?:[\s.!?,:;+/–-]*\b(?:please|pls|thanks|and|or|in|a|an|the|one|ones|iphone|phone|yes|okay|actually|storage|capacity|condition|colour|color|finish|version|variant)\b)*[\s.!?,:;+/–-]*$/i;
+
+/** Recognize a selection from its attachment to the model or active choice. */
+export function getPhoneOptionAttachment(
+  text: string,
+  omitOptions: (value: string) => string
+) {
+  const subjects = [
+    ...matchOgabasseyPhoneModels(text),
+    ...Array.from(text.matchAll(REFERENCE), ({ index, 0: reference }) => ({
+      start: index,
+      end: index + reference.length,
+    })),
+  ];
+  const standalone = STANDALONE.test(omitOptions(text));
+  return (start: number, end: number): boolean =>
+    standalone ||
+    subjects.some((subject) => {
+      if (end <= subject.start) {
+        const gap = text.slice(end, subject.start);
+        return gap.length <= 48 && BETWEEN.test(omitOptions(gap));
+      }
+      if (start >= subject.end) {
+        const gap = text.slice(subject.end, start);
+        return (
+          gap.length <= 48 &&
+          BETWEEN.test(omitOptions(gap)) &&
+          AFTER.test(omitOptions(text.slice(end, end + 96)))
+        );
+      }
+      return false;
+    });
+}

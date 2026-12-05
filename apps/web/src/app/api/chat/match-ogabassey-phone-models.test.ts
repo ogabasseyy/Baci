@@ -128,3 +128,18 @@ it.each([
     { model, start: 0, end: text.length },
   ]);
 });
+
+it.each([
+  ['iPhone SE 2 128GB', 'iphone se 2020', 11],
+  ['iPhone SE 3 128GB', 'iphone se 2022', 11],
+  ['iPhone SE 128GB', 'iphone se', 9],
+])('separates the SE generation from storage in %s', (text, model, end) => {
+  expect(matchOgabasseyPhoneModels(text)).toEqual([{ model, start: 0, end }]);
+});
+
+it('recognizes the Infinix Zero Flip without a model number', () => {
+  expect(
+    matchOgabasseyPhoneModels('How is the camera on Infinix Zero Flip?')[0]
+      ?.model
+  ).toBe('infinix zero flip');
+});

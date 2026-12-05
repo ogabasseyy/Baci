@@ -69,6 +69,21 @@ it('rejects a foreign storefront response before reading its text', async () => 
   expect(messages[0]).toMatchObject({ id: 'error' });
 });
 
+it('keeps an attested catalog timeout out of the shopping history', async () => {
+  const shopping = { previous: '%7Bprevious%7D', next: '', unavailable: true };
+  const { messages } = await request(
+    'ogabassey',
+    false,
+    undefined,
+    undefined,
+    shopping
+  );
+  expect(messages[0]).toMatchObject({
+    id: 'error',
+    text: 'Here is your price.',
+  });
+});
+
 it.each([
   ['Thanks!', true],
   ['Show me an iPhone 16 instead', false],

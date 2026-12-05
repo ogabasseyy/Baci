@@ -13,6 +13,8 @@ const EXPLICIT_COLORS = new RegExp(
 );
 const TECHNICAL_COLOR_PHRASE =
   /^[\s-]+(?:light|balance|noise|pixels?|levels?|lines?|tint|shift|eye|screen\s+(?:of|issue))\b/i;
+const MONOCHROME_PHOTOGRAPHY =
+  /\bblack(?:[ -]+and[ -]+|\s*&\s*)white\s+(?:photograph\w*|photos?|images?|portraits?)\b/gi;
 const NEW_CONDITION =
   /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/i;
 const USED_CONDITION =
@@ -70,12 +72,15 @@ export function parsePhoneOptions(text: string) {
         : values;
     return storageValues.map((value) => value * (gb ? 1 : 1024));
   });
-  const explicitColors = EXPLICIT_COLORS.exec(text)?.[1];
+  const colorText = text.replace(MONOCHROME_PHOTOGRAPHY, ' ');
+  const explicitColors = EXPLICIT_COLORS.exec(colorText)?.[1];
   const colors = (
     explicitColors
       ? explicitColors.split(new RegExp(COLOR_SEPARATOR, 'iu'))
-      : [...text.matchAll(COLOR)].flatMap((match) =>
-          TECHNICAL_COLOR_PHRASE.test(text.slice(match.index + match[0].length))
+      : [...colorText.matchAll(COLOR)].flatMap((match) =>
+          TECHNICAL_COLOR_PHRASE.test(
+            colorText.slice(match.index + match[0].length)
+          )
             ? []
             : [match[0]]
         )

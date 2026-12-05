@@ -3,7 +3,7 @@ import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 const MODEL =
   /\b(?:iphone\s*(?:[456]s|5c|\d{1,2}(?:e\b)?|xr|xs|x)(?:[ -]*pro[ -]*max\b|\b(?:[ -]+(?:pro|max|plus|mini|air|\d+(?:st|nd|rd|th)\s+gen)\b)?)|(?:samsung\s+)?galaxy\s*(?:[samf]\s*\d{1,2}[se]?|z\s*(?:fold|flip)\s*\d{1,2})(?:[ -]*(?:ultra|plus|fe|edge|lite)\b|\b\+?)|samsung\s+(?:[samf]\s*\d{1,2}[se]?|z\s*(?:fold|flip)\s*\d{1,2})(?:[ -]*(?:ultra|plus|fe|edge|lite)\b|\b\+?)|s\d{2}[ -]*(?:ultra|plus|fe|edge)\b|(?:google\s+)?pixel\s*\d{1,2}(?:a\b)?(?:xl\b|\b(?:[ -]+(?:pro\s+(?:xl|fold)|pro|xl|fold)\b)?))/gi;
 const IPHONE_SE =
-  /\biphone\s*se\b(?:[ -]*\(?[ ]*(?:20\d{2}|\d+(?:st|nd|rd|th)?\s+gen(?:eration)?)\b\)?)?/gi;
+  /\biphone\s*se\b(?:[ -]*\(?[ ]*(?:20\d{2}|\d+(?:st|nd|rd|th)?\s+gen(?:eration)?|[1-3](?!\s*[gt]b\b))\b\)?)?/gi;
 const IPHONE_SE_YEARS: Record<string, string> = {
   '1': '2016',
   '2': '2020',
@@ -19,7 +19,7 @@ const GALAXY_NOTE =
 
 // Require a recognisable phone family and model number for these brands.
 const LOCAL_MODEL =
-  /\b(?:(?:tecno\s+)?(?:camon|spark|pova|phantom\s+[vx])\s*\d{1,3}[a-z]?|(?:infinix\s+)(?:note|hot|smart|zero|gt)\s*\d{1,3}[a-z]?|(?:xiaomi\s+)?(?:redmi(?:\s+note)?\s*\d{1,3}[a-z]?|redmi\s*a\s*\d{1,3}[a-z]?|poco\s*[cfmx]\s*\d{1,3}[a-z]?)|(?:realme|itel)\s+[acgpnst]\s*\d{1,3}[a-z]?)\b(?:[ -]+(?:pro[ -]+plus|ultra|pro|max|plus|lite|premier)\b)?\+?(?:[ -]+[45]g\b)?/gi;
+  /\b(?:(?:tecno\s+)?(?:camon|spark|pova|phantom\s+[vx])\s*\d{1,3}[a-z]?|infinix\s+(?:(?:note|hot|smart|zero|gt)\s*\d{1,3}[a-z]?|zero[ -]+flip)|(?:xiaomi\s+)?(?:redmi(?:\s+note)?\s*\d{1,3}[a-z]?|redmi\s*a\s*\d{1,3}[a-z]?|poco\s*[cfmx]\s*\d{1,3}[a-z]?)|(?:realme|itel)\s+[acgpnst]\s*\d{1,3}[a-z]?)\b(?:[ -]+(?:pro[ -]+plus|ultra|pro|max|plus|lite|premier)\b)?\+?(?:[ -]+[45]g\b)?/gi;
 
 function canonicalModel(value: string): string {
   return value
@@ -49,7 +49,7 @@ function canonicalModel(value: string): string {
     .trim()
     .replace(/^iphone 10$/, 'iphone x')
     .replace(
-      /^iphone se (\d+)(?:st|nd|rd|th)? gen(?:eration)?$/,
+      /^iphone se (\d+)(?:(?:st|nd|rd|th)? gen(?:eration)?)?$/,
       (model, generation: string) =>
         IPHONE_SE_YEARS[generation]
           ? `iphone se ${IPHONE_SE_YEARS[generation]}`

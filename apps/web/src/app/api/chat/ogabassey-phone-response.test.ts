@@ -80,7 +80,7 @@ describe('Ogabassey phone response', () => {
       expect(result?.headers.get('x-baci-santa-merchant-slug')).toBe(
         'ogabassey'
       );
-      expect(result?.headers.get('x-baci-chat-catalog')).toBeNull();
+      expect(result?.headers.get('x-baci-chat-catalog')).toBe('unavailable');
       expect(await result?.text()).toContain(
         'couldn’t check phone prices and stock'
       );

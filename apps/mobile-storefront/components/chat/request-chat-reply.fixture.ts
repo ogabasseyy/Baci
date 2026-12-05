@@ -6,7 +6,12 @@ export async function request(
   rich = false,
   messageText = 'How much is iPhone 11?',
   santaText?: string,
-  shopping?: { previous: string; next: string; interlude?: string }
+  shopping?: {
+    previous: string;
+    next: string;
+    interlude?: string;
+    unavailable?: boolean;
+  }
 ) {
   const body = jest.fn(async () =>
     rich
@@ -45,6 +50,9 @@ export async function request(
     headers: new Headers({
       ...(tenant ? { 'x-baci-santa-merchant-slug': tenant } : {}),
       ...(shopping ? { 'x-baci-shopping-state': shopping.next } : {}),
+      ...(shopping?.unavailable
+        ? { 'x-baci-chat-catalog': 'unavailable' }
+        : {}),
       ...(rich
         ? { 'Content-Type': 'application/vnd.baci.storefront-agent-ui+json' }
         : {}),

@@ -136,6 +136,19 @@ describe('phone catalog options', () => {
     );
   });
 
+  it('separates monochrome photos from a requested device finish', () => {
+    expect(
+      parsePhoneOptions(
+        "Show me an iPhone 15 that's good for black and white photography"
+      ).colors
+    ).toEqual([]);
+    expect(
+      parsePhoneOptions(
+        'A blue iPhone 15 that takes good black-and-white photos'
+      ).colors
+    ).toEqual(['blue']);
+  });
+
   it.each([
     ["Color doesn't matter", ['colors']],
     ["I don't care about storage", ['storage']],

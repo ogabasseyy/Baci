@@ -167,6 +167,9 @@ export async function requestChatReply({
             ? state
             : undefined;
         return {
+          catalogUnavailable:
+            !santaMode &&
+            response.headers.get('x-baci-chat-catalog') === 'unavailable',
           merchantSlug,
           shoppingState,
           text,
@@ -209,7 +212,7 @@ export async function requestChatReply({
           : aiResponseText;
 
       const aiMessage: ChatMessage = {
-        id: createMessageId('ai'),
+        id: createMessageId(chatReply.catalogUnavailable ? 'error' : 'ai'),
         role: 'model',
         text: displayText,
         ...(chatReply.shoppingState

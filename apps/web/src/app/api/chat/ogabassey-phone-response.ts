@@ -67,9 +67,13 @@ export async function tryOgabasseyPhoneResponse(
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',
-            ...(reply.catalogChecked
-              ? { 'x-baci-chat-catalog': 'checked' }
-              : {}),
+            ...(reply.catalogChecked === undefined
+              ? {}
+              : {
+                  'x-baci-chat-catalog': reply.catalogChecked
+                    ? 'checked'
+                    : 'unavailable',
+                }),
           },
         }
       ),

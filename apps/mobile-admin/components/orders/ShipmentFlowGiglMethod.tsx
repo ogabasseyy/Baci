@@ -51,6 +51,7 @@ export function ShipmentFlowGiglMethod({
         ? selectToEdit
         : undefined
     : undefined;
+  // Resume the existing charge through booking so the server handles repricing.
   const refreshQuote = shipping.wallet?.boundChargeRecovery
     ? undefined
     : (shipping.refreshSavedAddressQuote ??

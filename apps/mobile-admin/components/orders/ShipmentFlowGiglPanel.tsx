@@ -99,6 +99,7 @@ export function ShipmentFlowGiglPanel({
 }: Props) {
   const { colors } = useTheme();
   const loading = state === 'loading';
+  // Only the GIG radio waits for its quote. The other methods stay available.
   const quoteBusy = loading || isRefreshingQuote;
   const description = quote
     ? getQuoteSummary(quote, addressDraft)

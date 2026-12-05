@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ShipmentFlowGiglPanel } from './ShipmentFlowGiglPanel';
+import { ShipmentFlowMethodStep } from './ShipmentFlowMethodStep';
 
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 
@@ -182,19 +183,47 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(screen.getByText('From your wallet')).toBeTruthy();
   });
 
-  it('keeps the prior price visible but prevents selecting the card during refresh', () => {
-    const onModeChange = vi.fn();
+  it('keeps the price visible and allows other methods while GIG refreshes', () => {
+    const selectGigl = vi.fn();
+    const selectMethod = vi.fn();
     render(
-      <ShipmentFlowGiglPanel
-        {...base}
-        state="loading"
-        onModeChange={onModeChange}
+      <ShipmentFlowMethodStep
+        canUseProvider
+        providerLabel="GIG"
+        selectedMode="provider"
+        onModeChange={selectMethod}
+        externalWaybill={{
+          check: vi.fn(),
+          error: null,
+          link: vi.fn(),
+          preview: null,
+          reset: vi.fn(),
+          setWaybill: vi.fn(),
+          state: 'idle',
+          waybill: '',
+        }}
+        giglPanel={
+          <ShipmentFlowGiglPanel
+            {...base}
+            selected
+            state="loading"
+            onModeChange={selectGigl}
+          />
+        }
       />
     );
 
     expect(screen.getByText('₦11,000')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /^Ship with GIG/ }));
-    expect(onModeChange).not.toHaveBeenCalled();
+    expect(selectGigl).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: /^Self Fulfill/ }));
+    fireEvent.click(
+      screen.getByRole('radio', { name: /^Already booked on GIG/ })
+    );
+    expect(selectMethod.mock.calls).toEqual([
+      ['self_fulfillment'],
+      ['external_waybill'],
+    ]);
   });
 
   it('does not show a bound destination as a saved preview on an unselected card', () => {

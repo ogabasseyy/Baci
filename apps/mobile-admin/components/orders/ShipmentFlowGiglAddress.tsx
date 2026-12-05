@@ -74,8 +74,8 @@ export function ShipmentFlowGiglAddress({
     (selected || showSummary) &&
     onEditAddress &&
     missingFields.length < Object.keys(FIELD_LABELS).length;
-  // Only offer an explicit correction for a premise number in a blank street.
-  // Keep the city blank until staff supply the locality.
+  // Offer the move only for an obvious numbered premise in the city field.
+  // Staff can correct other street formats manually and supply the true city.
   const misplacedAddress =
     selected &&
     onEditAddress &&

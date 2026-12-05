@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -55,12 +55,16 @@ export function configureImeiVercelPrerenderBypass(outputDir: string) {
   });
   for (const [configPath, config] of configs) {
     const staged = `${configPath}.staged-${process.pid}`;
-    writeFileSync(staged, `${JSON.stringify(config, null, 2)}\n`);
-    const persisted = JSON.parse(readFileSync(staged, 'utf8'));
-    if (!isDeepStrictEqual(persisted, config)) {
-      throw new Error(`Could not verify the IMEI bypass in ${configPath}`);
+    try {
+      writeFileSync(staged, `${JSON.stringify(config, null, 2)}\n`);
+      const persisted = JSON.parse(readFileSync(staged, 'utf8'));
+      if (!isDeepStrictEqual(persisted, config)) {
+        throw new Error(`Could not verify the IMEI bypass in ${configPath}`);
+      }
+      renameSync(staged, configPath);
+    } finally {
+      rmSync(staged, { force: true });
     }
-    renameSync(staged, configPath);
   }
   return configs.length;
 }

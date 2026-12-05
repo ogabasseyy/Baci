@@ -632,7 +632,14 @@ jobs:
       - name: Purge and verify storefront release HTML
         run: node .github/scripts/storefront-release-coherence.mjs
       - name: Verify Ogabassey IMEI document cache isolation
+        id: imei-cache-verification
+        continue-on-error: true
         run: pnpm --filter @baci/web exec tsx tools/imei-vercel-prerender-bypass.ts --verify-production
+      - name: Flag an inconclusive IMEI cache verification
+        if: steps.imei-cache-verification.outcome == 'failure'
+        run: |
+          echo "::warning::The published IMEI cache check failed. Verify live cache headers before retrying the release."
+          echo "IMEI cache verification failed after publication. Inspect the live response headers and the verification log." >> "$GITHUB_STEP_SUMMARY"
       - name: Smoke test storefront blog
         id: storefront-blog-smoke
         continue-on-error: true

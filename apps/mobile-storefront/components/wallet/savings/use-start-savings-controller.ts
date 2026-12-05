@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { useWallet } from '@/hooks/use-wallet';
 import { CONFIG } from '@/lib/config';
 import { pickMerchantId } from '@/lib/pick-merchant-id';
+import type { SantaPlanSetup } from '@/lib/santa-savings';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSavingsTermsAcceptance } from './savings-terms-acceptance';
 import {
@@ -32,24 +32,20 @@ import { useStartSavingsSheets } from './use-start-savings-sheets';
 import { useStartSavingsSubmit } from './use-start-savings-submit';
 import { useStartSavingsVariantSelection } from './use-start-savings-variant-selection';
 
-export function useStartSavingsController() {
+export function useStartSavingsController(santa?: SantaPlanSetup) {
   const [goalIdempotencyKey, setGoalIdempotencyKey] = useState<string | null>(
     null
   );
   const params = useLocalSearchParams<SavingsSearchParams>();
-  const { merchantId, userId } = useAuthStore(
-    useShallow((state) => ({
-      merchantId: state.merchantId,
-      userId: state.user?.id,
-    }))
-  );
+  const merchantId = useAuthStore((state) => state.merchantId);
+  const userId = useAuthStore((state) => state.user?.id);
   const { data: walletData, isRefetching, refetch } = useWallet();
   const [searchValue, setSearchValue] = useState('');
   const [contributionAmount, setContributionAmount] = useState('');
   const [frequency, setFrequency] = useState<SavingsFrequency>('daily');
-  // A round default reminder time; the customer can change it.
   const [preferredDebitTime, setPreferredDebitTime] = useState('08:00');
-  const [startDate, setStartDate] = useState(getTodayIsoDate);
+  const [regularStartDate, setStartDate] = useState(getTodayIsoDate);
+  const startDate = santa?.today ?? regularStartDate;
   const [initialContributionEnabled, setInitialContributionEnabled] =
     useState(false);
   const [initialContributionAmount, setInitialContributionAmount] =
@@ -90,9 +86,9 @@ export function useStartSavingsController() {
     userId,
     wallet: walletData?.wallet,
   });
-  const sourceMode: SavingsSourceMode = primarySetup.allowAutoDebit
-    ? chosenSourceMode
-    : 'manual';
+  const allowAutoDebit =
+    primarySetup.allowAutoDebit && (!santa || santa.autoDebitEnabled);
+  const sourceMode = allowAutoDebit ? chosenSourceMode : 'manual';
   const {
     isLoadingPaymentMethods,
     paymentMethodsError,
@@ -120,7 +116,7 @@ export function useStartSavingsController() {
     targetValue,
     targetAmount,
     initialContributionValue,
-    maturityDate,
+    maturityDate: regularMaturityDate,
     effectiveInitialContribution,
     requiredTopUpAmount,
   } = deriveStartSavingsAmounts({
@@ -133,6 +129,7 @@ export function useStartSavingsController() {
     selectedProduct,
     startDate,
   });
+  const maturityDate = santa?.deadline ?? regularMaturityDate;
   useStartSavingsAccountReset(userId, {
     setCreatedGoalId,
     setGoalIdempotencyKey,
@@ -179,6 +176,7 @@ export function useStartSavingsController() {
     setGoalIdempotencyKey,
     preferredDebitTime,
     refetch,
+    santaTargetPercent: santa?.targetPercent,
     requiredTopUpAmount,
     selectedPaymentMethodId,
     selectedProduct,
@@ -205,7 +203,7 @@ export function useStartSavingsController() {
     initialContributionEnabled,
     initialContributionValue,
     primaryWallet: primarySetup.askInterest,
-    autoDebitAllowed: primarySetup.allowAutoDebit,
+    autoDebitAllowed: allowAutoDebit,
     refetch,
     selectedFundingOption,
     selectedPaymentMethodId,
@@ -223,6 +221,7 @@ export function useStartSavingsController() {
   });
   return {
     ...primarySetup,
+    allowAutoDebit,
     ...sheets,
     acceptsNonWithdrawableTerms,
     confirmPlanTransfer,
@@ -263,6 +262,8 @@ export function useStartSavingsController() {
     refetch,
     requiredTopUpAmount,
     safeWalletBalance,
+    santaClosesAt: santa?.closesAt,
+    santaTargetPercent: santa?.targetPercent,
     savedPaymentMethods,
     searchValue,
     selectProduct,

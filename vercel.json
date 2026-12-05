@@ -37,6 +37,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/santa-savings-review",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/reconcile-domain-bindings",
       "schedule": "*/2 * * * *"
     }

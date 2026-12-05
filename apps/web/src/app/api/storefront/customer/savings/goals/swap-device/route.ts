@@ -10,12 +10,110 @@ import {
   readSavingsDeviceProduct,
   resolveSavingsDeviceSelection,
 } from '@/lib/customer-savings-device';
+import { logger } from '@/lib/logger';
 import { customerSavingsGoalDeviceSwapSchema } from '@/schemas/customer-savings';
-import {
-  mapSavingsRpcErrorStatus,
-  toSavingsRouteNumber,
-  toSavingsRpcError,
-} from '../route-helpers';
+import { toSavingsRouteNumber, toSavingsRpcError } from '../route-helpers';
+
+const swapFailureMessage = 'Failed to swap savings device';
+const swapBusinessErrors = new Map([
+  [
+    'santa_savings_device_not_swappable',
+    {
+      code: 'SANTA_DEVICE_SWAP_LOCKED',
+      error:
+        'Your Santa Savings device stays fixed until the challenge closes.',
+      status: 409,
+    },
+  ],
+  [
+    'product_not_available_for_savings',
+    {
+      code: 'SAVINGS_DEVICE_PRODUCT_NOT_FOUND',
+      error: 'Savings device is not available',
+      status: 404,
+    },
+  ],
+  [
+    'variant_not_available_for_savings',
+    {
+      code: 'SAVINGS_DEVICE_VARIANT_NOT_FOUND',
+      error: 'Savings device variant is not available',
+      status: 404,
+    },
+  ],
+  [
+    'savings_goal_not_found',
+    {
+      code: 'SAVINGS_GOAL_NOT_FOUND',
+      error: 'This savings goal is no longer available.',
+      status: 404,
+    },
+  ],
+  [
+    'savings_goal_not_swappable',
+    {
+      code: 'SAVINGS_GOAL_NOT_SWAPPABLE',
+      error: 'You can no longer change the device on this savings goal.',
+      status: 409,
+    },
+  ],
+  [
+    'savings_goal_not_swappable_pending_transfer',
+    {
+      code: 'SAVINGS_GOAL_PENDING_TRANSFER',
+      error: 'Wait for your pending savings transfer before changing devices.',
+      status: 409,
+    },
+  ],
+  [
+    'target_amount_below_current_savings',
+    {
+      code: 'SAVINGS_DEVICE_BELOW_CURRENT_SAVINGS',
+      error: 'Choose a device priced at or above the amount you have saved.',
+      status: 409,
+    },
+  ],
+]);
+
+type SwapFailureStage =
+  | 'authenticate'
+  | 'validate_request'
+  | 'resolve_context'
+  | 'read_settings'
+  | 'read_device'
+  | 'swap_rpc'
+  | 'swap_response';
+
+function reportSwapFailure(stage: SwapFailureStage, sqlState?: string) {
+  logger.error({
+    message: swapFailureMessage,
+    stage,
+    ...(sqlState && /^[0-9A-Z]{5}$/.test(sqlState) && { code: sqlState }),
+  });
+}
+
+function publicSwapRpcError(error: ReturnType<typeof toSavingsRpcError>) {
+  switch (error?.code) {
+    case '22023':
+      return {
+        code: 'SAVINGS_DEVICE_SWAP_INVALID',
+        error: 'The selected device cannot be used for this savings goal.',
+        status: 400,
+      };
+    case '42501':
+      return {
+        code: 'SAVINGS_DEVICE_SWAP_FORBIDDEN',
+        error: 'You do not have access to change this savings device.',
+        status: 403,
+      };
+    // Match only deliberate business exceptions raised by the swap RPC and
+    // its Santa guard. Error details and unexpected messages stay internal.
+    case 'P0001':
+      return swapBusinessErrors.get(error.message);
+    default:
+      return undefined;
+  }
+}
 
 function readDeviceSwapRpcRow(data: unknown) {
   const row = Array.isArray(data) ? data[0] : null;
@@ -32,6 +130,7 @@ function readDeviceSwapRpcRow(data: unknown) {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  let stage: SwapFailureStage = 'authenticate';
   try {
     const auth = await authenticateApiRequest(request);
     if (auth.error || !auth.user || !auth.supabase) {
@@ -41,6 +140,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    stage = 'validate_request';
     const { valid: csrfValid, response: csrfResponse } =
       await checkCsrfProtection(request);
     if (!csrfValid) {
@@ -68,6 +168,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    stage = 'resolve_context';
     const resolved = await resolveCustomerSavingsContext({
       identifiers: parsed.data,
       supabase: auth.supabase,
@@ -77,6 +178,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return resolved.response;
     }
 
+    stage = 'read_settings';
     const featureSettings = await getCustomerSavingsFeatureSettings({
       customerId: resolved.customer.id,
       merchantId: resolved.merchant.id,
@@ -92,6 +194,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    stage = 'read_device';
     const product = await readSavingsDeviceProduct({
       merchantId: resolved.merchant.id,
       productId: parsed.data.productId,
@@ -118,6 +221,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    stage = 'swap_rpc';
     const { data, error } = await resolved.supabase.rpc(
       'swap_customer_savings_goal_device',
       {
@@ -135,31 +239,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     if (error) {
       const rpcError = toSavingsRpcError(error);
-      const status = mapSavingsRpcErrorStatus(
-        rpcError?.message ?? '',
-        rpcError?.code
-      );
-      if (status === 500) {
-        console.error('Failed to swap savings device', error);
+      const publicError = publicSwapRpcError(rpcError);
+      if (publicError) {
+        const { status, ...body } = publicError;
+        return NextResponse.json(body, { status });
       }
+      reportSwapFailure(stage, rpcError?.code);
       return NextResponse.json(
-        {
-          code: rpcError?.code ?? 'SAVINGS_DEVICE_SWAP_FAILED',
-          error:
-            status === 500
-              ? 'Failed to swap savings device'
-              : (rpcError?.message ?? 'Failed to swap savings device'),
-        },
-        { status }
+        { code: 'SAVINGS_DEVICE_SWAP_FAILED', error: swapFailureMessage },
+        { status: 500 }
       );
     }
 
+    stage = 'swap_response';
     const row = readDeviceSwapRpcRow(data);
     if (!row) {
-      return NextResponse.json(
-        { error: 'Failed to swap savings device' },
-        { status: 500 }
-      );
+      reportSwapFailure(stage);
+      return NextResponse.json({ error: swapFailureMessage }, { status: 500 });
     }
 
     return NextResponse.json({
@@ -170,10 +266,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       targetAmount: toSavingsRouteNumber(row.target_amount),
     });
   } catch (error) {
-    console.error('Failed to swap savings device', error);
-    return NextResponse.json(
-      { error: 'Failed to swap savings device' },
-      { status: 500 }
-    );
+    reportSwapFailure(stage, toSavingsRpcError(error)?.code);
+    return NextResponse.json({ error: swapFailureMessage }, { status: 500 });
   }
 }

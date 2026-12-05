@@ -141,12 +141,28 @@ describe('generatePeppolInvoiceXml', () => {
   });
 
   it('includes gift wrapping in document-level charges', () => {
+    const invoice = createInvoiceData();
     const xml = generatePeppolInvoiceXml(
       createInvoiceData({
         gift_wrapping_fee: 500,
+        items: invoice.items.map((item) => ({
+          ...item,
+          vat_category_code: 'O',
+          vat_rate: 0,
+          vat_amount: 0,
+        })),
+        tax_subtotals: [
+          {
+            vat_category_code: 'O',
+            vat_rate: 0,
+            taxable_amount: 500000,
+            tax_amount: 0,
+          },
+        ],
+        tax_amount: 0,
         tax_exclusive_amount: 505500,
-        tax_inclusive_amount: 543000,
-        total: 543000,
+        tax_inclusive_amount: 505500,
+        total: 505500,
       })
     );
     expect(xml).toContain(
@@ -155,6 +171,15 @@ describe('generatePeppolInvoiceXml', () => {
     expect(xml).toContain(
       '<cbc:ChargeTotalAmount currencyID="NGN">5500.00</cbc:ChargeTotalAmount>'
     );
+    expect(xml).toContain(
+      '<cbc:TaxableAmount currencyID="NGN">505500.00</cbc:TaxableAmount>'
+    );
+  });
+
+  it('withholds optional UBL when an untaxed gift-wrap charge would mix with standard VAT', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(createInvoiceData({ gift_wrapping_fee: 500 }))
+    ).toThrow('gift wrapping cannot be combined with other VAT categories');
   });
 
   it('emits prepaid amounts and leaves only the outstanding balance payable', () => {

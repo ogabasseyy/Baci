@@ -139,23 +139,21 @@ export function buildInvoiceReceiptOrder({
         vat_rate: item.vat_rate,
       };
     }),
-    transactions: (payments ?? []).flatMap((row) => {
+    transactions: (payments ?? []).map((row) => {
       const { data } = invoicePaymentSchema.safeParse(row);
-      return data
-        ? [
-            {
-              amount: data.amount,
-              ...(data.transaction_type === 'refund' && {
-                transaction_type: 'refund' as const,
-              }),
-              created_at: data.created_at,
-              description: data.description ?? null,
-              metadata: data.payment_method
-                ? { payment_method: data.payment_method }
-                : null,
-            },
-          ]
-        : [];
+      if (!data) throw new Error('Invalid pinned invoice payment');
+
+      return {
+        amount: data.amount,
+        ...(data.transaction_type === 'refund' && {
+          transaction_type: 'refund' as const,
+        }),
+        created_at: data.created_at,
+        description: data.description ?? null,
+        metadata: data.payment_method
+          ? { payment_method: data.payment_method }
+          : null,
+      };
     }),
   };
 }

@@ -5,7 +5,7 @@ it('publishes only settled item-change transactions', () => {
   const transaction = {
     amount: 5000,
     created_at: '2026-12-03T12:04:00Z',
-    gateway_reference: 'test-reference',
+    gateway_reference: 'f7f659bc-6710-468f-9a3a-93034b3f2797',
   };
   const cash = {
     ...transaction,
@@ -23,11 +23,33 @@ it('publishes only settled item-change transactions', () => {
   const result = getOrderAmendmentTransactions([
     { ...cash, id: 'pending-cash', status: 'pending' },
     { ...cash, id: 'paid-cash', status: 'completed' },
+    {
+      ...cash,
+      id: 'recorded-cash',
+      status: 'completed',
+      gateway_reference: 'amendment-delta:change-1',
+    },
+    {
+      ...cash,
+      id: 'wrong-amendment',
+      status: 'completed',
+      gateway_reference: 'amendment-delta:change-2',
+    },
+    {
+      ...cash,
+      id: 'provider-capture',
+      status: 'completed',
+      gateway: 'paystack',
+    },
+
     { ...refund, id: 'failed-refund', status: 'failed' },
     { ...refund, id: 'settled-refund', status: 'completed' },
   ]);
 
-  expect(result.amendment_payments.map((row) => row.id)).toEqual(['paid-cash']);
+  expect(result.amendment_payments.map((row) => row.id)).toEqual([
+    'paid-cash',
+    'recorded-cash',
+  ]);
   expect(result.amendment_refunds.map((row) => row.id)).toEqual([
     'settled-refund',
   ]);

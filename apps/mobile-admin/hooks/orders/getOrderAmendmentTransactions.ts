@@ -21,6 +21,9 @@ const methodLabels = {
   pos: 'POS',
 } as const;
 
+// Legacy verified tender used the allocation's UUID as its ledger reference.
+const legacyTenderReference = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 export function getOrderAmendmentTransactions(transactions: Transaction[]) {
   const amendment_payments: OrderAmendmentPayment[] = [];
   const amendment_refunds: OrderAmendmentRefund[] = [];
@@ -49,20 +52,25 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
     const isOfflineMethod =
       method === 'cash' || method === 'pos' || method === 'bank_transfer';
     const amendmentId = fields.paid_order_amendment_id;
+    const isJournaledDelta =
+      transaction.gateway === 'manual' &&
+      typeof amendmentId === 'string' &&
+      transaction.gateway_reference === `amendment-delta:${amendmentId}`;
     if (
       transaction.transaction_type === 'payment' &&
       (transaction.status === 'success' ||
         transaction.status === 'completed') &&
-      typeof amendmentId === 'string' &&
-      isOfflineMethod
+      isOfflineMethod &&
+      (isJournaledDelta ||
+        (transaction.gateway === 'manual' &&
+          typeof amendmentId === 'string' &&
+          legacyTenderReference.test(transaction.gateway_reference ?? '')))
     ) {
       amendment_payments.push({ ...entry, method: methodLabels[method] });
     } else if (settledRefund) {
       if (
         transaction.status === 'completed' &&
-        transaction.gateway === 'manual' &&
-        typeof amendmentId === 'string' &&
-        transaction.gateway_reference === `amendment-delta:${amendmentId}` &&
+        isJournaledDelta &&
         isOfflineMethod
       ) {
         amendment_refunds.push({

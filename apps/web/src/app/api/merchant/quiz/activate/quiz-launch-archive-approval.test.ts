@@ -50,9 +50,10 @@ it('stops an unapproved manifest launch before provisioning the Worker or launch
   });
   expect(rpc).toHaveBeenCalledTimes(1);
   expect(rpc).toHaveBeenCalledWith(
-    'prepare_quiz_edge_rooms_v3',
+    'prepare_quiz_edge_immediate_launch_v3',
     expect.objectContaining({
       p_admission_settlement_version: 'v2_edge_manifest',
+      p_duration_seconds: 60,
     })
   );
   expect(fetchSpy).not.toHaveBeenCalled();

@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "e46cf802f2ea6305491102d5f7508aad73fb0e14",
+  "originMainSha": "86eb02eb3bf0e8f11ed226035c1e2c1cd1df7fc9",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
   "routeTreeSha256": "53d8bb5c545da14f57cb71c15b150fb4a027b5dc5d3aee4744f6d15a3108cecf",
-  "routingProxyInputSha256": "6fcfda93f76f2d6d041b199212752dc82b0e387b345a5fdb7349df2653ee89af",
+  "routingProxyInputSha256": "cd3f57ae629cbfd99763ec40cf9e9a58d89526e7e2e7e727ac680f6a5ceadf60",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -9667,5 +9667,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "031b1fa79e3302e87982d26fd774644fcecfbbf730325a2845e3355dd72e6067"
+  "inventorySha256": "89c3f3825d05eeb7761702b871efdef652aa02bee65da843c37c7f2a3cb3938b"
 }

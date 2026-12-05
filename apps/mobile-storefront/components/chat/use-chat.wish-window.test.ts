@@ -28,7 +28,7 @@ afterEach(() => {
   global.fetch = originalFetch;
 });
 
-it.each<[string, boolean, { code: string; message?: string }]>([
+it.each([
   opening,
   closed,
 ])('shows the authoritative wish-window reply: %s', async (message) => {

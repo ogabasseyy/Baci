@@ -25,12 +25,20 @@ test('the repository has completed the storefront release gate cutover and keeps
 
 test('the profile refresh has its own queue and builds read the same signing branch', () => {
   const workflow = repository.readFile(IOS_RELEASE);
+  const submitWorkflow = repository.readFile(SUBMIT);
   const profileWorkflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
-  assert.match(readJob(workflow, 'build-and-submit'), /ios-storefront-testflight-upload/);
+  const testflight = "github.event_name == 'workflow_dispatch' && inputs.testflight_only";
+  const testflightCancellation = "group: ios-storefront-release-${{ github.ref }}${{ (" + testflight + ") && '-testflight' || '' }}";
+  const jobQueue = "group: ${{ (" + testflight + ") && 'ios-storefront-testflight-upload' || 'ios-storefront-app-store-submission' }}";
+  assert.ok(workflow.includes(`${testflightCancellation}\n  cancel-in-progress: true`));
+  assert.ok(readJob(workflow, 'build-and-submit').includes(`${jobQueue}\n      cancel-in-progress: false`));
+  assert.match(readJob(submitWorkflow, 'submit'), /group: ios-storefront-app-store-submission\n\s+cancel-in-progress: false/);
+  assert.match(workflow, /testflight_only:\n\s+description: 'Upload to TestFlight without submitting for App Review'\n\s+required: false\n\s+default: false\n\s+type: boolean/);
   assert.match(readJob(profileWorkflow, 'refresh-app-attest'), /group: ios-storefront-signing-profile\n\s+cancel-in-progress: false/);
   for (const text of [workflow, profileWorkflow]) {
     assert.ok(text.includes("MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}"));
   }
+  assert.match(repository.readFile('apps/mobile-storefront/fastlane/Matchfile'), /git_branch\(ENV\.fetch\("MATCH_GIT_BRANCH", "master"\)\)/);
 });
 
 test('refuses non-main signing profile dispatch before allocating a signing runner', () => {

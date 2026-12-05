@@ -67,9 +67,9 @@ If a build fails because the profile lacks production App Attest, run
 "iOS Storefront Signing Profile" from `main` and verify its result before
 retrying the build. The refresh and builds use the same Match branch
 (`OGABASSEY_MATCH_GIT_BRANCH`, default `master`).
-The refresh can have one active and one pending run. A new dispatch can
-replace the pending run, so verify the run that actually refreshed the profile
-and revoke its temporary signing-repository write key after verification.
+The refresh uses its own concurrency group to serialize profile writes.
+Verify the completed refresh and revoke its temporary signing-repository write
+key before retrying the release.
 
 The automatic build number uses the workflow run number plus the configured
 base, so a TestFlight-only build consumes a number and gaps are expected. A

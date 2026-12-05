@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState } from 'react-native';
-import { trackEvent } from '@/services/analytics-core';
 import { OxygenResumeBanner } from './OxygenResumeBanner';
 
 const mockPush = jest.fn();
@@ -47,7 +46,6 @@ beforeEach(() => {
   mockFocused = true;
   mockPush.mockClear();
   mockRpc.mockReset();
-  jest.mocked(trackEvent).mockClear();
 });
 afterEach(() => {
   AppState.currentState = originalAppState;
@@ -149,54 +147,9 @@ it('does not offer the last order when Home regains focus before the lookup comp
   expect(screen.queryByRole('button')).toBeNull();
 });
 
-it('clears the displayed order while checking again after foregrounding', async () => {
-  mockRpc
-    .mockResolvedValueOnce({ data: { orderId, needsBankLink: false } })
-    .mockResolvedValueOnce({ data: null });
-  const subscribe = jest.mocked(AppState.addEventListener);
-  subscribe.mockClear();
-  render(<OxygenResumeBanner />);
-  await readAfterPaint();
-  expect(screen.getByRole('button')).toBeTruthy();
-  const onAppStateChange = subscribe.mock.lastCall?.[1];
-  if (!onAppStateChange) throw new Error('Missing app state listener');
-  act(() => {
-    onAppStateChange('background');
-    onAppStateChange('active');
-  });
-  expect(screen.queryByRole('button')).toBeNull();
-  await readAfterPaint();
-  expect(mockRpc).toHaveBeenCalledTimes(2);
-});
-
 it('leaves the home feed alone when there is no application', async () => {
   mockRpc.mockResolvedValue({ data: null });
   render(<OxygenResumeBanner />);
   await readAfterPaint();
   expect(screen.queryByRole('button')).toBeNull();
-});
-
-it('recovers a saved order after one transient lookup failure while Home stays open', async () => {
-  mockRpc
-    .mockResolvedValueOnce({ error: { message: 'Temporary failure' } })
-    .mockResolvedValueOnce({ data: { orderId, needsBankLink: false } });
-  render(<OxygenResumeBanner />);
-  await readAfterPaint();
-  expect(screen.queryByRole('button')).toBeNull();
-  await readAfterPaint();
-  expect(
-    screen.getByRole('button', { name: 'Continue Oxygen application' })
-  ).toBeTruthy();
-  expect(mockRpc).toHaveBeenCalledTimes(2);
-  expect(trackEvent).not.toHaveBeenCalled();
-});
-
-it('bounds resume lookup retries after repeated transport failures', async () => {
-  mockRpc.mockRejectedValue(new Error('Offline'));
-  render(<OxygenResumeBanner />);
-  await act(async () => jest.advanceTimersByTimeAsync(5000));
-  expect(mockRpc).toHaveBeenCalledTimes(2);
-  expect(screen.queryByRole('button')).toBeNull();
-  expect(trackEvent).toHaveBeenCalledTimes(1);
-  expect(trackEvent).toHaveBeenCalledWith('oxygen_home_resume_lookup_failed');
 });

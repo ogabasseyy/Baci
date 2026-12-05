@@ -6,10 +6,12 @@ import BottomSheet, {
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardExtender } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareModalContainer } from '@/components/ui/KeyboardAwareModalContainer';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { RADIUS, SPACING } from '@/constants/theme';
+import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import { useTheme } from '@/hooks/useTheme';
 import type { ShipmentFlowStep } from '@/lib/order-shipment';
 import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
@@ -17,6 +19,7 @@ import { ShipmentFlowMeasurementsContext } from './ShipmentFlowMeasurementsConte
 import { styles } from './ShipmentFlowSheet.styles';
 
 const SHEET_SNAP_POINTS = ['60%', '88%'];
+const DETAILS_SNAP_POINTS = ['74%', SHEET_SNAP_POINTS[1]];
 const OPTIONS_INITIAL_SNAP_POINTS = ['44%', '60%'];
 const HANDLE_HEIGHT = 20;
 const MAX_OPTIONS_HEIGHT_RATIO = 0.92;
@@ -49,11 +52,15 @@ function ShippingSheetFooter(props: BottomSheetFooterProps) {
       <View
         onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
         testID="shipment-sheet-footer-content"
-        style={{
-          backgroundColor: colors.card,
-          paddingBottom: SPACING.xs,
-          paddingHorizontal: SPACING.lg,
-        }}
+        style={
+          footer
+            ? {
+                backgroundColor: colors.card,
+                paddingBottom: SPACING.xs,
+                paddingHorizontal: SPACING.lg,
+              }
+            : undefined
+        }
       >
         {footer}
       </View>
@@ -65,12 +72,14 @@ export function ShipmentFlowKeyboardLayout({
   backdrop,
   children,
   footer,
+  keyboardFooter,
   isIos,
   step,
 }: {
   backdrop: ReactNode;
   children: ReactNode;
   footer: ReactNode;
+  keyboardFooter?: ReactNode;
   isIos: boolean;
   step: ShipmentFlowStep;
 }) {
@@ -83,18 +92,21 @@ export function ShipmentFlowKeyboardLayout({
   const optionsReady =
     headerHeight > 0 && optionsHeight > 0 && footerHeight > 0;
   const snapPoints =
-    step !== 'method'
-      ? SHEET_SNAP_POINTS
-      : optionsReady && availableHeight > MIN_DRAG_RANGE
-        ? getOptionsSnapPoints(
-            availableHeight,
-            HANDLE_HEIGHT +
-              headerHeight +
-              optionsHeight +
-              footerHeight +
-              insets.bottom
-          )
-        : OPTIONS_INITIAL_SNAP_POINTS;
+    step === 'details'
+      ? DETAILS_SNAP_POINTS
+      : step === 'rider'
+        ? SHEET_SNAP_POINTS
+        : optionsReady && availableHeight > MIN_DRAG_RANGE
+          ? getOptionsSnapPoints(
+              availableHeight,
+              HANDLE_HEIGHT +
+                headerHeight +
+                optionsHeight +
+                footerHeight +
+                insets.bottom
+            )
+          : OPTIONS_INITIAL_SNAP_POINTS;
+  const keyboardShown = useKeyboardShown();
   const snapAnimation = useBottomSheetTimingConfigs({ duration: 240 });
   const { colors } = useTheme();
 
@@ -103,7 +115,10 @@ export function ShipmentFlowKeyboardLayout({
       <GestureHandlerRootView style={styles.keyboardLayer}>
         <View style={StyleSheet.absoluteFill}>{backdrop}</View>
         <FooterContentContext.Provider
-          value={{ footer, setHeight: setFooterHeight }}
+          value={{
+            footer: keyboardFooter && keyboardShown ? null : footer,
+            setHeight: setFooterHeight,
+          }}
         >
           <BottomSheet
             animateOnMount={false}
@@ -121,11 +136,15 @@ export function ShipmentFlowKeyboardLayout({
             enableOverDrag={false}
             footerComponent={ShippingSheetFooter}
             handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
-            handleStyle={{
-              height: HANDLE_HEIGHT,
-              justifyContent: 'center',
-              padding: 0,
-            }}
+            handleStyle={
+              step === 'method'
+                ? {
+                    height: HANDLE_HEIGHT,
+                    justifyContent: 'center',
+                    padding: 0,
+                  }
+                : { paddingBottom: SPACING.xs }
+            }
             // Keep two ordered positions when options change size so Gorhom
             // can retain the active snap point as the waybill form expands.
             index={step === 'method' ? 1 : 0}
@@ -143,6 +162,18 @@ export function ShipmentFlowKeyboardLayout({
             </ShipmentFlowInputContext.Provider>
           </BottomSheet>
         </FooterContentContext.Provider>
+        {keyboardFooter ? (
+          <KeyboardExtender enabled={keyboardShown}>
+            <View
+              style={{
+                paddingBottom: SPACING.sm,
+                paddingHorizontal: SPACING.lg,
+              }}
+            >
+              {keyboardFooter}
+            </View>
+          </KeyboardExtender>
+        ) : null}
       </GestureHandlerRootView>
     );
   }

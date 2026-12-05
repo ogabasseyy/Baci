@@ -24,7 +24,7 @@ export interface ShipmentFlowSheetProps {
   // Fires once the sheet is on screen, so whatever opened it can close
   // underneath without the dimmed background flashing off in between.
   onPresented?: () => void;
-  onContinueFromDetails: () => void;
+  onContinueFromDetails: () => void | Promise<void>;
   onContinueFromMethod:
     | (() => void)
     | (() =>

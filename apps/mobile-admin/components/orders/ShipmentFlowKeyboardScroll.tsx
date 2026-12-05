@@ -1,6 +1,10 @@
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { type ReactNode, useContext } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import {
+  KeyboardAwareScrollView,
+  useKeyboardState,
+} from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SPACING } from '@/constants/theme';
 import type { ShipmentFlowStep } from '@/lib/order-shipment';
@@ -20,27 +24,38 @@ export function ShipmentFlowKeyboardScroll({
 }) {
   const { bottom } = useSafeAreaInsets();
   const measurements = useContext(ShipmentFlowMeasurementsContext);
-  const footerSpace = bottom + (measurements?.footerHeight ?? 0);
+  const footerHeight = measurements?.footerHeight ?? 0;
+  const keyboardHeight = useKeyboardState((state) => state.height);
   if (isIos && step === 'method') {
+    // Gorhom moves the viewport above the keyboard. Limit the scroll range
+    // to the cards and footer so the focused field stays in view.
     return (
-      <ScrollView
+      <KeyboardAwareScrollView
         automaticallyAdjustContentInsets={false}
+        bottomOffset={footerHeight + SPACING.sm}
         bounces={false}
         contentContainerStyle={{
-          gap: SPACING.md,
-          paddingBottom: footerSpace,
+          paddingBottom:
+            footerHeight + (keyboardHeight > 0 ? SPACING.sm : bottom),
           paddingHorizontal: SPACING.lg,
         }}
         decelerationRate="fast"
+        extraKeyboardSpace={-keyboardHeight}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={(_, height) =>
-          measurements?.setOptionsHeight(Math.max(0, height - footerSpace))
-        }
+        mode="layout"
         testID="shipment-options-scroll"
       >
-        {children}
-      </ScrollView>
+        <View
+          onLayout={(event) =>
+            measurements?.setOptionsHeight(event.nativeEvent.layout.height)
+          }
+          style={{ gap: SPACING.md }}
+          testID="shipment-sheet-options"
+        >
+          {children}
+        </View>
+      </KeyboardAwareScrollView>
     );
   }
 

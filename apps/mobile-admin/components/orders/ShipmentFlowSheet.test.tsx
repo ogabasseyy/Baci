@@ -1,22 +1,29 @@
 import '@testing-library/jest-dom/vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getOrderFulfillmentIdentifierItems } from '@/lib/order-fulfillment-details';
 import { ShipmentFlowSheet } from './ShipmentFlowSheet';
 
 const runtimeState = vi.hoisted(() => ({
   isIos: true,
+  keyboardHeight: 0,
+  keyboardShown: false,
 }));
 
-const sizeEvents = vi.hoisted(() => ({
-  header: undefined as
-    | ((event: { nativeEvent: { layout: { height: number } } }) => void)
-    | undefined,
-  footer: undefined as
-    | ((event: { nativeEvent: { layout: { height: number } } }) => void)
-    | undefined,
-  options: undefined as ((width: number, height: number) => void) | undefined,
-}));
+const layoutEvents = vi.hoisted(
+  () =>
+    new Map<
+      string,
+      (event: { nativeEvent: { layout: { height: number } } }) => void
+    >()
+);
+
+function reportLayout(testID: string, height: number) {
+  act(() =>
+    layoutEvents.get(testID)?.({ nativeEvent: { layout: { height } } })
+  );
+}
 
 vi.mock('./ShipmentFlowSheetPresence', () => ({
   ShipmentFlowSheetPresence: ({
@@ -58,9 +65,23 @@ vi.mock('./CheckoutShippingRecoveryPanel', () => ({
 
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 
+vi.mock('@/components/ui/SafeImage', () => ({
+  default: ({
+    accessibilityLabel,
+    source,
+  }: {
+    accessibilityLabel: string;
+    source: { uri: string };
+  }) => <img alt={accessibilityLabel} src={source.uri} />,
+}));
+
 vi.mock('@/config/runtime-platform', () => ({
   isRuntimePlatform: (platform: string) =>
     platform === 'ios' ? runtimeState.isIos : false,
+}));
+
+vi.mock('@/hooks/useKeyboardShown', () => ({
+  useKeyboardShown: () => runtimeState.keyboardShown,
 }));
 
 vi.mock('@/hooks/useTheme', () => ({
@@ -169,9 +190,59 @@ vi.mock('@gorhom/bottom-sheet', () => ({
   ),
   BottomSheetTextInput: ({
     accessibilityLabel,
+    inputAccessoryViewButtonLabel,
+    onSubmitEditing,
   }: {
     accessibilityLabel?: string;
-  }) => <input aria-label={accessibilityLabel} data-testid="gorhom-input" />,
+    inputAccessoryViewButtonLabel?: string;
+    onSubmitEditing?: () => void;
+  }) => (
+    <input
+      aria-label={accessibilityLabel}
+      data-keypad-action={inputAccessoryViewButtonLabel}
+      data-testid="gorhom-input"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onSubmitEditing?.();
+      }}
+    />
+  ),
+}));
+
+vi.mock('react-native-keyboard-controller', () => ({
+  KeyboardExtender: ({
+    children,
+    enabled = true,
+  }: {
+    children: ReactNode;
+    enabled?: boolean;
+  }) => (enabled ? <div data-testid="keypad-bar">{children}</div> : null),
+  useKeyboardState: (select: (state: { height: number }) => number) =>
+    select({ height: runtimeState.keyboardHeight }),
+  KeyboardAwareScrollView: ({
+    bottomOffset,
+    children,
+    contentContainerStyle,
+    decelerationRate,
+    extraKeyboardSpace,
+    testID,
+  }: {
+    bottomOffset: number;
+    children: ReactNode;
+    contentContainerStyle: { paddingBottom: number };
+    decelerationRate?: string;
+    extraKeyboardSpace: number;
+    testID?: string;
+  }) => (
+    <div
+      data-bottom-offset={bottomOffset}
+      data-bottom-padding={contentContainerStyle.paddingBottom}
+      data-deceleration={decelerationRate}
+      data-extra-keyboard-space={extraKeyboardSpace}
+      data-testid={testID}
+    >
+      {children}
+    </div>
+  ),
 }));
 
 vi.mock('react-native-gesture-handler', () => ({
@@ -245,23 +316,11 @@ vi.mock('react-native', () => {
     ),
     ScrollView: ({
       children,
-      decelerationRate,
-      onContentSizeChange,
       testID,
     }: {
       children?: ReactNode;
-      decelerationRate?: string;
-      onContentSizeChange?: (width: number, height: number) => void;
       testID?: string;
-    }) => {
-      if (testID === 'shipment-options-scroll')
-        sizeEvents.options = onContentSizeChange;
-      return (
-        <div data-testid={testID} data-deceleration={decelerationRate}>
-          {children}
-        </div>
-      );
-    },
+    }) => <div data-testid={testID}>{children}</div>,
     StyleSheet: {
       absoluteFill: {},
       create: (styles: Record<string, unknown>) => styles,
@@ -292,12 +351,12 @@ vi.mock('react-native', () => {
       testID,
     }: {
       children?: ReactNode;
-      onLayout?: typeof sizeEvents.header;
+      onLayout?: (event: {
+        nativeEvent: { layout: { height: number } };
+      }) => void;
       testID?: string;
     }) => {
-      if (testID === 'shipment-sheet-header') sizeEvents.header = onLayout;
-      if (testID === 'shipment-sheet-footer-content')
-        sizeEvents.footer = onLayout;
+      if (testID && onLayout) layoutEvents.set(testID, onLayout);
       return <div data-testid={testID}>{children}</div>;
     },
   };
@@ -332,6 +391,9 @@ describe('ShipmentFlowSheet', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     runtimeState.isIos = true;
+    runtimeState.keyboardHeight = 0;
+    runtimeState.keyboardShown = false;
+    layoutEvents.clear();
   });
 
   it('confirms the saved delivery address before allowing GIG booking', async () => {
@@ -376,13 +438,96 @@ describe('ShipmentFlowSheet', () => {
     expect(onContinueFromMethod).not.toHaveBeenCalled();
   });
 
+  it('shows the matching device photo on each identifier step', () => {
+    const items = getOrderFulfillmentIdentifierItems([
+      {
+        display_image_url: 'https://example.com/iphone.jpg',
+        id: 'phone',
+        name: 'iPhone',
+        price: 100,
+        product_id: 'iphone',
+        product_name: 'iPhone',
+        quantity: 1,
+      },
+      {
+        id: 'tablet',
+        image_url: 'https://example.com/ipad.jpg',
+        name: 'iPad',
+        price: 200,
+        product_id: 'ipad',
+        product_name: 'iPad',
+        quantity: 1,
+      },
+    ]);
+    const fulfillmentDetails = { imei: '', items, serialNumber: '' };
+    const { rerender } = render(
+      <ShipmentFlowSheet
+        {...defaultProps}
+        fulfillmentDetails={fulfillmentDetails}
+      />
+    );
+
+    expect(screen.getByRole('img', { name: 'iPhone photo' })).toHaveAttribute(
+      'src',
+      'https://example.com/iphone.jpg'
+    );
+
+    rerender(
+      <ShipmentFlowSheet
+        {...defaultProps}
+        fulfillmentDetails={fulfillmentDetails}
+        fulfillmentItemIndex={1}
+      />
+    );
+
+    expect(screen.getByRole('img', { name: 'iPad photo' })).toHaveAttribute(
+      'src',
+      'https://example.com/ipad.jpg'
+    );
+    expect(screen.queryByRole('img', { name: 'iPhone photo' })).toBeNull();
+  });
+
+  it('puts save on the iOS keypad and restores the sheet footer when it closes', () => {
+    const onContinueFromDetails = vi.fn();
+    const props = { ...defaultProps, onContinueFromDetails };
+    const { rerender } = render(<ShipmentFlowSheet {...props} />);
+
+    expect(
+      screen.getByRole('button', { name: 'Save & Continue' })
+    ).toBeVisible();
+    runtimeState.keyboardShown = true;
+    rerender(<ShipmentFlowSheet {...props} />);
+
+    const keypad = within(screen.getByTestId('keypad-bar'));
+    expect(
+      within(screen.getByTestId('shipment-gorhom-footer')).queryByRole(
+        'button',
+        {
+          name: 'Save & Continue',
+        }
+      )
+    ).toBeNull();
+    fireEvent.click(keypad.getByRole('button', { name: 'Save & Continue' }));
+    const [imei, serial] = screen.getAllByTestId('gorhom-input');
+    expect(imei).not.toHaveAttribute('data-keypad-action');
+    fireEvent.keyDown(imei, { key: 'Enter' });
+    fireEvent.keyDown(serial, { key: 'Enter' });
+    expect(onContinueFromDetails).toHaveBeenCalledTimes(3);
+
+    runtimeState.keyboardShown = false;
+    rerender(<ShipmentFlowSheet {...props} />);
+    expect(
+      screen.getByRole('button', { name: 'Save & Continue' })
+    ).toBeVisible();
+  });
+
   it('moves the entire iOS shipping sheet with the keyboard and restores its position', () => {
     render(<ShipmentFlowSheet {...defaultProps} />);
 
     const sheet = screen.getByTestId('shipment-gorhom-sheet');
     expect(sheet).toHaveAttribute('data-keyboard-behavior', 'interactive');
     expect(sheet).toHaveAttribute('data-keyboard-blur', 'restore');
-    const footer = screen.getByRole('button', { name: 'Continue' });
+    const footer = screen.getByRole('button', { name: 'Save & Continue' });
     const keyboardFooter = screen.getByTestId('shipment-gorhom-footer');
     expect(keyboardFooter).toHaveAttribute('data-bottom-inset', '34');
     expect(keyboardFooter).toContainElement(footer);
@@ -399,7 +544,7 @@ describe('ShipmentFlowSheet', () => {
     const { rerender } = render(<ShipmentFlowSheet {...defaultProps} />);
     const sheet = screen.getByTestId('shipment-gorhom-sheet');
     expect(sheet).toHaveAttribute('data-fit-content', 'false');
-    expect(sheet).toHaveAttribute('data-snap-points', '60%,88%');
+    expect(sheet).toHaveAttribute('data-snap-points', '74%,88%');
     expect(sheet).toHaveAttribute('data-index', '0');
     expect(sheet).toHaveAttribute('data-content-pan', 'true');
     expect(sheet).toHaveAttribute('data-handle-pan', 'true');
@@ -410,6 +555,8 @@ describe('ShipmentFlowSheet', () => {
     rerender(<ShipmentFlowSheet {...defaultProps} step="method" />);
     const scroll = screen.getByTestId('shipment-options-scroll');
     expect(scroll).toHaveAttribute('data-deceleration', 'fast');
+    expect(scroll).toHaveAttribute('data-bottom-offset', '8');
+    expect(sheet).toHaveAttribute('data-keyboard-behavior', 'interactive');
     expect(sheet).toHaveAttribute('data-index', '1');
     expect(sheet).toHaveAttribute('data-content-pan', 'false');
     expect(scroll).not.toContainElement(
@@ -425,21 +572,37 @@ describe('ShipmentFlowSheet', () => {
     expect(screen.getByText('Dispatch Rider')).toBeInTheDocument();
   });
 
-  it('fits Shipping to the measured cards and grows when the waybill card expands', () => {
-    render(<ShipmentFlowSheet {...defaultProps} step="method" />);
+  it('fits Shipping to its options and shrinks again when the waybill form closes', () => {
+    const props = { ...defaultProps, step: 'method' as const };
+    const { rerender } = render(<ShipmentFlowSheet {...props} />);
     const sheet = screen.getByTestId('shipment-gorhom-sheet');
 
-    act(() => {
-      sizeEvents.header?.({ nativeEvent: { layout: { height: 160 } } });
-      sizeEvents.footer?.({ nativeEvent: { layout: { height: 70 } } });
-    });
-    act(() => sizeEvents.options?.(390, 320));
+    reportLayout('shipment-sheet-header', 160);
+    reportLayout('shipment-sheet-footer-content', 70);
+    reportLayout('shipment-sheet-options', 216);
+    // The handle, header, cards, footer, and bottom inset fit in 500 points.
     expect(sheet).toHaveAttribute('data-snap-points', '452,500');
+    const scroll = screen.getByTestId('shipment-options-scroll');
+    expect(scroll).toHaveAttribute('data-bottom-offset', '78');
+    expect(scroll).toHaveAttribute('data-bottom-padding', '104');
 
-    act(() => sizeEvents.options?.(390, 450));
+    rerender(<ShipmentFlowSheet {...props} selectedMode="external_waybill" />);
+    reportLayout('shipment-sheet-options', 346);
     expect(sheet).toHaveAttribute('data-snap-points', '480,630');
 
-    act(() => sizeEvents.options?.(390, 900));
+    runtimeState.keyboardHeight = 320;
+    rerender(<ShipmentFlowSheet {...props} selectedMode="external_waybill" />);
+    expect(scroll).toHaveAttribute('data-extra-keyboard-space', '-320');
+    expect(scroll).toHaveAttribute('data-bottom-padding', '78');
+    expect(sheet).toHaveAttribute('data-snap-points', '480,630');
+
+    runtimeState.keyboardHeight = 0;
+    rerender(<ShipmentFlowSheet {...props} />);
+    reportLayout('shipment-sheet-options', 216);
+    expect(sheet).toHaveAttribute('data-snap-points', '452,500');
+    expect(scroll).toHaveAttribute('data-bottom-padding', '104');
+
+    reportLayout('shipment-sheet-options', 900);
     expect(sheet).toHaveAttribute('data-snap-points', '480,736');
     expect(sheet).toHaveAttribute('data-index', '1');
     expect(sheet).toHaveAttribute('data-content-pan', 'false');

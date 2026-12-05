@@ -166,20 +166,6 @@ export const styles = StyleSheet.create({
   input: {
     fontSize: TYPOGRAPHY.size.md,
   },
-  fulfillmentItemBanner: {
-    borderRadius: RADIUS.lg,
-    gap: CONTENT_GAP,
-    marginBottom: SPACING.md,
-    padding: SPACING.md,
-  },
-  fulfillmentItemLabel: {
-    fontSize: TYPOGRAPHY.size.md,
-    fontWeight: '700',
-  },
-  fulfillmentItemCount: {
-    fontSize: TYPOGRAPHY.size.xs,
-    fontWeight: '600',
-  },
   riderPhoneRow: {
     alignItems: 'center',
     flexDirection: 'row',

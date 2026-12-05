@@ -12,6 +12,7 @@ import { ShipmentFlowKeyboardScroll } from './ShipmentFlowKeyboardScroll';
 import { ShipmentFlowMeasuredHeader } from './ShipmentFlowMeasuredHeader';
 import { ShipmentFlowProgress } from './ShipmentFlowProgress';
 import {
+  canAdvanceFromShipmentProgress,
   getShipmentFlowPrimaryActionLabel,
   isShipmentFlowPrimaryDisabled,
 } from './ShipmentFlowSheet.actions';
@@ -57,12 +58,10 @@ export function ShipmentFlowSheet({
 }: ShipmentFlowSheetProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const [recoveryRequiredOrderId, setRecoveryRequiredOrderId] = useState<
-    string | null
-  >(null);
-  const recoveryRequired = Boolean(
-    recoveryOrder && recoveryRequiredOrderId === recoveryOrder.id
-  );
+  const [recoveryRequiredOrderId, setRecoveryRequiredOrderId] =
+    useState<string>();
+  const recoveryRequired =
+    !!recoveryOrder && recoveryRequiredOrderId === recoveryOrder.id;
   const [recoveryAttempt, setRecoveryAttempt] = useState(0);
   const [recoveryBlocking, setRecoveryBlocking] = useState(false);
   const isRecoveryBlocking =
@@ -116,7 +115,7 @@ export function ShipmentFlowSheet({
     if (!isBusy) onStepBack();
   };
   const handlePrimaryAction = async () => {
-    if (isRecoveryBlocking) return;
+    if (isBusy || isRecoveryBlocking) return;
     if (step === 'details') return onContinueFromDetails();
     if (step === 'rider') return onConfirmSelfFulfillment();
     if (selectedMode === 'external_waybill') {
@@ -157,10 +156,8 @@ export function ShipmentFlowSheet({
         onBackToStep={isBusy ? undefined : onGoBackToStep}
         onNextStep={
           !isBusy &&
-          (step === 'details' ||
-            (step === 'method' &&
-              selectedMode === 'self_fulfillment' &&
-              !isRecoveryBlocking))
+          !isRecoveryBlocking &&
+          canAdvanceFromShipmentProgress(step, selectedMode)
             ? handlePrimaryAction
             : undefined
         }
@@ -168,7 +165,7 @@ export function ShipmentFlowSheet({
       />
     </ShipmentFlowMeasuredHeader>
   );
-  const footer = (
+  const renderFooter = (showBack: boolean) => (
     <ShipmentFlowFooter
       colors={colors}
       isSubmitting={isBusy}
@@ -184,10 +181,11 @@ export function ShipmentFlowSheet({
       onPrimaryAction={() => void handlePrimaryAction()}
       primaryActionLabel={primaryActionLabel}
       selectedMode={selectedMode}
-      showBack={currentStepIndex > 0}
+      showBack={showBack}
       step={step}
     />
   );
+  const footer = renderFooter(currentStepIndex > 0);
   return (
     <ShipmentFlowSheetPresence
       accessory={
@@ -196,9 +194,8 @@ export function ShipmentFlowSheet({
           field={activeScanField ?? 'imei'}
           onClose={() => setActiveScanField(null)}
           onScanned={(value) => {
-            if (activeScanField) {
+            if (activeScanField)
               onFulfillmentDetailsChange(activeScanField, value);
-            }
             setActiveScanField(null);
           }}
           visible={activeScanField !== null}
@@ -212,6 +209,7 @@ export function ShipmentFlowSheet({
       <ShipmentFlowKeyboardLayout
         isIos={isIos}
         footer={footer}
+        keyboardFooter={step === 'details' ? renderFooter(false) : undefined}
         step={step}
         backdrop={
           <Pressable
@@ -242,6 +240,8 @@ export function ShipmentFlowSheet({
                 fulfillmentDetails={fulfillmentDetails}
                 fulfillmentItemIndex={fulfillmentItemIndex}
                 hasExistingFulfillment={hasExistingFulfillment}
+                isSubmitting={isBusy}
+                onKeyboardSubmit={isIos ? handlePrimaryAction : undefined}
                 onFulfillmentDetailsChange={onFulfillmentDetailsChange}
                 onScanIdentifier={setActiveScanField}
               />
@@ -279,7 +279,7 @@ export function ShipmentFlowSheet({
                 key={`${recoveryOrder.id}:${recoveryAttempt}`}
                 order={recoveryOrder}
                 required={recoveryRequired}
-                onConfirmed={() => setRecoveryRequiredOrderId(null)}
+                onConfirmed={() => setRecoveryRequiredOrderId(undefined)}
                 onBlockingChange={setRecoveryBlocking}
                 onBusyChange={setRecoveryBusy}
               />

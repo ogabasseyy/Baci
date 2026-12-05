@@ -16,6 +16,16 @@ interface PrimaryActionInput {
   step: ShipmentFlowStep;
 }
 
+export function canAdvanceFromShipmentProgress(
+  step: ShipmentFlowStep,
+  selectedMode: ShipmentCompletionMode
+): boolean {
+  return (
+    step === 'details' ||
+    (step === 'method' && selectedMode === 'self_fulfillment')
+  );
+}
+
 export function getShipmentFlowPrimaryActionLabel({
   detailStepCount,
   externalWaybill,
@@ -28,8 +38,8 @@ export function getShipmentFlowPrimaryActionLabel({
 }: PrimaryActionInput): string {
   if (step === 'details') {
     return fulfillmentItemIndex < detailStepCount - 1
-      ? 'Next Item'
-      : 'Continue';
+      ? 'Save & Next Item'
+      : 'Save & Continue';
   }
   if (step !== 'method') return 'Mark Shipped';
   if (selectedMode === 'self_fulfillment') return 'Continue to Rider';

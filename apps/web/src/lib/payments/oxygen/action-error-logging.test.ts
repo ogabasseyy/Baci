@@ -43,9 +43,13 @@ describe('oxygen action error logging', () => {
         'wf-3',
         new OxygenActionExecutionError('Hosted link rejected', {
           outcome: 'failed',
-          errorKind: 'untrusted_hosted_link',
+          errorKind: 'provider_rejected',
           operation: 'selfie',
-          httpStatus: 200,
+          httpStatus: 400,
+          providerCode: 'SELFIE_NOT_READY',
+          providerMessage: 'BVN verification pending',
+          providerRequestId: 'req-99',
+          durationMs: 312,
         })
       );
       expect(errorSpy).toHaveBeenLastCalledWith(
@@ -53,10 +57,14 @@ describe('oxygen action error logging', () => {
         {
           action: 'selfie_link',
           workflowId: 'wf-3',
-          errorKind: 'untrusted_hosted_link',
+          errorKind: 'provider_rejected',
           outcome: 'failed',
           operation: 'selfie',
-          httpStatus: 200,
+          httpStatus: 400,
+          providerCode: 'SELFIE_NOT_READY',
+          providerMessage: 'BVN verification pending',
+          providerRequestId: 'req-99',
+          durationMs: 312,
         }
       );
 

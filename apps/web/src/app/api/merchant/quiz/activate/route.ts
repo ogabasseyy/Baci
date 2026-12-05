@@ -1,8 +1,8 @@
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
 import { confirmQuizAdmissionLaunch } from '@/lib/quiz/confirm-quiz-admission-launch';
+import { publishMerchantQuizEventsSnapshot } from '@/lib/quiz/publish-merchant-quiz-events-snapshot';
 import { quizArchiveLaunchApprovalRequired } from '@/lib/quiz/quiz-archive-launch-approval';
-import { syncMerchantQuizEventsSnapshotToEdge } from '@/lib/quiz/quiz-edge-events-snapshot';
 import { pendingEdgeProvisioning } from '@/lib/quiz/quiz-edge-provision-response';
 import {
   merchantQuizActivationRequestSchema,
@@ -41,20 +41,26 @@ export async function POST(request: NextRequest) {
   const parsedV2 = merchantQuizActivationV2RequestSchema.safeParse(body);
   if (parsedV2.success) {
     const scheduleEdgeSnapshotSync = () => {
-      const syncEdgeSnapshot = () =>
-        syncMerchantQuizEventsSnapshotToEdge(
-          context.supabase,
-          context.merchantId,
-          { timeoutMs: 2_000 }
-        ).catch((error) => {
-          logger.warn({
-            error: error instanceof Error ? error.message : 'unknown',
-            event: 'quiz_edge_events_snapshot_activate_error',
-            merchantId: context.merchantId,
-            message:
-              'Best-effort edge events snapshot sync failed on activation',
-          });
+      const syncEdgeSnapshot = async () => {
+        let reason: string | undefined;
+        try {
+          const outcome = await publishMerchantQuizEventsSnapshot(
+            context.supabase,
+            context.merchantId,
+            { timeoutMs: 2_000 }
+          );
+          if (outcome.pushed) return;
+          reason = outcome.reason;
+        } catch {
+          reason = 'unexpected_error';
+        }
+        logger.warn({
+          event: 'quiz_edge_events_snapshot_activate_error',
+          message: 'Best-effort edge events snapshot sync failed on activation',
+          merchantId: context.merchantId,
+          reason: reason ?? 'unknown_failure',
         });
+      };
       try {
         after(syncEdgeSnapshot);
       } catch {

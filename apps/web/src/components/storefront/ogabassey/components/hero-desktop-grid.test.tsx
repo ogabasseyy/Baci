@@ -24,7 +24,8 @@ vi.mock('next/image', () => ({
     <img
       {...Object.fromEntries(
         Object.entries(props).filter(
-          ([key]) => key !== 'fill' && key !== 'priority' && key !== 'unoptimized'
+          ([key]) =>
+            key !== 'fill' && key !== 'priority' && key !== 'unoptimized'
         )
       )}
       alt={String(props.alt ?? '')}
@@ -72,6 +73,7 @@ vi.mock('next/image', () => ({
   },
 }));
 
+import { HeroBigImage } from './hero-big-image';
 import { HeroDesktopGrid } from './hero-desktop-grid';
 import type { LaunchProductSlide } from './LaunchCarousel';
 
@@ -108,6 +110,22 @@ const SLIDES: LaunchProductSlide[] = [
 ];
 
 describe('HeroDesktopGrid', () => {
+  it('serves the below-intro artwork and both format choices directly from the CDN', () => {
+    const { container } = render(
+      <HeroBigImage
+        alt="Phone"
+        belowIntro
+        src="https://cdn.ogabassey.com/core-assets/products/product-1.avif"
+      />
+    );
+    expect(
+      screen.getByRole('img', { name: 'Phone' }).getAttribute('src')
+    ).toMatch(/^https:\/\/cdn\.ogabassey\.com\/image\//);
+    expect(container.innerHTML).toContain('format=avif');
+    expect(container.innerHTML).toContain('format=jpeg');
+    expect(container.innerHTML).not.toContain('/cdn-image/');
+  });
+
   it('renders the first launch product as the big hero with its price, CTA and PDP deep-link', () => {
     const { container } = render(<HeroDesktopGrid slides={SLIDES} />);
 
@@ -207,11 +225,8 @@ describe('HeroDesktopGrid', () => {
     expect(screen.getByText('Itel IT2160')).toBeInTheDocument();
     expect(screen.queryByRole('heading')).toBeNull();
     // 4th slide must not render (big + 2 side cards only).
-    expect(
-      screen.queryByText('Should Not Render')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Should Not Render')).not.toBeInTheDocument();
   });
-
 
   it('media-gates side-card images so mobile receives transparent fallbacks', () => {
     const { container } = render(<HeroDesktopGrid slides={SLIDES} />);

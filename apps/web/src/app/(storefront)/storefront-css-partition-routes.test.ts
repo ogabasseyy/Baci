@@ -158,6 +158,7 @@ describe('storefront CSS partitioning (route sheets)', () => {
     expect(homeCss).toMatch(
       /@source\s+["'][^"']*hero-mobile-carousel\.tsx["']/
     );
+    expect(homeCss).toMatch(/@source\s+["'][^"']*hero-big-image\.tsx["']/);
     expect(homeCss).toMatch(/@source\s+["'][^"']*hero-desktop-grid\.tsx["']/);
   });
 

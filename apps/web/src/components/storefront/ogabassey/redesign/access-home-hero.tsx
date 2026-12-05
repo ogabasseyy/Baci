@@ -10,7 +10,7 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { asRoute } from '@/lib/routes';
-import { HeroBigImage } from '../components/hero-desktop-grid';
+import { HeroBigImage } from '../components/hero-big-image';
 import type { LaunchProductSlide } from '../components/LaunchCarousel';
 import { MobileLcpHeroImage } from '../components/mobile-lcp-hero-image';
 import { AccessBenefits } from './access-benefits';

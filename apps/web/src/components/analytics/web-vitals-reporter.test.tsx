@@ -49,12 +49,11 @@ afterEach(() => {
 });
 
 describe('WebVitalsReporter', () => {
-  it('registers and forwards attributed metrics while the LCP window is still open', async () => {
+  it('registers and forwards attributed metrics while the LCP window is still open', () => {
     render(<WebVitalsReporter debug={false} />);
 
-    await vi.waitFor(() => {
-      expect(mocks.reportPostHogWebVital).toHaveBeenCalledOnce();
-    });
+    // No secondary chunk request may race a short visit or its page-hide flush.
+    expect(mocks.reportPostHogWebVital).toHaveBeenCalledOnce();
     expect(mocks.reportPostHogWebVital).toHaveBeenCalledWith(
       expect.objectContaining({
         metric: 'LCP',

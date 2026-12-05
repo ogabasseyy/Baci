@@ -47,7 +47,7 @@ describe('ImeiCheckerHero', () => {
   it('uses the dark-mode-overridden text-store-primary utility on primary accent copy', () => {
     render(<ImeiCheckerHero />);
 
-    const trustPill = screen.getByText('Trusted by 10,000+ Buyers');
+    const trustPill = screen.getByText('Check before you buy');
     const subheadline = screen.getByText('Verify First.');
 
     expect(trustPill).toHaveClass('text-store-primary');

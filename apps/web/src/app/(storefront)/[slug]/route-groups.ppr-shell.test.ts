@@ -25,6 +25,9 @@ describe('storefront [slug] PPR shell boundaries', () => {
       /<Suspense[\s\S]*storefront-ppr-static-shell__content[\s\S]*<\/Suspense>/
     );
     expect(rootLayoutSource).toContain('<StorefrontClientShell');
+    // Even an unused named export brings its server imports' client references
+    // into the initial bundle for every route below this layout.
+    expect(rootLayoutSource).not.toContain("from './storefront-shell-frame'");
     expect(rootLayoutSource).not.toMatch(
       /<StorefrontLayoutContent[\s\S]*>[\s\S]*\{props\.children\}[\s\S]*<\/StorefrontLayoutContent>/
     );

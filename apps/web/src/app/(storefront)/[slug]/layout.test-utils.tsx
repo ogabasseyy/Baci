@@ -258,8 +258,10 @@ export const {
   default: StorefrontLayout,
   generateMetadata,
   generateViewport,
-  StorefrontLayoutContent,
 } = await import('./layout');
+export const { StorefrontLayoutContent } = await import(
+  './resolved-layout.test-support'
+);
 
 export function resetStorefrontLayoutTestState() {
   clearSettledCanonicalOgabasseyHomeState();

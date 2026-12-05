@@ -9,6 +9,7 @@ export const MOBILE_HERO_IMAGE_HEIGHT = 540;
 export const MOBILE_HERO_IMAGE_SIZES = '(max-width: 767px) 40vw, 50vw';
 export const MOBILE_HERO_SOURCE_MEDIA = '(max-width: 767px)';
 export const DESKTOP_HERO_SOURCE_MEDIA = '(min-width: 768px)';
+export const DESKTOP_HERO_IMAGE_QUALITY = 70;
 export const MOBILE_HERO_IMAGE_QUALITY = 70;
 export const MOBILE_HERO_LCP_MAX_BYTES = 20_000;
 export const MOBILE_HERO_QUALITY_STEPS = [70, 60, 50] as const;

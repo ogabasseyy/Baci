@@ -12,3 +12,14 @@ it('keeps a shared network requirement on both phones', () => {
   const text = 'Compare them and make sure both phones are unlocked';
   expect(resolvePhoneRequirementClauses(text, models)).toEqual([text, text]);
 });
+
+it.each([
+  'Keep the first unlocked and the second new',
+  'Make the second new and keep the first unlocked',
+])('attributes each ordinal requirement to the right phone: %s', (text) => {
+  const [first, second] = resolvePhoneRequirementClauses(text, models);
+  expect(first).toContain('unlocked');
+  expect(first).not.toContain('new');
+  expect(second).toContain('new');
+  expect(second).not.toContain('unlocked');
+});

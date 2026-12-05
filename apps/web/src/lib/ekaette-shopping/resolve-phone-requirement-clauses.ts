@@ -4,6 +4,7 @@ import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-compa
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/has-shared-phone-comparison-options';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
 
 export function resolvePhoneRequirementClauses(
   latest: string,
@@ -26,5 +27,8 @@ export function resolvePhoneRequirementClauses(
       models.map((model) => (model === named[0].model ? text : ''))
     );
   }
-  return models.map(() => text);
+  return (
+    (!named.length ? splitOrdinalPhoneClauses(text) : undefined) ??
+    models.map(() => text)
+  );
 }

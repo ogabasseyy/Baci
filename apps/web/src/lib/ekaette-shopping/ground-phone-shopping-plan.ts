@@ -18,11 +18,8 @@ import { phoneOptionWords } from './phone-option-words';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
+import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
 
-const FIRST =
-  /\b(?:the first|first (?:one|phone|model|option)|former|first(?=[\s.?!]*$))\b/i;
-const SECOND =
-  /\b(?:the second|second (?:one|phone|model|option)|latter|second(?=[\s.?!]*$))\b/i;
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
 const targetFields = shoppingPlanSchema.shape.targets.element.shape;
 type Condition = ShoppingPlan['targets'][number]['conditions'][number];
@@ -87,8 +84,8 @@ export function groundPhoneShoppingPlan({
   if (plan.intent === 'compare' && plan.targets.length !== 2) return null;
   const previous = prior?.targets ?? [];
   const models = plan.targets.map(({ model }) => exactModel(model));
-  const first = FIRST.exec(text);
-  const second = SECOND.exec(text);
+  const ordinalClauses = splitOrdinalPhoneClauses(text);
+  const [first, second] = ordinalClauses ?? [];
   const ordinal = first && !second ? 0 : second && !first ? 1 : undefined;
   const referenceClauses =
     named.length === 1 && models.length === 2
@@ -175,15 +172,7 @@ export function groundPhoneShoppingPlan({
       return getOgabasseyComparisonClause(text, named, index);
     if (namedPeer && namedPeer !== models[index] && !shared) return '';
     if ((named.length && !sameModelPair) || models.length !== 2) return text;
-    if (first && second) {
-      const mention = index === 0 ? first : second;
-      const other = index === 0 ? second : first;
-      return text.slice(
-        mention.index,
-        mention.index < other.index ? other.index : undefined
-      );
-    }
-    return ordinal !== undefined && index !== ordinal ? '' : text;
+    return ordinalClauses?.[index] ?? text;
   }
   const keepsPreviousOrder =
     previous.length === models.length &&

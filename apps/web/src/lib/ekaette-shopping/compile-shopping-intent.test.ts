@@ -54,6 +54,21 @@ it('rejects a model-generated budget in a currency the storefront does not use',
   ).toBeNull();
 });
 
+it('does not block the second phone when only the first has an unverified requirement', () => {
+  const intent = compileShoppingIntent(
+    { ...plan, intent: 'compare', priority: 'price' },
+    'NGN',
+    undefined,
+    'Keep the first unlocked and the second new'
+  );
+  expect(intent?.selectionFor('iphone 15', 0).unverifiedRequirements).toBe(
+    true
+  );
+  expect(
+    intent?.selectionFor('galaxy s24', 1).unverifiedRequirements
+  ).toBeUndefined();
+});
+
 it('holds back only the phone whose requirement the planner cannot verify', () => {
   const intent = compileShoppingIntent(
     {

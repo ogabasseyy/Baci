@@ -145,6 +145,28 @@ async function cleanUpSantaAdd(
           !ownsCleanupLine(latest, cleanup)))
     );
   };
+  const refenceCleanup = (snapshot: CartSnapshot | null) => {
+    const latest = context.stateRef.current.confirmed;
+    if (
+      cleanup.refenced ||
+      !snapshot ||
+      !sameCart(snapshot, receipt) ||
+      snapshot.state !== 'active' ||
+      snapshot.version <= receipt.version ||
+      (latest &&
+        (!sameCart(snapshot, latest) || snapshot.version < latest.version))
+    )
+      return null;
+    const unchanged = findUnchangedCartLine(snapshot, receipt, line);
+    if (!unchanged) return null;
+    return cleanUpSantaAdd(context, generation, entry, {
+      ...cleanup,
+      line: unchanged,
+      operationId: crypto.randomUUID(),
+      receipt: snapshot,
+      refenced: true,
+    });
+  };
   const finish = (current: CartSnapshot | null, retryable = false) =>
     rejectSantaAdd(
       context,
@@ -156,22 +178,24 @@ async function cleanUpSantaAdd(
     );
 
   if (!isCurrent()) return;
-  if (superseded() || !ownsCleanupLine(receipt, cleanup)) {
-    finish(null);
-    return;
-  }
-  if (entry.santaCleanup?.operationId === cleanup.operationId) {
+  if (!ownsCleanupLine(receipt, cleanup)) return finish(null);
+  const isResumed = entry.santaCleanup?.operationId === cleanup.operationId;
+  if (isResumed) {
     context.dispatch({
       generation,
       operationId: entry.operationId,
       type: 'command/sending',
     });
+  }
+  if (superseded())
+    return refenceCleanup(context.stateRef.current.confirmed) ?? finish(null);
+  if (isResumed) {
     const live = await fetchSharedCartSnapshot(undefined, merchantSlug);
     if (!isCurrent()) return;
-    if (!live.ok || !ownsCleanupLine(live.snapshot, cleanup) || superseded()) {
-      finish(live.ok ? live.snapshot : null, !live.ok && live.retryable);
-      return;
-    }
+    const refenced = live.ok ? refenceCleanup(live.snapshot) : null;
+    if (refenced) return refenced;
+    if (!live.ok || !ownsCleanupLine(live.snapshot, cleanup) || superseded())
+      return finish(live.ok ? live.snapshot : null, !live.ok && live.retryable);
   }
   const removed = await sendSharedCartCommand(
     {
@@ -193,23 +217,8 @@ async function cleanUpSantaAdd(
         : null;
     retryRead = !read.ok && read.retryable;
   }
-  if (!removed.ok && removed.code === 'version_conflict') {
-    const unchanged =
-      !cleanup.refenced && current && current.version > receipt.version
-        ? findUnchangedCartLine(current, receipt, line)
-        : undefined;
-    if (current && unchanged) {
-      return cleanUpSantaAdd(context, generation, entry, {
-        ...cleanup,
-        line: unchanged,
-        operationId: crypto.randomUUID(),
-        receipt: current,
-        refenced: true,
-      });
-    }
-    finish(current);
-    return;
-  }
+  if (!removed.ok && removed.code === 'version_conflict')
+    return refenceCleanup(current) ?? finish(current);
   finish(
     current,
     !removed.ok &&

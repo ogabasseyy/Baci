@@ -38,3 +38,10 @@ it('still reads a new amount after a reference to a previous budget', () => {
   );
   expect(cues.map(({ phrase }) => phrase)).toEqual(['budget is']);
 });
+
+it.each([
+  'Why did you recommend that within my budget for photography?',
+  'Which would you choose for my budget please?',
+])('retains the existing budget across additional wording: %s', (question) => {
+  expect(getFastCatalogBudgetCues(question)).toEqual([]);
+});

@@ -5,7 +5,7 @@ const BUDGET_CUE =
 const NON_MONETARY_LIMIT =
   /^\s*\d+(?:\.\d+)?\s*(?:%|percent\b|(?:[gt]i?b|gigabytes?|terabytes?|(?:battery\s+)?cycles?)\b)/i;
 const EXISTING_BUDGET_REFERENCE =
-  /\b(?:for|within|under|below|in|about|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?=\s*(?:[.?!;,]|$))/gi;
+  /\b(?:for|within|under|below|in|about|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?=\s*(?:[.?!;,]|$)|\s+(?:please|for)\b)/gi;
 
 export function getFastCatalogBudgetCues(text: string) {
   if (isStandaloneNairaBudget(text)) {

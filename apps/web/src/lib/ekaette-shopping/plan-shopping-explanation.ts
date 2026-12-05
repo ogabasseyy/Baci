@@ -6,7 +6,7 @@ import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 
 const ASK_FOR_REASON =
-  /^why(?:\s+(?:is that|so)|\s+did\s+you\s+(?:recommend|pick|suggest|choose|favor)\b[^.!?]*)?[.!?\s]*$/i;
+  /^why(?:\s+(?:is that|so)|\s+did\s+you\s+(?:recommend|pick|suggest|choose|favou?r)\b[^.!?]*)?[.!?\s]*$/i;
 
 export function planShoppingExplanation(
   current: string,

@@ -11,6 +11,7 @@ import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 it.each([
   'Why?',
   'Why did you recommend the iPhone 15 for my budget?',
+  'Why did you favour the iPhone 15 within my budget for photography?',
 ])('keeps the verified shopping choice and budget when explaining it: %s', async (latest) => {
   mock.plan.mockResolvedValue({ ...plan, intent: 'other', targets: [] });
   const budget = { amount: 500000, currency: 'NGN', exclusive: true };

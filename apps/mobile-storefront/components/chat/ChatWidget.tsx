@@ -25,6 +25,10 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   const colors = Colors[colorScheme ?? 'light'];
   const { phase } = useSantaHoliday();
   const showSantaAvatar = phase !== 'off';
+  const upcomingHint =
+    phase === 'coming'
+      ? 'Ask a question. Santa starts taking wishes on December 25.'
+      : null;
   const pathname = usePathname();
   const previousPathnameRef = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -202,7 +206,9 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
             <View
               accessibilityRole="button"
               accessibilityLabel="Open chat assistant. Drag to move."
-              accessibilityHint="Double tap to open chat, or drag to reposition"
+              accessibilityHint={
+                upcomingHint ?? 'Double tap to open chat, or drag to reposition'
+              }
               accessibilityActions={[
                 { name: 'activate', label: 'Open chat assistant' },
               ]}
@@ -224,7 +230,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
               onPress={handleOpen}
               accessibilityRole="button"
               accessibilityLabel="Open chat assistant. Drag to move."
-              accessibilityHint="Double tap to open chat"
+              accessibilityHint={upcomingHint ?? 'Double tap to open chat'}
             >
               {fabContent}
             </Pressable>

@@ -71,3 +71,23 @@ it('detaches its listeners and timer when the page stops observing the clock', (
   expect(refresh).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('refreshes on visibility changes when the shopper returns to the tab', () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  const refresh = vi.fn();
+  const unsubscribe = subscribeToSantaHolidayClock(refresh);
+
+  try {
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(refresh).toHaveBeenCalledOnce();
+
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(refresh).toHaveBeenCalledTimes(2);
+  } finally {
+    unsubscribe();
+    visibility.mockRestore();
+  }
+});

@@ -9,13 +9,16 @@ export function subscribeToSantaHolidayClock(refresh: (now: Date) => void) {
     refresh(now);
     timer = setTimeout(update, getMsUntilNextSantaHolidayMidnight(now));
   };
+  const refreshWhenVisible = () => {
+    if (document.visibilityState === 'visible') update();
+  };
 
   update();
   window.addEventListener('focus', update);
-  document.addEventListener('visibilitychange', update);
+  document.addEventListener('visibilitychange', refreshWhenVisible);
   return () => {
     clearTimeout(timer);
     window.removeEventListener('focus', update);
-    document.removeEventListener('visibilitychange', update);
+    document.removeEventListener('visibilitychange', refreshWhenVisible);
   };
 }

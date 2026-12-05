@@ -26,6 +26,16 @@ type InspectedPhoneCard = ChatwootProductCard & {
   inventory?: { managed: boolean; quantity: number | null };
 };
 
+type PhoneShoppingResult = {
+  line: string;
+  products: ChatProductResult[];
+  catalogUnavailable?: boolean;
+  facts?: ReturnType<typeof summarizePhoneFacts> | null;
+  spec?: EkaetteProductSpecResult | null;
+  productName?: string;
+  unsupportedOffers?: boolean;
+};
+
 export async function answerPhoneShopping(input: {
   messages: Parameters<typeof resolvePhoneIntent>[0];
   currency: string;
@@ -99,7 +109,7 @@ export async function answerPhoneShopping(input: {
     topic ? input.research?.(product, topic).catch(() => null) : undefined;
   const shared = hasSharedPhoneComparisonOptions(intent.latest);
   const results = await Promise.all(
-    intent.targets.map(async (model, index) => {
+    intent.targets.map(async (model, index): Promise<PhoneShoppingResult> => {
       const selection = intent.selectionFor(model, index);
       const clause = clauses[index];
       const unsupportedSelection = input.plannedIntent

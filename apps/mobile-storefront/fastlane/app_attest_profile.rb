@@ -26,7 +26,7 @@ def refresh_storefront_app_attest_profile!
     entitlements.is_a?(Hash) && expires_at.respond_to?(:to_time) &&
       expires_at.to_time > Time.now + OGABASSEY_MINIMUM_PROFILE_LIFETIME_SECONDS &&
       entitlements["application-identifier"] == "6QLNK7TXM3.#{BUNDLE_ID}" &&
-      entitlements["com.apple.developer.devicecheck.appattest-environment"] == "production" &&
+      Array(entitlements["com.apple.developer.devicecheck.appattest-environment"]).include?("production") &&
       entitlements["aps-environment"] == "production"
   end
 

@@ -122,6 +122,28 @@ it('reports the exhausted retry once without logging the error', async () => {
   expect(mockRpc).toHaveBeenCalledTimes(2);
   expect(result.current).toBeNull();
   expect(jest.mocked(trackEvent).mock.calls).toEqual([
-    ['oxygen_home_resume_lookup_failed'],
+    ['oxygen_home_resume_lookup_failed', { reason: 'request_failed' }],
+  ]);
+});
+
+it('distinguishes a malformed result from having no saved application', async () => {
+  mockRpc
+    .mockResolvedValueOnce({ data: null })
+    .mockResolvedValue({ data: { orderId: 'unexpected provider error' } });
+  const { result } = renderHook(() =>
+    useOxygenHomeResume('merchant', 'production')
+  );
+  await advance(400);
+  expect(result.current).toBeNull();
+  expect(trackEvent).not.toHaveBeenCalled();
+
+  const listener = jest.mocked(AppState.addEventListener).mock.lastCall?.[1];
+  if (!listener) throw new Error('Missing foreground listener');
+  act(() => listener('active'));
+  await advance(1400);
+  expect(mockRpc).toHaveBeenCalledTimes(3);
+  expect(result.current).toBeNull();
+  expect(jest.mocked(trackEvent).mock.calls).toEqual([
+    ['oxygen_home_resume_lookup_failed', { reason: 'invalid_response' }],
   ]);
 });

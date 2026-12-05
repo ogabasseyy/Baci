@@ -28,6 +28,8 @@ BEGIN
     '{"orderId":"efaf0000-0000-4000-8000-000000000031","needsBankLink":true}'::jsonb
   THEN RAISE EXCEPTION 'Expected same saved order and known bank-link instruction'; END IF;
   IF public.oxygen_home_resume(m,'staging') IS NOT NULL
+    OR public.oxygen_home_resume(m,'PRODUCTION') IS NOT NULL
+    OR public.oxygen_home_resume(m,NULL) IS NOT NULL
     OR public.oxygen_home_resume('efaf0000-0000-4000-8000-000000000012','production') IS NOT NULL
   THEN RAISE EXCEPTION 'Wrong environment or merchant received an application'; END IF;
   PERFORM set_config('request.jwt.claim.sub','efaf0000-0000-4000-8000-000000000002',true);

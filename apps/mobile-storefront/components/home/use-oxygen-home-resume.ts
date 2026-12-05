@@ -7,6 +7,8 @@ import {
 } from '@/schemas/oxygen-home-resume';
 import { trackEvent } from '@/services/analytics-core';
 
+const oxygenHomeResumeResponse = oxygenHomeResumeSchema.nullable();
+
 export function useOxygenHomeResume(
   merchantId: string,
   environment: 'production' | 'staging'
@@ -27,6 +29,7 @@ export function useOxygenHomeResume(
       const current = new AbortController();
       request = current;
       const read = async (retry: boolean) => {
+        let reason: 'request_failed' | 'invalid_response' = 'request_failed';
         try {
           const { data, error } = await supabase
             .rpc('oxygen_home_resume', {
@@ -36,8 +39,12 @@ export function useOxygenHomeResume(
             .abortSignal(current.signal);
           if (current.signal.aborted) return;
           if (error) throw error;
-          const parsed = oxygenHomeResumeSchema.safeParse(data);
-          setApplication(parsed.success ? parsed.data : null);
+          const parsed = oxygenHomeResumeResponse.safeParse(data);
+          if (!parsed.success) {
+            reason = 'invalid_response';
+            throw parsed.error;
+          }
+          setApplication(parsed.data);
         } catch {
           if (current.signal.aborted) return;
           if (retry) {
@@ -45,7 +52,7 @@ export function useOxygenHomeResume(
             return;
           }
           setApplication(null);
-          trackEvent('oxygen_home_resume_lookup_failed');
+          trackEvent('oxygen_home_resume_lookup_failed', { reason });
         }
       };
       timer = setTimeout(() => void read(true), 400);

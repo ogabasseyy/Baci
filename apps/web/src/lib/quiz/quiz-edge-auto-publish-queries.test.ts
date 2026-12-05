@@ -34,6 +34,7 @@ describe('quiz-edge-auto-publish-queries', () => {
   it('queries completed and cancelled edge events ordered by updated_at and id with composite cursor', async () => {
     const calls: string[] = [];
     const builder = {
+      abortSignal: vi.fn(() => builder),
       eq(col: string, val: unknown) {
         calls.push(`eq:${col}=${String(val)}`);
         return builder;
@@ -64,8 +65,9 @@ describe('quiz-edge-auto-publish-queries', () => {
       }),
       range: vi.fn(async () => ({ data: [], error: null })),
     };
+    const select = vi.fn(() => builder);
     const untyped: UntypedTableClient = {
-      from: () => ({ select: () => builder }),
+      from: () => ({ select }),
     };
 
     await fetchFinalizedEdgeEventsPage(
@@ -91,5 +93,17 @@ describe('quiz-edge-auto-publish-queries', () => {
       25
     );
     expect(calls).toContain(`or:${retained}`);
+
+    const signal = AbortSignal.timeout(1_000);
+    await fetchFinalizedEdgeEventsPage(
+      untyped,
+      '2026-11-24T00:00:00.000Z',
+      null,
+      1,
+      signal
+    );
+    expect(select).toHaveBeenLastCalledWith('id');
+    expect(builder.abortSignal).toHaveBeenCalledWith(signal);
+    expect(builder.limit).toHaveBeenLastCalledWith(1);
   });
 });

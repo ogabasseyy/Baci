@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { QuizSupabaseClient } from '@/app/api/merchant/quiz/generate/quiz-generate-helpers';
 import type { Database } from '@/types/supabase';
 import { pushQuizEventsSnapshotToEdge } from './push-quiz-events-snapshot';
+import { queryRecentQuizEventsForEdge } from './query-recent-quiz-events-for-edge';
 import {
   formatFinalizedEventCursor,
   parseFinalizedEventCursor,
@@ -125,16 +126,15 @@ export async function syncActiveEdgeQuizEventSnapshots(
     deadlineMs?: number;
     snapshotCache?: QuizSnapshotCache;
   } = {}
-): Promise<{ merchantsSynced: number; idle?: true }> {
+): Promise<{ merchantsSynced: number; pending?: true }> {
   const workerUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
   if (!workerUrl || !coordinatorSecret) {
-    return { merchantsSynced: 0 };
+    return { merchantsSynced: 0, pending: true };
   }
 
   const nowMs = options.nowMs ?? Date.now();
   const fetchImpl = options.fetchImpl ?? fetch;
-  const recentCutoffIso = new Date(nowMs - 15 * 60 * 1000).toISOString();
   const remainingBudgetMs = () =>
     options.deadlineMs !== undefined
       ? options.deadlineMs - Date.now()
@@ -150,18 +150,14 @@ export async function syncActiveEdgeQuizEventSnapshots(
     timeoutMs: remainingBudgetMs(),
   });
   if (!cursorLoad.ok) {
-    return { merchantsSynced: 0 };
+    return { merchantsSynced: 0, pending: true };
   }
   let cursorId = cursorLoad.cursor;
   let reachedEnd = false;
+  let mirrorPending = false;
 
   while (remainingBudgetMs() > 0) {
-    let query = client
-      .from('quiz_events')
-      .select('id, merchant_id, status, updated_at, ends_at')
-      .eq('contract_version', 2)
-      .in('status', ['scheduled', 'active', 'completed', 'cancelled'])
-      .gte('ends_at', recentCutoffIso)
+    let query = queryRecentQuizEventsForEdge(client, nowMs)
       .order('updated_at', { ascending: true })
       .order('id', { ascending: true });
     const parsedCursor = parseFinalizedEventCursor(cursorId);
@@ -177,7 +173,7 @@ export async function syncActiveEdgeQuizEventSnapshots(
     if (error || !rawEvents) break;
     if (rawEvents.length === 0) {
       if (cursorId === null && cursorLoad.cursor === null) {
-        return { merchantsSynced, idle: true };
+        return { merchantsSynced };
       }
       reachedEnd = true;
       break;
@@ -215,6 +211,7 @@ export async function syncActiveEdgeQuizEventSnapshots(
           break;
         }
         if (res.pushed) merchantsSynced += 1;
+        if (res.reason === 'mirror_pending') mirrorPending = true;
       }
       if (
         hasMerchant &&
@@ -255,5 +252,8 @@ export async function syncActiveEdgeQuizEventSnapshots(
     fetchImpl,
     timeoutMs: remainingBudgetMs(),
   });
-  return { merchantsSynced };
+  return {
+    merchantsSynced,
+    ...((!reachedEnd || mirrorPending) && { pending: true }),
+  };
 }

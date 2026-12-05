@@ -268,7 +268,7 @@ describe('quiz event schedule synchronization', () => {
       nowMs: Date.parse('2026-12-01T09:50:00.000Z'),
     });
 
-    expect(resumed.idle).toBeUndefined();
+    expect(resumed.pending).toBeUndefined();
     expect(calls).toContain('order:updated_at:asc');
     expect(calls).toContain('order:id:asc');
     expect(calls).toContain(

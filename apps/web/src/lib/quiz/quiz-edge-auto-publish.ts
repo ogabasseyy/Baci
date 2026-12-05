@@ -45,11 +45,11 @@ export async function syncFinalizedEdgeQuizShards(
     nowMs?: number;
     deadlineMs?: number;
   } = {}
-): Promise<{ eventsPublished: number; eventsFailed: number; idle?: true }> {
+): Promise<{ eventsPublished: number; eventsFailed: number; pending?: true }> {
   const workerUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
   if (!workerUrl || !coordinatorSecret)
-    return { eventsPublished: 0, eventsFailed: 0 };
+    return { eventsPublished: 0, eventsFailed: 0, pending: true };
 
   const nowMs = options.nowMs ?? Date.now();
   const cutoffIso = new Date(nowMs - RETENTION_MS).toISOString();
@@ -69,7 +69,8 @@ export async function syncFinalizedEdgeQuizShards(
     fetchImpl,
     timeoutMs: remainingBudgetMs(),
   });
-  if (!cursorLoad.ok) return { eventsPublished: 0, eventsFailed: 0 };
+  if (!cursorLoad.ok)
+    return { eventsPublished: 0, eventsFailed: 0, pending: true };
   let cursorId = cursorLoad.cursor;
   let reachedEnd = false;
 
@@ -85,7 +86,7 @@ export async function syncFinalizedEdgeQuizShards(
     if (eventsError || !rawEvents) break;
     if (rawEvents.length === 0) {
       if (cursorId === null && cursorLoad.cursor === null) {
-        return { eventsPublished, eventsFailed, idle: true };
+        return { eventsPublished, eventsFailed };
       }
       reachedEnd = true;
       break;
@@ -226,5 +227,9 @@ export async function syncFinalizedEdgeQuizShards(
     fetchImpl,
     timeoutMs: remainingBudgetMs(),
   });
-  return { eventsPublished, eventsFailed };
+  return {
+    eventsPublished,
+    eventsFailed,
+    ...((!reachedEnd || eventsFailed > 0) && { pending: true }),
+  };
 }

@@ -8,10 +8,13 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/types/supabase';
 import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
 import {
+  getQuizEdgeWorkerUrl,
+  getQuizInternalCoordinatorSecret,
+} from './quiz-edge-config';
+import {
   resetQuizEdgeSweepStateForTests,
   runBestEffortQuizEdgeSync,
 } from './quiz-edge-sweep-runner';
-
 import {
   addStepPayload,
   emptySummary,
@@ -30,6 +33,10 @@ import {
   withoutBoundarySnapshots,
 } from './quiz-sweep-boundary-state';
 import { resolveQuizSweepWatermarks } from './quiz-sweep-watermarks';
+import {
+  resetQuizEdgeWebPublisher,
+  runQuizEdgeWebPublisher,
+} from './run-quiz-edge-web-publisher';
 
 type QuizFinalizationClient = SupabaseClient<Database>;
 
@@ -46,6 +53,7 @@ export function resetQuizSweepStateForTests() {
   activeSweepRuns.clear();
   resetQuizSweepBaselineForTests();
   resetQuizEdgeSweepStateForTests();
+  resetQuizEdgeWebPublisher();
 }
 
 function logRpcFailure(name: FinalizationStep['name'], error: PostgrestError) {
@@ -108,6 +116,15 @@ export function finalizeDueQuizEvents({
   return run;
 }
 
+export function publishQuizEdgeUpdates(force: boolean) {
+  if (!getQuizEdgeWorkerUrl() || !getQuizInternalCoordinatorSecret())
+    return null;
+  return runBestEffortQuizEdgeSync(createAdminClient(), undefined, {
+    reuseSnapshots: true,
+    force,
+  });
+}
+
 async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   const summary = emptySummary();
   const mutationState: MutationTrackingState = {
@@ -119,9 +136,8 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   const phaseIsProduction = getQuizPhaseEnv() === 'production';
   const productionApproved = getQuizProductionApprovedEnv();
 
-  // Capture pre-RPC sweep floors and boundary row snapshots before any RPC
-  // runs so idle ticks skip post-RPC sweeps completely and real mutations at
-  // the boundary timestamp are never missed.
+  // Capture pre-RPC floors and boundary rows so idle ticks can skip the
+  // post-RPC cache sweep while retaining boundary mutations.
   const sweepWatermarks = await resolveQuizSweepWatermarks(
     client,
     cacheInvalidationStartedAt
@@ -210,8 +226,9 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   const lastObservedWatermarks = baseline?.watermarks ?? null;
   const hasPendingRecoverySweep = baseline?.hasPendingRecoverySweep ?? false;
 
+  const hasLocalMutation = hasQuizMutations(summary, mutationState);
   const hasLocalMutationOrFailure =
-    hasQuizMutations(summary, mutationState) ||
+    hasLocalMutation ||
     mutationState.hasUnknownMutationResult ||
     summary.failed > 0 ||
     sweepWatermarks.hasProbeFailure;
@@ -261,10 +278,12 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     });
   }
 
-  await runBestEffortQuizEdgeSync(client, undefined, {
-    paceIdle: deadlineMode === 'database-clock',
-    force: hasLocalMutationOrFailure || hasExternalMutationSinceLastTick,
-  });
+  if (deadlineMode === 'database-clock') {
+    // Edge network work must not delay the next database deadline tick.
+    void runQuizEdgeWebPublisher(client, hasLocalMutation, sweepWatermarks);
+  } else {
+    await runBestEffortQuizEdgeSync(client);
+  }
 
   if (summary.failed > 0) {
     return {

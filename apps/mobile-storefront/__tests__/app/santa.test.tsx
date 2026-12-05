@@ -42,8 +42,10 @@ it('gives visitors campaign details and an ordinary chat enquiry before wishes o
 it('opens the wish at Lagos midnight and keeps enquiries separate', () => {
   jest.setSystemTime(new Date('2026-12-24T22:59:59Z'));
   render(<SantaScreen />);
+  expect(screen.getByRole('header', { name: 'Santa is Coming' })).toBeTruthy();
   act(() => jest.advanceTimersByTime(1_000));
 
+  expect(screen.getByRole('header', { name: 'Christmas Wishes' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Tell Santa your wish' }));
   expect(useUIStore.getState().chatMode).toBe('wish');
   fireEvent.press(screen.getByRole('button', { name: 'Ask a question' }));

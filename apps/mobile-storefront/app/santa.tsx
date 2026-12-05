@@ -6,6 +6,12 @@ import { useSantaHoliday } from '@/hooks/use-santa-holiday';
 import { CONFIG } from '@/lib/config';
 import { useUIStore } from '@/stores/ui-store';
 
+const wishTitle = {
+  off: 'Santa campaign',
+  coming: 'Santa is Coming',
+  wishes: 'Christmas Wishes',
+};
+
 const wishStatus = {
   off: 'Santa is taking a break.',
   coming: 'Wishes open on 25 December, Lagos time.',
@@ -17,7 +23,7 @@ export default function SantaScreen() {
   if (CONFIG.MERCHANT_SLUG !== 'ogabassey') return <Redirect href="/" />;
 
   const wishesOpen = phase === 'wishes';
-  const title = phase === 'off' ? 'Santa campaign' : 'Santa is Coming';
+  const title = wishTitle[phase];
   const openChat = (mode: 'assistant' | 'wish') => {
     const chat = useUIStore.getState();
     chat.resetChatDismissal();

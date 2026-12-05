@@ -103,6 +103,23 @@ export async function POST(req: Request) {
       );
     }
 
+    // Wish timing is storefront-independent, so reject closed requests
+    // before looking up the tenant.
+    const { phase } = getSantaHolidayState();
+    if (phase !== 'wishes') {
+      return Response.json(
+        {
+          error: 'Santa is not taking wishes right now',
+          code: 'SANTA_WISHES_NOT_OPEN',
+          message:
+            phase === 'coming'
+              ? 'Santa starts taking wishes on December 25. You can still ask us a question.'
+              : 'Santa is taking a break. You can still ask us a question.',
+        },
+        { status: 409, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     const { messages } = validation.data;
 
     // Step 4: Sanitize user messages
@@ -128,20 +145,6 @@ export async function POST(req: Request) {
           error: 'Santa chat is unavailable for this storefront',
         }),
         { status: 503, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-    const { phase } = getSantaHolidayState();
-    if (phase !== 'wishes') {
-      return Response.json(
-        {
-          error: 'Santa is not taking wishes right now',
-          code: 'SANTA_WISHES_NOT_OPEN',
-          message:
-            phase === 'coming'
-              ? 'Santa starts taking wishes on December 25. You can still ask us a question.'
-              : 'Santa is taking a break. You can still ask us a question.',
-        },
-        { status: 409, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 

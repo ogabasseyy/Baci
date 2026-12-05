@@ -244,18 +244,18 @@ describe('QuizAdminClient', () => {
     await waitFor(() => expect(mockApiPost).toHaveBeenCalledTimes(3));
     expect(mockApiPost.mock.calls[1]).toEqual(mockApiPost.mock.calls[2]);
   });
-
-  it('shows a generation error once when draft generation fails', async () => {
-    mockApiPost.mockRejectedValueOnce(new Error('Gemma is unavailable'));
+  it('hides the previous launch control when regeneration fails', async () => {
+    mockApiPost.mockResolvedValueOnce(generated);
     const user = userEvent.setup();
     render(<QuizAdminClient initialPrizeProducts={[prize]} />);
-    await user.click(screen.getByRole('button', { name: /generate draft/i }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Gemma is unavailable'
-    );
+    const generate = screen.getByRole('button', { name: /generate draft/i });
+    await user.click(generate);
+    const launch = await screen.findByRole('button', { name: /launch quiz/i });
+    mockApiPost.mockRejectedValueOnce(new Error('Generate again'));
+    await user.click(generate);
+    expect(await screen.findByText('Generate again')).toBeVisible();
+    expect(launch).not.toBeInTheDocument();
   });
-
   it('shows an initial prize inventory error only in the product picker', async () => {
     const user = userEvent.setup();
     render(

@@ -9,6 +9,16 @@ const mockHasPermission = vi.fn();
 const mockAfter = vi.fn();
 const mockSyncMerchantSnapshot = vi.fn();
 const mockConfirmAdmission = vi.fn();
+const mockLogWarning = vi.hoisted(() => vi.fn());
+
+vi.mock('@/lib/logger', () => ({ logger: { warn: mockLogWarning } }));
+
+vi.mock('@/lib/expire-product-blog-cache', () => ({
+  expireProductBlogCache: vi.fn(),
+}));
+vi.mock('@/lib/schedule-reservation-product-purge', () => ({
+  scheduleReservationProductPurge: vi.fn(),
+}));
 
 vi.mock('@/lib/quiz/confirm-quiz-admission-launch', () => ({
   confirmQuizAdmissionLaunch: (...args: unknown[]) =>
@@ -23,8 +33,8 @@ vi.mock('next/server', async (importOriginal) => {
   };
 });
 
-vi.mock('@/lib/quiz/quiz-edge-events-snapshot', () => ({
-  syncMerchantQuizEventsSnapshotToEdge: (...args: unknown[]) =>
+vi.mock('@/lib/quiz/publish-merchant-quiz-events-snapshot', () => ({
+  publishMerchantQuizEventsSnapshot: (...args: unknown[]) =>
     mockSyncMerchantSnapshot(...args),
 }));
 
@@ -158,6 +168,26 @@ describe('POST /api/merchant/quiz/activate edge snapshot scheduling', () => {
       { timeoutMs: 2000 }
     );
   });
+  it('logs only a typed reason when the background snapshot push fails', async () => {
+    const scheduled: Array<() => unknown> = [];
+    mockAfter.mockImplementation((cb: () => unknown) => {
+      scheduled.push(cb);
+    });
+    mockSyncMerchantSnapshot.mockResolvedValueOnce({
+      pushed: false,
+      reason: 'snapshot_query_failed',
+    });
+
+    expect((await POST(createActivationRequest())).status).toBe(200);
+    await scheduled[0]?.();
+    expect(mockLogWarning).toHaveBeenCalledWith({
+      event: 'quiz_edge_events_snapshot_activate_error',
+      message: 'Best-effort edge events snapshot sync failed on activation',
+      merchantId: 'merchant-1',
+      reason: 'snapshot_query_failed',
+    });
+  });
+
   it('confirms admission when answer review observes an already committed activation', async () => {
     const event = {
       id: EVENT_ID,

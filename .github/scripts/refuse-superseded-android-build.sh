@@ -79,7 +79,8 @@ fi
 main_sha="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
 if ! git merge-base --is-ancestor "$release_sha" "$main_sha"; then
   if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
-    "${git_auth[@]}" fetch --quiet --no-tags --filter=blob:none --unshallow origin "$main_sha"
+    "${git_auth[@]}" fetch --quiet --no-tags --filter=blob:none --unshallow origin refs/heads/main
+    main_sha="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
   fi
   if ! git merge-base --is-ancestor "$release_sha" "$main_sha"; then
     echo '::error::The Admin Android release commit is outside main history' >&2
@@ -91,10 +92,12 @@ fi
 # can already exist even if a later commit restored the original files.
 newer_release="$(git rev-list --first-parent --full-history -1 "$release_sha..$main_sha" -- "${release_inputs[@]}")"
 if [[ -n "$newer_release" ]]; then
-  echo "A newer Admin Android release input change exists on main ($newer_release)."
+  message="A newer Admin Android release input change exists on main ($newer_release)."
   if [[ "$phase" == build ]]; then
+    echo "::error::$message" >&2
     exit 1
   fi
+  echo "::notice::$message"
   echo 'allow_upload=false' >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 elif [[ "$phase" == upload ]]; then
   echo 'allow_upload=true' >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"

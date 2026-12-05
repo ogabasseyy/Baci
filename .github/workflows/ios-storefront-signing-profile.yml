@@ -110,7 +110,7 @@ jobs:
           git clone --bare --single-branch --branch="$MATCH_GIT_BRANCH" -- "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
           original=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" rev-parse "$signing_ref")
           bundle exec fastlane ios refresh_app_attest_profile
-          changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-status --no-renames "$original" "$signing_ref")
+          changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-status --no-renames -O/dev/null "$original" "$signing_ref")
           if [[ -z "$changed" ]]; then
             echo 'The verified Ogabassey signing profile is unchanged.'
             exit 0
@@ -119,7 +119,14 @@ jobs:
           # Certificate rotation and other apps' profiles are separate operations.
           profile_change=$'M\tprofiles/appstore/AppStore_com.ogabassey.app.mobileprovision'
           case "$changed" in
-            "$profile_change"|$'A\tmatch_version.txt\n'"$profile_change"|$'M\tmatch_version.txt\n'"$profile_change") ;;
+            "$profile_change") ;;
+            $'A\tmatch_version.txt\n'"$profile_change"|$'M\tmatch_version.txt\n'"$profile_change")
+              match_version=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" show "$signing_ref:match_version.txt")
+              if [[ ! "$match_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo '::error::Fastlane Match version metadata must contain a version number.'
+                exit 1
+              fi
+              ;;
             *)
               echo '::error::Expected the existing Ogabassey App Store profile and optional Fastlane version metadata.'
               exit 1

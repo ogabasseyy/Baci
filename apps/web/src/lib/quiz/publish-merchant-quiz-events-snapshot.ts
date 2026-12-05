@@ -1,6 +1,7 @@
 import { quizV2EventSchema } from '@baci/shared/schemas';
 import { z } from 'zod';
 import type { QuizSupabaseClient } from '@/app/api/merchant/quiz/generate/quiz-generate-helpers';
+import { logger } from '@/lib/logger';
 import { pushQuizEventsSnapshotToEdge } from './push-quiz-events-snapshot';
 import {
   getQuizEdgeWorkerUrl,
@@ -37,6 +38,15 @@ export async function publishMerchantQuizEventsSnapshot(
     const parsed = quizV2EventSchema.safeParse(event);
     return parsed.success && parsed.data.mode === 'live' ? [parsed.data] : [];
   });
+  const rejectedRows = events.length - publicEvents.length;
+  if (rejectedRows > 0) {
+    logger.warn({
+      event: 'quiz_edge_events_snapshot_rejected_rows',
+      message: 'Quiz events omitted from the merchant edge snapshot',
+      rejectedRows,
+    });
+  }
+
   return pushQuizEventsSnapshotToEdge(
     {
       merchantId,

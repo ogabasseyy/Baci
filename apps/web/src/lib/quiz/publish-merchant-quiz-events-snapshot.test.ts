@@ -3,8 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@/types/supabase';
 import { publishMerchantQuizEventsSnapshot } from './publish-merchant-quiz-events-snapshot';
 
+const warn = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/logger', () => ({ logger: { warn } }));
+
 describe('merchant quiz schedule publication', () => {
   beforeEach(() => {
+    warn.mockClear();
     vi.stubEnv('QUIZ_EDGE_WORKER_URL', 'https://quiz-edge.example.workers.dev');
     vi.stubEnv('QUIZ_INTERNAL_COORDINATOR_SECRET', 'coord-secret-123');
   });
@@ -72,6 +76,44 @@ describe('merchant quiz schedule publication', () => {
       events: [liveEvent],
     });
   });
+  it.each([
+    {
+      events: [{ id: 'private-row-id', privateSetting: 'secret' }],
+      rejectedRows: 1,
+    },
+    { events: [], rejectedRows: 0 },
+  ])('clears a snapshot with $rejectedRows rejected rows and logs only the count', async ({
+    events,
+    rejectedRows,
+  }) => {
+    const fetchMock = vi.fn<typeof fetch>(
+      async () => new Response('{"ok":true}', { status: 200 })
+    );
+    const rpc = vi.fn().mockResolvedValue({
+      data: { merchantSlug: 'ogabassey', hasActiveTestEvents: false, events },
+      error: null,
+    });
+    const client = { rpc } as unknown as SupabaseClient<Database>;
+
+    await expect(
+      publishMerchantQuizEventsSnapshot(client, 'merchant-1', {
+        fetchImpl: fetchMock,
+      })
+    ).resolves.toEqual({ pushed: true });
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    ).toMatchObject({ events: [] });
+    if (rejectedRows) {
+      expect(warn).toHaveBeenCalledExactlyOnceWith({
+        message: 'Quiz events omitted from the merchant edge snapshot',
+        event: 'quiz_edge_events_snapshot_rejected_rows',
+        rejectedRows,
+      });
+    } else {
+      expect(warn).not.toHaveBeenCalled();
+    }
+  });
+
   it.each([
     {
       data: null,

@@ -65,6 +65,11 @@ BEGIN
     RAISE EXCEPTION 'owner read another merchant schedule';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  BEGIN
+    PERFORM public.get_merchant_quiz_edge_schedule_v2('ce310000-0000-4000-8000-000000000099');
+    RAISE EXCEPTION 'unknown merchant read returned a distinguishing response';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   response := public.get_merchant_quiz_edge_schedule_v2(merchant);
   IF response->>'merchantSlug' IS DISTINCT FROM 'quiz-schedule-fixture'
     OR response->'hasActiveTestEvents' IS DISTINCT FROM 'true'::jsonb

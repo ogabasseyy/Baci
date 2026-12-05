@@ -1,4 +1,5 @@
 import { stripSantaActions } from '@baci/shared/lib';
+import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
 import type { FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -27,6 +28,7 @@ import type { ChatMessage } from './types';
 import { resolveSuggestionRoute, SUGGESTIONS } from './types';
 
 const log = createLogger('ChatWidget');
+class SantaWishesUnavailable extends Error {}
 
 function createWelcomeMessage(santaMode: boolean): ChatMessage {
   return {
@@ -96,6 +98,11 @@ async function requestChatReply({
         });
 
         if (!response.ok) {
+          if (santaMode && response.status === 409) {
+            const body: unknown = await response.json().catch(() => null);
+            const notice = parseSantaWishWindowNotice(body);
+            if (notice) throw new SantaWishesUnavailable(notice);
+          }
           throw new Error(`Chat service unavailable (${response.status})`);
         }
 
@@ -124,10 +131,7 @@ async function requestChatReply({
       }
       const aiResponseText = chatReply.text;
 
-      // In Santa mode, fulfil any ADD_TO_CART wish before the directive is
-      // stripped from the displayed text. Fire-and-forget so the reply renders
-      // immediately; fulfilSantaCartActions surfaces its own success/error
-      // toast and ignores replies resolved for another storefront.
+      // Fulfil tenant-matched cart wishes asynchronously before hiding their directives.
       if (santaMode) {
         void fulfilSantaCartActions({
           expectedMerchantSlug: CONFIG.MERCHANT_SLUG.trim(),
@@ -137,13 +141,10 @@ async function requestChatReply({
         });
       }
 
-      // Clean response text (sanitizeHtml not needed — RN <Text> doesn't execute HTML)
-      const displayText = stripSantaActions(aiResponseText);
-
       const aiMessage: ChatMessage = {
         id: createMessageId('ai'),
         role: 'model',
-        text: displayText,
+        text: stripSantaActions(aiResponseText),
         timestamp: new Date(),
       };
 
@@ -158,14 +159,17 @@ async function requestChatReply({
       clearTimeout(timeoutId);
     }
   } catch (error) {
-    log.error('Chat error:', error);
+    const wishesUnavailable = error instanceof SantaWishesUnavailable;
+    if (!wishesUnavailable) log.error('Chat error:', error);
 
     const errorMessage: ChatMessage = {
       id: createMessageId('error'),
       role: 'model',
-      text: santaMode
-        ? "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!"
-        : "I'm having trouble connecting right now. Please try again later.",
+      text: wishesUnavailable
+        ? error.message
+        : santaMode
+          ? "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!"
+          : "I'm having trouble connecting right now. Please try again later.",
       timestamp: new Date(),
     };
 
@@ -198,9 +202,7 @@ export function useChat(santaMode: boolean) {
     }, 100);
   };
 
-  // Seed the welcome message inline during render when the chat first opens
-  // (react.dev: "Adjusting some state when a prop changes"). The guard on
-  // messages.length makes the adjustment converge after one re-render.
+  // Seed the welcome message on the first open; the next render has messages.
   if (isChatOpen && messages.length === 0) {
     setMessages([createWelcomeMessage(santaMode)]);
   }
@@ -226,8 +228,7 @@ export function useChat(santaMode: boolean) {
     setIsLoading(true);
     scrollToBottom();
 
-    // `messages` is the history BEFORE the user message above — the helper
-    // appends `messageText` itself, so concurrent renders can't duplicate it.
+    // Pass the prior history because the request appends this message itself.
     void requestChatReply({
       createMessageId: (prefix) => `${prefix}-${++_msgCounter.current}`,
       history: messages,
@@ -239,8 +240,7 @@ export function useChat(santaMode: boolean) {
     });
   };
 
-  // Latest-closure ref so the auto-send effect below keeps a stable dependency
-  // set; updated in an effect (never during render).
+  // The auto-send effect calls the latest send handler without depending on it.
   const handleSendRef = useRef(handleSend);
   useEffect(() => {
     handleSendRef.current = handleSend;
@@ -254,8 +254,7 @@ export function useChat(santaMode: boolean) {
       messages.length === 1 &&
       !isLoading
     ) {
-      // Clear synchronously first to prevent double-fire if effect re-evaluates
-      // during the 500ms delay (e.g. from isLoading or messages.length changes)
+      // Clear the seed to prevent auto-sending it twice.
       const msg = chatInitialMessage;
       useUIStore.getState().clearChatInitialMessage();
 
@@ -267,8 +266,7 @@ export function useChat(santaMode: boolean) {
   }, [chatInitialMessage, isChatOpen, isLoading, messages.length]);
 
   const handleSuggestionPress = (suggestion: string) => {
-    // Chips with a `route` (e.g. "Repair quote") deep-link to a storefront
-    // screen instead of sending the label as a chat message.
+    // Some chips navigate to a storefront screen.
     const match = SUGGESTIONS.find((entry) => entry.label === suggestion);
     const route = match ? resolveSuggestionRoute(match) : null;
     if (route) {

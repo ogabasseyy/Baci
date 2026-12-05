@@ -39,8 +39,11 @@ beforeEach(() => {
 it('indexes the canonical campaign URL once the lineup has products', async () => {
   mocks.loadLineup.mockResolvedValue([{ id: 'offer' }]);
   expect(await generateMetadata(props)).toMatchObject({
+    title: 'Santa Season | Ogabassey',
+    description: expect.stringContaining('Christmas wishes'),
     alternates: { canonical: 'https://ogabassey.com/black-friday' },
     robots: { index: true, follow: true },
+    openGraph: { title: 'Santa Season | Ogabassey' },
   });
 });
 

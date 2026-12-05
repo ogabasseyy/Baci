@@ -66,8 +66,21 @@ env:
   APP_VERSION_MAJOR_MINOR: '2.0'
 
 jobs:
+  validate-santa-holiday-native-hold:
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))) }}
+    uses: ./.github/workflows/santa-holiday-native-hold.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   ota-gate:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Resolve the hold before scheduling a job in the production OTA group.
+    needs: validate-santa-holiday-native-hold
+    if: ${{ always() && !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     concurrency:
       group: admin-production-ota-android
       cancel-in-progress: true
@@ -90,9 +103,9 @@ jobs:
       ANDROID_ADMIN_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_ADMIN_GOOGLE_SERVICES_JSON_BASE64 }}
 
   build-and-deploy:
-    needs: ota-gate
-    if: ${{ always() && !cancelled() && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.ota-gate.result != 'success' || needs.ota-gate.outputs.skip_native != 'true') }}
     name: Build AAB & Upload to Play Store
+    needs: [validate-santa-holiday-native-hold, ota-gate]
+    if: ${{ always() && !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped' && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.ota-gate.result != 'success' || needs.ota-gate.outputs.skip_native != 'true') }}
     runs-on: baci-android
     # Both Android releases and production share one four-core VPS.
     # A shared group is the only mutual exclusion GitHub offers; a waiting run

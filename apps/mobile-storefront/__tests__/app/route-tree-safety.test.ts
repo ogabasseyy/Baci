@@ -47,6 +47,7 @@ const EXPLICIT_STATIC_ROUTES = new Set([
   'quiz/prize-checkout-simulation.tsx',
   'repairs/status.tsx',
   'returns.tsx',
+  'santa.tsx',
   'savings/funding.tsx',
   'search.tsx',
   'settings/wallet-pin.tsx',

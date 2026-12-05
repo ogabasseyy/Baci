@@ -737,6 +737,12 @@ jobs:
       - uses: ./.github/actions/pnpm-install-cached
       - name: Test hoisted patched dependency installation
         run: node --test .github/scripts/pnpm-hoisted-patch-install.test.mjs
+      - name: Test Santa native release holds
+        run: >-
+          node --test
+          .github/scripts/santa-holiday-native-hold-verifier.test.mjs
+          .github/scripts/storefront-release-gate-santa-holiday-callers.test.mjs
+          .github/scripts/storefront-release-gate-santa-classifier.test.mjs
       - name: Run backfill scripts unit tests
         run: pnpm exec vitest run scripts/lib
       - name: Test Migration Version Guard

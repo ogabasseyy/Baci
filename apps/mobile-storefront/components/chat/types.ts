@@ -12,8 +12,6 @@ export interface ChatMessage {
 }
 
 export interface ChatWidgetProps {
-  /** Enable Santa theme mode */
-  santaMode?: boolean;
   /** Bottom offset for positioning above tab bar */
   bottomOffset?: number;
 }

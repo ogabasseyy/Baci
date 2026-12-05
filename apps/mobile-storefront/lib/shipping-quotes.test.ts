@@ -34,7 +34,7 @@ describe('shipping quote helpers', () => {
     const key = buildShippingQuoteContextKey('Lagos', 'Ikeja', items);
 
     expect(key).toBe(
-      'lagos::ikeja::::["prod-1","var-1",2,1000,""]|["prod-2","",1,450,""]'
+      'lagos::ikeja::::2500::["prod-1","var-1",2,1000,""]|["prod-2","",1,450,""]'
     );
   });
 
@@ -58,6 +58,23 @@ describe('shipping quote helpers', () => {
     expect(withAssurance).toContain('"default"');
   });
 
+  it('refreshes the quote when only a discounted line’s catalog subtotal changes', () => {
+    const discounted = {
+      ...items[1],
+      price: 98_000,
+      negotiatedPrice: 98_000,
+      catalog_price: 100_000,
+    };
+    const beforeReview = buildShippingQuoteContextKey('Lagos', 'Ikeja', [
+      discounted,
+    ]);
+    const afterReview = buildShippingQuoteContextKey('Lagos', 'Ikeja', [
+      { ...discounted, catalog_price: 99_000 },
+    ]);
+
+    expect(afterReview).not.toBe(beforeReview);
+  });
+
   it('includes a normalized address segment in the key', () => {
     const key = buildShippingQuoteContextKey(
       'Lagos',
@@ -66,7 +83,7 @@ describe('shipping quote helpers', () => {
       '  Apt 2B  '
     );
     expect(key).toBe(
-      'lagos::ikeja::apt 2b::["prod-1","var-1",2,1000,""]|["prod-2","",1,450,""]'
+      'lagos::ikeja::apt 2b::2500::["prod-1","var-1",2,1000,""]|["prod-2","",1,450,""]'
     );
   });
 

@@ -1,7 +1,7 @@
 import {
   type CartLine,
   type CartSnapshot,
-  cartLineIdentity,
+  findUnchangedCartLine,
 } from '@baci/shared/cart';
 import { santaMinorUnits } from '@/lib/chatwoot/santa-price-terms';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
@@ -105,17 +105,20 @@ function ownsCleanupLine(
   snapshot: CartSnapshot,
   cleanup: SharedCartSantaCleanup
 ) {
-  const { receipt, line } = cleanup;
-  const matches = snapshot.lines.filter(
-    (candidate) => candidate.id === line.id
-  );
   return (
-    sameCart(snapshot, receipt) &&
-    snapshot.state === 'active' &&
-    snapshot.version === receipt.version &&
-    matches.length === 1 &&
-    matches[0].quantity === line.quantity &&
-    cartLineIdentity(matches[0].item) === cartLineIdentity(line.item)
+    snapshot.version === cleanup.receipt.version &&
+    Boolean(findUnchangedCartLine(snapshot, cleanup.receipt, cleanup.line))
+  );
+}
+
+function isCurrentCartVersion(
+  snapshot: CartSnapshot | null,
+  receipt: CartSnapshot
+): snapshot is CartSnapshot {
+  return Boolean(
+    snapshot &&
+      sameCart(snapshot, receipt) &&
+      snapshot.version >= receipt.version
   );
 }
 
@@ -125,7 +128,7 @@ async function cleanUpSantaAdd(
   generation: number,
   entry: SharedCartPendingEntry,
   cleanup: SharedCartSantaCleanup
-) {
+): Promise<void> {
   const { receipt, line, cookieEpoch } = cleanup;
   const { merchantSlug } = context;
   const isCurrent = () =>
@@ -157,7 +160,7 @@ async function cleanUpSantaAdd(
     finish(null);
     return;
   }
-  if (entry.santaCleanup) {
+  if (entry.santaCleanup?.operationId === cleanup.operationId) {
     context.dispatch({
       generation,
       operationId: entry.operationId,
@@ -179,31 +182,39 @@ async function cleanUpSantaAdd(
     merchantSlug
   );
   if (!isCurrent()) return;
-  const mayRetry =
-    !removed.ok && removed.retryable && removed.code !== 'version_conflict';
-  if (
-    removed.snapshot &&
-    sameCart(removed.snapshot, receipt) &&
-    removed.snapshot.version >= receipt.version
-  ) {
-    finish(
-      removed.snapshot,
-      mayRetry && ownsCleanupLine(removed.snapshot, cleanup)
-    );
+  let current = removed.snapshot;
+  let retryRead = false;
+  if (!isCurrentCartVersion(current, receipt)) {
+    const read = await fetchSharedCartSnapshot(undefined, merchantSlug);
+    if (!isCurrent()) return;
+    current =
+      read.ok && isCurrentCartVersion(read.snapshot, receipt)
+        ? read.snapshot
+        : null;
+    retryRead = !read.ok && read.retryable;
+  }
+  if (!removed.ok && removed.code === 'version_conflict') {
+    const unchanged =
+      !cleanup.refenced && current && current.version > receipt.version
+        ? findUnchangedCartLine(current, receipt, line)
+        : undefined;
+    if (current && unchanged) {
+      return cleanUpSantaAdd(context, generation, entry, {
+        ...cleanup,
+        line: unchanged,
+        operationId: crypto.randomUUID(),
+        receipt: current,
+        refenced: true,
+      });
+    }
+    finish(current);
     return;
   }
-  const fresh = await fetchSharedCartSnapshot(undefined, merchantSlug);
-  if (!isCurrent()) return;
-  const known =
-    fresh.ok &&
-    sameCart(fresh.snapshot, receipt) &&
-    fresh.snapshot.version >= receipt.version
-      ? fresh.snapshot
-      : null;
   finish(
-    known,
-    mayRetry &&
-      (fresh.ok ? ownsCleanupLine(fresh.snapshot, cleanup) : fresh.retryable)
+    current,
+    !removed.ok &&
+      removed.retryable &&
+      (current ? ownsCleanupLine(current, cleanup) : retryRead)
   );
 }
 

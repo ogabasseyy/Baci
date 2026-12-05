@@ -154,3 +154,110 @@ it.each([
   );
   expect(onSettled).toHaveBeenCalledOnce();
 });
+
+it.each([
+  'unchanged line',
+  'missing conflict snapshot',
+  'second conflict',
+  'replay conflict',
+  'edited price',
+  'different currency',
+])('only re-fences an unchanged Santa line once after a definitive conflict (%s)', async (change) => {
+  mockAdoptedProviderCart([], 3);
+  const { result } = renderHook(() => useCart(), { wrapper });
+  await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(3));
+  const rejectedLine = makeProviderCartLine({
+    negotiatedUnitPriceMinor: 9800,
+    negotiationStatus: 'pending',
+  });
+  const other = makeProviderCartLine({
+    id: 'later-line',
+    item: { productId: 'other' },
+  });
+  const current = makeProviderSnapshot({
+    currency: change === 'different currency' ? 'USD' : 'NGN',
+    version: 5,
+    lines: [
+      change === 'edited price'
+        ? { ...rejectedLine, negotiatedUnitPriceMinor: 9700 }
+        : rejectedLine,
+      other,
+    ],
+  });
+  const laterConflict = {
+    ok: false,
+    code: 'version_conflict',
+    retryable: false,
+    snapshot: makeProviderSnapshot({ version: 6, lines: current.lines }),
+  } as const;
+  vi.mocked(fetchSharedCartSnapshot).mockResolvedValue({
+    ok: true,
+    warnings: [],
+    snapshot: current,
+  });
+  vi.mocked(sendSharedCartCommand)
+    .mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      snapshot: makeProviderSnapshot({ version: 4, lines: [rejectedLine] }),
+      warnings: [],
+    })
+    .mockResolvedValueOnce({
+      ...laterConflict,
+      snapshot: change === 'missing conflict snapshot' ? null : current,
+    })
+    .mockResolvedValueOnce(
+      change === 'replay conflict'
+        ? unavailable
+        : change === 'second conflict'
+          ? laterConflict
+          : {
+              ok: true,
+              replayed: false,
+              snapshot: makeProviderSnapshot({ version: 6, lines: [other] }),
+              warnings: [],
+            }
+    )
+    .mockResolvedValueOnce(laterConflict);
+  const product = { ...makeProviderProduct(), max_discount_percentage: 2 };
+  const onSettled = vi.fn();
+  act(() => {
+    result.current.addToCart(product, 1, {
+      santaOffer: {
+        productId: product.id,
+        slug: 'phone',
+        name: product.name,
+        catalogPrice: 100,
+        grantedPrice: 98,
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        onSettled,
+      },
+    });
+  });
+  if (change === 'replay conflict') {
+    await waitFor(() => expect(result.current.syncStatus).toBe('retrying'));
+    act(() => result.current.retryPendingSync?.());
+  }
+  await waitFor(() =>
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith('rejected')
+  );
+  const wires = vi
+    .mocked(sendSharedCartCommand)
+    .mock.calls.map(([wire]) => wire);
+  const refenced = change !== 'edited price' && change !== 'different currency';
+  const expected = refenced ? ['add', 'remove', 'remove'] : ['add', 'remove'];
+  if (change === 'replay conflict') expected.push('remove');
+  expect(wires.map((wire) => wire.command.type)).toEqual(expected);
+  if (refenced) {
+    expect(wires[2]).toMatchObject({
+      expectedVersion: 5,
+      command: wires[1].command,
+    });
+    expect(wires[2].operationId).not.toBe(wires[1].operationId);
+  }
+  if (change === 'replay conflict') expect(wires[3]).toEqual(wires[2]);
+  if (change === 'unchanged line' || change === 'missing conflict snapshot') {
+    expect(result.current.cart.map((line) => line.id)).toEqual(['other']);
+  }
+});

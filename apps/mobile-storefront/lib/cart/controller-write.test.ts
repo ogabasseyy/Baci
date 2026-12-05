@@ -6,6 +6,7 @@ const snapshot = {
   cartId: 'cart-1',
   merchantId: 'merchant-1',
   lines: [{ id: 'line-1', item: { productId: 'p-1' }, quantity: 1 }],
+  state: 'active',
   version: 3,
 } as unknown as CartSnapshot;
 
@@ -14,6 +15,7 @@ function makeWrite(overrides: Record<string, unknown> = {}) {
     accept: jest.fn(async () => {}),
     coordinator: { command: jest.fn(async () => snapshot) },
     ensureCart: jest.fn(async () => snapshot),
+    getSnapshot: jest.fn(() => null),
     getIncoming: () => null,
     getLegacy: () => ({ items: [] }),
     getTerminal: () => false,
@@ -154,6 +156,89 @@ describe('createNativeCartWrite', () => {
       expect(deps.accept).toHaveBeenCalledTimes(1);
       expect(deps.accept).toHaveBeenCalledWith(restored);
     }
+  });
+
+  it.each([
+    ['an unrelated edit', false, false],
+    ['an edit to the Santa line', true, false],
+    ['a second conflict', false, true],
+  ])('retries version-fenced Santa cleanup only for an unchanged line after %s', async (_reason, editedLine, secondConflict) => {
+    const before = { ...snapshot, currency: 'NGN' };
+    const added = {
+      id: 'offer-line',
+      item: { productId: 'offered' },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiationStatus: 'pending' as const,
+      negotiatedUnitPriceMinor: 9_800_000,
+    };
+    const receipt = { ...before, version: 4, lines: [...before.lines, added] };
+    const unrelated = { ...before.lines[0], quantity: 2 };
+    const latest = {
+      ...receipt,
+      version: 5,
+      lines: [
+        unrelated,
+        editedLine
+          ? { ...added, quantity: 2, lineTotalMinor: 20_000_000 }
+          : { ...added },
+      ],
+    };
+    const restored = { ...latest, version: 6, lines: [unrelated] };
+    const conflict = new NativeCartError('version_conflict');
+    const command = jest
+      .fn()
+      .mockResolvedValueOnce(receipt)
+      .mockRejectedValueOnce(conflict);
+    if (secondConflict) command.mockRejectedValueOnce(conflict);
+    else command.mockResolvedValueOnce(restored);
+    const { deps, write } = makeWrite({
+      coordinator: { command },
+      ensureCart: jest.fn(async () => before),
+      getSnapshot: () => latest,
+      newOperationId: jest
+        .fn()
+        .mockReturnValueOnce('offer-add')
+        .mockReturnValueOnce('offer-remove')
+        .mockReturnValueOnce('offer-remove-retry'),
+    });
+
+    await expect(
+      write.write({
+        type: 'add',
+        exclusiveOffer: {
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+        item: {
+          product_id: 'offered',
+          slug: 'phone',
+          name: 'Phone',
+          price: 100_000,
+          quantity: 1,
+          negotiatedPrice: 98_000,
+          negotiationStatus: 'accepted',
+        },
+      })
+    ).rejects.toMatchObject({
+      code: editedLine || secondConflict ? 'version_conflict' : 'invalid_item',
+    });
+
+    expect(deps.ensureCart).toHaveBeenCalledTimes(1);
+    expect(deps.refresh).toHaveBeenCalledTimes(secondConflict ? 2 : 1);
+    expect(command).toHaveBeenCalledTimes(editedLine ? 2 : 3);
+    if (!editedLine) {
+      expect(command).toHaveBeenLastCalledWith(before.cartId, {
+        expectedVersion: 5,
+        operationId: 'offer-remove-retry',
+        command: { type: 'remove', lineId: added.id },
+      });
+    }
+    if (editedLine || secondConflict)
+      expect(deps.accept).not.toHaveBeenCalled();
+    else expect(deps.accept).toHaveBeenCalledWith(restored);
   });
 
   it('adds the one offered unit with its negotiated price in the server command', async () => {

@@ -8,7 +8,7 @@ export interface CartItem {
   name: string;
   brand?: string;
   price: number;
-  /** Catalog unit price retained for a zero-priced quiz voucher line. */
+  /** Unit price before discounts and vouchers, used for merchant shipping rates. */
   catalog_price?: number;
   compare_at_price?: number;
   quantity: number;

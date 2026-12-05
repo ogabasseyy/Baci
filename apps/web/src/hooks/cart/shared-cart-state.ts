@@ -65,6 +65,7 @@ export interface SharedCartSantaCleanup {
   cookieEpoch: string | null | undefined;
   receipt: CartSnapshot;
   line: CartLine;
+  refenced?: true;
 }
 
 export interface SharedCartPendingEntry {

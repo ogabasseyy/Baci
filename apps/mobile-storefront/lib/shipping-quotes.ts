@@ -1,4 +1,7 @@
-import { getCartItemEffectivePrice } from '@/lib/cart-pricing';
+import {
+  getCartCatalogSubtotalWithAssurance,
+  getCartItemEffectivePrice,
+} from '@/lib/cart-pricing';
 import type { CartItem } from '@/stores/cart-store';
 
 export interface ShippingQuoteLike {
@@ -67,8 +70,9 @@ export function buildShippingQuoteContextKey(
   }
 
   const itemKey = items.map(buildShippingQuoteItemKey).sort().join('|');
+  const catalogSubtotal = getCartCatalogSubtotalWithAssurance(items);
 
-  return `${normalizeFragment(state)}::${normalizeFragment(city)}::${normalizeFragment(address)}::${itemKey}`;
+  return `${normalizeFragment(state)}::${normalizeFragment(city)}::${normalizeFragment(address)}::${catalogSubtotal}::${itemKey}`;
 }
 
 export function getPreferredShippingQuoteId(

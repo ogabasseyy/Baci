@@ -236,6 +236,7 @@ export function createNativeCartController(
     accept: (next) => accept(next, true),
     coordinator: transmission.coordinator,
     ensureCart,
+    getSnapshot: () => snapshot,
     getTerminal: () => terminal,
     getIncoming: () => incoming,
     setIncoming: (next) => {

@@ -100,6 +100,10 @@ export async function hydrateNativeCart(
         storage: line.item.options?.storage,
         condition: line.item.condition,
         price: line.unitPriceMinor / 100,
+        catalog_price:
+          line.catalogUnitPriceMinor === undefined
+            ? undefined
+            : line.catalogUnitPriceMinor / 100,
         quantity: line.quantity,
         negotiatedPrice:
           line.negotiatedUnitPriceMinor === undefined

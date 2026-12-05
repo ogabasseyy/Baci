@@ -1,7 +1,8 @@
-import type {
-  CartItemIdentity,
-  CartMergeResolution,
-  CartSnapshot,
+import {
+  type CartItemIdentity,
+  type CartMergeResolution,
+  type CartSnapshot,
+  findUnchangedCartLine,
 } from '@baci/shared/cart';
 import { exactSantaMinorUnits } from '@baci/shared/lib';
 import type { CartItem } from '@/stores/cart-store.types';
@@ -15,6 +16,7 @@ export interface NativeCartWriteDeps {
   accept(next: CartSnapshot): Promise<void>;
   coordinator: ReturnType<typeof createCartCommandCoordinator>;
   ensureCart(): Promise<CartSnapshot>;
+  getSnapshot(): CartSnapshot | null;
   getTerminal(): boolean;
   getIncoming(): CartSnapshot | null;
   setIncoming(next: CartSnapshot | null): void;
@@ -81,25 +83,41 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
       return;
     }
 
-    // Remove only the line this add created and only while its version holds.
-    let restored: CartSnapshot;
-    try {
-      restored = await deps.coordinator.command(before.cartId, {
-        operationId: deps.newOperationId(),
-        expectedVersion: next.version,
-        command: { type: 'remove', lineId: added.id },
-      });
-    } catch (error) {
-      if (
-        error instanceof NativeCartError &&
-        error.code === 'version_conflict'
-      ) {
+    let expectedVersion = next.version;
+    for (let attempt = 0; ; attempt += 1) {
+      let restored: CartSnapshot;
+      try {
+        restored = await deps.coordinator.command(before.cartId, {
+          operationId: deps.newOperationId(),
+          expectedVersion,
+          command: { type: 'remove', lineId: added.id },
+        });
+      } catch (error) {
+        if (
+          !(error instanceof NativeCartError) ||
+          error.indeterminate ||
+          error.code !== 'version_conflict'
+        ) {
+          throw error;
+        }
         await deps.refresh();
+        const latest = deps.getSnapshot();
+        // A shopper may have edited or moved the line while the remove was
+        // in flight. Only retry once, from a newer confirmed cart.
+        if (
+          attempt > 0 ||
+          !latest ||
+          latest.version <= expectedVersion ||
+          !findUnchangedCartLine(latest, next, added)
+        ) {
+          throw error;
+        }
+        expectedVersion = latest.version;
+        continue;
       }
-      throw error;
+      await deps.accept(restored);
+      throw new NativeCartError('invalid_item');
     }
-    await deps.accept(restored);
-    throw new NativeCartError('invalid_item');
   }
 
   async function write(action: SharedCartWrite): Promise<void> {

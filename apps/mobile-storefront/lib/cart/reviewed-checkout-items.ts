@@ -27,6 +27,7 @@ export function reviewedCheckoutItems(
       storage: line.options.storage,
       quantity: line.quantity,
       price: isVoucher ? 0 : line.validatedUnitPriceMinor / 100,
+      catalog_price: line.validatedUnitPriceMinor / 100,
       negotiatedPrice:
         !isVoucher &&
         !line.negotiationInvalidated &&

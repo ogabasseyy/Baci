@@ -1,4 +1,5 @@
 import { hasUnrecognizedHandset } from './has-unrecognized-handset';
+import { parseRequestedPhoneOptions } from './parse-requested-phone-options';
 
 const PRICE_SUBJECT =
   /^(?:please\s+)?(?:how\s+much\s+(?:(?:is|are|was|were)\s+|does\s+)|(?:(?:what(?:['’]s|\s+is)\s+)?(?:the\s+)?)?(?:price|cost)\s+(?:of|for)\s+)(.+)$/i;
@@ -29,8 +30,15 @@ export function isUnrelatedPhoneDetailQuestion(text: string) {
     availability?.[2] ??
     direct ??
     postfix;
+  const qualifiedReference =
+    subject && /^(?:this|that)\s+(?:in|with)\b/i.test(subject)
+      ? parseRequestedPhoneOptions(subject)
+      : undefined;
   return Boolean(
     subject &&
+      !qualifiedReference?.storage.length &&
+      !qualifiedReference?.colors.length &&
+      !qualifiedReference?.conditions.length &&
       !PHONE_REFERENT.test(subject) &&
       !BARE_CONFIGURATION.test(subject) &&
       !(postfix && PRICE_REFINEMENT.test(postfix)) &&

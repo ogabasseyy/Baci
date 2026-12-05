@@ -8,7 +8,7 @@ const SHOPPING_CUE =
 const SHORT_REFERENCE =
   /^(?:why(?: (?:is that|so))?|(?:the )?(?:first|second|former|latter)(?: (?:one|phone|model|option))?|both|either|which(?: one)?|what about (?:it|them|the other one))[.!?\s]*$/i;
 const REFERENTIAL_QUESTION =
-  /^(?:and\s+)?(?:can|could|does?|is|are|will|would|should|how\s+(?:long|many|much)|what\s+about)\s+(?:(?:you|i|we)\s+(?:get|have|buy|prefer|pick|sell|recommend)\s+)?(?:it|they|them|both|either|that (?:phone|one)|this (?:phone|one)|the (?:other|first|second))\b/i;
+  /^(?:and\s+)?(?:can|could|do(?:es)?|is|are|will|would|should|how\s+(?:long|many|much)|what\s+about)\s+(?:(?:you|i|we)\s+(?:get|have|buy|prefer|pick|sell|recommend)\s+)?(?:it|they|them|both|either|that (?:phone|one)|this (?:phone|one)|the (?:other|first|second))\b/i;
 
 export function hasPhoneShoppingFollowUp(text: string) {
   const question = text.trim();

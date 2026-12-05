@@ -206,6 +206,28 @@ it('keeps the selected configuration on a transient price check failure', async 
   ).resolves.toBeNull();
 });
 
+it('keeps active phone references out of unrelated generic search when lookup yields no answer', async () => {
+  mock.run.mockResolvedValueOnce(null);
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [
+        {
+          role: 'assistant',
+          content: 'Here is the iPhone 15.',
+          shoppingState: state,
+        },
+      ],
+      question: 'Do you have that in 128GB?',
+      deadlineMs: Date.now() + 15_000,
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    shoppingState: state,
+    reply: { reply: expect.stringContaining('couldn’t check') },
+  });
+});
+
 it('hands off when the catalog was unavailable to the shopping turn', async () => {
   mock.run.mockResolvedValueOnce({
     reply: {

@@ -4,6 +4,8 @@ const BUDGET_CUE =
   /\b(?:under|below|budget(?:\s+(?:of|is))?|within|less\s+than|(?:no|not)\s+more\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)|\b(?:will|would|can|could)(?:\s+(?:my|our))?(?=\s+(?:(?:\p{Sc}|[a-z]{1,3})\s*)?\d[\d,.]*(?:\s*(?:million|thousand|[km]))?(?:\s*(?:naira|[a-z]{3}))?\s+cover\b)/giu;
 const NON_MONETARY_LIMIT =
   /^\s*\d+(?:\.\d+)?\s*(?:%|percent\b|(?:[gt]i?b|gigabytes?|terabytes?|(?:battery\s+)?cycles?)\b)/i;
+const EXISTING_BUDGET_REFERENCE =
+  /\b(?:for|within|under|below|in|about|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?=\s*(?:[.?!;,]|$))/gi;
 
 export function getFastCatalogBudgetCues(text: string) {
   if (isStandaloneNairaBudget(text)) {
@@ -15,10 +17,19 @@ export function getFastCatalogBudgetCues(text: string) {
       },
     ];
   }
+  const references = [...text.matchAll(EXISTING_BUDGET_REFERENCE)];
   return [...text.matchAll(BUDGET_CUE)].flatMap((match) => {
     const [phrase] = match;
     const start = match.index;
     const amountStart = start + phrase.length;
+    if (
+      references.some(
+        (reference) =>
+          start >= reference.index &&
+          start < reference.index + reference[0].length
+      )
+    )
+      return [];
     if (NON_MONETARY_LIMIT.test(text.slice(amountStart))) return [];
     return [
       {

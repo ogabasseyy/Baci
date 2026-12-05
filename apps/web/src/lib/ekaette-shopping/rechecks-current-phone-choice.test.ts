@@ -4,6 +4,10 @@ import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 it.each([
   ['How much is the second one?', true],
   ['Is it in stock?', true],
+  ['Do you have that in 128GB?', true],
+  ['The first one, is the 128GB in stock?', true],
+  ['Do you have that external drive in 128GB?', false],
+  ['Do you have that in a bundle with a red case?', false],
   ['Try again please', true],
   ['Show me a Galaxy S24 instead', false],
 ])('recognizes when to recheck the selected phone in %s', (text, recheck) => {

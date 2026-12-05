@@ -1,0 +1,43 @@
+import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
+import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
+import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
+
+const ASK_FOR_REASON =
+  /^why(?:\s+(?:is that|so)|\s+did\s+you\s+(?:recommend|pick|suggest|choose|favor)\b[^.!?]*)?[.!?\s]*$/i;
+
+export function planShoppingExplanation(
+  current: string,
+  previousQuestion: string | undefined,
+  prior: ShoppingState
+): ShoppingPlan | null {
+  if (
+    !ASK_FOR_REASON.test(current.trim()) ||
+    !previousQuestion ||
+    !hasPhoneShoppingFollowUp(previousQuestion)
+  )
+    return null;
+
+  const named = matchOgabasseyPhoneModels(current);
+  const selected = prior.targets
+    .map((target, reference) => ({ ...target, reference }))
+    .filter((target) =>
+      named.length ? named.some(({ model }) => model === target.model) : true
+    );
+  if (!selected.length || (named.length && selected.length !== 1)) return null;
+
+  const topic = getOgabasseyPhoneSpecTopic(previousQuestion);
+  const priority = (
+    Object.keys(
+      phoneShoppingSpecTopics
+    ) as (keyof typeof phoneShoppingSpecTopics)[]
+  ).find((key) => phoneShoppingSpecTopics[key] === topic);
+  return {
+    intent: 'recommend',
+    targets: selected,
+    budget: prior.budget,
+    priority: priority ?? null,
+  };
+}

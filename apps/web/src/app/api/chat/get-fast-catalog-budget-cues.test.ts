@@ -24,3 +24,17 @@ it('preserves standard budget phrases and avoids an unrelated modal verb', () =>
     getFastCatalogBudgetCues('Will the device case cover the screen?')
   ).toEqual([]);
 });
+
+it.each([
+  'Why did you recommend the iPhone 11 for my budget?',
+  'Would that still fit within my budget?',
+])('does not read a reference to a previous budget as a new amount: %s', (text) => {
+  expect(getFastCatalogBudgetCues(text)).toEqual([]);
+});
+
+it('still reads a new amount after a reference to a previous budget', () => {
+  const cues = getFastCatalogBudgetCues(
+    'It fits within my budget, but my budget is ₦400,000.'
+  );
+  expect(cues.map(({ phrase }) => phrase)).toEqual(['budget is']);
+});

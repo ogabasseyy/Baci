@@ -35,11 +35,13 @@ import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
+import { planShoppingExplanation } from './plan-shopping-explanation';
 import { planShoppingFallback } from './plan-shopping-fallback';
 import { planShoppingTurn } from './plan-shopping-turn';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 import { rankPhoneSpecs } from './rank-phone-specs';
 import { readUsedIphoneBatteryGuidance } from './read-used-iphone-battery-guidance';
+import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
 
 export async function runPhoneShoppingTurn(input: {
@@ -116,31 +118,36 @@ export async function runPhoneShoppingTurn(input: {
     ? await admitPaidPhoneShopping(tenant.merchantId)
     : false;
   if (signal.aborted) return null;
-  const providerPlan = paidBudget
-    ? await planShoppingTurn({
-        currency: tenant.currencyCode,
-        messages,
-        prior,
-        signal,
-        timeoutMs: Math.min(
-          4800,
-          Math.max(0, input.deadlineMs - Date.now() - 5000)
-        ),
-      })
-    : null;
+  const previousQuestion = messages
+    .slice(0, -1)
+    .findLast(
+      ({ role, content }) => role === 'user' && !isPhoneShoppingRetry(content)
+    )?.content;
+  const selectedPlan =
+    prior && budgetChange === undefined
+      ? (planShoppingExplanation(latest.content, previousQuestion, prior) ??
+        (!latestModels.length && rechecksCurrentPhoneChoice(latest.content)
+          ? planShoppingFallback(latest.content, prior, previousQuestion)
+          : null))
+      : null;
+  const providerPlan =
+    paidBudget && !selectedPlan
+      ? await planShoppingTurn({
+          currency: tenant.currencyCode,
+          messages,
+          prior,
+          signal,
+          timeoutMs: Math.min(
+            4800,
+            Math.max(0, input.deadlineMs - Date.now() - 5000)
+          ),
+        })
+      : null;
   const plan =
+    selectedPlan ??
     providerPlan ??
     (prior && !latestModels.length
-      ? planShoppingFallback(
-          latest.content,
-          prior,
-          messages
-            .slice(0, -1)
-            .findLast(
-              ({ role, content }) =>
-                role === 'user' && !isPhoneShoppingRetry(content)
-            )?.content
-        )
+      ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null);
   const historyIntent = plan
     ? (resolvePhoneIntent(messages) ?? undefined)

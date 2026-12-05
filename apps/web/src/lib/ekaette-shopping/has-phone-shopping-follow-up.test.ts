@@ -10,6 +10,7 @@ it.each([
   '256 GB',
   'Any color',
   'Which one in red?',
+  'Do you have that in 128GB?',
 ])('considers %s a shopping follow-up', (text) => {
   expect(hasPhoneShoppingFollowUp(text)).toBe(true);
 });

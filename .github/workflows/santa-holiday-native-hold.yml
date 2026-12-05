@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
+      contents: read
       pull-requests: read
     steps:
       - name: Verify the approved squash and its changed files
@@ -76,6 +77,27 @@ jobs:
           done
           if [[ -z "$changed_files" ]]; then
             echo '::error::GitHub did not confirm the approved merged #4682 head and changed-file count.'
+            exit 1
+          fi
+
+          # The PR file list describes the reviewed branch. The Git trees
+          # independently prove that the actual squash has that same content.
+          get_commit_tree() {
+            local sha="$1" parent="$2" commit
+            commit="$(timeout 10s gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" 2>/dev/null)" || return 1
+            jq -ser --arg sha "$sha" --arg parent "$parent" --arg zero "$zero_sha" '
+              select(length == 1) | .[0]
+              | select(.sha == $sha and ($parent == "" or (
+                  .parents | type == "array" and length == 1 and .[0].sha == $parent
+                )))
+              | .tree.sha
+              | select(type == "string" and test("\\A[0-9a-f]{40}\\z") and . != $zero)
+            ' <<<"$commit" 2>/dev/null
+          }
+          if ! squash_tree="$(get_commit_tree "$GITHUB_SHA" "$approved_base")" ||
+            ! reviewed_tree="$(get_commit_tree "$reviewed_head" "")" ||
+            [[ "$squash_tree" != "$reviewed_tree" ]]; then
+            echo '::error::Could not confirm the #4682 squash has the reviewed Git tree and approved sole parent.'
             exit 1
           fi
 

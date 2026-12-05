@@ -6,17 +6,20 @@ import {
   ANDROID_RELEASE,
   IOS_RELEASE,
   repository,
+  withFiles,
 } from './storefront-release-gate-fixtures.mjs';
 import { releaseGuardFailures } from './storefront-release-gate-steps.mjs';
+import { collectPostCutoverFailures } from './storefront-release-gate.mjs';
 
 const holidayValidator = 'validate-santa-holiday-native-hold';
+const holidayWorkflow = '.github/workflows/santa-holiday-native-hold.yml';
 const previousValidator = 'validate-santa-ota-only';
 const subject = 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]';
 const main = 'refs/heads/main';
 const sha = 'a'.repeat(40);
 const call = {
-  uses: './.github/workflows/santa-holiday-native-hold.yml',
-  permissions: { 'pull-requests': 'read' },
+  uses: `./${holidayWorkflow}`,
+  permissions: { contents: 'read', 'pull-requests': 'read' },
 };
 
 function evaluate(expression, {
@@ -41,6 +44,10 @@ function evaluate(expression, {
     [`needs.${previousValidator}.outputs.skip`]: previousSkip,
   });
 }
+
+test('the active storefront release gate accepts its checked-out holiday verifier', () => {
+  assert.deepEqual(collectPostCutoverFailures(repository), []);
+});
 
 for (const [path, jobId, group, tag, storefront] of [
   ['.github/workflows/ios-release.yml', 'build-and-submit', 'ios-release-', 'v1-admin-ios', false],
@@ -102,12 +109,22 @@ for (const [path, jobId, group, tag, storefront] of [
     test(path + ' source guard accepts only the read-only reusable holiday job', () => {
       assert.deepEqual(releaseGuardFailures(path, repository.readFile(path), jobId), []);
       for (const additions of [
-        { secrets: 'inherit' }, { permissions: { contents: 'write' } },
+        { secrets: 'inherit' }, { permissions: { contents: 'write', 'pull-requests': 'read' } },
         { uses: './.github/workflows/unapproved.yml' }, { with: { scope: 'all' } },
+        { if: '${{ always() }}' },
       ]) {
         const modified = structuredClone(workflow);
         Object.assign(modified.jobs[holidayValidator], additions);
         assert.match(releaseGuardFailures(path, YAML.stringify(modified), jobId).join('\n'), /as its only job/);
+      }
+    });
+
+    test(path + ' source guard rejects missing or changed holiday verifier bytes', () => {
+      const caller = repository.readFile(path);
+      const reusable = repository.readFile(holidayWorkflow);
+      for (const replacement of [null, `${reusable}# Changed workflow bytes\n`]) {
+        const fixture = withFiles({ [holidayWorkflow]: replacement });
+        assert.match(releaseGuardFailures(path, caller, jobId, fixture.readFile).join('\n'), /as its only job/);
       }
     });
   }

@@ -11,9 +11,16 @@ const subject = 'feat(storefront): ship Santa holiday banners [santa-holiday-nat
 const merge = 'a'.repeat(40);
 const head = 'b'.repeat(40);
 const base = 'c'.repeat(40);
+const tree = 'd'.repeat(40);
 const mainRef = 'refs/heads/main';
 const endpoint = 'repos/test/storefront/pulls/4682';
+const gitEndpoint = 'repos/test/storefront/git/commits/';
+const gitRequests = [`git:${merge}`, `git:${head}`];
 const approved = `4682:${head}:${base}`;
+const commitObjects = {
+  [merge]: { sha: merge, parents: [{ sha: base }], tree: { sha: tree } },
+  [head]: { sha: head, parents: [{ sha: 'e'.repeat(40) }], tree: { sha: tree } },
+};
 const mobileRoute = { filename: 'apps/mobile-storefront/app/santa.tsx', status: 'added' };
 const sharedPackage = {
   filename: 'packages/shared/package.json',
@@ -78,6 +85,11 @@ gh() {
     local index
     index="$(wc -l < "$MOCK_CALLS" | tr -d ' ')"
     jq -ce --argjson index "$index" '.[$index - 1] | select(. != "error")' "$MOCK_PULLS"
+  elif [[ "$#" == 2 && "$1" == api && "$2" == "${gitEndpoint}"* ]]; then
+    local sha
+    sha="$(basename "$2")"
+    printf 'git:%s\\n' "$sha" >> "$MOCK_CALLS"
+    jq -ce --arg sha "$sha" '.[$sha] | select(. != "error" and . != null)' "$MOCK_COMMITS"
   elif [[ "$*" == "api --paginate --slurp ${endpoint}/files?per_page=100" ]]; then
     printf 'files\\n' >> "$MOCK_CALLS"
     jq -ce 'select(. != "error")' "$MOCK_FILES" || return
@@ -93,6 +105,7 @@ function verify({
   event = push(),
   approval = approved,
   environment = {},
+  commits = commitObjects,
   files = [[mobileRoute]],
   pulls = [pull()],
 } = {}) {
@@ -101,10 +114,12 @@ function verify({
   try {
     const calls = join(directory, 'calls');
     const eventPath = join(directory, 'event.json');
+    const commitsPath = join(directory, 'commits.json');
     const filesPath = join(directory, 'files.json');
     const pullsPath = join(directory, 'pulls.json');
     writeFileSync(calls, '');
     writeFileSync(eventPath, JSON.stringify(event));
+    writeFileSync(commitsPath, JSON.stringify(commits));
     writeFileSync(filesPath, JSON.stringify(files));
     writeFileSync(pullsPath, JSON.stringify(Array.from({ length: 3 }, (_, i) => pulls[i] ?? pulls.at(-1))));
     const run = spawnSync('bash', ['-c', `${stubGh}\n${step.run}`], {
@@ -120,6 +135,7 @@ function verify({
         GITHUB_SHA: merge,
         SANTA_HOLIDAY_NATIVE_HOLD_APPROVAL: approval,
         MOCK_CALLS: calls,
+        MOCK_COMMITS: commitsPath,
         MOCK_FILES: filesPath,
         MOCK_EXTRA_FILES_DOCUMENT: '',
         MOCK_PULLS: pullsPath,
@@ -140,7 +156,10 @@ function verify({
 test('native hold verifier is callable without checking out or executing PR code', () => {
   const workflow = loadWorkflow();
   assert.deepEqual(workflow.on, { workflow_call: null });
-  assert.deepEqual(workflow.jobs.verify.permissions, { 'pull-requests': 'read' });
+  assert.deepEqual(workflow.jobs.verify.permissions, {
+    contents: 'read',
+    'pull-requests': 'read',
+  });
   assert.equal(workflow.jobs.verify['runs-on'], 'ubuntu-24.04');
   assert.equal(workflow.jobs.verify.steps.length, 1);
   assert.ok(workflow.jobs.verify.steps[0].run);
@@ -154,7 +173,7 @@ test('verifies the exact reviewed squash and permitted shared export', () => {
     pulls: [pull(2)],
   });
   assert.equal(result.status, 0, result.output);
-  assert.deepEqual(result.calls, ['pull', 'files']);
+  assert.deepEqual(result.calls, ['pull', ...gitRequests, 'files']);
 });
 
 test('verifies the sole pushed commit when GitHub omits a head commit', () => {
@@ -162,7 +181,7 @@ test('verifies the sole pushed commit when GitHub omits a head commit', () => {
     const event = push(`${subject}\n\nReviewed merge body`, { head_commit });
     const result = verify({ event });
     assert.equal(result.status, 0, result.output);
-    assert.deepEqual(result.calls, ['pull', 'files']);
+    assert.deepEqual(result.calls, ['pull', ...gitRequests, 'files']);
   }
 });
 
@@ -206,7 +225,7 @@ test('rejects a non-main, forced, multi-commit, or wrong-subject event', () => {
 test('waits for GitHub to return the exact merged pull request within the retry budget', () => {
   const result = verify({ pulls: ['error', pull(1, { merged: false }), pull()] });
   assert.equal(result.status, 0, result.output);
-  assert.deepEqual(result.calls, ['pull', 'pull', 'pull', 'files']);
+  assert.deepEqual(result.calls, ['pull', 'pull', 'pull', ...gitRequests, 'files']);
   for (const unverified of [
     'error',
     pull(1, { number: 4665 }),
@@ -221,6 +240,37 @@ test('waits for GitHub to return the exact merged pull request within the retry 
     const rejected = verify({ pulls: [unverified] });
     assert.equal(rejected.status, 1, rejected.output);
     assert.deepEqual(rejected.calls, ['pull', 'pull', 'pull']);
+  }
+});
+
+test('rejects a valid merge receipt and permitted files when the squash tree differs', () => {
+  const result = verify({
+    commits: {
+      ...commitObjects,
+      [merge]: { ...commitObjects[merge], tree: { sha: 'f'.repeat(40) } },
+    },
+  });
+  assert.equal(result.status, 1, result.output);
+  assert.deepEqual(result.calls, ['pull', ...gitRequests]);
+});
+
+test('requires exact commit IDs, full tree SHAs, and the agreed sole squash parent', () => {
+  const squash = commitObjects[merge];
+  const reviewed = commitObjects[head];
+  for (const [sha, commit] of [
+    [merge, 'error'],
+    [merge, { ...squash, sha: head }],
+    [merge, { ...squash, parents: [{ sha: head }] }],
+    [merge, { ...squash, parents: [{ sha: base }, { sha: head }] }],
+    [merge, { ...squash, tree: { sha: '0'.repeat(40) } }],
+    [head, 'error'],
+    [head, { ...reviewed, sha: merge }],
+    [head, { ...reviewed, tree: { sha: 'd'.repeat(39) } }],
+    [head, { ...reviewed, tree: { sha: `${tree}\nuntrusted` } }],
+  ]) {
+    const result = verify({ commits: { ...commitObjects, [sha]: commit } });
+    assert.equal(result.status, 1, result.output);
+    assert.deepEqual(result.calls, ['pull', ...gitRequests.slice(0, sha === merge ? 1 : 2)]);
   }
 });
 
@@ -241,7 +291,7 @@ test('rejects partial, duplicate, renamed, unapproved, and expanded-package file
   ]) {
     const result = verify({ files, pulls: [pull(count)] });
     assert.equal(result.status, 1, result.output);
-    assert.deepEqual(result.calls, ['pull', 'files']);
+    assert.deepEqual(result.calls, ['pull', ...gitRequests, 'files']);
   }
 });
 
@@ -250,5 +300,5 @@ test('consumes one gh-slurped document containing the complete file page', () =>
     environment: { MOCK_EXTRA_FILES_DOCUMENT: JSON.stringify([[mobileRoute]]) },
   });
   assert.equal(result.status, 1, result.output);
-  assert.deepEqual(result.calls, ['pull', 'files']);
+  assert.deepEqual(result.calls, ['pull', ...gitRequests, 'files']);
 });

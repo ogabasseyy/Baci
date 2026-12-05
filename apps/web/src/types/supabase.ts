@@ -19129,6 +19129,10 @@ export type Database = {
           token: string;
         }[];
       };
+      get_merchant_quiz_edge_schedule_v2: {
+        Args: { p_merchant_id: string };
+        Returns: Json;
+      };
       get_merchant_signup_policy_health: { Args: never; Returns: Json };
       get_merchant_signup_policy_health_pre_mobile_v2: {
         Args: never;

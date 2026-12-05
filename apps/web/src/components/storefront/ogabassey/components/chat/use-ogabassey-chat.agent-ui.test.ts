@@ -106,9 +106,10 @@ describe('useOgabasseyChat - agent UI', () => {
         'x-baci-shopping-state': state,
       },
     }));
-    send.mockResolvedValueOnce(new Response('You’re welcome.'));
-    send.mockResolvedValueOnce(new Response('Here’s how to track your order.'));
-    send.mockResolvedValueOnce(new Response('Which product?'));
+    const attestedReply = { headers: { 'x-baci-santa-merchant-slug': 'ogabassey' } };
+    send.mockResolvedValueOnce(new Response('You’re welcome.', attestedReply));
+    send.mockResolvedValueOnce(new Response('Here’s how to track your order.', attestedReply));
+    send.mockResolvedValueOnce(new Response('Which product?', attestedReply));
     const { result } = renderHook(() => useOgabasseyChat({ isSanta: false, storefrontSlug: 'ogabassey' }));
 
     for (const question of ['Show me a used iPhone 15.', 'Thanks', 'Track my order.', 'How much is it?']) {

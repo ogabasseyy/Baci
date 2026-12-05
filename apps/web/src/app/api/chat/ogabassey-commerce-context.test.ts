@@ -274,7 +274,8 @@ describe('recent commerce context', () => {
 
 it.each([
   ['Under N1000000', false],
-  ['Under 1000000 N', true],
+  ['Under 1000000 N', false],
+  ['08012345678', true],
   ['My phone number is 08012345678, budget N1000000', true],
 ])('distinguishes marked budgets from contact details in %s', (content, guarded) => {
   expect(

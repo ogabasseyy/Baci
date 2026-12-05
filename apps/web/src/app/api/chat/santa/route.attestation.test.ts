@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/ai/provider', () => ({
@@ -25,7 +25,11 @@ vi.mock('./santa-analytics', () => ({
 
 import { POST } from './route';
 
+afterEach(() => vi.useRealTimers());
+
 it('attests the resolved storefront on a successful Santa reply', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-25T00:00:00+01:00'));
   const response = await POST(
     new Request('http://localhost/api/chat/santa', {
       method: 'POST',

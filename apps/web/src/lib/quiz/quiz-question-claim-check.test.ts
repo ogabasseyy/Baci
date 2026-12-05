@@ -66,6 +66,8 @@ describe('quiz question claim check', () => {
     { explanation: 'This model was recently released.' },
     { prompt: 'What is Apple’s latest iPhone?' },
     { prompt: 'Which is the newest Galaxy handset?' },
+    { prompt: 'What is the latest Samsung Galaxy phone?' },
+    { prompt: 'Which connector does the current iPhone use?' },
     { prompt: 'Which brand had the largest market share in 2025?' },
     { prompt: 'Which brand made the bestselling handset that year?' },
     { explanation: 'That is the latest iPhone.' },

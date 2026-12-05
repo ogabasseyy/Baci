@@ -1,9 +1,9 @@
 import type { GeneratedQuizQuestion } from '@/schemas/quiz';
 
 const RECENT_PRODUCT =
-  /\b(?:latest|newest|current) (?:\S+ )?(?:phones?|smartphones?|handsets?|devices?|products?|models?|flagships?|releases?|versions?)\b/i;
+  /\b(?:latest|newest|current) (?:[\p{L}\p{N}-]+ ){0,2}(?:phones?|smartphones?|handsets?|devices?|products?|models?|flagships?|releases?|versions?)\b/iu;
 const RECENT_NAMED_RELEASE =
-  /\b(?:[Ll]atest|[Nn]ewest) [a-z][A-Z][a-zA-Z0-9-]*\b/;
+  /\b(?:[Ll]atest|[Nn]ewest|[Cc]urrent) [a-z][A-Z][a-zA-Z0-9-]*\b/;
 const UNSUPPORTED_CLAIM =
   /\b(?:most (?:common|popular|widespread)|popular (?:phones?|smartphones?|models?|devices?)|widely used|market[- ]share|(?:best|top)[- ]?selling|best[- ]?sellers?|recent releases?|recently released)\b/i;
 

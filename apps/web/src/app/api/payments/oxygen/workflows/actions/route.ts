@@ -6,6 +6,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { logOxygenActionFailure } from '@/lib/payments/oxygen/action-error-logging';
 import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import {
   OxygenActiveLoanPreflightError,
@@ -223,6 +224,8 @@ export async function POST(request: NextRequest) {
       { headers }
     );
   } catch (failure) {
+    const { workflowId, command } = input.submission;
+    logOxygenActionFailure(command.action, workflowId, failure);
     if (
       failure instanceof OxygenActiveLoanPreflightError ||
       failure instanceof OxygenActionPreflightError

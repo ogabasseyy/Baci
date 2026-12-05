@@ -1,4 +1,4 @@
-import { hasSantaSavingsChallengeEnded } from '@baci/shared/lib/santa-holiday';
+import { getSantaSavingsEnrollmentPhase } from '@baci/shared/lib/santa-holiday';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -8,17 +8,14 @@ import {
 } from '@/config/platform';
 import { asRoute } from '@/lib/routes';
 
-// The announced opening is midnight on December 7 in Africa/Lagos.
-const savingsChallengeOpen = Date.parse('2026-12-06T23:00:00Z');
-
 export function OgabasseySantaSavingsDetails({
   pathPrefix,
 }: {
   pathPrefix: string;
 }) {
-  const now = new Date();
-  const upcoming = now.getTime() < savingsChallengeOpen;
-  const ended = hasSantaSavingsChallengeEnded(now);
+  const phase = getSantaSavingsEnrollmentPhase();
+  const upcoming = phase === 'upcoming';
+  const ended = phase === 'closed';
   return (
     <section
       aria-labelledby="santa-savings-heading"

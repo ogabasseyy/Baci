@@ -30,6 +30,22 @@ describe('ChatInput hydration stability', () => {
 });
 
 describe('ChatInput Enter to send', () => {
+  it('does not offer attachments in the text-only Santa wish composer', () => {
+    const { container } = render(
+      <ChatInput isLoading={false} onSendMessage={vi.fn()} />
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Upload an image' })
+    ).not.toBeInTheDocument();
+    expect(
+      container.querySelector('input[type="file"]')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: 'Type your message to Santa' })
+    ).toBeVisible();
+  });
+
   it('sends the message on a plain Enter', () => {
     const onSendMessage = vi.fn();
     render(<ChatInput isLoading={false} onSendMessage={onSendMessage} />);

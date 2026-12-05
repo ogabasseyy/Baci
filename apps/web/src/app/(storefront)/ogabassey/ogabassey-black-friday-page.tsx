@@ -1,3 +1,4 @@
+import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -46,7 +47,10 @@ export function OgabasseyBlackFridayPage(props: BlackFridayPageProps) {
           priority
         />
       </header>
-      <OgabasseySantaWishInfo pathPrefix={props.pathPrefix} />
+      <OgabasseySantaWishInfo
+        initialState={getSantaHolidayState()}
+        pathPrefix={props.pathPrefix}
+      />
       <section aria-label="Festive offers" className={styles.offers}>
         <div
           id="black-friday-offers"

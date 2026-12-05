@@ -78,6 +78,32 @@ describe('streamSantaReply', () => {
     expect(options.onMerchantSlug).toHaveBeenCalledWith('winter-store');
   });
 
+  it('sends text and roles without image metadata to Santa', async () => {
+    const fetchMock = vi.fn(async () => makeStreamingResponse('Ho ho ho!'));
+    vi.stubGlobal('fetch', fetchMock);
+    const { options } = makeOptions({
+      updatedMessages: [
+        {
+          id: 'user-1',
+          role: 'user',
+          content: 'Hello',
+          imageUrl: 'https://example.test/santa-image.jpg',
+        },
+      ],
+    });
+
+    await streamSantaReply(options);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/chat/santa',
+      expect.objectContaining({
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'Hello' }],
+        }),
+      })
+    );
+  });
+
   it('sends the expected storefront slug when one is known', async () => {
     const fetchMock = vi.fn(async () =>
       makeStreamingResponse('Ho!', 'winter-store')
@@ -157,18 +183,32 @@ describe('streamSantaReply', () => {
   });
 
   it.each([
-    ['200 characters after trimming', ` ${'x'.repeat(200)} `, 'x'.repeat(200)],
+    [
+      '200 characters after trimming',
+      { message: ` ${'x'.repeat(200)} ` },
+      'x'.repeat(200),
+    ],
     [
       '201 characters',
-      'x'.repeat(201),
+      { message: 'x'.repeat(201) },
       'Santa is taking a break. You can still ask us a question.',
     ],
-  ])('handles a wish notice with %s', async (_case, message, expected) => {
+    [
+      'no message',
+      {},
+      'Santa is taking a break. You can still ask us a question.',
+    ],
+    [
+      'a non-text message',
+      { message: 42 },
+      'Santa is taking a break. You can still ask us a question.',
+    ],
+  ])('handles a wish notice with %s', async (_case, payload, expected) => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
         Response.json(
-          { code: 'SANTA_WISHES_NOT_OPEN', message },
+          { code: 'SANTA_WISHES_NOT_OPEN', ...payload },
           { status: 409 }
         )
       )
@@ -178,6 +218,25 @@ describe('streamSantaReply', () => {
     await streamSantaReply(options);
 
     expect(messages[0]?.content).toBe(expected);
+    expect(options.onCartAction).not.toHaveBeenCalled();
+  });
+
+  it('keeps the usual error handling for an unrelated conflict', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { code: 'ANOTHER_ERROR', message: 'Unrelated conflict' },
+          { status: 409 }
+        )
+      )
+    );
+    const { messages, options } = makeOptions();
+
+    await expect(streamSantaReply(options)).rejects.toThrow(
+      'Failed to get response from Santa'
+    );
+    expect(messages).toHaveLength(0);
     expect(options.onCartAction).not.toHaveBeenCalled();
   });
 

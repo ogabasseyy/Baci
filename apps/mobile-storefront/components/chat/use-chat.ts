@@ -1,5 +1,5 @@
 import { stripSantaActions } from '@baci/shared/lib';
-import { SANTA_WISH_WINDOW_NOTICE_MAX_LENGTH } from '@baci/shared/lib/santa-holiday';
+import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
 import type { FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -99,19 +99,9 @@ async function requestChatReply({
 
         if (!response.ok) {
           if (santaMode && response.status === 409) {
-            const failure: { code?: unknown; message?: unknown } | null =
-              await response.json().catch(() => null);
-            const message =
-              typeof failure?.message === 'string'
-                ? failure.message.trim()
-                : '';
-            if (
-              failure?.code === 'SANTA_WISHES_NOT_OPEN' &&
-              message.length > 0 &&
-              message.length <= SANTA_WISH_WINDOW_NOTICE_MAX_LENGTH
-            ) {
-              throw new SantaWishesUnavailable(message);
-            }
+            const body: unknown = await response.json().catch(() => null);
+            const notice = parseSantaWishWindowNotice(body);
+            if (notice) throw new SantaWishesUnavailable(notice);
           }
           throw new Error(`Chat service unavailable (${response.status})`);
         }

@@ -1,4 +1,4 @@
-import { SANTA_WISH_WINDOW_NOTICE_MAX_LENGTH } from '@baci/shared/lib/santa-holiday';
+import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
 import type { Dispatch, SetStateAction } from 'react';
 import { readSantaMerchantSlug } from './read-santa-merchant-slug';
 import { parseSantaActions } from './types';
@@ -22,29 +22,6 @@ export interface StreamSantaReplyOptions {
   ) => Promise<void>;
   expectedMerchantSlug?: string | null;
   onMerchantSlug: (merchantSlug: string) => void;
-}
-
-async function readClosedWishNotice(
-  response: Response
-): Promise<string | null> {
-  if (response.status !== 409) return null;
-  const body: unknown = await response.json().catch(() => null);
-  if (
-    !body ||
-    typeof body !== 'object' ||
-    !('code' in body) ||
-    body.code !== 'SANTA_WISHES_NOT_OPEN'
-  ) {
-    return null;
-  }
-
-  const message =
-    'message' in body && typeof body.message === 'string'
-      ? body.message.trim()
-      : '';
-  return message && message.length <= SANTA_WISH_WINDOW_NOTICE_MAX_LENGTH
-    ? message
-    : 'Santa is taking a break. You can still ask us a question.';
 }
 
 // Module-scope helper: keeps throw-in-try out of the component body so
@@ -73,16 +50,14 @@ export async function streamSantaReply({
     },
     signal: controller.signal,
     body: JSON.stringify({
-      messages: updatedMessages.map((m) => ({
-        role: m.role,
-        content: m.content,
-        imageUrl: m.imageUrl,
-      })),
+      messages: updatedMessages.map(({ role, content }) => ({ role, content })),
     }),
   });
 
   if (!response.ok) {
-    const notice = await readClosedWishNotice(response);
+    const body: unknown =
+      response.status === 409 ? await response.json().catch(() => null) : null;
+    const notice = parseSantaWishWindowNotice(body);
     if (notice) {
       setMessages((previous) => [
         ...previous,

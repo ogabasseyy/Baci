@@ -43,7 +43,10 @@ concurrency:
       (github.event_name == 'push' && github.ref == 'refs/heads/main'
         && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]'
           || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
-            fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"'))))
+            fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"'))
+          || (github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))))
       && github.sha || github.ref
     }}
   cancel-in-progress: false
@@ -66,6 +69,16 @@ env:
   VERSION_CODE_BASE: '10'
 
 jobs:
+  validate-santa-holiday-native-hold:
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))) }}
+    uses: ./.github/workflows/santa-holiday-native-hold.yml
+    permissions:
+      pull-requests: read
+
   validate-santa-ota-only:
     name: Classify the Santa OTA-only push
     if: >-
@@ -189,12 +202,13 @@ jobs:
 
   build-and-deploy:
     name: Build Storefront AAB & Upload to Play Store
-    needs: validate-santa-ota-only
-    # An unresolved marked push must stop before scheduling native work.
+    needs: [validate-santa-ota-only, validate-santa-holiday-native-hold]
+    # Marked holiday runs stop here regardless of the validator outcome.
     if: >-
-      ${{ !cancelled() && (needs.validate-santa-ota-only.result == 'skipped'
-        || (needs.validate-santa-ota-only.result == 'success'
-          && needs.validate-santa-ota-only.outputs.skip == 'false')) }}
+      ${{ !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped'
+        && (needs.validate-santa-ota-only.result == 'skipped'
+          || (needs.validate-santa-ota-only.result == 'success'
+            && needs.validate-santa-ota-only.outputs.skip == 'false')) }}
     runs-on: baci-android
     # Both Android releases and production share one four-core VPS.
     # A shared group is the only mutual exclusion GitHub offers; a waiting run

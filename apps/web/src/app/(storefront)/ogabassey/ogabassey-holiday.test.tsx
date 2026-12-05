@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OgabasseyHolidayHomeBanners } from './ogabassey-holiday-home-banners';
 import { OgabasseySantaSavingsDetails } from './ogabassey-santa-savings-details';
@@ -40,6 +41,18 @@ describe('Ogabassey holiday storefront', () => {
     mockChatwootAvailable.mockReset().mockReturnValue(true);
     mockLauncherSuppressed.mockReset().mockReturnValue(true);
     mockRequestChatwootOpen.mockReset();
+  });
+
+  it('uses the December wish phase in the server HTML before hydration', () => {
+    const html = renderToString(
+      <OgabasseySantaWishInfo
+        initialState={{ phase: 'coming', showSavingsBanner: true }}
+        pathPrefix="/ogabassey"
+      />
+    );
+
+    expect(html).toContain('Santa starts taking wishes on December 25.');
+    expect(html).not.toContain('Santa is taking a break.');
   });
 
   it('shows different home destinations for the two campaigns', () => {

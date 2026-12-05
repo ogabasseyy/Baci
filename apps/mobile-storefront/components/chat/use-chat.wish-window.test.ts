@@ -51,16 +51,10 @@ it.each([
 
 it.each([
   ['unrelated conflict', true, { code: 'ANOTHER_ERROR', message: opening }],
-  ['missing message', true, { code: 'SANTA_WISHES_NOT_OPEN' }],
   [
     'ordinary enquiries',
     false,
     { code: 'SANTA_WISHES_NOT_OPEN', message: closed },
-  ],
-  [
-    'a notice with 201 characters',
-    true,
-    { code: 'SANTA_WISHES_NOT_OPEN', message: 'x'.repeat(201) },
   ],
 ])('keeps the usual error handling for %s', async (_case, santaMode, payload) => {
   global.fetch = jest.fn().mockResolvedValue({
@@ -76,6 +70,26 @@ it.each([
   expect(result.current.messages.at(-1)?.text).toContain(
     santaMode ? 'workshop is a bit busy' : 'having trouble connecting'
   );
+});
+
+it.each([
+  ['a missing message', {}],
+  ['a non-text message', { message: 42 }],
+  ['a blank message', { message: '  ' }],
+  ['a message with 201 characters', { message: 'x'.repeat(201) }],
+])('shows the neutral wish-window notice for %s', async (_case, payload) => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: false,
+    status: 409,
+    json: async () => ({ code: 'SANTA_WISHES_NOT_OPEN', ...payload }),
+  });
+  const { result } = renderHook(() => useChat(true));
+
+  act(() => result.current.handleSend('I wish for a phone.'));
+
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  expect(result.current.messages.at(-1)?.text).toBe(closed);
+  expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
 });
 
 it('accepts a notice with 200 characters after trimming', async () => {

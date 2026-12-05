@@ -141,18 +141,30 @@ function keepsReleaseRefusal(run) {
 }
 
 const SANTA_VALIDATOR = 'validate-santa-ota-only';
+const HOLIDAY_VALIDATOR = 'validate-santa-holiday-native-hold';
 const SANTA_CLASSIFIER_SHA256 = '2b354fdc885f8581ab7bfd9f0dce035150c88bf10881c605dcc5862c995943b9';
 const SANTA_VALIDATOR_WORKFLOWS = new Map([
   ['.github/workflows/ios-storefront-release.yml', 'build-and-submit'],
   ['.github/workflows/android-storefront-release.yml', 'build-and-deploy'],
 ]);
 
-function permitsSantaValidator(workflow, text, jobId, jobs) {
-  if (SANTA_VALIDATOR_WORKFLOWS.get(workflow) !== jobId ||
-    jobs.length !== 2 || !jobs.includes(SANTA_VALIDATOR)) return false;
+function permitsSantaValidators(workflow, text, jobId, jobs) {
+  if (SANTA_VALIDATOR_WORKFLOWS.get(workflow) !== jobId) return false;
 
   try {
-    const { if: condition, ...validator } = YAML.parse(text).jobs[SANTA_VALIDATOR];
+    const parsedJobs = YAML.parse(text).jobs;
+    const otherJobs = jobs.filter((id) => id !== HOLIDAY_VALIDATOR);
+    if (jobs.includes(HOLIDAY_VALIDATOR)) {
+      const { if: condition, ...call } = parsedJobs[HOLIDAY_VALIDATOR];
+      if (typeof condition !== 'string' || !isDeepStrictEqual(call, {
+        uses: './.github/workflows/santa-holiday-native-hold.yml',
+        permissions: { 'pull-requests': 'read' },
+      })) return false;
+    }
+    if (otherJobs.length === 1) return otherJobs[0] === jobId;
+    if (otherJobs.length !== 2 || !otherJobs.includes(SANTA_VALIDATOR)) return false;
+
+    const { if: condition, ...validator } = parsedJobs[SANTA_VALIDATOR];
     const [{ run }] = validator.steps;
     // Pin the one approved API read and reject any extra executable step or credential.
     return typeof condition === 'string' && typeof run === 'string' &&
@@ -192,7 +204,7 @@ export function releaseGuardFailures(workflow, text, jobId) {
   const job = readJob(text, jobId);
   if (job === undefined) return [`${workflow} has no ${jobId} job`];
   const jobs = readJobIds(text);
-  if (jobs.length !== 1 && !permitsSantaValidator(workflow, text, jobId, jobs)) {
+  if (jobs.length !== 1 && !permitsSantaValidators(workflow, text, jobId, jobs)) {
     return [`${workflow} must keep ${jobId} as its only job: the on-main guard covers a single job`];
   }
   const names = readStepNames(job);

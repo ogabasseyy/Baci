@@ -1,5 +1,6 @@
 'use client';
 
+import type { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { Info } from 'lucide-react';
 import Link from 'next/link';
 import { lazy, Suspense } from 'react';
@@ -30,8 +31,14 @@ const wishStatus = {
   wishes: 'Santa is taking Christmas wishes.',
 };
 
-export function OgabasseySantaWishInfo({ pathPrefix }: { pathPrefix: string }) {
-  const { phase } = useSantaHolidayState();
+export function OgabasseySantaWishInfo({
+  initialState,
+  pathPrefix,
+}: {
+  initialState?: ReturnType<typeof getSantaHolidayState>;
+  pathPrefix: string;
+}) {
+  const { phase } = useSantaHolidayState(true, initialState);
   const hasChatwootLauncher = useChatwootOpenAvailable();
 
   return (

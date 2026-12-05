@@ -29,7 +29,15 @@ on:
 
 concurrency:
   # Per-ref serialization only; VPS resource ownership is job-scoped below.
-  group: android-admin-release-${{ github.ref }}
+  # A marked holiday hold must never replace an older pending native run.
+  group: >-
+    android-admin-release-${{
+      (github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))))
+      && github.sha || github.ref
+    }}
   cancel-in-progress: false
 
 permissions:
@@ -54,8 +62,20 @@ env:
   APP_VERSION_MAJOR_MINOR: '2.0'
 
 jobs:
+  validate-santa-holiday-native-hold:
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))) }}
+    uses: ./.github/workflows/santa-holiday-native-hold.yml
+    permissions:
+      pull-requests: read
+
   build-and-deploy:
     name: Build AAB & Upload to Play Store
+    needs: validate-santa-holiday-native-hold
+    if: ${{ !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped' }}
     runs-on: baci-android
     # Both Android releases and production share one four-core VPS.
     # A shared group is the only mutual exclusion GitHub offers; a waiting run

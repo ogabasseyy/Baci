@@ -167,6 +167,8 @@ export function CustomTabBarChrome({
           const customOptions = options as CustomTabOptions;
           const isActiveRoute = activeRouteName === route.name;
           const isFocused = optimisticRouteName === route.name;
+          const hidesTabBar =
+            route.name === 'cart' || route.name === 'cart-tab';
 
           const moveCapsule = (shouldPulse: boolean) => {
             targetIndex.set(index);
@@ -223,7 +225,9 @@ export function CustomTabBarChrome({
           };
 
           const handlePressIn = () => {
-            if (!isActiveRoute) {
+            // Cart hides this bar. Let the tab release its native responder
+            // before navigating so the first tap on Cart can take it.
+            if (!isActiveRoute && !hidesTabBar) {
               commitTabSelection(true);
               pressInHandledRouteKeyRef.current = route.key;
             }

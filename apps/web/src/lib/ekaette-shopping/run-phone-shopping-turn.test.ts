@@ -7,8 +7,16 @@ const mock = vi.hoisted(() => ({
   search: vi.fn(),
   lookup: vi.fn(),
   snapshot: vi.fn(),
+  admit: vi.fn(),
+  research: vi.fn(),
 }));
 vi.mock('./plan-shopping-turn', () => ({ planShoppingTurn: mock.plan }));
+vi.mock('@/lib/tenant-rate-limit', () => ({
+  checkTenantRateLimit: mock.admit,
+}));
+vi.mock('@/ai/ekaette-product-research', () => ({
+  researchEkaetteProductSpecs: mock.research,
+}));
 vi.mock('@/ai/chat-catalog-handlers', () => ({
   handleSearchProducts: mock.search,
   handleGetProductDetails: mock.lookup,
@@ -65,6 +73,8 @@ function snapshot(price: number) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  mock.admit.mockResolvedValue('allowed');
+  mock.research.mockResolvedValue(null);
   mock.plan.mockResolvedValue(plan);
   mock.search.mockResolvedValue({
     products: [
@@ -82,6 +92,26 @@ beforeEach(() => {
   });
   mock.lookup.mockImplementation(async () => (await mock.search()).products[0]);
   mock.snapshot.mockResolvedValue(snapshot(450000));
+});
+
+it.each([
+  'denied',
+  'unavailable',
+])('answers from the catalog without paid calls when the shared budget is %s', async (verdict) => {
+  mock.admit.mockResolvedValue(verdict);
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user('What are the camera specs and price of the iPhone 15?')],
+  });
+  expect(mock.admit).toHaveBeenCalledWith(
+    expect.stringMatching(/^ekaette-phone-shopping:/),
+    merchantId,
+    expect.any(Object)
+  );
+  expect(mock.plan).not.toHaveBeenCalled();
+  expect(mock.research).not.toHaveBeenCalled();
+  expect(turn?.reply.text).toContain('₦450,000');
+  expect(turn?.reply.events[0]?.products).toMatchObject([{ id }]);
 });
 
 it('reloads the exact price on a stateful follow-up and keeps only verified catalog IDs', async () => {

@@ -17,6 +17,7 @@ import {
 } from '@/app/api/chat/ogabassey-model-providers';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
+import { withTimeout } from '@/app/api/chat/route-helpers';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
@@ -25,6 +26,7 @@ import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projecti
 import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
+import { checkTenantRateLimit } from '@/lib/tenant-rate-limit';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
@@ -75,7 +77,37 @@ export async function runPhoneShoppingTurn(input: {
         role === 'user' && matchOgabasseyPhoneModels(content).length > 0
     );
   if (!hasContext && !input.legacyFallback) return null;
-  const plan = hasContext
+  // One shared admission reserves a full turn: one planner, up to two
+  // manufacturer lookups and one ranker, including provider failover.
+  const paidBudget = hasContext
+    ? await withTimeout(
+        Promise.all([
+          checkTenantRateLimit(
+            'ekaette-phone-shopping:minute',
+            tenant.merchantId,
+            {
+              maxRequests: 30,
+              windowMs: 60_000,
+            }
+          ),
+          checkTenantRateLimit(
+            'ekaette-phone-shopping:hour',
+            tenant.merchantId,
+            {
+              maxRequests: 240,
+              windowMs: 3_600_000,
+            }
+          ),
+        ]),
+        900,
+        'Phone shopping budget lookup timed out'
+      ).then(
+        (verdicts) => verdicts.every((verdict) => verdict === 'allowed'),
+        () => false
+      )
+    : false;
+  if (signal.aborted) return null;
+  const plan = paidBudget
     ? await planShoppingTurn({
         currency: tenant.currencyCode,
         messages,
@@ -123,7 +155,7 @@ export async function runPhoneShoppingTurn(input: {
       )
     : null;
   if (grounded && !plannedIntent) return null;
-  if (!plannedIntent && !input.legacyFallback) return null;
+  if (!plannedIntent && !input.legacyFallback && paidBudget) return null;
   const reply = await answerPhoneShopping({
     messages,
     currency: tenant.currencyCode,
@@ -171,19 +203,23 @@ export async function runPhoneShoppingTurn(input: {
         ? result.code
         : null;
     },
-    recommend: (evidence) =>
-      rankPhoneSpecs(
-        evidence,
-        signal,
-        Math.min(2000, input.deadlineMs - Date.now() - 250)
-      ),
-    research: (product, topic) =>
-      researchEkaetteProductSpecs({
-        model: OGABASSEY_OPENAI_MODEL_ID,
-        product,
-        topic,
-        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
-      }),
+    recommend: paidBudget
+      ? (evidence) =>
+          rankPhoneSpecs(
+            evidence,
+            signal,
+            Math.min(2000, input.deadlineMs - Date.now() - 250)
+          )
+      : undefined,
+    research: paidBudget
+      ? (product, topic) =>
+          researchEkaetteProductSpecs({
+            model: OGABASSEY_OPENAI_MODEL_ID,
+            product,
+            topic,
+            abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+          })
+      : undefined,
   });
   if (!reply) return null;
   const productIds = reply.events.flatMap(({ products }) =>

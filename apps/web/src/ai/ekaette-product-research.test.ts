@@ -142,6 +142,15 @@ describe('researchEkaetteProduct', () => {
         { type: 'web_search', filters: { allowed_domains: ['apple.com'] } },
       ],
     });
+
+    expect(
+      await researchEkaetteProduct({
+        model: 'gpt-6-luna',
+        topic: 'MagSafe support',
+        product: makeProduct({ price: 400000, stock: 0 }),
+      })
+    ).toEqual(result);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('rejects answers whose citations point outside the manufacturer domain', async () => {

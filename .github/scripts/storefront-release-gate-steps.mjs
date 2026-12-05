@@ -141,7 +141,7 @@ function keepsReleaseRefusal(run) {
 }
 
 const SANTA_VALIDATOR = 'validate-santa-ota-only';
-const SANTA_CLASSIFIER_SHA256 = '459ce27d007a6538e2d1681309f9867779f7ffca83dccd1f32cb34c8fd776564';
+const SANTA_CLASSIFIER_SHA256 = '88d67bd5a8ae90e3d14b5979869297e4fb48653597e4760af4c79f2ae8f4f3fd';
 const SANTA_VALIDATOR_WORKFLOWS = new Map([
   ['.github/workflows/ios-storefront-release.yml', 'build-and-submit'],
   ['.github/workflows/android-storefront-release.yml', 'build-and-deploy'],

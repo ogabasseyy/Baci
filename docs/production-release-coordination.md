@@ -268,6 +268,8 @@ delay staff follow-up while preserving each submitted letter and its verdict.
 
 Each shopper can enroll once in this campaign. A cancelled or spent plan keeps
 its entry, so the shopper cannot restart the challenge for a different device.
+Santa verifies the saved amount from the goal balance after completed savings
+allocations. Pending payment attempts leave that balance unchanged.
 The submitted letter, original device and verified verdict stay fixed after
 the campaign closes. A device swap requires a verified past campaign cutoff.
 Each entry has a foreign key to its campaign and campaign cutoffs are required.
@@ -289,13 +291,13 @@ nonterminal evidence keeps the review open and its payment keys reserved.
 Use the squash subject `feat(storefront): launch Santa Savings Challenge
 [storefront-ota-only]` on one line. The iOS and Android storefront workflows
 skip the native jobs when GitHub confirms that single marked push to main is
-the merge commit for PR #4665 on the reviewed parent. An unresolved match or
+the merge commit for PR #4665. An unresolved match or
 an invalid Santa push fails validation before starting a native job. Existing
 native runs keep their own queues.
 Retain the exact-head squash guard and complete the API deploy and campaign
 configuration before publishing any Santa update.
-If `main` advances before the squash, update the parent in both classifiers,
-refresh their script digest and tests, and review the new base before merging.
+If `main` advances before the squash, sync the branch and review the new base
+before merging. The classifier uses GitHub's recorded merge SHA for this PR.
 After that merge's native jobs have been verified as skipped, remove the
 PR #4665 classifier and its release-gate test in a workflow-only follow-up.
 

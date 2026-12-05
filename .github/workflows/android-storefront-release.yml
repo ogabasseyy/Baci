@@ -92,7 +92,9 @@ jobs:
           PUSH_HAS_SECOND_COMMIT: ${{ github.event.commits[1] != null }}
         run: |
           set -euo pipefail
-          if [[ ! "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ || "$PUSH_AFTER" != "$GITHUB_SHA" ||
+          zero_sha='0000000000000000000000000000000000000000'
+          if [[ ! "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ || "$PUSH_BEFORE" == "$zero_sha" ||
+                "$PUSH_BEFORE" == "$GITHUB_SHA" || "$PUSH_AFTER" != "$GITHUB_SHA" ||
                 "$PUSH_HEAD" != "$GITHUB_SHA" || "$PUSH_FIRST_COMMIT" != "$GITHUB_SHA" ||
                 "$PUSH_HAS_SECOND_COMMIT" != false ]]; then
             echo '::error::Invalid Santa OTA-only push: expected one commit with matching push and head SHAs.' >&2
@@ -104,7 +106,7 @@ jobs:
           for attempt in 1 2 3; do
             if merge_sha="$(timeout 10s gh api "repos/$GITHUB_REPOSITORY/pulls/4665" \
               --jq 'select(.merged == true and .base.ref == "main") | .merge_commit_sha // empty' 2>/dev/null)" &&
-              [[ "$merge_sha" =~ ^[0-9a-f]{40}$ && "$merge_sha" != '0000000000000000000000000000000000000000' ]]; then
+              [[ "$merge_sha" =~ ^[0-9a-f]{40}$ && "$merge_sha" != "$zero_sha" ]]; then
               break
             fi
             merge_sha=''
@@ -117,10 +119,6 @@ jobs:
           if [[ "$merge_sha" != "$GITHUB_SHA" ]]; then
             printf 'skip=false\n' >> "$GITHUB_OUTPUT"
             exit 0
-          fi
-          if [[ "$PUSH_BEFORE" != '68e4641f0795ba7e0d8193866e67bd5fa52f57ee' ]]; then
-            echo '::error::Santa pull request #4665 was merged on an unexpected main parent.' >&2
-            exit 1
           fi
           printf 'skip=true\n' >> "$GITHUB_OUTPUT"
 

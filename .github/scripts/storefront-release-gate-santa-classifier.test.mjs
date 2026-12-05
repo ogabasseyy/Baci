@@ -16,7 +16,7 @@ import {
 
 const mainRef = 'refs/heads/main';
 const sha = 'a'.repeat(40);
-const approvedParent = '68e4641f0795ba7e0d8193866e67bd5fa52f57ee';
+const firstParent = 'c'.repeat(40);
 const otaOnlySubject = 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]';
 const santaValidatorId = 'validate-santa-ota-only';
 
@@ -24,7 +24,7 @@ function releaseExpression(expression, {
   event = 'push',
   ref = mainRef,
   message = otaOnlySubject,
-  parent = approvedParent,
+  parent = firstParent,
   head = sha,
   after = sha,
   commits = [sha],
@@ -173,6 +173,7 @@ for (const [path, platform, jobId, tag] of [
     const step = validator.steps[0];
     for (const [responses, context, output, calls] of [
       [[mergedPr()], {}, 'skip=true\n', 1],
+      [[mergedPr()], { parent: 'b'.repeat(40) }, 'skip=true\n', 1],
       [[mergedPr('b'.repeat(40))], { parent: 'c'.repeat(40) }, 'skip=false\n', 1],
       [['error', { ...mergedPr(), merged: false }, mergedPr()], {}, 'skip=true\n', 3],
     ]) {
@@ -193,10 +194,12 @@ for (const [path, platform, jobId, tag] of [
     }
   });
 
-  test(platform + ' blocks a malformed marked push or an actual Santa merge with the wrong parent', () => {
+  test(platform + ' blocks a malformed marked push before looking up the pull request', () => {
     const step = validator.steps[0];
     for (const context of [
       { parent: null },
+      { parent: '0'.repeat(40) },
+      { parent: sha },
       { head: 'b'.repeat(40) },
       { head: null },
       { after: 'b'.repeat(40) },
@@ -212,11 +215,6 @@ for (const [path, platform, jobId, tag] of [
       assert.equal(result.output, '');
       assert.match(result.stderr, /Invalid Santa OTA-only push/);
     }
-    const result = runClassifier(step, [mergedPr()], { parent: 'b'.repeat(40) });
-    assert.equal(result.status, 1);
-    assert.equal(result.calls, 1);
-    assert.equal(result.output, '');
-    assert.match(result.stderr, /merged on an unexpected main parent/);
   });
   test(platform + ' release guard rejects any modification that lets another job perform work', () => {
     const yaml = repository.readFile(path);

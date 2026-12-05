@@ -118,9 +118,13 @@ export function applyResponseCacheHeaders({
     IMEI_DOCUMENT_CACHE_POLICY.paths.has(pathname)
   ) {
     const hasAuthSessionHint = hasStorefrontAuthSessionHint(request);
+    // This catches cookies set by the proxy. Vercel and the origin-respecting
+    // Cloudflare rule separately decline final responses that set cookies.
     const cacheable =
       isCacheablePublicStorefrontDocumentRequest(request) &&
       !hasAuthSessionHint &&
+      !request?.cookies.has('__prerender_bypass') &&
+      !request?.cookies.has('__next_preview_data') &&
       !response.headers.has('set-cookie') &&
       !IMEI_DOCUMENT_CACHE_POLICY.routerHeaders.some((header) =>
         request?.headers.has(header)

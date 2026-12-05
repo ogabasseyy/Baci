@@ -40,9 +40,10 @@
 // can never retain a private/non-canonical response.
 
 const CACHEABLE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
-// IMEI landing pages show prices and links from the release. Give edge
-// responses a short lifetime without serving old prices during revalidation.
-const IMEI_DOCUMENT_CDN_CACHE_CONTROL = 'max-age=300';
+// Keep the freshness and background refresh windows within five minutes so
+// a missed release purge has a short fallback for price and link changes.
+const IMEI_DOCUMENT_CDN_CACHE_CONTROL =
+  'max-age=270, stale-while-revalidate=30';
 const CACHEABLE_VERCEL_CDN_CACHE_CONTROL =
   'max-age=3600, stale-while-revalidate=86400';
 const CACHEABLE_PDP_VERCEL_CDN_CACHE_CONTROL =

@@ -208,8 +208,12 @@ describe('Ogabassey IMEI document cache', () => {
     expect(headers.get('Cache-Control')).toBe(
       'public, max-age=0, must-revalidate'
     );
-    expect(headers.get('CDN-Cache-Control')).toBe('max-age=300');
-    expect(headers.get('Vercel-CDN-Cache-Control')).toBe('max-age=300');
+    expect(headers.get('CDN-Cache-Control')).toBe(
+      'max-age=270, stale-while-revalidate=30'
+    );
+    expect(headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'max-age=270, stale-while-revalidate=30'
+    );
     expect(headers.get('Vercel-Cache-Tag')).toBe('ph:ogabassey.com');
   });
 
@@ -217,6 +221,8 @@ describe('Ogabassey IMEI document cache', () => {
     ['authorization', { authorization: 'Bearer test-session' }],
     ['Supabase session', { cookie: 'sb-example-auth-token.0=test-session' }],
     ['native session', { 'x-supabase-auth-token': 'test-session' }],
+    ['draft mode', { cookie: '__prerender_bypass=example' }],
+    ['preview data', { cookie: '__next_preview_data=example' }],
     ['RSC', { rsc: '1' }],
     ['router state', { 'next-router-state-tree': 'test' }],
     ['router URL', { 'next-url': '/imei-check' }],

@@ -44,6 +44,20 @@ it('refreshes immediately on foreground after the Lagos wish window opens', () =
   expect(jest.getTimerCount()).toBe(1);
 });
 
+it.each<[string, 'off' | 'coming', boolean]>([
+  ['2026-11-30T22:59:59Z', 'off', false],
+  ['2027-12-01T00:00:00Z', 'coming', true],
+])('keeps the fixed savings deadline independent of the wish phase at %s', (timestamp, phase, ended) => {
+  jest.setSystemTime(new Date(timestamp));
+  const { result } = renderHook(useSantaHoliday);
+
+  expect(result.current).toEqual({
+    phase,
+    showSavingsBanner: false,
+    savingsChallengeEnded: ended,
+  });
+});
+
 it.each([
   'background',
   'inactive',

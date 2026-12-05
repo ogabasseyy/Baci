@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { projectChatwootProductCard } from './product-card-projection';
 import {
+  merchantId,
   product,
   productId,
   project,
@@ -7,6 +9,26 @@ import {
 } from './product-card-projection.test-support';
 
 describe('projectChatwootProductCard safety', () => {
+  it('uses a matching product ID for a null slug only when enabled', () => {
+    const lookup = {
+      currency: 'NGN',
+      merchantId,
+      requestedSlug: productId,
+      product: product({ slug: null }),
+    };
+    expect(projectChatwootProductCard(lookup)).toMatchObject({ ok: false });
+    expect(
+      projectChatwootProductCard({ ...lookup, allowIdRoute: true })
+    ).toMatchObject({ ok: true, product: { slug: productId } });
+    expect(
+      projectChatwootProductCard({
+        ...lookup,
+        allowIdRoute: true,
+        requestedSlug: variantId,
+      })
+    ).toMatchObject({ ok: false });
+  });
+
   it('rejects collisions after normalizing recognized attribute keys', () => {
     expect(
       project(

@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
-import type { ReactNode, RefObject } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import type { ComponentProps, ReactNode, RefObject } from 'react';
 import type { TextInputInstance } from 'react-native';
-import { Modal, Platform, StyleSheet, type ViewProps } from 'react-native';
+import {
+  Modal,
+  Platform,
+  StyleSheet,
+  Text,
+  type ViewProps,
+} from 'react-native';
 import { ChatModal } from './ChatModal';
 import type { ChatMessage } from './types';
 
@@ -90,7 +96,9 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 
-function renderChatModal() {
+function renderChatModal(
+  props: Partial<ComponentProps<typeof ChatModal>> = {}
+) {
   const message: ChatMessage = {
     id: 'message-1',
     role: 'model',
@@ -112,6 +120,7 @@ function renderChatModal() {
       onChangeInput={jest.fn()}
       onSuggestionPress={jest.fn()}
       onScrollToBottom={jest.fn()}
+      {...props}
     />
   );
 }
@@ -157,6 +166,55 @@ describe('ChatModal', () => {
     renderChatModal();
 
     expect(mockUseSafeAreaInsetsProviderState).toHaveBeenCalledWith(true);
+  });
+
+  it('hides the letter composer while keeping the conversation and provided accessory visible', () => {
+    renderChatModal({
+      santaMode: true,
+      letterMode: true,
+      composerDisabled: true,
+      composerAccessory: <Text>Check savings status</Text>,
+      poweredByLabel: 'Powered by Ekaette',
+      input: 'Saved draft',
+    });
+
+    expect(screen.getByText('How can I help?')).toBeOnTheScreen();
+    expect(screen.getByText('Powered by Ekaette')).toBeOnTheScreen();
+    expect(screen.getByText('Check savings status')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Chat message input')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull();
+    expect(
+      screen.queryAllByRole('button', { name: /^Suggestion:/ })
+    ).toHaveLength(0);
+  });
+
+  it('can send the staged draft in letter mode without showing starter suggestions', () => {
+    const onSend = jest.fn();
+    renderChatModal({
+      santaMode: true,
+      letterMode: true,
+      input: 'My letter',
+      onSend,
+    });
+    expect(screen.getByLabelText('Chat message input')).toHaveProp(
+      'value',
+      'My letter'
+    );
+    expect(
+      screen.queryAllByRole('button', { name: /^Suggestion:/ })
+    ).toHaveLength(0);
+    fireEvent.press(screen.getByRole('button', { name: 'Send message' }));
+    expect(onSend).toHaveBeenCalledWith('My letter');
+  });
+
+  it('keeps the regular composer and starter suggestions', () => {
+    renderChatModal({ composerAccessory: <Text>Check savings status</Text> });
+    expect(screen.getByLabelText('Chat message input')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+    expect(
+      screen.getAllByRole('button', { name: /^Suggestion:/ }).length
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText('Check savings status')).toBeNull();
   });
 
   it('enables cross-platform keyboard avoiding protection on all platforms', () => {
@@ -224,22 +282,7 @@ describe('ChatModal', () => {
   });
 
   it('renders circular Santa header avatar when santaMode is enabled', () => {
-    render(
-      <ChatModal
-        visible={true}
-        santaMode={true}
-        messages={[]}
-        input=""
-        isLoading={false}
-        flatListRef={{ current: null }}
-        inputRef={{ current: null } as RefObject<TextInputInstance | null>}
-        onClose={jest.fn()}
-        onSend={jest.fn()}
-        onChangeInput={jest.fn()}
-        onSuggestionPress={jest.fn()}
-        onScrollToBottom={jest.fn()}
-      />
-    );
+    renderChatModal({ santaMode: true, messages: [] });
 
     const headerAvatar = screen.getByTestId('santa-head-header');
     expect(headerAvatar).toBeTruthy();

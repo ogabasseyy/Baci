@@ -11,6 +11,7 @@ import {
   resolveInputIdentifier,
 } from '@baci/shared/imei';
 import { useEffect, useState } from 'react';
+import { getLinkedImeiService } from '@/config/get-linked-imei-service';
 import {
   getVisibleWebImeiServiceTierKeys,
   hasAdditionalWebImeiServiceTierKeys,
@@ -58,6 +59,22 @@ export function useImeiTierSelection(): UseImeiTierSelectionResult {
   const [imei, setImei] = useState('');
 
   const availability = useImeiRuntimeAvailability(device);
+  useEffect(() => {
+    function applyServiceLink() {
+      const tier = getLinkedImeiService(window.location.hash);
+      if (!tier) return;
+      const [scope] = IMEI_SERVICE_TIERS[tier].brandScopes;
+      setDevice('smartphone');
+      setBrand(scope === 'all' ? DEFAULT_BRAND : scope);
+      setImei('');
+      setSelectedTier(tier);
+      if (tier === 'simLock' || tier === 'icloud') setShowAllServices(true);
+    }
+
+    applyServiceLink();
+    window.addEventListener('hashchange', applyServiceLink);
+    return () => window.removeEventListener('hashchange', applyServiceLink);
+  }, []);
   const currentTier =
     IMEI_SERVICE_TIERS[selectedTierKey ?? RECOMMENDED_TIER_BY_DEVICE[device]];
   const identifier = resolveInputIdentifier(
@@ -83,7 +100,7 @@ export function useImeiTierSelection(): UseImeiTierSelectionResult {
   );
   useEffect(() => {
     if (selectedTierKey && !displayedTierKeys.includes(selectedTierKey))
-      setSelectedTier(null);
+      setSelectedTier((tier) => (tier === selectedTierKey ? null : tier));
   }, [displayedTierKeys, selectedTierKey]);
 
   function applyTier(

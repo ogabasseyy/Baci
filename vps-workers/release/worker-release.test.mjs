@@ -118,7 +118,7 @@ test(
 );
 
 test(
-  'restores the previous release when the new release fails preflight',
+  'runs candidate preflight before exposing the release links',
   linuxOnly,
   () => {
     const host = createHost();
@@ -131,6 +131,16 @@ test(
 
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /preflight failed/);
+    const candidateJob = join(
+      host.root,
+      'releases',
+      next,
+      'workers/jobs/preflight-direct-web-workers.mjs'
+    );
+    assert.equal(
+      host.read('preflight.log').trim().split('\n').at(-1),
+      `${candidateJob}|releases/${host.firstSha}`
+    );
     assert.equal(host.run('status').stdout.trim(), host.firstSha);
     assert.equal(host.read('baci-workers/app-checkout.sha'), host.firstSha);
   }

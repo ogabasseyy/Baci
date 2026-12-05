@@ -51,6 +51,10 @@ describe('eventPipelineAuthorityServicePaths', () => {
         'apps/web/src/lib/immediate-order/server-completion-hmac-client.ts',
       ],
       [
+        'apps/web/src/app/api/cron/santa-savings-review/route.ts',
+        'apps/web/src/lib/chatwoot/santa-savings-review-queue.ts',
+      ],
+      [
         'apps/web/src/lib/shipping/shipping-quote-booking-economics.ts',
         'apps/web/src/lib/shipping/server-shipping-quote-booking-economics-client.ts',
       ],

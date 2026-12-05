@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export interface UntypedSelectBuilder {
+  abortSignal(signal: AbortSignal): UntypedSelectBuilder;
   eq(column: string, value: unknown): UntypedSelectBuilder;
   in(column: string, values: readonly unknown[]): UntypedSelectBuilder;
   gt(column: string, value: unknown): UntypedSelectBuilder;
@@ -37,7 +38,9 @@ export interface FinalizedEdgeEventRow {
   mode: string;
   status: string;
   finalization_state?: string | null;
+  admission_settlement_version?: string | null;
   ends_at: string;
+  edge_persisted_close_at?: string | null;
   updated_at?: string | null;
   results_published_at?: string | null;
   question_count: number | null;

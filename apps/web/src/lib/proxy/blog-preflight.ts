@@ -99,10 +99,8 @@ export function buildBlogListingIntent(
   }
 
   const category = searchParams.get('category')?.trim() || undefined;
-  // Search variants of the listing/category routes stay noindex and are left
-  // for the route to render — a hard redirect that rebuilds/drops the search
-  // term would be wrong. The author route ignores ?search=, so its hard-status
-  // checks still run (handled per-branch below).
+  // Search variants render without a pagination clamp. Clean categories still
+  // need a path verdict, and the author route ignores the search term.
   const hasSearch = Boolean(searchParams.get('search')?.trim());
   const page = parseBlogListingPageParam(searchParams.get('page'));
 
@@ -124,8 +122,12 @@ export function buildBlogListingIntent(
   if (contentSegments.length === 3) {
     const second = safeDecodeSegment(contentSegments[1]).toLowerCase();
     const third = safeDecodeSegment(contentSegments[2]);
-    if (second === 'category' && third && !hasSearch && page && page > 1) {
-      return { kind: 'category-page', categorySlug: third, page };
+    if (second === 'category' && third) {
+      return {
+        kind: 'category-page',
+        categorySlug: third,
+        page: hasSearch ? 1 : (page ?? 1),
+      };
     }
     if (second === 'author' && third) {
       // Author pages ignore ?search=, so the no-posts 404 / page clamp still
@@ -176,6 +178,10 @@ export async function resolveStorefrontBlogListingHardStatus(
     const target = new URL(resolution.redirectPath, request.nextUrl.origin);
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = `${publicPathPrefix}${target.pathname}`;
+    if (intent.kind === 'category-page' && resolution.status === 308) {
+      // Only the category path changes. Its page and search still apply.
+      return NextResponse.redirect(redirectUrl, 308);
+    }
     redirectUrl.search = target.search;
     // Preserve non-filter params (utm_*, ref, tag=a&tag=b, ...) that the
     // resolver target drops — matching the in-route param-preservation rule,

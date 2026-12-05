@@ -11,6 +11,10 @@ import {
   runWithEdgeAttestationRetry,
 } from './quiz-edge-events';
 
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));
+
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -27,13 +31,19 @@ const EVENT_ID = '22222222-2222-4222-8222-222222222222';
 
 describe('quiz-edge-events attestation challenge', () => {
   const originalFetch = global.fetch;
+  const originalWorker = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env.EXPO_PUBLIC_QUIZ_EDGE_URL =
+      'https://quiz-edge.example.workers.dev';
   });
 
   afterEach(() => {
     global.fetch = originalFetch;
+    if (originalWorker === undefined)
+      delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = originalWorker;
   });
 
   it('requests an attestation nonce and retries once on QUIZ_ATTESTATION_REQUIRED 401', async () => {
@@ -69,6 +79,22 @@ describe('quiz-edge-events attestation challenge', () => {
     expect(run).toHaveBeenNthCalledWith(2, {
       'X-Baci-Quiz-Attestation-Nonce': 'bqc1.payload.sig',
     });
+  });
+
+  it('does not send a bearer token without a matching independent Worker pin', async () => {
+    const request = jest.fn<typeof fetch>();
+    global.fetch = request;
+    await expect(
+      requestQuizEdgeAttestationNonce('https://untrusted.example', EVENT_ID)
+    ).resolves.toBeNull();
+    delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    await expect(
+      requestQuizEdgeAttestationNonce(
+        'https://quiz-edge.example.workers.dev',
+        EVENT_ID
+      )
+    ).resolves.toBeNull();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('rethrows original error when attestation challenge fails or error is unrelated', async () => {

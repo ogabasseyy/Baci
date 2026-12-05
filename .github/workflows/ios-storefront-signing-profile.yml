@@ -1,0 +1,156 @@
+name: iOS Storefront Signing Profile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse signing profile sources that are not on main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo '::error::Run the Ogabassey signing profile refresh from main.'
+            exit 1
+          fi
+
+      - name: Checkout main history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Confirm the dispatched commit is the main tip
+        run: |
+          if [[ "$GITHUB_SHA" != "$(git rev-parse refs/remotes/origin/main)" ]]; then
+            echo '::error::Run the Ogabassey signing profile refresh from the current main commit.'
+            exit 1
+          fi
+
+  refresh-app-attest:
+    needs: validate-source
+    runs-on: ${{ vars.IOS_XCODE_RUNNER || 'xcode-27' }}
+    timeout-minutes: 20
+    environment: ios-storefront-signing
+    env:
+      FL_SETUP_CI_KEYCHAIN_NAME: ogabassey-profile-${{ github.run_id }}-${{ github.run_attempt }}
+      FL_SETUP_CI_SET_DEFAULT_KEYCHAIN: 'false'
+    concurrency:
+      group: ios-storefront-signing-profile
+      cancel-in-progress: false
+    steps:
+      - name: Check out reviewed main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up signing tools
+        uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        with:
+          ruby-version: '3.4'
+          working-directory: apps/mobile-storefront
+          bundler-cache: true
+
+      - name: Test production entitlement verification
+        run: ruby apps/mobile-storefront/fastlane/app_attest_profile.test.rb
+
+      - name: Materialize App Store Connect API key
+        env:
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: bash .github/scripts/ios-storefront-release.sh materialize-asc-key
+
+      - name: Configure signing repository access
+        env:
+          MATCH_DEPLOY_KEY: ${{ secrets.OGABASSEY_MATCH_PROFILE_WRITE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$MATCH_DEPLOY_KEY" ]]; then
+            echo '::error::The temporary Match write key is required.'
+            exit 1
+          fi
+          signing_ssh="$RUNNER_TEMP/ogabassey-profile-ssh"
+          printf 'OGABASSEY_MATCH_STAGING_CLONE=%s/ogabassey-match.git\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          umask 077
+          mkdir "$signing_ssh"
+          printf '%s\n' "$MATCH_DEPLOY_KEY" > "$signing_ssh/deploy_key"
+          # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$signing_ssh/known_hosts"
+          printf 'GIT_SSH_COMMAND=ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o UpdateHostKeys=no -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="%s/known_hosts" -i "%s/deploy_key"\n' "$signing_ssh" "$signing_ssh" >> "$GITHUB_ENV"
+
+      - name: Refresh and verify the existing Ogabassey profile
+        working-directory: apps/mobile-storefront
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_PATH: ${{ env.ASC_API_KEY_PATH }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$ASC_API_KEY_PATH" ]]; then
+            echo '::error::App Store Connect did not provide a signing key file.'
+            exit 1
+          fi
+          if [[ -z "$MATCH_GIT_URL" ]]; then
+            echo '::error::MATCH_GIT_URL must identify the storefront signing repository.'
+            exit 1
+          fi
+          signing_ref="refs/heads/$MATCH_GIT_BRANCH"
+          if [[ "$MATCH_GIT_BRANCH" == -* ]] || ! git check-ref-format "$signing_ref"; then
+            echo '::error::OGABASSEY_MATCH_GIT_BRANCH must name a signing repository branch.'
+            exit 1
+          fi
+          git clone --bare --single-branch --branch="$MATCH_GIT_BRANCH" -- "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
+          original=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" rev-parse "$signing_ref")
+          bundle exec fastlane ios refresh_app_attest_profile
+          changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-status --no-renames -O/dev/null "$original" "$signing_ref")
+          if [[ -z "$changed" ]]; then
+            echo 'The verified Ogabassey signing profile is unchanged.'
+            exit 0
+          fi
+          # Fastlane also records its version when Match saves a profile.
+          # Certificate rotation and other apps' profiles are separate operations.
+          profile_change=$'M\tprofiles/appstore/AppStore_com.ogabassey.app.mobileprovision'
+          case "$changed" in
+            "$profile_change") ;;
+            $'A\tmatch_version.txt\n'"$profile_change"|$'M\tmatch_version.txt\n'"$profile_change")
+              match_version=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" show "$signing_ref:match_version.txt")
+              if [[ ! "$match_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo '::error::Fastlane Match version metadata must contain a version number.'
+                exit 1
+              fi
+              ;;
+            *)
+              echo '::error::Expected the existing Ogabassey App Store profile and optional Fastlane version metadata.'
+              exit 1
+              ;;
+          esac
+          git -C "$OGABASSEY_MATCH_STAGING_CLONE" push -- "$MATCH_GIT_URL" "$signing_ref:$signing_ref"
+
+      - name: Remove runner signing material
+        if: always()
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+        run: |
+          if [[ -n "$ASC_API_KEY_ID" ]]; then
+            rm -f -- "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8"
+          fi
+          rm -f -- "$RUNNER_TEMP/ogabassey-profile-ssh/deploy_key" "$RUNNER_TEMP/ogabassey-profile-ssh/known_hosts"
+          if [[ -d "$RUNNER_TEMP/ogabassey-profile-ssh" ]]; then
+            rmdir "$RUNNER_TEMP/ogabassey-profile-ssh"
+          fi
+          if [[ -n "${OGABASSEY_MATCH_STAGING_CLONE:-}" && -d "$OGABASSEY_MATCH_STAGING_CLONE" ]]; then
+            ruby -rfileutils -e 'FileUtils.remove_entry_secure(ARGV.fetch(0))' "$OGABASSEY_MATCH_STAGING_CLONE"
+          fi
+          for keychain in "$HOME/Library/Keychains/$FL_SETUP_CI_KEYCHAIN_NAME-db" "$HOME/Library/Keychains/$FL_SETUP_CI_KEYCHAIN_NAME"; do
+            if [[ -e "$keychain" ]]; then
+              security delete-keychain "$keychain"
+            fi
+          done

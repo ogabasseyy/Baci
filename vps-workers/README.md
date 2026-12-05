@@ -98,6 +98,7 @@ EXPO_ACCESS_TOKEN=... # optional; authenticated Expo delivery when configured
 JUMIA_CLIENT_ID=...
 JUMIA_AUTHORIZATION_ENCRYPTION_KEY=...
 BACI_WEB_BASE_URL=...
+NEXT_PUBLIC_APP_URL=https://usebaci.com
 # Same server-side credential as the web internal revalidation endpoint.
 INTERNAL_API_SECRET=...
 CRON_SECRET=...
@@ -199,8 +200,11 @@ Petrock reconciliation, GIGL tracking, and quiz finalization are deliberately
 absent from this allowlist. Their schedules
 invoke the matching `bin/process-*.sh` wrapper directly against the full Baci
 checkout. The GIGL poller uses its restricted database role rather than the
-Supabase service role. These scripts do not send `CRON_SECRET` or make HTTP
-calls to the web deployment. The GIGL tracking API route remains an
+Supabase service role. Petrock reconciliation and GIGL tracking do not send
+`CRON_SECRET` or make HTTP calls to Web. The quiz finalizer runs its database
+work locally and sends the existing `CRON_SECRET` only to
+`POST https://usebaci.com/api/quiz/finalize` for bounded Edge publication.
+The GIGL tracking API route remains an
 authenticated manual fallback, but Vercel Cron no longer schedules it. The
 notification route remains on Vercel until its legacy admin-client graph is
 capability-split. Removing the five-minute tracking schedule avoids 2,016

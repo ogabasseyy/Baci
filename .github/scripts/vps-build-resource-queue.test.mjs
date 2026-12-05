@@ -26,8 +26,11 @@ for (const [index, release] of android.entries()) {
     assert.equal(guardIndex, expectedGuardIndex);
     const guard = steps[guardIndex];
     assert.equal(guard.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'");
-    assert.equal(guard.run, 'bash .github/scripts/refuse-superseded-android-build.sh');
+    assert.equal(guard.run, index === 0
+      ? 'bash .github/scripts/refuse-superseded-android-build.sh build'
+      : 'bash .github/scripts/refuse-superseded-android-build.sh');
     assert.ok(steps.some(step => step.name === 'Guard Google Play upload against stale main builds'));
+    if (index === 0) return; // Covered with Git fixtures in android-admin-release-budget.test.mjs.
     const directory = mkdtempSync(join(tmpdir(), 'baci-early-main-'));
     try {
       const git = join(directory, 'git');
@@ -50,6 +53,8 @@ for (const [index, release] of android.entries()) {
 
 test('production and both Android builds share a non-cancelling VPS build group', () => {
   assert.deepEqual(deployment.jobs['deploy-production'].concurrency, shared);
+  // Admin's OTA gate owns its own queue and native builds acquire the VPS only at job scope.
+  assert.equal(android[0].concurrency, undefined);
   for (const release of android) {
     assert.deepEqual(release.jobs['build-and-deploy'].concurrency, shared);
     assert.equal(release.jobs['build-and-deploy']['runs-on'], 'baci-android');
@@ -58,10 +63,12 @@ test('production and both Android builds share a non-cancelling VPS build group'
 });
 
 test('no workflow uses concurrency.queue, which the pinned actionlint and CWV authority reject', () => {
-  for (const release of [deployment, ...android]) {
+  for (const release of [deployment, android[1]]) {
     assert.equal(release.concurrency.queue, undefined);
     assert.equal(release.concurrency['cancel-in-progress'], false);
     assert.notEqual(release.concurrency.group, shared.group);
+  }
+  for (const release of [deployment, ...android]) {
     for (const job of Object.values(release.jobs)) assert.equal(job.concurrency?.queue, undefined);
   }
   const lintConfig = readFileSync(new URL('../actionlint.yaml', import.meta.url), 'utf8');

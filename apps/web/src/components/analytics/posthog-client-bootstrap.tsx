@@ -1,9 +1,10 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { logger } from '@/lib/logger';
 import { hasPostHogBrowserInitialized } from '@/lib/posthog/browser-state';
+import { stopCheckoutRecordingBeforeLeaving } from '@/lib/posthog/checkout-recording-boundary';
 import { getPostHogBrowserEnv } from '@/lib/posthog/config';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
 import {
@@ -198,6 +199,14 @@ export function PostHogClientBootstrap() {
       cancelIdleBoot();
     };
   }, []);
+
+  // Layout phase on purpose: the recorder must stop before it receives the next
+  // route's DOM, which a passive effect would be too late for.
+  useLayoutEffect(() => {
+    if (pathname) {
+      stopCheckoutRecordingBeforeLeaving(pathname);
+    }
+  }, [pathname]);
 
   // Pathname-dependent boot, split out of the scheduling effect above. Once the
   // idle gate has elapsed, a client navigation (e.g. blog -> non-blog) can boot

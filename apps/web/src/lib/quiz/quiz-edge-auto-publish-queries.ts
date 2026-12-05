@@ -116,49 +116,82 @@ export function fetchFinalizedEdgeEventsPage(
   untyped: UntypedTableClient,
   cutoffIso: string,
   cursor: string | null,
-  pageSize: number
+  pageSize: number,
+  signal?: AbortSignal
 ): Promise<{ data: unknown[] | null; error: unknown }> {
-  let query = untyped
+  // Match the archive reader's persisted close horizon for late seals.
+  const retained = `ends_at.gte.${cutoffIso},and(admission_settlement_version.eq.v2_edge_manifest,edge_persisted_close_at.gte.${cutoffIso})`;
+  const parsed = parseFinalizedEventCursor(cursor);
+  const filter = parsed
+    ? `and(or(${retained}),or(updated_at.gt.${parsed.updatedAt},and(updated_at.eq.${parsed.updatedAt},id.gt.${parsed.id})))`
+    : retained;
+  const query = untyped
     .from('quiz_events')
     .select(
-      'id, merchant_id, mode, status, finalization_state, ends_at, updated_at, results_published_at, question_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
+      signal
+        ? 'id'
+        : 'id, merchant_id, mode, status, finalization_state, admission_settlement_version, ends_at, edge_persisted_close_at, updated_at, results_published_at, question_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
     )
     .eq('backend_mode', 'edge_rooms')
     .in('status', ['completed', 'cancelled'])
-    .gte('ends_at', cutoffIso)
+    .or(filter);
+  if (signal) return query.abortSignal(signal).limit(pageSize);
+  return query
     .order('updated_at', { ascending: true })
-    .order('id', { ascending: true });
-  const parsed = parseFinalizedEventCursor(cursor);
-  if (parsed) {
-    query = query.or(
-      `updated_at.gt.${parsed.updatedAt},and(updated_at.eq.${parsed.updatedAt},id.gt.${parsed.id})`
-    );
-  }
-  return query.limit(pageSize);
+    .order('id', { ascending: true })
+    .limit(pageSize);
 }
 
 export async function fetchAllEventAttemptIds(
   client: QuizFinalizationClient,
-  table: 'quiz_awards' | 'quiz_leaderboard_identity_suppressions',
+  table:
+    | 'quiz_awards'
+    | 'quiz_leaderboard_identity_suppressions'
+    | 'quiz_edge_effective_identity_suppressions',
   eventId: string
 ): Promise<{ ok: true; ids: Set<string> } | { ok: false }> {
   const ids = new Set<string>();
   let offset = 0;
   for (;;) {
-    const { data, error } = await client
-      .from(table)
+    const rows =
+      table === 'quiz_edge_effective_identity_suppressions'
+        ? (client as unknown as UntypedTableClient).from(table)
+        : client.from(table);
+    const { data, error } = await rows
       .select('attempt_id')
       .eq('event_id', eventId)
       .order('attempt_id', { ascending: true })
       .range(offset, offset + CHUNK_SIZE - 1);
     if (error || !data) return { ok: false };
     for (const row of data) {
-      if (row.attempt_id) ids.add(row.attempt_id);
+      if (
+        row &&
+        typeof row === 'object' &&
+        'attempt_id' in row &&
+        typeof row.attempt_id === 'string' &&
+        row.attempt_id
+      ) {
+        ids.add(row.attempt_id);
+      }
     }
     if (data.length < CHUNK_SIZE) break;
     offset += data.length;
   }
   return { ok: true, ids };
+}
+
+export function fetchEventPrivacySuppressionIds(params: {
+  client: QuizFinalizationClient;
+  eventId: string;
+  manifestSettlement?: boolean;
+}) {
+  return fetchAllEventAttemptIds(
+    params.client,
+    params.manifestSettlement
+      ? 'quiz_edge_effective_identity_suppressions'
+      : 'quiz_leaderboard_identity_suppressions',
+    params.eventId
+  );
 }
 
 export async function loadEventAttemptSets(

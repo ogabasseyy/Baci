@@ -65,6 +65,7 @@ export function NegotiationUploadForm({
           <input
             id={uploadFileInputId}
             type="file"
+            data-ph-block
             accept="image/*"
             aria-label="Upload proof"
             onChange={handleFileChange}

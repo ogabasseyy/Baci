@@ -1,3 +1,4 @@
+import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -9,6 +10,7 @@ import { BlackFridayCountdown } from './black-friday-countdown';
 import { BlackFridayFilters } from './black-friday-filters';
 import { getBlackFridayLineupView } from './black-friday-lineup-view';
 import styles from './ogabassey-black-friday-page.module.css';
+import { OgabasseySantaWishInfo } from './ogabassey-santa-wish-info';
 
 interface BlackFridayPageProps {
   pathPrefix: string;
@@ -27,9 +29,8 @@ export function OgabasseyBlackFridayPage(props: BlackFridayPageProps) {
             <p className={styles.preview}>Sample lineup</p>
           ) : null}
           <h1 className={styles.title}>
-            Santa is <span className={styles.accent}>Coming</span>
+            Santa <span className={styles.accent}>Season</span>
           </h1>
-          <BlackFridayCountdown />
           <div className={styles.heroDetails}>
             <Suspense fallback={null}>
               <BlackFridayHeroDetails lineup={lineup} />
@@ -45,6 +46,10 @@ export function OgabasseyBlackFridayPage(props: BlackFridayPageProps) {
           priority
         />
       </header>
+      <OgabasseySantaWishInfo
+        initialState={getSantaHolidayState()}
+        pathPrefix={props.pathPrefix}
+      />
       <section aria-label="Festive offers" className={styles.offers}>
         <div
           id="black-friday-offers"
@@ -65,6 +70,7 @@ export async function BlackFridayHeroDetails({ lineup }: { lineup: Lineup }) {
 
   return (
     <>
+      <BlackFridayCountdown />
       <p className={styles.description}>
         Find your next upgrade in our festive Santa lineup.
       </p>

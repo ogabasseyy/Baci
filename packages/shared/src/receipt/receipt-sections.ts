@@ -54,10 +54,6 @@ export function renderFinancialSummaryLines(
     summaryLines.push(
       `<div class="sum-row"><span>Shipping</span><span>${formatMoney(order.shipping_fee)}</span></div>`
     );
-  } else {
-    summaryLines.push(
-      '<div class="sum-row"><span>Shipping</span><span style="color:#059669;font-weight:600;">Free</span></div>'
-    );
   }
 
   if ((order.gift_wrapping_fee ?? 0) > 0) {
@@ -93,7 +89,7 @@ export function renderFinancialSummaryLines(
 
   summaryLines.push('<div class="sum-divider"></div>');
   summaryLines.push(
-    `<div class="sum-row sum-total"><span>Total</span><span>${formatMoney(order.total)}</span></div>`
+    `<div class="sum-row sum-total${isPaid ? ' sum-highlight' : ''}"><span>Total</span><span>${formatMoney(order.total)}</span></div>`
   );
 
   if (!isPaid) {
@@ -103,7 +99,7 @@ export function renderFinancialSummaryLines(
       );
     }
     summaryLines.push(
-      `<div class="sum-row sum-due"><span>Balance Due</span><span style="color:${statusColor};font-weight:800;">${formatMoney(order.balance)}</span></div>`
+      `<div class="sum-row sum-due sum-highlight"><span>Balance Due</span><span style="color:${statusColor};font-weight:800;">${formatMoney(order.balance)}</span></div>`
     );
   }
 
@@ -159,7 +155,7 @@ export function renderVatBreakdownHtml(
   // Like the emailed PDF (VAT Breakdown table): invoices and proformas
   // with stored subtotal rows show category totals plus exemption text.
   // Receipts never render it; absent rows render nothing.
-  const rows = Array.isArray(order.tax_subtotals) ? order.tax_subtotals : [];
+  const rows = order.tax_subtotals?.filter((row) => row != null) ?? [];
   if (isPaid || rows.length === 0) return '';
   // VAT-free assurance premiums never appear in the stored subtotals:
   // reconcile a copy like the emailed PDF so preview totals match it

@@ -23,10 +23,31 @@ const emptyValues: TrustFormValues = {
   transitDaysMax: '',
   transitDaysMin: '',
   warrantySummary: '',
+  showWarrantyPolicyOnReceipts: false,
+  showReturnPolicyOnReceipts: false,
   whatsappNumber: '',
 };
 
 describe('buildTrustProfile', () => {
+  it('defaults both receipt links off and saves them independently', () => {
+    const defaults = createTrustFormValues(null);
+    expect(defaults.showWarrantyPolicyOnReceipts).toBe(false);
+    expect(defaults.showReturnPolicyOnReceipts).toBe(false);
+
+    const profile = buildTrustProfile({
+      ...defaults,
+      showReturnPolicyOnReceipts: true,
+    });
+    expect(profile.receipt_policy_links).toEqual({
+      warranty: false,
+      returns: true,
+    });
+    expect(createTrustFormValues(profile)).toMatchObject({
+      showWarrantyPolicyOnReceipts: false,
+      showReturnPolicyOnReceipts: true,
+    });
+  });
+
   it('normalizes merchant-entered policy values into the nullable API draft', () => {
     const profile = buildTrustProfile({
       ...emptyValues,
@@ -48,6 +69,7 @@ describe('buildTrustProfile', () => {
         whatsapp_number: '+234 800 000 0000',
       },
       founded_year: 2018,
+      receipt_policy_links: { warranty: false, returns: false },
       return_policy: {
         return_fees: 'customer_pays',
         return_method: 'mail',

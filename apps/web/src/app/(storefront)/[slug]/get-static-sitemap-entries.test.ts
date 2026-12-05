@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { IMEI_DOCUMENT_CACHE_POLICY } from '@/config/imei-document-cache-policy';
 import { getStaticSitemapEntries } from './get-static-sitemap-entries';
 
 describe('getStaticSitemapEntries', () => {
@@ -82,11 +83,49 @@ describe('getStaticSitemapEntries', () => {
     });
     expect(withOgabasseyTemplate).toEqual(
       expect.arrayContaining([
+        ...[
+          '',
+          '/sim-lock',
+          '/blacklist',
+          '/phone-model',
+          '/icloud',
+          '/samsung',
+          '/tecno-infinix-itel',
+        ].map((path) =>
+          expect.objectContaining({
+            url: `https://ogabassey.com/imei-check${path}`,
+            changeFrequency: 'monthly',
+            priority: 0.6,
+          })
+        ),
         expect.objectContaining({
           url: 'https://ogabassey.com/faq',
           priority: 0.5,
         }),
       ])
+    );
+
+    expect(
+      withOgabasseyTemplate
+        .filter(({ url }) => url.includes('/imei-check'))
+        .every(({ lastModified }) => lastModified === undefined)
+    ).toBe(true);
+
+    // The release purge discovers HTML through this sitemap. Its IMEI URLs
+    // must cover every page eligible for Cloudflare caching.
+    expect(
+      withOgabasseyTemplate
+        .map(({ url }) => new URL(url))
+        .filter(
+          ({ pathname }) =>
+            pathname === '/imei-check' || pathname.startsWith('/imei-check/')
+        )
+        .map(({ href }) => href)
+        .sort()
+    ).toEqual(
+      [...IMEI_DOCUMENT_CACHE_POLICY.paths]
+        .map((path) => `https://${IMEI_DOCUMENT_CACHE_POLICY.hostname}${path}`)
+        .sort()
     );
 
     const withOtherTemplateMerchant = getStaticSitemapEntries({
@@ -99,7 +138,10 @@ describe('getStaticSitemapEntries', () => {
       storeUrl: 'https://other-store.usebaci.com',
     });
     expect(
-      withOtherTemplateMerchant.some((entry) => entry.url.endsWith('/faq'))
+      withOtherTemplateMerchant.some(
+        (entry) =>
+          entry.url.endsWith('/faq') || entry.url.includes('/imei-check')
+      )
     ).toBe(false);
   });
 

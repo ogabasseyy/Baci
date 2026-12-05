@@ -54,11 +54,7 @@ export function TrustSettingsForm({
 
   const applyRangeErrors = (values: TrustFormValues) => {
     let hasErrors = false;
-    const ranges: [
-      TrustFormValues[keyof TrustFormValues],
-      TrustFormValues[keyof TrustFormValues],
-      'handlingDaysMax' | 'transitDaysMax',
-    ][] = [
+    const ranges: [string, string, 'handlingDaysMax' | 'transitDaysMax'][] = [
       [values.handlingDaysMin, values.handlingDaysMax, 'handlingDaysMax'],
       [values.transitDaysMin, values.transitDaysMax, 'transitDaysMax'],
     ];
@@ -156,6 +152,31 @@ export function TrustSettingsForm({
                 config={config}
               />
             ))}
+            <fieldset className="grid gap-2">
+              <legend className="text-sm font-medium">
+                Receipt policy links
+              </legend>
+              <p className="text-sm text-muted-foreground">
+                Choose which published policies appear on paid receipts.
+                Commercial invoices and credit notes omit receipt policy links.
+                Proforma invoices automatically link to your published Terms and
+                Conditions and Return Policy when available.
+              </p>
+              <label className="flex w-fit items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  {...form.register('showWarrantyPolicyOnReceipts')}
+                />
+                Warranty Policy
+              </label>
+              <label className="flex w-fit items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  {...form.register('showReturnPolicyOnReceipts')}
+                />
+                Return Policy
+              </label>
+            </fieldset>
             <Button type="submit" className="sm:w-fit" disabled={isSaving}>
               {isSaving ? (
                 <Loader2 className="mr-2 size-4 animate-spin" />

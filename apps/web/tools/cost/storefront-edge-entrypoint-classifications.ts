@@ -39,6 +39,7 @@ const DYNAMIC_ENTRYPOINTS = [
   // Ogabassey Black Friday (#4252): awaits connection()/headers() and reads
   // filter searchParams, falling back to the category listing elsewhere.
   'black-friday/page.tsx',
+  'santa-savings/page.tsx',
   // Full-code profiles require the current trusted origin/runtime composition.
   '(catalog)/(listing)/collections/[handle]/page.tsx',
   '(content)/pages/[...experiencePath]/page.tsx',
@@ -78,6 +79,7 @@ const DYNAMIC_ENTRYPOINTS = [
   '(customer)/receipts/claim/[token]/page.tsx',
   '(customer)/receipts/page.tsx',
   'storefront/[legacySlug]/swap/route.ts',
+  '(utility)/imei-check/[serviceSlug]/page.tsx',
   '(utility)/imei-check/page.tsx',
   '(utility)/member-status/page.tsx',
   '(utility)/quiz/page.tsx',

@@ -28,12 +28,12 @@ describe('handleEdgeOffloadRoute', () => {
     resetRawSnapshotCacheForTests();
   });
 
-  it('propagates non-OK DO responses on snapshot write and events fetch', async () => {
+  it('propagates a non-OK event snapshot response after verifying revocation state', async () => {
     const { deps } = createDeps({
       getCoordinatorStub: () => ({
         fetch: vi.fn(async (input: RequestInfo | URL) =>
           String(input).includes('/internal/control-state')
-            ? new Response('not found', { status: 404 })
+            ? Response.json({ deletedCustomerIds: [] })
             : new Response('do error', { status: 503 })
         ) as unknown as typeof fetch,
       }),

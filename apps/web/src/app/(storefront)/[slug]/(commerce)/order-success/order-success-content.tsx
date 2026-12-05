@@ -132,6 +132,8 @@ export function OrderSuccessContent() {
   const hasRecoveryState = !isLoading && !hasValidatedOrder;
   const hasExpiredLinkState =
     hasRecoveryState && Boolean(orderId) && !orderToken && !lookupEmail;
+  // Keep the unpaid proforma confirmation focused on its download. The
+  // tracking action remains for paid and partially paid invoice orders.
   const { isCancelled, isInvoice, isInvoiceMethod } =
     resolveInvoicePresentation({
       order,
@@ -262,11 +264,13 @@ export function OrderSuccessContent() {
 
             <OrderSuccessNavigationLink
               href={getHref('/')}
-              primary={!hasRecoveryState}
+              primary={!isLoading && !hasRecoveryState && !isInvoice}
             >
               Continue Shopping
             </OrderSuccessNavigationLink>
 
+            {/* Unpaid proformas show the order number and PDF for payment.
+                Tracking becomes a confirmation action after payment. */}
             {hasValidatedOrder && customerSession.isAuthenticated ? (
               <Link
                 href={asRoute(getHref('/account/orders'))}
@@ -274,7 +278,7 @@ export function OrderSuccessContent() {
               >
                 View My Orders
               </Link>
-            ) : hasValidatedOrder && order?.tracking_token ? (
+            ) : hasValidatedOrder && !isInvoice && order?.tracking_token ? (
               <OrderSuccessTrackLink
                 slug={merchant?.slug}
                 href={getHref(

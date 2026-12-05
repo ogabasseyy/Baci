@@ -145,6 +145,7 @@ export function WalletContent(props: WalletContentProps) {
             pausePolling={savingsSheetOpen}
           />
         ) : null}
+        {props.santaSavingsEntry}
         <WalletActionsRow
           hasSavedCards={hasSavedCards}
           colors={colors}

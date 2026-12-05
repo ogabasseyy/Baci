@@ -81,8 +81,10 @@ describe('ReceiptModal document kind', () => {
     );
   });
 
-  it('keeps the commercial receipt when a stale proforma kind travels with a paid order', () => {
-    const order = createOrder('paid');
+  it.each(['paid', ' Paid '])(
+    'keeps the commercial receipt when a stale proforma kind travels with a %s order',
+    (paymentStatus) => {
+    const order = { ...createOrder('paid'), payment_status: paymentStatus };
     render(
       <ReceiptModal
         isOpen
@@ -97,5 +99,10 @@ describe('ReceiptModal document kind', () => {
     expect(
       screen.getByRole('button', { name: 'Print receipt' })
     ).toBeInTheDocument();
+    expect(generateReceiptHtml).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_status: 'paid' }),
+      merchant,
+      expect.objectContaining({ documentKind: 'receipt' })
+    );
   });
 });

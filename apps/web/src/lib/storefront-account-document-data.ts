@@ -21,6 +21,7 @@ import {
   normalizePaymentStatus,
   normalizeShippingStatus,
 } from '@/lib/storefront-account-document-eligibility';
+import { finalizeAccountDocument } from '@/lib/storefront-account-document-finalize';
 import { toOrderPaymentAccount } from '@/lib/storefront-customer-payment-account-adapter';
 import { loadStorefrontCustomerPaymentAccounts } from '@/lib/storefront-customer-payment-accounts';
 import { loadStorefrontCustomerTaxSubtotals } from '@/lib/storefront-customer-tax-subtotals';
@@ -28,7 +29,7 @@ import { loadStorefrontCustomerTransactions } from '@/lib/storefront-customer-tr
 import type { PaidOrderDocumentVersion } from '@/schemas/order-amendment-document';
 
 const MERCHANT_COLUMNS =
-  'id, slug, business_name, logo_url, email, phone, support_email, support_phone, rider_phone_number, business_address, cac_rc_number, tax_identification_number, legal_entity_name, brand_colors, vat_registration_status, vat_rate, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages, registered_address';
+  'id, slug, business_name, logo_url, email, phone, support_email, support_phone, rider_phone_number, business_address, cac_rc_number, tax_identification_number, legal_entity_name, brand_colors, vat_registration_status, vat_rate, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages, registered_address, trust_profile';
 
 const ORDER_SELECT = `${ORDER_COLUMNS}, transaction_date, recorded_by_user_id, external_source, import_job_id, is_credit_order, invoice_type_code, invoice_issue_date, tax_point_date, payment_due_date, buyer_reference, purchase_order_reference, tax_exclusive_amount, tax_inclusive_amount, invoice_note, firs_irn, firs_csid, firs_qr_code, payment_terms, shipping_rate_id, shipping_rate_name, shipping_pickup_details`;
 
@@ -39,6 +40,7 @@ interface StorefrontAccountDocumentParams {
   orderId: string;
   version?: PaidOrderDocumentVersion;
   view?: 'order' | 'fulfilled_receipt';
+  includeReceiptPolicyLinks?: boolean;
 }
 
 export class StorefrontAccountDocumentError extends Error {
@@ -59,6 +61,7 @@ export async function getStorefrontAccountDocumentData({
   orderId,
   version,
   view,
+  includeReceiptPolicyLinks,
 }: StorefrontAccountDocumentParams) {
   const { data: merchant, error: merchantError } = await supabase
     .from('merchants')
@@ -284,15 +287,13 @@ export async function getStorefrontAccountDocumentData({
     currentDocumentKind,
     canCancel,
   });
-  if (documentNumber) {
-    bundle.invoiceData.invoice_number += `-R${documentNumber}`;
-    bundle.receiptOrder.order_number += `-R${documentNumber}`;
-    bundle.invoiceData.notes = `Revised invoice R${documentNumber} for order ${order.order_number}`;
-  } else if (amendment) {
-    bundle.invoiceData.notes = 'Archived copy of the original order';
-  }
-  return {
-    ...bundle,
-    order: { ...bundle.order, ...(amendment ? { amendment } : {}) },
-  };
+  return finalizeAccountDocument({
+    bundle,
+    orderNumber: order.order_number,
+    documentNumber,
+    amendment,
+    merchantSlug,
+    trustProfile: merchant.trust_profile,
+    includeReceiptPolicyLinks,
+  });
 }

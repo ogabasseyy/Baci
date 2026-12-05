@@ -53,6 +53,7 @@ function sanitizePublicEventRecord(
       sanitized[key] = item[key];
     }
   }
+  if (item.edgeAdmissionEnabled === true) sanitized.edgeAdmissionEnabled = true;
   return sanitized as CachedQuizEventRecord;
 }
 

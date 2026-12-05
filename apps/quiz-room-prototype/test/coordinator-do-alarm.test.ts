@@ -20,12 +20,17 @@ vi.mock('cloudflare:workers', () => ({
 const { EventCoordinatorDO } = await import('../src/index');
 
 function wrapCoordinatorStorage(ad: NodeSqliteAdapter) {
+  const metadata = new Map<string, unknown>();
   const setAlarmSpy = vi.fn((ms: number | Date) => {
     ad.setAlarm(typeof ms === 'number' ? ms : ms.getTime());
     return Promise.resolve();
   });
   return {
     storage: {
+      get: async (key: string) => metadata.get(key),
+      put: async (key: string, value: unknown) => {
+        metadata.set(key, value);
+      },
       sql: {
         exec: (sql: string, ...bindings: SqlValue[]) => {
           const res = ad.exec(sql, ...bindings);

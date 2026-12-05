@@ -22,14 +22,21 @@ export interface ResultReadAuthEnv {
  * Authenticates a player read against ResultShardDO (`GET /result` or
  * `GET /leaderboard`). Accepts either:
  * 1. `X-Baci-Quiz-Ticket` signed with `QUIZ_TICKET_SECRET` (with a 7-day
- *    post-expiry grace window matching shard retention), or
+ *    post-expiry grace window or the exact archived event retention), or
  * 2. `Authorization: Bearer <jwt>` signed with `QUIZ_JWT_SECRET`.
  */
 export async function authenticateResultShardReader(
   request: Request,
   env: ResultReadAuthEnv,
-  options: { expectedEventId?: string; nowMs?: number } = {}
-): Promise<QuizVerifiedBearerUser> {
+  options: {
+    expectedEventId?: string;
+    nowMs?: number;
+    requireCustomerScope?: boolean;
+    readArchiveResultRetentionUntil?: (
+      eventId: string
+    ) => Promise<number | null>;
+  } = {}
+): Promise<QuizVerifiedBearerUser & { resultRoomId?: string }> {
   const nowMs = options.nowMs ?? Date.now();
   const ticketHeader = request.headers.get('X-Baci-Quiz-Ticket')?.trim();
   if (ticketHeader) {
@@ -39,16 +46,18 @@ export async function authenticateResultShardReader(
     );
     const ticket = await verifyAdmissionTicket(ticketHeader, {
       secret: ticketSecret,
-      // Allow post-quiz result/leaderboard reads throughout the 7-day shard retention.
+      // Archived reads can use the confirmed persisted-close deadline.
       nowMs,
       expiryGraceMs: RESULT_READ_TICKET_GRACE_MS,
       expectedEventId: options.expectedEventId,
+      readArchiveResultRetentionUntil: options.readArchiveResultRetentionUntil,
     });
     return {
       userId: ticket.userId,
       customerId: ticket.customerId,
       merchantId: ticket.merchantId,
       eventId: ticket.eventId,
+      resultRoomId: ticket.roomId,
       expiresAtMs: ticket.expiresAtMs,
     };
   }
@@ -61,7 +70,20 @@ export async function authenticateResultShardReader(
     secret: jwtSecret,
     nowMs,
   });
-  if (options.expectedEventId && (!user.merchantId || !user.customerId)) {
+  if (
+    user.eventId &&
+    options.expectedEventId &&
+    user.eventId !== options.expectedEventId
+  ) {
+    throw new QuizRoomError('QZ031', 'not_authorized', 403);
+  }
+  // Legacy bearer tokens authenticate the viewer without an event claim.
+  // The shard also checks attempt ownership and any requested event.
+  if (
+    options.expectedEventId &&
+    options.requireCustomerScope !== false &&
+    (!user.merchantId || !user.customerId)
+  ) {
     throw new QuizRoomError(
       'QUIZ_JWT_CLAIMS_MISSING',
       'Bearer JWT missing required merchantId or customerId claims',

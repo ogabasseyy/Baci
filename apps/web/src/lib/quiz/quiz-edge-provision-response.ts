@@ -10,10 +10,6 @@ const edgeInitRoomsResponseSchema = z.object({
   roomCount: z.number().int().positive(),
 });
 
-export function formatRollbackSuffix(rolledBack: boolean): string {
-  return rolledBack ? '' : ' (automatic draft reset also failed)';
-}
-
 function mapWorkerConflictResponse(
   workerErrorCode: string | undefined
 ): QuizEdgeProvisionResult {
@@ -41,19 +37,33 @@ function mapWorkerConflictResponse(
   };
 }
 
+export const expiredImmediateQuizLaunch = {
+  code: 'QUIZ_EDGE_IMMEDIATE_WINDOW_EXPIRED',
+  message:
+    'The original immediate launch window expired. Create a new draft to launch again.',
+  ok: false as const,
+};
+
+export const pendingEdgeProvisioning = {
+  code: 'QUIZ_EDGE_RANK_PROJECTION_PENDING',
+  message:
+    'Quiz room preparation was retained. Retry the launch with the same settings.',
+  ok: false as const,
+};
+
 export async function handleInitRoomsWorkerResponse(args: {
+  confirmationRpc?: 'prepare_quiz_edge_immediate_launch_v3';
   eventId: string;
   expectedRoomCount: number;
   mapPrepareRpcError: (code: string | undefined) => QuizEdgeProvisionResult;
   merchantId: string;
   response: Response;
-  rollbackDraft: () => Promise<boolean>;
   rpcArgs: Record<string, unknown>;
   supabase: QuizEdgeProvisionSupabase;
 }): Promise<QuizEdgeProvisionResult> {
   if (!args.response.ok) {
     let workerErrorCode: string | undefined;
-    if (args.response.status === 409) {
+    if (args.response.status === 409 || args.response.status >= 500) {
       try {
         const errBody = (await args.response.json()) as { code?: unknown };
         if (typeof errBody.code === 'string') {
@@ -74,10 +84,26 @@ export async function handleInitRoomsWorkerResponse(args: {
     if (args.response.status === 409) {
       return mapWorkerConflictResponse(workerErrorCode);
     }
-    const rolledBack = await args.rollbackDraft();
+    if (args.response.status === 408 || args.response.status >= 500) {
+      const retryAfter = args.response.headers.get('Retry-After');
+      const delaySeconds = retryAfter && /^\d+$/.test(retryAfter);
+      const retryDate =
+        retryAfter?.endsWith(' GMT') &&
+        new Date(retryAfter).toUTCString() === retryAfter;
+      if (retryAfter && (delaySeconds || retryDate)) {
+        return {
+          ...pendingEdgeProvisioning,
+          message: delaySeconds
+            ? `Quiz room preparation was retained. Retry the launch with the same settings in ${retryAfter} seconds.`
+            : pendingEdgeProvisioning.message,
+          retryAfter,
+        };
+      }
+      return pendingEdgeProvisioning;
+    }
     return {
       code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
-      message: `Cloudflare Edge Worker rejected room provisioning (HTTP ${args.response.status})${formatRollbackSuffix(rolledBack)}.`,
+      message: `Cloudflare Edge Worker rejected room provisioning (HTTP ${args.response.status}).`,
       ok: false,
     };
   }
@@ -99,25 +125,20 @@ export async function handleInitRoomsWorkerResponse(args: {
       message:
         'Cloudflare Worker init-rooms returned an invalid or partial acknowledgement',
     });
-    const rolledBack = await args.rollbackDraft();
-    return {
-      code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
-      message: `Cloudflare Edge Worker did not confirm all quiz rooms were initialized${formatRollbackSuffix(rolledBack)}.`,
-      ok: false,
-    };
+    return pendingEdgeProvisioning;
   }
 
   // Re-affirm the winning attempt's backend_mode and expected_room_count in
   // Postgres after Worker commit so an overlapping losing activation (which
   // received 409 without rolling back) cannot leave a stale room count in DB.
   const { error: confirmError } = await args.supabase.rpc(
-    'prepare_quiz_edge_rooms_v2',
+    args.confirmationRpc ?? 'prepare_quiz_edge_rooms_v3',
     args.rpcArgs
   );
   if (confirmError && confirmError.code !== 'QZ061') {
     logger.error({
       code: confirmError.code,
-      event: 'prepare_quiz_edge_rooms_v2_confirm_failed',
+      event: 'prepare_quiz_edge_rooms_v3_confirm_failed',
       eventId: args.eventId,
       merchantId: args.merchantId,
       message:

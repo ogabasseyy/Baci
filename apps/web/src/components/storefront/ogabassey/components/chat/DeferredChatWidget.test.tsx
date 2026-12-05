@@ -1,6 +1,7 @@
 // @vitest-environment-options {"url":"https://shop.example.com"}
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,12 @@ vi.mock('@/app/(storefront)/storefront-chat-style-loader', () => ({
 
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/ogabassey'),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: ComponentProps<'a'>) => (
+    <a {...props}>{children}</a>
+  ),
 }));
 
 vi.mock('@/hooks/cart', () => ({
@@ -26,21 +33,19 @@ vi.mock('../../providers/v2-theme-context', () => ({
   })),
 }));
 
-import { useCart } from '@/hooks/cart';
+import { OgabasseySantaWishInfo } from '@/app/(storefront)/ogabassey/ogabassey-santa-wish-info';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
+import {
+  config as chatwootConfig,
+  resetChatwootGlobals,
+} from '@/components/storefront/chatwoot-widget.test-support';
+import { useCart } from '@/hooks/cart';
 import { DeferredChatWidget } from './DeferredChatWidget';
 
 describe('DeferredChatWidget', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    delete (window as Window & { chatwootSDK?: unknown }).chatwootSDK;
-    delete (window as Window & { $chatwoot?: unknown }).$chatwoot;
-    delete (window as Window & { __baciChatwootRunStarted?: boolean })
-      .__baciChatwootRunStarted;
-    delete (window as Window & { __baciChatwootConfigKey?: string })
-      .__baciChatwootConfigKey;
-    delete (window as Window & { __baciChatwootReadyKey?: string })
-      .__baciChatwootReadyKey;
+    resetChatwootGlobals();
     vi.mocked(useCart).mockReturnValue({
       isCartOpen: false,
     } as ReturnType<typeof useCart>);
@@ -58,6 +63,63 @@ describe('DeferredChatWidget', () => {
     ).toBeInTheDocument();
     expect(loadChatWidget).not.toHaveBeenCalled();
     expect(screen.queryByText('Loaded chat runtime')).not.toBeInTheDocument();
+  });
+
+  it('keeps pre-Christmas enquiries available when the configured Chatwoot SDK fails', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T08:00:00Z'));
+    try {
+      render(
+        <ChatwootWidget config={chatwootConfig}>
+          <DeferredChatWidget holidayCampaignHref="/black-friday#wishes" />
+          <OgabasseySantaWishInfo pathPrefix="/ogabassey" />
+        </ChatwootWidget>
+      );
+      expect(screen.getByRole('link', { name: 'About the campaign' }))
+        .toHaveAttribute('href', '/black-friday#wishes');
+      const info = within(
+        screen.getByRole('region', { name: 'About the campaign' })
+      );
+      fireEvent.click(info.getByRole('button', { name: 'Ask a question' }));
+      const script = document.getElementById('baci-chatwoot-sdk');
+      expect(script).toBeInTheDocument();
+      fireEvent.error(script as HTMLElement);
+      expect(document.querySelector('[data-holiday-chatwoot-launcher]'))
+        .not.toBeInTheDocument();
+      expect(info.getByRole('link', { name: 'Ask a question' })).toHaveAttribute(
+        'href',
+        '/ogabassey/contact'
+      );
+      expect(
+        info.getByText('Santa starts taking wishes on December 25.')
+      ).toBeVisible();
+      expect(
+        info.queryByRole('button', { name: 'Send your wish to Santa' })
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('withholds the festive launcher while Chatwoot configuration is pending', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T08:00:00Z'));
+    try {
+      render(
+        <ChatwootWidget config={null} configPending>
+          <DeferredChatWidget holidayCampaignHref="/black-friday#wishes" />
+        </ChatwootWidget>
+      );
+
+      expect(screen.queryByRole('button', { name: 'Ask a question' }))
+        .not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Open AI chat assistant' }))
+        .not.toBeInTheDocument();
+      expect(document.querySelector('[data-holiday-chatwoot-launcher]'))
+        .not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('loads the chat runtime only after the launcher is clicked', async () => {
@@ -107,13 +169,6 @@ describe('DeferredChatWidget', () => {
   });
 
   it('suppresses the AI launcher during SSR and while configured Chatwoot is loading, and falls back on SDK error', () => {
-    const chatwootConfig = {
-      platformOrigin: 'https://support.example.com',
-      storefrontOrigin: 'https://shop.example.com',
-      websiteToken: 'public-widget-token-123456',
-      storeSlug: 'shop',
-    };
-
     const ssrHtml = renderToString(
       <ChatwootWidget config={chatwootConfig}>
         <DeferredChatWidget />
@@ -215,14 +270,7 @@ describe('DeferredChatWidget', () => {
     await user.click(await screen.findByRole('button', { name: 'AI 0' }));
 
     view.rerender(
-      <ChatwootWidget
-        config={{
-          platformOrigin: 'https://support.example.com',
-          storefrontOrigin: 'https://shop.example.com',
-          websiteToken: 'public-widget-token-123456',
-          storeSlug: 'shop',
-        }}
-      >
+      <ChatwootWidget config={chatwootConfig}>
         <DeferredChatWidget loadChatWidget={loadChatWidget} />
       </ChatwootWidget>
     );

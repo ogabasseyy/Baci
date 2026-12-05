@@ -353,8 +353,9 @@ BEGIN
   SET payment_status = 'unpaid', amount_paid = 15000, wallet_amount_used = 10000
   WHERE id = 'cd710000-0000-4000-8000-000000000010';
 
-  INSERT INTO private.paid_order_amendment_config (merchant_id, version, enabled, paystack_integration_id)
-  VALUES ('cd710000-0000-4000-8000-000000000002', 1, true, 987)
+  INSERT INTO private.paid_order_amendment_config (merchant_id, version, enabled, paystack_integration_id,
+    checkout_capture_enabled)
+  VALUES ('cd710000-0000-4000-8000-000000000002', 1, true, 987, true)
   ON CONFLICT (merchant_id) DO NOTHING;
 
   PERFORM set_config('request.jwt.claim.role', 'anon', true);

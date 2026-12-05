@@ -118,25 +118,25 @@ export function QuizScreen({
     dismissRecovery,
     userId: authUserId,
   });
-  const pollingEventId = terminalContext?.eventId ?? v2Attempt?.eventId ?? null;
-  const pollingBackendMode =
-    events.find((e) => e.id === pollingEventId)?.backendMode ??
-    v2Attempt?.backendMode ??
-    'postgres';
-  useQuizResultPolling({
+  const resultReadContext = {
     attemptId: terminalContext?.attemptId ?? null,
-    backendMode: pollingBackendMode,
-    enabled: status === 'result' && v2LifecycleStatus === 'pending_results',
-    eventId: pollingEventId,
+    eventId: terminalContext?.eventId ?? v2Attempt?.eventId ?? null,
     expectedUserId: authUserId,
     getCurrentUserId: () => useAuthStore.getState().user?.id ?? null,
     onResult: setV2Result,
+  };
+  const pollingBackendMode =
+    events.find((e) => e.id === resultReadContext.eventId)?.backendMode ??
+    v2Attempt?.backendMode ??
+    'postgres';
+  useQuizResultPolling({
+    ...resultReadContext,
+    backendMode: pollingBackendMode,
+    enabled: status === 'result' && v2LifecycleStatus === 'pending_results',
   });
   useQuizFinalResultRefresh({
-    attemptId: terminalContext?.attemptId ?? null,
+    ...resultReadContext,
     enabled: status === 'result' && v2LifecycleStatus === 'final',
-    expectedUserId: authUserId,
-    onResult: setV2Result,
   });
   useEffect(() => {
     let mounted = true;

@@ -465,6 +465,10 @@ jobs:
           SUPABASE_CLI_SHA256: 31ee8a152e9c8c8eddae072c6bc7c9119748a96c8cdaf21a6d31c9ce7e62cc18
           SUPABASE_CLI_VERSION: 2.111.0
         run: bash .github/scripts/install-supabase-replay-toolchain.sh
+      - name: Verify Worker ranking and candidate signatures in PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/18/bin
+        run: pnpm --filter @baci/quiz-room-prototype test:ranking-parity
       # The ~50 s pinned-image download runs while the PostgreSQL suites below run; the
       # "Prepare pinned Supabase database image" step waits for it before the replay needs it.
       - name: Start pinned Supabase database image download
@@ -733,6 +737,12 @@ jobs:
       - uses: ./.github/actions/pnpm-install-cached
       - name: Test hoisted patched dependency installation
         run: node --test .github/scripts/pnpm-hoisted-patch-install.test.mjs
+      - name: Test Santa native release holds
+        run: >-
+          node --test
+          .github/scripts/santa-holiday-native-hold-verifier.test.mjs
+          .github/scripts/storefront-release-gate-santa-holiday-callers.test.mjs
+          .github/scripts/storefront-release-gate-santa-classifier.test.mjs
       - name: Run backfill scripts unit tests
         run: pnpm exec vitest run scripts/lib
       - name: Test Migration Version Guard
@@ -922,10 +932,10 @@ jobs:
         uses: ./.github/actions/storefront-release-tests
       - name: Run Knip Dead Code Check
         if: needs.changes.outputs.web == 'true'
-        # The repository-wide analysis exceeds Node's default ~2 GiB heap.
-        # Scope the larger limit to Knip so other steps retain their defaults.
+        # Repository-wide analysis exceeded 4 GiB on hosted runners.
+        # Keep the larger heap scoped to Knip and preserve full scan coverage.
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm knip
 
 

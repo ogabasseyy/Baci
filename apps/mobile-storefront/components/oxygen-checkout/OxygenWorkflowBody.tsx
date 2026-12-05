@@ -1,12 +1,6 @@
-import type {
-  OxygenMobileCapabilities,
-  OxygenRuntimeSnapshot,
-} from '@baci/shared/oxygen';
-import { type RefObject, useState } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
-import type { OxygenClient } from '@/services/oxygen/client';
 import { resendOxygenPhoneCode } from '@/services/oxygen/resend-phone-code';
-import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
 import { OxygenApplicationFlow } from './OxygenApplicationFlow';
 import { OxygenApprovalFlow } from './OxygenApprovalFlow';
 import { OxygenBookedAddress } from './OxygenBookedAddress';
@@ -25,15 +19,22 @@ import {
   oxygenSelfieRequired,
   oxygenUnfinishedPayment,
 } from './oxygen-checkout-presentation';
-import type { OxygenFields } from './oxygen-form-utils';
 import { canOpenOxygenHostedUrl } from './oxygen-hosted-navigation';
-import { defaultOxygenEquity } from './oxygen-plan';
 import { useOxygenBookingAddress } from './use-oxygen-booking-address';
 import { useOxygenEligibilityProgress } from './use-oxygen-eligibility-progress';
 import { useOxygenHostedStep } from './use-oxygen-hosted-step';
 import { useOxygenInitialNin } from './use-oxygen-initial-nin';
+import {
+  deriveOxygenJourneyStage,
+  type OxygenWorkflowBodyProps,
+  resolveOxygenPlanSelection,
+  useOxygenJourneyStageSync,
+  useOxygenWorkflowTelemetry,
+} from './use-oxygen-journey-telemetry';
 import { useOxygenPhoneMarker } from './use-oxygen-phone-marker';
 export function OxygenWorkflowBody({
+  orderId,
+  onStageChange,
   focused,
   hostedHandlesForeground,
   onViewOrders,
@@ -46,20 +47,7 @@ export function OxygenWorkflowBody({
   scopeKey,
   selfieRetryAttempt,
   prefill,
-}: {
-  focused: boolean;
-  hostedHandlesForeground?: RefObject<boolean>;
-  onViewOrders: () => void;
-  snapshot: OxygenRuntimeSnapshot;
-  client: OxygenClient;
-  controller: OxygenWorkflowController;
-  capabilities: OxygenMobileCapabilities | null;
-  busy: boolean;
-  productAmount: number;
-  scopeKey: string;
-  selfieRetryAttempt?: number;
-  prefill?: OxygenFields;
-}) {
+}: OxygenWorkflowBodyProps) {
   const colors = useOxygenColors();
   const phoneMarker = useOxygenPhoneMarker(
     `${scopeKey}:${snapshot.workflowId}`
@@ -74,20 +62,24 @@ export function OxygenWorkflowBody({
   const [tenure, setTenure] = useState<number | null>(null);
   const s = snapshot.state;
   const prebookingStep = oxygenPrebookingStep(snapshot);
-  const limits = {
+  const {
+    trackingOrderId,
+    formStep,
+    setFormStep,
+    stageRef,
+    trackedController,
+    command,
+  } = useOxygenWorkflowTelemetry({
+    orderId,
+    snapshot,
+    controller,
+  });
+  const { limits, selectedTenure, selectedEquity } = resolveOxygenPlanSelection(
+    s,
     productAmount,
-    eligibleAmount: s.eligibleAmount ?? 0,
-    minimumAmount: s.minimumAmount ?? 0,
-    maxTenure: s.maxTenure ?? 0,
-    offers: s.offers,
-    minEquity: 25,
-    maxEquity: 90,
-  };
-  const selectedTenure =
-    tenure ??
-    (s.offers?.length ? Math.max(...s.offers.map((offer) => offer.tenure)) : 1);
-  const selectedEquity =
-    equity ?? defaultOxygenEquity(limits, selectedTenure) ?? 25;
+    equity,
+    tenure
+  );
   const disabled =
     !focused || busy || !snapshot.executionEnabled || Boolean(snapshot.pending);
   const paymentConfirmed =
@@ -113,34 +105,35 @@ export function OxygenWorkflowBody({
   } = useOxygenHostedStep({
     snapshot,
     client,
-    controller,
+    controller: trackedController,
     disabled,
     ready: Boolean(capabilities),
     paymentUrl,
     selfieRetryAttempt,
   });
+  useOxygenJourneyStageSync(
+    deriveOxygenJourneyStage(snapshot, { formStep, hosted }),
+    stageRef,
+    onStageChange
+  );
   const eligibilityProgress = useOxygenEligibilityProgress(
     snapshot,
-    controller,
+    trackedController,
     disabled
   );
-  const initialNinRunning = useOxygenInitialNin(snapshot, controller, disabled);
+  const initialNinRunning = useOxygenInitialNin(
+    snapshot,
+    trackedController,
+    disabled
+  );
   const selfieRequired = oxygenSelfieRequired(snapshot);
   const url = hosted === 'selfie' ? s.selfieUrl : paymentUrl;
-  const command = async (
-    action:
-      | 'refresh_kyc'
-      | 'refresh_eligibility'
-      | 'validate_nin'
-      | 'refresh_payment_setup'
-      | 'selfie_link'
-  ) => {
-    await controller.execute({ action });
-  };
   if (bookingAddress.prompt) return bookingAddress.prompt;
   return (
     <View style={{ gap: 16 }}>
       <OxygenApplicationFlow
+        orderId={trackingOrderId}
+        onFormStepChange={setFormStep}
         checkoutHomeAddress={
           prefill?.home_street ? { kind: 'delivery', fields: prefill } : null
         }
@@ -148,11 +141,11 @@ export function OxygenWorkflowBody({
         snapshot={snapshot}
         client={client}
         busy={disabled}
-        onExecute={controller.execute}
+        onExecute={trackedController.execute}
         scopeKey={snapshot.workflowId}
         phoneSentAt={phoneMarker.sentAt}
         onPhoneSentAt={phoneMarker.mark}
-        onResendPhone={() => resendOxygenPhoneCode(controller)}
+        onResendPhone={() => resendOxygenPhoneCode(trackedController)}
         selfieRequired={selfieRequired}
         selfieLoading={disabled || requesting}
         onContinueSelfie={() =>
@@ -206,7 +199,7 @@ export function OxygenWorkflowBody({
           onBook={(value) =>
             bookingAddress.run(
               (homeAddress) =>
-                void controller.execute({ ...value, homeAddress })
+                void trackedController.execute({ ...value, homeAddress })
             )
           }
         />
@@ -220,7 +213,7 @@ export function OxygenWorkflowBody({
             prefill?.home_street ? { kind: 'delivery', fields: prefill } : null
           }
           busy={busy}
-          onExecute={controller.execute}
+          onExecute={trackedController.execute}
           onRefresh={() => void command('refresh_kyc')}
         />
       ) : null}
@@ -228,7 +221,7 @@ export function OxygenWorkflowBody({
         <OxygenApprovalFlow
           snapshot={snapshot}
           client={client}
-          controller={controller}
+          controller={trackedController}
           busy={busy}
           onApproved={openApprovedPayment}
         />
@@ -267,7 +260,7 @@ export function OxygenWorkflowBody({
           url={url}
           kind={hosted}
           capabilities={capabilities}
-          active
+          active={focused && snapshot.executionEnabled && !snapshot.pending}
           handlesForeground={hostedHandlesForeground}
           onRefresh={refresh}
           onExit={close}

@@ -15,6 +15,24 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it('configures the native TikTok SDK without serializing its token into Expo config', async () => {
+  vi.stubEnv('ADMIN_TIKTOK_APP_ID', 'fixture-tiktok-id');
+  vi.stubEnv('ADMIN_TIKTOK_APP_SECRET', 'fixture-private-sdk-token');
+
+  const { default: buildConfig } = await import('./app.config');
+  const config = buildConfig(TEST_CONFIG_CONTEXT);
+
+  expect(JSON.stringify(config)).not.toContain('fixture-private-sdk-token');
+  expect(config.extra?.tiktokBusiness).toMatchObject({
+    iosTikTokAppId: 'fixture-tiktok-id',
+    isConfigured: true,
+  });
+  expect(config.plugins).toContainEqual([
+    './plugins/with-admin-tiktok-business',
+    expect.objectContaining({ tiktokAppId: 'fixture-tiktok-id' }),
+  ]);
+});
+
 describe('mobile-admin app config PostHog wiring', () => {
   it('exposes PostHog env values and enables the Expo source-map plugin', async () => {
     vi.stubEnv('EXPO_PUBLIC_POSTHOG_API_KEY', 'ph_admin');

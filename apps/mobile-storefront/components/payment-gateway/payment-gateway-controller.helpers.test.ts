@@ -26,10 +26,11 @@ it.each([
   expect(getWalletReturnHref(returnTo)).toBe('/wallet');
 });
 
-it('preserves a validated in-app savings handoff', () => {
-  expect(
-    getWalletReturnHref('/wallet?action=savings&savingsGoalId=owned-goal')
-  ).toBe('/wallet?action=savings&savingsGoalId=owned-goal');
+it.each([
+  '/wallet?action=savings&savingsGoalId=owned-goal',
+  '/wallet/savings/start?santaTarget=90',
+])('preserves the validated in-app savings destination %s', (href) => {
+  expect(getWalletReturnHref(href)).toBe(href);
 });
 
 it('resolves the first raw search param for pre-validation consumers', () => {

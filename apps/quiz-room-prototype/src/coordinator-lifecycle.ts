@@ -4,7 +4,7 @@ import type { RoomStorageBackend } from './sqlite-adapter';
 
 const LIFECYCLE_REFRESH_INTERVAL_MS = 30_000;
 const LIFECYCLE_POST_CLOSE_GRACE_MS = 2_000;
-const LIFECYCLE_BATCH_CONTINUE_DELAY_MS = 1_000;
+export const LIFECYCLE_BATCH_CONTINUE_DELAY_MS = 1_000;
 const LIFECYCLE_RETRY_BASE_MS = 15_000;
 const LIFECYCLE_RETRY_MAX_MS = 300_000;
 const LIFECYCLE_MAX_ROOMS_PER_SWEEP = 32;
@@ -36,16 +36,41 @@ interface CoordinatorLifecycleDeps {
  *   close has started (`persisted_close_at_ms IS NOT NULL`, `seal_mode =
  *   'cancelled'`, or `cancelledEvents[eventId]` is set).
  * - Continues untouched rooms promptly (+1s) before applying bounded
- *   exponential backoff (15s -> 300s cap; in-memory counter resets to 15s on
- *   DO restart) to failing rooms.
+ *   durable exponential backoff (15s to 300s) to failing rooms.
  * - Returns `nextAlarmAtMs: null` once all events are sealed (zero idle cost).
  */
 export class CoordinatorLifecycleDriver {
   private readonly deps: CoordinatorLifecycleDeps;
-  private readonly sweepFailures = new Map<string, number>();
 
   constructor(deps: CoordinatorLifecycleDeps) {
     this.deps = deps;
+  }
+
+  getArchiveAlarmEvent(eventId: string | null) {
+    this.deps.ensureSchemaSync();
+    const row = this.deps.storage.exec<{
+      event_id: string;
+      ends_at_ms: number;
+      manifest_checksum_sha256: string | null;
+      seal_mode: string | null;
+    }>(
+      eventId
+        ? `SELECT event_id, ends_at_ms, manifest_checksum_sha256, seal_mode
+           FROM coordinator_events WHERE event_id = ? AND persisted_close_at_ms IS NOT NULL`
+        : `SELECT event_id, ends_at_ms, manifest_checksum_sha256, seal_mode
+           FROM coordinator_events WHERE persisted_close_at_ms IS NOT NULL
+             AND manifest_checksum_sha256 IS NULL AND seal_mode IS NOT 'cancelled'
+           ORDER BY ends_at_ms, event_id LIMIT 1`,
+      ...(eventId ? [eventId] : [])
+    ).rows[0];
+    return row
+      ? {
+          eventId: row.event_id,
+          endsAtMs: row.ends_at_ms,
+          allRoomsSealed: row.manifest_checksum_sha256 !== null,
+          sealMode: row.seal_mode,
+        }
+      : null;
   }
 
   getPendingLifecycleTargetMs(eventId: string, nowMs: number): number | null {
@@ -127,14 +152,32 @@ export class CoordinatorLifecycleDriver {
     };
     const getCompletionTimeMs = (): number =>
       options?.clock ? Math.max(nowMs, options.clock()) : nowMs;
-    const scheduleFailureBackoff = (eventId: string): number => {
-      const failures = (this.sweepFailures.get(eventId) ?? 0) + 1;
-      this.sweepFailures.set(eventId, failures);
+    const clearRetry = (eventId: string) => {
+      this.deps.storage.exec(
+        'DELETE FROM coordinator_seal_retry WHERE event_id = ?',
+        eventId
+      );
+    };
+    const scheduleFailureBackoff = (
+      eventId: string,
+      previousFailures: number
+    ) => {
+      const failures = Math.min(previousFailures + 1, 10);
       const delayMs = Math.min(
         LIFECYCLE_RETRY_BASE_MS * 2 ** (failures - 1),
         LIFECYCLE_RETRY_MAX_MS
       );
-      schedule(getCompletionTimeMs() + delayMs);
+      const retryAtMs = getCompletionTimeMs() + delayMs;
+      const retry = this.deps.storage.exec(
+        `INSERT INTO coordinator_seal_retry(event_id, failures, retry_at_ms)
+         SELECT event_id, ?, ? FROM coordinator_events
+         WHERE event_id = ? AND manifest_checksum_sha256 IS NULL
+         ON CONFLICT(event_id) DO UPDATE SET failures = excluded.failures, retry_at_ms = excluded.retry_at_ms`,
+        failures,
+        retryAtMs,
+        eventId
+      );
+      if (retry.rowsWritten > 0) schedule(retryAtMs);
       return delayMs;
     };
 
@@ -144,6 +187,18 @@ export class CoordinatorLifecycleDriver {
     for (const row of pending) {
       const endsAtMs = Number(row.ends_at_ms);
       if (!Number.isFinite(endsAtMs)) continue;
+
+      const retry = this.deps.storage.exec<{
+        failures: number;
+        retry_at_ms: number;
+      }>(
+        'SELECT failures, retry_at_ms FROM coordinator_seal_retry WHERE event_id = ?',
+        row.event_id
+      ).rows[0];
+      if (retry && nowMs < retry.retry_at_ms) {
+        schedule(retry.retry_at_ms);
+        continue;
+      }
 
       try {
         const currentControlState = this.deps.getControlState(row.event_id);
@@ -175,19 +230,21 @@ export class CoordinatorLifecycleDriver {
           mode: sealMode,
           maxRoomsPerSweep: batchLimit,
         });
+        if (result.allRoomsSealed) continue;
         const hasUntouchedPending = result.pendingRoomIds.some(
           (roomId) => !(roomId in result.failedRooms)
         );
-        if (result.allRoomsSealed) {
-          this.sweepFailures.delete(row.event_id);
-        } else if (hasUntouchedPending) {
-          this.sweepFailures.delete(row.event_id);
+        if (hasUntouchedPending) {
+          if (retry) clearRetry(row.event_id);
           schedule(getCompletionTimeMs() + LIFECYCLE_BATCH_CONTINUE_DELAY_MS);
         } else {
-          scheduleFailureBackoff(row.event_id);
+          scheduleFailureBackoff(row.event_id, retry?.failures ?? 0);
         }
       } catch (error) {
-        const retryDelayMs = scheduleFailureBackoff(row.event_id);
+        const retryDelayMs = scheduleFailureBackoff(
+          row.event_id,
+          retry?.failures ?? 0
+        );
         console.error('[EventCoordinator] tickLifecycle sweepClose failed', {
           eventId: row.event_id,
           retryDelayMs,

@@ -156,8 +156,6 @@ describe('useGiglSavedDeliveryAddress', () => {
               address: 'Example Road',
               city: 'Test city',
               state: location.state,
-              country: 'Nigeria',
-              countryCode: 'NG',
             }
           : null
       )

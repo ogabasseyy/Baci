@@ -193,6 +193,7 @@ export function AppKeyboardSheet({
   }
 
   // Native inputs need the keyboard-aware modal on Android, without Gorhom.
+  // Android keeps footer inside KeyboardAwareModalContainer; keyboardFooter is intentionally iOS-only for numeric keypads.
   return (
     <KeyboardAwareModalContainer contentContainerStyle={styles.keyboardContent}>
       {backdrop}

@@ -85,6 +85,18 @@ describe('order-gigl-address-draft', () => {
       country: 'Nigeria',
       countryCode: 'NG',
     });
+
+    const foreign = applySelectedPlace(
+      { ...picked, country: 'Nigeria', countryCode: 'NG' },
+      {
+        address: '10 High St',
+        city: 'Accra',
+        state: 'Greater Accra',
+        countryCode: 'GH',
+      }
+    );
+    expect(foreign).toMatchObject({ countryCode: 'GH' });
+    expect('country' in foreign).toBe(false);
   });
 
   it('uses the phone attached to a saved place and preserves the draft phone otherwise', () => {

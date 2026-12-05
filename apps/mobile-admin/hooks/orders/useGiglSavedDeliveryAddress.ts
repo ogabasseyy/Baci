@@ -52,19 +52,21 @@ export function useGiglSavedDeliveryAddress({
       );
       if (!saved?.city || !saved.state) return null;
 
+      const hasCountryMetadata = Boolean(
+        saved.country_code?.trim() || saved.country?.trim()
+      );
       return {
         address: {
           address: saved.address,
           city: saved.city,
           state: saved.state,
-          country: 'Nigeria',
-          countryCode: 'NG',
+          ...(hasCountryMetadata
+            ? { country: 'Nigeria', countryCode: 'NG' }
+            : {}),
           ...(saved.full_name ? { name: saved.full_name } : {}),
           ...(saved.phone ? { phone: saved.phone } : {}),
         },
-        countryNeedsReview: !(
-          saved.country_code?.trim() || saved.country?.trim()
-        ),
+        countryNeedsReview: !hasCountryMetadata,
       };
     },
   });

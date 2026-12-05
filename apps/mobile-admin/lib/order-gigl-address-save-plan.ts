@@ -1,3 +1,4 @@
+import { getLocationStateAliasCandidates, NIGERIAN_STATES } from '@baci/shared';
 import type { OrderGiglReceiver } from './order-gigl-shipping';
 import {
   sanitizeAddress,
@@ -43,6 +44,30 @@ const SANITIZERS: Record<ReceiverTextField, (value: string) => string> = {
 
 function trimmed(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function hasExplicitForeignCountry(record: Record<string, unknown>) {
+  return [record.country, record.countryCode, record.country_code].some(
+    (value) => {
+      const normalized = trimmed(value).toLowerCase();
+      return (
+        Boolean(normalized) && !['ng', 'nga', 'nigeria'].includes(normalized)
+      );
+    }
+  );
+}
+
+function isNigerianState(state: unknown) {
+  const normalized = trimmed(state);
+  if (!normalized) return false;
+  const aliases = getLocationStateAliasCandidates(normalized).map((value) =>
+    value.toLowerCase()
+  );
+  return NIGERIAN_STATES.some(
+    ({ code, name }) =>
+      aliases.includes(code.toLowerCase()) ||
+      aliases.includes(name.toLowerCase())
+  );
 }
 
 function coordinate(value: unknown, limit: number) {
@@ -112,6 +137,22 @@ export function planOrderGiglAddressSave(
   ) {
     next.countryCode = nextCountryCode;
     delete next.country_code;
+    if (!country) delete next.country;
+    changed = true;
+  }
+  const destinationChanged = (['address', 'city', 'state'] as const).some(
+    (field) => trimmed(next[field]) !== trimmed(stored[field])
+  );
+  if (
+    !country &&
+    !nextCountryCode &&
+    destinationChanged &&
+    hasExplicitForeignCountry(stored) &&
+    isNigerianState(next.state)
+  ) {
+    delete next.country;
+    delete next.countryCode;
+    delete next.country_code;
     changed = true;
   }
   const { latitude, longitude } = receiver;
@@ -124,11 +165,7 @@ export function planOrderGiglAddressSave(
       next.longitude = longitude;
       changed = true;
     }
-  } else if (
-    (['address', 'city', 'state'] as const).some(
-      (field) => trimmed(next[field]) !== trimmed(stored[field])
-    )
-  ) {
+  } else if (destinationChanged) {
     // The old map pin cannot describe an edited destination.
     delete next.latitude;
     delete next.longitude;

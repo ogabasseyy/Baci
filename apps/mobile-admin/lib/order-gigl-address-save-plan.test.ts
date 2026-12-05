@@ -53,6 +53,106 @@ it('replaces explicit foreign country metadata when confirming a Nigerian saved 
   });
 });
 
+it('clears stale foreign country metadata when a manual edit replaces it with a Nigerian destination', () => {
+  const plan = planOrderGiglAddressSave(
+    {
+      customer_name: 'Buyer',
+      shipping_address: {
+        address: '10 Downing St',
+        city: 'London',
+        state: 'Greater London',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        country_code: 'GB',
+      },
+    },
+    {
+      address: '12 Allen Avenue',
+      city: 'Ikeja',
+      state: 'Lagos',
+      phone: '08012345678',
+    }
+  );
+  expect(plan).toEqual({
+    kind: 'save',
+    shippingAddress: {
+      address: '12 Allen Avenue',
+      city: 'Ikeja',
+      state: 'Lagos',
+      name: 'Buyer',
+      phone: '08012345678',
+    },
+  });
+});
+
+it('preserves foreign country metadata when editing a foreign destination without country fields', () => {
+  expect(
+    planOrderGiglAddressSave(
+      {
+        customer_name: 'Buyer',
+        shipping_address: {
+          address: '10 Downing St',
+          city: 'London',
+          state: 'Greater London',
+          country: 'United Kingdom',
+          countryCode: 'GB',
+        },
+      },
+      {
+        address: '20 Baker St',
+        city: 'London',
+        state: 'Greater London',
+        phone: '08012345678',
+      }
+    )
+  ).toEqual({
+    kind: 'save',
+    shippingAddress: {
+      address: '20 Baker St',
+      city: 'London',
+      state: 'Greater London',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+      name: 'Buyer',
+      phone: '08012345678',
+    },
+  });
+});
+
+it('drops stale country text when a non-NG countryCode replaces it without a country name', () => {
+  expect(
+    planOrderGiglAddressSave(
+      {
+        customer_name: 'Buyer',
+        shipping_address: {
+          address: '1 Allen',
+          city: 'Ikeja',
+          state: 'Lagos',
+          country: 'Nigeria',
+          countryCode: 'NG',
+        },
+      },
+      {
+        address: '10 High St',
+        city: 'Accra',
+        state: 'Greater Accra',
+        countryCode: 'GH',
+        phone: '08012345678',
+      }
+    )
+  ).toEqual({
+    kind: 'save',
+    shippingAddress: {
+      address: '10 High St',
+      city: 'Accra',
+      state: 'Greater Accra',
+      countryCode: 'GH',
+      name: 'Buyer',
+      phone: '08012345678',
+    },
+  });
+});
+
 it('stores the selected saved-address recipient instead of the buyer', () => {
   expect(
     planOrderGiglAddressSave(

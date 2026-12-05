@@ -37,7 +37,23 @@ export function applySelectedPlace(
   draft: Draft,
   place: OrderGiglSelectedPlace
 ): Draft {
-  const { latitude: _lat, longitude: _lng, ...rest } = draft;
+  const hasPlaceCountry = Boolean(
+    place.country?.trim() || place.countryCode?.trim()
+  );
+  const {
+    latitude: _lat,
+    longitude: _lng,
+    country: _country,
+    countryCode: _countryCode,
+    ...restWithoutCountry
+  } = draft;
+  const rest = hasPlaceCountry
+    ? restWithoutCountry
+    : {
+        ...restWithoutCountry,
+        ...(draft.country ? { country: draft.country } : {}),
+        ...(draft.countryCode ? { countryCode: draft.countryCode } : {}),
+      };
   const hasPin =
     Number.isFinite(place.latitude) &&
     Number.isFinite(place.longitude) &&

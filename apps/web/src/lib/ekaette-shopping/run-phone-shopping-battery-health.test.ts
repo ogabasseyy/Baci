@@ -89,6 +89,37 @@ it.each([
   expect((await ask(question))?.reply.text ?? '').not.toContain('85% to 95%');
 });
 
+it('updates a selected configuration on a battery question before the next price check', async () => {
+  const prior: ShoppingState = {
+    version: 1,
+    targets: [
+      {
+        model: 'iphone 15',
+        storage: [256],
+        colors: ['black'],
+        conditions: ['used'],
+      },
+    ],
+    budget: { amount: 700000, currency: 'NGN', exclusive: false },
+    productIds: ['22222222-2222-4222-8222-222222222222'],
+  };
+  const turn = await ask(
+    'What is the battery health of the used 128GB iPhone 15?',
+    { prior }
+  );
+  expect(turn?.reply.text).toContain('85% to 95%');
+  expect(turn?.state).toMatchObject({
+    budget: prior.budget,
+    targets: [{ storage: [128], colors: ['black'], conditions: ['used'] }],
+  });
+  expect(turn?.state?.productIds).toBeUndefined();
+  await ask('How much is it?', { prior: turn?.state });
+  expect(
+    mock.answer.mock.lastCall?.[0]?.plannedIntent?.selectionFor('iphone 15', 0)
+      ?.storage
+  ).toEqual([128]);
+});
+
 it('keeps Ogabassey’s range scoped to its storefront', async () => {
   expect(
     await ask('What battery health do your used iPhones usually have?', {

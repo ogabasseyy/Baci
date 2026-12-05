@@ -1,14 +1,15 @@
 import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
+import { fillMissingOptions } from '@/app/api/chat/fill-ogabassey-phone-options';
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasRequestedPhoneFinish } from '@/app/api/chat/has-requested-phone-finish';
-import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/has-shared-phone-comparison-options';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
+import { splitSharedPhoneComparisonOptions } from '@/app/api/chat/split-shared-phone-comparison-options';
 import {
   type ShoppingPlan,
   shoppingPlanSchema,
@@ -61,6 +62,23 @@ function groundedColors(text: string, parsed: string[], proposed: string[]) {
   ];
 }
 
+function groundedPhoneOptions(
+  clause: string,
+  target: ShoppingPlan['targets'][number]
+) {
+  const options = parseRequestedPhoneOptions(clause);
+  const evidenced = readPhoneOptionEvidence(clause, target);
+  const colors = groundedColors(clause, options.colors, target.colors);
+  return {
+    ...options,
+    storage: options.storage.length ? options.storage : evidenced.storage,
+    colors: colors.length ? colors : evidenced.colors,
+    conditions: options.conditions.length
+      ? options.conditions
+      : evidenced.conditions,
+  };
+}
+
 export function groundPhoneShoppingPlan({
   latest,
   plan,
@@ -84,12 +102,16 @@ export function groundPhoneShoppingPlan({
   if (plan.intent === 'compare' && plan.targets.length !== 2) return null;
   const previous = prior?.targets ?? [];
   const models = plan.targets.map(({ model }) => exactModel(model));
-  const ordinalClauses = splitOrdinalPhoneClauses(text);
+  const { scoped, shared } =
+    models.length === 2
+      ? splitSharedPhoneComparisonOptions(text)
+      : { scoped: text, shared: '' };
+  const ordinalClauses = splitOrdinalPhoneClauses(scoped);
   const [first, second] = ordinalClauses ?? [];
   const ordinal = first && !second ? 0 : second && !first ? 1 : undefined;
   const referenceClauses =
     named.length === 1 && models.length === 2
-      ? getReferencedPhoneComparisonClauses(text)
+      ? getReferencedPhoneComparisonClauses(scoped)
       : undefined;
   const expandedModels = referenceClauses
     ? previous.length === 1
@@ -156,23 +178,21 @@ export function groundPhoneShoppingPlan({
   )
     return null;
 
-  const shared = hasSharedPhoneComparisonOptions(text);
   const namedPeer =
     priorPair && named.length === 1 ? named[0].model : undefined;
   const mixed = namedPeer
-    ? getMixedPhoneComparisonClauses(text, named[0], models)
+    ? getMixedPhoneComparisonClauses(scoped, named[0], models)
     : undefined;
   const sameModelPair =
     namedPeer && models.every((model) => model === namedPeer);
   function clauseFor(index: number) {
-    if (expandedModels && referenceClauses && !shared)
-      return referenceClauses[index];
+    if (expandedModels && referenceClauses) return referenceClauses[index];
     if (mixed) return mixed[index];
-    if (named.length === 2 && !shared)
-      return getOgabasseyComparisonClause(text, named, index);
-    if (namedPeer && namedPeer !== models[index] && !shared) return '';
-    if ((named.length && !sameModelPair) || models.length !== 2) return text;
-    return ordinalClauses?.[index] ?? text;
+    if (named.length === 2)
+      return getOgabasseyComparisonClause(scoped, named, index);
+    if (namedPeer && namedPeer !== models[index]) return '';
+    if ((named.length && !sameModelPair) || models.length !== 2) return scoped;
+    return ordinalClauses?.[index] ?? scoped;
   }
   const keepsPreviousOrder =
     previous.length === models.length &&
@@ -206,30 +226,17 @@ export function groundPhoneShoppingPlan({
           (candidates.length === 1 ? candidates[0] : undefined) ??
           historySelection)
         : undefined;
-      const clause = clauseFor(index);
-      const options = parseRequestedPhoneOptions(clause);
-      const evidenced = readPhoneOptionEvidence(clause, target);
-      const requestedColors = groundedColors(
-        clause,
-        options.colors,
-        target.colors
+      const options = fillMissingOptions(
+        groundedPhoneOptions(clauseFor(index), target),
+        groundedPhoneOptions(shared, target)
       );
-      const explicitStorage = options.storage.length
-        ? options.storage
-        : evidenced.storage;
-      const explicitColors = requestedColors.length
-        ? requestedColors
-        : evidenced.colors;
-      const explicitConditions = options.conditions.length
-        ? options.conditions
-        : evidenced.conditions;
       const storage = targetFields.storage.safeParse(
         options.cleared?.includes('storage')
           ? []
           : [
               ...new Set(
-                explicitStorage.length
-                  ? explicitStorage
+                options.storage.length
+                  ? options.storage
                   : previousTarget?.storage
               ),
             ]
@@ -239,14 +246,14 @@ export function groundPhoneShoppingPlan({
           ? []
           : [
               ...new Set(
-                explicitColors.length ? explicitColors : previousTarget?.colors
+                options.colors.length ? options.colors : previousTarget?.colors
               ),
             ]
       );
       const conditions = options.cleared?.includes('conditions')
         ? []
-        : (explicitConditions.length
-            ? explicitConditions
+        : (options.conditions.length
+            ? options.conditions
             : (previousTarget?.conditions ?? [])
           ).filter(isCondition);
       return {

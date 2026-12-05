@@ -10,7 +10,21 @@ it('uses the named comparison operand when the other operand is implied', () => 
 
 it('keeps a shared network requirement on both phones', () => {
   const text = 'Compare them and make sure both phones are unlocked';
-  expect(resolvePhoneRequirementClauses(text, models)).toEqual([text, text]);
+  expect(resolvePhoneRequirementClauses(text, models)).toEqual([
+    expect.stringContaining('both phones are unlocked'),
+    expect.stringContaining('both phones are unlocked'),
+  ]);
+});
+
+it('keeps an individual requirement on its phone alongside a shared condition', () => {
+  const text = 'Compare iPhone 15 unlocked and Galaxy S24, both used';
+  const [first, second] = resolvePhoneRequirementClauses(text, models);
+  expect(first).toContain('unlocked');
+  expect(second).not.toContain('unlocked');
+  expect([first, second]).toEqual([
+    expect.stringContaining('both used'),
+    expect.stringContaining('both used'),
+  ]);
 });
 
 it.each([

@@ -2,6 +2,7 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import type { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
+import { resolvePhoneRequirementClauses } from '@/lib/ekaette-shopping/resolve-phone-requirement-clauses';
 import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import type { FastCatalogReply } from './fast-catalog-reply';
@@ -9,7 +10,6 @@ import { getOgabasseyComparisonBudgets } from './get-ogabassey-comparison-budget
 import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
-import { hasSharedPhoneComparisonOptions } from './has-shared-phone-comparison-options';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { inspectPhoneOptions } from './inspect-phone-options';
 import { isMatchingPhoneListing } from './is-matching-phone-listing';
@@ -101,14 +101,16 @@ export async function answerPhoneShopping(input: {
   });
   const research = (product: ChatProductResult) =>
     topic ? input.research?.(product, topic).catch(() => null) : undefined;
-  const shared = hasSharedPhoneComparisonOptions(intent.latest);
+  const requirementClauses = clauses.length
+    ? resolvePhoneRequirementClauses(intent.latest, intent.targets)
+    : [];
   const results = await Promise.all(
     intent.targets.map(async (model, index): Promise<PhoneShoppingResult> => {
       const selection = intent.selectionFor(model, index);
-      const clause = clauses[index];
+      const clause = requirementClauses[index];
       const unsupportedSelection = input.plannedIntent
         ? input.plannedIntent.selectionFor(model, index).unverifiedRequirements
-        : clause && !shared
+        : clause
           ? hasUnsupportedPhoneSelection(
               clause,
               getOgabasseyPhoneSpecTopic(clause) ?? undefined

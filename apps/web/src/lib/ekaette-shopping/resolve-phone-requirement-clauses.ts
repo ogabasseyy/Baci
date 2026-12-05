@@ -2,8 +2,8 @@ import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-la
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
-import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/has-shared-phone-comparison-options';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { splitSharedPhoneComparisonOptions } from '@/app/api/chat/split-shared-phone-comparison-options';
 import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
 
 export function resolvePhoneRequirementClauses(
@@ -11,9 +11,17 @@ export function resolvePhoneRequirementClauses(
   models: readonly string[]
 ): string[] {
   const text = normalizeCatalogModelPunctuation(latest);
+  if (models.length !== 2) return models.map(() => text);
+  const { scoped, shared } = splitSharedPhoneComparisonOptions(text);
+  const clauses = resolveScopedPhoneRequirementClauses(scoped, models);
+  return shared ? clauses.map((clause) => `${clause}; ${shared}`) : clauses;
+}
+
+function resolveScopedPhoneRequirementClauses(
+  text: string,
+  models: readonly string[]
+) {
   const named = matchOgabasseyPhoneModels(text);
-  if (models.length !== 2 || hasSharedPhoneComparisonOptions(text))
-    return models.map(() => text);
   if (named.length === 2)
     return models.map((_, index) =>
       getOgabasseyComparisonClause(text, named, index)

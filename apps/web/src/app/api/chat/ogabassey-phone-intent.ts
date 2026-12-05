@@ -11,7 +11,6 @@ import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from './get-referenced-phone-comparison-clauses';
-import { hasSharedPhoneComparisonOptions } from './has-shared-phone-comparison-options';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { interruptsPhoneShoppingHistory } from './interrupts-phone-shopping-history';
 import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
@@ -21,6 +20,7 @@ import { parsePhoneOptions } from './ogabassey-phone-options';
 import { parseRequestedPhoneOptions } from './parse-requested-phone-options';
 import { readPhoneOrdinals } from './read-phone-ordinals';
 import { shouldDeferPhoneIntent } from './should-defer-phone-intent';
+import { splitSharedPhoneComparisonOptions } from './split-shared-phone-comparison-options';
 
 const COMPARE =
   /\b(?:compare|comparison|versus|vs\.?|better|cheaper|difference|between|over|both)\b/i;
@@ -73,9 +73,10 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     compare && mentions.length === 2 ? namedModels : [...new Set(namedModels)];
   const topic = getOgabasseyPhoneSpecTopic(latest);
   if (topic === null) return null;
+  const comparisonText = splitSharedPhoneComparisonOptions(latest);
   const comparisonClauses =
     compare && models.length === 1
-      ? getReferencedPhoneComparisonClauses(latest)
+      ? getReferencedPhoneComparisonClauses(comparisonText.scoped)
       : undefined;
   const comparisonWithReference = Boolean(comparisonClauses);
   if (
@@ -266,19 +267,19 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     targets,
     topic,
     selectionFor(model: string, index = targets.indexOf(model)) {
-      const shared = hasSharedPhoneComparisonOptions(latest);
       if (comparisonClauses && targets.length === 2) {
         const isNamed = index === 1;
-        const options = parseRequestedPhoneOptions(comparisonClauses[index]);
-        if (shared && !hasOptions(options)) return selection;
+        const options = fillMissingOptions(
+          parseRequestedPhoneOptions(comparisonClauses[index]),
+          parseRequestedPhoneOptions(comparisonText.shared)
+        );
         return isNamed ? options : fillMissingOptions(options, inherited);
       }
       if (!models.length && targets.length === 2 && previousComparison[index]) {
         return fillMissingOptions(selection, previousComparison[index]);
       }
       if (mentions.length !== 2 || models.length !== 2) return selection;
-      const options = getOgabasseyComparisonOptions(latest, mentions, index);
-      return shared && !hasOptions(options) ? selection : options;
+      return getOgabasseyComparisonOptions(latest, mentions, index);
     },
     unsupportedSelection: hasUnsupportedPhoneSelection(latest, topic),
     compareWithMissingReference:

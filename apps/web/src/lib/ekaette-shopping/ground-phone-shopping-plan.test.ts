@@ -118,6 +118,20 @@ it.each([
   );
 });
 
+it.each([
+  'Compare iPhone 15 128GB in black and Galaxy S24 256GB in blue, both used',
+  'Compare iPhone 15 128GB in black and Galaxy S24 256GB in blue. Each must be used.',
+])('applies the shared condition without mixing individual colors or storage: %s', (latest) => {
+  const result = groundPhoneShoppingPlan({
+    latest,
+    plan: { ...lookup, intent: 'compare', targets: [phone, galaxy] },
+  });
+  expect(result?.targets).toMatchObject([
+    { storage: [128], colors: ['black'], conditions: ['used'] },
+    { storage: [256], colors: ['blue'], conditions: ['used'] },
+  ]);
+});
+
 it('overlays requested storage and condition while discarding unsupported colors', () => {
   const grounded = groundPhoneShoppingPlan({
     latest: 'Show me a used 256GB iPhone 15',

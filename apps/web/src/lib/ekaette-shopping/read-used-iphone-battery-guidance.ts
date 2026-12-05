@@ -1,17 +1,44 @@
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
+import { fillMissingOptions } from '@/app/api/chat/fill-ogabassey-phone-options';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { isPhoneBuyingAdvice } from '@/app/api/chat/is-phone-buying-advice';
 import type { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-intent';
 import { OGABASSEY_USED_IPHONE_BATTERY_HEALTH } from '@/config/ogabassey-used-iphone-battery-health';
-import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import {
+  type ShoppingState,
+  shoppingStateSchema,
+} from '@/schemas/ekaette-shopping-state';
 
 const IPHONE = /\biphones?\b/i;
 const EXPLANATION =
   /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(?:explain\b|tell me (?:why|how)\b|why\b|what (?:does|affects|causes|should)\b|how (?:does|can|do)\b|(?:is|would)\b[^?]*\d+\s*(?:%|percent\b))/i;
 const FOLLOW_UP =
   /\b(?:it|its|this|that|one)\b|^(?:(?:the )?battery[ -]+health[?!.\s]*$|and\b|what about\b)/i;
+
+function updateSelectedOptions(
+  prior: ShoppingState,
+  options: ReturnType<typeof parsePhoneOptions>
+) {
+  const [previous] = prior.targets;
+  const { storage, colors, conditions } = fillMissingOptions(options, previous);
+  if (
+    storage.length === previous.storage.length &&
+    storage.every((value) => previous.storage.includes(value)) &&
+    colors.length === previous.colors.length &&
+    colors.every((value) => previous.colors.includes(value)) &&
+    conditions.length === previous.conditions.length &&
+    previous.conditions.every((value) => conditions.includes(value))
+  )
+    return prior;
+  // A changed preference needs a fresh catalog lookup on the next turn.
+  return shoppingStateSchema.safeParse({
+    version: prior.version,
+    budget: prior.budget,
+    targets: [{ ...previous, storage, colors, conditions }],
+  }).data;
+}
 
 export function readUsedIphoneBatteryGuidance(
   merchantSlug: string | null | undefined,
@@ -44,7 +71,8 @@ export function readUsedIphoneBatteryGuidance(
   )
     return;
 
-  const { conditions, storage, colors, cleared } = parsePhoneOptions(question);
+  const options = parsePhoneOptions(question);
+  const { conditions, storage, colors, cleared } = options;
   const selected = conditions.length
     ? conditions
     : sameTarget
@@ -62,7 +90,7 @@ export function readUsedIphoneBatteryGuidance(
     !analyzeFastCatalogBudget(question).hasBudget;
   const state =
     intent === 'question'
-      ? retained
+      ? retained && updateSelectedOptions(retained, options)
       : retained && batteryOnly
         ? {
             ...retained,

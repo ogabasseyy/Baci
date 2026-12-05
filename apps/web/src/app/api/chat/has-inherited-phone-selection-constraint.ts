@@ -1,8 +1,8 @@
 import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
-import { hasSharedPhoneComparisonOptions } from './has-shared-phone-comparison-options';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { splitSharedPhoneComparisonOptions } from './split-shared-phone-comparison-options';
 
 export function hasInheritedPhoneSelectionConstraint(
   latest: string,
@@ -27,11 +27,15 @@ export function hasInheritedPhoneSelectionConstraint(
       ? 1
       : index
     : matchingIndex;
+  const { scoped, shared } =
+    previous.length === 2
+      ? splitSharedPhoneComparisonOptions(priorRequest)
+      : { scoped: priorRequest, shared: '' };
   const clause =
-    previous.length === 2 && !hasSharedPhoneComparisonOptions(priorRequest)
-      ? getOgabasseyComparisonClause(priorRequest, previous, position)
-      : priorRequest;
-  return [clause, ...refinements].some((turn) =>
+    previous.length === 2
+      ? getOgabasseyComparisonClause(scoped, previous, position)
+      : scoped;
+  return [clause, shared, ...refinements].some((turn) =>
     hasUnsupportedPhoneSelection(
       turn,
       getOgabasseyPhoneSpecTopic(turn) ?? undefined

@@ -1,8 +1,7 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+import { hasOgabasseyTransactionalIntent } from './has-ogabassey-transactional-intent';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
-const COMMERCE_ACTION =
-  /\b(?:cart|checkout|orders?|payments?|paid|pay|transfer|bank|cancel\w*|refund\w*|returns?|exchange\w*|receipt|tracking|track|shipping|parcel|package|arriv\w*|deliver\w*|instal{1,2}ments?|add\s+(?:it|this|that|them|these|those|one))\b/i;
 const WARRANTY_POLICY = /\bwarrant(?:y|ies)\b/i;
 const ASSISTANT_ORDER_CONTEXT =
   /\b(?:cart|checkout|payments?|paid|pay|bank transfer|refund\w*|receipt|tracking(?:\s+number)?|parcel|delivery address|(?:your|my|existing|previous|recent|cancelled|confirmed|pending)\s+orders?|orders?\s+(?:number|reference|status|history|in your account))\b|\border\s+#\w+/i;
@@ -11,7 +10,7 @@ const PERSONAL_DETAILS =
 const REQUEST_WORD =
   /\b(?:provide|send|share|enter|give|tell|need|confirm|have|get|collect)\b/i;
 const LIKELY_PERSONAL =
-  /\b(?:my|our)\s+(?:full\s+)?(?:name|phone|address|email|account|password|pin|otp|number(?=\s*(?:is\b|[:=])))\b/i;
+  /\b(?:my|our)\s+(?:full\s+)?(?:name|address|email|account|password|pin|otp|(?:phone|mobile|contact)\s+number|number(?=\s*(?:is\b|[:=])))\b/i;
 const LONG_NUMBER = /(?:\d[\s().+-]*){7,}/;
 const EXPLICIT_PHONE =
   /\b(?:my|our)\s+(?:phone|mobile|number)(?:\s+number)?\s*(?:is|:|=)\s*\+?\d(?:[\s().+-]*\d){6,14}\b/i;
@@ -55,7 +54,7 @@ function isSensitiveAssistantText(text: string): boolean {
     containsEmail(text) ||
     (PERSONAL_DETAILS.test(text) &&
       (REQUEST_WORD.test(text) || text.includes('?'))) ||
-    (COMMERCE_ACTION.test(text) && text.includes('?'))
+    (hasOgabasseyTransactionalIntent(text) && text.includes('?'))
   );
 }
 
@@ -69,7 +68,7 @@ export function classifyOgabasseyChatTurn({
   content,
 }: OgabasseyChatTurn) {
   if (role === 'user') {
-    const commerce = COMMERCE_ACTION.test(content);
+    const commerce = hasOgabasseyTransactionalIntent(content);
     const personal = isLikelyPersonal(content);
     return {
       sensitiveContext: commerce,

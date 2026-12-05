@@ -14,3 +14,18 @@ it('keeps a new product conversation after a checkout discussion', () => {
     ])
   ).toEqual(shopping);
 });
+
+it('retains device comparisons and technical discussion through a price follow-up', () => {
+  const shopping = [
+    {
+      role: 'user' as const,
+      content: 'My phone is an iPhone 13. Compare it with iPhone 15.',
+    },
+    {
+      role: 'assistant' as const,
+      content: 'Are file transfer speeds a priority for you?',
+    },
+    { role: 'user' as const, content: 'How much is the second one?' },
+  ];
+  expect(getOgabasseyShoppingHistory(shopping)).toEqual(shopping);
+});

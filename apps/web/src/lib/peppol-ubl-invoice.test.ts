@@ -178,6 +178,94 @@ describe('generatePeppolInvoiceXml', () => {
     ).toThrow('Pinned invoice amounts do not reconcile as Peppol net lines');
   });
 
+  it('emits frozen exemption reasons on pinned VAT-exempt breakdowns', () => {
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        merchantRecordedPricing: true,
+        shipping_fee: 0,
+        subtotal: 500000,
+        tax_exclusive_amount: 500000,
+        tax_amount: 0,
+        tax_inclusive_amount: 500000,
+        total: 500000,
+        items: [
+          {
+            line_id: 1,
+            name: 'Exempt textbook',
+            quantity: 1,
+            unit_code: 'EA',
+            price: 500000,
+            line_extension_amount: 500000,
+            vat_category_code: 'E',
+            vat_rate: 0,
+            vat_amount: 0,
+          },
+        ],
+        tax_subtotals: [
+          {
+            vat_category_code: 'E',
+            vat_rate: 0,
+            taxable_amount: 500000,
+            tax_amount: 0,
+            exemption_reason: 'Statutory educational exemption',
+          },
+        ],
+      })
+    );
+
+    expect(xml).toContain('<cbc:ID>E</cbc:ID>');
+    expect(xml).toContain(
+      '<cbc:TaxExemptionReason>Statutory educational exemption</cbc:TaxExemptionReason>'
+    );
+  });
+
+  it.each([
+    ['E', undefined],
+    ['E', '   '],
+    ['AE', undefined],
+    ['K', undefined],
+    ['G', undefined],
+    ['O', undefined],
+  ])('rejects a pinned %s tax subtotal when exemption_reason is missing (%s)', (vatCategoryCode, exemptionReason) => {
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({
+          merchantRecordedPricing: true,
+          shipping_fee: 0,
+          subtotal: 500000,
+          tax_exclusive_amount: 500000,
+          tax_amount: 0,
+          tax_inclusive_amount: 500000,
+          total: 500000,
+          items: [
+            {
+              line_id: 1,
+              name: 'Exempt item',
+              quantity: 1,
+              unit_code: 'EA',
+              price: 500000,
+              line_extension_amount: 500000,
+              vat_category_code: vatCategoryCode,
+              vat_rate: 0,
+              vat_amount: 0,
+            },
+          ],
+          tax_subtotals: [
+            {
+              vat_category_code: vatCategoryCode,
+              vat_rate: 0,
+              taxable_amount: 500000,
+              tax_amount: 0,
+              exemption_reason: exemptionReason,
+            },
+          ],
+        })
+      )
+    ).toThrow(
+      'Pinned exempt tax breakdown is missing a Peppol exemption reason'
+    );
+  });
+
   it('includes gift wrapping in document-level charges', () => {
     const invoice = createInvoiceData();
     const xml = generatePeppolInvoiceXml(

@@ -364,4 +364,69 @@ BEGIN
 END;
 $$;
 
+DO $$
+DECLARE
+  f jsonb := pg_temp.verified_funding_fixture('cash',false,2000000);
+  o uuid := (f->>'order')::uuid;
+  m uuid := (f->>'merchant')::uuid;
+  amended_item_id uuid := (f->>'line')::uuid;
+  exempt_product uuid := gen_random_uuid();
+  replacement_product uuid;
+  unamended_doc jsonb;
+  quote jsonb;
+  original_doc jsonb;
+  revised_doc jsonb;
+  live_doc jsonb;
+BEGIN
+  DELETE FROM private.paid_order_bank_evidence WHERE bound_order_id = o;
+  DELETE FROM private.paid_order_verified_funding WHERE order_id = o;
+  UPDATE public.merchants SET vat_registration_status = 'registered',vat_rate = 7.5 WHERE id = m;
+  SELECT v.product_id INTO replacement_product FROM public.product_variants v WHERE v.id = (f->>'variant')::uuid;
+  UPDATE public.products SET taxable = false,vat_category_code = 'E',vat_rate = 0
+    WHERE id = replacement_product;
+  INSERT INTO public.products(id,merchant_id,name,price,status,taxable,vat_category_code,vat_rate)
+  VALUES (exempt_product,m,'VAT-exempt accessory',5000,'active',false,'E',0);
+  UPDATE public.order_items SET vat_category_code = 'E',vat_rate = 0,vat_amount = 0
+    WHERE id = amended_item_id;
+  INSERT INTO public.order_items(id,order_id,product_id,name,price,quantity,vat_category_code,vat_rate,vat_amount)
+  VALUES (gen_random_uuid(),o,exempt_product,'VAT-exempt accessory',5000,1,'E',0,0);
+  UPDATE public.orders SET subtotal = subtotal + 5000,total = total + 5000,
+    amount_paid = amount_paid + 5000,tax_amount = 0,tax_basis = 'exclusive',
+    tax_exclusive_amount = subtotal + 5000,tax_inclusive_amount = total + 5000
+    WHERE id = o;
+  UPDATE public.transactions SET amount = amount + 5000 WHERE order_id = o;
+  INSERT INTO public.order_tax_subtotals(order_id,vat_category_code,vat_rate,taxable_amount,tax_amount,exemption_reason)
+  SELECT o,'E',0,subtotal,0,'Statutory educational exemption' FROM public.orders WHERE id = o
+  ON CONFLICT (order_id,vat_category_code,vat_rate) DO UPDATE
+    SET taxable_amount = EXCLUDED.taxable_amount,
+        tax_amount = EXCLUDED.tax_amount,
+        exemption_reason = EXCLUDED.exemption_reason;
+  UPDATE private.paid_order_amendment_config SET scenarios = ARRAY['merchant_recorded:serialized_variant:upgrade']
+    WHERE merchant_id = m;
+
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  unamended_doc := public.read_paid_order_amendment_document(o,'original');
+  IF NOT COALESCE(unamended_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"E","exemption_reason":"Statutory educational exemption"}]'::jsonb,false) THEN
+    RAISE EXCEPTION 'Unamended pinned document dropped exemption_reason: %',unamended_doc;
+  END IF;
+
+  quote := public.preview_paid_order_amendment(o,jsonb_build_object('lineId',f->>'line',
+    'replacement',jsonb_build_object('kind','variant','id',f->>'variant')));
+  PERFORM public.confirm_paid_order_amendment(o,jsonb_build_object('previewId',quote->>'previewId',
+    'customerAgreed',true,'idempotencyKey','exempt-reason-preserved','reason','Synthetic VAT-exempt replacement',
+    'recordedDelta',jsonb_build_object('method','cash')));
+
+  original_doc := public.read_paid_order_amendment_document(o,'original');
+  revised_doc := public.read_paid_order_amendment_document(o,'current');
+  live_doc := public.read_paid_order_amendment_document(o,'live');
+  IF NOT COALESCE(original_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"E","exemption_reason":"Statutory educational exemption"}]'::jsonb,false)
+    OR NOT COALESCE(revised_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"E","exemption_reason":"Statutory educational exemption"}]'::jsonb,false)
+    OR NOT COALESCE(live_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"E","exemption_reason":"Statutory educational exemption"}]'::jsonb,false) THEN
+    RAISE EXCEPTION 'Amended documents dropped frozen E exemption_reason (original=%, revised=%, live=%)',
+      original_doc#>'{inputs,taxSubtotals}',revised_doc#>'{inputs,taxSubtotals}',live_doc#>'{inputs,taxSubtotals}';
+  END IF;
+END;
+$$;
+
 ROLLBACK;

@@ -342,6 +342,118 @@ describe('GET /api/orders/[id]/invoice', () => {
   });
 
   it.each([
+    {
+      exemptionReason: 'Statutory educational exemption',
+      expectedComplianceNote: PEPPOL_BIS_BILLING_COMPLIANCE_NOTE,
+    },
+    {
+      exemptionReason: null,
+      expectedComplianceNote: undefined,
+    },
+  ])('handles pinned exempt tax breakdown exemption_reason=$exemptionReason in the invoice route', async ({
+    exemptionReason,
+    expectedComplianceNote,
+  }) => {
+    const rpc = vi.fn().mockResolvedValue({
+      error: null,
+      data: {
+        amendment: null,
+        documentNumber: null,
+        inputs: {
+          merchantRecordedPricing: true,
+          revisedTaxPinned: true,
+          payments: [
+            {
+              amount: 10000,
+              created_at: '2026-12-01T12:00:00Z',
+              description: 'Original payment',
+              gateway: 'cash',
+              status: 'completed',
+              transaction_type: 'payment',
+            },
+          ],
+          order: {
+            total: 10000,
+            subtotal: 10000,
+            shipping_fee: 0,
+            discount_amount: 0,
+            amount_paid: 10000,
+            tax_amount: 0,
+            tax_exclusive_amount: 10000,
+            tax_inclusive_amount: 10000,
+            tax_basis: 'exclusive',
+          },
+          items: [
+            {
+              id: 'exempt-replacement',
+              name: 'Exempt replacement item',
+              quantity: 1,
+              price: 10000,
+              line_extension_amount: 10000,
+              vat_category_code: 'E',
+              vat_rate: 0,
+              vat_amount: 0,
+            },
+          ],
+          taxSubtotals: [
+            {
+              vat_category_code: 'E',
+              vat_rate: 0,
+              taxable_amount: 10000,
+              tax_amount: 0,
+              exemption_reason: exemptionReason,
+            },
+          ],
+        },
+      },
+    });
+    const orderData = orderResult.data as Record<string, unknown>;
+    vi.mocked(createClient).mockReturnValue({
+      ...createSupabaseMock({
+        order: {
+          data: {
+            ...orderData,
+            merchants: {
+              ...(orderData.merchants as Record<string, unknown>),
+              tax_identification_number: 'TIN-123456',
+            },
+          },
+          error: null,
+        },
+      }),
+      rpc,
+    } as unknown as ReturnType<typeof createClient>);
+    const peppol = await vi.importActual<
+      typeof import('@/lib/peppol-ubl-invoice')
+    >('@/lib/peppol-ubl-invoice');
+    vi.mocked(generatePeppolInvoiceXml).mockImplementationOnce(
+      peppol.generatePeppolInvoiceXml
+    );
+
+    const response = await GET(
+      new NextRequest(`http://localhost/api/orders/${ORDER_ID}/invoice`),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        total: 10000,
+      }),
+      expect.anything(),
+      expect.objectContaining({
+        complianceNote: expectedComplianceNote,
+        taxSubtotals: [
+          expect.objectContaining({
+            vat_category_code: 'E',
+            exemption_reason: exemptionReason ?? undefined,
+          }),
+        ],
+      })
+    );
+  });
+
+  it.each([
     { projectionError: 'unavailable', summary: null, expectedStatus: 200 },
     {
       projectionError: 'unavailable',

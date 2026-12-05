@@ -20,7 +20,10 @@ DECLARE
 BEGIN
   IF has_function_privilege('anon', 'private.merchant_recorded_amendment_totals(uuid,uuid,numeric,uuid)', 'EXECUTE')
     OR has_function_privilege('authenticated', 'private.merchant_recorded_amendment_totals(uuid,uuid,numeric,uuid)', 'EXECUTE')
-    OR has_function_privilege('service_role', 'private.merchant_recorded_amendment_totals(uuid,uuid,numeric,uuid)', 'EXECUTE') THEN
+    OR has_function_privilege('service_role', 'private.merchant_recorded_amendment_totals(uuid,uuid,numeric,uuid)', 'EXECUTE')
+    OR has_function_privilege('anon', 'private.pin_merchant_recorded_amendment_document(jsonb,jsonb)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'private.pin_merchant_recorded_amendment_document(jsonb,jsonb)', 'EXECUTE')
+    OR has_function_privilege('service_role', 'private.pin_merchant_recorded_amendment_document(jsonb,jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'amendment pricing helper is directly callable by a runtime role';
   END IF;
 
@@ -116,7 +119,7 @@ DECLARE
   result jsonb;
 BEGIN
   result := private.pin_merchant_recorded_amendment_document(inclusive_snapshot);
-  IF NOT (result->'taxSubtotals' @> '[{"vat_category_code":"S","taxable_amount":100,"tax_amount":7.5}]') THEN
+  IF (result->'taxSubtotals' @> '[{"vat_category_code":"S","taxable_amount":100,"tax_amount":7.5}]') IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Pinned inclusive line failed to exclude embedded VAT: %',result;
   END IF;
   result := private.pin_merchant_recorded_amendment_document('{
@@ -124,8 +127,22 @@ BEGIN
       "total":115,"tax_amount":0,"tax_basis":"exclusive"},
     "items":[{"vat_category_code":"O","vat_rate":0,"line_extension_amount":100,"vat_amount":0}]
   }');
-  IF NOT (result->'taxSubtotals' @> '[{"vat_category_code":"O","taxable_amount":115,"tax_amount":0}]') THEN
+  IF (result->'taxSubtotals' @> '[{"vat_category_code":"O","taxable_amount":115,"tax_amount":0,"exemption_reason":"Outside scope of VAT"}]') IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Pinned outside-VAT charges and allowances did not reconcile: %',result;
+  END IF;
+  result := private.pin_merchant_recorded_amendment_document(
+    inclusive_snapshot,
+    '{"taxSubtotals":[{"vat_category_code":"E","vat_rate":0,"exemption_reason":"Statutory educational exemption"}]}'::jsonb
+  );
+  IF (result->'taxSubtotals' @> '[{"vat_category_code":"E","vat_rate":0,"taxable_amount":42.5,"tax_amount":0,"exemption_reason":"Statutory educational exemption"}]') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Pinned exempt subtotal did not preserve original exemption reason: %',result;
+  END IF;
+  result := private.pin_merchant_recorded_amendment_document(
+    inclusive_snapshot || '{"taxSubtotals":[{"vat_category_code":"E","vat_rate":0,"exemption_reason":"Live exemption reason"}]}'::jsonb,
+    '{"taxSubtotals":null}'::jsonb
+  );
+  IF (result->'taxSubtotals' @> '[{"vat_category_code":"E","vat_rate":0,"exemption_reason":"Live exemption reason"}]') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Pinned exempt subtotal did not fall back to input exemption reason safely: %',result;
   END IF;
 END;
 $$;

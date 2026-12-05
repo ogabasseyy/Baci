@@ -9,6 +9,13 @@ const DEFAULT_BUYER_REFERENCE = 'BACI-CUSTOMER';
 const EMAIL_EAS_SCHEME_ID = 'EM';
 const NIGERIA_TAX_ID_EAS_SCHEME_ID = '0244';
 const EMAIL_ENDPOINT_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EXEMPTION_REASON_REQUIRED_VAT_CATEGORIES = new Set([
+  'E',
+  'AE',
+  'K',
+  'G',
+  'O',
+]);
 
 export const PEPPOL_BIS_BILLING_COMPLIANCE_NOTE =
   'This invoice complies with Peppol BIS Billing 3.0 through a generated UBL XML invoice artifact created from this order.';
@@ -552,6 +559,18 @@ export function generatePeppolInvoiceXml(data: InvoiceData) {
     if (formatAmount(taxableBase) !== formatAmount(netWithCharges)) {
       throw new Error(
         'Pinned invoice charges or allowances lack a Peppol tax allocation'
+      );
+    }
+    if (
+      normalizedData.tax_subtotals.some(
+        (subtotal) =>
+          EXEMPTION_REASON_REQUIRED_VAT_CATEGORIES.has(
+            normalizeText(subtotal.vat_category_code)
+          ) && !normalizeText(subtotal.exemption_reason)
+      )
+    ) {
+      throw new Error(
+        'Pinned exempt tax breakdown is missing a Peppol exemption reason'
       );
     }
   }

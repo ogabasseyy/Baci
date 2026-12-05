@@ -108,14 +108,11 @@ export async function getStorefrontAccountDocumentData({
     );
   }
 
-  const document =
-    order.source === 'online_store' || version
-      ? await loadPaidOrderDocument(
-          supabase,
-          orderId,
-          view ? 'live' : (version ?? 'original')
-        )
-      : { data: null, error: null };
+  const document = await loadPaidOrderDocument(
+    supabase,
+    orderId,
+    view ? 'live' : (version ?? 'original')
+  );
   if (document.error) {
     throw new StorefrontAccountDocumentError(
       'Unable to load order revision',
@@ -277,6 +274,7 @@ export async function getStorefrontAccountDocumentData({
     ),
     taxRows: (taxResult.data ||
       []) as StorefrontAccountDocumentTaxSubtotalRow[],
+    merchantRecordedPricing: document.data?.inputs.merchantRecordedPricing,
     deriveRevisedTax: Boolean(
       amendment &&
         (view || (version && version !== 'original')) &&

@@ -1,7 +1,6 @@
 'use client';
 
 import { formatOrderItemDisplayName } from '@baci/shared/lib';
-
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { OrderAmendmentEvidenceSelect } from './order-amendment-evidence-select';
+import { OrderAmendmentRecordedDelta } from './order-amendment-recorded-delta';
 import {
   type AmendmentDialogProps,
   useOrderAmendmentDialog,
@@ -42,6 +42,12 @@ export function OrderAmendmentDialog(props: AmendmentDialogProps) {
     bankEvidenceId,
     setBankEvidenceId,
     requiresBankEvidence,
+    requiresRecordedDelta,
+    recordedMethod,
+    changeRecordedMethod,
+    receiptReference,
+    setReceiptReference,
+    canConfirm,
     pending,
     uncertain,
     error,
@@ -179,17 +185,31 @@ export function OrderAmendmentDialog(props: AmendmentDialogProps) {
                   </dd>
                 </div>
               </dl>
-              <p className="text-sm">
-                {requiresBankEvidence
-                  ? preview.canRecordStaffTopUp && !preview.bankEvidence?.length
-                    ? `Balance due ${money(preview.adjustmentMinor)}.`
-                    : `Select the verified payment of ${money(preview.adjustmentMinor)} to confirm.`
-                  : preview.adjustmentMinor > 0
-                    ? `Balance due ${money(preview.adjustmentMinor)}. Fulfillment will be held.`
-                    : preview.adjustmentMinor < 0
-                      ? `Refund owed ${money(-preview.adjustmentMinor)}. Fulfillment will be held.`
-                      : 'The order total is unchanged.'}
-              </p>
+              {requiresRecordedDelta &&
+              preview.adjustmentMinor < 0 &&
+              !canRefund ? null : requiresRecordedDelta ? (
+                <OrderAmendmentRecordedDelta
+                  isRefund={preview.adjustmentMinor < 0}
+                  amount={money(Math.abs(preview.adjustmentMinor))}
+                  method={recordedMethod}
+                  onMethodChange={changeRecordedMethod}
+                  receiptReference={receiptReference}
+                  onReceiptReferenceChange={setReceiptReference}
+                />
+              ) : (
+                <p className="text-sm">
+                  {requiresBankEvidence
+                    ? preview.canRecordStaffTopUp &&
+                      !preview.bankEvidence?.length
+                      ? `Balance due ${money(preview.adjustmentMinor)}.`
+                      : `Select the verified payment of ${money(preview.adjustmentMinor)} to confirm.`
+                    : preview.adjustmentMinor > 0
+                      ? `Balance due ${money(preview.adjustmentMinor)}. Fulfillment will be held.`
+                      : preview.adjustmentMinor < 0
+                        ? `Refund owed ${money(-preview.adjustmentMinor)}. Fulfillment will be held.`
+                        : 'The order total is unchanged.'}
+                </p>
+              )}
               {requiresBankEvidence && (
                 <OrderAmendmentEvidenceSelect
                   entries={preview.bankEvidence}
@@ -267,13 +287,7 @@ export function OrderAmendmentDialog(props: AmendmentDialogProps) {
               {preview && (
                 <Button
                   type="button"
-                  disabled={
-                    pending ||
-                    !customerAgreed ||
-                    !reason.trim() ||
-                    (requiresBankEvidence && !bankEvidenceId) ||
-                    (preview.adjustmentMinor < 0 && !canRefund)
-                  }
+                  disabled={pending || !canConfirm}
                   onClick={confirm}
                 >
                   {pending ? 'Working…' : 'Confirm change'}

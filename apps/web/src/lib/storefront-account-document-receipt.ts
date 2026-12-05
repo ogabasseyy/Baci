@@ -18,6 +18,7 @@ import type { StorefrontOrder } from '@/types/storefront-order';
 
 interface BuildReceiptOrderInput {
   order: StorefrontAccountDocumentOrderRow;
+  merchantRecordedPricing?: boolean;
   orderItems: StorefrontOrder['items'];
   transactions: StorefrontAccountDocumentTransactionRow[];
   paymentAccount: StorefrontAccountDocumentPaymentAccountRow | null;
@@ -90,6 +91,10 @@ export function buildReceiptOrder(input: BuildReceiptOrderInput): ReceiptOrder {
     total: input.total,
     subtotal: input.subtotal,
     shipping_fee: input.shippingFee,
+    ...(input.merchantRecordedPricing && {
+      tax_basis: input.order.tax_basis ?? undefined,
+      gift_wrapping_fee: asNumber(input.order.gift_wrapping_fee),
+    }),
     tax_amount: input.taxAmount,
     discount_amount: input.discountAmount,
     amount_paid: input.amountPaid,
@@ -139,6 +144,10 @@ export function buildReceiptOrder(input: BuildReceiptOrderInput): ReceiptOrder {
     })),
     transactions: input.transactions.map((transaction) => ({
       amount: asNumber(transaction.amount),
+      ...(input.merchantRecordedPricing &&
+        transaction.transaction_type === 'refund' && {
+          transaction_type: 'refund' as const,
+        }),
       created_at: transaction.created_at,
       description: transaction.description,
       metadata: mergeTransactionPaymentMethod(transaction),

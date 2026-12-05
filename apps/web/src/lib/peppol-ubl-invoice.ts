@@ -212,7 +212,7 @@ ${element('cbc:TaxableAmount', formatAmount(subtotal.taxable_amount), ` currency
 ${element('cbc:TaxAmount', formatAmount(subtotal.tax_amount), ` currencyID="${escapeXml(data.currency)}"`)}
 <cac:TaxCategory>
 ${element('cbc:ID', subtotal.vat_category_code)}
-${element('cbc:Percent', formatAmount(subtotal.vat_rate))}
+${subtotal.vat_category_code === 'O' ? '' : element('cbc:Percent', formatAmount(subtotal.vat_rate))}
 ${optionalElement('cbc:TaxExemptionReason', subtotal.exemption_reason)}
 <cac:TaxScheme>${element('cbc:ID', 'VAT')}</cac:TaxScheme>
 </cac:TaxCategory>
@@ -247,7 +247,7 @@ ${element('cbc:AllowanceChargeReason', reason)}
 ${element('cbc:Amount', formatAmount(amount), ` currencyID="${escapeXml(currency)}"`)}
 <cac:TaxCategory>
 ${element('cbc:ID', vatCategoryCode)}
-${element('cbc:Percent', formatAmount(vatRate))}
+${vatCategoryCode === 'O' ? '' : element('cbc:Percent', formatAmount(vatRate))}
 <cac:TaxScheme>${element('cbc:ID', 'VAT')}</cac:TaxScheme>
 </cac:TaxCategory>
 </cac:AllowanceCharge>`;
@@ -289,6 +289,19 @@ function documentLevelAllowanceCharges(data: InvoiceData) {
     );
   }
 
+  if (data.gift_wrapping_fee && data.gift_wrapping_fee > 0) {
+    charges.push(
+      documentLevelAllowanceCharge({
+        amount: data.gift_wrapping_fee,
+        chargeIndicator: true,
+        currency: data.currency,
+        reason: 'Gift wrapping',
+        vatCategoryCode: 'O',
+        vatRate: 0,
+      })
+    );
+  }
+
   return charges.join('\n');
 }
 
@@ -308,13 +321,14 @@ function getPrepaidAmount(data: InvoiceData) {
 function legalMonetaryTotal(data: InvoiceData) {
   const prepaidAmount = getPrepaidAmount(data);
   const payableAmount = Math.max(data.total - prepaidAmount, 0);
+  const chargeTotal = data.shipping_fee + (data.gift_wrapping_fee ?? 0);
 
   return `<cac:LegalMonetaryTotal>
 ${element('cbc:LineExtensionAmount', formatAmount(data.subtotal), ` currencyID="${escapeXml(data.currency)}"`)}
 ${element('cbc:TaxExclusiveAmount', formatAmount(data.tax_exclusive_amount), ` currencyID="${escapeXml(data.currency)}"`)}
 ${element('cbc:TaxInclusiveAmount', formatAmount(data.tax_inclusive_amount), ` currencyID="${escapeXml(data.currency)}"`)}
 ${data.discount_amount > 0 ? element('cbc:AllowanceTotalAmount', formatAmount(data.discount_amount), ` currencyID="${escapeXml(data.currency)}"`) : ''}
-${data.shipping_fee > 0 ? element('cbc:ChargeTotalAmount', formatAmount(data.shipping_fee), ` currencyID="${escapeXml(data.currency)}"`) : ''}
+${chargeTotal > 0 ? element('cbc:ChargeTotalAmount', formatAmount(chargeTotal), ` currencyID="${escapeXml(data.currency)}"`) : ''}
 ${prepaidAmount > 0 ? element('cbc:PrepaidAmount', formatAmount(prepaidAmount), ` currencyID="${escapeXml(data.currency)}"`) : ''}
 ${element('cbc:PayableAmount', formatAmount(payableAmount), ` currencyID="${escapeXml(data.currency)}"`)}
 </cac:LegalMonetaryTotal>`;
@@ -351,7 +365,7 @@ ${element('cbc:Name', item.name)}
 ${item.sellers_item_id || item.product_id ? `<cac:SellersItemIdentification>${element('cbc:ID', item.sellers_item_id || item.product_id || '')}</cac:SellersItemIdentification>` : ''}
 <cac:ClassifiedTaxCategory>
 ${element('cbc:ID', vatCategory)}
-${element('cbc:Percent', formatAmount(vatRate))}
+${vatCategory === 'O' ? '' : element('cbc:Percent', formatAmount(vatRate))}
 <cac:TaxScheme>${element('cbc:ID', 'VAT')}</cac:TaxScheme>
 </cac:ClassifiedTaxCategory>
 </cac:Item>
@@ -467,9 +481,80 @@ function validatePeppolInvoiceData(data: InvoiceData) {
   }
 }
 
+function withGiftWrappingTaxSubtotal(data: InvoiceData): InvoiceData {
+  const giftWrappingFee = data.gift_wrapping_fee ?? 0;
+  if (giftWrappingFee <= 0) return data;
+
+  // Peppol requires an O breakdown to be the only VAT category in the invoice.
+  if (
+    data.tax_amount !== 0 ||
+    data.items.some((item) => normalizeVatCategory(item) !== 'O') ||
+    data.tax_subtotals.some((subtotal) => subtotal.vat_category_code !== 'O')
+  ) {
+    throw new Error(
+      'Peppol gift wrapping cannot be combined with other VAT categories'
+    );
+  }
+
+  return {
+    ...data,
+    tax_subtotals: [
+      {
+        vat_category_code: 'O',
+        vat_rate: 0,
+        tax_amount: 0,
+        taxable_amount:
+          data.items.reduce(
+            (sum, item) => sum + item.line_extension_amount,
+            0
+          ) +
+          data.shipping_fee +
+          giftWrappingFee -
+          data.discount_amount,
+        exemption_reason:
+          data.tax_subtotals[0]?.exemption_reason || 'Not subject to VAT',
+      },
+    ],
+  };
+}
+
 export function generatePeppolInvoiceXml(data: InvoiceData) {
-  const normalizedData = withDefaultTaxSubtotals(data);
+  const normalizedData = withGiftWrappingTaxSubtotal(
+    withDefaultTaxSubtotals(data)
+  );
   validatePeppolInvoiceData(normalizedData);
+
+  if (normalizedData.merchantRecordedPricing) {
+    const lineNet = normalizedData.items.reduce(
+      (sum, item) => sum + item.line_extension_amount,
+      0
+    );
+    const netWithCharges =
+      lineNet +
+      normalizedData.shipping_fee +
+      (normalizedData.gift_wrapping_fee ?? 0) -
+      normalizedData.discount_amount;
+    // BR-CO-13 requires net lines. The immutable order can include VAT
+    // in its line prices, which the branded PDF presents as recorded.
+    if (
+      formatAmount(lineNet) !== formatAmount(normalizedData.subtotal) ||
+      formatAmount(netWithCharges) !==
+        formatAmount(normalizedData.tax_exclusive_amount)
+    ) {
+      throw new Error(
+        'Pinned invoice amounts do not reconcile as Peppol net lines'
+      );
+    }
+    const taxableBase = normalizedData.tax_subtotals.reduce(
+      (sum, subtotal) => sum + subtotal.taxable_amount,
+      0
+    );
+    if (formatAmount(taxableBase) !== formatAmount(netWithCharges)) {
+      throw new Error(
+        'Pinned invoice charges or allowances lack a Peppol tax allocation'
+      );
+    }
+  }
 
   const buyerReference =
     normalizedData.buyer_reference ||

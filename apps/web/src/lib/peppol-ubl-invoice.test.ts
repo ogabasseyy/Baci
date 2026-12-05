@@ -140,6 +140,86 @@ describe('generatePeppolInvoiceXml', () => {
     );
   });
 
+  it('generates XML when pinned net lines reconcile with the document total', () => {
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        merchantRecordedPricing: true,
+        shipping_fee: 0,
+        tax_exclusive_amount: 500000,
+        tax_inclusive_amount: 537500,
+        total: 537500,
+      })
+    );
+    expect(xml).toContain(
+      '<cbc:TaxExclusiveAmount currencyID="NGN">500000.00</cbc:TaxExclusiveAmount>'
+    );
+  });
+
+  it('rejects pinned charges without a matching tax allocation', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({ merchantRecordedPricing: true })
+      )
+    ).toThrow(
+      'Pinned invoice charges or allowances lack a Peppol tax allocation'
+    );
+  });
+
+  it('rejects a pinned line total that still includes VAT', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({
+          merchantRecordedPricing: true,
+          tax_exclusive_amount: 467500,
+          tax_inclusive_amount: 505000,
+          total: 505000,
+        })
+      )
+    ).toThrow('Pinned invoice amounts do not reconcile as Peppol net lines');
+  });
+
+  it('includes gift wrapping in document-level charges', () => {
+    const invoice = createInvoiceData();
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        gift_wrapping_fee: 500,
+        items: invoice.items.map((item) => ({
+          ...item,
+          vat_category_code: 'O',
+          vat_rate: 0,
+          vat_amount: 0,
+        })),
+        tax_subtotals: [
+          {
+            vat_category_code: 'O',
+            vat_rate: 0,
+            taxable_amount: 500000,
+            tax_amount: 0,
+          },
+        ],
+        tax_amount: 0,
+        tax_exclusive_amount: 505500,
+        tax_inclusive_amount: 505500,
+        total: 505500,
+      })
+    );
+    expect(xml).toContain(
+      '<cbc:AllowanceChargeReason>Gift wrapping</cbc:AllowanceChargeReason>'
+    );
+    expect(xml).toContain(
+      '<cbc:ChargeTotalAmount currencyID="NGN">5500.00</cbc:ChargeTotalAmount>'
+    );
+    expect(xml).toContain(
+      '<cbc:TaxableAmount currencyID="NGN">505500.00</cbc:TaxableAmount>'
+    );
+  });
+
+  it('withholds optional UBL when an untaxed gift-wrap charge would mix with standard VAT', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(createInvoiceData({ gift_wrapping_fee: 500 }))
+    ).toThrow('gift wrapping cannot be combined with other VAT categories');
+  });
+
   it('emits prepaid amounts and leaves only the outstanding balance payable', () => {
     const xml = generatePeppolInvoiceXml(
       createInvoiceData({

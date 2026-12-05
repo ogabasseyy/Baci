@@ -190,7 +190,7 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
 </html>`;
 }
 
-function formatReceiptPaymentMethod(
+export function formatReceiptPaymentMethod(
   paymentMethod: string | null,
   isPaid: boolean
 ) {

@@ -41,6 +41,7 @@ interface BuildStorefrontAccountDocumentBundleInput {
   paymentAccount: StorefrontAccountDocumentPaymentAccountRow | null;
   taxRows: StorefrontAccountDocumentTaxSubtotalRow[];
   deriveRevisedTax?: boolean;
+  merchantRecordedPricing?: boolean;
   paymentStatus: string;
   shippingStatus: string;
   currentDocumentKind: 'invoice' | 'receipt';
@@ -56,6 +57,7 @@ export function buildStorefrontAccountDocumentBundle({
   paymentAccount,
   taxRows,
   deriveRevisedTax,
+  merchantRecordedPricing = false,
   paymentStatus,
   shippingStatus,
   currentDocumentKind,
@@ -76,7 +78,7 @@ export function buildStorefrontAccountDocumentBundle({
   const amountPaid = asNumber(order.amount_paid);
   const balance = Math.max(0, total - amountPaid);
   const taxInclusiveAmount = resolveMoneyValue(
-    order.tax_inclusive_amount,
+    merchantRecordedPricing ? null : order.tax_inclusive_amount,
     total
   );
   const preTaxTotal = Math.max(0, taxInclusiveAmount - taxAmount);
@@ -137,6 +139,7 @@ export function buildStorefrontAccountDocumentBundle({
     itemRows,
     taxRows,
     deriveRevisedTax,
+    merchantRecordedPricing,
     taxAmount,
     subtotal,
     shippingFee,
@@ -151,8 +154,15 @@ export function buildStorefrontAccountDocumentBundle({
   );
   const receiptOrder: ReceiptOrder = buildReceiptOrder({
     order,
+    merchantRecordedPricing,
     orderItems,
-    transactions: confirmedTransactions,
+    transactions: merchantRecordedPricing
+      ? transactions.filter(
+          (row) =>
+            isProviderConfirmedTransaction(row) ||
+            (row.transaction_type === 'refund' && row.status === 'completed')
+        )
+      : confirmedTransactions,
     paymentAccount,
     paymentStatus,
     shippingAddress,
@@ -248,6 +258,7 @@ export function buildStorefrontAccountDocumentBundle({
     },
     items: invoiceItems,
     tax_subtotals: taxSubtotals,
+    ...(merchantRecordedPricing && { merchantRecordedPricing }),
     subtotal,
     tax_exclusive_amount: documentTaxExclusive,
     tax_amount: taxAmount,
@@ -279,6 +290,9 @@ export function buildStorefrontAccountDocumentBundle({
     firs_csid: order.firs_csid || undefined,
     firs_qr_code: order.firs_qr_code || undefined,
   };
+  if (receiptOrder.gift_wrapping_fee) {
+    invoiceData.gift_wrapping_fee = receiptOrder.gift_wrapping_fee;
+  }
 
   return {
     order: orderDetail,

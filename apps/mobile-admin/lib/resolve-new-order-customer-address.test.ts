@@ -36,7 +36,7 @@ describe('saved delivery address for a manual order', () => {
     expect(resolveNewOrderCustomerAddress(customer)).toBe(customer);
   });
 
-  it('loads the selected customer only and tolerates a failed lookup', async () => {
+  it('loads the selected customer only and reports a failed lookup', async () => {
     vi.mocked(fetchCustomerSavedAddresses)
       .mockResolvedValueOnce([{ ...saved, phone: '(0802) 0000000' }])
       .mockRejectedValueOnce(new Error('Unavailable'));
@@ -50,7 +50,7 @@ describe('saved delivery address for a manual order', () => {
     );
     await expect(
       loadNewOrderSavedDeliveryAddress('merchant-1', profile)
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow('Unavailable');
   });
 
   it('preserves a profile phone and uses the saved phone when it is missing', () => {

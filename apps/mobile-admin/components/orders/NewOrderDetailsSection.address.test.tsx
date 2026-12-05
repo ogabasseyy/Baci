@@ -82,6 +82,7 @@ type DetailsController = Pick<
   | 'customer'
   | 'date'
   | 'deliveryInfo'
+  | 'isCustomerAddressLookupFailed'
   | 'sameAsCustomer'
   | 'selectedBranchId'
   | 'setDate'
@@ -164,6 +165,21 @@ describe('NewOrderDetailsSection address behavior', () => {
       <NewOrderDetailsSection allowOrderAddressEdit controller={controller} />
     );
     expect(screen.getByText('Delivery Address')).toBeInTheDocument();
+    expect(screen.getByText('google-places')).toBeInTheDocument();
+  });
+
+  it('explains why the saved address is missing without hiding manual entry', () => {
+    const controller = makeController({
+      sameAsCustomer: true,
+      isCustomerAddressLookupFailed: true,
+    });
+    controller.customer = { ...controller.customer, id: 'existing-customer' };
+    render(
+      <NewOrderDetailsSection allowOrderAddressEdit controller={controller} />
+    );
+    expect(
+      screen.getByText('Could not load the saved delivery address.')
+    ).toBeInTheDocument();
     expect(screen.getByText('google-places')).toBeInTheDocument();
   });
 

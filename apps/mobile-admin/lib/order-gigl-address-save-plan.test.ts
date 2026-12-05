@@ -19,6 +19,17 @@ const storedAddress = {
 };
 
 describe('planOrderGiglAddressSave', () => {
+  it('keeps numeric legacy recipient names during an address save', () => {
+    expect(
+      planOrderGiglAddressSave(
+        {
+          customer_name: 'Ada',
+          shipping_address: { ...storedAddress, name: 27 },
+        },
+        { ...receiver, address: '2 Allen Avenue' }
+      )
+    ).toMatchObject({ kind: 'save', shippingAddress: { name: 27 } });
+  });
   it('needs no save when the receiver already matches the stored address', () => {
     expect(
       planOrderGiglAddressSave(

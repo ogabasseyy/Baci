@@ -288,6 +288,31 @@ describe('createNewOrderCustomerActions', () => {
     );
   });
 
+  it('keeps a different address from using the saved destination phone', () => {
+    const setCustomer = vi.fn();
+    makeActions({
+      setCustomer,
+      newCustomer: { ...createEmptyNewCustomerDraft(), address: 'New Road' },
+    }).handleSelectCustomer(
+      {
+        ...customerWithSavedAddresses,
+        phone: null,
+        saved_addresses: [
+          {
+            address: 'Saved Road',
+            city: 'Ikeja',
+            state: 'Lagos',
+            phone: '08020000000',
+          },
+        ],
+      },
+      true
+    );
+    expect(setCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({ address: 'New Road', phone: '' })
+    );
+  });
+
   it.each([
     ['12 Allen Avenue', 'Ikeja', 'Lagos', 6.6, 3.35],
     [' 12 allen avenue, ', 'Ikeja', 'Lagos', 6.6, 3.35],

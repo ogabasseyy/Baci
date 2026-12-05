@@ -33,28 +33,20 @@ export async function loadNewOrderSavedDeliveryAddress(
   merchantId: string,
   customer: SelectableCustomer
 ) {
-  try {
-    const saved = resolveNewOrderCustomerAddress({
-      ...customer,
-      saved_addresses: await fetchCustomerSavedAddresses(
-        merchantId,
-        customer.id
-      ),
-    });
-    if (!saved.address) return undefined;
-    return {
-      address: saved.address,
-      city: saved.city?.trim() ?? '',
-      state: saved.state?.trim() ?? '',
-      ...(saved.phone ? { phone: saved.phone } : {}),
-      country: saved.country ?? '',
-      countryCode: saved.country_code ?? '',
-      postalCode: saved.zip_code ?? '',
-      latitude: undefined,
-      longitude: undefined,
-    };
-  } catch {
-    // The order editor can still accept a delivery address typed by staff.
-    return undefined;
-  }
+  const saved = resolveNewOrderCustomerAddress({
+    ...customer,
+    saved_addresses: await fetchCustomerSavedAddresses(merchantId, customer.id),
+  });
+  if (!saved.address) return undefined;
+  return {
+    address: saved.address,
+    city: saved.city?.trim() ?? '',
+    state: saved.state?.trim() ?? '',
+    ...(saved.phone ? { phone: saved.phone } : {}),
+    country: saved.country ?? '',
+    countryCode: saved.country_code ?? '',
+    postalCode: saved.zip_code ?? '',
+    latitude: undefined,
+    longitude: undefined,
+  };
 }

@@ -75,6 +75,11 @@ export function useNewOrderController({
   >(null);
   const { canSubmitForCustomer, trackCustomerSelection, ...customerDraft } =
     useNewOrderCustomerDraftState();
+  const { sameAsCustomer, setSameAsCustomer } = customerDraft;
+  const updateCustomer: typeof setCustomer = (value) => {
+    if (typeof value !== 'function') trackCustomerSelection();
+    setCustomer(value);
+  };
   const {
     customersData,
     customersQuery,
@@ -106,7 +111,6 @@ export function useNewOrderController({
     scope,
     setSelectedBranchId,
   });
-  const [sameAsCustomer, setSameAsCustomer] = useState(true);
   const [deliveryInfo, setDeliveryInfo] = useState(createEmptyDeliveryInfo);
   const [customItem, setCustomItem] = useState(createEmptyCustomItemDraft);
   const quickAddProductMatchState = useQuickAddProductMatches(customItem);
@@ -156,7 +160,7 @@ export function useNewOrderController({
     setShowCustomerModal: uiState.setShowCustomerModal,
   });
   const handleSubmit = () => {
-    if (!canSubmitForCustomer(sameAsCustomer)) return Promise.resolve();
+    if (!canSubmitForCustomer()) return Promise.resolve();
     return submitNewOrder({
       billingCompanyName,
       customer,
@@ -189,10 +193,7 @@ export function useNewOrderController({
     defaultBranchId,
     isVatRegistered,
     setBillingCompanyName,
-    setCustomer: (value) => {
-      trackCustomerSelection();
-      setCustomer(value);
-    },
+    setCustomer: updateCustomer,
     setDate,
     setDeliveryInfo,
     setDiscount,
@@ -220,6 +221,7 @@ export function useNewOrderController({
   return {
     ...customerDraft,
     billingCompanyName,
+    canSubmitForCustomer,
     colors,
     createCustomerMutation,
     customer,
@@ -250,7 +252,6 @@ export function useNewOrderController({
     quickAddProductMatches: quickAddProductMatchState.matches,
     refetchProducts,
     refetchSelectedParentProduct,
-    sameAsCustomer,
     selectableProductRows,
     branches,
     selectedChannel,
@@ -259,7 +260,7 @@ export function useNewOrderController({
     selectedParentProductError,
     ...uiState,
     setBillingCompanyName,
-    setCustomer,
+    setCustomer: updateCustomer,
     setCustomItem,
     setDate,
     setDeliveryInfo,
@@ -271,7 +272,6 @@ export function useNewOrderController({
     setPaymentMethod,
     setPaymentStatus,
     setProductSearch,
-    setSameAsCustomer,
     setSelectedChannel,
     setSelectedBranchId,
     setSelectedParentProduct,

@@ -81,7 +81,11 @@ export function planOrderGiglAddressSave(
     changed = true;
   }
   const customerName = trimmed(order.customer_name);
-  if (!trimmed(stored.name) && customerName) {
+  if (
+    (stored.name == null ||
+      (typeof stored.name === 'string' && !stored.name.trim())) &&
+    customerName
+  ) {
     next.name = customerName;
     changed = true;
   }

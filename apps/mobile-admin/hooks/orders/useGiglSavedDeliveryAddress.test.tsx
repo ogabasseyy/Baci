@@ -116,6 +116,8 @@ describe('useGiglSavedDeliveryAddress', () => {
       accepted: true,
     },
     { state: 'FCT - Abuja', country: null, country_code: null, accepted: true },
+    { state: 'NG-LA', country: null, country_code: null, accepted: true },
+    { state: 'LA', country: null, country_code: null, accepted: false },
     {
       state: 'Greater London',
       country: null,

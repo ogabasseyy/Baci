@@ -31,3 +31,29 @@ it('keeps complete pinned locality compact and allows manual correction when reo
   expect(result.current.addressDraft.latitude).toBeUndefined();
   expect(invalidateQuote).toHaveBeenCalled();
 });
+
+it('keeps a moved street in the editor during the same action that starts editing', () => {
+  const { result } = renderHook(() =>
+    useOrderGiglAddressEditor({
+      initialAddress: { city: 'Rumuola Road', state: 'Rivers', phone: '0801' },
+      orderId: 'order-1',
+      preview: false,
+      invalidateQuote: vi.fn(),
+    })
+  );
+  act(() => {
+    result.current.begin();
+    result.current.selectAddressPlace({
+      address: 'Rumuola Road',
+      city: '',
+      state: 'Rivers',
+    });
+  });
+  expect(result.current.addressDraft).toEqual({
+    address: 'Rumuola Road',
+    city: '',
+    state: 'Rivers',
+    phone: '0801',
+  });
+  expect(result.current.missingFields).toContain('city');
+});

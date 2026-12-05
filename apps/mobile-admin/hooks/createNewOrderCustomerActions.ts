@@ -44,7 +44,7 @@ interface CreateNewOrderCustomerActionsParams {
   }) => Promise<SelectableCustomer>;
   merchantId?: string;
   newCustomer: NewCustomerDraft;
-  onCustomerSelected?: (addressLookup?: Promise<void>) => void;
+  onCustomerSelected?: (addressLookup?: Promise<boolean>) => void;
   setCustomer: Dispatch<SetStateAction<CustomerInfo>>;
   setCustomerSearch: Dispatch<SetStateAction<string>>;
   setDuplicateCustomer: Dispatch<SetStateAction<SelectableCustomer | null>>;
@@ -95,7 +95,6 @@ export function createNewOrderCustomerActions({
   const resetNewCustomerForm = () => {
     setNewCustomer(createEmptyNewCustomerDraft());
   };
-
   const handleCloseCustomerModal = () => {
     setShowCustomerModal(false);
     setIsCreatingCustomer(false);
@@ -106,7 +105,6 @@ export function createNewOrderCustomerActions({
     setDuplicateCustomer(null);
     setCustomerSearch('');
   };
-
   const handleSelectCustomer = (
     selectedCustomer: SelectableCustomer,
     keepEnteredAddress = false
@@ -146,7 +144,7 @@ export function createNewOrderCustomerActions({
       email: item.email || '',
       id: item.id,
       name: getCustomerDisplayName(item),
-      phone: item.phone || '',
+      phone: profile?.phone ?? selectedCustomer.phone ?? '',
       city: (address?.city || profile?.city || '').trim().replace(/,\s*$/, ''),
       state: (address?.state || profile?.state || '')
         .trim()
@@ -162,19 +160,22 @@ export function createNewOrderCustomerActions({
       merchantId &&
       !nextCustomer.address.trim() &&
       selectedCustomer.saved_addresses == null
-        ? loadNewOrderSavedDeliveryAddress(merchantId, item).then((saved) => {
-            if (!saved) return;
-            // Address edits and newer selections take priority.
-            setCustomer((current) =>
-              current === nextCustomer ? { ...current, ...saved } : current
-            );
-          })
+        ? loadNewOrderSavedDeliveryAddress(merchantId, item).then(
+            (saved) => {
+              setCustomer((current) =>
+                saved && current === nextCustomer
+                  ? { ...current, ...saved }
+                  : current
+              );
+              return true;
+            },
+            () => false
+          )
         : undefined;
     onCustomerSelected?.(addressLookup);
     setShowCustomerModal(false);
     setCustomerSearch('');
   };
-
   const handleCreateCustomer = async () => {
     const normalizedCustomer = normalizeNewCustomerDraft(newCustomer);
     const isCompany = normalizedCustomer.customerType === 'company';

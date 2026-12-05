@@ -109,6 +109,36 @@ describe('useOrderDetailsGiglShipping', () => {
     });
   });
 
+  it('shows a refresh failure when the previous saved quote has expired', () => {
+    savedAddressHook.mockReturnValue({
+      address: { address: 'Example Road', city: 'Ikeja', state: 'Lagos' },
+    });
+    savedPreviewHook.mockReturnValue({ quote: undefined, refreshFailed: true });
+    shippingHook.mockReturnValue({
+      quote: null,
+      addressDraft: { phone: '0801' },
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          shipping_status: 'processing',
+          customer_phone: '0801',
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+    expect(result.current.giglShipping?.error).toBe(
+      'Could not refresh the GIG price.'
+    );
+  });
+
   it('waits for saved address and price before offering manual entry', () => {
     const savedAddress = {
       address: '12 Example Road',

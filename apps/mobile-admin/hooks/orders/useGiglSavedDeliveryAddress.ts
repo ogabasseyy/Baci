@@ -36,7 +36,8 @@ export function useGiglSavedDeliveryAddress({
             );
           }
           // Legacy saved addresses can omit country. Only preview them when
-          // their state matches a Nigerian subdivision or a known alias.
+          // their state matches an official name or NG-prefixed code. The
+          // shared aliases recognize the Federal Capital Territory and "state" suffixes.
           const aliases = getLocationStateAliasCandidates(state).map((value) =>
             value.toLowerCase()
           );

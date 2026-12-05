@@ -121,11 +121,18 @@ export function useOrderDetailsGiglShipping({
     canShowSavedDestination && savedAddressLookupFailed
       ? 'Could not load the saved address. Enter the delivery address to continue.'
       : null;
+  const savedPreviewError =
+    canShowSavedDestination && savedPreview?.refreshFailed
+      ? suggestedQuote
+        ? 'Could not refresh the GIG price. Showing the previous estimate.'
+        : 'Could not refresh the GIG price.'
+      : null;
   const giglShipping: ShipmentFlowGiglShipping | undefined =
     walletFlowApplicable
       ? {
           ...giglShippingState,
-          error: giglShippingState.error ?? savedAddressError,
+          error:
+            giglShippingState.error ?? savedPreviewError ?? savedAddressError,
           canEditPreviewAddress:
             canEditOrderGiglAddress(order) &&
             !giglShippingState.wallet?.boundChargeRecovery,
@@ -134,11 +141,6 @@ export function useOrderDetailsGiglShipping({
                 addressDraft: suggestedReceiver,
                 beginAddressEdit: editingSuggestedAddress,
                 missingFields: [],
-                error:
-                  giglShippingState.error ??
-                  (savedPreview.refreshFailed
-                    ? 'Could not refresh the GIG price. Showing the previous estimate.'
-                    : null),
                 quote: suggestedQuote,
                 showsSavedAddressPreview: true,
                 refreshSavedAddressQuote: savedPreview.refresh,

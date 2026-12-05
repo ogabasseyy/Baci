@@ -33,7 +33,7 @@ it('keeps complete pinned locality compact and allows manual correction when reo
   expect(invalidateQuote).toHaveBeenCalled();
 });
 
-it('keeps a moved street in the editor during the same action that starts editing', () => {
+it('requires a city before quoting a street selected without locality', () => {
   const { result } = renderHook(() =>
     useOrderGiglAddressEditor({
       initialAddress: { city: 'Rumuola Road', state: 'Rivers', phone: '0801' },

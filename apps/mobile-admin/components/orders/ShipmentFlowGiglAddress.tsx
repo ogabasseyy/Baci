@@ -48,10 +48,16 @@ export function ShipmentFlowGiglAddress({
   const showPlacesSearch =
     missingFields.includes('address') &&
     Boolean(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY);
-  const manualFields = missingFields.filter(
+  const address = addressDraft.address?.trim() ?? '';
+  // Legacy orders can have street text in the city field. Expose both
+  // locality fields so staff can see and correct the saved values.
+  const editableFields =
+    !address && missingFields.includes('address')
+      ? [...new Set<OrderGiglMissingField>([...missingFields, 'city', 'state'])]
+      : missingFields;
+  const manualFields = editableFields.filter(
     (field) => field !== 'address' || !showPlacesSearch
   );
-  const address = addressDraft.address?.trim() ?? '';
   const city = addressDraft.city?.trim();
   const state = addressDraft.state?.trim();
   const addressParts = address
@@ -75,12 +81,6 @@ export function ShipmentFlowGiglAddress({
     (selected || showSummary) &&
     onEditAddress &&
     missingFields.length < Object.keys(FIELD_LABELS).length;
-  // Staff can move existing text explicitly when a saved street is missing.
-  const cityTextToMove =
-    selected && onEditAddress && missingFields.includes('address') && !address
-      ? city
-      : undefined;
-
   return (
     <>
       {showSummary || showEdit ? (
@@ -129,21 +129,6 @@ export function ShipmentFlowGiglAddress({
           disabled={loading}
           label="Use customer's saved address"
           onPress={onUseSavedAddress}
-        />
-      ) : null}
-      {cityTextToMove ? (
-        <ShipmentFlowActionButton
-          disabled={loading}
-          label="Move text to street and enter city"
-          onPress={() => {
-            onEditAddress?.();
-            onPlaceSelect({
-              address: cityTextToMove,
-              // The previous city text was the street. Require the actual city.
-              city: '',
-              state: state ?? '',
-            });
-          }}
         />
       ) : null}
       {showPlacesSearch ? (

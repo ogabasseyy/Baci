@@ -253,9 +253,7 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(
       screen.queryByRole('button', { name: 'Edit shipping address' })
     ).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Move text to street and enter city' })
-    ).toBeTruthy();
+    expect(screen.getByLabelText('Shipping city')).toBeTruthy();
   });
 
   it('replaces the loading line with the top-up call to action when the wallet turns out short', () => {

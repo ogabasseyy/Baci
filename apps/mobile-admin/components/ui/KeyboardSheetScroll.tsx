@@ -22,8 +22,9 @@ export function KeyboardSheetScroll({
   const { bottom } = useSafeAreaInsets();
   const keyboardHeight = useKeyboardState((state) => state.height);
   if (mode === 'fit-content') {
-    // Gorhom moves the viewport above the keyboard. Limit the scroll range
-    // to the cards and footer so the focused field stays in view.
+    // Gorhom moves the viewport above the keyboard. The keyboard controller
+    // uses extraKeyboardSpace for its spacer and bottomOffset for focus
+    // clearance. Remove the duplicate spacer and keep the footer clearance.
     return (
       <KeyboardAwareScrollView
         automaticallyAdjustContentInsets={false}

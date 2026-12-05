@@ -159,6 +159,25 @@ describe('useGiglSavedDeliveryAddress', () => {
     expect(result.current.countryNeedsReview).toBe(accepted);
   });
 
+  it('accepts a six-digit postal hint without requiring a nonzero prefix', async () => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: {
+        saved_addresses: [
+          {
+            address: 'Example Road',
+            city: 'Ikeja',
+            state: 'Lagos',
+            postal_code: '012345',
+          },
+        ],
+      },
+      error: null,
+    });
+    const { result } = renderAddressHook();
+    await waitFor(() => expect(result.current.address).toBeTruthy());
+    expect(result.current.countryNeedsReview).toBe(false);
+  });
+
   it('skips customer lookup when the order is outside the recovery flow', () => {
     const { result } = renderAddressHook({ ...params, enabled: false });
     expect(result.current).toEqual({

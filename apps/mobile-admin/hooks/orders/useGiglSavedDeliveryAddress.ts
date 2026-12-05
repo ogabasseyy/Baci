@@ -64,7 +64,7 @@ export function useGiglSavedDeliveryAddress({
         countryNeedsReview: !(
           saved.country_code?.trim() ||
           saved.country?.trim() ||
-          /^[1-9]\d{5}$/.test(saved.postal_code?.trim() ?? '')
+          /^\d{6}$/.test(saved.postal_code?.trim() ?? '')
         ),
       };
     },

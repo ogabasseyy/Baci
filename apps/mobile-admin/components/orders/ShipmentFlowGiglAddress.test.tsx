@@ -7,31 +7,23 @@ vi.mock('./CheckoutRecoveryAddressInput', () => ({
   CheckoutRecoveryAddressInput: () => null,
 }));
 
-it.each([
-  'Plot 14 Rumuola',
-  'Rumuola Road',
-])('lets staff explicitly move %s from city into the empty street field', (street) => {
+it('lets staff correct the locality manually when a saved street is missing', () => {
+  const onAddressFieldChange = vi.fn();
   const onPlaceSelect = vi.fn();
-  const props = {
-    addressDraft: { city: street, state: 'Rivers' },
-    loading: false,
-    missingFields: ['address' as const],
-    onAddressFieldChange: vi.fn(),
-    onEditAddress: vi.fn(),
-    onPlaceSelect,
-    onRetryQuote: vi.fn(),
-  };
-  const label = 'Move text to street and enter city';
-  const { rerender } = render(
-    <ShipmentFlowGiglAddress {...props} selected={false} />
+  render(
+    <ShipmentFlowGiglAddress
+      addressDraft={{ city: 'Example Road', state: 'Rivers' }}
+      loading={false}
+      missingFields={['address']}
+      onAddressFieldChange={onAddressFieldChange}
+      onPlaceSelect={onPlaceSelect}
+      onRetryQuote={vi.fn()}
+      selected
+    />
   );
-  expect(screen.queryByRole('button', { name: label })).toBeNull();
-
-  rerender(<ShipmentFlowGiglAddress {...props} selected />);
-  fireEvent.click(screen.getByRole('button', { name: label }));
-  expect(onPlaceSelect).toHaveBeenCalledWith({
-    address: street,
-    city: '',
-    state: 'Rivers',
-  });
+  const city = screen.getByLabelText('Shipping city') as HTMLInputElement;
+  expect(city.value).toBe('Example Road');
+  fireEvent.change(city, { target: { value: 'Port Harcourt' } });
+  expect(onAddressFieldChange).toHaveBeenCalledWith('city', 'Port Harcourt');
+  expect(onPlaceSelect).not.toHaveBeenCalled();
 });

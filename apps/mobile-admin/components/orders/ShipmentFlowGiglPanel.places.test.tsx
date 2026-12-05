@@ -149,30 +149,25 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     expect(onEditAddress).toHaveBeenCalledOnce();
   });
 
-  it('lets staff recover a full street address entered in the city field', () => {
+  it('shows a legacy city and state for explicit correction when the street is missing', () => {
+    const previousCity = '12 Example Road Test District Port Harcourt 500102';
     render(
       <ShipmentFlowGiglPanel
         {...props}
-        selected
         state="missing_address"
-        addressDraft={{
-          city: '12 Example Road Test District Port Harcourt 500102',
-          state: 'Rivers',
-          phone: '08012345678',
-        }}
+        addressDraft={{ city: previousCity, state: 'Rivers' }}
         missingFields={['address']}
         onEditAddress={vi.fn()}
       />
     );
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Move text to street and enter city' })
-    );
-    expect(props.onPlaceSelect).toHaveBeenCalledWith({
-      address: '12 Example Road Test District Port Harcourt 500102',
-      city: '',
-      state: 'Rivers',
-    });
+    expect(
+      (screen.getByLabelText('Shipping city') as HTMLInputElement).value
+    ).toBe(previousCity);
+    expect(
+      (screen.getByLabelText('Shipping state') as HTMLInputElement).value
+    ).toBe('Rivers');
+    expect(props.onPlaceSelect).not.toHaveBeenCalled();
     expect(props.onRetryQuote).not.toHaveBeenCalled();
   });
 

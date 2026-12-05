@@ -35,6 +35,36 @@ it('sends one card for two configurations and keeps an ID for both targets', () 
   expect(reply.catalogChecked).toBe(true);
 });
 
+it('keeps a cardless recheck aligned to its operand without publishing a card', () => {
+  const recheckedProductId = '33333333-3333-4333-8333-333333333333';
+  const reply = presentPhoneShoppingReply(
+    [
+      {
+        line: 'First option is out of stock.',
+        products: [],
+        recheckedProductId,
+      },
+      { line: 'Second option is in stock.', products: [product] },
+    ],
+    []
+  );
+  expect(reply.targetProductIds).toEqual([recheckedProductId, product.id]);
+  expect(
+    reply.events.flatMap(({ products }) => products.map(({ id }) => id))
+  ).toEqual([product.id]);
+});
+
+it('does not reuse the second operand ID when the first has no verified listing', () => {
+  const reply = presentPhoneShoppingReply(
+    [
+      { line: 'Could not verify first phone.', products: [] },
+      { line: 'Second phone is in stock.', products: [product] },
+    ],
+    []
+  );
+  expect(reply.targetProductIds).toEqual([]);
+});
+
 it('includes verified sources and surfaces gaps in the technical evidence', () => {
   const source = 'https://support.apple.com/en-us/121029';
   const topic = 'camera specifications';

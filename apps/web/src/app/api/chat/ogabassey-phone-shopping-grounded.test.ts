@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { attachShoppingProductIds } from '@/lib/ekaette-shopping/attach-shopping-product-ids';
 import { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
 import { answerPhoneShopping } from './ogabassey-phone-shopping';
 
@@ -102,4 +103,73 @@ it.each([
   expect(
     reply?.events.flatMap(({ products }) => products.map(({ slug }) => slug))
   ).toEqual(['iphone-16']);
+});
+
+it.each([
+  'out_of_stock',
+  'over_budget',
+] as const)('keeps a verified listing through a %s response and retries that same listing', async (reason) => {
+  const selected = { ...phones[1], id: '22222222-2222-4222-8222-222222222222' };
+  const alternative = {
+    ...selected,
+    id: '33333333-3333-4333-8333-333333333333',
+    slug: 'backup-iphone-16',
+  };
+  const plan = {
+    intent: 'lookup' as const,
+    targets: [{ ...targets[1], reference: 0 }],
+    budget: { amount: 600000, currency: 'NGN', exclusive: false },
+    priority: 'price' as const,
+  };
+  const prior = {
+    version: 1 as const,
+    targets: [{ ...targets[1], model: 'iphone 16' }],
+    budget: plan.budget,
+    productIds: [selected.id],
+  };
+  const search = vi.fn(async () => [alternative]);
+  const findProduct = vi.fn(async (id: string) =>
+    id === selected.id ? selected : null
+  );
+  const inspect = vi.fn(async (slug: string) => ({
+    slug,
+    name: selected.name,
+    currency: 'NGN',
+    price: reason === 'over_budget' ? 650000 : 500000,
+    availability:
+      reason === 'out_of_stock'
+        ? ('out_of_stock' as const)
+        : ('in_stock' as const),
+    variants: [],
+  }));
+  const question = 'How much is it?';
+  const intent = compileShoppingIntent(plan, 'NGN', prior, question);
+  if (!intent) throw new Error('Pinned recheck fixture must compile');
+  const reply = await answerPhoneShopping({
+    plannedIntent: intent,
+    messages: ask(question),
+    currency: 'NGN',
+    search,
+    findProduct,
+    inspect,
+  });
+  if (!reply) throw new Error('Pinned recheck must answer');
+  expect(reply.events).toEqual([]);
+  expect(reply.text).toMatch(
+    reason === 'out_of_stock' ? /out of stock/i : /budget/i
+  );
+  const next = attachShoppingProductIds(intent, reply);
+  expect(next?.productIds).toEqual([selected.id]);
+  const retry = compileShoppingIntent(plan, 'NGN', next, 'Try again');
+  expect(retry?.productIdFor(0)).toBe(selected.id);
+  await answerPhoneShopping({
+    plannedIntent: retry ?? undefined,
+    messages: ask('Try again'),
+    currency: 'NGN',
+    search,
+    findProduct,
+    inspect,
+  });
+  expect(findProduct.mock.calls).toEqual([[selected.id], [selected.id]]);
+  expect(search).not.toHaveBeenCalled();
 });

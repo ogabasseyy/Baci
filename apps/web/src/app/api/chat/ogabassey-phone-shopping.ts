@@ -128,21 +128,26 @@ export async function answerPhoneShopping(input: {
           budgetLimit);
       const id = input.plannedIntent?.productIdFor(index);
       const pinned = id && (await input.findProduct?.(id).catch(() => null));
-      const { listings, incomplete } =
+      const verifiedPin =
         pinned &&
+        pinned.id === id &&
         isMatchingPhoneListing(pinned, model) &&
         scorePhoneListing(pinned, selection) !== null
-          ? { listings: [pinned], incomplete: false }
-          : await searchOgabasseyPhoneListings(
-              model,
-              selection,
-              input.search,
-              limit
-            );
+          ? pinned
+          : undefined;
+      const { listings, incomplete } = verifiedPin
+        ? { listings: [verifiedPin], incomplete: false }
+        : await searchOgabasseyPhoneListings(
+            model,
+            selection,
+            input.search,
+            limit
+          );
       const unavailable = () => ({
         line: `I couldn’t check the catalog for ${model} right now.`,
         catalogUnavailable: true,
         products: [],
+        recheckedProductId: verifiedPin?.id,
       });
       const { modelFound, tied, alternatives } = rankPhoneListings(
         listings,
@@ -228,6 +233,7 @@ export async function answerPhoneShopping(input: {
             ? `${product.name} is listed. I couldn’t verify its condition-specific prices or stock. Open the product to check its options.`
             : `${product.name} is listed. I couldn’t verify its current price and stock. Open the product to check its options.`),
         productName: product.name,
+        recheckedProductId: verifiedPin?.id,
         products:
           facts?.min === undefined
             ? []

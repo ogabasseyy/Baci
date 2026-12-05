@@ -11,6 +11,9 @@ export function presentPhoneShoppingReply(
   const lines = [...results.map(({ line }) => line), ...comparisonLines];
   const collector = createChatPresentationEventCollector();
   const cards = results.flatMap(({ products }) => products);
+  const targetProductIds = results.map(({ products, recheckedProductId }) =>
+    products.length === 1 ? products[0].id : recheckedProductId
+  );
   collector.capture('searchProducts', {
     products: [...new Map(cards.map((card) => [card.id, card])).values()],
   });
@@ -31,7 +34,9 @@ export function presentPhoneShoppingReply(
   }
   return {
     events: collector.getEvents(),
-    targetProductIds: cards.map(({ id }) => id),
+    targetProductIds: targetProductIds.every((id) => id !== undefined)
+      ? targetProductIds
+      : [],
     text: lines.filter(Boolean).join('\n\n'),
     catalogChecked: results.some((result) => !result.catalogUnavailable),
     verifiedSources: results.flatMap(({ spec }) => (spec ? [spec.source] : [])),

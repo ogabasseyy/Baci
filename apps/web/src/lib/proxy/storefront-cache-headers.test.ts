@@ -229,17 +229,30 @@ describe('Ogabassey IMEI document cache', () => {
     ['router prefetch', { 'next-router-prefetch': '1' }],
     ['segment prefetch', { 'next-router-segment-prefetch': '/example' }],
     ['router content type', { accept: 'text/x-component' }],
+    ['stripped router headers', { 'sec-fetch-dest': 'empty' }],
     ['metadata-blocking bot', { 'user-agent': 'Googlebot/2.1' }],
   ] satisfies [
     string,
-    HeadersInit,
+    Record<string, string>,
   ][])('keeps %s outside the shared cache', (_, headers) => {
-    const result = getCacheHeaders('https://ogabassey.com/imei-check', headers);
+    const result = getCacheHeaders('https://ogabassey.com/imei-check', {
+      'sec-fetch-dest': 'document',
+      ...headers,
+    });
     expect(result.get('Cache-Control')).toContain('private, no-store');
     expect(result.get('Vercel-CDN-Cache-Control')).toBeNull();
     expect([null, 'private, no-store']).toContain(
       result.get('CDN-Cache-Control')
     );
+  });
+
+  it('requires an explicit document destination when Proxy has stripped router headers', () => {
+    const result = getCacheHeaders('https://ogabassey.com/imei-check', {
+      accept: '*/*',
+    });
+    expect(result.get('Cache-Control')).toContain('private, no-store');
+    expect(result.get('Vercel-CDN-Cache-Control')).toBeNull();
+    expect(result.get('CDN-Cache-Control')).toBeNull();
   });
 
   it('leaves an IMEI response that sets a cookie private', () => {
@@ -248,7 +261,9 @@ describe('Ogabassey IMEI document cache', () => {
     applyResponseCacheHeaders({
       hostname: 'ogabassey.com',
       pathname: '/imei-check',
-      request: new NextRequest('https://ogabassey.com/imei-check'),
+      request: new NextRequest('https://ogabassey.com/imei-check', {
+        headers: { 'sec-fetch-dest': 'document' },
+      }),
       response,
       routeType: 'storefront',
       userAgent: '',
@@ -267,7 +282,7 @@ describe('Ogabassey IMEI document cache', () => {
     'https://www.ogabassey.com/imei-check',
     'https://other.example/imei-check/phone-model',
   ])('keeps %s outside the shared cache', (url) => {
-    const result = getCacheHeaders(url);
+    const result = getCacheHeaders(url, { 'sec-fetch-dest': 'document' });
     expect(result.get('Cache-Control')).toContain('private, no-store');
     expect(result.get('CDN-Cache-Control')).toBeNull();
   });

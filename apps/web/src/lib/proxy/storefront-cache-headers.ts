@@ -120,8 +120,11 @@ export function applyResponseCacheHeaders({
     const hasAuthSessionHint = hasStorefrontAuthSessionHint(request);
     // This catches cookies set by the proxy. Vercel and the origin-respecting
     // Cloudflare rule separately decline final responses that set cookies.
+    // Require a browser document even when Next strips its internal RSC headers
+    // before Proxy runs. Cloudflare checks the original request headers.
     const cacheable =
       isCacheablePublicStorefrontDocumentRequest(request) &&
+      request?.headers.get('sec-fetch-dest') === 'document' &&
       !hasAuthSessionHint &&
       !request?.cookies.has('__prerender_bypass') &&
       !request?.cookies.has('__next_preview_data') &&

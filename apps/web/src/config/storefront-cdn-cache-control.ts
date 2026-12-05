@@ -42,6 +42,7 @@
 const CACHEABLE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 // Keep the freshness and background refresh windows within five minutes so
 // a missed release purge has a short fallback for price and link changes.
+// Omit stale-if-error so an origin outage cannot extend that window.
 const IMEI_DOCUMENT_CDN_CACHE_CONTROL =
   'max-age=270, stale-while-revalidate=30';
 const CACHEABLE_VERCEL_CDN_CACHE_CONTROL =

@@ -30,6 +30,17 @@ describe('requestOgabasseyChatReply', () => {
     global.fetch = vi.fn();
   });
 
+  it.each(['other-store', undefined])('rejects product cards for an unverified storefront: %s', async (slug) => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(new Response(
+      JSON.stringify({version: 1, events: [responseEvent], text: 'A phone from another store.'}),
+      { headers: {
+        'Content-Type': storefrontAgentUiContract.mediaType,
+        ...(slug ? {'x-baci-santa-merchant-slug': slug} : {}),
+      } },
+    ));
+    await expect(requestOgabasseyChatReply(false, [], 'Show me phones', 'ogabassey')).rejects.toThrow('Chat storefront could not be verified');
+  });
+
   it('opts the standard widget into the agent UI response contract', async () => {
     window.localStorage.setItem(
       'ogabassey_chat_session_id',
@@ -37,7 +48,10 @@ describe('requestOgabasseyChatReply', () => {
     );
     vi.mocked(global.fetch).mockResolvedValueOnce(
       new Response('Plain response', {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'x-baci-santa-merchant-slug': 'ogabassey',
+        },
       })
     );
 
@@ -74,8 +88,9 @@ describe('requestOgabasseyChatReply', () => {
     vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Choose an order.', { headers: {
       'x-baci-santa-merchant-slug': slug, 'x-baci-chat-action': action,
     } }));
-    const result = await requestOgabasseyChatReply(false, [], 'Track my order', 'ogabassey');
-    expect(result).not.toHaveProperty('action');
+    const result = requestOgabasseyChatReply(false, [], 'Track my order', 'ogabassey');
+    if (slug === 'ogabassey') await expect(result).resolves.not.toHaveProperty('action');
+    else await expect(result).rejects.toThrow('Chat storefront could not be verified');
   });
 
   it('preserves an attested order action in the validated agent UI envelope', async () => {
@@ -95,8 +110,9 @@ describe('requestOgabasseyChatReply', () => {
         'x-baci-shopping-state': shoppingState,
       },
     }));
-    const reply = await requestOgabasseyChatReply(false, [], 'Which phone?', 'ogabassey');
-    expect(reply).not.toHaveProperty('shoppingState');
+    const reply = requestOgabasseyChatReply(false, [], 'Which phone?', 'ogabassey');
+    if (slug === 'ogabassey') await expect(reply).resolves.not.toHaveProperty('shoppingState');
+    else await expect(reply).rejects.toThrow('Chat storefront could not be verified');
   });
 
   it('never accepts or requests order actions in Santa mode', async () => {

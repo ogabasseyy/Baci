@@ -104,6 +104,9 @@ export async function requestOgabasseyChatReply(
   if (!response.ok) throw new Error('Chat service unavailable');
 
   const merchantSlug = readSantaMerchantSlug(response);
+  if (!isSanta && expectedSlug && merchantSlug !== expectedSlug) {
+    throw new Error('Chat storefront could not be verified');
+  }
   const stateHeader = useShoppingState && merchantSlug === expectedSlug ? response.headers.get(SHOPPING_STATE_HEADER) : null;
   const shoppingState = stateHeader && readShoppingStateHeader(stateHeader) ? stateHeader : undefined;
   const action = !isSanta && storefrontSlug === 'ogabassey' && merchantSlug === storefrontSlug && response.headers.get('x-baci-chat-action') === 'orders' ? 'orders' as const : undefined;

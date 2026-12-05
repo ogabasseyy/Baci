@@ -22,27 +22,29 @@ const intent = compileShoppingIntent(
 );
 if (!intent) throw new Error('Comparison fixture could not be compiled');
 
-function cards(ids: string[]): FastCatalogReply['events'] {
-  return [
-    {
-      type: 'present_products',
-      intent: 'details',
-      title: 'Comparison',
-      products: ids.map((id, index) => ({
-        id,
-        name: models[index] ?? 'Phone',
-        slug: null,
-        brand: null,
-        category: null,
-        price: 10,
-        stock: 1,
-        imageUrl: null,
-        description: null,
-        hasVariants: false,
-        manageStock: true,
-      })),
-    },
-  ];
+function cards(ids: string[]): Pick<FastCatalogReply, 'events'> {
+  return {
+    events: [
+      {
+        type: 'present_products',
+        intent: 'details',
+        title: 'Comparison',
+        products: ids.map((id, index) => ({
+          id,
+          name: models[index] ?? 'Phone',
+          slug: null,
+          brand: null,
+          category: null,
+          price: 10,
+          stock: 1,
+          imageUrl: null,
+          description: null,
+          hasVariants: false,
+          manageStock: true,
+        })),
+      },
+    ],
+  };
 }
 
 it('keeps the order of both confirmed product IDs', () => {
@@ -50,6 +52,14 @@ it('keeps the order of both confirmed product IDs', () => {
     ...intent.state,
     productIds: [first, second],
   });
+});
+
+it('keeps both choices bound to a verified shared listing', () => {
+  const reply = { ...cards([first]), targetProductIds: [first, first] };
+  expect(attachShoppingProductIds(intent, reply)?.productIds).toEqual([
+    first,
+    first,
+  ]);
 });
 
 it.each([

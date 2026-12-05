@@ -7,6 +7,8 @@ it.each([
   ['I don’t like colors: red or blue', true],
   ["I don't want an iPhone 15 in red", true],
   ['Avoid the Samsung Galaxy S22 Ultra with 128 GB', true],
+  ['Show me an iPhone 15 in anything but red', true],
+  ['An iPhone 15 in any condition other than used', true],
   ["I don't want an iPhone 15, show me a Galaxy S22 in blue", false],
   ['Is the iPhone 15 not in stock?', false],
   ['Does the iPhone 15 have no new camera features?', false],

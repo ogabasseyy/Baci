@@ -14,6 +14,7 @@ export interface FastCatalogReply {
   unavailable?: boolean;
   catalogChecked?: boolean;
   verifiedSources?: string[];
+  targetProductIds?: string[];
 }
 
 export async function buildFastCatalogReply(

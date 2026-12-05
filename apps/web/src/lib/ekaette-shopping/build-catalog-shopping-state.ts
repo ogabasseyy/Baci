@@ -12,11 +12,12 @@ import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
 export function buildCatalogShoppingState(
   messages: OgabasseyChatTurn[],
   currency: string,
-  events: FastCatalogReply['events']
+  events: FastCatalogReply['events'],
+  targetProductIds?: FastCatalogReply['targetProductIds']
 ) {
-  const productIds = events.flatMap(({ products }) =>
-    products.map(({ id }) => id)
-  );
+  const productIds =
+    targetProductIds ??
+    events.flatMap(({ products }) => products.map(({ id }) => id));
   if (!productIds.length || !productIds.every((id) => UUID_PATTERN.test(id)))
     return;
   const intent = resolvePhoneIntent(messages);

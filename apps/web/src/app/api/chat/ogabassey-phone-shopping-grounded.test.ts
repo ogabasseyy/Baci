@@ -32,6 +32,33 @@ const targets = phones.map(({ name }) => ({
 }));
 const ask = (content: string) => [{ role: 'user' as const, content }];
 
+it('keeps one verified listing ID per choice when both choices share a card', async () => {
+  const id = '22222222-2222-4222-8222-222222222222';
+  const product = { ...phones[1], id };
+  const reply = await answerPhoneShopping({
+    messages: ask('Compare iPhone 16 128GB and iPhone 16 256GB'),
+    currency: 'NGN',
+    search: async () => [product],
+    inspect: async () => ({
+      slug: product.slug ?? '',
+      name: product.name,
+      currency: 'NGN',
+      price: 500000,
+      availability: 'in_stock',
+      variants: [128, 256].map((size) => ({
+        id: String(size),
+        attributes: { storage: `${size} GB` },
+        price: size === 128 ? 500000 : 600000,
+        availability: 'in_stock' as const,
+      })),
+    }),
+  });
+  expect(
+    reply?.events.flatMap(({ products }) => products.map(({ id }) => id))
+  ).toEqual([id]);
+  expect(reply).toHaveProperty('targetProductIds', [id, id]);
+});
+
 it.each([
   'Compare an unlocked Galaxy S22 Ultra with iPhone 16',
   'Compare them, make Galaxy S22 Ultra unlocked and leave the second one as is',

@@ -2,7 +2,6 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import type { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
-import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import type { FastCatalogReply } from './fast-catalog-reply';
@@ -18,6 +17,8 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
+import type { PhoneShoppingResult } from './phone-shopping-result';
+import { presentPhoneShoppingReply } from './present-phone-shopping-reply';
 import { rankPhoneListings } from './rank-phone-listings';
 import { scorePhoneListing } from './score-phone-listing';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
@@ -27,16 +28,6 @@ const LISTING_QUESTION =
 
 type InspectedPhoneCard = ChatwootProductCard & {
   inventory?: { managed: boolean; quantity: number | null };
-};
-
-type PhoneShoppingResult = {
-  line: string;
-  products: ChatProductResult[];
-  catalogUnavailable?: boolean;
-  facts?: ReturnType<typeof summarizePhoneFacts> | null;
-  spec?: EkaetteProductSpecResult | null;
-  productName?: string;
-  unsupportedOffers?: boolean;
 };
 
 export async function answerPhoneShopping(input: {
@@ -254,12 +245,6 @@ export async function answerPhoneShopping(input: {
     !results.some(({ facts }) => facts)
   )
     return null;
-  const collector = createChatPresentationEventCollector();
-  const cards = results.flatMap(({ products }) => products);
-  collector.capture('searchProducts', {
-    products: [...new Map(cards.map((card) => [card.id, card])).values()],
-  });
-  const lines = results.map(({ line }) => line);
   const [first, second] = results;
   const firstAvailable = first?.facts?.min !== undefined;
   const secondAvailable = second?.facts?.min !== undefined;
@@ -277,39 +262,17 @@ export async function answerPhoneShopping(input: {
     input.plannedIntent?.qualitative && first?.spec && second?.spec
       ? await input.recommend?.([first.spec, second.spec]).catch(() => null)
       : null;
-  lines.push(
-    ...describePhoneComparison({
-      first,
-      second,
-      comparingStorage,
-      money,
-      comparePrice:
-        !topic || /\b(?:price|cost|cheaper|how much)\b/i.test(intent.latest),
-      compareSameModel: intent.targets[0] === intent.targets[1],
-      qualitativeComparison: Boolean(qualitativeComparison),
-      hasBudget: Boolean(budgetLimit),
-      featureChoice,
-    })
-  );
-  if (topic) {
-    for (const result of results) {
-      if (result.spec) {
-        lines.push(
-          `${result.spec.productName}: ${result.spec.summary}\nSource: ${result.spec.source}`
-        );
-      } else if (result.productName) {
-        lines.push(`I couldn’t verify ${topic} for ${result.productName}.`);
-      }
-    }
-  } else if (second && collector.getEvents().length) {
-    lines.push(
-      'What matters most to you: camera, battery, gaming, or the lowest price?'
-    );
-  }
-  return {
-    events: collector.getEvents(),
-    text: lines.filter(Boolean).join('\n\n'),
-    catalogChecked: results.some((result) => !result.catalogUnavailable),
-    verifiedSources: results.flatMap(({ spec }) => (spec ? [spec.source] : [])),
-  };
+  const comparisonLines = describePhoneComparison({
+    first,
+    second,
+    comparingStorage,
+    money,
+    comparePrice:
+      !topic || /\b(?:price|cost|cheaper|how much)\b/i.test(intent.latest),
+    compareSameModel: intent.targets[0] === intent.targets[1],
+    qualitativeComparison: Boolean(qualitativeComparison),
+    hasBudget: Boolean(budgetLimit),
+    featureChoice,
+  });
+  return presentPhoneShoppingReply(results, comparisonLines, topic);
 }

@@ -292,8 +292,13 @@ export async function runPhoneShoppingTurn(input: {
   });
   if (!reply) return null;
   const state =
-    attachShoppingProductIds(plannedIntent, reply.events) ??
-    buildCatalogShoppingState(messages, tenant.currencyCode, reply.events);
+    attachShoppingProductIds(plannedIntent, reply) ??
+    buildCatalogShoppingState(
+      messages,
+      tenant.currencyCode,
+      reply.events,
+      reply.targetProductIds
+    );
   if (battery) reply.text += `\n\n${battery.text}`;
   return { reply, state };
 }

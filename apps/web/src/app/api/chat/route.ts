@@ -19,7 +19,6 @@
  */
 
 import { headers } from 'next/headers';
-import z from 'zod';
 import { checkRateLimit } from '@/ai/provider';
 import { withChatTenantHeader } from '@/app/api/chat/chat-tenant';
 import { negotiateChatAgentUiResponse } from '@/app/api/chat/negotiate-chat-agent-ui-response';
@@ -55,28 +54,10 @@ import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
+import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
-
-const chatRequestSchema = z.object({
-  messages: z
-    .array(
-      z.object({
-        role: z.enum(['user', 'assistant', 'system']),
-        content: z.string().min(1).max(10000),
-      })
-    )
-    .min(1)
-    .max(50),
-  sessionId: z
-    .string()
-    .trim()
-    .min(16)
-    .max(128)
-    .regex(/^[A-Za-z0-9:_-]+$/)
-    .optional(),
-});
 
 export async function POST(req: Request) {
   try {
@@ -120,7 +101,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const validation = chatRequestSchema.safeParse(body);
+    const validation = agenticChatRequestSchema.safeParse(body);
     if (!validation.success) {
       return new Response(
         JSON.stringify({

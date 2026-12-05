@@ -7,10 +7,13 @@ vi.mock('./CheckoutRecoveryAddressInput', () => ({
   CheckoutRecoveryAddressInput: () => null,
 }));
 
-it('offers to move saved street text only when staff can edit the selected destination', () => {
+it.each([
+  'Plot 14 Rumuola',
+  'Rumuola Road',
+])('lets staff explicitly move %s from city into the empty street field', (street) => {
   const onPlaceSelect = vi.fn();
   const props = {
-    addressDraft: { city: 'Plot 14 Rumuola', state: 'Rivers' },
+    addressDraft: { city: street, state: 'Rivers' },
     loading: false,
     missingFields: ['address' as const],
     onAddressFieldChange: vi.fn(),
@@ -18,7 +21,7 @@ it('offers to move saved street text only when staff can edit the selected desti
     onPlaceSelect,
     onRetryQuote: vi.fn(),
   };
-  const label = 'Move street address and enter city';
+  const label = 'Move city text to street';
   const { rerender } = render(
     <ShipmentFlowGiglAddress {...props} selected={false} />
   );
@@ -27,7 +30,7 @@ it('offers to move saved street text only when staff can edit the selected desti
   rerender(<ShipmentFlowGiglAddress {...props} selected />);
   fireEvent.click(screen.getByRole('button', { name: label }));
   expect(onPlaceSelect).toHaveBeenCalledWith({
-    address: 'Plot 14 Rumuola',
+    address: street,
     city: '',
     state: 'Rivers',
   });

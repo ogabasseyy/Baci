@@ -22,7 +22,7 @@ import {
 const formatPrice = (amount: number) =>
   formatMerchantPrice(amount, { payout_currency: 'NGN' });
 
-// One line: "GoStandard · 2 days · Abakaliki" (the state when no city).
+// The destination row owns street and locality when a street is available.
 function getQuoteSummary(
   quote: OrderGiglQuote,
   address: Partial<OrderGiglReceiver>

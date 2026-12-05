@@ -1,3 +1,4 @@
+import { getLocationStateAliasCandidates, NIGERIAN_STATES } from '@baci/shared';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCustomerSavedAddresses } from '@/hooks/customers-data';
 import { findDefaultSavedDeliveryAddress } from '@/lib/find-default-saved-delivery-address';
@@ -25,14 +26,24 @@ export function useGiglSavedDeliveryAddress({
       const saved = findDefaultSavedDeliveryAddress(
         await fetchCustomerSavedAddresses(merchantId, customerId),
         ({ city, state, country_code, country }) => {
-          const destinationCountry = country_code?.trim() || country?.trim();
-          return Boolean(
-            city?.trim() &&
-              state?.trim() &&
-              (!destinationCountry ||
-                ['ng', 'nga', 'nigeria'].includes(
-                  destinationCountry.toLowerCase()
-                ))
+          if (!city?.trim() || !state?.trim()) return false;
+          const countries = [country_code, country]
+            .map((value) => value?.trim().toLowerCase() ?? '')
+            .filter(Boolean);
+          if (countries.length) {
+            return countries.every((value) =>
+              ['ng', 'nga', 'nigeria'].includes(value)
+            );
+          }
+          // Legacy saved addresses can omit country. Only preview them when
+          // their state matches a Nigerian subdivision or a known alias.
+          const aliases = getLocationStateAliasCandidates(state).map((value) =>
+            value.toLowerCase()
+          );
+          return NIGERIAN_STATES.some(
+            ({ code, name }) =>
+              aliases.includes(code.toLowerCase()) ||
+              aliases.includes(name.toLowerCase())
           );
         }
       );

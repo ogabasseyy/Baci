@@ -108,6 +108,53 @@ describe('useGiglSavedDeliveryAddress', () => {
     await waitFor(() => expect(result.current.address).toBeNull());
   });
 
+  it.each([
+    {
+      state: 'Rivers state',
+      country: null,
+      country_code: null,
+      accepted: true,
+    },
+    { state: 'FCT - Abuja', country: null, country_code: null, accepted: true },
+    {
+      state: 'Greater London',
+      country: null,
+      country_code: null,
+      accepted: false,
+    },
+    {
+      state: 'Rivers',
+      country: 'United Kingdom',
+      country_code: 'NG',
+      accepted: false,
+    },
+  ])('checks saved address country evidence for $state and $country', async ({
+    accepted,
+    ...location
+  }) => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: {
+        saved_addresses: [
+          { address: 'Example Road', city: 'Test city', ...location },
+        ],
+      },
+      error: null,
+    });
+
+    const { result } = renderAddressHook();
+    await waitFor(() =>
+      expect(result.current.address).toEqual(
+        accepted
+          ? {
+              address: 'Example Road',
+              city: 'Test city',
+              state: location.state,
+            }
+          : null
+      )
+    );
+  });
+
   it('skips customer lookup when the order is outside the recovery flow', () => {
     const { result } = renderAddressHook({ ...params, enabled: false });
     expect(result.current).toEqual({

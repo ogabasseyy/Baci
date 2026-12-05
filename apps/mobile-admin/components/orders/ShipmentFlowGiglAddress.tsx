@@ -74,15 +74,9 @@ export function ShipmentFlowGiglAddress({
     (selected || showSummary) &&
     onEditAddress &&
     missingFields.length < Object.keys(FIELD_LABELS).length;
-  // Offer the move only for an obvious numbered premise in the city field.
-  // Staff can correct other street formats manually and supply the true city.
-  const misplacedAddress =
-    selected &&
-    onEditAddress &&
-    missingFields.includes('address') &&
-    !address &&
-    city &&
-    /^(?:(?:plot|house|flat|block|no\.?)\s+)?\d+[a-z]?\s+\S/i.test(city)
+  // Staff can move existing text explicitly when a saved street is missing.
+  const cityTextToMove =
+    selected && onEditAddress && missingFields.includes('address') && !address
       ? city
       : undefined;
 
@@ -136,14 +130,14 @@ export function ShipmentFlowGiglAddress({
           onPress={onUseSavedAddress}
         />
       ) : null}
-      {misplacedAddress ? (
+      {cityTextToMove ? (
         <ShipmentFlowActionButton
           disabled={loading}
-          label="Move street address and enter city"
+          label="Move city text to street"
           onPress={() => {
             onEditAddress?.();
             onPlaceSelect({
-              address: misplacedAddress,
+              address: cityTextToMove,
               city: '',
               state: state ?? '',
             });

@@ -46,6 +46,9 @@ export interface ChatMessage {
   text: string;
   /** Server-attested tenant slug of the reply, when the server sent one. */
   merchantSlug?: string;
+  /** Validated shopping context from this storefront’s last catalog reply. */
+  shoppingState?: string;
+  requestFailed?: true;
   /** Validated, temporary UI requested by server-owned commerce tool results. */
   uiEvents?: StorefrontAgentUiEvent[];
   /** Server-owned account UI, only accepted for the attested storefront. */

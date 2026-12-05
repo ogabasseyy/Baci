@@ -31,6 +31,7 @@ export const ekaetteSpecTopics = [
   'camera specifications',
   'display specifications',
   'processor and memory specifications',
+  'expandable storage support',
   'key technical specifications',
 ] as const;
 

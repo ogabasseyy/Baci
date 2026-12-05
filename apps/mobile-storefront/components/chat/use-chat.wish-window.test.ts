@@ -10,6 +10,9 @@ jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn().mockResolvedValue(undefined),
   ImpactFeedbackStyle: { Light: 'light' },
 }));
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));
 jest.mock('@/lib/logger', () => ({
   createLogger: () => ({ error: jest.fn() }),
 }));

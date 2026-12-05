@@ -103,6 +103,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
       ],
       timelineNote: 'Estimated delivery to Lagos: Same day.',
     };
+    const shoppingState = { version: 1, targets: [], budget: null };
     mocks.generate.mockResolvedValueOnce({
       ok: true,
       reply: {
@@ -121,6 +122,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
       comparisonCard,
       specHighlights,
       deliveryQuote,
+      shoppingState,
     });
 
     expect(await runChatAutoReply(binding, event)).toBe('replied');
@@ -139,6 +141,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
       expect.objectContaining({
         conversationId: 7,
         comparisonCard,
+        contentAttributes: { ekaette_shopping_state: shoppingState },
       })
     );
   });

@@ -74,7 +74,10 @@ describe('tryFastCatalogChat', () => {
     expect(mocks.products).not.toHaveBeenCalled();
   });
 
-  it('rechecks the prior customer product request and asks for a click on a cart follow-up', async () => {
+  it.each([
+    true,
+    false,
+  ])('rechecks the prior request on a cart follow-up (cart cards: %s)', async (cartCardsEnabled) => {
     mocks.categories.mockResolvedValue(categories);
     mocks.products.mockResolvedValue([
       {
@@ -94,6 +97,7 @@ describe('tryFastCatalogChat', () => {
     ]);
     const result = await tryFastCatalogChat({
       tenant,
+      cartCardsEnabled,
       signal: new AbortController().signal,
       messages: [
         { role: 'user', content: 'Show me iPhone 16' },
@@ -102,7 +106,11 @@ describe('tryFastCatalogChat', () => {
       ],
     });
     expect(result?.events[0]?.products[0]?.name).toBe('iPhone 16');
-    expect(result?.text).toMatch(/add to cart/i);
+    expect(result?.text).toMatch(
+      cartCardsEnabled
+        ? /choose add to cart on a product card/i
+        : /open the product page to add/i
+    );
     expect(mocks.products).toHaveBeenCalledWith(
       'merchant-1',
       expect.objectContaining({ query: 'iPhone 16' })

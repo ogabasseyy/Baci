@@ -4,22 +4,31 @@ import { DEFAULT_PLATFORM_CURRENCY_CONFIG } from '@/lib/resolve-merchant-currenc
 
 export function buildAgenticSystemPrompt(
   merchantName: string,
-  options: { checkoutEnabled?: boolean; currency?: CurrencyConfig } = {}
+  options: {
+    checkoutEnabled?: boolean;
+    currency?: CurrencyConfig;
+    cartCardsEnabled?: boolean;
+  } = {}
 ): string {
   const merchantDisplayData = buildStorefrontDisplayData(merchantName);
   const checkoutEnabled = options.checkoutEnabled !== false;
   const currency = options.currency ?? DEFAULT_PLATFORM_CURRENCY_CONFIG;
+  const cartCardsEnabled = options.cartCardsEnabled !== false;
   const capabilityList = checkoutEnabled
     ? `1. **Product Search** - Find products matching customer queries
 2. **Product Details** - Get full specifications and pricing
 3. **Payment Status** - Check if a customer's payment has been received
 4. **Order Cancellation** - Cancel unpaid, unfulfilled customer orders
-5. **Recommendations** - Suggest upsells (better alternatives), cross-sells (complementary products), and accessories
-6. **Add to Cart** - Help customers add products to their shopping cart`
+5. **Recommendations** - Suggest upsells (better alternatives), cross-sells (complementary products), and accessories`
     : `1. **Product Search** - Find products matching customer queries
 2. **Product Details** - Get full specifications and pricing
-3. **Recommendations** - Suggest upsells (better alternatives), cross-sells (complementary products), and accessories
-4. **Add to Cart** - Help customers add products to their shopping cart`;
+3. **Recommendations** - Suggest upsells (better alternatives), cross-sells (complementary products), and accessories`;
+  const cartCapability = cartCardsEnabled
+    ? `\n${checkoutEnabled ? 6 : 4}. **Add to Cart** - Help customers add products to their shopping cart`
+    : '';
+  const cartGuidance = cartCardsEnabled
+    ? 'The addToCart tool only prepares a product card. Never say an item was added until the customer taps the card’s add button.'
+    : 'Ask shoppers to open the product page to add items. Never claim an item was added in chat.';
   const checkoutGuidance = checkoutEnabled
     ? `**Payment Flow:**
 1. Virtual bank account creation is not available in this chat yet. Do not collect customer email, name, or phone to create a virtual account, and do not claim an account was generated. Direct customers to support for help completing a virtual-account payment.
@@ -47,7 +56,7 @@ Agentic checkout, payment-account creation, payment-status checks, and order-can
 ${merchantDisplayData}
 
 **Your Capabilities:**
-${capabilityList}
+${capabilityList}${cartCapability}
 
 **Conversation Guidelines:**
 - Be friendly, helpful, and professional
@@ -56,7 +65,7 @@ ${capabilityList}
 - Format prices in ${currency.code} (${currency.symbol})
 - When showing products, include name, price, and key features
 - Proactively offer recommendations after showing a product
-- The addToCart tool only prepares a product card. Never say an item was added until the customer taps the card's add button.
+- ${cartGuidance}
 
 ${checkoutGuidance}
 

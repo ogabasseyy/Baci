@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-05T21:26:23Z",
-  "source_revision": "b9f08fcb8e6448589690e8abfb36a306a4efe419",
-  "evidence_digest": "950b5713d0352d2a10fb0790d9fafb1a96da244b69d413371c85e8579c683bf5",
-  "claims_digest": "8b049394bd9350a6fe63f37ad5cd275da14c52e306e25e4624875a179c1a2398",
+  "reviewed_at": "2026-12-05T21:36:28Z",
+  "source_revision": "139567a039868e87706d01b68010521153a6808d",
+  "evidence_digest": "74823535f00e29e46d2362a892b662cbc8f91d013b08070cd80be6b79535d584",
+  "claims_digest": "192adf47129aa71181fe10b4315b0b60ae8fa38f0aae5a2d8969f7ba880f6856",
   "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after the merchant-recorded difference path. No production capability promotion.",
   "capabilities": [
     {
@@ -106,7 +106,8 @@
         "supabase/migrations/20261205203648_confirm_merchant_recorded_order_deltas.sql",
         "supabase/migrations/20261205203650_guard_merchant_recorded_order_deltas.sql",
         "supabase/migrations/20261205211506_show_merchant_recorded_refunds_on_revised_invoices.sql",
-        "supabase/migrations/20261205212215_allow_journaled_refunds_on_surcharged_order_changes.sql"
+        "supabase/migrations/20261205212215_allow_journaled_refunds_on_surcharged_order_changes.sql",
+        "apps/web/src/schemas/order-amendment-document.ts"
       ]
     },
     {

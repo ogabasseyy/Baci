@@ -22,6 +22,9 @@ import { rankPhoneListings } from './rank-phone-listings';
 import { scorePhoneListing } from './score-phone-listing';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
 
+const LISTING_QUESTION =
+  /\b(?:how much|price|costs?|in stock|availability|available|(?:do|can) you (?:have|sell|carry|get)|you (?:get|dey sell)|buy)\b/i;
+
 type InspectedPhoneCard = ChatwootProductCard & {
   inventory?: { managed: boolean; quantity: number | null };
 };
@@ -200,8 +203,20 @@ export async function answerPhoneShopping(input: {
         inspect: inspectListing,
       });
       if (inspection.status === 'ambiguous' && !incomplete) {
+        const exactModel = tied.every(({ name }) =>
+          matchOgabasseyPhoneModels(name).every(
+            (match) => match.model === model
+          )
+        );
+        const canResearchModel = Boolean(topic && input.research && exactModel);
         return {
-          line: `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`,
+          line:
+            !canResearchModel || limit || LISTING_QUESTION.test(intent.latest)
+              ? `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`
+              : '',
+          ...(canResearchModel
+            ? { spec: await research(preferred), productName: preferred.name }
+            : {}),
           products: [],
         };
       }
@@ -280,7 +295,7 @@ export async function answerPhoneShopping(input: {
     for (const result of results) {
       if (result.spec) {
         lines.push(
-          `${result.spec.productName} — ${result.spec.summary}\nSource: ${result.spec.source}`
+          `${result.spec.productName}: ${result.spec.summary}\nSource: ${result.spec.source}`
         );
       } else if (result.productName) {
         lines.push(`I couldn’t verify ${topic} for ${result.productName}.`);
@@ -293,7 +308,7 @@ export async function answerPhoneShopping(input: {
   }
   return {
     events: collector.getEvents(),
-    text: lines.join('\n\n'),
+    text: lines.filter(Boolean).join('\n\n'),
     catalogChecked: results.some((result) => !result.catalogUnavailable),
     verifiedSources: results.flatMap(({ spec }) => (spec ? [spec.source] : [])),
   };

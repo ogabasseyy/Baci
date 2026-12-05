@@ -6,8 +6,11 @@ it.each([
   ['I would avoid a ', true],
   ['but not in ', true],
   ['I don’t want the ', true],
+  ["I don't want an iPhone 15 in ", true],
+  ['Please avoid the Samsung Galaxy S22 Ultra with ', true],
+  ["I don't want an iPhone 15. Show me a Galaxy S22 in ", false],
   ['I want one ', false],
   ['no problem, show me a ', false],
-])('detects the exclusion immediately before an option in %s', (prefix, excluded) => {
+])('detects the exclusion that applies to an option in %s', (prefix, excluded) => {
   expect(isPhoneOptionExcluded(prefix)).toBe(excluded);
 });

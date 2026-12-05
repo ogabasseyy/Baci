@@ -18,6 +18,13 @@ describe('buildSantaWishOfferReply', () => {
     'The iPhone 13 is available. My final would be 950 today.',
     'There are 2 phones available for ₦950.',
     '99.50',
+    'I can do N95000 for you!',
+    'Sure, N95,000 works!',
+    'Sure, NGN95000 works!',
+    'How about USD500?',
+    'I can give you the phone for ninety thousand.',
+    'How about two hundred thousand?',
+    'Xiaomi 14 for 950?',
   ])('does not surface the unverified short proposal %s', (reply) => {
     const result = buildSantaWishOfferReply(
       { reply, offers: [], dropped: false },
@@ -39,6 +46,10 @@ describe('buildSantaWishOfferReply', () => {
     'Are you looking for 2 devices?',
     'Santa opens on December 25, 2026.',
     'What about 25 December if you can collect it?',
+    'Ho ho ho! We carry the Xiaomi 14 and Tecno Camon 30 — tell me your budget!',
+    'Offers stay valid for 24 hours!',
+    'Looking at the Redmi Note 13 or Infinix Hot 40?',
+    'It has a 5000 mAh battery and 120 Hz display.',
   ])('keeps the non-price follow-up %s', (reply) => {
     const result = buildSantaWishOfferReply(
       { reply, offers: [], dropped: false },

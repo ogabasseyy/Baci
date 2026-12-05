@@ -78,6 +78,33 @@ describe('santaProductLookupResponseSchema', () => {
     ).toBeNull();
   });
 
+  it('preserves optional variant and minimum order quantity fields', () => {
+    expect(
+      santaProductLookupResponseSchema.parse({
+        product: {
+          ...product,
+          has_variants: false,
+          minimum_order_quantity: 2,
+        },
+      }).product
+    ).toMatchObject({
+      has_variants: false,
+      minimum_order_quantity: 2,
+    });
+
+    expect(
+      santaProductLookupResponseSchema.safeParse({
+        product: { ...product, has_variants: 'no' },
+      }).success
+    ).toBe(false);
+
+    expect(
+      santaProductLookupResponseSchema.safeParse({
+        product: { ...product, minimum_order_quantity: -1 },
+      }).success
+    ).toBe(false);
+  });
+
   it('rejects payloads with invalid product data', () => {
     expect(
       santaProductLookupResponseSchema.safeParse({

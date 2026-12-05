@@ -1,6 +1,6 @@
 'use client';
 
-import type { CartErrorCode } from '@baci/shared/cart';
+import type { CartErrorCode, CartSnapshot } from '@baci/shared/cart';
 import { useEffect } from 'react';
 import { reportCartCookieStorageFailure } from './cart-cookie-storage-failure';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
@@ -13,6 +13,7 @@ import {
   fetchSharedCartSnapshot,
   sendSharedCartCommand,
 } from './shared-cart-client';
+import { MAX_CONFLICT_ATTEMPTS } from './shared-cart-display';
 import {
   backoffMs,
   buildCommand,
@@ -115,6 +116,15 @@ export function useCartSendQueue(
           rejectSanta();
           finishImportOp(pending.operationId, { code, ok: false });
         }
+      };
+      const recordConflict = (snapshot: CartSnapshot) => {
+        dispatch({
+          generation,
+          operationId: pending.operationId,
+          snapshot,
+          type: 'command/conflict',
+        });
+        if (pending.attempts + 1 > MAX_CONFLICT_ATTEMPTS) rejectSanta();
       };
       const experience = experienceEntriesRef?.current.get(pending.operationId);
       const observer = createExperienceQueueObserver(experience, {
@@ -231,12 +241,7 @@ export function useCartSendQueue(
           return;
         }
         if (result.snapshot) {
-          dispatch({
-            generation,
-            operationId: pending.operationId,
-            snapshot: result.snapshot,
-            type: 'command/conflict',
-          });
+          recordConflict(result.snapshot);
           return;
         }
         const fresh = await fetchSharedCartSnapshot(
@@ -244,23 +249,11 @@ export function useCartSendQueue(
           optionsRef.current.merchantSlug
         );
         if (generationRef.current !== generation) return;
-        dispatch(
-          fresh.ok
-            ? {
-                generation,
-                operationId: pending.operationId,
-                snapshot: fresh.snapshot,
-                type: 'command/conflict',
-              }
-            : {
-                code: fresh.code,
-                generation,
-                operationId: pending.operationId,
-                retryable: fresh.retryable,
-                type: 'command/failed',
-              }
-        );
-        if (!fresh.ok && !fresh.retryable) rejectSanta();
+        if (fresh.ok) {
+          recordConflict(fresh.snapshot);
+        } else {
+          failCommand(fresh.code, fresh.retryable);
+        }
         return;
       }
       failCommand(result.code, result.retryable);

@@ -7,6 +7,7 @@ import {
   fetchSharedCartSnapshot,
   sendSharedCartCommand,
 } from './shared-cart-client';
+import { MAX_CONFLICT_ATTEMPTS } from './shared-cart-display';
 import { StorefrontCartProvider } from './storefront-cart-provider';
 import {
   createLocalStorageMock,
@@ -260,4 +261,40 @@ it.each([
   if (change === 'unchanged line' || change === 'missing conflict snapshot') {
     expect(result.current.cart.map((line) => line.id)).toEqual(['other']);
   }
+});
+
+it('settles Santa as rejected once when version conflicts exceed MAX_CONFLICT_ATTEMPTS', async () => {
+  mockAdoptedProviderCart([], 3);
+  const { result } = renderHook(() => useCart(), { wrapper });
+  await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(3));
+  vi.mocked(sendSharedCartCommand).mockResolvedValue({
+    ok: false,
+    code: 'version_conflict',
+    retryable: false,
+    snapshot: makeProviderSnapshot({ version: 4, lines: [] }),
+  });
+  const product = { ...makeProviderProduct(), max_discount_percentage: 2 };
+  const onSettled = vi.fn();
+  act(() => {
+    result.current.addToCart(product, 1, {
+      santaOffer: {
+        productId: product.id,
+        slug: 'phone',
+        name: product.name,
+        catalogPrice: 100,
+        grantedPrice: 98,
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        onSettled,
+      },
+    });
+  });
+  await waitFor(() =>
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith('rejected')
+  );
+  expect(sendSharedCartCommand).toHaveBeenCalledTimes(
+    MAX_CONFLICT_ATTEMPTS + 1
+  );
+  expect(result.current.syncStatus).toBe('error');
+  expect(result.current.syncError).toBe('version_conflict');
 });

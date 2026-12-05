@@ -14,11 +14,11 @@ const LEGACY_OFFER_REPLY =
   'Santa found an offer for you. Open Santa on this store’s website to see the checkout price.';
 
 const explicitDealTerms =
-  /\p{Sc}|\b(?:naira|kobo|dollars?|pounds?|euros?|ngn|usd|gbp|eur|free|discounts?|half[- ]price|cost price)\b|\b\d+(?:[.,]\d+)?\s*(?:%|k\b)/iu;
+  /\p{Sc}|\b(?:naira|kobo|dollars?|pounds?|euros?|ngn|usd|gbp|eur|free|discounts?|half[- ]price|cost price)\b|(?:^|[^\p{L}])(?:ngn|usd|gbp|eur)\s*\d|(?:^|[^\p{L}])n\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*(?:%|k\b)|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\s]+(?:one|two|three|four|five|six|seven|eight|nine))?\s+(?:hundred\s+)?(?:thousand|million)\b/iu;
 const productModelNumber =
-  /\b(?:AirPods|Galaxy|iPad|iPhone|MacBook(?:\s+(?:Air|Pro))?|Pixel|PlayStation|Surface(?:\s+Pro)?)\s+\d{1,2}\b/giu;
+  /\b(?:AirPods(?:\s+(?:Pro|Max))?|Apple\s+Watch(?:\s+(?:Series|Ultra|SE))?|Galaxy(?:\s+(?:Tab|Watch|Buds|Note|Fold|Flip))?|Honor(?:\s+(?:Magic|Pad|X))?|Infinix(?:\s+(?:Hot|Note|Zero|Smart|GT))?|iPad(?:\s+(?:Air|Mini|Pro))?|iPhone|MacBook(?:\s+(?:Air|Pro))?|Nintendo\s+Switch|Nokia|OnePlus(?:\s+(?:Nord|Pad|Open))?|Oppo(?:\s+(?:Find|Reno))?|Pixel(?:\s+(?:Pro|Fold|Watch|Buds))?|PlayStation|PS|Redmi(?:\s+(?:Note|Pad))?|Surface(?:\s+(?:Pro|Laptop|Go))?|Tecno(?:\s+(?:Camon|Spark|Phantom|Pova|Pop))?|Vivo(?:\s+[VYXT])?|Xiaomi(?:\s+(?:Pad|Mix))?)\s+\d{1,2}\b/giu;
 const measurementOrQuantity =
-  /\b\d+(?:[.,]\d+)*\s*(?:cm|mm|GB|TB|inches?|devices?|items?|units?|phones?|laptops?|tablets?|pieces?|days?|weeks?|months?|years?)\b/giu;
+  /\b\d+(?:[.,]\d+)*\s*(?:cm|mm|GB|TB|W|mAh|Hz|MP|inches?|devices?|items?|units?|phones?|laptops?|tablets?|pieces?|hours?|minutes?|mins?|days?|weeks?|months?|years?)\b/giu;
 const month =
   '(?:January|February|March|April|May|June|July|August|September|October|November|December)';
 const day = '(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?';

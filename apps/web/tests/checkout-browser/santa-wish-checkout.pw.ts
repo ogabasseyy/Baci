@@ -22,6 +22,7 @@ const product = {
   merchant_id: merchant.id,
   images: ['/phone.svg'],
   max_discount_percentage: 2,
+  sku: 'TEST-SKU-1',
 };
 const quote = `Santa's price for ${product.name} is ₦98,500.`;
 
@@ -235,6 +236,8 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
   await proceed.click();
   const summary = page.getByRole('heading', { name: 'Order Summary' });
   await expect(summary).toBeVisible();
+  await expect(page.getByLabel('Discount code')).toHaveCount(0);
+  await expect(page.getByPlaceholder('Enter discount code')).toHaveCount(0);
   const desktopSummary = summary.locator('..');
   await expect(
     desktopSummary.getByText(product.name, { exact: true })

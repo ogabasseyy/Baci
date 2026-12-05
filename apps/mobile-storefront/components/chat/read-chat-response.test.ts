@@ -1,10 +1,18 @@
 import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
-import { describe, expect, it, jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/components/chat/constants';
 import {
   readChatResponseText,
   readSantaWishResponse,
 } from '@/components/chat/read-chat-response';
+import { logger } from '@/lib/logger';
 
 describe('readChatResponseText', () => {
   it('returns response.text for mobile-safe plain text handling', async () => {
@@ -140,23 +148,51 @@ describe('readSantaWishResponse', () => {
     expect(text).not.toHaveBeenCalled();
   });
 
-  it('rejects a verified reply before parsing when it exceeds the byte limit', async () => {
+  let warnSpy: ReturnType<typeof jest.spyOn>;
+
+  beforeEach(() => {
+    warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+
+  it('falls back and logs a warning before parsing when a verified reply exceeds the byte limit', async () => {
     const response = new Response('x'.repeat(256_001), { headers });
 
-    await expect(readSantaWishResponse(response, merchantSlug)).rejects.toThrow(
-      'Santa reply exceeded the body size limit'
+    await expect(
+      readSantaWishResponse(response, merchantSlug)
+    ).resolves.toEqual({
+      merchantSlug,
+      text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      offers: [],
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      'ChatWidget',
+      'Santa offer reply rejected',
+      { merchantSlug, reason: 'body_size_limit' }
     );
   });
 
-  it('rejects malformed JSON from the matching storefront', async () => {
+  it('falls back and logs a warning for malformed JSON from the matching storefront', async () => {
     const response = new Response('{', { headers });
 
     await expect(
       readSantaWishResponse(response, merchantSlug)
-    ).rejects.toMatchObject({ name: 'SyntaxError' });
+    ).resolves.toEqual({
+      merchantSlug,
+      text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      offers: [],
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      'ChatWidget',
+      'Santa offer reply rejected',
+      { merchantSlug, reason: 'invalid_json' }
+    );
   });
 
-  it('rejects JSON with an invalid offer even when the headers match', async () => {
+  it('falls back and logs a warning for JSON with an invalid offer even when the headers match', async () => {
     const invalid = JSON.stringify({
       reply: 'Santa found a deal!',
       offers: [{ ...offer, grantedPrice: -1 }],
@@ -164,6 +200,15 @@ describe('readSantaWishResponse', () => {
 
     await expect(
       readSantaWishResponse(new Response(invalid, { headers }), merchantSlug)
-    ).rejects.toThrow('Invalid Santa offer reply');
+    ).resolves.toEqual({
+      merchantSlug,
+      text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      offers: [],
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      'ChatWidget',
+      'Santa offer reply rejected',
+      { merchantSlug, reason: 'invalid_schema' }
+    );
   });
 });

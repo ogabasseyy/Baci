@@ -7,7 +7,7 @@ import { getMerchantCartState } from '@/hooks/cart/merchant-cart-storage';
 import { canAddSantaOffer } from '@/hooks/cart/santa-offer-add';
 import { useCart } from '@/hooks/use-cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import type { Product } from '@/lib/products';
+import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
 import { readSantaMerchantSlug } from './read-santa-merchant-slug';
 import {
   SantaChatAvailabilityError,
@@ -28,6 +28,7 @@ export function useSantaChat(storefrontSlug?: string) {
   const [error, setError] = useState<string | null>(null);
   const [cartNotification, setCartNotification] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
   const abortControllerRef = useRef<AbortController | null>(null);
   const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -50,7 +51,9 @@ export function useSantaChat(storefrontSlug?: string) {
 
   // Cleanup abort/timers on unmount
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       abortControllerRef.current?.abort();
       if (notificationTimerRef.current)
         clearTimeout(notificationTimerRef.current);
@@ -76,7 +79,6 @@ export function useSantaChat(storefrontSlug?: string) {
     offer: SantaWishOffer,
     replyMerchantSlug: string
   ) => {
-    const requestSignal = abortControllerRef.current?.signal;
     const changedNotice =
       'Santa’s offer is no longer available. Ask Santa for a fresh price.';
     if (
@@ -99,7 +101,7 @@ export function useSantaChat(storefrontSlug?: string) {
         signal: AbortSignal.timeout(8000),
       });
 
-      if (requestSignal?.aborted) return;
+      if (!isMountedRef.current) return;
       if (!response.ok) {
         showNotification(changedNotice);
         return;
@@ -117,12 +119,15 @@ export function useSantaChat(storefrontSlug?: string) {
         return;
       }
 
-      const { currency, product } = (await response.json()) as {
-        currency: string;
-        product: (Product & { max_discount_percentage?: number }) | null;
-      };
-
-      if (requestSignal?.aborted) return;
+      const parsedPayload = santaProductLookupResponseSchema.safeParse(
+        await response.json()
+      );
+      if (!isMountedRef.current) return;
+      if (!parsedPayload.success) {
+        showNotification(changedNotice);
+        return;
+      }
+      const { currency, product } = parsedPayload.data;
       if (
         !product ||
         product.id !== offer.productId ||
@@ -158,7 +163,7 @@ export function useSantaChat(storefrontSlug?: string) {
       }
 
       const onSettled = (outcome: 'applied' | 'rejected') => {
-        if (requestSignal?.aborted) return;
+        if (!isMountedRef.current) return;
         showNotification(
           outcome === 'applied'
             ? `Check your cart for Santa’s price on ${offer.name}.`
@@ -172,7 +177,7 @@ export function useSantaChat(storefrontSlug?: string) {
       });
       if (!sharedCartEnabled || outcome === 'rejected') onSettled(outcome);
     } catch (err) {
-      if (!requestSignal?.aborted) {
+      if (isMountedRef.current) {
         console.error('[Santa Cart] Error adding to cart:', err);
         showNotification(changedNotice);
       }

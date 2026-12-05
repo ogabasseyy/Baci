@@ -11,6 +11,7 @@ import {
   getPickupStationMode,
   isProviderStationPickupQuote,
 } from './checkout-station-pickup';
+import { hasNegotiatedCheckoutItem } from './has-negotiated-checkout-item';
 import type { ShippingQuote } from './types';
 import { useCheckoutPaymentController } from './use-checkout-payment-controller';
 
@@ -78,6 +79,7 @@ export function useCheckoutScreenPayment({
   const merchantSlug = merchant?.slug;
   const merchantCountry = merchant?.country;
   const currency = merchant?.payout_currency;
+  const hasNegotiatedItems = hasNegotiatedCheckoutItem(items);
   const shouldCheckDestination = Boolean(
     podEligible && !podLoading && deliveryMethod && items.length > 0
   );
@@ -104,7 +106,7 @@ export function useCheckoutScreenPayment({
     merchantSlug,
     podMasterEnabled: shouldCheckDestination,
     currency,
-    discountAmount: appliedDiscountAmount,
+    discountAmount: hasNegotiatedItems ? 0 : appliedDiscountAmount,
     destination: shouldCheckDestination
       ? {
           deliveryMethod: effectivePodDeliveryMethod,
@@ -135,7 +137,11 @@ export function useCheckoutScreenPayment({
 
   const assuranceFee = calculateCheckoutAssuranceFee(items);
   const paymentController = useCheckoutPaymentController({
-    ...(appliedDiscountCode !== undefined ? { appliedDiscountCode } : {}),
+    ...(appliedDiscountCode !== undefined
+      ? {
+          appliedDiscountCode: hasNegotiatedItems ? null : appliedDiscountCode,
+        }
+      : {}),
     assuranceFee,
     customerId,
     customerPhone,
@@ -169,6 +175,7 @@ export function useCheckoutScreenPayment({
     assuranceFee,
     availablePaymentMethods,
     displayTotal,
+    hasNegotiatedItems,
     orderTotals,
     paymentController,
     paymentSettings,

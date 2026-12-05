@@ -2,7 +2,24 @@ import {
   SANTA_WISH_OFFER_MEDIA_TYPE,
   santaWishOfferReplySchema,
 } from '@baci/shared/lib/santa-wish-offer';
+import { createLogger } from '@/lib/logger';
 import { SANTA_MERCHANT_SLUG_HEADER } from './constants';
+
+const log = createLogger('ChatWidget');
+const SANTA_UNCONFIRMED_OFFER_REPLY =
+  'Santa couldn’t confirm an offer. Please try your wish again.';
+
+function rejectSantaWishResponse(
+  merchantSlug: string,
+  reason: 'body_size_limit' | 'invalid_json' | 'invalid_schema'
+) {
+  log.warn('Santa offer reply rejected', { merchantSlug, reason });
+  return {
+    merchantSlug,
+    text: SANTA_UNCONFIRMED_OFFER_REPLY,
+    offers: [],
+  };
+}
 
 type ChatResponseBody = {
   headers?: Pick<Headers, 'get'>;
@@ -80,16 +97,28 @@ export async function readSantaWishResponse(
   ) {
     return {
       merchantSlug,
-      text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      text: SANTA_UNCONFIRMED_OFFER_REPLY,
       offers: [],
     };
   }
 
   const body = await readChatResponseText(response);
-  if (body === null)
-    throw new Error('Santa reply exceeded the body size limit');
-  const parsed = santaWishOfferReplySchema.safeParse(JSON.parse(body));
-  if (!parsed.success) throw new Error('Invalid Santa offer reply');
+  if (body === null) {
+    return rejectSantaWishResponse(merchantSlug, 'body_size_limit');
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch {
+    return rejectSantaWishResponse(merchantSlug, 'invalid_json');
+  }
+
+  const parsed = santaWishOfferReplySchema.safeParse(raw);
+  if (!parsed.success) {
+    return rejectSantaWishResponse(merchantSlug, 'invalid_schema');
+  }
+
   return {
     merchantSlug,
     text: parsed.data.reply.trim(),

@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCartCheckoutSnapshot } from '@/hooks/use-cart-checkout-snapshot';
 import { getCartItemEffectivePrice } from '@/lib/cart-pricing';
 import type { CheckoutPrizeSimulation } from './checkout-prize-simulation.types';
+import { hasNegotiatedCheckoutItem } from './has-negotiated-checkout-item';
 import { useCheckoutDisplayCart } from './use-checkout-display-cart';
 import { useCheckoutPodScope } from './use-checkout-pod-scope';
 
@@ -36,7 +37,9 @@ export function useCheckoutScopedCart({
     groupParam,
     clearCart: clearFullCart,
     removeItem,
-    appliedDiscountAmount,
+    appliedDiscountAmount: hasNegotiatedCheckoutItem(fullItems)
+      ? 0
+      : appliedDiscountAmount,
     currency,
     merchantId,
     merchantSlug,

@@ -28,8 +28,31 @@ export function sanitizeCartItems(
 /**
  * Calculates the total of the cart, taking into account negotiated price (if entitled) and quantity-aware assurance fees.
  */
-export function isQuizVoucherCartItem(item: CartItem): boolean {
+export function isQuizVoucherCartItem(
+  item: Pick<CartItem, 'quizAwardId' | 'quizVoucherToken'>
+): boolean {
   return Boolean(item.quizAwardId && item.quizVoucherToken);
+}
+
+export function hasNegotiatedCheckoutItem(
+  items: readonly Pick<
+    CartItem,
+    | 'negotiatedPrice'
+    | 'negotiationStatus'
+    | 'price'
+    | 'quizAwardId'
+    | 'quizVoucherToken'
+  >[]
+): boolean {
+  return items.some(
+    (item) =>
+      !isQuizVoucherCartItem(item) &&
+      (item.negotiationStatus === 'accepted' ||
+        (item.negotiatedPrice != null &&
+          item.negotiationStatus !== 'pending' &&
+          item.negotiationStatus !== 'rejected' &&
+          item.negotiatedPrice !== item.price))
+  );
 }
 
 export function getCartItemCheckoutUnitPrice(item: CartItem): number {

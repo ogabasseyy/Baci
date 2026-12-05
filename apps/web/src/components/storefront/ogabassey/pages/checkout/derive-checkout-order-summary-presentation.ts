@@ -41,6 +41,7 @@ interface DeriveCheckoutOrderSummaryPresentationInput {
   productIds: string[];
   resumeOrderId: string | null;
   hasResumedOrder: boolean;
+  hasNegotiatedItems?: boolean;
 }
 
 /**
@@ -71,6 +72,7 @@ export function deriveCheckoutOrderSummaryPresentation({
   productIds,
   resumeOrderId,
   hasResumedOrder,
+  hasNegotiatedItems = false,
 }: DeriveCheckoutOrderSummaryPresentationInput) {
   const confirmedRedvault =
     paymentMethod === 'uba_redvault' && redvaultOrderReady
@@ -151,7 +153,8 @@ export function deriveCheckoutOrderSummaryPresentation({
     showMobile: paymentMethod !== 'uba_redvault',
     discount: {
       visible:
-        display.hasCheckoutCartItems || (!resumeOrderId && !hasResumedOrder),
+        !hasNegotiatedItems &&
+        (display.hasCheckoutCartItems || (!resumeOrderId && !hasResumedOrder)),
       merchantId,
       cartTotal: display.effectiveCheckoutCartTotal,
       currencyCountryCode: merchantCountry,

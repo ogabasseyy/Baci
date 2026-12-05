@@ -19,6 +19,8 @@ const santaLookupProductSchema = z.object({
   merchant_id: z.string().min(1),
   stock: z.number().finite().nonnegative(),
   manage_stock: z.boolean(),
+  has_variants: z.boolean().optional(),
+  minimum_order_quantity: z.number().int().nonnegative().optional(),
   brand: z.string(),
   sku: z.string(),
   gtin: z.string(),

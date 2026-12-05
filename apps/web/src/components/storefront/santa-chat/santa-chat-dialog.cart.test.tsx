@@ -117,6 +117,32 @@ function verifiedOffer() {
   };
 }
 
+function validLookupProduct(
+  productTenant: string,
+  lookup: Record<string, unknown> = {}
+) {
+  return {
+    id: productId,
+    merchant_id: productTenant,
+    slug: 'phone',
+    name: 'Phone',
+    description: 'A phone',
+    price: 450_000,
+    max_discount_percentage: 2,
+    image: 'https://img/phone.jpg',
+    imageLarge: 'https://img/phone-large.jpg',
+    imageHint: 'Phone',
+    status: 'active',
+    manage_stock: true,
+    stock: 5,
+    brand: 'Acme',
+    sku: 'SKU-1',
+    gtin: '',
+    mpn: '',
+    ...lookup,
+  };
+}
+
 function startWish({
   tenant = 'winter-store',
   productTenant = tenant,
@@ -125,6 +151,7 @@ function startWish({
   currency = 'NGN',
   legacy = false,
   attested = true,
+  followUpReply,
 }: {
   tenant?: string;
   productTenant?: string;
@@ -133,12 +160,23 @@ function startWish({
   currency?: string;
   legacy?: boolean;
   attested?: boolean;
+  followUpReply?: { reply: string; offers: ReturnType<typeof verifiedOffer>[] };
 } = {}) {
+  let chatCalls = 0;
   const fetched = vi.fn(async (input: RequestInfo | URL) => {
     if (String(input) === '/api/chat/santa') {
+      chatCalls += 1;
       const headers: Record<string, string> = attested
         ? { [SANTA_MERCHANT_SLUG_HEADER]: tenant }
         : {};
+      if (chatCalls > 1 && followUpReply) {
+        return Response.json(followUpReply, {
+          headers: {
+            ...headers,
+            'Content-Type': SANTA_WISH_OFFER_MEDIA_TYPE,
+          },
+        });
+      }
       return legacy
         ? new Response(
             'Santa offers Phone for ₦445,000!\nACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:445000',
@@ -158,17 +196,7 @@ function startWish({
       return Response.json(
         {
           currency,
-          product: {
-            id: productId,
-            merchant_id: productTenant,
-            slug: 'phone',
-            name: 'Phone',
-            price: 450_000,
-            manage_stock: true,
-            stock: 5,
-            max_discount_percentage: 2,
-            ...lookup,
-          },
+          product: validLookupProduct(productTenant, lookup),
         },
         { headers: { [SANTA_MERCHANT_SLUG_HEADER]: productTenant } }
       );
@@ -324,5 +352,41 @@ describe('SantaChatDialog verified cart offers', () => {
     expect(screen.queryByText(/ACTION:ADD_TO_CART/)).not.toBeInTheDocument();
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(cartMocks.addToCart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { price: '450000' },
+    { status: undefined },
+  ])('rejects malformed product lookup payloads (%o) without adding to cart', async (lookup) => {
+    startWish({ lookup });
+
+    await screen.findByText(/Ask Santa for a fresh price/);
+    expect(cartMocks.addToCart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['rejected', /Could not add Santa’s offer for Phone/],
+    ['applied', 'Check your cart for Santa’s price on Phone.'],
+  ] as const)('keeps showing the %s settlement notification after sending a second chat message', async (outcome, expectedNotice) => {
+    cartMocks.sharedCartEnabled = true;
+    startWish({
+      followUpReply: { reply: 'Anything else?', offers: [] },
+    });
+
+    await screen.findByText('Checking Santa’s price in your cart…');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send wish' })).toBeEnabled()
+    );
+
+    // Sending another message aborts the previous chat request controller;
+    // the in-flight Santa cart settlement callback must still notify.
+    fireEvent.click(screen.getByRole('button', { name: 'Send wish' }));
+    await screen.findByText('Anything else?');
+
+    act(() => {
+      const [, , options] = cartMocks.addToCart.mock.calls[0] ?? [];
+      options.santaOffer.onSettled(outcome);
+    });
+    expect(screen.getByText(expectedNotice)).toBeVisible();
   });
 });

@@ -249,10 +249,28 @@ describe('useChat state and suggestions', () => {
 
     await act(async () => result.current.handleSend('Add the phone'));
 
-    await waitFor(() =>
-      expect(result.current.messages.at(-1)?.text).toContain(
-        'workshop is a bit busy'
-      )
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages.at(-1)?.text).toBe(
+      'Santa couldn’t confirm an offer. Please try your wish again.'
+    );
+    expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
+  });
+
+  it('shows a safe retry when a matching storefront returns malformed Santa JSON', async () => {
+    global.fetch = jest.fn().mockResolvedValue(
+      makeMockResponse('{', true, {
+        'content-type': 'application/vnd.baci.santa-offer+json',
+        [SANTA_MERCHANT_SLUG_HEADER]: 'ogabassey',
+      })
+    );
+    mockChatState.isChatOpen = true;
+    const { result } = renderHook(() => useChat(true));
+
+    await act(async () => result.current.handleSend('Add the phone'));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages.at(-1)?.text).toBe(
+      'Santa couldn’t confirm an offer. Please try your wish again.'
     );
     expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
   });

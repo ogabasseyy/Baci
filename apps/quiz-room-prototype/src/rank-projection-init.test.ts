@@ -67,6 +67,8 @@ it.each([
     let result = await init();
     if (failure) {
       expect(result.status).toBe(503);
+      expect(result.headers.get('Retry-After')).toBe('5');
+      expect(result.headers.get('Cache-Control')).toBe('no-store');
       expect(await result.json()).toMatchObject({
         code: 'QUIZ_RANK_PROJECTION_PENDING',
       });

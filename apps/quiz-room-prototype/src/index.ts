@@ -1657,10 +1657,15 @@ export default {
               ? { status: started.status }
               : { failure: 'transport' }),
           });
-          throw new QuizRoomError(
-            'QUIZ_RANK_PROJECTION_PENDING',
-            'Unable to initialize quiz rankings',
-            503
+          return withPublicationRetryGuidance(
+            jsonResponse(
+              {
+                code: 'QUIZ_RANK_PROJECTION_PENDING',
+                error: 'Unable to initialize quiz rankings',
+              },
+              503
+            ),
+            '5'
           );
         }
         return jsonResponse(result);

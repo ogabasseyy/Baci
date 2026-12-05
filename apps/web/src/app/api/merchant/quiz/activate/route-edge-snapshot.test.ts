@@ -182,6 +182,7 @@ describe('POST /api/merchant/quiz/activate edge snapshot scheduling', () => {
     await scheduled[0]?.();
     expect(mockLogWarning).toHaveBeenCalledWith({
       event: 'quiz_edge_events_snapshot_activate_error',
+      message: 'Best-effort edge events snapshot sync failed on activation',
       merchantId: 'merchant-1',
       reason: 'snapshot_query_failed',
     });

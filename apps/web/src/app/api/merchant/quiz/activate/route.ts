@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
         }
         logger.warn({
           event: 'quiz_edge_events_snapshot_activate_error',
+          message: 'Best-effort edge events snapshot sync failed on activation',
           merchantId: context.merchantId,
           reason: reason ?? 'unknown_failure',
         });

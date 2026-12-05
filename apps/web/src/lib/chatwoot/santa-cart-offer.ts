@@ -99,14 +99,19 @@ function readOffers(
 ): ChatSantaOffer[] {
   const offers = messages
     // Only the assistant bot's public messages can carry an offer: a shopper's
-    // or a staff member's message never does.
-    .filter(
-      (message) =>
+    // or a staff member's message never does. Use the provider's issuance
+    // time so January grace applies only to a still-valid December offer.
+    .filter((message) => {
+      const issuedAt = message.created_at * 1000;
+      return (
         message.message_type === OUTGOING &&
         message.private !== true &&
         message.sender?.type === 'agent_bot' &&
-        now - message.created_at * 1000 <= OFFER_LIFETIME_MS
-    )
+        issuedAt <= now &&
+        now - issuedAt <= OFFER_LIFETIME_MS &&
+        isDecemberInLagos(new Date(issuedAt))
+      );
+    })
     .flatMap((message) => {
       const attributes = message.content_attributes;
       if (!attributes || typeof attributes !== 'object') return [];

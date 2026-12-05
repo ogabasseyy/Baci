@@ -1,8 +1,9 @@
 import { jest } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { ChatModal } from './ChatModal';
 import { ChatWidget } from './ChatWidget';
+import type { ChatMessage } from './types';
 import { useChat } from './use-chat';
 
 const mockUsePathname = jest.fn(() => '/quiz');
@@ -96,19 +97,28 @@ jest.mock('./constants', () => ({
 jest.mock('./styles', () => ({
   styles: new Proxy({}, { get: () => ({}) }),
 }));
-jest.mock('./use-chat', () => ({
-  useChat: jest.fn(() => ({
-    flatListRef: { current: null },
-    handleSend: jest.fn(),
-    handleSuggestionPress: jest.fn(),
-    input: '',
-    inputRef: { current: null },
-    isLoading: false,
-    messages: [],
-    scrollToBottom: jest.fn(),
-    setInput: jest.fn(),
-  })),
-}));
+jest.mock('./use-chat', () => {
+  const { useState } = jest.requireActual<typeof import('react')>('react');
+  return {
+    useChat: jest.fn(() => {
+      const [messages, setMessages] = useState<ChatMessage[]>([]);
+      return {
+        flatListRef: { current: null },
+        handleSend: (text: string) =>
+          setMessages([
+            { id: text, role: 'user', text, timestamp: new Date() },
+          ]),
+        handleSuggestionPress: jest.fn(),
+        input: '',
+        inputRef: { current: null },
+        isLoading: false,
+        messages,
+        scrollToBottom: jest.fn(),
+        setInput: jest.fn(),
+      };
+    }),
+  };
+});
 jest.mock('./use-draggable-fab', () => ({
   useDraggableFab: jest.fn(() => ({
     composedGesture: null,
@@ -166,6 +176,12 @@ describe('ChatWidget route visibility', () => {
 });
 
 describe('Ogabassey holiday chat', () => {
+  const chatProps = () => {
+    const props = jest.mocked(ChatModal).mock.lastCall?.[0];
+    if (!props) throw new Error('Chat modal did not render');
+    return props;
+  };
+
   beforeEach(() => {
     jest.useFakeTimers();
     mockUsePathname.mockReturnValue('/santa');
@@ -205,6 +221,40 @@ describe('Ogabassey holiday chat', () => {
     mockChatMode = 'wish';
     rerender(<ChatWidget />);
     expect(useChat).toHaveBeenLastCalledWith(true);
+  });
+
+  it('starts with fresh history when switching between enquiry and wish endpoints', () => {
+    jest.setSystemTime(new Date('2026-12-24T23:00:00Z'));
+    mockIsChatOpen = true;
+    const { rerender } = render(<ChatWidget />);
+    act(() => chatProps().onSend('Ordinary enquiry'));
+    expect(chatProps().messages[0]?.text).toBe('Ordinary enquiry');
+
+    mockChatMode = 'wish';
+    rerender(<ChatWidget />);
+    expect(chatProps()).toMatchObject({ santaMode: true, messages: [] });
+    act(() => chatProps().onSend('Christmas wish'));
+    expect(chatProps().messages[0]?.text).toBe('Christmas wish');
+
+    mockChatMode = 'assistant';
+    rerender(<ChatWidget />);
+    expect(chatProps()).toMatchObject({ santaMode: false, messages: [] });
+  });
+
+  it('clears the wish history when a mounted chat reaches the end of the wish window', () => {
+    jest.setSystemTime(new Date('2026-12-31T22:59:59Z'));
+    mockIsChatOpen = true;
+    mockChatMode = 'wish';
+    render(<ChatWidget />);
+    act(() => chatProps().onSend('Christmas wish'));
+    expect(chatProps()).toMatchObject({
+      santaMode: true,
+      messages: [{ text: 'Christmas wish' }],
+    });
+
+    act(() => jest.advanceTimersByTime(1_000));
+
+    expect(chatProps()).toMatchObject({ santaMode: false, messages: [] });
   });
 
   it('opens ordinary chat for a Savings enquiry without putting its FAB on Wallet screens', () => {

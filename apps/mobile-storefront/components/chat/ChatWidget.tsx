@@ -273,6 +273,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   return (
     <>
       {launcher}
+      {/* Remount on a mode change or wish expiry so one endpoint never receives the other's in-memory turns. */}
       <ChatConversation
         key={santaMode ? 'wish' : 'assistant'}
         hidden={shouldHide && !showSavingsEnquiry}

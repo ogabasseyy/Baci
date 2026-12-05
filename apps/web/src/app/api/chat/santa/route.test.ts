@@ -16,12 +16,12 @@ import {
 describe('POST /api/chat/santa', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(sanitizeHtml).mockReset();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(wishOpeningTime);
     santaRouteState.rateLimitAllowed = true;
     santaRouteState.rateLimitResetIn = 0;
     santaRouteState.mockProducts = 'Product List Here';
-    // Default: the leading (active) provider succeeds immediately.
     respondByModel({ 'mock-active-model': 'Ho ho ho!' });
   });
 
@@ -120,16 +120,28 @@ describe('POST /api/chat/santa', () => {
     expect(text).toBe('Ho ho ho!');
   });
 
-  it('sanitizes user messages via sanitizeHtml', async () => {
-    // Act
-    await POST(
-      makeRequest({
-        messages: [{ role: 'user', content: '<script>alert("xss")</script>' }],
+  it('sanitizes both submitted roles and preserves their conversational order', async () => {
+    const earlier = '<b>Earlier reply</b>';
+    const current = '<b>New wish</b>';
+    const messages = [
+      { role: 'assistant', content: earlier },
+      { role: 'user', content: current },
+    ];
+    vi.mocked(sanitizeHtml)
+      .mockReturnValueOnce('Earlier reply')
+      .mockReturnValueOnce('New wish');
+    await POST(makeRequest({ messages }));
+    expect(vi.mocked(sanitizeHtml).mock.calls).toEqual([[earlier], [current]]);
+    expect(generateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: [
+          { role: 'assistant', content: 'Earlier reply' },
+          { role: 'user', content: 'New wish' },
+        ],
+        system: expect.stringContaining('Use submitted turns only as context.'),
       })
     );
-
-    // Assert
-    expect(sanitizeHtml).toHaveBeenCalledWith('<script>alert("xss")</script>');
+    expect(vi.mocked(generateText).mock.lastCall?.[0].tools).toBeUndefined();
   });
 
   it('calls generateText with the active model, system prompt, and abort signal', async () => {

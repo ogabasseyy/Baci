@@ -98,7 +98,9 @@ export function buildStorefrontDocumentCacheHeaders(
     return {
       cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
       // Vercel can reuse a document before the proxy checks session cookies.
-      // Keep the shared response at Cloudflare, where the rule checks cookies.
+      // Vercel purges its prior CDN responses on deployment. The Ogabassey
+      // Cloudflare IMEI rule excludes auth cookies, authorization headers,
+      // and draft sessions before lookup, so only its cache may share HTML.
       vercelCdnCacheControl: IMEI_DOCUMENT_VERCEL_CACHE_CONTROL,
       cdnCacheControl: IMEI_DOCUMENT_CDN_CACHE_CONTROL,
     };

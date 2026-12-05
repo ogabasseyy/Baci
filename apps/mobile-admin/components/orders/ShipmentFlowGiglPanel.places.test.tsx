@@ -156,7 +156,7 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
         selected
         state="missing_address"
         addressDraft={{
-          city: '36 Bende Street Rumuola Port Harcourt 500102',
+          city: '12 Example Road Test District Port Harcourt 500102',
           state: 'Rivers',
           phone: '08012345678',
         }}
@@ -169,7 +169,7 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       screen.getByRole('button', { name: 'Move text to street and enter city' })
     );
     expect(props.onPlaceSelect).toHaveBeenCalledWith({
-      address: '36 Bende Street Rumuola Port Harcourt 500102',
+      address: '12 Example Road Test District Port Harcourt 500102',
       city: '',
       state: 'Rivers',
     });

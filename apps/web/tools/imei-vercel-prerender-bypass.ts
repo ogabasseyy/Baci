@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { IMEI_DOCUMENT_CACHE_POLICY } from '../src/config/imei-document-cache-policy';
 
 // Match canonical Supabase session cookies and numeric chunks. The application
@@ -25,11 +26,14 @@ const bypassRule = {
   ] as const,
 };
 
-export function withImeiVercelPrerenderBypass(config: Record<string, unknown>) {
+export function withImeiVercelPrerenderBypass<
+  Config extends Record<string, unknown>,
+>(config: Config) {
   if (config.version !== 3) {
     throw new Error('IMEI bypass requires Vercel Build Output API version 3');
   }
-  const existing = config.afterCacheBypass ?? [];
+  const { afterCacheBypass, ...remaining } = config;
+  const existing = afterCacheBypass ?? [];
   if (!Array.isArray(existing)) {
     throw new Error('Vercel afterCacheBypass must be an array');
   }
@@ -46,7 +50,10 @@ export function withImeiVercelPrerenderBypass(config: Record<string, unknown>) {
   if (otherRules.length >= 3) {
     throw new Error('Vercel permits up to three afterCacheBypass rules');
   }
-  return { ...config, afterCacheBypass: [bypassRule, ...otherRules] as const };
+  return {
+    ...remaining,
+    afterCacheBypass: [bypassRule, ...otherRules] as const,
+  };
 }
 
 export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
@@ -130,6 +137,10 @@ if (
     const config = JSON.parse(readFileSync(absoluteConfigPath, 'utf8'));
     const updated = withImeiVercelPrerenderBypass(config);
     writeFileSync(absoluteConfigPath, `${JSON.stringify(updated, null, 2)}\n`);
+    const persisted = JSON.parse(readFileSync(absoluteConfigPath, 'utf8'));
+    if (!isDeepStrictEqual(persisted.afterCacheBypass?.[0], bypassRule)) {
+      throw new Error(`IMEI bypass rule missing from ${absoluteConfigPath}`);
+    }
     console.log(
       `Configured ${updated.afterCacheBypass.length} prerender bypass rule(s) in ${absoluteConfigPath}`
     );

@@ -130,6 +130,43 @@ it('rejects activation as unsupported input', async () => {
   expect(m.connect).not.toHaveBeenCalled();
 });
 
+it('logs safe structured metadata when an action fails without leaking payloads', async () => {
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    m.auth.mockResolvedValue({ user: { id: 'user' }, supabase: {} });
+    m.connect.mockReturnValue({
+      worker: vi.fn(),
+      provider: {},
+      partnerReference: 'partner',
+      hosts: new Set(),
+    });
+    m.perform.mockRejectedValue(new Error('Untrusted hosted link'));
+    const response = await POST(
+      new NextRequest(
+        'http://localhost/api/payments/oxygen/workflows/actions',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workflowId: '60000000-0000-4000-8000-000000000001',
+            idempotencyKey: '60000000-0000-4000-8000-000000000002',
+            version: 1,
+            command: { action: 'selfie_link' },
+          }),
+        }
+      )
+    );
+    expect(response.status).toBe(409);
+    expect(errorSpy).toHaveBeenCalledWith('oxygen_workflow_action_failed', {
+      action: 'selfie_link',
+      workflowId: '60000000-0000-4000-8000-000000000001',
+      errorKind: 'untrusted_hosted_link',
+    });
+  } finally {
+    errorSpy.mockRestore();
+  }
+});
+
 it('allows a multi-step checkout budget while keeping each operation limited', async () => {
   m.auth.mockResolvedValue({ user: { id: 'user' }, supabase: {} });
   m.rate

@@ -118,11 +118,14 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
     const signedCloudflare = signed.get('cf-cache-status');
     const vercel = signed.get('x-vercel-cache');
     const cacheControl = signed.get('cache-control') ?? '';
+    const cacheDirectives = cacheControl
+      .split(',')
+      .map((directive) => directive.split('=', 1)[0].trim().toLowerCase());
     if (
       (signedCloudflare !== 'DYNAMIC' && signedCloudflare !== 'BYPASS') ||
       vercel !== 'BYPASS' ||
-      !cacheControl.includes('private') ||
-      !cacheControl.includes('no-store')
+      !cacheDirectives.includes('private') ||
+      !cacheDirectives.includes('no-store')
     ) {
       throw new Error(
         `${path}: session cookie returned Cloudflare ${signedCloudflare}, Vercel ${vercel}, Cache-Control ${cacheControl}`

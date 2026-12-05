@@ -51,12 +51,15 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
         writeFileSync(path, original);
       }
 
-      rmSync(artifacts[0]);
+      const lastArtifact = artifacts[artifacts.length - 1];
+      rmSync(lastArtifact);
       expect(() => configureImeiVercelPrerenderBypass(output)).toThrow(
         'ENOENT'
       );
-      expect(readFileSync(artifacts[1], 'utf8')).toBe(original);
-      writeFileSync(artifacts[0], original);
+      for (const path of artifacts.slice(0, -1)) {
+        expect(readFileSync(path, 'utf8')).toBe(original);
+      }
+      writeFileSync(lastArtifact, original);
 
       expect(configureImeiVercelPrerenderBypass(output)).toBe(7);
       expect(configureImeiVercelPrerenderBypass(output)).toBe(7);
@@ -127,5 +130,23 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
     expect(checked).toEqual(
       documents.map((doc) => `https://ogabassey.com/${doc}`)
     );
+  });
+
+  it('requires exact privacy directive names on signed-in responses', async () => {
+    const fetchDocument: typeof fetch = async (_url, options) => {
+      const signed = new Headers(options?.headers).has('cookie');
+      return new Response(null, {
+        headers: {
+          'cache-control': signed
+            ? 'public, max-age=3600, x-private=1, x-no-store=1'
+            : 'public, max-age=0',
+          'cf-cache-status': signed ? 'DYNAMIC' : 'HIT',
+          'x-vercel-cache': signed ? 'BYPASS' : 'HIT',
+        },
+      });
+    };
+    await expect(
+      verifyImeiVercelPrerenderBypass(fetchDocument)
+    ).rejects.toThrow('x-private=1, x-no-store=1');
   });
 });

@@ -4,6 +4,24 @@ import { OxygenProviderFailure } from './provider';
 import { redactOxygenDiagnosticText } from './redact-diagnostic';
 import { OxygenUntrustedHostedLinkError } from './untrusted-hosted-link-error';
 
+const MAX_LOGGED_PROVIDER_ID_LENGTH = 64;
+
+function sanitizeLoggedText(
+  value: string | null | undefined,
+  maxLength: number,
+  redactNumbers = true
+): string | undefined {
+  if (!value) return undefined;
+  return redactOxygenDiagnosticText(value, undefined, [], redactNumbers).slice(
+    0,
+    maxLength
+  );
+}
+
+/**
+ * Classifies an execution failure into safe, bounded metadata.
+ * Callers must pass diagnostics already scrubbed by `readOxygenFailureDiagnostic`.
+ */
 export function classifyOxygenExecutionError(
   failure: unknown,
   uncertain: boolean,
@@ -19,15 +37,25 @@ export function classifyOxygenExecutionError(
   const outcome = uncertain ? 'indeterminate' : 'failed';
   const operation = diagnostic.operation ?? undefined;
   const httpStatus = diagnostic.httpStatus ?? undefined;
-  const providerCode = diagnostic.providerCode ?? undefined;
-  const providerMessage = diagnostic.providerMessage
-    ? redactOxygenDiagnosticText(diagnostic.providerMessage, undefined).slice(
-        0,
-        MAX_LOGGED_PROVIDER_MESSAGE_LENGTH
-      )
-    : undefined;
-  const providerRequestId = diagnostic.providerRequestId ?? undefined;
-  const durationMs = diagnostic.durationMs ?? undefined;
+  const providerCode = sanitizeLoggedText(
+    diagnostic.providerCode,
+    MAX_LOGGED_PROVIDER_ID_LENGTH,
+    false
+  );
+  const providerMessage = sanitizeLoggedText(
+    diagnostic.providerMessage,
+    MAX_LOGGED_PROVIDER_MESSAGE_LENGTH
+  );
+  const providerRequestId = sanitizeLoggedText(
+    diagnostic.providerRequestId,
+    MAX_LOGGED_PROVIDER_ID_LENGTH,
+    false
+  );
+  const durationMs =
+    typeof diagnostic.durationMs === 'number' &&
+    Number.isFinite(diagnostic.durationMs)
+      ? Math.max(0, Math.round(diagnostic.durationMs))
+      : undefined;
 
   if (failure instanceof OxygenProviderFailure) {
     return {

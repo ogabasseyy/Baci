@@ -10,28 +10,44 @@ import {
 import { OxygenProviderFailure } from './provider';
 import { redactOxygenDiagnosticText } from './redact-diagnostic';
 
+const MAX_LOGGED_PROVIDER_ID_LENGTH = 64;
+
 function optionalProviderFields(meta: {
   providerCode?: string | null;
   providerMessage?: string | null;
   providerRequestId?: string | null;
   durationMs?: number | null;
 }) {
+  const providerCode = meta.providerCode
+    ? redactOxygenDiagnosticText(meta.providerCode, undefined, [], false).slice(
+        0,
+        MAX_LOGGED_PROVIDER_ID_LENGTH
+      )
+    : undefined;
+  const providerMessage = meta.providerMessage
+    ? redactOxygenDiagnosticText(meta.providerMessage, undefined).slice(
+        0,
+        MAX_LOGGED_PROVIDER_MESSAGE_LENGTH
+      )
+    : undefined;
+  const providerRequestId = meta.providerRequestId
+    ? redactOxygenDiagnosticText(
+        meta.providerRequestId,
+        undefined,
+        [],
+        false
+      ).slice(0, MAX_LOGGED_PROVIDER_ID_LENGTH)
+    : undefined;
+  const durationMs =
+    typeof meta.durationMs === 'number' && Number.isFinite(meta.durationMs)
+      ? Math.max(0, Math.round(meta.durationMs))
+      : undefined;
+
   return {
-    ...(meta.providerCode ? { providerCode: meta.providerCode } : {}),
-    ...(meta.providerMessage
-      ? {
-          providerMessage: redactOxygenDiagnosticText(
-            meta.providerMessage,
-            undefined
-          ).slice(0, MAX_LOGGED_PROVIDER_MESSAGE_LENGTH),
-        }
-      : {}),
-    ...(meta.providerRequestId
-      ? { providerRequestId: meta.providerRequestId }
-      : {}),
-    ...(meta.durationMs !== undefined && meta.durationMs !== null
-      ? { durationMs: meta.durationMs }
-      : {}),
+    ...(providerCode ? { providerCode } : {}),
+    ...(providerMessage ? { providerMessage } : {}),
+    ...(providerRequestId ? { providerRequestId } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
   };
 }
 

@@ -26,7 +26,7 @@ describe('classifyOxygenExecutionError', () => {
           operation: 'selfie',
           httpStatus: 400,
           providerCode: 'SELFIE_NOT_READY',
-          providerMessage: 'Customer Ada Buyer must complete BVN first',
+          providerMessage: 'BVN verification must complete first',
           providerRequestId: 'req-123',
           durationMs: 420,
         }
@@ -37,7 +37,7 @@ describe('classifyOxygenExecutionError', () => {
       operation: 'selfie',
       httpStatus: 400,
       providerCode: 'SELFIE_NOT_READY',
-      providerMessage: 'Customer Ada Buyer must complete BVN first',
+      providerMessage: 'BVN verification must complete first',
       providerRequestId: 'req-123',
       durationMs: 420,
     });

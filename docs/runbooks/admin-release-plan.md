@@ -28,6 +28,8 @@ Both release workflows use the build number as the patch component of the store 
 | **No Admin changes** | The comparison found no relevant paths for this platform. |
 | **Unknown** | The workflow could not compare this platform against a usable commit. |
 
+The OTA source allowlist covers JS and TS under `app`, `components`, `constants`, `context`, `hooks`, `lib`, `schemas`, `services`, `stores`, `types`, and `utils` in `apps/mobile-admin`. New top-level directories, assets, and config default to native review. Check how Metro, Expo config, and prebuild use a new source directory before adding it to the allowlist.
+
 The report checks source paths. Release environment, generated native projects, and the public stores are outside the scope of this first check. Verify any backend dependencies separately before releasing a mobile bundle.
 
 

@@ -13,6 +13,14 @@ import { hashAdminOtaEnvironment } from '../../apps/mobile-admin/config/eas-upda
 const updateId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const sortedHashes = (hashes) => [...new Set(hashes)].sort();
 
+export function easPublishEnvironment(environment) {
+  const env = { ...environment };
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
+  env.BACI_ADMIN_OTA_EXPECTED_ENV_HASH = hashAdminOtaEnvironment(env);
+  return env;
+}
+
 export function matchesFingerprint(store, capture, candidate, platform) {
   return Boolean(
     store?.fingerprint &&
@@ -58,7 +66,17 @@ export function readExport(directory, platform) {
 }
 
 function matchesArtifact(manifest, runtime, artifact) {
+  const plugins = manifest?.extra?.expoClient?.plugins;
+  const hasLegacyTikTokToken =
+    Array.isArray(plugins) &&
+    plugins.some(
+      (plugin) =>
+        Array.isArray(plugin) &&
+        plugin[0] === '@baci/tiktok-business/plugin' &&
+        typeof plugin[1]?.ios?.appSecret === 'string',
+    );
   return (
+    !hasLegacyTikTokToken &&
     manifest?.runtimeVersion === runtime &&
     updateId.test(manifest.id) &&
     manifest.launchAsset?.hash === artifact.launchHash &&
@@ -191,13 +209,7 @@ if (import.meta.main) {
                   encoding: 'utf8',
                   stdio: ['ignore', 'pipe', 'inherit'],
                   timeout: 8 * 60_000,
-                  env: {
-                    ...process.env,
-                    GH_TOKEN: undefined,
-                    BACI_ADMIN_OTA_EXPECTED_ENV_HASH: hashAdminOtaEnvironment(
-                      process.env,
-                    ),
-                  },
+                  env: easPublishEnvironment(process.env),
                 },
               ),
             ),

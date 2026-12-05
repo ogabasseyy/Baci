@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -28,12 +29,27 @@ if (
     'Fingerprint capture requires the production runtime and release build number.',
   );
 }
+if (!version.endsWith(`.${number}`)) {
+  throw new Error('The store version patch must equal the release build number.');
+}
 
 // Load the SDK's pinned fingerprint dependency even with pnpm's isolated layout.
 const sdkRequire = createRequire(require.resolve('expo/package.json'));
 const { createProjectHashAsync } = sdkRequire('@expo/fingerprint');
+const tiktokToken = process.env.ADMIN_TIKTOK_APP_SECRET?.trim();
+const extraSources = [];
+if (platform === 'ios' && process.env.ADMIN_TIKTOK_APP_ID?.trim() && tiktokToken) {
+  // The native plugin reads the token outside serializable Expo config.
+  extraSources.push({
+    type: 'contents',
+    id: 'admin-ios-tiktok-sdk-token',
+    contents: createHash('sha256').update(tiktokToken).digest('hex'),
+    reasons: ['Admin iOS native TikTok configuration'],
+  });
+}
 const fingerprint = await createProjectHashAsync(root, {
   platforms: [platform],
+  extraSources,
 });
 if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(fingerprint)) {
   throw new Error('Expo did not return a usable fingerprint.');

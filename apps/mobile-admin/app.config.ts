@@ -1,7 +1,6 @@
 import 'tsx/cjs';
 import './config/app-config-env';
 
-import type { TikTokBusinessPlugin } from '@baci/tiktok-business';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 const { DEFAULT_ADMIN_TIKTOK_IOS_APP_STORE_ID } =
@@ -43,19 +42,16 @@ const tiktokIosAppSecret =
 const isTikTokBusinessConfigured = Boolean(
   tiktokIosAppStoreId && tiktokIosAppId && tiktokIosAppSecret
 );
-const tiktokBusinessPlugin: TikTokBusinessPlugin | null =
-  isTikTokBusinessConfigured && tiktokIosAppId && tiktokIosAppSecret
+const tiktokBusinessPlugin: NonNullable<ExpoConfig['plugins']>[number] | null =
+  isTikTokBusinessConfigured
     ? [
-        '@baci/tiktok-business/plugin',
+        './plugins/with-admin-tiktok-business',
         {
-          ios: {
-            appId: tiktokIosAppStoreId,
-            tiktokAppId: tiktokIosAppId,
-            appSecret: tiktokIosAppSecret,
-            debugMode: process.env.TIKTOK_SDK_DEBUG === '1',
-            disableSKAdNetworkSupport:
-              process.env.ADMIN_TIKTOK_DISABLE_SKAN === '1',
-          },
+          appId: tiktokIosAppStoreId,
+          tiktokAppId: tiktokIosAppId,
+          debugMode: process.env.TIKTOK_SDK_DEBUG === '1',
+          disableSKAdNetworkSupport:
+            process.env.ADMIN_TIKTOK_DISABLE_SKAN === '1',
         },
       ]
     : null;

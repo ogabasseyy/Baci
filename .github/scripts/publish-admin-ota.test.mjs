@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  easPublishEnvironment,
   matchesFingerprint,
   readExport,
   releaseAdminOta,
@@ -25,6 +26,19 @@ const matchingManifest = {
 const receipt = [
   { id, runtimeVersion: runtime, platform: 'ios', gitCommitHash: candidate },
 ];
+
+test('does not pass the source verification tokens to the EAS child', () => {
+  const environment = {
+    GH_TOKEN: 'fixture-gh-token',
+    GITHUB_TOKEN: 'fixture-github-token',
+    EXPO_TOKEN: 'fixture-expo-token',
+  };
+  const eas = easPublishEnvironment(environment);
+  assert.equal(Object.hasOwn(eas, 'GH_TOKEN'), false);
+  assert.equal(Object.hasOwn(eas, 'GITHUB_TOKEN'), false);
+  assert.equal(eas.EXPO_TOKEN, environment.EXPO_TOKEN);
+  assert.equal(environment.GH_TOKEN, 'fixture-gh-token');
+});
 
 test('only the candidate fingerprint in the existing store runtime can proceed to export', () => {
   const capture = { sha: candidate, platform: 'ios', runtime, fingerprint };
@@ -105,6 +119,23 @@ test('an already-live export does not publish again', async () => {
   const result = release({ getManifest: async () => matchingManifest });
   assert.equal(await result.result, true);
   assert.deepEqual(result.calls, []);
+});
+
+test('does not reuse matching bytes from a legacy manifest that exposes the native TikTok token', async () => {
+  const legacy = {
+    ...matchingManifest,
+    extra: {
+      expoClient: {
+        plugins: [
+          ['@baci/tiktok-business/plugin', { ios: { appSecret: 'fixture' } }],
+        ],
+      },
+    },
+  };
+  const manifests = [legacy, matchingManifest];
+  const result = release({ getManifest: async () => manifests.shift() });
+  assert.equal(await result.result, true);
+  assert.deepEqual(result.calls, ['publish']);
 });
 
 test('stale main or store baseline cannot publish', async () => {

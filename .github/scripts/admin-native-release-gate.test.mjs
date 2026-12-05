@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
@@ -241,11 +242,14 @@ test('records the Expo hash, release runtime, and exact source for a native buil
     'exports.resolveAppVersion = (env) => env.IOS_APP_VERSION;',
   );
   writeFileSync(join(app, 'node_modules/expo/package.json'), '{"name":"expo"}');
+  const tiktokToken = 'synthetic-native-tiktok-token';
+  const tokenHash = createHash('sha256').update(tiktokToken).digest('hex');
   writeFileSync(
     join(fingerprintModule, 'index.js'),
     `
-    exports.createProjectHashAsync = async (root, { platforms }) => {
+    exports.createProjectHashAsync = async (root, { platforms, extraSources }) => {
       if (root !== process.cwd() || platforms.join(',') !== 'ios') throw new Error('Unexpected fingerprint inputs');
+      if (extraSources[0]?.contents !== '${tokenHash}') throw new Error('Expected a hash of the native token');
       return '${fingerprint}';
     };
   `,
@@ -255,15 +259,20 @@ test('records the Expo hash, release runtime, and exact source for a native buil
     new URL('./record-admin-native-fingerprint.mjs', import.meta.url),
   );
   const output = join(repo.cwd, '.git', 'fingerprint.json');
-  execFileSync(process.execPath, [script, 'ios', output], {
-    cwd: app,
-    env: {
-      ...process.env,
-      IOS_APP_VERSION: '2.0.639',
-      IOS_BUILD_NUMBER: '639',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const record = (buildNumber) =>
+    execFileSync(process.execPath, [script, 'ios', output], {
+      cwd: app,
+      env: {
+        ...process.env,
+        IOS_APP_VERSION: '2.0.639',
+        IOS_BUILD_NUMBER: buildNumber,
+        ADMIN_TIKTOK_APP_ID: 'fixture-native-id',
+        ADMIN_TIKTOK_APP_SECRET: tiktokToken,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  assert.throws(() => record('640'), /version patch.*build number/i);
+  record('639');
   assert.deepEqual(JSON.parse(readFileSync(output, 'utf8')), {
     sha: execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: app,

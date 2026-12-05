@@ -20,6 +20,7 @@ DECLARE
   v_integration bigint;
   v_wallet_checkout boolean;
   v_capture_enabled boolean;
+  v_checkout_held boolean;
   v_net_payable numeric;
   v_expected_amount_minor bigint;
 BEGIN
@@ -31,21 +32,27 @@ BEGIN
   FOR SHARE;
   v_capture_enabled := FOUND;
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('baci_order_payment:' || p_order_id::text, 0));
-  -- Existing amendments and checkout claims still fence provider initialization.
-  IF NOT v_capture_enabled
-     AND NOT EXISTS (SELECT 1 FROM private.paid_order_amendments WHERE order_id = p_order_id)
-     AND NOT EXISTS (SELECT 1 FROM private.paid_order_checkout_claims WHERE order_id = p_order_id) THEN
-    RETURN 'untracked';
-  END IF;
+  -- The claim row is removed when a pending payment takes over the checkout fence.
+  v_checkout_held := EXISTS (SELECT 1 FROM private.paid_order_amendments WHERE order_id = p_order_id)
+    OR EXISTS (SELECT 1 FROM private.paid_order_checkout_claims WHERE order_id = p_order_id)
+    OR EXISTS (
+      SELECT 1
+      FROM private.paid_order_checkout_capture_bindings binding
+      JOIN public.transactions payment
+        ON payment.order_id = binding.order_id AND payment.gateway_reference = binding.reference
+      WHERE binding.order_id = p_order_id AND payment.merchant_id = v_merchant
+        AND payment.transaction_type = 'payment' AND payment.gateway = 'paystack'
+        AND payment.status IN ('pending', 'processing')
+    );
+  IF NOT v_capture_enabled AND NOT v_checkout_held THEN RETURN 'untracked'; END IF;
   SELECT * INTO o FROM public.orders WHERE id = p_order_id AND merchant_id = v_merchant FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'order_not_found' USING ERRCODE = 'P0002'; END IF;
   IF p_tracking_token IS NULL OR NOT COALESCE(public.verify_order_tracking_token(p_order_id, p_tracking_token), false) THEN
     RAISE EXCEPTION 'checkout_proof_required' USING ERRCODE = '42501';
   END IF;
-  IF NOT v_capture_enabled OR o.payment_status NOT IN ('unpaid', 'pending')
+  IF v_checkout_held OR o.payment_status NOT IN ('unpaid', 'pending')
      OR o.shipping_status NOT IN ('pending', 'processing')
-     OR o.cancelled_at IS NOT NULL
-     OR EXISTS (SELECT 1 FROM private.paid_order_amendments WHERE order_id = o.id) THEN
+     OR o.cancelled_at IS NOT NULL THEN
     RAISE EXCEPTION 'amendment_payment_open';
   END IF;
   IF COALESCE(p_gateway, '') IN ('paystack_dva', 'paystack_bank_transfer') THEN

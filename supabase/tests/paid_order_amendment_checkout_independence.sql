@@ -99,6 +99,29 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'amendment_payment_open' THEN RAISE; END IF;
   END;
+
+  payment_transaction := public.create_payment_transaction(
+    merchant,tracked_order,1000,'NGN','paystack','BAC-ORIGINAL0001',0,1000,NULL,'Synthetic shopper');
+  IF EXISTS (SELECT 1 FROM private.paid_order_checkout_claims WHERE order_id = tracked_order)
+    OR NOT EXISTS (SELECT 1 FROM public.transactions
+      WHERE id = payment_transaction AND order_id = tracked_order AND status = 'pending') THEN
+    RAISE EXCEPTION 'fixture did not transfer the checkout claim into the pending payment';
+  END IF;
+  BEGIN
+    PERFORM public.claim_checkout_for_paid_order_amendment(
+      tracked_order,proof,'paystack','BAC-RETRY000002','NGN',100000
+    );
+    RAISE EXCEPTION 'ordinary checkout bypassed the transferred pending checkout claim';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_payment_open' THEN RAISE; END IF;
+  END;
+
+  UPDATE public.transactions SET status = 'failed' WHERE id = payment_transaction;
+  IF public.claim_checkout_for_paid_order_amendment(
+    tracked_order,proof,'paystack_bank_transfer','BAC-RETRY000003','NGN',100000
+  ) IS DISTINCT FROM 'untracked' THEN
+    RAISE EXCEPTION 'a terminal checkout binding blocked ordinary checkout';
+  END IF;
 END;
 $$;
 ROLLBACK;

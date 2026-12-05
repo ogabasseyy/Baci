@@ -17,13 +17,25 @@ const cookieBypass = {
 };
 
 function withSessionBypass(config: Record<string, unknown>, path: string) {
-  const { initialHeaders, experimentalBypassFor } = config;
+  const { initialHeaders, experimentalBypassFor, fallback } = config;
+  // Vercel CLI 57's writeBuildResultV2 materializes every builder File variant
+  // and serializes the resulting FileFsRef. Handwritten Build Output API
+  // artifacts use a filename string. A null fallback has no materialized HTML.
+  const hasFallback =
+    (typeof fallback === 'string' && fallback.trim().length > 0) ||
+    (fallback !== null &&
+      typeof fallback === 'object' &&
+      'type' in fallback &&
+      fallback.type === 'FileFsRef' &&
+      'fsPath' in fallback &&
+      typeof fallback.fsPath === 'string' &&
+      fallback.fsPath.trim().length > 0);
   if (
     !initialHeaders ||
     typeof initialHeaders !== 'object' ||
     !('x-nextjs-prerender' in initialHeaders) ||
     initialHeaders['x-nextjs-prerender'] !== '1' ||
-    typeof config.fallback !== 'string' ||
+    !hasFallback ||
     !Array.isArray(experimentalBypassFor)
   ) {
     throw new Error(`Unexpected Next.js prerender config shape for ${path}`);

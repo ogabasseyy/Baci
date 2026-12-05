@@ -128,7 +128,9 @@ function startWish({
 } = {}) {
   const fetched = vi.fn(async (input: RequestInfo | URL) => {
     if (String(input) === '/api/chat/santa') {
-      const headers = attested ? { [SANTA_MERCHANT_SLUG_HEADER]: tenant } : {};
+      const headers: Record<string, string> = attested
+        ? { [SANTA_MERCHANT_SLUG_HEADER]: tenant }
+        : {};
       return legacy
         ? new Response(
             'Santa offers Phone for ₦445,000!\nACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:445000',

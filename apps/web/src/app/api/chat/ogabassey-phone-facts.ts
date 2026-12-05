@@ -16,7 +16,13 @@ export function summarizePhoneFacts(
   selection: Selection,
   budget: Budget | undefined,
   money: Intl.NumberFormat
-): { name: string; line: string; min?: number; storage: number[] } {
+): {
+  name: string;
+  line: string;
+  min?: number;
+  failure?: 'out_of_stock' | 'over_budget';
+  storage: number[];
+} {
   const listing = parsePhoneOptions(card.name);
   const listingCondition =
     card.condition ??
@@ -86,12 +92,22 @@ export function summarizePhoneFacts(
       )
     : available;
   if (!eligible.length) {
+    const failure = !candidates.length
+      ? undefined
+      : available.length
+        ? 'over_budget'
+        : 'out_of_stock';
     const reason = !candidates.length
       ? 'I couldn’t verify that configuration in the catalog.'
       : available.length && budget
         ? `In stock, but no matching option meets your ${money.format(budget.amount)} budget.`
         : 'Out of stock for the requested options.';
-    return { name, line: `${name} — ${reason}`, storage: [] };
+    return {
+      name,
+      line: `${name} — ${reason}`,
+      storage: [],
+      ...(failure ? { failure } : {}),
+    };
   }
 
   const min = Math.min(...eligible.map(({ price }) => price));

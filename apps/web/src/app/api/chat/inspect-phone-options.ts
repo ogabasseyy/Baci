@@ -1,9 +1,15 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import type { summarizePhoneFacts } from './ogabassey-phone-facts';
 
 const MAX_INSPECTIONS = 4;
 
 export async function inspectPhoneOptions<
-  T extends { facts: { min?: number } | null },
+  T extends {
+    facts: Pick<
+      ReturnType<typeof summarizePhoneFacts>,
+      'min' | 'failure'
+    > | null;
+  },
 >(input: {
   preferred: ChatProductResult;
   tied: ChatProductResult[];
@@ -19,9 +25,16 @@ export async function inspectPhoneOptions<
       return { status: 'ambiguous' };
     const inspected = await Promise.all(tied.map(inspect));
     const eligible = inspected.filter(({ facts }) => facts?.min !== undefined);
-    return eligible.length === 1
-      ? { status: 'inspected', value: eligible[0] }
-      : { status: 'ambiguous' };
+    if (eligible.length === 1)
+      return { status: 'inspected', value: eligible[0] };
+    const failure = inspected[0]?.facts?.failure;
+    if (
+      failure &&
+      !alternatives.length &&
+      inspected.every(({ facts }) => facts?.failure === failure)
+    )
+      return { status: 'inspected', value: inspected[0] };
+    return { status: 'ambiguous' };
   }
   const listing = await inspect(preferred);
   if (listing.facts?.min !== undefined)

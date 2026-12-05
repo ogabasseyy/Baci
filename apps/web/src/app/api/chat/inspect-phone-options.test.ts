@@ -29,3 +29,23 @@ it('bounds inspections and keeps an unresolved group ambiguous', async () => {
   });
   expect(inspect).toHaveBeenCalledTimes(6);
 });
+
+it.each([
+  'out_of_stock',
+  'over_budget',
+] as const)('reports the verified result when two tied listings are both %s', async (failure) => {
+  const tied = ['first', 'second'].map(
+    (id) => ({ id, name: 'iPhone 16' }) as ChatProductResult
+  );
+  const inspected = { facts: { failure, min: undefined } };
+  const inspect = vi.fn().mockResolvedValue(inspected);
+  await expect(
+    inspectPhoneOptions({
+      preferred: tied[0],
+      tied,
+      alternatives: [],
+      checkTies: true,
+      inspect,
+    })
+  ).resolves.toEqual({ status: 'inspected', value: inspected });
+});

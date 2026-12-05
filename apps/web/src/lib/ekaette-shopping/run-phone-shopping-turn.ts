@@ -31,6 +31,7 @@ import { createPublicClient } from '@/lib/supabase/public';
 import { checkTenantRateLimit } from '@/lib/tenant-rate-limit';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { attachShoppingProductIds } from './attach-shopping-product-ids';
+import { buildCatalogShoppingState } from './build-catalog-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
@@ -290,7 +291,9 @@ export async function runPhoneShoppingTurn(input: {
       : undefined,
   });
   if (!reply) return null;
-  const state = attachShoppingProductIds(plannedIntent, reply.events);
+  const state =
+    attachShoppingProductIds(plannedIntent, reply.events) ??
+    buildCatalogShoppingState(messages, tenant.currencyCode, reply.events);
   if (battery) reply.text += `\n\n${battery.text}`;
   return { reply, state };
 }

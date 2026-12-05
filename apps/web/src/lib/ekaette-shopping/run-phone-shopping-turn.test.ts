@@ -112,6 +112,7 @@ it.each([
   expect(mock.research).not.toHaveBeenCalled();
   expect(turn?.reply.text).toContain('₦450,000');
   expect(turn?.reply.events[0]?.products).toMatchObject([{ id }]);
+  expect(turn?.state?.productIds).toEqual([id]);
 });
 
 it('reloads the exact price on a stateful follow-up and keeps only verified catalog IDs', async () => {
@@ -249,7 +250,7 @@ it('uses the exact native lookup when the planner asks to clarify a named phone'
   });
   expect(mock.search).toHaveBeenCalledOnce();
   expect(turn?.reply.text).toContain('₦450,000');
-  expect(turn?.state).toBeUndefined();
+  expect(turn?.state?.productIds).toEqual([id]);
 });
 
 it('does not silently substitute a model selected by the planner for an explicit request', async () => {

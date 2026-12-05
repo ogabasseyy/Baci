@@ -248,6 +248,7 @@ export async function runChatAutoReply(
       const cardSent = await postAssistantMessage(binding, {
         conversationId,
         content: cards.map((card) => card.name).join(', '),
+        contentAttributes: { ekaette_shopping_state: result.shoppingState },
         cards,
         cartAction: result.cartAction
           ? { for_message_id: event.id, ...result.cartAction }

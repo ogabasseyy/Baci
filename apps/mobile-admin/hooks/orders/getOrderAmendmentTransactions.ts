@@ -27,6 +27,7 @@ const legacyTenderReference = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export function getOrderAmendmentTransactions(transactions: Transaction[]) {
   const amendment_payments: OrderAmendmentPayment[] = [];
   const amendment_refunds: OrderAmendmentRefund[] = [];
+  // The payment summary is order-wide. The audit arrays only show item changes.
   let refundedMinor = 0;
 
   for (const transaction of transactions) {

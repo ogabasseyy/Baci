@@ -200,7 +200,7 @@ describe('GET /api/orders/[id]/invoice', () => {
     expect(generateReceiptBlob).not.toHaveBeenCalled();
   });
 
-  it('prints payable fiscal totals and explicit line VAT from the pinned merchant amendment', async () => {
+  it('serves the pinned merchant amendment PDF even when gift wrapping prevents Peppol XML', async () => {
     const originalPayment = {
       amount: 151,
       created_at: '2026-12-01T12:00:00Z',
@@ -284,6 +284,12 @@ describe('GET /api/orders/[id]/invoice', () => {
       ...createSupabaseMock(),
       rpc,
     } as unknown as ReturnType<typeof createClient>);
+    const peppol = await vi.importActual<
+      typeof import('@/lib/peppol-ubl-invoice')
+    >('@/lib/peppol-ubl-invoice');
+    vi.mocked(generatePeppolInvoiceXml).mockImplementationOnce(
+      peppol.generatePeppolInvoiceXml
+    );
     const response = await GET(
       new NextRequest(
         `http://localhost/api/orders/${ORDER_ID}/invoice?revision=current`
@@ -319,7 +325,7 @@ describe('GET /api/orders/[id]/invoice', () => {
         ],
       }),
       expect.anything(),
-      expect.anything()
+      expect.objectContaining({ complianceNote: undefined })
     );
     const original = await GET(
       new NextRequest(`http://localhost/api/orders/${ORDER_ID}/invoice`),

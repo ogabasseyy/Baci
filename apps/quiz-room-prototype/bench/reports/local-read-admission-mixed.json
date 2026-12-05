@@ -1,4 +1,6 @@
 {
+  "schemaVersion": 1,
+  "artifactStatus": "historical",
   "runtime": "isolated-local-workerd",
   "offeredRps": 8,
   "durationMs": 2000,

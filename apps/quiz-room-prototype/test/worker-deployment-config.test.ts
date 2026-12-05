@@ -40,16 +40,7 @@ it('pins separate prototype deployment and preview namespaces', () => {
   expect(prototype?.preview_id).toMatch(/^[a-f0-9]{32}$/);
   expect(prototype?.preview_id).not.toBe(prototype?.id);
 
-  const usedNamespaceIds = new Set([prototype?.id, prototype?.preview_id]);
-  for (const [name, config] of Object.entries(wranglerConfig.env ?? {})) {
-    const namespace = quizNamespace(config);
-    expect(namespace?.id, name).toMatch(/^[a-f0-9]{32}$/);
-    expect(usedNamespaceIds.has(namespace?.id), name).toBe(false);
-    usedNamespaceIds.add(namespace?.id);
-    expect(namespace?.preview_id, name).toMatch(/^[a-f0-9]{32}$/);
-    expect(usedNamespaceIds.has(namespace?.preview_id), name).toBe(false);
-    usedNamespaceIds.add(namespace?.preview_id);
-  }
+  expect(wranglerConfig.env).toBeUndefined();
 });
 
 function archiveBucket(config: DeploymentConfig) {
@@ -68,7 +59,7 @@ function attemptQueue(config: DeploymentConfig) {
   return [producer?.queue, consumer?.dead_letter_queue];
 }
 
-it('keeps the prototype archive and queues isolated from named environments', () => {
+it('pins the dedicated prototype archive and queues', () => {
   expect(archiveBucket(wranglerConfig)?.preview_bucket_name).toBeUndefined();
   expect(archiveBucket(wranglerConfig)?.bucket_name).toBe(
     'baci-quiz-archive-stage1'
@@ -77,29 +68,4 @@ it('keeps the prototype archive and queues isolated from named environments', ()
     'baci-quiz-attempts-stage1',
     'baci-quiz-attempts-stage1-dlq',
   ]);
-
-  const usedBuckets = new Set<string | undefined>();
-  const usedQueues = new Set<string | undefined>();
-  for (const [name, config] of [
-    ['prototype', wranglerConfig] as const,
-    ...Object.entries(wranglerConfig.env ?? {}),
-  ]) {
-    const bucket = archiveBucket(config);
-    expect(bucket?.bucket_name, name).toBeTruthy();
-    if (config !== wranglerConfig) {
-      expect(bucket?.preview_bucket_name, name).toBeTruthy();
-    }
-    for (const bucketName of [
-      bucket?.bucket_name,
-      bucket?.preview_bucket_name,
-    ].filter(Boolean)) {
-      expect(usedBuckets.has(bucketName), name).toBe(false);
-      usedBuckets.add(bucketName);
-    }
-    for (const queue of attemptQueue(config)) {
-      expect(queue, name).toBeTruthy();
-      expect(usedQueues.has(queue), name).toBe(false);
-      usedQueues.add(queue);
-    }
-  }
 });

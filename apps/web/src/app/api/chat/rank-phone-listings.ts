@@ -12,7 +12,7 @@ export function rankPhoneListings(
     isMatchingPhoneListing(candidate, model)
   );
   const ranked = exactMatches.flatMap((candidate) => {
-    const score = scorePhoneListing(candidate.name, selection);
+    const score = scorePhoneListing(candidate, selection);
     return score === null ? [] : [{ candidate, score }];
   });
   const bestScore = Math.max(0, ...ranked.map(({ score }) => score));

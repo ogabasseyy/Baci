@@ -135,7 +135,7 @@ export async function answerPhoneShopping(input: {
       const { listings, incomplete } =
         pinned &&
         isMatchingPhoneListing(pinned, model) &&
-        scorePhoneListing(pinned.name, selection) !== null
+        scorePhoneListing(pinned, selection) !== null
           ? { listings: [pinned], incomplete: false }
           : await searchOgabasseyPhoneListings(
               model,

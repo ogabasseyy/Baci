@@ -10,6 +10,29 @@ const lookup: ShoppingPlan = {
   budget: null,
 };
 
+it('rejects a different target when a bare ordinal names a previous choice', () => {
+  const galaxy = { ...phone, model: 'Galaxy S24' };
+  const prior = {
+    version: 1 as const,
+    targets: [
+      { ...phone, model: 'iphone 15', storage: [256] },
+      { ...galaxy, model: 'galaxy s24', storage: [512] },
+    ],
+    budget: null,
+  };
+  const latest = 'How much is first?';
+  expect(
+    groundPhoneShoppingPlan({
+      latest,
+      prior,
+      plan: { ...lookup, targets: [galaxy] },
+    })
+  ).toBeNull();
+  expect(
+    groundPhoneShoppingPlan({ latest, prior, plan: lookup })?.targets[0]
+  ).toMatchObject({ model: 'iPhone 15', storage: [256] });
+});
+
 it('honors a preference expressed naturally without matching only the nearest word', () => {
   const latest =
     'I need enough room for school. 256 GB would suit me pretty well on the iPhone 15.';

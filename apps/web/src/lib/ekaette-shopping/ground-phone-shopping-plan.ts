@@ -23,8 +23,10 @@ import {
   readPhoneOptionEvidence,
 } from './read-phone-option-evidence';
 
-const FIRST = /\b(?:the first|first (?:one|phone|model|option)|former)\b/i;
-const SECOND = /\b(?:the second|second (?:one|phone|model|option)|latter)\b/i;
+const FIRST =
+  /\b(?:the first|first (?:one|phone|model|option)|former|first(?=[\s.?!]*$))\b/i;
+const SECOND =
+  /\b(?:the second|second (?:one|phone|model|option)|latter|second(?=[\s.?!]*$))\b/i;
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
 const targetFields = shoppingPlanSchema.shape.targets.element.shape;
 type Condition = ShoppingPlan['targets'][number]['conditions'][number];

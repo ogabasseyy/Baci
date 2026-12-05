@@ -14,5 +14,8 @@ it.each([
   { value: [null] },
   { value: ['x'.repeat(241)] },
   { value: ['one', 'two', 'three'] },
+  { value: ['http://support.apple.com/111831'] },
+  { value: ['https://support.apple.com.example.org/111831'] },
+  { value: ['https://support.apple.com/111831?target=elsewhere'] },
 ])('rejects invalid source metadata (%j)', ({ value }) =>
   expect(verifiedSourcesSchema.safeParse(value).success).toBe(false));

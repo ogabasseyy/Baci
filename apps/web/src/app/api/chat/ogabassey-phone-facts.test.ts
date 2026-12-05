@@ -41,6 +41,47 @@ it('does not substitute an in-stock color for a sold-out finish', () => {
   expect(facts.line).toContain('Out of stock');
 });
 
+it('matches a base color to the variant finish while retaining the exact stock facts', () => {
+  const card: ChatwootProductCard = {
+    ...phone,
+    variants: [
+      { ...phone.variants[0], attributes: { color: 'Black Titanium' } },
+    ],
+  };
+  const choice = summarizePhoneFacts(
+    card,
+    parsePhoneOptions('black'),
+    undefined,
+    money
+  );
+  expect(choice.min).toBe(350000);
+  expect(choice.line).toContain('Black Titanium');
+  expect(
+    summarizePhoneFacts(
+      card,
+      parsePhoneOptions('Phantom Black'),
+      undefined,
+      money
+    ).min
+  ).toBeUndefined();
+});
+
+it('answers with the inspected variant when the parent title names a different default size', () => {
+  const card: ChatwootProductCard = {
+    ...phone,
+    name: 'iPhone 13 128 GB',
+    variants: [{ ...phone.variants[0], attributes: { storage: '256 GB' } }],
+  };
+  const choice = summarizePhoneFacts(
+    card,
+    parsePhoneOptions('256 GB'),
+    undefined,
+    money
+  );
+  expect(choice.line).toContain('iPhone 13 (256 GB)');
+  expect(choice.line).not.toContain('128 GB');
+});
+
 it('does not quote the price of a Wi-Fi-only variant for a phone request', () => {
   const card = {
     ...phone,

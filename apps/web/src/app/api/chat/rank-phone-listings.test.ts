@@ -58,3 +58,16 @@ it('ranks matching configurations and keeps stable order within ties', () => {
     alternatives: [capacityOnly, generic],
   });
 });
+
+it('keeps an option-bearing parent eligible despite its default title option', () => {
+  const parent = {
+    ...phone('matrix', 'iPhone 15 128GB'),
+    variant_model: 'sku_matrix' as const,
+  };
+  const result = rankPhoneListings(
+    [phone('single', 'iPhone 15 128GB'), parent],
+    'iphone 15',
+    parsePhoneOptions('256GB')
+  );
+  expect(result.tied).toEqual([parent]);
+});

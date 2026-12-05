@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMerchant } from '@/hooks/use-merchant';
 import { createSafeBoundedImageSource } from '@/lib/safe-bounded-image-source';
+import { chatProductRouteIdSchema } from '@/schemas/chat-product-route-id';
 import { useUIStore } from '@/stores/ui-store';
 import { getChatDisplayProducts } from './get-chat-display-products';
 
@@ -35,6 +36,7 @@ export function ChatProductCards({ events, colors }: Props) {
   const priceFormatter = createPriceFormatter(merchant?.payout_currency);
   return getChatDisplayProducts(events).map((product) => {
     const { imageUrl: thumbnailUrl, slug } = product;
+    const routeId = chatProductRouteIdSchema.safeParse(product.id);
     const needsSelection = requiresProductSelection({
       has_variants: product.hasVariants,
       has_condition_offers: product.hasConditionOffers,
@@ -55,7 +57,10 @@ export function ChatProductCards({ events, colors }: Props) {
         accessibilityLabel={`View ${product.name}, ${detail}`}
         onPress={() => {
           try {
-            router.push({ pathname: '/product/[slug]', params: { slug } });
+            router.push({
+              pathname: '/product/[slug]',
+              params: { slug: routeId.success ? routeId.data : slug },
+            });
           } catch {
             Alert.alert('Couldn’t open product', 'Please try again.');
             return;

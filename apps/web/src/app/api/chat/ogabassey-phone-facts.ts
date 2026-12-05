@@ -1,6 +1,9 @@
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { isWifiOnlyConnectivity } from './fast-catalog-wifi';
 import { formatPhoneStorage } from './format-phone-storage';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { matchesPhoneFinish } from './matches-phone-finish';
 
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
@@ -57,8 +60,8 @@ export function summarizePhoneFacts(
       (!selection.storage.length ||
         selection.storage.includes(storageOf(variant))) &&
       (!selection.colors.length ||
-        selection.colors.includes(
-          colorOf(variant).toLowerCase().replace('grey', 'gray')
+        selection.colors.some((choice) =>
+          matchesPhoneFinish(colorOf(variant), choice)
         )) &&
       (!selection.conditions.length ||
         selection.conditions.includes(conditionOf(variant) ?? ''))
@@ -68,8 +71,11 @@ export function summarizePhoneFacts(
     ...selection.colors,
     ...selection.conditions.map((condition) => condition.replace('_', ' ')),
   ];
+  const title = normalizeCatalogModelPunctuation(card.name);
+  const [model] = card.variants.length ? matchOgabasseyPhoneModels(title) : [];
+  const productName = model ? title.slice(0, model.end).trim() : card.name;
   const name = selected.length
-    ? `${card.name} (${selected.join(', ')})`
+    ? `${productName} (${selected.join(', ')})`
     : card.name;
   const available = candidates.filter(
     (variant) => variant.availability === 'in_stock'

@@ -1,7 +1,7 @@
-import { isEkaetteManufacturerHost } from '@baci/shared/storefront';
 import { Fragment } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
+import { isVerifiedChatSource } from '@/lib/is-verified-chat-source';
 import { ChatProductCards } from './ChatProductCards';
 import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
@@ -21,6 +21,7 @@ interface ChatMessageRowProps {
 }
 
 function canOpenAssistantLink(value: string, source: boolean): boolean {
+  if (source && isVerifiedChatSource(value)) return true;
   try {
     const url = new URL(value);
     return (
@@ -28,12 +29,7 @@ function canOpenAssistantLink(value: string, source: boolean): boolean {
       !url.port &&
       !url.username &&
       !url.password &&
-      (url.hostname === 'ogabassey.com' ||
-        (source &&
-          !url.search &&
-          !url.hash &&
-          url.href.length <= 240 &&
-          isEkaetteManufacturerHost(url.hostname)))
+      url.hostname === 'ogabassey.com'
     );
   } catch {
     return false;

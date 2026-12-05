@@ -2,75 +2,10 @@ import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { getPhoneOptionAttachment } from './get-phone-option-attachment';
 import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { normalizePhoneStorageUnits } from './normalize-phone-storage-units';
 
 const STORAGE =
   /\b((?:\d{1,5}(?:\.\d+)?\s*\/\s*)*\d{1,5}(?:\.\d+)?)\s*([gt]b)\b/gi;
-const SMALL = [
-  'zero',
-  'one',
-  'two',
-  'three',
-  'four',
-  'five',
-  'six',
-  'seven',
-  'eight',
-  'nine',
-  'ten',
-  'eleven',
-  'twelve',
-  'thirteen',
-  'fourteen',
-  'fifteen',
-  'sixteen',
-  'seventeen',
-  'eighteen',
-  'nineteen',
-];
-const TENS = [
-  'twenty',
-  'thirty',
-  'forty',
-  'fifty',
-  'sixty',
-  'seventy',
-  'eighty',
-  'ninety',
-];
-const DIGIT = SMALL.slice(1, 10).join('|');
-const UNDER_HUNDRED = `(?:${TENS.join('|')})(?:[ -]+(?:${DIGIT}))?|${SMALL.join('|')}`;
-const UNDER_THOUSAND = `(?:${DIGIT})[ -]+hundred(?:[ -]+(?:and[ -]+)?(?:${UNDER_HUNDRED}))?|${UNDER_HUNDRED}`;
-const SPOKEN_STORAGE = new RegExp(
-  `\\b((?:${UNDER_HUNDRED})[ -]+thousand(?:[ -]+(?:and[ -]+)?(?:${UNDER_THOUSAND}))?|${UNDER_THOUSAND}|a)[ -]+([gt]b)\\b`,
-  'gi'
-);
-
-function normalizeStorageUnits(text: string): string {
-  return text
-    .replace(/\b(giga|tera)bytes?\b/gi, (unit) =>
-      unit[0].toLowerCase() === 'g' ? 'GB' : 'TB'
-    )
-    .replace(SPOKEN_STORAGE, (_, words: string, unit: string) => {
-      let thousands = 0;
-      let remainder = 0;
-      for (const word of words.toLowerCase().split(/[ -]+/)) {
-        if (word === 'hundred') remainder *= 100;
-        else if (word === 'thousand') {
-          thousands = remainder * 1000;
-          remainder = 0;
-        } else if (word !== 'and') {
-          const small = SMALL.indexOf(word);
-          remainder +=
-            word === 'a'
-              ? 1
-              : small >= 0
-                ? small
-                : 20 + TENS.indexOf(word) * 10;
-        }
-      }
-      return `${thousands + remainder} ${unit}`;
-    });
-}
 const COLOR =
   /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific|sapphire)\s+blue|(?:midnight|alpine|forest|jade)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian|onyx)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks|under|below|within)\b`;
@@ -81,6 +16,8 @@ const EXPLICIT_COLORS = new RegExp(
   String.raw`\bcolou?rs?\s*[:=]\s*(${COLOR_VALUE}(?:${COLOR_SEPARATOR}${COLOR_VALUE})*)`,
   'iu'
 );
+const NEGATED_SELECTION =
+  /\b(?:not|don['’]t|doesn['’]t|never|dislike|hate|exclude)\b/i;
 const TECHNICAL_COLOR_PHRASE =
   /^[\s-]+(?:flags?|light|balance|noise|pixels?|levels?|lines?|tint|shift|eye|screen\s+(?:of|issue))\b/i;
 const MONOCHROME_PHOTOGRAPHY =
@@ -106,7 +43,7 @@ const CLEAR_AXIS = new RegExp(
 );
 
 function omitPhoneOptions(text: string) {
-  return normalizeStorageUnits(text)
+  return normalizePhoneStorageUnits(text)
     .replace(STORAGE, ' ')
     .replace(COLOR, ' ')
     .replace(
@@ -162,7 +99,7 @@ export function parseRequestedPhoneOptions(text: string) {
 }
 
 export function parsePhoneOptions(text: string, requireAttachment = false) {
-  const storageText = normalizeStorageUnits(text);
+  const storageText = normalizePhoneStorageUnits(text);
   const storageAttached = requireAttachment
     ? getPhoneOptionAttachment(storageText, omitPhoneOptions)
     : undefined;
@@ -209,12 +146,27 @@ export function parsePhoneOptions(text: string, requireAttachment = false) {
   });
   const colorText = text.replace(MONOCHROME_PHOTOGRAPHY, ' ');
   const colorAttached = requireAttachment
-    ? getPhoneOptionAttachment(colorText, omitPhoneOptions)
+    ? getPhoneOptionAttachment(colorText, (clause) =>
+        omitPhoneOptions(clause.replace(EXPLICIT_COLORS, ' '))
+      )
     : undefined;
-  const explicitColors = EXPLICIT_COLORS.exec(colorText)?.[1];
+  const explicit = EXPLICIT_COLORS.exec(colorText);
+  const explicitClause = explicit
+    ? (colorText
+        .slice(0, explicit.index)
+        .split(/[.!?;]/)
+        .at(-1) ?? '')
+    : '';
+  const acceptsList =
+    !colorAttached ||
+    (explicit &&
+      colorAttached(explicit.index, explicit.index + explicit[0].length) &&
+      !NEGATED_SELECTION.test(explicitClause));
   const colors = (
-    explicitColors
-      ? explicitColors.split(new RegExp(COLOR_SEPARATOR, 'iu'))
+    explicit
+      ? acceptsList
+        ? explicit[1].split(new RegExp(COLOR_SEPARATOR, 'iu'))
+        : []
       : [...colorText.matchAll(COLOR)].flatMap((match) => {
           if (
             TECHNICAL_COLOR_PHRASE.test(

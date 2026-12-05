@@ -8,7 +8,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 const SHOPPING_REQUEST =
   /\b(?:show|sell|buy|carry|stock|price|cost|available|availability|cheaper|looking\s+for|i\s+(?:need|want)|how\s+much|do\s+you\s+have)\b/i;
 const NEGATED_PHONE_OPTION =
-  /\b(?:not(?:\s+(?:want|need|take|be|have))?|don['’]t\s+(?:want|need|show))\s+(?:(?:an?|the|in|with)\s+)*(?:brand[ -]new|new|used|open[ -]?box|unlocked|\d{1,4}\s*[gt]b|(?:(?:phantom|sierra|midnight|space|natural)\s+)?(?:black|blue|red|white|green|pink|purple|gray|grey|silver|gold|yellow|titanium))\b/i;
+  /\b(?:not(?:\s+(?:want|need|take|be|have|like))?|don['’]t\s+(?:want|need|show|like))\s+(?:(?:an?|the|in|with)\s+)*(?:brand[ -]new|new|used|open[ -]?box|unlocked|\d{1,4}\s*[gt]b|(?:(?:phantom|sierra|midnight|space|natural)\s+)?(?:black|blue|red|white|green|pink|purple|gray|grey|silver|gold|yellow|titanium)|colou?rs?\b(?=\s*[:=]))\b/i;
 const CAPABILITY_WITHOUT =
   /\b(?:charge|work|function|run|operate|connect|boot|power on)\s+without\b/i;
 

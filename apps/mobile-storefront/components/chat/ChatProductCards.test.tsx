@@ -256,17 +256,16 @@ describe('ChatProductCards', () => {
     }
   });
 
-  it('opens a catalog-valid dotted slug with its original case', () => {
+  it('opens a catalog card by product ID even when the display slug is cased and dotted', () => {
+    const id = '123e4567-e89b-12d3-a456-426614174000';
+    const product = {
+      ...events[0].products[0],
+      id,
+      slug: 'iPhone-11.midnight',
+    };
     render(
       <ChatProductCards
-        events={[
-          {
-            ...events[0],
-            products: [
-              { ...events[0].products[0], slug: 'iPhone-11.midnight' },
-            ],
-          },
-        ]}
+        events={[{ ...events[0], products: [product] }]}
         colors={colors}
       />
     );
@@ -275,7 +274,7 @@ describe('ChatProductCards', () => {
     );
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/product/[slug]',
-      params: { slug: 'iPhone-11.midnight' },
+      params: { slug: id },
     });
   });
 

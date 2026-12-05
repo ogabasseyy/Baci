@@ -187,6 +187,7 @@ export async function POST(req: Request) {
           model: chatModel,
           messages: buildChatMessages(sanitizedMessages, chatModel, {
             checkoutEnabled: tenant.agenticCheckoutEnabled,
+            cartCardsEnabled,
             currency: getCurrencyConfig(undefined, tenant.currencyCode),
             merchantName: tenant.businessName,
             toolsEnabled: false,

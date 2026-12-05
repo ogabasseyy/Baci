@@ -225,8 +225,6 @@ vi.mock('@/lib/sanitize', () => ({
 
 // ---- Import handler AFTER mocks ----
 import { generateText } from 'ai';
-import { handleCreateVirtualAccount } from '@/ai/chat-tool-handlers';
-import { createVirtualAccountSchema } from '@/ai/chat-tools';
 import { getAiChatModel } from '@/env';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { createOllamaAgenticChatResponse } from '@/lib/ollama-agentic-chat';
@@ -1072,6 +1070,27 @@ describe('POST /api/chat', () => {
     expect(llmMessages?.[0]?.content).not.toContain('commerce tools');
     expect(createOllamaAgenticChatResponse).not.toHaveBeenCalled();
     expect(generateText).not.toHaveBeenCalled();
+  });
+
+  it('passes view-only cart guidance to the LLM server', async () => {
+    llmServerUrl = TEST_LLM_SERVER_URL;
+    llmServerBearer = TEST_LLM_SERVER_BEARER;
+    const request = makeRequest({
+      messages: [{ role: 'user', content: 'How do I add a product?' }],
+    });
+    request.headers.set('x-baci-chat-view-only-cart', '1');
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(200);
+    const messages = vi.mocked(createLlmChatResponse).mock.calls[0]?.[0]
+      .messages;
+    expect(messages?.[0]?.content).toContain(
+      'open the product page to add items'
+    );
+    expect(messages?.[0]?.content).toContain(
+      'Never claim an item was added in chat'
+    );
   });
 
   it('holds back one chain attempt when calling the LLM server', async () => {

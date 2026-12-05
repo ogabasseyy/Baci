@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-05T20:24:35+00:00",
-  "source_revision": "5eae50f0b8ff16445a497eeb57c7962a9d2c1ad1",
-  "evidence_digest": "a5c525fd7b3373c7b6eef93f8f191de49ad2b7be20adb85225e5b8dbb228d0e2",
-  "claims_digest": "a0f127f7e183d2619c2f1010ab3c6ec53a08ff5e9ad9f685aeae58474b2846a2",
-  "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after the keyboard layout and step navigation changes. Order identifiers can be saved before shipment and are available to the receipt flow. Existing capability claims and evidence levels are retained.",
+  "reviewed_at": "2026-12-05T21:23:13+00:00",
+  "source_revision": "427ea3c27de8fa19a0da06a566b2932ab2f1cd9c",
+  "evidence_digest": "7316da5b511de83c8e5eceb893cc5ea4da9e5aa5359a6da47f9f9dd4f9b351c7",
+  "claims_digest": "8c58ea285ba52e461f761f9257cbc977fb61229b13b20aa30688c105bc5f2595",
+  "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after the keyboard layout and step navigation changes. Order identifiers can be saved before shipment and are available to the receipt flow. Existing capability claims and evidence levels are retained. Re-reviewed mobile manual order submission after adding the saved-address lookup guard. The guard waits for the selected customer's lookup when the order uses that address and leaves separately entered delivery destinations eligible for submission.",
   "capabilities": [
     {
       "id": "payments",

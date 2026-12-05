@@ -63,10 +63,10 @@ TestFlight without submitting it for App Review. Tag pushes always attempt
 App Review submission, but the submit lane can skip when the App Store version
 slot is occupied.
 
-TestFlight builds, production builds, and manual App Store submission share a
-job queue with the Ogabassey signing profile refresh. A TestFlight upload may
-wait for an earlier signing job so it uses the verified profile. TestFlight
-requests keep their own workflow cancellation group.
+If a build fails because the profile lacks production App Attest, run
+"iOS Storefront Signing Profile" from `main` and verify its result before
+retrying the build. The refresh and builds use the same Match branch
+(`OGABASSEY_MATCH_GIT_BRANCH`, default `master`).
 
 The automatic build number uses the workflow run number plus the configured
 base, so a TestFlight-only build consumes a number and gaps are expected. A

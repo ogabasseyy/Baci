@@ -23,23 +23,14 @@ test('the repository has completed the storefront release gate cutover and keeps
   assert.deepEqual(collectPostCutoverFailures(repository), []);
 });
 
-test('TestFlight cancels only superseded TestFlight runs and shares the non-canceling signing queue', () => {
+test('the profile refresh has its own queue and builds read the same signing branch', () => {
   const workflow = repository.readFile(IOS_RELEASE);
-  const submitWorkflow = repository.readFile(SUBMIT);
   const profileWorkflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
-  const testflightRun = "github.event_name == 'workflow_dispatch' && inputs.testflight_only";
-  assert.ok(workflow.includes("group: ios-storefront-release-${{ github.ref }}${{ (" + testflightRun + ") && '-testflight' || '' }}"));
-  for (const job of [
-    readJob(workflow, 'build-and-submit'),
-    readJob(submitWorkflow, 'submit'),
-    readJob(profileWorkflow, 'refresh-app-attest'),
-  ]) {
-    assert.match(job, /group: ios-storefront-app-store-submission\n\s+queue: max\n\s+cancel-in-progress: false/);
+  assert.match(readJob(workflow, 'build-and-submit'), /ios-storefront-testflight-upload/);
+  assert.match(readJob(profileWorkflow, 'refresh-app-attest'), /group: ios-storefront-signing-profile\n\s+cancel-in-progress: false/);
+  for (const text of [workflow, profileWorkflow]) {
+    assert.ok(text.includes("MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}"));
   }
-  assert.match(
-    workflow,
-    /testflight_only:\n\s+description: 'Upload to TestFlight without submitting for App Review'\n\s+required: false\n\s+default: false\n\s+type: boolean/
-  );
 });
 
 test('refuses non-main signing profile dispatch before allocating a signing runner', () => {
@@ -48,6 +39,8 @@ test('refuses non-main signing profile dispatch before allocating a signing runn
   const refresh = readJob(workflow, 'refresh-app-attest');
   assert.match(refresh, /needs: validate-source/);
   assert.doesNotMatch(guard, /environment:|secrets\./);
+  assert.match(guard, /fetch-depth: 0/);
+  assert.match(guard, /git merge-base --is-ancestor "\$GITHUB_SHA" refs\/remotes\/origin\/main/);
   const command = readStep(guard, 'Refuse signing profile sources that are not on main')?.run;
   assert.ok(command, 'read the actual signing dispatch guard');
   for (const [ref, status] of [['refs/heads/main', 0], ['refs/heads/topic', 1], ['refs/tags/main', 1]]) {
@@ -68,10 +61,11 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
   const stubs = `
     git() {
       case "$1/\${3:-}" in
+        check-ref-format/*) [[ "$2" == "refs/heads/$MATCH_GIT_BRANCH" && -n "$MATCH_GIT_BRANCH" ]] ;;
         clone/*) : ;;
         -C/rev-parse) echo original ;;
         -C/diff) printf '%s' "$FIXTURE_DIFF" ;;
-        -C/push) echo 'fixture-push' ;;
+        -C/push) [[ "$6" == "refs/heads/$MATCH_GIT_BRANCH:refs/heads/$MATCH_GIT_BRANCH" ]] && echo 'fixture-push' ;;
         *) return 99 ;;
       esac
     }
@@ -80,6 +74,8 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
   const profile = 'profiles/appstore/AppStore_com.ogabassey.app.mobileprovision';
   for (const fixture of [
     { diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
+    { branch: 'signing/main', diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
+    { branch: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
     { diff: '', lane: 0, status: 0, pushes: false },
     { diff: `M\t${profile}\nM\tcerts/dist/current.p12`, lane: 0, status: 1, pushes: false },
     { diff: `A\t${profile}`, lane: 0, status: 1, pushes: false },
@@ -95,6 +91,7 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
         FIXTURE_DIFF: fixture.diff,
         FIXTURE_FASTLANE_STATUS: String(fixture.lane),
         MATCH_GIT_URL: fixture.signingRepository ?? 'fixture-only',
+        MATCH_GIT_BRANCH: fixture.branch ?? 'master',
         OGABASSEY_MATCH_STAGING_CLONE: 'fixture-clone',
       },
     });

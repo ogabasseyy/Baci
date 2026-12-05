@@ -56,12 +56,15 @@ jobs:
     # variables IOS_XCODE_RUNNER (e.g. macos-26) and IOS_XCODE_VERSION (e.g. 26.2).
     runs-on: ${{ vars.IOS_XCODE_RUNNER || 'xcode-27' }}
     timeout-minutes: 90
-    # Share the signing and submission queue with profile maintenance and
-    # manual submission. Workflow-level cancellation remains scoped per ref
-    # and separates TestFlight-only requests from production requests.
+    # App Store Connect has a single editable version slot, and the submit lane
+    # can withdraw an in-progress review to claim it. Share one job-level group
+    # with ios-storefront-submit.yml so the two submission paths can never race
+    # to cancel the same review or rename the same version. This is job-level on
+    # purpose: the workflow-level group above keeps cancelling superseded
+    # release builds, which this must not undo. TestFlight-only uploads use
+    # their own queue so they cannot replace a pending production submission.
     concurrency:
-      group: ios-storefront-app-store-submission
-      queue: max
+      group: ${{ (github.event_name == 'workflow_dispatch' && inputs.testflight_only) && 'ios-storefront-testflight-upload' || 'ios-storefront-app-store-submission' }}
       cancel-in-progress: false
 
     steps:
@@ -325,6 +328,7 @@ jobs:
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           ASC_API_KEY_PATH: ${{ env.ASC_API_KEY_PATH }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           STOREFRONT_FACEBOOK_APP_ID: ${{ secrets.STOREFRONT_FACEBOOK_APP_ID }}
           STOREFRONT_FACEBOOK_CLIENT_TOKEN: ${{ secrets.STOREFRONT_FACEBOOK_CLIENT_TOKEN }}

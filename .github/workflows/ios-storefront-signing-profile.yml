@@ -18,14 +18,26 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout main history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Confirm the dispatched commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo '::error::The Ogabassey signing profile refresh requires a commit on main.'
+            exit 1
+          fi
+
   refresh-app-attest:
     needs: validate-source
     runs-on: ${{ vars.IOS_XCODE_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     environment: ios-storefront-signing
     concurrency:
-      group: ios-storefront-app-store-submission
-      queue: max
+      group: ios-storefront-signing-profile
       cancel-in-progress: false
     steps:
       - name: Check out reviewed main
@@ -63,6 +75,7 @@ jobs:
           ASC_API_KEY_PATH: ${{ env.ASC_API_KEY_PATH }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}
           OGABASSEY_MATCH_STAGING_CLONE: ${{ runner.temp }}/ogabassey-match.git
         run: |
           set -euo pipefail
@@ -74,10 +87,15 @@ jobs:
             echo '::error::MATCH_GIT_URL must identify the storefront signing repository.'
             exit 1
           fi
-          git clone --bare --single-branch --branch master -- "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
-          original=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" rev-parse master)
+          signing_ref="refs/heads/$MATCH_GIT_BRANCH"
+          if ! git check-ref-format "$signing_ref"; then
+            echo '::error::OGABASSEY_MATCH_GIT_BRANCH must name a signing repository branch.'
+            exit 1
+          fi
+          git clone --bare --single-branch --branch "$MATCH_GIT_BRANCH" -- "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
+          original=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" rev-parse "$signing_ref")
           bundle exec fastlane ios refresh_app_attest_profile
-          changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-status --no-renames "$original" master)
+          changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-status --no-renames "$original" "$signing_ref")
           if [[ -z "$changed" ]]; then
             echo 'The verified Ogabassey signing profile is unchanged.'
             exit 0
@@ -87,7 +105,7 @@ jobs:
             echo '::error::Expected only the existing Ogabassey App Store provisioning profile to change.'
             exit 1
           fi
-          git -C "$OGABASSEY_MATCH_STAGING_CLONE" push -- "$MATCH_GIT_URL" refs/heads/master:refs/heads/master
+          git -C "$OGABASSEY_MATCH_STAGING_CLONE" push -- "$MATCH_GIT_URL" "$signing_ref:$signing_ref"
 
       - name: Remove runner signing material
         if: always()

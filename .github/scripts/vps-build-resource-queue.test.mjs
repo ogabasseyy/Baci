@@ -57,7 +57,7 @@ test('production and both Android builds share a non-cancelling VPS build group'
   assert.equal(deployment.jobs['deploy-production']['runs-on'], 'baci-deploy');
 });
 
-test('VPS workflows use the pinned actionlint concurrency schema and runner config', () => {
+test('no workflow uses concurrency.queue, which the pinned actionlint and CWV authority reject', () => {
   for (const release of [deployment, ...android]) {
     assert.equal(release.concurrency.queue, undefined);
     assert.equal(release.concurrency['cancel-in-progress'], false);

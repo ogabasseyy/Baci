@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeCustomerSessionHint } from '@/contexts/customer-session-hint';
+import { setTestCookie } from '@/test-support/set-test-cookie';
 import { useCart } from './cart-context';
 import {
   clearCartDeviceSessionActive,
@@ -212,7 +213,7 @@ describe('Lazy storefront cart & CSRF initialization', () => {
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === 'string' ? input : input.toString();
         if (url === '/api/csrf') {
-          document.cookie = 'csrf-token=lazy-csrf-token; Path=/';
+          setTestCookie('csrf-token=lazy-csrf-token; Path=/');
           return new Response(
             JSON.stringify({ csrfToken: 'lazy-csrf-token' }),
             {

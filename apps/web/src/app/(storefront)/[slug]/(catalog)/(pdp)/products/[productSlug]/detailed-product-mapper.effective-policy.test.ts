@@ -42,7 +42,6 @@ vi.mock('@/lib/seo-utils', () => {
   };
 });
 
-import { normalizeStorefrontProductVariants } from '@/lib/storefront-product-variants';
 import { mapDetailedCachedProductToProduct } from './detailed-product-mapper';
 
 describe('mapDetailedCachedProductToProduct effective policy', () => {

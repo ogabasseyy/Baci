@@ -11,6 +11,6 @@ const active = async () => {
 const launch = (await fetch('/launch').then((r) =>
   r.json()
 )) as ExperienceFrameLaunch;
-createRoot(document.getElementById('root')!).render(
-  <ExperienceFrame launch={launch} isActive={active} />
-);
+const root = document.getElementById('root');
+if (!root) throw new Error('Missing checkpoint host root');
+createRoot(root).render(<ExperienceFrame launch={launch} isActive={active} />);

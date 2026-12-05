@@ -1,5 +1,7 @@
 // @vitest-environment-options {"url":"https://shop.example.com"}
+
 import { afterEach, describe, expect, it } from 'vitest';
+import { setTestCookie } from '@/test-support/set-test-cookie';
 import { installChatwootMessageGuard } from './chatwoot-inbound-message-guard';
 import {
   clearChatwootCookies,
@@ -8,12 +10,12 @@ import {
 } from './chatwoot-tenant-isolation';
 
 function setCookie(name: string, value = 'v') {
-  document.cookie = `${name}=${value}; path=/`;
+  setTestCookie(`${name}=${value}; path=/`);
 }
 
 afterEach(() => {
   clearChatwootCookies();
-  document.cookie = 'unrelated=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  setTestCookie('unrelated=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/');
   document.body.innerHTML = '';
   window.sessionStorage.clear();
   (window as Window & { __baciChatwootSealed?: boolean }).__baciChatwootSealed =

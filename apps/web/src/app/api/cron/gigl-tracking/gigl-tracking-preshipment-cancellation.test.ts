@@ -62,7 +62,7 @@ describe('withPreshipmentCancellation', () => {
   it('keeps the last known location from the feed', () => {
     const withLocation: TrackingResult = {
       ...base,
-      events: [{ ...base.events[0]!, location: 'Lagos Hub' }],
+      events: base.events.map((event) => ({ ...event, location: 'Lagos Hub' })),
     };
     const out = withPreshipmentCancellation(withLocation, 'W1', at);
     expect(out.events[0]?.location).toBe('Lagos Hub');

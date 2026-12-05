@@ -2,6 +2,7 @@
 
 import { afterEach, expect, it } from 'vitest';
 import { getAdTrackingData } from '@/lib/ad-tracking-cookies';
+import { setTestCookie } from '@/test-support/set-test-cookie';
 
 afterEach(() => localStorage.clear());
 it('stores an explicit marketing grant with checkout attribution', () => {
@@ -45,12 +46,12 @@ it('recovers a consented landing X click ID after navigating to checkout and sup
       functional: false,
     })
   );
-  document.cookie = 'baci_twclid=landing_click; Path=/';
+  setTestCookie('baci_twclid=landing_click; Path=/');
   expect(getAdTrackingData()).toMatchObject({
     twclid: 'landing_click',
     marketingConsent: true,
   });
   localStorage.clear();
   expect(getAdTrackingData().twclid).toBeUndefined();
-  document.cookie = 'baci_twclid=; Max-Age=0; Path=/';
+  setTestCookie('baci_twclid=; Max-Age=0; Path=/');
 });

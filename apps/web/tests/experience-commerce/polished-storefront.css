@@ -96,8 +96,8 @@ nav {
   font-weight: 500;
   margin: 27px 0;
 }
-.hero h1 em,
-h2 em {
+h2 em,
+.hero h1 em {
   font-family: Georgia, serif;
   font-weight: 400;
 }
@@ -411,10 +411,8 @@ h2 {
   display: block;
   margin-top: 5px;
 }
-.fine-print {
-  font-size: 10px !important;
-  color: #74796c;
-  line-height: 1.7;
+.product-copy > p.fine-print {
+  font-size: 10px;
 }
 .editorial {
   position: relative;
@@ -448,7 +446,7 @@ footer p {
   font-size: 11px;
   color: #6e7465;
 }
-footer > span {
+.footer-disclaimer {
   font-size: 8px;
   letter-spacing: 0.1em;
   margin-left: auto;
@@ -640,7 +638,7 @@ p[role="status"] {
     flex-wrap: wrap;
     gap: 20px;
   }
-  footer > span {
+  .footer-disclaimer {
     width: 100%;
     margin: 0;
   }

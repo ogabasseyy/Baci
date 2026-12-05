@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { setTestCookie } from '@/test-support/set-test-cookie';
 import {
   readCartSessionHint,
   resetCartSessionHintForTests,
@@ -39,7 +40,7 @@ describe('cart-session-hint', () => {
     writeCartSessionHint(MERCHANT_A, null);
     expect(readCartSessionHint(MERCHANT_A)).toBeNull();
 
-    document.cookie = `baci-cart-hint-${MERCHANT_A}=invalid; Path=/`;
+    setTestCookie(`baci-cart-hint-${MERCHANT_A}=invalid; Path=/`);
     expect(readCartSessionHint(MERCHANT_A)).toBeNull();
   });
 

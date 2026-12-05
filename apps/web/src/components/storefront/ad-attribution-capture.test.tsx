@@ -49,6 +49,14 @@ describe('AdAttributionCapture (runtime behaviour)', () => {
     vi.stubGlobal('location', { search });
   }
 
+  function mockCookieHeader(value: string) {
+    Object.defineProperty(document, 'cookie', {
+      configurable: true,
+      writable: true,
+      value,
+    });
+  }
+
   function setPrerendering(value: boolean) {
     Object.defineProperty(document, 'prerendering', {
       configurable: true,
@@ -61,11 +69,7 @@ describe('AdAttributionCapture (runtime behaviour)', () => {
     vi.stubGlobal('fetch', fetchMock);
     setPrerendering(false);
     // Reset cookies.
-    Object.defineProperty(document, 'cookie', {
-      configurable: true,
-      writable: true,
-      value: '',
-    });
+    mockCookieHeader('');
   });
 
   afterEach(() => {
@@ -120,11 +124,7 @@ describe('AdAttributionCapture (runtime behaviour)', () => {
 
   it('dedupes on VALUE: skips a click ID whose baci_* cookie already holds the same value', () => {
     setSearch('?gclid=abc123');
-    Object.defineProperty(document, 'cookie', {
-      configurable: true,
-      writable: true,
-      value: 'foo=bar; baci_gclid=abc123; baz=qux',
-    });
+    mockCookieHeader('foo=bar; baci_gclid=abc123; baz=qux');
 
     runScript();
 
@@ -133,11 +133,7 @@ describe('AdAttributionCapture (runtime behaviour)', () => {
 
   it('refreshes when the same param carries a DIFFERENT click ID (last-click-wins)', () => {
     setSearch('?gclid=fresh999');
-    Object.defineProperty(document, 'cookie', {
-      configurable: true,
-      writable: true,
-      value: 'baci_gclid=stale111',
-    });
+    mockCookieHeader('baci_gclid=stale111');
 
     runScript();
 
@@ -148,11 +144,7 @@ describe('AdAttributionCapture (runtime behaviour)', () => {
 
   it('forwards a changed value AND a brand-new param together', () => {
     setSearch('?gclid=new&fbclid=fresh');
-    Object.defineProperty(document, 'cookie', {
-      configurable: true,
-      writable: true,
-      value: 'baci_gclid=already',
-    });
+    mockCookieHeader('baci_gclid=already');
 
     runScript();
 
@@ -164,11 +156,7 @@ describe('AdAttributionCapture (runtime behaviour)', () => {
 
   it('skips only the unchanged param, forwarding the changed one', () => {
     setSearch('?gclid=same&fbclid=changed');
-    Object.defineProperty(document, 'cookie', {
-      configurable: true,
-      writable: true,
-      value: 'baci_gclid=same; baci_fbclid=old',
-    });
+    mockCookieHeader('baci_gclid=same; baci_fbclid=old');
 
     runScript();
 
@@ -246,7 +234,7 @@ describe('AdAttributionCapture (runtime behaviour)', () => {
       'twclid=landing_click&marketing_consent=true'
     );
     fetchMock.mockClear();
-    document.cookie = 'baci_twclid=landing_click';
+    mockCookieHeader('baci_twclid=landing_click');
     runScript();
     expect(fetchMock).not.toHaveBeenCalled();
     listen.mockRestore();
@@ -284,7 +272,7 @@ describe('AdAttributionCapture (runtime behaviour)', () => {
       'sccid=snap_landing&marketing_consent=true'
     );
     fetchMock.mockClear();
-    document.cookie = 'baci_sccid=snap_landing';
+    mockCookieHeader('baci_sccid=snap_landing');
     runScript();
     expect(fetchMock).not.toHaveBeenCalled();
     localStorage.clear();

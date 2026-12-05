@@ -1,3 +1,4 @@
+import { writeSessionHintCookie } from '@/lib/write-session-hint-cookie';
 export const CUSTOMER_SESSION_HINT_COOKIE = 'baci_customer_session_hint';
 export const CUSTOMER_SESSION_HINT_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const CUSTOMER_GUEST_HINT_MAX_AGE_SECONDS = 60 * 60;
@@ -43,21 +44,16 @@ export function writeCustomerSessionHint(
 
   const path = getCustomerSessionHintScopePath(merchantSlug);
   trackedHintPaths.add(path);
-  const secureAttribute =
-    typeof window !== 'undefined' && window.location.protocol === 'https:'
-      ? '; Secure'
-      : '';
-
-  if (value === null) {
-    document.cookie = `${CUSTOMER_SESSION_HINT_COOKIE}=; Path=${path}; Max-Age=0; SameSite=Lax${secureAttribute}`;
-    return;
-  }
-
   const maxAgeSeconds =
     value === '0'
       ? CUSTOMER_GUEST_HINT_MAX_AGE_SECONDS
       : CUSTOMER_SESSION_HINT_MAX_AGE_SECONDS;
-  document.cookie = `${CUSTOMER_SESSION_HINT_COOKIE}=${value}; Path=${path}; Max-Age=${maxAgeSeconds}; SameSite=Lax${secureAttribute}`;
+  writeSessionHintCookie(
+    CUSTOMER_SESSION_HINT_COOKIE,
+    value,
+    maxAgeSeconds,
+    path
+  );
 }
 
 export function resetCustomerSessionHintForTests(): void {
@@ -65,12 +61,8 @@ export function resetCustomerSessionHintForTests(): void {
     return;
   }
 
-  const secureAttribute =
-    typeof window !== 'undefined' && window.location.protocol === 'https:'
-      ? '; Secure'
-      : '';
   for (const path of trackedHintPaths) {
-    document.cookie = `${CUSTOMER_SESSION_HINT_COOKIE}=; Path=${path}; Max-Age=0; SameSite=Lax${secureAttribute}`;
+    writeSessionHintCookie(CUSTOMER_SESSION_HINT_COOKIE, null, 0, path);
   }
   trackedHintPaths.clear();
   trackedHintPaths.add('/');

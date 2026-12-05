@@ -18,10 +18,7 @@ import {
   customerPaidGiglShippingResponse,
   getAdminOrderGiglCustomerPaidConflict,
 } from './admin-order-gigl-customer-paid-conflict';
-import {
-  calculateAdminWalletFunding,
-  toAdminPublicQuote,
-} from './admin-order-gigl-quote.helpers';
+import { toAdminPublicQuote } from './admin-order-gigl-quote.helpers';
 import { resolveAdminOrderGiglQuoteInput } from './admin-order-gigl-quote-input';
 import {
   buildAdminOrderGiglProductLookup,

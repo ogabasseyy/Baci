@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
+import { setTestCookie } from '../../src/test-support/set-test-cookie.ts';
 import './test-env.test-setup.mjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cookieClaims } from './page-scripts.mjs';
 
 function setCookie(value) {
-  document.cookie = `cw_conversation=${value}; path=/`;
+  setTestCookie(`cw_conversation=${value}; path=/`);
 }
 afterEach(() => {
-  document.cookie = 'cw_conversation=; path=/; max-age=0';
+  setTestCookie('cw_conversation=; path=/; max-age=0');
 });
 
 describe('cookieClaims', () => {

@@ -1,12 +1,19 @@
 BEGIN;
 SET LOCAL session_replication_role=replica;
 INSERT INTO auth.users(id,email)
-VALUES ('ae032000-0000-4000-8000-000000000001','quiz-activated-pin@example.invalid');
+VALUES ('ae032000-0000-4000-8000-000000000001','quiz-activated-pin@example.invalid'),
+  ('ae032000-0000-4000-8000-000000000004','quiz-activated-pin-other@example.invalid');
 INSERT INTO public.merchants(id,user_id,email,business_name,slug,payout_currency)
 VALUES ('ae032000-0000-4000-8000-000000000002','ae032000-0000-4000-8000-000000000001',
   'quiz-activated-pin@example.invalid','Activated Pin Fixture','quiz-activated-pin','NGN'),
-  ('ae032000-0000-4000-8000-000000000003','ae032000-0000-4000-8000-000000000001',
-  'quiz-activated-pin-other@example.invalid','Other Owned Merchant','quiz-activated-pin-other','NGN');
+  ('ae032000-0000-4000-8000-000000000003','ae032000-0000-4000-8000-000000000004',
+  'quiz-activated-pin-other@example.invalid','Other Merchant','quiz-activated-pin-other','NGN');
+-- The actor owns the first merchant and has authoring access to the second.
+-- This lets the fixture prove the trigger rejects a move independently of RLS.
+INSERT INTO public.staff_members(merchant_id,user_id,email,name,role,status,permissions)
+VALUES ('ae032000-0000-4000-8000-000000000003','ae032000-0000-4000-8000-000000000001',
+  'quiz-activated-pin@example.invalid','Quiz Pin Fixture Staff','manager','active',
+  '{"marketing":{"edit":true,"view":true}}');
 
 DO $test$
 DECLARE
@@ -39,6 +46,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',actor::text,true);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   SET LOCAL ROLE authenticated;
+  IF NOT public.has_merchant_access(merchant) OR NOT public.has_merchant_access(other_merchant)
+  THEN RAISE EXCEPTION 'merchant reassignment test requires legitimate access to both stores'; END IF;
   FOREACH tested_event IN ARRAY ARRAY[completed_event,cancelled_event] LOOP
     prepared := public.prepare_quiz_edge_immediate_launch_v3(tested_event,merchant,300);
     starts := to_timestamp((prepared#>>'{config,startsAtMs}')::numeric/1000);

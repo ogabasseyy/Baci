@@ -5,10 +5,6 @@ import { logger } from '@/lib/logger';
 import { createServiceClient } from '@/lib/supabase/service';
 import { GET } from './route';
 
-vi.mock(import('@/env'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  getCronSecret: () => process.env.CRON_SECRET,
-}));
 vi.mock('@/lib/chatwoot/merchant-inbox-config', () => ({
   getMerchantInboxBindings: vi.fn(),
 }));

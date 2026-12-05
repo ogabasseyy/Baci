@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { getCronSecret } from '@/env';
 import { createServiceClient } from '@/lib/supabase/service';
 import { createSantaSavingsReviewQueue } from './santa-savings-review-queue';
 
-vi.mock('@/env', () => ({ getCronSecret: vi.fn() }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn() }));
 
 beforeEach(() => {
-  vi.mocked(getCronSecret).mockReturnValue('synthetic-cron-key');
+  vi.stubEnv('CRON_SECRET', 'synthetic-cron-key');
 });
 
 afterEach(() => {
@@ -15,17 +13,16 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it('uses the central cron secret and fails closed without it', () => {
-  vi.stubEnv('CRON_SECRET', 'stale-cron-key');
+it('requires the cron secret and fails closed when it is missing', () => {
   expect(createSantaSavingsReviewQueue(new Headers())).toBeNull();
   expect(
     createSantaSavingsReviewQueue(
-      new Headers({ Authorization: 'Bearer stale-cron-key' })
+      new Headers({ Authorization: 'Bearer wrong-cron-key' })
     )
   ).toBeNull();
   const headers = new Headers({ Authorization: 'Bearer synthetic-cron-key' });
   expect(createSantaSavingsReviewQueue(headers)).not.toBeNull();
-  vi.mocked(getCronSecret).mockReturnValue(undefined);
+  vi.stubEnv('CRON_SECRET', undefined);
   expect(createSantaSavingsReviewQueue(headers)).toBeNull();
   expect(createServiceClient).not.toHaveBeenCalled();
 });

@@ -12,7 +12,7 @@ vi.mock('@/lib/payments/finalize-order-gateway-payment', () => ({
       supabase: args.supabase,
       orderId: args.orderId,
       transactionId: args.transaction.id,
-      gatewayResponse: args.gatewayResponse,
+      gatewayResponse: args.gatewayResponse ?? null,
       actor: args.actor,
       expectedOutstandingMinor: args.expectedOutstandingMinor,
     });

@@ -201,6 +201,9 @@ describe.runIf(fixtureEnabled)('Ogabassey PiggyVest installments', () => {
       reviewed: 0,
     });
     expect(await settle()).toMatchObject({ confirmed: 0 });
+    expect(
+      await receive('1000000001', balanceMinor, 'fixture-reuse-pvb')
+    ).toMatchObject({ outcome: 'review', reason: 'not_active' });
     expect(await read()).toMatchObject({
       order_id: orderId,
       payment_status: 'partially_paid',

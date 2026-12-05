@@ -552,7 +552,7 @@ jobs:
           TURBO_LOG_ORDER: stream
         run: .github/scripts/run-pinned-vercel.sh build --yes --prod
       - name: Configure signed-in IMEI prerender cache bypass
-        run: pnpm --filter @baci/web exec tsx tools/imei-vercel-prerender-bypass.ts ../../.vercel/output/config.json
+        run: pnpm --filter @baci/web exec tsx tools/imei-vercel-prerender-bypass.ts "$GITHUB_WORKSPACE/.vercel/output/config.json"
       - name: Verify prebuilt setup guide images
         run: node .github/scripts/assert-guide-prebuilt.mjs
       # Every production deploy replaces content-hashed _next/static chunk

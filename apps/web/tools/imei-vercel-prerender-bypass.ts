@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { IMEI_DOCUMENT_CACHE_POLICY } from '../src/config/imei-document-cache-policy';
 
@@ -54,7 +55,11 @@ if (
   if (!configPath) {
     throw new Error('Pass the generated Vercel output config.json path');
   }
-  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  const absoluteConfigPath = resolve(configPath);
+  const config = JSON.parse(readFileSync(absoluteConfigPath, 'utf8'));
   const updated = withImeiVercelPrerenderBypass(config);
-  writeFileSync(configPath, `${JSON.stringify(updated, null, 2)}\n`);
+  writeFileSync(absoluteConfigPath, `${JSON.stringify(updated, null, 2)}\n`);
+  console.log(
+    `Configured ${updated.afterCacheBypass.length} prerender bypass rule(s) in ${absoluteConfigPath}`
+  );
 }

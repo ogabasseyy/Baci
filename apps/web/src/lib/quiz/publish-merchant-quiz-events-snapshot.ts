@@ -1,18 +1,12 @@
 import { quizV2EventSchema } from '@baci/shared/schemas';
-import { z } from 'zod';
 import type { QuizSupabaseClient } from '@/app/api/merchant/quiz/generate/quiz-generate-helpers';
 import { logger } from '@/lib/logger';
+import { merchantQuizEdgeScheduleSchema } from '@/schemas/quiz-merchant-edge-schedule';
 import { pushQuizEventsSnapshotToEdge } from './push-quiz-events-snapshot';
 import {
   getQuizEdgeWorkerUrl,
   getQuizInternalCoordinatorSecret,
 } from './quiz-edge-config';
-
-const merchantSnapshotSchema = z.object({
-  merchantSlug: z.string().nullable(),
-  hasActiveTestEvents: z.boolean(),
-  events: z.array(z.unknown()).max(200),
-});
 
 export async function publishMerchantQuizEventsSnapshot(
   client: QuizSupabaseClient,
@@ -30,7 +24,7 @@ export async function publishMerchantQuizEventsSnapshot(
     }
   );
   if (error) return { pushed: false, reason: 'snapshot_query_failed' };
-  const result = merchantSnapshotSchema.safeParse(data);
+  const result = merchantQuizEdgeScheduleSchema.safeParse(data);
   if (!result.success) return { pushed: false, reason: 'invalid_snapshot' };
 
   const { events, hasActiveTestEvents, merchantSlug } = result.data;

@@ -22,7 +22,7 @@ vi.mock('@/lib/payments/oxygen/runtime-service', () => ({
   readOxygenSnapshot: vi.fn(),
 }));
 
-import { OxygenActionExecutionError } from '@/lib/payments/oxygen/action-error-logging';
+import { OxygenActionExecutionError } from '@/lib/payments/oxygen/action-execution-error';
 import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import { OxygenPaymentOriginUnverifiedError } from '@/lib/payments/oxygen/payment-origin-error';
 import { maxDuration, POST } from './route';

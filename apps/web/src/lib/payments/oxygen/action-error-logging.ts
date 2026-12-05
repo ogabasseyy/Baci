@@ -1,4 +1,5 @@
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
+import { OxygenActionExecutionError } from './action-execution-error';
 import { OxygenActionPreflightError } from './action-preflight-error';
 import { OxygenActiveLoanPreflightError } from './booking-rejection';
 import {
@@ -6,69 +7,6 @@ import {
   oxygenPaymentOriginCode,
 } from './payment-origin-error';
 import { OxygenProviderFailure } from './provider';
-
-export type OxygenExecutionErrorKind =
-  | 'untrusted_hosted_link'
-  | 'provider_rejected'
-  | 'provider_indeterminate'
-  | 'provider_not_sent'
-  | 'runtime_failed';
-
-export interface OxygenExecutionFailureMetadata {
-  outcome: 'failed' | 'indeterminate';
-  errorKind: OxygenExecutionErrorKind;
-  operation?: string;
-  httpStatus?: number;
-}
-
-/**
- * Preserves safe non-PII diagnostic metadata across the runtime boundary
- * without leaking provider payloads, tokens, or raw database errors.
- */
-export class OxygenActionExecutionError extends Error {
-  constructor(
-    message: string,
-    public readonly metadata: OxygenExecutionFailureMetadata
-  ) {
-    super(message);
-    this.name = 'OxygenActionExecutionError';
-  }
-}
-
-export function classifyOxygenExecutionError(
-  failure: unknown,
-  uncertain: boolean,
-  diagnostic: { operation?: string | null; httpStatus?: number | null }
-): OxygenExecutionFailureMetadata {
-  const outcome = uncertain ? 'indeterminate' : 'failed';
-  const operation = diagnostic.operation ?? undefined;
-  const httpStatus = diagnostic.httpStatus ?? undefined;
-  if (failure instanceof OxygenProviderFailure) {
-    return {
-      outcome,
-      errorKind: `provider_${failure.outcome}`,
-      operation,
-      httpStatus,
-    };
-  }
-  if (
-    failure instanceof Error &&
-    failure.message.toLowerCase().includes('untrusted hosted link')
-  ) {
-    return {
-      outcome,
-      errorKind: 'untrusted_hosted_link',
-      operation,
-      httpStatus,
-    };
-  }
-  return {
-    outcome,
-    errorKind: 'runtime_failed',
-    operation,
-    httpStatus,
-  };
-}
 
 export function logOxygenActionFailure(
   action: OxygenRuntimeAction['action'],
@@ -133,5 +71,6 @@ export function logOxygenActionFailure(
     action,
     workflowId,
     errorKind: 'unexpected_error',
+    errorName: failure instanceof Error ? failure.name : typeof failure,
   });
 }

@@ -1,3 +1,4 @@
+import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
 import type { Dispatch, SetStateAction } from 'react';
 import { readSantaMerchantSlug } from './read-santa-merchant-slug';
 import { parseSantaActions } from './types';
@@ -21,6 +22,17 @@ export interface StreamSantaReplyOptions {
   ) => Promise<void>;
   expectedMerchantSlug?: string | null;
   onMerchantSlug: (merchantSlug: string) => void;
+}
+
+export class SantaChatAvailabilityError extends Error {
+  constructor(status: 429 | 503) {
+    super(
+      status === 429
+        ? 'Santa’s workshop is busy. Please try again in a moment.'
+        : 'Santa chat is unavailable right now. You can still ask a question on the campaign page.'
+    );
+    this.name = 'SantaChatAvailabilityError';
+  }
 }
 
 // Module-scope helper: keeps throw-in-try out of the component body so
@@ -49,15 +61,24 @@ export async function streamSantaReply({
     },
     signal: controller.signal,
     body: JSON.stringify({
-      messages: updatedMessages.map((m) => ({
-        role: m.role,
-        content: m.content,
-        imageUrl: m.imageUrl,
-      })),
+      messages: updatedMessages.map(({ role, content }) => ({ role, content })),
     }),
   });
 
   if (!response.ok) {
+    if (response.status === 429 || response.status === 503) {
+      throw new SantaChatAvailabilityError(response.status);
+    }
+    const body: unknown =
+      response.status === 409 ? await response.json().catch(() => null) : null;
+    const notice = parseSantaWishWindowNotice(body);
+    if (notice) {
+      setMessages((previous) => [
+        ...previous,
+        { id: `assistant-${Date.now()}`, role: 'assistant', content: notice },
+      ]);
+      return;
+    }
     throw new Error('Failed to get response from Santa');
   }
 

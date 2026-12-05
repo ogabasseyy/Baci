@@ -1,0 +1,92 @@
+import { getSantaSavingsEnrollmentPhase } from '@baci/shared/lib/santa-holiday';
+import Image from 'next/image';
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
+import {
+  OGABASSEY_STOREFRONT_APP_STORE_URL,
+  OGABASSEY_STOREFRONT_PLAY_STORE_URL,
+} from '@/config/platform';
+import { asRoute } from '@/lib/routes';
+import styles from './ogabassey-holiday-home-banners.module.css';
+import { OgabasseySantaSavingsEnrollment } from './ogabassey-santa-savings-enrollment';
+
+export function OgabasseySantaSavingsDetails({
+  pathPrefix,
+}: {
+  pathPrefix: string;
+}) {
+  return (
+    <section
+      aria-labelledby="santa-savings-heading"
+      className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12"
+    >
+      <OgabasseySantaSavingsEnrollment
+        initialPhase={getSantaSavingsEnrollmentPhase()}
+        heroTitle={
+          <>
+            <h1
+              id="santa-savings-heading"
+              className="font-bold text-3xl sm:text-4xl"
+            >
+              Santa Savings Challenge
+            </h1>
+            <p className={`font-semibold ${styles.savingsDetailsSchedule}`}>
+              December 7–25, 2026 · Lagos time
+            </p>
+          </>
+        }
+        heroArt={
+          <Image
+            src="/campaigns/santa-savings-illustration.webp"
+            alt=""
+            width={144}
+            height={144}
+            className="h-auto w-24 sm:w-36"
+          />
+        }
+        joinSteps={
+          <ol className="list-decimal space-y-2 pl-6">
+            <li>
+              Sign in to the Ogabassey app and open the challenge in Wallet.
+            </li>
+            <li>
+              Choose your device and savings target, then make manual
+              contributions.
+            </li>
+            <li>
+              Once you meet your target, you can send Santa a letter in the app.
+            </li>
+          </ol>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <Button asChild>
+            <a
+              aria-describedby="santa-savings-download-help"
+              href="ogabassey://wallet/savings/santa"
+            >
+              Open challenge in the app
+            </a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={OGABASSEY_STOREFRONT_APP_STORE_URL}>App Store</a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={OGABASSEY_STOREFRONT_PLAY_STORE_URL}>Google Play</a>
+          </Button>
+        </div>
+        <p className="text-sm" id="santa-savings-download-help">
+          If the app doesn’t open, download it from the App Store or Google Play
+          and try again.
+        </p>
+        <Link
+          className="inline-block font-medium underline"
+          href={asRoute(`${pathPrefix}/black-friday#wishes`)}
+          prefetch={false}
+        >
+          Santa campaign enquiries
+        </Link>
+      </OgabasseySantaSavingsEnrollment>
+    </section>
+  );
+}

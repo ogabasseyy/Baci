@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "00e644d209f12d1f8de630aed67b8c3096dbe9d4",
+  "originMainSha": "8760377161673841d4f95e5a2e5ff83b20d6d29c",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "53d8bb5c545da14f57cb71c15b150fb4a027b5dc5d3aee4744f6d15a3108cecf",
-  "routingProxyInputSha256": "7a3f1b24d431b056c1b506c9bb0422c59658c82108ec11a69b7a57f90bf6e1f3",
+  "routeTreeSha256": "fa5d16c1faf2dbede2cd0ab19c1d3cecafd36eef651fdcba5255a532e0e7b4f5",
+  "routingProxyInputSha256": "7727ffa7bbe07a1159dc1cfe3ed15d8c2bff4ac99dad97f435f7239ce5447973",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -7545,6 +7545,18 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:santa-savings/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/santa-savings",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/[orderId]/insurance/page.tsx:slug-prefixed",
       "methods": [
         "GET",
@@ -9131,6 +9143,22 @@
     },
     {
       "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:santa-savings/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/santa-savings",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "request-override:query-dependent-blog-root-slug-prefixed",
       "methods": [
         "GET",
@@ -9667,5 +9695,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "a8d18079ca98c614a86982f3b390a5ddc7384cc85cfde19f280bf0c5fb24b5da"
+  "inventorySha256": "997358e773e3973edde500717831c06ade19fb8c10db8491063daeda4041e3f8"
 }

@@ -71,22 +71,25 @@ it('keeps different price ceilings for each phone and carries them through a fol
     messages: [{ role: 'user', content: 'Which one is cheaper?' }],
     plannedIntent: followUp ?? undefined,
     currency: 'NGN',
-    search: async (name) => [
-      {
-        id: name,
-        slug: name.replaceAll(' ', '-'),
-        name,
-        brand: null,
-        category: 'Phones',
-        description: null,
-        image_url: null,
-        has_variants: false,
-        manage_stock: true,
-        stock: 3,
-        price: 525000,
-        status: 'active',
-      },
-    ],
+    search: async (query) => {
+      const name = query.replace(/^samsung /, 'galaxy ');
+      return [
+        {
+          id: name,
+          slug: name.replaceAll(' ', '-'),
+          name,
+          brand: null,
+          category: 'Phones',
+          description: null,
+          image_url: null,
+          has_variants: false,
+          manage_stock: true,
+          stock: 3,
+          price: 525000,
+          status: 'active',
+        },
+      ];
+    },
     inspect: async (slug) => ({
       name: slug.replaceAll('-', ' '),
       slug,

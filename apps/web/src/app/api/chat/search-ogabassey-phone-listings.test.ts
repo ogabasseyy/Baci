@@ -107,3 +107,73 @@ it('looks up each explicitly allowed capacity after a full first page', async ()
     'iphone 16 512GB',
   ]);
 });
+
+it.each([
+  ['galaxy s24', 'samsung s24', 'Samsung S24 8GB 128GB'],
+  ['galaxy a15 lte', 'samsung a15 lte', 'Samsung A15 LTE 4GB 128GB'],
+  ['galaxy m35', 'samsung m35', 'Samsung M35 6GB 128GB'],
+  ['galaxy f15', 'samsung f15', 'Samsung F15 6GB 128GB'],
+])('finds %s listings named with the Samsung brand', async (model, alias, name) => {
+  const samsung = { ...phone, brand: 'Samsung', name };
+  const search = vi.fn(async (query: string) =>
+    query === alias ? [samsung] : []
+  );
+  await expect(
+    searchOgabasseyPhoneListings(model, parsePhoneOptions('128GB'), search)
+  ).resolves.toEqual([samsung]);
+  expect(search.mock.calls).toEqual([[model], [alias]]);
+});
+
+it('looks up combinations of allowed storage and finish values when the first page is full', async () => {
+  const page = Array.from({ length: 10 }, (_, index) => ({
+    ...phone,
+    id: String(index),
+  }));
+  const configured = { ...phone, name: 'iPhone 16 512GB Blue' };
+  const search = vi.fn(async (query: string) =>
+    query === 'iphone 16 512GB blue' ? [configured] : page
+  );
+  await expect(
+    searchOgabasseyPhoneListings(
+      'iphone 16',
+      parsePhoneOptions('256GB or 512GB, black or blue'),
+      search
+    )
+  ).resolves.toEqual([...page, configured]);
+  expect(search.mock.calls.map(([query]) => query)).toEqual([
+    'iphone 16',
+    'iphone 16 256GB black',
+    'iphone 16 512GB black',
+    'iphone 16 256GB blue',
+    'iphone 16 512GB blue',
+  ]);
+});
+
+it('caps supplemental searches on a model with many option combinations across aliases', async () => {
+  const page = Array.from({ length: 10 }, (_, index) => ({
+    ...phone,
+    id: String(index),
+  }));
+  const search = vi.fn().mockResolvedValue(page);
+  await searchOgabasseyPhoneListings(
+    'galaxy s24',
+    parsePhoneOptions(
+      '128/256/512/1024GB, black, white, blue, green, open box or used'
+    ),
+    search,
+    400000
+  );
+  expect(search).toHaveBeenCalledTimes(10);
+  expect(search).toHaveBeenCalledWith('galaxy s24', 400000);
+  expect(search).toHaveBeenCalledWith('samsung s24', 400000);
+});
+
+it('keeps an unavailable result if an alias failed and the other returned nothing', async () => {
+  const search = vi
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockRejectedValueOnce(new Error('offline'));
+  await expect(
+    searchOgabasseyPhoneListings('galaxy s24', parsePhoneOptions(''), search)
+  ).resolves.toBeNull();
+});

@@ -1,7 +1,9 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { getPhoneListingSearchTerms } from './get-phone-listing-search-terms';
 import type { parsePhoneOptions } from './ogabassey-phone-options';
 
 const CATALOG_PAGE_LIMIT = 10;
+const GALAXY_NUMBERED_SERIES = /^galaxy (?=[samf]\d)/;
 
 export async function searchOgabasseyPhoneListings(
   model: string,
@@ -12,33 +14,40 @@ export async function searchOgabasseyPhoneListings(
   const family = model.startsWith('iphone se ')
     ? 'iphone se'
     : model.replace(/^galaxy (?=(?:note |z (?:fold|flip) ))/, '');
-  const listings = await search(family).catch(() => null);
-  if (!listings || listings.length < CATALOG_PAGE_LIMIT) return listings;
+  const samsungAlias = GALAXY_NUMBERED_SERIES.test(family);
+  const families = samsungAlias
+    ? [family, family.replace(GALAXY_NUMBERED_SERIES, 'samsung ')]
+    : [family];
 
-  const capacities = selection.storage.map((capacity) =>
-    capacity >= 1024 && capacity % 1024 === 0
-      ? `${capacity / 1024}TB`
-      : `${capacity}GB`
+  const pages = await Promise.all(
+    families.map(async (query) => ({
+      query,
+      listings: await search(query).catch(() => null),
+    }))
   );
-  const axes = [
-    capacities,
-    selection.colors,
-    selection.conditions.map((condition) => condition.replace('_', ' ')),
-  ];
-  const fixed = axes.filter((values) => values.length === 1).flat();
-  const alternatives = axes.filter((values) => values.length > 1).flat();
-  const searches = alternatives.length
-    ? [...new Set(alternatives)].slice(0, 6).map((option) => [...fixed, option])
-    : fixed.length
-      ? [fixed]
-      : [];
+  const listings = pages.flatMap((page) => page.listings ?? []);
+  if (!listings.length && pages.some((page) => page.listings === null))
+    return null;
+
+  const fullPages = pages.filter(
+    (page) => (page.listings?.length ?? 0) >= CATALOG_PAGE_LIMIT
+  );
+  // If both brand spellings fill a page, search their shared model token.
+  // Every resulting listing still goes through exact model and option checks.
+  const configuredFamily =
+    fullPages.length > 1
+      ? family.replace(GALAXY_NUMBERED_SERIES, '')
+      : fullPages[0]?.query;
+
   const configured = await Promise.all([
-    ...searches.map((terms) =>
-      search([family, ...terms].join(' ')).catch(() => [])
-    ),
+    ...(configuredFamily
+      ? getPhoneListingSearchTerms(selection).map((terms) =>
+          search([configuredFamily, ...terms].join(' ')).catch(() => [])
+        )
+      : []),
     ...(maxPrice === undefined
       ? []
-      : [search(family, maxPrice).catch(() => [])]),
+      : fullPages.map(({ query }) => search(query, maxPrice).catch(() => []))),
   ]);
   return [
     ...new Map(

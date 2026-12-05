@@ -60,7 +60,6 @@ it.each([
           targets,
           budget: null,
           priority: 'price',
-          unverifiedRequirements: true,
         },
         'NGN',
         undefined,

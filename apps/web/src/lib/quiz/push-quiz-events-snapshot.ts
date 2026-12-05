@@ -80,6 +80,7 @@ export async function pushQuizEventsSnapshotToEdge(
       return { pushed: false, reason: `http_${response.status}` };
     }
     if (options.confirmSourceRevision) {
+      // The Worker may clamp the applied revision to its own clock.
       const receipt: unknown = await response.json().catch(() => null);
       if (
         receipt &&
@@ -87,7 +88,10 @@ export async function pushQuizEventsSnapshotToEdge(
         'applied' in receipt &&
         receipt.applied === true &&
         'sourceUpdatedAtMs' in receipt &&
-        receipt.sourceUpdatedAtMs === input.sourceUpdatedAtMs
+        typeof receipt.sourceUpdatedAtMs === 'number' &&
+        Number.isSafeInteger(receipt.sourceUpdatedAtMs) &&
+        receipt.sourceUpdatedAtMs > 0 &&
+        receipt.sourceUpdatedAtMs <= (input.sourceUpdatedAtMs ?? 0)
       )
         return { pushed: true, confirmedSourceRevision: true };
       return { pushed: false, reason: 'revision_unconfirmed' };

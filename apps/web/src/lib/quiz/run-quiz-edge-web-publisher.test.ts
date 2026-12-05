@@ -196,4 +196,21 @@ describe('VPS quiz Edge web publisher', () => {
       'x-quiz-refresh-snapshot': '1',
     });
   });
+  it('honors Web Retry-After before acting on a new database mutation', async () => {
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    readPriority.mockResolvedValue('active');
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 503,
+        headers: { 'Retry-After': '5' },
+      })
+    );
+    await publish();
+    clock.mockReturnValue(4_999);
+    await publish(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(5_000);
+    await publish();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

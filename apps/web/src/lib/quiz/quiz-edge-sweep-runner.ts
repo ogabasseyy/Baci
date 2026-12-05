@@ -5,7 +5,6 @@ import { syncActiveEdgeQuizEventSnapshots } from './quiz-edge-events-snapshot';
 import type { QuizSnapshotCache } from './quiz-edge-snapshot-refresh';
 
 const DEFAULT_EDGE_SYNC_BUDGET_MS = 2_500;
-const PENDING = { pending: true };
 
 let activeEdgeSyncPromise: Promise<{ pending: boolean }> | null = null;
 let snapshotCache: QuizSnapshotCache = new Map();
@@ -24,13 +23,24 @@ export function resetQuizEdgeSweepStateForTests() {
 export function runBestEffortQuizEdgeSync(
   client: SupabaseClient<Database>,
   budgetMs = DEFAULT_EDGE_SYNC_BUDGET_MS,
-  { reuseSnapshots = false, force = false } = {}
+  {
+    reuseSnapshots = false,
+    force = false,
+    keepAlive,
+  }: {
+    reuseSnapshots?: boolean;
+    force?: boolean;
+    keepAlive?: (completion: Promise<unknown>) => void;
+  } = {}
 ): Promise<{ pending: boolean }> {
   if (reuseSnapshots && force) {
     // Detach the old cache even when an overlapping sweep is still settling.
     snapshotCache = new Map();
   }
-  if (activeEdgeSyncPromise) return Promise.resolve(PENDING);
+  if (activeEdgeSyncPromise) {
+    keepAlive?.(activeEdgeSyncPromise);
+    return Promise.resolve({ pending: true });
+  }
 
   const deadlineMs = Date.now() + budgetMs;
   const syncRun = Promise.allSettled([
@@ -51,12 +61,13 @@ export function runBestEffortQuizEdgeSync(
     }
   });
   activeEdgeSyncPromise = trackedSync;
+  keepAlive?.(trackedSync);
 
   let edgeSyncTimer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     activeEdgeSyncPromise,
     new Promise<{ pending: boolean }>((resolve) => {
-      edgeSyncTimer = setTimeout(() => resolve(PENDING), budgetMs);
+      edgeSyncTimer = setTimeout(() => resolve({ pending: true }), budgetMs);
     }),
   ]).finally(() => {
     if (edgeSyncTimer !== undefined) clearTimeout(edgeSyncTimer);

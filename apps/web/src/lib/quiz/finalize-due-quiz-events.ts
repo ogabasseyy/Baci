@@ -53,8 +53,7 @@ export function resetQuizSweepStateForTests() {
 }
 
 function logRpcFailure(name: FinalizationStep['name'], error: PostgrestError) {
-  // PostgREST errors can contain shopper PII or provider credentials.
-  // Log only the stable RPC name and database code.
+  // Log only the RPC name and code. PostgREST errors can contain private data.
   logger.error({
     code: error.code || 'UNKNOWN',
     error: '[REDACTED]',
@@ -109,10 +108,14 @@ export function finalizeDueQuizEvents({
   return run;
 }
 
-export function publishQuizEdgeUpdates(force: boolean) {
+export function publishQuizEdgeUpdates(
+  force: boolean,
+  keepAlive: (completion: Promise<unknown>) => void
+) {
   return runBestEffortQuizEdgeSync(createAdminClient(), undefined, {
     reuseSnapshots: true,
     force,
+    keepAlive,
   });
 }
 

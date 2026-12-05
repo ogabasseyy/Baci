@@ -2,9 +2,14 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  after: vi.fn(),
   finalize: vi.fn(),
   publish: vi.fn(),
   workerUrl: vi.fn(),
+}));
+vi.mock(import('next/server'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  after: mocks.after,
 }));
 vi.mock('@/env', () => ({ getCronSecret: () => process.env.CRON_SECRET }));
 vi.mock('@/lib/quiz/finalize-due-quiz-events', () => ({
@@ -65,17 +70,25 @@ describe('/api/quiz/finalize', () => {
     });
     expect(mocks.publish).not.toHaveBeenCalled();
 
-    mocks.publish.mockResolvedValue({ pending: true });
+    const completion = Promise.resolve({ pending: false });
+    mocks.publish.mockImplementationOnce(async (_force, keepAlive) => {
+      keepAlive(completion);
+      return { pending: true };
+    });
     const response = await POST(request('Bearer cron-secret'));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ pending: true });
     expect(mocks.publish).toHaveBeenCalledOnce();
+    expect(mocks.after).toHaveBeenCalledExactlyOnceWith(completion);
     expect(mocks.finalize).not.toHaveBeenCalled();
   });
   it('reports unavailable Web publication so the VPS can retry', async () => {
     mocks.workerUrl.mockReturnValue(null);
-    await expect(POST(request('Bearer cron-secret'))).resolves.toMatchObject({
-      status: 503,
+    const response = await POST(request('Bearer cron-secret'));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('5');
+    expect(await response.json()).toEqual({
+      error: 'Edge publication unavailable',
     });
     expect(mocks.finalize).not.toHaveBeenCalled();
     expect(mocks.publish).not.toHaveBeenCalled();

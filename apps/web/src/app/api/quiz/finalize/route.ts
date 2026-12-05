@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import { after, type NextRequest, NextResponse } from 'next/server';
 import { getCronSecret } from '@/env';
 import { constantTimeEqual } from '@/lib/constant-time-equal';
 import {
@@ -45,8 +45,11 @@ export async function POST(request: NextRequest) {
   const error = getAuthorizationError(request);
   if (error) return error;
   if (!getQuizEdgeWorkerUrl() || !getQuizInternalCoordinatorSecret()) {
-    return new NextResponse(null, { status: 503 });
+    return NextResponse.json(
+      { error: 'Edge publication unavailable' },
+      { status: 503, headers: { 'Retry-After': '5' } }
+    );
   }
   const force = request.headers.get('x-quiz-refresh-snapshot') === '1';
-  return NextResponse.json(await publishQuizEdgeUpdates(force));
+  return NextResponse.json(await publishQuizEdgeUpdates(force, after));
 }

@@ -10,6 +10,7 @@ const QUIET_INTERVAL_MS = 60_000;
 const RETAINED_INTERVAL_MS = 15_000;
 const ACTIVE_INTERVAL_MS = 5_000;
 const AUTH_RETRY_INTERVAL_MS = 60_000;
+const MAX_SERVER_RETRY_DELAY_MS = 60_000;
 const MIN_INTERVAL_MS = 2_000;
 const PUBLISH_TIMEOUT_MS = 4_000;
 
@@ -19,7 +20,7 @@ let dirty = false;
 let refreshOnNextPublish = false;
 let lastAttemptAt = Number.NEGATIVE_INFINITY;
 let nextCheckAt = Number.NEGATIVE_INFINITY;
-let authRetryAt = Number.NEGATIVE_INFINITY;
+let retryNotBefore = Number.NEGATIVE_INFINITY;
 let lastObservedWatermarks: QuizSweepWatermarks | null = null;
 
 export function resetQuizEdgeWebPublisher() {
@@ -29,7 +30,7 @@ export function resetQuizEdgeWebPublisher() {
   refreshOnNextPublish = false;
   lastAttemptAt = Number.NEGATIVE_INFINITY;
   nextCheckAt = Number.NEGATIVE_INFINITY;
-  authRetryAt = Number.NEGATIVE_INFINITY;
+  retryNotBefore = Number.NEGATIVE_INFINITY;
   lastObservedWatermarks = null;
 }
 
@@ -69,7 +70,7 @@ export async function runQuizEdgeWebPublisher(
   const now = performance.now();
   if (
     active ||
-    now < authRetryAt ||
+    now < retryNotBefore ||
     now - lastAttemptAt < MIN_INTERVAL_MS ||
     (!dirty && now < nextCheckAt)
   )
@@ -102,7 +103,7 @@ export async function runQuizEdgeWebPublisher(
       signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS),
     });
     if (result.status === 401) {
-      authRetryAt = performance.now() + AUTH_RETRY_INTERVAL_MS;
+      retryNotBefore = performance.now() + AUTH_RETRY_INTERVAL_MS;
       logger.warn({
         event: 'quiz_edge_web_publish_unauthorized',
         message: 'Quiz Edge web publisher rejected the VPS cron credential',
@@ -110,6 +111,12 @@ export async function runQuizEdgeWebPublisher(
       return;
     }
     if (!result.ok) {
+      const retrySeconds = Number(result.headers.get('Retry-After'));
+      if (Number.isSafeInteger(retrySeconds) && retrySeconds > 0) {
+        retryNotBefore =
+          performance.now() +
+          Math.min(retrySeconds * 1_000, MAX_SERVER_RETRY_DELAY_MS);
+      }
       logger.warn({
         event: 'quiz_edge_web_publish_failed',
         message: 'Quiz Edge web publisher returned a non-success status',

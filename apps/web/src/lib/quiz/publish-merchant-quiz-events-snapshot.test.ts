@@ -15,11 +15,41 @@ describe('merchant quiz schedule publication', () => {
     const fetchMock = vi.fn<typeof fetch>(
       async () => new Response('{"ok":true}', { status: 200 })
     );
+    const liveEvent = {
+      backendMode: 'edge_rooms',
+      contractVersion: 2,
+      endsAt: '2026-12-01T10:02:00.000Z',
+      id: 'public-live',
+      liveWindowSeconds: 120,
+      maxAttempts: 1,
+      maximumPlaySeconds: 10,
+      mode: 'live',
+      prizeName: 'Device',
+      prizeProduct: {
+        condition: 'new',
+        id: '11111111-1111-4111-8111-111111111111',
+        imageUrl: null,
+        name: 'Device',
+        variantId: null,
+      },
+      questionCount: 1,
+      resultsPublishedAt: null,
+      rulesVersion: 'live-v1',
+      startsAt: '2026-12-01T10:00:00.000Z',
+      status: 'scheduled',
+      timePerQuestionSeconds: 10,
+      timeZone: 'Africa/Lagos',
+      title: 'Public Live',
+    };
     const rpc = vi.fn().mockResolvedValue({
       data: {
         merchantSlug: 'ogabassey',
         hasActiveTestEvents: true,
-        events: [],
+        events: [
+          liveEvent,
+          { ...liveEvent, mode: 'test', id: 'private-test' },
+          { ...liveEvent, privateSetting: 'protected', id: 'malformed' },
+        ],
       },
       error: null,
     });
@@ -39,7 +69,41 @@ describe('merchant quiz schedule publication', () => {
       merchantSlug: 'ogabassey',
       hasActiveTestEvents: true,
       sourceUpdatedAtMs: nowMs,
-      events: [],
+      events: [liveEvent],
     });
+  });
+  it.each([
+    {
+      data: null,
+      error: { message: 'private query detail' },
+      reason: 'snapshot_query_failed',
+    },
+    { data: { events: [] }, error: null, reason: 'invalid_snapshot' },
+  ])('does not write when the projection returns $reason', async ({
+    data,
+    error,
+    reason,
+  }) => {
+    const rpc = vi.fn().mockResolvedValue({ data, error });
+    const client = { rpc } as unknown as SupabaseClient<Database>;
+    const fetchMock = vi.fn<typeof fetch>();
+
+    await expect(
+      publishMerchantQuizEventsSnapshot(client, 'merchant-1', {
+        fetchImpl: fetchMock,
+      })
+    ).resolves.toEqual({ pushed: false, reason });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('skips the query if edge publishing is not configured', async () => {
+    vi.stubEnv('QUIZ_EDGE_WORKER_URL', '');
+    const rpc = vi.fn();
+    const client = { rpc } as unknown as SupabaseClient<Database>;
+
+    await expect(
+      publishMerchantQuizEventsSnapshot(client, 'merchant-1')
+    ).resolves.toEqual({ pushed: false, reason: 'edge_worker_not_configured' });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

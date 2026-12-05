@@ -45,8 +45,6 @@ BEGIN
         (
           SELECT pg_catalog.jsonb_agg(
             pg_catalog.jsonb_build_object(
-              'backendMode', event.backend_mode,
-              'edgeAdmissionEnabled', event.edge_admission_enabled,
               'contractVersion', 2,
               'endsAt', event.ends_at,
               'id', event.id,
@@ -74,7 +72,14 @@ BEGIN
               'timePerQuestionSeconds', event.time_per_question_seconds,
               'timeZone', event.time_zone,
               'title', event.title
-            ) ORDER BY event.starts_at DESC NULLS LAST, event.id
+            )
+            || CASE WHEN event.backend_mode IN ('postgres', 'edge_rooms')
+                    THEN pg_catalog.jsonb_build_object('backendMode', event.backend_mode)
+                    ELSE '{}'::jsonb END
+            || CASE WHEN event.edge_admission_enabled IS TRUE
+                    THEN '{"edgeAdmissionEnabled":true}'::jsonb
+                    ELSE '{}'::jsonb END
+            ORDER BY event.starts_at DESC NULLS LAST, event.id
           )
           FROM snapshot_rows AS event
           WHERE event.mode = 'live'

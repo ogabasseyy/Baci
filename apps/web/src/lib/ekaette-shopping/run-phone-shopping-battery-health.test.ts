@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileShoppingIntent } from './compile-shopping-intent';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
 const mock = vi.hoisted(() => ({
@@ -76,6 +78,7 @@ it.each([
 it.each([
   'What does battery health mean on an iPhone 14 Pro Max?',
   'What should I check besides battery health when buying a used iPhone 14 Pro Max?',
+  'What are the red flags, including battery health, on a used iPhone 14 Pro Max?',
   'Is 85% battery health good for a used iPhone 14 Pro Max?',
   'What is the battery health of the brand-new iPhone 14 Pro Max?',
   'What is the battery health of the Samsung Galaxy S24?',
@@ -104,6 +107,44 @@ it('keeps the price and adds separately qualified battery guidance', async () =>
   expect(turn?.reply.text).toMatch(/exact percentage varies by unit/i);
 });
 
+it('keeps a catalog lookup when the unit battery question cannot be answered by manufacturer specs', () => {
+  const intent = resolvePhoneIntent([
+    {
+      role: 'user',
+      content:
+        'How much is the used iPhone 14 Pro Max and what is its battery health?',
+    },
+  ]);
+  expect(intent?.targets).toEqual(['iphone 14 pro max']);
+  expect(intent?.selectionFor('iphone 14 pro max').conditions).toEqual([
+    'used',
+  ]);
+  expect(intent?.topic).toBeUndefined();
+});
+
+it('does not research a manufacturer spec for a unit battery measurement', () => {
+  const compiled = compileShoppingIntent(
+    {
+      intent: 'lookup',
+      targets: [
+        {
+          model: 'iphone 14 pro max',
+          storage: [],
+          colors: [],
+          conditions: ['used'],
+        },
+      ],
+      priority: 'battery',
+      budget: null,
+    },
+    'NGN',
+    undefined,
+    'How much is the used iPhone 14 Pro Max and what is its battery health?'
+  );
+  expect(compiled?.targets).toEqual(['iphone 14 pro max']);
+  expect(compiled?.topic).toBeUndefined();
+});
+
 it('never uses a typical range to certify a minimum battery requirement', async () => {
   mock.answer.mockResolvedValue({
     events: [],
@@ -113,6 +154,9 @@ it('never uses a typical range to certify a minimum battery requirement', async 
     'Show me a used iPhone 14 Pro Max with at least 90% battery health'
   );
   expect(turn?.reply.text).toContain('couldn’t verify');
+  expect(turn?.reply.text).toContain(
+    'can’t confirm that a unit meets your battery health requirement'
+  );
   expect(turn?.reply.text).toContain('85% to 95%');
   expect(turn?.reply.events).toEqual([]);
 });

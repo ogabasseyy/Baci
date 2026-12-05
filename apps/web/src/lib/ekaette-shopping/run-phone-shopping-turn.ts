@@ -21,7 +21,6 @@ import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
-import { OGABASSEY_USED_IPHONE_BATTERY_HEALTH } from '@/config/ogabassey-used-iphone-battery-health';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { parentEffectiveStock } from '@/lib/chatwoot/product-card-parent-effective-stock';
@@ -77,7 +76,7 @@ export async function runPhoneShoppingTurn(input: {
     !requestsPhoneListingFacts(latest.content)
   )
     return {
-      reply: { events: [], text: OGABASSEY_USED_IPHONE_BATTERY_HEALTH },
+      reply: { events: [], text: battery.text },
       state: battery.state,
     };
   const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
@@ -292,6 +291,6 @@ export async function runPhoneShoppingTurn(input: {
   });
   if (!reply) return null;
   const state = attachShoppingProductIds(plannedIntent, reply.events);
-  if (battery) reply.text += `\n\n${OGABASSEY_USED_IPHONE_BATTERY_HEALTH}`;
+  if (battery) reply.text += `\n\n${battery.text}`;
   return { reply, state };
 }

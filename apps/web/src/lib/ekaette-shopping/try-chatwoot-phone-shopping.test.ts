@@ -114,6 +114,30 @@ it('hands control back to Chatwoot when the shared shopping turn fails', async (
   ).resolves.toBeNull();
 });
 
+it('discards the older phone context after an unrelated product card', async () => {
+  mock.run.mockResolvedValueOnce(null);
+  const question = { role: 'user', content: 'How much is this?' };
+  await tryChatwootPhoneShopping({
+    tenant,
+    history: [
+      { role: 'user', content: 'Show me iPhone 15' },
+      {
+        role: 'assistant',
+        content: 'iPhone 15',
+        productCard: true,
+        shoppingState: state,
+      },
+      { role: 'user', content: 'Show me laptops' },
+      { role: 'assistant', content: 'MacBook Air', productCard: true },
+    ],
+    question: question.content,
+    deadlineMs: Date.now() + 15000,
+  });
+  expect(mock.run).toHaveBeenLastCalledWith(
+    expect.objectContaining({ prior: undefined, messages: [question] })
+  );
+});
+
 it('keeps the selected configuration on a transient price check failure', async () => {
   mock.run.mockRejectedValueOnce(new Error('Catalog timed out'));
   const history = [

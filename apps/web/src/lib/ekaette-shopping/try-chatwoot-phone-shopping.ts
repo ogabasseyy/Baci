@@ -20,11 +20,19 @@ export async function tryChatwootPhoneShopping(input: {
   if (input.tenant.merchantSlug !== 'ogabassey') return null;
   const left = input.deadlineMs - Date.now();
   if (left <= 0) return null;
-  const prior = input.history.findLast((turn, index) => {
+  const cardBoundary = input.history.findLastIndex(
+    (turn) =>
+      turn.role === 'assistant' &&
+      turn.productCard &&
+      !turn.shoppingState &&
+      turn.content.trim()
+  );
+  const history = input.history.slice(cardBoundary + 1);
+  const prior = history.findLast((turn, index) => {
     if (turn.role !== 'assistant') return false;
     if (turn.shoppingState) return true;
     if (turn.productCard) return false;
-    const preceding = input.history[index - 1];
+    const preceding = history[index - 1];
     return (
       preceding?.role !== 'user' ||
       !isStorefrontShoppingAcknowledgement(preceding.content)
@@ -48,7 +56,7 @@ export async function tryChatwootPhoneShopping(input: {
   try {
     turn = await runPhoneShoppingTurn({
       tenant: input.tenant,
-      messages: [...input.history, { role: 'user', content: input.question }],
+      messages: [...history, { role: 'user', content: input.question }],
       deadlineMs: input.deadlineMs,
       signal,
       prior,

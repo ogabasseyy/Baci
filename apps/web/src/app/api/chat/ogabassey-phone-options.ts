@@ -6,6 +6,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { NEW_PHONE_CONDITION } from './new-phone-condition-pattern';
 import { normalizePhoneStorageUnits } from './normalize-phone-storage-units';
 import { omitPhoneOptions } from './omit-phone-options';
+import { readPhoneStorageBounds } from './read-phone-storage-bounds';
 
 const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks|under|below|within)\b`;
 const COLOR_STOP = new RegExp(COLOR_STOP_WORD, 'iu');
@@ -60,6 +61,7 @@ function readAttachedFinish(
 
 export function parsePhoneOptions(text: string, requireAttachment = false) {
   const storageText = normalizePhoneStorageUnits(text);
+  const storageBounds = readPhoneStorageBounds(storageText);
   const storageAttached = requireAttachment
     ? getPhoneOptionAttachment(storageText, omitPhoneOptions)
     : undefined;
@@ -67,6 +69,7 @@ export function parsePhoneOptions(text: string, requireAttachment = false) {
     ...storageText.matchAll(ekaettePhoneOptionPatterns.storage),
   ];
   const storage = capacities.flatMap((match, index) => {
+    if (storageBounds.has(match.index)) return [];
     const before = storageText.slice(0, match.index);
     const end = match.index + match[0].length;
     const after = storageText.slice(end);

@@ -1,4 +1,5 @@
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
+import { isPhoneBuyingAdvice } from './is-phone-buying-advice';
 import { readBatteryHealthIntent } from './read-battery-health-intent';
 
 const SPEC_TOPICS: readonly [RegExp, EkaetteProductSpecResult['topic']][] = [
@@ -27,14 +28,17 @@ const SPEC_TOPICS: readonly [RegExp, EkaetteProductSpecResult['topic']][] = [
   ],
 ];
 
+const PRICE_OR_AVAILABILITY =
+  /\b(?:how much|price|cost|in stock|available|availability)\b/i;
+
 export function getOgabasseyPhoneSpecTopic(
   text: string
 ): EkaetteProductSpecResult['topic'] | null | undefined {
   if (
-    readBatteryHealthIntent(text) === 'question' ||
-    /\b(?:reverse(?:[ -]+wireless)?[ -]+charging|red[ -]+flags?|downsides?|drawbacks?)\b/i.test(
-      text
-    )
+    (readBatteryHealthIntent(text) === 'question' &&
+      !PRICE_OR_AVAILABILITY.test(text)) ||
+    isPhoneBuyingAdvice(text) ||
+    /\breverse(?:[ -]+wireless)?[ -]+charging\b/i.test(text)
   )
     return null;
   const matches = SPEC_TOPICS.filter(([pattern]) => pattern.test(text));

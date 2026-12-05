@@ -104,7 +104,7 @@ describe('researchEkaetteProduct', () => {
                     start_index: 0,
                     end_index: 54,
                     title: 'iPhone 13 Tech Specs',
-                    url: 'https://support.apple.com/en-us/111872?utm_source=test#top',
+                    url: 'https://support.apple.com/en-us/111872—specs?utm_source=test#top',
                   },
                 ],
               },
@@ -123,7 +123,7 @@ describe('researchEkaetteProduct', () => {
 
     expect(result).toEqual({
       reply:
-        'iPhone 13 supports MagSafe wireless charging up to 15W.\nSource: https://support.apple.com/en-us/111872',
+        'iPhone 13 supports MagSafe wireless charging up to 15W.\nSource: https://support.apple.com/en-us/111872%E2%80%94specs',
       confidence: 0.9,
       needsHuman: false,
       intent: 'details',
@@ -153,7 +153,10 @@ describe('researchEkaetteProduct', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('rejects answers whose citations point outside the manufacturer domain', async () => {
+  it.each([
+    'https://random-blog.example.com/iphone-13',
+    'https://www.samsung.com/phone-specs',
+  ])('rejects a citation outside the product’s manufacturer: %s', async (source) => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
         id: 'resp_research_2',
@@ -176,7 +179,7 @@ describe('researchEkaetteProduct', () => {
                     start_index: 0,
                     end_index: 22,
                     title: 'Random Blog',
-                    url: 'https://random-blog.example.com/iphone-13',
+                    url: source,
                   },
                 ],
               },

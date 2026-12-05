@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
+import { parsePhoneOptions } from './ogabassey-phone-options';
 
 it.each([
   ['Do you have an unlocked iPhone 15?', true],
@@ -36,4 +37,22 @@ it('distinguishes a SIM capability question from a request for a SIM configurati
       'SIM and eSIM support'
     )
   ).toBe(false);
+});
+
+it.each([
+  'Show me an iPhone 15 with at least 256GB',
+  'Do you stock a used iPhone 15 with up to 256 GB?',
+  'An iPhone 15 with between 128 GB and 512 GB storage',
+  'iPhone 15 with 128GB to 512GB storage',
+  'iPhone 15 with 256GB or more',
+  'iPhone 15 256GB+',
+])('keeps a storage threshold from becoming an exact choice: %s', (text) => {
+  expect(parsePhoneOptions(text).storage).toEqual([]);
+  expect(hasUnsupportedPhoneSelection(text)).toBe(true);
+});
+
+it('retains an explicit capacity next to a hyphenated model number', () => {
+  const text = 'iPhone 15-256GB';
+  expect(parsePhoneOptions(text).storage).toEqual([256]);
+  expect(hasUnsupportedPhoneSelection(text)).toBe(false);
 });

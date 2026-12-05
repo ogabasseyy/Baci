@@ -1,6 +1,8 @@
+import { isPhoneBuyingAdvice } from '@/app/api/chat/is-phone-buying-advice';
 import type { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-intent';
+import { OGABASSEY_USED_IPHONE_BATTERY_HEALTH } from '@/config/ogabassey-used-iphone-battery-health';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
 const IPHONE = /\biphones?\b/i;
@@ -17,7 +19,12 @@ export function readUsedIphoneBatteryGuidance(
 ) {
   if (merchantSlug !== 'ogabassey') return;
   const intent = readBatteryHealthIntent(question);
-  if (!intent || EXPLANATION.test(question.trim())) return;
+  if (
+    !intent ||
+    EXPLANATION.test(question.trim()) ||
+    isPhoneBuyingAdvice(question)
+  )
+    return;
 
   const [named] = models;
   const [previous] = prior?.targets ?? [];
@@ -41,5 +48,12 @@ export function readUsedIphoneBatteryGuidance(
       ? previous?.conditions
       : [];
   if (selected?.some((condition) => condition !== 'used')) return;
-  return { intent, state: sameTarget ? prior : undefined };
+  return {
+    intent,
+    state: sameTarget ? prior : undefined,
+    text:
+      intent === 'requirement'
+        ? `I can’t confirm that a unit meets your battery health requirement. ${OGABASSEY_USED_IPHONE_BATTERY_HEALTH}`
+        : OGABASSEY_USED_IPHONE_BATTERY_HEALTH,
+  };
 }

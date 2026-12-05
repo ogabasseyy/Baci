@@ -6,6 +6,7 @@ import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings'
 const phone: ChatProductResult = {
   id: 'phone',
   name: 'iPhone 16',
+  slug: 'iphone-16',
   brand: 'Apple',
   category: 'Phones',
   description: null,
@@ -47,6 +48,19 @@ it('merges a qualified lookup into a full page without duplicate listings', asyn
     ['iphone 16'],
     ['iphone 16 1TB blue open box'],
   ]);
+});
+
+it('does not conclude an exact model is absent from a saturated family page', async () => {
+  const page = Array.from({ length: 10 }, (_, index) => ({
+    ...phone,
+    id: String(index),
+    name: 'iPhone 16 Pro',
+    slug: 'iphone-16-pro',
+  }));
+  const search = vi.fn().mockResolvedValue(page);
+  await expect(
+    searchOgabasseyPhoneListings('iphone 16', parsePhoneOptions(''), search)
+  ).resolves.toEqual({ listings: page, incomplete: true });
 });
 
 it('keeps the base page if the configured lookup fails', async () => {

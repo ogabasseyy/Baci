@@ -5,7 +5,9 @@ import {
 } from './fast-catalog-language';
 import { hasNegatedPhoneSelection } from './has-negated-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { normalizePhoneStorageUnits } from './normalize-phone-storage-units';
 import { readBatteryHealthIntent } from './read-battery-health-intent';
+import { readPhoneStorageBounds } from './read-phone-storage-bounds';
 import { requestsPhoneListingFacts } from './requests-phone-listing-facts';
 
 const CAPABILITY_WITHOUT =
@@ -28,6 +30,7 @@ export function hasUnsupportedPhoneSelection(
   const requirement = text.replace(CLEAR_SHOPPING_BUDGET, '');
   return (
     readBatteryHealthIntent(text) === 'requirement' ||
+    readPhoneStorageBounds(normalizePhoneStorageUnits(requirement)).size > 0 ||
     /\b(?:factory[ -]+sealed|sealed[ -]+box|original[ -]+seal)\b/i.test(text) ||
     /\b(?:grade[ -]+[a-d]\b|(?:mint|excellent|good|fair|poor)\s+condition\b)/i.test(
       text

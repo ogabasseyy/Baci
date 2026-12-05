@@ -1,5 +1,6 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { getPhoneListingSearchTerms } from './get-phone-listing-search-terms';
+import { isMatchingPhoneListing } from './is-matching-phone-listing';
 import type { parsePhoneOptions } from './ogabassey-phone-options';
 
 const CATALOG_PAGE_LIMIT = 10;
@@ -63,6 +64,8 @@ export async function searchOgabasseyPhoneListings(
     incomplete:
       configurations?.exhaustive === false ||
       pages.some((page) => page.listings === null) ||
-      configured.includes(null),
+      configured.includes(null) ||
+      (fullPages.length > 0 &&
+        !candidates.some((item) => isMatchingPhoneListing(item, model))),
   };
 }

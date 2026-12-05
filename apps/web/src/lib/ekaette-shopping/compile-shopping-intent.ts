@@ -3,6 +3,7 @@ import { hasInheritedPhoneSelectionConstraint } from '@/app/api/chat/has-inherit
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
+import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-intent';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
@@ -112,7 +113,9 @@ export function compileShoppingIntent(
     (plan.intent === 'compare' && targets.length < 2);
   if (!clarify && !targets.length) return null;
   const topic =
-    plan.priority && plan.priority in phoneShoppingSpecTopics
+    plan.priority &&
+    plan.priority in phoneShoppingSpecTopics &&
+    !(plan.priority === 'battery' && readBatteryHealthIntent(latest))
       ? phoneShoppingSpecTopics[
           plan.priority as keyof typeof phoneShoppingSpecTopics
         ]

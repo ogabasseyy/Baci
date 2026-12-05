@@ -15,8 +15,6 @@ export const query = {
   ilike: vi.fn(),
   order: vi.fn(),
   range: vi.fn(),
-  not: vi.fn(),
-  maybeSingle: vi.fn(),
 };
 vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock('@/lib/hydrate-public-products', () => ({
@@ -49,12 +47,8 @@ export const getCacheLifeMock = () => cacheLife;
 export const readCategoryWithCache = (
   ...args: Parameters<typeof getCachedBrandAuthorityCategory>
 ) => getCachedBrandAuthorityCategory(...args);
-export const readInventory = (timeoutMs: number, joinCategory = false) =>
-  read('merchant-1', 'smartphones', entry, {
-    maxProducts: 300,
-    timeoutMs,
-    joinCategory,
-  });
+export const readInventory = (timeoutMs: number) =>
+  read('merchant-1', 'smartphones', entry, { maxProducts: 300, timeoutMs });
 export const getSignal = () => signal;
 export const load = () => readInventory(1000);
 export const rows = [
@@ -72,14 +66,7 @@ export function setupBrandInventoryTest() {
   beforeEach(() => {
     vi.resetAllMocks();
     signal = undefined;
-    for (const method of [
-      'select',
-      'eq',
-      'or',
-      'ilike',
-      'order',
-      'not',
-    ] as const)
+    for (const method of ['select', 'eq', 'or', 'ilike', 'order'] as const)
       query[method].mockReturnValue(query);
     category.mockResolvedValue({ id: 'c-1', name: 'Smartphones' });
     query.range.mockResolvedValue({ data: rows, count: 1, error: null });

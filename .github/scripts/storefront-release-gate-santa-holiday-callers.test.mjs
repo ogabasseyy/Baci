@@ -51,7 +51,7 @@ test('the active storefront release gate accepts its checked-out holiday verifie
 
 for (const [path, jobId, group, tag, storefront] of [
   ['.github/workflows/ios-release.yml', 'build-and-submit', 'ios-release-', 'v1-admin-ios', false],
-  ['.github/workflows/android-release.yml', 'build-and-deploy', 'android-admin-release-', 'v1-admin', false],
+  ['.github/workflows/android-release.yml', 'build-and-deploy', null, 'v1-admin', false],
   [IOS_RELEASE, 'build-and-submit', 'ios-storefront-release-', 'v1-storefront-ios', true],
   [ANDROID_RELEASE, 'build-and-deploy', 'android-storefront-release-', 'v1-storefront', true],
 ]) {
@@ -62,8 +62,10 @@ for (const [path, jobId, group, tag, storefront] of [
     assert.ok(validator, 'requires the reusable Santa holiday validator');
     const { if: condition, ...reusableCall } = validator;
     assert.deepEqual(reusableCall, call);
-    assert.deepEqual(build.needs, storefront ? [previousValidator, holidayValidator] : holidayValidator);
-    const groupFor = (context) => workflow.concurrency.group.replace(
+    assert.deepEqual(build.needs, storefront ? [previousValidator, holidayValidator] : [holidayValidator, 'ota-gate']);
+    const adminOta = workflow.jobs['ota-gate'];
+    if (!storefront) assert.equal(adminOta.needs, holidayValidator);
+    const groupFor = (context) => workflow.concurrency?.group.replace(
       /\$\{\{[\s\S]*?\}\}/g, (expression) => evaluate(expression, context)
     );
 
@@ -72,9 +74,10 @@ for (const [path, jobId, group, tag, storefront] of [
       { message: null, fallback: subject },
     ]) {
       assert.equal(evaluate(condition, context), true);
-      assert.equal(groupFor(context), group + sha);
+      assert.equal(groupFor(context), group ? group + sha : undefined);
       for (const result of ['success', 'failure', 'cancelled', null]) {
         assert.equal(evaluate(build.if, { ...context, result }), false);
+        if (!storefront) assert.equal(evaluate(adminOta.if, { ...context, result }), false);
       }
     }
 
@@ -88,12 +91,20 @@ for (const [path, jobId, group, tag, storefront] of [
       { event: 'workflow_dispatch', message: subject },
     ]) {
       assert.equal(evaluate(condition, context), false);
-      assert.equal(groupFor(context), group + (context.ref ?? main));
+      assert.equal(groupFor(context), group ? group + (context.ref ?? main) : undefined);
       assert.equal(evaluate(build.if, context), true);
       assert.equal(evaluate(build.if, { ...context, cancelled: true }), false);
+      if (!storefront) {
+        const isMainPush = (context.event ?? 'push') === 'push' && (context.ref ?? main) === main;
+        assert.equal(evaluate(adminOta.if, context), isMainPush);
+      }
     }
 
-    assert.equal(workflow.concurrency['cancel-in-progress'], jobId === 'build-and-submit');
+    if (group) {
+      assert.equal(workflow.concurrency['cancel-in-progress'], jobId === 'build-and-submit');
+    } else {
+      assert.equal(workflow.concurrency, undefined);
+    }
     if (jobId === 'build-and-deploy') {
       assert.deepEqual(build.concurrency, { group: 'production-prebuilt-deploy', 'cancel-in-progress': false });
     }

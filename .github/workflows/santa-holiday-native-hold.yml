@@ -68,7 +68,7 @@ jobs:
                 select(length == 1) | .[0]
                 | select(.number == 4682 and .merged == true and .base.ref == "main"
                     and .merge_commit_sha == $merge and .head.sha == $head)
-                | .changed_files | select(type == "number" and . > 0 and . <= 100 and . == floor)
+                | .changed_files | select(type == "number" and . > 0 and . <= 102 and . == floor)
               ' <<<"$receipt" 2>/dev/null)"; then
               break
             fi
@@ -102,10 +102,12 @@ jobs:
           fi
 
           allowed_files="$(cat <<'FILES'
+          .github/scripts/admin-native-release-gate-workflow.test.mjs
           .github/scripts/santa-holiday-native-hold-verifier.test.mjs
           .github/scripts/storefront-release-gate-santa-classifier.test.mjs
           .github/scripts/storefront-release-gate-santa-holiday-callers.test.mjs
           .github/scripts/storefront-release-gate-steps.mjs
+          .github/scripts/vps-build-resource-queue.test.mjs
           .github/workflows/android-release.yml
           .github/workflows/android-storefront-release.yml
           .github/workflows/ci.yml
@@ -206,7 +208,7 @@ jobs:
           )"
 
           # gh --slurp emits one JSON document containing the REST pages.
-          # Read that single document, then unwrap its sole file page.
+          # The reviewed count fixes each page size before checking the full list.
           if ! pages="$(timeout 25s gh api --paginate --slurp "$pull_endpoint/files?per_page=100" 2>/dev/null)" ||
             ! jq -ne --argjson count "$changed_files" --arg allowed "$allowed_files" '
               def shared_export_only:
@@ -221,10 +223,11 @@ jobs:
                 and (.filename | IN($allowed | split("\n")[]))
                 and (if .filename == "packages/shared/package.json" then shared_export_only else true end);
               input as $pages
-              | isempty(inputs) and ($pages | type == "array" and length == 1)
-                and ($pages[0] | type == "array" and length == $count
-                  and all(.[]; approved_file)
-                  and ((map(.filename) | unique | length) == $count))
+              | isempty(inputs) and ($pages | type == "array"
+                  and map(if type == "array" then length else null end)
+                    == (if $count > 100 then [100, $count - 100] else [$count] end))
+                and ([$pages[][]] | all(.[]; approved_file)
+                  and (map(.filename) | unique | length) == $count)
             ' <<<"$pages" >/dev/null 2>&1; then
             echo '::error::Could not confirm the complete approved #4682 file list.'
             exit 1

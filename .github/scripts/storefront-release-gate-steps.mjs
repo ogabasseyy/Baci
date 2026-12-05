@@ -144,7 +144,7 @@ function keepsReleaseRefusal(run) {
 const SANTA_VALIDATOR = 'validate-santa-ota-only';
 const HOLIDAY_VALIDATOR = 'validate-santa-holiday-native-hold';
 const HOLIDAY_VALIDATOR_WORKFLOW = '.github/workflows/santa-holiday-native-hold.yml';
-const HOLIDAY_VALIDATOR_SHA256 = 'd4d89bb5ecc3963cdc8716b47fdf647a5bafad15ae4766d71753f3419e4fc098';
+const HOLIDAY_VALIDATOR_SHA256 = 'bc4c794e0e2a8434e674f2909a01037008d867f7b8f94f6aa0e5d97d7217419b';
 const HOLIDAY_CALL_CONDITION_SHA256 = '9118fec53c1f6913cef4bd2c6fd8eed711db23b86c8aca025d036a8a181984e1';
 const SANTA_CLASSIFIER_SHA256 = '2b354fdc885f8581ab7bfd9f0dce035150c88bf10881c605dcc5862c995943b9';
 const SANTA_VALIDATOR_WORKFLOWS = new Map([

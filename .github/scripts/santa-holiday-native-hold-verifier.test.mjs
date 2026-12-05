@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import YAML from 'yaml';
 
 const workflowPath = new URL('../workflows/santa-holiday-native-hold.yml', import.meta.url);
+const workflow = YAML.parse(readFileSync(workflowPath, 'utf8'));
 const subject = 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]';
 const merge = 'a'.repeat(40);
 const head = 'b'.repeat(40);
@@ -17,6 +18,7 @@ const endpoint = 'repos/test/storefront/pulls/4682';
 const gitEndpoint = 'repos/test/storefront/git/commits/';
 const gitRequests = [`git:${merge}`, `git:${head}`];
 const approved = `4682:${head}:${base}`;
+const fileRequests = ['pull', ...gitRequests, 'files'];
 const commitObjects = {
   [merge]: { sha: merge, parents: [{ sha: base }], tree: { sha: tree } },
   [head]: { sha: head, parents: [{ sha: 'e'.repeat(40) }], tree: { sha: tree } },
@@ -27,22 +29,18 @@ const sharedPackage = {
   status: 'modified',
   additions: 1,
   deletions: 0,
-  patch: [
-    '@@ -28,6 +28,7 @@',
-    '     "./lib/product-image-alt": "./src/lib/product-image-alt.ts",',
-    '     "./lib/product-inventory": "./src/lib/product-inventory.ts",',
-    '     "./lib/product-selection-required": "./src/lib/product-selection-required.ts",',
-    '+    "./lib/santa-holiday": "./src/lib/santa-holiday.ts",',
-    '     "./lib/string-values": "./src/lib/string-values.ts",',
-    '     "./piggyvest": "./src/piggyvest/index.ts",',
-    '     "./schemas": "./src/schemas/index.ts",',
-  ].join('\n'),
+  patch: '@@ -28,0 +29,1 @@\n+    "./lib/santa-holiday": "./src/lib/santa-holiday.ts",',
 };
 
-function loadWorkflow() {
-  assert.ok(existsSync(workflowPath), 'The reusable native hold verifier must exist');
-  return YAML.parse(readFileSync(workflowPath, 'utf8'));
-}
+const secondPage = [
+  '.github/scripts/admin-native-release-gate-workflow.test.mjs',
+  '.github/scripts/vps-build-resource-queue.test.mjs',
+].map((filename) => ({ filename, status: 'modified' }));
+const [{ run: verifierScript }] = workflow.jobs.verify.steps;
+const [, allowlist] = verifierScript.match(/<<'FILES'\n([\s\S]+?)\nFILES\n/);
+const firstPage = allowlist.split('\n')
+  .filter((filename) => !secondPage.some((file) => file.filename === filename))
+  .map((filename) => filename === sharedPackage.filename ? sharedPackage : { filename, status: 'modified' });
 
 function push(message = subject, overrides = {}) {
   const commit = { id: merge, message };
@@ -109,7 +107,6 @@ function verify({
   files = [[mobileRoute]],
   pulls = [pull()],
 } = {}) {
-  const [step] = loadWorkflow().jobs.verify.steps;
   const directory = mkdtempSync(join(tmpdir(), 'santa-holiday-native-hold-'));
   try {
     const calls = join(directory, 'calls');
@@ -122,7 +119,7 @@ function verify({
     writeFileSync(commitsPath, JSON.stringify(commits));
     writeFileSync(filesPath, JSON.stringify(files));
     writeFileSync(pullsPath, JSON.stringify(Array.from({ length: 3 }, (_, i) => pulls[i] ?? pulls.at(-1))));
-    const run = spawnSync('bash', ['-c', `${stubGh}\n${step.run}`], {
+    const run = spawnSync('bash', ['-c', `${stubGh}\n${verifierScript}`], {
       encoding: 'utf8',
       timeout: 10_000,
       env: {
@@ -153,8 +150,13 @@ function verify({
   }
 }
 
+function assertVerification(options, status, calls) {
+  const result = verify(options);
+  assert.equal(result.status, status, result.output);
+  assert.deepEqual(result.calls, calls);
+}
+
 test('native hold verifier is callable without checking out or executing PR code', () => {
-  const workflow = loadWorkflow();
   assert.deepEqual(workflow.on, { workflow_call: null });
   assert.deepEqual(workflow.jobs.verify.permissions, {
     contents: 'read',
@@ -167,29 +169,30 @@ test('native hold verifier is callable without checking out or executing PR code
 });
 
 test('verifies the exact reviewed squash and permitted shared export', () => {
-  const result = verify({
+  assertVerification({
     event: push(`${subject}\n\nReviewed merge body`),
     files: [[mobileRoute, sharedPackage]],
     pulls: [pull(2)],
-  });
-  assert.equal(result.status, 0, result.output);
-  assert.deepEqual(result.calls, ['pull', ...gitRequests, 'files']);
+  }, 0, fileRequests);
+});
+
+test('verifies a full first page and the exact number of remaining allowlisted files', () => {
+  assert.equal(firstPage.length, 100);
+  assertVerification({ files: [firstPage], pulls: [pull(100)] }, 0, fileRequests);
+  assertVerification({ files: [firstPage, secondPage.slice(0, 1)], pulls: [pull(101)] }, 0, fileRequests);
+  assertVerification({ files: [firstPage, secondPage], pulls: [pull(102)] }, 0, fileRequests);
 });
 
 test('verifies the sole pushed commit when GitHub omits a head commit', () => {
   for (const head_commit of [null, undefined]) {
     const event = push(`${subject}\n\nReviewed merge body`, { head_commit });
-    const result = verify({ event });
-    assert.equal(result.status, 0, result.output);
-    assert.deepEqual(result.calls, ['pull', ...gitRequests, 'files']);
+    assertVerification({ event }, 0, fileRequests);
   }
 });
 
 test('rejects missing, zero, wrong-PR, and wrong-base approvals before any API calls', () => {
   for (const approval of ['', `4665:${head}:${base}`, `4682:${'0'.repeat(40)}:${base}`, `4682:${head}:${merge}`]) {
-    const result = verify({ approval });
-    assert.equal(result.status, 1, result.output);
-    assert.deepEqual(result.calls, []);
+    assertVerification({ approval }, 1, []);
   }
 });
 
@@ -211,21 +214,15 @@ test('rejects a non-main, forced, multi-commit, or wrong-subject event', () => {
     push(`${subject} extra`),
     push(`Unrelated subject\n\n${subject}`),
   ]) {
-    const result = verify({ event });
-    assert.equal(result.status, 1, result.output);
-    assert.deepEqual(result.calls, []);
+    assertVerification({ event }, 1, []);
   }
   for (const environment of [{ GITHUB_EVENT_NAME: 'workflow_dispatch' }, { GITHUB_REF: 'refs/tags/v1' }]) {
-    const result = verify({ environment });
-    assert.equal(result.status, 1, result.output);
-    assert.deepEqual(result.calls, []);
+    assertVerification({ environment }, 1, []);
   }
 });
 
 test('waits for GitHub to return the exact merged pull request within the retry budget', () => {
-  const result = verify({ pulls: ['error', pull(1, { merged: false }), pull()] });
-  assert.equal(result.status, 0, result.output);
-  assert.deepEqual(result.calls, ['pull', 'pull', 'pull', ...gitRequests, 'files']);
+  assertVerification({ pulls: ['error', pull(1, { merged: false }), pull()] }, 0, ['pull', 'pull', ...fileRequests]);
   for (const unverified of [
     'error',
     pull(1, { number: 4665 }),
@@ -235,23 +232,19 @@ test('waits for GitHub to return the exact merged pull request within the retry 
     pull(1, { base: { ref: 'other' } }),
     pull(0),
     pull('1'),
-    pull(101),
+    pull(103),
   ]) {
-    const rejected = verify({ pulls: [unverified] });
-    assert.equal(rejected.status, 1, rejected.output);
-    assert.deepEqual(rejected.calls, ['pull', 'pull', 'pull']);
+    assertVerification({ pulls: [unverified] }, 1, ['pull', 'pull', 'pull']);
   }
 });
 
 test('rejects a valid merge receipt and permitted files when the squash tree differs', () => {
-  const result = verify({
+  assertVerification({
     commits: {
       ...commitObjects,
       [merge]: { ...commitObjects[merge], tree: { sha: 'f'.repeat(40) } },
     },
-  });
-  assert.equal(result.status, 1, result.output);
-  assert.deepEqual(result.calls, ['pull', ...gitRequests]);
+  }, 1, ['pull', ...gitRequests]);
 });
 
 test('requires exact commit IDs, full tree SHAs, and the agreed sole squash parent', () => {
@@ -268,9 +261,8 @@ test('requires exact commit IDs, full tree SHAs, and the agreed sole squash pare
     [head, { ...reviewed, tree: { sha: 'd'.repeat(39) } }],
     [head, { ...reviewed, tree: { sha: `${tree}\nuntrusted` } }],
   ]) {
-    const result = verify({ commits: { ...commitObjects, [sha]: commit } });
-    assert.equal(result.status, 1, result.output);
-    assert.deepEqual(result.calls, ['pull', ...gitRequests.slice(0, sha === merge ? 1 : 2)]);
+    assertVerification({ commits: { ...commitObjects, [sha]: commit } }, 1,
+      ['pull', ...gitRequests.slice(0, sha === merge ? 1 : 2)]);
   }
 });
 
@@ -280,6 +272,11 @@ test('rejects partial, duplicate, renamed, unapproved, and expanded-package file
     [[[mobileRoute]], 2],
     [[[mobileRoute, mobileRoute]], 2],
     [[[mobileRoute], []], 1],
+    [[firstPage], 102],
+    [[firstPage, secondPage.slice(0, 1)], 102],
+    [[secondPage, firstPage], 102],
+    [[firstPage, secondPage, []], 102],
+    [[firstPage, firstPage.slice(0, 2)], 102],
     [[[{ ...mobileRoute, status: 'renamed', previous_filename: 'apps/mobile-storefront/ios/Ogabassey/Info.plist' }]], 1],
     [[[{ ...mobileRoute, previous_filename: 'apps/mobile-storefront/ios/Ogabassey/Info.plist' }]], 1],
     [[[ { filename: 'pnpm-lock.yaml', status: 'modified' } ]], 1],
@@ -289,16 +286,12 @@ test('rejects partial, duplicate, renamed, unapproved, and expanded-package file
     [[[{ ...sharedPackage, deletions: 1 }]], 1],
     [[[{ ...sharedPackage, patch: sharedPackage.patch + '\n-    "unrelated": "removed",' }]], 1],
   ]) {
-    const result = verify({ files, pulls: [pull(count)] });
-    assert.equal(result.status, 1, result.output);
-    assert.deepEqual(result.calls, ['pull', ...gitRequests, 'files']);
+    assertVerification({ files, pulls: [pull(count)] }, 1, fileRequests);
   }
 });
 
-test('consumes one gh-slurped document containing the complete file page', () => {
-  const result = verify({
+test('requires one slurped JSON document for the complete file receipts', () => {
+  assertVerification({
     environment: { MOCK_EXTRA_FILES_DOCUMENT: JSON.stringify([[mobileRoute]]) },
-  });
-  assert.equal(result.status, 1, result.output);
-  assert.deepEqual(result.calls, ['pull', ...gitRequests, 'files']);
+  }, 1, fileRequests);
 });

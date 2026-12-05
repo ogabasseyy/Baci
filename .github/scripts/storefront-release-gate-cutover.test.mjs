@@ -81,7 +81,8 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
         check-ref-format/*) [[ "$2" == "refs/heads/$MATCH_GIT_BRANCH" && -n "$MATCH_GIT_BRANCH" ]] ;;
         clone/*) : ;;
         -C/rev-parse) echo original ;;
-        -C/diff) printf '%s' "$FIXTURE_DIFF" ;;
+        -C/diff) [[ "$6" == -O/dev/null ]] && printf '%s' "$FIXTURE_DIFF" ;;
+        -C/show) [[ "$4" == "refs/heads/$MATCH_GIT_BRANCH:match_version.txt" ]] && printf '%s' "$FIXTURE_MATCH_VERSION" ;;
         -C/push) [[ "$6" == "refs/heads/$MATCH_GIT_BRANCH:refs/heads/$MATCH_GIT_BRANCH" ]] && echo 'fixture-push' ;;
         *) return 99 ;;
       esac
@@ -89,13 +90,22 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
     bundle() { return "$FIXTURE_FASTLANE_STATUS"; }
   `;
   const profile = 'profiles/appstore/AppStore_com.ogabassey.app.mobileprovision';
+  const matchVersion = 'match_version.txt';
   for (const fixture of [
     { diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: `M\t${matchVersion}\nM\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: `A\t${matchVersion}\nM\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: `M\t${matchVersion}\nM\t${profile}`, version: '2.240.1\ninvalid', lane: 0, status: 1, pushes: false },
+    { diff: `M\t${matchVersion}\nM\t${profile}`, version: '', lane: 0, status: 1, pushes: false },
     { branch: 'signing/main', diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
     { branch: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
     { branch: '--origin', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
     { diff: '', lane: 0, status: 0, pushes: false },
     { diff: `M\t${profile}\nM\tcerts/dist/current.p12`, lane: 0, status: 1, pushes: false },
+    { diff: `M\tcerts/dist/current.p12\nM\t${matchVersion}\nM\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: `M\t${matchVersion}\nM\t${profile}\nM\tprofiles/appstore/AppStore_com.ogabassey.baci.mobileprovision`, lane: 0, status: 1, pushes: false },
+    { diff: `D\t${matchVersion}\nM\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: `M\t${matchVersion}`, lane: 0, status: 1, pushes: false },
     { diff: `A\t${profile}`, lane: 0, status: 1, pushes: false },
     { diff: `M\t${profile}`, lane: 3, status: 3, pushes: false },
     { key: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
@@ -108,6 +118,7 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
         ASC_API_KEY_PATH: fixture.key ?? process.execPath,
         FIXTURE_DIFF: fixture.diff,
         FIXTURE_FASTLANE_STATUS: String(fixture.lane),
+        FIXTURE_MATCH_VERSION: fixture.version ?? '2.240.1',
         MATCH_GIT_URL: fixture.signingRepository ?? 'fixture-only',
         MATCH_GIT_BRANCH: fixture.branch ?? 'master',
         OGABASSEY_MATCH_STAGING_CLONE: 'fixture-clone',

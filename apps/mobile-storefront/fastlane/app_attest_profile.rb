@@ -47,6 +47,7 @@ def refresh_storefront_app_attest_profile!
     git_full_name: "Baci Signing",
     git_user_email: "actions@users.noreply.github.com",
     readonly: false,
+    renew_expired_certs: false,
     force: true,
     skip_docs: true
   )

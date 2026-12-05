@@ -89,6 +89,7 @@ Dir.mktmpdir("ogabassey-signing-test") do |clone|
   lane.refresh_storefront_app_attest_profile!
   raise "Missing certificate and profile preflight" unless lane.calls.first[:readonly]
   raise "Unexpected signing target" unless lane.calls.last.values_at(:app_identifier, :git_url, :force) == [BUNDLE_ID, File.realpath(clone), true]
+  raise "Profile maintenance must disable certificate renewal" unless lane.calls.last[:renew_expired_certs] == false
 
   capability_already_present = SigningLaneFixture.new(stale, profile)
   capability_already_present.refresh_storefront_app_attest_profile!

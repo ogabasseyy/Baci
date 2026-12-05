@@ -6,14 +6,9 @@ on:
       platform:
         required: true
         type: string
-    secrets:
-      supabase_url:
-        required: false
-      supabase_anon_key:
-        required: false
     outputs:
       skip_native:
-        value: ${{ jobs.check.outputs.skip_native }}
+        value: ${{ jobs.publish.outputs.skip_native }}
 
 permissions:
   contents: read
@@ -24,7 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     outputs:
-      skip_native: ${{ steps.verify.outputs.skip_native }}
+      eligible: ${{ steps.verify.outputs.eligible }}
+      version: ${{ steps.verify.outputs.version }}
+      build_number: ${{ steps.verify.outputs.build_number }}
+      runtime: ${{ steps.verify.outputs.runtime }}
     steps:
       - name: Check out the release candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,13 +40,115 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Verify the OTA release
+      - name: Verify the public store baseline
         id: verify
         env:
+          ADMIN_HAS_PUBLISH_TOKEN: ${{ secrets.ADMIN_EAS_UPDATE_TOKEN != '' }}
           ADMIN_RELEASE_CANDIDATE: ${{ github.sha }}
           ADMIN_RELEASE_PLATFORM: ${{ inputs.platform }}
-          ADMIN_SUPABASE_URL: ${{ secrets.supabase_url }}
-          ADMIN_SUPABASE_ANON_KEY: ${{ secrets.supabase_anon_key }}
+          ADMIN_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          ADMIN_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           ADMIN_STORE_BASELINE: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_STORE_BASELINE || inputs.platform == 'android' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
-          ADMIN_OTA_RECEIPT: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_OTA_RECEIPT || inputs.platform == 'android' && vars.ADMIN_ANDROID_OTA_RECEIPT || '' }}
         run: node .github/scripts/admin-native-release-gate.mjs "$ADMIN_RELEASE_PLATFORM"
+
+  publish:
+    needs: check
+    if: needs.check.outputs.eligible == 'true'
+    runs-on: ${{ inputs.platform == 'ios' && (vars.IOS_XCODE_RUNNER || 'xcode-27') || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    concurrency:
+      group: admin-production-ota-${{ inputs.platform }}
+      cancel-in-progress: false
+    outputs:
+      skip_native: ${{ steps.publish.outputs.skip_native }}
+    env:
+      CI: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_UPDATE_CHANNEL: production
+      ADMIN_RELEASE_PLATFORM: ${{ inputs.platform }}
+      ADMIN_RELEASE_CANDIDATE: ${{ github.sha }}
+      ADMIN_STORE_BASELINE: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_STORE_BASELINE || inputs.platform == 'android' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
+      BACI_ADMIN_OTA_EXPECTED_RUNTIME: ${{ needs.check.outputs.runtime }}
+      IOS_APP_VERSION: ${{ inputs.platform == 'ios' && needs.check.outputs.version || '' }}
+      IOS_BUILD_NUMBER: ${{ inputs.platform == 'ios' && needs.check.outputs.build_number || '' }}
+      APP_VERSION: ${{ inputs.platform == 'android' && needs.check.outputs.version || '' }}
+      ANDROID_VERSION_CODE: ${{ inputs.platform == 'android' && needs.check.outputs.build_number || '' }}
+      # Match the production native prebuild inputs. EAS auth is scoped to the publish step.
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
+      EXPO_PUBLIC_API_URL: https://usebaci.com
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
+      EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
+      EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
+      EXPO_PUBLIC_REVENUECAT_API_KEY_IOS: ${{ inputs.platform == 'ios' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS || '' }}
+      EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID: ${{ inputs.platform == 'android' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID || '' }}
+      ADMIN_TIKTOK_APP_ID: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_ID || '' }}
+      ADMIN_TIKTOK_APP_SECRET: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_SECRET || '' }}
+    steps:
+      - name: Check out the exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Match the native release Node configuration
+        run: echo "NODE_OPTIONS=--no-strip-types" >> "$GITHUB_ENV"
+
+      - name: Install dependencies from the native release lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Match the production Expo fingerprint
+        id: fingerprint
+        working-directory: apps/mobile-admin
+        env:
+          IOS_FIREBASE: ${{ inputs.platform == 'ios' && secrets.IOS_ADMIN_GOOGLE_SERVICE_INFO_PLIST_BASE64 || '' }}
+          ANDROID_FIREBASE: ${{ inputs.platform == 'android' && secrets.ANDROID_ADMIN_GOOGLE_SERVICES_JSON_BASE64 || '' }}
+        run: |
+          if [ -n "$IOS_FIREBASE" ]; then
+            printf '%s' "$IOS_FIREBASE" | base64 -d > GoogleService-Info.plist
+          fi
+          if [ -n "$ANDROID_FIREBASE" ]; then
+            printf '%s' "$ANDROID_FIREBASE" | base64 -d > google-services.json
+          fi
+          capture="$RUNNER_TEMP/admin-ota-fingerprint.json"
+          node ../../.github/scripts/record-admin-native-fingerprint.mjs "$ADMIN_RELEASE_PLATFORM" "$capture" >/dev/null 2>&1
+          node ../../.github/scripts/publish-admin-ota.mjs fingerprint "$ADMIN_RELEASE_PLATFORM" "$capture"
+
+      - name: Export the bundle for the matching platform
+        if: steps.fingerprint.outputs.matches == 'true'
+        working-directory: apps/mobile-admin
+        run: pnpm exec expo export --platform "$ADMIN_RELEASE_PLATFORM" --output-dir "$RUNNER_TEMP/admin-ota-export" --dump-assetmap
+
+      - name: Install the pinned EAS CLI
+        if: steps.fingerprint.outputs.matches == 'true'
+        run: |
+          cli="$RUNNER_TEMP/admin-eas-cli"
+          mkdir -p "$cli"
+          printf '{"private":true}\n' > "$cli/package.json"
+          pnpm --dir "$cli" add --save-exact --ignore-scripts eas-cli@28.1.1
+
+      - name: Publish and confirm Expo production delivery
+        if: steps.fingerprint.outputs.matches == 'true'
+        id: publish
+        working-directory: apps/mobile-admin
+        env:
+          EXPO_TOKEN: ${{ secrets.ADMIN_EAS_UPDATE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          ADMIN_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          ADMIN_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          node ../../.github/scripts/publish-admin-ota.mjs publish "$ADMIN_RELEASE_PLATFORM" \
+            "$RUNNER_TEMP/admin-ota-fingerprint.json" "$RUNNER_TEMP/admin-ota-export" \
+            "$RUNNER_TEMP/admin-eas-cli/node_modules/.bin/eas"

@@ -94,7 +94,7 @@ def ota_only_release?(run)
   native_jobs = jobs.select { |job| job["name"] == "Build IPA & Submit to App Store Connect" }
   native_jobs.any? &&
     native_jobs.all? { |job| job["conclusion"] == "skipped" } &&
-    jobs.any? { |job| job["name"] == "ota-gate / check" && job["conclusion"] == "success" }
+    jobs.any? { |job| job["name"] == "ota-gate / publish" && job["conclusion"] == "success" }
 end
 
 # Every attempt: a failed re-run does not undo an earlier upload.

@@ -24,7 +24,7 @@ class MainReleaseRunsTest < Minitest::Test
       },
       "actions/runs/42/jobs?filter=all&per_page=100" => {
         "jobs" => [
-          { "name" => "ota-gate / check", "conclusion" => "success" },
+          { "name" => "ota-gate / publish", "conclusion" => "success" },
           { "name" => "Build IPA & Submit to App Store Connect", "conclusion" => "skipped" }
         ]
       }

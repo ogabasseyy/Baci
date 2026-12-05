@@ -4,8 +4,6 @@ import { parseStoreBaseline, plan } from './admin-release-plan.mjs';
 
 const expoUpdates = 'https://u.expo.dev/4b258ae6-fc8a-4b3d-bcbe-dfb3402203c9';
 const fingerprintPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const updateIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const assetHashPattern = /^[A-Za-z0-9_-]{43}$/;
 const platforms = new Map([
   ['ios', 'iOS'],
   ['android', 'Android'],
@@ -15,21 +13,6 @@ function gitHead(revision) {
   return execFileSync('git', ['rev-parse', revision], {
     encoding: 'utf8',
   }).trim();
-}
-
-function parseOtaReceipt(value) {
-  try {
-    const receipt = JSON.parse(value);
-    if (
-      typeof receipt?.updateId === 'string' &&
-      updateIdPattern.test(receipt.updateId) &&
-      typeof receipt.launchAssetHash === 'string' &&
-      assetHashPattern.test(receipt.launchAssetHash)
-    )
-      return receipt;
-  } catch {
-    // Missing or invalid receipts leave the native release enabled.
-  }
 }
 
 async function readManifest(response) {
@@ -52,7 +35,7 @@ async function readManifest(response) {
   return JSON.parse(manifest);
 }
 
-async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
+export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
   const build = /^(\d+\.\d+\.\d+) \(([1-9][0-9]*)\)$/.exec(storeBuild);
   if (!build) return false;
   const [, version, number] = build;
@@ -96,82 +79,83 @@ async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
   );
 }
 
-async function check(platform) {
-  const storeValue = process.env.ADMIN_STORE_BASELINE;
+export async function checkCandidate(platform, candidate, storeValue) {
   const store = parseStoreBaseline(storeValue);
-  const ota = parseOtaReceipt(process.env.ADMIN_OTA_RECEIPT);
   if (
     !store ||
-    !ota ||
     typeof store.fingerprint !== 'string' ||
     !fingerprintPattern.test(store.fingerprint)
   ) {
-    return 'Store fingerprint or production OTA receipt is missing.';
+    return {
+      reason: 'The public store build has no recorded Expo fingerprint.',
+    };
   }
-  if (
-    ota.storeSha !== store.sha ||
-    ota.runtime !== store.runtime ||
-    ota.fingerprint !== store.fingerprint
-  ) {
-    return 'OTA baseline, runtime, or Expo fingerprint differs from the store build.';
-  }
-
-  const candidate = gitHead('HEAD');
-  if (
-    candidate !== process.env.ADMIN_RELEASE_CANDIDATE ||
-    ota.tree !== gitHead('HEAD^{tree}')
-  ) {
-    return 'OTA receipt does not match the candidate source tree.';
+  if (!platforms.has(platform) || candidate !== gitHead('HEAD')) {
+    return { reason: 'The checkout does not match the release candidate.' };
   }
   if (
     plan({ platform: platforms.get(platform), candidate, storeValue })
       .status !== 'OTA candidate'
   ) {
-    return 'The cumulative changes from the store build require native review.';
+    return {
+      reason:
+        'The cumulative changes from the store build require native review.',
+    };
   }
-
   if (!(await isLiveStoreBuild(platform, store))) {
-    return 'The recorded build could not be confirmed as the current public store build.';
+    return {
+      reason:
+        'The recorded build could not be confirmed as the current public store build.',
+    };
   }
+  const [, version, number] = /^(\d+\.\d+\.\d+) \(([1-9][0-9]*)\)$/.exec(
+    store.storeBuild,
+  );
+  return { version, number, runtime: store.runtime };
+}
+
+export async function getProductionManifest(platform, runtime) {
   const response = await fetch(expoUpdates, {
     headers: {
       accept: 'multipart/mixed, application/expo+json, application/json',
       'expo-channel-name': 'production',
       'expo-platform': platform,
       'expo-protocol-version': '1',
-      'expo-runtime-version': store.runtime,
+      'expo-runtime-version': runtime,
     },
     redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   });
+  if (response.status === 204) return null;
   if (!response.ok)
-    return 'Expo did not return a production update for the store runtime.';
-  const manifest = await readManifest(response);
-  if (
-    manifest?.id !== ota.updateId ||
-    manifest.runtimeVersion !== store.runtime ||
-    manifest.launchAsset?.hash !== ota.launchAssetHash
-  ) {
-    return 'Expo production is serving a different update.';
+    throw new Error('Expo production manifest could not be checked.');
+  return readManifest(response);
+}
+
+if (import.meta.main) {
+  let result;
+  try {
+    result =
+      process.env.ADMIN_HAS_PUBLISH_TOKEN === 'true'
+        ? await checkCandidate(
+            process.argv[2],
+            process.env.ADMIN_RELEASE_CANDIDATE,
+            process.env.ADMIN_STORE_BASELINE,
+          )
+        : { reason: 'The Expo CI publishing token is missing.' };
+  } catch {
+    result = { reason: 'The release evidence could not be verified.' };
   }
-  return null;
+  const summary = result.reason
+    ? `Native build required. ${result.reason}`
+    : 'Store baseline verified. Checking the candidate fingerprint before exporting the OTA.';
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
+  if (process.env.GITHUB_OUTPUT) {
+    const outputs = result.reason
+      ? 'eligible=false\n'
+      : `eligible=true\nversion=${result.version}\nbuild_number=${result.number}\nruntime=${result.runtime}\n`;
+    appendFileSync(process.env.GITHUB_OUTPUT, outputs);
+  }
+  process.stdout.write(summary + '\n');
 }
-
-const platform = process.argv[2];
-if (!platforms.has(platform)) throw new Error('Expected ios or android.');
-let reason;
-try {
-  reason = await check(platform);
-} catch {
-  reason = 'The release evidence could not be verified.';
-}
-
-const skip = reason === null;
-const summary = skip
-  ? 'Native build skipped. The matching OTA is available on Expo production.'
-  : `Native build will run. ${reason}`;
-if (process.env.GITHUB_STEP_SUMMARY)
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
-if (process.env.GITHUB_OUTPUT)
-  appendFileSync(process.env.GITHUB_OUTPUT, `skip_native=${skip}\n`);
-process.stdout.write(summary + '\n');

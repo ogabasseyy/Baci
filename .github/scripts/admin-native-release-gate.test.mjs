@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -18,8 +17,6 @@ const gateScript = fileURLToPath(
   new URL('./admin-native-release-gate.mjs', import.meta.url),
 );
 const fingerprint = 'a'.repeat(40);
-const updateId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-const launchAssetHash = 'x'.repeat(43);
 const runtime = '2.0.639-sdk58-rn0880';
 
 function fixture(t) {
@@ -58,58 +55,30 @@ function fixture(t) {
     runtime,
     storeBuild: '2.0.639 (639)',
   };
-  const ota = {
-    tree: git('rev-parse', 'HEAD^{tree}'),
-    fingerprint,
-    runtime,
-    updateId,
-    storeSha: baseline,
-    launchAssetHash,
-  };
-
   function run({
     storeReceipt = store,
-    otaReceipt = ota,
-    manifest = {
-      id: updateId,
-      runtimeVersion: runtime,
-      launchAsset: { hash: launchAssetHash },
-    },
-    multipart = false,
+    token = true,
     liveBuild = 639,
-    failedFetch = false,
     platform = 'ios',
+    candidate = git('rev-parse', 'HEAD'),
   } = {}) {
     const output = join(cwd, '.git', 'output');
-    const fetchLog = join(cwd, '.git', 'fetch');
-    rmSync(fetchLog, { force: true });
     writeFileSync(output, '');
     const mock = join(cwd, '.git', 'fetch.mjs');
     writeFileSync(
       mock,
       `
-      import { writeFileSync } from 'node:fs';
-      globalThis.fetch = async (url, options) => {
+      globalThis.fetch = async (url) => {
         const endpoint = new URL(url);
         if (endpoint.hostname === 'itunes.apple.com') {
           return Response.json({ results: [{ bundleId: 'com.ogabassey.baci', version: '2.0.' + ${liveBuild} }] });
         }
-        if (endpoint.pathname === '/rest/v1/mobile_release_gate') {
-          if (endpoint.searchParams.get('app') !== 'eq.admin' || endpoint.searchParams.get('platform') !== 'eq.android') throw new Error('Unexpected scope');
+        if (endpoint.pathname === '/rest/v1/mobile_release_gate' &&
+            endpoint.searchParams.get('app') === 'eq.admin' &&
+            endpoint.searchParams.get('platform') === 'eq.android') {
           return Response.json([{ latest_live_build: ${liveBuild}, source: 'google_play_live_track_cron' }]);
         }
-        writeFileSync(${JSON.stringify(fetchLog)}, JSON.stringify({ url, headers: options.headers }));
-        if (${failedFetch}) throw new Error('offline');
-        const manifest = ${JSON.stringify(manifest)};
-        if (${multipart}) {
-          const form = new FormData();
-          form.set('manifest', JSON.stringify(manifest));
-          const encoded = new Response(form);
-          return new Response(encoded.body, { headers: {
-            'content-type': encoded.headers.get('content-type').replace('multipart/form-data', 'multipart/mixed'),
-          } });
-        }
-        return Response.json(manifest);
+        throw new Error('Unexpected store lookup');
       };
     `,
     );
@@ -117,111 +86,51 @@ function fixture(t) {
       cwd,
       env: {
         ...process.env,
-        ADMIN_RELEASE_CANDIDATE: git('rev-parse', 'HEAD'),
+        ADMIN_HAS_PUBLISH_TOKEN: String(token),
+        ADMIN_RELEASE_CANDIDATE: candidate,
         ADMIN_SUPABASE_URL: 'https://fixture.supabase.co',
         ADMIN_SUPABASE_ANON_KEY: 'sb_publishable_fixture',
         ADMIN_STORE_BASELINE: JSON.stringify(storeReceipt),
-        ADMIN_OTA_RECEIPT: JSON.stringify(otaReceipt),
         GITHUB_OUTPUT: output,
         GITHUB_STEP_SUMMARY: '',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    return {
-      skipped: readFileSync(output, 'utf8').includes('skip_native=true'),
-      request: existsSync(fetchLog)
-        ? JSON.parse(readFileSync(fetchLog, 'utf8'))
-        : null,
-    };
+    return readFileSync(output, 'utf8');
   }
 
-  return { commit, cwd, ota, run, store };
+  return { commit, cwd, git, run, store };
 }
 
-test('skips only with matching compatibility and a live production OTA for that platform', (t) => {
+test('prepares an automatic OTA for either platform using the current public runtime', (t) => {
   const repo = fixture(t);
   for (const platform of ['ios', 'android']) {
-    const result = repo.run({ platform, multipart: platform === 'ios' });
-    assert.equal(result.skipped, true);
-    assert.equal(result.request.headers['expo-channel-name'], 'production');
-    assert.equal(result.request.headers['expo-platform'], platform);
-    assert.equal(result.request.headers['expo-runtime-version'], runtime);
-    assert.match(result.request.url, /^https:\/\/u\.expo\.dev\//);
+    assert.equal(
+      repo.run({ platform }),
+      `eligible=true\nversion=2.0.639\nbuild_number=639\nruntime=${runtime}\n`,
+    );
   }
 });
 
-test('uses native build for missing or mismatched fingerprints, runtime, tree, and store ancestry', (t) => {
+test('keeps the native path for missing config, stale store builds, and unverified source', (t) => {
   const repo = fixture(t);
-  for (const overrides of [
+  for (const options of [
+    { token: false },
     { storeReceipt: { ...repo.store, fingerprint: undefined } },
-    { otaReceipt: { ...repo.ota, fingerprint: 'b'.repeat(40) } },
-    { otaReceipt: { ...repo.ota, runtime: '2.0.640-sdk58-rn0880' } },
-    { otaReceipt: { ...repo.ota, tree: 'b'.repeat(40) } },
-    { otaReceipt: { ...repo.ota, storeSha: 'b'.repeat(40) } },
     { storeReceipt: { ...repo.store, sha: 'b'.repeat(40) } },
-  ]) {
-    assert.deepEqual(repo.run(overrides), { skipped: false, request: null });
-  }
+    { storeReceipt: { ...repo.store, runtime: '2.0.627-sdk58-rn0880' } },
+    { candidate: 'b'.repeat(40) },
+    { liveBuild: 640, platform: 'ios' },
+    { liveBuild: 640, platform: 'android' },
+  ])
+    assert.equal(repo.run(options), 'eligible=false\n');
 });
 
-test('uses native build when the current public store build differs', (t) => {
-  const repo = fixture(t);
-  for (const platform of ['ios', 'android']) {
-    assert.deepEqual(repo.run({ platform, liveBuild: 640 }), {
-      skipped: false,
-      request: null,
-    });
-  }
-  const older = '2.0.627-sdk58-rn0880';
-  assert.deepEqual(
-    repo.run({
-      storeReceipt: { ...repo.store, runtime: older },
-      otaReceipt: { ...repo.ota, runtime: older },
-      manifest: {
-        id: updateId,
-        runtimeVersion: older,
-        launchAsset: { hash: launchAssetHash },
-      },
-    }),
-    { skipped: false, request: null },
-  );
-});
-
-test('uses native build when Expo serves another manifest or the check is unavailable', (t) => {
-  const repo = fixture(t);
-  assert.equal(repo.run({ failedFetch: true }).skipped, false);
-  assert.equal(
-    repo.run({
-      manifest: {
-        id: updateId,
-        runtimeVersion: runtime,
-        launchAsset: { hash: 'y'.repeat(43) },
-      },
-    }).skipped,
-    false,
-  );
-  assert.equal(
-    repo.run({ manifest: { id: updateId, runtimeVersion: 'other' } }).skipped,
-    false,
-  );
-  assert.equal(
-    repo.run({ manifest: { id: 'other', runtimeVersion: runtime } }).skipped,
-    false,
-  );
-});
-
-test('never skips native inputs even when an operator supplies matching proof', (t) => {
+test('keeps the native path when the cumulative diff contains native inputs', (t) => {
   const repo = fixture(t);
   writeFileSync(join(repo.cwd, 'pnpm-lock.yaml'), 'native dependency change');
   repo.commit();
-  const tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], {
-    cwd: repo.cwd,
-    encoding: 'utf8',
-  }).trim();
-  assert.deepEqual(repo.run({ otaReceipt: { ...repo.ota, tree } }), {
-    skipped: false,
-    request: null,
-  });
+  assert.equal(repo.run(), 'eligible=false\n');
 });
 
 test('only a successful gate can skip a main push; tag and manual builds are forced', () => {
@@ -323,7 +232,7 @@ test('records the Expo hash, release runtime, and exact source for a native buil
       cwd: app,
       encoding: 'utf8',
     }).trim(),
-    tree: repo.ota.tree,
+    tree: repo.git('rev-parse', 'HEAD^{tree}'),
     platform: 'ios',
     runtime,
     storeBuild: '2.0.639 (639)',

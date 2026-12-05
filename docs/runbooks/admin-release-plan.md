@@ -29,15 +29,10 @@ Advance a baseline once the build is available on the public store track you are
 The report checks source paths. Release environment, generated native projects, and the public stores are outside the scope of this first check. Verify any backend dependencies separately before releasing a mobile bundle.
 
 
-## Use an already-published OTA on a main push
+## Enable automatic publishing
 
-1. Generate the candidate fingerprint from the clean source tree used to export the OTA. Run the same production prebuild inputs as the baseline, including the platform's version and build-number environment variables, update channel, installed lockfile dependencies, and Firebase config. Run this command from `apps/mobile-admin`, using `ios` or `android` as appropriate.
+Store an Expo publishing token as the GitHub Actions secret `ADMIN_EAS_UPDATE_TOKEN`. Use a dedicated Expo account or robot with permission to publish updates for the Baci Admin EAS project. The secret is used only by the production publish step. Keep `BACI_ADMIN_OTA_EXPECTED_RUNTIME` and `BACI_ADMIN_OTA_EXPECTED_ENV_HASH` reserved for GitHub CI.
 
-   ```bash
-   node ../../.github/scripts/record-admin-native-fingerprint.mjs ios /tmp/admin-ota-fingerprint.json
-   ```
+Once a native release with a captured fingerprint is live and recorded, each eligible push to `main` can publish for iOS and Android independently. CI checks the cumulative source changes, confirms the public store baseline, and calculates the candidate's Expo fingerprint with the matching release version and native build inputs. When they match, CI exports one platform and publishes that exact export to the Expo production channel. It checks the returned update and the live bundle and asset hashes before skipping a native build.
 
-2. Confirm the hash and runtime match the public build record. Smoke-test the exact artifact and use the normal Admin release process to publish it to Expo production. Wait for full production rollout before using it to replace a native build.
-3. Set `ADMIN_IOS_OTA_RECEIPT` or `ADMIN_ANDROID_OTA_RECEIPT` as a repository variable before the push to `main`. Use `tree`, `runtime`, and `fingerprint` from the candidate fingerprint record, `storeSha` from the platform's store baseline, plus the platform update's `updateId` and `launchAssetHash` from the tested production manifest. The update ID is platform-specific. A squash merge can use the same receipt if the whole source tree matches.
-
-The gate checks the cumulative source diff, checks the recorded store version against the Nigerian App Store listing or Baci's reconciled Play production build, and requests the live Expo manifest for that platform and runtime. Missing, mismatched, or unavailable evidence sends the change through the native path. The gate does not publish updates. Remove the OTA receipt to force the native path on the next main push.
+CI reuses an identical export already live for this runtime. An unavailable or stale baseline, missing token, mismatched fingerprint, or unconfirmed update keeps the native path available. Release tags and manual native runs are unaffected. Look at **Admin Production OTA Gate** in the native release run for the decision.

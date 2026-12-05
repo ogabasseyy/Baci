@@ -1,0 +1,213 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import {
+  checkCandidate,
+  getProductionManifest,
+} from './admin-native-release-gate.mjs';
+import { parseStoreBaseline } from './admin-release-plan.mjs';
+import { hashAdminOtaEnvironment } from '../../apps/mobile-admin/config/eas-update-config.js';
+
+const updateId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const sortedHashes = (hashes) => [...new Set(hashes)].sort();
+
+export function matchesFingerprint(store, capture, candidate, platform) {
+  return Boolean(
+    store?.fingerprint &&
+      capture.sha === candidate &&
+      capture.platform === platform &&
+      capture.runtime === store.runtime &&
+      capture.fingerprint === store.fingerprint,
+  );
+}
+
+export function readExport(directory, platform) {
+  const root = realpathSync(directory);
+  const metadata = JSON.parse(
+    readFileSync(resolve(root, 'metadata.json'), 'utf8'),
+  );
+  const info = metadata.fileMetadata?.[platform];
+  if (
+    metadata.version !== 0 ||
+    metadata.bundler !== 'metro' ||
+    !info ||
+    Object.keys(metadata.fileMetadata).length !== 1
+  ) {
+    throw new Error('The Expo export does not match the requested platform.');
+  }
+
+  const hashFile = (path) => {
+    const file = realpathSync(resolve(root, path));
+    const child = relative(root, file);
+    if (
+      !child ||
+      child === '..' ||
+      child.startsWith('../') ||
+      isAbsolute(child)
+    ) {
+      throw new Error('Export metadata refers to a file outside the export.');
+    }
+    return createHash('sha256').update(readFileSync(file)).digest('base64url');
+  };
+  return {
+    launchHash: hashFile(info.bundle),
+    assetHashes: sortedHashes(info.assets.map((asset) => hashFile(asset.path))),
+  };
+}
+
+function matchesArtifact(manifest, runtime, artifact) {
+  return (
+    manifest?.runtimeVersion === runtime &&
+    updateId.test(manifest.id) &&
+    manifest.launchAsset?.hash === artifact.launchHash &&
+    Array.isArray(manifest.assets) &&
+    JSON.stringify(sortedHashes(manifest.assets.map((asset) => asset.hash))) ===
+      JSON.stringify(artifact.assetHashes)
+  );
+}
+
+export async function releaseAdminOta({
+  platform,
+  runtime,
+  candidate,
+  artifact,
+  stillEligible,
+  getManifest,
+  publish,
+  wait = delay,
+}) {
+  const existing = await getManifest();
+  if (!(await stillEligible())) return false;
+  if (matchesArtifact(existing, runtime, artifact)) return true;
+
+  let update;
+  try {
+    const receipt = await publish();
+    if (!Array.isArray(receipt) || receipt.length !== 1) return false;
+    [update] = receipt;
+    if (
+      update?.platform !== platform ||
+      update.gitCommitHash !== candidate ||
+      update.runtimeVersion !== runtime ||
+      !updateId.test(update.id)
+    )
+      return false;
+  } catch {
+    // The request may have reached EAS. Reconcile read-only against production.
+  }
+
+  // EAS may serve an earlier manifest until the production cache advances.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const live = await getManifest().catch(() => null);
+    if (
+      (!update || live?.id === update.id) &&
+      matchesArtifact(live, runtime, artifact)
+    )
+      return true;
+    if (attempt < 4) await wait(4000);
+  }
+  return false;
+}
+
+async function isCurrentMain(candidate) {
+  const { GITHUB_REPOSITORY: repo, GH_TOKEN, GITHUB_API_URL } = process.env;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '') || !GH_TOKEN) return false;
+  const response = await fetch(
+    `${GITHUB_API_URL}/repos/${repo}/git/ref/heads/main`,
+    {
+      headers: {
+        authorization: `Bearer ${GH_TOKEN}`,
+        accept: 'application/vnd.github+json',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!response.ok) return false;
+  return (await response.json()).object?.sha === candidate;
+}
+
+if (import.meta.main) {
+  const [mode, platform, capturePath, directory, easPath] =
+    process.argv.slice(2);
+  const {
+    ADMIN_RELEASE_CANDIDATE: candidate,
+    ADMIN_STORE_BASELINE: storeValue,
+    BACI_ADMIN_OTA_EXPECTED_RUNTIME: expectedRuntime,
+    EXPO_TOKEN,
+  } = process.env;
+  const store = parseStoreBaseline(storeValue);
+  let accepted = false;
+  try {
+    const capture = JSON.parse(readFileSync(capturePath, 'utf8'));
+    accepted =
+      matchesFingerprint(store, capture, candidate, platform) &&
+      store.runtime === expectedRuntime;
+    if (mode === 'publish' && accepted) {
+      const artifact = readExport(directory, platform);
+      accepted =
+        Boolean(EXPO_TOKEN) &&
+        (await releaseAdminOta({
+          platform,
+          runtime: store.runtime,
+          candidate,
+          artifact,
+          stillEligible: async () =>
+            (await isCurrentMain(candidate)) &&
+            !(
+              await checkCandidate(platform, candidate, storeValue)
+            ).reason,
+          getManifest: () => getProductionManifest(platform, store.runtime),
+          publish: () =>
+            JSON.parse(
+              execFileSync(
+                easPath,
+                [
+                  'update',
+                  '--channel',
+                  'production',
+                  '--environment',
+                  'production',
+                  '--platform',
+                  platform,
+                  '--message',
+                  `Admin main ${candidate}`,
+                  '--skip-bundler',
+                  '--input-dir',
+                  directory,
+                  '--json',
+                  '--non-interactive',
+                ],
+                {
+                  encoding: 'utf8',
+                  stdio: ['ignore', 'pipe', 'inherit'],
+                  timeout: 8 * 60_000,
+                  env: {
+                    ...process.env,
+                    GH_TOKEN: undefined,
+                    BACI_ADMIN_OTA_EXPECTED_ENV_HASH: hashAdminOtaEnvironment(
+                      process.env,
+                    ),
+                  },
+                },
+              ),
+            ),
+        }));
+    }
+  } catch {
+    accepted = false;
+  }
+  const output = mode === 'publish' ? 'skip_native' : 'matches';
+  appendFileSync(process.env.GITHUB_OUTPUT, `${output}=${accepted}\n`);
+  process.stdout.write(
+    mode === 'publish'
+      ? accepted
+        ? 'Verified the exported OTA on Expo production.\n'
+        : 'The OTA could not be confirmed. Native build required.\n'
+      : accepted
+        ? 'Candidate runtime and fingerprint match the store build.\n'
+        : 'The candidate fingerprint could not be matched. Native build required.\n',
+  );
+}

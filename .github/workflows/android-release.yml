@@ -59,9 +59,7 @@ jobs:
     uses: ./.github/workflows/admin-ota-gate.yml
     with:
       platform: android
-    secrets:
-      supabase_url: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      supabase_anon_key: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    secrets: inherit
 
   build-and-deploy:
     needs: ota-gate

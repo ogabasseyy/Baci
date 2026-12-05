@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const { resolveUpdateChannel } = require('./resolve-update-channel.js');
 const {
   DEFAULT_APP_VERSION,
@@ -6,6 +7,18 @@ const {
 
 const EAS_PROJECT_ID = '4b258ae6-fc8a-4b3d-bcbe-dfb3402203c9';
 const EAS_UPDATE_URL = `https://u.expo.dev/${EAS_PROJECT_ID}`;
+
+function hashAdminOtaEnvironment(environment) {
+  // EAS can inject variables while resolving the manifest for a prebuilt OTA.
+  // Protect the effective release config as well as the uploaded bundle.
+  const appEnvironment =
+    /^(EXPO_PUBLIC_|ADMIN_TIKTOK_)|^(APP_VERSION|IOS_APP_VERSION|IOS_BUILD_NUMBER|ANDROID_VERSION_CODE|EXPO_APPLE_TEAM_ID|EXPO_UPDATE_CHANNEL|TIKTOK_SDK_DEBUG|EAS_BUILD_PROFILE)$/;
+  const entries = Object.keys(environment)
+    .sort()
+    .filter((key) => appEnvironment.test(key) && environment[key])
+    .map((key) => [key, environment[key]]);
+  return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+}
 
 /**
  * App-version runtime + EAS Update settings for local release prebuilds.
@@ -17,6 +30,27 @@ function buildEasUpdateConfig(environment = process.env) {
   const appVersion = resolveAppVersion(environment) ?? DEFAULT_APP_VERSION;
   const runtimeVersion = `${appVersion}-sdk58-rn0880`;
 
+  const updateChannel = resolveUpdateChannel(environment);
+  const expectedRuntime = environment.BACI_ADMIN_OTA_EXPECTED_RUNTIME;
+  const expectedEnvironment = environment.BACI_ADMIN_OTA_EXPECTED_ENV_HASH;
+  if (
+    expectedEnvironment &&
+    hashAdminOtaEnvironment(environment) !== expectedEnvironment
+  ) {
+    throw new Error(
+      'EAS environment overrides the Admin CI release configuration.'
+    );
+  }
+  if (expectedRuntime && runtimeVersion !== expectedRuntime) {
+    throw new Error('Admin OTA target runtime does not match the store build.');
+  }
+  if (
+    expectedRuntime &&
+    (isDevelopmentBuild || updateChannel !== 'production')
+  ) {
+    throw new Error('Admin CI OTA publishing requires the production channel.');
+  }
+
   if (isDevelopmentBuild) {
     return {
       easProjectId: EAS_PROJECT_ID,
@@ -26,8 +60,6 @@ function buildEasUpdateConfig(environment = process.env) {
       },
     };
   }
-
-  const updateChannel = resolveUpdateChannel(environment);
 
   return {
     easProjectId: EAS_PROJECT_ID,
@@ -68,4 +100,5 @@ module.exports = {
   EAS_UPDATE_URL,
   buildEasUpdateConfig,
   createExpoDevClientPlugin,
+  hashAdminOtaEnvironment,
 };

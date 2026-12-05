@@ -49,6 +49,7 @@ jobs:
     uses: ./.github/workflows/admin-ota-gate.yml
     with:
       platform: ios
+    secrets: inherit
 
   build-and-submit:
     needs: ota-gate

@@ -115,11 +115,16 @@ jobs:
             echo 'The verified Ogabassey signing profile is unchanged.'
             exit 0
           fi
+          # Fastlane also records its version when Match saves a profile.
           # Certificate rotation and other apps' profiles are separate operations.
-          if [[ "$changed" != $'M\tprofiles/appstore/AppStore_com.ogabassey.app.mobileprovision' ]]; then
-            echo '::error::Expected only the existing Ogabassey App Store provisioning profile to change.'
-            exit 1
-          fi
+          profile_change=$'M\tprofiles/appstore/AppStore_com.ogabassey.app.mobileprovision'
+          case "$changed" in
+            "$profile_change"|$'A\tmatch_version.txt\n'"$profile_change"|$'M\tmatch_version.txt\n'"$profile_change") ;;
+            *)
+              echo '::error::Expected the existing Ogabassey App Store profile and optional Fastlane version metadata.'
+              exit 1
+              ;;
+          esac
           git -C "$OGABASSEY_MATCH_STAGING_CLONE" push -- "$MATCH_GIT_URL" "$signing_ref:$signing_ref"
 
       - name: Remove runner signing material

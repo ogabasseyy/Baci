@@ -89,13 +89,20 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
     bundle() { return "$FIXTURE_FASTLANE_STATUS"; }
   `;
   const profile = 'profiles/appstore/AppStore_com.ogabassey.app.mobileprovision';
+  const matchVersion = 'match_version.txt';
   for (const fixture of [
     { diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: `M\t${matchVersion}\nM\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: `A\t${matchVersion}\nM\t${profile}`, lane: 0, status: 0, pushes: true },
     { branch: 'signing/main', diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
     { branch: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
     { branch: '--origin', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
     { diff: '', lane: 0, status: 0, pushes: false },
     { diff: `M\t${profile}\nM\tcerts/dist/current.p12`, lane: 0, status: 1, pushes: false },
+    { diff: `M\tcerts/dist/current.p12\nM\t${matchVersion}\nM\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: `M\t${matchVersion}\nM\t${profile}\nM\tprofiles/appstore/AppStore_com.ogabassey.baci.mobileprovision`, lane: 0, status: 1, pushes: false },
+    { diff: `D\t${matchVersion}\nM\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: `M\t${matchVersion}`, lane: 0, status: 1, pushes: false },
     { diff: `A\t${profile}`, lane: 0, status: 1, pushes: false },
     { diff: `M\t${profile}`, lane: 3, status: 3, pushes: false },
     { key: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },

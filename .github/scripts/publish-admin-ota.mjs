@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   checkCandidate,
@@ -44,6 +44,7 @@ export function matchesFingerprint(store, capture, candidate, platform) {
 
 export function readExport(directory, platform) {
   const root = realpathSync(directory);
+  const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
   const metadata = JSON.parse(
     readFileSync(resolve(root, 'metadata.json'), 'utf8'),
   );
@@ -63,13 +64,7 @@ export function readExport(directory, platform) {
 
   const hashFile = (path) => {
     const file = realpathSync(resolve(root, path));
-    const child = relative(root, file);
-    if (
-      !child ||
-      child === '..' ||
-      child.startsWith('../') ||
-      isAbsolute(child)
-    ) {
+    if (file === root || !file.startsWith(prefix)) {
       throw new Error('Export metadata refers to a file outside the export.');
     }
     return createHash('sha256').update(readFileSync(file)).digest('base64url');

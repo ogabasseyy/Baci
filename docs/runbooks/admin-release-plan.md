@@ -16,9 +16,9 @@ In **Settings → Secrets and variables → Actions → Variables**, set `ADMIN_
 | `fingerprint` | Expo hash in the release run's `admin-ios-native-fingerprint` or `admin-android-native-fingerprint` artifact. Older builds without this fingerprint always take the native path. |
 | `releaseRun` | Numeric GitHub Actions run ID of the successful production native workflow triggered by a push to `main`. CI reads the fingerprint artifact from this run and checks its platform, source tree, runtime, version, and fingerprint against the baseline. |
 
-Advance a baseline once the build is available on the public store track you are targeting. The iOS gate verifies the Nigerian App Store, so visibility in that storefront is required. The Android gate verifies the live Google Play production track. An upload to TestFlight or Play Console alone is insufficient evidence. If a record is missing, malformed, or the commit is outside the candidate history, that platform reports **Unknown**.
+Advance a baseline once the build is available on the public store track you are targeting. iOS defaults to the Nigerian App Store. Set `ADMIN_IOS_STORE_COUNTRY` to a two-letter storefront code if the release targets a different country. Android verifies the live Google Play production track. An upload to TestFlight or Play Console alone is insufficient evidence. If a record is missing, malformed, or the commit is outside the candidate history, that platform reports **Unknown**.
 
-The iOS OTA gate checks the Nigerian rollout. If another region receives the version first, the native fallback stays available until the Nigerian listing advances.
+If another region receives an iOS version first, the native fallback stays available until the configured storefront lists the build.
 
 Android reads the reconciled `public.mobile_release_gate` row. Row-level security and table grants allow anonymous and authenticated clients to select it. The service role writes it from the verified Play production track through the protected `android-live-build-sync` path.
 

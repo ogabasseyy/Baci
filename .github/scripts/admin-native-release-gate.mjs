@@ -135,12 +135,12 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
   const options = { redirect: 'error', signal: AbortSignal.timeout(10_000) };
 
   if (platform === 'ios') {
-    // Nigeria is the production storefront this gate tracks. Another region
-    // cannot confirm that this rollout reached the target storefront.
+    const country = (process.env.ADMIN_IOS_STORE_COUNTRY || 'ng').toLowerCase();
+    if (!/^[a-z]{2}$/.test(country)) return false;
     const endpoint = new URL('https://itunes.apple.com/lookup');
     endpoint.search = new URLSearchParams({
       id: adminEasConfig.submit.production.ios.ascAppId,
-      country: 'ng',
+      country,
     });
     const response = await fetch(endpoint, options);
     if (!response.ok) return false;

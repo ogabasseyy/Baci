@@ -104,6 +104,7 @@ jobs:
           ADMIN_RELEASE_PLATFORM: ${{ inputs.platform }}
           ADMIN_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           ADMIN_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          ADMIN_IOS_STORE_COUNTRY: ${{ vars.ADMIN_IOS_STORE_COUNTRY }}
           ADMIN_VERIFIED_RELEASE_RUN: ${{ steps.release-run.outputs.release_run }}
           ADMIN_STORE_FINGERPRINT_DIR: ${{ runner.temp }}/admin-public-store-fingerprint
         run: node .github/scripts/admin-native-release-gate.mjs "$ADMIN_RELEASE_PLATFORM"
@@ -168,6 +169,7 @@ jobs:
           EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
           EXPO_PUBLIC_REVENUECAT_API_KEY_IOS: ${{ inputs.platform == 'ios' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS || '' }}
           EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID: ${{ inputs.platform == 'android' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID || '' }}
+          # Admin's native TikTok SDK is iOS-only. Android receives no SDK secret.
           ADMIN_TIKTOK_APP_ID: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_ID || '' }}
           ADMIN_TIKTOK_APP_SECRET: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_SECRET || '' }}
           IOS_FIREBASE: ${{ inputs.platform == 'ios' && secrets.IOS_ADMIN_GOOGLE_SERVICE_INFO_PLIST_BASE64 || '' }}
@@ -232,6 +234,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ADMIN_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           ADMIN_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          ADMIN_IOS_STORE_COUNTRY: ${{ vars.ADMIN_IOS_STORE_COUNTRY }}
         run: |
           node ../../.github/scripts/publish-admin-ota.mjs publish "$ADMIN_RELEASE_PLATFORM" \
             "$RUNNER_TEMP/admin-ota-fingerprint.json" "$RUNNER_TEMP/admin-ota-export" \

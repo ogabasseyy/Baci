@@ -67,6 +67,7 @@ function fixture(t) {
     token = true,
     liveBuild = 639,
     duplicatePlayRows = false,
+    iosStoreCountry = '',
     platform = 'ios',
     candidate = git('rev-parse', 'HEAD'),
   } = {}) {
@@ -103,7 +104,7 @@ function fixture(t) {
           })});
         }
         if (endpoint.hostname === 'itunes.apple.com') {
-          if (endpoint.pathname !== '/lookup' || endpoint.searchParams.get('id') !== '6757810806' || endpoint.searchParams.get('country') !== 'ng') {
+          if (endpoint.pathname !== '/lookup' || endpoint.searchParams.get('id') !== '6757810806' || endpoint.searchParams.get('country') !== '${(iosStoreCountry || 'ng').toLowerCase()}') {
             throw new Error('Unexpected App Store Connect listing');
           }
           return Response.json({ results: [{ bundleId: 'com.ogabassey.baci', version: '2.0.' + ${liveBuild} }] });
@@ -128,6 +129,7 @@ function fixture(t) {
         ADMIN_RELEASE_CANDIDATE: candidate,
         ADMIN_SUPABASE_URL: 'https://fixture.supabase.co',
         ADMIN_SUPABASE_ANON_KEY: 'sb_publishable_fixture',
+        ADMIN_IOS_STORE_COUNTRY: iosStoreCountry,
         ADMIN_STORE_BASELINE: JSON.stringify(storeReceipt),
         ADMIN_VERIFIED_RELEASE_RUN: String(verifiedRun),
         ADMIN_STORE_FINGERPRINT_DIR: receiptDirectory,
@@ -153,6 +155,12 @@ test('prepares an automatic OTA for either platform using the current public run
       `eligible=true\nversion=2.0.639\nbuild_number=639\nruntime=${runtime}\n`,
     );
   }
+});
+
+test('verifies the configured iOS rollout storefront', (t) => {
+  const repo = fixture(t);
+  assert.match(repo.run({ iosStoreCountry: 'GB' }), /^eligible=true\n/);
+  assert.equal(repo.run({ iosStoreCountry: 'GB-us' }), 'eligible=false\n');
 });
 
 test('keeps the native path for missing config, stale store builds, and unverified source', (t) => {

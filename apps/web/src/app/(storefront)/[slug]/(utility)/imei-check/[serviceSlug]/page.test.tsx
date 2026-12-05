@@ -41,6 +41,9 @@ describe('IMEI service pages', () => {
     ['sim-lock', 'iPhone SIM Lock Check', 500],
     ['blacklist', 'Phone IMEI Blacklist Check', 700],
     ['phone-model', 'Phone Model Check by IMEI', 300],
+    ['icloud', 'iCloud / Find My Check', 300],
+    ['samsung', 'Samsung IMEI Check', 600],
+    ['tecno-infinix-itel', 'TECNO, Infinix & itel IMEI Check', 300],
   ])('serves %s with a visible price and service markup', async (slug, title, price) => {
     const props = pageProps(slug);
     const url = `https://ogabassey.com/imei-check/${slug}`;
@@ -77,8 +80,8 @@ describe('IMEI service pages', () => {
     );
   });
 
-  it('prerenders the three services on both storefront host identifiers', () => {
-    expect(generateStaticParams()).toHaveLength(6);
+  it('prerenders all six services on both storefront host identifiers', () => {
+    expect(generateStaticParams()).toHaveLength(12);
   });
 
   it('rejects unknown services and pages outside the published Ogabassey storefront', async () => {

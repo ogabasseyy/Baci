@@ -48,7 +48,15 @@ test('refuses non-main signing profile dispatch before allocating a signing runn
   assert.match(refresh, /needs: validate-source/);
   assert.doesNotMatch(guard, /environment:|secrets\./);
   assert.match(guard, /fetch-depth: 0/);
-  assert.match(guard, /git merge-base --is-ancestor "\$GITHUB_SHA" refs\/remotes\/origin\/main/);
+  const revision = readStep(guard, 'Confirm the dispatched commit is the main tip')?.run;
+  assert.ok(revision);
+  for (const [sha, status] of [['active-main', 0], ['superseded-main', 1]]) {
+    const result = spawnSync('bash', ['-c', 'git() { printf "active-main\\n"; }\n' + revision], {
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_SHA: sha },
+    });
+    assert.equal(result.status, status, result.stderr || result.stdout);
+  }
   const command = readStep(guard, 'Refuse signing profile sources that are not on main')?.run;
   assert.ok(command, 'read the actual signing dispatch guard');
   for (const [ref, status] of [['refs/heads/main', 0], ['refs/heads/topic', 1], ['refs/tags/main', 1]]) {
@@ -116,6 +124,18 @@ test('uses and removes a run-specific Fastlane keychain without changing the def
   const cleanup = readStep(refresh, 'Remove runner signing material');
   assert.match(cleanup?.run, /security delete-keychain "\$keychain"/);
   assert.match(cleanup?.run, /\$HOME\/Library\/Keychains\/\$FL_SETUP_CI_KEYCHAIN_NAME/);
+});
+
+test('pins GitHub host verification for the Match write key and removes its files', () => {
+  const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const refresh = readJob(workflow, 'refresh-app-attest');
+  const configure = readStep(refresh, 'Configure signing repository access')?.run;
+  assert.match(configure, /github\.com ssh-ed25519/);
+  assert.match(configure, /StrictHostKeyChecking=yes/);
+  assert.match(configure, /UserKnownHostsFile=/);
+  const cleanup = readStep(refresh, 'Remove runner signing material')?.run;
+  assert.match(cleanup, /ogabassey-profile-ssh\/deploy_key/);
+  assert.match(cleanup, /ogabassey-profile-ssh\/known_hosts/);
 });
 
 test('post-cutover checks fail if restored triggers are dropped or the gate marker returns', () => {

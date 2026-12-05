@@ -16,6 +16,7 @@ import {
   formatSantaScheduleTime,
 } from '@/lib/santa-savings-dates';
 import { SANTA_TARGETS, type SantaSavingsPlan } from '@/schemas/santa-savings';
+import { SantaSavingsGuestDetails } from './SantaSavingsGuestDetails';
 import { SantaSavingsLetter } from './SantaSavingsLetter';
 import { santaStyles as styles } from './santa-savings.styles';
 
@@ -52,17 +53,15 @@ export function SantaSavingsScreen() {
     userId && plan && !terminalMessage && isOpen
       ? `${merchantId ?? merchantSlug}:${userId}:${plan.goalId}`
       : null;
-  const message = signedOut
-    ? 'Sign in to join the challenge.'
-    : campaign.isError
-      ? 'Could not load the challenge. Try again.'
-      : data?.phase === 'upcoming'
-        ? formatSantaOpeningMessage(data.opensAt, data.opensOn)
-        : isClosed
-          ? 'The challenge has ended.'
-          : data?.phase === 'disabled'
-            ? 'The challenge is unavailable.'
-            : 'Loading the challenge…';
+  const message = campaign.isError
+    ? 'Could not load the challenge. Try again.'
+    : data?.phase === 'upcoming'
+      ? formatSantaOpeningMessage(data.opensAt, data.opensOn)
+      : isClosed
+        ? 'The challenge has ended.'
+        : data?.phase === 'disabled'
+          ? 'The challenge is unavailable.'
+          : 'Loading the challenge…';
   return (
     <AppKeyboardAwareScrollView contentContainerStyle={styles.screen}>
       <View style={styles.banner}>
@@ -222,7 +221,11 @@ export function SantaSavingsScreen() {
         </View>
       ) : (
         <View style={[styles.panel, { backgroundColor: colors.card }]}>
-          <Text style={[styles.body, { color: colors.text }]}>{message}</Text>
+          {signedOut ? (
+            <SantaSavingsGuestDetails color={colors.text} />
+          ) : (
+            <Text style={[styles.body, { color: colors.text }]}>{message}</Text>
+          )}
           {signedOut ? (
             <SantaButton
               label="Sign in"

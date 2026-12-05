@@ -3,36 +3,46 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { evaluateExpression } from './review-first-ci/expression.mjs';
 
+const releases = [
+  ['ios-release', 'build-and-submit'],
+  ['android-release', 'build-and-deploy'],
+];
+
+function readWorkflow(file) {
+  return readFileSync(new URL(`../workflows/${file}.yml`, import.meta.url), 'utf8');
+}
+
+function jobCondition(workflow, job) {
+  const expression = workflow.split(`\n  ${job}:\n`)[1]?.match(/^    if: (.+)$/m)?.[1];
+  assert.ok(expression, `missing gate condition on ${job}`);
+  return expression;
+}
+
+// This evaluator covers the Boolean branches without simulating hosted Actions.
+function runCondition(expression, {
+  event = 'push',
+  ref = 'refs/heads/main',
+  ota = 'skipped',
+  skip,
+  hold = 'skipped',
+  cancelled = false,
+} = {}) {
+  return evaluateExpression(expression.replaceAll('cancelled()', 'github.cancelled'), {
+    'github.cancelled': cancelled,
+    'github.event_name': event,
+    'github.ref': ref,
+    'needs.ota-gate.result': ota,
+    'needs.ota-gate.outputs.skip_native': skip,
+    'needs.validate-santa-holiday-native-hold.result': hold,
+  });
+}
+
 test('only a successful gate can skip a main push; tag and manual builds are forced', () => {
-  for (const [file, job] of [
-    ['ios-release', 'build-and-submit'],
-    ['android-release', 'build-and-deploy'],
-  ]) {
-    const workflow = readFileSync(
-      new URL(`../workflows/${file}.yml`, import.meta.url),
-      'utf8',
-    );
-    const marker = `  ${job}:\n`;
-    const expression = workflow
-      .split(marker)[1]
-      ?.match(/if: \$\{\{ (.+) \}\}/)?.[1];
-    assert.ok(expression, `missing gate condition on ${job}`);
-    // Check representative inputs. This evaluator covers the Boolean branches
-    // without simulating the hosted Actions job lifecycle.
-    const runNative = (event, ref, success, skip) =>
-      evaluateExpression(
-        expression
-          .replaceAll('always()', 'github.always')
-          .replaceAll('cancelled()', 'github.cancelled'),
-        {
-          'github.always': true,
-          'github.cancelled': false,
-          'github.event_name': event,
-          'github.ref': ref,
-          'needs.ota-gate.result': success,
-          'needs.ota-gate.outputs.skip_native': skip,
-        },
-      );
+  for (const [file, job] of releases) {
+    const workflow = readWorkflow(file);
+    const expression = jobCondition(workflow, job);
+    const runNative = (event, ref, ota, skip) =>
+      runCondition(expression, { event, ref, ota, skip });
     assert.equal(
       runNative('push', 'refs/heads/main', 'success', 'true'),
       false,
@@ -54,6 +64,23 @@ test('only a successful gate can skip a main push; tag and manual builds are for
       workflow.split('\n  ota-gate:\n')[1].split('\n  build-and-')[0],
       new RegExp(`group: admin-production-ota-${file.split('-')[0]}\\n\\s+cancel-in-progress: true`),
     );
+  }
+});
+
+test('the holiday hold blocks Admin OTA and native releases even if its verification fails', () => {
+  for (const [file, job] of releases) {
+    const workflow = readWorkflow(file);
+    const ota = jobCondition(workflow, 'ota-gate');
+    const native = jobCondition(workflow, job);
+    assert.equal(runCondition(ota), true);
+    for (const hold of ['success', 'failure', 'cancelled', null]) {
+      assert.equal(runCondition(ota, { hold }), false, `${file} OTA ran with hold result ${hold}`);
+      assert.equal(runCondition(native, { hold }), false, `${file} native build ran with hold result ${hold}`);
+    }
+    assert.equal(runCondition(ota, { event: 'workflow_dispatch' }), false);
+    assert.equal(runCondition(ota, { ref: 'refs/tags/v2-admin' }), false);
+    assert.equal(runCondition(ota, { cancelled: true }), false);
+    assert.equal(runCondition(native, { cancelled: true }), false);
   }
 });
 

@@ -32,6 +32,7 @@ import { HomeFeedEmptyState } from './HomeFeedEmptyState';
 import { HomeFeedListItemView } from './HomeFeedListItemView';
 import { HomeFeedSectionTitle } from './HomeFeedSectionTitle';
 import { HomeImpactCarousel } from './HomeImpactCarousel';
+import { HomeSantaBanners } from './HomeSantaBanners';
 import { getHomeFeedSlices } from './home-feed-ad-owners';
 import type {
   HomeFeedListItem,
@@ -178,6 +179,7 @@ export function HomeFeedList({
         testID="home-feed-header-spacer"
         style={{ height: resolvedHeaderHeight }}
       />
+      {!isSearchOpen && <HomeSantaBanners />}
       {nextDrop && !isSearchOpen && (
         <HomeServiceCards placement="underSearch" />
       )}

@@ -72,6 +72,8 @@ export async function flushPromises() {
 }
 
 interface TestOrder {
+  selected_quote_id?: string;
+  shipping_funding_source?: string;
   source?: string;
   customer_name: string;
   customer_phone: string | null;

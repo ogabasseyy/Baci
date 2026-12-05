@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAwareModalContainer } from '@/components/ui/KeyboardAwareModalContainer';
 import { isRuntimePlatform } from '@/config/runtime-platform';
 import { useTheme } from '@/hooks/useTheme';
 import { CheckoutShippingRecoveryPanel } from './CheckoutShippingRecoveryPanel';
 import { ShipmentFlowFooter } from './ShipmentFlowFooter';
 import { ShipmentFlowGiglMethod } from './ShipmentFlowGiglMethod';
 import { ShipmentFlowHeader } from './ShipmentFlowHeader';
+import { ShipmentFlowKeyboardLayout } from './ShipmentFlowKeyboardLayout';
+import { ShipmentFlowKeyboardScroll } from './ShipmentFlowKeyboardScroll';
+import { ShipmentFlowMeasuredHeader } from './ShipmentFlowMeasuredHeader';
 import { ShipmentFlowProgress } from './ShipmentFlowProgress';
 import {
+  canAdvanceFromShipmentProgress,
   getShipmentFlowPrimaryActionLabel,
   isShipmentFlowPrimaryDisabled,
 } from './ShipmentFlowSheet.actions';
@@ -22,9 +25,6 @@ import {
   ShipmentFlowRiderStep,
 } from './ShipmentFlowSheetSections';
 import { ShipmentIdentifierScanner } from './ShipmentIdentifierScanner';
-
-const IOS_SHIPMENT_KEYBOARD_VERTICAL_OFFSET = 0;
-const DEFAULT_SHIPMENT_KEYBOARD_VERTICAL_OFFSET = 24;
 export function ShipmentFlowSheet({
   recoveryOrder,
   canUseProvider,
@@ -46,6 +46,7 @@ export function ShipmentFlowSheet({
   onRiderPhoneChange,
   onSelectSavedRider,
   onStepBack,
+  onGoBackToStep,
   orderNumber,
   providerLabel,
   requiresFulfillment,
@@ -57,12 +58,10 @@ export function ShipmentFlowSheet({
 }: ShipmentFlowSheetProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const [recoveryRequiredOrderId, setRecoveryRequiredOrderId] = useState<
-    string | null
-  >(null);
-  const recoveryRequired = Boolean(
-    recoveryOrder && recoveryRequiredOrderId === recoveryOrder.id
-  );
+  const [recoveryRequiredOrderId, setRecoveryRequiredOrderId] =
+    useState<string>();
+  const recoveryRequired =
+    !!recoveryOrder && recoveryRequiredOrderId === recoveryOrder.id;
   const [recoveryAttempt, setRecoveryAttempt] = useState(0);
   const [recoveryBlocking, setRecoveryBlocking] = useState(false);
   const isRecoveryBlocking =
@@ -77,9 +76,7 @@ export function ShipmentFlowSheet({
   const [activeScanField, setActiveScanField] = useState<
     'imei' | 'serialNumber' | null
   >(null);
-  const keyboardVerticalOffset = isRuntimePlatform('ios')
-    ? IOS_SHIPMENT_KEYBOARD_VERTICAL_OFFSET
-    : DEFAULT_SHIPMENT_KEYBOARD_VERTICAL_OFFSET;
+  const isIos = isRuntimePlatform('ios');
   const detailStepCount = requiresFulfillment
     ? Math.max(fulfillmentDetails.items.length, 1)
     : 0;
@@ -95,14 +92,13 @@ export function ShipmentFlowSheet({
   const currentStepIndex =
     step === 'details'
       ? Math.min(fulfillmentItemIndex, Math.max(detailStepCount - 1, 0))
-      : detailStepCount +
-        steps.slice(detailStepCount).findIndex((item) => item.id === step);
-  const showBack = currentStepIndex > 0;
+      : detailStepCount + Number(step === 'rider');
   const primaryActionLabel = getShipmentFlowPrimaryActionLabel({
     detailStepCount,
     externalWaybill,
     fulfillmentItemIndex,
     hasGiglQuote: Boolean(giglShipping?.quote),
+    needsSavedAddressConfirmation: Boolean(giglShipping?.confirmSavedAddress),
     providerLabel,
     selectedMode,
     step,
@@ -113,15 +109,13 @@ export function ShipmentFlowSheet({
     }
   }, [visible]);
   const handleRequestClose = () => {
-    if (isBusy) return;
-    onClose();
+    if (!isBusy) onClose();
   };
   const handleBack = () => {
-    if (isBusy) return;
-    onStepBack();
+    if (!isBusy) onStepBack();
   };
   const handlePrimaryAction = async () => {
-    if (isRecoveryBlocking) return;
+    if (isBusy || isRecoveryBlocking) return;
     if (step === 'details') return onContinueFromDetails();
     if (step === 'rider') return onConfirmSelfFulfillment();
     if (selectedMode === 'external_waybill') {
@@ -129,6 +123,10 @@ export function ShipmentFlowSheet({
       return externalWaybill.preview?.linkable
         ? externalWaybill.link()
         : externalWaybill.check();
+    }
+    if (selectedMode === 'provider' && giglShipping?.confirmSavedAddress) {
+      await giglShipping.confirmSavedAddress();
+      return;
     }
     if (
       selectedMode === 'provider' &&
@@ -143,6 +141,51 @@ export function ShipmentFlowSheet({
       setRecoveryRequiredOrderId(recoveryOrder.id);
     }
   };
+  const header = (
+    <ShipmentFlowMeasuredHeader>
+      <ShipmentFlowHeader
+        colors={colors}
+        isSubmitting={isBusy}
+        onClose={handleRequestClose}
+        orderNumber={orderNumber}
+        step={step}
+      />
+      <ShipmentFlowProgress
+        colors={colors}
+        currentStepIndex={currentStepIndex}
+        onBackToStep={isBusy ? undefined : onGoBackToStep}
+        onNextStep={
+          !isBusy &&
+          !isRecoveryBlocking &&
+          canAdvanceFromShipmentProgress(step, selectedMode)
+            ? handlePrimaryAction
+            : undefined
+        }
+        steps={steps}
+      />
+    </ShipmentFlowMeasuredHeader>
+  );
+  const renderFooter = (showBack: boolean) => (
+    <ShipmentFlowFooter
+      colors={colors}
+      isSubmitting={isBusy}
+      isPrimaryDisabled={isShipmentFlowPrimaryDisabled({
+        canUseProvider,
+        externalWaybill,
+        giglShipping,
+        isRecoveryBlocking,
+        selectedMode,
+        step,
+      })}
+      onBack={handleBack}
+      onPrimaryAction={() => void handlePrimaryAction()}
+      primaryActionLabel={primaryActionLabel}
+      selectedMode={selectedMode}
+      showBack={showBack}
+      step={step}
+    />
+  );
+  const footer = renderFooter(currentStepIndex > 0);
   return (
     <ShipmentFlowSheetPresence
       accessory={
@@ -151,9 +194,8 @@ export function ShipmentFlowSheet({
           field={activeScanField ?? 'imei'}
           onClose={() => setActiveScanField(null)}
           onScanned={(value) => {
-            if (activeScanField) {
+            if (activeScanField)
               onFulfillmentDetailsChange(activeScanField, value);
-            }
             setActiveScanField(null);
           }}
           visible={activeScanField !== null}
@@ -164,52 +206,42 @@ export function ShipmentFlowSheet({
       onShow={onPresented}
       visible={visible}
     >
-      <KeyboardAwareModalContainer
-        align="end"
-        contentContainerStyle={styles.keyboardContent}
-        keyboardVerticalOffset={keyboardVerticalOffset}
+      <ShipmentFlowKeyboardLayout
+        isIos={isIos}
+        footer={footer}
+        keyboardFooter={step === 'details' ? renderFooter(false) : undefined}
+        step={step}
+        backdrop={
+          <Pressable
+            accessibilityLabel="Cancel shipment flow"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isBusy }}
+            disabled={isBusy}
+            onPress={handleRequestClose}
+            style={styles.dismissRegion}
+          />
+        }
       >
-        <Pressable
-          accessibilityLabel="Cancel shipment flow"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: isBusy }}
-          disabled={isBusy}
-          onPress={handleRequestClose}
-          style={styles.dismissRegion}
-        />
         <View
           style={[
-            styles.sheet,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              paddingBottom: Math.max(insets.bottom, 16),
-            },
+            isIos
+              ? styles.keyboardLayer
+              : [
+                  styles.sheet,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ],
+            !isIos && { paddingBottom: Math.max(insets.bottom, 16) },
           ]}
         >
-          <ShipmentFlowHeader
-            colors={colors}
-            isSubmitting={isBusy}
-            onClose={handleRequestClose}
-            orderNumber={orderNumber}
-            step={step}
-          />
-          <ShipmentFlowProgress
-            colors={colors}
-            currentStepIndex={currentStepIndex}
-            steps={steps}
-          />
-          <ScrollView
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            style={styles.content}
-          >
+          {header}
+          <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos} step={step}>
             {step === 'details' ? (
               <ShipmentFlowDetailsStep
                 fulfillmentDetails={fulfillmentDetails}
                 fulfillmentItemIndex={fulfillmentItemIndex}
                 hasExistingFulfillment={hasExistingFulfillment}
+                isSubmitting={isBusy}
+                onKeyboardSubmit={isIos ? handlePrimaryAction : undefined}
                 onFulfillmentDetailsChange={onFulfillmentDetailsChange}
                 onScanIdentifier={setActiveScanField}
               />
@@ -225,7 +257,9 @@ export function ShipmentFlowSheet({
                       shipping={giglShipping}
                       selected={selectedMode === 'provider'}
                       onSelect={() => {
-                        if (!recoveryBusy) onModeChange('provider');
+                        if (isBusy) return false;
+                        onModeChange('provider');
+                        return true;
                       }}
                     />
                   )
@@ -245,7 +279,7 @@ export function ShipmentFlowSheet({
                 key={`${recoveryOrder.id}:${recoveryAttempt}`}
                 order={recoveryOrder}
                 required={recoveryRequired}
-                onConfirmed={() => setRecoveryRequiredOrderId(null)}
+                onConfirmed={() => setRecoveryRequiredOrderId(undefined)}
                 onBlockingChange={setRecoveryBlocking}
                 onBusyChange={setRecoveryBusy}
               />
@@ -258,27 +292,9 @@ export function ShipmentFlowSheet({
                 savedRiders={savedRiders}
               />
             ) : null}
-          </ScrollView>
-          <ShipmentFlowFooter
-            colors={colors}
-            isSubmitting={isBusy}
-            isPrimaryDisabled={isShipmentFlowPrimaryDisabled({
-              canUseProvider,
-              externalWaybill,
-              giglShipping,
-              isRecoveryBlocking,
-              selectedMode,
-              step,
-            })}
-            onBack={handleBack}
-            onPrimaryAction={() => void handlePrimaryAction()}
-            primaryActionLabel={primaryActionLabel}
-            selectedMode={selectedMode}
-            showBack={showBack}
-            step={step}
-          />
+          </ShipmentFlowKeyboardScroll>
         </View>
-      </KeyboardAwareModalContainer>
+      </ShipmentFlowKeyboardLayout>
     </ShipmentFlowSheetPresence>
   );
 }

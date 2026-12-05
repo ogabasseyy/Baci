@@ -119,7 +119,10 @@ export function useEditOrderController() {
   ]);
 
   const handleSubmit = async () => {
-    if (updateOrderMutation.isPending) {
+    if (
+      updateOrderMutation.isPending ||
+      !baseController.canSubmitForCustomer()
+    ) {
       return;
     }
 

@@ -77,7 +77,7 @@ const props = {
   onTransferred: vi.fn(),
   providerName: 'GIG',
   quote: null,
-  selected: false,
+  selected: true,
   state: 'ready' as const,
   wallet: null,
 };
@@ -97,11 +97,18 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
         onRetryQuote={onRetryQuote}
         selected
         missingFields={[]}
-        addressDraft={{ address: '1 Allen', city: 'Ikeja', state: 'Lagos' }}
+        addressDraft={{
+          address: '1 Allen, Ikeja, Lagos',
+          city: 'Ikeja',
+          state: 'Lagos',
+          phone: '08012345678',
+        }}
         onEditAddress={onEditAddress}
       />
     );
-    expect(screen.getByText('Deliver to 1 Allen, Ikeja, Lagos')).toBeTruthy();
+    expect(screen.getByText('1 Allen, Ikeja, Lagos')).toBeTruthy();
+    expect(screen.queryByText('08012345678')).toBeNull();
+    expect(screen.queryByLabelText('Recipient phone')).toBeNull();
     expect(screen.queryByLabelText('Shipping address')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: 'Edit shipping address' })
@@ -142,6 +149,64 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     expect(onEditAddress).toHaveBeenCalledOnce();
   });
 
+  it('lets staff recover a full street address entered in the city field', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        state="missing_address"
+        addressDraft={{
+          city: '36 Bende Street Rumuola Port Harcourt 500102',
+          state: 'Rivers',
+          phone: '08012345678',
+        }}
+        missingFields={['address']}
+        onEditAddress={vi.fn()}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Move city text to street' })
+    );
+    expect(props.onPlaceSelect).toHaveBeenCalledWith({
+      address: '36 Bende Street Rumuola Port Harcourt 500102',
+      city: '',
+      state: 'Rivers',
+    });
+    expect(props.onRetryQuote).not.toHaveBeenCalled();
+  });
+
+  it('offers the saved customer address only while the delivery street is missing', () => {
+    const onUseSavedAddress = vi.fn();
+    const onRetryQuote = vi.fn();
+    const { rerender } = render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        state="missing_address"
+        missingFields={['address']}
+        onUseSavedAddress={onUseSavedAddress}
+        onRetryQuote={onRetryQuote}
+      />
+    );
+    const label = "Use customer's saved address";
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(onUseSavedAddress).toHaveBeenCalledOnce();
+    expect(onRetryQuote).not.toHaveBeenCalled();
+
+    rerender(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        state="missing_address"
+        addressDraft={{ address: '1 Entered Street' }}
+        missingFields={['address']}
+        onUseSavedAddress={onUseSavedAddress}
+      />
+    );
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+  });
+
   it('sends address, city, state and pin from the selected place', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
     render(
@@ -161,6 +226,50 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       latitude: 6.6,
       longitude: 3.35,
     });
+  });
+
+  it('shows one address input and an editable phone when the saved place has a pin', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        onEditAddress={vi.fn()}
+        state="missing_address"
+        missingFields={['address', 'phone']}
+        addressDraft={{
+          address: '12 Allen Ave, Ikeja',
+          city: 'Ikeja',
+          state: 'Lagos',
+          phone: '08012345678',
+          latitude: 6.6,
+          longitude: 3.35,
+        }}
+      />
+    );
+    expect(screen.getByDisplayValue('12 Allen Ave, Ikeja')).toBeTruthy();
+    expect(
+      (screen.getByLabelText('Recipient phone') as HTMLInputElement).value
+    ).toBe('08012345678');
+    expect(screen.queryByLabelText('Shipping city')).toBeNull();
+    expect(screen.queryByLabelText('Shipping state')).toBeNull();
+  });
+
+  it('lets a merchant correct locality fields explicitly opened for a pinned draft', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        missingFields={['city', 'state']}
+        addressDraft={{ address: 'Plot 2', latitude: 6.6, longitude: 3.35 }}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Shipping city'), {
+      target: { value: 'Ikeja' },
+    });
+    expect(props.onAddressFieldChange).toHaveBeenCalledWith('city', 'Ikeja');
+    expect(screen.getByLabelText('Shipping state')).toBeTruthy();
   });
 
   it('keeps typed search text in the address draft', () => {

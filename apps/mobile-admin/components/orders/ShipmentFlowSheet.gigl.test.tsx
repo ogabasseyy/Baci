@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ShipmentFlowGiglShipping } from './ShipmentFlowGiglMethod';
 import { ShipmentFlowSheet } from './ShipmentFlowSheet';
 
 vi.mock('./ShipmentFlowSheetPresence', () => ({
@@ -54,9 +55,25 @@ vi.mock('@react-native-vector-icons/ionicons', () => ({
   default: () => null,
   __esModule: true,
 }));
-vi.mock('@/components/ui/KeyboardAwareModalContainer', () => ({
-  KeyboardAwareModalContainer: ({ children }: { children?: ReactNode }) => (
+vi.mock('@/components/ui/SafeImage', () => ({ default: () => null }));
+
+vi.mock('./ShipmentFlowKeyboardLayout', () => ({
+  ShipmentFlowKeyboardLayout: ({ children }: { children?: ReactNode }) => (
     <section>{children}</section>
+  ),
+}));
+vi.mock('./ShipmentFlowKeyboardScroll', () => ({
+  ShipmentFlowKeyboardScroll: ({
+    children,
+    footer,
+  }: {
+    children: ReactNode;
+    footer: ReactNode;
+  }) => (
+    <section>
+      {children}
+      {footer}
+    </section>
   ),
 }));
 vi.mock('./ShipmentIdentifierScanner', () => ({
@@ -202,6 +219,32 @@ describe('ShipmentFlowSheet manual-order GIG flow', () => {
     await vi.waitFor(() =>
       expect(base.onContinueFromMethod).toHaveBeenCalledOnce()
     );
+  });
+
+  it('shows quote progress before offering manual address entry', () => {
+    const shipping = {
+      ...(gigl(false) as ShipmentFlowGiglShipping),
+      addressDraft: {},
+      missingFields: ['address' as const, 'city' as const],
+      quote: null,
+    };
+    const { rerender } = render(
+      <ShipmentFlowSheet
+        {...base}
+        giglShipping={{ ...shipping, state: 'loading' }}
+      />
+    );
+
+    expect(screen.getByText('Getting a delivery price…')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Shipping city')).not.toBeInTheDocument();
+
+    rerender(
+      <ShipmentFlowSheet
+        {...base}
+        giglShipping={{ ...shipping, state: 'missing_address' }}
+      />
+    );
+    expect(screen.getByLabelText('Shipping city')).toBeInTheDocument();
   });
 
   it('preserves saved checkout provider behavior', () => {

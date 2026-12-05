@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type HookInput = Parameters<typeof useOrderDetailsGiglShipping>[0];
 const buildMerchant = (overrides: Partial<HookInput['merchant']> = {}) =>
@@ -15,17 +15,28 @@ const buildOrder = (overrides: Partial<HookOrder> = {}): HookOrder => ({
 
 const shippingHook = vi.hoisted(() => vi.fn());
 const prefetchHook = vi.hoisted(() => vi.fn(() => 'preview-scope'));
+const savedPreviewHook = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/orders/useOrderGiglShipping', () => ({
   useOrderGiglShipping: shippingHook,
 }));
 vi.mock('@/hooks/orders/useOrderGiglPreviewPrefetch', () => ({
   useOrderGiglPreviewPrefetch: prefetchHook,
 }));
+const savedAddressHook = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/orders/useGiglSavedDeliveryAddress', () => ({
+  useGiglSavedDeliveryAddress: savedAddressHook,
+}));
+vi.mock('@/hooks/orders/useGiglSavedAddressPreview', () => ({
+  useGiglSavedAddressPreview: savedPreviewHook,
+}));
 vi.mock('@/lib/order-shipment', async (importOriginal) => {
   const actual = await importOriginal<OrderShipmentModule>();
   return {
     ...actual,
-    getOrderGiglInitialAddress: vi.fn(() => ({ address: '1 Allen' })),
+    getOrderGiglInitialAddress: vi.fn((order) => ({
+      phone: order.customer_phone,
+      address: order.shipping_address?.address,
+    })),
   };
 });
 
@@ -34,6 +45,12 @@ import { useOrderDetailsGiglShipping } from './useOrderDetailsGiglShipping';
 type OrderShipmentModule = typeof import('@/lib/order-shipment');
 
 describe('useOrderDetailsGiglShipping', () => {
+  beforeEach(() => {
+    savedAddressHook
+      .mockReset()
+      .mockReturnValue({ address: undefined, isLoading: false });
+    savedPreviewHook.mockReset().mockReturnValue(undefined);
+  });
   it('only enables the owner wallet flow during the shipment method step', () => {
     shippingHook.mockReturnValue({ quote: null });
     const order = {
@@ -60,6 +77,244 @@ describe('useOrderDetailsGiglShipping', () => {
       expect.objectContaining({ enabled: true, orderId: 'order-1' })
     );
     expect(result.current.isMerchantOwner).toBe(true);
+  });
+
+  it('keeps manual entry available and explains when the saved address lookup fails', () => {
+    savedAddressHook.mockReturnValue({ hasError: true, isLoading: false });
+    shippingHook.mockReturnValue({
+      quote: null,
+      state: 'missing_address',
+      missingFields: ['address'],
+      addressDraft: {},
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          shipping_status: 'processing',
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(result.current.giglShipping).toMatchObject({
+      error: expect.stringMatching(/Could not load the saved address/),
+      missingFields: ['address'],
+    });
+  });
+
+  it('shows a refresh failure when the previous saved quote has expired', () => {
+    savedAddressHook.mockReturnValue({
+      address: { address: 'Example Road', city: 'Ikeja', state: 'Lagos' },
+    });
+    savedPreviewHook.mockReturnValue({ quote: undefined, refreshFailed: true });
+    shippingHook.mockReturnValue({
+      quote: null,
+      addressDraft: { phone: '0801' },
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          shipping_status: 'processing',
+          customer_phone: '0801',
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+    expect(result.current.giglShipping?.error).toBe(
+      'Could not refresh the GIG price.'
+    );
+  });
+
+  it('waits for saved address and price before offering manual entry', () => {
+    const savedAddress = {
+      address: '12 Example Road',
+      city: 'Port Harcourt',
+      state: 'Rivers',
+    };
+    const shipping = {
+      quote: null,
+      state: 'missing_address',
+      missingFields: ['address'],
+      addressDraft: { phone: '0801' },
+      beginAddressEdit: vi.fn(),
+      selectAddressPlace: vi.fn(),
+      saveAddressAndRequestQuote: vi.fn(),
+    };
+    shippingHook.mockReturnValue(shipping);
+    savedAddressHook.mockReturnValueOnce({
+      address: undefined,
+      isLoading: true,
+    });
+    const order = buildOrder({
+      merchant_id: 'merchant-1',
+      customer_id: 'customer-1',
+      customer_phone: '0801',
+      shipping_status: 'processing',
+    });
+
+    const { result, rerender } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order,
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+    expect(result.current.giglShipping).toMatchObject({
+      state: 'loading',
+      missingFields: [],
+      beginAddressEdit: shipping.beginAddressEdit,
+      waitingForSavedAddress: true,
+    });
+
+    savedAddressHook.mockReturnValueOnce({
+      address: savedAddress,
+      isLoading: false,
+    });
+    savedPreviewHook.mockReturnValueOnce({ quote: undefined, isLoading: true });
+    rerender();
+    expect(result.current.giglShipping).toMatchObject({
+      state: 'loading',
+      addressDraft: { ...savedAddress, phone: '0801' },
+      missingFields: [],
+    });
+    expect(result.current.giglShipping?.confirmSavedAddress).toBeUndefined();
+
+    const quote = { id: 'preview-1', price: 5000 };
+    savedAddressHook.mockReturnValueOnce({
+      address: savedAddress,
+      isLoading: false,
+    });
+    savedPreviewHook.mockReturnValueOnce({ quote, isLoading: false });
+    rerender();
+    expect(result.current.giglShipping?.quote).toBe(quote);
+    expect(result.current.giglShipping?.confirmSavedAddress).toBeTypeOf(
+      'function'
+    );
+    expect(shipping.selectAddressPlace).not.toHaveBeenCalled();
+    expect(shipping.saveAddressAndRequestQuote).not.toHaveBeenCalled();
+  });
+
+  it('shows the read-only saved-address price even when Self Fulfill is selected', () => {
+    const quote = { id: 'preview-1', price: 5000 };
+    const saveAddressAndRequestQuote = vi.fn();
+    const selectAddressPlace = vi.fn();
+    const savedAddress = {
+      address: '12 Example Road',
+      city: 'Port Harcourt',
+      state: 'Rivers',
+      phone: '08020000000',
+    };
+    savedAddressHook.mockReturnValueOnce({
+      address: savedAddress,
+      isLoading: false,
+    });
+    savedPreviewHook.mockReturnValueOnce({ quote });
+    shippingHook.mockReturnValue({
+      quote: null,
+      error: 'Could not load the current GIG quote.',
+      missingFields: ['address'],
+      addressDraft: { phone: '0801' },
+      beginAddressEdit: undefined,
+      saveAddressAndRequestQuote,
+      selectAddressPlace,
+    });
+
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          customer_id: 'customer-1',
+          customer_phone: '0801',
+        }),
+        pendingShipmentMode: 'self_fulfillment',
+        providerLabel: 'Dispatch Rider',
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(result.current.giglShipping).toMatchObject({
+      quote,
+      error: 'Could not load the current GIG quote.',
+      addressDraft: savedAddress,
+      missingFields: [],
+      showsSavedAddressPreview: true,
+    });
+    expect(result.current.giglShipping?.confirmSavedAddress).toBeUndefined();
+    expect(selectAddressPlace).not.toHaveBeenCalled();
+    expect(saveAddressAndRequestQuote).not.toHaveBeenCalled();
+  });
+
+  it('prefills the saved address for review and keeps the quote action separate', () => {
+    const beginAddressEdit = vi.fn();
+    const selectAddressPlace = vi.fn();
+    const saveAddressAndRequestQuote = vi.fn();
+    const savedAddress = {
+      address: '12 Example Road',
+      city: 'Port Harcourt',
+      state: 'Rivers',
+    };
+    savedAddressHook.mockReturnValueOnce({
+      address: savedAddress,
+      isLoading: false,
+    });
+    shippingHook.mockReturnValue({
+      quote: null,
+      missingFields: ['address'],
+      beginAddressEdit,
+      selectAddressPlace,
+      saveAddressAndRequestQuote,
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          customer_id: 'customer-1',
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: 'Dispatch Rider',
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(savedAddressHook).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        enabled: true,
+        merchantId: 'merchant-1',
+        customerId: 'customer-1',
+      })
+    );
+    expect(result.current.effectiveProviderLabel).toBe('GIG Logistics');
+    result.current.giglShipping?.useSavedAddress?.();
+    expect(beginAddressEdit).toHaveBeenCalledOnce();
+    expect(selectAddressPlace).toHaveBeenCalledWith(savedAddress);
+    expect(saveAddressAndRequestQuote).not.toHaveBeenCalled();
   });
 
   it('hides the wallet flow from non-owner staff', () => {
@@ -113,7 +368,7 @@ describe('useOrderDetailsGiglShipping', () => {
         preview: true,
       })
     );
-    expect(result.current.giglShipping).toEqual({ quote: null });
+    expect(result.current.giglShipping).toMatchObject({ quote: null });
   });
 
   it('keeps a precomputed quote available immediately while Self Fulfill is selected', () => {
@@ -224,7 +479,7 @@ describe('useOrderDetailsGiglShipping', () => {
     );
 
     expect(result.current.providerBookingAvailable).toBe(true);
-    expect(result.current.giglShipping).toEqual({
+    expect(result.current.giglShipping).toMatchObject({
       quote: { id: 'q1' },
       wallet: { canBook: true },
     });

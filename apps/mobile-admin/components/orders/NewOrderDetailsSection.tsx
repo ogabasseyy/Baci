@@ -227,9 +227,13 @@ export function NewOrderDetailsSection({
             <Text
               style={[styles.listSubValue, { color: colors.textSecondary }]}
             >
-              {sameAsCustomer
-                ? 'Deliver to same person'
-                : 'Deliver to different person'}
+              {sameAsCustomer &&
+              controller.isCustomerAddressLookupFailed &&
+              !customer.address.trim()
+                ? 'Could not load the saved delivery address.'
+                : sameAsCustomer
+                  ? 'Deliver to same person'
+                  : 'Deliver to different person'}
             </Text>
           </View>
           <Switch

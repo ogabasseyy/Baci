@@ -78,6 +78,7 @@ export interface OrderGiglSelectedPlace {
   address: string;
   city: string;
   state: string;
+  phone?: string;
   latitude?: number;
   longitude?: number;
 }

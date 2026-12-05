@@ -47,6 +47,7 @@ vi.mock('react-native', async () => {
         },
         children
       ),
+    TextInput: () => React.createElement('input'),
     Text: ({ children }: { children?: React.ReactNode }) =>
       React.createElement('span', null, children),
     View: ({
@@ -79,6 +80,61 @@ vi.mock('@/hooks/useTheme', () => ({
 }));
 
 describe('ShipmentFlowMethodStep', () => {
+  it('keeps the selected method first when switching between self fulfillment and the provider', () => {
+    const props = {
+      canUseProvider: true,
+      onModeChange: vi.fn(),
+      providerLabel: 'Topship',
+    };
+    const { rerender } = render(
+      <ShipmentFlowMethodStep {...props} selectedMode="self_fulfillment" />
+    );
+    expect(screen.getAllByRole('radio')[0]).toHaveAccessibleName(
+      /^Self Fulfill/
+    );
+    rerender(<ShipmentFlowMethodStep {...props} selectedMode="provider" />);
+    expect(screen.getAllByRole('radio')[0]).toHaveAccessibleName(
+      /^Use Topship/
+    );
+  });
+
+  it('opens the waybill method where it was tapped and preserves the other card positions', () => {
+    const props = {
+      canUseProvider: true,
+      onModeChange: vi.fn(),
+      providerLabel: 'GIG',
+      externalWaybill: {
+        check: vi.fn(),
+        error: null,
+        link: vi.fn(),
+        preview: null,
+        reset: vi.fn(),
+        setWaybill: vi.fn(),
+        state: 'idle' as const,
+        waybill: '',
+      },
+    };
+    const { rerender } = render(
+      <ShipmentFlowMethodStep {...props} selectedMode="self_fulfillment" />
+    );
+    const before = screen.getAllByRole('radio');
+    rerender(
+      <ShipmentFlowMethodStep {...props} selectedMode="external_waybill" />
+    );
+    expect(screen.getAllByRole('radio')).toEqual(before);
+    expect(
+      screen.getByRole('radio', { name: /^Already booked on GIG/ })
+    ).toBeChecked();
+
+    rerender(<ShipmentFlowMethodStep {...props} selectedMode="provider" />);
+    const providerFirst = screen.getAllByRole('radio');
+    expect(providerFirst[0]).toHaveAccessibleName(/^Use GIG/);
+    rerender(
+      <ShipmentFlowMethodStep {...props} selectedMode="external_waybill" />
+    );
+    expect(screen.getAllByRole('radio')).toEqual(providerFirst);
+  });
+
   it('renders the injected GIGL panel instead of the provider fallback option', () => {
     const onModeChange = vi.fn();
 

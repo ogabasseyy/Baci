@@ -1,10 +1,12 @@
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
 import { styles } from './ShipmentFlowSheet.styles';
 
 interface ShipmentFlowProgressProps {
   colors: ThemeColors;
   currentStepIndex: number;
+  onBackToStep?: (index: number) => void;
+  onNextStep?: () => void;
   steps: Array<{
     id: string;
     label: string;
@@ -16,8 +18,11 @@ const COMPACT_PROGRESS_STEP_LIMIT = 4;
 export function ShipmentFlowProgress({
   colors,
   currentStepIndex,
+  onBackToStep,
+  onNextStep,
   steps,
 }: ShipmentFlowProgressProps) {
+  // Keep long item lists compact. The sheet footer still provides navigation.
   if (steps.length > COMPACT_PROGRESS_STEP_LIMIT) {
     const currentStep = steps[currentStepIndex] ?? steps[0];
 
@@ -73,11 +78,17 @@ export function ShipmentFlowProgress({
       {steps.map((item, index) => {
         const isActive = index <= currentStepIndex;
         const isCurrent = index === currentStepIndex;
+        const onPress =
+          index < currentStepIndex && onBackToStep
+            ? () => onBackToStep(index)
+            : index === currentStepIndex + 1
+              ? onNextStep
+              : undefined;
         return (
-          <View
+          <Pressable
             key={item.id}
             accessible
-            accessibilityRole="text"
+            accessibilityRole="button"
             accessibilityLabel={`Step ${index + 1}: ${item.label}. ${
               isCurrent
                 ? 'Current step'
@@ -85,7 +96,9 @@ export function ShipmentFlowProgress({
                   ? 'Completed'
                   : 'Not completed'
             }.`}
-            accessibilityState={{ selected: isCurrent }}
+            accessibilityState={{ selected: isCurrent, disabled: !onPress }}
+            disabled={!onPress}
+            onPress={onPress}
             style={styles.stepItem}
           >
             <View
@@ -122,7 +135,7 @@ export function ShipmentFlowProgress({
             >
               {item.label}
             </Text>
-          </View>
+          </Pressable>
         );
       })}
     </View>

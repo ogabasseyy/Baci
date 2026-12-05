@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ShipmentFlowGiglPanel } from './ShipmentFlowGiglPanel';
+import { ShipmentFlowMethodStep } from './ShipmentFlowMethodStep';
 
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 
@@ -80,13 +81,40 @@ describe('ShipmentFlowGiglPanel', () => {
 
   it('shows one bundled GIG price, the balance and the top-up when the wallet is short', () => {
     render(<ShipmentFlowGiglPanel {...base} />);
-    expect(screen.getByText('GIG')).toBeTruthy();
+    expect(screen.getByText('Ship with GIG')).toBeTruthy();
     expect(screen.getByRole('radio', { name: /^Ship with GIG/ })).toBeTruthy();
     expect(screen.getByText('₦11,000')).toBeTruthy();
     expect(screen.getByText('Wallet balance: ₦1,000')).toBeTruthy();
     expect(screen.getByText('Top up ₦10,000 to book')).toBeTruthy();
     expect(screen.queryByText('From your wallet')).toBeNull();
     expect(screen.queryByText(/margin|provider cost/i)).toBeNull();
+  });
+
+  it('offers an independent refresh action in the priced GIG card', () => {
+    const onRefreshQuote = vi.fn();
+    const onModeChange = vi.fn();
+    render(
+      <ShipmentFlowGiglPanel
+        {...base}
+        showsSavedAddressPreview
+        addressDraft={{
+          address: '12 Example Road',
+          city: 'Port Harcourt',
+          state: 'Rivers',
+        }}
+        onRefreshQuote={onRefreshQuote}
+        onModeChange={onModeChange}
+      />
+    );
+
+    expect(screen.getByText('Ship with GIG')).toBeTruthy();
+    expect(screen.getByText('Express · 2 days')).toBeTruthy();
+    expect(
+      screen.getByText('12 Example Road, Port Harcourt, Rivers')
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh GIG quote' }));
+    expect(onRefreshQuote).toHaveBeenCalledOnce();
+    expect(onModeChange).not.toHaveBeenCalled();
   });
 
   it('bugfix: shows the GIG price with two decimals inside the GIG option', () => {
@@ -155,6 +183,81 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(screen.getByText('From your wallet')).toBeTruthy();
   });
 
+  it('keeps the price visible and allows other methods while GIG refreshes', () => {
+    const selectGigl = vi.fn();
+    const selectMethod = vi.fn();
+    render(
+      <ShipmentFlowMethodStep
+        canUseProvider
+        providerLabel="GIG"
+        selectedMode="provider"
+        onModeChange={selectMethod}
+        externalWaybill={{
+          check: vi.fn(),
+          error: null,
+          link: vi.fn(),
+          preview: null,
+          reset: vi.fn(),
+          setWaybill: vi.fn(),
+          state: 'idle',
+          waybill: '',
+        }}
+        giglPanel={
+          <ShipmentFlowGiglPanel
+            {...base}
+            selected
+            state="loading"
+            onModeChange={selectGigl}
+          />
+        }
+      />
+    );
+
+    expect(screen.getByText('₦11,000')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /^Ship with GIG/ }));
+    expect(selectGigl).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: /^Self Fulfill/ }));
+    fireEvent.click(
+      screen.getByRole('radio', { name: /^Already booked on GIG/ })
+    );
+    expect(selectMethod.mock.calls).toEqual([
+      ['self_fulfillment'],
+      ['external_waybill'],
+    ]);
+  });
+
+  it('does not show a bound destination as a saved preview on an unselected card', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...base}
+        addressDraft={{ address: '14 Plot Road', city: 'Ikeja' }}
+      />
+    );
+
+    expect(screen.getByText('₦11,000')).toBeTruthy();
+    expect(screen.queryByLabelText(/Deliver to/)).toBeNull();
+  });
+
+  it('leaves the street editor available without a standalone pencil for a missing address', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...base}
+        selected
+        addressDraft={{ city: 'Ikeja', state: 'Lagos' }}
+        missingFields={['address']}
+        onEditAddress={vi.fn()}
+        quote={null}
+        state="missing_address"
+      />
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Edit shipping address' })
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Move city text to street' })
+    ).toBeTruthy();
+  });
+
   it('replaces the loading line with the top-up call to action when the wallet turns out short', () => {
     const { rerender } = render(
       <ShipmentFlowGiglPanel
@@ -181,6 +284,7 @@ describe('ShipmentFlowGiglPanel', () => {
         addressDraft={{ city: '' }}
         missingFields={['city']}
         quote={null}
+        selected
         state="missing_address"
       />
     );

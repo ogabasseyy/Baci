@@ -14,6 +14,10 @@ import type {
 } from '@/components/orders/new-order.types';
 import { normalizeStreetAddressForComparison } from '@/lib/normalize-street-address';
 import {
+  loadNewOrderSavedDeliveryAddress,
+  resolveNewOrderCustomerAddress,
+} from '@/lib/resolve-new-order-customer-address';
+import {
   sanitizeAddress,
   sanitizeCustomerName,
   sanitizeEmail,
@@ -40,7 +44,7 @@ interface CreateNewOrderCustomerActionsParams {
   }) => Promise<SelectableCustomer>;
   merchantId?: string;
   newCustomer: NewCustomerDraft;
-  onCustomerSelected?: () => void;
+  onCustomerSelected?: (addressLookup?: Promise<boolean>) => void;
   setCustomer: Dispatch<SetStateAction<CustomerInfo>>;
   setCustomerSearch: Dispatch<SetStateAction<string>>;
   setDuplicateCustomer: Dispatch<SetStateAction<SelectableCustomer | null>>;
@@ -91,7 +95,6 @@ export function createNewOrderCustomerActions({
   const resetNewCustomerForm = () => {
     setNewCustomer(createEmptyNewCustomerDraft());
   };
-
   const handleCloseCustomerModal = () => {
     setShowCustomerModal(false);
     setIsCreatingCustomer(false);
@@ -102,11 +105,11 @@ export function createNewOrderCustomerActions({
     setDuplicateCustomer(null);
     setCustomerSearch('');
   };
-
   const handleSelectCustomer = (
-    item: SelectableCustomer,
+    selectedCustomer: SelectableCustomer,
     keepEnteredAddress = false
   ) => {
+    const item = resolveNewOrderCustomerAddress(selectedCustomer);
     const entered = keepEnteredAddress
       ? normalizeNewCustomerDraft(newCustomer)
       : null;
@@ -136,12 +139,12 @@ export function createNewOrderCustomerActions({
         : address;
     const { latitude, longitude } = pin ?? {};
     const hasPin = latitude != null && longitude != null;
-    setCustomer({
+    const nextCustomer: CustomerInfo = {
       address: address?.address ?? (item.address || ''),
       email: item.email || '',
       id: item.id,
       name: getCustomerDisplayName(item),
-      phone: item.phone || '',
+      phone: profile?.phone ?? selectedCustomer.phone ?? '',
       city: (address?.city || profile?.city || '').trim().replace(/,\s*$/, ''),
       state: (address?.state || profile?.state || '')
         .trim()
@@ -151,12 +154,28 @@ export function createNewOrderCustomerActions({
       postalCode: address?.postalCode || profile?.zip_code || '',
       latitude: hasPin ? latitude : undefined,
       longitude: hasPin ? longitude : undefined,
-    });
-    onCustomerSelected?.();
+    };
+    setCustomer(nextCustomer);
+    const addressLookup =
+      merchantId &&
+      !nextCustomer.address.trim() &&
+      selectedCustomer.saved_addresses == null
+        ? loadNewOrderSavedDeliveryAddress(merchantId, item).then(
+            (saved) => {
+              setCustomer((current) =>
+                saved && current === nextCustomer
+                  ? { ...current, ...saved }
+                  : current
+              );
+              return true;
+            },
+            () => false
+          )
+        : undefined;
+    onCustomerSelected?.(addressLookup);
     setShowCustomerModal(false);
     setCustomerSearch('');
   };
-
   const handleCreateCustomer = async () => {
     const normalizedCustomer = normalizeNewCustomerDraft(newCustomer);
     const isCompany = normalizedCustomer.customerType === 'company';
@@ -201,7 +220,7 @@ export function createNewOrderCustomerActions({
         let query = supabase
           .from('customers')
           .select(
-            'id, customer_type, company_name, full_name, first_name, last_name, email, phone, address, city, state, zip_code, country, country_code, latitude, longitude'
+            'id, customer_type, company_name, full_name, first_name, last_name, email, phone, address, city, state, zip_code, country, country_code, latitude, longitude, saved_addresses'
           )
           .eq('merchant_id', merchantId)
           .is('deleted_at', null);
@@ -249,7 +268,7 @@ export function createNewOrderCustomerActions({
         longitude: normalizedCustomer.longitude,
       });
 
-      handleSelectCustomer(customer);
+      handleSelectCustomer({ ...customer, saved_addresses: [] });
       setCustomer((previous) => ({
         ...previous,
         city: normalizedCustomer.city,

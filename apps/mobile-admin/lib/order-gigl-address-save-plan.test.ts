@@ -19,6 +19,17 @@ const storedAddress = {
 };
 
 describe('planOrderGiglAddressSave', () => {
+  it('keeps numeric legacy recipient names during an address save', () => {
+    expect(
+      planOrderGiglAddressSave(
+        {
+          customer_name: 'Ada',
+          shipping_address: { ...storedAddress, name: 27 },
+        },
+        { ...receiver, address: '2 Allen Avenue' }
+      )
+    ).toMatchObject({ kind: 'save', shippingAddress: { name: 27 } });
+  });
   it('needs no save when the receiver already matches the stored address', () => {
     expect(
       planOrderGiglAddressSave(
@@ -76,11 +87,17 @@ describe('planOrderGiglAddressSave', () => {
     });
   });
 
-  it('adds the customer name the server would otherwise fill in', () => {
-    const { name: _name, ...withoutName } = storedAddress;
+  it.each([
+    undefined,
+    '',
+    '  ',
+  ])('backfills a missing delivery name (%s)', (name) => {
     expect(
       planOrderGiglAddressSave(
-        { customer_name: ' Ada ', shipping_address: withoutName },
+        {
+          customer_name: ' Ada ',
+          shipping_address: { ...storedAddress, name },
+        },
         receiver
       )
     ).toEqual({ kind: 'save', shippingAddress: storedAddress });
@@ -157,8 +174,29 @@ describe('planOrderGiglAddressSave', () => {
     });
   });
 
+  it('can replace the delivery details for an unbooked wallet quote', () => {
+    expect(
+      planOrderGiglAddressSave(
+        {
+          selected_quote_id: 'quote-1',
+          shipping_funding_source: 'merchant_wallet',
+          shipping_address: { ...storedAddress, phone: '08011111111' },
+        },
+        receiver
+      )
+    ).toEqual({ kind: 'save', shippingAddress: storedAddress });
+  });
+
   it.each([
-    ['a saved quote', { selected_quote_id: 'quote-1' }],
+    ['a saved non-wallet quote', { selected_quote_id: 'quote-1' }],
+    [
+      'a booked wallet shipment',
+      {
+        selected_quote_id: 'quote-1',
+        shipping_funding_source: 'merchant_wallet',
+        shipment_id: 'shipment-1',
+      },
+    ],
     [
       'checkout-funded shipping',
       { shipping_funding_source: 'customer_checkout' },

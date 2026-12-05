@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchCustomerStats, fetchCustomers } from './customers-data';
+import {
+  fetchCustomerSavedAddresses,
+  fetchCustomerStats,
+  fetchCustomers,
+} from './customers-data';
 
 const mocks = vi.hoisted(() => ({
   calls: [] as Array<{ method: string; args: unknown[] }>,
@@ -51,6 +55,10 @@ vi.mock('@/lib/supabase', () => ({
           mocks.calls.push({ args, method: `${table}.select` });
           return query;
         },
+        maybeSingle: async () => ({
+          data: { saved_addresses: [{ address: 'Plot 14' }] },
+          error: null,
+        }),
         // biome-ignore lint/suspicious/noThenProperty: Supabase query builders are awaitable, so this mock must be thenable too.
         then: (resolve: (value: unknown) => void) => {
           resolve({
@@ -88,6 +96,31 @@ describe('customers-data', () => {
       args: ['search.Ada'],
       method: 'customers.or',
     });
+  });
+
+  it('keeps address histories out of customer search results', async () => {
+    await fetchCustomers('merchant-1');
+
+    expect(
+      mocks.calls.filter(({ method }) => method === 'customers.select')
+    ).toEqual([
+      {
+        method: 'customers.select',
+        args: ['id, merchant_id, full_name', { count: 'exact' }],
+      },
+    ]);
+  });
+
+  it('scopes the saved-address lookup to the selected active customer', async () => {
+    await expect(
+      fetchCustomerSavedAddresses('merchant-1', 'customer-1')
+    ).resolves.toEqual([{ address: 'Plot 14' }]);
+    expect(mocks.calls).toEqual([
+      { method: 'customers.select', args: ['saved_addresses'] },
+      { method: 'customers.eq', args: ['merchant_id', 'merchant-1'] },
+      { method: 'customers.eq', args: ['id', 'customer-1'] },
+      { method: 'customers.is', args: ['deleted_at', null] },
+    ]);
   });
 
   it('filters by customer type when a type segment is active', async () => {

@@ -1,0 +1,179 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderHook, waitFor } from '@testing-library/react';
+import type { PropsWithChildren } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useGiglSavedDeliveryAddress } from './useGiglSavedDeliveryAddress';
+
+const db = vi.hoisted(() => ({
+  from: vi.fn(),
+  select: vi.fn(),
+  eq: vi.fn(),
+  is: vi.fn(),
+  maybeSingle: vi.fn(),
+}));
+
+vi.mock('@/lib/supabase', () => ({ supabase: { from: db.from } }));
+
+const params = {
+  enabled: true,
+  customerId: 'customer-1',
+  merchantId: 'merchant-1',
+  userId: 'user-1',
+};
+
+function renderAddressHook(input = params) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  function Wrapper({ children }: PropsWithChildren) {
+    return (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+  }
+  return renderHook(() => useGiglSavedDeliveryAddress(input), {
+    wrapper: Wrapper,
+  });
+}
+
+describe('useGiglSavedDeliveryAddress', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db.from.mockReturnValue(db);
+    db.select.mockReturnValue(db);
+    db.eq.mockReturnValue(db);
+    db.is.mockReturnValue(db);
+    db.maybeSingle.mockResolvedValue({ data: null, error: null });
+  });
+
+  it('loads only the linked merchant customer and returns their default address', async () => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: {
+        saved_addresses: [
+          { is_default: true, address: 'Incomplete default', city: 'Ikeja' },
+          {
+            is_default: false,
+            address: 'Other Road',
+            city: 'Ikeja',
+            state: 'Lagos',
+          },
+          {
+            is_default: true,
+            address: 'Example Road',
+            city: ' Port Harcourt ',
+            state: ' Rivers ',
+            country: 'Nigeria',
+            phone: '<0801 234 5678>',
+          },
+        ],
+      },
+      error: null,
+    });
+
+    const { result } = renderAddressHook();
+
+    await waitFor(() =>
+      expect(result.current.address).toEqual({
+        address: 'Example Road',
+        city: 'Port Harcourt',
+        state: 'Rivers',
+        phone: '0801 234 5678',
+      })
+    );
+    expect(db.select).toHaveBeenCalledWith('saved_addresses');
+    expect(db.eq.mock.calls).toEqual([
+      ['merchant_id', 'merchant-1'],
+      ['id', 'customer-1'],
+    ]);
+    expect(db.is).toHaveBeenCalledWith('deleted_at', null);
+  });
+
+  it('leaves manual entry available for a saved address in a different country', async () => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: {
+        saved_addresses: [
+          {
+            is_default: true,
+            address: 'Example Road',
+            city: 'London',
+            state: 'London',
+            country: 'United Kingdom',
+            country_code: 'GB',
+          },
+        ],
+      },
+      error: null,
+    });
+
+    const { result } = renderAddressHook();
+    await waitFor(() => expect(result.current.address).toBeNull());
+  });
+
+  it.each([
+    {
+      state: 'Rivers state',
+      country: null,
+      country_code: null,
+      accepted: true,
+    },
+    { state: 'FCT - Abuja', country: null, country_code: null, accepted: true },
+    { state: 'NG-LA', country: null, country_code: null, accepted: true },
+    { state: 'LA', country: null, country_code: null, accepted: false },
+    {
+      state: 'Greater London',
+      country: null,
+      country_code: null,
+      accepted: false,
+    },
+    {
+      state: 'Rivers',
+      country: 'United Kingdom',
+      country_code: 'NG',
+      accepted: false,
+    },
+  ])('checks saved address country evidence for $state and $country', async ({
+    accepted,
+    ...location
+  }) => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: {
+        saved_addresses: [
+          { address: 'Example Road', city: 'Test city', ...location },
+        ],
+      },
+      error: null,
+    });
+
+    const { result } = renderAddressHook();
+    await waitFor(() =>
+      expect(result.current.address).toEqual(
+        accepted
+          ? {
+              address: 'Example Road',
+              city: 'Test city',
+              state: location.state,
+            }
+          : null
+      )
+    );
+  });
+
+  it('skips customer lookup when the order is outside the recovery flow', () => {
+    const { result } = renderAddressHook({ ...params, enabled: false });
+    expect(result.current).toEqual({
+      address: undefined,
+      hasError: false,
+      isLoading: false,
+    });
+    expect(db.from).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a lookup error from a customer without saved addresses', async () => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: null,
+      error: new Error('Unavailable'),
+    });
+    const { result } = renderAddressHook();
+    await waitFor(() => expect(result.current.hasError).toBe(true));
+    expect(result.current.address).toBeUndefined();
+  });
+});

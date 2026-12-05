@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { findDefaultSavedDeliveryAddress } from './find-default-saved-delivery-address';
+
+describe('findDefaultSavedDeliveryAddress', () => {
+  it('uses an eligible explicit default before the first eligible legacy address', () => {
+    expect(
+      findDefaultSavedDeliveryAddress(
+        [
+          { address: 'Plot 1', city: 'Ikeja' },
+          { is_default: true, address: 'Plot 2' },
+          { is_default: true, address: ' Plot 3 ', city: 'Ikeja' },
+        ],
+        ({ city }) => Boolean(city)
+      )?.address
+    ).toBe('Plot 3');
+  });
+
+  it('falls back to the first usable entry without an explicit default', () => {
+    expect(
+      findDefaultSavedDeliveryAddress([
+        null,
+        { address: '   ' },
+        { address: 'Plot 1' },
+        { address: 'Plot 2' },
+      ])?.address
+    ).toBe('Plot 1');
+    expect(findDefaultSavedDeliveryAddress(null)).toBeUndefined();
+  });
+
+  it('sanitizes locality before matching eligible saved addresses', () => {
+    expect(
+      findDefaultSavedDeliveryAddress(
+        [{ address: 'Plot 1', city: '<b>Ikeja</b>', state: ' La\0gos ' }],
+        ({ city, state }) => city === 'Ikeja' && state === 'Lagos'
+      )
+    ).toMatchObject({ city: 'Ikeja', state: 'Lagos' });
+  });
+});

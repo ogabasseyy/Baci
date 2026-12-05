@@ -1,4 +1,6 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import Ionicons from '@react-native-vector-icons/ionicons';
+import { useContext } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import type {
   OrderGiglMissingField,
@@ -7,6 +9,7 @@ import type {
 } from '@/lib/order-gigl-shipping';
 import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
 import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
+import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 
 interface Props {
   addressDraft: Partial<OrderGiglReceiver>;
@@ -16,14 +19,16 @@ interface Props {
   onEditAddress?: () => void;
   onPlaceSelect: (place: OrderGiglSelectedPlace) => void;
   onRetryQuote: () => void;
+  onUseSavedAddress?: () => void;
   selected: boolean;
+  showsSavedAddressPreview?: boolean;
 }
 
 const FIELD_LABELS: Record<OrderGiglMissingField, string> = {
   address: 'Shipping address',
   city: 'Shipping city',
   state: 'Shipping state',
-  phone: 'Shipping phone',
+  phone: 'Recipient phone',
 };
 
 export function ShipmentFlowGiglAddress({
@@ -34,34 +39,110 @@ export function ShipmentFlowGiglAddress({
   onEditAddress,
   onPlaceSelect,
   onRetryQuote,
+  onUseSavedAddress,
   selected,
+  showsSavedAddressPreview,
 }: Props) {
   const { colors } = useTheme();
+  const Input = useContext(ShipmentFlowInputContext) ?? TextInput;
   const showPlacesSearch =
     missingFields.includes('address') &&
     Boolean(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY);
   const manualFields = missingFields.filter(
     (field) => field !== 'address' || !showPlacesSearch
   );
+  const address = addressDraft.address?.trim() ?? '';
+  const city = addressDraft.city?.trim();
+  const state = addressDraft.state?.trim();
+  const addressParts = address
+    .toLowerCase()
+    .split(',')
+    .map((part) => part.trim());
   const destination = [
-    addressDraft.address,
-    addressDraft.city,
-    addressDraft.state,
+    address,
+    ...[city, state].filter(
+      (part) => part && !addressParts.includes(part.toLowerCase())
+    ),
   ]
     .filter(Boolean)
     .join(', ');
+  const showSummary =
+    (selected || showsSavedAddressPreview) &&
+    missingFields.length === 0 &&
+    address;
+  const showEdit =
+    address &&
+    (selected || showSummary) &&
+    onEditAddress &&
+    missingFields.length < Object.keys(FIELD_LABELS).length;
+  // Staff can move existing text explicitly when a saved street is missing.
+  const cityTextToMove =
+    selected && onEditAddress && missingFields.includes('address') && !address
+      ? city
+      : undefined;
+
   return (
     <>
-      {selected && missingFields.length === 0 && destination ? (
-        <Text style={{ color: colors.textSecondary }}>
-          Deliver to {destination}
-        </Text>
+      {showSummary || showEdit ? (
+        <View style={panelStyles.destinationRow}>
+          {showSummary ? (
+            <View style={panelStyles.destination}>
+              <Ionicons
+                accessible={false}
+                color={colors.textSecondary}
+                name="location-outline"
+                size={18}
+              />
+              <Text
+                accessibilityLabel={`Deliver to ${destination}`}
+                ellipsizeMode="tail"
+                numberOfLines={1}
+                style={[panelStyles.destinationText, { color: colors.text }]}
+              >
+                {destination}
+              </Text>
+            </View>
+          ) : null}
+          {showEdit ? (
+            <Pressable
+              accessibilityLabel="Edit shipping address"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: loading }}
+              disabled={loading}
+              onPress={onEditAddress}
+              style={panelStyles.editButton}
+            >
+              <Ionicons
+                name="pencil-outline"
+                size={20}
+                color={colors.primary}
+              />
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
-      {selected && onEditAddress ? (
+      {selected &&
+      !address &&
+      missingFields.includes('address') &&
+      onUseSavedAddress ? (
         <ShipmentFlowActionButton
           disabled={loading}
-          label="Edit shipping address"
-          onPress={onEditAddress}
+          label="Use customer's saved address"
+          onPress={onUseSavedAddress}
+        />
+      ) : null}
+      {cityTextToMove ? (
+        <ShipmentFlowActionButton
+          disabled={loading}
+          label="Move city text to street"
+          onPress={() => {
+            onEditAddress?.();
+            onPlaceSelect({
+              address: cityTextToMove,
+              city: '',
+              state: state ?? '',
+            });
+          }}
         />
       ) : null}
       {showPlacesSearch ? (
@@ -95,9 +176,10 @@ export function ShipmentFlowGiglAddress({
       {manualFields.map((field) => (
         <View key={field} style={panelStyles.field}>
           <Text style={{ color: colors.text }}>{FIELD_LABELS[field]}</Text>
-          <TextInput
+          <Input
             accessibilityLabel={FIELD_LABELS[field]}
             editable={!loading}
+            keyboardType={field === 'phone' ? 'phone-pad' : 'default'}
             onChangeText={(value) => onAddressFieldChange(field, value)}
             style={[
               panelStyles.input,
@@ -119,6 +201,26 @@ export function ShipmentFlowGiglAddress({
 }
 
 const panelStyles = StyleSheet.create({
+  destinationRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  destination: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: 8,
+    minWidth: 0,
+  },
+  destinationText: { flex: 1, minWidth: 0 },
+  editButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 'auto',
+    minHeight: 44,
+    minWidth: 44,
+  },
   field: { gap: 6, marginBottom: 10 },
   input: {
     borderRadius: 10,

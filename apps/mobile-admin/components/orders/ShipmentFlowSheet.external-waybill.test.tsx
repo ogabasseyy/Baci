@@ -54,9 +54,34 @@ vi.mock('@react-native-vector-icons/ionicons', () => ({
   default: () => null,
   __esModule: true,
 }));
-vi.mock('@/components/ui/KeyboardAwareModalContainer', () => ({
-  KeyboardAwareModalContainer: ({ children }: { children?: ReactNode }) => (
-    <section>{children}</section>
+vi.mock('@/components/ui/SafeImage', () => ({ default: () => null }));
+
+vi.mock('./ShipmentFlowKeyboardLayout', () => ({
+  ShipmentFlowKeyboardLayout: ({
+    backdrop,
+    children,
+  }: {
+    backdrop?: ReactNode;
+    children?: ReactNode;
+  }) => (
+    <section>
+      {backdrop}
+      {children}
+    </section>
+  ),
+}));
+vi.mock('./ShipmentFlowKeyboardScroll', () => ({
+  ShipmentFlowKeyboardScroll: ({
+    children,
+    footer,
+  }: {
+    children: ReactNode;
+    footer: ReactNode;
+  }) => (
+    <section>
+      {children}
+      {footer}
+    </section>
   ),
 }));
 vi.mock('./ShipmentIdentifierScanner', () => ({

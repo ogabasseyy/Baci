@@ -138,11 +138,13 @@ type FooterController = Pick<
   | 'shadows'
   | 'formatPrice'
   | 'handleSubmit'
+  | 'isLoadingCustomerAddress'
   | 'isSubmitting'
   | 'orderItems'
   | 'partialAmount'
   | 'paymentMethod'
   | 'paymentStatus'
+  | 'sameAsCustomer'
   | 'setPartialAmount'
   | 'setPaymentMethod'
   | 'setPaymentStatus'
@@ -174,7 +176,9 @@ function makeController(
     },
     formatPrice: (amount: number) => `₦${amount.toFixed(2)}`,
     handleSubmit: vi.fn(),
+    isLoadingCustomerAddress: false,
     isSubmitting: false,
+    sameAsCustomer: true,
     orderItems: [
       {
         id: 'item-1',
@@ -293,6 +297,21 @@ describe('NewOrderFooterBar', () => {
     expect(controller.setPaymentStatus).toHaveBeenCalledWith('unpaid');
     expect(controller.setPartialAmount).toHaveBeenCalledWith('');
     expect(controller.handleSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the customer address when it is used for delivery', () => {
+    const controller = makeController({ isLoadingCustomerAddress: true });
+    const { rerender } = render(<NewOrderFooterBar controller={controller} />);
+    expect(
+      screen.getByRole('button', { name: 'Loading address…' })
+    ).toBeDisabled();
+
+    rerender(
+      <NewOrderFooterBar
+        controller={{ ...controller, sameAsCustomer: false }}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Save Order' })).toBeEnabled();
   });
 
   it('shows saving state and disables interactions when isSubmitting is true', () => {

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T07:53:37+00:00",
-  "source_revision": "bd61786eaf4d506ed26fc9e6a64ff16bb361b1c9",
-  "evidence_digest": "2e85a281e479f4331067ae059b8448449770047ff891b92244b2c4905ba082a3",
-  "claims_digest": "faf21dbd6ea37178cef26eefaf7b16e6b7324792c6b2b776a58da8c833f65fe3",
-  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after single-screen UX redesign and hiding duplicate brand/allow-all rows in Exceptions & custom rules, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-05T21:32:59+00:00",
+  "source_revision": "235c5eec993d9df75a8d6345b7999d16c8a5a6aa",
+  "evidence_digest": "74c553ebcce557a965bbf43d07841958b578da4170f811415e8ada633dbc7599",
+  "claims_digest": "27f88f14640f6e1bf86269dcf830aa093a6717e8d7141a26ac5fa4705e405f9a",
+  "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after the keyboard layout and step navigation changes. Order identifiers can be saved before shipment and are available to the receipt flow. Existing capability claims and evidence levels are retained. Create and Edit Order wait for the selected customer's saved address when used for delivery. Failed lookups are visible and separately entered delivery addresses remain available.",
   "capabilities": [
     {
       "id": "payments",

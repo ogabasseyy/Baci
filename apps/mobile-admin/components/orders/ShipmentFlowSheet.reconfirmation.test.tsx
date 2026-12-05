@@ -70,9 +70,25 @@ vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('@/config/runtime-platform', () => ({
   isRuntimePlatform: () => false,
 }));
-vi.mock('@/components/ui/KeyboardAwareModalContainer', () => ({
-  KeyboardAwareModalContainer: ({ children }: { children: ReactNode }) => (
+vi.mock('@/components/ui/SafeImage', () => ({ default: () => null }));
+
+vi.mock('./ShipmentFlowKeyboardLayout', () => ({
+  ShipmentFlowKeyboardLayout: ({ children }: { children: ReactNode }) => (
     <section>{children}</section>
+  ),
+}));
+vi.mock('./ShipmentFlowKeyboardScroll', () => ({
+  ShipmentFlowKeyboardScroll: ({
+    children,
+    footer,
+  }: {
+    children: ReactNode;
+    footer: ReactNode;
+  }) => (
+    <section>
+      {children}
+      {footer}
+    </section>
   ),
 }));
 vi.mock('./ShipmentIdentifierScanner', () => ({
@@ -184,9 +200,11 @@ it('requires a fresh preview and unchecked consent after a second saved-quote re
     screen.getByRole('button', { name: 'Preview new shipping quote' })
   );
   fireEvent.click(await screen.findByRole('checkbox'));
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Save confirmed destination and quote' })
-  );
+  const save = screen.getByRole('button', {
+    name: 'Save confirmed destination and quote',
+  });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
   await waitFor(() => expect(book()).toBeEnabled());
   expect(api).toHaveBeenCalledTimes(2);
   fireEvent.click(book());

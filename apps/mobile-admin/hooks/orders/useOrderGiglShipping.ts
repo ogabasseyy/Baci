@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { canEditOrderGiglAddress } from '@/lib/order-gigl-address-save-plan';
 import {
   OrderGiglFundingPoller,
   type OrderGiglPollContext,
@@ -11,11 +12,11 @@ import {
 } from '@/lib/order-gigl-shipping';
 import { bindOrderGiglShippingAppState } from '@/lib/order-gigl-shipping-app-state';
 import {
+  getOrderGiglAddressSaveError,
   getOrderGiglAddressSignature,
   invalidateOrderGiglFundingQueries,
   type OrderGiglShippingParams,
   type OrderGiglShippingState,
-  toCompleteOrderGiglReceiver,
   toOrderGiglWalletState,
 } from '@/lib/order-gigl-shipping-state';
 import { getOrderGiglWalletShortfall } from './getOrderGiglWalletShortfall';
@@ -40,6 +41,7 @@ export function useOrderGiglShipping({
     invalidateQuote,
     isBoundTo,
     quote,
+    quoteIsPreview,
     confirm,
     resetConfirmation,
     quoteRef,
@@ -60,11 +62,8 @@ export function useOrderGiglShipping({
     missingFields,
     setMissingFields,
   } = addressEditor;
-  const canEditAddress = Boolean(
-    storedOrder &&
-      !storedOrder.selected_quote_id &&
-      storedOrder.shipping_funding_source !== 'customer_checkout'
-  );
+  const canEditAddress =
+    canEditOrderGiglAddress(storedOrder) && !wallet?.boundChargeRecovery;
   const requester = useOrderGiglQuoteRequester({
     addressRef,
     previewCacheScope,
@@ -114,8 +113,10 @@ export function useOrderGiglShipping({
   ) => {
     if (!enabledRef.current || !orderId) return null;
     if (editingAddressRef.current && !saveAddress) return null;
-    if (saveAddress && !toCompleteOrderGiglReceiver(addressRef.current)) {
-      setError('Complete the delivery address and phone before saving.');
+    const addressError =
+      saveAddress && getOrderGiglAddressSaveError(addressRef.current);
+    if (addressError) {
+      setError(addressError);
       return null;
     }
     if (saveAddress) editingAddressRef.current = true;
@@ -247,8 +248,7 @@ export function useOrderGiglShipping({
   useEffect(() => () => stopPolling(), [enabled, orderId, preview]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: render-local request
   useEffect(() => {
-    // The order refetch after an address save carries the address the bound
-    // quote was priced from: keep that quote instead of asking again.
+    // Keep a bound quote when the order refetch carries its saved destination.
     const keepBound =
       !preview && state === 'ready' && isBoundTo(initialAddressSignature);
     if (!enabled) reset();
@@ -274,7 +274,6 @@ export function useOrderGiglShipping({
     });
     return () => subscription.remove();
   }, []);
-
   return {
     addressDraft,
     beginAddressEdit,
@@ -282,11 +281,13 @@ export function useOrderGiglShipping({
     ensureFreshQuoteForConfirmation: () =>
       confirm(previewRef.current, requestQuote),
     fundingAccount,
+    isEditingAddress: editingAddressRef.current,
     missingFields,
     quote,
+    quoteIsPreview,
     refreshBalance,
     refreshFundingAccount,
-    requestQuote: () => requestQuote(),
+    requestQuote: () => requester.refreshPreview(orderId, requestQuote),
     saveAddressAndRequestQuote: () => requestQuote(undefined, true),
     reset,
     startFunding,

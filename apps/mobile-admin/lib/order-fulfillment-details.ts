@@ -55,6 +55,7 @@ const IDENTIFIER_TRACKED_CATEGORY_KEYWORDS = [
 
 export interface ShipmentFulfillmentItem {
   id: string;
+  imageUrl?: string;
   imei: string;
   orderItemId: string;
   productName: string;
@@ -118,7 +119,7 @@ function getPositiveUnitCount(quantity: number | null | undefined): number {
 }
 
 export function getOrderFulfillmentIdentifierItems(
-  items: OrderItem[] | undefined,
+  items: Array<OrderItem & { display_image_url?: string }> | undefined,
   merchantBusinessType?: string | null
 ): ShipmentFulfillmentItem[] {
   const merchantRequiresIdentifiers =
@@ -135,10 +136,14 @@ export function getOrderFulfillmentIdentifierItems(
     }
 
     const productName = item.product_name || item.name || 'Item';
+    const imageUrl =
+      getFirstNonBlankString(item.display_image_url, item.image_url) ||
+      undefined;
     const unitCount = getPositiveUnitCount(item.quantity);
 
     return Array.from({ length: unitCount }, (_, index) => ({
       id: `${item.id}:${index + 1}`,
+      imageUrl,
       imei: '',
       orderItemId: item.id,
       productName,

@@ -10,11 +10,17 @@ import type {
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
 import {
+  getOrderGiglReceiverPin,
   type OrderGiglInitialAddress,
   toOrderGiglAddressDraft,
 } from '@/lib/order-gigl-shipping-state';
 
-const DELIVERY_FIELDS: OrderGiglMissingField[] = ['address', 'city', 'state'];
+const DELIVERY_FIELDS: OrderGiglMissingField[] = [
+  'address',
+  'city',
+  'state',
+  'phone',
+];
 
 interface Props {
   initialAddress?: OrderGiglInitialAddress;
@@ -48,11 +54,7 @@ export function useOrderGiglAddressEditor({
     // The form is prefilled. Clear the old rate so booking stays disabled until review and save.
     editingAddressRef.current = true;
     invalidateQuote();
-    setMissingFields(
-      addressRef.current.phone?.trim()
-        ? DELIVERY_FIELDS
-        : [...DELIVERY_FIELDS, 'phone']
-    );
+    setMissingFields(DELIVERY_FIELDS);
   };
   const editDraft = (edit: DraftEdit) => {
     editingAddressRef.current = true;
@@ -75,6 +77,15 @@ export function useOrderGiglAddressEditor({
   };
   const selectAddressPlace = (place: OrderGiglSelectedPlace) => {
     editDraft((draft) => applySelectedPlace(draft, place));
+    if (getOrderGiglReceiverPin(addressRef.current)) {
+      setMissingFields((previous) =>
+        previous.filter(
+          (field) =>
+            (field !== 'city' && field !== 'state') ||
+            !addressRef.current[field]?.trim()
+        )
+      );
+    }
     exposeMissingLocalityFields();
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: scalar address deps

@@ -128,6 +128,36 @@ describe('useOrderGiglShipping', () => {
     expect(hook.current.quote?.price).toBe(11000);
   });
 
+  it('bypasses a fresh cached preview when the price is explicitly refreshed', async () => {
+    api.getQuote.mockResolvedValueOnce(result).mockResolvedValueOnce({
+      ...result,
+      quote: { ...result.quote, price: 12345 },
+    });
+    const { result: hook } = renderHook(
+      () =>
+        useOrderGiglShipping({
+          enabled: true,
+          orderId: 'order-1',
+          preview: true,
+          previewCacheScope: 'merchant-owner',
+          initialAddress: {
+            address: '1 Example Street',
+            city: 'Ikeja',
+            state: 'Lagos',
+            phone: '0801',
+          },
+        }),
+      { wrapper }
+    );
+    await flushPromises();
+    expect(hook.current.quote?.price).toBe(result.quote.price);
+    await act(() => hook.current.requestQuote());
+
+    expect(api.getQuote).toHaveBeenCalledTimes(2);
+    expect(api.getQuote.mock.calls[1]?.[3]).toBe(true);
+    expect(hook.current.quote?.price).toBe(12345);
+  });
+
   it('does not treat an unbound preview quote as confirmation-ready', async () => {
     api.getQuote.mockResolvedValue({
       ...result,

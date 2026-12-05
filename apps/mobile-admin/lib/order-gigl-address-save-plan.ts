@@ -5,8 +5,21 @@ export interface OrderGiglStoredAddressSource {
   customer_name?: string | null;
   customer_phone?: string | null;
   selected_quote_id?: string | null;
+  shipment_id?: string | null;
   shipping_address?: unknown;
   shipping_funding_source?: string | null;
+  tracking_number?: string | null;
+}
+
+export function canEditOrderGiglAddress(order?: OrderGiglStoredAddressSource) {
+  return Boolean(
+    order &&
+      !order.shipment_id &&
+      !order.tracking_number &&
+      order.shipping_funding_source !== 'customer_checkout' &&
+      (!order.selected_quote_id ||
+        order.shipping_funding_source === 'merchant_wallet')
+  );
 }
 
 export type OrderGiglAddressSavePlan =
@@ -68,7 +81,11 @@ export function planOrderGiglAddressSave(
     changed = true;
   }
   const customerName = trimmed(order.customer_name);
-  if ((stored.name === undefined || stored.name === null) && customerName) {
+  if (
+    (stored.name == null ||
+      (typeof stored.name === 'string' && !stored.name.trim())) &&
+    customerName
+  ) {
     next.name = customerName;
     changed = true;
   }
@@ -92,13 +109,8 @@ export function planOrderGiglAddressSave(
     delete next.longitude;
   }
   if (!changed) return { kind: 'unchanged' };
-  // The order edit clears a saved quote, and checkout-funded shipping must keep
-  // its paid destination, so those orders are never rewritten from the panel.
-  if (
-    order.selected_quote_id ||
-    order.shipping_funding_source === 'customer_checkout'
-  ) {
-    return { kind: 'locked' };
-  }
+  // The order PATCH clears a wallet quote when changing its destination.
+  // The server also guards against changes while a booking charge is active.
+  if (!canEditOrderGiglAddress(order)) return { kind: 'locked' };
   return { kind: 'save', shippingAddress: next };
 }

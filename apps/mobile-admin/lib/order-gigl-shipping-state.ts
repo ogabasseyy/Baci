@@ -99,9 +99,7 @@ export function toOrderGiglAddressDraft(
   };
 }
 
-export function toCompleteOrderGiglReceiver(
-  draft: Partial<OrderGiglReceiver>
-): OrderGiglReceiver | undefined {
+export function getOrderGiglReceiverPin(draft: Partial<OrderGiglReceiver>) {
   const { latitude, longitude } = draft;
   const hasCoordinates =
     typeof latitude === 'number' &&
@@ -112,8 +110,19 @@ export function toCompleteOrderGiglReceiver(
     Number.isFinite(longitude) &&
     longitude >= -180 &&
     longitude <= 180;
-  const hasLocality = Boolean(draft.city && draft.state);
-  if (!draft.address || !draft.phone || (!hasLocality && !hasCoordinates)) {
+  return hasCoordinates ? { latitude, longitude } : undefined;
+}
+
+export function toCompleteOrderGiglReceiver(
+  draft: Partial<OrderGiglReceiver>
+): OrderGiglReceiver | undefined {
+  const pin = getOrderGiglReceiverPin(draft);
+  const hasLocality = Boolean(draft.city?.trim() && draft.state?.trim());
+  if (
+    !draft.address?.trim() ||
+    !draft.phone?.trim() ||
+    (!hasLocality && !pin)
+  ) {
     return undefined;
   }
   return {
@@ -121,8 +130,22 @@ export function toCompleteOrderGiglReceiver(
     ...(draft.city ? { city: draft.city } : {}),
     ...(draft.state ? { state: draft.state } : {}),
     phone: draft.phone,
-    ...(hasCoordinates ? { latitude, longitude } : {}),
+    ...pin,
   };
+}
+
+export function getOrderGiglAddressSaveError(
+  draft: Partial<OrderGiglReceiver>
+) {
+  if (toCompleteOrderGiglReceiver(draft)) return null;
+
+  const missing = [
+    !draft.address?.trim() && 'the street address',
+    !draft.phone?.trim() && 'the recipient phone',
+    !draft.city?.trim() && 'the city',
+    !draft.state?.trim() && 'the state',
+  ].find(Boolean);
+  return `Enter ${missing} to get a quote.`;
 }
 
 export function isOrderGiglQuoteFresh(quote: OrderGiglQuote, now = Date.now()) {

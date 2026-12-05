@@ -19,8 +19,13 @@ export function EditOrderFooterBar({
   onLayout,
 }: EditOrderFooterBarProps) {
   const insets = useSafeAreaInsets();
+  const loadingAddress =
+    controller.sameAsCustomer && controller.isLoadingCustomerAddress;
+  const saveLabel = loadingAddress ? 'Loading address…' : 'Save Changes';
   const isSaveDisabled =
-    controller.isSubmitting || controller.orderItems.length === 0;
+    controller.isSubmitting ||
+    loadingAddress ||
+    controller.orderItems.length === 0;
 
   return (
     <View
@@ -97,9 +102,12 @@ export function EditOrderFooterBar({
           </Text>
         </View>
         <Pressable
-          accessibilityLabel="Save Changes"
+          accessibilityLabel={saveLabel}
           accessibilityRole="button"
-          accessibilityState={{ disabled: isSaveDisabled }}
+          accessibilityState={{
+            disabled: isSaveDisabled,
+            busy: loadingAddress,
+          }}
           disabled={isSaveDisabled}
           onPress={controller.handleSubmit}
           style={({ pressed }) => [
@@ -116,7 +124,7 @@ export function EditOrderFooterBar({
               { color: controller.colors.textOnPrimary },
             ]}
           >
-            Save Changes
+            {saveLabel}
           </Text>
           <Ionicons
             color={controller.colors.textOnPrimary}

@@ -22,6 +22,15 @@ export const styles = StyleSheet.create({
   sheetLayer: {
     flex: 1,
   },
+  keyboardLayer: {
+    flex: 1,
+  },
+  keyboardSheet: {
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.lg,
+  },
   dismissRegion: {
     flex: 1,
     width: '100%',
@@ -29,9 +38,6 @@ export const styles = StyleSheet.create({
   keyboardContent: {
     flexGrow: 1,
     justifyContent: 'flex-end',
-    // Override the keyboard container's default bottom padding so the sheet
-    // sits flush on top of the keyboard; the sheet's own paddingBottom still
-    // protects the safe area when no keyboard is shown.
     paddingBottom: 0,
   },
   sheet: {
@@ -160,20 +166,6 @@ export const styles = StyleSheet.create({
   input: {
     fontSize: TYPOGRAPHY.size.md,
   },
-  fulfillmentItemBanner: {
-    borderRadius: RADIUS.lg,
-    gap: CONTENT_GAP,
-    marginBottom: SPACING.md,
-    padding: SPACING.md,
-  },
-  fulfillmentItemLabel: {
-    fontSize: TYPOGRAPHY.size.md,
-    fontWeight: '700',
-  },
-  fulfillmentItemCount: {
-    fontSize: TYPOGRAPHY.size.xs,
-    fontWeight: '600',
-  },
   riderPhoneRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -201,13 +193,9 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   optionCard: {
-    alignItems: 'center',
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    flexDirection: 'row',
-    gap: SPACING.md,
     marginBottom: SPACING.md,
-    padding: SPACING.md,
   },
   optionIconWrap: {
     alignItems: 'center',

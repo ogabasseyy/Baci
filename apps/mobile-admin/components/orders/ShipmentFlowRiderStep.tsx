@@ -1,5 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { CountryPickerModal } from '@/components/ui/CountryPickerModal';
 import { useTheme } from '@/hooks/useTheme';
@@ -10,6 +10,7 @@ import {
   getPhoneCountryFromValue,
 } from '@/lib/phone-country';
 import { ShipmentField } from './ShipmentField';
+import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { styles } from './ShipmentFlowSheet.styles';
 import { ShipmentInfoCard } from './ShipmentInfoCard';
 
@@ -27,6 +28,7 @@ export function ShipmentFlowRiderStep({
   savedRiders,
 }: ShipmentFlowRiderStepProps) {
   const { colors } = useTheme();
+  const Input = useContext(ShipmentFlowInputContext) ?? TextInput;
   const [showCountryModal, setShowCountryModal] = useState(false);
   const selectedCountry = getPhoneCountryFromValue(riderPhone);
   const nationalNumber = getNationalPhoneNumber(riderPhone);
@@ -71,7 +73,7 @@ export function ShipmentFlowRiderStep({
             />
           </Pressable>
 
-          <TextInput
+          <Input
             keyboardType="phone-pad"
             onChangeText={(value) =>
               onRiderPhoneChange(

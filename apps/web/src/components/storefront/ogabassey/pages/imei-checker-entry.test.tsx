@@ -89,7 +89,7 @@ describe('OgabasseyImeiEntry', () => {
 
     fireEvent.click(
       screen.getByRole('radio', {
-        name: /network check, will my sim work\?, ₦600/i,
+        name: /iphone carrier check, find the original carrier, ₦600/i,
       })
     );
 

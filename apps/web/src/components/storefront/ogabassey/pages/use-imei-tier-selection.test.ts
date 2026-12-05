@@ -23,6 +23,7 @@ describe('useImeiTierSelection', () => {
     ['sim-lock', 'simLock'],
     ['blacklist', 'blacklist'],
     ['phone-model', 'basic'],
+    ['icloud', 'icloud'],
     ['%73im-lock?utm_source=email', 'simLock'],
     ['%FF', 'full'],
   ])('preselects %s from a service link', (slug, tier) => {
@@ -30,6 +31,22 @@ describe('useImeiTierSelection', () => {
     const { result } = renderHook(() => useImeiTierSelection());
     expect(result.current.selectedTier).toBe(tier);
     expect(result.current.imei).toBe('');
+  });
+
+  it.each([
+    ['samsung', 'samsung', 'samsung'],
+    ['tecno-infinix-itel', 'tecno', 'transsion'],
+  ] as const)('opens the %s link in the matching brand filter', (slug, brand, tier) => {
+    window.history.replaceState(null, '', `/imei-check#${slug}`);
+    availability.keys = ['basic', tier];
+    const { result, rerender } = renderHook(() => useImeiTierSelection());
+    expect(result.current.brand).toBe(brand);
+    expect(result.current.selectedTier).toBe(tier);
+    expect(result.current.identifier).toBe('imei');
+
+    availability.keys = ['basic'];
+    rerender();
+    expect(result.current.selectedTier).toBeNull();
   });
 
   it('switches to a new service fragment while the checker is open', () => {

@@ -59,10 +59,10 @@ describe('readSantaWishResponse', () => {
     { field: SANTA_MERCHANT_SLUG_HEADER, value: undefined },
     { field: SANTA_MERCHANT_SLUG_HEADER, value: 'another-store' },
   ])('skips parsing when $field is $value', async ({ field, value }) => {
-    const responseHeaders = new Headers(headers);
-    if (value === undefined) responseHeaders.delete(field);
-    else responseHeaders.set(field, value);
-    const response = new Response(body, { headers: responseHeaders });
+    const response = new Response(body, { headers });
+    if (value === undefined) response.headers.delete(field);
+    else response.headers.set(field, value);
+    expect(response.headers.get(field)).toBe(value ?? null);
     const json = jest.spyOn(response, 'json');
 
     await expect(

@@ -229,7 +229,7 @@ export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({ merchant }) => {
               difference today.
             </p>
           </div>
-          <Link href={asRoute(basePath || '/')}>
+          <Link href={asRoute(basePath || '/')} prefetch={false}>
             Start Shopping <ChevronRight size={20} aria-hidden="true" />
           </Link>
         </section>

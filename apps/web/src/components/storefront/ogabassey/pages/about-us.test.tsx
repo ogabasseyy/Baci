@@ -14,8 +14,18 @@ vi.mock('next/image', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ href, children }: { href: string; children: React.ReactNode }) => (
-    <a href={href}>{children}</a>
+  default: ({
+    href,
+    children,
+    prefetch,
+  }: {
+    href: string;
+    children: React.ReactNode;
+    prefetch?: boolean;
+  }) => (
+    <a href={href} data-prefetch={prefetch}>
+      {children}
+    </a>
   ),
 }));
 
@@ -75,11 +85,12 @@ describe('OgabasseyV2AboutUs', () => {
       expect(screen.getByText('Abuja, Nigeria')).toBeInTheDocument();
     });
 
-    it('renders the CTA link to the storefront', () => {
+    it('links to the storefront without prefetching Home while reading About', () => {
       render(<OgabasseyV2AboutUs merchant={merchant} />);
 
       const ctaLink = screen.getByRole('link', { name: /start shopping/i });
       expect(ctaLink).toHaveAttribute('href', '/test-store');
+      expect(ctaLink).toHaveAttribute('data-prefetch', 'false');
     });
   });
 

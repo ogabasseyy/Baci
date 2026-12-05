@@ -139,6 +139,7 @@ def seed_fixture(directory):
           FROM PUBLIC, anon, authenticated;
           GRANT EXECUTE ON FUNCTION public.record_merchant_settlement_v2(uuid,text,uuid,text,text,numeric,numeric,numeric,text,jsonb,text)
           TO service_role;''',
+        migration('20261128190000'),
         migration('20261205110859'),
         migration('20261205110907'),
     ])

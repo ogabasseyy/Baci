@@ -8,6 +8,7 @@ it.each([
   ['I don’t want the ', true],
   ["I don't want an iPhone 15 in ", true],
   ['Please avoid the Samsung Galaxy S22 Ultra with ', true],
+  ['Oﬃce order: I don’t want the iPhone 15 in ', true],
   ["I don't want an iPhone 15. Show me a Galaxy S22 in ", false],
   ['I want one ', false],
   ['no problem, show me a ', false],

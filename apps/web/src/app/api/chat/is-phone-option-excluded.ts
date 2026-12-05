@@ -1,3 +1,4 @@
+import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const EXCLUSION =
@@ -5,7 +6,7 @@ const EXCLUSION =
 const OPTION_LINK = /^\s+(?:(?:in|with)\s+(?:the\s+)?)?$/i;
 
 export function isPhoneOptionExcluded(prefix: string) {
-  const scope = prefix.slice(-80);
+  const scope = normalizeCatalogModelPunctuation(prefix.slice(-80));
   if (EXCLUSION.test(scope)) return true;
   const model = matchOgabasseyPhoneModels(scope).at(-1);
   return Boolean(

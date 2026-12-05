@@ -133,11 +133,9 @@ jobs:
         working-directory: ${{ env.WORKING_DIR }}
         run: bundle exec ruby ../../.github/scripts/patch-ios-activesupport.test.rb --verify-installed
 
-      - name: Disable Node type stripping
-        run: echo "NODE_OPTIONS=--no-strip-types" >> "$GITHUB_ENV"
-
       - name: Install JS dependencies
         env:
+          NODE_OPTIONS: '--no-strip-types'
           PUPPETEER_SKIP_DOWNLOAD: 'true'
           PUPPETEER_CHROME_SKIP_DOWNLOAD: 'true'
           PUPPETEER_CHROME_HEADLESS_SHELL_SKIP_DOWNLOAD: 'true'
@@ -145,6 +143,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Verify Expo Router release tree
+        env:
+          NODE_OPTIONS: '--no-strip-types'
         run: >-
           pnpm --filter baci-mobile-admin exec vitest run
           scripts/expo-router-app-tree.test.ts
@@ -266,6 +266,7 @@ jobs:
       - name: Generate iOS project via Expo prebuild
         working-directory: ${{ env.WORKING_DIR }}
         env:
+          NODE_OPTIONS: '--no-strip-types'
           CI: '1'
           IOS_BUILD_NUMBER: ${{ env.IOS_BUILD_NUMBER }}
           IOS_APP_VERSION: ${{ env.IOS_APP_VERSION }}
@@ -314,6 +315,7 @@ jobs:
         id: fastlane_release
         working-directory: ${{ env.WORKING_DIR }}
         env:
+          NODE_OPTIONS: '--no-strip-types'
           CI: '1'
           FASTLANE_DISABLE_COLORS: '1'
           FASTLANE_HIDE_CHANGELOG: '1'

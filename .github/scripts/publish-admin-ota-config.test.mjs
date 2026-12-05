@@ -62,6 +62,17 @@ test('the production workflow gates publishing and native suppression on the ver
   assert.equal(workflow.match(/^\s+EXPO_TOKEN:/gm)?.length, 1);
 });
 
+test('passes Node options through step environments rather than the blocked GitHub command', () => {
+  for (const file of ['admin-ota-gate', 'ios-release']) {
+    const workflow = readFileSync(
+      new URL(`../workflows/${file}.yml`, import.meta.url),
+      'utf8',
+    );
+    assert.doesNotMatch(workflow, /NODE_OPTIONS[^\n]*GITHUB_ENV/);
+    assert.match(workflow, /NODE_OPTIONS: '--no-strip-types'/);
+  }
+});
+
 test('remote EAS variables cannot override the configured production manifest environment', async () => {
   const { buildEasUpdateConfig, hashAdminOtaEnvironment } = await import(
     '../../apps/mobile-admin/config/eas-update-config.js'

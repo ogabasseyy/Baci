@@ -148,16 +148,16 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Match the native release Node configuration
-        run: echo "NODE_OPTIONS=--no-strip-types" >> "$GITHUB_ENV"
-
       - name: Install dependencies from the native release lockfile
+        env:
+          NODE_OPTIONS: '--no-strip-types'
         run: pnpm install --frozen-lockfile
 
       - name: Match the production Expo fingerprint and export
         id: fingerprint
         working-directory: apps/mobile-admin
         env:
+          NODE_OPTIONS: '--no-strip-types'
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
@@ -207,6 +207,8 @@ jobs:
 
       - name: Install the pinned EAS CLI
         if: steps.fingerprint.outputs.matches == 'true'
+        env:
+          NODE_OPTIONS: '--no-strip-types'
         run: |
           cli="$RUNNER_TEMP/admin-eas-cli"
           mkdir -p "$cli"
@@ -218,6 +220,7 @@ jobs:
         id: publish
         working-directory: apps/mobile-admin
         env:
+          NODE_OPTIONS: '--no-strip-types'
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com

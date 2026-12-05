@@ -54,7 +54,7 @@ async function verifyNativeReleaseRun(platform, store) {
     run.head_sha !== store.sha ||
     run.status !== 'completed' ||
     run.conclusion !== 'success' ||
-    !['push', 'workflow_dispatch'].includes(run.event)
+    run.event !== 'push'
   ) {
     return '';
   }

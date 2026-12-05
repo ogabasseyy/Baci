@@ -10,7 +10,9 @@ const adminSource =
 const adminTests =
   /^apps\/mobile-admin\/(?:.*\.(?:test|spec)\.tsx?$|(?:.*\/)?(?:__tests__\/|(?:vitest\.config\.ts|jest\.config\.js)$))/;
 const nativeInputs =
-  /^(apps\/mobile-admin\/|packages\/(shared|tiktok-business)\/|patches\/|\.github\/actions\/(setup-pnpm-store|pnpm-install-cached)\/)/;
+  /^(apps\/mobile-admin\/|packages\/(shared|tiktok-business)\/|patches\/)/;
+// The production workflows watch these shared inputs on main. Report-only
+// and existing-binary submission workflows do not change the native build.
 const workspaceInputs = new Set([
   '.npmrc',
   '.nvmrc',
@@ -18,18 +20,16 @@ const workspaceInputs = new Set([
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
   'tsconfig.json',
-  '.github/scripts/pnpm-install-with-retry.sh',
   '.github/scripts/record-admin-native-fingerprint.mjs',
   '.github/scripts/admin-release-plan.mjs',
   '.github/scripts/admin-native-release-gate.mjs',
   '.github/scripts/publish-admin-ota.mjs',
   '.github/workflows/admin-ota-gate.yml',
-  '.github/workflows/admin-release-plan.yml',
 ]);
 const platformInputs = {
-  iOS: /^(apps\/mobile-admin\/(ios\/|fastlane\/.*|Gemfile(\.lock)?$|GoogleService-Info\.plist$)|\.github\/workflows\/(ios-release|ios-submit|ios-admin-catch-up)\.yml$|\.github\/scripts\/patch-ios-activesupport\.)/,
+  iOS: /^(apps\/mobile-admin\/(ios\/|fastlane\/.*|Gemfile(\.lock)?$|GoogleService-Info\.plist$)|\.github\/workflows\/ios-release\.yml$|\.github\/scripts\/patch-ios-activesupport\.rb$)/,
   Android:
-    /^(apps\/mobile-admin\/(android\/|google-services\.json$)|\.github\/workflows\/android-release\.yml$|\.github\/scripts\/(refuse-superseded-android-build|android-storefront-release)\.sh$|\.github\/scripts\/(expoAndroidGradleFixes\.js|patch-hermes-gradle\.mjs)$)/,
+    /^(apps\/mobile-admin\/(android\/|google-services\.json$)|\.github\/workflows\/android-release\.yml$|\.github\/actions\/(setup-pnpm-store|pnpm-install-cached)\/|\.github\/scripts\/(refuse-superseded-android-build|android-storefront-release|pnpm-install-with-retry)\.sh$|\.github\/scripts\/(expoAndroidGradleFixes\.js|patch-hermes-gradle\.mjs)$)/,
 };
 
 function git(...args) {

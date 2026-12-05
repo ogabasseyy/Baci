@@ -71,16 +71,17 @@ export function readExport(directory, platform) {
 
 function matchesArtifact(manifest, runtime, artifact) {
   const plugins = manifest?.extra?.expoClient?.plugins;
-  const hasLegacyTikTokToken =
+  const hasNativeAppSecret =
     Array.isArray(plugins) &&
     plugins.some(
       (plugin) =>
         Array.isArray(plugin) &&
-        plugin[0] === '@baci/tiktok-business/plugin' &&
-        typeof plugin[1]?.ios?.appSecret === 'string',
+        (typeof plugin[1]?.appSecret === 'string' ||
+          typeof plugin[1]?.ios?.appSecret === 'string' ||
+          typeof plugin[1]?.android?.appSecret === 'string'),
     );
   return (
-    !hasLegacyTikTokToken &&
+    !hasNativeAppSecret &&
     manifest?.runtimeVersion === runtime &&
     updateId.test(manifest.id) &&
     manifest.launchAsset?.hash === artifact.launchHash &&

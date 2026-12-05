@@ -141,21 +141,20 @@ test('does not confuse repeated manifest asset entries with the exported list', 
   assert.deepEqual(result.calls, ['publish']);
 });
 
-test('does not reuse matching bytes from a legacy manifest that exposes the native TikTok token', async () => {
-  const legacy = {
-    ...matchingManifest,
-    extra: {
-      expoClient: {
-        plugins: [
-          ['@baci/tiktok-business/plugin', { ios: { appSecret: 'fixture' } }],
-        ],
-      },
-    },
-  };
-  const manifests = [legacy, matchingManifest];
-  const result = release({ getManifest: async () => manifests.shift() });
-  assert.equal(await result.result, true);
-  assert.deepEqual(result.calls, ['publish']);
+test('does not reuse matching bytes from any native plugin exposing an app secret', async () => {
+  for (const plugin of [
+    ['@baci/tiktok-business/plugin', { ios: { appSecret: 'fixture' } }],
+    ['./plugins/with-admin-tiktok-business', { appSecret: 'fixture' }],
+  ]) {
+    const legacy = {
+      ...matchingManifest,
+      extra: { expoClient: { plugins: [plugin] } },
+    };
+    const manifests = [legacy, matchingManifest];
+    const result = release({ getManifest: async () => manifests.shift() });
+    assert.equal(await result.result, true);
+    assert.deepEqual(result.calls, ['publish']);
+  }
 });
 
 test('stale main or store baseline cannot publish', async () => {

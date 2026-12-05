@@ -194,6 +194,7 @@ test('downloads artifacts only from a successful native release on main for the 
     { head_branch: 'other-branch' },
     { head_sha: 'c'.repeat(40) },
     { conclusion: 'cancelled' },
+    { event: 'workflow_dispatch' },
   ]) {
     assert.equal(repo.run({ mode, releaseRunChanges }), 'release_run=\n');
   }
@@ -279,7 +280,18 @@ test('release workflows start for Admin dependencies and platform prebuild input
       'packages/shared/**',
       'packages/tiktok-business/**',
       'patches/**',
+      '.npmrc',
+      '.nvmrc',
+      'package.json',
       'pnpm-lock.yaml',
+      'pnpm-workspace.yaml',
+      'tsconfig.json',
+      `.github/workflows/${workflow}.yml`,
+      '.github/workflows/admin-ota-gate.yml',
+      '.github/scripts/admin-native-release-gate.mjs',
+      '.github/scripts/admin-release-plan.mjs',
+      '.github/scripts/publish-admin-ota.mjs',
+      '.github/scripts/record-admin-native-fingerprint.mjs',
       ...platformInputs,
     ]) {
       assert.ok(paths.includes(expected), `${workflow} must watch ${expected}`);

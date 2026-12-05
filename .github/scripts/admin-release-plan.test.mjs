@@ -211,3 +211,15 @@ test('flags Android prebuild helpers and the shared OTA workflow', (t) => {
   repo.commit({ '.github/workflows/admin-ota-gate.yml': 'release routing' });
   assert.match(repo.report(), /\| iOS \| Native review \|/);
 });
+
+test('report and existing-binary submission workflow edits do not imply a new native build', (t) => {
+  const repo = fixture(t);
+  repo.commit({
+    '.github/workflows/admin-release-plan.yml': 'report workflow',
+    '.github/workflows/ios-admin-catch-up.yml': 'submission workflow',
+    '.github/workflows/ios-submit.yml': 'manual submission workflow',
+  });
+  const result = repo.report();
+  assert.match(result, /\| iOS \| No Admin changes \|/);
+  assert.match(result, /\| Android \| No Admin changes \|/);
+});

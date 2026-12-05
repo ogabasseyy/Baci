@@ -14,7 +14,7 @@ In **Settings → Secrets and variables → Actions → Variables**, set `ADMIN_
 | `runtime` | Expo Updates runtime embedded in that binary. |
 | `storeBuild` | Store version and iOS build number or Android version code, for example `2.0.639 (639)`. |
 | `fingerprint` | Expo hash in the release run's `admin-ios-native-fingerprint` or `admin-android-native-fingerprint` artifact. Older builds without this fingerprint always take the native path. |
-| `releaseRun` | Numeric GitHub Actions run ID of the successful production native workflow on `main`. CI reads the fingerprint artifact from this run and checks its platform, source tree, runtime, version, and fingerprint against the baseline. |
+| `releaseRun` | Numeric GitHub Actions run ID of the successful production native workflow triggered by a push to `main`. CI reads the fingerprint artifact from this run and checks its platform, source tree, runtime, version, and fingerprint against the baseline. |
 
 Advance a baseline once the build is available on the public store track you are targeting. The iOS gate verifies the Nigerian App Store, so visibility in that storefront is required. The Android gate verifies the live Google Play production track. An upload to TestFlight or Play Console alone is insufficient evidence. If a record is missing, malformed, or the commit is outside the candidate history, that platform reports **Unknown**.
 

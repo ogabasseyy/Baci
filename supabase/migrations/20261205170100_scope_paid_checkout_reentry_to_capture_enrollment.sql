@@ -1,5 +1,4 @@
--- Keep the existing amendment hold first, then apply the ordinary paid-order
--- guard unless checkout capture was explicitly enrolled.
+-- Preserve the ordinary paid-order guard unless checkout capture was explicitly enrolled.
 CREATE OR REPLACE FUNCTION public.create_payment_transaction(
   p_merchant_id uuid,
   p_order_id uuid,
@@ -114,14 +113,6 @@ BEGIN
     RAISE EXCEPTION 'email_mismatch';
   END IF;
 
-  IF EXISTS (
-    SELECT 1
-    FROM private.paid_order_amendments pa
-    WHERE pa.order_id = p_order_id
-  ) THEN
-    RAISE EXCEPTION 'amendment_payment_open';
-  END IF;
-
   IF COALESCE(lower(trim(v_order_current_payment_status)), 'unpaid') IN (
        'bnpl_approved',
        'refunded',
@@ -140,6 +131,14 @@ BEGIN
        )
      ) THEN
     RAISE EXCEPTION 'amount_invalid';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM private.paid_order_amendments pa
+    WHERE pa.order_id = p_order_id
+  ) THEN
+    RAISE EXCEPTION 'amendment_payment_open';
   END IF;
 
   v_max_order_amount := CASE

@@ -19,8 +19,9 @@ BEGIN
       'fixture-surcharge-refund@example.invalid',now(),now());
   INSERT INTO public.merchants(id,user_id,email,business_name,slug)
     VALUES (v_merchant,v_owner,'fixture-surcharge-refund@example.invalid','Surcharge Refund Fixture','fixture-surcharge-refund');
-  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,paystack_integration_id,integration_wallet_checkout)
-    VALUES (v_merchant,1,false,987,true);
+  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,paystack_integration_id,integration_wallet_checkout,
+    checkout_capture_enabled)
+    VALUES (v_merchant,1,false,987,true,true);
   INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_method,
     payment_status,shipping_status,total,subtotal,amount_paid,tracking_token,customer_email)
     VALUES (v_order,v_merchant,'FIXTURE-SURCHARGE-REFUND','online_store','NGN','card',

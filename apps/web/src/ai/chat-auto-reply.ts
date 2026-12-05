@@ -11,7 +11,6 @@ import {
 import {
   buildShoppingAutoReplyOutcome,
   extractCheckoutNameReply,
-  withLookupDeadline,
 } from '@/ai/chat-auto-reply-shopping';
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { searchChatCatalogWithFallback } from '@/ai/chat-catalog-query';
@@ -19,6 +18,7 @@ import {
   answerSantaWishSafely,
   santaWishOutcome,
 } from '@/ai/chat-santa-wish-outcome';
+import { createChatAutoReplyBudget } from '@/ai/create-chat-auto-reply-budget';
 import { createEkaetteChatwootTools } from '@/ai/ekaette-chatwoot-tools';
 import {
   findNamedEkaetteProduct,
@@ -37,60 +37,26 @@ import {
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { loadChatwootMerchantCurrency } from '@/lib/chatwoot/merchant-currency';
-import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { isSantaModeActive } from '@/lib/chatwoot/santa-mode';
+import { tryChatwootPhoneShopping } from '@/lib/ekaette-shopping/try-chatwoot-phone-shopping';
 import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
   type ChatAutoReply,
-  type ChatComparisonCard,
-  type ChatDeliveryQuote,
-  type ChatSpecHighlight,
-  type ChatSuggestion,
   chatAutoReplySantaSchema,
   chatAutoReplySchema,
-  type checkoutNameSchema,
 } from '@/schemas/chat-auto-reply';
-import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
+import type { ChatAutoReplyResult } from './types/chat-auto-reply-result';
 
-const OVERALL_TIMEOUT_MS = 20_000;
 const MAX_AGENT_STEPS = 4;
 
-export type ChatAutoReplyProduct = {
-  name: string;
-  slug: string;
-  imageUrl?: string;
-  productPath?: string;
-  brand?: string;
-  priceLabel?: string;
-  highlight?: string;
-  currency?: string;
-  initialProduct?: ChatwootProductCard;
-  storefrontOnly?: boolean;
-};
+export type { ChatAutoReplyProduct } from './chat-auto-reply-product';
+export type { ChatAutoReplyResult } from './types/chat-auto-reply-result';
 
 // The schema type depends on the mode, so the intent is compared as text.
 const isWishIntent = (intent: string | undefined) => intent === 'wish';
-
-export type ChatAutoReplyResult =
-  | {
-      ok: true;
-      reply: ChatAutoReply;
-      santaOffers?: ChatSantaOffer[];
-      cards?: ChatAutoReplyProduct[];
-      comparisonCard?: ChatComparisonCard;
-      specHighlights?: ChatSpecHighlight[];
-      deliveryQuote?: ChatDeliveryQuote;
-      suggestions?: ChatSuggestion[];
-      checkoutName?: ReturnType<typeof checkoutNameSchema.parse>;
-      cartAction?: {
-        slug: string;
-        options: NonNullable<ChatAutoReply['cartOptions']>;
-      };
-    }
-  | { ok: false; reason: 'rate_limited' | 'unavailable' };
 
 /** Drafts the assistant's answer to one customer message under per-chat/store rate limits. */
 export async function generateChatAutoReply(input: {
@@ -98,6 +64,7 @@ export async function generateChatAutoReply(input: {
   conversationId: number;
   question: string;
   history: readonly ChatAutoReplyTurn[];
+  deadlineMs?: number;
 }): Promise<ChatAutoReplyResult> {
   // Check per-conversation before per-merchant so one chat cannot drain store quota.
   const perConversation = checkRateLimit(
@@ -114,12 +81,12 @@ export async function generateChatAutoReply(input: {
     return { ok: false, reason: 'rate_limited' };
   }
 
-  const startedAt = Date.now();
+  const budget = createChatAutoReplyBudget(input.deadlineMs);
   try {
     // The catalog search is bound to one configured store. For any other
     // store (or none) the assistant has no catalog to ground on, and "no
     // matching products" would be a false claim: hand over instead.
-    const tenant = await withLookupDeadline(resolveAgenticChatTenant());
+    const tenant = await budget.lookup(resolveAgenticChatTenant());
     if (tenant?.merchantId !== input.merchantId) {
       return { ok: false, reason: 'unavailable' };
     }
@@ -135,14 +102,11 @@ export async function generateChatAutoReply(input: {
     const openAIProvider = getOgabasseyPreferredProviders().find((provider) =>
       provider.name.startsWith('openai:')
     );
-    if (!openAIProvider) {
-      return { ok: false, reason: 'unavailable' };
-    }
-    if (awaitingCheckoutName) {
+    if (openAIProvider && awaitingCheckoutName) {
       const extracted = await extractCheckoutNameReply({
         openAIProvider,
         question: input.question,
-        overallTimeoutMs: OVERALL_TIMEOUT_MS,
+        overallTimeoutMs: budget.generationTime(),
       });
       if (
         'checkoutName' in extracted ||
@@ -151,9 +115,27 @@ export async function generateChatAutoReply(input: {
         return extracted;
       }
     }
+    // Santa also needs in-chat add to cart: never grant a price nobody can use.
+    const santa =
+      checkoutEnabled &&
+      isSantaModeActive({
+        merchantId: input.merchantId,
+        santaTenantMerchantId: tenant.merchantId,
+      });
+    if (!santa && !awaitingCheckoutName) {
+      const phone = await tryChatwootPhoneShopping({
+        tenant,
+        history: input.history,
+        question: input.question,
+        deadlineMs: budget.phoneDeadline,
+        viewOnly: !shoppingEnabled,
+      });
+      if (phone) return phone;
+    }
+    if (!openAIProvider) return { ok: false, reason: 'unavailable' };
     // A failed or stalled search throws: an outage must never reach the model
     // as "no matching products", so the caller hands over instead.
-    const [search, currency] = await withLookupDeadline(
+    const [search, currency] = await budget.lookup(
       Promise.all([
         searchChatCatalogWithFallback({
           question: input.question,
@@ -176,13 +158,6 @@ export async function generateChatAutoReply(input: {
       input.question,
       CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
     ).value;
-    // Santa also needs in-chat add to cart: never grant a price nobody can use.
-    const santa =
-      checkoutEnabled &&
-      isSantaModeActive({
-        merchantId: input.merchantId,
-        santaTenantMerchantId: tenant.merchantId,
-      });
     const namedProduct = shoppingEnabled
       ? findNamedEkaetteProduct(question, search.products)
       : undefined;
@@ -190,10 +165,11 @@ export async function generateChatAutoReply(input: {
       currency?.currency === 'NGN' &&
       checkoutEnabled &&
       (isStaging ||
-        (await isChatOxygenMerchantAvailable(
-          createAnonClient(),
-          input.merchantId
+        (await budget.lookup(
+          isChatOxygenMerchantAvailable(createAnonClient(), input.merchantId)
         )));
+    const generationBudget = budget.generationTime();
+    if (generationBudget <= 0) return { ok: false, reason: 'unavailable' };
     const modelId = openAIProvider.name.slice('openai:'.length);
     const { tools, collector } = createEkaetteChatwootTools({
       merchantId: input.merchantId,
@@ -226,7 +202,7 @@ export async function generateChatAutoReply(input: {
       prepareStep: ({ stepNumber }) =>
         stepNumber >= MAX_AGENT_STEPS - 1 ? { toolChoice: 'none' } : undefined,
       maxOutputTokens: 1000,
-      overallTimeoutMs: OVERALL_TIMEOUT_MS,
+      overallTimeoutMs: generationBudget,
       validate: (parsed) =>
         !parsed.needsHuman && parsed.reply.length === 0
           ? 'empty reply without handover'
@@ -245,23 +221,29 @@ export async function generateChatAutoReply(input: {
     ) {
       const wish = await answerSantaWishSafely(tenant, {
         ...input,
-        deadlineMs: startedAt + 24_000,
+        deadlineMs: budget.wishDeadline,
       });
       if (wish) return santaWishOutcome(object, wish);
     }
+    const researchTopic = object.researchTopic;
     if (
       shoppingEnabled &&
       namedProduct &&
       object.intent === 'details' &&
       !object.needsHuman &&
-      object.researchTopic &&
+      researchTopic &&
       collector.specHighlights.length === 0
     ) {
-      const spec = await researchEkaetteProductSpecs({
-        model: modelId,
-        topic: object.researchTopic,
-        product: namedProduct,
-      });
+      const spec = await budget
+        .request((abortSignal) =>
+          researchEkaetteProductSpecs({
+            model: modelId,
+            topic: researchTopic,
+            product: namedProduct,
+            abortSignal,
+          })
+        )
+        .catch(() => null);
       if (spec) {
         return {
           ok: true,
@@ -286,6 +268,10 @@ export async function generateChatAutoReply(input: {
       checkoutEnabled,
       canGuidePaySmallSmall,
       toolCollector: collector,
+      searchCatalog: (params) =>
+        budget.request((signal) =>
+          handleSearchProducts(params, tenant, signal)
+        ),
     });
   } catch {
     console.error('[chat-auto-reply] model failed', {

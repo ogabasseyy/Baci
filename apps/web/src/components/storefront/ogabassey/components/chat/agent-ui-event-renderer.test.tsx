@@ -242,6 +242,12 @@ describe('AgentUiEventRenderer', () => {
     expect(mocks.addToCart).toHaveBeenCalledTimes(1);
   });
 
+  it('links to live availability when the available quantity is unknown', () => {
+    render(<AgentUiEventRenderer events={[event({ stock: null })]} />);
+    expect(screen.getByRole('link', { name: 'Check availability' })).toHaveAttribute('href');
+    expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
+  });
+
   it('does not enable add-to-cart for managed products without stock', () => {
     render(<AgentUiEventRenderer events={[event({ stock: 0 })]} />);
 

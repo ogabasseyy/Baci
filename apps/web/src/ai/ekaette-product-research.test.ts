@@ -104,7 +104,7 @@ describe('researchEkaetteProduct', () => {
                     start_index: 0,
                     end_index: 54,
                     title: 'iPhone 13 Tech Specs',
-                    url: 'https://support.apple.com/en-us/111872?utm_source=test#top',
+                    url: 'https://support.apple.com/en-us/111872—specs?utm_source=test#top',
                   },
                 ],
               },
@@ -123,7 +123,7 @@ describe('researchEkaetteProduct', () => {
 
     expect(result).toEqual({
       reply:
-        'iPhone 13 supports MagSafe wireless charging up to 15W.\nSource: https://support.apple.com/en-us/111872',
+        'iPhone 13 supports MagSafe wireless charging up to 15W.\nSource: https://support.apple.com/en-us/111872%E2%80%94specs',
       confidence: 0.9,
       needsHuman: false,
       intent: 'details',
@@ -142,9 +142,21 @@ describe('researchEkaetteProduct', () => {
         { type: 'web_search', filters: { allowed_domains: ['apple.com'] } },
       ],
     });
+
+    expect(
+      await researchEkaetteProduct({
+        model: 'gpt-6-luna',
+        topic: 'MagSafe support',
+        product: makeProduct({ price: 400000, stock: 0 }),
+      })
+    ).toEqual(result);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('rejects answers whose citations point outside the manufacturer domain', async () => {
+  it.each([
+    'https://random-blog.example.com/iphone-13',
+    'https://www.samsung.com/phone-specs',
+  ])('rejects a citation outside the product’s manufacturer: %s', async (source) => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
         id: 'resp_research_2',
@@ -167,7 +179,7 @@ describe('researchEkaetteProduct', () => {
                     start_index: 0,
                     end_index: 22,
                     title: 'Random Blog',
-                    url: 'https://random-blog.example.com/iphone-13',
+                    url: source,
                   },
                 ],
               },
@@ -185,6 +197,27 @@ describe('researchEkaetteProduct', () => {
         product: makeProduct(),
       })
     ).toBeNull();
+  });
+
+  it.each([
+    ['Realme', 'realme.com'],
+    ['itel', 'itel-life.com'],
+    ['POCO', 'po.co'],
+    ['Redmi', 'mi.com'],
+  ])('searches the official manufacturer site for %s', async (brand, domain) => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ status: 'completed', output: [] })
+    );
+    await researchEkaetteProduct({
+      model: 'gpt-6-luna',
+      topic: 'camera specifications',
+      product: makeProduct({ brand, name: `${brand} QA example` }),
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[0][1].body)).tools[0].filters
+        .allowed_domains
+    ).toContain(domain);
   });
 
   it('returns null for malformed responses, missing search call, or provider failure', async () => {

@@ -1,5 +1,9 @@
 import 'server-only';
 
+import {
+  getEkaetteManufacturerDomain,
+  isEkaetteManufacturerHost,
+} from '@baci/shared/storefront';
 import { generateText } from 'ai';
 import { z } from 'zod';
 import type { ChatProductResult } from '@/ai/chat-product-result';
@@ -11,23 +15,6 @@ import type {
   ChatAutoReply,
   ekaetteSpecTopics,
 } from '@/schemas/chat-auto-reply';
-
-const MANUFACTURERS = new Map([
-  ['apple', 'apple.com'],
-  ['samsung', 'samsung.com'],
-  ['google', 'google.com'],
-  ['xiaomi', 'mi.com'],
-  ['lenovo', 'lenovo.com'],
-  ['hp', 'hp.com'],
-  ['dell', 'dell.com'],
-  ['sony', 'sony.com'],
-  ['asus', 'asus.com'],
-  ['lg', 'lg.com'],
-  ['oneplus', 'oneplus.com'],
-  ['oppo', 'oppo.com'],
-  ['tecno', 'tecno-mobile.com'],
-  ['infinix', 'infinixmobility.com'],
-]);
 
 const MODEL_QUALIFIER =
   /^(?: pro| max| plus| ultra| mini| se| lite| fe| air)\b/;
@@ -49,6 +36,13 @@ export interface EkaetteProductSpecResult {
   summary: string;
   source: string;
 }
+
+const SPEC_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SPEC_CACHE_LIMIT = 256;
+const verifiedSpecCache = new Map<
+  string,
+  { spec: EkaetteProductSpecResult; expiresAt: number }
+>();
 
 function normalizedWords(text: string) {
   return ` ${text
@@ -82,7 +76,7 @@ function sourceUrl(raw: string, domain: string) {
     url.username ||
     url.password ||
     url.port ||
-    (url.hostname !== domain && !url.hostname.endsWith(`.${domain}`))
+    !isEkaetteManufacturerHost(url.hostname, domain)
   )
     return null;
   url.search = '';
@@ -105,15 +99,29 @@ export async function researchEkaetteProductSpecs(input: {
   abortSignal?: AbortSignal;
 }): Promise<EkaetteProductSpecResult | null> {
   const { product, topic } = input;
-  const domain = MANUFACTURERS.get(product.brand?.toLowerCase() ?? '');
+  const domain = getEkaetteManufacturerDomain(product.brand);
   const openai = createOgabasseyOpenAIProvider();
   if (
     !domain ||
     !openai ||
+    input.abortSignal?.aborted ||
     !/^[\p{L}\p{N} .(),+"'&/-]{1,100}$/u.test(product.name)
   ) {
     return null;
   }
+
+  // Cache public manufacturer facts only. Listing prices and stock are
+  // verified separately on every shopping turn.
+  const cacheKey = JSON.stringify([
+    domain,
+    product.name,
+    product.slug,
+    topic,
+    input.model,
+  ]);
+  const cached = verifiedSpecCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.spec;
+  verifiedSpecCache.delete(cacheKey);
 
   try {
     const timeoutSignal = AbortSignal.timeout(9_000);
@@ -164,13 +172,22 @@ export async function researchEkaetteProductSpecs(input: {
 
     if (!source || !summary || summary.length > 700) return null;
 
-    return {
+    const spec = {
       productName: product.name,
       ...(product.slug ? { productSlug: product.slug } : {}),
       topic,
       summary,
       source,
     };
+    if (verifiedSpecCache.size >= SPEC_CACHE_LIMIT) {
+      const oldest = verifiedSpecCache.keys().next().value;
+      if (oldest !== undefined) verifiedSpecCache.delete(oldest);
+    }
+    verifiedSpecCache.set(cacheKey, {
+      spec,
+      expiresAt: Date.now() + SPEC_CACHE_TTL_MS,
+    });
+    return spec;
   } catch {
     return null;
   }

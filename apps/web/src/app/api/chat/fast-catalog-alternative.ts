@@ -1,8 +1,6 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
-import {
-  isIndependentTopic,
-  resolveOgabasseyCommerceContext,
-} from './ogabassey-commerce-context';
+import { isIndependentTopic } from './is-ogabassey-independent-topic';
+import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
 
 const REPLACEMENT =
   /\binstead\b|\brather\s+than\b|\b(?:switch|change|swap)\s+to\b|^(?:what|how)\s+about\b/i;

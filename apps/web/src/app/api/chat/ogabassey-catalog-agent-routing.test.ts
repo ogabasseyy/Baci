@@ -16,9 +16,12 @@ import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
 const baseOptions = () => ({
   abortSignal: new AbortController().signal,
   chatProvider: 'auto' as const,
-  currencyCode: 'NGN',
-  merchantName: 'Ogabassey',
-  merchantSlug: 'ogabassey',
+  tenant: {
+    currencyCode: 'NGN',
+    businessName: 'Ogabassey',
+    merchantSlug: 'ogabassey',
+    merchantId: 'merchant-a',
+  },
   messages: [
     {
       role: 'user' as const,
@@ -138,11 +141,19 @@ describe('runOgabasseyCatalogAgent routing', () => {
       });
       return { text: 'Google Pixel 9 is ₦1,450,000.' };
     });
+    const pixelOptions = baseOptions();
     const pixelResult = await runOgabasseyCatalogAgent({
-      ...baseOptions(),
+      ...pixelOptions,
       messages: [{ role: 'user', content: 'Best Pixel?' }],
     });
     expect(pixelResult?.events[0]?.products[0]?.id).toBe('pixel-9');
+    expect(mocks.createTools).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        tenant: pixelOptions.tenant,
+        signal: pixelOptions.abortSignal,
+      })
+    );
 
     mocks.generateText.mockImplementationOnce(async () => {
       reportToolResult?.('searchProducts', {

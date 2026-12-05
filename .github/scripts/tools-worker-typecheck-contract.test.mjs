@@ -74,6 +74,8 @@ test('the Quality Gate generates route types and reaches the tools, worker, and 
     '../../tools/staging/prefunded-card/treasury-snapshot-cli.test.ts',
     'tools/events/**/*.ts',
     'tools/db/**/*.ts',
+    'tools/imei-vercel-prerender-bypass.ts',
+    'tools/imei-vercel-prerender-bypass.test.ts',
     'tools/piggyvest-capture-replay/**/*.ts',
     'tools/cost/**/*.ts',
     'tools/messaging/**/*.ts',

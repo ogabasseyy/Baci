@@ -115,9 +115,13 @@ describe('Ogabassey phone response', () => {
         'ogabassey'
       );
       expect(result?.headers.get('x-baci-chat-catalog')).toBe('unavailable');
-      expect(await result?.text()).toContain(
-        'couldn’t check phone prices and stock'
+      expect(result?.headers.get('x-baci-shopping-state')).toBeNull();
+      const reply = await result?.text();
+      expect(reply).toContain('couldn’t check phone prices and stock');
+      expect(reply).toContain(
+        'Please resend the phone model and any options you want'
       );
+      expect(reply).not.toContain('try again');
     } finally {
       vi.useRealTimers();
     }
@@ -158,6 +162,9 @@ describe('Ogabassey phone response', () => {
       expect(
         stateHeader ? JSON.parse(decodeURIComponent(stateHeader)) : null
       ).toEqual(keepState ? JSON.parse(decodeURIComponent(state)) : null);
+      expect(await result?.text()).toContain(
+        keepState ? 'try again' : 'Please resend the phone model'
+      );
     } finally {
       vi.useRealTimers();
     }

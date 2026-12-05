@@ -67,12 +67,18 @@ export async function tryOgabasseyPhoneResponse(
       : undefined;
   const state = turn.state ?? retryState;
   const rich = acceptsAgentUi(request);
+  const text =
+    reply.catalogChecked === false && !state
+      ? 'I couldn’t check phone prices and stock right now. Please resend the phone model and any options you want, or open the product page.'
+      : reply.text;
 
   const response = withChatTenantHeader(
     await negotiateChatAgentUiResponse(
       request,
       new Response(
-        rich ? reply.text : formatFastCatalogText(reply, tenant.currencyCode),
+        rich
+          ? text
+          : formatFastCatalogText({ ...reply, text }, tenant.currencyCode),
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',

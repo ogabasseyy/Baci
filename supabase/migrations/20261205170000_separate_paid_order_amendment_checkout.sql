@@ -7,7 +7,7 @@ ALTER TABLE private.paid_order_amendment_config
   ALTER COLUMN checkout_capture_enabled SET DEFAULT false;
 
 COMMENT ON COLUMN private.paid_order_amendment_config.checkout_capture_enabled IS
-  'Explicit enrollment in original checkout capture. Independent of Change items admission and refund recovery.';
+  'Set false to pause new checkout capture. Change items admission and refund recovery are independent.';
 
 CREATE OR REPLACE FUNCTION public.claim_checkout_for_paid_order_amendment(
   p_order_id uuid, p_tracking_token text, p_gateway text, p_reference text,
@@ -28,11 +28,14 @@ BEGIN
   p_currency := upper(btrim(p_currency));
   SELECT merchant_id INTO v_merchant FROM public.orders WHERE id = p_order_id;
   IF NOT FOUND THEN RETURN 'untracked'; END IF;
-  SELECT paystack_integration_id,integration_wallet_checkout INTO v_integration,v_wallet_checkout
+  -- Lock the config even when disabled so a concurrent enable is observed.
+  -- Match amendment confirmation: config row, payment advisory lock, order row.
+  SELECT paystack_integration_id,integration_wallet_checkout,checkout_capture_enabled
+    INTO v_integration,v_wallet_checkout,v_capture_enabled
   FROM private.paid_order_amendment_config
-  WHERE merchant_id = v_merchant AND checkout_capture_enabled
+  WHERE merchant_id = v_merchant
   FOR SHARE;
-  v_capture_enabled := FOUND;
+  v_capture_enabled := COALESCE(v_capture_enabled,false);
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('baci_order_payment:' || p_order_id::text, 0));
   -- A pending payment inherits the claim fence under the canonical paystack gateway.
   -- paystack_no_subaccount is a claim route, and both routes persist paystack.

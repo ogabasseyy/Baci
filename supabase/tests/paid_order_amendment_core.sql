@@ -127,8 +127,8 @@ BEGIN
     reference,order_id,expected_amount_minor,currency,provider_integration_id,order_fingerprint)
   SELECT 'fixture-pending-winner',id,30000000,'NGN',987,private.paid_order_checkout_fingerprint(o)
   FROM public.orders o WHERE id = v_order;
-  PERFORM public.create_payment_transaction(v_merchant,v_order,300000,'NGN','paystack',
-    'fixture-pending-winner',0,300000,NULL,'Synthetic shopper',NULL,'{}');
+  INSERT INTO public.transactions(merchant_id,order_id,transaction_type,amount,currency,status,gateway,gateway_reference)
+  VALUES (v_merchant,v_order,'payment',300000,'NGN','pending','paystack','fixture-pending-winner');
   BEGIN
     PERFORM public.confirm_paid_order_amendment(v_order,v_request);
     RAISE EXCEPTION 'pending payment did not block confirmation';

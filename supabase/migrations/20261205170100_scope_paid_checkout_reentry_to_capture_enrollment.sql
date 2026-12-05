@@ -237,6 +237,12 @@ BEGIN
     RETURN v_existing_id;
   END IF;
 
+  -- A bound reference can resume an existing payment after a webhook wins the
+  -- race. Only capture reconciliation may classify a binding without a payment.
+  IF lower(trim(COALESCE(v_order_current_payment_status, ''))) = 'paid' THEN
+    RAISE EXCEPTION 'paid_order_capture_requires_reconciliation';
+  END IF;
+
   INSERT INTO public.transactions (
     merchant_id,
     order_id,

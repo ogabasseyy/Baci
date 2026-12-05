@@ -105,6 +105,13 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'amendment_payment_open' THEN RAISE; END IF;
   END;
+  BEGIN
+    PERFORM public.create_payment_transaction(v_merchant,v_stale,300000,'NGN','paystack',
+      v_stale_ref,1000,299000,'fixture-shopper@example.invalid','Synthetic shopper');
+    RAISE EXCEPTION 'initializer created a pending payment on a paid order before reconciliation';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'paid_order_capture_requires_reconciliation' THEN RAISE; END IF;
+  END;
   v_capture := v_capture || jsonb_build_object('reference',v_stale_ref,'id',346);
   FOR i IN 1..2 LOOP
     IF public.resolve_paid_order_checkout_capture(v_stale_ref,v_capture,100000)->>'outcome'

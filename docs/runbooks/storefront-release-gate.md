@@ -62,6 +62,20 @@ with `testflight_only` enabled. This manual option uploads the signed build to
 TestFlight without submitting it for App Review. Tag pushes always attempt
 App Review submission, but the submit lane can skip when the App Store version
 slot is occupied.
+
+If a build fails because the profile lacks production App Attest, run
+"iOS Storefront Signing Profile" from `main` and verify its result before
+retrying the build. The refresh and builds use the same Match branch
+(`OGABASSEY_MATCH_GIT_BRANCH`, default `master`).
+The refresh uses its own concurrency group to serialize profile writes.
+Fastlane checks the distribution certificate during read-only Match preflight.
+The profile refresh disables certificate renewal. For the profile
+repair, install a temporary write-enabled deploy key on the Match repository
+and store its private half in the `ios-storefront-signing` environment as
+`OGABASSEY_MATCH_PROFILE_WRITE_KEY`. Once the refresh finishes, remove both the
+deploy key and its environment secret. Verify the profile before retrying the
+release.
+
 The automatic build number uses the workflow run number plus the configured
 base, so a TestFlight-only build consumes a number and gaps are expected. A
 tag build number must exceed every previously uploaded build, including these

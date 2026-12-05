@@ -7,6 +7,7 @@ RELEASE_WORKFLOW_FILE = "ios-release.yml"
 # The step of that workflow whose success means the build reached TestFlight.
 RELEASE_UPLOAD_STEP = "Fastlane release"
 OTA_CONFIRM_STEP = "Publish and confirm Expo production delivery"
+NO_CHANGES_STEP = "Verified no Admin changes"
 RELEASE_JOBS_PER_PAGE = 100
 RELEASE_RUNS_PER_PAGE = 100
 # How that workflow names a run's build: <major>.<minor>.<run number + offset>.
@@ -51,14 +52,14 @@ end
 # The latest release from main. The release workflow withholds anything older as
 # stale, so only this run's build may be sent. Manual runs are left out, as a
 # normal release leaves them on TestFlight. Older pages are read until a push to
-# main with a native release turns up. An intentional OTA-only run has no
-# native build and does not supersede a pending TestFlight upload.
+# main with a native release turns up. An intentionally skipped native build
+# does not supersede a pending TestFlight upload.
 def latest_main_release_run(runs)
   page = 1
   until runs.empty?
     latest = runs.select { |run| main_push?(run) }
       .sort_by { |run| -run["run_number"] }
-      .find { |run| !ota_only_release?(run) }
+      .find { |run| !intentionally_skipped_native_release?(run) }
     return latest if latest
 
     page += 1
@@ -73,9 +74,8 @@ def release_setting(workflow, line, name, run)
 end
 
 # The version and build number that run gave its upload. Both settings are read
-# from the workflow as it stood at its commit: either may have changed since,
-# and a change to the workflow alone starts no release. A push cannot override
-# the number. Apple tells builds apart by version and number together.
+# from the workflow as it stood at its commit. A push cannot override the
+# number. Apple identifies these builds by version and number together.
 def released_build(run)
   file = github_api("contents/.github/workflows/#{RELEASE_WORKFLOW_FILE}?ref=#{run['head_sha']}")
   workflow = file.fetch("content").unpack1("m")
@@ -106,7 +106,7 @@ def release_jobs(run)
   end
 end
 
-def ota_only_release?(run)
+def intentionally_skipped_native_release?(run)
   return false unless run["conclusion"] == "success"
 
   jobs = release_jobs(run)
@@ -115,7 +115,8 @@ def ota_only_release?(run)
     native_jobs.all? { |job| job["conclusion"] == "skipped" } &&
     jobs.any? do |job|
       job["conclusion"] == "success" && job.fetch("steps", []).any? do |step|
-        step["name"] == OTA_CONFIRM_STEP && step["conclusion"] == "success"
+        [OTA_CONFIRM_STEP, NO_CHANGES_STEP].include?(step["name"]) &&
+          step["conclusion"] == "success"
       end
     end
 end

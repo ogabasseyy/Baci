@@ -37,7 +37,7 @@ on:
         required: false
     outputs:
       skip_native:
-        value: ${{ jobs.publish.outputs.skip_native }}
+        value: ${{ jobs.check.outputs.skip_native || jobs.publish.outputs.skip_native }}
 
 permissions:
   contents: read
@@ -54,6 +54,7 @@ jobs:
       ADMIN_STORE_BASELINE: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_STORE_BASELINE || inputs.platform == 'android' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
     outputs:
       eligible: ${{ steps.verify.outputs.eligible }}
+      skip_native: ${{ steps.verify.outputs.skip_native }}
       version: ${{ steps.verify.outputs.version }}
       build_number: ${{ steps.verify.outputs.build_number }}
       runtime: ${{ steps.verify.outputs.runtime }}
@@ -106,6 +107,10 @@ jobs:
           ADMIN_VERIFIED_RELEASE_RUN: ${{ steps.release-run.outputs.release_run }}
           ADMIN_STORE_FINGERPRINT_DIR: ${{ runner.temp }}/admin-public-store-fingerprint
         run: node .github/scripts/admin-native-release-gate.mjs "$ADMIN_RELEASE_PLATFORM"
+
+      - name: Verified no Admin changes
+        if: steps.verify.outputs.skip_native == 'true'
+        run: echo 'The current store build covers the Admin source for this platform.'
 
   publish:
     needs: check

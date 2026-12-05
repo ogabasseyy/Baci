@@ -70,7 +70,16 @@ export function readExport(directory, platform) {
   };
 }
 
-function matchesArtifact(manifest, runtime, artifact) {
+function matchesArtifact(manifest, runtime, artifact, nativeToken) {
+  // Check the whole metadata for the token even if a plugin changes its shape.
+  if (
+    nativeToken &&
+    JSON.stringify(manifest?.extra)?.includes(
+      JSON.stringify(nativeToken).slice(1, -1),
+    )
+  ) {
+    return false;
+  }
   const plugins = manifest?.extra?.expoClient?.plugins;
   const hasNativeAppSecret =
     Array.isArray(plugins) &&
@@ -102,10 +111,11 @@ export async function releaseAdminOta({
   publish,
   wait = delay,
   onVerified,
+  nativeToken,
 }) {
   const existing = await getManifest();
   if (!(await stillEligible())) return false;
-  if (matchesArtifact(existing, runtime, artifact)) return true;
+  if (matchesArtifact(existing, runtime, artifact, nativeToken)) return true;
 
   let update;
   try {
@@ -131,7 +141,7 @@ export async function releaseAdminOta({
     });
     if (
       (!update || live?.id === update.id) &&
-      matchesArtifact(live, runtime, artifact)
+      matchesArtifact(live, runtime, artifact, nativeToken)
     ) {
       onVerified?.(live.id);
       return stillEligible();
@@ -185,10 +195,10 @@ if (import.meta.main) {
           runtime: store.runtime,
           candidate,
           artifact,
+          nativeToken: process.env.ADMIN_TIKTOK_APP_SECRET?.trim(),
           stillEligible: async () =>
-            !(
-              await checkCandidate(platform, candidate, storeValue)
-            ).reason && (await isCurrentMain(candidate)),
+            Boolean((await checkCandidate(platform, candidate, storeValue)).version) &&
+            (await isCurrentMain(candidate)),
           getManifest: () => getProductionManifest(platform, store.runtime),
           onVerified: (id) => {
             verifiedUpdate = id;

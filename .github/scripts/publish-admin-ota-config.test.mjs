@@ -36,7 +36,7 @@ test('the production workflow gates publishing and native suppression on the ver
   assert.match(workflow, /if: needs.check.outputs.eligible == 'true'/);
   assert.match(
     workflow,
-    /value: \x24\{\{ jobs.publish.outputs.skip_native \}\}/,
+    /value: \x24\{\{ jobs.check.outputs.skip_native \|\| jobs.publish.outputs.skip_native \}\}/,
   );
   assert.match(
     workflow,

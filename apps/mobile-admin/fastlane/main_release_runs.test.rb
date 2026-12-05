@@ -39,6 +39,25 @@ class MainReleaseRunsTest < Minitest::Test
     latest = main_run(42, "failure")
     assert_equal latest, latest_main_release_run([latest, main_run(41, "success")])
   end
+
+  def test_unchanged_release_does_not_hide_an_existing_native_upload
+    @job_responses = {
+      "actions/runs/41/jobs?filter=all&per_page=100" => {
+        "jobs" => [{ "name" => "Build IPA & Submit to App Store Connect", "conclusion" => "success" }]
+      },
+      "actions/runs/42/jobs?filter=all&per_page=100" => {
+        "jobs" => [
+          { "name" => "nested release check", "conclusion" => "success", "steps" => [
+            { "name" => "Verified no Admin changes", "conclusion" => "success" }
+          ] },
+          { "name" => "Build IPA & Submit to App Store Connect", "conclusion" => "skipped" }
+        ]
+      }
+    }
+    previous = main_run(41, "success")
+    assert_equal previous, latest_main_release_run([main_run(42, "success"), previous])
+  end
+
   def test_scan_includes_uploads_beyond_the_first_page
     @job_responses = {
       "actions/runs/42/jobs?filter=all&per_page=100" => { "jobs" => Array.new(100) { {} } },

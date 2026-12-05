@@ -158,6 +158,20 @@ test('does not reuse matching bytes from any native plugin exposing an app secre
   }
 });
 
+test('refuses the native SDK token anywhere in public manifest metadata', async () => {
+  const legacy = {
+    ...matchingManifest,
+    extra: { integration: { config: ['prefix-fixture-sdk-value-suffix'] } },
+  };
+  const manifests = [legacy, matchingManifest];
+  const result = release({
+    getManifest: async () => manifests.shift(),
+    nativeToken: 'fixture-sdk-value',
+  });
+  assert.equal(await result.result, true);
+  assert.deepEqual(result.calls, ['publish']);
+});
+
 test('stale main or store baseline cannot publish', async () => {
   const result = release({ stillEligible: async () => false });
   assert.equal(await result.result, false);

@@ -183,10 +183,12 @@ export async function checkCandidate(platform, candidate, storeValue) {
   if (!platforms.has(platform) || candidate !== gitHead('HEAD')) {
     return { reason: 'The checkout does not match the release candidate.' };
   }
-  if (
-    plan({ platform: platforms.get(platform), candidate, storeValue })
-      .status !== 'OTA candidate'
-  ) {
+  const { status } = plan({
+    platform: platforms.get(platform),
+    candidate,
+    storeValue,
+  });
+  if (!['OTA candidate', 'No Admin changes'].includes(status)) {
     return {
       reason:
         'The cumulative changes from the store build require native review.',
@@ -197,6 +199,14 @@ export async function checkCandidate(platform, candidate, storeValue) {
       reason:
         'The recorded build could not be confirmed as the current public store build.',
     };
+  }
+  // A previously published OTA can still override the store binary. Export
+  // the candidate in that case so reverting to the embedded source can ship.
+  if (
+    status === 'No Admin changes' &&
+    !(await getProductionManifest(platform, store.runtime))
+  ) {
+    return { noChanges: true };
   }
   const [, version, number] = /^(\d+\.\d+\.\d+) \(([1-9][0-9]*)\)$/.exec(
     store.storeBuild,
@@ -253,15 +263,18 @@ if (import.meta.main && process.argv[2] === 'release-run') {
   } catch {
     result = { reason: 'The release evidence could not be verified.' };
   }
-  const summary = result.reason
-    ? `Native build required. ${result.reason}`
-    : 'Store baseline verified. Checking the candidate fingerprint before exporting the OTA.';
+  let summary =
+    'Store baseline verified. Checking the candidate fingerprint before exporting the OTA.';
+  if (result.reason) summary = `Native build required. ${result.reason}`;
+  else if (result.noChanges)
+    summary = 'The verified public build already contains the Admin changes.';
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
   if (process.env.GITHUB_OUTPUT) {
-    const outputs = result.reason
-      ? 'eligible=false\n'
-      : `eligible=true\nversion=${result.version}\nbuild_number=${result.number}\nruntime=${result.runtime}\n`;
+    let outputs = 'eligible=false\n';
+    if (result.noChanges) outputs += 'skip_native=true\n';
+    else if (!result.reason)
+      outputs = `eligible=true\nversion=${result.version}\nbuild_number=${result.number}\nruntime=${result.runtime}\n`;
     appendFileSync(process.env.GITHUB_OUTPUT, outputs);
   }
   process.stdout.write(summary + '\n');

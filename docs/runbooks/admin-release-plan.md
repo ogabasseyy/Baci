@@ -18,6 +18,8 @@ In **Settings → Secrets and variables → Actions → Variables**, set `ADMIN_
 
 Advance a baseline once the build is available on the public store track you are targeting. The iOS gate verifies the Nigerian App Store, so visibility in that storefront is required. The Android gate verifies the live Google Play production track. An upload to TestFlight or Play Console alone is insufficient evidence. If a record is missing, malformed, or the commit is outside the candidate history, that platform reports **Unknown**.
 
+The iOS OTA gate checks the Nigerian rollout. If another region receives the version first, the native fallback stays available until the Nigerian listing advances.
+
 Record the release run link and the public store version when updating either variable. CI takes the native path if the linked artifact expires, goes missing, or conflicts with the recorded baseline.
 
 Both release workflows use the build number as the patch component of the store version. Keep that convention for automatic OTA eligibility. The public App Store lookup exposes only the version, so CI uses the patch to identify the exact build.
@@ -43,3 +45,5 @@ Store an Expo publishing token as the GitHub Actions secret `ADMIN_EAS_UPDATE_TO
 Once a native release with a captured fingerprint is live and recorded, each eligible push to `main` can publish for iOS and Android independently. CI checks the cumulative source changes, confirms the public store baseline, and calculates the candidate's Expo fingerprint with the matching release version and native build inputs. When they match, CI exports one platform and publishes that exact export to the Expo production channel. It checks the returned update and the live bundle and asset hashes before skipping a native build.
 
 CI reuses an identical export already live for this runtime. An unavailable or stale baseline, missing token, mismatched fingerprint, or unconfirmed update keeps the native path available. Release tags and manual native runs are unaffected. Look at **Admin Production OTA Gate** in the native release run for the decision.
+
+If the verified store build already covers the candidate and Expo has no active OTA for its runtime, CI skips both release paths. An active OTA sends the candidate through the export and verification path so a revert back to the store binary's source can still reach users.

@@ -4,7 +4,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 const REFERENCE =
   /\b(?:it|them|they|both|each|(?:that|this|which) (?:one|phone)|(?:first|second|former|latter)(?: (?:one|phone|option|model))?)\b/gi;
 const BETWEEN =
-  /^(?:[\s,/:+–-]*\b(?:a|an|the|apple|and|or|but|in|with|on|is|are|that|must|should|be|has|have|available|come|comes|stock|only|please|storage|colou?rs?|condition|capacity|version|option|finish|of)\b)*[\s,/:+–-]*$/i;
+  /^(?:[\s,/:+–-]*\b(?:a|an|the|apple|and|or|but|in|with|on|is|are|that|must|should|be|has|have|available|come|comes|stock|only|please|storage|colou?rs?|condition|capacity|version|option|finish|of|preferably|ideally|(?:i|we)(?:\s+(?:want|need|prefer)|(?:\s+would|['’]d)\s+(?:like|prefer)))\b)*[\s,/:+–-]*$/i;
 const AFTER =
   /^(?:(?:\s+(?:in|with)\b)?\s*(?:[.,!?;:]|$)|\s+(?:and|or|but|thanks|please|instead|now|today|currently|in stock|available|(?:of )?storage|capacity|version|variant|finish|colou?rs?|condition|under|below|within|cost|price)\b)/i;
 const STANDALONE =

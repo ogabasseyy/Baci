@@ -8,6 +8,13 @@ it.each([
   ['Show me color: deep purple iPhone 14 Pro Max', ['deep purple']],
   ['iPhone 15 color: red or color: blue', ['red', 'blue']],
   ['Show me iPhone 15, but not color: red or color: blue', []],
+  ['Show me an iPhone 15, but I prefer red', ['red']],
+  ['Show me an iPhone 15, preferably red', ['red']],
+  ['Show me an iPhone 15, and I’d prefer blue', ['blue']],
+  ['Show me an iPhone 15, ideally blue', ['blue']],
+  ['Show me an iPhone 15, but I would like red', ['red']],
+  ['Show me an iPhone 15, and I want blue', ['blue']],
+  ['On the iPhone 15, I prefer red flags to be obvious', []],
 ])('scopes explicit finishes to the supplied values in %s', (text, colors) => {
   expect(parseRequestedPhoneOptions(text).colors).toEqual(colors);
 });

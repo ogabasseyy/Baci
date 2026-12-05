@@ -75,6 +75,7 @@ import { routeAdminControlState } from './route-admin-control-state';
 import { routeEdgePlayerCheckIn } from './route-edge-player-check-in';
 import { routePlayerPassTokenClaim } from './route-player-pass-token-claim';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
+import { rankProjectionStartSchema } from './schemas/rank-projection-start';
 import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
@@ -593,12 +594,16 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
         request.method === 'POST' &&
         url.pathname === '/internal/start-projection'
       ) {
-        const body = await readJsonBody<{
-          eventId: string;
-          merchantId: string;
-          startsAtMs: number;
-          endsAtMs: number;
-        }>(request);
+        const parsed = rankProjectionStartSchema.safeParse(
+          await readJsonBody<unknown>(request)
+        );
+        if (!parsed.success)
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'Invalid rank projection initialization',
+            400
+          );
+        const body = parsed.data;
         this.engine.initializeEventTenant(body.eventId, body.merchantId);
         await this.projection?.schedule(body.eventId, body);
         return jsonResponse({ ok: true });

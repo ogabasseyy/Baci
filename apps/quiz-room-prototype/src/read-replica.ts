@@ -38,14 +38,24 @@ function readSource(env: Sources, read: ReplicaRead) {
     });
 }
 
+interface ReplicaResponse {
+  body: string;
+  status: number;
+  contentType: string | null;
+}
+
+function responseFromReplica({ body, status, contentType }: ReplicaResponse) {
+  return new Response(body, {
+    status,
+    headers: contentType ? { 'Content-Type': contentType } : undefined,
+  });
+}
+
 // Each replica only retains its most recent successful response. Cold requests to
 // the same replica/version await one source read; failures can retry immediately.
 export class QuizReadReplicaDO extends DurableObject<Sources> {
-  private pending = new Map<
-    string,
-    Promise<{ body: string; status: number }>
-  >();
-  private latest?: { key: string; body: string; expires: number };
+  private pending = new Map<string, Promise<ReplicaResponse>>();
+  private latest?: ReplicaResponse & { key: string; expires: number };
   async fetch(request: Request) {
     const read = (await request.json()) as ReplicaRead;
     const key = JSON.stringify([
@@ -59,20 +69,23 @@ export class QuizReadReplicaDO extends DurableObject<Sources> {
       read.control?.sourceConfirmedAtMs,
     ]);
     if (this.latest?.key === key && Date.now() < this.latest.expires)
-      return new Response(this.latest.body);
+      return responseFromReplica(this.latest);
     let work = this.pending.get(key);
     if (!work) {
       work = this.fill(key, read).finally(() => this.pending.delete(key));
       this.pending.set(key, work);
     }
-    const { body, status } = await work;
-    return new Response(body, { status });
+    return responseFromReplica(await work);
   }
   private async fill(key: string, read: ReplicaRead) {
     const res = await readSource(this.env, read);
-    const body = await res.text();
-    if (res.ok) this.latest = { key, body, expires: Date.now() + 1000 };
-    return { body, status: res.status };
+    const response = {
+      body: await res.text(),
+      status: res.status,
+      contentType: res.headers.get('Content-Type'),
+    };
+    if (res.ok) this.latest = { ...response, key, expires: Date.now() + 1000 };
+    return response;
   }
 }
 export function readViaReplica(

@@ -51,6 +51,11 @@ it('coalesces ranking work and stops polling after a terminal source confirmatio
     control,
     refresh
   );
+  await expect(
+    alarm.schedule('event', { startsAtMs: 50_000, endsAtMs: 20_000 })
+  ).rejects.toThrow();
+  expect(storage.put).not.toHaveBeenCalled();
+  expect(atMs).toBeNull();
   await alarm.schedule('event', { startsAtMs: 20_000, endsAtMs: 50_000 });
   now++;
   await alarm.schedule('event');

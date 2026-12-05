@@ -51,11 +51,16 @@ it('collapses simultaneous cold reads for the same replica and retries origin fa
   const readers = await Promise.all(
     Array.from({ length: 32 }, () => replica.fetch(request()))
   );
+  expect(
+    readers.every((r) => r.headers.get('Content-Type') === 'application/json')
+  ).toBe(true);
   expect(await Promise.all(readers.map((r) => r.json()))).toEqual(
     Array.from({ length: 32 }, () => ({ ok: true }))
   );
   expect(fetch).toHaveBeenCalledTimes(2);
-  expect((await replica.fetch(request())).status).toBe(200);
+  const warm = await replica.fetch(request());
+  expect(warm.status).toBe(200);
+  expect(warm.headers.get('Content-Type')).toBe('application/json');
   expect(fetch).toHaveBeenCalledTimes(2);
   clock.mockReturnValue(2000);
   expect((await replica.fetch(request())).status).toBe(200);

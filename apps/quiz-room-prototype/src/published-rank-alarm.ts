@@ -5,6 +5,7 @@ import type { PublishedRankPublisher } from './published-rank-publisher';
 import { rankProjectionPolling } from './rank-projection-polling';
 import { RankProjectionReplicaError } from './rank-projection-transfer';
 import { assertReadSourceFresh } from './read-fanout';
+import { rankProjectionTimingSchema } from './schemas/rank-projection-start';
 
 const PROJECTION_COALESCE_MS = 5_000;
 const PROJECTION_DRAIN_MS = 250;
@@ -78,6 +79,7 @@ export class PublishedRankAlarm {
     eventId: string,
     timing?: { startsAtMs: number; endsAtMs: number }
   ) {
+    if (timing) rankProjectionTimingSchema.parse(timing);
     const previous = await this.readEvent();
     if (previous && previous.eventId !== eventId)
       throw new Error('Quiz rank projection event changed');

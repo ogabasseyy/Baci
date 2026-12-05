@@ -117,3 +117,30 @@ it.each([
     storage.close();
   }
 });
+
+it.each([
+  { startsAtMs: 2, endsAtMs: 1 },
+  { startsAtMs: 1, endsAtMs: 1 },
+  { startsAtMs: 1, endsAtMs: '2' },
+  { startsAtMs: 1, endsAtMs: null },
+])('rejects malformed internal projection timing before writing tenant or alarm ($startsAtMs, $endsAtMs)', async (timing) => {
+  const initializeEventTenant = vi.fn();
+  const schedule = vi.fn();
+  const rank: LiveRankIndexDO = Object.assign(
+    Object.create(LiveRankIndexDO.prototype),
+    { engine: { initializeEventTenant }, projection: { schedule } }
+  );
+  const result = await rank.fetch(
+    new Request('https://rank.internal/internal/start-projection', {
+      method: 'POST',
+      body: JSON.stringify({
+        eventId: 'event',
+        merchantId: 'merchant',
+        ...timing,
+      }),
+    })
+  );
+  expect(result.status).toBe(400);
+  expect(initializeEventTenant).not.toHaveBeenCalled();
+  expect(schedule).not.toHaveBeenCalled();
+});

@@ -10,12 +10,31 @@ import {
   readSavingsDeviceProduct,
   resolveSavingsDeviceSelection,
 } from '@/lib/customer-savings-device';
+import { logger } from '@/lib/logger';
 import { customerSavingsGoalDeviceSwapSchema } from '@/schemas/customer-savings';
 import {
   mapSavingsRpcErrorStatus,
   toSavingsRouteNumber,
   toSavingsRpcError,
 } from '../route-helpers';
+
+const swapFailureMessage = 'Failed to swap savings device';
+type SwapFailureStage =
+  | 'authenticate'
+  | 'validate_request'
+  | 'resolve_context'
+  | 'read_settings'
+  | 'read_device'
+  | 'swap_rpc'
+  | 'swap_response';
+
+function reportSwapFailure(stage: SwapFailureStage, sqlState?: string) {
+  logger.error({
+    message: swapFailureMessage,
+    stage,
+    ...(sqlState && /^[0-9A-Z]{5}$/.test(sqlState) && { code: sqlState }),
+  });
+}
 
 function readDeviceSwapRpcRow(data: unknown) {
   const row = Array.isArray(data) ? data[0] : null;
@@ -32,6 +51,7 @@ function readDeviceSwapRpcRow(data: unknown) {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  let stage: SwapFailureStage = 'authenticate';
   try {
     const auth = await authenticateApiRequest(request);
     if (auth.error || !auth.user || !auth.supabase) {
@@ -41,6 +61,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    stage = 'validate_request';
     const { valid: csrfValid, response: csrfResponse } =
       await checkCsrfProtection(request);
     if (!csrfValid) {
@@ -68,6 +89,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    stage = 'resolve_context';
     const resolved = await resolveCustomerSavingsContext({
       identifiers: parsed.data,
       supabase: auth.supabase,
@@ -77,6 +99,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return resolved.response;
     }
 
+    stage = 'read_settings';
     const featureSettings = await getCustomerSavingsFeatureSettings({
       customerId: resolved.customer.id,
       merchantId: resolved.merchant.id,
@@ -92,6 +115,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    stage = 'read_device';
     const product = await readSavingsDeviceProduct({
       merchantId: resolved.merchant.id,
       productId: parsed.data.productId,
@@ -118,6 +142,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    stage = 'swap_rpc';
     const { data, error } = await resolved.supabase.rpc(
       'swap_customer_savings_goal_device',
       {
@@ -150,26 +175,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         rpcError?.code
       );
       if (status === 500) {
-        console.error('Failed to swap savings device', error);
+        reportSwapFailure(stage, rpcError?.code);
+        return NextResponse.json(
+          { code: 'SAVINGS_DEVICE_SWAP_FAILED', error: swapFailureMessage },
+          { status }
+        );
       }
       return NextResponse.json(
         {
           code: rpcError?.code ?? 'SAVINGS_DEVICE_SWAP_FAILED',
-          error:
-            status === 500
-              ? 'Failed to swap savings device'
-              : (rpcError?.message ?? 'Failed to swap savings device'),
+          error: rpcError?.message ?? swapFailureMessage,
         },
         { status }
       );
     }
 
+    stage = 'swap_response';
     const row = readDeviceSwapRpcRow(data);
     if (!row) {
-      return NextResponse.json(
-        { error: 'Failed to swap savings device' },
-        { status: 500 }
-      );
+      reportSwapFailure(stage);
+      return NextResponse.json({ error: swapFailureMessage }, { status: 500 });
     }
 
     return NextResponse.json({
@@ -180,10 +205,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       targetAmount: toSavingsRouteNumber(row.target_amount),
     });
   } catch (error) {
-    console.error('Failed to swap savings device', error);
-    return NextResponse.json(
-      { error: 'Failed to swap savings device' },
-      { status: 500 }
-    );
+    reportSwapFailure(stage, toSavingsRpcError(error)?.code);
+    return NextResponse.json({ error: swapFailureMessage }, { status: 500 });
   }
 }

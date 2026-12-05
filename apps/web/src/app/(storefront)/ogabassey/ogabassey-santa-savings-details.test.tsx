@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OgabasseySantaSavingsDetails } from './ogabassey-santa-savings-details';
 
@@ -44,10 +45,27 @@ describe('Ogabassey Santa Savings details', () => {
     );
   });
 
-  it('shows enrollment as open at midnight Lagos on December 7', () => {
+  it('server-renders the current enrollment phase before hydration', () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-06T23:00:00Z'));
+    vi.setSystemTime(new Date('2026-12-05T09:00:00Z'));
+
+    const html = renderToString(<OgabasseySantaSavingsDetails pathPrefix="" />);
+
+    expect(html).toContain(
+      'Enrollment opens at midnight on December 7, Lagos time.'
+    );
+    expect(html).toContain('How to join when enrollment opens');
+  });
+
+  it('updates the mounted page when enrollment opens at midnight Lagos on December 7', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-06T22:59:59Z'));
     render(<OgabasseySantaSavingsDetails pathPrefix="/ogabassey" />);
+
+    expect(
+      screen.getByRole('heading', { name: 'How to join when enrollment opens' })
+    ).toBeVisible();
+    act(() => vi.advanceTimersByTime(1_000));
 
     expect(screen.getByRole('heading', { name: 'How to join' })).toBeVisible();
     expect(screen.getByText(/^New shoppers can join\./)).toBeVisible();
@@ -59,10 +77,13 @@ describe('Ogabassey Santa Savings details', () => {
     ).toHaveAttribute('href', '/ogabassey/black-friday#wishes');
   });
 
-  it('keeps existing plans accessible from the public Savings page after closure', () => {
+  it('updates the mounted page at closure and keeps existing plans accessible', () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-25T23:00:00Z'));
+    vi.setSystemTime(new Date('2026-12-25T22:59:59Z'));
     render(<OgabasseySantaSavingsDetails pathPrefix="" />);
+
+    expect(screen.getByRole('heading', { name: 'How to join' })).toBeVisible();
+    act(() => vi.advanceTimersByTime(1_000));
 
     expect(screen.getByText(/challenge has ended/i)).toBeVisible();
     expect(

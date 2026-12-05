@@ -122,6 +122,8 @@ jobs:
           apps/web/src/app/(storefront)/ogabassey/ogabassey-home-dynamic-content.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-details.test.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-details.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-enrollment.test.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-enrollment.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-wish-info.test.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-wish-info.tsx
           apps/web/src/app/(storefront)/storefront-chat.css
@@ -139,6 +141,8 @@ jobs:
           apps/web/src/components/storefront/ogabassey/components/chat/holiday-chat-link.test.tsx
           apps/web/src/components/storefront/ogabassey/components/chat/holiday-chat-link.tsx
           apps/web/src/components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx
+          apps/web/src/components/storefront/ogabassey/subscribe-to-santa-holiday-clock.test.ts
+          apps/web/src/components/storefront/ogabassey/subscribe-to-santa-holiday-clock.ts
           apps/web/src/components/storefront/ogabassey/use-santa-holiday-state.test.ts
           apps/web/src/components/storefront/ogabassey/use-santa-holiday-state.ts
           apps/web/src/components/storefront/santa-chat/chat-input.test.tsx

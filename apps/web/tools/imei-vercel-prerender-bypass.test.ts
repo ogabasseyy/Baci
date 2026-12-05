@@ -1,15 +1,99 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  configureImeiVercelPrerenderBypass,
   verifyImeiVercelPrerenderBypass,
-  withImeiVercelPrerenderBypass,
 } from './imei-vercel-prerender-bypass';
 
-const existing = {
-  name: 'Framework metadata',
-  hasAll: [{ type: 'request.header', key: 'user-agent' }],
+const documents = [
+  'imei-check',
+  'imei-check/sim-lock',
+  'imei-check/blacklist',
+  'imei-check/phone-model',
+  'imei-check/icloud',
+  'imei-check/samsung',
+  'imei-check/tecno-infinix-itel',
+];
+const prerender = {
+  expiration: 300,
+  fallback: 'page.html',
+  initialHeaders: { 'x-nextjs-prerender': '1' },
+  experimentalBypassFor: [
+    { type: 'header', key: 'user-agent', value: 'Googlebot' },
+  ],
+  allowHeader: ['host', 'x-matched-path'],
 };
 
 describe('Ogabassey IMEI Vercel prerender bypass', () => {
+  it('updates only the seven document artifacts and preserves framework behavior', () => {
+    const output = mkdtempSync(join(tmpdir(), 'imei-vercel-'));
+    const artifacts = documents.map((doc) =>
+      join(output, 'functions', 'ogabassey.com', `${doc}.prerender-config.json`)
+    );
+    const flight = join(
+      output,
+      'functions',
+      'ogabassey.com',
+      'imei-check.rsc.prerender-config.json'
+    );
+    try {
+      const original = JSON.stringify(prerender);
+      for (const path of [...artifacts, flight]) {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, original);
+      }
+
+      rmSync(artifacts[0]);
+      expect(() => configureImeiVercelPrerenderBypass(output)).toThrow(
+        'ENOENT'
+      );
+      expect(readFileSync(artifacts[1], 'utf8')).toBe(original);
+      writeFileSync(artifacts[0], original);
+
+      expect(configureImeiVercelPrerenderBypass(output)).toBe(7);
+      expect(configureImeiVercelPrerenderBypass(output)).toBe(7);
+      expect(readFileSync(flight, 'utf8')).toBe(original);
+
+      const configs = artifacts.map((path) =>
+        JSON.parse(readFileSync(path, 'utf8'))
+      );
+      const [patched] = configs;
+      for (const config of configs) {
+        expect(config).toEqual(patched);
+      }
+      expect(patched).toMatchObject({
+        ...prerender,
+        experimentalBypassFor: [
+          prerender.experimentalBypassFor[0],
+          { type: 'header', key: 'cookie', value: expect.any(String) },
+        ],
+      });
+
+      const cookie = new RegExp(patched.experimentalBypassFor[1].value);
+      expect(
+        cookie.test('theme=dark; sb-project-auth-token.0=test-value')
+      ).toBe(true);
+      expect(cookie.test('supabase-auth-token=test-value')).toBe(true);
+      expect(cookie.test('supabase-auth-token.1=test-value')).toBe(true);
+      expect(cookie.test('theme=dark')).toBe(false);
+      expect(
+        cookie.test('sb-project-auth-token-code-verifier=test-value')
+      ).toBe(false);
+      expect(cookie.test('sb-project-auth-token=; theme=dark')).toBe(false);
+      expect(cookie.test('theme=sb-project-auth-token=test-value')).toBe(false);
+    } finally {
+      rmSync(output, { recursive: true, force: true });
+    }
+  });
+
   it('rejects Vercel prerender reuse even when both privacy headers pass', async () => {
     const fetchDocument: typeof fetch = async (_url, options) => {
       const signed = new Headers(options?.headers).has('cookie');
@@ -26,73 +110,22 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
     ).rejects.toThrow('Vercel HIT');
   });
 
-  it('adds an auth-only rule without changing existing Vercel routes or rules', () => {
-    const config = {
-      version: 3,
-      routes: [{ handle: 'filesystem' }],
-      afterCacheBypass: [existing],
+  it('checks anonymous and signed-in responses on all seven URLs', async () => {
+    const checked: string[] = [];
+    const fetchDocument: typeof fetch = async (url, options) => {
+      const signed = new Headers(options?.headers).has('cookie');
+      if (signed) checked.push(String(url));
+      return new Response(null, {
+        headers: {
+          'cache-control': signed ? 'private, no-store' : 'public, max-age=0',
+          'cf-cache-status': signed ? 'DYNAMIC' : 'HIT',
+          'x-vercel-cache': signed ? 'BYPASS' : 'HIT',
+        },
+      });
     };
-    const updated = withImeiVercelPrerenderBypass(config);
-    const [rule] = updated.afterCacheBypass;
-    expect(updated.routes).toEqual(config.routes);
-    expect(updated.afterCacheBypass.slice(1)).toEqual([existing]);
-    expect(withImeiVercelPrerenderBypass(updated)).toEqual(updated);
-
-    expect(rule.hasAll).toEqual([
-      {
-        type: 'request.header',
-        key: 'cookie',
-        value: { re: expect.any(String) },
-      },
-      {
-        type: 'cache.response.header',
-        key: 'x-matched-path',
-        value: { re: expect.any(String) },
-      },
-    ]);
-    const matchedPath = new RegExp(rule.hasAll[1].value.re);
-    for (const path of [
-      '/ogabassey.com/imei-check',
-      '/ogabassey.com/imei-check/sim-lock',
-      '/ogabassey.com/imei-check/blacklist',
-      '/ogabassey.com/imei-check/phone-model',
-      '/ogabassey.com/imei-check/icloud',
-      '/ogabassey.com/imei-check/samsung',
-      '/ogabassey.com/imei-check/tecno-infinix-itel',
-    ]) {
-      expect(matchedPath.test(path)).toBe(true);
-    }
-    expect(matchedPath.test('/other.example/imei-check')).toBe(false);
-    expect(matchedPath.test('/ogabasseyXcom/imei-check')).toBe(false);
-    expect(
-      matchedPath.test('/ogabassey.com/imei-check/phone-model/extra')
-    ).toBe(false);
-    const cookie = new RegExp(rule.hasAll[0].value.re);
-    expect(cookie.test('theme=dark; sb-project-auth-token.0=test-value')).toBe(
-      true
+    await verifyImeiVercelPrerenderBypass(fetchDocument);
+    expect(checked).toEqual(
+      documents.map((doc) => `https://ogabassey.com/${doc}`)
     );
-    expect(cookie.test('supabase-auth-token=test-value')).toBe(true);
-    expect(cookie.test('supabase-auth-token.1=test-value')).toBe(true);
-    expect(cookie.test('theme=dark')).toBe(false);
-    expect(cookie.test('sb-project-auth-token-code-verifier=test-value')).toBe(
-      false
-    );
-    expect(cookie.test('sb-project-auth-token=; theme=dark')).toBe(false);
-    expect(cookie.test('theme=sb-project-auth-token=test-value')).toBe(false);
-  });
-
-  it('rejects malformed output or a full rules array', () => {
-    expect(() => withImeiVercelPrerenderBypass({ version: 2 })).toThrow(
-      'version 3'
-    );
-    expect(() =>
-      withImeiVercelPrerenderBypass({ version: 3, afterCacheBypass: {} })
-    ).toThrow('array');
-    expect(() =>
-      withImeiVercelPrerenderBypass({
-        version: 3,
-        afterCacheBypass: [existing, existing, existing],
-      })
-    ).toThrow('three');
   });
 });

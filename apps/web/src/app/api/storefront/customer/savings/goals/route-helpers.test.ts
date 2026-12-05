@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildGoalRequestFingerprint,
+  createSavingsGoalRpcErrorResponse,
   formatSavingsGoal,
   mapSavingsRpcErrorStatus,
   resolveCreateGoalRpcRow,
@@ -37,6 +38,20 @@ const savingsGoalRow: SavingsGoalRow = {
 };
 
 describe('savings goals route helpers', () => {
+  it('returns a conflict pointing to the existing Santa plan on duplicate enrollment', async () => {
+    expect(mapSavingsRpcErrorStatus('SANTA_PLAN_EXISTS', 'P0001')).toBe(409);
+    const response = createSavingsGoalRpcErrorResponse({
+      code: 'P0001',
+      message: 'SANTA_PLAN_EXISTS',
+    });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      code: 'SANTA_PLAN_EXISTS',
+      error: 'You already have a Santa challenge plan. Open Wallet to view it.',
+    });
+  });
+
   it('normalizes numeric database values and falls back to zero', () => {
     expect(toSavingsRouteNumber('150000')).toBe(150000);
     expect(toSavingsRouteNumber('not-a-number')).toBe(0);

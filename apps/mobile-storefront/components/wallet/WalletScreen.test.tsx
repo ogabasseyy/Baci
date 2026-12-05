@@ -199,6 +199,15 @@ describe('WalletScreen interest preview integration', () => {
     );
   });
 
+  it('does not use another cached plan when a savings link names a missing goal', () => {
+    render(<WalletScreen action="savings" savingsGoalId="santa-goal" />);
+
+    expect(useWalletSavingsController).toHaveBeenCalledWith(
+      expect.objectContaining({ goal: null })
+    );
+    expect(mockPreview).not.toHaveBeenCalled();
+  });
+
   it('mounts the explicit preview with the active goal and customer owner', () => {
     render(<WalletScreen />);
 

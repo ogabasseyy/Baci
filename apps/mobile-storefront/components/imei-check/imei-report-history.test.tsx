@@ -39,7 +39,7 @@ it('reopens an owned saved report using only GET, with no initial load or checko
   fireEvent.press(screen.getByRole('button', { name: 'My completed reports' }));
   fireEvent.press(
     await screen.findByRole('button', {
-      name: 'Open SIM Lock report for iPhone 13 Pro',
+      name: 'Open iPhone SIM Lock Check report for iPhone 13 Pro',
     })
   );
   expect(props.onOpen).toHaveBeenCalledWith(report, expect.any(String));
@@ -84,7 +84,7 @@ it('does not expose the preceding account reports after switching scope', async 
   const view = render(<ImeiReportHistory {...props} />);
   fireEvent.press(screen.getByRole('button', { name: 'My completed reports' }));
   await screen.findByRole('button', {
-    name: 'Open SIM Lock report for iPhone 13 Pro',
+    name: 'Open iPhone SIM Lock Check report for iPhone 13 Pro',
   });
   jest.mocked(fetch).mockImplementation(() => new Promise(() => {}));
   view.rerender(
@@ -97,7 +97,7 @@ it('does not expose the preceding account reports after switching scope', async 
   await waitFor(() =>
     expect(
       screen.queryByRole('button', {
-        name: 'Open SIM Lock report for iPhone 13 Pro',
+        name: 'Open iPhone SIM Lock Check report for iPhone 13 Pro',
       })
     ).toBeNull()
   );

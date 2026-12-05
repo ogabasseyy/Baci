@@ -1,7 +1,7 @@
 export const MANUFACTURERS = new Map([
   ['apple', 'apple.com'],
   ['samsung', 'samsung.com'],
-  ['google', 'google.com'],
+  ['google', 'support.google.com'],
   ['xiaomi', 'mi.com'],
   ['redmi', 'mi.com'],
   ['poco', 'po.co'],

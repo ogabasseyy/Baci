@@ -87,6 +87,7 @@ jobs:
           .github/workflows/ios-release.yml
           .github/workflows/ios-storefront-release.yml
           .github/workflows/santa-holiday-native-hold.yml
+          apps/mobile-admin/__tests__/config/fastlane-catch-up-workflow.test.ts
           apps/mobile-storefront/__tests__/app/route-shell-safety.test-utils.ts
           apps/mobile-storefront/__tests__/app/route-tree-safety.test.ts
           apps/mobile-storefront/__tests__/app/santa.test.tsx
@@ -147,12 +148,18 @@ jobs:
           apps/web/src/components/storefront/santa-chat/stream-santa-reply.ts
           apps/web/src/components/storefront/santa-chat/use-santa-chat.test.ts
           apps/web/src/components/storefront/santa-chat/use-santa-chat.ts
+          apps/web/src/config/storefront-route-segments.ts
           apps/web/src/lib/chatwoot/santa-cart-offer.test.ts
           apps/web/src/lib/chatwoot/santa-cart-offer.ts
           apps/web/src/lib/chatwoot/santa-mode.test.ts
           apps/web/src/lib/chatwoot/santa-mode.ts
+          apps/web/src/proxy-route-collision.test.ts
+          apps/web/tools/cost/create-storefront-edge-inventory-cli.test.ts
           apps/web/tools/cost/storefront-edge-entrypoint-classifications.ts
           apps/web/tools/cost/storefront-edge-inventory-snapshot.repository.test.ts
+          apps/web/tools/cost/storefront-edge-source-authority.test.ts
+          apps/web/tools/cost/validate-storefront-edge-inventory.squash-ancestry.test.ts
+          apps/web/tools/cost/validate-storefront-edge-inventory.test.ts
           docs/superpowers/evidence/storefront-edge/task-1a-inventory.json
           packages/shared/package.json
           packages/shared/src/lib/santa-holiday.test.ts

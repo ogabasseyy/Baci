@@ -1,0 +1,72 @@
+name: Admin Release Plan
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/mobile-admin/**'
+      - 'packages/**'
+      - 'patches/**'
+      - '.npmrc'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-*.yaml'
+      - 'tsconfig.json'
+      - '.github/actions/**'
+      - '.github/scripts/**'
+      - '.github/workflows/*release*.yml'
+      - '.github/workflows/ios-submit.yml'
+      - '.github/workflows/ios-admin-catch-up.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile-admin/**'
+      - 'packages/**'
+      - 'patches/**'
+      - '.npmrc'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-*.yaml'
+      - 'tsconfig.json'
+      - '.github/actions/**'
+      - '.github/scripts/**'
+      - '.github/workflows/*release*.yml'
+      - '.github/workflows/ios-submit.yml'
+      - '.github/workflows/ios-admin-catch-up.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out candidate and comparison history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/admin-release-plan.mjs
+            /.github/scripts/admin-release-plan.test.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Test release plan
+        run: node --test .github/scripts/admin-release-plan.test.mjs
+
+      - name: Write advisory release plan
+        env:
+          ADMIN_RELEASE_CANDIDATE: ${{ github.sha }}
+          ADMIN_RELEASE_PREVIEW_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          ADMIN_IOS_STORE_BASELINE: ${{ github.event_name != 'pull_request' && vars.ADMIN_IOS_STORE_BASELINE || '' }}
+          ADMIN_ANDROID_STORE_BASELINE: ${{ github.event_name != 'pull_request' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
+        run: node .github/scripts/admin-release-plan.mjs

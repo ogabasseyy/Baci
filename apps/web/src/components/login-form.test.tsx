@@ -149,6 +149,25 @@ describe('LoginForm', () => {
     );
   });
 
+  it('sends the code to the email edited on the password form', async () => {
+    const email = 'current@example.com';
+    const sendCode = vi.mocked(sendMerchantPasswordlessLoginAction);
+    sendCode.mockResolvedValueOnce({ email, success: true, error: null });
+
+    render(
+      <LoginForm defaultEmail="previous@example.com" redirectTo="/admin" />
+    );
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: email },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /email me a code/i }));
+    expect(screen.getByLabelText('Email')).toHaveValue(email);
+
+    fireEvent.click(screen.getByRole('button', { name: /send sign-in code/i }));
+    await screen.findByRole('heading', { name: 'Verify Code' });
+    expect(sendCode.mock.calls[0][1].get('email')).toBe(email);
+  });
+
   it('returns to code verification after sending another code to the same email', async () => {
     const email = 'admin@example.com';
     const sendCode = vi.mocked(sendMerchantPasswordlessLoginAction);

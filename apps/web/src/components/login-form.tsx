@@ -250,8 +250,8 @@ export default function LoginForm({
             defaultEmail={defaultEmail}
             disabled={isExternalAuthLoading}
             onForgotPassword={() => setMode('forgot-password')}
-            onPasswordlessRequest={() => {
-              setPasswordlessEmail(defaultEmail);
+            onPasswordlessRequest={(email) => {
+              setPasswordlessEmail(email);
               setMode('passwordless-request');
             }}
             onTogglePassword={() => setShowPassword(!showPassword)}

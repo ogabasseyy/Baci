@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react';
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,7 +13,7 @@ type LoginPasswordEntryProps = {
   defaultEmail: string;
   disabled: boolean;
   onForgotPassword: () => void;
-  onPasswordlessRequest: () => void;
+  onPasswordlessRequest: (email: string) => void;
   onTogglePassword: () => void;
   redirectTo: string;
   showPassword: boolean;
@@ -28,6 +29,8 @@ export function LoginPasswordEntry({
   redirectTo,
   showPassword,
 }: LoginPasswordEntryProps) {
+  const emailInputRef = useRef<HTMLInputElement>(null);
+
   return (
     <div className="animate-in fade-in duration-300">
       <form action={action} className="space-y-4">
@@ -41,6 +44,7 @@ export function LoginPasswordEntry({
               name="email"
               type="email"
               placeholder="name@example.com"
+              ref={emailInputRef}
               required
               defaultValue={defaultEmail}
               className="pl-10 h-11 bg-white/50 dark:bg-black/20 border-primary/10 focus:border-primary/50 transition-all"
@@ -108,7 +112,9 @@ export function LoginPasswordEntry({
           type="button"
           variant="outline"
           className="w-full h-11 bg-white/50 dark:bg-black/20 border-primary/10 hover:bg-white/80 dark:hover:bg-white/10"
-          onClick={onPasswordlessRequest}
+          onClick={() =>
+            onPasswordlessRequest(emailInputRef.current?.value ?? '')
+          }
           disabled={disabled}
         >
           <Mail className="mr-2 size-4" />

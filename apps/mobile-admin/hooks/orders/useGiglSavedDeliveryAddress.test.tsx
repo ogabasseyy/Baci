@@ -159,7 +159,7 @@ describe('useGiglSavedDeliveryAddress', () => {
     expect(result.current.countryNeedsReview).toBe(accepted);
   });
 
-  it('accepts a six-digit postal hint without requiring a nonzero prefix', async () => {
+  it('keeps a countryless address available for review when only its postcode matches', async () => {
     db.maybeSingle.mockResolvedValueOnce({
       data: {
         saved_addresses: [
@@ -175,7 +175,7 @@ describe('useGiglSavedDeliveryAddress', () => {
     });
     const { result } = renderAddressHook();
     await waitFor(() => expect(result.current.address).toBeTruthy());
-    expect(result.current.countryNeedsReview).toBe(false);
+    expect(result.current.countryNeedsReview).toBe(true);
   });
 
   it('skips customer lookup when the order is outside the recovery flow', () => {

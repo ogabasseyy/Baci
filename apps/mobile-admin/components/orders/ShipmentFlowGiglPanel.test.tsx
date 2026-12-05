@@ -183,9 +183,10 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(screen.getByText('From your wallet')).toBeTruthy();
   });
 
-  it('keeps the price visible and allows other methods while GIG refreshes', () => {
+  it('keeps the price visible and methods selectable while a refresh is running', () => {
     const selectGigl = vi.fn();
     const selectMethod = vi.fn();
+    const refreshQuote = vi.fn();
     render(
       <ShipmentFlowMethodStep
         canUseProvider
@@ -208,6 +209,7 @@ describe('ShipmentFlowGiglPanel', () => {
             selected
             state="loading"
             onModeChange={selectGigl}
+            onRefreshQuote={refreshQuote}
           />
         }
       />
@@ -215,7 +217,9 @@ describe('ShipmentFlowGiglPanel', () => {
 
     expect(screen.getByText('₦11,000')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /^Ship with GIG/ }));
-    expect(selectGigl).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh GIG quote' }));
+    expect(selectGigl).toHaveBeenCalledOnce();
+    expect(refreshQuote).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('radio', { name: /^Self Fulfill/ }));
     fireEvent.click(
       screen.getByRole('radio', { name: /^Already booked on GIG/ })
@@ -246,6 +250,22 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(
       screen.queryByRole('button', { name: 'Edit shipping address' })
     ).toBeNull();
+  });
+
+  it('keeps locality when a state name is part of the street name', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...base}
+        addressDraft={{
+          address: '14 Lagos Road',
+          city: 'Ikeja',
+          state: 'Lagos',
+        }}
+      />
+    );
+    expect(
+      screen.getByLabelText('Deliver to 14 Lagos Road, Ikeja, Lagos')
+    ).toBeTruthy();
   });
 
   it('leaves the street editor available without a standalone pencil for a missing address', () => {

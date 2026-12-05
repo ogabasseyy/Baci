@@ -96,7 +96,7 @@ export function useOrderDetailsGiglShipping({
       })
     : undefined;
   // State-only matches can still prefill the editor. Automatic pricing needs
-  // country metadata, a postal code in Nigerian format, or a local phone.
+  // explicit domestic country metadata or a local recipient phone.
   const previewReceiver =
     suggestedReceiver &&
     (!countryNeedsReview || isValidNigerianPhone(suggestedReceiver.phone))

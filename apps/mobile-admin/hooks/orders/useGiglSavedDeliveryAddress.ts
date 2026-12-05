@@ -60,9 +60,7 @@ export function useGiglSavedDeliveryAddress({
           ...(saved.phone ? { phone: saved.phone } : {}),
         },
         countryNeedsReview: !(
-          saved.country_code?.trim() ||
-          saved.country?.trim() ||
-          /^\d{6}$/.test(saved.postal_code?.trim() ?? '')
+          saved.country_code?.trim() || saved.country?.trim()
         ),
       };
     },

@@ -80,6 +80,7 @@ export function isShipmentFlowPrimaryDisabled({
   }
   if (selectedMode !== 'provider') return false;
   if (!giglShipping) return !canUseProvider;
+  if (giglShipping.isRefreshingSavedAddressQuote) return true;
   if (giglShipping.confirmSavedAddress) return giglShipping.state === 'loading';
   return (
     !giglShipping.wallet?.canBook ||

@@ -72,6 +72,25 @@ function Layout({ isIos }: { isIos: boolean }) {
 }
 
 describe('AppKeyboardSheet', () => {
+  it('keeps a fitted sheet footer inside Gorhom when there is no separate keyboard accessory', () => {
+    keyboard.isIos = true;
+    keyboard.shown = true;
+    render(
+      <AppKeyboardSheet
+        backdrop={null}
+        fitContent
+        footer={<button type="button">Check waybill</button>}
+      >
+        Waybill field
+      </AppKeyboardSheet>
+    );
+    expect(screen.getByRole('region', { name: 'iOS sheet' })).toContainElement(
+      screen.getByRole('button', { name: 'Check waybill' })
+    );
+    expect(
+      screen.queryByRole('region', { name: 'Keyboard controls' })
+    ).toBeNull();
+  });
   it('moves the save control from the iOS sheet to the visible keyboard', () => {
     keyboard.shown = false;
     const { rerender } = render(<Layout isIos />);

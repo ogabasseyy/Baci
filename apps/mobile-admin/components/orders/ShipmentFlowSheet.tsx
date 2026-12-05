@@ -111,8 +111,16 @@ export function ShipmentFlowSheet({
   const handleBack = () => {
     if (!isBusy) onStepBack();
   };
+  const primaryDisabled = isShipmentFlowPrimaryDisabled({
+    canUseProvider,
+    externalWaybill,
+    giglShipping,
+    isRecoveryBlocking,
+    selectedMode,
+    step,
+  });
   const handlePrimaryAction = async () => {
-    if (isBusy || isRecoveryBlocking) return;
+    if (isBusy || primaryDisabled) return;
     if (step === 'details') return onContinueFromDetails();
     if (step === 'rider') return onConfirmSelfFulfillment();
     if (selectedMode === 'external_waybill') {
@@ -166,14 +174,7 @@ export function ShipmentFlowSheet({
     <ShipmentFlowFooter
       colors={colors}
       isSubmitting={isBusy}
-      isPrimaryDisabled={isShipmentFlowPrimaryDisabled({
-        canUseProvider,
-        externalWaybill,
-        giglShipping,
-        isRecoveryBlocking,
-        selectedMode,
-        step,
-      })}
+      isPrimaryDisabled={primaryDisabled}
       onBack={handleBack}
       onPrimaryAction={() => void handlePrimaryAction()}
       primaryActionLabel={primaryActionLabel}

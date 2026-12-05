@@ -38,6 +38,12 @@ function normalizeAddressPhrase(value: string) {
     .trim();
 }
 
+function endsWithLocality(street: string, locality: string) {
+  return Boolean(
+    locality && (street === locality || street.endsWith(` ${locality}`))
+  );
+}
+
 export function ShipmentFlowGiglAddress({
   addressDraft,
   loading,
@@ -67,16 +73,19 @@ export function ShipmentFlowGiglAddress({
   );
   const city = addressDraft.city?.trim();
   const state = addressDraft.state?.trim();
-  const streetPhrase = ` ${normalizeAddressPhrase(address)} `;
+  const streetPhrase = normalizeAddressPhrase(address).replace(/ \d{5,6}$/, '');
+  const cityPhrase = normalizeAddressPhrase(city ?? '');
+  const statePhrase = normalizeAddressPhrase(state ?? '');
+  const hasTrailingState = endsWithLocality(streetPhrase, statePhrase);
+  const streetBeforeState = hasTrailingState
+    ? streetPhrase.slice(0, -statePhrase.length).trim()
+    : streetPhrase;
   const destination = [
     address,
-    ...[city, state].filter(
-      (part, index) =>
-        part &&
-        !streetPhrase.includes(` ${normalizeAddressPhrase(part)} `) &&
-        (index === 0 ||
-          normalizeAddressPhrase(part) !== normalizeAddressPhrase(city ?? ''))
-    ),
+    cityPhrase !== statePhrase &&
+      !endsWithLocality(streetBeforeState, cityPhrase) &&
+      city,
+    !hasTrailingState && state,
   ]
     .filter(Boolean)
     .join(', ');

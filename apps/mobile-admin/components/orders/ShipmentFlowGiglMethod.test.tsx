@@ -8,15 +8,18 @@ import {
 
 vi.mock('./ShipmentFlowGiglPanel', () => ({
   ShipmentFlowGiglPanel: ({
+    missingFields,
     onEditAddress,
     onRefreshQuote,
     onEnterAddressManually,
   }: {
+    missingFields: string[];
     onEditAddress?: () => void;
     onRefreshQuote?: () => void;
     onEnterAddressManually?: () => void;
   }) => (
     <>
+      <output aria-label="Address fields">{missingFields.join(', ')}</output>
       {onEditAddress ? (
         <button type="button" onClick={onEditAddress}>
           Edit
@@ -132,5 +135,23 @@ describe('ShipmentFlowGiglMethod', () => {
       screen.getByRole('button', { name: 'Enter delivery address manually' })
     );
     expect(shipping.beginAddressEdit).toHaveBeenCalledOnce();
+  });
+
+  it('keeps fields mounted during a quote request from the address editor', () => {
+    render(
+      <ShipmentFlowGiglMethod
+        shipping={{
+          ...fixture(),
+          isEditingAddress: true,
+          missingFields: ['address', 'city'],
+          state: 'loading',
+        }}
+        selected
+        onSelect={() => true}
+      />
+    );
+    expect(screen.getByLabelText('Address fields').textContent).toBe(
+      'address, city'
+    );
   });
 });

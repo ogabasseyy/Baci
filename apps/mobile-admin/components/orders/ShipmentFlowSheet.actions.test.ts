@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ShipmentFlowGiglShipping } from './ShipmentFlowGiglMethod';
 import {
   getShipmentFlowPrimaryActionLabel,
   isShipmentFlowPrimaryDisabled,
@@ -112,6 +113,21 @@ describe('isShipmentFlowPrimaryDisabled', () => {
         ...base,
         isRecoveryBlocking: true,
         selectedMode: 'self_fulfillment',
+      })
+    ).toBe(true);
+  });
+
+  it('waits for a GIG preview refresh before confirming the destination', () => {
+    const shipping = {
+      confirmSavedAddress: () => Promise.resolve(),
+      isRefreshingSavedAddressQuote: true,
+      state: 'ready',
+    } as ShipmentFlowGiglShipping;
+    expect(
+      isShipmentFlowPrimaryDisabled({
+        ...base,
+        selectedMode: 'provider',
+        giglShipping: shipping,
       })
     ).toBe(true);
   });

@@ -9,6 +9,7 @@ export type ShipmentFlowGiglShipping = Omit<
 > & {
   useSavedAddress?: () => void;
   canEditPreviewAddress?: boolean;
+  isEditingAddress?: boolean;
   showsSavedAddressPreview?: boolean;
   waitingForSavedAddress?: boolean;
   refreshSavedAddressQuote?: () => Promise<unknown>;
@@ -65,7 +66,9 @@ export function ShipmentFlowGiglMethod({
       error={shipping.error}
       fundingAccount={shipping.fundingAccount}
       missingFields={
-        selected && shipping.state !== 'loading' ? shipping.missingFields : []
+        selected && (shipping.state !== 'loading' || shipping.isEditingAddress)
+          ? shipping.missingFields
+          : []
       }
       onAddressFieldChange={shipping.updateAddressField}
       onEditAddress={editAddress}

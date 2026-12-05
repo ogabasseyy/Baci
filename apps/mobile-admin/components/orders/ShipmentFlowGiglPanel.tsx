@@ -97,7 +97,6 @@ export function ShipmentFlowGiglPanel({
 }: Props) {
   const { colors } = useTheme();
   const loading = state === 'loading';
-  // Only the GIG radio waits for its quote. The other methods stay available.
   const quoteBusy = loading || isRefreshingQuote;
   const canEditDestination = selected || showsSavedAddressPreview;
   const showDestination = Boolean(
@@ -125,7 +124,6 @@ export function ShipmentFlowGiglPanel({
         colors={colors}
         description={description}
         details={details}
-        disabled={quoteBusy}
         footer={
           (selected && missingFields.length > 0) || showDestination ? (
             <ShipmentFlowGiglAddress

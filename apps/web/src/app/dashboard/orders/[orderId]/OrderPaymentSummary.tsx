@@ -46,7 +46,9 @@ export function OrderPaymentSummary({ order }: OrderPaymentSummaryProps) {
       ? new Intl.NumberFormat('en-NG', {
           style: 'percent',
           maximumFractionDigits: 1,
-        }).format(Math.min(1, amountPaid / order.total))
+        }).format(
+          Math.min(balanceDue > 0 ? 0.999 : 1, amountPaid / order.total)
+        )
       : null;
   const taxesIncluded = order.tax_basis === 'inclusive';
   const taxesExcluded = order.tax_basis === 'exclusive';

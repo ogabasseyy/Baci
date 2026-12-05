@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T07:53:37+00:00",
-  "source_revision": "bd61786eaf4d506ed26fc9e6a64ff16bb361b1c9",
-  "evidence_digest": "2e85a281e479f4331067ae059b8448449770047ff891b92244b2c4905ba082a3",
-  "claims_digest": "faf21dbd6ea37178cef26eefaf7b16e6b7324792c6b2b776a58da8c833f65fe3",
-  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after single-screen UX redesign and hiding duplicate brand/allow-all rows in Exceptions & custom rules, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-04T12:55:00+00:00",
+  "source_revision": "61498d612f7b887cfc39e1e14be81c227d3b3397",
+  "evidence_digest": "0d3699f720ee0003835835c6bbc6381d4eb3938f52e6f68b1c6e426548a064df",
+  "claims_digest": "25ed6f8007ace2c505dad1427deb694829cc99f059bd226f71cb7b6372c8a6b9",
+  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after converting the route to an async Server Component that preloads settings and active brands in parallel, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

@@ -9,6 +9,7 @@ it.each([
   'Compare the phones for file transfer speeds',
   'Which phone supports Microsoft Exchange?',
   'Does it work with a power bank?',
+  'Does the iPhone support USB-C power delivery?',
 ])('keeps product questions outside transaction handling: %s', (text) => {
   expect(hasOgabasseyTransactionalIntent(text)).toBe(false);
 });
@@ -18,6 +19,9 @@ it.each([
   'Can you deliver?',
   'What are your delivery fees?',
   'How long until it arrives?',
+  'Compare the iPhone 13 and Samsung Galaxy S24 and Lagos delivery',
+  'What about Akwa Ibom shipping?',
+  'Abuja same-day delivery?',
   'When will my package arrive?',
   'Can you track this order?',
   'Can I have the tracking number?',

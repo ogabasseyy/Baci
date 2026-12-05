@@ -1,3 +1,6 @@
+import { NIGERIAN_STATES } from '@baci/shared/contracts';
+import { getLocationStateAliasCandidates } from '@baci/shared/lib/location-state-aliases';
+
 const CHECKOUT =
   /\b(?:cart|checkout|payments?|paid|pay|cancel\w*|refund\w*|returns?|receipt|instal{1,2}ments?|add\s+(?:it|this|that|them|these|those|one))\b/i;
 const ORDER =
@@ -10,6 +13,15 @@ const SHIPPING_DETAILS =
   /\b(?:(?:shipping|delivery)\s+(?:options?|fees?|costs?|rates?|time|date|address|status|estimate|to)|tracking\s+(?:number|link|reference|code|status)|(?:my|your|our)\s+(?:parcel|package|shipment|delivery)|(?:track|trace|tracking)\s+(?:(?:my|your|our|the|this|that)\s+)?(?:orders?|parcel|package|shipment|delivery))\b/i;
 const DELIVERY_QUESTION =
   /\b(?:(?:do|can|could|will|would)\s+(?:you|the store)\s+(?:ship|deliver)(?=\s*(?:[?!.]|$)|\s+(?:to|within|nationwide)\b)|(?:when\s+will|how\s+long\s+(?:until|before|will))\s+(?:it|they|my\s+(?:phone|order|item|parcel|package))\s+(?:arrive\w*|be\s+(?:delivered|shipped))\b)/i;
+const DELIVERY_DESTINATIONS = NIGERIAN_STATES.flatMap(({ name }) =>
+  getLocationStateAliasCandidates(name).map((alias) =>
+    alias.replace(/\s+/g, '\\s+')
+  )
+).join('|');
+const DELIVERY_SHORTHAND = new RegExp(
+  String.raw`\b(?:${DELIVERY_DESTINATIONS})(?:\s+state)?\s+(?:(?:same[ -]day|next[ -]day)\s+)?(?:delivery|shipping)\b`,
+  'i'
+);
 
 export function hasOgabasseyTransactionalIntent(text: string): boolean {
   return [
@@ -19,5 +31,6 @@ export function hasOgabasseyTransactionalIntent(text: string): boolean {
     PRODUCT_EXCHANGE,
     SHIPPING_DETAILS,
     DELIVERY_QUESTION,
+    DELIVERY_SHORTHAND,
   ].some((pattern) => pattern.test(text));
 }

@@ -23,6 +23,14 @@ BEGIN
     UPDATE private.paid_order_amendment_config c
       SET scenarios = ARRAY['merchant_recorded:serialized_variant:equal']
       WHERE c.merchant_id = v_merchant_id;
+    BEGIN
+      UPDATE private.paid_order_amendment_config
+        SET scenarios = array_append(scenarios,'verified_funds:credit_direct:serialized_variant:equal')
+        WHERE merchant_id = v_merchant_id;
+      RAISE EXCEPTION 'Configuration mixed recorded and provider settlement';
+    EXCEPTION WHEN check_violation THEN
+      IF SQLERRM NOT LIKE '%paid_order_amendment_settlement_family%' THEN RAISE; END IF;
+    END;
     SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) INTO original_payments
       FROM public.transactions t WHERE t.order_id = v_order_id;
 
@@ -231,6 +239,8 @@ DECLARE
   m uuid := (f->>'merchant')::uuid;
   earlier_order uuid := gen_random_uuid();
   quote jsonb;
+  bank uuid;
+  payload jsonb;
 BEGIN
   DELETE FROM private.paid_order_bank_evidence WHERE bound_order_id = o;
   DELETE FROM private.paid_order_verified_funding WHERE order_id = o;
@@ -242,6 +252,9 @@ BEGIN
     amount_minor,currency,occurred_at,statement_entry,collection_method,bound_order_id)
   SELECT m,c.bank_account_id,'tender:pos:LEGACY-REC-001','incoming',2000000,'NGN',clock_timestamp(),
     'Previously recorded POS receipt','pos',earlier_order FROM private.paid_order_amendment_config c WHERE c.merchant_id = m;
+  SELECT bank_account_id INTO bank FROM private.paid_order_amendment_config WHERE merchant_id = m;
+  PERFORM public.register_paid_order_bank_evidence(bank,'legacy-Bank-01','incoming',2000000,
+    clock_timestamp()-interval '1 minute','Synthetic imported bank receipt',NULL,earlier_order);
   PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   quote := public.preview_paid_order_amendment(o,jsonb_build_object('lineId',f->>'line',
@@ -254,6 +267,56 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'amendment_delta_receipt_used' THEN RAISE; END IF;
   END;
+  payload := jsonb_build_object('previewId',quote->>'previewId','customerAgreed',true,
+    'idempotencyKey','merchant-bank-de-duplicate','reason','Synthetic bank receipt collision');
+  BEGIN
+    PERFORM public.confirm_paid_order_amendment(o,payload ||
+      '{"recordedDelta":{"method":"bank_transfer","receiptReference":"LEGACY-bank-01"}}');
+    RAISE EXCEPTION 'Imported bank receipt was recorded a second time';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_delta_receipt_used' THEN RAISE; END IF;
+  END;
+  PERFORM public.confirm_paid_order_amendment(o,payload ||
+    '{"recordedDelta":{"method":"bank_transfer","receiptReference":"New-Transfer-01"}}');
+  PERFORM set_config('request.jwt.claim.role','service_role',true);
+  BEGIN
+    PERFORM public.register_paid_order_bank_evidence(bank,'new-transfer-01','incoming',2000000,
+      clock_timestamp()-interval '1 minute','Synthetic recorded bank receipt',NULL,earlier_order);
+    RAISE EXCEPTION 'Bank evidence imported a recorded receipt a second time';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'bank_evidence_requires_reconciliation' THEN RAISE; END IF;
+  END;
+END;
+$$;
+
+DO $$
+DECLARE
+  f jsonb := pg_temp.verified_funding_fixture('cash',false,0);
+  o uuid := (f->>'order')::uuid;
+  m uuid := (f->>'merchant')::uuid;
+  quote jsonb;
+  before_revision jsonb;
+  after_revision jsonb;
+BEGIN
+  DELETE FROM private.paid_order_verified_funding WHERE order_id = o;
+  UPDATE public.orders SET gift_wrapping_fee = 500,
+    total = total + 500,amount_paid = amount_paid + 500 WHERE id = o;
+  UPDATE public.transactions SET amount = amount + 500 WHERE order_id = o;
+  UPDATE private.paid_order_amendment_config SET scenarios = ARRAY['merchant_recorded:serialized_variant:equal']
+    WHERE merchant_id = m;
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  quote := public.preview_paid_order_amendment(o,jsonb_build_object('lineId',f->>'line',
+    'replacement',jsonb_build_object('kind','variant','id',f->>'variant')));
+  PERFORM public.confirm_paid_order_amendment(o,jsonb_build_object('previewId',quote->>'previewId',
+    'customerAgreed',true,'idempotencyKey','frozen-gift-wrap','reason','Synthetic gift-wrapped order'));
+  before_revision := public.read_paid_order_amendment_document(o,'original');
+  after_revision := public.read_paid_order_amendment_document(o,'current');
+  IF (before_revision#>>'{inputs,order,gift_wrapping_fee}')::numeric IS DISTINCT FROM 500
+     OR (after_revision#>>'{inputs,order,gift_wrapping_fee}')::numeric IS DISTINCT FROM 500
+     OR before_revision#>>'{inputs,order,total}' IS DISTINCT FROM after_revision#>>'{inputs,order,total}' THEN
+    RAISE EXCEPTION 'Gift wrapping was not preserved in original and revised document inputs';
+  END IF;
 END;
 $$;
 

@@ -115,7 +115,37 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     );
   });
 
-  it('does not answer a recovery request with an in-flight database-clock sweep', async () => {
+  it('awaits authenticated publication after VPS failover handles database deadlines', async () => {
+    let finishPublication = () => {};
+    mocks.publishToWeb.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishPublication = resolve;
+        })
+    );
+    const completed = vi.fn();
+    const run = finalizeDueQuizEvents({ deadlineMode: 'vps-failover' }).then(
+      completed
+    );
+
+    try {
+      await vi.waitFor(() => expect(mocks.publishToWeb).toHaveBeenCalledOnce());
+      expect(mocks.isQuizDeadlineClockHealthy).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'process_due_quiz_deadlines_v2',
+        expect.anything()
+      );
+      expect(completed).not.toHaveBeenCalled();
+    } finally {
+      finishPublication();
+      await run;
+    }
+    expect(completed).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 200 })
+    );
+  });
+
+  it('serializes the three modes and joins only a matching in-flight sweep', async () => {
     const clockSweepRpcs = [
       'set_quiz_runtime_control_v2',
       'expire_unclaimed_ranked_quiz_awards_v2',
@@ -147,6 +177,12 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
       deadlineMode: 'database-clock',
     });
     const recoverySweep = finalizeDueQuizEvents();
+    const failoverSweep = finalizeDueQuizEvents({
+      deadlineMode: 'vps-failover',
+    });
+    expect(finalizeDueQuizEvents({ deadlineMode: 'vps-failover' })).toBe(
+      failoverSweep
+    );
 
     expect(duplicateClockSweep).toBe(clockSweep);
     expect(recoverySweep).not.toBe(clockSweep);
@@ -155,15 +191,20 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     expect(rpcNames()).toEqual(clockSweepRpcs);
 
     release();
-    await Promise.all([clockSweep, recoverySweep]);
+    await Promise.all([clockSweep, recoverySweep, failoverSweep]);
 
-    expect(rpcNames()).toEqual([
-      ...clockSweepRpcs,
+    const recoveryRpcs = [
       'set_quiz_runtime_control_v2',
       'process_due_quiz_deadlines_v2',
       'expire_unclaimed_ranked_quiz_awards_v2',
       'close_due_product_quiz_events',
+    ];
+    expect(rpcNames()).toEqual([
+      ...clockSweepRpcs,
+      ...recoveryRpcs,
+      ...recoveryRpcs,
     ]);
+    expect(mocks.publishToWeb).toHaveBeenCalledTimes(2);
   });
   it('keeps the deadline tick successful when the detached Edge task rejects', async () => {
     mocks.publishToWeb.mockRejectedValueOnce(new Error('unexpected failure'));

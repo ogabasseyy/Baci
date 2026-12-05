@@ -38,7 +38,7 @@ type QuizFinalizationClient = SupabaseClient<Database>;
 
 const MISSING_RPC_CODES = new Set(['PGRST202']);
 
-type DeadlineMode = 'database-clock' | 'fallback';
+type DeadlineMode = 'database-clock' | 'fallback' | 'vps-failover';
 
 const activeSweepRuns = new Map<
   DeadlineMode,
@@ -53,10 +53,8 @@ export function resetQuizSweepStateForTests() {
 }
 
 function logRpcFailure(name: FinalizationStep['name'], error: PostgrestError) {
-  // PostgREST's message, details, and hint may embed a rejected value. Do not
-  // log any of them: finalization is a privileged worker and its errors can
-  // include shopper PII or provider credentials. The stable RPC name and
-  // database code are sufficient for operators to correlate the failure.
+  // PostgREST errors can contain shopper PII or provider credentials.
+  // Log only the stable RPC name and database code.
   logger.error({
     code: error.code || 'UNKNOWN',
     error: '[REDACTED]',
@@ -98,8 +96,7 @@ export function finalizeDueQuizEvents({
     return activeSweepRun;
   }
   // Serialize different modes too, since both advance the cache baseline.
-  const previousRun =
-    activeSweepRuns.get('fallback') ?? activeSweepRuns.get('database-clock');
+  const previousRun = [...activeSweepRuns.values()].at(-1);
   const runSweep = () => runFinalizeDueQuizEvents(deadlineMode);
   const run = (
     previousRun ? previousRun.then(runSweep, runSweep) : runSweep()
@@ -171,7 +168,7 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     logRpcFailure(runtimeGateStep.name, runtimeGateResult.error);
     summary.failed += 1;
   } else if (
-    deadlineMode === 'fallback' ||
+    deadlineMode !== 'database-clock' ||
     !(await isQuizDeadlineClockHealthy(client))
   ) {
     const deadlineResult = await runStep(client, deadlineStep);
@@ -272,17 +269,17 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     });
   }
 
-  if (deadlineMode === 'database-clock') {
-    // Edge network work must not delay the next database deadline tick.
-    void runQuizEdgeWebPublisher(
+  if (deadlineMode === 'fallback') {
+    await runBestEffortQuizEdgeSync(client);
+  } else {
+    const publication = runQuizEdgeWebPublisher(
       client,
       hasLocalMutation,
       sweepWatermarks
     ).catch(() =>
       logger.warn({ message: 'Quiz Edge web publisher task failed' })
     );
-  } else {
-    await runBestEffortQuizEdgeSync(client);
+    if (deadlineMode === 'vps-failover') await publication;
   }
 
   if (summary.failed > 0) {

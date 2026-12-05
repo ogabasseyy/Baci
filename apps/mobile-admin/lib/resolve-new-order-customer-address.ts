@@ -1,13 +1,12 @@
 import type { SelectableCustomer } from '@/components/orders/new-order.types';
 import { fetchCustomerSavedAddresses } from '@/hooks/customers-data';
 import { findDefaultSavedDeliveryAddress } from '@/lib/find-default-saved-delivery-address';
-import { sanitizePhone } from '@/lib/sanitize';
 
 export function resolveNewOrderCustomerAddress(customer: SelectableCustomer) {
   if (customer.address?.trim()) return customer;
 
-  // Orders may use international destinations. GIG applies its country
-  // eligibility when staff request a GIG price for the order.
+  // Keep country metadata for international orders. buildOrderGiglQuoteRequest
+  // sends explicit foreign destinations through international GIG pricing.
   const saved = findDefaultSavedDeliveryAddress(
     customer.saved_addresses,
     ({ city, state }) => Boolean(city && state)
@@ -19,9 +18,9 @@ export function resolveNewOrderCustomerAddress(customer: SelectableCustomer) {
     address: saved.address,
     city: saved.city,
     state: saved.state,
-    phone: customer.phone?.trim()
+    phone: /\d/.test(customer.phone ?? '')
       ? customer.phone
-      : sanitizePhone(saved.phone ?? '') || customer.phone,
+      : (saved.phone ?? null),
     country: saved.country,
     country_code: saved.country_code,
     zip_code: saved.postal_code,

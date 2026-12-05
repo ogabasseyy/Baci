@@ -118,18 +118,15 @@ export function toCompleteOrderGiglReceiver(
 ): OrderGiglReceiver | undefined {
   const pin = getOrderGiglReceiverPin(draft);
   const hasLocality = Boolean(draft.city?.trim() && draft.state?.trim());
-  if (
-    !draft.address?.trim() ||
-    !draft.phone?.trim() ||
-    (!hasLocality && !pin)
-  ) {
+  const phone = draft.phone ?? '';
+  if (!draft.address?.trim() || !/\d/.test(phone) || (!hasLocality && !pin)) {
     return undefined;
   }
   return {
     address: draft.address,
     ...(draft.city ? { city: draft.city } : {}),
     ...(draft.state ? { state: draft.state } : {}),
-    phone: draft.phone,
+    phone,
     ...pin,
   };
 }
@@ -141,7 +138,7 @@ export function getOrderGiglAddressSaveError(
 
   const missing = [
     !draft.address?.trim() && 'the street address',
-    !draft.phone?.trim() && 'the recipient phone',
+    !/\d/.test(draft.phone ?? '') && 'the recipient phone',
     !draft.city?.trim() && 'the city',
     !draft.state?.trim() && 'the state',
   ].find(Boolean);

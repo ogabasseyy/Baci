@@ -35,4 +35,11 @@ describe('findDefaultSavedDeliveryAddress', () => {
       )
     ).toMatchObject({ city: 'Ikeja', state: 'Lagos' });
   });
+
+  it('treats punctuation-only saved phones as missing', () => {
+    expect(
+      findDefaultSavedDeliveryAddress([{ address: 'Plot 1', phone: '---()' }])
+        ?.phone
+    ).toBeUndefined();
+  });
 });

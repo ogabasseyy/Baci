@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchCustomerSavedAddresses } from '@/hooks/customers-data';
 import { findDefaultSavedDeliveryAddress } from '@/lib/find-default-saved-delivery-address';
 import type { OrderGiglSelectedPlace } from '@/lib/order-gigl-shipping';
-import { sanitizePhone } from '@/lib/sanitize';
 
 interface Params {
   enabled: boolean;
@@ -53,13 +52,12 @@ export function useGiglSavedDeliveryAddress({
       );
       if (!saved?.city || !saved.state) return null;
 
-      const phone = sanitizePhone(saved.phone ?? '');
       return {
         address: {
           address: saved.address,
           city: saved.city,
           state: saved.state,
-          ...(phone ? { phone } : {}),
+          ...(saved.phone ? { phone: saved.phone } : {}),
         },
         countryNeedsReview: !(
           saved.country_code?.trim() ||

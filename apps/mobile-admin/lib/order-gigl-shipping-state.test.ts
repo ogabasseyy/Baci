@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  getOrderGiglAddressSaveError,
   getOrderGiglAddressSignature,
   invalidateOrderGiglFundingQueries,
   isOrderGiglQuoteFresh,
@@ -23,6 +24,18 @@ const quote = {
 };
 
 describe('order GIG shipping state', () => {
+  it('asks for a recipient phone when the draft contains only punctuation', () => {
+    const draft = {
+      address: 'Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      phone: '---()',
+    };
+    expect(toCompleteOrderGiglReceiver(draft)).toBeUndefined();
+    expect(getOrderGiglAddressSaveError(draft)).toBe(
+      'Enter the recipient phone to get a quote.'
+    );
+  });
   it('changes the address signature when only Google coordinates change', () => {
     const first = getOrderGiglAddressSignature({
       address: '1 Allen Avenue',

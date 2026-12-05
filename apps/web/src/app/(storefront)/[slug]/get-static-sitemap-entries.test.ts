@@ -82,7 +82,15 @@ describe('getStaticSitemapEntries', () => {
     });
     expect(withOgabasseyTemplate).toEqual(
       expect.arrayContaining([
-        ...['', '/sim-lock', '/blacklist', '/phone-model'].map((path) =>
+        ...[
+          '',
+          '/sim-lock',
+          '/blacklist',
+          '/phone-model',
+          '/icloud',
+          '/samsung',
+          '/tecno-infinix-itel',
+        ].map((path) =>
           expect.objectContaining({
             url: `https://ogabassey.com/imei-check${path}`,
             changeFrequency: 'monthly',

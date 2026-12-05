@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { requiresProductSelection } from '@baci/shared/lib';
+import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -17,10 +18,16 @@ export async function tryChatwootPhoneShopping(input: {
   if (input.tenant.merchantSlug !== 'ogabassey') return null;
   const left = input.deadlineMs - Date.now();
   if (left <= 0) return null;
-  const prior = input.history.findLast(
-    ({ role, productCard, shoppingState }) =>
-      role === 'assistant' && (!productCard || shoppingState)
-  )?.shoppingState;
+  const prior = input.history.findLast((turn, index) => {
+    if (turn.role !== 'assistant') return false;
+    if (turn.shoppingState) return true;
+    if (turn.productCard) return false;
+    const preceding = input.history[index - 1];
+    return (
+      preceding?.role !== 'user' ||
+      !isStorefrontShoppingAcknowledgement(preceding.content)
+    );
+  })?.shoppingState;
   const turn = await runPhoneShoppingTurn({
     tenant: input.tenant,
     messages: [...input.history, { role: 'user', content: input.question }],

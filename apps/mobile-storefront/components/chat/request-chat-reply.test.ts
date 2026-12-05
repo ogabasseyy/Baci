@@ -69,6 +69,27 @@ it('rejects a foreign storefront response before reading its text', async () => 
   expect(messages[0]).toMatchObject({ id: 'error' });
 });
 
+it.each([
+  ['Thanks!', true],
+  ['Show me an iPhone 16 instead', false],
+])('preserves earlier state only across a neutral turn: %s', async (interlude, retained) => {
+  const previous = '%7Bprevious%7D';
+  const { send } = await request(
+    'ogabassey',
+    false,
+    'How much is it?',
+    undefined,
+    {
+      previous,
+      next: '',
+      interlude,
+    }
+  );
+  expect(send.mock.calls[0][1].headers['x-baci-shopping-state']).toBe(
+    retained ? previous : undefined
+  );
+});
+
 it('keeps support for verified legacy text responses', async () => {
   const { messages } = await request('ogabassey');
   expect(messages[0]).toMatchObject({

@@ -6,7 +6,7 @@ export async function request(
   rich = false,
   messageText = 'How much is iPhone 11?',
   santaText?: string,
-  shopping?: { previous: string; next: string }
+  shopping?: { previous: string; next: string; interlude?: string }
 ) {
   const body = jest.fn(async () =>
     rich
@@ -63,6 +63,22 @@ export async function request(
             timestamp: new Date(),
             shoppingState: shopping.previous,
           },
+          ...(shopping.interlude
+            ? [
+                {
+                  id: 'interlude',
+                  role: 'user' as const,
+                  text: shopping.interlude,
+                  timestamp: new Date(),
+                },
+                {
+                  id: 'next-plain-reply',
+                  role: 'model' as const,
+                  text: 'Got it.',
+                  timestamp: new Date(),
+                },
+              ]
+            : []),
         ]
       : [],
     messageText,

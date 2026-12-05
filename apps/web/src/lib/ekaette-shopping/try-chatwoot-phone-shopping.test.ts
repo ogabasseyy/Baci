@@ -71,7 +71,10 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
   expect(mock.run.mock.calls[0][0].prior).toEqual(state);
 });
 
-it('does not restore an older shopping state after a newer general reply', async () => {
+it.each([
+  ['Thanks!', state],
+  ['How can I contact the store?', undefined],
+])('retains the prior card state only across a neutral interlude: %s', async (interlude, expected) => {
   mock.run.mockResolvedValueOnce(null);
   await tryChatwootPhoneShopping({
     tenant,
@@ -82,13 +85,19 @@ it('does not restore an older shopping state after a newer general reply', async
         productCard: true,
         shoppingState: state,
       },
-      { role: 'assistant', content: 'Here is how to contact the store' },
+      { role: 'user', content: interlude },
+      {
+        role: 'assistant',
+        content: expected
+          ? 'You are welcome.'
+          : 'Here is how to contact the store',
+      },
     ],
     question: 'What about that one?',
     deadlineMs: Date.now() + 15000,
   });
   expect(mock.run).toHaveBeenLastCalledWith(
-    expect.objectContaining({ prior: undefined })
+    expect.objectContaining({ prior: expected })
   );
 });
 

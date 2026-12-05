@@ -2,6 +2,7 @@ import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-age
 import { stripSantaActions } from '@baci/shared/lib';
 import {
   appendStorefrontChatCardContext,
+  isStorefrontShoppingAcknowledgement,
   retainStorefrontShoppingRationale,
   storefrontChatCardContext,
 } from '@baci/shared/storefront';
@@ -87,10 +88,17 @@ export async function requestChatReply({
         ],
       };
 
-      const previous = history.findLast(
-        (message) =>
-          message.role === 'model' && !message.id.startsWith('error-')
-      )?.shoppingState;
+      const previous = history.findLast((message, index) => {
+        if (message.role !== 'model' || message.id.startsWith('error-'))
+          return false;
+        const preceding = history[index - 1];
+        return Boolean(
+          message.shoppingState ||
+            message.events?.length ||
+            preceding?.role !== 'user' ||
+            !isStorefrontShoppingAcknowledgement(preceding.text)
+        );
+      })?.shoppingState;
       const sendRequest = async () => {
         const response = await expoFetch(endpoint, {
           method: 'POST',

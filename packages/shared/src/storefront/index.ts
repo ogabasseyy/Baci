@@ -20,6 +20,7 @@ export {
   resolveEligibleWebStorefrontDeliveryMethod,
   type WebStorefrontDeliveryMethod,
 } from './delivery-method-eligibility';
+export { isStorefrontShoppingAcknowledgement } from './is-storefront-shopping-acknowledgement';
 export {
   effectiveLaunchPins,
   isPreorder,

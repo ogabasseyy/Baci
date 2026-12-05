@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,12 +17,18 @@ const runtime = '2.0.639-sdk58-rn0880';
 const fingerprint = 'b'.repeat(40);
 const store = { runtime, fingerprint, storeBuild: '2.0.639 (639)' };
 const publicExtra = { posthogHost: 'https://example.invalid' };
-const artifact = { launchHash: 'bundle', assetHashes: ['asset'], publicExtraHash: hashPublicExpoExtra(publicExtra) };
+const launchHash = 'RcN2VXWfe0HcuLKZHCX-GLFW_jecmwlDy98saHM-qLg';
+const assetHash = '61g6Aw7JYkn2euuqg4qm0206RZ8GQTcAeQHMuGlAMEE';
+const artifact = {
+  launchHash,
+  assetHashes: [assetHash],
+  publicExtraHash: hashPublicExpoExtra(publicExtra),
+};
 const matchingManifest = {
   id,
   runtimeVersion: runtime,
-  launchAsset: { hash: 'bundle' },
-  assets: [{ hash: 'asset' }],
+  launchAsset: { hash: launchHash },
+  assets: [{ hash: assetHash }],
   extra: { expoClient: { extra: publicExtra } },
 };
 const receipt = [
@@ -77,22 +82,20 @@ test('fingerprints the exact exported launch bundle and assets for the requested
     bundler: 'metro',
     fileMetadata: { ios: { bundle, assets: [{ path: 'image.png' }] } },
   });
-  const digest = (value) =>
-    createHash('sha256').update(value).digest('base64url');
   writeFileSync(
     join(dir, 'metadata.json'),
     JSON.stringify(metadata('bundle.hbc')),
   );
   assert.deepEqual(readExport(dir, 'ios'), {
-    launchHash: digest('compiled bundle'),
-    assetHashes: [digest('checked-in image')],
+    launchHash,
+    assetHashes: [assetHash],
   });
   assert.throws(() => readExport(dir, 'android'));
   const withoutAssets = metadata('bundle.hbc');
   delete withoutAssets.fileMetadata.ios.assets;
   writeFileSync(join(dir, 'metadata.json'), JSON.stringify(withoutAssets));
   assert.deepEqual(readExport(dir, 'ios'), {
-    launchHash: digest('compiled bundle'),
+    launchHash,
     assetHashes: [],
   });
   withoutAssets.fileMetadata.ios.assets = 'malformed';
@@ -143,6 +146,25 @@ test('an already-live export does not publish again', async () => {
   assert.deepEqual(result.calls, []);
 });
 
+test('checks current eligibility after determining that the live export matches', async () => {
+  let matched = false;
+  const result = release({
+    getManifest: async () => ({
+      ...matchingManifest,
+      get launchAsset() {
+        matched = true;
+        return matchingManifest.launchAsset;
+      },
+    }),
+    stillEligible: async () => {
+      assert.equal(matched, true);
+      return false;
+    },
+  });
+  assert.equal(await result.result, false);
+  assert.deepEqual(result.calls, []);
+});
+
 test('does not reuse an identical bundle with differing live Expo config', async () => {
   const old = { ...matchingManifest, extra: { expoClient: { extra: { posthogHost: 'https://other.invalid' } } } };
   const manifests = [old, matchingManifest];
@@ -154,7 +176,7 @@ test('does not reuse an identical bundle with differing live Expo config', async
 test('does not confuse repeated manifest asset entries with the exported list', async () => {
   const duplicate = {
     ...matchingManifest,
-    assets: [{ hash: 'asset' }, { hash: 'asset' }],
+    assets: [{ hash: assetHash }, { hash: assetHash }],
   };
   const result = release({ getManifest: async () => duplicate });
   assert.equal(await result.result, false);

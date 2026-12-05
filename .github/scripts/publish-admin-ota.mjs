@@ -124,8 +124,9 @@ export async function releaseAdminOta({
   nativeToken,
 }) {
   const existing = await getManifest();
+  if (matchesArtifact(existing, runtime, artifact, nativeToken))
+    return stillEligible();
   if (!(await stillEligible())) return false;
-  if (matchesArtifact(existing, runtime, artifact, nativeToken)) return true;
 
   let update;
   try {

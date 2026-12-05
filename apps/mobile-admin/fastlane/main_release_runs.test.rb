@@ -2,6 +2,16 @@ require "minitest/autorun"
 require_relative "main_release_runs"
 
 class MainReleaseRunsTest < Minitest::Test
+  def test_workflow_names_match_the_catch_up_contract
+    workflows = File.expand_path("../../../.github/workflows", __dir__)
+    native = File.read(File.join(workflows, RELEASE_WORKFLOW_FILE))
+    ota = File.read(File.join(workflows, "admin-ota-gate.yml"))
+    assert_match(/^    name: #{Regexp.escape(NATIVE_RELEASE_JOB)}$/, native)
+    [OTA_CONFIRM_STEP, NO_CHANGES_STEP].each do |step|
+      assert_match(/^      - name: #{Regexp.escape(step)}$/, ota)
+    end
+  end
+
   def github_api(path)
     @job_responses.fetch(path)
   end

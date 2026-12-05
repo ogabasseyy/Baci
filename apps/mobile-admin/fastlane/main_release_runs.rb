@@ -4,6 +4,7 @@ require "json"
 require "net/http"
 
 RELEASE_WORKFLOW_FILE = "ios-release.yml"
+NATIVE_RELEASE_JOB = "Build IPA & Submit to App Store Connect"
 # The step of that workflow whose success means the build reached TestFlight.
 RELEASE_UPLOAD_STEP = "Fastlane release"
 OTA_CONFIRM_STEP = "Publish and confirm Expo production delivery"
@@ -110,7 +111,7 @@ def intentionally_skipped_native_release?(run)
   return false unless run["conclusion"] == "success"
 
   jobs = release_jobs(run)
-  native_jobs = jobs.select { |job| job["name"] == "Build IPA & Submit to App Store Connect" }
+  native_jobs = jobs.select { |job| job["name"] == NATIVE_RELEASE_JOB }
   native_jobs.any? &&
     native_jobs.all? { |job| job["conclusion"] == "skipped" } &&
     jobs.any? do |job|

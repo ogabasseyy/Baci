@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Alert, Linking, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
 import { isVerifiedChatSource } from '@/lib/is-verified-chat-source';
 import { ChatProductCards } from './ChatProductCards';
@@ -73,7 +73,9 @@ function assistantMessageText(
         <Text
           accessibilityRole="link"
           onPress={() => {
-            void Linking.openURL(url).catch(() => undefined);
+            void Linking.openURL(url).catch(() =>
+              Alert.alert('Couldn’t open link', 'Please try again.')
+            );
           }}
           style={{ textDecorationLine: 'underline' }}
         >

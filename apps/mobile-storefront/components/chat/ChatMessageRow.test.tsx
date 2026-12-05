@@ -1,6 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
+import { Alert, Linking } from 'react-native';
 import { ChatMessageRow } from './ChatMessageRow';
 import type { ChatMessage } from './types';
 
@@ -142,6 +147,36 @@ describe('ChatMessageRow', () => {
     fireEvent.press(screen.getByRole('link', { name: source }));
     expect(open).toHaveBeenCalledWith(source);
     open.mockRestore();
+  });
+
+  it('tells the shopper when iOS cannot open an allowed link', async () => {
+    const url = 'https://ogabassey.com/smartphones/iphone-16';
+    const open = jest
+      .spyOn(Linking, 'openURL')
+      .mockRejectedValue(new Error('No handler'));
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    try {
+      render(
+        <ChatMessageRow
+          item={{ ...baseMessage, text: url }}
+          santaMode={false}
+          colors={colors}
+        />
+      );
+      fireEvent.press(screen.getByRole('link', { name: url }));
+      await waitFor(() =>
+        expect(alert).toHaveBeenCalledWith(
+          'Couldn’t open link',
+          'Please try again.'
+        )
+      );
+      expect(screen.getByText(url)).toBeOnTheScreen();
+    } finally {
+      open.mockRestore();
+      alert.mockRestore();
+    }
   });
 
   it('keeps sentence punctuation out of storefront link targets', () => {

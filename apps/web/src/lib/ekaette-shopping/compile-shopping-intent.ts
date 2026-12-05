@@ -79,6 +79,8 @@ export function compileShoppingIntent(
     const retainsRequirement =
       retainsComparison || !named.some(({ model }) => model === matched.model);
     const unverifiedRequirements =
+      plan.unverifiedRequirements === true ||
+      item.unverifiedRequirements === true ||
       hasUnsupportedPhoneSelection(
         clause,
         getOgabasseyPhoneSpecTopic(clause) ?? undefined

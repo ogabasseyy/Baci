@@ -42,19 +42,34 @@ const options = () => ({
   signal: new AbortController().signal,
 });
 const user = (content: string) => ({ role: 'user' as const, content });
+const plan = {
+  intent: 'lookup',
+  targets: [{ model: 'iPhone 15', storage: [], colors: [], conditions: [] }],
+  priority: 'price',
+  budget: null,
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mock.plan.mockResolvedValue({
-    intent: 'lookup',
-    targets: [{ model: 'iPhone 15', storage: [], colors: [], conditions: [] }],
-    priority: 'price',
-    budget: null,
-  });
+  mock.plan.mockResolvedValue(plan);
   mock.snapshot.mockResolvedValue({
     status: 'found',
     value: { kind: 'product', product: item },
   });
+});
+
+it.each([
+  'Show me a factory-sealed iPhone 15',
+  'Show me an iPhone 15 with no scratches on the corners',
+])('withholds stock for a planner-identified requirement in %s', async (request) => {
+  mock.plan.mockResolvedValue({ ...plan, unverifiedRequirements: true });
+  const first = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user(request)],
+  });
+  expect(first?.state?.targets[0].unverifiedRequirements).toBe(true);
+  expect(first?.reply.events).toEqual([]);
+  expect(mock.snapshot).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -88,6 +103,35 @@ it('retains a catalog budget from safe transcript history', async () => {
       user('Show me an iPhone 15 under ₦400,000'),
       user('How much is it?'),
     ],
+  });
+  expect(turn?.state?.budget?.amount).toBe(400000);
+  expect(turn?.reply.events).toEqual([]);
+});
+
+it('does not send accessories or personal details to the shopping planner', async () => {
+  for (const message of [
+    'Is an iPhone 15 cover available?',
+    'My email is shopper@example.invalid',
+  ]) {
+    await expect(
+      runPhoneShoppingTurn({
+        ...options(),
+        prior: { version: 1, targets: plan.targets, budget: null },
+        messages: [user(message)],
+      })
+    ).resolves.toBeNull();
+  }
+  expect(mock.plan).not.toHaveBeenCalled();
+});
+
+it('honors a clear shopper budget even if the planner proposes a higher amount', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    budget: { currency: 'NGN', amount: 700000, exclusive: true },
+  });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user('Can I buy an iPhone 15 under ₦400,000?')],
   });
   expect(turn?.state?.budget?.amount).toBe(400000);
   expect(turn?.reply.events).toEqual([]);

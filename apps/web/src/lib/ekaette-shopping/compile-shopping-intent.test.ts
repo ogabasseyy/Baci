@@ -54,6 +54,27 @@ it('rejects a model-generated budget in a currency the storefront does not use',
   ).toBeNull();
 });
 
+it('holds back only the phone whose requirement the planner cannot verify', () => {
+  const intent = compileShoppingIntent(
+    {
+      ...plan,
+      targets: [
+        { ...plan.targets[0], unverifiedRequirements: true },
+        plan.targets[1],
+      ],
+    },
+    'NGN',
+    prior,
+    'Compare iPhone 15 with no scratches on the corners against Galaxy S24'
+  );
+  expect(intent?.selectionFor('iphone 15', 0).unverifiedRequirements).toBe(
+    true
+  );
+  expect(
+    intent?.selectionFor('galaxy s24', 1).unverifiedRequirements
+  ).toBeUndefined();
+});
+
 it('ranks an explicit feature preference even if the planner calls it a comparison', () => {
   const latest = 'Which has the better battery, iPhone 15 or Galaxy S24?';
   const intent = compileShoppingIntent(

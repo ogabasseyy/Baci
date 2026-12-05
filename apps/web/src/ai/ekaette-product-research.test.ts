@@ -196,6 +196,27 @@ describe('researchEkaetteProduct', () => {
     ).toBeNull();
   });
 
+  it.each([
+    ['Realme', 'realme.com'],
+    ['itel', 'itel-life.com'],
+    ['POCO', 'po.co'],
+    ['Redmi', 'mi.com'],
+  ])('searches the official manufacturer site for %s', async (brand, domain) => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ status: 'completed', output: [] })
+    );
+    await researchEkaetteProduct({
+      model: 'gpt-6-luna',
+      topic: 'camera specifications',
+      product: makeProduct({ brand, name: `${brand} QA example` }),
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[0][1].body)).tools[0].filters
+        .allowed_domains
+    ).toContain(domain);
+  });
+
   it('returns null for malformed responses, missing search call, or provider failure', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ status: 'completed', output: [] })

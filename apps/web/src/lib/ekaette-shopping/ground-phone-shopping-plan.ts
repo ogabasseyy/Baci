@@ -1,9 +1,9 @@
 import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
-import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
+import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/has-shared-phone-comparison-options';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';

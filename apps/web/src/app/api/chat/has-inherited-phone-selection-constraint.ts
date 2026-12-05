@@ -1,8 +1,6 @@
-import {
-  getOgabasseyComparisonClause,
-  hasSharedPhoneComparisonOptions,
-} from './get-ogabassey-comparison-clause';
+import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
+import { hasSharedPhoneComparisonOptions } from './has-shared-phone-comparison-options';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 

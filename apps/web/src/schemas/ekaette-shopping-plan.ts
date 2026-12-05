@@ -28,6 +28,7 @@ const target = z.strictObject({
   conditions: z.array(z.enum(['new', 'used', 'open_box'])).max(3),
   reference: z.number().int().min(0).max(1).optional(),
   budget: budget.nullable().optional(),
+  unverifiedRequirements: z.boolean().optional(),
 });
 
 export const shoppingPlanSchema = z.strictObject({

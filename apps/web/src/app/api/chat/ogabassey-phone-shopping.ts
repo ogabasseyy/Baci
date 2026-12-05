@@ -7,12 +7,10 @@ import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import type { FastCatalogReply } from './fast-catalog-reply';
 import { getOgabasseyComparisonBudgets } from './get-ogabassey-comparison-budgets';
-import {
-  getOgabasseyComparisonClause,
-  hasSharedPhoneComparisonOptions,
-} from './get-ogabassey-comparison-clause';
+import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
+import { hasSharedPhoneComparisonOptions } from './has-shared-phone-comparison-options';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { inspectPhoneOptions } from './inspect-phone-options';
 import { isMatchingPhoneListing } from './is-matching-phone-listing';

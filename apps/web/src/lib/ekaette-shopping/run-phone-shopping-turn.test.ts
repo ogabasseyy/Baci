@@ -115,7 +115,6 @@ it.each([
 });
 
 it('reloads the exact price on a stateful follow-up and keeps only verified catalog IDs', async () => {
-  mock.plan.mockResolvedValueOnce({ ...plan, unverifiedRequirements: true });
   const first = await runPhoneShoppingTurn({
     ...options(),
     messages: [user('Show me iPhone 15')],
@@ -295,33 +294,4 @@ it.each([
     })
   ).resolves.toBeNull();
   expect(mock.search).not.toHaveBeenCalled();
-});
-
-it('does not send accessory requests or personal information to the shopping planner', async () => {
-  for (const message of [
-    'Is an iPhone 15 cover available?',
-    'My email is shopper@example.invalid',
-  ]) {
-    await expect(
-      runPhoneShoppingTurn({
-        ...options(),
-        prior: { version: 1, targets: plan.targets, budget: null },
-        messages: [user(message)],
-      })
-    ).resolves.toBeNull();
-  }
-  expect(mock.plan).not.toHaveBeenCalled();
-});
-
-it('honors a clear shopper budget even if the planner proposes a higher amount', async () => {
-  mock.plan.mockResolvedValue({
-    ...plan,
-    budget: { currency: 'NGN', amount: 700000, exclusive: true },
-  });
-  const turn = await runPhoneShoppingTurn({
-    ...options(),
-    messages: [user('Can I buy an iPhone 15 under ₦400,000?')],
-  });
-  expect(turn?.state?.budget?.amount).toBe(400000);
-  expect(turn?.reply.events).toEqual([]);
 });

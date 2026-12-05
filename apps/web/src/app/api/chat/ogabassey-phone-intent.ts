@@ -8,10 +8,10 @@ import {
 } from './fast-catalog-language';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
-import { hasSharedPhoneComparisonOptions } from './get-ogabassey-comparison-clause';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from './get-referenced-phone-comparison-clauses';
+import { hasSharedPhoneComparisonOptions } from './has-shared-phone-comparison-options';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-question';

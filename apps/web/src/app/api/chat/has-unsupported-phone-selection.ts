@@ -23,6 +23,7 @@ export function hasUnsupportedPhoneSelection(
 ) {
   return (
     /\bbattery[ -]+health\b/i.test(text) ||
+    /\b(?:factory[ -]+sealed|sealed[ -]+box|original[ -]+seal)\b/i.test(text) ||
     /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|refurbished)\b/i.test(
       text
     ) ||

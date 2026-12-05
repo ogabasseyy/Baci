@@ -17,6 +17,10 @@ const MANUFACTURERS = new Map([
   ['samsung', 'samsung.com'],
   ['google', 'google.com'],
   ['xiaomi', 'mi.com'],
+  ['redmi', 'mi.com'],
+  ['poco', 'po.co'],
+  ['realme', 'realme.com'],
+  ['itel', 'itel-life.com'],
   ['lenovo', 'lenovo.com'],
   ['hp', 'hp.com'],
   ['dell', 'dell.com'],
@@ -112,7 +116,7 @@ export async function researchEkaetteProductSpecs(input: {
   abortSignal?: AbortSignal;
 }): Promise<EkaetteProductSpecResult | null> {
   const { product, topic } = input;
-  const domain = MANUFACTURERS.get(product.brand?.toLowerCase() ?? '');
+  const domain = MANUFACTURERS.get(product.brand?.trim().toLowerCase() ?? '');
   const openai = createOgabasseyOpenAIProvider();
   if (
     !domain ||

@@ -1,6 +1,7 @@
 import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
 
-const STORAGE = /\b(\d{1,4}(?:\.\d+)?)\s*([gt]b)\b/gi;
+const STORAGE =
+  /\b((?:\d{1,4}(?:\.\d+)?\s*\/\s*)*\d{1,4}(?:\.\d+)?)\s*([gt]b)\b/gi;
 const COLOR =
   /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific|sapphire)\s+blue|(?:midnight|alpine|forest|jade)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian|onyx)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks|under|below|within)\b`;
@@ -28,14 +29,19 @@ export function parsePhoneOptions(text: string) {
     const end = match.index + match[0].length;
     const after = text.slice(end);
     const next = capacities[index + 1];
-    const isSmallGb = match[2].toLowerCase() === 'gb' && Number(match[1]) <= 32;
+    const values = match[1].split('/').map(Number);
+    const amount = values[values.length - 1];
+    const gb = match[2].toLowerCase() === 'gb';
+    const isSmallGb = gb && amount <= 32;
+    const explicitStorage = /\bstorage\s*[:=-]?\s*$/i.test(before);
     const compactRam =
       isSmallGb &&
       next &&
-      !/\bstorage\s*[:=-]?\s*$/i.test(before) &&
+      !explicitStorage &&
       /^(?:\s+|\s*[+/]\s*)$/.test(text.slice(end, next.index)) &&
       (next[2].toLowerCase() === 'tb' ||
-        (Number(next[1]) >= 16 && Number(next[1]) > Number(match[1])));
+        (Number.parseFloat(next[1]) >= 16 &&
+          Number.parseFloat(next[1]) > amount));
     if (
       compactRam ||
       isExternalPhoneCapacityAt(before, after) ||
@@ -46,7 +52,16 @@ export function parsePhoneOptions(text: string) {
           /^\s*(?:of\s+)?memory\b/i.test(after)))
     )
       return [];
-    return [Number(match[1]) * (match[2].toLowerCase() === 'tb' ? 1024 : 1)];
+    // In an unlabeled compact pair like 8/128GB, the first value is RAM.
+    const storageValues =
+      gb &&
+      !explicitStorage &&
+      values.length === 2 &&
+      values[0] <= 32 &&
+      values[0] < amount
+        ? [amount]
+        : values;
+    return storageValues.map((value) => value * (gb ? 1 : 1024));
   });
   const explicitColors = EXPLICIT_COLORS.exec(text)?.[1];
   const colors = (

@@ -568,11 +568,17 @@ export class EventCoordinatorEngine {
           })),
         })
       );
-      this.storage.exec(
-        `UPDATE coordinator_events SET manifest_checksum_sha256 = ? WHERE event_id = ?`,
-        manifestChecksumSha256,
-        eventId
-      );
+      this.storage.transactionSync(() => {
+        this.storage.exec(
+          `UPDATE coordinator_events SET manifest_checksum_sha256 = ? WHERE event_id = ?`,
+          manifestChecksumSha256,
+          eventId
+        );
+        this.storage.exec(
+          'DELETE FROM coordinator_seal_retry WHERE event_id = ?',
+          eventId
+        );
+      });
     }
 
     return {

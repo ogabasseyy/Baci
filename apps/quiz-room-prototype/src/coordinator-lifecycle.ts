@@ -168,14 +168,16 @@ export class CoordinatorLifecycleDriver {
         LIFECYCLE_RETRY_MAX_MS
       );
       const retryAtMs = getCompletionTimeMs() + delayMs;
-      this.deps.storage.exec(
-        `INSERT INTO coordinator_seal_retry(event_id, failures, retry_at_ms) VALUES (?, ?, ?)
+      const retry = this.deps.storage.exec(
+        `INSERT INTO coordinator_seal_retry(event_id, failures, retry_at_ms)
+         SELECT event_id, ?, ? FROM coordinator_events
+         WHERE event_id = ? AND manifest_checksum_sha256 IS NULL
          ON CONFLICT(event_id) DO UPDATE SET failures = excluded.failures, retry_at_ms = excluded.retry_at_ms`,
-        eventId,
         failures,
-        retryAtMs
+        retryAtMs,
+        eventId
       );
-      schedule(retryAtMs);
+      if (retry.rowsWritten > 0) schedule(retryAtMs);
       return delayMs;
     };
 
@@ -228,12 +230,11 @@ export class CoordinatorLifecycleDriver {
           mode: sealMode,
           maxRoomsPerSweep: batchLimit,
         });
+        if (result.allRoomsSealed) continue;
         const hasUntouchedPending = result.pendingRoomIds.some(
           (roomId) => !(roomId in result.failedRooms)
         );
-        if (result.allRoomsSealed) {
-          if (retry) clearRetry(row.event_id);
-        } else if (hasUntouchedPending) {
+        if (hasUntouchedPending) {
           if (retry) clearRetry(row.event_id);
           schedule(getCompletionTimeMs() + LIFECYCLE_BATCH_CONTINUE_DELAY_MS);
         } else {

@@ -189,11 +189,20 @@ describe('quiz event schedule synchronization', () => {
           return Response.json({ cursor: null });
         }
         const body = JSON.parse(String(init?.body));
-        if (body.merchantId === 'one' && attempts++ === 0) {
-          return Response.json(
-            { code: 'QUIZ_SNAPSHOT_MIRROR_FAILED' },
-            { status: 503 }
-          );
+        if (body.merchantId === 'one') {
+          attempts += 1;
+          if (attempts === 1) {
+            return Response.json(
+              { code: 'QUIZ_SNAPSHOT_MIRROR_FAILED' },
+              { status: 503 }
+            );
+          }
+          if (attempts === 2) {
+            return Response.json({
+              applied: false,
+              sourceUpdatedAtMs: body.sourceUpdatedAtMs + 1,
+            });
+          }
         }
         return Response.json({
           applied: true,
@@ -205,13 +214,16 @@ describe('quiz event schedule synchronization', () => {
       );
       const snapshotCache = new Map();
       const now = Date.parse('2026-12-01T09:50:00Z');
+      const pending: (true | undefined)[] = [];
       for (const offset of [0, 1_000, 2_000, 31_000]) {
-        await syncActiveEdgeQuizEventSnapshots(client, {
+        const result = await syncActiveEdgeQuizEventSnapshots(client, {
           fetchImpl,
           snapshotCache,
           nowMs: now + offset,
         });
+        pending.push(result.pending);
       }
+      expect(pending).toEqual([true, true, undefined, undefined]);
       expect(attempts).toBe(3);
       expect(refresh.mock.calls.map(([args]) => args.eventId)).toEqual(
         Array.from({ length: 4 }, () => ['one', 'two']).flat()

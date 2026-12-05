@@ -154,7 +154,7 @@ export async function syncActiveEdgeQuizEventSnapshots(
   }
   let cursorId = cursorLoad.cursor;
   let reachedEnd = false;
-  let mirrorPending = false;
+  let snapshotPending = false;
 
   while (remainingBudgetMs() > 0) {
     let query = queryRecentQuizEventsForEdge(client, nowMs)
@@ -200,18 +200,17 @@ export async function syncActiveEdgeQuizEventSnapshots(
             snapshotCache: options.snapshotCache,
           }
         );
-        // A mirror-only failure follows a durable coordinator write. Continue
-        // privacy work and revisit this merchant on the next sweep cycle.
-        if (
-          !res.pushed &&
-          res.reason !== 'mirror_pending' &&
-          res.reason !== 'unchanged'
-        ) {
+        // A mirror failure or superseded revision can follow a coordinator
+        // write. Continue privacy work and retry publication on the next scan.
+        const needsRetry =
+          res.reason === 'mirror_pending' ||
+          res.reason === 'revision_unconfirmed';
+        if (!res.pushed && !needsRetry && res.reason !== 'unchanged') {
           budgetExhausted = true;
           break;
         }
         if (res.pushed) merchantsSynced += 1;
-        if (res.reason === 'mirror_pending') mirrorPending = true;
+        if (needsRetry) snapshotPending = true;
       }
       if (
         hasMerchant &&
@@ -244,7 +243,7 @@ export async function syncActiveEdgeQuizEventSnapshots(
     }
   }
 
-  await saveDurableCursor({
+  const saved = await saveDurableCursor({
     workerUrl,
     coordinatorSecret,
     key: 'events_snapshot',
@@ -254,6 +253,6 @@ export async function syncActiveEdgeQuizEventSnapshots(
   });
   return {
     merchantsSynced,
-    ...((!reachedEnd || mirrorPending) && { pending: true }),
+    ...((!reachedEnd || snapshotPending || !saved) && { pending: true }),
   };
 }

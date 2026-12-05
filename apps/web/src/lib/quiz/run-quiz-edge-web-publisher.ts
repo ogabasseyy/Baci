@@ -6,24 +6,30 @@ import type { QuizSweepWatermarks } from './quiz-sweep-watermarks';
 
 const WEB_ORIGIN = 'https://usebaci.com';
 const PUBLISH_URL = `${WEB_ORIGIN}/api/quiz/finalize`;
+const QUIET_INTERVAL_MS = 60_000;
 const RETAINED_INTERVAL_MS = 15_000;
-const RECENT_INTERVAL_MS = 5_000;
+const ACTIVE_INTERVAL_MS = 5_000;
+const AUTH_RETRY_INTERVAL_MS = 60_000;
 const MIN_INTERVAL_MS = 2_000;
 const PUBLISH_TIMEOUT_MS = 4_000;
 
 let active = false;
+let reportedConfigurationError = false;
 let dirty = false;
 let refreshOnNextPublish = false;
 let lastAttemptAt = Number.NEGATIVE_INFINITY;
 let nextCheckAt = Number.NEGATIVE_INFINITY;
+let authRetryAt = Number.NEGATIVE_INFINITY;
 let lastObservedWatermarks: QuizSweepWatermarks | null = null;
 
 export function resetQuizEdgeWebPublisher() {
   active = false;
+  reportedConfigurationError = false;
   dirty = false;
   refreshOnNextPublish = false;
   lastAttemptAt = Number.NEGATIVE_INFINITY;
   nextCheckAt = Number.NEGATIVE_INFINITY;
+  authRetryAt = Number.NEGATIVE_INFINITY;
   lastObservedWatermarks = null;
 }
 
@@ -35,8 +41,18 @@ export async function runQuizEdgeWebPublisher(
 ) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
   const cronSecret = process.env.CRON_SECRET?.trim();
-  if (!cronSecret || (appUrl !== WEB_ORIGIN && appUrl !== `${WEB_ORIGIN}/`))
+  if (!cronSecret || (appUrl !== WEB_ORIGIN && appUrl !== `${WEB_ORIGIN}/`)) {
+    if (!reportedConfigurationError) {
+      logger.warn({
+        event: 'quiz_edge_web_publish_misconfigured',
+        message:
+          'Quiz Edge publication requires canonical Web origin and a cron credential',
+      });
+      reportedConfigurationError = true;
+    }
     return;
+  }
+  reportedConfigurationError = false;
 
   let observedChange = false;
   if (watermarks && !watermarks.hasProbeFailure) {
@@ -53,6 +69,7 @@ export async function runQuizEdgeWebPublisher(
   const now = performance.now();
   if (
     active ||
+    now < authRetryAt ||
     now - lastAttemptAt < MIN_INTERVAL_MS ||
     (!dirty && now < nextCheckAt)
   )
@@ -67,9 +84,12 @@ export async function runQuizEdgeWebPublisher(
   let acknowledged = false;
   try {
     const priority = await readQuizEdgeWorkPriority(client, Date.now());
+    if (priority === 'idle' || priority === 'quiet') {
+      interval = QUIET_INTERVAL_MS;
+    } else if (priority === 'active') {
+      interval = ACTIVE_INTERVAL_MS;
+    }
     if (priority === 'idle') return;
-    interval =
-      priority === 'recent' ? RECENT_INTERVAL_MS : RETAINED_INTERVAL_MS;
     attempted = true;
     lastAttemptAt = performance.now();
     const result = await fetch(PUBLISH_URL, {
@@ -81,6 +101,14 @@ export async function runQuizEdgeWebPublisher(
       redirect: 'error',
       signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS),
     });
+    if (result.status === 401) {
+      authRetryAt = performance.now() + AUTH_RETRY_INTERVAL_MS;
+      logger.warn({
+        event: 'quiz_edge_web_publish_unauthorized',
+        message: 'Quiz Edge web publisher rejected the VPS cron credential',
+      });
+      return;
+    }
     if (!result.ok) {
       logger.warn({
         event: 'quiz_edge_web_publish_failed',
@@ -97,7 +125,7 @@ export async function runQuizEdgeWebPublisher(
       typeof body.pending === 'boolean'
     ) {
       acknowledged = true;
-      if (body.pending) interval = RECENT_INTERVAL_MS;
+      if (body.pending) interval = ACTIVE_INTERVAL_MS;
     }
   } catch {
     logger.warn({
@@ -105,7 +133,10 @@ export async function runQuizEdgeWebPublisher(
       message: 'Quiz Edge web publisher request failed',
     });
   } finally {
-    if (attempted && !acknowledged) refreshOnNextPublish ||= requestRefresh;
+    if (attempted && !acknowledged) {
+      refreshOnNextPublish ||= requestRefresh;
+      interval = Math.min(interval, RETAINED_INTERVAL_MS);
+    }
     nextCheckAt = performance.now() + interval;
     active = false;
   }

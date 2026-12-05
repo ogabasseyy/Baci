@@ -8,10 +8,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/types/supabase';
 import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
 import {
-  getQuizEdgeWorkerUrl,
-  getQuizInternalCoordinatorSecret,
-} from './quiz-edge-config';
-import {
   resetQuizEdgeSweepStateForTests,
   runBestEffortQuizEdgeSync,
 } from './quiz-edge-sweep-runner';
@@ -117,8 +113,6 @@ export function finalizeDueQuizEvents({
 }
 
 export function publishQuizEdgeUpdates(force: boolean) {
-  if (!getQuizEdgeWorkerUrl() || !getQuizInternalCoordinatorSecret())
-    return null;
   return runBestEffortQuizEdgeSync(createAdminClient(), undefined, {
     reuseSnapshots: true,
     force,
@@ -280,7 +274,13 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
 
   if (deadlineMode === 'database-clock') {
     // Edge network work must not delay the next database deadline tick.
-    void runQuizEdgeWebPublisher(client, hasLocalMutation, sweepWatermarks);
+    void runQuizEdgeWebPublisher(
+      client,
+      hasLocalMutation,
+      sweepWatermarks
+    ).catch(() =>
+      logger.warn({ message: 'Quiz Edge web publisher task failed' })
+    );
   } else {
     await runBestEffortQuizEdgeSync(client);
   }

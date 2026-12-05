@@ -90,6 +90,7 @@ export async function pushQuizEventsSnapshotToEdge(
         receipt.sourceUpdatedAtMs === input.sourceUpdatedAtMs
       )
         return { pushed: true, confirmedSourceRevision: true };
+      return { pushed: false, reason: 'revision_unconfirmed' };
     }
     return { pushed: true };
   } catch (error) {

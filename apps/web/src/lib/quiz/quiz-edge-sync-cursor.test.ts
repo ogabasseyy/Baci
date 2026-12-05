@@ -94,7 +94,7 @@ describe('quiz-edge-sync-cursor', () => {
         cursor: 'evt-1',
         fetchImpl: throwingFetch,
       })
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
 
     resetPublishedEdgeEventsState();
     const skippedFetch = vi.fn<typeof fetch>();

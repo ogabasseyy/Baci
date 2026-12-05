@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   phase: vi.fn(() => '1a'),
   resolveQuizSweepWatermarks: vi.fn(),
   rpc: vi.fn(),
+  publishToWeb: vi.fn(),
+  warn: vi.fn(),
 }));
 vi.mock('@/lib/quiz/quiz-runtime-env', () => ({
   getQuizPhaseEnv: mocks.phase,
@@ -19,13 +21,18 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({ rpc: mocks.rpc }),
 }));
 vi.mock('@/lib/logger', () => ({
-  logger: { error: vi.fn() },
+  logger: { error: vi.fn(), warn: mocks.warn },
 }));
 vi.mock('./quiz-sweep-watermarks', () => ({
   resolveQuizSweepWatermarks: mocks.resolveQuizSweepWatermarks,
 }));
 vi.mock('./quiz-product-cache-invalidation', () => ({
   invalidateQuizProductCaches: mocks.invalidateQuizProductCaches,
+}));
+
+vi.mock('./run-quiz-edge-web-publisher', () => ({
+  resetQuizEdgeWebPublisher: vi.fn(),
+  runQuizEdgeWebPublisher: mocks.publishToWeb,
 }));
 
 import {
@@ -54,6 +61,7 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     });
     mocks.invalidateQuizProductCaches.mockResolvedValue(true);
     mocks.rpc.mockResolvedValue({ data: {}, error: null });
+    mocks.publishToWeb.mockResolvedValue(undefined);
   });
 
   it('keeps worker maintenance and cache invalidation while the database owns deadlines', async () => {
@@ -156,5 +164,17 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
       'expire_unclaimed_ranked_quiz_awards_v2',
       'close_due_product_quiz_events',
     ]);
+  });
+  it('keeps the deadline tick successful when the detached Edge task rejects', async () => {
+    mocks.publishToWeb.mockRejectedValueOnce(new Error('unexpected failure'));
+    const result = await finalizeDueQuizEvents({
+      deadlineMode: 'database-clock',
+    });
+
+    expect(result.status).toBe(200);
+    expect(mocks.publishToWeb).toHaveBeenCalledOnce();
+    expect(mocks.warn).toHaveBeenCalledWith({
+      message: 'Quiz Edge web publisher task failed',
+    });
   });
 });

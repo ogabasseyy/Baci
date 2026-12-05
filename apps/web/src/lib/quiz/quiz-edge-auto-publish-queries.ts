@@ -134,10 +134,12 @@ export function fetchFinalizedEdgeEventsPage(
     )
     .eq('backend_mode', 'edge_rooms')
     .in('status', ['completed', 'cancelled'])
-    .or(filter)
+    .or(filter);
+  if (signal) return query.abortSignal(signal).limit(pageSize);
+  return query
     .order('updated_at', { ascending: true })
-    .order('id', { ascending: true });
-  return (signal ? query.abortSignal(signal) : query).limit(pageSize);
+    .order('id', { ascending: true })
+    .limit(pageSize);
 }
 
 export async function fetchAllEventAttemptIds(

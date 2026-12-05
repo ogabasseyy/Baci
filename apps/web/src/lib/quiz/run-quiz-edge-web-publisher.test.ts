@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuizFinalizationClient } from './quiz-edge-auto-publish-queries';
 import type { QuizSweepWatermarks } from './quiz-sweep-watermarks';
 
-const readPriority = vi.hoisted(() => vi.fn());
+const { readPriority, warn } = vi.hoisted(() => ({
+  readPriority: vi.fn(),
+  warn: vi.fn(),
+}));
 vi.mock('./quiz-edge-work-priority', () => ({
   readQuizEdgeWorkPriority: readPriority,
 }));
-vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn() } }));
+vi.mock('@/lib/logger', () => ({ logger: { warn } }));
 
 import {
   resetQuizEdgeWebPublisher,
@@ -58,7 +61,7 @@ describe('VPS quiz Edge web publisher', () => {
   });
 
   it.each([
-    401, 404, 405,
+    404, 405,
   ])('recovers at the bounded cadence after status %i', async (status) => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
     readPriority.mockResolvedValue('retained');
@@ -76,7 +79,7 @@ describe('VPS quiz Edge web publisher', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     clock.mockReturnValue(17_000);
-    readPriority.mockResolvedValue('recent');
+    readPriority.mockResolvedValue('active');
     await publish();
     clock.mockReturnValue(21_999);
     await publish();
@@ -90,8 +93,14 @@ describe('VPS quiz Edge web publisher', () => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://usebaci.com.evil.invalid');
     await publish(true);
+    await publish(true);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(readPriority).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        event: 'quiz_edge_web_publish_misconfigured',
+      })
+    );
 
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://usebaci.com');
     readPriority.mockResolvedValue('retained');
@@ -128,6 +137,60 @@ describe('VPS quiz Edge web publisher', () => {
     await runQuizEdgeWebPublisher(client, false, updated);
     clock.mockReturnValue(4_000);
     await runQuizEdgeWebPublisher(client, false, updated);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).toMatchObject({
+      'x-quiz-refresh-snapshot': '1',
+    });
+  });
+  it('publishes far-future-only snapshots at 60 seconds and wakes for live work', async () => {
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    readPriority.mockResolvedValue('quiet');
+    await publish();
+    clock.mockReturnValue(59_999);
+    await publish();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(60_000);
+    readPriority.mockResolvedValue('active');
+    await publish();
+    clock.mockReturnValue(65_000);
+    await publish();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('retries a timed-out quiet publication within 15 seconds and preserves refresh intent', async () => {
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    readPriority.mockResolvedValue('quiet');
+    const controller = new AbortController();
+    using timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValueOnce(controller.signal);
+    fetchMock.mockImplementationOnce(async (_, init) => {
+      expect(init?.signal).toBe(controller.signal);
+      controller.abort(new DOMException('Deadline elapsed', 'TimeoutError'));
+      throw controller.signal.reason;
+    });
+    await publish(true);
+    expect(timeout).toHaveBeenCalledWith(4_000);
+    clock.mockReturnValue(15_000);
+    await publish();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).toMatchObject({
+      'x-quiz-refresh-snapshot': '1',
+    });
+  });
+  it('backs off unauthorized publication even when new changes keep arriving', async () => {
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    readPriority.mockResolvedValue('active');
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await publish(true);
+    for (const tick of [1_000, 15_000, 59_999]) {
+      clock.mockReturnValue(tick);
+      await publish(true);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    clock.mockReturnValue(60_000);
+    await publish();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[1]?.headers).toMatchObject({
       'x-quiz-refresh-snapshot': '1',

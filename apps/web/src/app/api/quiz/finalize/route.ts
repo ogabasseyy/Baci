@@ -5,6 +5,10 @@ import {
   finalizeDueQuizEvents,
   publishQuizEdgeUpdates,
 } from '@/lib/quiz/finalize-due-quiz-events';
+import {
+  getQuizEdgeWorkerUrl,
+  getQuizInternalCoordinatorSecret,
+} from '@/lib/quiz/quiz-edge-config';
 
 export const maxDuration = 300;
 
@@ -40,8 +44,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const error = getAuthorizationError(request);
   if (error) return error;
+  if (!getQuizEdgeWorkerUrl() || !getQuizInternalCoordinatorSecret()) {
+    return new NextResponse(null, { status: 503 });
+  }
   const force = request.headers.get('x-quiz-refresh-snapshot') === '1';
-  const publication = publishQuizEdgeUpdates(force);
-  if (!publication) return new NextResponse(null, { status: 503 });
-  return NextResponse.json(await publication);
+  return NextResponse.json(await publishQuizEdgeUpdates(force));
 }

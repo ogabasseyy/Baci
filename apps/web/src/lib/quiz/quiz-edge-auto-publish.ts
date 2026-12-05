@@ -219,7 +219,7 @@ export async function syncFinalizedEdgeQuizShards(
     }
   }
 
-  await saveDurableCursor({
+  const saved = await saveDurableCursor({
     workerUrl,
     coordinatorSecret,
     key: 'auto_publish',
@@ -230,6 +230,6 @@ export async function syncFinalizedEdgeQuizShards(
   return {
     eventsPublished,
     eventsFailed,
-    ...((!reachedEnd || eventsFailed > 0) && { pending: true }),
+    ...((!reachedEnd || eventsFailed > 0 || !saved) && { pending: true }),
   };
 }

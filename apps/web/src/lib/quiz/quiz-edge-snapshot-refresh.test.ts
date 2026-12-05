@@ -47,12 +47,14 @@ it('never caches a newer revision accepted by another writer', async () => {
     Response.json({ applied: false, sourceUpdatedAtMs: 100_500 })
   );
   for (const sourceUpdatedAtMs of [100_000, 101_000]) {
-    await pushScheduledQuizSnapshot(
-      url,
-      { merchantId: 'one', sourceUpdatedAtMs, events: [] },
-      cache,
-      { fetchImpl }
-    );
+    await expect(
+      pushScheduledQuizSnapshot(
+        url,
+        { merchantId: 'one', sourceUpdatedAtMs, events: [] },
+        cache,
+        { fetchImpl }
+      )
+    ).resolves.toEqual({ pushed: false, reason: 'revision_unconfirmed' });
   }
   expect(fetchImpl).toHaveBeenCalledTimes(2);
   expect(cache.size).toBe(0);

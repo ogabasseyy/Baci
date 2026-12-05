@@ -1,11 +1,20 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ finalize: vi.fn(), publish: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  finalize: vi.fn(),
+  publish: vi.fn(),
+  workerUrl: vi.fn(),
+}));
 vi.mock('@/env', () => ({ getCronSecret: () => process.env.CRON_SECRET }));
 vi.mock('@/lib/quiz/finalize-due-quiz-events', () => ({
   finalizeDueQuizEvents: mocks.finalize,
   publishQuizEdgeUpdates: mocks.publish,
+}));
+
+vi.mock('@/lib/quiz/quiz-edge-config', () => ({
+  getQuizEdgeWorkerUrl: mocks.workerUrl,
+  getQuizInternalCoordinatorSecret: () => 'coordinator-secret',
 }));
 
 import { GET, POST } from './route';
@@ -20,6 +29,7 @@ describe('/api/quiz/finalize', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.CRON_SECRET = 'cron-secret';
+    mocks.workerUrl.mockReturnValue('https://edge.example');
     mocks.finalize.mockResolvedValue({
       body: { testClosed: 2, awarded: 0 },
       status: 200,
@@ -63,10 +73,11 @@ describe('/api/quiz/finalize', () => {
     expect(mocks.finalize).not.toHaveBeenCalled();
   });
   it('reports unavailable Web publication so the VPS can retry', async () => {
-    mocks.publish.mockReturnValue(null);
+    mocks.workerUrl.mockReturnValue(null);
     await expect(POST(request('Bearer cron-secret'))).resolves.toMatchObject({
       status: 503,
     });
     expect(mocks.finalize).not.toHaveBeenCalled();
+    expect(mocks.publish).not.toHaveBeenCalled();
   });
 });

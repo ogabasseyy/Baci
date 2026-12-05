@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-05T21:32:59+00:00",
-  "source_revision": "235c5eec993d9df75a8d6345b7999d16c8a5a6aa",
-  "evidence_digest": "74c553ebcce557a965bbf43d07841958b578da4170f811415e8ada633dbc7599",
-  "claims_digest": "27f88f14640f6e1bf86269dcf830aa093a6717e8d7141a26ac5fa4705e405f9a",
-  "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after the keyboard layout and step navigation changes. Order identifiers can be saved before shipment and are available to the receipt flow. Existing capability claims and evidence levels are retained. Create and Edit Order wait for the selected customer's saved address when used for delivery. Failed lookups are visible and separately entered delivery addresses remain available.",
+  "reviewed_at": "2026-12-05T23:03:28+00:00",
+  "source_revision": "28db6fcde9c2911b72e1dbe3718f6cc352e68c12",
+  "evidence_digest": "fe6d9ca97a5d8c152245eb5342339851a043d3697c6eb9c4084c467c7bf7fe28",
+  "claims_digest": "1b4b3269a9364b2b2fd99319ed3212394398ffcb24835284d2032dbacd18f9f8",
+  "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after keeping saved delivery recipient names and phones separate from buyer contact fields, excluding saved names from quote overrides, and supporting imported address_line1/street fallbacks. Order identifiers can be saved in Step 1 before shipment and are available to the receipt flow. Existing capability claims and evidence levels are retained. Create Order waits for the selected customer's saved-address lookup when the order uses that address, while Edit Order skips automatic saved-address replacement so existing destination metadata is not partially overwritten. Failed lookups are visible and separately entered delivery addresses remain available.",
   "capabilities": [
     {
       "id": "payments",

@@ -247,6 +247,31 @@ describe('POST /api/merchant/quiz/generate errors', () => {
     });
   });
 
+  it('returns actionable feedback and does not save rejected questions', async () => {
+    mockGenerateQuizQuestionsWithGemma.mockResolvedValueOnce([
+      {
+        correctOptionId: 'a',
+        difficulty: 'standard',
+        explanation: 'It was common that year.',
+        options: [
+          { id: 'a', label: '1080 × 2400 pixels' },
+          { id: 'b', label: '720 × 1600 pixels' },
+        ],
+        prompt: 'What was the most common phone resolution in 2023?',
+        topic: 'Android displays',
+      },
+    ]);
+    const response = await POST(createRequest(validPayload()));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      code: 'UNSUPPORTED_QUIZ_QUESTION_CLAIM',
+      error:
+        'The generated questions included an unsupported popularity or recency claim. Generate again or choose topics about how products work.',
+    });
+    expect(mockGenerateQuizQuestionsWithGemma).toHaveBeenCalledOnce();
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
   it('returns 500 when the atomic quiz draft RPC fails', async () => {
     mockQuizDraftSingle.mockResolvedValueOnce({
       data: null,

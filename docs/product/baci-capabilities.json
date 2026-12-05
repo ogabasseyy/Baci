@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T07:53:37+00:00",
-  "source_revision": "bd61786eaf4d506ed26fc9e6a64ff16bb361b1c9",
-  "evidence_digest": "2e85a281e479f4331067ae059b8448449770047ff891b92244b2c4905ba082a3",
-  "claims_digest": "faf21dbd6ea37178cef26eefaf7b16e6b7324792c6b2b776a58da8c833f65fe3",
-  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after single-screen UX redesign and hiding duplicate brand/allow-all rows in Exceptions & custom rules, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-05T20:24:35+00:00",
+  "source_revision": "5eae50f0b8ff16445a497eeb57c7962a9d2c1ad1",
+  "evidence_digest": "a5c525fd7b3373c7b6eef93f8f191de49ad2b7be20adb85225e5b8dbb228d0e2",
+  "claims_digest": "a0f127f7e183d2619c2f1010ab3c6ec53a08ff5e9ad9f685aeae58474b2846a2",
+  "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after the keyboard layout and step navigation changes. Order identifiers can be saved before shipment and are available to the receipt flow. Existing capability claims and evidence levels are retained.",
   "capabilities": [
     {
       "id": "payments",

@@ -65,21 +65,6 @@ export async function runPhoneShoppingTurn(input: {
   const latestModels = matchOgabasseyPhoneModels(latest.content);
   if (shouldDeferPhoneIntent(latest.content, latestModels.length > 0))
     return null;
-  const battery = readUsedIphoneBatteryGuidance(
-    tenant.merchantSlug,
-    latest.content,
-    prior,
-    latestModels
-  );
-  if (
-    battery &&
-    (battery.intent === 'question' || battery.state) &&
-    !requestsPhoneListingFacts(latest.content)
-  )
-    return {
-      reply: { events: [], text: battery.text },
-      state: battery.state,
-    };
   const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
   const localBudget = analyzeFastCatalogBudget(
     withoutBudgetRemoval,
@@ -91,6 +76,27 @@ export async function runPhoneShoppingTurn(input: {
     localBudget.unsupportedCurrency
   )
     return null;
+  const budgetChange = localBudget.price
+    ? { ...localBudget.price, currency: tenant.currencyCode }
+    : withoutBudgetRemoval !== latest.content
+      ? null
+      : undefined;
+  const battery = readUsedIphoneBatteryGuidance(
+    tenant.merchantSlug,
+    latest.content,
+    prior,
+    latestModels,
+    budgetChange
+  );
+  if (
+    battery &&
+    (battery.intent === 'question' || battery.state) &&
+    !requestsPhoneListingFacts(withoutBudgetRemoval)
+  )
+    return {
+      reply: { events: [], text: battery.text },
+      state: battery.state,
+    };
   const hasContext =
     prior?.targets.length ||
     messages.some(

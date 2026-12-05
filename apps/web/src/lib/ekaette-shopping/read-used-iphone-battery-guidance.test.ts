@@ -11,12 +11,18 @@ const prior: ShoppingState = {
   budget: null,
 };
 
-function read(question: string, state?: ShoppingState, merchant = 'ogabassey') {
+function read(
+  question: string,
+  state?: ShoppingState,
+  merchant = 'ogabassey',
+  budgetChange?: ShoppingState['budget']
+) {
   return readUsedIphoneBatteryGuidance(
     merchant,
     question,
     state,
-    matchOgabasseyPhoneModels(question)
+    matchOgabasseyPhoneModels(question),
+    budgetChange
   );
 }
 
@@ -46,10 +52,13 @@ it('preserves the selected model for a reference and drops it for a switch', () 
 });
 
 it.each([
-  'It must have battery health above 90%, and I want 128 GB',
-  'It must have battery health above 90%, and stay under ₦700,000',
-])('leaves a requirement with a new shopping preference to the catalog flow: %s', (question) => {
-  expect(read(question, prior)).toMatchObject({
+  ['It must have battery health above 90%, and I want 128 GB', undefined],
+  [
+    'It must have battery health above 90%, and stay under ₦700,000',
+    { amount: 700000, currency: 'NGN', exclusive: true },
+  ],
+] as const)('leaves a requirement with a new shopping preference to the catalog flow: %s', (question, budgetChange) => {
+  expect(read(question, prior, 'ogabassey', budgetChange)).toMatchObject({
     intent: 'requirement',
     state: undefined,
   });

@@ -1,4 +1,3 @@
-import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { fillMissingOptions } from '@/app/api/chat/fill-ogabassey-phone-options';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { isPhoneBuyingAdvice } from '@/app/api/chat/is-phone-buying-advice';
@@ -17,13 +16,21 @@ const EXPLANATION =
 const FOLLOW_UP =
   /\b(?:it|its|this|that|one)\b|^(?:(?:the )?battery[ -]+health[?!.\s]*$|and\b|what about\b)/i;
 
-function updateSelectedOptions(
+function updateSelectedPreferences(
   prior: ShoppingState,
-  options: ReturnType<typeof parsePhoneOptions>
+  options: ReturnType<typeof parsePhoneOptions>,
+  budgetChange: ShoppingState['budget'] | undefined
 ) {
   const [previous] = prior.targets;
   const { storage, colors, conditions } = fillMissingOptions(options, previous);
+  const sameBudget =
+    budgetChange === undefined ||
+    (previous.budget == null &&
+      budgetChange?.amount === prior.budget?.amount &&
+      budgetChange?.currency === prior.budget?.currency &&
+      budgetChange?.exclusive === prior.budget?.exclusive);
   if (
+    sameBudget &&
     storage.length === previous.storage.length &&
     storage.every((value) => previous.storage.includes(value)) &&
     colors.length === previous.colors.length &&
@@ -35,8 +42,16 @@ function updateSelectedOptions(
   // A changed preference needs a fresh catalog lookup on the next turn.
   return shoppingStateSchema.safeParse({
     version: prior.version,
-    budget: prior.budget,
-    targets: [{ ...previous, storage, colors, conditions }],
+    budget: budgetChange === undefined ? prior.budget : budgetChange,
+    targets: [
+      {
+        ...previous,
+        storage,
+        colors,
+        conditions,
+        ...(budgetChange === undefined ? {} : { budget: undefined }),
+      },
+    ],
   }).data;
 }
 
@@ -44,7 +59,8 @@ export function readUsedIphoneBatteryGuidance(
   merchantSlug: string | null | undefined,
   question: string,
   prior: ShoppingState | undefined,
-  models: ReturnType<typeof matchOgabasseyPhoneModels>
+  models: ReturnType<typeof matchOgabasseyPhoneModels>,
+  budgetChange?: ShoppingState['budget']
 ) {
   if (merchantSlug !== 'ogabassey') return;
   const intent = readBatteryHealthIntent(question);
@@ -87,10 +103,10 @@ export function readUsedIphoneBatteryGuidance(
     !colors.length &&
     !conditions.length &&
     !cleared?.length &&
-    !analyzeFastCatalogBudget(question).hasBudget;
+    budgetChange === undefined;
   const state =
     intent === 'question'
-      ? retained && updateSelectedOptions(retained, options)
+      ? retained && updateSelectedPreferences(retained, options, budgetChange)
       : retained && batteryOnly
         ? {
             ...retained,

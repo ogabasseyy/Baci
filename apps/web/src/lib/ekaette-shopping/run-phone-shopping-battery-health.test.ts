@@ -120,6 +120,56 @@ it('updates a selected configuration on a battery question before the next price
   ).toEqual([128]);
 });
 
+it.each([
+  [
+    'What is the battery health of the used iPhone 15 under ₦500k?',
+    { amount: 500000, currency: 'NGN', exclusive: true },
+  ],
+  [
+    'What is the battery health of the used iPhone 15? Any price is fine.',
+    null,
+  ],
+])('applies budget changes before answering battery health: %s', async (question, budget) => {
+  const prior: ShoppingState = {
+    version: 1,
+    targets: [
+      {
+        model: 'iphone 15',
+        storage: [128],
+        colors: [],
+        conditions: ['used'],
+        budget: { amount: 550000, currency: 'NGN', exclusive: true },
+      },
+    ],
+    budget: { amount: 600000, currency: 'NGN', exclusive: true },
+    productIds: ['22222222-2222-4222-8222-222222222222'],
+  };
+  const turn = await ask(question, { prior });
+  expect(turn?.reply.text).toContain('85% to 95%');
+  expect(turn?.state?.budget).toEqual(budget);
+  expect(turn?.state?.targets[0].budget).toBeUndefined();
+  expect(turn?.state?.productIds).toBeUndefined();
+  await ask('How much is it?', { prior: turn?.state });
+  expect(mock.answer.mock.lastCall?.[0]?.plannedIntent?.budget).toEqual(
+    budget ? { amount: budget.amount, exclusive: budget.exclusive } : undefined
+  );
+});
+
+it('sends a foreign-currency ceiling through normal budget handling before battery guidance', async () => {
+  const prior: ShoppingState = {
+    version: 1,
+    targets: [
+      { model: 'iphone 15', storage: [], colors: [], conditions: ['used'] },
+    ],
+    budget: null,
+  };
+  expect(
+    await ask('What is the battery health of the used iPhone 15 under $500?', {
+      prior,
+    })
+  ).toBeNull();
+});
+
 it('keeps Ogabassey’s range scoped to its storefront', async () => {
   expect(
     await ask('What battery health do your used iPhones usually have?', {

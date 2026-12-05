@@ -17,13 +17,24 @@ const cookieBypass = {
 };
 
 function withSessionBypass(config: Record<string, unknown>, path: string) {
-  const { initialHeaders, experimentalBypassFor } = config;
+  const { initialHeaders, experimentalBypassFor, fallback } = config;
+  // The pinned CLI serializes a FileFsRef. Build Output API authors can
+  // also provide the fallback as a relative file name.
+  const hasFallback =
+    (typeof fallback === 'string' && fallback.length > 0) ||
+    (fallback !== null &&
+      typeof fallback === 'object' &&
+      'type' in fallback &&
+      fallback.type === 'FileFsRef' &&
+      'fsPath' in fallback &&
+      typeof fallback.fsPath === 'string' &&
+      fallback.fsPath.length > 0);
   if (
     !initialHeaders ||
     typeof initialHeaders !== 'object' ||
     !('x-nextjs-prerender' in initialHeaders) ||
     initialHeaders['x-nextjs-prerender'] !== '1' ||
-    typeof config.fallback !== 'string' ||
+    !hasFallback ||
     !Array.isArray(experimentalBypassFor)
   ) {
     throw new Error(`Unexpected Next.js prerender config shape for ${path}`);

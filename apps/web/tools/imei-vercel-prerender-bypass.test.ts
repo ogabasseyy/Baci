@@ -24,7 +24,11 @@ const documents = [
 ];
 const prerender = {
   expiration: 300,
-  fallback: 'page.html',
+  fallback: {
+    type: 'FileFsRef',
+    mode: 33188,
+    fsPath: 'imei-check.prerender-fallback.html',
+  },
   initialHeaders: { 'x-nextjs-prerender': '1' },
   experimentalBypassFor: [
     { type: 'header', key: 'user-agent', value: 'Googlebot' },

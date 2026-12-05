@@ -245,7 +245,6 @@ export async function answerPhoneShopping(input: {
     products: [...new Map(cards.map((card) => [card.id, card])).values()],
   });
   const lines = results.map(({ line }) => line);
-  const verifiedSources: string[] = [];
   const [first, second] = results;
   const firstAvailable = first?.facts?.min !== undefined;
   const secondAvailable = second?.facts?.min !== undefined;
@@ -280,7 +279,6 @@ export async function answerPhoneShopping(input: {
   if (topic) {
     for (const result of results) {
       if (result.spec) {
-        verifiedSources.push(result.spec.source);
         lines.push(
           `${result.spec.productName} — ${result.spec.summary}\nSource: ${result.spec.source}`
         );
@@ -297,6 +295,6 @@ export async function answerPhoneShopping(input: {
     events: collector.getEvents(),
     text: lines.join('\n\n'),
     catalogChecked: results.some((result) => !result.catalogUnavailable),
-    ...(verifiedSources.length ? { verifiedSources } : {}),
+    verifiedSources: results.flatMap(({ spec }) => (spec ? [spec.source] : [])),
   };
 }

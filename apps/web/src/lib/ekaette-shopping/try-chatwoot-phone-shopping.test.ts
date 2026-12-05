@@ -69,6 +69,7 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
     shoppingState: state,
   });
   expect(mock.run.mock.calls[0][0].prior).toEqual(state);
+  expect(mock.run.mock.calls[0][0].legacyFallback).toBe(true);
 });
 
 it.each([

@@ -37,6 +37,7 @@ it('keeps verified cards and logs only the size of an oversized state', async ()
   });
   expect(messages[0]?.shoppingState).toBeUndefined();
   expect(messages[0]?.events).toHaveLength(1);
+  expect(messages[0]?.text).toBe('Here is an iPhone - in stock.');
   expect(mockWarn).toHaveBeenCalledWith(
     'Shopping reply state exceeded the mobile limit',
     { length: 3501 }

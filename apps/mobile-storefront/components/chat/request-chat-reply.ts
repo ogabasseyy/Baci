@@ -2,6 +2,7 @@ import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-age
 import { stripSantaActions } from '@baci/shared/lib';
 import {
   appendStorefrontChatCardContext,
+  formatEkaetteReplyText,
   isStorefrontShoppingAcknowledgement,
   retainStorefrontShoppingRationale,
   storefrontChatCardContext,
@@ -214,7 +215,7 @@ export async function requestChatReply({
       const aiMessage: ChatMessage = {
         id: createMessageId(chatReply.catalogUnavailable ? 'error' : 'ai'),
         role: 'model',
-        text: displayText,
+        text: formatEkaetteReplyText(displayText),
         ...(chatReply.shoppingState
           ? { shoppingState: chatReply.shoppingState }
           : {}),

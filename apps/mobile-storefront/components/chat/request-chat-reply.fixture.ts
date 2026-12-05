@@ -17,7 +17,7 @@ export async function request(
     rich
       ? JSON.stringify({
           version: 1,
-          text: 'Here is an iPhone.',
+          text: 'Here is an iPhone — in stock.',
           events: [
             {
               type: 'present_products',

@@ -127,10 +127,7 @@ export async function generateChatAutoReply(input: {
     const openAIProvider = getOgabasseyPreferredProviders().find((provider) =>
       provider.name.startsWith('openai:')
     );
-    if (!openAIProvider) {
-      return { ok: false, reason: 'unavailable' };
-    }
-    if (awaitingCheckoutName) {
+    if (openAIProvider && awaitingCheckoutName) {
       const extracted = await extractCheckoutNameReply({
         openAIProvider,
         question: input.question,
@@ -150,15 +147,17 @@ export async function generateChatAutoReply(input: {
         merchantId: input.merchantId,
         santaTenantMerchantId: tenant.merchantId,
       });
-    if (shoppingEnabled && !santa) {
+    if (!santa && !awaitingCheckoutName) {
       const phone = await tryChatwootPhoneShopping({
         tenant,
         history: input.history,
         question: input.question,
         deadlineMs: budget.phoneDeadline,
+        viewOnly: !shoppingEnabled,
       });
       if (phone) return phone;
     }
+    if (!openAIProvider) return { ok: false, reason: 'unavailable' };
     // A failed or stalled search throws: an outage must never reach the model
     // as "no matching products", so the caller hands over instead.
     const [search, currency] = await budget.lookup(

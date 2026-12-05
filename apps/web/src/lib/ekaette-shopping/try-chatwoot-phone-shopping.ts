@@ -14,6 +14,7 @@ export async function tryChatwootPhoneShopping(input: {
   history: readonly ChatAutoReplyTurn[];
   question: string;
   deadlineMs: number;
+  viewOnly?: boolean;
 }): Promise<ChatAutoReplyResult | null> {
   if (input.tenant.merchantSlug !== 'ogabassey') return null;
   const left = input.deadlineMs - Date.now();
@@ -34,6 +35,7 @@ export async function tryChatwootPhoneShopping(input: {
     deadlineMs: input.deadlineMs,
     signal: AbortSignal.timeout(left),
     prior,
+    legacyFallback: true,
   }).catch(() => null);
   if (!turn) return null;
   if (turn.reply.catalogChecked === false)
@@ -72,7 +74,7 @@ export async function tryChatwootPhoneShopping(input: {
         brand: product.brand ?? undefined,
         currency: input.tenant.currencyCode,
         priceLabel: options ? `From ${price}` : price,
-        ...(!product.slug ? { storefrontOnly: true } : {}),
+        ...(input.viewOnly || !product.slug ? { storefrontOnly: true } : {}),
       };
     });
   return {

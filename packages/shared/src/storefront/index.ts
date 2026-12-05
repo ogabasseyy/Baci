@@ -20,6 +20,7 @@ export {
   resolveEligibleWebStorefrontDeliveryMethod,
   type WebStorefrontDeliveryMethod,
 } from './delivery-method-eligibility';
+export { formatEkaetteReplyText } from './format-ekaette-reply-text';
 export { isStorefrontShoppingAcknowledgement } from './is-storefront-shopping-acknowledgement';
 export {
   effectiveLaunchPins,

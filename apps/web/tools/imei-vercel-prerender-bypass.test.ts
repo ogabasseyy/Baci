@@ -47,19 +47,26 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
       {
         type: 'cache.response.header',
         key: 'x-matched-path',
-        value: {
-          inc: [
-            '/ogabassey.com/imei-check',
-            '/ogabassey.com/imei-check/sim-lock',
-            '/ogabassey.com/imei-check/blacklist',
-            '/ogabassey.com/imei-check/phone-model',
-            '/ogabassey.com/imei-check/icloud',
-            '/ogabassey.com/imei-check/samsung',
-            '/ogabassey.com/imei-check/tecno-infinix-itel',
-          ],
-        },
+        value: { re: expect.any(String) },
       },
     ]);
+    const matchedPath = new RegExp(rule.hasAll[1].value.re);
+    for (const path of [
+      '/ogabassey.com/imei-check',
+      '/ogabassey.com/imei-check/sim-lock',
+      '/ogabassey.com/imei-check/blacklist',
+      '/ogabassey.com/imei-check/phone-model',
+      '/ogabassey.com/imei-check/icloud',
+      '/ogabassey.com/imei-check/samsung',
+      '/ogabassey.com/imei-check/tecno-infinix-itel',
+    ]) {
+      expect(matchedPath.test(path)).toBe(true);
+    }
+    expect(matchedPath.test('/other.example/imei-check')).toBe(false);
+    expect(matchedPath.test('/ogabasseyXcom/imei-check')).toBe(false);
+    expect(
+      matchedPath.test('/ogabassey.com/imei-check/phone-model/extra')
+    ).toBe(false);
     const cookie = new RegExp(rule.hasAll[0].value.re);
     expect(cookie.test('theme=dark; sb-project-auth-token.0=test-value')).toBe(
       true

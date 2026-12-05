@@ -3,11 +3,14 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { IMEI_DOCUMENT_CACHE_POLICY } from '../src/config/imei-document-cache-policy';
 
-// A single nonempty Supabase session cookie, including a chunked cookie.
-// This is only a cache hint. The application still authenticates the session.
+// Match canonical Supabase session cookies and numeric chunks. The application
+// still handles broader legacy cookie names and performs authentication.
 const SESSION_COOKIE =
   '(?:^|;[ \\t]*)(?:supabase-auth-token(?:\\.[0-9]+)?|sb-[^=; \\t]*auth-token(?:\\.[0-9]+)?)=[^; \\t]';
 const RULE_NAME = 'Ogabassey IMEI session';
+const matchedPaths = [...IMEI_DOCUMENT_CACHE_POLICY.paths].map(
+  (path) => `/${IMEI_DOCUMENT_CACHE_POLICY.hostname}${path}`
+);
 const bypassRule = {
   name: RULE_NAME,
   hasAll: [
@@ -16,9 +19,7 @@ const bypassRule = {
       type: 'cache.response.header',
       key: 'x-matched-path',
       value: {
-        inc: [...IMEI_DOCUMENT_CACHE_POLICY.paths].map(
-          (path) => `/${IMEI_DOCUMENT_CACHE_POLICY.hostname}${path}`
-        ),
+        re: `^(?:${matchedPaths.map(RegExp.escape).join('|')})$`,
       },
     },
   ] as const,
@@ -41,6 +42,7 @@ export function withImeiVercelPrerenderBypass(config: Record<string, unknown>) {
         rule.name === RULE_NAME
       )
   );
+  // https://vercel.com/docs/build-output-api/configuration#aftercachebypass
   if (otherRules.length >= 3) {
     throw new Error('Vercel permits up to three afterCacheBypass rules');
   }
@@ -85,7 +87,11 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
     };
     let signed = await read(sessionHeaders);
     // A cold prerender in this Vercel region follows the normal miss flow.
-    if (signed.get('x-vercel-cache') === 'MISS') {
+    if (
+      ['MISS', 'STALE', 'PRERENDER'].includes(
+        signed.get('x-vercel-cache') ?? ''
+      )
+    ) {
       signed = await read(sessionHeaders);
     }
     const signedCloudflare = signed.get('cf-cache-status');

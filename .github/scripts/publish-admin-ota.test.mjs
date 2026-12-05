@@ -31,11 +31,19 @@ test('does not pass the source verification tokens to the EAS child', () => {
   const environment = {
     GH_TOKEN: 'fixture-gh-token',
     GITHUB_TOKEN: 'fixture-github-token',
+    ACTIONS_RUNTIME_TOKEN: 'fixture-actions-runtime-token',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture-oidc-token',
     EXPO_TOKEN: 'fixture-expo-token',
+    PATH: '/usr/bin',
+    EXPO_PUBLIC_WEB_API_URL: 'https://example.invalid',
   };
   const eas = easPublishEnvironment(environment);
   assert.equal(Object.hasOwn(eas, 'GH_TOKEN'), false);
   assert.equal(Object.hasOwn(eas, 'GITHUB_TOKEN'), false);
+  assert.equal(Object.hasOwn(eas, 'ACTIONS_RUNTIME_TOKEN'), false);
+  assert.equal(Object.hasOwn(eas, 'ACTIONS_ID_TOKEN_REQUEST_TOKEN'), false);
+  assert.equal(eas.PATH, environment.PATH);
+  assert.equal(eas.EXPO_PUBLIC_WEB_API_URL, environment.EXPO_PUBLIC_WEB_API_URL);
   assert.equal(eas.EXPO_TOKEN, environment.EXPO_TOKEN);
   assert.equal(environment.GH_TOKEN, 'fixture-gh-token');
 });
@@ -159,14 +167,15 @@ test('does not reuse matching bytes from any native plugin exposing an app secre
 });
 
 test('refuses the native SDK token anywhere in public manifest metadata', async () => {
+  const nativeToken = 'fixture-sdk-"value"';
   const legacy = {
     ...matchingManifest,
-    extra: { integration: { config: ['prefix-fixture-sdk-value-suffix'] } },
+    extra: { integration: { config: [nativeToken] } },
   };
   const manifests = [legacy, matchingManifest];
   const result = release({
     getManifest: async () => manifests.shift(),
-    nativeToken: 'fixture-sdk-value',
+    nativeToken,
   });
   assert.equal(await result.result, true);
   assert.deepEqual(result.calls, ['publish']);

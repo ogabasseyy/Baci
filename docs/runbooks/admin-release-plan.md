@@ -20,6 +20,8 @@ Advance a baseline once the build is available on the public store track you are
 
 The iOS OTA gate checks the Nigerian rollout. If another region receives the version first, the native fallback stays available until the Nigerian listing advances.
 
+Android reads the reconciled `public.mobile_release_gate` row. Row-level security and table grants allow anonymous and authenticated clients to select it. The service role writes it from the verified Play production track through the protected `android-live-build-sync` path.
+
 Record the release run link and the public store version when updating either variable. CI takes the native path if the linked artifact expires, goes missing, or conflicts with the recorded baseline.
 
 Both release workflows use the build number as the patch component of the store version. Keep that convention for automatic OTA eligibility. The public App Store lookup exposes only the version, so CI uses the patch to identify the exact build.

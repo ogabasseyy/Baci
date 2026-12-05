@@ -147,7 +147,8 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
 
   const { ADMIN_SUPABASE_URL: url, ADMIN_SUPABASE_ANON_KEY: key } = process.env;
   if (!url || !key) return false;
-  // This is the same public, read-only Play reconciliation row used by the app.
+  // The mobile_release_gate migration gives anon/authenticated SELECT only.
+  // Privileged reconciliation reads the Play production track before writing.
   const endpoint = new URL('/rest/v1/mobile_release_gate', url);
   if (endpoint.protocol !== 'https:') return false;
   endpoint.search = new URLSearchParams({

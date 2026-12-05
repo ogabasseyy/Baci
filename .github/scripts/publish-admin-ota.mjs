@@ -12,11 +12,21 @@ import { hashAdminOtaEnvironment } from '../../apps/mobile-admin/config/eas-upda
 
 const updateId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const sortedHashes = (hashes) => hashes.toSorted();
+const easEnvironmentKeys = new Set([
+  'PATH', 'HOME', 'USER', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'CI',
+  'NODE_OPTIONS', 'EXPO_TOKEN', 'EXPO_NO_DOTENV', 'EXPO_UPDATE_CHANNEL',
+  'EXPO_APPLE_TEAM_ID', 'EAS_BUILD_PROFILE', 'BACI_ADMIN_OTA_EXPECTED_RUNTIME',
+  'APP_VERSION', 'IOS_APP_VERSION', 'IOS_BUILD_NUMBER', 'ANDROID_VERSION_CODE',
+  'TIKTOK_SDK_DEBUG', 'ADMIN_TIKTOK_APP_ID', 'ADMIN_TIKTOK_APP_SECRET',
+  'ADMIN_TIKTOK_APP_STORE_ID', 'ADMIN_TIKTOK_DISABLE_SKAN',
+]);
 
 export function easPublishEnvironment(environment) {
-  const env = { ...environment };
-  delete env.GH_TOKEN;
-  delete env.GITHUB_TOKEN;
+  const env = Object.fromEntries(
+    Object.entries(environment).filter(
+      ([name]) => name.startsWith('EXPO_PUBLIC_') || easEnvironmentKeys.has(name),
+    ),
+  );
   env.BACI_ADMIN_OTA_EXPECTED_ENV_HASH = hashAdminOtaEnvironment(env);
   return env;
 }
@@ -70,14 +80,19 @@ export function readExport(directory, platform) {
   };
 }
 
-function matchesArtifact(manifest, runtime, artifact, nativeToken) {
-  // Check the whole metadata for the token even if a plugin changes its shape.
-  if (
-    nativeToken &&
-    JSON.stringify(manifest?.extra)?.includes(
-      JSON.stringify(nativeToken).slice(1, -1),
+function containsNativeToken(value, token) {
+  return (
+    value === token ||
+    Boolean(
+      value && typeof value === 'object' &&
+      Object.values(value).some((child) => containsNativeToken(child, token)),
     )
-  ) {
+  );
+}
+
+function matchesArtifact(manifest, runtime, artifact, nativeToken) {
+  // Match the exact token anywhere in metadata, including newly shaped fields.
+  if (nativeToken && containsNativeToken(manifest?.extra, nativeToken)) {
     return false;
   }
   const plugins = manifest?.extra?.expoClient?.plugins;

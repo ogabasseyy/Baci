@@ -291,8 +291,10 @@ BEGIN
   RETURN v_existing_id;
 END;
 $$;
-
 REVOKE ALL ON FUNCTION public.create_payment_transaction(
   uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_payment_transaction(
   uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb) TO authenticated, service_role;
+COMMENT ON FUNCTION public.create_payment_transaction(
+  uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb) IS
+  'Creates an authorized pending payment transaction with metadata, enforcing net-payable bounds under the order lock and moving BNPL gateways into bnpl_pending.';

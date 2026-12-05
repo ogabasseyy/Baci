@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-05T21:36:28Z",
-  "source_revision": "139567a039868e87706d01b68010521153a6808d",
-  "evidence_digest": "74823535f00e29e46d2362a892b662cbc8f91d013b08070cd80be6b79535d584",
-  "claims_digest": "192adf47129aa71181fe10b4315b0b60ae8fa38f0aae5a2d8969f7ba880f6856",
+  "reviewed_at": "2026-12-05T21:40:32Z",
+  "source_revision": "ad419e35c25ee7dcb833eca00d156a4fdc97b04d",
+  "evidence_digest": "b128e1073ab0d4e14431151e5654b564683e678bc42041424a35964c78523169",
+  "claims_digest": "eb597ee47e86b4e517fe5019bd9d6440126b11bd754f842ad06e1865ca10a9d8",
   "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after the merchant-recorded difference path. No production capability promotion.",
   "capabilities": [
     {
@@ -96,7 +96,7 @@
       "title": "Change items on paid orders",
       "status": "code_evidenced",
       "claim": "Baci implements replacement of items on eligible paid orders in the mobile admin and web dashboard. The merchant-recorded path uses the order ledger across original payment methods, keeps the original payment and records the price difference as cash, bank transfer or POS.",
-      "limitations": "Requires an enabled merchant scenario, settled NGN ledger, reproducible pricing, eligible inventory and staff permission. Refund recording requires refund permission and records money the merchant has already sent. Bank transfer and POS require a reference. Full-order cancellation after a merchant-recorded difference requires separate handling. Staging rehearsal does not establish availability in production.",
+      "limitations": "Requires an enabled merchant scenario, settled NGN ledger, reproducible pricing, eligible inventory and staff permission. Refund recording requires refund permission and records money the merchant has already sent. Bank transfer and POS require a reference. Orders with immutable bank-card offer or RedVault contracts are ineligible. Full-order cancellation after a merchant-recorded difference requires separate handling. Staging rehearsal does not establish availability in production.",
       "source_refs": [
         "apps/mobile-admin/components/orders/PaidOrderChangeItemsSheet.tsx",
         "apps/web/src/app/dashboard/orders/[orderId]/order-amendment-dialog.tsx",
@@ -107,7 +107,8 @@
         "supabase/migrations/20261205203650_guard_merchant_recorded_order_deltas.sql",
         "supabase/migrations/20261205211506_show_merchant_recorded_refunds_on_revised_invoices.sql",
         "supabase/migrations/20261205212215_allow_journaled_refunds_on_surcharged_order_changes.sql",
-        "apps/web/src/schemas/order-amendment-document.ts"
+        "apps/web/src/schemas/order-amendment-document.ts",
+        "supabase/migrations/20261205214000_preserve_immutable_financing_and_invoice_tax_bases.sql"
       ]
     },
     {

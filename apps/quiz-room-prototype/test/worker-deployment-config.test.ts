@@ -46,11 +46,9 @@ it('pins separate prototype deployment and preview namespaces', () => {
     expect(namespace?.id, name).toMatch(/^[a-f0-9]{32}$/);
     expect(usedNamespaceIds.has(namespace?.id), name).toBe(false);
     usedNamespaceIds.add(namespace?.id);
-    if (namespace?.preview_id) {
-      expect(namespace.preview_id, name).toMatch(/^[a-f0-9]{32}$/);
-      expect(usedNamespaceIds.has(namespace.preview_id), name).toBe(false);
-      usedNamespaceIds.add(namespace.preview_id);
-    }
+    expect(namespace?.preview_id, name).toMatch(/^[a-f0-9]{32}$/);
+    expect(usedNamespaceIds.has(namespace?.preview_id), name).toBe(false);
+    usedNamespaceIds.add(namespace?.preview_id);
   }
 });
 
@@ -71,6 +69,7 @@ function attemptQueue(config: DeploymentConfig) {
 }
 
 it('keeps the prototype archive and queues isolated from named environments', () => {
+  expect(archiveBucket(wranglerConfig)?.preview_bucket_name).toBeUndefined();
   expect(archiveBucket(wranglerConfig)?.bucket_name).toBe(
     'baci-quiz-archive-stage1'
   );
@@ -87,6 +86,9 @@ it('keeps the prototype archive and queues isolated from named environments', ()
   ]) {
     const bucket = archiveBucket(config);
     expect(bucket?.bucket_name, name).toBeTruthy();
+    if (config !== wranglerConfig) {
+      expect(bucket?.preview_bucket_name, name).toBeTruthy();
+    }
     for (const bucketName of [
       bucket?.bucket_name,
       bucket?.preview_bucket_name,

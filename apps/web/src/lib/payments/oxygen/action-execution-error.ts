@@ -10,6 +10,10 @@ export interface OxygenExecutionFailureMetadata {
   errorKind: OxygenExecutionErrorKind;
   operation?: string;
   httpStatus?: number;
+  providerCode?: string;
+  providerMessage?: string;
+  providerRequestId?: string;
+  durationMs?: number;
 }
 
 /**

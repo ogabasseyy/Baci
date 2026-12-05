@@ -22,13 +22,24 @@ describe('classifyOxygenExecutionError', () => {
       classifyOxygenExecutionError(
         new OxygenProviderFailure('rejected', undefined),
         false,
-        { operation: 'selfie', httpStatus: 400 }
+        {
+          operation: 'selfie',
+          httpStatus: 400,
+          providerCode: 'SELFIE_NOT_READY',
+          providerMessage: 'Customer Ada Buyer must complete BVN first',
+          providerRequestId: 'req-123',
+          durationMs: 420,
+        }
       )
     ).toEqual({
       outcome: 'failed',
       errorKind: 'provider_rejected',
       operation: 'selfie',
       httpStatus: 400,
+      providerCode: 'SELFIE_NOT_READY',
+      providerMessage: 'Customer Ada Buyer must complete BVN first',
+      providerRequestId: 'req-123',
+      durationMs: 420,
     });
 
     expect(
@@ -46,5 +57,20 @@ describe('classifyOxygenExecutionError', () => {
       operation: undefined,
       httpStatus: undefined,
     });
+  });
+
+  it('redacts sensitive tokens and phone numbers from providerMessage', () => {
+    const result = classifyOxygenExecutionError(
+      new OxygenProviderFailure('rejected', undefined),
+      false,
+      {
+        operation: 'selfie',
+        httpStatus: 400,
+        providerMessage: 'Failed for 2348001234567 with Bearer secret_tok_123',
+      }
+    );
+
+    expect(result.providerMessage).not.toContain('2348001234567');
+    expect(result.providerMessage).not.toContain('secret_tok_123');
   });
 });

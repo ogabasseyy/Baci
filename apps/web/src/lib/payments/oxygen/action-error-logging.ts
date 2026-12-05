@@ -1,3 +1,4 @@
+import { MAX_LOGGED_PROVIDER_MESSAGE_LENGTH } from '@/constants/oxygen-logging';
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
 import { OxygenActionExecutionError } from './action-execution-error';
 import { OxygenActionPreflightError } from './action-preflight-error';
@@ -7,6 +8,32 @@ import {
   oxygenPaymentOriginCode,
 } from './payment-origin-error';
 import { OxygenProviderFailure } from './provider';
+import { redactOxygenDiagnosticText } from './redact-diagnostic';
+
+function optionalProviderFields(meta: {
+  providerCode?: string | null;
+  providerMessage?: string | null;
+  providerRequestId?: string | null;
+  durationMs?: number | null;
+}) {
+  return {
+    ...(meta.providerCode ? { providerCode: meta.providerCode } : {}),
+    ...(meta.providerMessage
+      ? {
+          providerMessage: redactOxygenDiagnosticText(
+            meta.providerMessage,
+            undefined
+          ).slice(0, MAX_LOGGED_PROVIDER_MESSAGE_LENGTH),
+        }
+      : {}),
+    ...(meta.providerRequestId
+      ? { providerRequestId: meta.providerRequestId }
+      : {}),
+    ...(meta.durationMs !== undefined && meta.durationMs !== null
+      ? { durationMs: meta.durationMs }
+      : {}),
+  };
+}
 
 export function logOxygenActionFailure(
   action: OxygenRuntimeAction['action'],
@@ -47,6 +74,7 @@ export function logOxygenActionFailure(
       ...(failure.metadata.httpStatus !== undefined
         ? { httpStatus: failure.metadata.httpStatus }
         : {}),
+      ...optionalProviderFields(failure.metadata),
     });
     return;
   }
@@ -63,6 +91,7 @@ export function logOxygenActionFailure(
         ? { httpStatus: failure.diagnostic.httpStatus }
         : {}),
       ...(failure.code ? { code: failure.code } : {}),
+      ...(failure.diagnostic ? optionalProviderFields(failure.diagnostic) : {}),
     });
     return;
   }

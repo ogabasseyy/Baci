@@ -57,6 +57,11 @@ export const eventPipelineShippingCredentialPaths = [
     envPath,
   ],
   [
+    'apps/web/src/app/api/partners/v1/orders/[orderId]/installments/route.ts',
+    proofPath,
+    envPath,
+  ],
+  [
     'apps/web/src/app/api/partners/v1/order-submissions/route.ts',
     proofPath,
     envPath,

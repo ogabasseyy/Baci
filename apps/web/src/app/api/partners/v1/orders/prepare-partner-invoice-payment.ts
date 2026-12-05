@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { provisionCreditOrderDva } from '@/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { logger } from '@/lib/logger';
 import { createShippingQuoteRouteProof } from '@/lib/shipping/shipping-quote-route-proof';
 import { orderTrackingSchema } from '@/schemas/partner-order-tracking';
@@ -43,6 +44,9 @@ export async function preparePartnerInvoicePayment({
     const tracking = await readInvoice();
     if (!tracking) return null;
     const invoice = tracking.invoice_payment;
+    if (invoice && merchantId === OGABASSEY_MERCHANT_ID) {
+      return { ...invoice, account: null, provider: 'piggyvest' as const };
+    }
     if (!invoice || invoice.account || invoice.balance_minor === 0) {
       return invoice;
     }

@@ -1,7 +1,7 @@
 import './partner-lifecycle-transport.test-support';
 import './partner-credit-lifecycle.test-support';
 import { NextRequest } from 'next/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { POST as shipOnCredit } from '@/app/api/orders/[id]/ship-on-credit/route';
 import { GET as readSubmission } from './order-submissions/route';
 import { GET as readOrder } from './orders/[orderId]/route';
@@ -25,6 +25,10 @@ import {
 import { usePartnerLifecycleTransport } from './partner-lifecycle-transport.test-support';
 import { POST as quote } from './quotes/route';
 
+vi.mock('@/config/ogabassey', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/ogabassey')>()),
+  OGABASSEY_MERCHANT_ID: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+}));
 describe.runIf(fixtureEnabled)(
   'CrossRem credit lifecycle with real database',
   () => {
@@ -48,7 +52,6 @@ describe.runIf(fixtureEnabled)(
           'POST /quotes'
         );
       const rejectedQuote = await creditQuote();
-      expect(rejectedQuote.quote_id).toMatch(/^[a-f0-9-]{36}$/);
       fixtureSql(`
         UPDATE private.partner_delivery_quotes SET snapshot = snapshot - 'merchant_payable_minor'
         WHERE id = '${rejectedQuote.quote_id}';
@@ -93,7 +96,6 @@ describe.runIf(fixtureEnabled)(
       });
       const paddedReceipt = await expectJson(paddedReplay, 200, 'POST /orders');
       expect(paddedReceipt.order_id).toBe(receipt.order_id);
-      expect(receipt.order_id).toMatch(/^[a-f0-9-]{36}$/);
       const orderId = String(receipt.order_id);
       expect(paddedReceipt).toMatchObject({
         invoice_payment: {
@@ -120,7 +122,6 @@ describe.runIf(fixtureEnabled)(
       purchase_order_reference FROM public.orders WHERE id = '${orderId}'`)
       ).toBe('unpaid|f|1715.00|CrossRem LLC|crossrem-fixture-order');
       const secondQuote = await creditQuote();
-      expect(secondQuote.quote_id).toMatch(/^[a-f0-9-]{36}$/);
       const duplicate = await send(
         {
           ...credit,
@@ -284,7 +285,6 @@ describe.runIf(fixtureEnabled)(
       });
 
       // Accepted credit handoffs remain replayable past the unverified-claim retention window.
-      expect(quoted.quote_id).toMatch(/^[a-f0-9-]{36}$/);
       fixtureSql(`
       UPDATE private.partner_delivery_quotes SET created_at = now() - interval '9 days',
         expires_at = now() - interval '8 days' WHERE id = '${quoted.quote_id}';

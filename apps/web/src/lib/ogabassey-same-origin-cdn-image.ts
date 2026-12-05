@@ -3,6 +3,10 @@ import { MOBILE_HERO_LCP_MAX_BYTES } from '@/components/storefront/ogabassey/com
 import { selectHeroAvifQualityForByteCap } from '@/components/storefront/ogabassey/components/select-hero-avif-quality-for-byte-cap';
 import { buildUpstreamOgabasseyTransformUrl } from '@/lib/build-upstream-ogabassey-transform-url';
 import { getCandidateQualitiesForRequest } from '@/lib/get-candidate-qualities-for-request';
+import {
+  readProductImage,
+  streamProductImage,
+} from '@/lib/ogabassey-product-image-cache';
 import type { OgabasseyCdnImageProxyRequest } from '@/schemas/ogabassey-cdn-image-proxy';
 
 const IMMUTABLE_IMAGE_CACHE_CONTROL =
@@ -157,6 +161,13 @@ export async function fetchSameOriginOgabasseyImageResponse(
       quality,
       searchParams
     );
+    const cacheProduct =
+      parsed.options.format === 'avif' &&
+      parsed.assetPath.startsWith('core-assets/products/');
+    if (cacheProduct) {
+      const cached = readProductImage(upstreamUrl);
+      if (cached) return cached;
+    }
     const headerTimeoutController = new AbortController();
     const headerTimeoutId = setTimeout(() => {
       headerTimeoutController.abort(
@@ -209,10 +220,10 @@ export async function fetchSameOriginOgabasseyImageResponse(
       headers.set('Content-Length', upstreamLength);
     }
 
-    return new Response(upstreamResponse.body, {
-      headers,
-      status: 200,
-    });
+    const body = cacheProduct
+      ? streamProductImage(upstreamUrl, upstreamResponse, headers)
+      : upstreamResponse.body;
+    return new Response(body, { headers, status: 200 });
   }
 
   // Start candidate quality requests concurrently so lower qualities are

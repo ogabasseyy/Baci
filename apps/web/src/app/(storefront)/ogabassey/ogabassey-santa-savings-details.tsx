@@ -61,7 +61,10 @@ export function OgabasseySantaSavingsDetails({
       >
         <div className="flex flex-wrap items-center gap-3">
           <Button asChild>
-            <a href="ogabassey://wallet/savings/santa">
+            <a
+              aria-describedby="santa-savings-download-help"
+              href="ogabassey://wallet/savings/santa"
+            >
               Open challenge in the app
             </a>
           </Button>
@@ -72,6 +75,10 @@ export function OgabasseySantaSavingsDetails({
             <a href={OGABASSEY_STOREFRONT_PLAY_STORE_URL}>Google Play</a>
           </Button>
         </div>
+        <p className="text-sm" id="santa-savings-download-help">
+          If the app doesn’t open, download it from the App Store or Google Play
+          and try again.
+        </p>
         <Link
           className="inline-block font-medium underline"
           href={asRoute(`${pathPrefix}/black-friday#wishes`)}

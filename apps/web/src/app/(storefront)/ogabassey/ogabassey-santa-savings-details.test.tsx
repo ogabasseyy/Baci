@@ -32,9 +32,15 @@ describe('Ogabassey Santa Savings details', () => {
     expect(
       screen.queryByText(/^New shoppers can join\./)
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Open challenge in the app' })
-    ).toHaveAttribute('href', 'ogabassey://wallet/savings/santa');
+    const walletLink = screen.getByRole('link', {
+      name: 'Open challenge in the app',
+    });
+    expect(walletLink).toHaveAttribute(
+      'href',
+      'ogabassey://wallet/savings/santa'
+    );
+    expect(walletLink).toHaveAccessibleDescription(/If the app doesn’t open/i);
+    expect(screen.getByText(/If the app doesn’t open/i)).toBeVisible();
     expect(screen.getByRole('link', { name: 'App Store' })).toHaveAttribute(
       'href',
       'https://apps.apple.com/app/id6472735367'
@@ -89,8 +95,15 @@ describe('Ogabassey Santa Savings details', () => {
     expect(
       screen.queryByRole('heading', { name: 'How to join' })
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Open challenge in the app' })
-    ).toHaveAttribute('href', 'ogabassey://wallet/savings/santa');
+    const walletLink = screen.getByRole('link', {
+      name: 'Open challenge in the app',
+    });
+    expect(walletLink).toHaveAttribute(
+      'href',
+      'ogabassey://wallet/savings/santa'
+    );
+    expect(walletLink).toHaveAccessibleDescription(/If the app doesn’t open/i);
+    expect(screen.getByRole('link', { name: 'App Store' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Google Play' })).toBeVisible();
   });
 });

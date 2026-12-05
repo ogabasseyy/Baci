@@ -182,6 +182,7 @@ export async function POST(req: Request) {
 
     return new Response(text, {
       headers: {
+        'Cache-Control': 'no-store',
         'Content-Type': 'text/plain; charset=utf-8',
         [SANTA_MERCHANT_SLUG_HEADER]: tenant.merchantSlug,
       },

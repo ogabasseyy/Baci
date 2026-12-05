@@ -180,6 +180,10 @@ describe('Santa storefront authority while wishes are open', () => {
     const response = await POST(request);
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toBe(
+      'text/plain; charset=utf-8'
+    );
     expect(response.headers.get(SANTA_MERCHANT_SLUG_HEADER)).toBe(
       configuredMerchant.slug
     );

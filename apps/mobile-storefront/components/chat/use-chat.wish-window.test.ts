@@ -18,6 +18,8 @@ const originalFetch = global.fetch;
 const opening =
   'Santa starts taking wishes on December 25. You can still ask us a question.';
 const closed = 'Santa is taking a break. You can still ask us a question.';
+const unavailable =
+  'Santa is not taking wishes right now. You can still ask us a question.';
 
 beforeEach(() => {
   useUIStore.setState(useUIStore.getInitialState());
@@ -51,6 +53,7 @@ it.each([
 
 it.each([
   ['unrelated conflict', true, { code: 'ANOTHER_ERROR', message: opening }],
+  ['untyped conflict', true, { message: opening }],
   [
     'ordinary enquiries',
     false,
@@ -88,7 +91,7 @@ it.each([
   act(() => result.current.handleSend('I wish for a phone.'));
 
   await waitFor(() => expect(result.current.isLoading).toBe(false));
-  expect(result.current.messages.at(-1)?.text).toBe(closed);
+  expect(result.current.messages.at(-1)?.text).toBe(unavailable);
   expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
 });
 

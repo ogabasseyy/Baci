@@ -25,6 +25,9 @@ function makeStreamingResponse(
   );
 }
 
+const wishUnavailableNotice =
+  'Santa is not taking wishes right now. You can still ask us a question.';
+
 function makeOptions(
   overrides: Partial<Parameters<typeof streamSantaReply>[0]> = {}
 ) {
@@ -188,21 +191,9 @@ describe('streamSantaReply', () => {
       { message: ` ${'x'.repeat(200)} ` },
       'x'.repeat(200),
     ],
-    [
-      '201 characters',
-      { message: 'x'.repeat(201) },
-      'Santa is taking a break. You can still ask us a question.',
-    ],
-    [
-      'no message',
-      {},
-      'Santa is taking a break. You can still ask us a question.',
-    ],
-    [
-      'a non-text message',
-      { message: 42 },
-      'Santa is taking a break. You can still ask us a question.',
-    ],
+    ['201 characters', { message: 'x'.repeat(201) }, wishUnavailableNotice],
+    ['no message', {}, wishUnavailableNotice],
+    ['a non-text message', { message: 42 }, wishUnavailableNotice],
   ])('handles a wish notice with %s', async (_case, payload, expected) => {
     vi.stubGlobal(
       'fetch',
@@ -221,15 +212,13 @@ describe('streamSantaReply', () => {
     expect(options.onCartAction).not.toHaveBeenCalled();
   });
 
-  it('keeps the usual error handling for an unrelated conflict', async () => {
+  it.each([
+    ['an unrelated conflict', { code: 'ANOTHER_ERROR', message: 'Conflict' }],
+    ['an untyped conflict', { message: 'Conflict' }],
+  ])('keeps the usual error handling for %s', async (_name, payload) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        Response.json(
-          { code: 'ANOTHER_ERROR', message: 'Unrelated conflict' },
-          { status: 409 }
-        )
-      )
+      vi.fn(async () => Response.json(payload, { status: 409 }))
     );
     const { messages, options } = makeOptions();
 

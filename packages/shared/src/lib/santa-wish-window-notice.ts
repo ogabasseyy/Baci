@@ -15,5 +15,5 @@ export function parseSantaWishWindowNotice(body: unknown): string | null {
       : '';
   return message && message.length <= santaWishWindowNoticeMaxLength
     ? message
-    : 'Santa is taking a break. You can still ask us a question.';
+    : 'Santa is not taking wishes right now. You can still ask us a question.';
 }

@@ -21,6 +21,11 @@ type SantaHolidayState = {
   showSavingsBanner: boolean;
 };
 
+/**
+ * Regular Santa wishes recur annually from December 25 through December 31 in
+ * Lagos. The coming phase runs December 1–24. The Savings banner belongs to
+ * the one-time 2026 challenge.
+ */
 export function getSantaHolidayState(now = new Date()): SantaHolidayState {
   const parts = lagosCalendar.formatToParts(now);
   const month = parts.find((part) => part.type === 'month')?.value;
@@ -31,7 +36,6 @@ export function getSantaHolidayState(now = new Date()): SantaHolidayState {
   const day = Number(parts.find((part) => part.type === 'day')?.value);
   const year = parts.find((part) => part.type === 'year')?.value;
   return {
-    // Preserve the regular Santa campaign's annual December season.
     phase: day < 25 ? 'coming' : 'wishes',
     // The 2026 challenge can be discovered before enrollment opens on Dec 7.
     showSavingsBanner: year === '2026' && !hasSantaSavingsChallengeEnded(now),

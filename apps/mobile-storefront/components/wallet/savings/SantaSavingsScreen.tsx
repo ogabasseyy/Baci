@@ -179,7 +179,7 @@ export function SantaSavingsScreen() {
             />
           ) : null}
         </View>
-      ) : data?.phase === 'open' ? (
+      ) : isOpen && !campaign.isError ? (
         <View style={[styles.panel, { backgroundColor: colors.card }]}>
           <Text style={[styles.heading, { color: colors.text }]}>
             Wish for a device

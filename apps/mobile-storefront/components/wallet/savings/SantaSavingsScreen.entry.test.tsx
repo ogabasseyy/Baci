@@ -13,17 +13,23 @@ jest.mock('@/components/ui/AppKeyboardAwareScrollView', () => ({
 jest.mock('./SantaSavingsLetter', () => ({ SantaSavingsLetter: () => null }));
 jest.mock('@/lib/santa-savings', () => ({ useSantaSavings: jest.fn() }));
 
+type CampaignQuery = ReturnType<typeof useSantaSavings>['campaign'];
+
 function mockEntry({
   data,
   isAuthInitialized = true,
+  isError,
+  refetch,
   userId,
 }: {
-  data?: ReturnType<typeof useSantaSavings>['campaign']['data'];
+  data?: CampaignQuery['data'];
   isAuthInitialized?: boolean;
+  isError?: boolean;
+  refetch?: CampaignQuery['refetch'];
   userId?: string;
 }) {
   jest.mocked(useSantaSavings).mockReturnValue({
-    campaign: { data },
+    campaign: { data, isError, refetch },
     isAuthInitialized,
     userId,
     merchantSlug: 'ogabassey',
@@ -65,6 +71,37 @@ it('hides cached campaign actions when the customer signs out', () => {
   expect(
     screen.queryByRole('button', { name: 'Choose your device' })
   ).toBeNull();
+});
+
+it('requires a successful refresh before enrolling from a cached open campaign', () => {
+  const data = { phase: 'open', plan: null, autoDebitEnabled: false } as const;
+  const userId = 'qa-shopper';
+  const refetch = jest.fn<CampaignQuery['refetch']>();
+  mockEntry({ data, userId });
+  const view = render(<SantaSavingsScreen />);
+  expect(
+    screen.getByRole('button', { name: 'Choose your device' })
+  ).toBeOnTheScreen();
+
+  mockEntry({ data, userId, isError: true, refetch });
+  view.rerender(<SantaSavingsScreen />);
+  expect(
+    screen.queryByRole('button', { name: 'Choose your device' })
+  ).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: '80% savings target' })
+  ).toBeNull();
+  expect(
+    screen.getByText('Could not load the challenge. Try again.')
+  ).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+  expect(refetch).toHaveBeenCalledTimes(1);
+
+  mockEntry({ data, userId });
+  view.rerender(<SantaSavingsScreen />);
+  expect(
+    screen.getByRole('button', { name: 'Choose your device' })
+  ).toBeOnTheScreen();
 });
 
 it.each([

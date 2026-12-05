@@ -61,6 +61,62 @@ describe('shared brand inventory work budget', () => {
     expect(select).toContain('updated_at');
     expect(select).toContain('product_key_specs (');
   });
+  it('uses one joined read for PDPs and still applies category, stock and overflow checks', async () => {
+    query.range.mockReturnValue(query);
+    const joined = (items: unknown[]) => ({
+      data: {
+        id: 'c-1',
+        name: 'Smartphones',
+        is_active: true,
+        shop: { items },
+      },
+      error: null,
+    });
+    query.maybeSingle
+      .mockResolvedValueOnce(
+        joined([
+          ...rows,
+          { ...rows[0], category: 'Laptops' },
+          { ...rows[0], stock: 0 },
+        ])
+      )
+      .mockResolvedValueOnce(
+        joined(Array.from({ length: 301 }, () => serializedRow))
+      )
+      .mockResolvedValueOnce({ data: null, error: null });
+    expect((await readInventory(1000, true)).products).toEqual(rows);
+    await expect(readInventory(1000, true)).rejects.toThrow(
+      'complete-pool budget'
+    );
+    await expect(readInventory(1000, true)).rejects.toThrow(
+      'category unavailable'
+    );
+    expect(category).not.toHaveBeenCalled();
+    expect(counts).not.toHaveBeenCalled();
+  });
+  it('aborts a slow joined read without starting late stock hydration', async () => {
+    vi.useFakeTimers();
+    query.range.mockReturnValue(query);
+    const pending = Promise.withResolvers<unknown>();
+    query.maybeSingle.mockReturnValue(pending.promise);
+    const result = expect(readInventory(1000, true)).rejects.toThrow(
+      'timed out'
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    await result;
+    expect(getSignal()?.aborted).toBe(true);
+    pending.resolve({
+      data: {
+        id: 'c-1',
+        name: 'Phones',
+        is_active: true,
+        shop: { items: [serializedRow] },
+      },
+      error: null,
+    });
+    await vi.runAllTimersAsync();
+    expect(counts).not.toHaveBeenCalled();
+  });
   it('rejects oversized pool (301 rows) without hydration or count query', async () => {
     query.range.mockResolvedValueOnce({
       data: Array.from({ length: 301 }, (_, i) => ({

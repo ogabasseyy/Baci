@@ -153,6 +153,15 @@ test('verifies the exact reviewed squash and permitted shared export', () => {
   assert.deepEqual(result.calls, ['pull', 'files']);
 });
 
+test('verifies the sole pushed commit when GitHub omits a head commit', () => {
+  for (const head_commit of [null, undefined]) {
+    const event = push(`${subject}\n\nReviewed merge body`, { head_commit });
+    const result = verify({ event });
+    assert.equal(result.status, 0, result.output);
+    assert.deepEqual(result.calls, ['pull', 'files']);
+  }
+});
+
 test('rejects missing, zero, wrong-PR, and wrong-base approvals before any API calls', () => {
   for (const approval of ['', `4665:${head}:${base}`, `4682:${'0'.repeat(40)}:${base}`, `4682:${head}:${merge}`]) {
     const result = verify({ approval });
@@ -168,7 +177,12 @@ test('rejects a non-main, forced, multi-commit, or wrong-subject event', () => {
     push(subject, { after: base }),
     push(subject, { forced: true }),
     push(subject, { commits: [{ id: merge, message: subject }, { id: head, message: 'extra' }] }),
+    push(subject, { head_commit: null, commits: [{ id: head, message: subject }] }),
+    push(subject.toUpperCase(), { head_commit: null }),
+    push(subject, { head_commit: {} }),
+    push(subject, { head_commit: false }),
     push(subject, { head_commit: { id: head, message: subject } }),
+    push(subject, { head_commit: { id: merge, message: `${subject}\nConflicting body` } }),
     push(subject, { commits: [{ id: merge, message: 'different' }] }),
     push(subject.toUpperCase()),
     push(`${subject} extra`),

@@ -42,9 +42,13 @@ jobs:
                 .ref == "refs/heads/main" and .before == $base and .after == $merge
                 and .created == false and .deleted == false and .forced == false
                 and (.commits | type == "array" and length == 1)
-                and .head_commit.id == $merge and .commits[0].id == $merge
-                and .head_commit.message == .commits[0].message
-                and (.head_commit.message | type == "string" and (split("\n")[0] == $subject))
+                and (.commits[0] | type == "object" and .id == $merge
+                  and (.message | type == "string" and (split("\n")[0] == $subject)))
+                and (.head_commit == null or (
+                  (.head_commit | type == "object")
+                  and .head_commit.id == $merge
+                  and .head_commit.message == .commits[0].message
+                ))
               )
             ' "$GITHUB_EVENT_PATH" >/dev/null 2>&1; then
             echo '::error::Expected one #4682 squash push to main with the exact subject and reviewed parent.'

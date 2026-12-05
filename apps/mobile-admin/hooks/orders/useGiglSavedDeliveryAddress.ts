@@ -26,7 +26,7 @@ export function useGiglSavedDeliveryAddress({
       const saved = findDefaultSavedDeliveryAddress(
         await fetchCustomerSavedAddresses(merchantId, customerId),
         ({ city, state, country_code, country }) => {
-          if (!city?.trim() || !state?.trim()) return false;
+          if (!city || !state) return false;
           const countries = [country_code, country]
             .map((value) => value?.trim().toLowerCase() ?? '')
             .filter(Boolean);
@@ -47,13 +47,13 @@ export function useGiglSavedDeliveryAddress({
           );
         }
       );
-      if (!saved?.city?.trim() || !saved.state?.trim()) return null;
+      if (!saved?.city || !saved.state) return null;
 
       const phone = sanitizePhone(saved.phone ?? '');
       return {
         address: saved.address,
-        city: saved.city.trim(),
-        state: saved.state.trim(),
+        city: saved.city,
+        state: saved.state,
         ...(phone ? { phone } : {}),
       };
     },

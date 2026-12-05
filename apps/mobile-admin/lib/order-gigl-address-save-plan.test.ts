@@ -76,11 +76,17 @@ describe('planOrderGiglAddressSave', () => {
     });
   });
 
-  it('adds the customer name the server would otherwise fill in', () => {
-    const { name: _name, ...withoutName } = storedAddress;
+  it.each([
+    undefined,
+    '',
+    '  ',
+  ])('backfills a missing delivery name (%s)', (name) => {
     expect(
       planOrderGiglAddressSave(
-        { customer_name: ' Ada ', shipping_address: withoutName },
+        {
+          customer_name: ' Ada ',
+          shipping_address: { ...storedAddress, name },
+        },
         receiver
       )
     ).toEqual({ kind: 'save', shippingAddress: storedAddress });

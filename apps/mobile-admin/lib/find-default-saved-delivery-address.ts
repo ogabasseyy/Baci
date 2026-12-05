@@ -1,4 +1,4 @@
-import { sanitizeAddress } from '@/lib/sanitize';
+import { sanitizeAddress, sanitizeText } from '@/lib/sanitize';
 import {
   defaultSavedDeliveryAddressSchema,
   type SavedDeliveryAddress,
@@ -15,7 +15,12 @@ export function findDefaultSavedDeliveryAddress(
     const parsed = defaultSavedDeliveryAddressSchema.safeParse(entry);
     if (!parsed.success) continue;
     const address = sanitizeAddress(parsed.data.address);
-    const candidate = { ...parsed.data, address };
+    const candidate = {
+      ...parsed.data,
+      address,
+      city: sanitizeText(parsed.data.city ?? '', 100),
+      state: sanitizeText(parsed.data.state ?? '', 100),
+    };
     if (!address || (accepts && !accepts(candidate))) continue;
     if (candidate.is_default) return candidate;
     fallback ??= candidate;

@@ -26,4 +26,13 @@ describe('findDefaultSavedDeliveryAddress', () => {
     ).toBe('Plot 1');
     expect(findDefaultSavedDeliveryAddress(null)).toBeUndefined();
   });
+
+  it('sanitizes locality before matching eligible saved addresses', () => {
+    expect(
+      findDefaultSavedDeliveryAddress(
+        [{ address: 'Plot 1', city: '<b>Ikeja</b>', state: ' La\0gos ' }],
+        ({ city, state }) => city === 'Ikeja' && state === 'Lagos'
+      )
+    ).toMatchObject({ city: 'Ikeja', state: 'Lagos' });
+  });
 });

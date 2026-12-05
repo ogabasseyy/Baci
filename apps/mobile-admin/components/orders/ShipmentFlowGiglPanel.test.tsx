@@ -238,6 +238,26 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(screen.queryByLabelText(/Deliver to/)).toBeNull();
   });
 
+  it('leaves the street editor available without a standalone pencil for a missing address', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...base}
+        selected
+        addressDraft={{ city: 'Ikeja', state: 'Lagos' }}
+        missingFields={['address']}
+        onEditAddress={vi.fn()}
+        quote={null}
+        state="missing_address"
+      />
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Edit shipping address' })
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Move city text to street' })
+    ).toBeTruthy();
+  });
+
   it('replaces the loading line with the top-up call to action when the wallet turns out short', () => {
     const { rerender } = render(
       <ShipmentFlowGiglPanel
@@ -264,6 +284,7 @@ describe('ShipmentFlowGiglPanel', () => {
         addressDraft={{ city: '' }}
         missingFields={['city']}
         quote={null}
+        selected
         state="missing_address"
       />
     );

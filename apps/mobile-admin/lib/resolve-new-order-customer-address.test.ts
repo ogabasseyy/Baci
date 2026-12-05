@@ -38,12 +38,12 @@ describe('saved delivery address for a manual order', () => {
 
   it('loads the selected customer only and tolerates a failed lookup', async () => {
     vi.mocked(fetchCustomerSavedAddresses)
-      .mockResolvedValueOnce([saved])
+      .mockResolvedValueOnce([{ ...saved, phone: '(0802) 0000000' }])
       .mockRejectedValueOnce(new Error('Unavailable'));
 
     await expect(
       loadNewOrderSavedDeliveryAddress('merchant-1', profile)
-    ).resolves.toMatchObject(saved);
+    ).resolves.toMatchObject({ ...saved, phone: '(0802) 0000000' });
     expect(fetchCustomerSavedAddresses).toHaveBeenCalledWith(
       'merchant-1',
       'customer-1'
@@ -51,5 +51,19 @@ describe('saved delivery address for a manual order', () => {
     await expect(
       loadNewOrderSavedDeliveryAddress('merchant-1', profile)
     ).resolves.toBeUndefined();
+  });
+
+  it('preserves a profile phone and uses the saved phone when it is missing', () => {
+    const saved_addresses = [{ ...saved, phone: '08020000000' }];
+    expect(
+      resolveNewOrderCustomerAddress({ ...profile, saved_addresses }).phone
+    ).toBe('08020000000');
+    expect(
+      resolveNewOrderCustomerAddress({
+        ...profile,
+        phone: '08010000000',
+        saved_addresses,
+      }).phone
+    ).toBe('08010000000');
   });
 });

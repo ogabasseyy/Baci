@@ -22,7 +22,7 @@ export function useGiglSavedAddressPreview({
   return {
     quote,
     isLoading: !quote && isFetching,
-    refresh: () => refetch({ cancelRefetch: false }),
+    refresh: () => refetch({ cancelRefetch: false, throwOnError: false }),
     isRefreshing: isRefetching,
     refreshFailed: isRefetchError,
   };

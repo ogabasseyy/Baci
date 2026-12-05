@@ -1,13 +1,14 @@
 import type { SelectableCustomer } from '@/components/orders/new-order.types';
 import { fetchCustomerSavedAddresses } from '@/hooks/customers-data';
 import { findDefaultSavedDeliveryAddress } from '@/lib/find-default-saved-delivery-address';
+import { sanitizePhone } from '@/lib/sanitize';
 
 export function resolveNewOrderCustomerAddress(customer: SelectableCustomer) {
   if (customer.address?.trim()) return customer;
 
   const saved = findDefaultSavedDeliveryAddress(
     customer.saved_addresses,
-    ({ city, state }) => Boolean(city?.trim() && state?.trim())
+    ({ city, state }) => Boolean(city && state)
   );
   if (!saved) return customer;
 
@@ -16,6 +17,9 @@ export function resolveNewOrderCustomerAddress(customer: SelectableCustomer) {
     address: saved.address,
     city: saved.city,
     state: saved.state,
+    phone: customer.phone?.trim()
+      ? customer.phone
+      : sanitizePhone(saved.phone ?? '') || customer.phone,
     country: saved.country,
     country_code: saved.country_code,
     zip_code: saved.postal_code,
@@ -42,6 +46,7 @@ export async function loadNewOrderSavedDeliveryAddress(
       address: saved.address,
       city: saved.city?.trim() ?? '',
       state: saved.state?.trim() ?? '',
+      ...(saved.phone ? { phone: saved.phone } : {}),
       country: saved.country ?? '',
       countryCode: saved.country_code ?? '',
       postalCode: saved.zip_code ?? '',

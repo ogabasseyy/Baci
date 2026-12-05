@@ -77,7 +77,7 @@ const props = {
   onTransferred: vi.fn(),
   providerName: 'GIG',
   quote: null,
-  selected: false,
+  selected: true,
   state: 'ready' as const,
   wallet: null,
 };

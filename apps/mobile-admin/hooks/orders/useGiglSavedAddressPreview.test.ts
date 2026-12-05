@@ -43,7 +43,10 @@ describe('useGiglSavedAddressPreview', () => {
     expect(mocks.options).toHaveBeenCalledWith(params);
     expect(result.current.quote).toBe(quote);
     result.current.refresh();
-    expect(mocks.refetch).toHaveBeenCalledWith({ cancelRefetch: false });
+    expect(mocks.refetch).toHaveBeenCalledWith({
+      cancelRefetch: false,
+      throwOnError: false,
+    });
   });
 
   it('disables the request without a destination and hides expired quotes', () => {

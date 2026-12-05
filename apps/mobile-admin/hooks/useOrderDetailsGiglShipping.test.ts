@@ -191,6 +191,7 @@ describe('useOrderDetailsGiglShipping', () => {
       address: '12 Example Road',
       city: 'Port Harcourt',
       state: 'Rivers',
+      phone: '08020000000',
     };
     savedAddressHook.mockReturnValueOnce({
       address: savedAddress,
@@ -199,6 +200,7 @@ describe('useOrderDetailsGiglShipping', () => {
     savedPreviewHook.mockReturnValueOnce({ quote });
     shippingHook.mockReturnValue({
       quote: null,
+      error: 'Could not load the current GIG quote.',
       missingFields: ['address'],
       addressDraft: { phone: '0801' },
       beginAddressEdit: undefined,
@@ -225,7 +227,8 @@ describe('useOrderDetailsGiglShipping', () => {
 
     expect(result.current.giglShipping).toMatchObject({
       quote,
-      addressDraft: { ...savedAddress, phone: '0801' },
+      error: 'Could not load the current GIG quote.',
+      addressDraft: savedAddress,
       missingFields: [],
       showsSavedAddressPreview: true,
     });

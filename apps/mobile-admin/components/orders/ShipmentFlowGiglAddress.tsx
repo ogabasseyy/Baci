@@ -71,6 +71,7 @@ export function ShipmentFlowGiglAddress({
     missingFields.length === 0 &&
     address;
   const showEdit =
+    address &&
     (selected || showSummary) &&
     onEditAddress &&
     missingFields.length < Object.keys(FIELD_LABELS).length;

@@ -39,4 +39,24 @@ describe('useNewOrderCustomerDraftState', () => {
     expect(result.current.selectedCountryCode).toBe('GB');
     expect(result.current.duplicateCustomer).toBe(duplicate);
   });
+
+  it('does not let an older lookup unlock or block a newer selection', async () => {
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    const { result } = renderHook(() => useNewOrderCustomerDraftState());
+    act(() => {
+      result.current.trackCustomerSelection(first.promise);
+      result.current.trackCustomerSelection(second.promise);
+    });
+
+    await act(async () => first.resolve());
+    expect(result.current.isLoadingCustomerAddress).toBe(true);
+    expect(result.current.canSubmitForCustomer(true)).toBe(false);
+    expect(result.current.canSubmitForCustomer(false)).toBe(true);
+
+    act(() => result.current.trackCustomerSelection());
+    await act(async () => second.resolve());
+    expect(result.current.customerSelectionRevision).toBe(3);
+    expect(result.current.canSubmitForCustomer(true)).toBe(true);
+  });
 });

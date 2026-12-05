@@ -91,7 +91,7 @@ export function useOrderDetailsGiglShipping({
   const suggestedReceiver = savedAddress
     ? toCompleteOrderGiglReceiver({
         ...savedAddress,
-        phone: initialAddress?.phone?.trim() || savedAddress.phone,
+        phone: savedAddress.phone?.trim() || initialAddress?.phone?.trim(),
       })
     : undefined;
   const savedPreview = useGiglSavedAddressPreview({
@@ -134,9 +134,11 @@ export function useOrderDetailsGiglShipping({
                 addressDraft: suggestedReceiver,
                 beginAddressEdit: editingSuggestedAddress,
                 missingFields: [],
-                error: savedPreview.refreshFailed
-                  ? 'Could not refresh the GIG price. Showing the previous estimate.'
-                  : null,
+                error:
+                  giglShippingState.error ??
+                  (savedPreview.refreshFailed
+                    ? 'Could not refresh the GIG price. Showing the previous estimate.'
+                    : null),
                 quote: suggestedQuote,
                 showsSavedAddressPreview: true,
                 refreshSavedAddressQuote: savedPreview.refresh,

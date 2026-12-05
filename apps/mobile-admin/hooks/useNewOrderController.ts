@@ -56,7 +56,6 @@ export function useNewOrderController({
   const [customer, setCustomer] = useState<CustomerInfo>(
     createEmptyCustomerInfo
   );
-  const [customerSelectionRevision, setCustomerSelectionRevision] = useState(0);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -74,7 +73,8 @@ export function useNewOrderController({
   const [variantReplacementItemId, setVariantReplacementItemId] = useState<
     string | null
   >(null);
-  const customerDraft = useNewOrderCustomerDraftState();
+  const { canSubmitForCustomer, trackCustomerSelection, ...customerDraft } =
+    useNewOrderCustomerDraftState();
   const {
     customersData,
     customersQuery,
@@ -146,8 +146,7 @@ export function useNewOrderController({
     createCustomer: createCustomerMutation.mutateAsync,
     merchantId: merchant?.id,
     newCustomer: customerDraft.newCustomer,
-    onCustomerSelected: () =>
-      setCustomerSelectionRevision((revision) => revision + 1),
+    onCustomerSelected: trackCustomerSelection,
     setCustomer,
     setCustomerSearch: customerDraft.setCustomerSearch,
     setDuplicateCustomer: customerDraft.setDuplicateCustomer,
@@ -156,8 +155,9 @@ export function useNewOrderController({
     setSelectedCountryCode: customerDraft.setSelectedCountryCode,
     setShowCustomerModal: uiState.setShowCustomerModal,
   });
-  const handleSubmit = () =>
-    submitNewOrder({
+  const handleSubmit = () => {
+    if (!canSubmitForCustomer(sameAsCustomer)) return Promise.resolve();
+    return submitNewOrder({
       billingCompanyName,
       customer,
       deliveryInfo,
@@ -184,11 +184,15 @@ export function useNewOrderController({
       total,
       userId: user?.id,
     });
+  };
   const resetOrderDraft = createResetOrderDraft({
     defaultBranchId,
     isVatRegistered,
     setBillingCompanyName,
-    setCustomer,
+    setCustomer: (value) => {
+      trackCustomerSelection();
+      setCustomer(value);
+    },
     setDate,
     setDeliveryInfo,
     setDiscount,
@@ -219,7 +223,6 @@ export function useNewOrderController({
     colors,
     createCustomerMutation,
     customer,
-    customerSelectionRevision,
     customersData,
     customersQuery,
     customItem,

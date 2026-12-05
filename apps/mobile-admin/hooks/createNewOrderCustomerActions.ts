@@ -44,7 +44,7 @@ interface CreateNewOrderCustomerActionsParams {
   }) => Promise<SelectableCustomer>;
   merchantId?: string;
   newCustomer: NewCustomerDraft;
-  onCustomerSelected?: () => void;
+  onCustomerSelected?: (addressLookup?: Promise<void>) => void;
   setCustomer: Dispatch<SetStateAction<CustomerInfo>>;
   setCustomerSearch: Dispatch<SetStateAction<string>>;
   setDuplicateCustomer: Dispatch<SetStateAction<SelectableCustomer | null>>;
@@ -158,20 +158,19 @@ export function createNewOrderCustomerActions({
       longitude: hasPin ? longitude : undefined,
     };
     setCustomer(nextCustomer);
-    if (
+    const addressLookup =
       merchantId &&
       !nextCustomer.address.trim() &&
       selectedCustomer.saved_addresses == null
-    ) {
-      void loadNewOrderSavedDeliveryAddress(merchantId, item).then((saved) => {
-        if (!saved) return;
-        // Address edits and newer customer selections take priority.
-        setCustomer((current) =>
-          current === nextCustomer ? { ...current, ...saved } : current
-        );
-      });
-    }
-    onCustomerSelected?.();
+        ? loadNewOrderSavedDeliveryAddress(merchantId, item).then((saved) => {
+            if (!saved) return;
+            // Address edits and newer selections take priority.
+            setCustomer((current) =>
+              current === nextCustomer ? { ...current, ...saved } : current
+            );
+          })
+        : undefined;
+    onCustomerSelected?.(addressLookup);
     setShowCustomerModal(false);
     setCustomerSearch('');
   };

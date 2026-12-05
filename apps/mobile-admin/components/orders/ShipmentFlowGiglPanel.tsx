@@ -125,9 +125,9 @@ export function ShipmentFlowGiglPanel({
         details={details}
         disabled={quoteBusy}
         footer={
-          missingFields.length ||
-          addressDraft.address ||
-          (selected && onEditAddress) ? (
+          (selected && missingFields.length > 0) ||
+          ((selected || showsSavedAddressPreview) &&
+            addressDraft.address?.trim()) ? (
             <ShipmentFlowGiglAddress
               addressDraft={addressDraft}
               loading={quoteBusy}

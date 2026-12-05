@@ -22,6 +22,7 @@ export function ShipmentFlowProgress({
   onNextStep,
   steps,
 }: ShipmentFlowProgressProps) {
+  // Keep long item lists compact. The sheet footer still provides navigation.
   if (steps.length > COMPACT_PROGRESS_STEP_LIMIT) {
     const currentStep = steps[currentStepIndex] ?? steps[0];
 

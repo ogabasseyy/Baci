@@ -59,6 +59,14 @@ describe('order-gigl-address-draft', () => {
     expect('latitude' in next).toBe(false);
   });
 
+  it('uses the phone attached to a saved place and preserves the draft phone otherwise', () => {
+    const draft = { ...picked, phone: '08010000000' };
+    expect(
+      applySelectedPlace(draft, { ...picked, phone: '08020000000' }).phone
+    ).toBe('08020000000');
+    expect(applySelectedPlace(draft, picked).phone).toBe(draft.phone);
+  });
+
   it('drops an out-of-range or non-finite pin from a selected place', () => {
     const base = { address: 'X', city: 'A', state: 'B' };
     expect(

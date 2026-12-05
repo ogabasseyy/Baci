@@ -36,7 +36,7 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
         },
       },
     ]);
-    const cookie = new RegExp(rule.hasAll[0].value.re, 'i');
+    const cookie = new RegExp(rule.hasAll[0].value.re);
     expect(cookie.test('theme=dark; sb-project-auth-token.0=test-value')).toBe(
       true
     );

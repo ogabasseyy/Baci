@@ -110,7 +110,7 @@ jobs:
             printf 'skip=false\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ "$PUSH_BEFORE" != 'd3ceed5a68162b31d0c08380b50e1ebdf6bdb374' ]]; then
+          if [[ "$PUSH_BEFORE" != '68e4641f0795ba7e0d8193866e67bd5fa52f57ee' ]]; then
             echo '::error::Santa pull request #4665 was merged on an unexpected main parent.' >&2
             exit 1
           fi
@@ -400,6 +400,7 @@ jobs:
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           ASC_API_KEY_PATH: ${{ env.ASC_API_KEY_PATH }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           STOREFRONT_FACEBOOK_APP_ID: ${{ secrets.STOREFRONT_FACEBOOK_APP_ID }}
           STOREFRONT_FACEBOOK_CLIENT_TOKEN: ${{ secrets.STOREFRONT_FACEBOOK_CLIENT_TOKEN }}

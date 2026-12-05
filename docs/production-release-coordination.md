@@ -294,6 +294,8 @@ an invalid Santa push fails validation before starting a native job. Existing
 native runs keep their own queues.
 Retain the exact-head squash guard and complete the API deploy and campaign
 configuration before publishing any Santa update.
+If `main` advances before the squash, update the parent in both classifiers,
+refresh their script digest and tests, and review the new base before merging.
 After that merge's native jobs have been verified as skipped, remove the
 PR #4665 classifier and its release-gate test in a workflow-only follow-up.
 

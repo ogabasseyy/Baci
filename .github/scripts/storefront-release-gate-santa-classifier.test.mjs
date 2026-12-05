@@ -16,7 +16,7 @@ import {
 
 const mainRef = 'refs/heads/main';
 const sha = 'a'.repeat(40);
-const approvedParent = 'd3ceed5a68162b31d0c08380b50e1ebdf6bdb374';
+const approvedParent = '68e4641f0795ba7e0d8193866e67bd5fa52f57ee';
 const otaOnlySubject = 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]';
 const santaValidatorId = 'validate-santa-ota-only';
 

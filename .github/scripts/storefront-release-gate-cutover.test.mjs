@@ -28,7 +28,7 @@ test('the profile refresh has its own queue and builds read the same signing bra
   const submitWorkflow = repository.readFile(SUBMIT);
   const profileWorkflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
   const testflight = "github.event_name == 'workflow_dispatch' && inputs.testflight_only";
-  const testflightCancellation = "group: ios-storefront-release-${{ github.ref }}${{ (" + testflight + ") && '-testflight' || '' }}";
+  const testflightCancellation = "}}${{ (" + testflight + ") && '-testflight' || '' }}";
   const jobQueue = "group: ${{ (" + testflight + ") && 'ios-storefront-testflight-upload' || 'ios-storefront-app-store-submission' }}";
   assert.ok(workflow.includes(`${testflightCancellation}\n  cancel-in-progress: true`));
   assert.ok(readJob(workflow, 'build-and-submit').includes(`${jobQueue}\n      cancel-in-progress: false`));

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import Colors from '@/constants/Colors';
 import type { WalletContentProps } from './WalletContent';
@@ -12,9 +12,14 @@ type ShellProps = {
 
 const mockStackScreen = jest.fn();
 const mockScreenShell = jest.fn();
+const mockReplace = jest.fn();
 
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn(), canGoBack: () => false, replace: jest.fn() },
+  router: {
+    back: jest.fn(),
+    canGoBack: () => false,
+    replace: (...args: unknown[]) => mockReplace(...args),
+  },
   Stack: {
     Screen: (props: unknown) => {
       mockStackScreen(props);
@@ -33,12 +38,29 @@ jest.mock('@/components/storefront/StorefrontScreenShell', () => ({
 }));
 
 jest.mock('./WalletContent', () => ({
-  WalletContent: ({ totalBalance }: WalletContentProps) => {
-    const { Text } =
+  WalletContent: ({ totalBalance, santaSavingsEntry }: WalletContentProps) => {
+    const { Text, View } =
       jest.requireActual<typeof import('react-native')>('react-native');
-    return <Text>{`wallet-balance:${totalBalance}`}</Text>;
+    return (
+      <View>
+        <Text>{`wallet-balance:${totalBalance}`}</Text>
+        {santaSavingsEntry}
+      </View>
+    );
   },
 }));
+
+jest.mock('@/lib/config', () => ({
+  CONFIG: { MERCHANT_SLUG: 'another-enrolled-merchant' },
+}));
+
+jest.mock('./savings/SantaSavingsWalletEntry', () => {
+  const { Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    SantaSavingsWalletEntry: () => <Text>Santa Savings Challenge</Text>,
+  };
+});
 
 describe('WalletScreenView', () => {
   const walletContentProps: Omit<WalletContentProps, 'colors'> = {
@@ -100,6 +122,7 @@ describe('WalletScreenView', () => {
     );
 
     expect(screen.getByText('wallet-balance:125000')).toBeOnTheScreen();
+    expect(screen.getByText('Santa Savings Challenge')).toBeOnTheScreen();
     expect(mockStackScreen).toHaveBeenCalledWith({
       options: { headerShown: false, title: 'Wallet & Loyalty' },
     });
@@ -129,6 +152,41 @@ describe('WalletScreenView', () => {
     expect(mockScreenShell).toHaveBeenCalledWith(
       expect.objectContaining({ edges: ['top'] })
     );
+  });
+
+  it.each([
+    { presentation: 'stack', walletPath: '/wallet' },
+    { presentation: 'tab', walletPath: '/(tabs)/wallet' },
+  ] as const)('lets shoppers retry a missing plan or reopen the $presentation Wallet', ({
+    presentation,
+    walletPath,
+  }) => {
+    const recoverSavings = jest.fn();
+    const retry = jest.fn();
+    render(
+      <WalletScreenView
+        colors={Colors.light}
+        onRecoverSavings={recoverSavings}
+        onRetry={retry}
+        presentation={presentation}
+        savingsGoalUnavailable
+      />
+    );
+
+    expect(
+      screen.getByText("We couldn't find this savings plan.")
+    ).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(recoverSavings).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Open Wallet' }));
+    expect(recoverSavings).toHaveBeenCalledTimes(1);
+    expect(recoverSavings.mock.invocationCallOrder[0]).toBeLessThan(
+      mockReplace.mock.invocationCallOrder[0]
+    );
+    expect(mockReplace).toHaveBeenCalledWith(walletPath);
   });
 
   it('renders a stack loading state with the existing short title', () => {

@@ -11,7 +11,9 @@ const LOAD_ERROR_MESSAGE = 'Unable to load wallet.';
 
 type WalletLoadingStateProps = {
   colors: (typeof Colors)['light'];
+  errorMessage?: string;
   message?: string;
+  onOpenWallet?: () => void;
   onRetry?: () => unknown;
 };
 
@@ -22,7 +24,9 @@ type WalletLoadingStateProps = {
  */
 export function WalletLoadingState({
   colors,
+  errorMessage,
   message,
+  onOpenWallet,
   onRetry,
 }: WalletLoadingStateProps) {
   const [attempt, setAttempt] = useState(0);
@@ -36,12 +40,13 @@ export function WalletLoadingState({
     const timer = setTimeout(() => setTimedOut(true), WALLET_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [attempt, retryable]);
-  const failed = onRetry && (timedOut || message === LOAD_ERROR_MESSAGE);
+  const failed =
+    onRetry && (errorMessage || timedOut || message === LOAD_ERROR_MESSAGE);
   if (failed) {
     return (
       <View style={[styles.container, styles.centered]}>
         <Text style={[styles.emptyTitle, { color: colors.text }]}>
-          {WALLET_LOAD_FAILED_COPY}
+          {errorMessage ?? WALLET_LOAD_FAILED_COPY}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -56,6 +61,17 @@ export function WalletLoadingState({
             Try again
           </Text>
         </Pressable>
+        {onOpenWallet ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onOpenWallet}
+            style={{ minHeight: 44, justifyContent: 'center' }}
+          >
+            <Text style={{ color: colors.text, fontWeight: '700' }}>
+              Open Wallet
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }

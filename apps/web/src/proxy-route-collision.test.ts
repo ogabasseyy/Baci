@@ -73,6 +73,7 @@ function collectLiveFirstSegments(
 const EXACT_LIVE_PAGE_SEGMENTS = new Set([
   'black-friday',
   'gift-cards',
+  'santa-savings',
   'unlock-orders',
 ]);
 
@@ -173,13 +174,16 @@ describe('bugfix: retired-slug prefix strip shadowed a live storefront route', (
     ).toEqual([...EXACT_LIVE_PAGE_SEGMENTS].sort());
   });
 
-  it('still strips a suffixed retired black-friday alias', async () => {
+  it.each([
+    'black-friday',
+    'santa-savings',
+  ])('still strips a suffixed retired %s alias', async (alias) => {
     vi.mocked(getSlugForCustomDomain).mockResolvedValue(MERCHANT_SLUG);
     vi.mocked(getCurrentSlugForAlias).mockImplementation(
-      async (slug: string) => (slug === 'black-friday' ? MERCHANT_SLUG : null)
+      async (slug: string) => (slug === alias ? MERCHANT_SLUG : null)
     );
     const request = new NextRequest(
-      `https://${CUSTOM_DOMAIN}/black-friday/iphone-17`
+      `https://${CUSTOM_DOMAIN}/${alias}/iphone-17`
     );
     request.headers.set('host', CUSTOM_DOMAIN);
 

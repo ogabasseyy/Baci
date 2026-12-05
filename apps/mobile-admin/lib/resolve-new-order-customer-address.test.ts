@@ -36,6 +36,21 @@ describe('saved delivery address for a manual order', () => {
     expect(resolveNewOrderCustomerAddress(customer)).toBe(customer);
   });
 
+  it('preserves an international delivery address for a manual order', () => {
+    const destination = {
+      address: 'Example Road',
+      city: 'London',
+      state: 'Greater London',
+      country_code: 'GB',
+    };
+    expect(
+      resolveNewOrderCustomerAddress({
+        ...profile,
+        saved_addresses: [destination],
+      })
+    ).toMatchObject(destination);
+  });
+
   it('loads the selected customer only and reports a failed lookup', async () => {
     vi.mocked(fetchCustomerSavedAddresses)
       .mockResolvedValueOnce([{ ...saved, phone: '(0802) 0000000' }])

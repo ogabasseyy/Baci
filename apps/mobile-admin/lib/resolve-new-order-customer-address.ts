@@ -6,6 +6,8 @@ import { sanitizePhone } from '@/lib/sanitize';
 export function resolveNewOrderCustomerAddress(customer: SelectableCustomer) {
   if (customer.address?.trim()) return customer;
 
+  // Orders may use international destinations. GIG applies its country
+  // eligibility when staff request a GIG price for the order.
   const saved = findDefaultSavedDeliveryAddress(
     customer.saved_addresses,
     ({ city, state }) => Boolean(city && state)

@@ -29,3 +29,15 @@ it('retains device comparisons and technical discussion through a price follow-u
   ];
   expect(getOgabasseyShoppingHistory(shopping)).toEqual(shopping);
 });
+
+it('retains a comparison after a question about a phone’s tracking features', () => {
+  const shopping = [
+    { role: 'user' as const, content: 'Compare iPhone 13 and iPhone 15.' },
+    {
+      role: 'assistant' as const,
+      content: 'Is sleep tracking important to you?',
+    },
+    { role: 'user' as const, content: 'How much is the second one?' },
+  ];
+  expect(getOgabasseyShoppingHistory(shopping)).toEqual(shopping);
+});

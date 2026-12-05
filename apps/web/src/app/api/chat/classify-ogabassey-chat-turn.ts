@@ -3,8 +3,6 @@ import { hasOgabasseyTransactionalIntent } from './has-ogabassey-transactional-i
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
 const WARRANTY_POLICY = /\bwarrant(?:y|ies)\b/i;
-const ASSISTANT_ORDER_CONTEXT =
-  /\b(?:cart|checkout|payments?|paid|pay|bank transfer|refund\w*|receipt|tracking(?:\s+number)?|parcel|delivery address|(?:your|my|existing|previous|recent|cancelled|confirmed|pending)\s+orders?|orders?\s+(?:number|reference|status|history|in your account))\b|\border\s+#\w+/i;
 const PERSONAL_DETAILS =
   /\b(?:(?:your|the)\s+(?:[\p{L}-]+\s+){0,3}(?:name|phone|address|email|number|details)|recipient|beneficiary)\b/iu;
 const REQUEST_WORD =
@@ -53,8 +51,7 @@ function isSensitiveAssistantText(text: string): boolean {
     EXPLICIT_PROFILE.test(text) ||
     containsEmail(text) ||
     (PERSONAL_DETAILS.test(text) &&
-      (REQUEST_WORD.test(text) || text.includes('?'))) ||
-    (hasOgabasseyTransactionalIntent(text) && text.includes('?'))
+      (REQUEST_WORD.test(text) || text.includes('?')))
   );
 }
 
@@ -83,11 +80,12 @@ export function classifyOgabasseyChatTurn({
     };
   }
   const text = role === 'assistant' ? assistantText(content) : '';
-  const sensitiveContext = isSensitiveAssistantText(text);
+  const commerce = hasOgabasseyTransactionalIntent(text);
+  const sensitiveContext =
+    isSensitiveAssistantText(text) || (commerce && text.includes('?'));
   return {
     sensitiveContext,
-    isolatesShoppingHistory:
-      sensitiveContext || ASSISTANT_ORDER_CONTEXT.test(text),
+    isolatesShoppingHistory: sensitiveContext || commerce,
     currentCommerce: false,
     currentPersonal: false,
     explicitPersonal: false,

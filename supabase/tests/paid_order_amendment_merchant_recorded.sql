@@ -51,6 +51,75 @@ $$;
 
 DO $$
 DECLARE
+  contract_kind text;
+  fixture jsonb;
+  v_order_id uuid;
+  v_merchant_id uuid;
+  v_discount_id uuid;
+  selection jsonb;
+  quote jsonb;
+BEGIN
+  FOREACH contract_kind IN ARRAY ARRAY['bank_card_offer','redvault'] LOOP
+    fixture := pg_temp.verified_funding_fixture('paystack',true,0);
+    v_order_id := (fixture->>'order')::uuid;
+    v_merchant_id := (fixture->>'merchant')::uuid;
+    IF contract_kind = 'bank_card_offer' THEN
+      UPDATE public.orders SET payment_method = 'bank_card_offer',tax_basis = 'exclusive',discount_amount = 0
+        WHERE id = v_order_id;
+    END IF;
+    DELETE FROM private.paid_order_verified_funding f WHERE f.order_id = v_order_id;
+    UPDATE private.paid_order_amendment_config c
+      SET scenarios = ARRAY['merchant_recorded:serialized_variant:equal']
+      WHERE c.merchant_id = v_merchant_id;
+    selection := jsonb_build_object('lineId',fixture->>'line',
+      'replacement',jsonb_build_object('kind','variant','id',fixture->>'variant'));
+    PERFORM set_config('request.jwt.claim.role','authenticated',true);
+    PERFORM set_config('request.jwt.claim.sub',fixture->>'actor',true);
+    quote := public.preview_paid_order_amendment(v_order_id,selection);
+    IF contract_kind = 'bank_card_offer' THEN
+      INSERT INTO private.bank_card_offer_order_snapshots(
+        order_id,merchant_id,payable_kobo,customer_email,offer_quote
+      ) SELECT id,merchant_id,total * 100,'financing-test@example.invalid','{}'
+        FROM public.orders WHERE id = v_order_id;
+    ELSE
+      UPDATE private.uba_redvault_runtime
+      SET commercial_terms_confirmed = true,
+        commercial_terms = jsonb_build_object(
+          'campaign_dates',jsonb_build_object('starts_at',now()-interval '1 day','ends_at',now()+interval '1 day'),
+          'minimum_spend',jsonb_build_object('eligible_subtotal_kobo',1000),
+          'caps',jsonb_build_object('discount_kobo',1000000),
+          'usage_limits',jsonb_build_object('usage_limit',1000000,'usage_limit_per_customer',1000000)
+        )
+      WHERE partnership = 'uba_redvault';
+      INSERT INTO public.discount_codes(merchant_id,code,discount_type,discount_value)
+      VALUES (v_merchant_id,'SYNTHETIC-FROZEN-FINANCING','fixed_amount',10)
+      RETURNING id INTO v_discount_id;
+      INSERT INTO private.uba_redvault_applications(
+        order_id,discount_code_id,merchant_id,quote_version_id,quote_payload_hash,
+        quote_payload,customer_email,checkout_key,request_hash,
+        discount_kobo,eligible_subtotal_kobo,status
+      ) VALUES (v_order_id,v_discount_id,'6b5cb8a4-5575-456c-b936-8cdfae30db74',
+        gen_random_uuid(),repeat('a',64),'{}','financing-test@example.invalid',
+        v_order_id::text,'synthetic-request',1000,10000,'approved');
+    END IF;
+    IF public.read_paid_order_amendment_workspace(v_order_id)->'canStart'
+        IS DISTINCT FROM 'false'::jsonb THEN
+      RAISE EXCEPTION 'Workspace offered replacement on immutable % order',contract_kind;
+    END IF;
+    BEGIN
+      PERFORM public.confirm_paid_order_amendment(v_order_id,jsonb_build_object(
+        'previewId',quote->>'previewId','customerAgreed',true,
+        'idempotencyKey','immutable-financing','reason','Synthetic order replacement'));
+      RAISE EXCEPTION 'Accepted pending preview on immutable % order',contract_kind;
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+    END;
+  END LOOP;
+END;
+$$;
+
+DO $$
+DECLARE
   fixture jsonb;
   v_order_id uuid;
   v_merchant_id uuid;

@@ -93,4 +93,29 @@ BEGIN
 END;
 $$;
 
+DO $$
+DECLARE
+  inclusive_snapshot jsonb := '{
+    "order":{"subtotal":150,"shipping_fee":18,"gift_wrapping_fee":5,"discount_amount":8,
+      "total":165,"tax_amount":7.5,"tax_basis":null},
+    "items":[{"vat_category_code":"S","vat_rate":7.5,"line_extension_amount":107.5,"vat_amount":7.5},
+      {"vat_category_code":"E","vat_rate":0,"line_extension_amount":42.5,"vat_amount":0}]
+  }';
+  result jsonb;
+BEGIN
+  result := private.pin_merchant_recorded_amendment_document(inclusive_snapshot);
+  IF NOT (result->'taxSubtotals' @> '[{"vat_category_code":"S","taxable_amount":100,"tax_amount":7.5}]') THEN
+    RAISE EXCEPTION 'Pinned inclusive line failed to exclude embedded VAT: %',result;
+  END IF;
+  result := private.pin_merchant_recorded_amendment_document('{
+    "order":{"subtotal":100,"shipping_fee":18,"gift_wrapping_fee":5,"discount_amount":8,
+      "total":115,"tax_amount":0,"tax_basis":"exclusive"},
+    "items":[{"vat_category_code":"O","vat_rate":0,"line_extension_amount":100,"vat_amount":0}]
+  }');
+  IF NOT (result->'taxSubtotals' @> '[{"vat_category_code":"O","taxable_amount":115,"tax_amount":0}]') THEN
+    RAISE EXCEPTION 'Pinned outside-VAT charges and allowances did not reconcile: %',result;
+  END IF;
+END;
+$$;
+
 ROLLBACK;

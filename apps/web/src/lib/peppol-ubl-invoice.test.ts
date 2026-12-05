@@ -142,10 +142,26 @@ describe('generatePeppolInvoiceXml', () => {
 
   it('generates XML when pinned net lines reconcile with the document total', () => {
     const xml = generatePeppolInvoiceXml(
-      createInvoiceData({ merchantRecordedPricing: true })
+      createInvoiceData({
+        merchantRecordedPricing: true,
+        shipping_fee: 0,
+        tax_exclusive_amount: 500000,
+        tax_inclusive_amount: 537500,
+        total: 537500,
+      })
     );
     expect(xml).toContain(
-      '<cbc:TaxExclusiveAmount currencyID="NGN">505000.00</cbc:TaxExclusiveAmount>'
+      '<cbc:TaxExclusiveAmount currencyID="NGN">500000.00</cbc:TaxExclusiveAmount>'
+    );
+  });
+
+  it('rejects pinned charges without a matching tax allocation', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({ merchantRecordedPricing: true })
+      )
+    ).toThrow(
+      'Pinned invoice charges or allowances lack a Peppol tax allocation'
     );
   });
 

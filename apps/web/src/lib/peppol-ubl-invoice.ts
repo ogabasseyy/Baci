@@ -545,6 +545,15 @@ export function generatePeppolInvoiceXml(data: InvoiceData) {
         'Pinned invoice amounts do not reconcile as Peppol net lines'
       );
     }
+    const taxableBase = normalizedData.tax_subtotals.reduce(
+      (sum, subtotal) => sum + subtotal.taxable_amount,
+      0
+    );
+    if (formatAmount(taxableBase) !== formatAmount(netWithCharges)) {
+      throw new Error(
+        'Pinned invoice charges or allowances lack a Peppol tax allocation'
+      );
+    }
   }
 
   const buyerReference =

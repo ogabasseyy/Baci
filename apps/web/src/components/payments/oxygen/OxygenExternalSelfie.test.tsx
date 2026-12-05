@@ -53,6 +53,27 @@ it('offers a trusted standalone camera link and checks status without claiming s
   ).toBeVisible();
 });
 
+it('keeps a camera link without a workflow but does not offer an unavailable status check', () => {
+  render(
+    <OxygenHostedSelfie
+      url="https://selfie.example/verify?token=fixture"
+      selfieOrigins={['https://selfie.example']}
+      onClose={vi.fn()}
+    />
+  );
+  fireEvent.click(
+    screen.getByRole('link', { name: 'Open camera in a new tab' })
+  );
+  expect(screen.getByText('Complete your selfie with Oxygen')).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Check selfie status' })
+  ).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Return to camera options' })
+  ).toBeVisible();
+  expect(retry).not.toHaveBeenCalled();
+});
+
 it('does not offer a standalone link for an untrusted or expired provider URL', () => {
   const view = render(
     <OxygenHostedSelfie

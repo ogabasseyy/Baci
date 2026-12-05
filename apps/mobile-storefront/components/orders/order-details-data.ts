@@ -45,6 +45,7 @@ export async function fetchOrderRecord(
       payment_status,
       created_at,
       updated_at,
+      cancelled_at,
       shipping_address,
       tracking_number,
       shipping_provider,

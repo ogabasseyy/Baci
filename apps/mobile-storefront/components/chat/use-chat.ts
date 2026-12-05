@@ -1,5 +1,9 @@
 import { stripSantaActions } from '@baci/shared/lib';
 import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
+import {
+  SANTA_WISH_OFFER_MEDIA_TYPE,
+  santaWishOfferReplySchema,
+} from '@baci/shared/lib/santa-wish-offer';
 import type { FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -28,6 +32,8 @@ import type { ChatMessage } from './types';
 import { resolveSuggestionRoute, SUGGESTIONS } from './types';
 
 const log = createLogger('ChatWidget');
+const SANTA_OFFER_RETRY =
+  'Santa couldn’t confirm an offer. Please try your wish again.';
 class SantaWishesUnavailable extends Error {}
 
 function createWelcomeMessage(santaMode: boolean): ChatMessage {
@@ -63,6 +69,7 @@ async function requestChatReply({
   setMessages,
 }: RequestChatReplyArgs): Promise<void> {
   try {
+    const expectedMerchantSlug = CONFIG.MERCHANT_SLUG.trim();
     const endpoint = santaMode
       ? `${API_BASE_URL}/api/chat/santa`
       : `${API_BASE_URL}/api/chat`;
@@ -89,9 +96,9 @@ async function requestChatReply({
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Accept: 'text/plain',
+            Accept: santaMode ? SANTA_WISH_OFFER_MEDIA_TYPE : 'text/plain',
             'Cache-Control': 'no-cache',
-            [STOREFRONT_MERCHANT_SLUG_HEADER]: CONFIG.MERCHANT_SLUG.trim(),
+            [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
           },
           signal: controller.signal,
           body: JSON.stringify(requestBody),
@@ -106,17 +113,39 @@ async function requestChatReply({
           throw new Error(`Chat service unavailable (${response.status})`);
         }
 
-        const text = await readChatResponseText(response);
         const merchantSlug = response.headers
           .get(SANTA_MERCHANT_SLUG_HEADER)
           ?.trim();
+        if (santaMode) {
+          const contentType = response.headers
+            .get('content-type')
+            ?.split(';', 1)[0]
+            ?.trim();
+          if (
+            contentType !== SANTA_WISH_OFFER_MEDIA_TYPE ||
+            !merchantSlug ||
+            merchantSlug !== expectedMerchantSlug
+          ) {
+            return { merchantSlug, text: SANTA_OFFER_RETRY, offers: [] };
+          }
+          const parsed = santaWishOfferReplySchema.safeParse(
+            await response.json()
+          );
+          if (!parsed.success) throw new Error('Invalid Santa offer reply');
+          return {
+            merchantSlug,
+            text: parsed.data.reply.trim(),
+            offers: parsed.data.offers,
+          };
+        }
+        const text = await readChatResponseText(response);
         log.info('Chat response received', {
           endpoint,
           status: response.status,
           length: text.length,
         });
 
-        return { merchantSlug, text };
+        return { merchantSlug, text, offers: [] };
       };
 
       let chatReply = await sendRequest();
@@ -131,13 +160,12 @@ async function requestChatReply({
       }
       const aiResponseText = chatReply.text;
 
-      // Fulfil tenant-matched cart wishes asynchronously before hiding their directives.
-      if (santaMode) {
+      if (santaMode && chatReply.offers.length > 0) {
         void fulfilSantaCartActions({
-          expectedMerchantSlug: CONFIG.MERCHANT_SLUG.trim(),
+          expectedMerchantSlug,
           resolvedMerchantSlug: chatReply.merchantSlug,
           signal: controller.signal,
-          text: aiResponseText,
+          offers: chatReply.offers,
         });
       }
 

@@ -22,6 +22,20 @@ describe('santaProductLookupSchema', () => {
       santaProductLookupSchema.safeParse({ name: 'p'.repeat(201) }).success
     ).toBe(false);
   });
+
+  it('preserves a valid exact product id and rejects malformed ids', () => {
+    const productId = '19eac224-80a3-449f-a2a3-f37571d2463d';
+    expect(
+      santaProductLookupSchema.parse({ name: 'Phone', productId })
+    ).toEqual({
+      name: 'Phone',
+      productId,
+    });
+    expect(
+      santaProductLookupSchema.safeParse({ name: 'Phone', productId: 'Phone' })
+        .success
+    ).toBe(false);
+  });
 });
 
 describe('santaProductLookupResponseSchema', () => {
@@ -49,6 +63,13 @@ describe('santaProductLookupResponseSchema', () => {
     expect(
       santaProductLookupResponseSchema.parse({ product }).product
     ).toMatchObject({ id: 'prod-1', name: 'Phone' });
+  });
+
+  it('preserves the verified lookup currency alongside the product', () => {
+    expect(
+      santaProductLookupResponseSchema.parse({ product, currency: 'NGN' })
+        .currency
+    ).toBe('NGN');
   });
 
   it('accepts an unresolved lookup', () => {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const santaProductLookupSchema = z.object({
   name: z.string().trim().min(1).max(200),
+  productId: z.uuid().optional(),
 });
 
 const santaLookupProductSchema = z.object({
@@ -25,5 +26,6 @@ const santaLookupProductSchema = z.object({
 });
 
 export const santaProductLookupResponseSchema = z.object({
+  currency: z.string().min(1).max(8).optional(),
   product: santaLookupProductSchema.nullable(),
 });

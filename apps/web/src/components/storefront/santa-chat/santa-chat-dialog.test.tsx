@@ -1,3 +1,7 @@
+import {
+  SANTA_WISH_OFFER_MEDIA_TYPE,
+  type SantaWishOffer,
+} from '@baci/shared/lib/santa-wish-offer';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
@@ -84,47 +88,48 @@ vi.mock('./chat-message', () => ({
   ),
 }));
 
-function makeStreamingResponse(
-  content: string,
-  merchantSlug?: string
-): Response {
-  return new Response(
-    new ReadableStream({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(content));
-        controller.close();
-      },
-    }),
+function makeOffer(name: string): SantaWishOffer {
+  const isPhone = name === 'Phone';
+  return {
+    productId: isPhone
+      ? '11111111-1111-4111-8111-111111111111'
+      : '22222222-2222-4222-8222-222222222222',
+    slug: name.toLowerCase(),
+    name,
+    currency: 'NGN',
+    catalogPrice: isPhone ? 450_000 : 12_000,
+    grantedPrice: isPhone ? 445_000 : 11_900,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+}
+
+function makeWishResponse(...offers: SantaWishOffer[]): Response {
+  return Response.json(
+    { reply: 'Santa says yes.', offers },
     {
-      headers: merchantSlug
-        ? { [SANTA_MERCHANT_SLUG_HEADER]: merchantSlug }
-        : undefined,
-      status: 200,
+      headers: {
+        'Content-Type': SANTA_WISH_OFFER_MEDIA_TYPE,
+        [SANTA_MERCHANT_SLUG_HEADER]: 'winter-store',
+      },
     }
   );
 }
 
-function makeProductResponse(
-  name: string,
-  price: number,
-  merchantSlug?: string
-): Response {
-  return new Response(
-    JSON.stringify({
+function makeProductResponse(name: string): Response {
+  const offer = makeOffer(name);
+  return Response.json(
+    {
+      currency: 'NGN',
       product: {
-        id: name.toLowerCase(),
+        id: offer.productId,
+        slug: offer.slug,
         merchant_id: 'ogabassey',
         name,
-        price,
+        price: offer.catalogPrice,
+        max_discount_percentage: 2,
       },
-    }),
-    {
-      headers: {
-        'Content-Type': 'application/json',
-        ...(merchantSlug ? { [SANTA_MERCHANT_SLUG_HEADER]: merchantSlug } : {}),
-      },
-      status: 200,
-    }
+    },
+    { headers: { [SANTA_MERCHANT_SLUG_HEADER]: 'winter-store' } }
   );
 }
 
@@ -149,7 +154,7 @@ describe('SantaChatDialog', () => {
     expect(typeof SantaChatDialog).toBe('function');
   });
 
-  it('processes multiple cart directives concurrently and strips them from displayed text', async () => {
+  it('processes distinct verified offers concurrently', async () => {
     const productRequests: string[] = [];
     const productResolvers: Array<() => void> = [];
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -157,10 +162,7 @@ describe('SantaChatDialog', () => {
 
       if (url === '/api/chat/santa') {
         return Promise.resolve(
-          makeStreamingResponse(
-            'Santa says yes. ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000 ACTION:ADD_TO_CART|PRODUCT:Case|PRICE:12,000',
-            'winter-store'
-          )
+          makeWishResponse(makeOffer('Phone'), makeOffer('Case'))
         );
       }
 
@@ -170,13 +172,7 @@ describe('SantaChatDialog', () => {
 
         return new Promise<Response>((resolve) => {
           productResolvers.push(() => {
-            resolve(
-              makeProductResponse(
-                body.name,
-                body.name === 'Phone' ? 450_000 : 12_000,
-                'winter-store'
-              )
-            );
+            resolve(makeProductResponse(body.name));
           });
         });
       }
@@ -238,12 +234,7 @@ describe('SantaChatDialog', () => {
       const url = String(input);
 
       if (url === '/api/chat/santa') {
-        return Promise.resolve(
-          makeStreamingResponse(
-            'ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000',
-            'winter-store'
-          )
-        );
+        return Promise.resolve(makeWishResponse(makeOffer('Phone')));
       }
 
       if (url === '/api/chat/santa/product') {
@@ -278,10 +269,7 @@ describe('SantaChatDialog', () => {
 
       if (url === '/api/chat/santa') {
         return Promise.resolve(
-          makeStreamingResponse(
-            'ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000 ACTION:ADD_TO_CART|PRODUCT:Case|PRICE:12,000',
-            'winter-store'
-          )
+          makeWishResponse(makeOffer('Phone'), makeOffer('Case'))
         );
       }
 
@@ -291,9 +279,7 @@ describe('SantaChatDialog', () => {
         if (body.name === 'Case') {
           return Promise.resolve(new Response(null, { status: 404 }));
         }
-        return Promise.resolve(
-          makeProductResponse(body.name, 450_000, 'winter-store')
-        );
+        return Promise.resolve(makeProductResponse(body.name));
       }
 
       return Promise.reject(new Error(`Unexpected fetch URL: ${url}`));
@@ -312,7 +298,8 @@ describe('SantaChatDialog', () => {
     });
     expect(cartMocks.addToCart).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Phone' }),
-      1
+      1,
+      { santaOffer: expect.objectContaining({ grantedPrice: 445_000 }) }
     );
     consoleSpy.mockRestore();
   });

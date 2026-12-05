@@ -42,6 +42,12 @@ it('permits fixture navigation and Next RSC navigation', () => {
   expect(
     isFixtureAssetRequest({
       ...request,
+      url: 'http://127.0.0.1:3217/santa-wish-checkout',
+    })
+  ).toBe(true);
+  expect(
+    isFixtureAssetRequest({
+      ...request,
       resourceType: 'fetch',
       url: `${request.url}?_rsc=fixture`,
       rsc: '1',

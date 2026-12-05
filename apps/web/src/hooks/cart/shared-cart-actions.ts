@@ -8,6 +8,7 @@ import {
 import type { Product } from '@/lib/products';
 
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
+import { canAddSantaOffer } from './santa-offer-add';
 import {
   findMatchingLineIndex,
   targetForLine,
@@ -54,6 +55,17 @@ export function createCartActions(context: SharedCartRuntime) {
     }
     if (options?.variantRequired && !options?.variantId) return;
     const current = stateRef.current;
+    const santaOffer = options?.santaOffer;
+    if (
+      santaOffer &&
+      !canAddSantaOffer(
+        santaOffer,
+        product,
+        quantity,
+        current.display.some((line) => line.id === product.id)
+      )
+    )
+      return;
     const key = cartLineIdentity(
       cartItemToIdentity({
         condition: options?.condition,
@@ -112,6 +124,16 @@ export function createCartActions(context: SharedCartRuntime) {
       product,
       quantity: sendQuantity,
       tempId,
+      ...(santaOffer && santaOffer.grantedPrice < product.price
+        ? {
+            attachments: {
+              negotiatedUnitPriceMinor: Math.round(
+                santaOffer.grantedPrice * 100
+              ),
+              negotiationStatus: 'accepted' as const,
+            },
+          }
+        : {}),
     });
   }
 

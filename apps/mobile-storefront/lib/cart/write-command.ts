@@ -22,6 +22,18 @@ export function nativeWriteCommand(
   snapshot: CartSnapshot
 ): CartCommand | null {
   if (action.type === 'add') {
+    const offer = action.exclusiveOffer;
+    if (
+      offer &&
+      (snapshot.currency !== offer.currency ||
+        !(Date.parse(offer.expiresAt) > Date.now()) ||
+        action.item.quantity !== 1 ||
+        snapshot.lines.some(
+          (line) => line.item.productId === action.item.product_id
+        ))
+    ) {
+      throw new NativeCartError('invalid_item');
+    }
     const line = nativeCartInput(action.item);
     return { type: 'add', ...line };
   }

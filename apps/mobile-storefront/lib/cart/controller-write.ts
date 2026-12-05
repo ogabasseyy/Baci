@@ -26,6 +26,53 @@ export interface NativeCartWriteDeps {
 
 /** Command-issuing controller operations: shopper writes and legacy choice. */
 export function createNativeCartWrite(deps: NativeCartWriteDeps) {
+  async function acceptExclusiveAdd(
+    item: Omit<CartItem, 'id'>,
+    next: CartSnapshot
+  ): Promise<void> {
+    const matching = next.lines.filter(
+      (line) => line.item.productId === item.product_id
+    );
+    const added = matching[0];
+    const offeredMinor = Math.round((item.negotiatedPrice ?? item.price) * 100);
+    if (
+      matching.length === 1 &&
+      added?.quantity === 1 &&
+      added.lineTotalMinor === offeredMinor &&
+      (item.negotiatedPrice === undefined ||
+        (added.negotiationStatus === 'accepted' &&
+          added.negotiatedUnitPriceMinor === offeredMinor))
+    ) {
+      await deps.accept(next);
+      return;
+    }
+
+    if (matching.length === 1 && added) {
+      // This product was absent at the add's expected version. Remove only
+      // the resulting line and only while that result is still current.
+      let restored: CartSnapshot;
+      try {
+        restored = await deps.coordinator.command(next.cartId, {
+          operationId: deps.newOperationId(),
+          expectedVersion: next.version,
+          command: { type: 'remove', lineId: added.id },
+        });
+      } catch (error) {
+        if (
+          error instanceof NativeCartError &&
+          error.code === 'version_conflict'
+        ) {
+          await deps.refresh();
+        }
+        throw error;
+      }
+      await deps.accept(restored);
+    } else {
+      await deps.accept(next);
+    }
+    throw new NativeCartError('invalid_item');
+  }
+
   async function write(action: SharedCartWrite): Promise<void> {
     if (action.type === 'legacy_restore' || action.type === 'legacy_generation')
       return;
@@ -81,18 +128,20 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         }
       }
     }
+    const exclusiveItem =
+      action.type === 'add' && action.exclusiveOffer ? action.item : undefined;
     for (let attempt = 0; ; attempt += 1) {
+      let next: CartSnapshot | undefined;
       try {
         const nextCommand = nativeWriteCommand(action, current);
-        if (nextCommand)
-          await deps.accept(
-            await deps.coordinator.command(current.cartId, {
-              operationId: deps.newOperationId(),
-              expectedVersion: current.version,
-              command: nextCommand,
-            })
-          );
-        return;
+        if (nextCommand) {
+          next = await deps.coordinator.command(current.cartId, {
+            operationId: deps.newOperationId(),
+            expectedVersion: current.version,
+            command: nextCommand,
+          });
+          if (!exclusiveItem) await deps.accept(next);
+        }
       } catch (error) {
         if (
           attempt > 0 ||
@@ -102,7 +151,12 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
           throw error;
         await deps.refresh();
         current = await deps.ensureCart();
+        continue;
       }
+      // Cleanup has its own version fence. A cleanup failure must never
+      // retry the original add.
+      if (exclusiveItem && next) await acceptExclusiveAdd(exclusiveItem, next);
+      return;
     }
   }
 

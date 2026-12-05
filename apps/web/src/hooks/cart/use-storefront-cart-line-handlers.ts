@@ -179,9 +179,10 @@ export function useStorefrontCartLineHandlers({
       // Adding/merging a line changes the cart composition, so an active
       // cart-wide deal no longer represents the agreed total — reset it.
       if (wasGroupActive) {
-        return result.map((item) =>
-          item.negotiatedPrice === undefined &&
-          item.negotiationStatus === undefined
+        return result.map((item, index) =>
+          (normalizedOptions?.santaOffer && index === result.length - 1) ||
+          (item.negotiatedPrice === undefined &&
+            item.negotiationStatus === undefined)
             ? item
             : {
                 ...item,

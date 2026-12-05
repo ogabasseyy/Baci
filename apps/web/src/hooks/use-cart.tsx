@@ -37,6 +37,7 @@ import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { logger } from '@/lib/logger';
 import type { Product } from '@/lib/products';
 import { projectDefaultVariantProduct } from './cart/project-default-variant-product';
+import { canAddSantaOffer } from './cart/santa-offer-add';
 
 interface CartProviderProps {
   children: ReactNode;
@@ -344,6 +345,17 @@ export const CartProvider = ({
       defaultVariantSelection && !options?.variantId
         ? projectDefaultVariantProduct(product, defaultVariantSelection)
         : product;
+    const santaOffer = normalizedOptions?.santaOffer;
+    if (
+      santaOffer &&
+      !canAddSantaOffer(
+        santaOffer,
+        productForCart,
+        quantity,
+        cart.some((line) => line.id === productForCart.id)
+      )
+    )
+      return 'rejected';
 
     // Stock validation: Prevent adding out-of-stock items
     if (productForCart.manage_stock && (productForCart.stock ?? 0) <= 0) {
@@ -378,6 +390,16 @@ export const CartProvider = ({
     });
 
     setCart((prev) => {
+      if (
+        santaOffer &&
+        !canAddSantaOffer(
+          santaOffer,
+          productForCart,
+          quantity,
+          prev.some((line) => line.id === productForCart.id)
+        )
+      )
+        return prev;
       const cartItemId = generateCartItemId(
         productForCart.id,
         normalizedOptions
@@ -430,7 +452,12 @@ export const CartProvider = ({
             | 'refurbished'
             | undefined,
           offerId: normalizedOptions?.offerId,
-          negotiationStatus: 'none',
+          ...(santaOffer && santaOffer.grantedPrice < productForCart.price
+            ? {
+                negotiatedPrice: santaOffer.grantedPrice,
+                negotiationStatus: 'accepted' as const,
+              }
+            : { negotiationStatus: 'none' as const }),
           hasAssurance: resolveCartLineAssurance(normalizedOptions, undefined, {
             smartCartProEnabled: enableSmartCartPro,
             merchantSlug,

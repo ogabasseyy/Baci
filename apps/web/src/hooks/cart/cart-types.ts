@@ -1,4 +1,5 @@
 import type { CartErrorCode } from '@baci/shared/cart';
+import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import type { ReactNode } from 'react';
 import type { Product } from '@/lib/products';
 import type { ExperienceCartHostPort } from './shared-cart-experience-runtime';
@@ -72,7 +73,13 @@ export interface AddToCartOptions {
   quizVoucherToken?: string;
   platform?: string;
   hasAssurance?: boolean;
-  [key: string]: string | boolean | Record<string, string> | undefined;
+  santaOffer?: SantaWishOffer;
+  [key: string]:
+    | string
+    | boolean
+    | Record<string, string>
+    | SantaWishOffer
+    | undefined;
 }
 
 /**

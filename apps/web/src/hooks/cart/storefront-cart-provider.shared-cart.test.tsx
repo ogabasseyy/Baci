@@ -105,6 +105,91 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
     expect(createSharedCart).not.toHaveBeenCalled();
   });
 
+  function santaOffer() {
+    return {
+      productId: 'prod-1',
+      slug: 'test-product',
+      name: 'Test Product',
+      currency: 'NGN',
+      catalogPrice: 100,
+      grantedPrice: 98,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+  }
+
+  it('adds one Santa unit at the offered price in the local cart', async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <StorefrontCartProvider merchantSlug={SLUG}>
+        {children}
+      </StorefrontCartProvider>
+    );
+    const { result } = renderHook(() => useCart(), { wrapper });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+
+    act(() => {
+      expect(
+        result.current.addToCart(product(), 1, { santaOffer: santaOffer() })
+      ).toBe('applied');
+    });
+    expect(result.current.cart).toMatchObject([
+      { quantity: 1, negotiatedPrice: 98, negotiationStatus: 'accepted' },
+    ]);
+
+    act(() => {
+      expect(
+        result.current.addToCart(product(), 1, { santaOffer: santaOffer() })
+      ).toBe('rejected');
+    });
+    expect(result.current.cart[0]?.quantity).toBe(1);
+  });
+
+  it('carries Santa’s price on the same delegated add command', async () => {
+    mockAdopted([], 3);
+    vi.mocked(fetchSharedCartProducts).mockResolvedValue(
+      new Map([['prod-1', product()]])
+    );
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      snapshot: snapshot({
+        lines: [
+          cartLine({
+            lineTotalMinor: 9800,
+            unitPriceMinor: 9800,
+            negotiatedUnitPriceMinor: 9800,
+            negotiationStatus: 'accepted',
+          }),
+        ],
+        version: 4,
+      }),
+      warnings: [],
+    });
+    const { result } = renderHook(() => useCart(), {
+      wrapper: delegatedWrapper(),
+    });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+
+    act(() => {
+      expect(
+        result.current.addToCart(product(), 1, { santaOffer: santaOffer() })
+      ).toBe('applied');
+    });
+
+    await waitFor(() => expect(sendSharedCartCommand).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(sendSharedCartCommand).mock.calls[0]?.[0]).toMatchObject({
+      command: {
+        item: { productId: 'prod-1' },
+        quantity: 1,
+        negotiatedUnitPriceMinor: 9800,
+        negotiationStatus: 'accepted',
+        type: 'add',
+      },
+    });
+    await waitFor(() =>
+      expect(result.current.cart[0]?.negotiatedPrice).toBe(98)
+    );
+  });
+
   it('stays legacy when the enrollment flag is missing', async () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <StorefrontCartProvider merchantId={MERCHANT_ID} merchantSlug={SLUG}>

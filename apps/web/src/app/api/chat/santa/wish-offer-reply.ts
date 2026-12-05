@@ -1,0 +1,70 @@
+import {
+  SANTA_OFFER_LIFETIME_MS,
+  SANTA_WISH_OFFER_MEDIA_TYPE,
+  type SantaWishOffer,
+} from '@baci/shared/lib/santa-wish-offer';
+import {
+  SANTA_NO_DEAL_REPLY,
+  type SantaVerifiedAnswer,
+} from '@/ai/chat-santa-offers';
+import { formatAmountInCurrency } from '@/lib/resolve-merchant-currency';
+import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
+
+const LEGACY_OFFER_REPLY =
+  'Santa found an offer for you. Open Santa on ogabassey.com to see the checkout price.';
+
+// Without a verified offer we can still converse, but the model must not
+// quote an amount, expose deal terms, or promise a free product.
+const unverifiedTerms =
+  /\p{Sc}|\b(?:naira|kobo|dollars?|pounds?|euros?|ngn|usd|gbp|eur|free|discounts?|half[- ]price|cost price)\b|\b\d{1,3}(?:[,.]\d{3})+\b|\b\d{4,}\b|\b\d+(?:[.,]\d+)?\s*(?:%|k\b)|\b(?:for|pay|costs?|price(?: is)?|offer(?: is)?|can do)\s+\d/iu;
+
+export function buildSantaWishOfferReply(
+  answer: SantaVerifiedAnswer,
+  accept: string | null,
+  now: number
+) {
+  const offersByProduct = new Map<string, ChatSantaOffer>();
+  for (const offer of answer.offers) {
+    const previous = offersByProduct.get(offer.productId);
+    if (!previous || offer.grantedPrice < previous.grantedPrice) {
+      offersByProduct.set(offer.productId, offer);
+    }
+  }
+  const expiresAt = new Date(now + SANTA_OFFER_LIFETIME_MS).toISOString();
+  const offers: SantaWishOffer[] = Array.from(
+    offersByProduct.values(),
+    (offer) => ({
+      ...offer,
+      expiresAt,
+    })
+  );
+  const structured = accept
+    ?.split(',')
+    .some((value) => value.trim() === SANTA_WISH_OFFER_MEDIA_TYPE);
+  let reply: string;
+  if (offers.length === 0) {
+    reply =
+      !answer.reply.trim() || unverifiedTerms.test(answer.reply)
+        ? SANTA_NO_DEAL_REPLY
+        : answer.reply;
+  } else if (structured) {
+    reply = offers
+      .map(({ name, grantedPrice, currency }) => {
+        const price = formatAmountInCurrency(grantedPrice, currency, {
+          maximumFractionDigits: 2,
+          minimumFractionDigits: 2,
+        });
+        return `Santa's price for ${name} is ${price}.`;
+      })
+      .join('\n');
+  } else {
+    reply = LEGACY_OFFER_REPLY;
+  }
+  return {
+    reply,
+    contentType: structured
+      ? SANTA_WISH_OFFER_MEDIA_TYPE
+      : 'text/plain; charset=utf-8',
+    body: structured ? JSON.stringify({ reply, offers }) : reply,
+  };
+}

@@ -23,7 +23,7 @@ it('keeps a partial page without a second lookup', async () => {
       parsePhoneOptions('256GB'),
       search
     )
-  ).resolves.toEqual([phone]);
+  ).resolves.toMatchObject({ listings: [phone], incomplete: false });
   expect(search.mock.calls).toEqual([['iphone se']]);
 });
 
@@ -42,7 +42,7 @@ it('merges a qualified lookup into a full page without duplicate listings', asyn
       parsePhoneOptions('1TB blue open box'),
       search
     )
-  ).resolves.toEqual([...page, phone]);
+  ).resolves.toMatchObject({ listings: [...page, phone], incomplete: false });
   expect(search.mock.calls).toEqual([
     ['iphone 16'],
     ['iphone 16 1TB blue open box'],
@@ -64,7 +64,7 @@ it('keeps the base page if the configured lookup fails', async () => {
       parsePhoneOptions('256GB'),
       search
     )
-  ).resolves.toEqual(page);
+  ).resolves.toEqual({ listings: page, incomplete: true });
   expect(search).toHaveBeenCalledTimes(2);
 });
 
@@ -84,7 +84,7 @@ it('looks for a budget match outside a full relevance page', async () => {
       search,
       400000
     )
-  ).resolves.toEqual([...page, phone]);
+  ).resolves.toMatchObject({ listings: [...page, phone], incomplete: false });
   expect(search.mock.calls).toEqual([['iphone 16'], ['iphone 16', 400000]]);
 });
 
@@ -101,7 +101,7 @@ it('looks up each explicitly allowed capacity after a full first page', async ()
     parsePhoneOptions('256GB or 512GB'),
     search
   );
-  expect(result?.map(({ id }) => id)).toEqual([
+  expect(result.listings.map(({ id }) => id)).toEqual([
     ...page.map(({ id }) => id),
     'iphone 16 256GB',
     'iphone 16 512GB',
@@ -120,7 +120,7 @@ it.each([
   );
   await expect(
     searchOgabasseyPhoneListings(model, parsePhoneOptions('128GB'), search)
-  ).resolves.toEqual([samsung]);
+  ).resolves.toMatchObject({ listings: [samsung], incomplete: false });
   expect(search.mock.calls).toEqual([[model], [alias]]);
 });
 
@@ -139,7 +139,10 @@ it('looks up combinations of allowed storage and finish values when the first pa
       parsePhoneOptions('256GB or 512GB, black or blue'),
       search
     )
-  ).resolves.toEqual([...page, configured]);
+  ).resolves.toMatchObject({
+    listings: [...page, configured],
+    incomplete: false,
+  });
   expect(search.mock.calls.map(([query]) => query)).toEqual([
     'iphone 16',
     'iphone 16 256GB black',
@@ -175,5 +178,5 @@ it('keeps an unavailable result if an alias failed and the other returned nothin
     .mockRejectedValueOnce(new Error('offline'));
   await expect(
     searchOgabasseyPhoneListings('galaxy s24', parsePhoneOptions(''), search)
-  ).resolves.toBeNull();
+  ).resolves.toEqual({ listings: [], incomplete: true });
 });

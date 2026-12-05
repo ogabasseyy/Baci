@@ -163,3 +163,42 @@ it.each([
   expect(reply?.text).toContain('couldn’t confirm a listing');
   expect(reply?.events).toEqual([]);
 });
+
+it.each([
+  [550000, false],
+  [480000, true],
+] as const)('keeps the answer honest if the budget lookup fails and the verified price is %s', async (price, fits) => {
+  const fullPage = [
+    expensivePhone,
+    ...Array.from({ length: 9 }, (_, index) => ({
+      ...expensivePhone,
+      id: `accessory-${index}`,
+      name: 'iPhone 16 case',
+    })),
+  ];
+  const reply = await answerPhoneShopping({
+    messages: [user('Show me an iPhone 16 under ₦500,000')],
+    currency: 'NGN',
+    search: async (_query, maxPrice) => {
+      if (maxPrice !== undefined) throw new Error('Budget lookup unavailable');
+      return fullPage;
+    },
+    inspect: async (slug) => ({
+      name: expensivePhone.name,
+      slug,
+      currency: 'NGN',
+      price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+
+  expect(reply?.catalogChecked).toBe(fits);
+  if (fits) {
+    expect(reply?.events[0]?.products).toMatchObject([{ price }]);
+  } else {
+    expect(reply?.events).toEqual([]);
+    expect(reply?.text).toContain('couldn’t check the catalog');
+    expect(reply?.text).not.toContain('no matching option');
+  }
+});

@@ -18,6 +18,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
+import { rankPhoneListings } from './rank-phone-listings';
 import { scorePhoneListing } from './score-phone-listing';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
 
@@ -121,44 +122,35 @@ export async function answerPhoneShopping(input: {
           budgetLimit);
       const id = input.plannedIntent?.productIdFor(index);
       const pinned = id && (await input.findProduct?.(id).catch(() => null));
-      const products =
+      const { listings, incomplete } =
         pinned &&
         isMatchingPhoneListing(pinned, model) &&
         scorePhoneListing(pinned.name, selection) !== null
-          ? [pinned]
+          ? { listings: [pinned], incomplete: false }
           : await searchOgabasseyPhoneListings(
               model,
               selection,
               input.search,
               limit?.amount
             );
-      if (!products)
-        return {
-          line: `I couldn’t check the catalog for ${model} right now.`,
-          catalogUnavailable: true,
-          products: [],
-        };
-      const exactMatches = products.filter((candidate) =>
-        isMatchingPhoneListing(candidate, model)
-      );
-      const matchingListings = exactMatches.flatMap((candidate) => {
-        const score = scorePhoneListing(candidate.name, selection);
-        return score === null ? [] : [{ candidate, score }];
+      const unavailable = () => ({
+        line: `I couldn’t check the catalog for ${model} right now.`,
+        catalogUnavailable: true,
+        products: [],
       });
-      const bestScore = Math.max(
-        0,
-        ...matchingListings.map(({ score }) => score)
+      const { modelFound, tied, alternatives } = rankPhoneListings(
+        listings,
+        model,
+        selection
       );
-      const matches = matchingListings
-        .filter(({ score }) => score === bestScore)
-        .map(({ candidate }) => candidate);
-      if (!matches.length && exactMatches.length) {
+      const [preferred] = tied;
+      if (!preferred && incomplete) return unavailable();
+      if (!preferred && modelFound) {
         return {
           line: `I couldn’t verify that configuration for ${model}.`,
           products: [],
         };
       }
-      const [preferred] = matches;
       if (!preferred) {
         return {
           line: `I couldn’t confirm a listing for ${model} in our catalog.`,
@@ -185,7 +177,7 @@ export async function answerPhoneShopping(input: {
       };
       const inspection = await inspectPhoneOptions({
         preferred,
-        tied: matches,
+        tied,
         checkTies:
           !unsupportedSelection &&
           Boolean(
@@ -194,15 +186,11 @@ export async function answerPhoneShopping(input: {
               selection.colors.length ||
               selection.conditions.length
           ),
-        alternatives: unsupportedSelection
-          ? []
-          : matchingListings
-              .filter(({ score }) => score < bestScore)
-              .sort((left, right) => right.score - left.score)
-              .map(({ candidate }) => candidate),
+        alternatives: unsupportedSelection ? [] : alternatives,
         inspect: inspectListing,
       });
       if (inspection.status === 'ambiguous') {
+        if (incomplete) return unavailable();
         return {
           line: `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`,
           products: [],
@@ -210,6 +198,7 @@ export async function answerPhoneShopping(input: {
       }
       const listing = inspection.value;
       const { candidate: product, facts, inventory } = listing;
+      if (incomplete && facts?.min === undefined) return unavailable();
       const spec = await research(product);
       return {
         facts,

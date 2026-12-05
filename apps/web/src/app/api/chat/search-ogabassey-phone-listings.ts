@@ -26,8 +26,6 @@ export async function searchOgabasseyPhoneListings(
     }))
   );
   const listings = pages.flatMap((page) => page.listings ?? []);
-  if (!listings.length && pages.some((page) => page.listings === null))
-    return null;
 
   const fullPages = pages.filter(
     (page) => (page.listings?.length ?? 0) >= CATALOG_PAGE_LIMIT
@@ -42,16 +40,19 @@ export async function searchOgabasseyPhoneListings(
   const configured = await Promise.all([
     ...(configuredFamily
       ? getPhoneListingSearchTerms(selection).map((terms) =>
-          search([configuredFamily, ...terms].join(' ')).catch(() => [])
+          search([configuredFamily, ...terms].join(' ')).catch(() => null)
         )
       : []),
     ...(maxPrice === undefined
       ? []
-      : fullPages.map(({ query }) => search(query, maxPrice).catch(() => []))),
+      : fullPages.map(({ query }) =>
+          search(query, maxPrice).catch(() => null)
+        )),
   ]);
-  return [
-    ...new Map(
-      [...listings, ...configured.flat()].map((item) => [item.id, item])
-    ).values(),
-  ];
+  const candidates = [...listings, ...configured.flatMap((page) => page ?? [])];
+  return {
+    listings: [...new Map(candidates.map((item) => [item.id, item])).values()],
+    incomplete:
+      pages.some((page) => page.listings === null) || configured.includes(null),
+  };
 }

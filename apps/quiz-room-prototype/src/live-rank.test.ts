@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 
 it.each([
   false,
@@ -141,4 +141,45 @@ it('persists a trusted empty event tenant and rejects a different tenant', async
   expect(() => restarted.initializeEventTenant(eventId, 'foreign')).toThrow(
     'not_authorized'
   );
+});
+
+it.each([
+  false,
+  true,
+])('publishes the tenant without exposing a buffered result (restarted: %s)', async (restart) => {
+  const { LiveRankIndexEngine } = await import('./live-rank');
+  const { NodeSqliteAdapter } = await import('./node-sqlite-adapter');
+  const storage = new NodeSqliteAdapter();
+  onTestFinished(() => storage.close());
+  let engine = new LiveRankIndexEngine({ storage });
+  const eventId = 'buffered-event';
+  const merchantId = 'merchant';
+  const submission = {
+    eventId,
+    merchantId,
+    attemptId: 'buffered-attempt',
+    customerId: 'buffered-customer',
+    userId: 'buffered-user',
+    leaderboardUsername: 'Buffered Player',
+    score: 99,
+    elapsedMs: 50,
+    submittedAtMs: 1_000,
+    attemptStatus: 'submitted' as const,
+  };
+  expect(engine.recordSubmission(submission)).toMatchObject({ accepted: true });
+  if (restart) engine = new LiveRankIndexEngine({ storage });
+
+  engine.initializeEventTenant(eventId, merchantId);
+  const empty = await engine.getSharedStandings(eventId);
+  expect(empty).toMatchObject({ merchantId, top100: [], participantCount: 0 });
+  expect(engine.getPlayerPosition(eventId, submission.customerId)).toBeNull();
+
+  engine.publishSnapshot(eventId);
+  expect(await engine.getSharedStandings(eventId)).toMatchObject({
+    merchantId,
+    participantCount: 1,
+  });
+  expect(
+    engine.getPlayerPosition(eventId, submission.customerId)
+  ).toMatchObject({ rank: 1 });
 });

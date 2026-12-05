@@ -1,12 +1,64 @@
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { EventCoordinatorEngine } from './coordinator';
+import { createEmptyControlState } from './control-state';
+import {
+  type CoordinatorStateSnapshot,
+  EventCoordinatorEngine,
+} from './coordinator';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
+
+type AlarmDeps = Parameters<typeof runCoordinatorArchiveAlarm>[0];
+
+function alarmStorage(saved = new Map<string, unknown>()) {
+  function get<T>(key: string): Promise<T | undefined>;
+  function get<T>(keys: string[]): Promise<Map<string, T>>;
+  function get<T>(key: string | string[]) {
+    if (Array.isArray(key)) throw new Error('Unexpected batch read');
+    return Promise.resolve(saved.get(key) as T | undefined);
+  }
+  function erase(key: string): Promise<boolean>;
+  function erase(keys: string[]): Promise<number>;
+  function erase(key: string | string[]): Promise<boolean | number> {
+    if (Array.isArray(key)) throw new Error('Unexpected batch delete');
+    return Promise.resolve(saved.delete(key));
+  }
+  return {
+    get,
+    put(key: string | Record<string, unknown>, value?: unknown) {
+      if (typeof key !== 'string') throw new Error('Unexpected batch write');
+      saved.set(key, value);
+      return Promise.resolve();
+    },
+    delete: erase,
+  } satisfies AlarmDeps['storage'];
+}
+
+function makeSnapshot(eventId: string): CoordinatorStateSnapshot {
+  return {
+    eventId,
+    allRoomsSealed: false,
+    endsAtMs: 100_000,
+    persistedCloseAtMs: 100_000,
+    sealMode: 'scheduled_ends_at',
+    expectedRoomIds: ['room'],
+    sealedCount: 0,
+    totalAttempts: 0,
+    totalAnswers: 0,
+    totalBatches: 0,
+    manifestChecksumSha256: null,
+    pendingRoomIds: ['room'],
+    failedRooms: {},
+  };
+}
 
 it('only advances the pending archive after all rooms seal and passes through cancellation', async () => {
   const eventId = 'event';
   let pending = true;
-  const snapshot = { eventId, allRoomsSealed: false };
+  const snapshot = makeSnapshot(eventId);
+  const control = {
+    ...createEmptyControlState(1),
+    cancelledEvents: { [eventId]: { cancelledAtMs: 1 } },
+  };
   const advance = vi.fn(() => {
     pending = false;
     return Promise.resolve();
@@ -14,12 +66,9 @@ it('only advances the pending archive after all rooms seal and passes through ca
   const coordinator = {
     getSnapshot: vi.fn(async () => snapshot),
     getArchiveAlarmEvent: () => snapshot,
-    getControlState: vi.fn(() => ({
-      cancelledEvents: { [eventId]: true },
-      publishedEvents: {},
-    })),
-  } as never;
-  const storage = { get: vi.fn(), put: vi.fn(), delete: vi.fn() };
+    getControlState: vi.fn(() => control),
+    refreshControlStateFreshness: vi.fn(),
+  } satisfies AlarmDeps['coordinator'];
   const services = {
     shards: 1,
     secret: 'key',
@@ -32,11 +81,11 @@ it('only advances the pending archive after all rooms seal and passes through ca
   const deps = {
     archive: { pendingEvent: () => (pending ? eventId : null), advance },
     coordinator,
-    storage: storage as never,
+    storage: alarmStorage(),
     getServices: vi.fn(() => services),
     schedule: vi.fn(),
     confirmSource: vi.fn(),
-  };
+  } satisfies AlarmDeps;
   await runCoordinatorArchiveAlarm(deps);
   expect(deps.getServices).not.toHaveBeenCalled();
   expect(advance).not.toHaveBeenCalled();
@@ -44,7 +93,7 @@ it('only advances the pending archive after all rooms seal and passes through ca
   snapshot.allRoomsSealed = true;
   await runCoordinatorArchiveAlarm(deps);
   expect(advance).toHaveBeenCalledExactlyOnceWith(
-    { eventId, allRoomsSealed: true, cancelled: true },
+    { ...snapshot, cancelled: true },
     services
   );
   expect(deps.schedule).not.toHaveBeenCalled();
@@ -57,11 +106,9 @@ it.each([
   const eventId = 'event';
   let now = 120_000;
   let control = {
-    updatedAtMs: 1,
+    ...createEmptyControlState(1),
     sourceConfirmedAtMs: 1,
     sourceControlRequired,
-    cancelledEvents: {},
-    publishedEvents: {},
   };
   const schedule = vi.fn();
   const refreshControlStateFreshness = vi.fn((_eventId: string, at: number) => {
@@ -83,23 +130,18 @@ it.each([
         eventId,
         allRoomsSealed: true,
         endsAtMs: 100_000,
+        sealMode: 'scheduled_ends_at',
       }),
+      getSnapshot: vi.fn(),
       getControlState: () => control,
       refreshControlStateFreshness,
-    } as never,
-    storage: {
-      get: vi.fn((key: string) => Promise.resolve(saved.get(key))),
-      put: vi.fn((key: string, value: unknown) => {
-        saved.set(key, value);
-        return Promise.resolve();
-      }),
-      delete: vi.fn(),
-    } as never,
+    },
+    storage: alarmStorage(saved),
     confirmSource,
     getServices: vi.fn(),
     schedule,
     clock: () => now,
-  };
+  } satisfies AlarmDeps;
 
   await runCoordinatorArchiveAlarm(deps);
 
@@ -144,7 +186,13 @@ it.each([
   saved.set('archive-retry', { retryAtMs: null });
   control = {
     ...control,
-    publishedEvents: { [eventId]: { publicationVersion: 'version' } },
+    publishedEvents: {
+      [eventId]: {
+        publicationVersion: 'version',
+        publishedAtMs: now,
+        eventStatus: 'completed',
+      },
+    },
   };
   schedule.mockClear();
   refreshControlStateFreshness.mockClear();
@@ -161,7 +209,7 @@ it.each([
 ])('refreshes a closing event before the first room archive (source enrolled: %s)', async (sourceControlRequired) => {
   const eventId = 'closing';
   const now = 120_000;
-  const event = { eventId, endsAtMs: 60_000, allRoomsSealed: false };
+  const event = { ...makeSnapshot(eventId), endsAtMs: 60_000 };
   const refreshControlStateFreshness = vi.fn();
   const confirmSource = vi.fn();
   const schedule = vi.fn();
@@ -172,20 +220,20 @@ it.each([
       getArchiveAlarmEvent: () => event,
       getSnapshot,
       getControlState: () => ({
-        updatedAtMs: 1,
+        ...createEmptyControlState(1),
         sourceConfirmedAtMs: 1,
         sourceControlRequired,
         cancelledEvents: {},
         publishedEvents: {},
       }),
       refreshControlStateFreshness,
-    } as never,
-    storage: { get: vi.fn(), put: vi.fn(), delete: vi.fn() } as never,
+    },
+    storage: alarmStorage(),
     confirmSource,
     getServices: vi.fn(),
     schedule,
     clock: () => now,
-  };
+  } satisfies AlarmDeps;
 
   await runCoordinatorArchiveAlarm(deps);
   expect(refreshControlStateFreshness).toHaveBeenCalledWith(eventId, now);
@@ -236,7 +284,7 @@ it.each([
   await runCoordinatorArchiveAlarm({
     archive: { pendingEvent: () => null, advance: vi.fn() },
     coordinator: restarted,
-    storage: {} as never,
+    storage: alarmStorage(),
     confirmSource,
     getServices: vi.fn(),
     schedule,

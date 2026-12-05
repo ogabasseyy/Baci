@@ -199,14 +199,39 @@ export class LiveRankIndexEngine {
       );
     }
     this.mutateEvent(eventId, () => {
+      const published = this.snapshots.getPublishedManifest(eventId);
       const state = this.loadOrInitEventStateSync(eventId);
-      if (state.merchantId === merchantId) return;
-      if (state.merchantId !== 'unknown') {
+      if (
+        (state.merchantId !== 'unknown' && state.merchantId !== merchantId) ||
+        (published &&
+          published.merchantId !== 'unknown' &&
+          published.merchantId !== merchantId)
+      ) {
         throw new QuizRoomError('QZ031', 'not_authorized', 403);
       }
+      if (published?.merchantId === merchantId) return;
+      if (published && published.totalCount > 0) {
+        throw new QuizRoomError('QZ031', 'not_authorized', 403);
+      }
+
+      // Publish only the tenant and an empty baseline. Buffered entries and
+      // dirty locators still belong to the next ordinary snapshot publication.
+      const manifest: LiveRankManifest = {
+        eventId,
+        merchantId,
+        version: state.version + 1,
+        totalCount: 0,
+        updatedAtMs: Date.now(),
+        ranges: [],
+      };
+      this.storage.exec(
+        `INSERT INTO live_rank_manifest (event_id, manifest_json) VALUES (?, ?)
+         ON CONFLICT(event_id) DO UPDATE SET manifest_json = excluded.manifest_json`,
+        eventId,
+        JSON.stringify(manifest)
+      );
       state.merchantId = merchantId;
-      state.dirtyStructure = true;
-      this.publishSnapshotInTxSync(eventId, Date.now());
+      state.version = manifest.version;
     });
   }
 

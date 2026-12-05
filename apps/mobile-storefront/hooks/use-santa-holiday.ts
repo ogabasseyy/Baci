@@ -32,6 +32,7 @@ export function useSantaHoliday() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       const now = new Date();
+      // Apply this boundary before scheduling the following Lagos midnight.
       const current = readSantaHoliday(now);
       setHoliday((previous) =>
         previous.phase === current.phase &&

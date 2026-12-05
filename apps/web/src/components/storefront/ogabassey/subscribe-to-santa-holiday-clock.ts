@@ -5,6 +5,7 @@ export function subscribeToSantaHolidayClock(refresh: (now: Date) => void) {
   const update = () => {
     clearTimeout(timer);
     const now = new Date();
+    // Apply this boundary before scheduling the following Lagos midnight.
     refresh(now);
     timer = setTimeout(update, getMsUntilNextSantaHolidayMidnight(now));
   };

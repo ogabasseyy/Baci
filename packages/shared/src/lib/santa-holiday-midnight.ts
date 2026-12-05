@@ -9,6 +9,11 @@ const lagosClock = new Intl.DateTimeFormat('en', {
 
 const dayMs = 24 * 60 * 60 * 1000;
 
+/**
+ * Returns the delay to the first Lagos midnight strictly after `now`.
+ * Callers refresh the current phase before scheduling. At exact midnight the
+ * next refresh is therefore the following midnight, one full day later.
+ */
 export function getMsUntilNextSantaHolidayMidnight(now: Date): number {
   const parts = lagosClock.formatToParts(now);
   const hour = Number(parts.find((part) => part.type === 'hour')?.value);

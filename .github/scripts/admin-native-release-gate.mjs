@@ -87,12 +87,18 @@ function matchesNativeReleaseArtifact(platform, store) {
   }
 }
 
+function updateDirectiveError() {
+  const error = new Error('Expo production returned an update directive.');
+  error.code = 'EXPO_UPDATE_DIRECTIVE';
+  return error;
+}
+
 async function readManifest(response) {
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.toLowerCase().startsWith('multipart/mixed;')) {
     const manifest = await response.json();
     if (manifest?.type || manifest?.directive) {
-      throw new Error('Expo production returned an update directive.');
+      throw updateDirectiveError();
     }
     return manifest;
   }
@@ -108,8 +114,7 @@ async function readManifest(response) {
     },
   }).formData();
   const manifest = form.get('manifest');
-  if (form.has('directive'))
-    throw new Error('Expo production returned an update directive.');
+  if (form.has('directive')) throw updateDirectiveError();
   if (typeof manifest !== 'string') return null;
   return JSON.parse(manifest);
 }

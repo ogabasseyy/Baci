@@ -88,6 +88,7 @@ jobs:
             /.github/scripts/record-admin-native-fingerprint.test.mjs
             /.github/scripts/publish-admin-ota.mjs
             /.github/scripts/publish-admin-ota.test.mjs
+            /.github/scripts/publish-admin-ota-config.test.mjs
             /apps/mobile-admin/config/eas-update-config.js
             /apps/mobile-admin/config/resolve-update-channel.js
             /apps/mobile-admin/config/resolve-app-versions.js
@@ -110,6 +111,7 @@ jobs:
           .github/scripts/admin-release-plan.test.mjs
           .github/scripts/admin-native-release-gate.test.mjs
           .github/scripts/publish-admin-ota.test.mjs
+          .github/scripts/publish-admin-ota-config.test.mjs
           .github/scripts/record-admin-native-fingerprint.test.mjs
 
       - name: Write advisory release plan

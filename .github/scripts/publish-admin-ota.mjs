@@ -27,6 +27,7 @@ export function matchesFingerprint(store, capture, candidate, platform) {
       capture.sha === candidate &&
       capture.platform === platform &&
       capture.runtime === store.runtime &&
+      capture.storeBuild === store.storeBuild &&
       capture.fingerprint === store.fingerprint,
   );
 }
@@ -124,7 +125,10 @@ export async function releaseAdminOta({
 
   // EAS may serve an earlier manifest until the production cache advances.
   for (let attempt = 0; attempt < 5; attempt++) {
-    const live = await getManifest().catch(() => null);
+    const live = await getManifest().catch((error) => {
+      if (error?.code === 'EXPO_UPDATE_DIRECTIVE') throw error;
+      return null;
+    });
     if (
       (!update || live?.id === update.id) &&
       matchesArtifact(live, runtime, artifact)

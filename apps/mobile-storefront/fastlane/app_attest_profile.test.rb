@@ -100,6 +100,25 @@ Dir.mktmpdir("ogabassey-signing-test") do |clone|
   ready.refresh_storefront_app_attest_profile!
   raise "Regenerated an already valid profile" unless ready.calls.size == 1
 
+  # Apple's App Store profile provides the two allowed App Attest environments.
+  app_store_entitlements = entitlements.merge(
+    "com.apple.developer.devicecheck.appattest-environment" => %w[development production]
+  )
+  app_store_profile = profile.merge("Entitlements" => app_store_entitlements)
+  issued = SigningLaneFixture.new(stale, app_store_profile)
+  issued.refresh_storefront_app_attest_profile!
+  raise "Apple's signed App Attest allowlist was not accepted" unless issued.calls.last[:force]
+
+  development_only = app_store_profile.merge(
+    "Entitlements" => app_store_entitlements.merge(
+      "com.apple.developer.devicecheck.appattest-environment" => ["development"]
+    )
+  )
+  development_lane = SigningLaneFixture.new(stale, development_only)
+  expect_signing_error("lacks the Ogabassey production signing entitlements") do
+    development_lane.refresh_storefront_app_attest_profile!
+  end
+
   near_expiry = profile.merge("ExpirationDate" => Time.now + 60)
   expiring_lane = SigningLaneFixture.new(near_expiry, profile)
   expiring_lane.refresh_storefront_app_attest_profile!

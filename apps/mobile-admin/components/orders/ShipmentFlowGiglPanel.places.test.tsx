@@ -168,10 +168,11 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Use saved text as street address' })
     );
-    expect(props.onAddressFieldChange.mock.calls).toEqual([
-      ['address', '36 Bende Street Rumuola Port Harcourt 500102'],
-      ['state', 'Rivers'],
-    ]);
+    expect(props.onPlaceSelect).toHaveBeenCalledWith({
+      address: '36 Bende Street Rumuola Port Harcourt 500102',
+      city: '',
+      state: 'Rivers',
+    });
     expect(props.onRetryQuote).not.toHaveBeenCalled();
   });
 
@@ -235,7 +236,7 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
         selected
         onEditAddress={vi.fn()}
         state="missing_address"
-        missingFields={['address', 'city', 'state', 'phone']}
+        missingFields={['address', 'phone']}
         addressDraft={{
           address: '12 Allen Ave, Ikeja',
           city: 'Ikeja',
@@ -252,6 +253,23 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     ).toBe('08012345678');
     expect(screen.queryByLabelText('Shipping city')).toBeNull();
     expect(screen.queryByLabelText('Shipping state')).toBeNull();
+  });
+
+  it('lets a merchant correct locality fields explicitly opened for a pinned draft', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        missingFields={['city', 'state']}
+        addressDraft={{ address: 'Plot 2', latitude: 6.6, longitude: 3.35 }}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Shipping city'), {
+      target: { value: 'Ikeja' },
+    });
+    expect(props.onAddressFieldChange).toHaveBeenCalledWith('city', 'Ikeja');
+    expect(screen.getByLabelText('Shipping state')).toBeTruthy();
   });
 
   it('keeps typed search text in the address draft', () => {

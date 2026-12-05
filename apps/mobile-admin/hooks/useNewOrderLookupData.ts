@@ -19,7 +19,6 @@ export function useNewOrderLookupData({
   );
   const debouncedCustomerSearch = useDebounce(customerSearch, 300);
   const customersQuery = useCustomers({
-    includeSavedAddresses: true,
     search: debouncedCustomerSearch,
     sortBy: 'alpha',
   });

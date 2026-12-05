@@ -7,7 +7,6 @@ import type {
   OrderGiglReceiver,
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
-import { getOrderGiglReceiverPin } from '@/lib/order-gigl-shipping-state';
 import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
 import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
 import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
@@ -49,12 +48,9 @@ export function ShipmentFlowGiglAddress({
   const showPlacesSearch =
     missingFields.includes('address') &&
     Boolean(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY);
-  const hasPin = Boolean(getOrderGiglReceiverPin(addressDraft));
-  const manualFields = missingFields.filter((field) => {
-    if (field === 'address') return !showPlacesSearch;
-    if (field === 'city' || field === 'state') return !hasPin;
-    return true;
-  });
+  const manualFields = missingFields.filter(
+    (field) => field !== 'address' || !showPlacesSearch
+  );
   const address = addressDraft.address?.trim() ?? '';
   const city = addressDraft.city?.trim();
   const state = addressDraft.state?.trim();
@@ -78,14 +74,15 @@ export function ShipmentFlowGiglAddress({
     (selected || showSummary) &&
     onEditAddress &&
     missingFields.length < Object.keys(FIELD_LABELS).length;
-  // A numbered street mistakenly entered as the city needs merchant review.
+  // Only offer an explicit correction for a premise number in a blank street.
+  // Keep the city blank until staff supply the locality.
   const misplacedAddress =
+    selected &&
+    onEditAddress &&
     missingFields.includes('address') &&
     !address &&
     city &&
-    /^\d+[a-z]?\s+.+\b(?:street|road|avenue|close|lane|crescent|drive|way|blvd|boulevard|st|rd|ave)\b/.test(
-      city.toLowerCase()
-    )
+    /^(?:(?:plot|house|flat|block|no\.?)\s+)?\d+[a-z]?\s+\S/i.test(city)
       ? city
       : undefined;
 
@@ -145,8 +142,11 @@ export function ShipmentFlowGiglAddress({
           label="Use saved text as street address"
           onPress={() => {
             onEditAddress?.();
-            onAddressFieldChange('address', misplacedAddress);
-            if (state) onAddressFieldChange('state', state);
+            onPlaceSelect({
+              address: misplacedAddress,
+              city: '',
+              state: state ?? '',
+            });
           }}
         />
       ) : null}

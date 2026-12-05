@@ -79,6 +79,36 @@ describe('useOrderDetailsGiglShipping', () => {
     expect(result.current.isMerchantOwner).toBe(true);
   });
 
+  it('keeps manual entry available and explains when the saved address lookup fails', () => {
+    savedAddressHook.mockReturnValue({ hasError: true, isLoading: false });
+    shippingHook.mockReturnValue({
+      quote: null,
+      state: 'missing_address',
+      missingFields: ['address'],
+      addressDraft: {},
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          shipping_status: 'processing',
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(result.current.giglShipping).toMatchObject({
+      error: expect.stringMatching(/Could not load the saved address/),
+      missingFields: ['address'],
+    });
+  });
+
   it('waits for saved address and price before offering manual entry', () => {
     const savedAddress = {
       address: '12 Example Road',

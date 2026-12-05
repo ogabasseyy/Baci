@@ -97,6 +97,7 @@ export function ShipmentFlowGiglPanel({
 }: Props) {
   const { colors } = useTheme();
   const loading = state === 'loading';
+  const quoteBusy = loading || isRefreshingQuote;
   const description = quote
     ? getQuoteSummary(quote, addressDraft)
     : loading
@@ -119,14 +120,14 @@ export function ShipmentFlowGiglPanel({
         colors={colors}
         description={description}
         details={details}
-        disabled={loading && !quote}
+        disabled={quoteBusy}
         footer={
           missingFields.length ||
           addressDraft.address ||
           (selected && onEditAddress) ? (
             <ShipmentFlowGiglAddress
               addressDraft={addressDraft}
-              loading={loading}
+              loading={quoteBusy}
               missingFields={missingFields}
               onAddressFieldChange={onAddressFieldChange}
               onEditAddress={onEditAddress}
@@ -151,21 +152,17 @@ export function ShipmentFlowGiglPanel({
               accessibilityLabel={`Refresh ${providerName} quote`}
               accessibilityRole="button"
               accessibilityState={{
-                busy: isRefreshingQuote || loading,
-                disabled: isRefreshingQuote || loading,
+                busy: quoteBusy,
+                disabled: quoteBusy,
               }}
-              disabled={isRefreshingQuote || loading}
+              disabled={quoteBusy}
               onPress={onRefreshQuote}
               style={panelStyles.refreshButton}
             >
               <Ionicons
                 name="refresh-outline"
                 size={20}
-                color={
-                  isRefreshingQuote || loading
-                    ? colors.textMuted
-                    : colors.primary
-                }
+                color={quoteBusy ? colors.textMuted : colors.primary}
               />
             </Pressable>
           ) : undefined

@@ -1,7 +1,11 @@
 import { Alert } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyNewCustomerDraft } from '@/components/orders/new-order.defaults';
+import {
+  createEmptyCustomerInfo,
+  createEmptyNewCustomerDraft,
+} from '@/components/orders/new-order.defaults';
 import { createNewOrderCustomerActions } from './createNewOrderCustomerActions';
+import { fetchCustomerSavedAddresses } from './customers-data';
 
 vi.mock('react-native', () => ({
   StatusBar: () => null,
@@ -13,6 +17,8 @@ vi.mock('@/lib/supabase', () => ({
     from: vi.fn(),
   },
 }));
+
+vi.mock('./customers-data', () => ({ fetchCustomerSavedAddresses: vi.fn() }));
 
 type CustomerActionsParams = Parameters<
   typeof createNewOrderCustomerActions
@@ -223,6 +229,26 @@ describe('createNewOrderCustomerActions', () => {
         longitude: undefined,
       })
     );
+  });
+
+  it('keeps a manually entered street when the selected customer lookup returns', async () => {
+    vi.mocked(fetchCustomerSavedAddresses).mockResolvedValueOnce(
+      customerWithSavedAddresses.saved_addresses
+    );
+    let customer = createEmptyCustomerInfo();
+    const setCustomer = vi.fn<CustomerActionsParams['setCustomer']>(
+      (update) => {
+        customer = typeof update === 'function' ? update(customer) : update;
+      }
+    );
+    makeActions({ setCustomer }).handleSelectCustomer({
+      ...customerWithSavedAddresses,
+      saved_addresses: undefined,
+    });
+    customer = { ...customer, address: '7 Entered Street' };
+
+    await vi.waitFor(() => expect(setCustomer).toHaveBeenCalledTimes(2));
+    expect(customer.address).toBe('7 Entered Street');
   });
 
   it('keeps a complete profile address ahead of the saved-address fallback', () => {

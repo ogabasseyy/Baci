@@ -21,17 +21,17 @@ function waybill(state: string, linkable?: boolean) {
 }
 
 describe('getShipmentFlowPrimaryActionLabel', () => {
-  it('keeps the existing labels', () => {
+  it('labels saving identifiers before moving to shipping', () => {
     expect(
       getShipmentFlowPrimaryActionLabel({ ...labelInput, step: 'details' })
-    ).toBe('Next Item');
+    ).toBe('Save & Next Item');
     expect(
       getShipmentFlowPrimaryActionLabel({
         ...labelInput,
         fulfillmentItemIndex: 1,
         step: 'details',
       })
-    ).toBe('Continue');
+    ).toBe('Save & Continue');
     expect(
       getShipmentFlowPrimaryActionLabel({ ...labelInput, hasGiglQuote: true })
     ).toBe('Book with GIG Logistics');

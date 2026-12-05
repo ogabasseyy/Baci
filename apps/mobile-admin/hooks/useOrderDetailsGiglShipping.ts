@@ -71,24 +71,27 @@ export function useOrderDetailsGiglShipping({
   // Saved non-wallet provider quotes must hide the wallet panel entirely so
   // Book uses canUseProvider instead of a disabled wallet hook state.
   const { beginAddressEdit, selectAddressPlace } = giglShippingState;
-  const { address: savedAddress, isLoading: isLoadingSavedAddress } =
-    useGiglSavedDeliveryAddress({
-      enabled: Boolean(
-        walletFlowApplicable &&
-          (showStatusModal || showShipmentFlow) &&
-          canEditOrderGiglAddress(order) &&
-          !initialAddress?.address?.trim() &&
-          !order?.shipping_address?.address_line1?.trim() &&
-          merchant?.id === order?.merchant_id
-      ),
-      customerId: order?.customer_id,
-      merchantId: merchant?.id,
-      userId,
-    });
+  const {
+    address: savedAddress,
+    hasError: savedAddressLookupFailed,
+    isLoading: isLoadingSavedAddress,
+  } = useGiglSavedDeliveryAddress({
+    enabled: Boolean(
+      walletFlowApplicable &&
+        (showStatusModal || showShipmentFlow) &&
+        canEditOrderGiglAddress(order) &&
+        !initialAddress?.address?.trim() &&
+        !order?.shipping_address?.address_line1?.trim() &&
+        merchant?.id === order?.merchant_id
+    ),
+    customerId: order?.customer_id,
+    merchantId: merchant?.id,
+    userId,
+  });
   const suggestedReceiver = savedAddress
     ? toCompleteOrderGiglReceiver({
         ...savedAddress,
-        phone: initialAddress?.phone ?? undefined,
+        phone: initialAddress?.phone?.trim() || savedAddress.phone,
       })
     : undefined;
   const savedPreview = useGiglSavedAddressPreview({
@@ -114,10 +117,15 @@ export function useOrderDetailsGiglShipping({
   const waitingForSavedDestination =
     canShowSavedDestination &&
     (isLoadingSavedAddress || (suggestedReceiver && savedPreview?.isLoading));
+  const savedAddressError =
+    canShowSavedDestination && savedAddressLookupFailed
+      ? 'Could not load the saved address. Enter the delivery address to continue.'
+      : null;
   const giglShipping: ShipmentFlowGiglShipping | undefined =
     walletFlowApplicable
       ? {
           ...giglShippingState,
+          error: giglShippingState.error ?? savedAddressError,
           canEditPreviewAddress:
             canEditOrderGiglAddress(order) &&
             !giglShippingState.wallet?.boundChargeRecovery,

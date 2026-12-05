@@ -13,7 +13,10 @@ import type {
   SelectableCustomer,
 } from '@/components/orders/new-order.types';
 import { normalizeStreetAddressForComparison } from '@/lib/normalize-street-address';
-import { resolveNewOrderCustomerAddress } from '@/lib/resolve-new-order-customer-address';
+import {
+  loadNewOrderSavedDeliveryAddress,
+  resolveNewOrderCustomerAddress,
+} from '@/lib/resolve-new-order-customer-address';
 import {
   sanitizeAddress,
   sanitizeCustomerName,
@@ -138,7 +141,7 @@ export function createNewOrderCustomerActions({
         : address;
     const { latitude, longitude } = pin ?? {};
     const hasPin = latitude != null && longitude != null;
-    setCustomer({
+    const nextCustomer: CustomerInfo = {
       address: address?.address ?? (item.address || ''),
       email: item.email || '',
       id: item.id,
@@ -153,7 +156,21 @@ export function createNewOrderCustomerActions({
       postalCode: address?.postalCode || profile?.zip_code || '',
       latitude: hasPin ? latitude : undefined,
       longitude: hasPin ? longitude : undefined,
-    });
+    };
+    setCustomer(nextCustomer);
+    if (
+      merchantId &&
+      !nextCustomer.address.trim() &&
+      selectedCustomer.saved_addresses == null
+    ) {
+      void loadNewOrderSavedDeliveryAddress(merchantId, item).then((saved) => {
+        if (!saved) return;
+        // Address edits and newer customer selections take priority.
+        setCustomer((current) =>
+          current === nextCustomer ? { ...current, ...saved } : current
+        );
+      });
+    }
     onCustomerSelected?.();
     setShowCustomerModal(false);
     setCustomerSearch('');
@@ -251,7 +268,7 @@ export function createNewOrderCustomerActions({
         longitude: normalizedCustomer.longitude,
       });
 
-      handleSelectCustomer(customer);
+      handleSelectCustomer({ ...customer, saved_addresses: [] });
       setCustomer((previous) => ({
         ...previous,
         city: normalizedCustomer.city,

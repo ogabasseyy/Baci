@@ -29,9 +29,9 @@ export function ShipmentFlowGiglMethod({
   const [editOnSelection, setEditOnSelection] = useState(false);
   const beginAddressEdit = shipping.beginAddressEdit;
   useEffect(() => {
-    if (!selected || !editOnSelection || !beginAddressEdit) return;
+    if (!selected || !editOnSelection) return;
     setEditOnSelection(false);
-    beginAddressEdit();
+    beginAddressEdit?.();
   }, [selected, editOnSelection, beginAddressEdit]);
   const editAddress = selected
     ? beginAddressEdit
@@ -39,12 +39,14 @@ export function ShipmentFlowGiglMethod({
         shipping.quote &&
         shipping.addressDraft.address
       ? () => {
-          if (onSelect()) setEditOnSelection(true);
+          setEditOnSelection(onSelect());
         }
       : undefined;
   const refreshQuote =
     shipping.refreshSavedAddressQuote ??
-    (!selected ? shipping.requestQuote : undefined);
+    (selected && !shipping.wallet?.boundChargeRecovery
+      ? shipping.requestQuote
+      : undefined);
 
   return (
     <ShipmentFlowGiglPanel
@@ -61,7 +63,9 @@ export function ShipmentFlowGiglMethod({
       onFundWallet={() => void shipping.startFunding()}
       onPlaceSelect={shipping.selectAddressPlace}
       onRefreshFundingAccount={() => void shipping.refreshFundingAccount()}
-      onModeChange={onSelect}
+      onModeChange={() => {
+        onSelect();
+      }}
       onRetryQuote={() => void shipping.saveAddressAndRequestQuote()}
       onTransferred={shipping.startTransferPoll}
       onUseSavedAddress={shipping.useSavedAddress}

@@ -182,6 +182,21 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(screen.getByText('From your wallet')).toBeTruthy();
   });
 
+  it('keeps the prior price visible but prevents selecting the card during refresh', () => {
+    const onModeChange = vi.fn();
+    render(
+      <ShipmentFlowGiglPanel
+        {...base}
+        state="loading"
+        onModeChange={onModeChange}
+      />
+    );
+
+    expect(screen.getByText('₦11,000')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /^Ship with GIG/ }));
+    expect(onModeChange).not.toHaveBeenCalled();
+  });
+
   it('replaces the loading line with the top-up call to action when the wallet turns out short', () => {
     const { rerender } = render(
       <ShipmentFlowGiglPanel

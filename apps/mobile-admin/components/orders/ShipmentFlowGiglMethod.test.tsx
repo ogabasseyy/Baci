@@ -1,0 +1,109 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ShipmentFlowGiglMethod,
+  type ShipmentFlowGiglShipping,
+} from './ShipmentFlowGiglMethod';
+
+vi.mock('./ShipmentFlowGiglPanel', () => ({
+  ShipmentFlowGiglPanel: ({
+    onEditAddress,
+    onRefreshQuote,
+  }: {
+    onEditAddress?: () => void;
+    onRefreshQuote?: () => void;
+  }) => (
+    <>
+      {onEditAddress ? (
+        <button type="button" onClick={onEditAddress}>
+          Edit
+        </button>
+      ) : null}
+      {onRefreshQuote ? (
+        <button type="button" onClick={onRefreshQuote}>
+          Refresh
+        </button>
+      ) : null}
+    </>
+  ),
+}));
+
+function fixture() {
+  return {
+    addressDraft: { address: 'Plot 14' },
+    canEditPreviewAddress: true,
+    beginAddressEdit: vi.fn(),
+    quote: { id: 'quote-1' },
+    missingFields: [],
+    requestQuote: vi.fn(),
+    state: 'ready',
+  } as unknown as ShipmentFlowGiglShipping;
+}
+
+describe('ShipmentFlowGiglMethod', () => {
+  it('defers an edit until selection succeeds and the selected mode renders', () => {
+    const shipping = fixture();
+    const onSelect = vi.fn(() => true);
+    const { rerender } = render(
+      <ShipmentFlowGiglMethod
+        shipping={shipping}
+        selected={false}
+        onSelect={onSelect}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(shipping.beginAddressEdit).not.toHaveBeenCalled();
+
+    rerender(
+      <ShipmentFlowGiglMethod
+        shipping={shipping}
+        selected
+        onSelect={onSelect}
+      />
+    );
+    expect(shipping.beginAddressEdit).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(shipping.requestQuote).toHaveBeenCalledOnce();
+  });
+
+  it('does not carry a refused edit into a later selection', () => {
+    const shipping = fixture();
+    const onSelect = vi.fn(() => false);
+    const { rerender } = render(
+      <ShipmentFlowGiglMethod
+        shipping={shipping}
+        selected={false}
+        onSelect={onSelect}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    rerender(
+      <ShipmentFlowGiglMethod
+        shipping={shipping}
+        selected
+        onSelect={onSelect}
+      />
+    );
+    expect(shipping.beginAddressEdit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the quote bound when there is a booking charge to recover', () => {
+    const shipping = {
+      ...fixture(),
+      wallet: {
+        availableBalance: 0,
+        canBook: true,
+        shortfall: 0,
+        boundChargeRecovery: true,
+      },
+    };
+    render(
+      <ShipmentFlowGiglMethod
+        shipping={shipping}
+        selected
+        onSelect={() => true}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
+});

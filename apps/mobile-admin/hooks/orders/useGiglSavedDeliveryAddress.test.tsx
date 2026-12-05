@@ -49,6 +49,7 @@ describe('useGiglSavedDeliveryAddress', () => {
     db.maybeSingle.mockResolvedValueOnce({
       data: {
         saved_addresses: [
+          { is_default: true, address: 'Incomplete default', city: 'Ikeja' },
           {
             is_default: false,
             address: 'Other Road',
@@ -61,6 +62,7 @@ describe('useGiglSavedDeliveryAddress', () => {
             city: ' Port Harcourt ',
             state: ' Rivers ',
             country: 'Nigeria',
+            phone: '<0801 234 5678>',
           },
         ],
       },
@@ -74,6 +76,7 @@ describe('useGiglSavedDeliveryAddress', () => {
         address: 'Example Road',
         city: 'Port Harcourt',
         state: 'Rivers',
+        phone: '0801 234 5678',
       })
     );
     expect(db.select).toHaveBeenCalledWith('saved_addresses');
@@ -107,7 +110,21 @@ describe('useGiglSavedDeliveryAddress', () => {
 
   it('skips customer lookup when the order is outside the recovery flow', () => {
     const { result } = renderAddressHook({ ...params, enabled: false });
-    expect(result.current).toEqual({ address: undefined, isLoading: false });
+    expect(result.current).toEqual({
+      address: undefined,
+      hasError: false,
+      isLoading: false,
+    });
     expect(db.from).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a lookup error from a customer without saved addresses', async () => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: null,
+      error: new Error('Unavailable'),
+    });
+    const { result } = renderAddressHook();
+    await waitFor(() => expect(result.current.hasError).toBe(true));
+    expect(result.current.address).toBeUndefined();
   });
 });

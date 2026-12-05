@@ -178,6 +178,8 @@ export function ShipmentFlowKeyboardLayout({
     );
   }
 
+  // Android uses the keyboard-aware modal with native inputs. The Gorhom input
+  // requires an ancestor BottomSheet, which only the iOS layout renders.
   return (
     <KeyboardAwareModalContainer contentContainerStyle={styles.keyboardContent}>
       {backdrop}

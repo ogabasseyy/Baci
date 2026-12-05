@@ -10,6 +10,7 @@ import type {
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
 import {
+  getOrderGiglReceiverPin,
   type OrderGiglInitialAddress,
   toOrderGiglAddressDraft,
 } from '@/lib/order-gigl-shipping-state';
@@ -76,6 +77,15 @@ export function useOrderGiglAddressEditor({
   };
   const selectAddressPlace = (place: OrderGiglSelectedPlace) => {
     editDraft((draft) => applySelectedPlace(draft, place));
+    if (getOrderGiglReceiverPin(addressRef.current)) {
+      setMissingFields((previous) =>
+        previous.filter(
+          (field) =>
+            (field !== 'city' && field !== 'state') ||
+            !addressRef.current[field]?.trim()
+        )
+      );
+    }
     exposeMissingLocalityFields();
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: scalar address deps

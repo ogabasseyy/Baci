@@ -189,3 +189,32 @@ describe('read-only catalog handlers', () => {
     ]);
   });
 });
+
+it('retains a product ranked by an affordable option for verified phone inspection', async () => {
+  const query = createQueryMock({
+    data: [
+      { id: 'phone', name: 'iPhone 16', price: 550000, has_variants: true },
+    ],
+    error: null,
+  });
+  mocks.searchStorefrontProducts.mockResolvedValue({
+    count: 1,
+    didYouMean: null,
+    productIds: ['phone'],
+    query: 'iphone 16',
+  });
+  mocks.createPublicClient.mockReturnValue({ from: vi.fn(() => query) });
+
+  const result = await handleSearchProducts(
+    { query: 'iphone 16', maxPrice: 500000 },
+    { merchantId: OGABASSEY_MERCHANT_ID },
+    undefined,
+    'ranked-option-price'
+  );
+
+  expect(mocks.searchStorefrontProducts).toHaveBeenCalledWith(
+    expect.objectContaining({ filters: { maxPrice: 500000, minPrice: null } })
+  );
+  expect(query.lte).not.toHaveBeenCalled();
+  expect(result.products).toMatchObject([{ id: 'phone', price: 550000 }]);
+});

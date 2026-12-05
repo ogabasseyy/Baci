@@ -175,7 +175,8 @@ export async function runPhoneShoppingTurn(input: {
         await handleSearchProducts(
           { query, ...(maxPrice === undefined ? {} : { maxPrice }) },
           tenant,
-          signal
+          signal,
+          'ranked-option-price'
         )
       ).products,
     findProduct: (productId) =>

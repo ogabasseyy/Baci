@@ -12,7 +12,7 @@ export const PHONE_SIGNAL =
 export const LAPTOP_SIGNAL = /\b(?:laptops?|macbooks?|notebooks?)\b/i;
 export const TABLET_SIGNAL = /\b(?:tablets?|ipads?)\b/i;
 export const ACCESSORY_SIGNAL =
-  /\b(?:airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|covers?|screen[\s-]*protectors?|speakers?)\b/i;
+  /\b(?:airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|covers?(?=\s*(?:$|[?!.,])|\s+(?:for|available|in stock|under|below|within)\b)|(?:phone|device|protective|back|a|the)\s+covers?|screen[\s-]*protectors?|speakers?)\b/i;
 
 export function normalizeAccessoryNouns(value: string): string {
   return value.replace(

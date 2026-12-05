@@ -59,7 +59,8 @@ function orderProductsByRankedIds<T extends { id: string }>(
 export async function handleSearchProducts(
   params: SearchProductsParams,
   resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  priceSource: 'parent-price' | 'ranked-option-price' = 'parent-price'
 ): Promise<{ products: ChatProductResult[]; total: number }> {
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return { products: [], total: 0 };
@@ -103,12 +104,15 @@ export async function handleSearchProducts(
     query = query.in('id', ranked.productIds);
   }
 
-  // Apply price filters
-  if (params.maxPrice !== undefined) {
-    query = query.lte('price', params.maxPrice);
-  }
-  if (params.minPrice !== undefined) {
-    query = query.gte('price', params.minPrice);
+  // Phone shopping rechecks the matching option on the product page. The
+  // parent price can be higher or lower than the ranked variant/offer price.
+  if (!ranked || priceSource === 'parent-price') {
+    if (params.maxPrice !== undefined) {
+      query = query.lte('price', params.maxPrice);
+    }
+    if (params.minPrice !== undefined) {
+      query = query.gte('price', params.minPrice);
+    }
   }
 
   const { data, error, count } = await query;

@@ -78,12 +78,10 @@ it('looks for a budget match outside a full relevance page', async () => {
     .mockResolvedValueOnce(page)
     .mockResolvedValueOnce([phone]);
   await expect(
-    searchOgabasseyPhoneListings(
-      'iphone 16',
-      parsePhoneOptions(''),
-      search,
-      400000
-    )
+    searchOgabasseyPhoneListings('iphone 16', parsePhoneOptions(''), search, {
+      amount: 400000,
+      exclusive: false,
+    })
   ).resolves.toMatchObject({ listings: [...page, phone], incomplete: false });
   expect(search.mock.calls).toEqual([['iphone 16'], ['iphone 16', 400000]]);
 });
@@ -164,7 +162,7 @@ it('caps supplemental searches on a model with many option combinations across a
       '128/256/512/1024GB, black, white, blue, green, open box or used'
     ),
     search,
-    400000
+    { amount: 400000, exclusive: false }
   );
   expect(search).toHaveBeenCalledTimes(10);
   expect(search).toHaveBeenCalledWith('galaxy s24', 400000);

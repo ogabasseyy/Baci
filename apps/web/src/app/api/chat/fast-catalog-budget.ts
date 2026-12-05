@@ -1,5 +1,5 @@
 const BUDGET_CUE =
-  /\b(?:under|below|budget(?:\s+(?:of|is))?|within|less\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)/giu;
+  /\b(?:under|below|budget(?:\s+(?:of|is))?|within|less\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)|\b(?:will|would|can)(?=\s+(?:(?:\p{Sc}|[a-z]{1,3})\s*)?\d[\d,.]*(?:\s*(?:million|thousand|[km]))?(?:\s*(?:naira|[a-z]{3}))?\s+cover\b)/giu;
 const AMOUNT =
   /^\s*(?:(₦|ngn\s*|n(?=\d))\s*)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(million|thousand|[km]))?(?:\s*(naira|ngn|₦))?(?![\p{L}\p{N}_]|[,.]\d)/iu;
 const SYMBOL_CODES: Readonly<Record<string, string>> = {
@@ -277,7 +277,13 @@ export function analyzeFastCatalogBudget(
       amount: limit,
       exclusive: /^(?:under|below|less\s+than)$/i.test(cue[0]),
     };
-    spans.push({ start, end: start + cue[0].length + consumed });
+    const coverageVerb = /^(?:will|would|can)$/i.test(cue[0])
+      ? /^\s+cover\b/i.exec(text.slice(start + cue[0].length + consumed))?.[0]
+      : undefined;
+    spans.push({
+      start,
+      end: start + cue[0].length + consumed + (coverageVerb?.length ?? 0),
+    });
   }
 
   const fragments: string[] = [];

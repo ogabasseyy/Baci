@@ -1,4 +1,5 @@
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
+import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import {
   ACCESSORY_SIGNAL,
   LAPTOP_SIGNAL,
@@ -65,7 +66,9 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   const bothOrdinals =
     FIRST_ORDINAL.test(latest) && SECOND_ORDINAL.test(latest);
   if (shouldDeferPhoneIntent(latest, mentions.length > 0)) return null;
-  const budgetRefinement = BUDGET_REFINEMENT.test(latest);
+  const budgetRefinement =
+    BUDGET_REFINEMENT.test(latest) ||
+    (/\bcover\b/i.test(latest) && analyzeFastCatalogBudget(latest).hasBudget);
   const compare =
     COMPARE.test(latest) ||
     (budgetRefinement && /\b(?:which|either)\b/i.test(latest));

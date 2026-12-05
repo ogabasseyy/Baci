@@ -202,3 +202,58 @@ it.each([
     expect(reply?.text).not.toContain('no matching option');
   }
 });
+
+it('finds the lower-priced option behind a page of exact-ceiling offers', async () => {
+  const ceiling = 500000;
+  const atCeiling = { ...expensivePhone, price: ceiling };
+  const inBudget = {
+    ...expensivePhone,
+    id: 'phone-under-budget',
+    slug: 'iphone-16-under-budget',
+    price: 499999.99,
+  };
+  const firstPage = [
+    atCeiling,
+    ...Array.from({ length: 9 }, (_, index) => ({
+      ...atCeiling,
+      id: `case-${index}`,
+      name: 'iPhone 16 case',
+    })),
+  ];
+  const reply = await answerPhoneShopping({
+    messages: [user('Show me an iPhone 16 strictly under ₦500,000')],
+    currency: 'NGN',
+    search: async (_query, maxPrice) =>
+      maxPrice !== undefined && maxPrice < ceiling && maxPrice >= inBudget.price
+        ? [inBudget]
+        : firstPage,
+    inspect: async (slug) => ({
+      name: atCeiling.name,
+      slug,
+      currency: 'NGN',
+      price: slug === inBudget.slug ? inBudget.price : ceiling,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.events[0]?.products).toMatchObject([{ id: inBudget.id }]);
+});
+
+it('routes a shopper asking whether a budget will cover the phone to a price answer', async () => {
+  const reply = await answerPhoneShopping({
+    messages: [user('Will ₦500,000 cover an iPhone 16?')],
+    currency: 'NGN',
+    search: async () => [expensivePhone],
+    inspect: async (slug) => ({
+      name: expensivePhone.name,
+      slug,
+      currency: 'NGN',
+      price: expensivePhone.price,
+      availability: 'in_stock',
+      variants: [],
+    }),
+  });
+  expect(reply?.text).toContain(
+    'no matching option meets your ₦500,000 budget'
+  );
+});

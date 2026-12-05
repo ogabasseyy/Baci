@@ -141,7 +141,7 @@ export async function answerPhoneShopping(input: {
               model,
               selection,
               input.search,
-              limit?.amount
+              limit
             );
       const unavailable = () => ({
         line: `I couldn’t check the catalog for ${model} right now.`,

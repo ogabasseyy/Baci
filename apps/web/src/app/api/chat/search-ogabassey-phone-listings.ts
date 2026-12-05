@@ -9,8 +9,12 @@ export async function searchOgabasseyPhoneListings(
   model: string,
   selection: ReturnType<typeof parsePhoneOptions>,
   search: (query: string, maxPrice?: number) => Promise<ChatProductResult[]>,
-  maxPrice?: number
+  budget?: { amount: number; exclusive: boolean }
 ) {
+  // The RPC ceiling is inclusive. Lower a strict ceiling by machine precision.
+  const maxPrice = budget
+    ? budget.amount * (budget.exclusive ? 1 - Number.EPSILON : 1)
+    : undefined;
   const family = model.startsWith('iphone se ')
     ? 'iphone se'
     : model.replace(/^galaxy (?=(?:note |z (?:fold|flip) ))/, '');

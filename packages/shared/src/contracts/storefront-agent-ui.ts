@@ -1,10 +1,8 @@
 import type z from 'zod';
-import {
-  eventSchema,
-  MAX_PRODUCT_SLUG_LENGTH,
-  productSchema,
-  responseSchema,
-} from '../schemas/storefront-agent-ui';
+import { MAX_PRODUCT_SLUG_LENGTH } from '../constants/max-product-slug-length';
+import { responseSchema } from '../schemas/storefront-agent-ui';
+import { eventSchema } from '../schemas/storefront-agent-ui-event';
+import { productSchema } from '../schemas/storefront-agent-ui-product';
 
 /**
  * Versioned, allowlisted contract between the storefront chat runtime and its

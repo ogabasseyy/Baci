@@ -2,10 +2,14 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
-const mock = vi.hoisted(() => ({ plan: vi.fn(), snapshot: vi.fn() }));
+const mock = vi.hoisted(() => ({
+  plan: vi.fn(),
+  snapshot: vi.fn(),
+  admit: vi.fn(),
+}));
 vi.mock('./plan-shopping-turn', () => ({ planShoppingTurn: mock.plan }));
 vi.mock('@/lib/tenant-rate-limit', () => ({
-  checkTenantRateLimit: async () => 'allowed',
+  checkTenantRateLimit: mock.admit,
 }));
 vi.mock('@/ai/chat-catalog-handlers', () => ({
   handleSearchProducts: async () => ({ products: [item] }),
@@ -52,6 +56,7 @@ const plan = {
 beforeEach(() => {
   vi.resetAllMocks();
   mock.plan.mockResolvedValue(plan);
+  mock.admit.mockResolvedValue('allowed');
   mock.snapshot.mockResolvedValue({
     status: 'found',
     value: { kind: 'product', product: item },
@@ -135,4 +140,45 @@ it('honors a clear shopper budget even if the planner proposes a higher amount',
   });
   expect(turn?.state?.budget?.amount).toBe(400000);
   expect(turn?.reply.events).toEqual([]);
+});
+
+it.each([
+  'Thanks!',
+  'Okay, noted',
+  'Who won the match yesterday?',
+  'Who played in the new season?',
+  'Is the stock market open?',
+  'What is a blue whale?',
+])('does not spend the shopping quota on %s after a phone discussion', async (latest) => {
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: { version: 1, targets: plan.targets, budget: null },
+    messages: [user('Show me an iPhone 15'), user(latest)],
+  });
+
+  expect(turn).toBeNull();
+  expect(mock.admit).not.toHaveBeenCalled();
+  expect(mock.plan).not.toHaveBeenCalled();
+});
+
+it.each([
+  'Why?',
+  'Purple please',
+  'Why would you pick that one?',
+  'Any cheaper ones?',
+  'Should I get it?',
+  'I want it in blue',
+])('allows a short shopping follow-up about the selected phone: %s', async (latest) => {
+  await runPhoneShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+      budget: null,
+    },
+    messages: [user(latest)],
+  });
+
+  expect(mock.admit).toHaveBeenCalledTimes(2);
+  expect(mock.plan).toHaveBeenCalledOnce();
 });

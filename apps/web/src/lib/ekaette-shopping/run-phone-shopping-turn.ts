@@ -30,6 +30,7 @@ import { checkTenantRateLimit } from '@/lib/tenant-rate-limit';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
+import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { planShoppingTurn } from './plan-shopping-turn';
 import {
   preserveShoppingBudgets,
@@ -60,8 +61,9 @@ export async function runPhoneShoppingTurn(input: {
   const latestModels = matchOgabasseyPhoneModels(latest.content);
   if (shouldDeferPhoneIntent(latest.content, latestModels.length > 0))
     return null;
+  const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
   const localBudget = analyzeFastCatalogBudget(
-    stripShoppingBudgetRemoval(latest.content),
+    withoutBudgetRemoval,
     tenant.currencyCode
   );
   if (
@@ -77,6 +79,14 @@ export async function runPhoneShoppingTurn(input: {
         role === 'user' && matchOgabasseyPhoneModels(content).length > 0
     );
   if (!hasContext && !input.legacyFallback) return null;
+  if (
+    hasContext &&
+    !latestModels.length &&
+    !localBudget.price &&
+    withoutBudgetRemoval === latest.content &&
+    !hasPhoneShoppingFollowUp(latest.content)
+  )
+    return null;
   // One shared admission reserves a full turn: one planner, up to two
   // manufacturer lookups and one ranker, including provider failover.
   const paidBudget = hasContext

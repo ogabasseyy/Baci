@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { MAX_PRODUCT_SLUG_LENGTH, responseSchema } from './storefront-agent-ui';
+import { MAX_PRODUCT_SLUG_LENGTH } from '../constants/max-product-slug-length';
+import { responseSchema } from './storefront-agent-ui';
 
 const product = {
   brand: null,

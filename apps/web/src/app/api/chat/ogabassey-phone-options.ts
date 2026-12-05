@@ -1,4 +1,6 @@
+import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const STORAGE =
   /\b((?:\d{1,4}(?:\.\d+)?\s*\/\s*)*\d{1,4}(?:\.\d+)?)\s*([gt]b)\b/gi;
@@ -17,6 +19,9 @@ const MONOCHROME_PHOTOGRAPHY =
   /\bblack(?:[ -]+and[ -]+|\s*&\s*)white\s+(?:photograph\w*|photos?|images?|portraits?)\b/gi;
 const NEW_CONDITION =
   /\b(?:brand[ -]+new|new(?!\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|colors?|colours?)\b))\b/i;
+const NEW_BEFORE_MODEL = /\b(?:brand[ -]+)?new\s+(?:apple\s+)?$/i;
+const MODEL_FEATURE =
+  /^\s*(?:['’]s\s+)?\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|screens?|colors?|colours?)\b/i;
 const USED_CONDITION =
   /\b(?:used(?!\s+(?:as(?![ -]is\b|\s+well\s+as\s+(?:brand[ -]+new|new|open[ -]?box)\b)|in|by|for|on|to|with)\b)|pre[ -]?owned|second[ -]?hand|like[ -]+new)\b/i;
 const USED_WITH_CONDITION =
@@ -85,12 +90,25 @@ export function parsePhoneOptions(text: string) {
             : [match[0]]
         )
   ).map((color) => color.toLowerCase().replace('grey', 'gray'));
-  const conditionText = text
+  const conditionText = normalizeCatalogModelPunctuation(text)
     .replace(LIKE_VERB_BEFORE_NEW, ' ')
     .replace(USED_AS_VERB, ' ');
+  // In “new iPhone 15 features”, the adjective modifies the features.
+  const conditionChoice = matchOgabasseyPhoneModels(conditionText)
+    .reverse()
+    .reduce((choice, { start, end }) => {
+      const prefix = conditionText.slice(0, start);
+      const adjective = NEW_BEFORE_MODEL.exec(prefix);
+      if (!adjective || !MODEL_FEATURE.test(conditionText.slice(end)))
+        return choice;
+      return `${choice.slice(0, adjective.index)} ${choice.slice(start)}`;
+    }, conditionText);
   const conditions = [
     ...(NEW_CONDITION.test(
-      conditionText.replace(/\b(?:what(?:['’]s|\s+is)\s+|like[ -]+)new\b/gi, '')
+      conditionChoice.replace(
+        /\b(?:what(?:['’]s|\s+is)\s+|like[ -]+)new\b/gi,
+        ''
+      )
     )
       ? ['new']
       : []),

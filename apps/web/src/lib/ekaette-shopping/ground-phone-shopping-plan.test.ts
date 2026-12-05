@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
-import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import {
+  type ShoppingPlan,
+  shoppingPlanSchema,
+} from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 
@@ -241,4 +244,27 @@ it.each([
     plan: { ...lookup, intent: 'compare', targets: [...targets] },
   });
   expect(Boolean(grounded)).toBe(allowed);
+});
+
+it('keeps supported choices, then flags a finish list the state cannot represent', () => {
+  const result = groundPhoneShoppingPlan({
+    latest:
+      'iPhone 15 256GB, colors: black, white, silver, gold, blue, green, red',
+    plan: lookup,
+  });
+  expect(shoppingPlanSchema.safeParse(result).success).toBe(true);
+  expect(result?.targets[0]).toMatchObject({
+    storage: [256],
+    colors: [],
+    unverifiedRequirements: true,
+  });
+});
+
+it('deduplicates repeated capacities before checking the state bounds', () => {
+  const result = groundPhoneShoppingPlan({
+    latest: 'iPhone 15 in 128/128/128/128/256/256/512GB',
+    plan: lookup,
+  });
+  expect(result?.targets[0]).toMatchObject({ storage: [128, 256, 512] });
+  expect(result?.targets[0].unverifiedRequirements).toBeUndefined();
 });

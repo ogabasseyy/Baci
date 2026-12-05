@@ -7,7 +7,10 @@ import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/has-shared-phone
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
-import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import {
+  type ShoppingPlan,
+  shoppingPlanSchema,
+} from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { referencesPreviousComparison } from './preserve-shopping-budgets';
@@ -15,7 +18,14 @@ import { referencesPreviousComparison } from './preserve-shopping-budgets';
 const FIRST = /\b(?:the first|first (?:one|phone|model|option)|former)\b/i;
 const SECOND = /\b(?:the second|second (?:one|phone|model|option)|latter)\b/i;
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
+const targetFields = shoppingPlanSchema.shape.targets.element.shape;
 type Condition = ShoppingPlan['targets'][number]['conditions'][number];
+
+function isCondition(condition: string): condition is Condition {
+  return (
+    condition === 'new' || condition === 'used' || condition === 'open_box'
+  );
+}
 
 function exactModel(text: string) {
   const matches = matchOgabasseyPhoneModels(text);
@@ -159,7 +169,7 @@ export function groundPhoneShoppingPlan({
       phoneShoppingSpecTopics
     ) as (keyof typeof phoneShoppingSpecTopics)[]
   ).find((key) => phoneShoppingSpecTopics[key] === topic);
-  return {
+  const grounded = shoppingPlanSchema.safeParse({
     ...plan,
     priority: priority ?? plan.priority,
     targets: plan.targets.map((target, index) => {
@@ -184,34 +194,42 @@ export function groundPhoneShoppingPlan({
           historySelection)
         : undefined;
       const options = optionsFor(index);
+      const storage = targetFields.storage.safeParse(
+        options.cleared?.includes('storage')
+          ? []
+          : [
+              ...new Set(
+                options.storage.length
+                  ? options.storage
+                  : previousTarget?.storage
+              ),
+            ]
+      );
+      const colors = targetFields.colors.safeParse(
+        options.cleared?.includes('colors')
+          ? []
+          : [
+              ...new Set(
+                options.colors.length ? options.colors : previousTarget?.colors
+              ),
+            ]
+      );
+      const conditions = options.cleared?.includes('conditions')
+        ? []
+        : (options.conditions.length
+            ? options.conditions
+            : (previousTarget?.conditions ?? [])
+          ).filter(isCondition);
       return {
         ...target,
-        storage: options.cleared?.includes('storage')
-          ? []
-          : options.storage.length
-            ? options.storage
-            : (previousTarget?.storage ?? []),
-        colors: options.cleared?.includes('colors')
-          ? []
-          : options.colors.length
-            ? options.colors
-            : (previousTarget?.colors ?? []),
-        conditions: options.cleared?.includes('conditions')
-          ? []
-          : options.conditions.length
-            ? options.conditions.filter(
-                (condition): condition is Condition =>
-                  condition === 'new' ||
-                  condition === 'used' ||
-                  condition === 'open_box'
-              )
-            : (previousTarget?.conditions ?? []).filter(
-                (condition): condition is Condition =>
-                  condition === 'new' ||
-                  condition === 'used' ||
-                  condition === 'open_box'
-              ),
+        storage: storage.data ?? [],
+        colors: colors.data ?? [],
+        conditions,
+        ...(!storage.success || !colors.success
+          ? { unverifiedRequirements: true }
+          : {}),
       };
     }),
-  };
+  });
+  return grounded.success ? grounded.data : null;
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { ArrowRight, KeyRound, Mail } from 'lucide-react';
-import type { AuthActionState } from '@/app/actions/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,9 +14,7 @@ type LoginPasswordlessEntryProps = {
   onUseDifferentEmail: () => void;
   redirectTo: string;
   sendAction: LoginFormAction;
-  sendState: AuthActionState;
   verifyAction: LoginFormAction;
-  verifyState: AuthActionState;
 };
 
 export function LoginPasswordlessEntry({
@@ -27,9 +24,7 @@ export function LoginPasswordlessEntry({
   onUseDifferentEmail,
   redirectTo,
   sendAction,
-  sendState,
   verifyAction,
-  verifyState,
 }: LoginPasswordlessEntryProps) {
   if (mode === 'passwordless-request') {
     return (
@@ -76,11 +71,7 @@ export function LoginPasswordlessEntry({
     <div className="animate-in fade-in duration-300">
       <form action={verifyAction} className="space-y-4">
         <input type="hidden" name="redirectTo" value={redirectTo} />
-        <input
-          type="hidden"
-          name="email"
-          value={verifyState.email || sendState.email || email}
-        />
+        <input type="hidden" name="email" value={email} />
         <div className="space-y-2">
           <Label htmlFor="passwordless-token">Code</Label>
           <div className="relative group">

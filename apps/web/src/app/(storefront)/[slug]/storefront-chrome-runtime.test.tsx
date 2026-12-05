@@ -28,16 +28,16 @@ describe('StorefrontChromeRuntime', () => {
   // so that server value goes stale after in-app navigation. Pathname-based
   // hiding now lives in the client-side `OgabasseyLayoutChrome`. These tests
   // only assert pass-through of props to that client component.
-  it('forwards the shell section props with hideNavigation defaulting to false', async () => {
+  it('forwards the shell section props with hideNavigation defaulting to false', () => {
     render(<StorefrontChromeRuntime section="header" basePath="/ogabassey" />);
 
-    const chrome = await screen.findByTestId('runtime-chrome');
+    const chrome = screen.getByTestId('runtime-chrome');
     expect(chrome).toHaveAttribute('data-section', 'header');
     expect(chrome).toHaveAttribute('data-hide-navigation', 'false');
     expect(chrome).toHaveAttribute('data-base-path', '/ogabassey');
   });
 
-  it('forwards an explicit hideNavigation override as an escape hatch', async () => {
+  it('forwards an explicit hideNavigation override as an escape hatch', () => {
     render(
       <StorefrontChromeRuntime
         section="header"
@@ -46,17 +46,17 @@ describe('StorefrontChromeRuntime', () => {
       />
     );
 
-    expect(await screen.findByTestId('runtime-chrome')).toHaveAttribute(
+    expect(screen.getByTestId('runtime-chrome')).toHaveAttribute(
       'data-hide-navigation',
       'true'
     );
   });
 
-  it('forwards the section identifier for footer and overlay chrome', async () => {
+  it('forwards the section identifier for footer and overlay chrome', () => {
     const { rerender } = render(
       <StorefrontChromeRuntime section="footer" basePath="/ogabassey" />
     );
-    expect(await screen.findByTestId('runtime-chrome')).toHaveAttribute(
+    expect(screen.getByTestId('runtime-chrome')).toHaveAttribute(
       'data-section',
       'footer'
     );
@@ -64,7 +64,7 @@ describe('StorefrontChromeRuntime', () => {
     rerender(
       <StorefrontChromeRuntime section="overlay" basePath="/ogabassey" />
     );
-    expect(await screen.findByTestId('runtime-chrome')).toHaveAttribute(
+    expect(screen.getByTestId('runtime-chrome')).toHaveAttribute(
       'data-section',
       'overlay'
     );

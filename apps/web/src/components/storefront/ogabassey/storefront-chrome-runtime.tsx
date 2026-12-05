@@ -1,6 +1,8 @@
 import type { MerchantData } from '@/hooks/merchant/types';
-import { OgabasseyLayoutChrome } from './storefront-chrome-entry';
-import type { OgabasseyLayoutChromeSection } from './storefront-layout-chrome';
+import {
+  OgabasseyLayoutChrome,
+  type OgabasseyLayoutChromeSection,
+} from './storefront-layout-chrome';
 import { buildSemanticFooterFallbackLinks } from './storefront-semantic-footer-links';
 
 interface StorefrontChromeRuntimeProps {

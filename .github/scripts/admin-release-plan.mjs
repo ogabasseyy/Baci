@@ -16,6 +16,7 @@ const workspaceInputs = new Set([
   'pnpm-workspace.yaml',
   'tsconfig.json',
   '.github/scripts/pnpm-install-with-retry.sh',
+  '.github/scripts/record-admin-native-fingerprint.mjs',
 ]);
 const platformInputs = {
   iOS: /^(apps\/mobile-admin\/(ios\/|fastlane\/.*|Gemfile(\.lock)?$|GoogleService-Info\.plist$)|\.github\/workflows\/(ios-release|ios-submit|ios-admin-catch-up)\.yml$|\.github\/scripts\/patch-ios-activesupport\.)/,
@@ -39,9 +40,9 @@ function isAncestor(base, candidate) {
   );
 }
 
-function parseStoreBaseline(value) {
+export function parseStoreBaseline(value) {
   try {
-    const { sha, runtime, storeBuild } = JSON.parse(value);
+    const { sha, runtime, storeBuild, fingerprint } = JSON.parse(value);
     if (
       typeof sha === 'string' &&
       shaPattern.test(sha) &&
@@ -50,7 +51,7 @@ function parseStoreBaseline(value) {
       typeof storeBuild === 'string' &&
       publicBuild.test(storeBuild)
     ) {
-      return { sha, runtime, storeBuild };
+      return { sha, runtime, storeBuild, fingerprint };
     }
   } catch {
     // A malformed repository variable cannot supply a store baseline.
@@ -66,7 +67,7 @@ function classifyPath(path, platform) {
   return null;
 }
 
-function plan({ platform, candidate, previewBase, storeValue }) {
+export function plan({ platform, candidate, previewBase, storeValue }) {
   const receipt = previewBase ? undefined : parseStoreBaseline(storeValue);
   const base = previewBase || receipt?.sha;
   if (!base) {
@@ -110,59 +111,63 @@ function plan({ platform, candidate, previewBase, storeValue }) {
   return { status: 'No Admin changes', note: comparison };
 }
 
-const candidate = process.env.ADMIN_RELEASE_CANDIDATE;
-if (
-  !shaPattern.test(candidate ?? '') ||
-  git('rev-parse', 'HEAD').trim() !== candidate
-) {
-  throw new Error(
-    'Expected the full candidate commit SHA to match the checkout.',
-  );
-}
-
-const previewBase = process.env.ADMIN_RELEASE_PREVIEW_BASE;
-const platforms = [
-  ['iOS', process.env.ADMIN_IOS_STORE_BASELINE],
-  ['Android', process.env.ADMIN_ANDROID_STORE_BASELINE],
-];
-const report = [
-  '## Admin release plan (report only)',
-  '',
-  `Candidate commit: \`${candidate}\``,
-  '',
-  'OTA candidates still require a matching native fingerprint and verification against the public store binary. This report does not control any build or publish job.',
-  '',
-  '| Platform | Path review | Comparison |',
-  '| --- | --- | --- |',
-];
-
-const details = [];
-for (const [platform, storeValue] of platforms) {
-  const { status, note, paths } = plan({
-    platform,
-    candidate,
-    previewBase,
-    storeValue,
-  });
-  report.push(`| ${platform} | ${status} | ${note} |`);
-  if (paths) {
-    details.push(
-      '',
-      `### ${platform} · ${paths.length} ${status === 'Native review' ? 'review' : 'source'} paths`,
-      '',
-      '\`\`\`text',
+function writeReport() {
+  const candidate = process.env.ADMIN_RELEASE_CANDIDATE;
+  if (
+    !shaPattern.test(candidate ?? '') ||
+    git('rev-parse', 'HEAD').trim() !== candidate
+  ) {
+    throw new Error(
+      'Expected the full candidate commit SHA to match the checkout.',
     );
-    for (const path of paths.slice(0, 25)) {
-      details.push(JSON.stringify(path).replaceAll('\`', '\\u0060'));
+  }
+
+  const previewBase = process.env.ADMIN_RELEASE_PREVIEW_BASE;
+  const platforms = [
+    ['iOS', process.env.ADMIN_IOS_STORE_BASELINE],
+    ['Android', process.env.ADMIN_ANDROID_STORE_BASELINE],
+  ];
+  const report = [
+    '## Admin release plan (report only)',
+    '',
+    `Candidate commit: \`${candidate}\``,
+    '',
+    'OTA candidates still require a matching native fingerprint and verification against the public store binary. This report does not control any build or publish job.',
+    '',
+    '| Platform | Path review | Comparison |',
+    '| --- | --- | --- |',
+  ];
+
+  const details = [];
+  for (const [platform, storeValue] of platforms) {
+    const { status, note, paths } = plan({
+      platform,
+      candidate,
+      previewBase,
+      storeValue,
+    });
+    report.push(`| ${platform} | ${status} | ${note} |`);
+    if (paths) {
+      details.push(
+        '',
+        `### ${platform} · ${paths.length} ${status === 'Native review' ? 'review' : 'source'} paths`,
+        '',
+        '\`\`\`text',
+      );
+      for (const path of paths.slice(0, 25)) {
+        details.push(JSON.stringify(path).replaceAll('\`', '\\u0060'));
+      }
+      if (paths.length > 25) details.push(`… ${paths.length - 25} more`);
+      details.push('\`\`\`');
     }
-    if (paths.length > 25) details.push(`… ${paths.length - 25} more`);
-    details.push('\`\`\`');
+  }
+
+  const summary = [...report, ...details, ''].join('\n');
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  } else {
+    process.stdout.write(summary);
   }
 }
 
-const summary = [...report, ...details, ''].join('\n');
-if (process.env.GITHUB_STEP_SUMMARY) {
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-} else {
-  process.stdout.write(summary);
-}
+if (import.meta.main) writeReport();

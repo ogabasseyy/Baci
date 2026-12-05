@@ -1,0 +1,54 @@
+name: Admin Production OTA Gate
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+    secrets:
+      supabase_url:
+        required: false
+      supabase_anon_key:
+        required: false
+    outputs:
+      skip_native:
+        value: ${{ jobs.check.outputs.skip_native }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      skip_native: ${{ steps.verify.outputs.skip_native }}
+    steps:
+      - name: Check out the release candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/admin-native-release-gate.mjs
+            /.github/scripts/admin-release-plan.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Verify the OTA release
+        id: verify
+        env:
+          ADMIN_RELEASE_CANDIDATE: ${{ github.sha }}
+          ADMIN_RELEASE_PLATFORM: ${{ inputs.platform }}
+          ADMIN_SUPABASE_URL: ${{ secrets.supabase_url }}
+          ADMIN_SUPABASE_ANON_KEY: ${{ secrets.supabase_anon_key }}
+          ADMIN_STORE_BASELINE: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_STORE_BASELINE || inputs.platform == 'android' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
+          ADMIN_OTA_RECEIPT: ${{ inputs.platform == 'ios' && vars.ADMIN_IOS_OTA_RECEIPT || inputs.platform == 'android' && vars.ADMIN_ANDROID_OTA_RECEIPT || '' }}
+        run: node .github/scripts/admin-native-release-gate.mjs "$ADMIN_RELEASE_PLATFORM"

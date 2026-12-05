@@ -54,7 +54,18 @@ env:
   APP_VERSION_MAJOR_MINOR: '2.0'
 
 jobs:
+  ota-gate:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/admin-ota-gate.yml
+    with:
+      platform: android
+    secrets:
+      supabase_url: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      supabase_anon_key: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+
   build-and-deploy:
+    needs: ota-gate
+    if: ${{ always() && !cancelled() && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.ota-gate.result != 'success' || needs.ota-gate.outputs.skip_native != 'true') }}
     name: Build AAB & Upload to Play Store
     runs-on: baci-android
     # Both Android releases and production share one four-core VPS.
@@ -245,7 +256,14 @@ jobs:
           EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
           EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
           EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID: ${{ secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID }}
-        run: pnpm exec expo prebuild --platform android --clean
+        run: |
+          receipt="${RUNNER_TEMP}/admin-android-fingerprint-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+          if node ../../.github/scripts/record-admin-native-fingerprint.mjs android "$receipt" >/dev/null 2>&1; then
+            echo "ADMIN_NATIVE_FINGERPRINT_PATH=$receipt" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Admin Expo fingerprint could not be recorded for this build"
+          fi
+          pnpm exec expo prebuild --platform android --clean
 
       - name: Decode keystore
         env:
@@ -317,6 +335,15 @@ jobs:
             --aab apps/mobile-admin/android/app/build/outputs/bundle/release/app-release.aab \
             --mapping apps/mobile-admin/android/app/build/outputs/mapping/release/mapping.txt \
             --bundletool "${BUNDLETOOL_JAR}"
+
+      - name: Upload the Admin native fingerprint
+        if: env.ADMIN_NATIVE_FINGERPRINT_PATH != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-android-native-fingerprint
+          path: ${{ env.ADMIN_NATIVE_FINGERPRINT_PATH }}
+          overwrite: true
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -49,11 +49,14 @@ end
 # The latest release from main. The release workflow withholds anything older as
 # stale, so only this run's build may be sent. Manual runs are left out, as a
 # normal release leaves them on TestFlight. Older pages are read until a push to
-# main turns up.
+# main with a native release turns up. An intentional OTA-only run has no
+# native build and does not supersede a pending TestFlight upload.
 def latest_main_release_run(runs)
   page = 1
   until runs.empty?
-    latest = runs.select { |run| main_push?(run) }.max_by { |run| run["run_number"] }
+    latest = runs.select { |run| main_push?(run) }
+      .sort_by { |run| -run["run_number"] }
+      .find { |run| !ota_only_release?(run) }
     return latest if latest
 
     page += 1
@@ -80,10 +83,23 @@ def released_build(run)
   ["#{major_minor}.#{number}", number]
 end
 
+def release_jobs(run)
+  github_api("actions/runs/#{run['id']}/jobs?filter=all&per_page=100").fetch("jobs")
+end
+
+def ota_only_release?(run)
+  return false unless run["conclusion"] == "success"
+
+  jobs = release_jobs(run)
+  native_jobs = jobs.select { |job| job["name"] == "Build IPA & Submit to App Store Connect" }
+  native_jobs.any? &&
+    native_jobs.all? { |job| job["conclusion"] == "skipped" } &&
+    jobs.any? { |job| job["name"] == "ota-gate / check" && job["conclusion"] == "success" }
+end
+
 # Every attempt: a failed re-run does not undo an earlier upload.
 def run_uploaded?(run)
-  github_api("actions/runs/#{run['id']}/jobs?filter=all&per_page=100")
-    .fetch("jobs")
+  release_jobs(run)
     .flat_map { |job| job.fetch("steps", []) }
     .any? { |step| step["name"] == RELEASE_UPLOAD_STEP && step["conclusion"] == "success" }
 end

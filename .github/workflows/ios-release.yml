@@ -44,7 +44,15 @@ env:
   APP_VERSION_MAJOR_MINOR: '2.0'
 
 jobs:
+  ota-gate:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/admin-ota-gate.yml
+    with:
+      platform: ios
+
   build-and-submit:
+    needs: ota-gate
+    if: ${{ always() && !cancelled() && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.ota-gate.result != 'success' || needs.ota-gate.outputs.skip_native != 'true') }}
     name: Build IPA & Submit to App Store Connect
     # GitHub's Xcode 27 image is still a preview. To fall back, set the repository
     # variables IOS_XCODE_RUNNER (e.g. macos-26) and IOS_XCODE_VERSION (e.g. 26.2).
@@ -244,7 +252,14 @@ jobs:
           EXPO_PUBLIC_REVENUECAT_API_KEY_IOS: ${{ secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS }}
           ADMIN_TIKTOK_APP_ID: ${{ secrets.ADMIN_TIKTOK_APP_ID }}
           ADMIN_TIKTOK_APP_SECRET: ${{ secrets.ADMIN_TIKTOK_APP_SECRET }}
-        run: pnpm exec expo prebuild --platform ios --clean
+        run: |
+          receipt="${RUNNER_TEMP}/admin-ios-fingerprint-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+          if node ../../.github/scripts/record-admin-native-fingerprint.mjs ios "$receipt" >/dev/null 2>&1; then
+            echo "ADMIN_NATIVE_FINGERPRINT_PATH=$receipt" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Admin Expo fingerprint could not be recorded for this build"
+          fi
+          pnpm exec expo prebuild --platform ios --clean
 
       - name: Fix prebuild signing style for archive
         # Expo prebuild sets CODE_SIGN_IDENTITY="Apple Distribution"; Fastlane
@@ -294,6 +309,15 @@ jobs:
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
         run: bundle exec fastlane ios release
+
+      - name: Upload the Admin native fingerprint
+        if: env.ADMIN_NATIVE_FINGERPRINT_PATH != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-ios-native-fingerprint
+          path: ${{ env.ADMIN_NATIVE_FINGERPRINT_PATH }}
+          overwrite: true
 
       - name: Upload IPA artifact
         if: success() || failure()

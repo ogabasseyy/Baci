@@ -26,8 +26,8 @@ BEGIN
         actor::text || '@example.invalid',now(),now());
     INSERT INTO public.merchants(id,user_id,email,business_name,slug)
       VALUES (m,actor,actor::text || '@example.invalid','Synthetic Amendment Race','fixture-' || m::text);
-    INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios,paystack_integration_id)
-      VALUES (m,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade'],987);
+    INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios,paystack_integration_id,checkout_capture_enabled)
+      VALUES (m,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade'],987,true);
     INSERT INTO public.products(id,merchant_id,name,price,status,taxable,vat_rate,has_variants,inventory_tracking_policy)
       VALUES (old_product,m,'Fixture original',300000,'active',false,0,true,'serialized_strict'),
         (new_product,m,'Fixture replacement',350000,'active',false,0,true,'serialized_strict');

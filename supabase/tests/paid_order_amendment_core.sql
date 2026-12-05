@@ -57,8 +57,8 @@ BEGIN
       'fixture@example.invalid',now(),now());
   INSERT INTO public.merchants(id,user_id,email,business_name,slug)
     VALUES (v_merchant,v_actor,'fixture@example.invalid','Amendment Fixture','fixture-amendment');
-  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios)
-    VALUES (v_merchant,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade']);
+  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios,checkout_capture_enabled)
+    VALUES (v_merchant,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade'],true);
   INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_method,
     payment_status,shipping_status,total,subtotal,amount_paid)
   VALUES (v_order,v_merchant,'FIXTURE-AMENDMENT','online_store','NGN','card','paid','pending',

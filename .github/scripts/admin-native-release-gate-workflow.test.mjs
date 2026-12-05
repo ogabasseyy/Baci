@@ -17,6 +17,8 @@ test('only a successful gate can skip a main push; tag and manual builds are for
       .split(marker)[1]
       ?.match(/if: \$\{\{ (.+) \}\}/)?.[1];
     assert.ok(expression, `missing gate condition on ${job}`);
+    // Check representative inputs. This evaluator covers the Boolean branches
+    // without simulating the hosted Actions job lifecycle.
     const runNative = (event, ref, success, skip) =>
       evaluateExpression(
         expression
@@ -92,6 +94,7 @@ test('release workflows start for Admin dependencies and platform prebuild input
       `.github/workflows/${workflow}.yml`,
       '.github/workflows/admin-ota-gate.yml',
       '.github/scripts/admin-native-release-gate.mjs',
+      '.github/scripts/admin-ota-manifest.mjs',
       '.github/scripts/admin-release-plan.mjs',
       '.github/scripts/publish-admin-ota.mjs',
       '.github/scripts/record-admin-native-fingerprint.mjs',

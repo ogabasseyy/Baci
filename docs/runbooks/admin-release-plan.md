@@ -19,6 +19,7 @@ In **Settings → Secrets and variables → Actions → Variables**, set `ADMIN_
 Advance a baseline once the build is available on the public store track you are targeting. iOS defaults to the Nigerian App Store. Set `ADMIN_IOS_STORE_COUNTRY` to a two-letter storefront code if the release targets a different country. Android verifies the live Google Play production track. An upload to TestFlight or Play Console alone is insufficient evidence. If a record is missing, malformed, or the commit is outside the candidate history, that platform reports **Unknown**.
 
 If another region receives an iOS version first, the native fallback stays available until the configured storefront lists the build.
+Apple's public lookup can lag after an approval or storefront change. Confirm the public lookup for the target country before recording the baseline.
 
 Android reads the reconciled `public.mobile_release_gate` row. Row-level security and table grants allow anonymous and authenticated clients to select it. The service role writes it from the verified Play production track through the protected `android-live-build-sync` path.
 
@@ -48,7 +49,7 @@ Once a native release with a captured fingerprint is live and recorded, each eli
 
 The export uses the release environment configured by GitHub. The environment hash is checked by the EAS publish child because that is where `--environment production` can load remote Expo variables and change the resolved configuration.
 
-CI reuses an identical export already live for this runtime. An unavailable or stale baseline, missing token, mismatched fingerprint, or unconfirmed update keeps the native path available. Release tags and manual native runs are unaffected. Look at **Admin Production OTA Gate** in the native release run for the decision.
+CI reuses an identical bundle, assets, and public Expo configuration already live for this runtime, even when its source SHA differs. An unavailable or stale baseline, missing token, mismatched fingerprint, or unconfirmed update keeps the native path available. Release tags and manual native runs still build natively. Only a native `main` push can seed a store baseline. Look at **Admin Production OTA Gate** in the native release run for the decision.
 
 If Expo confirms an update and CI then detects a newer commit or cannot reconfirm store eligibility, the existing update stays live for its runtime. The next eligible release reconciles its own export. CI preserves the native fallback and avoids publishing an automatic rollback directive.
 

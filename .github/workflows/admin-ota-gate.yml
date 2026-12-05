@@ -66,6 +66,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.github/scripts/admin-native-release-gate.mjs
+            /.github/scripts/admin-ota-manifest.mjs
             /.github/scripts/admin-release-plan.mjs
             /apps/mobile-admin/config/eas-update-config.js
             /apps/mobile-admin/config/resolve-app-versions.js
@@ -155,6 +156,7 @@ jobs:
 
       - name: Match the production Expo fingerprint and export
         id: fingerprint
+        shell: bash
         working-directory: apps/mobile-admin
         env:
           NODE_OPTIONS: '--no-strip-types'
@@ -202,6 +204,7 @@ jobs:
           node ../../.github/scripts/publish-admin-ota.mjs fingerprint "$ADMIN_RELEASE_PLATFORM" "$capture"
 
           if grep -qx 'matches=true' "$GITHUB_OUTPUT"; then
+            pnpm exec expo config --json --type public | node ../../.github/scripts/admin-ota-manifest.mjs > "$RUNNER_TEMP/admin-ota-public-extra.sha256"
             pnpm exec expo export --platform "$ADMIN_RELEASE_PLATFORM" --output-dir "$RUNNER_TEMP/admin-ota-export" --dump-assetmap
           fi
 
@@ -240,6 +243,7 @@ jobs:
           ADMIN_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           ADMIN_IOS_STORE_COUNTRY: ${{ vars.ADMIN_IOS_STORE_COUNTRY }}
         run: |
+          export ADMIN_EXPO_PUBLIC_EXTRA_HASH_PATH="$RUNNER_TEMP/admin-ota-public-extra.sha256"
           node ../../.github/scripts/publish-admin-ota.mjs publish "$ADMIN_RELEASE_PLATFORM" \
             "$RUNNER_TEMP/admin-ota-fingerprint.json" "$RUNNER_TEMP/admin-ota-export" \
             "$RUNNER_TEMP/admin-eas-cli/node_modules/.bin/eas"

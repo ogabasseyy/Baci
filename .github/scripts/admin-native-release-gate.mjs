@@ -3,10 +3,10 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ADMIN_IOS_BUNDLE_ID,
-  EAS_UPDATE_URL,
 } from '../../apps/mobile-admin/config/eas-update-config.js';
 import { storeVersionMatchesBuildNumber } from '../../apps/mobile-admin/config/resolve-app-versions.js';
 import adminEasConfig from '../../apps/mobile-admin/eas.json' with { type: 'json' };
+import { getProductionManifest } from './admin-ota-manifest.mjs';
 import { parseStoreBaseline, plan } from './admin-release-plan.mjs';
 
 const fingerprintPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -86,38 +86,6 @@ function matchesNativeReleaseArtifact(platform, store) {
   } catch {
     return false;
   }
-}
-
-function updateDirectiveError() {
-  const error = new Error('Expo production returned an update directive.');
-  error.code = 'EXPO_UPDATE_DIRECTIVE';
-  return error;
-}
-
-async function readManifest(response) {
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().startsWith('multipart/mixed;')) {
-    const manifest = await response.json();
-    if (manifest?.type || manifest?.directive) {
-      throw updateDirectiveError();
-    }
-    return manifest;
-  }
-
-  // EAS uses multipart/mixed with form-data dispositions for the manifest
-  // and directives. Reuse the platform parser and reject rollback directives.
-  const form = await new Response(response.body, {
-    headers: {
-      'content-type': contentType.replace(
-        /^multipart\/mixed/i,
-        'multipart/form-data',
-      ),
-    },
-  }).formData();
-  const manifest = form.get('manifest');
-  if (form.has('directive')) throw updateDirectiveError();
-  if (typeof manifest !== 'string') return null;
-  return JSON.parse(manifest);
 }
 
 export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
@@ -226,24 +194,6 @@ export async function checkCandidate(platform, candidate, storeValue) {
     store.storeBuild,
   );
   return { version, number, runtime: store.runtime };
-}
-
-export async function getProductionManifest(platform, runtime) {
-  const response = await fetch(EAS_UPDATE_URL, {
-    headers: {
-      accept: 'multipart/mixed, application/expo+json, application/json',
-      'expo-channel-name': 'production',
-      'expo-platform': platform,
-      'expo-protocol-version': '1',
-      'expo-runtime-version': runtime,
-    },
-    redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (response.status === 204) return null;
-  if (!response.ok)
-    throw new Error('Expo production manifest could not be checked.');
-  return readManifest(response);
 }
 
 if (import.meta.main && process.argv[2] === 'release-run') {

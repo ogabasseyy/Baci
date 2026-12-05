@@ -3,10 +3,8 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import {
-  checkCandidate,
-  getProductionManifest,
-} from './admin-native-release-gate.mjs';
+import { checkCandidate } from './admin-native-release-gate.mjs';
+import { getProductionManifest, hashPublicExpoExtra } from './admin-ota-manifest.mjs';
 import { parseStoreBaseline } from './admin-release-plan.mjs';
 import { hashAdminOtaEnvironment } from '../../apps/mobile-admin/config/eas-update-config.js';
 
@@ -103,6 +101,7 @@ function matchesArtifact(manifest, runtime, artifact, nativeToken) {
   return (
     !hasNativeAppSecret &&
     manifest?.runtimeVersion === runtime &&
+    hashPublicExpoExtra(manifest.extra?.expoClient?.extra) === artifact.publicExtraHash &&
     updateId.test(manifest.id) &&
     manifest.launchAsset?.hash === artifact.launchHash &&
     Array.isArray(manifest.assets) &&
@@ -207,7 +206,9 @@ if (import.meta.main) {
       matchesFingerprint(store, capture, candidate, platform) &&
       store.runtime === expectedRuntime;
     if (mode === 'publish' && accepted) {
-      const artifact = readExport(directory, platform);
+      const publicExtraHash = readFileSync(process.env.ADMIN_EXPO_PUBLIC_EXTRA_HASH_PATH, 'utf8').trim();
+      if (!/^[0-9a-f]{64}$/.test(publicExtraHash)) throw new Error('Missing public Expo metadata hash.');
+      const artifact = { ...readExport(directory, platform), publicExtraHash };
       accepted =
         Boolean(EXPO_TOKEN) &&
         (await releaseAdminOta({

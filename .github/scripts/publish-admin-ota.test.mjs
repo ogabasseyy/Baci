@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { hashPublicExpoExtra } from './admin-ota-manifest.mjs';
 import {
   easPublishEnvironment,
   matchesFingerprint,
@@ -16,12 +17,14 @@ const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const runtime = '2.0.639-sdk58-rn0880';
 const fingerprint = 'b'.repeat(40);
 const store = { runtime, fingerprint, storeBuild: '2.0.639 (639)' };
-const artifact = { launchHash: 'bundle', assetHashes: ['asset'] };
+const publicExtra = { posthogHost: 'https://example.invalid' };
+const artifact = { launchHash: 'bundle', assetHashes: ['asset'], publicExtraHash: hashPublicExpoExtra(publicExtra) };
 const matchingManifest = {
   id,
   runtimeVersion: runtime,
   launchAsset: { hash: 'bundle' },
   assets: [{ hash: 'asset' }],
+  extra: { expoClient: { extra: publicExtra } },
 };
 const receipt = [
   { id, runtimeVersion: runtime, platform: 'ios', gitCommitHash: candidate },
@@ -140,6 +143,14 @@ test('an already-live export does not publish again', async () => {
   assert.deepEqual(result.calls, []);
 });
 
+test('does not reuse an identical bundle with differing live Expo config', async () => {
+  const old = { ...matchingManifest, extra: { expoClient: { extra: { posthogHost: 'https://other.invalid' } } } };
+  const manifests = [old, matchingManifest];
+  const result = release({ getManifest: async () => manifests.shift() });
+  assert.equal(await result.result, true);
+  assert.deepEqual(result.calls, ['publish']);
+});
+
 test('does not confuse repeated manifest asset entries with the exported list', async () => {
   const duplicate = {
     ...matchingManifest,
@@ -157,7 +168,7 @@ test('does not reuse matching bytes from any native plugin exposing an app secre
   ]) {
     const legacy = {
       ...matchingManifest,
-      extra: { expoClient: { plugins: [plugin] } },
+      extra: { expoClient: { extra: publicExtra, plugins: [plugin] } },
     };
     const manifests = [legacy, matchingManifest];
     const result = release({ getManifest: async () => manifests.shift() });
@@ -170,7 +181,7 @@ test('refuses the native SDK token anywhere in public manifest metadata', async 
   const nativeToken = 'fixture-sdk-"value"';
   const legacy = {
     ...matchingManifest,
-    extra: { integration: { config: [nativeToken] } },
+    extra: { ...matchingManifest.extra, integration: { config: [nativeToken] } },
   };
   const manifests = [legacy, matchingManifest];
   const result = release({
@@ -230,38 +241,6 @@ test('a lost publish response can be reconciled by the exact live export without
   });
   assert.equal(await result.result, true);
   assert.equal(publishes, 1);
-});
-
-test('production rollback directives stop OTA publication', async (t) => {
-  const { getProductionManifest } = await import(
-    './admin-native-release-gate.mjs'
-  );
-  const directive = {
-    type: 'rollBackToEmbedded',
-    parameters: { commitTime: '2026-12-05' },
-  };
-  const form = new FormData();
-  form.append('directive', JSON.stringify(directive));
-  const multipart = new Response(form);
-  const responses = [
-    Response.json(directive),
-    new Response(multipart.body, {
-      headers: {
-        'content-type': multipart.headers
-          .get('content-type')
-          .replace('multipart/form-data', 'multipart/mixed'),
-      },
-    }),
-  ];
-  t.mock.method(globalThis, 'fetch', async () => responses.shift());
-  await assert.rejects(
-    () => getProductionManifest('ios', runtime),
-    /directive/,
-  );
-  await assert.rejects(
-    () => getProductionManifest('ios', runtime),
-    /directive/,
-  );
 });
 
 test('a confirmed export cannot skip the native build if the candidate became stale', async () => {

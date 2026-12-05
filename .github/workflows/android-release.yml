@@ -20,6 +20,7 @@ on:
       - '.github/workflows/android-release.yml'
       - '.github/workflows/admin-ota-gate.yml'
       - '.github/scripts/admin-native-release-gate.mjs'
+      - '.github/scripts/admin-ota-manifest.mjs'
       - '.github/scripts/admin-release-plan.mjs'
       - '.github/scripts/publish-admin-ota.mjs'
       - '.github/scripts/record-admin-native-fingerprint.mjs'

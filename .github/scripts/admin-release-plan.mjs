@@ -8,7 +8,7 @@ const adminSource =
   /^apps\/mobile-admin\/(app|components|constants|context|hooks|lib|schemas|services|stores|types|utils)\/.+\.[jt]sx?$/;
 // Keep test-only paths aligned with the mobile-admin Metro block list.
 const adminTests =
-  /^apps\/mobile-admin\/(?:.*\.(?:test|spec)\.tsx?$|(?:.*\/)?(?:__tests__\/|(?:vitest\.config\.ts|jest\.config\.js)$))/;
+  /^apps\/mobile-admin\/(?:.*\.(?:test|spec)\.(?:[jt]sx?|[cm][jt]s)$|(?:.*\/)?(?:__tests__\/|(?:vitest\.config\.ts|jest\.config\.js)$))/;
 const nativeInputs =
   /^(apps\/mobile-admin\/|packages\/(shared|tiktok-business)\/|patches\/)/;
 // The production workflows watch these shared inputs on main. Report-only
@@ -23,6 +23,7 @@ const workspaceInputs = new Set([
   '.github/scripts/record-admin-native-fingerprint.mjs',
   '.github/scripts/admin-release-plan.mjs',
   '.github/scripts/admin-native-release-gate.mjs',
+  '.github/scripts/admin-ota-manifest.mjs',
   '.github/scripts/publish-admin-ota.mjs',
   '.github/workflows/admin-ota-gate.yml',
 ]);

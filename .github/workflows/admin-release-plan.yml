@@ -23,6 +23,7 @@ on:
       - '.github/scripts/expoAndroidGradleFixes.js'
       - '.github/scripts/patch-hermes-gradle.mjs'
       - '.github/scripts/admin-native-release-gate*.mjs'
+      - '.github/scripts/admin-ota-manifest*.mjs'
       - '.github/scripts/admin-release-plan*.mjs'
       - '.github/scripts/record-admin-native-fingerprint*.mjs'
       - '.github/scripts/publish-admin-ota*.mjs'
@@ -54,6 +55,7 @@ on:
       - '.github/scripts/expoAndroidGradleFixes.js'
       - '.github/scripts/patch-hermes-gradle.mjs'
       - '.github/scripts/admin-native-release-gate*.mjs'
+      - '.github/scripts/admin-ota-manifest*.mjs'
       - '.github/scripts/admin-release-plan*.mjs'
       - '.github/scripts/record-admin-native-fingerprint*.mjs'
       - '.github/scripts/publish-admin-ota*.mjs'
@@ -85,6 +87,8 @@ jobs:
             /.github/scripts/admin-native-release-gate.mjs
             /.github/scripts/admin-native-release-gate.test.mjs
             /.github/scripts/admin-native-release-gate-workflow.test.mjs
+            /.github/scripts/admin-ota-manifest.mjs
+            /.github/scripts/admin-ota-manifest.test.mjs
             /.github/scripts/record-admin-native-fingerprint.mjs
             /.github/scripts/record-admin-native-fingerprint.test.mjs
             /.github/scripts/publish-admin-ota.mjs
@@ -112,6 +116,7 @@ jobs:
           .github/scripts/admin-release-plan.test.mjs
           .github/scripts/admin-native-release-gate.test.mjs
           .github/scripts/admin-native-release-gate-workflow.test.mjs
+          .github/scripts/admin-ota-manifest.test.mjs
           .github/scripts/publish-admin-ota.test.mjs
           .github/scripts/publish-admin-ota-config.test.mjs
           .github/scripts/record-admin-native-fingerprint.test.mjs

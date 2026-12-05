@@ -3,6 +3,7 @@ import { logger } from '@/lib/logger';
 import { confirmQuizAdmissionLaunch } from '@/lib/quiz/confirm-quiz-admission-launch';
 import { quizArchiveLaunchApprovalRequired } from '@/lib/quiz/quiz-archive-launch-approval';
 import { syncMerchantQuizEventsSnapshotToEdge } from '@/lib/quiz/quiz-edge-events-snapshot';
+import { pendingEdgeProvisioning } from '@/lib/quiz/quiz-edge-provision-response';
 import {
   merchantQuizActivationRequestSchema,
   merchantQuizActivationV2RequestSchema,
@@ -91,6 +92,15 @@ export async function POST(request: NextRequest) {
       supabase: context.supabase,
     });
     if (!launched.ok) {
+      if (launched.code === pendingEdgeProvisioning.code) {
+        return NextResponse.json(
+          { code: launched.code, error: launched.message },
+          {
+            status: 503,
+            headers: { 'Cache-Control': 'no-store', 'Retry-After': '5' },
+          }
+        );
+      }
       return NextResponse.json(
         { code: launched.code, error: launched.message },
         {

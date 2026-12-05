@@ -76,6 +76,16 @@ test('fingerprints the exact exported launch bundle and assets for the requested
     assetHashes: [digest('checked-in image')],
   });
   assert.throws(() => readExport(dir, 'android'));
+  const withoutAssets = metadata('bundle.hbc');
+  delete withoutAssets.fileMetadata.ios.assets;
+  writeFileSync(join(dir, 'metadata.json'), JSON.stringify(withoutAssets));
+  assert.deepEqual(readExport(dir, 'ios'), {
+    launchHash: digest('compiled bundle'),
+    assetHashes: [],
+  });
+  withoutAssets.fileMetadata.ios.assets = 'malformed';
+  writeFileSync(join(dir, 'metadata.json'), JSON.stringify(withoutAssets));
+  assert.throws(() => readExport(dir, 'ios'));
   writeFileSync(
     join(dir, 'metadata.json'),
     JSON.stringify(metadata('../bundle.hbc')),

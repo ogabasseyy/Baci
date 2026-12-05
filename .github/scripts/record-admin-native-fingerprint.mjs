@@ -1,9 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+function fail(code, message) {
+  writeSync(2, `${message}\n`);
+  process.exit(code);
+}
 
 const [platform, output] = process.argv.slice(2);
 if (!['ios', 'android'].includes(platform) || !output) {
@@ -25,12 +30,13 @@ if (
   !/^[1-9][0-9]*$/.test(number ?? '') ||
   updates.requestHeaders?.['expo-channel-name'] !== 'production'
 ) {
-  throw new Error(
+  fail(
+    2,
     'Fingerprint capture requires the production runtime and release build number.',
   );
 }
 if (!version.endsWith(`.${number}`)) {
-  throw new Error('The store version patch must equal the release build number.');
+  fail(3, 'The store version patch must equal the release build number.');
 }
 
 // Load the SDK's pinned fingerprint dependency even with pnpm's isolated layout.
@@ -47,12 +53,17 @@ if (platform === 'ios' && process.env.ADMIN_TIKTOK_APP_ID?.trim() && tiktokToken
     reasons: ['Admin iOS native TikTok configuration'],
   });
 }
-const fingerprint = await createProjectHashAsync(root, {
-  platforms: [platform],
-  extraSources,
-});
+let fingerprint;
+try {
+  fingerprint = await createProjectHashAsync(root, {
+    platforms: [platform],
+    extraSources,
+  });
+} catch {
+  fail(4, 'The Expo SDK could not hash the project.');
+}
 if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(fingerprint)) {
-  throw new Error('Expo did not return a usable fingerprint.');
+  fail(5, 'Expo did not return a usable fingerprint.');
 }
 const gitRev = (ref) =>
   execFileSync('git', ['rev-parse', ref], { encoding: 'utf8' }).trim();

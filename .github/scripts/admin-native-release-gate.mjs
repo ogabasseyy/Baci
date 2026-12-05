@@ -53,6 +53,8 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
   const options = { redirect: 'error', signal: AbortSignal.timeout(10_000) };
 
   if (platform === 'ios') {
+    // Nigeria is the production storefront this gate tracks. Another region
+    // cannot confirm that this rollout reached the target storefront.
     const response = await fetch(
       'https://itunes.apple.com/lookup?id=6757810806&country=ng',
       options,

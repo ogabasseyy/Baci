@@ -45,6 +45,10 @@ export function readExport(directory, platform) {
   ) {
     throw new Error('The Expo export does not match the requested platform.');
   }
+  const assets = info.assets ?? [];
+  if (!Array.isArray(assets)) {
+    throw new Error('The Expo export metadata has an invalid asset list.');
+  }
 
   const hashFile = (path) => {
     const file = realpathSync(resolve(root, path));
@@ -61,7 +65,7 @@ export function readExport(directory, platform) {
   };
   return {
     launchHash: hashFile(info.bundle),
-    assetHashes: sortedHashes(info.assets.map((asset) => hashFile(asset.path))),
+    assetHashes: sortedHashes(assets.map((asset) => hashFile(asset.path))),
   };
 }
 

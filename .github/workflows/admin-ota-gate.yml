@@ -154,9 +154,19 @@ jobs:
             printf '%s' "$ANDROID_FIREBASE" | base64 -d > google-services.json
           fi
           capture="$RUNNER_TEMP/admin-ota-fingerprint.json"
-          if ! node ../../.github/scripts/record-admin-native-fingerprint.mjs "$ADMIN_RELEASE_PLATFORM" "$capture" >/dev/null 2>&1; then
-            echo '::warning::Expo fingerprint calculation failed. Native build required.'
-            echo 'Expo fingerprint calculation failed. Native build required.' >> "$GITHUB_STEP_SUMMARY"
+          # Use stable error codes so Expo cannot log evaluated private config.
+          capture_status=0
+          node ../../.github/scripts/record-admin-native-fingerprint.mjs "$ADMIN_RELEASE_PLATFORM" "$capture" >/dev/null 2>&1 || capture_status=$?
+          if [ "$capture_status" -ne 0 ]; then
+            case "$capture_status" in
+              2) reason='Production runtime or release build number missing' ;;
+              3) reason='Store version patch and build number differ' ;;
+              4) reason='The Expo SDK could not hash the project' ;;
+              5) reason='Expo returned an invalid fingerprint' ;;
+              *) reason='The fingerprint process could not prepare or write its result' ;;
+            esac
+            echo "::warning::$reason. Native build required."
+            echo "$reason. Native build required." >> "$GITHUB_STEP_SUMMARY"
             echo 'matches=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi

@@ -224,11 +224,8 @@ export async function POST(request: NextRequest) {
       { headers }
     );
   } catch (failure) {
-    logOxygenActionFailure(
-      input.submission.command.action,
-      input.submission.workflowId,
-      failure
-    );
+    const { workflowId, command } = input.submission;
+    logOxygenActionFailure(command.action, workflowId, failure);
     if (
       failure instanceof OxygenActiveLoanPreflightError ||
       failure instanceof OxygenActionPreflightError

@@ -86,7 +86,7 @@ describe('OgabasseyPdpProductResourceHints', () => {
     // `<source type="image/avif">` requests — never the poisonable `format=auto`
     // body (Cloudflare Free ignores Vary: Accept).
     const avifPreloadHref =
-      '/cdn-image/width=750,quality=35,format=avif/core-assets/products/lenovo-legion.avif';
+      'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/products/lenovo-legion.avif';
     const html = renderToStaticMarkup(
       createElement(OgabasseyPdpProductResourceHints, { src: productImage })
     );
@@ -108,14 +108,14 @@ describe('OgabasseyPdpProductResourceHints', () => {
         fetchPriority: 'high',
         imageSizes: OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
         imageSrcSet: expect.stringContaining(
-          '/cdn-image/width=750,quality=35,format=avif/core-assets/products/lenovo-legion.avif 750w'
+          'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/products/lenovo-legion.avif 750w'
         ),
         type: 'image/avif',
       })
     );
     const { options } = getPreloadCall(0);
     expect(options).not.toHaveProperty('media');
-    expect(options.imageSrcSet).toContain('/cdn-image/width=');
+    expect(options.imageSrcSet).toContain('/image/width=');
     expect(options.imageSrcSet).toContain('quality=35');
     expect(options.imageSrcSet).toContain('format=avif');
     expect(options.imageSrcSet).not.toContain('format=auto');
@@ -137,7 +137,7 @@ describe('OgabasseyPdpProductResourceHints', () => {
       expect.objectContaining({
         imageSizes: OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
         imageSrcSet: expect.stringContaining(
-          '/cdn-image/width=750,quality=35,format=avif/core-assets/products/z-fold-7-jet-black.avif 750w'
+          'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/products/z-fold-7-jet-black.avif 750w'
         ),
         type: 'image/avif',
       })

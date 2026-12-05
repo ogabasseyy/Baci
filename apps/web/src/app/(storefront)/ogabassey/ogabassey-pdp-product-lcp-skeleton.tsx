@@ -57,7 +57,6 @@ export function OgabasseyPdpProductLcpSkeleton({
   const { avifSource, imgProps } = getOgabasseyImageFormatProps({
     alt: productImageAlt,
     fill: true,
-    preferSameOriginAvif: true,
     minSrcSetWidth: OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
     priority: true,
     quality: OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,

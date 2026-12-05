@@ -27,7 +27,7 @@ describe('product image hints in streamed response headers', () => {
     );
     expect(link).toContain(`<${OGABASSEY_CDN_ORIGIN}>; rel=preconnect`);
     expect(link).not.toContain('rel=preload');
-    expect(html).toContain('imageSrcSet="/cdn-image/');
+    expect(html).toContain('imageSrcSet=');
     expect(html).toContain('type="image/avif"');
   });
 

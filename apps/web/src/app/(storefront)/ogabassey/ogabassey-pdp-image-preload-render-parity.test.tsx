@@ -31,21 +31,6 @@ import { preloadOgabasseyPdpProductResources } from './ogabassey-pdp-product-res
 const CDN_PRODUCT_IMAGE =
   'https://cdn.ogabassey.com/core-assets/products/z-fold-7.avif';
 
-/** Case-insensitive extraction of the AVIF `<source>`'s srcset from markup. */
-function extractAvifSourceSrcSet(markup: string): string {
-  const match = markup.match(
-    /<source[^>]*type="image\/avif"[^>]*\ssrcset="([^"]*)"/i
-  );
-  // React may serialize the attributes in either order — try the reverse too.
-  if (match?.[1]) {
-    return match[1];
-  }
-  const reverse = markup.match(
-    /<source[^>]*\ssrcset="([^"]*)"[^>]*type="image\/avif"/i
-  );
-  return reverse?.[1] ?? '';
-}
-
 describe('OgaBassey PDP image preload-vs-render parity', () => {
   beforeEach(() => {
     preloadMock.mockClear();
@@ -59,22 +44,35 @@ describe('OgaBassey PDP image preload-vs-render parity', () => {
         fallbackImage={CDN_PRODUCT_IMAGE}
       />
     );
-    const renderedAvifSrcSet = extractAvifSourceSrcSet(markup);
 
     // PRELOAD side: the resource-hint the shell emits for the same image.
     preloadOgabasseyPdpProductResources({ src: CDN_PRODUCT_IMAGE });
     expect(preloadMock).toHaveBeenCalledTimes(1);
-    const [, options] = preloadMock.mock.calls[0] as [
+    const [href, options] = preloadMock.mock.calls[0] as [
       string,
-      { imageSrcSet?: string; type?: string },
+      { imageSizes?: string; imageSrcSet?: string; type?: string },
     ];
     const preloadedAvifSrcSet = options.imageSrcSet ?? '';
 
     // Both sides must be non-empty explicit AVIF, and byte-identical.
-    expect(renderedAvifSrcSet).toMatch(/^\/cdn-image\//);
-    expect(markup).toMatch(
-      /<img[^>]+srcSet="https:\/\/cdn\.ogabassey\.com\/image\//i
-    );
+    // A storefront-relative photo would route cache misses through a function.
+    const picture = new DOMParser().parseFromString(markup, 'text/html');
+    const source = picture.querySelector('source[type="image/avif"]');
+    const renderedAvifSrcSet = source?.getAttribute('srcset') ?? '';
+    const fallback = picture.querySelector('img');
+    expect(source?.getAttribute('sizes')).toBe(options.imageSizes);
+    const cdn = new URL(CDN_PRODUCT_IMAGE).origin;
+    expect(new URL(href).origin).toBe(cdn);
+    expect(new URL(fallback?.getAttribute('src') ?? '').origin).toBe(cdn);
+    for (const set of [
+      renderedAvifSrcSet,
+      fallback?.getAttribute('srcset') ?? '',
+    ]) {
+      for (const candidate of set.split(/,\s+/)) {
+        const [url] = candidate.trim().split(/\s+/);
+        expect(new URL(url).origin).toBe(cdn);
+      }
+    }
     expect(renderedAvifSrcSet).toContain('format=avif');
     expect(options.type).toBe('image/avif');
     expect(preloadedAvifSrcSet).toBe(renderedAvifSrcSet);

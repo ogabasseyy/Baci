@@ -7,10 +7,12 @@ import {
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
 import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
-import { isOgabasseyCdnImageUrl } from '@/lib/ogabassey-cdn-image-url';
+import {
+  isOgabasseyCdnImageUrl,
+  rewriteOgabasseyTransformUrlFormat,
+} from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
 import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
-import { getOgabasseyAvifCandidateUrl } from '@/lib/ogabassey-same-origin-hero-url';
 import { getOgabasseyImagePreloadType } from './ogabassey-image-preload-type';
 
 type ProductResourceHintInput = {
@@ -50,7 +52,6 @@ function preloadOgabasseyPdpHeroImage(
   } = getOgabasseyImageFormatProps({
     alt: '',
     fill: true,
-    preferSameOriginAvif: true,
     minSrcSetWidth: OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
     quality: OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
     sizes: OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
@@ -71,7 +72,7 @@ function preloadOgabasseyPdpHeroImage(
   // `image/avif` source, so the hint must too (candidate + type parity → one
   // deduped fetch). `null` twins mean a non-CDN image with no AVIF tier: fall
   // back to preloading the decodable fallback for everyone.
-  const avifHref = getOgabasseyAvifCandidateUrl(fallbackHref, true);
+  const avifHref = rewriteOgabasseyTransformUrlFormat(fallbackHref, 'avif');
   if (avifHref && avifSource) {
     preload(avifHref, {
       as: 'image',
@@ -103,8 +104,8 @@ export function preloadOgabasseyPdpProductResources({
     return;
   }
 
-  // The JPEG/PNG fallback and ineligible images still use the CDN. Advertise
-  // its connection from the streamed response, even without edge early hints.
+  // The prerendered response may contain only React's Link headers. Preserve
+  // the connection hint even when this document is served without edge 103s.
   if (isOgabasseyCdnImageUrl(src)) {
     preconnect(OGABASSEY_CDN_ORIGIN);
   }

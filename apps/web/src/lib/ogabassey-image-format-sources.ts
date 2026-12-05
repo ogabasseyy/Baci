@@ -1,7 +1,7 @@
 import { getImageProps } from 'next/image';
+import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
 import { boundImageFormatImgProps } from '@/lib/ogabassey-image-srcset-bounds';
-import { getOgabasseyAvifCandidateUrl } from '@/lib/ogabassey-same-origin-hero-url';
 import {
   isLocalPlaceholderImageSrc,
   resolveRenderablePlaceholderSrc,
@@ -46,8 +46,6 @@ export type OgabasseyImageFormatPropsInput = Omit<
    * `maxSrcSetWidth`.
    */
   minSrcSetWidth?: number;
-  /** The first product photo can reuse the document connection. Its fallback stays on the CDN. */
-  preferSameOriginAvif?: boolean;
 };
 
 export interface OgabasseyAvifSourceProps {
@@ -72,8 +70,7 @@ export interface OgabasseyImageFormatProps {
  * shred each URL and yield no AVIF tier at all.
  */
 export function buildOgabasseyAvifSrcSet(
-  srcSet: string | null | undefined,
-  preferSameOrigin = false
+  srcSet: string | null | undefined
 ): string | null {
   if (!srcSet) {
     return null;
@@ -86,7 +83,7 @@ export function buildOgabasseyAvifSrcSet(
       return null;
     }
     const [url, ...descriptors] = trimmed.split(/\s+/);
-    const avifUrl = getOgabasseyAvifCandidateUrl(url, preferSameOrigin);
+    const avifUrl = rewriteOgabasseyTransformUrlFormat(url, 'avif');
     if (!avifUrl) {
       return null;
     }
@@ -105,12 +102,7 @@ export function buildOgabasseyAvifSrcSet(
 export function getOgabasseyImageFormatProps(
   input: OgabasseyImageFormatPropsInput
 ): OgabasseyImageFormatProps {
-  const {
-    maxSrcSetWidth,
-    minSrcSetWidth,
-    preferSameOriginAvif,
-    ...imageInput
-  } = input;
+  const { maxSrcSetWidth, minSrcSetWidth, ...imageInput } = input;
   const isLocalPlaceholder = isLocalPlaceholderImageSrc(imageInput.src);
   const normalizedImageInput = isLocalPlaceholder
     ? {
@@ -130,10 +122,7 @@ export function getOgabasseyImageFormatProps(
     Boolean(imageInput.overrideSrc)
   );
 
-  const avifSrcSet = buildOgabasseyAvifSrcSet(
-    imgProps.srcSet,
-    preferSameOriginAvif
-  );
+  const avifSrcSet = buildOgabasseyAvifSrcSet(imgProps.srcSet);
 
   return {
     avifSource: avifSrcSet

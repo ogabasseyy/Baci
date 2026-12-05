@@ -9,7 +9,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
 const IPHONE = /\biphones?\b/i;
 const EXPLANATION =
-  /^(?:why\b|what (?:does|affects|causes|should)\b|how (?:does|can|do)\b|(?:is|would)\b[^?]*\d+\s*(?:%|percent\b))/i;
+  /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(?:explain\b|tell me (?:why|how)\b|why\b|what (?:does|affects|causes|should)\b|how (?:does|can|do)\b|(?:is|would)\b[^?]*\d+\s*(?:%|percent\b))/i;
 const FOLLOW_UP =
   /\b(?:it|its|this|that|one)\b|^(?:(?:the )?battery[ -]+health[?!.\s]*$|and\b|what about\b)/i;
 
@@ -35,7 +35,7 @@ export function readUsedIphoneBatteryGuidance(
     prior?.targets.length === 1 &&
     (named
       ? named.model === previous?.model.toLowerCase()
-      : FOLLOW_UP.test(question));
+      : intent === 'requirement' || FOLLOW_UP.test(question));
   const explicit = IPHONE.test(question);
   if (
     new Set(models.map(({ model }) => model)).size > 1 ||

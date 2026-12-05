@@ -9,6 +9,9 @@ const SHOPPING_CUE =
   /\b(?:show|find|carry|buy|sell|want|need|require|looking for|do you have)\b/i;
 const MANDATORY_SELECTION =
   /(?:^|[.!?;]\s*)(?:and\s+)?(?:(?:i|we|it|they|both|(?:this|that|the) (?:one|phone)|(?:the )?(?:first|second|former|latter)(?: (?:one|phone|model|option))?)\s+(?:must|(?:has|have|needs?) to)|must\s+(?:have|be))\s+[^.!?;]{0,30}$/i;
+const ATTRIBUTE_SUBJECT =
+  /(?:^|[.!?;,:]\s*)(?:and\s+)?(?:(?:the|its|their)\s+)?$/i;
+const MANDATORY_VALUE = /^\s+(?:must|(?:has|needs)\s+to)\s+(?:be|stay)\b/i;
 
 export function readBatteryHealthIntent(text: string) {
   const mention = BATTERY_HEALTH.exec(text);
@@ -24,6 +27,8 @@ export function readBatteryHealthIntent(text: string) {
     /^\s*(?:(?:a|an|the|apple)\s+)*$/i.test(prefix.slice(0, model.start));
   const selection = SELECTION.test(before);
   return MANDATORY_SELECTION.test(prefix.trimStart()) ||
+    (MANDATORY_VALUE.test(after) &&
+      ATTRIBUTE_SUBJECT.test(prefix.trimStart())) ||
     (SHOPPING_CUE.test(before) && (selection || threshold)) ||
     (namedSelection && selection && threshold)
     ? 'requirement'

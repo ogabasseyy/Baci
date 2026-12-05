@@ -87,6 +87,28 @@ it.each([
   ]);
 });
 
+it('keeps a no-more-than ceiling inclusive and suppresses over-budget cards', async () => {
+  for (const price of [500000, 500001]) {
+    const reply = await answerPhoneShopping({
+      messages: [user('Show me an iPhone 16 no more than ₦500k')],
+      currency: 'NGN',
+      search: async () => [{ ...expensivePhone, price }],
+      inspect: async (slug) => ({
+        name: expensivePhone.name,
+        slug,
+        currency: 'NGN',
+        price,
+        availability: 'in_stock',
+        variants: [],
+      }),
+    });
+    expect(reply).not.toBeNull();
+    expect(
+      reply?.events.flatMap(({ products }) => products.map(({ id }) => id))
+    ).toEqual(price === 500000 ? ['iphone'] : []);
+  }
+});
+
 it.each([
   'What is the capital of Ghana?',
   'Tell me more about Ghana',

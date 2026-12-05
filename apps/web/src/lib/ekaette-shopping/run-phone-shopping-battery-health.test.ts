@@ -77,6 +77,8 @@ it.each([
 
 it.each([
   'What does battery health mean on an iPhone 14 Pro Max?',
+  'Can you explain why battery health drops on a used iPhone 14 Pro Max?',
+  'Could you please tell me how battery health changes on a used iPhone 14 Pro Max?',
   'What should I check besides battery health when buying a used iPhone 14 Pro Max?',
   'What are the red flags, including battery health, on a used iPhone 14 Pro Max?',
   'Is 85% battery health good for a used iPhone 14 Pro Max?',
@@ -161,7 +163,11 @@ it('never uses a typical range to certify a minimum battery requirement', async 
   expect(turn?.reply.events).toEqual([]);
 });
 
-it('carries a mandatory battery-health follow-up into the next price check', async () => {
+it.each([
+  'It must have battery health above 90%',
+  'Battery health must be above 90%',
+  'Battery health must be below 100%',
+])('carries a mandatory battery-health follow-up into the next price check: %s', async (question) => {
   const prior: ShoppingState = {
     version: 1,
     targets: [
@@ -174,9 +180,7 @@ it('carries a mandatory battery-health follow-up into the next price check', asy
     ],
     budget: { amount: 800000, currency: 'NGN', exclusive: false },
   };
-  const requirement = await ask('It must have battery health above 90%', {
-    prior,
-  });
+  const requirement = await ask(question, { prior });
   expect(requirement?.reply.text).toContain(
     'can’t confirm that a unit meets your battery health requirement'
   );

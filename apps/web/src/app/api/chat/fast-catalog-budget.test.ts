@@ -32,6 +32,30 @@ describe('fast catalog budget analysis', () => {
     expect(result.price).toEqual({ amount: 500_000, exclusive: false });
     expect(result.searchText.trim()).toBe('an iPhone 15?');
   });
+  it.each([
+    'no more than',
+    'not more than',
+  ])('applies an inclusive ceiling phrased as %s', (phrase) => {
+    const result = analyzeFastCatalogBudget(
+      `Show an iPhone 15 ${phrase} ₦500k`,
+      'NGN'
+    );
+    expect(result.price).toEqual({ amount: 500_000, exclusive: false });
+    expect(result.searchText.trim()).toBe('Show an iPhone 15');
+  });
+
+  it.each([
+    'Battery health must be below 100%',
+    'iPhone 15 with no more than 128 GB',
+    'iPhone 15 with at most 128GB',
+  ])('keeps non-money limits in the product request: %s', (text) => {
+    expect(analyzeFastCatalogBudget(text, 'NGN')).toMatchObject({
+      hasBudget: false,
+      invalid: false,
+      searchText: text,
+    });
+  });
+
   it('uses the same attached-currency span for the limit and product query', () => {
     const result = analyzeFastCatalogBudget('Naira charger under 500k naira');
     expect(result.price).toEqual({ amount: 500_000, exclusive: true });

@@ -26,7 +26,7 @@ const COMPARE =
   /\b(?:compare|comparison|versus|vs\.?|better|cheaper|difference|between|over|both)\b/i;
 const MULTIPLE_REFERENTS = /\b(?:both|them|those|which|either)\b/i;
 const BUDGET_REFINEMENT =
-  /\b(?:under|below|within|up to|at most|afford|budget)\b/i;
+  /\b(?:under|below|within|up to|at most|(?:no|not) more than|afford|budget)\b/i;
 const REFERENCE =
   /\b(?:that|this|it|those|them|ones?|first|second|former|latter|both)\b/i;
 const DETAIL =

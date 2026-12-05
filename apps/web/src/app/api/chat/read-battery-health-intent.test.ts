@@ -16,6 +16,9 @@ it.each([
   ['Does it have to have 90% battery health to work?', 'question'],
   ['Must it have battery health above 90% to work?', 'question'],
   ['Must have battery health above 90%', 'requirement'],
+  ['Battery health must be above 90%', 'requirement'],
+  ['Its battery health needs to be above 90%', 'requirement'],
+  ['Can you check whether battery health has to be above 90%?', 'question'],
   ['How long does the battery last?', undefined],
 ])('separates a battery health question from a purchase requirement in %s', (text, intent) => {
   expect(readBatteryHealthIntent(text)).toBe(intent);

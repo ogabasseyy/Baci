@@ -11,11 +11,11 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { referencesPreviousComparison } from './references-previous-comparison';
 
 const REFERENCED_CEILING =
-  /\b(first|second|former|latter)(?:\s+(?:one|phone|option|model))?(?:\s*[,;:]\s*|\s+)(?:(?:keep|cap|limit)\s+(?:it\s+)?|(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?=under\b|below\b|within\b|up to\b|less than\b|at most\b|no more than\b)/gi;
+  /\b(first|second|former|latter)(?:\s+(?:one|phone|option|model))?(?:\s*[,;:]\s*|\s+)(?:(?:keep|cap|limit)\s+(?:it\s+)?|(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?=under\b|below\b|within\b|up to\b|less than\b|at most\b|(?:no|not) more than\b)/gi;
 const EXPLICIT_TARGET_SCOPE =
   /\b(?:for|on|keep|cap|limit)\s+(?:the\s+)?(first|second|former|latter)\b/gi;
 const NAMED_CEILING =
-  /^\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?:under|below|within|up to|less than|at most|no more than)\b/i;
+  /^\s+(?:(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?:under|below|within|up to|less than|at most|(?:no|not) more than)\b/i;
 const KEEP_OTHER_TARGET =
   /\b(?:keep|leave)\s+(?:the\s+)?(?:first|second|former|latter)(?:\s+(?:one|phone|model|option))?\s+(?:as before|as is|unchanged)\b/i;
 

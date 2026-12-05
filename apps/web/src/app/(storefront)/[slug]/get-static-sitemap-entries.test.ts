@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { IMEI_DOCUMENT_CACHE_POLICY } from '@/config/imei-document-cache-policy';
 import { getStaticSitemapEntries } from './get-static-sitemap-entries';
 
 describe('getStaticSitemapEntries', () => {
@@ -109,6 +110,23 @@ describe('getStaticSitemapEntries', () => {
         .filter(({ url }) => url.includes('/imei-check'))
         .every(({ lastModified }) => lastModified === undefined)
     ).toBe(true);
+
+    // The release purge discovers HTML through this sitemap. Its IMEI URLs
+    // must cover every page eligible for Cloudflare caching.
+    expect(
+      withOgabasseyTemplate
+        .map(({ url }) => new URL(url))
+        .filter(
+          ({ pathname }) =>
+            pathname === '/imei-check' || pathname.startsWith('/imei-check/')
+        )
+        .map(({ href }) => href)
+        .sort()
+    ).toEqual(
+      [...IMEI_DOCUMENT_CACHE_POLICY.paths]
+        .map((path) => `https://${IMEI_DOCUMENT_CACHE_POLICY.hostname}${path}`)
+        .sort()
+    );
 
     const withOtherTemplateMerchant = getStaticSitemapEntries({
       merchant: {

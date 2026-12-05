@@ -20,11 +20,9 @@ export {
   resolveEligibleWebStorefrontDeliveryMethod,
   type WebStorefrontDeliveryMethod,
 } from './delivery-method-eligibility';
-export {
-  getEkaetteManufacturerDomain,
-  isEkaetteManufacturerHost,
-} from './ekaette-manufacturer-domains';
+export { getEkaetteManufacturerDomain } from './ekaette-manufacturer-domains';
 export { formatEkaetteReplyText } from './format-ekaette-reply-text';
+export { isEkaetteManufacturerHost } from './is-ekaette-manufacturer-host';
 export { isStorefrontShoppingAcknowledgement } from './is-storefront-shopping-acknowledgement';
 export {
   effectiveLaunchPins,

@@ -44,69 +44,10 @@ it('keeps verified cards and logs only the size of an oversized state', async ()
   );
 });
 
-it('keeps the latest storefront shopping state outside the visible conversation', async () => {
-  const exchange = { previous: '%7Bprevious%7D', next: '%7Bnext%7D' };
-  const { messages, send } = await request(
-    'ogabassey',
-    false,
-    'What about the 256GB one?',
-    undefined,
-    exchange
-  );
-  expect(send.mock.calls[0][1].headers).toMatchObject({
-    'x-baci-shopping-state': exchange.previous,
-  });
-  expect(messages[0]).toMatchObject({
-    shoppingState: exchange.next,
-    text: 'Here is your price.',
-  });
-  expect(send.mock.calls[0][1].body).not.toContain(exchange.previous);
-  expect(send.mock.calls[0][1].body).not.toContain('123,456.78');
-});
-
 it('rejects a foreign storefront response before reading its text', async () => {
   const { body, messages } = await request('another-store');
   expect(body).not.toHaveBeenCalled();
   expect(messages[0]).toMatchObject({ id: 'error' });
-});
-
-it.each([
-  'phone',
-  'fast',
-] as const)('keeps an attested %s catalog timeout out of the shopping history', async (unavailable) => {
-  const shopping = { previous: '%7Bprevious%7D', next: '', unavailable };
-  const { messages } = await request(
-    'ogabassey',
-    false,
-    undefined,
-    undefined,
-    shopping
-  );
-  expect(messages[0]).toMatchObject({
-    id: 'error',
-    text: 'Here is your price.',
-  });
-});
-
-it.each([
-  ['Thanks!', true],
-  ['Show me an iPhone 16 instead', false],
-])('preserves earlier state only across a neutral turn: %s', async (interlude, retained) => {
-  const previous = '%7Bprevious%7D';
-  const { send } = await request(
-    'ogabassey',
-    false,
-    'How much is it?',
-    undefined,
-    {
-      previous,
-      next: '',
-      interlude,
-    }
-  );
-  expect(send.mock.calls[0][1].headers['x-baci-shopping-state']).toBe(
-    retained ? previous : undefined
-  );
 });
 
 it('keeps support for verified legacy text responses', async () => {

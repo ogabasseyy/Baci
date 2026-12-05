@@ -176,3 +176,122 @@ it('does not start a post-generation catalog query when the deadline has elapsed
     )
   ).toBe(false);
 });
+
+it('looks up the product resolved by the assistant from a natural purchase request', async () => {
+  vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  mock.search
+    .mockResolvedValueOnce({
+      products: [{ name: 'Another phone', price: 100, stock: 1 }],
+    })
+    .mockResolvedValueOnce({
+      products: [
+        {
+          name: 'iPhone 13 (128GB, Used)',
+          slug: 'iphone-13',
+          price: 390500,
+          stock: 2,
+        },
+      ],
+    });
+  mock.generate.mockResolvedValue({
+    object: {
+      confidence: 0.9,
+      needsHuman: false,
+      reply:
+        'Sure! Here is the iPhone 13 — pick your option below and Review checkout will show your Pay Small Small options.',
+      intent: 'add_to_cart',
+      cartProductQuery: 'iPhone 13',
+    },
+  });
+  const history = [
+    {
+      role: 'assistant' as const,
+      content: 'iPhone 13 (128GB, Used)',
+      productCard: true as const,
+    },
+    { role: 'assistant' as const, content: 'Payment guidance' },
+  ];
+  await expect(
+    generateChatAutoReply({
+      merchantId,
+      conversationId: 354,
+      history,
+      question: 'okay i want to buy the 13 on pay small small',
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    cards: [{ slug: 'iphone-13' }],
+    reply: {
+      reply: expect.stringContaining('iPhone 13 (128GB, Used)'),
+    },
+  });
+  expect(mock.search).toHaveBeenLastCalledWith(
+    { query: 'iPhone 13' },
+    expect.objectContaining({ merchantId: merchantId }),
+    expect.any(AbortSignal)
+  );
+  expect(mock.generate).toHaveBeenCalledOnce();
+});
+
+it('only cards the catalog products selected in a multi-product recommendation', async () => {
+  const catalog = [
+    {
+      id: 'one',
+      name: 'iPhone 13',
+      slug: 'iphone-13',
+      category: 'Smartphones',
+      brand: 'Apple',
+      price: 385000,
+      stock: 2,
+      has_variants: true,
+    },
+    {
+      id: 'two',
+      name: 'iPhone 13 mini',
+      slug: 'iphone-13-mini',
+      category: 'Smartphones',
+      brand: 'Apple',
+      price: 352273,
+      stock: 2,
+    },
+  ];
+  mock.search
+    .mockResolvedValueOnce({
+      products: [{ ...catalog[0], category: 'Synthetic' }],
+    })
+    .mockResolvedValueOnce({ products: catalog });
+  mock.generate.mockResolvedValue({
+    object: {
+      confidence: 0.9,
+      needsHuman: false,
+      reply: 'Here are two phones to compare.',
+      intent: 'recommend',
+      productSlugs: ['iphone-13', 'invented-phone', 'iphone-13-mini'],
+      catalogCategory: 'smartphones',
+    },
+  });
+  await expect(
+    generateChatAutoReply({
+      merchantId,
+      conversationId: 355,
+      history: [],
+      question: 'Show me a few phones.',
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    cards: [
+      {
+        slug: 'iphone-13',
+        brand: 'Apple',
+        priceLabel: 'From ₦385,000',
+        productPath: '/ogabassey/smartphones/iphone-13',
+      },
+      { slug: 'iphone-13-mini' },
+    ],
+  });
+  expect(mock.search).toHaveBeenLastCalledWith(
+    { query: '', category: 'smartphones' },
+    expect.objectContaining({ merchantId: merchantId }),
+    expect.any(AbortSignal)
+  );
+});

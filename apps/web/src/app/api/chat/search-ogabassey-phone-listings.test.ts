@@ -169,6 +169,27 @@ it('caps supplemental searches on a model with many option combinations across a
   expect(search).toHaveBeenCalledWith('samsung s24', 400000);
 });
 
+it('marks a limited configuration search as incomplete even when every queried page succeeds', async () => {
+  const page = Array.from({ length: 10 }, (_, index) => ({
+    ...phone,
+    id: String(index),
+  }));
+  const search = vi.fn(async (query: string) =>
+    query === 'iphone 16' ? page : []
+  );
+  const result = await searchOgabasseyPhoneListings(
+    'iphone 16',
+    {
+      storage: [256, 512],
+      colors: ['black', 'blue'],
+      conditions: ['new', 'used'],
+    },
+    search
+  );
+  expect(search).toHaveBeenCalledTimes(7);
+  expect(result.incomplete).toBe(true);
+});
+
 it('keeps an unavailable result if an alias failed and the other returned nothing', async () => {
   const search = vi
     .fn()

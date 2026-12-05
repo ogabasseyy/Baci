@@ -3,13 +3,12 @@ import {
   type StorefrontAgentUiProduct,
   storefrontAgentUiContract,
 } from '@baci/shared/contracts/storefront-agent-ui';
-import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { shoppingReplyEnvelope } from '@/schemas/shopping-reply-envelope';
+import { verifiedSourcesSchema } from '@/schemas/shopping-reply-verified-sources';
 import { readChatResponseText } from './read-chat-response';
 
 const log = createLogger('ChatWidget');
-const verifiedSourcesSchema = z.array(z.string().max(240)).min(1).max(2);
 
 function readVerifiedSources(headers: Pick<Headers, 'get'>) {
   const value = headers.get(storefrontAgentUiContract.verifiedSourcesHeader);

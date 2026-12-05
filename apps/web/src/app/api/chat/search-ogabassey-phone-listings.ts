@@ -40,13 +40,14 @@ export async function searchOgabasseyPhoneListings(
     fullPages.length > 1
       ? family.replace(GALAXY_NUMBERED_SERIES, '')
       : fullPages[0]?.query;
+  const configurations = configuredFamily
+    ? getPhoneListingSearchTerms(selection)
+    : undefined;
 
   const configured = await Promise.all([
-    ...(configuredFamily
-      ? getPhoneListingSearchTerms(selection).map((terms) =>
-          search([configuredFamily, ...terms].join(' ')).catch(() => null)
-        )
-      : []),
+    ...(configurations?.terms.map((terms) =>
+      search([configuredFamily, ...terms].join(' ')).catch(() => null)
+    ) ?? []),
     ...(maxPrice === undefined
       ? []
       : fullPages.map(({ query }) =>
@@ -57,6 +58,8 @@ export async function searchOgabasseyPhoneListings(
   return {
     listings: [...new Map(candidates.map((item) => [item.id, item])).values()],
     incomplete:
-      pages.some((page) => page.listings === null) || configured.includes(null),
+      configurations?.exhaustive === false ||
+      pages.some((page) => page.listings === null) ||
+      configured.includes(null),
   };
 }

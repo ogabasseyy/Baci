@@ -9,6 +9,7 @@ import { BlackFridayCountdown } from './black-friday-countdown';
 import { BlackFridayFilters } from './black-friday-filters';
 import { getBlackFridayLineupView } from './black-friday-lineup-view';
 import styles from './ogabassey-black-friday-page.module.css';
+import { OgabasseySantaWishInfo } from './ogabassey-santa-wish-info';
 
 interface BlackFridayPageProps {
   pathPrefix: string;
@@ -45,6 +46,7 @@ export function OgabasseyBlackFridayPage(props: BlackFridayPageProps) {
           priority
         />
       </header>
+      <OgabasseySantaWishInfo pathPrefix={props.pathPrefix} />
       <section aria-label="Festive offers" className={styles.offers}>
         <div
           id="black-friday-offers"

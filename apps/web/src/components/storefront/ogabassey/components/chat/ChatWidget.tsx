@@ -11,12 +11,16 @@ import { useV2Theme } from '../../providers/v2-theme-context';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
 import { ChatInput } from './chat-input';
 import { ChatCartReview } from './chat-cart-review';
+import { ChatLauncherButton } from './chat-launcher-button';
+import { HolidayChatLink } from './holiday-chat-link';
 import { ChatMessageBubble } from './chat-message';
 import { resolveSuggestionNavigationPath, SUGGESTIONS } from './types';
 import { useChatOpenOnMount } from './use-chat-open-on-mount';
 import { useOgabasseyChat } from './use-ogabassey-chat';
 export interface ChatWidgetProps {
   openOnMount?: boolean;
+  holidayCampaignHref?: string;
+  holidayPhase?: 'off' | 'coming' | 'wishes';
 }
 const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
   'data-mobile-offset-cart': '6.75rem',
@@ -26,6 +30,8 @@ const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
 } as const;
 export const ChatWidget: React.FC<ChatWidgetProps> = ({
   openOnMount = false,
+  holidayCampaignHref,
+  holidayPhase = 'off',
 }) => {
   const { isCartOpen } = useCart();
   const { theme } = useV2Theme();
@@ -33,7 +39,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   const router = useRouter();
   const merchant = useMerchantSafe();
   const isFooterVisible = useOgabasseyScrollVisibility();
-  const isSanta = theme === 'santa';
+  const campaignHref = holidayPhase === 'off' ? undefined : holidayCampaignHref;
+  const isSanta = !holidayCampaignHref && theme === 'santa';
+  const showSantaLauncher = isSanta || Boolean(campaignHref);
   const {
     isOpen,
     setIsOpen,
@@ -86,7 +94,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   const buttonClasses = [
     'ogabassey-chat-button',
     isOpen && 'ogabassey-chat-button--open',
-    isSanta && 'ogabassey-chat-button--santa',
+    showSantaLauncher && 'ogabassey-chat-button--santa',
   ]
     .filter(Boolean)
     .join(' ');
@@ -259,41 +267,16 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
             </button>
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => setIsOpen(!isOpen)}
+        {campaignHref ? (
+          <HolidayChatLink href={campaignHref} wishesOpen={holidayPhase === 'wishes'} />
+        ) : null}
+        <ChatLauncherButton
           className={buttonClasses}
-          aria-label="Toggle chat"
-        >
-          {isOpen ? (
-            <X size={28} />
-          ) : (
-            <>
-              {isSanta ? (
-                <div className="relative w-full h-full">
-                  <Image
-                    src="/african-santa-head.svg"
-                    alt="Santa"
-                    fill
-                    sizes="64px"
-                    className="w-full h-full object-contain drop-shadow-xl hover:brightness-110 transition-all filter"
-                  />
-                </div>
-              ) : (
-                <Sparkles
-                  size={28}
-                  className="md:w-8 md:h-8 drop-shadow-xs"
-                  fill="currentColor"
-                  fillOpacity={0.1}
-                />
-              )}
-              <span className="ogabassey-chat-badge">
-                <span className="ogabassey-chat-badge__ping" />
-                <span className="ogabassey-chat-badge__label">AI</span>
-              </span>
-            </>
-          )}
-        </button>
+          isFestive={showSantaLauncher}
+          isOpen={isOpen}
+          label={campaignHref && !isOpen ? 'Ask a question' : 'Toggle chat'}
+          onClick={() => setIsOpen(!isOpen)}
+        />
       </div>
     </div>
   );

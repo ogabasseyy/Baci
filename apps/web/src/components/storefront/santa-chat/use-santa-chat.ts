@@ -19,7 +19,7 @@ import type { ChatMessage as ChatMessageType } from './types';
  * tenant adoption, and tenant-scoped cart wishes. The dialog component
  * renders from this state.
  */
-export function useSantaChat() {
+export function useSantaChat(storefrontSlug?: string) {
   const [showWelcome, setShowWelcome] = useState(true);
   const [messages, setMessages] = useState<SantaDialogMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -204,7 +204,7 @@ export function useSantaChat() {
       processedActionsRef,
       setMessages,
       onCartAction: handleAddToCart,
-      expectedMerchantSlug: merchantSlug,
+      expectedMerchantSlug: storefrontSlug ?? merchantSlug,
       onMerchantSlug: handleMerchantSlug,
     })
       .catch((err) => {

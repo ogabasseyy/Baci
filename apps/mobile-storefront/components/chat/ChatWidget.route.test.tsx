@@ -1,9 +1,14 @@
 import { jest } from '@jest/globals';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { ChatModal } from './ChatModal';
 import { ChatWidget } from './ChatWidget';
+import { useChat } from './use-chat';
 
 const mockUsePathname = jest.fn(() => '/quiz');
+const mockOpenChat = jest.fn();
+let mockChatMode: 'assistant' | 'wish' | 'savings-question';
+let mockIsChatOpen = false;
 
 jest.mock('react-native-gesture-handler', () => {
   const { View } =
@@ -66,14 +71,16 @@ jest.mock('@/lib/optional-gesture-handler', () => ({
     GestureDetector: ({ children }: { children?: ReactNode }) => children,
   })),
 }));
+jest.mock('@/lib/config', () => ({ CONFIG: { MERCHANT_SLUG: 'ogabassey' } }));
 jest.mock('@/stores/ui-store', () => ({
   useUIStore: jest.fn((selector: (state: unknown) => unknown) =>
     selector({
       closeChat: jest.fn(),
       dismissChat: jest.fn(),
       isChatDismissed: false,
-      isChatOpen: false,
-      openChat: jest.fn(),
+      isChatOpen: mockIsChatOpen,
+      chatMode: mockChatMode,
+      openChat: mockOpenChat,
       resetChatDismissal: jest.fn(),
     })
   ),
@@ -155,6 +162,67 @@ describe('ChatWidget route visibility', () => {
     const { toJSON } = render(<ChatWidget />);
 
     expect(toJSON()).not.toBeNull();
+  });
+});
+
+describe('Ogabassey holiday chat', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockUsePathname.mockReturnValue('/santa');
+    mockChatMode = 'assistant';
+    mockIsChatOpen = false;
+    mockOpenChat.mockClear();
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  it('shows Santa from December 1 but only opens the regular assistant before December 25', () => {
+    jest.setSystemTime(new Date('2026-11-30T22:59:59Z'));
+    const early = render(<ChatWidget />);
+    expect(screen.queryByTestId('santa-head-fab')).toBeNull();
+    early.unmount();
+
+    jest.setSystemTime(new Date('2026-11-30T23:00:00Z'));
+    render(<ChatWidget />);
+    expect(screen.getByTestId('santa-head-fab')).toBeTruthy();
+    fireEvent.press(
+      screen.getByRole('button', { name: /open chat assistant/i })
+    );
+    expect(mockOpenChat).toHaveBeenCalledWith();
+    expect(useChat).toHaveBeenLastCalledWith(false);
+  });
+
+  it('keeps explicit enquiries regular when wishes have opened', () => {
+    jest.setSystemTime(new Date('2026-12-24T23:00:00Z'));
+    const { rerender } = render(<ChatWidget />);
+    expect(useChat).toHaveBeenLastCalledWith(false);
+    fireEvent.press(screen.getByRole('button', { name: /open santa wishes/i }));
+    expect(mockOpenChat).toHaveBeenCalledWith(undefined, 'wish');
+
+    mockChatMode = 'wish';
+    rerender(<ChatWidget />);
+    expect(useChat).toHaveBeenLastCalledWith(true);
+  });
+
+  it('opens ordinary chat for a Savings enquiry without putting its FAB on Wallet screens', () => {
+    jest.setSystemTime(new Date('2026-12-24T23:00:00Z'));
+    mockUsePathname.mockReturnValue('/wallet/savings/santa');
+    mockIsChatOpen = true;
+    mockChatMode = 'savings-question';
+    const modal = jest.mocked(ChatModal);
+    modal.mockClear();
+
+    const { rerender } = render(<ChatWidget />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(modal.mock.calls.at(-1)?.[0]).toMatchObject({
+      visible: true,
+      santaMode: false,
+    });
+
+    modal.mockClear();
+    mockUsePathname.mockReturnValue('/wallet/savings/start');
+    rerender(<ChatWidget />);
+    expect(modal).not.toHaveBeenCalled();
   });
 });
 

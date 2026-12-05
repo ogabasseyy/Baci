@@ -1,6 +1,7 @@
 // @vitest-environment-options {"url":"https://shop.example.com"}
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,12 @@ vi.mock('@/app/(storefront)/storefront-chat-style-loader', () => ({
 
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/ogabassey'),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: ComponentProps<'a'>) => (
+    <a {...props}>{children}</a>
+  ),
 }));
 
 vi.mock('@/hooks/cart', () => ({
@@ -28,6 +35,7 @@ vi.mock('../../providers/v2-theme-context', () => ({
 
 import { useCart } from '@/hooks/cart';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
+import { CHATWOOT_OPEN_EVENT } from '@/components/storefront/request-chatwoot-open';
 import { DeferredChatWidget } from './DeferredChatWidget';
 
 describe('DeferredChatWidget', () => {
@@ -58,6 +66,27 @@ describe('DeferredChatWidget', () => {
     ).toBeInTheDocument();
     expect(loadChatWidget).not.toHaveBeenCalled();
     expect(screen.queryByText('Loaded chat runtime')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Christmas head on configured Chatwoot while wishes are still closed', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T08:00:00Z'));
+    const onOpen = vi.fn();
+    window.addEventListener(CHATWOOT_OPEN_EVENT, onOpen);
+    try {
+      render(
+        <ChatwootWidget config={null} configPending>
+          <DeferredChatWidget holidayCampaignHref="/black-friday#wishes" />
+        </ChatwootWidget>
+      );
+      expect(screen.getByRole('link', { name: 'About the campaign' }))
+        .toHaveAttribute('href', '/black-friday#wishes');
+      fireEvent.click(screen.getByRole('button', { name: 'Ask a question' }));
+      expect(onOpen).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(CHATWOOT_OPEN_EVENT, onOpen);
+      vi.useRealTimers();
+    }
   });
 
   it('loads the chat runtime only after the launcher is clicked', async () => {

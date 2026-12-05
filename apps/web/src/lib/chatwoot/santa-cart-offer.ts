@@ -22,7 +22,7 @@ import {
   providerGet,
 } from './merchant-inbox-client';
 import { PROVIDER_MESSAGE_PAGE_SIZE } from './merchant-inbox-provider-limits';
-import { isDecemberInLagos, isSantaModeActive } from './santa-mode';
+import { isDecemberInLagos, isSantaMerchantEnabled } from './santa-mode';
 import {
   offerWithinSantaTerms,
   type SantaProductTerms,
@@ -135,8 +135,6 @@ async function lookup(input: {
   conversationId: number;
   productSlug: string;
   now: Date;
-  /** A moment in the December window the redeemable offers belong to. */
-  offeredAt: Date;
 }): Promise<SantaCartOfferLookup> {
   // Only a store with the assistant can have offered a Santa price.
   const binding = getChatAutoReplyBinding(input.merchantId);
@@ -144,10 +142,9 @@ async function lookup(input: {
   const tenant = await resolveAgenticChatTenant();
   if (!tenant) return 'unchecked';
   if (
-    !isSantaModeActive({
+    !isSantaMerchantEnabled({
       merchantId: input.merchantId,
       santaTenantMerchantId: tenant.merchantId,
-      now: input.offeredAt,
     })
   ) {
     return null;
@@ -224,7 +221,8 @@ export async function findSantaCartOffer(input: {
   now?: Date;
 }): Promise<SantaCartOfferLookup> {
   const now = input.now ?? new Date();
-  // An offer made late on 31 December keeps its full lifetime.
+  // The wish opening applies to new offers. Honor still-valid offers already
+  // sent, including a late 31 December offer with time left on 1 January.
   const offeredAt = isDecemberInLagos(now)
     ? now
     : new Date(now.getTime() - OFFER_LIFETIME_MS);
@@ -236,7 +234,7 @@ export async function findSantaCartOffer(input: {
   }
   try {
     return await withTimeout(
-      lookup({ ...input, now, offeredAt }),
+      lookup({ ...input, now }),
       LOOKUP_BUDGET_MS,
       'Santa cart offer lookup timed out'
     );

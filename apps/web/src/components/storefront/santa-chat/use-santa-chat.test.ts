@@ -48,6 +48,33 @@ describe('useSantaChat', () => {
     ]);
   });
 
+  it('asserts the launching storefront on the first wish', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('Hello from Santa.', {
+        headers: { 'x-baci-storefront-slug': 'ogabassey' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useSantaChat('ogabassey'));
+
+    act(() => {
+      result.current.handleStartChat();
+    });
+
+    await act(async () => {
+      result.current.handleSendMessage({ content: 'Hello Santa' });
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/chat/santa',
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'x-baci-storefront-slug': 'ogabassey',
+        }),
+      })
+    );
+  });
+
   it('surfaces a chat error when the Santa endpoint fails', async () => {
     const consoleSpy = vi
       .spyOn(console, 'error')

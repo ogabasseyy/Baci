@@ -1,3 +1,4 @@
+import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { headers } from 'next/headers';
 import z from 'zod';
 import { generateTextWithChain } from '@/ai/generate-text-with-chain';
@@ -36,7 +37,7 @@ const santaChatSchema = z.object({
  * POST /api/chat/santa
  * Body: { messages: Array<{ role: 'user' | 'assistant', content: string }> }
  *
- * Returns a streaming text response from the Santa chatbot.
+ * Returns a buffered text response from the Santa chatbot during wish season.
  * Allows anonymous access for storefront customers with IP-based rate limiting.
  * Bounded campaign events use a server-signed RLS client after the reply.
  *
@@ -129,6 +130,21 @@ export async function POST(req: Request) {
         { status: 503, headers: { 'Content-Type': 'application/json' } }
       );
     }
+    const { phase } = getSantaHolidayState();
+    if (phase !== 'wishes') {
+      return Response.json(
+        {
+          error: 'Santa is not taking wishes right now',
+          code: 'SANTA_WISHES_NOT_OPEN',
+          message:
+            phase === 'coming'
+              ? 'Santa starts taking wishes on December 25. You can still ask us a question.'
+              : 'Santa is taking a break. You can still ask us a question.',
+        },
+        { status: 409, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     const systemPrompt = await generateSantaPrompt(
       tenant,
       Math.min(SANTA_CATALOG_TIMEOUT_MS, remainingRouteMs())

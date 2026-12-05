@@ -55,7 +55,7 @@ afterEach(() => {
 });
 
 describe('findSantaCartOffer', () => {
-  it('returns the assistant’s offer after re-checking it against today’s price', async () => {
+  it('honours a previously issued offer before December 25 after rechecking today’s price', async () => {
     expect(await findSantaCartOffer(input)).toEqual(offer);
     expect(mocks.get).toHaveBeenCalledWith(
       { inboxId: 1 },

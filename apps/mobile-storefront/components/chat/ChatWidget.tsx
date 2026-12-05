@@ -9,23 +9,24 @@ import { useShallow } from 'zustand/react/shallow';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { getChatWidgetBottomOffset } from '@/constants/layout';
+import { useSantaHoliday } from '@/hooks/use-santa-holiday';
 import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler';
 import { useUIStore } from '@/stores/ui-store';
-import { ChatModal } from './ChatModal';
+import { ChatConversation } from './ChatConversation';
 import { EDGE_MARGIN, isChatHiddenRoute } from './constants';
 import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatWidgetProps } from './types';
-import { useChat } from './use-chat';
 import { useDraggableFab } from './use-draggable-fab';
 import { useProactiveNudge } from './use-proactive-nudge';
 
-export function ChatWidget({
-  santaMode = false,
-  bottomOffset = 90,
-}: ChatWidgetProps) {
+export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
+  const { phase } = useSantaHoliday();
+  const showSantaAvatar = phase !== 'off';
+  const wishesOpen = phase === 'wishes';
+  const openLabel = wishesOpen ? 'Open Santa wishes' : 'Open chat assistant';
   const pathname = usePathname();
   const previousPathnameRef = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -37,6 +38,7 @@ export function ChatWidget({
 
   const {
     isChatOpen,
+    chatMode,
     openChat,
     closeChat,
     isChatDismissed,
@@ -45,6 +47,7 @@ export function ChatWidget({
   } = useUIStore(
     useShallow((state) => ({
       isChatOpen: state.isChatOpen,
+      chatMode: state.chatMode,
       openChat: state.openChat,
       closeChat: state.closeChat,
       isChatDismissed: state.isChatDismissed,
@@ -82,10 +85,12 @@ export function ChatWidget({
   const { proactiveMsg, nudgeFadeAnim, dismissNudge } =
     useProactiveNudge(isChatOpen);
 
-  const chat = useChat(santaMode);
+  const santaMode = wishesOpen && chatMode === 'wish';
 
   // Check if chat should be hidden on current screen or if dismissed by user
   const shouldHide = isChatDismissed || isChatHiddenRoute(pathname);
+  const showSavingsEnquiry =
+    pathname === '/wallet/savings/santa' && chatMode === 'savings-question';
 
   const animatedFabStyle = useAnimatedStyle(() => {
     return {
@@ -106,13 +111,14 @@ export function ChatWidget({
     if (Platform.OS === 'ios') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
-    openChat();
+    if (wishesOpen) openChat(undefined, 'wish');
+    else openChat();
   }
 
   const fabStyle = [
     styles.fab,
     {
-      backgroundColor: santaMode ? BRAND.primary : colors.card,
+      backgroundColor: showSantaAvatar ? BRAND.primary : colors.card,
       borderColor: isDragging ? BRAND.primary : colors.border,
       borderWidth: isDragging ? 2 : 1,
     },
@@ -120,7 +126,7 @@ export function ChatWidget({
 
   const fabContent = (
     <>
-      {santaMode ? (
+      {showSantaAvatar ? (
         <SantaAvatar size={38} testID="santa-head-fab" />
       ) : (
         <Ionicons name="sparkles" size={28} color={BRAND.primary} />
@@ -131,11 +137,7 @@ export function ChatWidget({
     </>
   );
 
-  if (shouldHide) {
-    return null;
-  }
-
-  return (
+  const launcher = shouldHide ? null : (
     <>
       <Animated.View
         style={[
@@ -202,11 +204,9 @@ export function ChatWidget({
           <GestureDetector gesture={composedGesture}>
             <View
               accessibilityRole="button"
-              accessibilityLabel="Open chat assistant. Drag to move."
+              accessibilityLabel={`${openLabel}. Drag to move.`}
               accessibilityHint="Double tap to open chat, or drag to reposition"
-              accessibilityActions={[
-                { name: 'activate', label: 'Open chat assistant' },
-              ]}
+              accessibilityActions={[{ name: 'activate', label: openLabel }]}
               onAccessibilityTap={handleOpen}
               onAccessibilityAction={(event) => {
                 if (event.nativeEvent.actionName === 'activate') {
@@ -224,7 +224,7 @@ export function ChatWidget({
               style={fabStyle}
               onPress={handleOpen}
               accessibilityRole="button"
-              accessibilityLabel="Open chat assistant. Drag to move."
+              accessibilityLabel={`${openLabel}. Drag to move.`}
               accessibilityHint="Double tap to open chat"
             >
               {fabContent}
@@ -268,21 +268,18 @@ export function ChatWidget({
           </Text>
         </View>
       )}
+    </>
+  );
 
-      {/* Chat Modal */}
-      <ChatModal
+  return (
+    <>
+      {launcher}
+      <ChatConversation
+        key={santaMode ? 'wish' : 'assistant'}
+        hidden={shouldHide && !showSavingsEnquiry}
         visible={isChatOpen}
         santaMode={santaMode}
-        messages={chat.messages}
-        input={chat.input}
-        isLoading={chat.isLoading}
-        flatListRef={chat.flatListRef}
-        inputRef={chat.inputRef}
         onClose={closeChat}
-        onSend={chat.handleSend}
-        onChangeInput={chat.setInput}
-        onSuggestionPress={chat.handleSuggestionPress}
-        onScrollToBottom={chat.scrollToBottom}
       />
     </>
   );

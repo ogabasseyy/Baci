@@ -1,0 +1,29 @@
+const lagosCalendar = new Intl.DateTimeFormat('en', {
+  calendar: 'gregory',
+  numberingSystem: 'latn',
+  timeZone: 'Africa/Lagos',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+});
+
+type SantaHolidayState = {
+  phase: 'off' | 'coming' | 'wishes';
+  showSavingsBanner: boolean;
+};
+
+export function getSantaHolidayState(now = new Date()): SantaHolidayState {
+  const parts = lagosCalendar.formatToParts(now);
+  const month = parts.find((part) => part.type === 'month')?.value;
+  if (month !== '12') {
+    return { phase: 'off', showSavingsBanner: false };
+  }
+
+  const day = Number(parts.find((part) => part.type === 'day')?.value);
+  const year = parts.find((part) => part.type === 'year')?.value;
+  return {
+    phase: day < 25 ? 'coming' : 'wishes',
+    // The 2026 challenge can be discovered before enrollment opens on Dec 7.
+    showSavingsBanner: year === '2026' && day <= 25,
+  };
+}

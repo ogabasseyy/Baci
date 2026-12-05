@@ -1,0 +1,151 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OgabasseyHolidayHomeBanners } from './ogabassey-holiday-home-banners';
+import { OgabasseySantaSavingsDetails } from './ogabassey-santa-savings-details';
+import { OgabasseySantaWishInfo } from './ogabassey-santa-wish-info';
+
+const { mockChatwootConfigured, mockRequestChatwootOpen } = vi.hoisted(() => ({
+  mockChatwootConfigured: vi.fn(() => true),
+  mockRequestChatwootOpen: vi.fn(),
+}));
+
+vi.mock('@/components/storefront/chatwoot-widget', () => ({
+  useChatwootLauncherSuppressed: mockChatwootConfigured,
+}));
+
+vi.mock('@/components/storefront/request-chatwoot-open', () => ({
+  requestChatwootOpen: mockRequestChatwootOpen,
+}));
+
+vi.mock('@/components/storefront/santa-chat/santa-chat-dialog', () => ({
+  SantaChatDialog: () => <textarea aria-label="Your wish" />,
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: ComponentProps<'a'>) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+
+describe('Ogabassey holiday storefront', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    mockChatwootConfigured.mockReset().mockReturnValue(true);
+    mockRequestChatwootOpen.mockReset();
+  });
+
+  it('shows different home destinations for the two campaigns', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T09:00:00Z'));
+
+    render(<OgabasseyHolidayHomeBanners pathPrefix="/ogabassey" />);
+
+    expect(
+      screen.getByRole('link', { name: /about the campaign/i })
+    ).toHaveAttribute('href', '/ogabassey/black-friday#wishes');
+    expect(
+      screen.getByRole('link', { name: /explore the challenge/i })
+    ).toHaveAttribute('href', '/ogabassey/santa-savings');
+    expect(
+      screen.getByText('Santa starts taking wishes on December 25.')
+    ).toBeVisible();
+  });
+
+  it('updates at Lagos midnight and retires the savings banner when December 25 ends', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-24T22:59:59Z'));
+
+    render(<OgabasseyHolidayHomeBanners pathPrefix="" />);
+
+    expect(
+      screen.queryByRole('link', { name: /send your wish to santa/i })
+    ).not.toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(
+      screen.getByRole('link', { name: /send your wish to santa/i })
+    ).toHaveAttribute('href', '/black-friday#wishes');
+    expect(
+      screen.getByRole('link', { name: /explore the challenge/i })
+    ).toHaveAttribute('href', '/santa-savings');
+    act(() => {
+      vi.setSystemTime(new Date('2026-12-25T23:00:00Z'));
+      fireEvent.focus(window);
+    });
+    expect(
+      screen.queryByRole('link', { name: /explore the challenge/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('lets guests ask a question before opening and keeps the composer gated', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-24T22:59:59Z'));
+
+    render(<OgabasseySantaWishInfo pathPrefix="/ogabassey" />);
+
+    expect(
+      screen.getByText('Santa starts taking wishes on December 25.')
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Send your wish to Santa' })
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask a question' }));
+    expect(mockRequestChatwootOpen).toHaveBeenCalledOnce();
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(
+      screen.getByRole('button', { name: 'Send your wish to Santa' })
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Ask a question' })
+    ).toBeVisible();
+  });
+
+  it('offers a working contact page when Chatwoot is unavailable', () => {
+    mockChatwootConfigured.mockReturnValue(false);
+
+    render(<OgabasseySantaWishInfo pathPrefix="/ogabassey" />);
+
+    expect(
+      screen.getByRole('link', { name: 'Ask a question' })
+    ).toHaveAttribute('href', '/ogabassey/contact');
+    expect(mockRequestChatwootOpen).not.toHaveBeenCalled();
+  });
+
+  it('opens the separate wish composer on December 25', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-24T23:00:00Z'));
+    render(<OgabasseySantaWishInfo pathPrefix="" />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Send your wish to Santa' })
+    );
+    expect(
+      await screen.findByRole('textbox', { name: 'Your wish' })
+    ).toBeVisible();
+    expect(mockRequestChatwootOpen).not.toHaveBeenCalled();
+  });
+
+  it('provides the public Savings details and direct Wallet handoff', () => {
+    render(<OgabasseySantaSavingsDetails pathPrefix="" />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Santa Savings Challenge' })
+    ).toBeVisible();
+    expect(screen.getByText(/December 7–25, 2026/)).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Open challenge in the app' })
+    ).toHaveAttribute('href', 'ogabassey://wallet/savings/santa');
+    expect(screen.getByRole('link', { name: 'App Store' })).toHaveAttribute(
+      'href',
+      'https://apps.apple.com/app/id6472735367'
+    );
+    expect(screen.getByRole('link', { name: 'Google Play' })).toHaveAttribute(
+      'href',
+      'https://play.google.com/store/apps/details?id=com.ogabassey.store'
+    );
+  });
+});

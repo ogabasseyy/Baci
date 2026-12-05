@@ -7,6 +7,7 @@ import {
   OGABASSEY_STOREFRONT_PLAY_STORE_URL,
 } from '@/config/platform';
 import { asRoute } from '@/lib/routes';
+import styles from './ogabassey-holiday-home-banners.module.css';
 
 export function OgabasseySantaSavingsDetails({
   pathPrefix,
@@ -21,7 +22,9 @@ export function OgabasseySantaSavingsDetails({
       aria-labelledby="santa-savings-heading"
       className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12"
     >
-      <div className="flex flex-col items-start gap-5 rounded-2xl bg-emerald-950 p-6 text-white sm:flex-row sm:items-center sm:p-8">
+      <div
+        className={`flex flex-col items-start gap-5 rounded-2xl p-6 sm:flex-row sm:items-center sm:p-8 ${styles.savingsDetailsHero}`}
+      >
         <div className="flex-1 space-y-3">
           <h1
             id="santa-savings-heading"
@@ -29,7 +32,7 @@ export function OgabasseySantaSavingsDetails({
           >
             Santa Savings Challenge
           </h1>
-          <p className="font-semibold text-emerald-100">
+          <p className={`font-semibold ${styles.savingsDetailsSchedule}`}>
             December 7–25, 2026 · Lagos time
           </p>
           <p>

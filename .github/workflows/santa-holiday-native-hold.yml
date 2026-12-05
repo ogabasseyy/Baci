@@ -92,6 +92,7 @@ jobs:
           apps/mobile-storefront/__tests__/app/santa.test.tsx
           apps/mobile-storefront/app/santa.tsx
           apps/mobile-storefront/app/wallet/savings/santa.tsx
+          apps/mobile-storefront/components/chat/ChatConversation.test.tsx
           apps/mobile-storefront/components/chat/ChatConversation.tsx
           apps/mobile-storefront/components/chat/ChatWidget.route.test.tsx
           apps/mobile-storefront/components/chat/ChatWidget.test.tsx
@@ -102,22 +103,28 @@ jobs:
           apps/mobile-storefront/components/home/HomeFeedList.tsx
           apps/mobile-storefront/components/home/HomeSantaBanners.test.tsx
           apps/mobile-storefront/components/home/HomeSantaBanners.tsx
+          apps/mobile-storefront/components/wallet/savings/SantaSavingsGuestDetails.test.tsx
           apps/mobile-storefront/components/wallet/savings/SantaSavingsGuestDetails.tsx
           apps/mobile-storefront/components/wallet/savings/SantaSavingsScreen.guest.test.tsx
           apps/mobile-storefront/components/wallet/savings/SantaSavingsScreen.tsx
+          apps/mobile-storefront/hooks/use-santa-holiday.test.ts
           apps/mobile-storefront/hooks/use-santa-holiday.ts
           apps/mobile-storefront/stores/ui-store.ts
           apps/web/public/campaigns/santa-savings-illustration.webp
           apps/web/src/ai/chat-auto-reply.santa.test.ts
+          apps/web/src/app/(storefront)/[slug]/santa-savings/page.test.tsx
           apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-black-friday-page.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday-home-banners.module.css
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday-home-banners.test.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday-home-banners.tsx
-          apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday.test.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-home-dynamic-content.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-details.test.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-details.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-wish-info.test.tsx
           apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-wish-info.tsx
           apps/web/src/app/(storefront)/storefront-chat.css
+          apps/web/src/app/(storefront)/storefront-theme-tokens.css
           apps/web/src/app/api/chat/santa/route-campaign.test.ts
           apps/web/src/app/api/chat/santa/route.test-support.ts
           apps/web/src/app/api/chat/santa/route.test.ts
@@ -126,9 +133,12 @@ jobs:
           apps/web/src/components/storefront/ogabassey/components/chat/ChatWidget.tsx
           apps/web/src/components/storefront/ogabassey/components/chat/DeferredChatWidget.test.tsx
           apps/web/src/components/storefront/ogabassey/components/chat/DeferredChatWidget.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/chat-launcher-button.test.tsx
           apps/web/src/components/storefront/ogabassey/components/chat/chat-launcher-button.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/holiday-chat-link.test.tsx
           apps/web/src/components/storefront/ogabassey/components/chat/holiday-chat-link.tsx
           apps/web/src/components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx
+          apps/web/src/components/storefront/ogabassey/use-santa-holiday-state.test.ts
           apps/web/src/components/storefront/ogabassey/use-santa-holiday-state.ts
           apps/web/src/components/storefront/santa-chat/chat-input.test.tsx
           apps/web/src/components/storefront/santa-chat/chat-input.tsx
@@ -147,6 +157,8 @@ jobs:
           packages/shared/package.json
           packages/shared/src/lib/santa-holiday.test.ts
           packages/shared/src/lib/santa-holiday.ts
+          packages/shared/src/lib/santa-wish-window-notice.test.ts
+          packages/shared/src/lib/santa-wish-window-notice.ts
           FILES
           )"
 

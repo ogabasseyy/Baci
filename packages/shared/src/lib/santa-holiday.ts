@@ -1,3 +1,5 @@
+export { parseSantaWishWindowNotice } from './santa-wish-window-notice';
+
 const lagosCalendar = new Intl.DateTimeFormat('en', {
   calendar: 'gregory',
   numberingSystem: 'latn',
@@ -10,7 +12,6 @@ const lagosCalendar = new Intl.DateTimeFormat('en', {
 // The announced 2026 dates, at midnight in Lagos. The server gates enrollment.
 const savingsChallengeOpen = Date.parse('2026-12-06T23:00:00Z');
 const savingsChallengeClose = Date.parse('2026-12-25T23:00:00Z');
-const santaWishWindowNoticeMaxLength = 200;
 
 type SantaHolidayState = {
   phase: 'off' | 'coming' | 'wishes';
@@ -44,22 +45,4 @@ export function getSantaSavingsEnrollmentPhase(
   const timestamp = now.getTime();
   if (timestamp < savingsChallengeOpen) return 'upcoming';
   return timestamp < savingsChallengeClose ? 'open' : 'closed';
-}
-
-export function parseSantaWishWindowNotice(body: unknown): string | null {
-  if (
-    !body ||
-    typeof body !== 'object' ||
-    !('code' in body) ||
-    body.code !== 'SANTA_WISHES_NOT_OPEN'
-  ) {
-    return null;
-  }
-  const message =
-    'message' in body && typeof body.message === 'string'
-      ? body.message.trim()
-      : '';
-  return message && message.length <= santaWishWindowNoticeMaxLength
-    ? message
-    : 'Santa is taking a break. You can still ask us a question.';
 }

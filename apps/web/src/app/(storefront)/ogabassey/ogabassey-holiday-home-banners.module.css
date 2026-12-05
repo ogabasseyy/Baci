@@ -14,13 +14,13 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: clamp(1rem, 3vw, 1.75rem);
-  border: 1px solid transparent;
+  border: 1px solid;
   border-radius: 1rem;
-  color: #fff;
+  color: var(--store-holiday-banner-foreground);
 }
 
 .banner:focus-visible {
-  outline: 2px solid var(--store-primary, #be123c);
+  outline: 2px solid var(--store-primary, var(--store-holiday-banner-focus));
   outline-offset: 3px;
 }
 
@@ -31,13 +31,30 @@
 }
 
 .wishes {
-  background: radial-gradient(ellipse at 100% 20%, #802526, #351018);
-  border-color: #802526;
+  background: radial-gradient(
+    ellipse at 100% 20%,
+    var(--store-holiday-wishes-glow),
+    var(--store-holiday-wishes-background)
+  );
+  border-color: var(--store-holiday-wishes-border);
 }
 
 .savings {
-  background: radial-gradient(ellipse at 100% 20%, #166448, #073a2c);
-  border-color: #18684e;
+  background: radial-gradient(
+    ellipse at 100% 20%,
+    var(--store-holiday-savings-glow),
+    var(--store-holiday-savings-background)
+  );
+  border-color: var(--store-holiday-savings-border);
+}
+
+.savingsDetailsHero {
+  background-color: var(--store-holiday-savings-panel-background);
+  color: var(--store-holiday-banner-foreground);
+}
+
+.savingsDetailsSchedule {
+  color: var(--store-holiday-savings-panel-accent);
 }
 
 .copy {

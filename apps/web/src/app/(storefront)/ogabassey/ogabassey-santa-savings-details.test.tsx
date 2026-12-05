@@ -1,0 +1,75 @@
+import { render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OgabasseySantaSavingsDetails } from './ogabassey-santa-savings-details';
+
+vi.mock('next/link', () => ({
+  default: ({ children, href }: ComponentProps<'a'>) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+describe('Ogabassey Santa Savings details', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('provides the public Savings details and direct Wallet handoff', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T09:00:00Z'));
+    render(<OgabasseySantaSavingsDetails pathPrefix="" />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Santa Savings Challenge' })
+    ).toBeVisible();
+    expect(screen.getByText(/December 7–25, 2026/)).toBeVisible();
+    expect(
+      screen.getByText(
+        'Enrollment opens at midnight on December 7, Lagos time.'
+      )
+    ).toBeVisible();
+    expect(
+      screen.queryByText(/^New shoppers can join\./)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open challenge in the app' })
+    ).toHaveAttribute('href', 'ogabassey://wallet/savings/santa');
+    expect(screen.getByRole('link', { name: 'App Store' })).toHaveAttribute(
+      'href',
+      'https://apps.apple.com/app/id6472735367'
+    );
+    expect(screen.getByRole('link', { name: 'Google Play' })).toHaveAttribute(
+      'href',
+      'https://play.google.com/store/apps/details?id=com.ogabassey.store'
+    );
+  });
+
+  it('shows enrollment as open at midnight Lagos on December 7', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-06T23:00:00Z'));
+    render(<OgabasseySantaSavingsDetails pathPrefix="/ogabassey" />);
+
+    expect(screen.getByRole('heading', { name: 'How to join' })).toBeVisible();
+    expect(screen.getByText(/^New shoppers can join\./)).toBeVisible();
+    expect(
+      screen.queryByText(/Enrollment opens at midnight/)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Santa campaign enquiries' })
+    ).toHaveAttribute('href', '/ogabassey/black-friday#wishes');
+  });
+
+  it('keeps existing plans accessible from the public Savings page after closure', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-25T23:00:00Z'));
+    render(<OgabasseySantaSavingsDetails pathPrefix="" />);
+
+    expect(screen.getByText(/challenge has ended/i)).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: 'How to join' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open challenge in the app' })
+    ).toHaveAttribute('href', 'ogabassey://wallet/savings/santa');
+  });
+});

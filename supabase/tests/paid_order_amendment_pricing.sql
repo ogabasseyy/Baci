@@ -63,8 +63,10 @@ BEGIN
 
   UPDATE public.orders o SET tax_basis = 'inclusive', total = 2580 WHERE o.id = order_id;
   projected := private.merchant_recorded_amendment_totals(order_id, original_line_id, 1200, replacement_id);
-  IF projected IS DISTINCT FROM expected || '{"total": 2980}'::jsonb THEN
-    RAISE EXCEPTION 'inclusive pricing added VAT to the payable amount: %', projected;
+  IF projected IS DISTINCT FROM expected || '{
+    "total": 2980, "taxAmount": 167.44, "taxInclusiveAmount": 3067.44, "vatAmount": 167.44
+  }'::jsonb THEN
+    RAISE EXCEPTION 'inclusive pricing did not extract VAT from the unchanged payable amount: %', projected;
   END IF;
 
   UPDATE public.orders o SET discount_amount = 2440,total = 180 WHERE o.id = order_id;

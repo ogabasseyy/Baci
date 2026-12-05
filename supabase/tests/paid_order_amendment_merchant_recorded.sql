@@ -320,4 +320,48 @@ BEGIN
 END;
 $$;
 
+DO $$
+DECLARE
+  f jsonb := pg_temp.verified_funding_fixture('cash',false,2000000);
+  o uuid := (f->>'order')::uuid;
+  m uuid := (f->>'merchant')::uuid;
+  amended_item_id uuid := (f->>'line')::uuid;
+  replacement_product uuid;
+  new_price numeric;
+  included_tax numeric;
+  quote jsonb;
+  revised jsonb;
+BEGIN
+  DELETE FROM private.paid_order_bank_evidence WHERE bound_order_id = o;
+  DELETE FROM private.paid_order_verified_funding WHERE order_id = o;
+  UPDATE public.merchants SET vat_registration_status = 'registered',vat_rate = 7.5 WHERE id = m;
+  SELECT v.product_id INTO replacement_product FROM public.product_variants v WHERE v.id = (f->>'variant')::uuid;
+  UPDATE public.products SET taxable = true,vat_category_code = 'S',vat_rate = 7.5
+    WHERE id = replacement_product RETURNING price INTO new_price;
+  included_tax := round(new_price * 7.5 / 107.5,2);
+  UPDATE public.order_items SET vat_category_code = 'S',vat_rate = 7.5,vat_amount = round(price * 7.5 / 107.5,2)
+    WHERE id = amended_item_id;
+  UPDATE public.orders SET tax_basis = 'inclusive',
+    tax_amount = (SELECT vat_amount FROM public.order_items WHERE id = amended_item_id)
+    WHERE id = o;
+  UPDATE private.paid_order_amendment_config SET scenarios = ARRAY['merchant_recorded:serialized_variant:upgrade']
+    WHERE merchant_id = m;
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  quote := public.preview_paid_order_amendment(o,jsonb_build_object('lineId',f->>'line',
+    'replacement',jsonb_build_object('kind','variant','id',f->>'variant')));
+  PERFORM public.confirm_paid_order_amendment(o,jsonb_build_object('previewId',quote->>'previewId',
+    'customerAgreed',true,'idempotencyKey','inclusive-vat-change','reason','Synthetic tax-inclusive swap',
+    'recordedDelta',jsonb_build_object('method','cash')));
+  revised := public.read_paid_order_amendment_document(o,'current');
+  IF (quote->>'adjustmentMinor')::numeric IS DISTINCT FROM 2000000
+    OR (revised#>>'{inputs,order,total}')::numeric IS DISTINCT FROM new_price
+    OR (revised#>>'{inputs,order,tax_amount}')::numeric IS DISTINCT FROM included_tax
+    OR (revised#>>'{inputs,items,0,vat_amount}')::numeric IS DISTINCT FROM included_tax
+    OR (revised#>>'{inputs,taxSubtotals,0,taxable_amount}')::numeric IS DISTINCT FROM new_price - included_tax THEN
+    RAISE EXCEPTION 'Inclusive VAT did not reconcile after confirmation and invoice projection';
+  END IF;
+END;
+$$;
+
 ROLLBACK;

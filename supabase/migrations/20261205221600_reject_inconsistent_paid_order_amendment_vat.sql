@@ -124,7 +124,8 @@ BEGIN
     IF replacement_rate IS NULL OR replacement_rate NOT BETWEEN 0.01 AND 100 THEN
       RETURN NULL;
     END IF;
-    replacement_vat := round(replacement_extension * replacement_rate / 100, 2);
+    replacement_vat := round(replacement_extension * replacement_rate /
+      CASE WHEN is_inclusive THEN 100 + replacement_rate ELSE 100 END, 2);
   END IF;
 
   next_subtotal := original_order.subtotal - old_line.line_extension_amount + replacement_extension;

@@ -90,6 +90,11 @@ Dir.mktmpdir("ogabassey-signing-test") do |clone|
   raise "Missing certificate and profile preflight" unless lane.calls.first[:readonly]
   raise "Unexpected signing target" unless lane.calls.last.values_at(:app_identifier, :git_url, :force) == [BUNDLE_ID, File.realpath(clone), true]
 
+  capability_already_present = SigningLaneFixture.new(stale, profile)
+  capability_already_present.refresh_storefront_app_attest_profile!
+  raise "Stale profile was not replaced" unless capability_already_present.calls.last[:force]
+  raise "Existing App Attest capability was added again" unless Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID).get_capabilities.size == 1
+
   ready = SigningLaneFixture.new(profile, nil)
   ready.refresh_storefront_app_attest_profile!
   raise "Regenerated an already valid profile" unless ready.calls.size == 1

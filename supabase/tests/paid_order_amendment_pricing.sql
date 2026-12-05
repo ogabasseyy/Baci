@@ -67,6 +67,16 @@ BEGIN
     RAISE EXCEPTION 'inclusive pricing added VAT to the payable amount: %', projected;
   END IF;
 
+  UPDATE public.orders o SET discount_amount = 2440,total = 180 WHERE o.id = order_id;
+  IF private.merchant_recorded_amendment_totals(order_id, original_line_id, 950, replacement_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'A replacement with VAT exceeding the revised total received a quote';
+  END IF;
+  UPDATE public.orders o SET discount_amount = 2500,total = 120 WHERE o.id = order_id;
+  IF private.merchant_recorded_amendment_totals(order_id, original_line_id, 1200, replacement_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'An order with VAT exceeding the original total received a quote';
+  END IF;
+  UPDATE public.orders o SET discount_amount = 40 WHERE o.id = order_id;
+
   UPDATE public.orders o SET tax_basis = 'exclusive', total = 2730,
     tax_exclusive_amount = 2580, tax_inclusive_amount = 2730 WHERE o.id = order_id;
   projected := private.merchant_recorded_amendment_totals(order_id, original_line_id, 1200, replacement_id);

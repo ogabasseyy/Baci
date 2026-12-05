@@ -64,6 +64,7 @@ export function PaidOrderChangePreview({
         (entry) => (entry.method ?? 'bank_transfer') === method
       ) ?? []);
   const manualMethod = method !== null && staffPayment.method === method;
+  const referenceTooLong = staffPayment.receiptReference.trim().length > 100;
   const referenceLabel =
     method === 'bank_transfer'
       ? 'Bank transfer reference'
@@ -197,9 +198,17 @@ export function PaidOrderChangePreview({
                       onChangeText={staffPayment.setReceiptReference}
                       style={inputStyle}
                     />
-                    <Text style={{ color: colors.textMuted }}>
-                      Start with a letter or number; use 8–100 total characters
-                      from letters, numbers, _, ., /, :, or -.
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      style={{
+                        color: referenceTooLong
+                          ? colors.error
+                          : colors.textMuted,
+                      }}
+                    >
+                      {referenceTooLong
+                        ? 'The reference must be 100 characters or fewer.'
+                        : 'Start with a letter or number; use 8–100 total characters from letters, numbers, _, ., /, :, or -.'}
                     </Text>
                   </>
                 )}

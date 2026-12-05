@@ -117,10 +117,15 @@ const documentInputsSchema = z.object({
 export const paidOrderDocumentProjectionSchema = z
   .object({
     inputs: z.union([
-      documentInputsSchema.extend({
-        merchantRecordedPricing: z.literal(true),
-        payments: z.array(pinnedMerchantPaymentSchema),
-      }),
+      documentInputsSchema
+        .extend({
+          merchantRecordedPricing: z.literal(true),
+          payments: z.array(pinnedMerchantPaymentSchema),
+        })
+        .refine(({ order }) => {
+          const tax = order.tax_amount ?? 0;
+          return tax >= 0 && tax <= order.total;
+        }, 'Merchant-recorded VAT must be within the invoice total'),
       documentInputsSchema.extend({
         merchantRecordedPricing: z.literal(false).optional(),
         payments: z.array(z.record(z.string(), z.unknown())).optional(),

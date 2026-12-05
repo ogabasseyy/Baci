@@ -40,6 +40,9 @@
 // can never retain a private/non-canonical response.
 
 const CACHEABLE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+// IMEI landing pages show prices and links from the release. Give edge
+// responses a short lifetime without serving old prices during revalidation.
+const IMEI_DOCUMENT_CDN_CACHE_CONTROL = 'max-age=300';
 const CACHEABLE_VERCEL_CDN_CACHE_CONTROL =
   'max-age=3600, stale-while-revalidate=86400';
 const CACHEABLE_PDP_VERCEL_CDN_CACHE_CONTROL =
@@ -62,6 +65,7 @@ const NON_CACHEABLE_BROWSER_CACHE_CONTROL =
 
 export type StorefrontDocumentCacheKind =
   | 'cacheable'
+  | 'cacheable-imei-document'
   | 'cacheable-pdp'
   | 'cacheable-self-healing'
   | 'cacheable-vercel-only'
@@ -87,6 +91,13 @@ export type StorefrontDocumentCacheHeaders = {
 export function buildStorefrontDocumentCacheHeaders(
   kind: StorefrontDocumentCacheKind
 ): StorefrontDocumentCacheHeaders {
+  if (kind === 'cacheable-imei-document') {
+    return {
+      cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
+      vercelCdnCacheControl: IMEI_DOCUMENT_CDN_CACHE_CONTROL,
+      cdnCacheControl: IMEI_DOCUMENT_CDN_CACHE_CONTROL,
+    };
+  }
   if (kind === 'cacheable-pdp') {
     return {
       cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,

@@ -1,10 +1,12 @@
 import type { NextRequest, NextResponse } from 'next/server';
+import { IMEI_DOCUMENT_CACHE_POLICY } from '@/config/imei-document-cache-policy';
 import {
   buildStorefrontDocumentCacheHeaders,
   type StorefrontDocumentCacheKind,
 } from '@/config/storefront-cdn-cache-control';
 import { selectStorefrontDocumentCacheKind } from '@/config/storefront-document-cache-kind';
 import { isStorefrontMetadataBlockingBotUserAgent } from '@/config/storefront-metadata-cache-bots';
+import { normalizeHostname } from '@/lib/proxy/host';
 import {
   canUseLongDownstreamStorefrontCache,
   isCacheablePublicStorefrontDocument,
@@ -106,6 +108,37 @@ export function applyResponseCacheHeaders({
   // Let the public storefront autocomplete route own its own cache headers
   // (layered CDN headers on 200; uncached on errors/timeouts/saturated fallbacks).
   if (pathname === '/api/search/autocomplete') {
+    return response;
+  }
+
+  if (
+    routeType === 'storefront' &&
+    hostname &&
+    normalizeHostname(hostname) === IMEI_DOCUMENT_CACHE_POLICY.hostname &&
+    IMEI_DOCUMENT_CACHE_POLICY.paths.has(pathname)
+  ) {
+    const hasAuthSessionHint = hasStorefrontAuthSessionHint(request);
+    const cacheable =
+      isCacheablePublicStorefrontDocumentRequest(request) &&
+      !hasAuthSessionHint &&
+      !response.headers.has('set-cookie') &&
+      !request?.headers.has('rsc') &&
+      !request?.headers.has('next-router-segment-prefetch') &&
+      !request?.headers.get('accept')?.includes('text/x-component');
+    let cacheKind: StorefrontDocumentCacheKind = 'non-cacheable';
+    if (cacheable) {
+      cacheKind = isMetadataBlockingBot
+        ? 'metadata-blocking-bot'
+        : 'cacheable-imei-document';
+    }
+    applyStorefrontDocumentCacheHeaders(
+      response,
+      cacheKind,
+      getStorefrontPublicationResponseCacheTag(pathname, hostname)
+    );
+    if (hasAuthSessionHint) {
+      appendVaryHeader(response, 'Cookie');
+    }
     return response;
   }
 

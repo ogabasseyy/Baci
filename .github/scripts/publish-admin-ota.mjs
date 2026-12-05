@@ -84,11 +84,12 @@ function containsNativeToken(value, token) {
 }
 
 function matchesArtifact(manifest, runtime, artifact, nativeToken) {
+  if (!manifest) return false;
   // Match the exact token anywhere in metadata, including newly shaped fields.
-  if (nativeToken && containsNativeToken(manifest?.extra, nativeToken)) {
+  if (nativeToken && containsNativeToken(manifest.extra, nativeToken)) {
     return false;
   }
-  const plugins = manifest?.extra?.expoClient?.plugins;
+  const plugins = manifest.extra?.expoClient?.plugins;
   const hasNativeAppSecret =
     Array.isArray(plugins) &&
     plugins.some(
@@ -100,7 +101,7 @@ function matchesArtifact(manifest, runtime, artifact, nativeToken) {
     );
   return (
     !hasNativeAppSecret &&
-    manifest?.runtimeVersion === runtime &&
+    manifest.runtimeVersion === runtime &&
     hashPublicExpoExtra(manifest.extra?.expoClient?.extra) === artifact.publicExtraHash &&
     updateId.test(manifest.id) &&
     manifest.launchAsset?.hash === artifact.launchHash &&

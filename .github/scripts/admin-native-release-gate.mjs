@@ -10,6 +10,7 @@ import { getProductionManifest } from './admin-ota-manifest.mjs';
 import { parseStoreBaseline, plan } from './admin-release-plan.mjs';
 
 const fingerprintPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const storeBuildPattern = /^(\d+\.\d+\.\d+) \(([1-9][0-9]*)\)$/;
 const platforms = new Map([
   ['ios', 'iOS'],
   ['android', 'Android'],
@@ -89,7 +90,7 @@ function matchesNativeReleaseArtifact(platform, store) {
 }
 
 export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
-  const build = /^(\d+\.\d+\.\d+) \(([1-9][0-9]*)\)$/.exec(storeBuild);
+  const build = storeBuildPattern.exec(storeBuild);
   if (!build) return false;
   const [, version, number] = build;
   // App Store lookup exposes the version only. The release workflows encode
@@ -190,9 +191,9 @@ export async function checkCandidate(platform, candidate, storeValue) {
   ) {
     return { noChanges: true };
   }
-  const [, version, number] = /^(\d+\.\d+\.\d+) \(([1-9][0-9]*)\)$/.exec(
-    store.storeBuild,
-  );
+  const build = storeBuildPattern.exec(store.storeBuild);
+  if (!build) return { reason: 'The store build has an invalid version.' };
+  const [, version, number] = build;
   return { version, number, runtime: store.runtime };
 }
 

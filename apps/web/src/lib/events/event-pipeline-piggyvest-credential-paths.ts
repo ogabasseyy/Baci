@@ -46,6 +46,10 @@ export const eventPipelinePiggyvestCredentialPaths = [
   // Staff one-time account request: reads only getPiggyvestApiConfig, no
   // service-role credential (normal client under RLS + definer RPCs).
   ['apps/web/src/app/api/orders/[id]/piggyvest-account/route.ts', envPath],
+  [
+    'apps/web/src/app/api/partners/v1/orders/[orderId]/installments/route.ts',
+    envPath,
+  ],
   // Owner-approved invoice payment confirmation cron (separate file).
   ...eventPipelinePiggyvestInvoiceConfirmCredentialPaths,
 ] as const;

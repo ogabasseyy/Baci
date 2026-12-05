@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { after } from 'next/server';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { logger } from '@/lib/logger';
 import { captureServerEvent } from '@/lib/posthog/server';
 import { createShippingQuoteRouteProof } from '@/lib/shipping/shipping-quote-route-proof';
@@ -113,7 +114,15 @@ export async function GET(
         });
       });
     }
-    return Response.json({ ...reply.data, request_id: requestId }, { headers });
+    const { invoice_payment: invoice } = reply.data;
+    const invoicePayment =
+      invoice && merchantId === OGABASSEY_MERCHANT_ID
+        ? { ...invoice, account: null, provider: 'piggyvest' }
+        : invoice;
+    return Response.json(
+      { ...reply.data, invoice_payment: invoicePayment, request_id: requestId },
+      { headers }
+    );
   } catch {
     logger.warn({
       message: 'Partner tracking lookup unavailable',

@@ -173,6 +173,66 @@ paths:
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/InvalidOrderResponse'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /orders/{orderId}/installments:
+    post:
+      operationId: requestInvoiceInstallment
+      description: Ogabassey PiggyVest only. Use the same key and amount to poll for exact-amount bank details. Use a new key after the previous installment settles.
+      security: [{OrderCredential: []}]
+      parameters:
+        - in: path
+          name: orderId
+          required: true
+          schema: {type: string, format: uuid}
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_.:-]{16,128}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_minor]
+              additionalProperties: false
+              properties:
+                amount_minor: {type: integer, minimum: 1, maximum: 9007199254740991}
+      responses:
+        '200':
+          description: An active account number for this installment, or a paid installment receipt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, amount_minor, request_id]
+                properties:
+                  status: {enum: [active, paid]}
+                  amount_minor: {type: integer, minimum: 1}
+                  account: {$ref: '#/components/schemas/PartnerInvoiceAccount'}
+                  request_id: {type: string, format: uuid}
+        '202':
+          description: The account is pending, or the payment was received and is settling.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, amount_minor, request_id]
+                properties:
+                  status: {enum: [pending, received]}
+                  amount_minor: {type: integer, minimum: 1}
+                  request_id: {type: string, format: uuid}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: The invoice or requested installment is ineligible, in progress, or expired.
+        '413':
+          description: The request body exceeds 1024 bytes.
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '502':
+          description: The provider declined the reservation. A fresh key may be used for a new request.
+        '503': {$ref: '#/components/responses/Unavailable'}
   /orders/{orderId}:
     get:
       operationId: getOrderTracking
@@ -199,6 +259,7 @@ paths:
                   shipping_status:
                     type: string
                     enum: [pending, processing, shipped, picked_up, in_transit, out_for_delivery, delivered, cancelled, returned, failed, unknown]
+                  invoice_payment: {$ref: '#/components/schemas/PartnerInvoicePayment'}
                   tracking:
                     oneOf:
                       - {type: 'null'}
@@ -413,6 +474,28 @@ components:
         name: {type: string, minLength: 1, maxLength: 160}
         phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
         email: {type: string, format: email, maxLength: 254}
+    PartnerInvoicePayment:
+      type: object
+      description: Installment balances and the active payment account for an accepted credit order.
+      required: [total_minor, amount_paid_minor, balance_minor, balance_due_on_delivery, account]
+      properties:
+        total_minor: {type: integer, minimum: 0}
+        amount_paid_minor: {type: integer, minimum: 0}
+        balance_minor: {type: integer, minimum: 0}
+        balance_due_on_delivery: {type: boolean}
+        provider: {const: piggyvest}
+        account:
+          oneOf:
+            - {type: 'null'}
+            - {$ref: '#/components/schemas/PartnerInvoiceAccount'}
+    PartnerInvoiceAccount:
+      type: object
+      required: [account_number, account_name, bank_name, expires_at]
+      properties:
+        account_number: {type: string, pattern: '^[0-9]{6,20}$'}
+        account_name: {type: string}
+        bank_name: {type: string}
+        expires_at: {type: string, format: date-time}
     OrderReceipt:
       type: object
       required: [submission_id, partner_order_id, received_at, status, request_id]
@@ -422,6 +505,7 @@ components:
         received_at: {type: string, format: date-time}
         status: {enum: [pending_verification, payment_verified, settlement_verified, review_required, accepted]}
         order_id: {type: string, format: uuid}
+        invoice_payment: {$ref: '#/components/schemas/PartnerInvoicePayment'}
         review_reason: {enum: [SETTLEMENT_REVIEW_REQUIRED, ORDER_REVIEW_REQUIRED]}
         request_id: {type: string, format: uuid}
       allOf:

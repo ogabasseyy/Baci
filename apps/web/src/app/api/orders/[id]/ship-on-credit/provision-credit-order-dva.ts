@@ -14,6 +14,8 @@ interface ProvisionCreditOrderDvaInput {
   paymentDueDate?: string | null;
   supabase: SupabaseClient;
   now?: Date;
+  signal?: AbortSignal;
+  reuseOnly?: boolean;
 }
 
 export async function provisionCreditOrderDva({
@@ -23,6 +25,8 @@ export async function provisionCreditOrderDva({
   paymentDueDate,
   supabase,
   now,
+  signal,
+  reuseOnly = false,
 }: ProvisionCreditOrderDvaInput) {
   const normalizedEmail = customerEmail?.trim();
   if (!normalizedEmail) {
@@ -34,6 +38,9 @@ export async function provisionCreditOrderDva({
   }
 
   try {
+    if (reuseOnly) {
+      return await readCreditOrderDva(supabase, orderId, normalizedEmail);
+    }
     const name = toCreditOrderCustomerName(customerName);
     const dvaResult = await generatePaymentAccount({
       email: normalizedEmail,
@@ -41,6 +48,7 @@ export async function provisionCreditOrderDva({
       lastName: name.lastName,
       phone: '',
       orderId,
+      ...(signal && { signal }),
     });
 
     if (!dvaResult.success) {
@@ -60,44 +68,14 @@ export async function provisionCreditOrderDva({
       return toCreditOrderVirtualAccount(dvaResult.data);
     }
 
-    const { data: existingAccount, error: existingAccountError } =
-      await supabase
-        .from('order_payment_accounts')
-        .select(
-          'account_number, bank_name, account_name, assignment_customer_email_source, assigned_at, created_at, expires_at, provider'
-        )
-        .eq('order_id', orderId)
-        .eq('provider', 'paystack')
-        .order('assigned_at', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-    if (existingAccountError) {
-      logger.error({
-        message: 'Database error fetching existing payment account',
-        error: existingAccountError,
-        orderId,
-      });
-      logger.warn({
-        message:
-          'Optional credit-order payment account lookup failed after shipping transition',
-        error: existingAccountError,
-        orderId,
-      });
-    }
-
-    if (
-      !existingAccountError &&
-      existingAccount &&
-      isReusableCreditOrderAccount(existingAccount)
-    ) {
+    const existing = await readCreditOrderDva(supabase, orderId);
+    if (existing) {
       logger.info({
         message:
           'Order payment account already exists, treating as idempotent success',
         orderId,
       });
-      return toCreditOrderVirtualAccount(existingAccount);
+      return existing;
     }
 
     logger.warn({
@@ -113,4 +91,42 @@ export async function provisionCreditOrderDva({
   }
 
   return null;
+}
+
+async function readCreditOrderDva(
+  supabase: SupabaseClient,
+  orderId: string,
+  expectedEmail?: string
+) {
+  const query = supabase
+    .from('order_payment_accounts')
+    .select(
+      'account_number, bank_name, account_name, assignment_customer_email, assignment_customer_email_source, assigned_at, created_at, expires_at, provider'
+    )
+    .eq('order_id', orderId)
+    .eq('provider', 'paystack');
+  const { data: account, error } = await query
+    .order('assigned_at', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    logger.warn({
+      message:
+        'Optional credit-order payment account lookup failed after shipping transition',
+      error,
+      orderId,
+    });
+    return null;
+  }
+  if (!account || !isReusableCreditOrderAccount(account)) return null;
+  if (
+    expectedEmail &&
+    (account.assignment_customer_email_source !== 'verified' ||
+      account.assignment_customer_email?.trim().toLowerCase() !==
+        expectedEmail.toLowerCase())
+  ) {
+    return null;
+  }
+  return toCreditOrderVirtualAccount(account);
 }

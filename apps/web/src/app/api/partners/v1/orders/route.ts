@@ -9,6 +9,7 @@ import { partnerOrderReceiptSchema } from '@/schemas/partner-order-receipt';
 import { orderSchema } from '@/schemas/partner-order-submission';
 import { authorizePartnerProfile } from '../partner-profile';
 import { getPartnerProfiles } from '../partner-profiles';
+import { preparePartnerInvoicePayment } from './prepare-partner-invoice-payment';
 
 const creditReviewReasons = new Set([
   'partner_quote_economics_invalid',
@@ -184,8 +185,23 @@ export async function POST(request: Request) {
       });
       return invalid(500, 'ORDER_RESPONSE_INVALID');
     }
+    const invoicePayment =
+      credit && reply.data.status === 'accepted'
+        ? await preparePartnerInvoicePayment({
+            db,
+            merchantId,
+            connectionId,
+            orderId: reply.data.order_id,
+            recipient: submission.recipient,
+            requestId,
+          })
+        : undefined;
     return Response.json(
-      { ...reply.data, request_id: requestId },
+      {
+        ...reply.data,
+        ...(invoicePayment ? { invoice_payment: invoicePayment } : {}),
+        request_id: requestId,
+      },
       { status: reply.data.status === 'accepted' ? 200 : 202, headers }
     );
   } catch {

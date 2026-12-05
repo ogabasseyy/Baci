@@ -37,8 +37,9 @@ export type DvaMatchCandidate = {
   // assignment snapshot for merchant-created invoices while capping
   // storefront orders at their current order remainder.
   outstanding_amount_kobo?: number | null;
-  // Only merchant-created invoices may infer an underpayment as intentional.
+  // A merchant invoice or an accepted partner credit handoff permits installments.
   merchant_created?: boolean;
+  partner_installment?: boolean;
   payment_status?: 'pending' | 'unpaid' | 'partially_paid';
   account_created_at: Date;
   account_assigned_at?: Date | null;
@@ -99,7 +100,8 @@ export function matchPaystackDvaCandidates(
   const partialMatches = applicableMatches.filter((candidate) => {
     const expected = expectedAmountKobo(candidate);
     return (
-      candidate.merchant_created === true &&
+      (candidate.merchant_created === true ||
+        candidate.partner_installment === true) &&
       context.verifiedAmountKobo > 0 &&
       context.verifiedAmountKobo < expected - KOBO_TOLERANCE
     );

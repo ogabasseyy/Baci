@@ -45,12 +45,10 @@ export async function confirmReceivedPiggyvestOrderPayments(args: {
   const { data: requests, error } = await supabase
     .from('piggyvest_order_account_requests')
     .select(
-      'id, order_id, merchant_id, account_number, received_reference, received_amount_kobo, attempts'
+      'id, order_id, merchant_id, account_number, received_reference, received_amount_kobo, attempts, partner_installment_key'
     )
     .eq('status', 'received')
     .eq('merchant_id', OGABASSEY_MERCHANT_ID)
-    // Only requests whose backoff has elapsed: a failing request moves out of
-    // this window, so it can never starve a newer payment.
     .lte('next_attempt_at', new Date().toISOString())
     .order('next_attempt_at', { ascending: true })
     .limit(args.limit ?? 20);
@@ -91,6 +89,7 @@ type ReceivedRequest = {
   received_reference: string | null;
   received_amount_kobo: number | null;
   attempts: number;
+  partner_installment_key?: string | null;
 };
 
 function isBalanceChanged(error: unknown): boolean {
@@ -149,6 +148,19 @@ async function confirmOne(
     await markReview(supabase, request.id);
     return 'reviewed';
   }
+  if (request.partner_installment_key) {
+    const installment = await supabase.rpc(
+      'apply_partner_piggyvest_installment',
+      { p_request_id: request.id }
+    );
+    if (installment.error)
+      throw new Error('PIGGYVEST_INSTALLMENT_CONFIRM_FAILED');
+    if (installment.data === 'applied') return 'confirmed';
+    if (installment.data !== 'final') {
+      await markReview(supabase, request.id);
+      return 'reviewed';
+    }
+  }
   const amount = kobo / 100;
   const transactionId =
     (await findExistingTransaction(supabase, request, reference, amount)) ??
@@ -175,9 +187,6 @@ async function confirmOne(
     orderId: request.order_id,
     reference,
     scheduleAfter,
-    // The balance the claim saw. The completion recomputes it under the
-    // order lock, so a total raised after the reservation (the exact amount
-    // no longer settles the order) is refused instead of marking it paid.
     expectedOutstandingMinor: kobo,
     supabase,
     transaction: transaction as never,
@@ -187,8 +196,6 @@ async function confirmOne(
     return 'reviewed';
   }
   if (outcome.kind !== 'completed') {
-    // Transient failures stay 'received' and retry with backoff; every
-    // other outcome is a hold or block that needs a person.
     if (
       outcome.kind === 'capture_hold_failed' &&
       isTerminalCaptureHoldError(outcome.error)
@@ -210,10 +217,7 @@ async function confirmOne(
     return 'reviewed';
   }
   if (outcome.sideEffectsIncomplete) {
-    // The order is paid but a side effect (settlement, paid email) is still
-    // owed. The generic paid-order drain does not heal piggyvest rows, so
-    // the request stays 'received' and the next pass re-runs finalization,
-    // which replays failed steps idempotently on an already-paid order.
+    // Replaying the received request retries unpaid side effects idempotently.
     logger.warn({
       message: 'PiggyVest order paid with side effects still owed; retrying',
       requestId: request.id,
@@ -234,8 +238,6 @@ async function confirmOne(
   return 'confirmed';
 }
 
-// A retry on an already-paid order reuses the first pass's transaction:
-// create_payment_transaction refuses a paid order before reference reuse.
 async function findExistingTransaction(
   supabase: SupabaseClient,
   request: ReceivedRequest,

@@ -6,6 +6,7 @@ import type { Order } from '../actions';
 interface OrderPaymentSummaryProps {
   order: Pick<
     Order,
+    | 'amountPaid'
     | 'currency'
     | 'discount_amount'
     | 'gift_wrapping_fee'
@@ -38,6 +39,17 @@ export function OrderPaymentSummary({ order }: OrderPaymentSummaryProps) {
   const giftWrappingFee = normalizeAmount(order.gift_wrapping_fee);
   const taxes = normalizeAmount(order.tax_amount);
   const discountAmount = normalizeAmount(order.discount_amount);
+  const amountPaid = normalizeAmount(order.amountPaid ?? undefined);
+  const balanceDue = Math.max(0, order.total - amountPaid);
+  const paidPercentage =
+    order.total > 0
+      ? new Intl.NumberFormat('en-NG', {
+          style: 'percent',
+          maximumFractionDigits: 1,
+        }).format(
+          Math.min(balanceDue > 0 ? 0.999 : 1, amountPaid / order.total)
+        )
+      : null;
   const taxesIncluded = order.tax_basis === 'inclusive';
   const taxesExcluded = order.tax_basis === 'exclusive';
   const taxLabel = taxesIncluded
@@ -104,6 +116,18 @@ export function OrderPaymentSummary({ order }: OrderPaymentSummaryProps) {
           <span>Total Amount</span>{' '}
           <span>{formatCurrency(order.total, orderCurrency)}</span>
         </div>
+        {amountPaid > 0 && paidPercentage && (
+          <>
+            <div className="flex justify-between">
+              <span>Amount paid ({paidPercentage})</span>
+              <span>{formatDisplayCurrency(amountPaid, orderCurrency)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Balance due</span>
+              <span>{formatDisplayCurrency(balanceDue, orderCurrency)}</span>
+            </div>
+          </>
+        )}
       </CardContent>
     </Card>
   );

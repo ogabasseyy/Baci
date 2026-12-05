@@ -9,6 +9,7 @@ import {
   handlePaymentForCancelledOrder,
   isOrderClampedAsCancelled,
 } from '@/lib/payments/handle-payment-for-cancelled-order';
+import { isPartnerInvoiceShippingHold } from '@/lib/shipping/order-shipment-booking-error';
 import {
   confirmOrderBodySchema,
   confirmOrderRouteParamsSchema,
@@ -84,6 +85,16 @@ export async function POST(
       .maybeSingle();
 
     if (updateError) {
+      if (isPartnerInvoiceShippingHold(updateError)) {
+        return NextResponse.json(
+          {
+            error:
+              'A verified invoice payment must clear before this order can be confirmed.',
+            code: 'PARTNER_INVOICE_PAYMENT_REQUIRED',
+          },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
         { error: 'Failed to update order status' },
         { status: 500 }

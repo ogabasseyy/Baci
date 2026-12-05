@@ -22,6 +22,37 @@ vi.mock('@/components/ui/separator', () => ({
 }));
 
 describe('OrderPaymentSummary', () => {
+  it('keeps a balance of one kobo visibly outstanding', () => {
+    render(
+      <OrderPaymentSummary
+        order={{
+          currency: 'NGN',
+          paymentMethod: 'invoice',
+          total: 10000,
+          amountPaid: 9999.99,
+        }}
+      />
+    );
+    expect(screen.getByText('Amount paid (99.9%)')).toBeInTheDocument();
+    expect(screen.getByText('₦0.01')).toBeInTheDocument();
+  });
+
+  it('shows any paid percentage and the remaining invoice balance', () => {
+    render(
+      <OrderPaymentSummary
+        order={{
+          currency: 'NGN',
+          paymentMethod: 'invoice',
+          total: 10000,
+          amountPaid: 4000,
+        }}
+      />
+    );
+    expect(screen.getByText('Amount paid (40%)')).toBeInTheDocument();
+    expect(screen.getByText('₦4,000.00')).toBeInTheDocument();
+    expect(screen.getByText('Balance due')).toBeInTheDocument();
+    expect(screen.getByText('₦6,000.00')).toBeInTheDocument();
+  });
   it('shows the discount while keeping the persisted net order total', () => {
     render(
       <OrderPaymentSummary

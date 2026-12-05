@@ -39,7 +39,9 @@ const santaChatSchema = z.object({
  *
  * Returns a buffered text response from the Santa chatbot during wish season.
  * Allows anonymous access for storefront customers with IP-based rate limiting.
- * Bounded campaign events use a server-signed RLS client after the reply.
+ * A storefront host must resolve to the one server-configured chat merchant.
+ * Platform clients use that same configuration. A supplied slug only checks
+ * for a mismatch. Catalog data and signed analytics use the resolved merchant.
  *
  * Security notes:
  * - CSRF: This endpoint is intentionally exempt from CSRF validation because
@@ -120,10 +122,20 @@ export async function POST(req: Request) {
       );
     }
 
-    const { messages } = validation.data;
+    // Step 4: Verify the configured merchant before processing the message.
+    const tenant = await withTimeout(
+      resolveAgenticChatTenant(req),
+      remainingRouteMs(),
+      'Santa tenant lookup timed out'
+    );
+    if (!tenant) {
+      return Response.json(
+        { error: 'Santa chat is unavailable for this storefront' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
 
-    // Step 4: Sanitize user messages
-    const sanitizedMessages = messages.map((msg) => ({
+    const sanitizedMessages = validation.data.messages.map((msg) => ({
       ...msg,
       content: msg.role === 'user' ? sanitizeHtml(msg.content) : msg.content,
     }));
@@ -131,23 +143,7 @@ export async function POST(req: Request) {
       .filter((message) => message.role === 'user')
       .at(-1)?.content;
 
-    // Step 5: Generate prompt with cached product data. The lookup shares
-    // the route deadline — an uncapped stall here would otherwise outlive
-    // maxDuration and hand the client an empty 504.
-    const tenant = await withTimeout(
-      resolveAgenticChatTenant(req),
-      remainingRouteMs(),
-      'Santa tenant lookup timed out'
-    );
-    if (!tenant) {
-      return new Response(
-        JSON.stringify({
-          error: 'Santa chat is unavailable for this storefront',
-        }),
-        { status: 503, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
+    // Step 5: Generate the prompt using the remaining route budget.
     const systemPrompt = await generateSantaPrompt(
       tenant,
       Math.min(SANTA_CATALOG_TIMEOUT_MS, remainingRouteMs())

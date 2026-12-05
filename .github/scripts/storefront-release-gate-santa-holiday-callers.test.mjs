@@ -76,8 +76,9 @@ for (const [path, jobId, group, tag, storefront] of [
       { message: subject + ' changed' },
       { message: 'Other subject\n\n' + subject },
       { message: null, fallback: subject, fallbackId: 'b'.repeat(40) },
-      { ref: 'refs/tags/' + tag },
-      { event: 'workflow_dispatch' },
+      // A later explicit operator release can select the same marked commit.
+      { ref: 'refs/tags/' + tag, message: subject },
+      { event: 'workflow_dispatch', message: subject },
     ]) {
       assert.equal(evaluate(condition, context), false);
       assert.equal(groupFor(context), group + (context.ref ?? main));

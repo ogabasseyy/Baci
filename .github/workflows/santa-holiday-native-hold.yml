@@ -1,5 +1,8 @@
 name: Verify Santa holiday native release hold
 
+# The #4682 store-job hold applies to the automatic main-branch squash push.
+# A later release tag or workflow dispatch is a separate operator release
+# request and retains the normal build behavior, even when it selects this SHA.
 on:
   workflow_call:
 

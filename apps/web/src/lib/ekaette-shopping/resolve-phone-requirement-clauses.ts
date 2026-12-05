@@ -1,6 +1,9 @@
 import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
-import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
+import {
+  getOgabasseyComparisonClause,
+  hasSharedPhoneComparisonOptions,
+} from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 
@@ -10,10 +13,8 @@ export function resolvePhoneRequirementClauses(
 ): string[] {
   const text = normalizeCatalogModelPunctuation(latest);
   const named = matchOgabasseyPhoneModels(text);
-  const shared = /\b(?:both|each)\b/i.test(
-    text.replace(/\bcompare both\b/i, '')
-  );
-  if (models.length !== 2 || shared) return models.map(() => text);
+  if (models.length !== 2 || hasSharedPhoneComparisonOptions(text))
+    return models.map(() => text);
   if (named.length === 2)
     return models.map((_, index) =>
       getOgabasseyComparisonClause(text, named, index)

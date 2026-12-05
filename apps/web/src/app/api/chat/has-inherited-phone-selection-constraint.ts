@@ -1,4 +1,7 @@
-import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
+import {
+  getOgabasseyComparisonClause,
+  hasSharedPhoneComparisonOptions,
+} from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
@@ -27,7 +30,7 @@ export function hasInheritedPhoneSelectionConstraint(
       : index
     : matchingIndex;
   const clause =
-    previous.length === 2 && !/\b(?:both|each)\b/i.test(priorRequest)
+    previous.length === 2 && !hasSharedPhoneComparisonOptions(priorRequest)
       ? getOgabasseyComparisonClause(priorRequest, previous, position)
       : priorRequest;
   return [clause, ...refinements].some((turn) =>

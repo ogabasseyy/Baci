@@ -6,7 +6,7 @@ const SPEC_TOPICS: readonly [RegExp, EkaetteProductSpecResult['topic']][] = [
     'camera specifications',
   ],
   [
-    /\b(?:battery|charging\s+(?:speed|rate|power|wattage|time)|(?:wired|fast|rapid)\s+charging|charg(?:e|es|ing)\s+faster)\b/i,
+    /\b(?:battery(?![ -]+health\b)|charging\s+(?:speed|rate|power|wattage|time)|(?:wired|fast|rapid)\s+charging|charg(?:e|es|ing)\s+faster)\b/i,
     'battery and charging specifications',
   ],
   [

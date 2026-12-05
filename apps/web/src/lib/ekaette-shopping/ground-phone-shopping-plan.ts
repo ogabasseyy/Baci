@@ -1,5 +1,6 @@
 import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
+import { hasSharedPhoneComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
@@ -14,7 +15,6 @@ import { referencesPreviousComparison } from './preserve-shopping-budgets';
 const FIRST = /\b(?:the first|first (?:one|phone|model|option)|former)\b/i;
 const SECOND = /\b(?:the second|second (?:one|phone|model|option)|latter)\b/i;
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
-const SHARED = /\b(?:both|each)\b/i;
 type Condition = ShoppingPlan['targets'][number]['conditions'][number];
 
 function exactModel(text: string) {
@@ -122,6 +122,7 @@ export function groundPhoneShoppingPlan({
 
   const explicit = parsePhoneOptions(text);
   const noOptions = parsePhoneOptions('');
+  const shared = hasSharedPhoneComparisonOptions(text);
   const namedPeer =
     priorPair && named.length === 1 ? named[0].model : undefined;
   const mixed = namedPeer
@@ -130,13 +131,12 @@ export function groundPhoneShoppingPlan({
   const sameModelPair =
     namedPeer && models.every((model) => model === namedPeer);
   function optionsFor(index: number) {
-    if (expandedModels && referenceClauses && !SHARED.test(text))
+    if (expandedModels && referenceClauses && !shared)
       return parsePhoneOptions(referenceClauses[index]);
     if (mixed) return parsePhoneOptions(mixed[index]);
-    if (named.length === 2 && !SHARED.test(text))
+    if (named.length === 2 && !shared)
       return getOgabasseyComparisonOptions(text, named, index);
-    if (namedPeer && namedPeer !== models[index] && !SHARED.test(text))
-      return noOptions;
+    if (namedPeer && namedPeer !== models[index] && !shared) return noOptions;
     if ((named.length && !sameModelPair) || models.length !== 2)
       return explicit;
     if (first && second) {

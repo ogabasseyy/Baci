@@ -22,6 +22,7 @@ export function hasUnsupportedPhoneSelection(
   topic?: EkaetteProductSpecResult['topic']
 ) {
   return (
+    /\bbattery[ -]+health\b/i.test(text) ||
     /\b(?:single.sim|unlocked|wi.?fi.only|exclude|except|without|refurbished)\b/i.test(
       text
     ) ||

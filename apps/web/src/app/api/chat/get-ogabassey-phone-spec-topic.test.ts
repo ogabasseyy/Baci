@@ -13,6 +13,7 @@ it.each([
     'battery and charging specifications',
   ],
   ['How does the reverse wireless charging speed compare?', null],
+  ['Show me a used iPhone 15 with at least 90% battery health', undefined],
   ['Does it have 8GB RAM?', 'processor and memory specifications'],
   ['Does iPhone 15 support memory cards?', 'expandable storage support'],
   ['Does the Galaxy A16 take a microSD?', 'expandable storage support'],

@@ -99,6 +99,22 @@ it('keeps mixed ordinal and named changes on their own phones', () => {
   ]);
 });
 
+it.each([
+  [
+    'Compare both the used iPhone 15 and the new Galaxy S24',
+    [['used'], ['new']],
+  ],
+  ['Compare iPhone 15 and Galaxy S24. Both must be used', [['used'], ['used']]],
+])('grounds conditions for each catalog choice in %s', (latest, conditions) => {
+  const result = groundPhoneShoppingPlan({
+    latest,
+    plan: { ...lookup, intent: 'compare', targets: [phone, galaxy] },
+  });
+  expect(result?.targets.map((target) => target.conditions)).toEqual(
+    conditions
+  );
+});
+
 it('overlays requested storage and condition while discarding unsupported colors', () => {
   const grounded = groundPhoneShoppingPlan({
     latest: 'Show me a used 256GB iPhone 15',

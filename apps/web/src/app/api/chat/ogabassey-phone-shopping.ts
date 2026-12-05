@@ -7,7 +7,10 @@ import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import type { FastCatalogReply } from './fast-catalog-reply';
 import { getOgabasseyComparisonBudgets } from './get-ogabassey-comparison-budgets';
-import { getOgabasseyComparisonClause } from './get-ogabassey-comparison-clause';
+import {
+  getOgabasseyComparisonClause,
+  hasSharedPhoneComparisonOptions,
+} from './get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
@@ -95,13 +98,14 @@ export async function answerPhoneShopping(input: {
   });
   const research = (product: ChatProductResult) =>
     topic ? input.research?.(product, topic).catch(() => null) : undefined;
+  const shared = hasSharedPhoneComparisonOptions(intent.latest);
   const results = await Promise.all(
     intent.targets.map(async (model, index) => {
       const selection = intent.selectionFor(model, index);
       const clause = clauses[index];
       const unsupportedSelection = input.plannedIntent
         ? input.plannedIntent.selectionFor(model, index).unverifiedRequirements
-        : clause && !/\b(?:both|each)\b/i.test(intent.latest)
+        : clause && !shared
           ? hasUnsupportedPhoneSelection(
               clause,
               getOgabasseyPhoneSpecTopic(clause) ?? undefined

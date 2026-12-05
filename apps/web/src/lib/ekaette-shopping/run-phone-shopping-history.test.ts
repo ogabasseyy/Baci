@@ -54,14 +54,18 @@ beforeEach(() => {
   });
 });
 
-it('retains an unverified requirement across transcript and state follow-ups', async () => {
-  const question = user('Show me an unlocked iPhone 15');
+it.each([
+  'Show me an unlocked iPhone 15',
+  'Show me a used iPhone 15 with at least 90% battery health',
+])('retains the unverified requirement from %s', async (request) => {
+  const question = user(request);
   const followUp = user('How much is it?');
   const first = await runPhoneShoppingTurn({
     ...options(),
     messages: [question],
   });
-  expect(first?.state).toBeDefined();
+  expect(first?.state?.targets[0].unverifiedRequirements).toBe(true);
+  expect(first?.reply.events).toEqual([]);
 
   for (const input of [
     { messages: [question, followUp] },

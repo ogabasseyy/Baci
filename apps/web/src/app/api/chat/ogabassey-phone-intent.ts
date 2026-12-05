@@ -8,6 +8,7 @@ import {
 } from './fast-catalog-language';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
+import { hasSharedPhoneComparisonOptions } from './get-ogabassey-comparison-clause';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from './get-referenced-phone-comparison-clauses';
@@ -271,7 +272,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
     targets,
     topic,
     selectionFor(model: string, index = targets.indexOf(model)) {
-      const shared = /\b(?:both|each)\b/i.test(latest);
+      const shared = hasSharedPhoneComparisonOptions(latest);
       if (comparisonClauses && targets.length === 2) {
         const isNamed = index === 1;
         const options = parsePhoneOptions(comparisonClauses[index]);

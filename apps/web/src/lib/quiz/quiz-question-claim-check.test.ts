@@ -33,13 +33,19 @@ describe('quiz question claim check', () => {
     ).toBe(false);
   });
 
-  it('accepts a data structure definition that refers to insertion order', () => {
+  it.each([
+    'Which data structure removes the latest element pushed first?',
+    'Which data structure picks the newest element?',
+    'Which data structure picks the element that was added latest?',
+    'What is the latest possible arrival time with this timetable?',
+    'Who was the newest member at the end of the fixed historical timeline?',
+    'Who was the newest Roman emperor in this fixed historical timeline?',
+  ])('accepts incidental recency wording in stable questions', (prompt) => {
     expect(
       hasUnsupportedQuizQuestionClaim([
         {
           ...stableQuestion,
-          prompt:
-            'Which data structure removes the latest element pushed first?',
+          prompt,
           options: [
             { id: 'a', label: 'A queue' },
             { id: 'b', label: 'A stack' },

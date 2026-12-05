@@ -3,6 +3,7 @@ import type {
   CartInputLine,
   CartSnapshot,
 } from '@baci/shared/cart';
+import { exactSantaMinorUnits } from '@baci/shared/lib';
 import type { SharedCartWrite } from '@/stores/shared-cart-writer';
 import { nativeCartInput } from './display';
 import { NativeCartError } from './shared-cart-client';
@@ -22,6 +23,21 @@ export function nativeWriteCommand(
   snapshot: CartSnapshot
 ): CartCommand | null {
   if (action.type === 'add') {
+    const offer = action.exclusiveOffer;
+    if (
+      offer &&
+      (snapshot.currency !== offer.currency ||
+        !(Date.parse(offer.expiresAt) > Date.now()) ||
+        action.item.quantity !== 1 ||
+        exactSantaMinorUnits(
+          action.item.negotiatedPrice ?? action.item.price
+        ) === null ||
+        snapshot.lines.some(
+          (line) => line.item.productId === action.item.product_id
+        ))
+    ) {
+      throw new NativeCartError('invalid_item');
+    }
     const line = nativeCartInput(action.item);
     return { type: 'add', ...line };
   }

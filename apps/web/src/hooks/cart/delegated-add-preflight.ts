@@ -4,6 +4,7 @@ import {
 } from '@baci/shared/cart';
 import type { Product } from '@/lib/products';
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
+import { canAddSantaOffer } from './santa-offer-add';
 import {
   cartItemToIdentity,
   displayLineMatchesAddLane,
@@ -23,7 +24,8 @@ export function planDelegatedAddQuantity(
   product: Product,
   quantity: number,
   options?: AddToCartOptions,
-  groupDealActive = false
+  groupDealActive = false,
+  currency?: string | null
 ): number {
   const productRecord = product as unknown as Record<string, unknown>;
   const isVoucherProduct = Boolean(
@@ -36,6 +38,17 @@ export function planDelegatedAddQuantity(
     return 0;
   }
   if (options?.variantRequired && !options?.variantId) return 0;
+  if (
+    options?.santaOffer &&
+    !canAddSantaOffer(
+      options.santaOffer,
+      product,
+      quantity,
+      display.some((line) => line.id === product.id),
+      currency
+    )
+  )
+    return 0;
   const key = cartLineIdentity(
     cartItemToIdentity({
       condition: options?.condition,

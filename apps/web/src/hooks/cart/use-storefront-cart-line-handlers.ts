@@ -17,6 +17,7 @@ import type {
 } from './cart-types';
 import { countAddedUnits } from './count-added-units';
 import { gateAddToCart } from './gate-add-to-cart';
+import { resolveSantaMerchantCurrency } from './santa-offer-add';
 import { trackCartAdd } from './track-cart-add';
 import type { useStorefrontCartDelegation } from './use-storefront-cart-delegation';
 
@@ -87,7 +88,6 @@ export function useStorefrontCartLineHandlers({
     if (!gated) return 'rejected';
     const productForCart = gated.product;
     const normalizedOptions = gated.options;
-
     if (delegated) {
       const sentQuantity = delegatedActions.addToCart(
         productForCart,
@@ -103,7 +103,6 @@ export function useStorefrontCartLineHandlers({
       }
       return sentQuantity > 0 ? 'applied' : 'rejected';
     }
-
     const isQuizPrizeVoucherLine = Boolean(
       normalizedOptions?.quizAwardId || normalizedOptions?.quizVoucherToken
     );
@@ -116,7 +115,6 @@ export function useStorefrontCartLineHandlers({
       offerId: normalizedOptions?.offerId,
       stock: productForCart.stock,
     });
-
     // The add-time assurance default must match the toggle the line
     // items render (see the shared setting resolver): a definite slug
     // mismatch forces the default off rather than charging a fee with
@@ -135,6 +133,10 @@ export function useStorefrontCartLineHandlers({
       product,
       productForCart,
       normalizedOptions,
+      currency: resolveSantaMerchantCurrency(
+        contextMerchant,
+        merchantSlugRef.current
+      ),
       quantity,
       caps: addCaps,
       assurance: {
@@ -179,9 +181,10 @@ export function useStorefrontCartLineHandlers({
       // Adding/merging a line changes the cart composition, so an active
       // cart-wide deal no longer represents the agreed total — reset it.
       if (wasGroupActive) {
-        return result.map((item) =>
-          item.negotiatedPrice === undefined &&
-          item.negotiationStatus === undefined
+        return result.map((item, index) =>
+          (normalizedOptions?.santaOffer && index === result.length - 1) ||
+          (item.negotiatedPrice === undefined &&
+            item.negotiationStatus === undefined)
             ? item
             : {
                 ...item,

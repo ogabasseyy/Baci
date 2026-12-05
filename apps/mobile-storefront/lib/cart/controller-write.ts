@@ -3,6 +3,7 @@ import type {
   CartMergeResolution,
   CartSnapshot,
 } from '@baci/shared/cart';
+import { exactSantaMinorUnits } from '@baci/shared/lib';
 import type { CartItem } from '@/stores/cart-store.types';
 import type { SharedCartWrite } from '@/stores/shared-cart-writer';
 import type { createCartCommandCoordinator } from './command-coordinator';
@@ -26,6 +27,81 @@ export interface NativeCartWriteDeps {
 
 /** Command-issuing controller operations: shopper writes and legacy choice. */
 export function createNativeCartWrite(deps: NativeCartWriteDeps) {
+  async function acceptExclusiveAdd(
+    offer: { item: Omit<CartItem, 'id'>; currency: string },
+    before: CartSnapshot,
+    next: CartSnapshot
+  ): Promise<void> {
+    const { item, currency } = offer;
+    const matching = next.lines.filter(
+      (line) => line.item.productId === item.product_id
+    );
+    const added = matching[0];
+    // Only the next version of the same cart can prove that this add
+    // created the line. Refresh through the active session if in doubt.
+    if (
+      next.cartId !== before.cartId ||
+      next.merchantId !== before.merchantId ||
+      next.currency !== currency ||
+      next.version !== before.version + 1 ||
+      matching.length !== 1 ||
+      !added ||
+      before.lines.some(
+        (line) =>
+          line.id === added.id || line.item.productId === item.product_id
+      ) ||
+      next.lines.some((line) => line !== added && line.id === added.id)
+    ) {
+      await deps.refresh();
+      throw new NativeCartError('invalid_item');
+    }
+
+    const offeredMinor = exactSantaMinorUnits(
+      item.negotiatedPrice ?? item.price
+    );
+    const discounted = item.negotiatedPrice !== undefined;
+    const receiptCatalogMinor =
+      added.catalogUnitPriceMinor ??
+      (discounted ? undefined : added.unitPriceMinor);
+    if (
+      added.quantity === 1 &&
+      offeredMinor !== null &&
+      receiptCatalogMinor === exactSantaMinorUnits(item.price) &&
+      added.unitPriceMinor === offeredMinor &&
+      added.lineTotalMinor === offeredMinor &&
+      !added.voucherToken &&
+      !added.voucherAwardId &&
+      (discounted
+        ? added.negotiationStatus === 'accepted' &&
+          added.negotiatedUnitPriceMinor === offeredMinor
+        : added.negotiationStatus === undefined &&
+          added.negotiatedUnitPriceMinor === undefined)
+    ) {
+      await deps.accept(next);
+      return;
+    }
+
+    // Remove only the line this add created and only while its version holds.
+    let restored: CartSnapshot;
+    try {
+      restored = await deps.coordinator.command(before.cartId, {
+        operationId: deps.newOperationId(),
+        expectedVersion: next.version,
+        command: { type: 'remove', lineId: added.id },
+      });
+    } catch (error) {
+      if (
+        error instanceof NativeCartError &&
+        error.code === 'version_conflict'
+      ) {
+        await deps.refresh();
+      }
+      throw error;
+    }
+    await deps.accept(restored);
+    throw new NativeCartError('invalid_item');
+  }
+
   async function write(action: SharedCartWrite): Promise<void> {
     if (action.type === 'legacy_restore' || action.type === 'legacy_generation')
       return;
@@ -81,18 +157,22 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         }
       }
     }
+    const exclusiveAdd =
+      action.type === 'add' && action.exclusiveOffer
+        ? { item: action.item, currency: action.exclusiveOffer.currency }
+        : undefined;
     for (let attempt = 0; ; attempt += 1) {
+      let next: CartSnapshot | undefined;
       try {
         const nextCommand = nativeWriteCommand(action, current);
-        if (nextCommand)
-          await deps.accept(
-            await deps.coordinator.command(current.cartId, {
-              operationId: deps.newOperationId(),
-              expectedVersion: current.version,
-              command: nextCommand,
-            })
-          );
-        return;
+        if (nextCommand) {
+          next = await deps.coordinator.command(current.cartId, {
+            operationId: deps.newOperationId(),
+            expectedVersion: current.version,
+            command: nextCommand,
+          });
+          if (!exclusiveAdd) await deps.accept(next);
+        }
       } catch (error) {
         if (
           attempt > 0 ||
@@ -102,7 +182,13 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
           throw error;
         await deps.refresh();
         current = await deps.ensureCart();
+        continue;
       }
+      // Cleanup has its own version fence. A cleanup failure must never
+      // retry the original add.
+      if (exclusiveAdd && next)
+        await acceptExclusiveAdd(exclusiveAdd, current, next);
+      return;
     }
   }
 

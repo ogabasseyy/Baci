@@ -1,5 +1,6 @@
 import { stripSantaActions } from '@baci/shared/lib';
 import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
+import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
 import type { FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -22,7 +23,10 @@ import {
   SANTA_MERCHANT_SLUG_HEADER,
   STOREFRONT_MERCHANT_SLUG_HEADER,
 } from './constants';
-import { readChatResponseText } from './read-chat-response';
+import {
+  readChatResponseText,
+  readSantaWishResponse,
+} from './read-chat-response';
 import { fulfilSantaCartActions } from './santa-cart';
 import type { ChatMessage } from './types';
 import { resolveSuggestionRoute, SUGGESTIONS } from './types';
@@ -63,6 +67,7 @@ async function requestChatReply({
   setMessages,
 }: RequestChatReplyArgs): Promise<void> {
   try {
+    const expectedMerchantSlug = CONFIG.MERCHANT_SLUG.trim();
     const endpoint = santaMode
       ? `${API_BASE_URL}/api/chat/santa`
       : `${API_BASE_URL}/api/chat`;
@@ -89,9 +94,9 @@ async function requestChatReply({
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Accept: 'text/plain',
+            Accept: santaMode ? SANTA_WISH_OFFER_MEDIA_TYPE : 'text/plain',
             'Cache-Control': 'no-cache',
-            [STOREFRONT_MERCHANT_SLUG_HEADER]: CONFIG.MERCHANT_SLUG.trim(),
+            [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
           },
           signal: controller.signal,
           body: JSON.stringify(requestBody),
@@ -106,17 +111,20 @@ async function requestChatReply({
           throw new Error(`Chat service unavailable (${response.status})`);
         }
 
-        const text = await readChatResponseText(response);
+        if (santaMode) {
+          return readSantaWishResponse(response, expectedMerchantSlug);
+        }
         const merchantSlug = response.headers
           .get(SANTA_MERCHANT_SLUG_HEADER)
           ?.trim();
+        const text = await readChatResponseText(response);
         log.info('Chat response received', {
           endpoint,
           status: response.status,
           length: text.length,
         });
 
-        return { merchantSlug, text };
+        return { merchantSlug, text, offers: [] };
       };
 
       let chatReply = await sendRequest();
@@ -131,13 +139,12 @@ async function requestChatReply({
       }
       const aiResponseText = chatReply.text;
 
-      // Fulfil tenant-matched cart wishes asynchronously before hiding their directives.
-      if (santaMode) {
+      if (santaMode && chatReply.offers.length > 0) {
         void fulfilSantaCartActions({
-          expectedMerchantSlug: CONFIG.MERCHANT_SLUG.trim(),
+          expectedMerchantSlug,
           resolvedMerchantSlug: chatReply.merchantSlug,
           signal: controller.signal,
-          text: aiResponseText,
+          offers: chatReply.offers,
         });
       }
 

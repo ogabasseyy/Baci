@@ -186,7 +186,15 @@ export function sharedCartReducer(
       }
       const queue = state.queue.map((entry) =>
         entry.operationId === action.operationId
-          ? { ...entry, attempts: entry.attempts + 1, state: 'failed' as const }
+          ? {
+              ...entry,
+              ...(action.santaCleanup && {
+                santaCleanup: action.santaCleanup,
+                silent: true,
+              }),
+              attempts: entry.attempts + 1,
+              state: 'failed' as const,
+            }
           : entry
       );
       return withDisplay({ ...state, queue, syncError: action.code });

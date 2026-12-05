@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { SANTA_OFFER_LIFETIME_MS } from '@baci/shared/lib/santa-wish-offer';
 import { loadSantaProductTerms } from '@/ai/chat-santa-offers';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -28,7 +29,6 @@ import {
   type SantaProductTerms,
 } from './santa-price-terms';
 
-const OFFER_LIFETIME_MS = 24 * 60 * 60 * 1000;
 /** Shorter than the widget's 12s add timeout, leaving room for the add. */
 const LOOKUP_BUDGET_MS = 4_000;
 const OUTGOING = 1;
@@ -78,7 +78,7 @@ async function readRecentMessages(
       list.data.payload.length < PROVIDER_MESSAGE_PAGE_SIZE ||
       parsed.length === 0 ||
       parsed.some(
-        (message) => now - message.created_at * 1000 > OFFER_LIFETIME_MS
+        (message) => now - message.created_at * 1000 > SANTA_OFFER_LIFETIME_MS
       )
     ) {
       break;
@@ -108,7 +108,7 @@ function readOffers(
         message.private !== true &&
         message.sender?.type === 'agent_bot' &&
         issuedAt <= now &&
-        now - issuedAt <= OFFER_LIFETIME_MS &&
+        now - issuedAt <= SANTA_OFFER_LIFETIME_MS &&
         isDecemberInLagos(new Date(issuedAt))
       );
     })
@@ -230,7 +230,7 @@ export async function findSantaCartOffer(input: {
   // sent, including a late 31 December offer with time left on 1 January.
   const offeredAt = isDecemberInLagos(now)
     ? now
-    : new Date(now.getTime() - OFFER_LIFETIME_MS);
+    : new Date(now.getTime() - SANTA_OFFER_LIFETIME_MS);
   if (
     process.env.EKAETTE_CHATWOOT_SANTA_ENABLED !== 'true' ||
     !isDecemberInLagos(offeredAt)

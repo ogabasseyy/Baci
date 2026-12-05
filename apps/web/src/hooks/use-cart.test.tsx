@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MerchantContext } from '@/hooks/merchant/merchant-context';
+import type { MerchantContextType } from '@/hooks/merchant/types';
 import { CartProvider, useCart } from './use-cart';
 
 type AddToCartProduct = Parameters<ReturnType<typeof useCart>['addToCart']>[0];
@@ -69,6 +71,133 @@ describe('useCart - Validation', () => {
     category_id: 'cat-1',
     sku: 'SKU-1',
   };
+
+  it('rejects a Santa add after the cart switches merchants in the same event', async () => {
+    const merchant = {
+      merchant: { slug: 'winter-store', payout_currency: 'NGN' },
+      loading: false,
+    } as MerchantContextType;
+    const { result } = renderHook(() => useCart(), {
+      wrapper: ({ children }) => (
+        <MerchantContext.Provider value={merchant}>
+          <CartProvider merchantSlug="winter-store" deferValidationUntilIdle>
+            {children}
+          </CartProvider>
+        </MerchantContext.Provider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+    const options = {
+      santaOffer: {
+        productId: mockProduct.id,
+        slug: mockProduct.slug,
+        name: mockProduct.name,
+        catalogPrice: 100,
+        grantedPrice: 98,
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    };
+    act(() => {
+      result.current.setMerchantSlug('another-store');
+      expect(
+        result.current.addToCart(
+          { ...mockProduct, max_discount_percentage: 2 } as AddToCartProduct,
+          1,
+          options
+        )
+      ).toBe('rejected');
+    });
+    expect(result.current.cart).toEqual([]);
+  });
+
+  it('reports the actual Santa add outcome across batched duplicate and removal writes', async () => {
+    const merchant = {
+      merchant: { slug: 'winter-store', payout_currency: 'NGN' },
+      loading: false,
+    } as MerchantContextType;
+    const { result } = renderHook(() => useCart(), {
+      wrapper: ({ children }) => (
+        <MerchantContext.Provider value={merchant}>
+          <CartProvider
+            merchantSlug="winter-store"
+            enableSmartCartPro
+            deferValidationUntilIdle
+          >
+            {children}
+          </CartProvider>
+        </MerchantContext.Provider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+    const santaProduct = {
+      ...mockProduct,
+      name: 'Santa Product',
+      max_discount_percentage: 2,
+    };
+    const options = {
+      santaOffer: {
+        productId: santaProduct.id,
+        slug: santaProduct.slug,
+        name: santaProduct.name,
+        catalogPrice: 100,
+        grantedPrice: 98,
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    };
+    const initialResults: unknown[] = [];
+    act(() => {
+      initialResults.push(result.current.addToCart(mockProduct));
+      initialResults.push(result.current.addToCart(santaProduct, 1, options));
+    });
+    expect(initialResults).toEqual(['applied', 'rejected']);
+    expect(result.current.cart).toMatchObject([
+      { name: mockProduct.name, quantity: 1, negotiationStatus: 'none' },
+    ]);
+    expect(result.current.lastAddedProduct).toBe(mockProduct);
+
+    act(() => {
+      result.current.removeFromCart(mockProduct.id);
+      expect(result.current.addToCart(santaProduct, 1, options)).toBe(
+        'applied'
+      );
+    });
+    expect(result.current.cart).toMatchObject([
+      { name: santaProduct.name, quantity: 1, negotiatedPrice: 98 },
+    ]);
+    expect(result.current.lastAddedProduct).toBe(santaProduct);
+  });
+
+  it('rejects an add callback captured before a cart account switch', async () => {
+    let userId = 'first-buyer';
+    const { result, rerender } = renderHook(() => useCart(), {
+      wrapper: ({ children }) => (
+        <CartProvider
+          userId={userId}
+          enableSmartCartPro
+          deferValidationUntilIdle
+        >
+          {children}
+        </CartProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+    const addToPreviousCart = result.current.addToCart;
+
+    userId = 'second-buyer';
+    rerender();
+    act(() => {
+      expect(addToPreviousCart(mockProduct)).toBe('rejected');
+    });
+    expect(result.current.cart).toEqual([]);
+    expect(result.current.lastAddedProduct).toBeNull();
+
+    act(() => {
+      expect(result.current.addToCart(mockProduct)).toBe('applied');
+    });
+    expect(result.current.cart).toMatchObject([{ id: mockProduct.id }]);
+  });
 
   it('removes ghost products and updates prices', async () => {
     // Setup initial cart with 2 products

@@ -47,6 +47,34 @@ describe('cart-store', () => {
     jest.clearAllMocks();
   });
 
+  it('returns the requested insertion before a subscriber replaces it', () => {
+    const unsubscribe = useCartStore.subscribe(({ items }) => {
+      const added = items[0];
+      if (added?.quantity === 1) {
+        useCartStore.setState({ items: [{ ...added, quantity: 2 }] });
+      }
+    });
+
+    try {
+      const inserted = useCartStore.getState().addItem(
+        {
+          product_id: 'product-1',
+          slug: 'redmi-note-14',
+          name: 'Redmi Note 14',
+          price: 220000,
+          quantity: 1,
+        },
+        { returnLocalLine: true }
+      );
+
+      expect(inserted).toMatchObject({ quantity: 1 });
+      expect(useCartStore.getState().items[0]).toMatchObject({ quantity: 2 });
+      expect(inserted).not.toBe(useCartStore.getState().items[0]);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it('refreshes image and variant metadata when the same cart line is added again', () => {
     const { addItem } = useCartStore.getState();
 

@@ -33,7 +33,6 @@ export async function provisionCreditOrderDva({
     logger.warn({
       message: 'Cannot create DVA for credit order without customer email',
       orderId,
-      ...(signal && { signal }),
     });
     return null;
   }
@@ -49,6 +48,7 @@ export async function provisionCreditOrderDva({
       lastName: name.lastName,
       phone: '',
       orderId,
+      ...(signal && { signal }),
     });
 
     if (!dvaResult.success) {

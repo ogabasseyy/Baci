@@ -110,6 +110,7 @@ def seed_fixture(directory):
         migration('20260721093205'),
         migration('20260805173100'),
         migration('20260808090000'),
+        migration('20260808093000'),
         migration('20260903215400'),
         migration('20260928183650'),
         migration('20260928182000'),

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { IMEI_DOCUMENT_CACHE_POLICY } from '../src/config/imei-document-cache-policy';
-import { withImeiVercelPrerenderBypass } from './imei-vercel-prerender-bypass';
+import {
+  verifyImeiVercelPrerenderBypass,
+  withImeiVercelPrerenderBypass,
+} from './imei-vercel-prerender-bypass';
 
 const existing = {
   name: 'Framework metadata',
@@ -8,6 +11,22 @@ const existing = {
 };
 
 describe('Ogabassey IMEI Vercel prerender bypass', () => {
+  it('rejects Vercel prerender reuse even when both privacy headers pass', async () => {
+    const fetchDocument: typeof fetch = async (_url, options) => {
+      const signed = new Headers(options?.headers).has('cookie');
+      return new Response(null, {
+        headers: {
+          'cache-control': signed ? 'private, no-store' : 'public, max-age=0',
+          'cf-cache-status': signed ? 'DYNAMIC' : 'HIT',
+          'x-vercel-cache': 'HIT',
+        },
+      });
+    };
+    await expect(
+      verifyImeiVercelPrerenderBypass(fetchDocument)
+    ).rejects.toThrow('Vercel HIT');
+  });
+
   it('adds an auth-only rule without changing existing Vercel routes or rules', () => {
     const config = {
       version: 3,

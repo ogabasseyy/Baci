@@ -631,6 +631,8 @@ jobs:
           supabase-project-ref: ${{ secrets.SUPABASE_PROJECT_REF }}
       - name: Purge and verify storefront release HTML
         run: node .github/scripts/storefront-release-coherence.mjs
+      - name: Verify Ogabassey IMEI document cache isolation
+        run: pnpm --filter @baci/web exec tsx tools/imei-vercel-prerender-bypass.ts --verify-production
       - name: Smoke test storefront blog
         id: storefront-blog-smoke
         continue-on-error: true

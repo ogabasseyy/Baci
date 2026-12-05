@@ -45,9 +45,12 @@ export async function searchOgabasseyPhoneListings(
     : undefined;
 
   const configured = await Promise.all([
-    ...(configurations?.terms.map((terms) =>
-      search([configuredFamily, ...terms].join(' ')).catch(() => null)
-    ) ?? []),
+    ...(configurations?.terms.map((terms) => {
+      const query = [configuredFamily, ...terms].join(' ');
+      const result =
+        maxPrice === undefined ? search(query) : search(query, maxPrice);
+      return result.catch(() => null);
+    }) ?? []),
     ...(maxPrice === undefined
       ? []
       : fullPages.map(({ query }) =>

@@ -10,7 +10,9 @@ export async function inspectPhoneOptions<
   alternatives: ChatProductResult[];
   checkTies: boolean;
   inspect: (candidate: ChatProductResult) => Promise<T>;
-}): Promise<{ status: 'ambiguous' } | { status: 'inspected'; value: T }> {
+}): Promise<
+  { status: 'ambiguous' | 'incomplete' } | { status: 'inspected'; value: T }
+> {
   const { preferred, tied, alternatives, checkTies, inspect } = input;
   if (tied.length > 1) {
     if (!checkTies || tied.length > MAX_INSPECTIONS)
@@ -29,5 +31,7 @@ export async function inspectPhoneOptions<
     if (other.facts?.min !== undefined)
       return { status: 'inspected', value: other };
   }
-  return { status: 'inspected', value: listing };
+  return alternatives.length >= MAX_INSPECTIONS
+    ? { status: 'incomplete' }
+    : { status: 'inspected', value: listing };
 }

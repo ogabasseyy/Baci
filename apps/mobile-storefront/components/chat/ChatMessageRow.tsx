@@ -66,8 +66,8 @@ function assistantMessageText(
         end--;
       } else break;
     }
-    if (verifiedSources?.includes(part)) end = part.length;
-    const url = part.slice(0, end);
+    // Punctuation can be part of an exact, verified URL path.
+    const url = verifiedSources?.includes(part) ? part : part.slice(0, end);
     const source = verifiedSources?.includes(url) === true;
     if (!canOpenAssistantLink(url, source)) return part;
     return (
@@ -82,7 +82,7 @@ function assistantMessageText(
         >
           {url}
         </Text>
-        {part.slice(end)}
+        {part.slice(url.length)}
       </Fragment>
     );
   });

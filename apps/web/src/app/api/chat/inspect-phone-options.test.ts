@@ -19,9 +19,13 @@ it('bounds inspections and keeps an unresolved group ambiguous', async () => {
   expect(inspect).not.toHaveBeenCalled();
   await expect(
     inspectPhoneOptions({ ...options, alternatives: Array(10).fill(item) })
+  ).resolves.toEqual({ status: 'incomplete' });
+  expect(inspect).toHaveBeenCalledTimes(4);
+  await expect(
+    inspectPhoneOptions({ ...options, alternatives: [item] })
   ).resolves.toEqual({
     status: 'inspected',
     value: { facts: null },
   });
-  expect(inspect).toHaveBeenCalledTimes(4);
+  expect(inspect).toHaveBeenCalledTimes(6);
 });

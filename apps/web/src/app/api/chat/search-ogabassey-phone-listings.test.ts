@@ -86,6 +86,29 @@ it('looks for a budget match outside a full relevance page', async () => {
   expect(search.mock.calls).toEqual([['iphone 16'], ['iphone 16', 400000]]);
 });
 
+it('looks for the requested configuration within the same exclusive budget', async () => {
+  const amount = 400_000;
+  const ceiling = amount * (1 - Number.EPSILON);
+  const page = Array.from({ length: 10 }, (_, index) => ({
+    ...phone,
+    id: String(index),
+  }));
+  const configured = { ...phone, name: 'iPhone 16 256GB Blue Used' };
+  const search = vi.fn(async (query: string, maxPrice?: number) =>
+    query === 'iphone 16 256GB blue used' && maxPrice === ceiling
+      ? [configured]
+      : page
+  );
+  const result = await searchOgabasseyPhoneListings(
+    'iphone 16',
+    parsePhoneOptions('256GB blue used'),
+    search,
+    { amount, exclusive: true }
+  );
+  expect(result.listings).toContainEqual(configured);
+  expect(search).toHaveBeenCalledWith('iphone 16 256GB blue used', ceiling);
+});
+
 it('looks up each explicitly allowed capacity after a full first page', async () => {
   const page = Array.from({ length: 10 }, (_, index) => ({
     ...phone,

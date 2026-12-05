@@ -199,13 +199,13 @@ export async function answerPhoneShopping(input: {
         alternatives: unsupportedSelection ? [] : alternatives,
         inspect: inspectListing,
       });
-      if (inspection.status === 'ambiguous') {
-        if (incomplete) return unavailable();
+      if (inspection.status === 'ambiguous' && !incomplete) {
         return {
           line: `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`,
           products: [],
         };
       }
+      if (inspection.status !== 'inspected') return unavailable();
       const listing = inspection.value;
       const { candidate: product, facts, inventory } = listing;
       if (incomplete && facts?.min === undefined) return unavailable();

@@ -118,9 +118,11 @@ describe('ChatMessageRow', () => {
     open.mockRestore();
   });
 
-  it('opens a manufacturer citation while leaving other external URLs inert', () => {
+  it.each([
+    'https://support.apple.com/en-ng/111831',
+    'https://support.apple.com/en-ng/111831!',
+  ])('opens the exact verified citation %s while leaving other URLs inert', (source) => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-    const source = 'https://support.apple.com/en-ng/111831';
     const otherBrand = 'https://www.samsung.com/';
     const spoof = 'https://support.apple.com.example.com/111831';
     const redirect = 'https://www.google.com/url?q=https%3A%2F%2Fexample.com';

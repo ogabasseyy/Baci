@@ -47,14 +47,14 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'merchant could not activate the exact pin'; END IF;
   END LOOP;
   FOREACH change IN ARRAY ARRAY[
-    'ends_at=ends_at+interval ''1 minute'',live_window_seconds=live_window_seconds+60',
+    'ends_at=ends_at+interval ''1 minute'',live_window_seconds=360',
     'starts_at=starts_at-interval ''1 minute''',
     'rules_version=''moved''',
-    'time_per_question_seconds=time_per_question_seconds+1',
-    'question_count=question_count+1',
-    'max_attempts=max_attempts+1',
-    'maximum_play_seconds=maximum_play_seconds+1',
-    'live_window_seconds=live_window_seconds+1',
+    'time_per_question_seconds=11',
+    'question_count=2',
+    'max_attempts=2',
+    'maximum_play_seconds=11',
+    'live_window_seconds=301',
     'contract_version=1',
     'mode=''live''',
     'backend_mode=''postgres''',
@@ -71,7 +71,7 @@ BEGIN
   END LOOP;
   UPDATE public.quiz_events SET title='Edited title' WHERE id=completed_event;
   IF NOT FOUND THEN RAISE EXCEPTION 'cosmetic edit was denied'; END IF;
-  UPDATE public.quiz_events SET ends_at=ends_at+interval '1 minute',live_window_seconds=live_window_seconds+60
+  UPDATE public.quiz_events SET ends_at=ends_at+interval '1 minute',live_window_seconds=360
     WHERE id=legacy_event;
   IF NOT FOUND THEN RAISE EXCEPTION 'legacy event timing edit was denied'; END IF;
   RESET ROLE;

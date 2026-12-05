@@ -5,12 +5,17 @@ import { useMerchant } from '@/hooks/merchant/use-merchant';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { renderStorefrontFallbackHome } from './storefront-fallback-home';
 
+vi.mock('@/components/ui/skeletons', () => ({
+  StorefrontPageSkeleton: () => <div data-testid="page-skeleton" />,
+}));
+
 vi.mock('./storefront-wrapper', () => ({
-  StorefrontWrapper: () => {
+  StorefrontWrapper: ({ fallback }: { fallback: React.ReactNode }) => {
     const { basePath, merchant } = useMerchant();
     return (
       <div data-testid="fallback-wrapper">
         {merchant?.slug}:{basePath}
+        {fallback}
       </div>
     );
   },
@@ -42,6 +47,9 @@ describe('renderStorefrontFallbackHome', () => {
     });
 
     const { unmount } = render(pathTree as React.ReactElement);
+    expect(screen.getByTestId('fallback-wrapper')).toContainElement(
+      screen.getByTestId('page-skeleton')
+    );
     expect(screen.getByTestId('fallback-wrapper')).toHaveTextContent(
       'fallback-store:/fallback-store'
     );

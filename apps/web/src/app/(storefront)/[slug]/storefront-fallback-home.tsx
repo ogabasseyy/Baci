@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { V2ThemeMode } from '@/components/storefront/ogabassey/providers/v2-theme-context';
+import { StorefrontPageSkeleton } from '@/components/ui/skeletons';
 import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
@@ -40,6 +41,7 @@ export async function renderStorefrontFallbackHome({
         slug={merchant.slug}
       >
         <StorefrontWrapper
+          fallback={<StorefrontPageSkeleton />}
           products={merchantProducts}
           categories={categories}
           initialTheme={initialTheme}

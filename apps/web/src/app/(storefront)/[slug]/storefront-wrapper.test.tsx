@@ -42,9 +42,7 @@ vi.mock('@/components/analytics/analytics-provider', () => ({
   AnalyticsProvider: () => null,
 }));
 
-vi.mock('@/components/ui/skeletons', () => ({
-  StorefrontPageSkeleton: () => <div data-testid="storefront-skeleton" />,
-}));
+const fallback = <div data-testid="server-skeleton" />;
 
 async function importWrapperFresh() {
   vi.resetModules();
@@ -79,15 +77,15 @@ describe('StorefrontWrapper', () => {
   it('renders the registry template home once the registry loads', async () => {
     const { StorefrontWrapper } = await importWrapperFresh();
 
-    render(<StorefrontWrapper />);
+    render(<StorefrontWrapper fallback={fallback} />);
 
-    expect(screen.getByTestId('storefront-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('server-skeleton')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId('template-home')).toHaveTextContent(
         'editorial'
       );
     });
-    expect(screen.queryByTestId('storefront-skeleton')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('server-skeleton')).not.toBeInTheDocument();
   });
 
   it('renders explicit Puck stores without importing the registry chunk', async () => {
@@ -113,12 +111,12 @@ describe('StorefrontWrapper', () => {
     });
     const { StorefrontWrapper } = await import('./storefront-wrapper');
 
-    render(<StorefrontWrapper />);
+    render(<StorefrontWrapper fallback={fallback} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('puck-storefront')).toBeInTheDocument();
     });
-    expect(screen.queryByTestId('storefront-skeleton')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('server-skeleton')).not.toBeInTheDocument();
     expect(consoleError).not.toHaveBeenCalled();
     vi.doUnmock('@/templates/registry');
     consoleError.mockRestore();
@@ -137,14 +135,14 @@ describe('StorefrontWrapper', () => {
     });
     const { StorefrontWrapper } = await import('./storefront-wrapper');
 
-    render(<StorefrontWrapper />);
+    render(<StorefrontWrapper fallback={fallback} />);
 
     // The loading state settles into the Puck fallback instead of stranding
     // the page on the skeleton.
     await waitFor(() => {
       expect(screen.getByTestId('puck-storefront')).toBeInTheDocument();
     });
-    expect(screen.queryByTestId('storefront-skeleton')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('server-skeleton')).not.toBeInTheDocument();
     vi.doUnmock('@/templates/registry');
     consoleError.mockRestore();
   });

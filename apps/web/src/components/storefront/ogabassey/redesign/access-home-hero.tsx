@@ -14,7 +14,7 @@ import { HeroBigImage } from '../components/hero-big-image';
 import type { LaunchProductSlide } from '../components/LaunchCarousel';
 import { MobileLcpHeroImage } from '../components/mobile-lcp-hero-image';
 import { AccessBenefits } from './access-benefits';
-import { ACCESS_HERO_AVIF, AccessHeroIllustrationPreload } from './access-hero-image';
+import { ACCESS_HERO_AVIF, ACCESS_HERO_WEBP, AccessHeroIllustrationPreload } from './access-hero-image';
 import { AccessHeroSearch } from './access-hero-search';
 import { AccessServiceNav } from './access-service-nav';
 
@@ -89,7 +89,7 @@ export function Hero({
                 <source type="image/avif" srcSet={ACCESS_HERO_AVIF} />
                 <img
                   alt=""
-                  src="/ogabassey/mobile-hero-devices.webp"
+                  src={ACCESS_HERO_WEBP}
                   width={660}
                   height={220}
                   fetchPriority="high"

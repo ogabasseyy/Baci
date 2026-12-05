@@ -81,7 +81,7 @@ BEGIN
       RAISE EXCEPTION 'early capture did not seed exactly one settlement step';
     END IF;
   END IF;
-  IF public.create_payment_transaction(v_merchant,v_order,300000,'NGN','paystack',
+  IF public.create_payment_transaction(v_merchant,v_order,300000,' ngn ','paystack',
     v_ref,1000,298750,'fixture-shopper@example.invalid','Synthetic shopper') IS DISTINCT FROM v_txn THEN
     RAISE EXCEPTION 'initializer resume did not reuse the materialized payment';
   END IF;

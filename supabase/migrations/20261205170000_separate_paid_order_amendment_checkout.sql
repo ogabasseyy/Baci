@@ -51,7 +51,7 @@ BEGIN
   IF COALESCE(p_gateway, '') IN ('paystack_dva', 'paystack_bank_transfer') THEN
     RAISE EXCEPTION 'amendment_ineligible';
   END IF;
-  IF p_gateway = 'paystack_no_subaccount' AND NOT v_wallet_checkout THEN
+  IF p_gateway = 'paystack_no_subaccount' AND v_wallet_checkout IS NOT TRUE THEN
     RAISE EXCEPTION 'checkout_gateway_not_configured';
   END IF;
   v_net_payable := private.credit_direct_net_payable(

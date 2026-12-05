@@ -45,15 +45,12 @@ BEGIN
   IF p_order_id IS NULL THEN
     RAISE EXCEPTION 'order_id_required';
   END IF;
-
   IF p_merchant_id IS NULL THEN
     RAISE EXCEPTION 'merchant_id_required';
   END IF;
-
   IF v_reference = '' THEN
     RAISE EXCEPTION 'reference_required';
   END IF;
-
   IF p_amount IS NULL OR p_amount <= 0 THEN
     RAISE EXCEPTION 'amount_invalid';
   END IF;
@@ -115,6 +112,9 @@ BEGIN
     RAISE EXCEPTION 'email_mismatch';
   END IF;
 
+  IF lower(trim(v_order_current_payment_status)) = 'paid' THEN
+    p_currency := upper(btrim(COALESCE(p_currency,'NGN')));
+  END IF;
   IF COALESCE(lower(trim(v_order_current_payment_status)), 'unpaid') IN (
        'bnpl_approved',
        'refunded',

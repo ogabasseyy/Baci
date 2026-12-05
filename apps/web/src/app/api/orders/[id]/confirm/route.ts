@@ -84,6 +84,18 @@ export async function POST(
       .maybeSingle();
 
     if (updateError) {
+      if (
+        updateError.message === 'partner_invoice_payment_required_for_shipping'
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'A verified invoice payment must clear before this order can be confirmed.',
+            code: 'PARTNER_INVOICE_PAYMENT_REQUIRED',
+          },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
         { error: 'Failed to update order status' },
         { status: 500 }

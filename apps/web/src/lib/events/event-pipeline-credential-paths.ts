@@ -199,6 +199,11 @@ export const eventPipelineCredentialPaths = [
     'apps/web/src/env.ts',
   ],
   [
+    'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
+    'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
+    'apps/web/src/env.ts',
+  ],
+  [
     'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
     'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
     'apps/web/src/env.ts',
@@ -226,6 +231,21 @@ export const eventPipelineCredentialPaths = [
   ],
   [
     'apps/web/src/app/api/orders/[id]/ship-on-credit/route.ts',
+    'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
+    'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
+    'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
+    'apps/web/src/env.ts',
+  ],
+  [
+    'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
+    'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
+    'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
+    'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
+    'apps/web/src/env.ts',
+  ],
+  [
+    'apps/web/src/app/api/partners/v1/orders/route.ts',
+    'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
     'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
     'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
     'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',

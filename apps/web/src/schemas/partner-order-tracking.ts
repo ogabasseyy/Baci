@@ -28,6 +28,21 @@ const normalizedStatus = z
   .string()
   .transform((value) => (value === 'canceled' ? 'cancelled' : value));
 
+export const partnerInvoicePaymentSchema = z.object({
+  total_minor: z.number().int().nonnegative(),
+  amount_paid_minor: z.number().int().nonnegative(),
+  balance_minor: z.number().int().nonnegative(),
+  balance_due_on_delivery: z.boolean(),
+  account: z
+    .object({
+      account_number: z.string().regex(/^\d{6,20}$/),
+      account_name: z.string().min(1),
+      bank_name: z.string().min(1),
+      expires_at: z.iso.datetime({ offset: true }),
+    })
+    .nullable(),
+});
+
 export const orderTrackingSchema = z.object({
   order_id: z.uuid(),
   partner_order_id: z.string(),
@@ -45,4 +60,5 @@ export const orderTrackingSchema = z.object({
       tracking_number: z.string().min(1).max(128),
     })
     .nullable(),
+  invoice_payment: partnerInvoicePaymentSchema.nullable().optional(),
 });

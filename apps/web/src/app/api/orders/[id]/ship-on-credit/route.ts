@@ -125,6 +125,17 @@ export async function POST(
       .maybeSingle();
 
     if (updateError) {
+      if (
+        updateError.message === 'partner_invoice_payment_required_for_shipping'
+      ) {
+        return NextResponse.json(
+          {
+            error: 'A verified invoice payment is required before shipping.',
+            code: 'PARTNER_INVOICE_PAYMENT_REQUIRED',
+          },
+          { status: 409 }
+        );
+      }
       logger.error({
         message: 'Failed to update order for credit shipping',
         error: updateError,

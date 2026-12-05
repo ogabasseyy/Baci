@@ -45,6 +45,8 @@ BEGIN
     END IF;
 
     PERFORM set_config('request.jwt.claim.role','service_role',true);
+    -- The DVA and bank-transfer routes send distinct claim labels and store
+    -- transactions under the canonical Paystack gateway.
     payment_transaction := public.create_payment_transaction(merchant,checkout_order,1000,' ngn ',
       CASE WHEN gateway LIKE 'paystack%' THEN 'paystack' ELSE gateway END,
       reference,0,1000,'fixture-shopper@example.invalid','Synthetic shopper');

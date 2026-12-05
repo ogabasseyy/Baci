@@ -94,6 +94,7 @@ BEGIN
      OR pg_catalog.round(v_net_payable * 100)::bigint <> pg_catalog.round(o.total * 100)::bigint THEN
     RETURN 'untracked';
   END IF;
+  -- Bind the exact gateway-generated reference that capture reconciliation will receive.
   IF v_integration IS NULL OR COALESCE(p_gateway,'') NOT IN ('paystack','paystack_no_subaccount')
      OR p_currency IS DISTINCT FROM 'NGN'
      OR p_reference IS NULL OR p_reference !~ '^BAC-[A-Z0-9]{12}$' THEN

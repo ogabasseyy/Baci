@@ -1,4 +1,6 @@
 -- Both Paystack claim routes use the canonical paystack gateway for paid recovery.
+-- Keep the transaction writer migration contract self-contained by recreating the
+-- function and restoring its explicit grants below, as checked by cleanup-orders.
 DROP FUNCTION IF EXISTS public.create_payment_transaction(
   uuid,uuid,numeric,text,text,text,numeric,numeric,text,text,text,jsonb);
 CREATE OR REPLACE FUNCTION public.create_payment_transaction(

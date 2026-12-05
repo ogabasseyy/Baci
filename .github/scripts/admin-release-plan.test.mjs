@@ -163,3 +163,26 @@ test('ignores unrelated repository paths and flags removal of native code during
   assert.match(result, /\| Android \| OTA candidate \|/);
   assert.match(result, /legacy\.swift/);
 });
+
+test('ignores Metro-excluded tests and packages outside the Admin dependency graph', (t) => {
+  const repo = fixture(t);
+  repo.commit({
+    'apps/mobile-admin/components/orders/ShipOrderSheet.test.tsx': 'test',
+    'apps/mobile-admin/components/orders/example.spec.ts': 'spec',
+    'apps/mobile-admin/components/__tests__/fixture.ts': 'fixture',
+    'packages/experience-sdk/src/example.ts': 'web SDK',
+  });
+  const report = repo.report();
+  assert.match(report, /\| iOS \| No Admin changes \|/);
+  assert.match(report, /\| Android \| No Admin changes \|/);
+});
+
+test('flags Android prebuild helpers and the shared OTA workflow', (t) => {
+  const repo = fixture(t);
+  repo.commit({ '.github/scripts/expoAndroidGradleFixes.js': 'native helper' });
+  const first = repo.report();
+  assert.match(first, /\| Android \| Native review \|/);
+  assert.match(first, /\| iOS \| No Admin changes \|/);
+  repo.commit({ '.github/workflows/admin-ota-gate.yml': 'release routing' });
+  assert.match(repo.report(), /\| iOS \| Native review \|/);
+});

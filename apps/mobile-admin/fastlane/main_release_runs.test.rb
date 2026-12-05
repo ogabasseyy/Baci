@@ -24,7 +24,9 @@ class MainReleaseRunsTest < Minitest::Test
       },
       "actions/runs/42/jobs?filter=all&per_page=100" => {
         "jobs" => [
-          { "name" => "ota-gate / publish", "conclusion" => "success" },
+          { "name" => "nested release job", "conclusion" => "success", "steps" => [
+            { "name" => "Publish and confirm Expo production delivery", "conclusion" => "success" }
+          ] },
           { "name" => "Build IPA & Submit to App Store Connect", "conclusion" => "skipped" }
         ]
       }
@@ -37,4 +39,21 @@ class MainReleaseRunsTest < Minitest::Test
     latest = main_run(42, "failure")
     assert_equal latest, latest_main_release_run([latest, main_run(41, "success")])
   end
+  def test_scan_includes_uploads_beyond_the_first_page
+    @job_responses = {
+      "actions/runs/42/jobs?filter=all&per_page=100" => { "jobs" => Array.new(100) { {} } },
+      "actions/runs/42/jobs?filter=all&per_page=100&page=2" => {
+        "jobs" => [{ "steps" => [{ "name" => "Fastlane release", "conclusion" => "success" }] }]
+      }
+    }
+    assert run_uploaded?(main_run(42, "success"))
+  end
+
+  def test_jobs_lookup_failure_keeps_the_latest_run_and_withholds_submission
+    @job_responses = {}
+    latest = main_run(42, "success")
+    assert_equal latest, latest_main_release_run([latest, main_run(41, "success")])
+    refute run_uploaded?(latest)
+  end
+
 end

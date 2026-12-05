@@ -6,6 +6,35 @@ on:
       platform:
         required: true
         type: string
+    secrets:
+      ADMIN_EAS_UPDATE_TOKEN:
+        required: false
+      NEXT_PUBLIC_SUPABASE_URL:
+        required: false
+      NEXT_PUBLIC_SUPABASE_ANON_KEY:
+        required: false
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID:
+        required: false
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:
+        required: false
+      EXPO_PUBLIC_GOOGLE_MAPS_API_KEY:
+        required: false
+      EXPO_PUBLIC_POSTHOG_API_KEY:
+        required: false
+      EXPO_PUBLIC_POSTHOG_HOST:
+        required: false
+      EXPO_PUBLIC_REVENUECAT_API_KEY_IOS:
+        required: false
+      ADMIN_TIKTOK_APP_ID:
+        required: false
+      ADMIN_TIKTOK_APP_SECRET:
+        required: false
+      IOS_ADMIN_GOOGLE_SERVICE_INFO_PLIST_BASE64:
+        required: false
+      EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID:
+        required: false
+      ANDROID_ADMIN_GOOGLE_SERVICES_JSON_BASE64:
+        required: false
     outputs:
       skip_native:
         value: ${{ jobs.publish.outputs.skip_native }}
@@ -73,20 +102,6 @@ jobs:
       IOS_BUILD_NUMBER: ${{ inputs.platform == 'ios' && needs.check.outputs.build_number || '' }}
       APP_VERSION: ${{ inputs.platform == 'android' && needs.check.outputs.version || '' }}
       ANDROID_VERSION_CODE: ${{ inputs.platform == 'android' && needs.check.outputs.build_number || '' }}
-      # Match the production native prebuild inputs. EAS auth is scoped to the publish step.
-      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-      EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
-      EXPO_PUBLIC_API_URL: https://usebaci.com
-      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
-      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
-      EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
-      EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
-      EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
-      EXPO_PUBLIC_REVENUECAT_API_KEY_IOS: ${{ inputs.platform == 'ios' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS || '' }}
-      EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID: ${{ inputs.platform == 'android' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID || '' }}
-      ADMIN_TIKTOK_APP_ID: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_ID || '' }}
-      ADMIN_TIKTOK_APP_SECRET: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_SECRET || '' }}
     steps:
       - name: Check out the exact candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,10 +124,23 @@ jobs:
       - name: Install dependencies from the native release lockfile
         run: pnpm install --frozen-lockfile
 
-      - name: Match the production Expo fingerprint
+      - name: Match the production Expo fingerprint and export
         id: fingerprint
         working-directory: apps/mobile-admin
         env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
+          EXPO_PUBLIC_API_URL: https://usebaci.com
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
+          EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
+          EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
+          EXPO_PUBLIC_REVENUECAT_API_KEY_IOS: ${{ inputs.platform == 'ios' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS || '' }}
+          EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID: ${{ inputs.platform == 'android' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID || '' }}
+          ADMIN_TIKTOK_APP_ID: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_ID || '' }}
+          ADMIN_TIKTOK_APP_SECRET: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_SECRET || '' }}
           IOS_FIREBASE: ${{ inputs.platform == 'ios' && secrets.IOS_ADMIN_GOOGLE_SERVICE_INFO_PLIST_BASE64 || '' }}
           ANDROID_FIREBASE: ${{ inputs.platform == 'android' && secrets.ANDROID_ADMIN_GOOGLE_SERVICES_JSON_BASE64 || '' }}
         run: |
@@ -126,10 +154,9 @@ jobs:
           node ../../.github/scripts/record-admin-native-fingerprint.mjs "$ADMIN_RELEASE_PLATFORM" "$capture" >/dev/null 2>&1
           node ../../.github/scripts/publish-admin-ota.mjs fingerprint "$ADMIN_RELEASE_PLATFORM" "$capture"
 
-      - name: Export the bundle for the matching platform
-        if: steps.fingerprint.outputs.matches == 'true'
-        working-directory: apps/mobile-admin
-        run: pnpm exec expo export --platform "$ADMIN_RELEASE_PLATFORM" --output-dir "$RUNNER_TEMP/admin-ota-export" --dump-assetmap
+          if grep -qx 'matches=true' "$GITHUB_OUTPUT"; then
+            pnpm exec expo export --platform "$ADMIN_RELEASE_PLATFORM" --output-dir "$RUNNER_TEMP/admin-ota-export" --dump-assetmap
+          fi
 
       - name: Install the pinned EAS CLI
         if: steps.fingerprint.outputs.matches == 'true'
@@ -144,6 +171,19 @@ jobs:
         id: publish
         working-directory: apps/mobile-admin
         env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
+          EXPO_PUBLIC_API_URL: https://usebaci.com
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
+          EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
+          EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
+          EXPO_PUBLIC_REVENUECAT_API_KEY_IOS: ${{ inputs.platform == 'ios' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS || '' }}
+          EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID: ${{ inputs.platform == 'android' && secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID || '' }}
+          ADMIN_TIKTOK_APP_ID: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_ID || '' }}
+          ADMIN_TIKTOK_APP_SECRET: ${{ inputs.platform == 'ios' && secrets.ADMIN_TIKTOK_APP_SECRET || '' }}
           EXPO_TOKEN: ${{ secrets.ADMIN_EAS_UPDATE_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           ADMIN_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

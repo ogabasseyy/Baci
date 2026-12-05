@@ -6,8 +6,10 @@ const publicBuild = /^[a-zA-Z0-9][a-zA-Z0-9. ()_-]{0,79}$/;
 const runtimeVersion = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
 const adminSource =
   /^apps\/mobile-admin\/(app|components|constants|context|hooks|lib|schemas|services|stores|types|utils)\/.+\.[jt]sx?$/;
+const adminTests =
+  /^apps\/mobile-admin\/.*(?:\/(?:__tests__)\/|\.(?:test|spec)\.tsx?$)|^apps\/mobile-admin\/__tests__\//;
 const nativeInputs =
-  /^(apps\/mobile-admin\/|packages\/|patches\/|\.github\/actions\/(setup-pnpm-store|pnpm-install-cached)\/)/;
+  /^(apps\/mobile-admin\/|packages\/(shared|tiktok-business)\/|patches\/|\.github\/actions\/(setup-pnpm-store|pnpm-install-cached)\/)/;
 const workspaceInputs = new Set([
   '.npmrc',
   '.nvmrc',
@@ -17,11 +19,16 @@ const workspaceInputs = new Set([
   'tsconfig.json',
   '.github/scripts/pnpm-install-with-retry.sh',
   '.github/scripts/record-admin-native-fingerprint.mjs',
+  '.github/scripts/admin-release-plan.mjs',
+  '.github/scripts/admin-native-release-gate.mjs',
+  '.github/scripts/publish-admin-ota.mjs',
+  '.github/workflows/admin-ota-gate.yml',
+  '.github/workflows/admin-release-plan.yml',
 ]);
 const platformInputs = {
   iOS: /^(apps\/mobile-admin\/(ios\/|fastlane\/.*|Gemfile(\.lock)?$|GoogleService-Info\.plist$)|\.github\/workflows\/(ios-release|ios-submit|ios-admin-catch-up)\.yml$|\.github\/scripts\/patch-ios-activesupport\.)/,
   Android:
-    /^(apps\/mobile-admin\/(android\/|google-services\.json$)|\.github\/workflows\/android-release\.yml$|\.github\/scripts\/(refuse-superseded-android-build|android-storefront-release)\.sh$)/,
+    /^(apps\/mobile-admin\/(android\/|google-services\.json$)|\.github\/workflows\/android-release\.yml$|\.github\/scripts\/(refuse-superseded-android-build|android-storefront-release)\.sh$|\.github\/scripts\/expoAndroidGradleFixes\.js$)/,
 };
 
 function git(...args) {
@@ -62,6 +69,7 @@ function classifyPath(path, platform) {
   if (platformInputs[platform].test(path)) return 'native';
   if (Object.values(platformInputs).some((pattern) => pattern.test(path)))
     return null;
+  if (adminTests.test(path)) return null;
   if (adminSource.test(path)) return 'source';
   if (nativeInputs.test(path) || workspaceInputs.has(path)) return 'native';
   return null;
@@ -86,15 +94,23 @@ export function plan({ platform, candidate, previewBase, storeValue }) {
   }
 
   // Disabling rename detection keeps both sides of a move visible to the screen.
-  const paths = git(
-    'diff',
-    '--no-renames',
-    '--name-only',
-    '-z',
-    base,
-    candidate,
-    '--',
-  ).split('\0');
+  let paths;
+  try {
+    paths = git(
+      'diff',
+      '--no-renames',
+      '--name-only',
+      '-z',
+      base,
+      candidate,
+      '--',
+    ).split('\0');
+  } catch {
+    return {
+      status: 'Unknown',
+      note: 'Git could not compare the baseline with the candidate.',
+    };
+  }
   const native = paths.filter(
     (path) => classifyPath(path, platform) === 'native',
   );

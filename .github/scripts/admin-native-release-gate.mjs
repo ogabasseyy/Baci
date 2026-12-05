@@ -17,8 +17,13 @@ function gitHead(revision) {
 
 async function readManifest(response) {
   const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().startsWith('multipart/mixed;'))
-    return response.json();
+  if (!contentType.toLowerCase().startsWith('multipart/mixed;')) {
+    const manifest = await response.json();
+    if (manifest?.type || manifest?.directive) {
+      throw new Error('Expo production returned an update directive.');
+    }
+    return manifest;
+  }
 
   // EAS uses multipart/mixed with form-data dispositions for the manifest
   // and directives. Reuse the platform parser and reject rollback directives.
@@ -31,7 +36,9 @@ async function readManifest(response) {
     },
   }).formData();
   const manifest = form.get('manifest');
-  if (typeof manifest !== 'string' || form.has('directive')) return null;
+  if (form.has('directive'))
+    throw new Error('Expo production returned an update directive.');
+  if (typeof manifest !== 'string') return null;
   return JSON.parse(manifest);
 }
 

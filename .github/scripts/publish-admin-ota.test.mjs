@@ -220,3 +220,46 @@ test('a lost publish response can be reconciled by the exact live export without
   assert.equal(await result.result, true);
   assert.equal(publishes, 1);
 });
+
+test('production rollback directives stop OTA publication', async (t) => {
+  const { getProductionManifest } = await import(
+    './admin-native-release-gate.mjs'
+  );
+  const directive = {
+    type: 'rollBackToEmbedded',
+    parameters: { commitTime: '2026-12-05' },
+  };
+  const form = new FormData();
+  form.append('directive', JSON.stringify(directive));
+  const multipart = new Response(form);
+  const responses = [
+    Response.json(directive),
+    new Response(multipart.body, {
+      headers: {
+        'content-type': multipart.headers
+          .get('content-type')
+          .replace('multipart/form-data', 'multipart/mixed'),
+      },
+    }),
+  ];
+  t.mock.method(globalThis, 'fetch', async () => responses.shift());
+  await assert.rejects(
+    () => getProductionManifest('ios', runtime),
+    /directive/,
+  );
+  await assert.rejects(
+    () => getProductionManifest('ios', runtime),
+    /directive/,
+  );
+});
+
+test('a confirmed export cannot skip the native build if the candidate became stale', async () => {
+  let freshnessChecks = 0;
+  const answers = [null, matchingManifest];
+  const result = release({
+    getManifest: async () => answers.shift(),
+    stillEligible: async () => ++freshnessChecks === 1,
+  });
+  assert.equal(await result.result, false);
+  assert.deepEqual(result.calls, ['publish']);
+});

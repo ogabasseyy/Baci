@@ -105,7 +105,7 @@ export async function releaseAdminOta({
       (!update || live?.id === update.id) &&
       matchesArtifact(live, runtime, artifact)
     )
-      return true;
+      return stillEligible();
     if (attempt < 4) await wait(4000);
   }
   return false;
@@ -200,7 +200,9 @@ if (import.meta.main) {
     accepted = false;
   }
   const output = mode === 'publish' ? 'skip_native' : 'matches';
-  appendFileSync(process.env.GITHUB_OUTPUT, `${output}=${accepted}\n`);
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `${output}=${accepted}\n`);
+  }
   process.stdout.write(
     mode === 'publish'
       ? accepted

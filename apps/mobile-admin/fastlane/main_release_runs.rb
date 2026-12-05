@@ -6,6 +6,8 @@ require "net/http"
 RELEASE_WORKFLOW_FILE = "ios-release.yml"
 # The step of that workflow whose success means the build reached TestFlight.
 RELEASE_UPLOAD_STEP = "Fastlane release"
+OTA_CONFIRM_STEP = "Publish and confirm Expo production delivery"
+RELEASE_JOBS_PER_PAGE = 100
 RELEASE_RUNS_PER_PAGE = 100
 # How that workflow names a run's build: <major>.<minor>.<run number + offset>.
 RELEASE_VERSION_LINE = /^  APP_VERSION_MAJOR_MINOR: '(\d+\.\d+)'/
@@ -84,7 +86,24 @@ def released_build(run)
 end
 
 def release_jobs(run)
-  github_api("actions/runs/#{run['id']}/jobs?filter=all&per_page=100").fetch("jobs")
+  @release_jobs_by_run ||= {}
+  @release_jobs_by_run[run["id"]] ||= begin
+    query = "actions/runs/#{run['id']}/jobs?filter=all&per_page=#{RELEASE_JOBS_PER_PAGE}"
+    jobs = []
+    page = 1
+    loop do
+      path = page == 1 ? query : "#{query}&page=#{page}"
+      batch = github_api(path).fetch("jobs")
+      jobs.concat(batch)
+      break if batch.length < RELEASE_JOBS_PER_PAGE
+
+      page += 1
+    end
+    jobs
+  rescue StandardError
+    warn "Could not confirm jobs for release run #{run['id']}"
+    []
+  end
 end
 
 def ota_only_release?(run)
@@ -94,7 +113,11 @@ def ota_only_release?(run)
   native_jobs = jobs.select { |job| job["name"] == "Build IPA & Submit to App Store Connect" }
   native_jobs.any? &&
     native_jobs.all? { |job| job["conclusion"] == "skipped" } &&
-    jobs.any? { |job| job["name"] == "ota-gate / publish" && job["conclusion"] == "success" }
+    jobs.any? do |job|
+      job["conclusion"] == "success" && job.fetch("steps", []).any? do |step|
+        step["name"] == OTA_CONFIRM_STEP && step["conclusion"] == "success"
+      end
+    end
 end
 
 # Every attempt: a failed re-run does not undo an earlier upload.

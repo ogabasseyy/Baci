@@ -6,14 +6,14 @@ The report is advisory. The separate Admin Production OTA Gate runs before each 
 
 ## Record the public store builds
 
-In **Settings → Secrets and variables → Actions → Variables**, set `ADMIN_IOS_STORE_BASELINE` and `ADMIN_ANDROID_STORE_BASELINE` independently. Record these three fields as JSON.
+In **Settings → Secrets and variables → Actions → Variables**, set `ADMIN_IOS_STORE_BASELINE` and `ADMIN_ANDROID_STORE_BASELINE` independently. Record the baseline as JSON using these fields.
 
 | Field | Value |
 | --- | --- |
 | `sha` | Full Git commit SHA used to build the publicly distributed binary. Confirm it in the release run or build record. |
 | `runtime` | Expo Updates runtime embedded in that binary. |
 | `storeBuild` | Store version and iOS build number or Android version code, for example `2.0.639 (639)`. |
-| `fingerprint` | Expo hash in the release run's `admin-ios-native-fingerprint` or `admin-android-native-fingerprint` artifact. Leave it absent for older builds that lack this artifact. |
+| `fingerprint` | Expo hash in the release run's `admin-ios-native-fingerprint` or `admin-android-native-fingerprint` artifact. Older builds without this fingerprint always take the native path. |
 
 Advance a baseline once the build is available on the public store track you are targeting. An upload to TestFlight or Play Console alone is insufficient evidence. If a record is missing, malformed, or the commit is outside the candidate history, that platform reports **Unknown**.
 

@@ -1,10 +1,12 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
-import { parseConfigFileTextToJson } from 'typescript';
 import { expect, it } from 'vitest';
 
 interface DeploymentConfig {
   name?: string;
+  durable_objects?: { bindings: { name: string; class_name: string }[] };
+  migrations?: { tag: string; new_sqlite_classes?: string[] }[];
   r2_buckets?: {
     binding: string;
     bucket_name: string;
@@ -18,13 +20,10 @@ interface DeploymentConfig {
 }
 
 const configUrl = new URL('../wrangler.jsonc', import.meta.url);
-const parsed = parseConfigFileTextToJson(
-  'wrangler.jsonc',
+// This descriptor uses the strict JSON subset of Wrangler JSONC.
+const wranglerConfig: DeploymentConfig & { env?: unknown } = JSON.parse(
   readFileSync(configUrl, 'utf8')
 );
-const wranglerConfig: DeploymentConfig & {
-  env?: Record<string, DeploymentConfig>;
-} = parsed.config;
 
 function quizNamespace(config: DeploymentConfig) {
   return config.kv_namespaces?.find(
@@ -33,7 +32,6 @@ function quizNamespace(config: DeploymentConfig) {
 }
 
 it('pins separate prototype deployment and preview namespaces', () => {
-  expect(parsed.error).toBeUndefined();
   expect(wranglerConfig.name).toBe('baci-quiz-room-prototype');
   const prototype = quizNamespace(wranglerConfig);
   expect(prototype?.id).toMatch(/^[a-f0-9]{32}$/);
@@ -68,4 +66,69 @@ it('pins the dedicated prototype archive and queues', () => {
     'baci-quiz-attempts-stage1',
     'baci-quiz-attempts-stage1-dlq',
   ]);
+});
+
+it('keeps the required Durable Object namespaces and migration history', () => {
+  const bindings = wranglerConfig.durable_objects?.bindings ?? [];
+  const migrations = wranglerConfig.migrations ?? [];
+  expect(bindings).toEqual(
+    expect.arrayContaining([
+      { name: 'QUIZ_ROOM', class_name: 'QuizRoomDO' },
+      { name: 'EVENT_COORDINATOR', class_name: 'EventCoordinatorDO' },
+      { name: 'QUIZ_READ_REPLICA', class_name: 'QuizReadReplicaDO' },
+      {
+        name: 'QUIZ_PUBLISHED_RANK_REPLICA',
+        class_name: 'PublishedRankReplicaDO',
+      },
+    ])
+  );
+  expect(migrations.slice(0, 4).map(({ tag }) => tag)).toEqual([
+    'v1',
+    'v2-edge-admission',
+    'v3-quiz-read-replicas',
+    'v4-published-rank-replicas',
+  ]);
+  const migratedClasses = new Set(
+    migrations.flatMap(({ new_sqlite_classes }) => new_sqlite_classes ?? [])
+  );
+  for (const { name, class_name } of bindings) {
+    expect(migratedClasses.has(class_name), name).toBe(true);
+  }
+});
+
+it('reserves prototype resources across checked-in Wrangler descriptors', () => {
+  const repository = new URL('../../../', import.meta.url);
+  const descriptors = execFileSync(
+    'git',
+    [
+      'ls-files',
+      '-z',
+      '--',
+      '*wrangler*.json',
+      '*wrangler*.jsonc',
+      '*wrangler*.toml',
+    ],
+    { cwd: repository, encoding: 'utf8' }
+  )
+    .split('\0')
+    .filter(Boolean);
+  const prototypePath = 'apps/quiz-room-prototype/wrangler.jsonc';
+  expect(descriptors).toContain(prototypePath);
+  const namespace = quizNamespace(wranglerConfig);
+  const resources = [
+    wranglerConfig.name,
+    namespace?.id,
+    namespace?.preview_id,
+    archiveBucket(wranglerConfig)?.bucket_name,
+    ...attemptQueue(wranglerConfig),
+  ];
+  for (const descriptor of descriptors.filter(
+    (path) => path !== prototypePath
+  )) {
+    const contents = readFileSync(new URL(descriptor, repository), 'utf8');
+    for (const resource of resources) {
+      expect(resource).toBeTruthy();
+      expect(contents, descriptor).not.toContain(resource);
+    }
+  }
 });

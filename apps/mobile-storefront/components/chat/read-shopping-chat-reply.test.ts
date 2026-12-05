@@ -73,6 +73,15 @@ describe('iOS shopping chat transport', () => {
     });
   });
 
+  it('applies the message character limit to a legacy plain-text reply', async () => {
+    await expect(
+      readShoppingChatReply(response('x'.repeat(100_001), 'text/plain'))
+    ).resolves.toEqual({
+      text: 'I received an incomplete reply. Please try again.',
+      events: [],
+    });
+  });
+
   it('drops one malformed image card while retaining valid text and cards', async () => {
     const event = {
       type: 'present_products',

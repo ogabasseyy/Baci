@@ -1,0 +1,45 @@
+import type { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-intent';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+
+const IPHONE = /\biphones?\b/i;
+const EXPLANATION =
+  /^(?:why\b|what (?:does|affects|causes|should)\b|how (?:does|can|do)\b|(?:is|would)\b[^?]*\d+\s*(?:%|percent\b))/i;
+const FOLLOW_UP =
+  /\b(?:it|its|this|that|one)\b|^(?:(?:the )?battery[ -]+health[?!.\s]*$|and\b|what about\b)/i;
+
+export function readUsedIphoneBatteryGuidance(
+  merchantSlug: string | null | undefined,
+  question: string,
+  prior: ShoppingState | undefined,
+  models: ReturnType<typeof matchOgabasseyPhoneModels>
+) {
+  if (merchantSlug !== 'ogabassey') return;
+  const intent = readBatteryHealthIntent(question);
+  if (!intent || EXPLANATION.test(question.trim())) return;
+
+  const [named] = models;
+  const [previous] = prior?.targets ?? [];
+  const sameTarget =
+    prior?.targets.length === 1 &&
+    (named
+      ? named.model === previous?.model.toLowerCase()
+      : FOLLOW_UP.test(question));
+  const explicit = IPHONE.test(question);
+  if (
+    new Set(models.map(({ model }) => model)).size > 1 ||
+    (named && !IPHONE.test(named.model)) ||
+    (!explicit && !(sameTarget && previous && IPHONE.test(previous.model)))
+  )
+    return;
+
+  const { conditions } = parsePhoneOptions(question);
+  const selected = conditions.length
+    ? conditions
+    : sameTarget
+      ? previous?.conditions
+      : [];
+  if (selected?.some((condition) => condition !== 'used')) return;
+  return { intent, state: sameTarget ? prior : undefined };
+}

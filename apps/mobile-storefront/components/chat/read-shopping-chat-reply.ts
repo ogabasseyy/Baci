@@ -46,6 +46,13 @@ export async function readShoppingChatReply(
     return incompleteReply;
   }
   if (!text) return { text, events: [] };
+  const plainReply = () => {
+    const readable =
+      storefrontAgentUiContract.responseSchema.shape.text.safeParse(text);
+    return readable.success
+      ? { text: readable.data, events: [] }
+      : incompleteReply;
+  };
   const structured = text.startsWith('{') || text.startsWith('[');
   const errorDocument =
     mediaType === 'text/html' ||
@@ -57,7 +64,7 @@ export async function readShoppingChatReply(
     (text.startsWith('<') && /<\/[a-z][\w:-]*\s*>/i.test(text));
   if (errorDocument) return incompleteReply;
   if (!versioned && !structured && mediaType !== 'application/json') {
-    return { text, events: [] };
+    return plainReply();
   }
   let payload: unknown;
   try {
@@ -68,11 +75,7 @@ export async function readShoppingChatReply(
     const looksLikeEnvelope = /^(?:\{\s*["}]|\[\s*(?:\[|\{|"))/.test(text);
     if (structured && (mediaType !== 'text/plain' || looksLikeEnvelope))
       return incompleteReply;
-    const readable =
-      storefrontAgentUiContract.responseSchema.shape.text.safeParse(text);
-    return readable.success
-      ? { text: readable.data, events: [] }
-      : incompleteReply;
+    return plainReply();
   }
   const parsedEnvelope = shoppingReplyEnvelope.safeParse(payload);
   if (!parsedEnvelope.success) return incompleteReply;

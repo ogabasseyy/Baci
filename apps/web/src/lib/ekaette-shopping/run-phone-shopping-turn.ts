@@ -21,6 +21,7 @@ import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
+import { OGABASSEY_USED_IPHONE_BATTERY_HEALTH } from '@/config/ogabassey-used-iphone-battery-health';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { parentEffectiveStock } from '@/lib/chatwoot/product-card-parent-effective-stock';
@@ -30,6 +31,7 @@ import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapsho
 import { createPublicClient } from '@/lib/supabase/public';
 import { checkTenantRateLimit } from '@/lib/tenant-rate-limit';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { attachShoppingProductIds } from './attach-shopping-product-ids';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
@@ -38,6 +40,7 @@ import { planShoppingFallback } from './plan-shopping-fallback';
 import { planShoppingTurn } from './plan-shopping-turn';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 import { rankPhoneSpecs } from './rank-phone-specs';
+import { readUsedIphoneBatteryGuidance } from './read-used-iphone-battery-guidance';
 import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
 
 export async function runPhoneShoppingTurn(input: {
@@ -63,6 +66,20 @@ export async function runPhoneShoppingTurn(input: {
   const latestModels = matchOgabasseyPhoneModels(latest.content);
   if (shouldDeferPhoneIntent(latest.content, latestModels.length > 0))
     return null;
+  const battery = readUsedIphoneBatteryGuidance(
+    tenant.merchantSlug,
+    latest.content,
+    prior,
+    latestModels
+  );
+  if (
+    battery?.intent === 'question' &&
+    !requestsPhoneListingFacts(latest.content)
+  )
+    return {
+      reply: { events: [], text: OGABASSEY_USED_IPHONE_BATTERY_HEALTH },
+      state: battery.state,
+    };
   const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
   const localBudget = analyzeFastCatalogBudget(
     withoutBudgetRemoval,
@@ -89,8 +106,6 @@ export async function runPhoneShoppingTurn(input: {
     !hasPhoneShoppingFollowUp(latest.content)
   )
     return null;
-  // One shared admission reserves a full turn: one planner, up to two
-  // manufacturer lookups and one ranker, including provider failover.
   const paidBudget = hasContext
     ? await withTimeout(
         Promise.all([
@@ -276,18 +291,7 @@ export async function runPhoneShoppingTurn(input: {
       : undefined,
   });
   if (!reply) return null;
-  const productIds = reply.events.flatMap(({ products }) =>
-    products.map(({ id }) => id)
-  );
-  const state =
-    plannedIntent && !plannedIntent.compareWithMissingReference
-      ? {
-          ...plannedIntent.state,
-          ...(productIds.length === plannedIntent.targets.length &&
-          productIds.every((id) => UUID_PATTERN.test(id))
-            ? { productIds }
-            : {}),
-        }
-      : plannedIntent?.state;
+  const state = attachShoppingProductIds(plannedIntent, reply.events);
+  if (battery) reply.text += `\n\n${OGABASSEY_USED_IPHONE_BATTERY_HEALTH}`;
   return { reply, state };
 }

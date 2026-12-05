@@ -1,6 +1,7 @@
 import type { SetStateAction } from 'react';
 import { View } from 'react-native';
 import type { useNewOrderController } from '@/hooks/useNewOrderController';
+import { normalizeStreetAddressForComparison } from '@/lib/normalize-street-address';
 import { NewOrderAddressInput } from './NewOrderAddressInput';
 import type { CustomerInfo, DeliveryInfo } from './new-order.types';
 
@@ -16,8 +17,14 @@ export function applyCustomerDeliveryAddressUpdate(
   const next =
     typeof update === 'function' ? update(current) : { ...current, ...update };
 
+  const sameDestination =
+    normalizeStreetAddressForComparison(next.address) ===
+      normalizeStreetAddressForComparison(previous.address) &&
+    next.countryCode === previous.countryCode;
   return {
     ...previous,
+    deliveryName: sameDestination ? previous.deliveryName : undefined,
+    deliveryPhone: sameDestination ? previous.deliveryPhone : undefined,
     address: next.address,
     city: next.city,
     state: next.state,

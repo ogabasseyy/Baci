@@ -15,7 +15,7 @@ import {
 const draft = {
   address: '1 Allen',
   city: 'Ikeja',
-  phone: '0801',
+  phone: '08012345678',
   state: 'Lagos',
 };
 const signal = new AbortController().signal;
@@ -90,7 +90,11 @@ describe('requestOrderGiglQuote', () => {
       queryClient: new QueryClient(),
       signal,
       storedOrder: {
-        shipping_address: { address: '1 Allen', name: 'Ada', phone: '0801' },
+        shipping_address: {
+          address: '1 Allen',
+          name: 'Ada',
+          phone: '08012345678',
+        },
       },
     });
     const saved = { ...draft, name: 'Ada' };

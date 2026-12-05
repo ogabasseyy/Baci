@@ -102,7 +102,7 @@ describe('useEditOrderController submit', () => {
     useOrderMock.mockReturnValue({ data: undefined, isLoading: false });
   });
 
-  it('waits for the selected address before submitting order edits', async () => {
+  it('rejects edit submission from an outdated customer selection', async () => {
     const canSubmitForCustomer = vi.fn(() => false);
     const mutateAsync = vi.fn().mockResolvedValue({});
     useNewOrderControllerMock.mockReturnValue(

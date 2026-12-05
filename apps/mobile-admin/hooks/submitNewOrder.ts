@@ -136,8 +136,8 @@ export async function submitNewOrder({
     const shippingAddress: ShippingAddress = sameAsCustomer
       ? {
           address: sanitizedCustomerAddress,
-          name: sanitizedCustomerName,
-          phone: sanitizedCustomerPhone || '',
+          name: customer.deliveryName || sanitizedCustomerName,
+          phone: customer.deliveryPhone ?? sanitizedCustomerPhone ?? '',
           city: sanitizeText(customer.city ?? '', 100),
           state: sanitizeText(customer.state ?? '', 100),
           country: sanitizeText(customer.country ?? '', 100),

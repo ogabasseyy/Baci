@@ -204,6 +204,7 @@ describe('createNewOrderCustomerActions', () => {
       {
         is_default: true,
         address: '12 Example Road',
+        phone: '08020000000',
         city: 'Port Harcourt',
         state: 'Rivers',
         country: 'Nigeria',
@@ -221,6 +222,8 @@ describe('createNewOrderCustomerActions', () => {
     expect(setCustomer).toHaveBeenCalledWith(
       expect.objectContaining({
         address: '12 Example Road',
+        deliveryPhone: '08020000000',
+        phone: '08030000000',
         city: 'Port Harcourt',
         state: 'Rivers',
         country: 'Nigeria',
@@ -311,6 +314,7 @@ describe('createNewOrderCustomerActions', () => {
     expect(setCustomer).toHaveBeenCalledWith(
       expect.objectContaining({ address: 'New Road', phone: '' })
     );
+    expect(setCustomer.mock.lastCall?.[0]).not.toHaveProperty('deliveryPhone');
   });
 
   it.each([

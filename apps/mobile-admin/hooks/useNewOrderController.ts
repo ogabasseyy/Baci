@@ -38,6 +38,7 @@ export function useNewOrderController({
   autoApplyVat = true,
   autoSelectDefaultBranch = true,
   initialSelectedChannel = 'physical',
+  useSavedAddressFallback = true,
 }: UseNewOrderControllerOptions = {}) {
   const { colors, shadows } = useTheme();
   const { merchant } = useMerchant();
@@ -151,6 +152,7 @@ export function useNewOrderController({
     merchantId: merchant?.id,
     newCustomer: customerDraft.newCustomer,
     onCustomerSelected: trackCustomerSelection,
+    useSavedAddressFallback,
     setCustomer,
     setCustomerSearch: customerDraft.setCustomerSearch,
     setDuplicateCustomer: customerDraft.setDuplicateCustomer,

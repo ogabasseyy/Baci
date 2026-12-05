@@ -204,6 +204,25 @@ describe('order-shipment', () => {
     ).toEqual({ address: '1 Allen Avenue', phone: '08010000000' });
   });
 
+  it('normalizes a legacy imported street into the GIG address draft', () => {
+    expect(
+      getOrderGiglInitialAddress({
+        customer_phone: '08010000000',
+        shipping_address: {
+          address: ' ',
+          address_line1: ' 1 Allen Avenue ',
+          city: 'Ikeja',
+          state: 'Lagos',
+        },
+      })
+    ).toEqual({
+      address: '1 Allen Avenue',
+      city: 'Ikeja',
+      state: 'Lagos',
+      phone: '08010000000',
+    });
+  });
+
   it('prefers the shipping recipient phone over the customer phone', () => {
     expect(
       getOrderGiglInitialAddress({

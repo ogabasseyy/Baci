@@ -58,7 +58,7 @@ describe('saved delivery address for a manual order', () => {
 
     await expect(
       loadNewOrderSavedDeliveryAddress('merchant-1', profile)
-    ).resolves.toMatchObject({ ...saved, phone: '(0802) 0000000' });
+    ).resolves.toMatchObject({ ...saved, deliveryPhone: '(0802) 0000000' });
     expect(fetchCustomerSavedAddresses).toHaveBeenCalledWith(
       'merchant-1',
       'customer-1'
@@ -68,17 +68,27 @@ describe('saved delivery address for a manual order', () => {
     ).rejects.toThrow('Unavailable');
   });
 
-  it('preserves a profile phone and uses the saved phone when it is missing', () => {
-    const saved_addresses = [{ ...saved, phone: '08020000000' }];
-    expect(
-      resolveNewOrderCustomerAddress({ ...profile, saved_addresses }).phone
-    ).toBe('08020000000');
+  it('keeps the profile and saved delivery phones separate', () => {
+    const saved_addresses = [
+      { ...saved, full_name: ' Delivery Contact ', phone: '08020000000' },
+    ];
     expect(
       resolveNewOrderCustomerAddress({
         ...profile,
         phone: '08010000000',
+        full_name: 'Buyer Name',
         saved_addresses,
-      }).phone
-    ).toBe('08010000000');
+      })
+    ).toMatchObject({
+      full_name: 'Buyer Name',
+      phone: '08010000000',
+      deliveryName: 'Delivery Contact',
+      deliveryPhone: '08020000000',
+    });
+  });
+
+  it('does not replace the address when saved-address fallback is off', () => {
+    const customer = { ...profile, saved_addresses: [saved] };
+    expect(resolveNewOrderCustomerAddress(customer, false)).toBe(customer);
   });
 });

@@ -39,6 +39,8 @@ export interface CustomerInfo {
   name: string;
   email: string;
   phone: string;
+  deliveryName?: string;
+  deliveryPhone?: string;
   address: string;
   city?: string;
   state?: string;

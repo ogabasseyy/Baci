@@ -67,6 +67,7 @@ export type OrderGiglMissingField = NonNullable<
 
 export interface OrderGiglReceiver {
   address: string;
+  name?: string;
   city?: string;
   state?: string;
   phone: string;
@@ -76,6 +77,7 @@ export interface OrderGiglReceiver {
 
 export interface OrderGiglSelectedPlace {
   address: string;
+  name?: string;
   city: string;
   state: string;
   phone?: string;
@@ -124,11 +126,14 @@ export async function getOrderGiglQuote(
   signal?: AbortSignal,
   preview = false
 ) {
+  // A saved recipient name is written to the order before binding.
+  // The preview API accepts only routing fields in its override.
+  const { name: _name, ...routingAddress } = receiver ?? {};
   const response = await createAuthenticatedFetch(
     `${BASE_URL}/api/orders/${encodeURIComponent(orderId)}/shipping/gigl-quote`,
     {
       body: JSON.stringify({
-        ...(receiver ? { receiver } : {}),
+        ...(receiver ? { receiver: routingAddress } : {}),
         ...(preview ? { preview: true } : {}),
       }),
       headers: { 'Content-Type': 'application/json' },

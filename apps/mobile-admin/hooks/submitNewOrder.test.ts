@@ -258,6 +258,25 @@ describe('submitNewOrder', () => {
     );
   });
 
+  it('saves the delivery contact separately from the buyer number', async () => {
+    const params = createSubmitParams();
+    await submitNewOrder({
+      ...params,
+      customer: {
+        ...params.customer,
+        deliveryName: 'Delivery Contact',
+        deliveryPhone: '08020000000',
+      },
+    });
+    expect(
+      mocks.createManualOrderWithItems.mock.lastCall?.[1].order
+    ).toMatchObject({
+      customer_name: 'Ada Merchant',
+      customer_phone: '08030000000',
+      shipping_address: { name: 'Delivery Contact', phone: '08020000000' },
+    });
+  });
+
   it('creates the order, invalidates queries, and shows success', async () => {
     const setIsSubmitting = vi.fn();
     const setLastOrderId = vi.fn();

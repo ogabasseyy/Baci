@@ -88,16 +88,6 @@ function createController(
 }
 
 describe('EditOrderFooterBar', () => {
-  it('disables Save Changes while the selected delivery address is loading', () => {
-    const controller = createController({
-      sameAsCustomer: true,
-      isLoadingCustomerAddress: true,
-    });
-    render(<EditOrderFooterBar controller={controller} />);
-    expect(
-      screen.getByRole('button', { name: 'Loading address…' })
-    ).toBeDisabled();
-  });
   it('toggles notification preference and saves changes', () => {
     const controller = createController();
 

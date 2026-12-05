@@ -21,6 +21,9 @@ export function useEditOrderController() {
     autoApplyVat: false,
     autoSelectDefaultBranch: false,
     initialSelectedChannel: null,
+    // The edit endpoint cannot replace country or pin metadata when the
+    // selected address changes. Keep saved-address prefill in Create Order.
+    useSavedAddressFallback: false,
   });
   const orderQuery = useOrder(orderId ?? '');
   const updateOrderMutation = useUpdateOrder();

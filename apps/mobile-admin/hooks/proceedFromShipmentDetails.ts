@@ -74,6 +74,7 @@ export async function proceedFromShipmentDetails({
       })
       .eq('id', order.id)
       .eq('merchant_id', merchantId)
+      // Compare the typed database timestamp at its original precision.
       .eq('updated_at', order.updated_at)
       .select('fulfillment_details, updated_at')
       .maybeSingle();

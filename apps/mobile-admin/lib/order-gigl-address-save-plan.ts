@@ -1,5 +1,10 @@
 import type { OrderGiglReceiver } from './order-gigl-shipping';
-import { sanitizeAddress, sanitizePhone, sanitizeText } from './sanitize';
+import {
+  sanitizeAddress,
+  sanitizeCustomerName,
+  sanitizePhone,
+  sanitizeText,
+} from './sanitize';
 
 export interface OrderGiglStoredAddressSource {
   customer_name?: string | null;
@@ -80,13 +85,14 @@ export function planOrderGiglAddressSave(
     next[field] = SANITIZERS[field](value);
     changed = true;
   }
-  const customerName = trimmed(order.customer_name);
-  if (
-    (stored.name == null ||
-      (typeof stored.name === 'string' && !stored.name.trim())) &&
-    customerName
-  ) {
-    next.name = customerName;
+  const recipientName = sanitizeCustomerName(receiver.name ?? '');
+  const missingName =
+    stored.name == null ||
+    (typeof stored.name === 'string' && !stored.name.trim());
+  const name =
+    recipientName || (missingName ? trimmed(order.customer_name) : '');
+  if (name && name !== trimmed(stored.name)) {
+    next.name = name;
     changed = true;
   }
   const { latitude, longitude } = receiver;

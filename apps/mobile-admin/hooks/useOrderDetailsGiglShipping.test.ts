@@ -29,20 +29,8 @@ vi.mock('@/hooks/orders/useGiglSavedDeliveryAddress', () => ({
 vi.mock('@/hooks/orders/useGiglSavedAddressPreview', () => ({
   useGiglSavedAddressPreview: savedPreviewHook,
 }));
-vi.mock('@/lib/order-shipment', async (importOriginal) => {
-  const actual = await importOriginal<OrderShipmentModule>();
-  return {
-    ...actual,
-    getOrderGiglInitialAddress: vi.fn((order) => ({
-      phone: order.customer_phone,
-      address: order.shipping_address?.address,
-    })),
-  };
-});
 
 import { useOrderDetailsGiglShipping } from './useOrderDetailsGiglShipping';
-
-type OrderShipmentModule = typeof import('@/lib/order-shipment');
 
 describe('useOrderDetailsGiglShipping', () => {
   beforeEach(() => {
@@ -77,6 +65,44 @@ describe('useOrderDetailsGiglShipping', () => {
       expect.objectContaining({ enabled: true, orderId: 'order-1' })
     );
     expect(result.current.isMerchantOwner).toBe(true);
+  });
+
+  it('uses the imported street before deciding whether to look up a saved address', () => {
+    shippingHook.mockReturnValue({ quote: null });
+    renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          customer_id: 'customer-1',
+          customer_phone: '08012345678',
+          shipping_address: {
+            address_line1: 'Example Road',
+            city: 'Ikeja',
+            state: 'Lagos',
+          },
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+    expect(shippingHook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialAddress: {
+          address: 'Example Road',
+          city: 'Ikeja',
+          state: 'Lagos',
+          phone: '08012345678',
+        },
+      })
+    );
+    expect(savedAddressHook).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: false })
+    );
   });
 
   it('keeps manual entry available and explains when the saved address lookup fails', () => {
@@ -152,7 +178,7 @@ describe('useOrderDetailsGiglShipping', () => {
     savedPreviewHook.mockReturnValue({ quote: undefined, refreshFailed: true });
     shippingHook.mockReturnValue({
       quote: null,
-      addressDraft: { phone: '0801' },
+      addressDraft: { phone: '08012345678' },
     });
     const { result } = renderHook(() =>
       useOrderDetailsGiglShipping({
@@ -161,7 +187,7 @@ describe('useOrderDetailsGiglShipping', () => {
         order: buildOrder({
           merchant_id: 'merchant-1',
           shipping_status: 'processing',
-          customer_phone: '0801',
+          customer_phone: '08012345678',
         }),
         pendingShipmentMode: 'provider',
         providerLabel: null,
@@ -185,7 +211,7 @@ describe('useOrderDetailsGiglShipping', () => {
       quote: null,
       state: 'missing_address',
       missingFields: ['address'],
-      addressDraft: { phone: '0801' },
+      addressDraft: { phone: '08012345678' },
       beginAddressEdit: vi.fn(),
       selectAddressPlace: vi.fn(),
       saveAddressAndRequestQuote: vi.fn(),
@@ -198,7 +224,7 @@ describe('useOrderDetailsGiglShipping', () => {
     const order = buildOrder({
       merchant_id: 'merchant-1',
       customer_id: 'customer-1',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_status: 'processing',
     });
 
@@ -229,7 +255,7 @@ describe('useOrderDetailsGiglShipping', () => {
     rerender();
     expect(result.current.giglShipping).toMatchObject({
       state: 'loading',
-      addressDraft: { ...savedAddress, phone: '0801' },
+      addressDraft: { ...savedAddress, phone: '08012345678' },
       missingFields: [],
     });
     expect(result.current.giglShipping?.confirmSavedAddress).toBeUndefined();
@@ -268,7 +294,7 @@ describe('useOrderDetailsGiglShipping', () => {
       quote: null,
       error: 'Could not load the current GIG quote.',
       missingFields: ['address'],
-      addressDraft: { phone: '0801' },
+      addressDraft: { phone: '08012345678' },
       beginAddressEdit: undefined,
       saveAddressAndRequestQuote,
       selectAddressPlace,
@@ -281,7 +307,7 @@ describe('useOrderDetailsGiglShipping', () => {
         order: buildOrder({
           merchant_id: 'merchant-1',
           customer_id: 'customer-1',
-          customer_phone: '0801',
+          customer_phone: '08012345678',
         }),
         pendingShipmentMode: 'self_fulfillment',
         providerLabel: 'Dispatch Rider',

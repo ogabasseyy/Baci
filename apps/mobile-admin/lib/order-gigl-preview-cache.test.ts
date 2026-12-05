@@ -19,7 +19,7 @@ const request = {
   receiver: {
     address: '1 Allen',
     city: 'Ikeja',
-    phone: '0801',
+    phone: '08012345678',
     state: 'Lagos',
   },
 };

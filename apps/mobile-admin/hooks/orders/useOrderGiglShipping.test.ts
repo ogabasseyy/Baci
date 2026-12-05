@@ -144,7 +144,7 @@ describe('useOrderGiglShipping', () => {
             address: '1 Example Street',
             city: 'Ikeja',
             state: 'Lagos',
-            phone: '0801',
+            phone: '08012345678',
           },
         }),
       { wrapper }
@@ -213,7 +213,7 @@ describe('useOrderGiglShipping', () => {
             address: '1 Allen Avenue',
             latitude,
             longitude,
-            phone: '0801',
+            phone: '08012345678',
           },
           orderId: 'order-1',
         }),
@@ -243,9 +243,9 @@ describe('useOrderGiglShipping', () => {
       () =>
         useOrderGiglShipping({
           enabled: true,
-          initialAddress: { address: '1 Allen', phone: '0801' },
+          initialAddress: { address: '1 Allen', phone: '08012345678' },
           storedOrder: {
-            shipping_address: { address: '1 Allen', phone: '0801' },
+            shipping_address: { address: '1 Allen', phone: '08012345678' },
           },
           orderId: 'order-1',
         }),
@@ -260,7 +260,12 @@ describe('useOrderGiglShipping', () => {
     await act(() => hook.current.saveAddressAndRequestQuote());
     expect(api.saveAddress).toHaveBeenCalledWith(
       'order-1',
-      { address: '1 Allen', city: 'Ikeja', state: 'Lagos', phone: '0801' },
+      {
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        phone: '08012345678',
+      },
       expect.any(AbortSignal)
     );
     expect(api.getQuote).toHaveBeenLastCalledWith(

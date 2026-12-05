@@ -47,6 +47,7 @@ export function applySelectedPlace(
     address: place.address,
     city: place.city,
     state: place.state,
+    ...(place.name?.trim() ? { name: place.name.trim() } : {}),
     ...(place.phone?.trim() ? { phone: place.phone.trim() } : {}),
     ...(hasPin ? { latitude: place.latitude, longitude: place.longitude } : {}),
   };

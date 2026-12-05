@@ -73,7 +73,7 @@ export function ShipmentFlowGiglAddress({
   );
   const city = addressDraft.city?.trim();
   const state = addressDraft.state?.trim();
-  const streetPhrase = normalizeAddressPhrase(address).replace(/ \d{5,6}$/, '');
+  const streetPhrase = normalizeAddressPhrase(address);
   const cityPhrase = normalizeAddressPhrase(city ?? '');
   const statePhrase = normalizeAddressPhrase(state ?? '');
   const hasTrailingState = endsWithLocality(streetPhrase, statePhrase);

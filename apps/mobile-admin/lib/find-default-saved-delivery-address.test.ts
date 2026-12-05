@@ -42,4 +42,23 @@ describe('findDefaultSavedDeliveryAddress', () => {
         ?.phone
     ).toBeUndefined();
   });
+
+  it('preserves older addresses with missing or nonstring full_name while sanitizing valid names', () => {
+    expect(
+      findDefaultSavedDeliveryAddress([{ address: 'Plot 1' }])
+    ).toMatchObject({ address: 'Plot 1', full_name: undefined });
+    expect(
+      findDefaultSavedDeliveryAddress([{ address: 'Plot 2', full_name: 12345 }])
+    ).toMatchObject({ address: 'Plot 2', full_name: undefined });
+    expect(
+      findDefaultSavedDeliveryAddress([
+        { address: 'Plot 3', full_name: { first: 'Ada' } },
+      ])
+    ).toMatchObject({ address: 'Plot 3', full_name: undefined });
+    expect(
+      findDefaultSavedDeliveryAddress([
+        { address: 'Plot 4', full_name: '  <b>Ada</b>\0 Okafor  ' },
+      ])
+    ).toMatchObject({ address: 'Plot 4', full_name: 'Ada Okafor' });
+  });
 });

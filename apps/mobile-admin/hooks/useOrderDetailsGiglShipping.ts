@@ -82,7 +82,6 @@ export function useOrderDetailsGiglShipping({
         (showStatusModal || showShipmentFlow) &&
         canEditOrderGiglAddress(order) &&
         !initialAddress?.address?.trim() &&
-        !order?.shipping_address?.address_line1?.trim() &&
         merchant?.id === order?.merchant_id
     ),
     customerId: order?.customer_id,

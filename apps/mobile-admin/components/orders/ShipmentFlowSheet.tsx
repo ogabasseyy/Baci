@@ -242,6 +242,7 @@ export function ShipmentFlowSheet({
                 <ShipmentFlowGiglMethod
                   shipping={giglShipping}
                   selected={selectedMode === 'provider'}
+                  selectionDisabled={isBusy}
                   onSelect={() => {
                     if (isBusy) return false;
                     onModeChange('provider');

@@ -158,6 +158,7 @@ describe('useEditOrderController prefill', () => {
       autoApplyVat: false,
       autoSelectDefaultBranch: false,
       initialSelectedChannel: null,
+      useSavedAddressFallback: false,
     });
     await waitFor(() => {
       expect(baseController.setCustomer).toHaveBeenCalledWith({

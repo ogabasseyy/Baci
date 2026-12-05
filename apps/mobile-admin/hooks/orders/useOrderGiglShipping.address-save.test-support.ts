@@ -97,8 +97,12 @@ export function renderBoundQuote(order: TestOrder) {
 export async function saveTypedCityAndState() {
   const order = {
     customer_name: 'Ada',
-    customer_phone: '0801',
-    shipping_address: { address: '1 Allen', name: 'Ada', phone: '0801' },
+    customer_phone: '08012345678',
+    shipping_address: {
+      address: '1 Allen',
+      name: 'Ada',
+      phone: '08012345678',
+    },
   };
   const view = renderBoundQuote(order);
   await flushPromises();

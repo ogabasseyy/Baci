@@ -4,7 +4,7 @@ import { planOrderGiglAddressSave } from './order-gigl-address-save-plan';
 const receiver = {
   address: '1 Allen Avenue',
   city: 'Ikeja',
-  phone: '0801',
+  phone: '08012345678',
   state: 'Lagos',
 };
 
@@ -13,10 +13,31 @@ const storedAddress = {
   city: 'Ikeja',
   country: 'Nigeria',
   name: 'Ada',
-  phone: '0801',
+  phone: '08012345678',
   postalCode: '100001',
   state: 'Lagos',
 };
+
+it('stores the selected saved-address recipient instead of the buyer', () => {
+  expect(
+    planOrderGiglAddressSave(
+      {
+        customer_name: 'Buyer',
+        shipping_address: { name: 'Previous Contact' },
+      },
+      {
+        address: 'Example Road',
+        city: 'Ikeja',
+        state: 'Lagos',
+        phone: '08012345678',
+        name: 'Delivery Contact',
+      }
+    )
+  ).toMatchObject({
+    kind: 'save',
+    shippingAddress: { name: 'Delivery Contact' },
+  });
+});
 
 describe('planOrderGiglAddressSave', () => {
   it('keeps numeric legacy recipient names during an address save', () => {
@@ -39,10 +60,23 @@ describe('planOrderGiglAddressSave', () => {
     ).toEqual({ kind: 'unchanged' });
   });
 
+  it('saves an imported street under the canonical key when staff confirm it', () => {
+    const { address, ...otherFields } = storedAddress;
+    expect(
+      planOrderGiglAddressSave(
+        { shipping_address: { ...otherFields, address_line1: address } },
+        receiver
+      )
+    ).toEqual({
+      kind: 'save',
+      shippingAddress: { ...storedAddress, address_line1: address },
+    });
+  });
+
   it('ignores whitespace-only differences the bind also trims', () => {
     expect(
       planOrderGiglAddressSave(
-        { shipping_address: { ...storedAddress, phone: ' 0801 ' } },
+        { shipping_address: { ...storedAddress, phone: ' 08012345678 ' } },
         receiver
       )
     ).toEqual({ kind: 'unchanged' });
@@ -65,14 +99,14 @@ describe('planOrderGiglAddressSave', () => {
   it('saves the customer phone fallback when the stored delivery phone is blank', () => {
     const plan = planOrderGiglAddressSave(
       {
-        customer_phone: '0801',
+        customer_phone: '08012345678',
         shipping_address: { ...storedAddress, phone: '' },
       },
       receiver
     );
     expect(plan).toEqual({
       kind: 'save',
-      shippingAddress: { ...storedAddress, phone: '0801' },
+      shippingAddress: { ...storedAddress, phone: '08012345678' },
     });
   });
 
@@ -119,7 +153,7 @@ describe('planOrderGiglAddressSave', () => {
           address: '1 Allen Avenue',
           latitude: 6.6,
           longitude: 3.35,
-          phone: '0801',
+          phone: '08012345678',
         }
       )
     ).toEqual({
@@ -129,7 +163,7 @@ describe('planOrderGiglAddressSave', () => {
         latitude: 6.6,
         longitude: 3.35,
         name: 'Ada',
-        phone: '0801',
+        phone: '08012345678',
       },
     });
   });

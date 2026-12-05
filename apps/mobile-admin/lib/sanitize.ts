@@ -72,6 +72,16 @@ export function sanitizePhone(phone: string): string {
   return phone.replace(/[^\d+\-\s()]/g, '').trim();
 }
 
+export function sanitizeDeliveryPhone(phone: string): string {
+  const sanitized = sanitizePhone(phone);
+  const digitCount = sanitized.replace(/\D/g, '').length;
+  return digitCount >= 7 &&
+    digitCount <= 15 &&
+    /^\+?[\d\-\s()]+$/.test(sanitized)
+    ? sanitized
+    : '';
+}
+
 /**
  * Sanitize customer name (for order forms)
  */

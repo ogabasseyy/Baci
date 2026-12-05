@@ -45,13 +45,13 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
     const { result } = renderBoundQuote({
       source: 'physical',
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: {
         address: '1 Allen',
         city: 'Ikeja',
         state: 'Lagos',
         name: 'Ada',
-        phone: '0801',
+        phone: '08012345678',
       },
     });
     await flushPromises();
@@ -61,7 +61,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
 
     act(() => result.current.beginAddressEdit?.());
     expect(result.current.missingFields).toContain('phone');
-    expect(result.current.addressDraft.phone).toBe('0801');
+    expect(result.current.addressDraft.phone).toBe('08012345678');
     act(() => {
       result.current.updateAddressField('address', '10 Hospital Road');
       result.current.updateAddressField('city', 'Lokoja');
@@ -90,7 +90,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
   it('can edit the recipient phone after a wallet quote was bound', async () => {
     const { result } = renderBoundQuote({
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       selected_quote_id: 'quote-1',
       shipping_funding_source: 'merchant_wallet',
       shipping_address: {
@@ -115,7 +115,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
 
   it('asks for the missing street without suggesting the saved phone is missing', async () => {
     const { result } = renderBoundQuote({
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       customer_name: 'Ada',
       shipping_address: { city: 'Port Harcourt', state: 'Rivers' },
     });
@@ -134,7 +134,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
     const { result } = renderBoundQuote({
       source: 'physical',
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: { address: '1 Allen', city: 'Ikeja', state: 'Lagos' },
     });
     await flushPromises();
@@ -159,7 +159,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
     const { result } = renderBoundQuote({
       source: 'physical',
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: { address: '1 Allen', city: 'Ikeja', state: 'Lagos' },
     });
     await flushPromises();
@@ -180,11 +180,11 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
     );
     const { result } = renderBoundQuote({
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: {
         city: 'Ikeja',
         name: 'Ada',
-        phone: '0801',
+        phone: '08012345678',
         state: 'Lagos',
       },
     });
@@ -211,8 +211,12 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
   it('saves typed city and state to the order before binding instead of failing with 409', async () => {
     const { result } = renderBoundQuote({
       customer_name: 'Ada',
-      customer_phone: '0801',
-      shipping_address: { address: '1 Allen', name: 'Ada', phone: '0801' },
+      customer_phone: '08012345678',
+      shipping_address: {
+        address: '1 Allen',
+        name: 'Ada',
+        phone: '08012345678',
+      },
     });
     await flushPromises();
     expect(result.current.missingFields).toEqual(['city', 'state']);
@@ -228,7 +232,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
         address: '1 Allen',
         city: 'Ikeja',
         name: 'Ada',
-        phone: '0801',
+        phone: '08012345678',
         state: 'Lagos',
       },
     });
@@ -245,7 +249,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
   it('uses the saved customer phone fallback without editing the order', async () => {
     const { result } = renderBoundQuote({
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: {
         address: '1 Allen',
         city: 'Ikeja',
@@ -257,7 +261,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
     await flushPromises();
 
     expect(server.patch).not.toHaveBeenCalled();
-    expect(result.current.addressDraft.phone).toBe('0801');
+    expect(result.current.addressDraft.phone).toBe('08012345678');
     expect(result.current.error).toBeNull();
     expect(result.current.state).toBe('ready');
   });
@@ -265,12 +269,12 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
   it('binds without saving or sending an override when the stored address is already complete', async () => {
     const { result } = renderBoundQuote({
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: {
         address: '1 Allen',
         city: 'Ikeja',
         name: 'Ada',
-        phone: '0801',
+        phone: '08012345678',
         state: 'Lagos',
       },
     });

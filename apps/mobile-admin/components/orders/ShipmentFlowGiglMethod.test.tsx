@@ -154,4 +154,24 @@ describe('ShipmentFlowGiglMethod', () => {
       'address, city'
     );
   });
+
+  it('hides edit and manual entry affordances when selection is disabled', () => {
+    const shipping = {
+      ...fixture(),
+      canEditPreviewAddress: true,
+      waitingForSavedAddress: true,
+    };
+    render(
+      <ShipmentFlowGiglMethod
+        selectionDisabled
+        shipping={shipping}
+        selected={false}
+        onSelect={() => true}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Enter delivery address manually' })
+    ).toBeNull();
+  });
 });

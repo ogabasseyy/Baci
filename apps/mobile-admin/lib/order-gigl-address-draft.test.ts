@@ -46,7 +46,9 @@ describe('order-gigl-address-draft', () => {
   });
 
   it('keeps the pin when the phone is edited', () => {
-    expect(applyAddressField(picked, 'phone', '0801').latitude).toBe(6.6);
+    expect(applyAddressField(picked, 'phone', '08012345678').latitude).toBe(
+      6.6
+    );
   });
 
   it('replaces stale city, state and pin when a place has none', () => {

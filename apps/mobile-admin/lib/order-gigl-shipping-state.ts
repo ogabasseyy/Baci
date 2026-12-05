@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { OrderGiglStoredAddressSource } from './order-gigl-address-save-plan';
 import type { OrderGiglQuote, OrderGiglReceiver } from './order-gigl-shipping';
+import { sanitizeDeliveryPhone } from './sanitize';
 
 export const GIGL_CONFIRMATION_SAFETY_MS = 30_000;
 export const GIGL_POLL_INTERVAL_MS = 3_000;
@@ -118,12 +119,13 @@ export function toCompleteOrderGiglReceiver(
 ): OrderGiglReceiver | undefined {
   const pin = getOrderGiglReceiverPin(draft);
   const hasLocality = Boolean(draft.city?.trim() && draft.state?.trim());
-  const phone = draft.phone ?? '';
-  if (!draft.address?.trim() || !/\d/.test(phone) || (!hasLocality && !pin)) {
+  const phone = sanitizeDeliveryPhone(draft.phone ?? '');
+  if (!draft.address?.trim() || !phone || (!hasLocality && !pin)) {
     return undefined;
   }
   return {
     address: draft.address,
+    ...(draft.name ? { name: draft.name } : {}),
     ...(draft.city ? { city: draft.city } : {}),
     ...(draft.state ? { state: draft.state } : {}),
     phone,
@@ -138,7 +140,7 @@ export function getOrderGiglAddressSaveError(
 
   const missing = [
     !draft.address?.trim() && 'the street address',
-    !/\d/.test(draft.phone ?? '') && 'the recipient phone',
+    !sanitizeDeliveryPhone(draft.phone ?? '') && 'the recipient phone',
     !draft.city?.trim() && 'the city',
     !draft.state?.trim() && 'the state',
   ].find(Boolean);

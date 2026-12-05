@@ -36,7 +36,11 @@ it('keeps complete pinned locality compact and allows manual correction when reo
 it('requires a city before quoting a street selected without locality', () => {
   const { result } = renderHook(() =>
     useOrderGiglAddressEditor({
-      initialAddress: { city: 'Rumuola Road', state: 'Rivers', phone: '0801' },
+      initialAddress: {
+        city: 'Rumuola Road',
+        state: 'Rivers',
+        phone: '08012345678',
+      },
       orderId: 'order-1',
       preview: false,
       invalidateQuote: vi.fn(),
@@ -54,7 +58,7 @@ it('requires a city before quoting a street selected without locality', () => {
     address: 'Rumuola Road',
     city: '',
     state: 'Rivers',
-    phone: '0801',
+    phone: '08012345678',
   });
   expect(result.current.missingFields).toContain('city');
   expect(

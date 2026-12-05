@@ -1,15 +1,23 @@
 // @vitest-environment jsdom
 
 import { renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const shippingHook = vi.hoisted(() => vi.fn());
 const prefetchHook = vi.hoisted(() => vi.fn(() => 'preview-scope'));
+const savedPreviewHook = vi.hoisted(() => vi.fn());
+const savedAddressHook = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/orders/useOrderGiglShipping', () => ({
   useOrderGiglShipping: shippingHook,
 }));
 vi.mock('@/hooks/orders/useOrderGiglPreviewPrefetch', () => ({
   useOrderGiglPreviewPrefetch: prefetchHook,
+}));
+vi.mock('@/hooks/orders/useGiglSavedDeliveryAddress', () => ({
+  useGiglSavedDeliveryAddress: savedAddressHook,
+}));
+vi.mock('@/hooks/orders/useGiglSavedAddressPreview', () => ({
+  useGiglSavedAddressPreview: savedPreviewHook,
 }));
 vi.mock('@/lib/order-shipment', async (importOriginal) => {
   const actual = await importOriginal<OrderShipmentModule>();
@@ -24,6 +32,13 @@ import { useOrderDetailsGiglShipping } from './useOrderDetailsGiglShipping';
 type OrderShipmentModule = typeof import('@/lib/order-shipment');
 
 describe('useOrderDetailsGiglShipping background price', () => {
+  beforeEach(() => {
+    savedAddressHook
+      .mockReset()
+      .mockReturnValue({ address: undefined, isLoading: false });
+    savedPreviewHook.mockReset().mockReturnValue(undefined);
+  });
+
   it('never prefetches a GIG preview for non-owner staff', () => {
     shippingHook.mockReturnValue({ quote: null });
     renderHook(() =>
@@ -71,7 +86,7 @@ describe('useOrderDetailsGiglShipping background price', () => {
     shippingHook.mockReturnValue({ quote: null });
     const order = {
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       id: 'order-1',
       selected_quote_id: null,
       shipping_address: { address: '1 Allen' },

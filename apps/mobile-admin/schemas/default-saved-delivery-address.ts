@@ -8,6 +8,10 @@ export const defaultSavedDeliveryAddressSchema = z.object({
   country: z.string().nullish(),
   country_code: z.string().nullish(),
   postal_code: z.string().nullish(),
+  full_name: z.preprocess(
+    (value) => (typeof value === 'string' ? value : undefined),
+    z.string().optional()
+  ),
   phone: z.string().nullish(),
 });
 

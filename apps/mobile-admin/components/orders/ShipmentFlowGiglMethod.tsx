@@ -18,12 +18,14 @@ export type ShipmentFlowGiglShipping = Omit<
 };
 
 interface Props {
+  selectionDisabled?: boolean;
   shipping: ShipmentFlowGiglShipping;
   selected: boolean;
   onSelect: () => boolean;
 }
 
 export function ShipmentFlowGiglMethod({
+  selectionDisabled = false,
   shipping,
   selected,
   onSelect,
@@ -71,8 +73,8 @@ export function ShipmentFlowGiglMethod({
           : []
       }
       onAddressFieldChange={shipping.updateAddressField}
-      onEditAddress={editAddress}
-      onEnterAddressManually={manualAddressEdit}
+      onEditAddress={selectionDisabled ? undefined : editAddress}
+      onEnterAddressManually={selectionDisabled ? undefined : manualAddressEdit}
       onRefreshQuote={refreshQuote ? () => void refreshQuote() : undefined}
       isRefreshingQuote={shipping.isRefreshingSavedAddressQuote}
       onFundWallet={() => void shipping.startFunding()}

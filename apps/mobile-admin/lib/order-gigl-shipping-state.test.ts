@@ -24,12 +24,17 @@ const quote = {
 };
 
 describe('order GIG shipping state', () => {
-  it('asks for a recipient phone when the draft contains only punctuation', () => {
+  it.each([
+    '---()',
+    'abc1',
+    '0801234567890123',
+    '0801+2345678',
+  ])('asks for a valid recipient phone for %s', (phone) => {
     const draft = {
       address: 'Example Road',
       city: 'Ikeja',
       state: 'Lagos',
-      phone: '---()',
+      phone,
     };
     expect(toCompleteOrderGiglReceiver(draft)).toBeUndefined();
     expect(getOrderGiglAddressSaveError(draft)).toBe(
@@ -41,13 +46,13 @@ describe('order GIG shipping state', () => {
       address: '1 Allen Avenue',
       latitude: 6.601,
       longitude: 3.351,
-      phone: '0801',
+      phone: '08012345678',
     });
     const second = getOrderGiglAddressSignature({
       address: '1 Allen Avenue',
       latitude: 6.602,
       longitude: 3.352,
-      phone: '0801',
+      phone: '08012345678',
     });
     expect(second).not.toBe(first);
   });
@@ -64,23 +69,23 @@ describe('order GIG shipping state', () => {
   it('never invents missing address fields', () => {
     const draft = toOrderGiglAddressDraft({
       address: '1 Allen',
-      phone: '0801',
+      phone: '08012345678',
     });
-    expect(draft).toEqual({ address: '1 Allen', phone: '0801' });
+    expect(draft).toEqual({ address: '1 Allen', phone: '08012345678' });
     expect(toCompleteOrderGiglReceiver(draft)).toBeUndefined();
   });
 
   it('accepts a coordinate-only Google address and forwards its paired coordinates', () => {
     const draft = toOrderGiglAddressDraft({
       address: 'Google place',
-      phone: '0801',
+      phone: '08012345678',
       latitude: 6.6018,
       longitude: 3.3515,
     });
 
     expect(draft).toEqual({
       address: 'Google place',
-      phone: '0801',
+      phone: '08012345678',
       latitude: 6.6018,
       longitude: 3.3515,
     });
@@ -91,14 +96,14 @@ describe('order GIG shipping state', () => {
     expect(
       toCompleteOrderGiglReceiver({
         address: 'Google place',
-        phone: '0801',
+        phone: '08012345678',
         latitude: 6.6018,
       })
     ).toBeUndefined();
     expect(
       toCompleteOrderGiglReceiver({
         address: 'Google place',
-        phone: '0801',
+        phone: '08012345678',
         latitude: 91,
         longitude: 3.3515,
       })

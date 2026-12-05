@@ -62,6 +62,7 @@ describe('useGiglSavedDeliveryAddress', () => {
             city: ' Port Harcourt ',
             state: ' Rivers ',
             country: 'Nigeria',
+            full_name: ' Delivery Contact ',
             phone: '<0801 234 5678>',
           },
         ],
@@ -76,6 +77,7 @@ describe('useGiglSavedDeliveryAddress', () => {
         address: 'Example Road',
         city: 'Port Harcourt',
         state: 'Rivers',
+        name: 'Delivery Contact',
         phone: '0801 234 5678',
       })
     );

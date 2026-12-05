@@ -44,6 +44,18 @@ export function StartSavingsReviewContent({ colors, controller }: Props) {
         Check your plan
       </Text>
       <StartSavingsReviewPlan colors={colors} controller={controller} />
+      {controller.santaTargetPercent ? (
+        <Text style={[styles.subheading, { color: colors.textSecondary }]}>
+          Santa letter target: {controller.santaTargetPercent}% ·{' '}
+          {formatNgnCurrency(
+            Math.ceil(
+              (Math.round(controller.targetValue * 100) *
+                controller.santaTargetPercent) /
+                100
+            ) / 100
+          )}
+        </Text>
+      ) : null}
       {headStart > 0 && !choosePrimaryHeadStart ? (
         <Text style={[styles.subheading, { color: colors.textSecondary }]}>
           Head start: {formatNgnCurrency(headStart)}

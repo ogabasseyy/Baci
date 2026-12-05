@@ -123,6 +123,19 @@ function parseBindings(
   return bindings;
 }
 
+export function getMerchantInboxBindings(
+  env: NodeJS.ProcessEnv = process.env
+): MerchantInboxBinding[] {
+  if (env.EKAETTE_CHATWOOT_INBOX_ENABLED !== 'true') return [];
+  const apiOrigin = normalizeMerchantInboxApiOrigin(
+    env.EKAETTE_CHATWOOT_INBOX_API_ORIGIN ??
+      env.EKAETTE_CHATWOOT_PLATFORM_ORIGIN
+  );
+  return apiOrigin
+    ? (parseBindings(env.EKAETTE_CHATWOOT_INBOX_BINDINGS, apiOrigin) ?? [])
+    : [];
+}
+
 /**
  * Resolves the caller's merchant to its inbox binding. Returns null when the
  * inbox is switched off, misconfigured, or this merchant has no binding, so
@@ -132,20 +145,10 @@ export function getMerchantInboxBinding(
   merchantId: string,
   env: NodeJS.ProcessEnv = process.env
 ): MerchantInboxBinding | null {
-  if (env.EKAETTE_CHATWOOT_INBOX_ENABLED !== 'true') return null;
-  const apiOrigin = normalizeMerchantInboxApiOrigin(
-    env.EKAETTE_CHATWOOT_INBOX_API_ORIGIN ??
-      env.EKAETTE_CHATWOOT_PLATFORM_ORIGIN
-  );
-  if (!apiOrigin) return null;
-  const bindings = parseBindings(
-    env.EKAETTE_CHATWOOT_INBOX_BINDINGS,
-    apiOrigin
-  );
-  if (!bindings) return null;
   const normalizedMerchantId = merchantId.toLowerCase();
   return (
-    bindings.find((binding) => binding.merchantId === normalizedMerchantId) ??
-    null
+    getMerchantInboxBindings(env).find(
+      (binding) => binding.merchantId === normalizedMerchantId
+    ) ?? null
   );
 }

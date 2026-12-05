@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { URL } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 import { expect, it } from 'vitest';
+import { unstable_readConfig } from 'wrangler';
 
 interface DeploymentConfig {
   name?: string;
+  definedEnvironments: string[];
   durable_objects?: { bindings: { name: string; class_name: string }[] };
   migrations?: { tag: string; new_sqlite_classes?: string[] }[];
   r2_buckets?: {
@@ -20,10 +22,9 @@ interface DeploymentConfig {
 }
 
 const configUrl = new URL('../wrangler.jsonc', import.meta.url);
-// This descriptor uses the strict JSON subset of Wrangler JSONC.
-const wranglerConfig: DeploymentConfig & { env?: unknown } = JSON.parse(
-  readFileSync(configUrl, 'utf8')
-);
+const wranglerConfig: DeploymentConfig = unstable_readConfig({
+  config: fileURLToPath(configUrl),
+});
 
 function quizNamespace(config: DeploymentConfig) {
   return config.kv_namespaces?.find(
@@ -38,7 +39,7 @@ it('pins separate prototype deployment and preview namespaces', () => {
   expect(prototype?.preview_id).toMatch(/^[a-f0-9]{32}$/);
   expect(prototype?.preview_id).not.toBe(prototype?.id);
 
-  expect(wranglerConfig.env).toBeUndefined();
+  expect(wranglerConfig.definedEnvironments).toEqual([]);
 });
 
 function archiveBucket(config: DeploymentConfig) {
@@ -128,7 +129,7 @@ it('reserves prototype resources across checked-in Wrangler descriptors', () => 
     const contents = readFileSync(new URL(descriptor, repository), 'utf8');
     for (const resource of resources) {
       expect(resource).toBeTruthy();
-      expect(contents, descriptor).not.toContain(resource);
+      expect(contents.includes(resource ?? ''), descriptor).toBe(false);
     }
   }
 });

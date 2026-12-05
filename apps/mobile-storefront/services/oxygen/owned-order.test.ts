@@ -94,6 +94,23 @@ it.each([
   ]);
 });
 
+it('rejects a pending order with a cancellation timestamp', async () => {
+  const query = mockOrderQuery({
+    id: orderId,
+    total: 198000,
+    payment_method: 'oxygen',
+    payment_status: 'pending',
+    shipping_status: 'pending',
+    cancelled_at: '2026-12-04T19:43:00Z',
+  });
+  await expect(
+    readOwnedOxygenOrder(orderId, customerId, merchantId)
+  ).rejects.toThrow('This order is closed');
+  expect(query.select).toHaveBeenCalledWith(
+    expect.stringContaining('cancelled_at')
+  );
+});
+
 it('rejects an unpaid order with cancelled shipping', async () => {
   mockOrder('unpaid', 'canceled');
   await expect(

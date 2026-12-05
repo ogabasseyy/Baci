@@ -261,3 +261,29 @@ it('still reconciles a pending validate_nin command even when selfie_status is a
   expect(submit).not.toHaveBeenCalled();
   expect(refresh).toHaveBeenCalledOnce();
 });
+
+it('reopens the same saved selfie link when the application is reopened', () => {
+  const open = vi.fn();
+  const submit = vi.fn();
+  const refresh = vi.fn();
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <OxygenSelfieSurfaceContext.Provider value={open}>
+      {children}
+    </OxygenSelfieSurfaceContext.Provider>
+  );
+  const view = renderHook(
+    ({ active }) =>
+      useOxygenSelfieHandoff(snapshot, active, false, submit, refresh),
+    { initialProps: { active: true }, wrapper }
+  );
+  expect(open).toHaveBeenCalledTimes(1);
+  view.rerender({ active: false });
+  expect(open).toHaveBeenCalledTimes(1);
+  view.rerender({ active: true });
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(open).toHaveBeenLastCalledWith(
+    snapshot.state.selfieUrl,
+    snapshot.workflowId
+  );
+  expect(submit).not.toHaveBeenCalled();
+});

@@ -100,7 +100,6 @@ it('does not confirm a failed launch', async () => {
   const rpc = vi
     .fn()
     .mockResolvedValue({ data: null, error: { code: 'QZ044' } });
-  rollback.mockResolvedValue({ ok: false });
 
   await launchMerchantQuizDraftV2({
     input,
@@ -108,6 +107,81 @@ it('does not confirm a failed launch', async () => {
     supabase: { rpc } as never,
   });
 
-  expect(rollback).toHaveBeenCalledOnce();
+  expect(rollback).not.toHaveBeenCalled();
   expect(confirm).not.toHaveBeenCalled();
+});
+
+const preparedTiming = {
+  startsAt: '2026-08-05T08:00:00.000Z',
+  endsAt: '2026-08-05T08:01:00.000Z',
+};
+const later = new Date('2026-08-05T08:00:15.000Z');
+
+it('passes the prepared timestamps to the live RPC and retains them on launch failure', async () => {
+  prepare.mockResolvedValue({ preparedTiming });
+  const rpc = vi
+    .fn()
+    .mockResolvedValue({ data: null, error: { code: 'QZ044' } });
+  await expect(
+    launchMerchantQuizDraftV2({
+      input,
+      now: later,
+      merchantId: 'merchant-1',
+      supabase: { rpc } as never,
+    })
+  ).resolves.toMatchObject({
+    code: 'QUIZ_PRIZE_INVENTORY_UNAVAILABLE',
+    ok: false,
+  });
+  expect(prepare).toHaveBeenCalledWith(
+    expect.objectContaining({
+      launchConfig: expect.objectContaining({ immediateDurationSeconds: 60 }),
+    })
+  );
+  expect(rpc).toHaveBeenCalledWith(
+    'launch_quiz_event_v2',
+    expect.objectContaining({
+      p_starts_at: preparedTiming.startsAt,
+      p_ends_at: preparedTiming.endsAt,
+    })
+  );
+  expect(rollback).not.toHaveBeenCalled();
+});
+
+it.each([
+  true,
+  false,
+])('retains the test preparation on write error or missing acknowledgement (%s)', async (failed) => {
+  prepare.mockResolvedValue({ preparedTiming });
+  const query = {
+    update: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({
+      data: null,
+      error: failed ? { code: 'XX000' } : null,
+    }),
+  };
+  const from = vi.fn(() => query);
+  race.mockResolvedValue(null);
+  await expect(
+    launchMerchantQuizDraftV2({
+      input: {
+        ...input,
+        mode: 'test',
+        admissionSettlementVersion: 'v1_pg_admissions',
+        rulesVersion: 'test-v1',
+      },
+      now: later,
+      merchantId: 'merchant-1',
+      supabase: { from } as never,
+    })
+  ).resolves.toMatchObject({ code: 'QUIZ_LAUNCH_FAILED', ok: false });
+  expect(query.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      starts_at: preparedTiming.startsAt,
+      ends_at: preparedTiming.endsAt,
+    })
+  );
+  expect(rollback).not.toHaveBeenCalled();
 });

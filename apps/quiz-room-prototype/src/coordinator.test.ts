@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { buildManifest } from '../test/coordinator-lifecycle.test-support';
 import {
   createEmptyControlState,
   QuizControlStateStore,
@@ -168,4 +169,60 @@ describe('EventCoordinatorEngine privacy state', () => {
     expect(store.isCustomerDeleted('cust-2')).toBe(true);
     storage.close();
   });
+});
+
+it('clears a durable retry when a direct sweep seals the event', async ({
+  onTestFinished,
+}) => {
+  const storage = new NodeSqliteAdapter();
+  onTestFinished(() => storage.close());
+  const now = 1_760_000_000_000;
+  const engine = new EventCoordinatorEngine({
+    storage,
+    roomClient: {
+      sealRoom: vi
+        .fn<import('./coordinator').CoordinatorRoomClient['sealRoom']>()
+        .mockRejectedValueOnce(new Error('temporary room error'))
+        .mockImplementation(
+          async ({ eventId, roomId, persistedCloseAtMs, mode }) =>
+            buildManifest(eventId, roomId, persistedCloseAtMs, mode)
+        ),
+    },
+  });
+  engine.freezeExpectedRooms({
+    eventId: EVENT_ID,
+    endsAtMs: now,
+    expectedRoomIds: ['room'],
+    nowMs: now - 1,
+  });
+  const retries = () =>
+    storage.exec(
+      'SELECT * FROM coordinator_seal_retry WHERE event_id = ?',
+      EVENT_ID
+    ).rows;
+  expect(await engine.tickLifecycle(now)).toEqual({
+    nextAlarmAtMs: now + 15_000,
+  });
+  expect(retries()).toHaveLength(1);
+
+  let rejectSweep: (reason: Error) => void = vi.fn();
+  const delayedSweep = new Promise<
+    Awaited<ReturnType<typeof engine.sweepClose>>
+  >((_resolve, reject) => {
+    rejectSweep = reject;
+  });
+  vi.spyOn(engine, 'sweepClose').mockReturnValueOnce(delayedSweep);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  onTestFinished(() => log.mockRestore());
+  const pendingAlarm = engine.tickLifecycle(now + 15_000);
+  const sealed = await engine.sweepClose({
+    eventId: EVENT_ID,
+    nowMs: now + 15_001,
+  });
+  expect(sealed.manifestChecksumSha256).toMatch(/^[a-f0-9]{64}$/);
+  expect(retries()).toEqual([]);
+
+  rejectSweep(new Error('stale sweep failed after completion'));
+  await expect(pendingAlarm).resolves.toEqual({ nextAlarmAtMs: null });
+  expect(retries()).toEqual([]);
 });

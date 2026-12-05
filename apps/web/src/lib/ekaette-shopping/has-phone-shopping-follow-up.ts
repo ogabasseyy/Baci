@@ -10,8 +10,6 @@ const SHORT_REFERENCE =
 const REFERENTIAL_QUESTION =
   /^(?:and\s+)?(?:can|could|does?|is|are|will|would|should|how\s+(?:long|many|much)|what\s+about)\s+(?:(?:you|i|we)\s+(?:get|have|buy|prefer|pick|sell|recommend)\s+)?(?:it|they|them|both|either|that (?:phone|one)|this (?:phone|one)|the (?:other|first|second))\b/i;
 
-const QUESTION_START =
-  /^(?:who|what|why|when|where|which|how|is|are|can|could|do|does|did|should|would|will|was|were)\b/i;
 export function hasPhoneShoppingFollowUp(text: string) {
   const question = text.trim();
   if (
@@ -23,7 +21,6 @@ export function hasPhoneShoppingFollowUp(text: string) {
     readBatteryHealthIntent(question) === 'requirement'
   )
     return true;
-  if (QUESTION_START.test(question)) return false;
   const { storage, colors, conditions, cleared } =
     parseRequestedPhoneOptions(question);
   return Boolean(

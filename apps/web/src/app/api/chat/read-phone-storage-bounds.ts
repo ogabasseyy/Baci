@@ -5,7 +5,7 @@ const LOWER_OR_UPPER =
 const SECOND_ENDPOINT =
   /(?:\b(?:between|from)\s+\d+(?:\.\d+)?\s*(?:[gt]b)?\s+(?:and|to|through)\s+|\b\d+(?:\.\d+)?\s*[gt]b\s*(?:[-–]|\b(?:to|through)\b)\s*)$/i;
 const AFTER_STORAGE =
-  /^(?:\s*\+(?=\s*(?:[?.!,;]|storage\b|$))|\s+or\s+(?:more|less|higher|lower|above|below)\b|\s+(?:minimum|maximum)\b|\s*(?:[-–]|\b(?:to|through)\b)\s*\d+(?:\.\d+)?\s*[gt]b\b)/i;
+  /^(?:\s*\+(?=\s*(?:[?.!,;]|storage\b|$))|\s+(?:or|and)\s+(?:more|less|higher|lower|above|below)\b|\s+(?:minimum|maximum)\b|\s*(?:[-–]|\b(?:to|through)\b)\s*\d+(?:\.\d+)?\s*[gt]b\b)/i;
 
 export function readPhoneStorageBounds(storageText: string): Set<number> {
   const endpoints = new Set<number>();

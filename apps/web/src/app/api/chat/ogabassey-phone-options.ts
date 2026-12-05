@@ -1,23 +1,25 @@
 import { ekaettePhoneOptionPatterns } from '@/config/ekaette-phone-option-patterns';
+import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { getPhoneOptionAttachment } from './get-phone-option-attachment';
 import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
+import { isPhoneOptionExcluded } from './is-phone-option-excluded';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { NEW_PHONE_CONDITION } from './new-phone-condition-pattern';
 import { normalizePhoneStorageUnits } from './normalize-phone-storage-units';
 import { omitPhoneOptions } from './omit-phone-options';
 import { readPhoneStorageBounds } from './read-phone-storage-bounds';
 
-const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks|under|below|within)\b`;
+const COLOR_LABEL = /\bcolou?rs?\s*[:=]/iu;
+const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|not|except|please|thanks|under|below|within|colou?rs?(?=\s*[:=]))\b`;
 const COLOR_STOP = new RegExp(COLOR_STOP_WORD, 'iu');
 const COLOR_VALUE = String.raw`(?!${COLOR_STOP_WORD})[\p{L}]+(?:[ -](?!${COLOR_STOP_WORD})[\p{L}]+){0,2}`;
 const COLOR_SEPARATOR = String.raw`(?:,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+)`;
 const EXPLICIT_COLORS = new RegExp(
-  String.raw`\bcolou?rs?\s*[:=]\s*(${COLOR_VALUE}(?:${COLOR_SEPARATOR}${COLOR_VALUE})*)`,
-  'iu'
+  String.raw`${COLOR_LABEL.source}\s*(${COLOR_VALUE}(?:${COLOR_SEPARATOR}${COLOR_VALUE})*)`,
+  'giu'
 );
-const NEGATED_SELECTION =
-  /\b(?:not|don['’]t|doesn['’]t|never|dislike|hate|exclude)\b/i;
+const CONTINUED_COLOR_LIST = /^\s*(?:,\s*(?:or|and)?|or|and)\s*$/i;
 const TECHNICAL_COLOR_PHRASE =
   /^[\s-]+(?:flags?|light|balance|noise|pixels?|levels?|lines?|tint|shift|eye|screen\s+(?:of|issue))\b/i;
 const MONOCHROME_PHOTOGRAPHY =
@@ -39,6 +41,32 @@ const CLEAR_AXIS = new RegExp(
   String.raw`\b(?:(?:any|whatever|(?:don['’]t|do not)\s+care\s+about(?:\s+the)?)\s+${AXIS}|${AXIS}\s+(?:doesn['’]t|does not)\s+matter)\b`,
   'gi'
 );
+
+function readExplicitColors(
+  text: string,
+  attached: ReturnType<typeof getPhoneOptionAttachment> | undefined
+) {
+  const masked = matchOgabasseyPhoneModels(text)
+    .reverse()
+    .reduce(
+      (value, { start, end }) =>
+        value.slice(0, start) + ' '.repeat(end - start) + value.slice(end),
+      text
+    );
+  let previousEnd = 0;
+  let previouslyExcluded = false;
+  return [...masked.matchAll(EXPLICIT_COLORS)].flatMap((match) => {
+    const end = match.index + match[0].length;
+    const excluded =
+      isPhoneOptionExcluded(text.slice(0, match.index)) ||
+      (previouslyExcluded &&
+        CONTINUED_COLOR_LIST.test(text.slice(previousEnd, match.index)));
+    previousEnd = end;
+    previouslyExcluded = excluded;
+    if (excluded || (attached && !attached(match.index, end))) return [];
+    return match[1].split(new RegExp(COLOR_SEPARATOR, 'iu'));
+  });
+}
 
 function readAttachedFinish(
   text: string,
@@ -109,29 +137,21 @@ export function parsePhoneOptions(text: string, requireAttachment = false) {
         : values;
     return storageValues.map((value) => value * (gb ? 1 : 1024));
   });
-  const colorText = text.replace(MONOCHROME_PHOTOGRAPHY, ' ');
+  const colorText = normalizeCatalogModelPunctuation(text).replace(
+    MONOCHROME_PHOTOGRAPHY,
+    ' '
+  );
   const colorAttached = requireAttachment
     ? getPhoneOptionAttachment(colorText, (clause) =>
-        omitPhoneOptions(clause.replace(EXPLICIT_COLORS, ' '))
+        omitPhoneOptions(
+          analyzeFastCatalogBudget(clause.replace(EXPLICIT_COLORS, ' '))
+            .searchText
+        )
       )
     : undefined;
-  const explicit = EXPLICIT_COLORS.exec(colorText);
-  const explicitClause = explicit
-    ? (colorText
-        .slice(0, explicit.index)
-        .split(/[.!?;]/)
-        .at(-1) ?? '')
-    : '';
-  const acceptsList =
-    !colorAttached ||
-    (explicit &&
-      colorAttached(explicit.index, explicit.index + explicit[0].length) &&
-      !NEGATED_SELECTION.test(explicitClause));
   const colors = (
-    explicit
-      ? acceptsList
-        ? explicit[1].split(new RegExp(COLOR_SEPARATOR, 'iu'))
-        : []
+    COLOR_LABEL.test(colorText)
+      ? readExplicitColors(colorText, colorAttached)
       : [...colorText.matchAll(ekaettePhoneOptionPatterns.color)].flatMap(
           (match) => {
             if (

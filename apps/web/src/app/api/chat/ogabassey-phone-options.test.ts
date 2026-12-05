@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+import { parseRequestedPhoneOptions } from './parse-requested-phone-options';
+
+it.each([
+  ['Show me an iPhone 15 not more than ₦500k, color: red', ['red']],
+  ['Show me color: red iPhone 15', ['red']],
+  ['Show me color: deep purple iPhone 14 Pro Max', ['deep purple']],
+  ['iPhone 15 color: red or color: blue', ['red', 'blue']],
+  ['Show me iPhone 15, but not color: red or color: blue', []],
+])('scopes explicit finishes to the supplied values in %s', (text, colors) => {
+  expect(parseRequestedPhoneOptions(text).colors).toEqual(colors);
+});
+
+it.each([
+  'and above',
+  'and higher',
+])('does not treat 128 GB %s as exactly 128 GB', (qualifier) => {
+  expect(
+    parsePhoneOptions(`Show me an iPhone 15 with 128GB ${qualifier}`).storage
+  ).toEqual([]);
+});
 
 it.each([
   'I would like new iPhone 15',

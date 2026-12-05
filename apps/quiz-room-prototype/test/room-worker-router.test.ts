@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { QuizAdmissionTicket } from '../src/contracts';
+import { createEmptyControlState } from '../src/control-state';
 import { quizAnswerKeyHash } from '../src/crypto';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { computeResultShardIndex } from '../src/result-shard';
@@ -73,10 +74,10 @@ describe('Worker HTTP router (src/index.ts)', () => {
       LIVE_RANK_INDEX: createStubNamespace((id, path, body) => {
         calls.push({ ns: 'LIVE_RANK_INDEX', id, path, body });
         return {
-          status: 'live',
-          entries: [],
-          currentPlayer: null,
+          merchantId: 'merch-from-jwt',
+          version: 1,
           participantCount: 0,
+          top100: [],
         };
       }),
       RESULT_SHARD: createStubNamespace((id, path, body) => {
@@ -90,7 +91,9 @@ describe('Worker HTTP router (src/index.ts)', () => {
       }),
       EVENT_COORDINATOR: createStubNamespace((id, path, body) => {
         calls.push({ ns: 'EVENT_COORDINATOR', id, path, body });
-        return { ok: true };
+        return path === '/internal/control-state'
+          ? createEmptyControlState(Date.now())
+          : { ok: true };
       }),
       DEMO_STATE: createStubNamespace((id, path, body) => {
         calls.push({ ns: 'DEMO_STATE', id, path, body });
@@ -259,18 +262,12 @@ describe('Worker HTTP router (src/index.ts)', () => {
       env as never
     );
     expect(liveRes.status).toBe(200);
-    expect(calls[5]).toEqual({
+    expect(calls[6]).toMatchObject({
       ns: 'LIVE_RANK_INDEX',
       id: 'evt-r1',
-      path: '/internal/leaderboard',
-      body: {
-        eventId: 'evt-r1',
-        merchantId: 'merch-from-jwt',
-        callerCustomerId: 'cust-from-jwt',
-        callerUserId: 'user-r1',
-      },
+      path: '/internal/standings',
+      body: { eventId: 'evt-r1' },
     });
-
     // Live leaderboard rejects JWT missing merchantId/customerId claims
     const liveMissingRes = await worker.fetch(
       new Request(
@@ -942,7 +939,7 @@ describe('Worker HTTP router (src/index.ts)', () => {
     });
     expect(rankFetches).toEqual([
       '/internal/submit-batch',
-      '/internal/leaderboard',
+      '/internal/standings',
     ]);
 
     roomAdapter.close();

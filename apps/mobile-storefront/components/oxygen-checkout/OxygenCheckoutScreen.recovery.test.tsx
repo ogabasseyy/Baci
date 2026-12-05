@@ -64,6 +64,33 @@ describe('OxygenCheckoutScreen error recovery', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it('checks eligibility when the customer returns after following the bank-link email', async () => {
+    const execute = jest.fn().mockResolvedValue(undefined);
+    jest.mocked(useOxygenWorkflow).mockReturnValue({
+      snapshot: {
+        stage: 'eligibility_required',
+        executionEnabled: true,
+        state: {},
+      },
+      controller: { getState: () => ({}) },
+      capabilities: { mobileEnabled: true },
+      busy: false,
+      error: new OxygenClientError('statement_link_sent', 409),
+      refresh,
+      execute,
+    } as unknown as ReturnType<typeof useOxygenWorkflow>);
+    render(<OxygenCheckoutScreen orderId="order" />);
+    expect(await screen.findByText('Check your email')).toBeTruthy();
+    await act(async () =>
+      fireEvent.press(
+        screen.getByRole('button', { name: 'Check for an update' })
+      )
+    );
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith({ action: 'refresh_eligibility' });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('shows rate-limit recovery copy when a 429 error occurs', async () => {
     jest.mocked(useOxygenWorkflow).mockReturnValue({
       snapshot: null,

@@ -22,7 +22,7 @@ it('blocks an expired link and offers selfie renewal', () => {
   const view = render(
     <OxygenHostedSurface {...props} sessionExpired onRenew={onRenew} />
   );
-  expect(view.queryByRole('button', { name: 'Continue to Oxygen' })).toBeNull();
+  expect(view.queryByRole('button', { name: 'Start selfie' })).toBeNull();
   expect(view.getByText('Your verification session expired')).toBeTruthy();
   expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   fireEvent.press(view.getByRole('button', { name: 'Try again' }));
@@ -35,9 +35,7 @@ it('shows bounded renewal loading with no stale preview or competing polling', a
     const view = render(
       <OxygenHostedSurface {...props} renewing onRenew={onRenew} />
     );
-    expect(
-      view.queryByRole('button', { name: 'Continue to Oxygen' })
-    ).toBeNull();
+    expect(view.queryByRole('button', { name: 'Start selfie' })).toBeNull();
     expect(
       view.getByText('Refreshing your verification session…')
     ).toBeTruthy();

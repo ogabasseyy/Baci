@@ -215,13 +215,17 @@ describe('QuizAdminClient', () => {
     );
   });
 
-  it('keeps a failed activation visible inside the launch dialog', async () => {
+  it('keeps the launch dialog open and retries pending activation with the same inputs', async () => {
     mockApiPost
       .mockResolvedValueOnce(generated)
-      .mockRejectedValueOnce(new Error('Launch service unavailable'));
+      .mockRejectedValueOnce(
+        new Error('Retry the launch with the same settings.')
+      )
+      .mockResolvedValueOnce({
+        event: { ...generated.event, status: 'active' },
+      });
     const user = userEvent.setup();
     render(<QuizAdminClient initialPrizeProducts={[prize]} />);
-
     await user.click(screen.getByRole('button', { name: /generate draft/i }));
     await user.click(
       await screen.findByRole('checkbox', {
@@ -230,13 +234,15 @@ describe('QuizAdminClient', () => {
     );
     await user.click(screen.getByRole('button', { name: /launch quiz/i }));
     const dialog = screen.getByRole('dialog');
-    await user.click(
-      within(dialog).getByRole('button', { name: /launch quiz/i })
-    );
-
+    const launch = within(dialog).getByRole('button', { name: /launch quiz/i });
+    await user.click(launch);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Launch service unavailable'
+      /same settings/
     );
+    await waitFor(() => expect(launch).toBeEnabled());
+    await user.click(launch);
+    await waitFor(() => expect(mockApiPost).toHaveBeenCalledTimes(3));
+    expect(mockApiPost.mock.calls[1]).toEqual(mockApiPost.mock.calls[2]);
   });
 
   it('shows a generation error once when draft generation fails', async () => {

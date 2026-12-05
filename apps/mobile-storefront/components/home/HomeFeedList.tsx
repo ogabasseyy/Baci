@@ -38,6 +38,7 @@ import type {
   HomeFeedListProps,
 } from './home-feed-list.types';
 import { buildHomeFeedItems } from './home-feed-list-items';
+import { OxygenResumeBanner } from './OxygenResumeBanner';
 import { useHomeBlackFridayHero } from './use-home-black-friday-hero';
 import { useHomeProductFeed } from './use-home-product-feed';
 
@@ -180,6 +181,7 @@ export function HomeFeedList({
       {nextDrop && !isSearchOpen && (
         <HomeServiceCards placement="underSearch" />
       )}
+      {!isSearchOpen && <OxygenResumeBanner />}
       {nextDrop && !nextDropHero && shoppingStories}
       <BlockRenderer
         blocks={headerBlocks}

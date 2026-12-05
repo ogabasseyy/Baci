@@ -11,6 +11,34 @@ import {
 describe('provisionQuizEdgeRooms', () => {
   afterEach(() => vi.unstubAllEnvs());
 
+  it('retries a post-commit rank failure with byte-identical configuration without resetting the draft', async () => {
+    configureQuizEdge();
+    const rpc = vi.fn().mockResolvedValue({ data: validPayload, error: null });
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ code: 'QUIZ_RANK_PROJECTION_PENDING' }, { status: 503 })
+      )
+      .mockResolvedValueOnce(Response.json({ ok: true, roomCount: 2 }));
+    await expect(
+      provisionQuizEdgeRooms({
+        eventId: 'evt-1',
+        expectedRoomCount: 2,
+        fetchImpl,
+        merchantId: 'merch-1',
+        supabase: { rpc },
+      })
+    ).resolves.toEqual({ ok: true, roomCount: 2 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(
+      fetchImpl.mock.calls[1]?.[1]?.body
+    );
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'prepare_quiz_edge_rooms_v3',
+      'prepare_quiz_edge_rooms_v3',
+    ]);
+  });
+
   it('fails closed when edge worker URL or coordinator secret is missing', async () => {
     vi.stubEnv('QUIZ_EDGE_WORKER_URL', undefined);
     vi.stubEnv('QUIZ_INTERNAL_COORDINATOR_SECRET', undefined);
@@ -52,7 +80,7 @@ describe('provisionQuizEdgeRooms', () => {
     }
   });
 
-  it('returns QUIZ_EDGE_INIT_ROOMS_FAILED and rolls back draft via reset_quiz_edge_rooms_draft_v2 when Worker returns non-2xx', async () => {
+  it('returns a definitive Worker rejection without resetting previously prepared state', async () => {
     configureQuizEdge();
 
     const rpc = vi
@@ -75,13 +103,11 @@ describe('provisionQuizEdgeRooms', () => {
     if (!result.ok) {
       expect(result.code).toBe('QUIZ_EDGE_INIT_ROOMS_FAILED');
     }
-    expect(rpc).toHaveBeenNthCalledWith(2, 'reset_quiz_edge_rooms_draft_v2', {
-      p_event_id: 'evt-1',
-      p_merchant_id: 'merch-1',
-    });
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('fails closed and rolls back when Worker returns HTTP 200 with mismatched roomCount or ok:false', async () => {
+  it('retains preparation when Worker acknowledges the wrong room count', async () => {
     configureQuizEdge();
 
     const rpc = vi
@@ -103,13 +129,11 @@ describe('provisionQuizEdgeRooms', () => {
     });
 
     expect(result).toMatchObject({
-      code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
+      code: 'QUIZ_EDGE_RANK_PROJECTION_PENDING',
       ok: false,
     });
-    expect(rpc).toHaveBeenNthCalledWith(2, 'reset_quiz_edge_rooms_draft_v2', {
-      p_event_id: 'evt-1',
-      p_merchant_id: 'merch-1',
-    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
 
   it('does not roll back the shared draft when init-rooms returns HTTP 409 QUIZ_PROVISIONING_IN_PROGRESS', async () => {

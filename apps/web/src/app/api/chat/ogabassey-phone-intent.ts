@@ -9,6 +9,7 @@ import {
 } from './fast-catalog-language';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { findOgabasseyDisplayedPhone } from './find-ogabassey-displayed-phone';
+import { isStandaloneNairaBudget } from './get-fast-catalog-budget-cues';
 import { getOgabasseyComparisonOptions } from './get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from './get-referenced-phone-comparison-clauses';
@@ -66,7 +67,9 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   const bothOrdinals =
     FIRST_ORDINAL.test(latest) && SECOND_ORDINAL.test(latest);
   if (shouldDeferPhoneIntent(latest, mentions.length > 0)) return null;
+  const standaloneBudget = isStandaloneNairaBudget(latest);
   const budgetRefinement =
+    standaloneBudget ||
     BUDGET_REFINEMENT.test(latest) ||
     (/\bcover\b/i.test(latest) && analyzeFastCatalogBudget(latest).hasBudget);
   const compare =
@@ -207,7 +210,7 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
         if (
           !mentions.length &&
           priorOrdinal === undefined &&
-          MULTIPLE_REFERENTS.test(latest)
+          (standaloneBudget || MULTIPLE_REFERENTS.test(latest))
         ) {
           previous = named;
           models.length = 0;
@@ -250,7 +253,8 @@ export function resolvePhoneIntent(messages: OgabasseyChatTurn[]) {
   } else if (!models.length && previous.length > 1) {
     if (ordinal === 0) targets = previous.slice(0, 1);
     else if (ordinal === 1) targets = previous.slice(1, 2);
-    else if (compare || MULTIPLE_REFERENTS.test(latest)) targets = previous;
+    else if (standaloneBudget || compare || MULTIPLE_REFERENTS.test(latest))
+      targets = previous;
   }
   if (
     !targets.length &&

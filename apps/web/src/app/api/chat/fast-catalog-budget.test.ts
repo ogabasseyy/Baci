@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 
 describe('fast catalog budget analysis', () => {
+  it.each([
+    '₦1,000,000',
+    '1,000,000 NGN',
+    'NGN 1m',
+  ])('treats %s as an inclusive standalone budget', (text) => {
+    const result = analyzeFastCatalogBudget(text, 'NGN');
+    expect(result).toMatchObject({
+      price: { amount: 1_000_000, exclusive: false },
+      invalid: false,
+    });
+    expect(result.searchText.trim()).toBe('');
+  });
+
+  it('does not treat an unmarked contact number as a budget', () => {
+    expect(
+      analyzeFastCatalogBudget('08031234567', 'NGN').price
+    ).toBeUndefined();
+  });
   it('uses the same attached-currency span for the limit and product query', () => {
     const result = analyzeFastCatalogBudget('Naira charger under 500k naira');
     expect(result.price).toEqual({ amount: 500_000, exclusive: true });

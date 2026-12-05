@@ -3,7 +3,73 @@ import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const STORAGE =
-  /\b((?:\d{1,4}(?:\.\d+)?\s*\/\s*)*\d{1,4}(?:\.\d+)?)\s*([gt]b)\b/gi;
+  /\b((?:\d{1,5}(?:\.\d+)?\s*\/\s*)*\d{1,5}(?:\.\d+)?)\s*([gt]b)\b/gi;
+const SMALL = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+];
+const TENS = [
+  'twenty',
+  'thirty',
+  'forty',
+  'fifty',
+  'sixty',
+  'seventy',
+  'eighty',
+  'ninety',
+];
+const DIGIT = SMALL.slice(1, 10).join('|');
+const UNDER_HUNDRED = `(?:${TENS.join('|')})(?:[ -]+(?:${DIGIT}))?|${SMALL.join('|')}`;
+const UNDER_THOUSAND = `(?:${DIGIT})[ -]+hundred(?:[ -]+(?:and[ -]+)?(?:${UNDER_HUNDRED}))?|${UNDER_HUNDRED}`;
+const SPOKEN_STORAGE = new RegExp(
+  `\\b((?:${UNDER_HUNDRED})[ -]+thousand(?:[ -]+(?:and[ -]+)?(?:${UNDER_THOUSAND}))?|${UNDER_THOUSAND}|a)[ -]+([gt]b)\\b`,
+  'gi'
+);
+
+function normalizeStorageUnits(text: string): string {
+  return text
+    .replace(/\b(giga|tera)bytes?\b/gi, (unit) =>
+      unit[0].toLowerCase() === 'g' ? 'GB' : 'TB'
+    )
+    .replace(SPOKEN_STORAGE, (_, words: string, unit: string) => {
+      let thousands = 0;
+      let remainder = 0;
+      for (const word of words.toLowerCase().split(/[ -]+/)) {
+        if (word === 'hundred') remainder *= 100;
+        else if (word === 'thousand') {
+          thousands = remainder * 1000;
+          remainder = 0;
+        } else if (word !== 'and') {
+          const small = SMALL.indexOf(word);
+          remainder +=
+            word === 'a'
+              ? 1
+              : small >= 0
+                ? small
+                : 20 + TENS.indexOf(word) * 10;
+        }
+      }
+      return `${thousands + remainder} ${unit}`;
+    });
+}
 const COLOR =
   /\b((?:black|white|natural|desert|blue)\s+titanium|(?:midnight|sierra|sky|ocean|pacific|sapphire)\s+blue|(?:midnight|alpine|forest|jade)\s+green|deep\s+purple|cosmic\s+orange|(?:phantom|midnight|obsidian|onyx)\s+black|(?:phantom|cloud)\s+white|(?:space|storm)\s+gr[ae]y|midnight|starlight|obsidian|porcelain|hazel|mint|lilac|coral|burgundy|rose\s+gold|black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
 const COLOR_STOP_WORD = String.raw`(?:brand\s+new|new|used|open[ -]?box|with|and|in|or|please|thanks|under|below|within)\b`;
@@ -37,11 +103,12 @@ const CLEAR_AXIS = new RegExp(
 );
 
 export function parsePhoneOptions(text: string) {
-  const capacities = [...text.matchAll(STORAGE)];
+  const storageText = normalizeStorageUnits(text);
+  const capacities = [...storageText.matchAll(STORAGE)];
   const storage = capacities.flatMap((match, index) => {
-    const before = text.slice(0, match.index);
+    const before = storageText.slice(0, match.index);
     const end = match.index + match[0].length;
-    const after = text.slice(end);
+    const after = storageText.slice(end);
     const next = capacities[index + 1];
     const values = match[1].split('/').map(Number);
     const amount = values[values.length - 1];
@@ -52,7 +119,7 @@ export function parsePhoneOptions(text: string) {
       isSmallGb &&
       next &&
       !explicitStorage &&
-      /^(?:\s+|\s*[+/]\s*)$/.test(text.slice(end, next.index)) &&
+      /^(?:\s+|\s*[+/]\s*)$/.test(storageText.slice(end, next.index)) &&
       (next[2].toLowerCase() === 'tb' ||
         (Number.parseFloat(next[1]) >= 16 &&
           Number.parseFloat(next[1]) > amount));

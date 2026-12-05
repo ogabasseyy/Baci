@@ -64,6 +64,15 @@ describe('phone catalog options', () => {
     expect(parsePhoneOptions('RAM: 16GB').storage).toEqual([]);
   });
 
+  it.each([
+    ['iPhone 15 with one terabyte of storage', [1024]],
+    ['iPhone 15 with one hundred and twenty-eight gigabytes', [128]],
+    ['Can a 128 gigabytes phone take a one terabyte microSD card?', [128]],
+    ['Galaxy S24 with eight gigabytes of RAM and 256GB storage', [256]],
+  ])('parses capacity in natural units in %s', (text, storage) => {
+    expect(parsePhoneOptions(text).storage).toEqual(storage);
+  });
+
   it('distinguishes small memory capacities from storage', () => {
     expect(parsePhoneOptions('12GB memory and 256GB storage').storage).toEqual([
       256,

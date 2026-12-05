@@ -159,6 +159,21 @@ it('keeps the selected budget in the fallback after the transcript is trimmed', 
   expect(turn?.reply.text).toContain('₦400,000');
 });
 
+it('applies a currency-only reply to the selected phone without sending it to the contact flow', async () => {
+  mock.admit.mockResolvedValue('denied');
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+      budget: null,
+    },
+    messages: [user('₦1,000,000')],
+  });
+  expect(turn?.state?.budget?.amount).toBe(1_000_000);
+  expect(turn?.reply.text).toContain('₦450,000');
+});
+
 it('does not send accessories or personal details to the shopping planner', async () => {
   for (const message of [
     'Is an iPhone 15 cover available?',

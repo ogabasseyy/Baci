@@ -1,5 +1,6 @@
 import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-agent-ui';
 import { stripSantaActions } from '@baci/shared/lib';
+import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
 import {
   appendStorefrontChatCardContext,
   formatEkaetteReplyText,
@@ -26,6 +27,7 @@ import type { ChatMessage } from './types';
 const log = createLogger('ChatWidget');
 const SHOPPING_STATE_HEADER = 'x-baci-shopping-state';
 const MAX_SHOPPING_STATE_LENGTH = 3500;
+class SantaWishesUnavailable extends Error {}
 
 type RequestChatReplyArgs = {
   createMessageId: (prefix: 'ai' | 'error') => string;
@@ -122,6 +124,11 @@ export async function requestChatReply({
         });
 
         if (!response.ok) {
+          if (santaMode && response.status === 409) {
+            const body: unknown = await response.json().catch(() => null);
+            const notice = parseSantaWishWindowNotice(body);
+            if (notice) throw new SantaWishesUnavailable(notice);
+          }
           throw new Error(`Chat service unavailable (${response.status})`);
         }
 
@@ -240,14 +247,17 @@ export async function requestChatReply({
       clearTimeout(timeoutId);
     }
   } catch (error) {
-    log.error('Chat error:', error);
+    const wishesUnavailable = error instanceof SantaWishesUnavailable;
+    if (!wishesUnavailable) log.error('Chat error:', error);
 
     const errorMessage: ChatMessage = {
       id: createMessageId('error'),
       role: 'model',
-      text: santaMode
-        ? "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!"
-        : "I'm having trouble connecting right now. Please try again later.",
+      text: wishesUnavailable
+        ? error.message
+        : santaMode
+          ? "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!"
+          : "I'm having trouble connecting right now. Please try again later.",
       timestamp: new Date(),
     };
 

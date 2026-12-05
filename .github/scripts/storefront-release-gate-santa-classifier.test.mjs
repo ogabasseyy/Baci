@@ -21,6 +21,7 @@ const fixturePullRequest = '812';
 const reviewedHead = 'e'.repeat(40);
 const otaOnlySubject = 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]';
 const santaValidatorId = 'validate-santa-ota-only';
+const holidayValidatorId = 'validate-santa-holiday-native-hold';
 
 function releaseExpression(expression, {
   event = 'push',
@@ -57,6 +58,7 @@ function releaseExpression(expression, {
       'github.event.head_commit.message': message,
       'inputs.testflight_only': false,
       'github.test_cancelled': cancelled,
+      [`needs.${holidayValidatorId}.result`]: 'skipped',
       'needs.validate-santa-ota-only.result': result,
       'needs.validate-santa-ota-only.outputs.skip': skip,
       'vars.STOREFRONT_OTA_ONLY_APPROVAL': approval,
@@ -149,7 +151,7 @@ for (const [path, platform, jobId, tag] of [
   const validator = workflow.jobs[santaValidatorId];
 
   test(platform + ' isolates marked pushes and lets only skipped or explicit false classifiers release natively', () => {
-    assert.equal(job.needs, santaValidatorId);
+    assert.deepEqual(job.needs, [santaValidatorId, holidayValidatorId]);
     assert.ok(validator);
     const groupPrefix = platform + '-storefront-release-';
     for (const context of [

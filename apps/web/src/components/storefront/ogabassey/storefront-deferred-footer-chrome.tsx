@@ -1,5 +1,7 @@
 'use client';
 
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
+import { BLACK_FRIDAY_PATH } from '@/config/ogabassey-black-friday';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { AdUnit } from './components/AdUnit';
 import { DeferredChatWidget } from './components/chat/DeferredChatWidget';
@@ -28,7 +30,13 @@ export function StorefrontDeferredFooterChrome({
       <Footer merchant={merchant} storeSlug={basePath} />
 
       <DeferredCartSidebar />
-      <DeferredChatWidget />
+      <DeferredChatWidget
+        holidayCampaignHref={
+          merchant?.id === OGABASSEY_MERCHANT_ID
+            ? `${basePath}${BLACK_FRIDAY_PATH}#wishes`
+            : undefined
+        }
+      />
     </>
   );
 }

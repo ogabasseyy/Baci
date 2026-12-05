@@ -218,6 +218,8 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       address: '12 Allen Ave, Ikeja',
       city: 'Ikeja',
       state: 'Lagos',
+      country: 'Nigeria',
+      countryCode: 'NG',
       latitude: 6.6,
       longitude: 3.35,
     });

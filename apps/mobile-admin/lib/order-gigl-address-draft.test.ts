@@ -51,7 +51,7 @@ describe('order-gigl-address-draft', () => {
     );
   });
 
-  it('replaces stale city, state, country and pin when a place has none', () => {
+  it('replaces stale city, state and pin while preserving draft country when a place omits it', () => {
     const next = applySelectedPlace(
       { ...picked, country: 'United Kingdom', countryCode: 'GB' },
       {
@@ -60,10 +60,31 @@ describe('order-gigl-address-draft', () => {
         state: '',
       }
     );
-    expect(next).toEqual({ address: 'Somewhere', city: '', state: '' });
+    expect(next).toEqual({
+      address: 'Somewhere',
+      city: '',
+      state: '',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+    });
     expect('latitude' in next).toBe(false);
-    expect('country' in next).toBe(false);
-    expect('countryCode' in next).toBe(false);
+  });
+
+  it('replaces draft country metadata when the selected place provides its own', () => {
+    const next = applySelectedPlace(
+      { ...picked, country: 'United Kingdom', countryCode: 'GB' },
+      {
+        address: '12 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 'Nigeria',
+        countryCode: 'ng',
+      }
+    );
+    expect(next).toMatchObject({
+      country: 'Nigeria',
+      countryCode: 'NG',
+    });
   });
 
   it('uses the phone attached to a saved place and preserves the draft phone otherwise', () => {

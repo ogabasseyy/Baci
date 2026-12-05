@@ -31,18 +31,13 @@ export function applyAddressField(
   return { ...rest, [field]: value };
 }
 
-// A picked place replaces address, city, state, country and pin together.
+// A picked place replaces address, city, state and pin together while preserving
+// existing country metadata unless the picked place supplies its own.
 export function applySelectedPlace(
   draft: Draft,
   place: OrderGiglSelectedPlace
 ): Draft {
-  const {
-    latitude: _lat,
-    longitude: _lng,
-    country: _country,
-    countryCode: _countryCode,
-    ...rest
-  } = draft;
+  const { latitude: _lat, longitude: _lng, ...rest } = draft;
   const hasPin =
     Number.isFinite(place.latitude) &&
     Number.isFinite(place.longitude) &&

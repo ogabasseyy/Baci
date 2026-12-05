@@ -80,6 +80,8 @@ export function ShipmentFlowGiglAddress({
   const streetBeforeState = hasTrailingState
     ? streetPhrase.slice(0, -statePhrase.length).trim()
     : streetPhrase;
+  // Show one truncated destination line without the phone; staff inspect or
+  // edit the recipient phone via the pencil edit action.
   const destination = [
     address,
     cityPhrase !== statePhrase &&
@@ -158,10 +160,13 @@ export function ShipmentFlowGiglAddress({
               const longitude = Number.parseFloat(place.longitude);
               const hasPin =
                 Number.isFinite(latitude) && Number.isFinite(longitude);
+              const countryCode = place.countryCode.trim().toUpperCase();
               onPlaceSelect({
                 address: place.address,
                 city: place.city,
                 state: place.state,
+                ...(countryCode ? { countryCode } : {}),
+                ...(countryCode === 'NG' ? { country: 'Nigeria' } : {}),
                 latitude: hasPin ? latitude : undefined,
                 longitude: hasPin ? longitude : undefined,
               });

@@ -75,7 +75,9 @@ import { routeAdminControlState } from './route-admin-control-state';
 import { routeEdgePlayerCheckIn } from './route-edge-player-check-in';
 import { routePlayerPassTokenClaim } from './route-player-pass-token-claim';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
+import { quizControlStateSchema } from './schemas/quiz-control-state';
 import { rankProjectionStartSchema } from './schemas/rank-projection-start';
+import { rankSourceReadSchema } from './schemas/rank-source-read';
 import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
@@ -612,8 +614,16 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
         request.method === 'POST' &&
         url.pathname === '/internal/control-state'
       ) {
-        const snapshot = await readJsonBody<QuizControlStateSnapshot>(request);
-        const applied = this.controlState.applySnapshot(snapshot);
+        const parsed = quizControlStateSchema.safeParse(
+          await readJsonBody<unknown>(request)
+        );
+        if (!parsed.success)
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'Invalid rank control state',
+            400
+          );
+        const applied = this.controlState.applySnapshot(parsed.data);
         return jsonResponse({
           ok: true,
           applied,
@@ -656,15 +666,22 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
         (url.pathname === '/internal/standings' ||
           url.pathname === '/internal/positions')
       ) {
-        const body = await readJsonBody<{
-          eventId: string;
-          bucket: string;
-          version: number;
-          control: QuizControlStateSnapshot;
-        }>(request);
+        const raw = await readJsonBody<Record<string, unknown>>(request);
+        const parsed = rankSourceReadSchema.safeParse({
+          ...raw,
+          kind:
+            url.pathname === '/internal/standings' ? 'standings' : 'positions',
+        });
+        if (!parsed.success)
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'Invalid rank source read',
+            400
+          );
+        const body = parsed.data;
         this.controlState.applySnapshot(body.control);
         return jsonResponse(
-          url.pathname === '/internal/standings'
+          body.kind === 'standings'
             ? await this.engine.getSharedStandings(body.eventId)
             : await this.engine.getPositionBucket(
                 body.eventId,

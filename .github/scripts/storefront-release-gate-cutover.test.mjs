@@ -74,6 +74,7 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
   const step = readStep(job, 'Refresh and verify the existing Ogabassey profile');
   const command = step?.run;
   assert.ok(command, 'read the actual signing workflow command');
+  assert.match(command, /--branch="\$MATCH_GIT_BRANCH"/);
   const stubs = `
     git() {
       case "$1/\${3:-}" in
@@ -92,6 +93,7 @@ test('publishes only a verified replacement of the existing Ogabassey profile', 
     { diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
     { branch: 'signing/main', diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
     { branch: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
+    { branch: '--origin', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
     { diff: '', lane: 0, status: 0, pushes: false },
     { diff: `M\t${profile}\nM\tcerts/dist/current.p12`, lane: 0, status: 1, pushes: false },
     { diff: `A\t${profile}`, lane: 0, status: 1, pushes: false },
@@ -136,6 +138,7 @@ test('pins GitHub host verification for the Match write key and removes its file
   const cleanup = readStep(refresh, 'Remove runner signing material')?.run;
   assert.match(cleanup, /ogabassey-profile-ssh\/deploy_key/);
   assert.match(cleanup, /ogabassey-profile-ssh\/known_hosts/);
+  assert.match(cleanup, /"\$OGABASSEY_MATCH_STAGING_CLONE"/);
 });
 
 test('post-cutover checks fail if restored triggers are dropped or the gate marker returns', () => {

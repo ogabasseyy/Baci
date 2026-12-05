@@ -75,6 +75,7 @@ jobs:
             exit 1
           fi
           signing_ssh="$RUNNER_TEMP/ogabassey-profile-ssh"
+          printf 'OGABASSEY_MATCH_STAGING_CLONE=%s/ogabassey-match.git\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
           umask 077
           mkdir "$signing_ssh"
           printf '%s\n' "$MATCH_DEPLOY_KEY" > "$signing_ssh/deploy_key"
@@ -91,7 +92,6 @@ jobs:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}
-          OGABASSEY_MATCH_STAGING_CLONE: ${{ runner.temp }}/ogabassey-match.git
         run: |
           set -euo pipefail
           if [[ ! -s "$ASC_API_KEY_PATH" ]]; then
@@ -103,11 +103,11 @@ jobs:
             exit 1
           fi
           signing_ref="refs/heads/$MATCH_GIT_BRANCH"
-          if ! git check-ref-format "$signing_ref"; then
+          if [[ "$MATCH_GIT_BRANCH" == -* ]] || ! git check-ref-format "$signing_ref"; then
             echo '::error::OGABASSEY_MATCH_GIT_BRANCH must name a signing repository branch.'
             exit 1
           fi
-          git clone --bare --single-branch --branch "$MATCH_GIT_BRANCH" -- "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
+          git clone --bare --single-branch --branch="$MATCH_GIT_BRANCH" -- "$MATCH_GIT_URL" "$OGABASSEY_MATCH_STAGING_CLONE"
           original=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" rev-parse "$signing_ref")
           bundle exec fastlane ios refresh_app_attest_profile
           changed=$(git -C "$OGABASSEY_MATCH_STAGING_CLONE" diff --name-status --no-renames "$original" "$signing_ref")
@@ -134,8 +134,8 @@ jobs:
           if [[ -d "$RUNNER_TEMP/ogabassey-profile-ssh" ]]; then
             rmdir "$RUNNER_TEMP/ogabassey-profile-ssh"
           fi
-          if [[ -d "$RUNNER_TEMP/ogabassey-match.git" ]]; then
-            ruby -rfileutils -e 'FileUtils.remove_entry_secure(ARGV.fetch(0))' "$RUNNER_TEMP/ogabassey-match.git"
+          if [[ -n "${OGABASSEY_MATCH_STAGING_CLONE:-}" && -d "$OGABASSEY_MATCH_STAGING_CLONE" ]]; then
+            ruby -rfileutils -e 'FileUtils.remove_entry_secure(ARGV.fetch(0))' "$OGABASSEY_MATCH_STAGING_CLONE"
           fi
           for keychain in "$HOME/Library/Keychains/$FL_SETUP_CI_KEYCHAIN_NAME-db" "$HOME/Library/Keychains/$FL_SETUP_CI_KEYCHAIN_NAME"; do
             if [[ -e "$keychain" ]]; then

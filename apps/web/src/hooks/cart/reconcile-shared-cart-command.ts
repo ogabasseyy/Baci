@@ -24,6 +24,11 @@ function sameCart(left: CartSnapshot, right: CartSnapshot) {
   return left.cartId === right.cartId && left.merchantId === right.merchantId;
 }
 
+async function readConfirmedCart(merchantSlug: string | null) {
+  const fresh = await fetchSharedCartSnapshot(undefined, merchantSlug);
+  return fresh.ok ? fresh.snapshot : null;
+}
+
 function confirmedSantaPrice(
   snapshot: CartSnapshot,
   line: CartLine | undefined,
@@ -75,10 +80,10 @@ export async function reconcileSharedCartCommand(
       !before.lines.some((line) => line.id === added.id);
     const superseded =
       latest &&
-      (!sameCart(snapshot, latest) || latest.version > snapshot.version);
+      (!sameCart(before, latest) ||
+        (sameCart(before, snapshot) && latest.version > snapshot.version));
     if (!ownAdd || superseded || !confirmedSantaPrice(snapshot, added, offer)) {
-      let current: CartSnapshot | null =
-        !superseded && sameCart(snapshot, before) ? snapshot : null;
+      let current: CartSnapshot | null = null;
       if (ownAdd && !superseded) {
         const removed = await sendSharedCartCommand(
           {
@@ -92,12 +97,28 @@ export async function reconcileSharedCartCommand(
         // A checkout or concurrent add/edit can win. Adopt the server's
         // current state, and never retry this compensating removal.
         const refreshed =
-          removed.snapshot ??
-          (await fetchSharedCartSnapshot(undefined, merchantSlug)).snapshot;
-        if (!isCurrent()) return;
-        if (refreshed && sameCart(refreshed, snapshot)) current = refreshed;
+          removed.snapshot ?? (await readConfirmedCart(merchantSlug));
+        current =
+          refreshed &&
+          sameCart(refreshed, snapshot) &&
+          refreshed.version >= snapshot.version
+            ? refreshed
+            : snapshot;
+      } else if (!superseded) {
+        // An ambiguous receipt cannot identify the line we added. Use one
+        // scoped read and preserve whatever lines the live cart contains.
+        current = await readConfirmedCart(merchantSlug);
       }
-      if (current) {
+      if (!isCurrent()) return;
+      const confirmed = context.stateRef.current.confirmed;
+      if (
+        current &&
+        sameCart(current, before) &&
+        current.version >= before.version &&
+        (!confirmed ||
+          (sameCart(current, confirmed) &&
+            current.version >= confirmed.version))
+      ) {
         dispatch({ generation, snapshot: current, type: 'snapshot/polled' });
         void hydrateMissing(current);
       }

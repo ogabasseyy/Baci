@@ -28,19 +28,39 @@ export interface NativeCartWriteDeps {
 /** Command-issuing controller operations: shopper writes and legacy choice. */
 export function createNativeCartWrite(deps: NativeCartWriteDeps) {
   async function acceptExclusiveAdd(
-    item: Omit<CartItem, 'id'>,
+    offer: { item: Omit<CartItem, 'id'>; currency: string },
+    before: CartSnapshot,
     next: CartSnapshot
   ): Promise<void> {
+    const { item, currency } = offer;
     const matching = next.lines.filter(
       (line) => line.item.productId === item.product_id
     );
     const added = matching[0];
+    // Only the next version of the same cart can prove that this add
+    // created the line. Refresh through the active session if in doubt.
+    if (
+      next.cartId !== before.cartId ||
+      next.merchantId !== before.merchantId ||
+      next.currency !== currency ||
+      next.version !== before.version + 1 ||
+      matching.length !== 1 ||
+      !added ||
+      before.lines.some(
+        (line) =>
+          line.id === added.id || line.item.productId === item.product_id
+      ) ||
+      next.lines.some((line) => line !== added && line.id === added.id)
+    ) {
+      await deps.refresh();
+      throw new NativeCartError('invalid_item');
+    }
+
     const offeredMinor = exactSantaMinorUnits(
       item.negotiatedPrice ?? item.price
     );
     if (
-      matching.length === 1 &&
-      added?.quantity === 1 &&
+      added.quantity === 1 &&
       offeredMinor !== null &&
       added.lineTotalMinor === offeredMinor &&
       (item.negotiatedPrice === undefined ||
@@ -51,29 +71,24 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
       return;
     }
 
-    if (matching.length === 1 && added) {
-      // This product was absent at the add's expected version. Remove only
-      // the resulting line and only while that result is still current.
-      let restored: CartSnapshot;
-      try {
-        restored = await deps.coordinator.command(next.cartId, {
-          operationId: deps.newOperationId(),
-          expectedVersion: next.version,
-          command: { type: 'remove', lineId: added.id },
-        });
-      } catch (error) {
-        if (
-          error instanceof NativeCartError &&
-          error.code === 'version_conflict'
-        ) {
-          await deps.refresh();
-        }
-        throw error;
+    // Remove only the line this add created and only while its version holds.
+    let restored: CartSnapshot;
+    try {
+      restored = await deps.coordinator.command(before.cartId, {
+        operationId: deps.newOperationId(),
+        expectedVersion: next.version,
+        command: { type: 'remove', lineId: added.id },
+      });
+    } catch (error) {
+      if (
+        error instanceof NativeCartError &&
+        error.code === 'version_conflict'
+      ) {
+        await deps.refresh();
       }
-      await deps.accept(restored);
-    } else {
-      await deps.accept(next);
+      throw error;
     }
+    await deps.accept(restored);
     throw new NativeCartError('invalid_item');
   }
 
@@ -132,8 +147,10 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         }
       }
     }
-    const exclusiveItem =
-      action.type === 'add' && action.exclusiveOffer ? action.item : undefined;
+    const exclusiveAdd =
+      action.type === 'add' && action.exclusiveOffer
+        ? { item: action.item, currency: action.exclusiveOffer.currency }
+        : undefined;
     for (let attempt = 0; ; attempt += 1) {
       let next: CartSnapshot | undefined;
       try {
@@ -144,7 +161,7 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
             expectedVersion: current.version,
             command: nextCommand,
           });
-          if (!exclusiveItem) await deps.accept(next);
+          if (!exclusiveAdd) await deps.accept(next);
         }
       } catch (error) {
         if (
@@ -159,7 +176,8 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
       }
       // Cleanup has its own version fence. A cleanup failure must never
       // retry the original add.
-      if (exclusiveItem && next) await acceptExclusiveAdd(exclusiveItem, next);
+      if (exclusiveAdd && next)
+        await acceptExclusiveAdd(exclusiveAdd, current, next);
       return;
     }
   }

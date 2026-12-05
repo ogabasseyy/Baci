@@ -356,6 +356,25 @@ describe('Santa wish offer redemption', () => {
     expect(mockAddItem).toHaveBeenCalledTimes(1);
   });
 
+  it('explains why it will not try a second offer for the same item during an add', async () => {
+    const offer = currentOffer();
+    const adding = addSantaWishToCart(offer);
+
+    expect(
+      await addSantaWishToCart({
+        ...offer,
+        grantedPrice: 932_000,
+        expiresAt: new Date(Date.now() + 120_000).toISOString(),
+      })
+    ).toBe(false);
+    expect(await adding).toBe(true);
+    expect(mockShowCartToast).toHaveBeenCalledWith(
+      'Another Santa offer for this item is already being added.',
+      'info'
+    );
+    expect(mockAddItem).toHaveBeenCalledTimes(1);
+  });
+
   it('never attempts a lookup for an offer resolved by another storefront', async () => {
     await fulfilSantaCartActions({
       expectedMerchantSlug: 'ogabassey',

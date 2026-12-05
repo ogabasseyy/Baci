@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
 import { reconcileSharedCartCommand } from './reconcile-shared-cart-command';
-import { sendSharedCartCommand } from './shared-cart-client';
+import {
+  fetchSharedCartSnapshot,
+  sendSharedCartCommand,
+} from './shared-cart-client';
 import type { SharedCartPendingEntry } from './shared-cart-state';
 import {
   makeProviderCartLine,
@@ -98,9 +101,22 @@ describe('reconcileSharedCartCommand', () => {
     );
   });
 
-  it('leaves an ambiguous multi-version snapshot untouched', async () => {
+  it.each([
+    { ...after, lines: [] },
+    { ...after, lines: [added, { ...added, id: 'another-line' }] },
+    { ...after, version: 9 },
+    { ...after, cartId: 'another-cart' },
+  ])('uses only the fresh same-cart state for an ambiguous receipt (%o)', async (ambiguous) => {
     const { context, entry, onSettled } = setup();
-    const ambiguous = { ...after, version: 5 };
+    const fresh = makeProviderSnapshot({
+      lines: [makeProviderCartLine({ id: 'concurrent-line', quantity: 2 })],
+      version: 5,
+    });
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
+      ok: true,
+      warnings: [],
+      snapshot: fresh,
+    });
 
     await reconcileSharedCartCommand(
       context,
@@ -111,8 +127,107 @@ describe('reconcileSharedCartCommand', () => {
       ambiguous
     );
 
+    expect(fetchSharedCartSnapshot).toHaveBeenCalledExactlyOnceWith(
+      undefined,
+      'ogabassey'
+    );
     expect(sendSharedCartCommand).not.toHaveBeenCalled();
+    expect(context.finishImportOp).not.toHaveBeenCalled();
+    expect(context.dispatch.mock.calls.map(([action]) => action.type)).toEqual([
+      'snapshot/polled',
+      'command/failed',
+    ]);
+    expect(context.dispatch.mock.calls[0]?.[0]).toMatchObject({
+      snapshot: fresh,
+    });
+    expect(context.hydrateMissing).toHaveBeenCalledExactlyOnceWith(fresh);
     expect(onSettled).toHaveBeenCalledWith('rejected');
+  });
+
+  it.each([
+    { ...after, cartId: 'wrong-cart', version: 6 },
+    { ...after, merchantId: 'wrong-merchant', version: 6 },
+    { ...after, version: 2 },
+  ])('ignores a fresh read outside the cart or version fence (%o)', async (fresh) => {
+    const { context, entry, onSettled } = setup();
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
+      ok: true,
+      warnings: [],
+      snapshot: fresh,
+    });
+
+    await reconcileSharedCartCommand(context, 1, 'epoch', entry, before, {
+      ...after,
+      lines: [],
+    });
+
+    expect(fetchSharedCartSnapshot).toHaveBeenCalledOnce();
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+    expect(context.hydrateMissing).not.toHaveBeenCalled();
+    expect(context.dispatch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'command/failed' })
+    );
+    expect(onSettled).toHaveBeenCalledWith('rejected');
+  });
+
+  it('preserves a newer confirmed snapshot received during the ambiguous read', async () => {
+    const { context, entry, onSettled } = setup();
+    vi.mocked(fetchSharedCartSnapshot).mockImplementationOnce(async () => {
+      context.stateRef.current.confirmed = { ...after, version: 6 };
+      return { ok: true, warnings: [], snapshot: { ...after, version: 5 } };
+    });
+
+    await reconcileSharedCartCommand(context, 1, 'epoch', entry, before, {
+      ...after,
+      lines: [],
+    });
+
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+    expect(context.hydrateMissing).not.toHaveBeenCalled();
+    expect(context.dispatch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'command/failed' })
+    );
+    expect(onSettled).toHaveBeenCalledWith('rejected');
+  });
+
+  it('keeps the newer confirmed cart when an ambiguous receipt arrives late', async () => {
+    const { context, entry, onSettled } = setup();
+    context.stateRef.current.confirmed = { ...after, version: 6 };
+
+    await reconcileSharedCartCommand(context, 1, 'epoch', entry, before, {
+      ...after,
+      lines: [],
+    });
+
+    expect(fetchSharedCartSnapshot).not.toHaveBeenCalled();
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+    expect(context.dispatch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'command/failed' })
+    );
+    expect(onSettled).toHaveBeenCalledWith('rejected');
+  });
+
+  it.each([
+    'epoch',
+    'generation',
+  ])('discards the ambiguous read after the %s changes in flight', async (fence) => {
+    const { context, entry, onSettled } = setup();
+    vi.mocked(fetchSharedCartSnapshot).mockImplementationOnce(async () => {
+      if (fence === 'epoch')
+        vi.mocked(isCartCookieEpochCurrent).mockReturnValue(false);
+      else context.generationRef.current = 2;
+      return { ok: true, warnings: [], snapshot: { ...after, version: 5 } };
+    });
+
+    await reconcileSharedCartCommand(context, 1, 'epoch', entry, before, {
+      ...after,
+      lines: [],
+    });
+
+    expect(fetchSharedCartSnapshot).toHaveBeenCalledOnce();
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+    expect(context.dispatch).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
   });
 
   it('ignores an old cart response after the cookie epoch changed', async () => {

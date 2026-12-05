@@ -148,7 +148,13 @@ export async function addSantaWishToCart(
   if (!isOfferCurrent(offer)) return offerNotApplied();
 
   const productKey = JSON.stringify([expectedMerchantSlug, offer.productId]);
-  if (offersInFlight.has(productKey)) return false;
+  if (offersInFlight.has(productKey)) {
+    showCartToast(
+      'Another Santa offer for this item is already being added.',
+      'info'
+    );
+    return false;
+  }
   offersInFlight.add(productKey);
 
   try {

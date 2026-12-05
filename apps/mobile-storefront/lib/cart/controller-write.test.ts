@@ -4,6 +4,7 @@ import { NativeCartError } from './shared-cart-client';
 
 const snapshot = {
   cartId: 'cart-1',
+  merchantId: 'merchant-1',
   lines: [{ id: 'line-1', item: { productId: 'p-1' }, quantity: 1 }],
   version: 3,
 } as unknown as CartSnapshot;
@@ -135,6 +136,7 @@ describe('createNativeCartWrite', () => {
     const empty = { ...snapshot, lines: [], currency: 'NGN' };
     const accepted = {
       ...empty,
+      version: 4,
       lines: [
         {
           id: 'offer-line',
@@ -183,6 +185,75 @@ describe('createNativeCartWrite', () => {
         },
       })
     );
+  });
+
+  describe('unverified Santa command receipts', () => {
+    const before = { ...snapshot, currency: 'NGN' };
+    const line = {
+      id: 'offer-line',
+      item: { productId: 'offered' },
+      quantity: 1,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 9_800_000,
+      negotiatedUnitPriceMinor: 9_800_000,
+      negotiationStatus: 'accepted' as const,
+    };
+    const successful = {
+      ...before,
+      version: 4,
+      lines: [...before.lines, line],
+    };
+
+    it.each([
+      ['the item is missing', { lines: before.lines }],
+      [
+        'the item is duplicated',
+        { lines: [...successful.lines, { ...line, id: 'extra' }] },
+      ],
+      [
+        'its ID is duplicated on an unrelated line',
+        { lines: [line, { ...line, item: { productId: 'unrelated' } }] },
+      ],
+      [
+        'the line ID was already in the cart',
+        { lines: [{ ...line, id: 'line-1' }] },
+      ],
+      ['the cart ID changed', { cartId: 'other-cart' }],
+      ['the merchant changed', { merchantId: 'other-merchant' }],
+      ['the currency changed', { currency: 'USD' }],
+      ['the version did not advance', { version: 3 }],
+      ['the version advanced more than once', { version: 5 }],
+    ])('refreshes without adopting or deleting from a receipt when %s', async (_reason, override) => {
+      const command = jest
+        .fn()
+        .mockResolvedValue({ ...successful, ...override });
+      const { deps, write } = makeWrite({
+        coordinator: { command },
+        ensureCart: async () => before,
+      });
+      await expect(
+        write.write({
+          type: 'add',
+          exclusiveOffer: {
+            currency: 'NGN',
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+          item: {
+            product_id: 'offered',
+            slug: 'phone',
+            name: 'Phone',
+            price: 100_000,
+            quantity: 1,
+            negotiatedPrice: 98_000,
+            negotiationStatus: 'accepted',
+          },
+        })
+      ).rejects.toMatchObject({ code: 'invalid_item' });
+
+      expect(command).toHaveBeenCalledTimes(1);
+      expect(deps.accept).not.toHaveBeenCalled();
+      expect(deps.refresh).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('rejects a fractional kobo quote at the versioned cart writer', async () => {

@@ -25,6 +25,7 @@ psql=("$postgres_bin/psql" -Xq -v ON_ERROR_STOP=1 -h "$socket" -p "$port" -U san
 "${psql[@]}" -f "$worktree/supabase/migrations/20261008095400_legacy_savings_primary_capacity_fence.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261105190000_fix_savings_goal_create_null_status.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204110000_santa_savings_challenge.sql"
+"${psql[@]}" -f "$worktree/supabase/migrations/20261204110001_santa_savings_letter_rpcs.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204173520_honor_santa_savings_discovery_settings.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204174559_release_unsent_santa_savings_debit_claims.sql"
 "${psql[@]}" -f "$worktree/supabase/migrations/20261204191407_fence_and_recover_santa_debit_preparations.sql"

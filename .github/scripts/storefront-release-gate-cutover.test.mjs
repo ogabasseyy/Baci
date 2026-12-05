@@ -42,6 +42,23 @@ test('TestFlight cancels only superseded TestFlight runs and shares the non-canc
   );
 });
 
+test('refuses non-main signing profile dispatch before allocating a signing runner', () => {
+  const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const guard = readJob(workflow, 'validate-source');
+  const refresh = readJob(workflow, 'refresh-app-attest');
+  assert.match(refresh, /needs: validate-source/);
+  assert.doesNotMatch(guard, /environment:|secrets\./);
+  const command = readStep(guard, 'Refuse signing profile sources that are not on main')?.run;
+  assert.ok(command, 'read the actual signing dispatch guard');
+  for (const [ref, status] of [['refs/heads/main', 0], ['refs/heads/topic', 1], ['refs/tags/main', 1]]) {
+    const result = spawnSync('bash', ['-c', command], {
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_REF: ref },
+    });
+    assert.equal(result.status, status, result.stderr || result.stdout);
+  }
+});
+
 test('publishes only a verified replacement of the existing Ogabassey profile', () => {
   const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
   const job = readJob(workflow, 'refresh-app-attest');

@@ -115,5 +115,22 @@ jobs:
       - name: Validate shared VPS build group contracts
         run: node --test .github/scripts/vps-build-resource-queue.test.mjs .github/scripts/production-typecheck-scope.test.mjs
 
+      - name: Configure actionlint for queued iOS signing jobs
+        run: |
+          # GitHub accepts queue: max. actionlint 1.7.12 does not recognize it.
+          # Keep this compatibility override local to this lint job's checkout.
+          cat >> .github/actionlint.yaml <<'YAML'
+          paths:
+            .github/workflows/ios-storefront-release.yml:
+              ignore:
+                - 'unexpected key "queue" for "concurrency" section'
+            .github/workflows/ios-storefront-signing-profile.yml:
+              ignore:
+                - 'unexpected key "queue" for "concurrency" section'
+            .github/workflows/ios-storefront-submit.yml:
+              ignore:
+                - 'unexpected key "queue" for "concurrency" section'
+          YAML
+
       - name: Run actionlint
         uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12

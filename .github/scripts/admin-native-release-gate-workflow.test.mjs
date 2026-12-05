@@ -104,3 +104,15 @@ test('release workflows start for Admin dependencies and platform prebuild input
     }
   }
 });
+
+test('the iOS submission fence covers every main release trigger', () => {
+  const yaml = readFileSync(new URL('../workflows/ios-release.yml', import.meta.url), 'utf8');
+  const push = yaml.split('  push:\n')[1].split('    tags:\n')[0];
+  const triggers = [...push.matchAll(/^      - '([^']+)'$/gm)].map(([, path]) =>
+    path.replace(/\/\*\*$/, ''),
+  );
+  const fence = yaml.match(/ios_release_inputs=\(\n([\s\S]+?)\n\s+\)/)?.[1];
+  assert.ok(fence, 'expected an explicit Git pathspec list for App Store submission');
+  assert.deepEqual(fence.trim().split(/\s+/).sort(), triggers.sort());
+  assert.match(yaml, /git diff --name-only[^\n]*-- "\$\{ios_release_inputs\[@\]\}"/);
+});

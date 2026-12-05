@@ -400,7 +400,28 @@ jobs:
               allow_submit=true
               reason="current main HEAD"
             else
-              RELEVANT_SUCCESSOR_FILES="$(git diff --name-only "${GITHUB_SHA}" "${FETCHED_MAIN_SHA}" -- pnpm-lock.yaml apps/mobile-admin packages/shared)"
+              # Keep these Git pathspecs aligned with the main push paths above.
+              ios_release_inputs=(
+                apps/mobile-admin
+                packages/shared
+                packages/tiktok-business
+                package.json
+                pnpm-workspace.yaml
+                .npmrc
+                .nvmrc
+                tsconfig.json
+                patches
+                pnpm-lock.yaml
+                .github/workflows/ios-release.yml
+                .github/workflows/admin-ota-gate.yml
+                .github/scripts/admin-native-release-gate.mjs
+                .github/scripts/admin-ota-manifest.mjs
+                .github/scripts/admin-release-plan.mjs
+                .github/scripts/publish-admin-ota.mjs
+                .github/scripts/record-admin-native-fingerprint.mjs
+                .github/scripts/patch-ios-activesupport.rb
+              )
+              RELEVANT_SUCCESSOR_FILES="$(git diff --name-only "${GITHUB_SHA}" "${FETCHED_MAIN_SHA}" -- "${ios_release_inputs[@]}")"
               if [ -n "$RELEVANT_SUCCESSOR_FILES" ]; then
                 echo "Relevant successor release files:"
                 printf '%s\n' "$RELEVANT_SUCCESSOR_FILES"

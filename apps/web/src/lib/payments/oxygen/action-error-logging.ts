@@ -1,4 +1,3 @@
-import { MAX_LOGGED_PROVIDER_MESSAGE_LENGTH } from '@/constants/oxygen-logging';
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
 import { OxygenActionExecutionError } from './action-execution-error';
 import { OxygenActionPreflightError } from './action-preflight-error';
@@ -8,48 +7,7 @@ import {
   oxygenPaymentOriginCode,
 } from './payment-origin-error';
 import { OxygenProviderFailure } from './provider';
-import { redactOxygenDiagnosticText } from './redact-diagnostic';
-
-const MAX_LOGGED_PROVIDER_ID_LENGTH = 64;
-
-function optionalProviderFields(meta: {
-  providerCode?: string | null;
-  providerMessage?: string | null;
-  providerRequestId?: string | null;
-  durationMs?: number | null;
-}) {
-  const providerCode = meta.providerCode
-    ? redactOxygenDiagnosticText(meta.providerCode, undefined, [], false).slice(
-        0,
-        MAX_LOGGED_PROVIDER_ID_LENGTH
-      )
-    : undefined;
-  const providerMessage = meta.providerMessage
-    ? redactOxygenDiagnosticText(meta.providerMessage, undefined).slice(
-        0,
-        MAX_LOGGED_PROVIDER_MESSAGE_LENGTH
-      )
-    : undefined;
-  const providerRequestId = meta.providerRequestId
-    ? redactOxygenDiagnosticText(
-        meta.providerRequestId,
-        undefined,
-        [],
-        false
-      ).slice(0, MAX_LOGGED_PROVIDER_ID_LENGTH)
-    : undefined;
-  const durationMs =
-    typeof meta.durationMs === 'number' && Number.isFinite(meta.durationMs)
-      ? Math.max(0, Math.round(meta.durationMs))
-      : undefined;
-
-  return {
-    ...(providerCode ? { providerCode } : {}),
-    ...(providerMessage ? { providerMessage } : {}),
-    ...(providerRequestId ? { providerRequestId } : {}),
-    ...(durationMs !== undefined ? { durationMs } : {}),
-  };
-}
+import { sanitizeLoggedProviderFields } from './sanitize-logged-provider-fields';
 
 export function logOxygenActionFailure(
   action: OxygenRuntimeAction['action'],
@@ -90,7 +48,7 @@ export function logOxygenActionFailure(
       ...(failure.metadata.httpStatus !== undefined
         ? { httpStatus: failure.metadata.httpStatus }
         : {}),
-      ...optionalProviderFields(failure.metadata),
+      ...sanitizeLoggedProviderFields(failure.metadata),
     });
     return;
   }
@@ -107,7 +65,9 @@ export function logOxygenActionFailure(
         ? { httpStatus: failure.diagnostic.httpStatus }
         : {}),
       ...(failure.code ? { code: failure.code } : {}),
-      ...(failure.diagnostic ? optionalProviderFields(failure.diagnostic) : {}),
+      ...(failure.diagnostic
+        ? sanitizeLoggedProviderFields(failure.diagnostic)
+        : {}),
     });
     return;
   }

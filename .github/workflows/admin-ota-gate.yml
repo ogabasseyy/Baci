@@ -61,6 +61,9 @@ jobs:
           sparse-checkout: |
             /.github/scripts/admin-native-release-gate.mjs
             /.github/scripts/admin-release-plan.mjs
+            /apps/mobile-admin/config/eas-update-config.js
+            /apps/mobile-admin/config/resolve-app-versions.js
+            /apps/mobile-admin/config/resolve-update-channel.js
           sparse-checkout-cone-mode: false
 
       - name: Set up Node.js

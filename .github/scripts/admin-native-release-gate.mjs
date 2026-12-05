@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
+import { EAS_UPDATE_URL } from '../../apps/mobile-admin/config/eas-update-config.js';
 import { parseStoreBaseline, plan } from './admin-release-plan.mjs';
 
-const expoUpdates = 'https://u.expo.dev/4b258ae6-fc8a-4b3d-bcbe-dfb3402203c9';
 const fingerprintPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const platforms = new Map([
   ['ios', 'iOS'],
@@ -122,7 +122,7 @@ export async function checkCandidate(platform, candidate, storeValue) {
 }
 
 export async function getProductionManifest(platform, runtime) {
-  const response = await fetch(expoUpdates, {
+  const response = await fetch(EAS_UPDATE_URL, {
     headers: {
       accept: 'multipart/mixed, application/expo+json, application/json',
       'expo-channel-name': 'production',

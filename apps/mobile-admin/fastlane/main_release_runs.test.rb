@@ -11,11 +11,10 @@ class MainReleaseRunsTest < Minitest::Test
     [OTA_CONFIRM_STEP, NO_CHANGES_STEP].each do |step|
       assert_match(/^      - name: #{Regexp.escape(step)}$/, ota)
     end
-    hold_caller = "validate-santa-holiday-native-hold"
-    hold_workflow = YAML.safe_load(native).fetch("jobs").fetch(hold_caller).fetch("uses")
+    hold_workflow = YAML.safe_load(native).fetch("jobs").fetch(NATIVE_HOLD_CALLER).fetch("uses")
+    assert_equal "./.github/workflows/santa-holiday-native-hold.yml", hold_workflow
     hold = YAML.safe_load_file(File.join(workflows, File.basename(hold_workflow)))
       .fetch("jobs").fetch("verify")
-    assert_equal "#{hold_caller} / #{hold.fetch('name')}", NATIVE_HOLD_JOB
     assert_includes hold.fetch("steps").map { |step| step["name"] }, NATIVE_HOLD_VERIFY_STEP
   end
 
@@ -82,6 +81,11 @@ class MainReleaseRunsTest < Minitest::Test
 
     assert_equal previous, latest_main_release_run([held, previous])
     assert run_uploaded?(previous)
+
+    verifier = @job_responses.fetch("actions/runs/42/jobs?filter=all&per_page=100").fetch("jobs").first
+    verifier["name"] = "validate-santa-holiday-native-hold / Verify the exact #4682 native hold"
+    @release_jobs_by_run = nil
+    assert_equal previous, latest_main_release_run([held, previous])
   end
 
   def test_unverified_hold_keeps_the_latest_run_as_the_submission_fence
@@ -96,6 +100,7 @@ class MainReleaseRunsTest < Minitest::Test
     skipped = { "name" => NATIVE_RELEASE_JOB, "run_attempt" => 2, "conclusion" => "skipped" }
     [
       [verifier.merge("name" => "unrelated job"), skipped],
+      [verifier.merge("name" => "validate-santa-holiday-native-hold-other / Verify the exact"), skipped],
       [verifier.merge("run_attempt" => 1), skipped],
       [verifier.merge("conclusion" => "failure"), skipped],
       [verifier.merge("steps" => [step.merge("conclusion" => "skipped")]), skipped],

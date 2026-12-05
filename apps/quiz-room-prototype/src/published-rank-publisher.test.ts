@@ -5,8 +5,24 @@ import {
   type PublishedRankProjection,
   RANK_MANIFEST_LANES,
   type RankProjectionNamespace,
+  rankComponentLane,
 } from './published-rank-projection';
 import { PublishedRankPublisher } from './published-rank-publisher';
+
+function replicaNamespace(
+  fetch: (url: string, init?: RequestInit, lane?: string) => Promise<Response>
+) {
+  return {
+    idFromName: (name: string): DurableObjectId => ({
+      name,
+      toString: () => name,
+      equals: (other) => other.name === name,
+    }),
+    get: (id: DurableObjectId) => ({
+      fetch: (url: string, init?: RequestInit) => fetch(url, init, id.name),
+    }),
+  } satisfies RankProjectionNamespace;
+}
 
 it('replays a durable interrupted generation before exposing any manifest', async ({
   onTestFinished,
@@ -46,10 +62,7 @@ it('replays a durable interrupted generation before exposing any manifest', asyn
     recorded.set(address, row.payload);
     return new Response(null, { status: 200 });
   });
-  const replicas = {
-    idFromName: (id: string) => id,
-    get: () => ({ fetch }),
-  } as unknown as RankProjectionNamespace;
+  const replicas = replicaNamespace(fetch);
   let publisher = new PublishedRankPublisher(db, replicas);
   publisher.prepare(
     eventId,
@@ -80,6 +93,14 @@ it('replays a durable interrupted generation before exposing any manifest', asyn
   ) as PublishedRankProjection;
   expect(committed).toMatchObject({ rankVersion: 1, moderationKey: 'policy' });
   expect(committed.top100[0]?.entry).not.toHaveProperty('userId');
+  expect(committed.componentLanes).toEqual(
+    [
+      ...new Set([
+        rankComponentLane('locator:01'),
+        rankComponentLane(`range:${committed.ranges[0]?.rangeId}`),
+      ]),
+    ].sort((a, b) => a - b)
+  );
   expect(
     fetch.mock.calls.filter(([, init]) =>
       String(init?.body).includes('"key":"manifest"')
@@ -101,10 +122,7 @@ it('rebuilds lazily when a stalled renewal could have crossed the replica idle d
     async (_url: string, _init?: RequestInit) =>
       new Response(null, { status: 200 })
   );
-  const replicas = {
-    idFromName: (id: string) => id,
-    get: () => ({ fetch }),
-  } as unknown as RankProjectionNamespace;
+  const replicas = replicaNamespace(fetch);
   const publisher = new PublishedRankPublisher(db, replicas);
   const eventId = 'event';
   publisher.prepare(
@@ -153,17 +171,17 @@ it.each([
       storage,
       projectionEnabled: true,
     });
-    let renewStatus = 200;
     const fetch = vi.fn(
-      async (url: string) =>
+      async (url: string, _init?: RequestInit, lane?: string) =>
         new Response(null, {
-          status: url.endsWith('/renew') ? renewStatus : 200,
+          status:
+            url.endsWith('/renew') &&
+            lane === JSON.stringify(['rank-manifest', eventId, 7])
+              ? status
+              : 200,
         })
     );
-    const replicas = {
-      idFromName: (id: string) => id,
-      get: () => ({ fetch }),
-    } as unknown as RankProjectionNamespace;
+    const replicas = replicaNamespace(fetch);
     const publisher = new PublishedRankPublisher(storage, replicas);
     const prepare = (at: number) =>
       publisher.prepare(
@@ -179,11 +197,8 @@ it.each([
 
     const firstRenew = start + halfDay;
     prepare(firstRenew);
-    await publisher.advance(eventId, firstRenew);
-    renewStatus = status;
     const finishRenew = firstRenew + 10 * 60 * 1000;
-    for (let i = 0; i < 5 && publisher.hasPending(eventId); i++)
-      await publisher.advance(eventId, finishRenew);
+    await publisher.advance(eventId, finishRenew);
     expect(publisher.hasPending(eventId)).toBe(false);
 
     // The first lane can already have been purged even though the last was

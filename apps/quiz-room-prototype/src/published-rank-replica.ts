@@ -119,14 +119,8 @@ export class PublishedRankReplicaDO extends DurableObject<unknown> {
       eventId,
       now
     ).rows[0];
-    if (active) await this.schedulePurge();
-    else if (
-      this.storage.exec(
-        'SELECT 1 FROM published_rank_events WHERE event_id=?',
-        eventId
-      ).rows.length
-    )
-      return error(409, 'Published rank lane expired');
+    if (!active) return error(409, 'Published rank lane missing or expired');
+    await this.schedulePurge();
     return Response.json({ ok: true });
   }
 

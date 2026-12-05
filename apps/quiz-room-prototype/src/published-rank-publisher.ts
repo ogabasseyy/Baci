@@ -5,10 +5,13 @@ import {
   RANK_DIRECTORY_FANOUT,
 } from './published-rank-directory';
 import {
+  type PublishedRankLedger,
   type PublishedRankProjection,
   RANK_MANIFEST_LANES,
   type RankProjectionNamespace,
+  rankComponentLane,
   toPublishedRankEntry,
+  toPublishedRankLedger,
 } from './published-rank-projection';
 import {
   ensureRankProjectionOutbox,
@@ -17,17 +20,15 @@ import {
   resolveRankProjectionPayload,
 } from './rank-projection-outbox';
 import {
-  EXPIRED_RANK_LANE,
+  advanceRankRenewal,
   inRankWriteBatches,
   MAX_PARTS_PER_ALARM,
-  renewRankReplicaLanes,
+  RANK_LANE_EXPIRY_MS,
+  RANK_RENEW_MS,
   stageRankReplica,
 } from './rank-projection-transfer';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
-const RENEW_MS = 12 * 60 * 60 * 1000;
-const IDLE_EXPIRY_MS = 2 * RENEW_MS;
-const RENEW_GUARD_MS = 5 * 60 * 1000;
 interface JournalRow extends SqlRow {
   current_json: string | null;
   pending_json: string | null;
@@ -42,11 +43,6 @@ interface VersionRow extends SqlRow {
 }
 
 type ProjectionSource = ReturnType<LiveRankIndexEngine['getProjectionSource']>;
-type ProjectionLedger = Pick<
-  PublishedRankProjection,
-  'generation' | 'rankVersion' | 'moderationKey'
->;
-
 export class PublishedRankPublisher {
   private initialized = false;
   constructor(
@@ -97,11 +93,11 @@ export class PublishedRankPublisher {
     const journal = this.getJournal(eventId);
     if (journal?.pending_json || journal?.renew_cursor != null) return;
     const previous = journal?.current_json
-      ? (JSON.parse(journal.current_json) as ProjectionLedger)
+      ? (JSON.parse(journal.current_json) as PublishedRankLedger)
       : undefined;
     const age = nowMs - (journal?.renewed_at_ms ?? 0);
-    const rebuild = !previous || age >= IDLE_EXPIRY_MS;
-    if (!rebuild && age >= RENEW_MS) {
+    const rebuild = !previous?.componentLanes || age >= RANK_LANE_EXPIRY_MS;
+    if (!rebuild && age >= RANK_RENEW_MS) {
       this.db.exec(
         'UPDATE live_rank_projection_journal SET renew_cursor=0 WHERE event_id=?',
         eventId
@@ -128,14 +124,17 @@ export class PublishedRankPublisher {
         )
         .rows.map((part) => [part.part_key, part])
     );
+    const componentLanes = new Set<number>();
     this.db.transactionSync(() => {
       for (const { rangeId, version } of ranges) {
         const key = `range:${rangeId}`;
+        componentLanes.add(rankComponentLane(key));
         if (rebuild || prior.get(key)?.version !== version)
           this.enqueue(eventId, key, version);
       }
       for (const [group, version] of Object.entries(source.locatorVersions)) {
         const key = `locator:${group}`;
+        componentLanes.add(rankComponentLane(key));
         if (rebuild || prior.get(key)?.version !== version)
           this.enqueue(eventId, key, version);
       }
@@ -143,6 +142,7 @@ export class PublishedRankPublisher {
       const rangeDirectory =
         ranges.length > RANK_DIRECTORY_FANOUT
           ? buildPublishedRankDirectory(ranges, (key, payload) => {
+              componentLanes.add(rankComponentLane(key));
               const fingerprint = createHash('sha256')
                 .update(payload)
                 .digest('hex');
@@ -167,6 +167,7 @@ export class PublishedRankPublisher {
         ranges: rangeDirectory ? [] : ranges,
         rangeDirectory,
         locatorVersions: source.locatorVersions,
+        componentLanes: [...componentLanes].sort((a, b) => a - b),
       };
       this.db.exec(
         `INSERT INTO live_rank_projection_journal(event_id,pending_json,renewed_at_ms) VALUES(?,?,?)
@@ -202,16 +203,21 @@ export class PublishedRankPublisher {
   ) {
     const cursor = journal.renew_cursor;
     if (cursor === null) return;
-    const next =
-      nowMs - journal.renewed_at_ms >= IDLE_EXPIRY_MS - RENEW_GUARD_MS
-        ? EXPIRED_RANK_LANE
-        : await renewRankReplicaLanes(this.replicas, eventId, cursor);
-    // Anchor a successful cycle at the earliest possible lane renewal.
-    const renewedAt = next === null ? journal.renewed_at_ms + RENEW_MS : null;
+    const previous =
+      journal.current_json &&
+      (JSON.parse(journal.current_json) as PublishedRankLedger);
+    const progress = await advanceRankRenewal(
+      this.replicas,
+      eventId,
+      cursor,
+      journal.renewed_at_ms,
+      nowMs,
+      previous ? previous.componentLanes : undefined
+    );
     this.db.exec(
       'UPDATE live_rank_projection_journal SET renew_cursor=?,renewed_at_ms=COALESCE(?,renewed_at_ms) WHERE event_id=?',
-      next === EXPIRED_RANK_LANE ? null : next,
-      next === EXPIRED_RANK_LANE ? nowMs - IDLE_EXPIRY_MS : renewedAt,
+      progress.cursor,
+      progress.renewedAt,
       eventId
     );
   }
@@ -267,9 +273,7 @@ export class PublishedRankPublisher {
       });
       return;
     }
-    const { generation, rankVersion, moderationKey } = JSON.parse(
-      pending
-    ) as PublishedRankProjection;
+    const snapshot = JSON.parse(pending) as PublishedRankProjection;
     await inRankWriteBatches(
       Array.from({ length: RANK_MANIFEST_LANES }, (_, lane) => lane),
       async (lanes) => {
@@ -279,7 +283,7 @@ export class PublishedRankPublisher {
               this.replicas,
               eventId,
               'manifest',
-              generation,
+              snapshot.generation,
               pending,
               lane
             )
@@ -289,11 +293,7 @@ export class PublishedRankPublisher {
     );
     this.db.exec(
       'UPDATE live_rank_projection_journal SET current_json=?,pending_json=NULL WHERE event_id=?',
-      JSON.stringify({
-        generation,
-        rankVersion,
-        moderationKey,
-      } satisfies ProjectionLedger),
+      JSON.stringify(toPublishedRankLedger(snapshot)),
       eventId
     );
   }

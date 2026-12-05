@@ -194,7 +194,7 @@ it('renews an active lane without reviving expired versions or expired lanes', a
 }) => {
   const replica = fixture();
   onTestFinished(replica.close);
-  expect((await replica.renew('empty')).status).toBe(200);
+  expect((await replica.renew('empty')).status).toBe(409);
   expect((await replica.renew(null)).status).toBe(400);
   await replica.stage('range:a', 1, 'a1');
   await replica.stage('range:a', 2, 'a2');
@@ -213,5 +213,5 @@ it('renews an active lane without reviving expired versions or expired lanes', a
   expect((await replica.renew()).status).toBe(409);
   expect((await replica.part('range:a', 3)).status).toBe(404);
   await replica.alarm();
-  expect((await replica.renew()).status).toBe(200);
+  expect((await replica.renew()).status).toBe(409);
 });

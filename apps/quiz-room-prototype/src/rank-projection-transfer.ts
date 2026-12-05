@@ -1,5 +1,4 @@
 import {
-  RANK_COMPONENT_LANES,
   RANK_MANIFEST_LANES,
   type RankProjectionNamespace,
   rankProjectionLaneStub,
@@ -8,6 +7,9 @@ import {
 
 export const MAX_PARTS_PER_ALARM = 32;
 const WRITE_CONCURRENCY = 8;
+export const RANK_RENEW_MS = 12 * 60 * 60 * 1000;
+export const RANK_LANE_EXPIRY_MS = 2 * RANK_RENEW_MS;
+const RENEW_GUARD_MS = 5 * 60 * 1000;
 
 export class RankProjectionReplicaError extends Error {
   constructor(
@@ -57,22 +59,24 @@ export const EXPIRED_RANK_LANE = -1;
 export async function renewRankReplicaLanes(
   replicas: RankProjectionNamespace,
   eventId: string,
-  cursor: number
+  cursor: number,
+  componentLanes: readonly number[]
 ): Promise<number | null> {
-  const total = RANK_MANIFEST_LANES + RANK_COMPONENT_LANES;
+  const total = RANK_MANIFEST_LANES + componentLanes.length;
   const end = Math.min(total, cursor + MAX_PARTS_PER_ALARM);
   let expired = false;
+  let failure: PromiseRejectedResult | undefined;
   await inRankWriteBatches(
     Array.from({ length: end - cursor }, (_, index) => cursor + index),
     async (lanes) => {
-      await Promise.all(
+      const outcomes = await Promise.allSettled(
         lanes.map(async (lane) => {
-          const manifest = lane < RANK_MANIFEST_LANES;
+          const component = componentLanes[lane - RANK_MANIFEST_LANES];
           const stub = rankProjectionLaneStub(
             replicas,
-            manifest ? 'rank-manifest' : 'rank-part',
+            component === undefined ? 'rank-manifest' : 'rank-part',
             eventId,
-            manifest ? lane : lane - RANK_MANIFEST_LANES
+            component ?? lane
           );
           const res = await stub.fetch(
             'https://projection.internal/internal/renew',
@@ -86,7 +90,31 @@ export async function renewRankReplicaLanes(
             throw new RankProjectionReplicaError('renew', res.status);
         })
       );
+      failure ??= outcomes.find((result) => result.status === 'rejected');
     }
   );
+  if (!expired && failure) throw failure.reason;
   return expired ? EXPIRED_RANK_LANE : end === total ? null : end;
+}
+
+export async function advanceRankRenewal(
+  replicas: RankProjectionNamespace,
+  eventId: string,
+  cursor: number,
+  previousAt: number,
+  nowMs: number,
+  componentLanes: readonly number[] | undefined
+) {
+  const next =
+    componentLanes === undefined ||
+    nowMs - previousAt >= RANK_LANE_EXPIRY_MS - RENEW_GUARD_MS
+      ? EXPIRED_RANK_LANE
+      : await renewRankReplicaLanes(replicas, eventId, cursor, componentLanes);
+  if (next === EXPIRED_RANK_LANE)
+    return { cursor: null, renewedAt: nowMs - RANK_LANE_EXPIRY_MS };
+  // A successful cycle starts at the earliest possible lane renewal.
+  return {
+    cursor: next,
+    renewedAt: next === null ? previousAt + RANK_RENEW_MS : null,
+  };
 }

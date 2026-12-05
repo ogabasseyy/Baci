@@ -30,6 +30,21 @@ export interface PublishedRankProjection {
   ranges: Omit<LiveRankRangeMeta, 'minKey'>[];
   rangeDirectory?: RangeDirectoryEntry[];
   locatorVersions: Record<string, number>;
+  componentLanes?: number[];
+}
+
+export type PublishedRankLedger = Pick<
+  PublishedRankProjection,
+  'generation' | 'rankVersion' | 'moderationKey' | 'componentLanes'
+>;
+
+export function toPublishedRankLedger({
+  generation,
+  rankVersion,
+  moderationKey,
+  componentLanes,
+}: PublishedRankProjection): PublishedRankLedger {
+  return { generation, rankVersion, moderationKey, componentLanes };
 }
 
 export type RankLocatorGroup = Record<string, LiveRankOrderingKey>;
@@ -56,6 +71,10 @@ export function rankManifestLane(customerId: string) {
   return laneOf(customerId, RANK_MANIFEST_LANES);
 }
 
+export function rankComponentLane(key: string) {
+  return laneOf(key, RANK_COMPONENT_LANES);
+}
+
 export function rankProjectionStub(
   ns: RankProjectionNamespace,
   eventId: string,
@@ -63,8 +82,7 @@ export function rankProjectionStub(
   manifestLane = 0
 ) {
   const role = key === 'manifest' ? 'rank-manifest' : 'rank-part';
-  const lane =
-    key === 'manifest' ? manifestLane : laneOf(key, RANK_COMPONENT_LANES);
+  const lane = key === 'manifest' ? manifestLane : rankComponentLane(key);
   return rankProjectionLaneStub(ns, role, eventId, lane);
 }
 

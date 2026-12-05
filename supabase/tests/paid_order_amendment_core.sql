@@ -57,8 +57,8 @@ BEGIN
       'fixture@example.invalid',now(),now());
   INSERT INTO public.merchants(id,user_id,email,business_name,slug)
     VALUES (v_merchant,v_actor,'fixture@example.invalid','Amendment Fixture','fixture-amendment');
-  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios)
-    VALUES (v_merchant,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade']);
+  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios,checkout_capture_enabled)
+    VALUES (v_merchant,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade'],true);
   INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_method,
     payment_status,shipping_status,total,subtotal,amount_paid)
   VALUES (v_order,v_merchant,'FIXTURE-AMENDMENT','online_store','NGN','card','paid','pending',
@@ -123,8 +123,12 @@ BEGIN
   v_preview := public.preview_paid_order_amendment(v_order,jsonb_build_object(
     'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
   v_request := jsonb_set(v_request,'{previewId}',v_preview->'previewId');
-  PERFORM public.create_payment_transaction(v_merchant,v_order,300000,'NGN','paystack',
-    'fixture-pending-winner',0,300000,NULL,'Synthetic shopper',NULL,'{}');
+  INSERT INTO private.paid_order_checkout_capture_bindings(
+    reference,order_id,expected_amount_minor,currency,provider_integration_id,order_fingerprint)
+  SELECT 'fixture-pending-winner',id,30000000,'NGN',987,private.paid_order_checkout_fingerprint(o)
+  FROM public.orders o WHERE id = v_order;
+  INSERT INTO public.transactions(merchant_id,order_id,transaction_type,amount,currency,status,gateway,gateway_reference)
+  VALUES (v_merchant,v_order,'payment',300000,'NGN','pending','paystack','fixture-pending-winner');
   BEGIN
     PERFORM public.confirm_paid_order_amendment(v_order,v_request);
     RAISE EXCEPTION 'pending payment did not block confirmation';

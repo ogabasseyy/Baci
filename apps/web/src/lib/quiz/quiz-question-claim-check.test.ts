@@ -24,6 +24,7 @@ describe('quiz question claim check', () => {
       hasUnsupportedQuizQuestionClaim([
         {
           ...stableQuestion,
+          topic: 'Latest phones',
           prompt: 'What does USB-C describe?',
           explanation:
             'USB-C describes a connector shape and is currently used by many devices.',
@@ -39,6 +40,8 @@ describe('quiz question claim check', () => {
     { prompt: 'Which is a popular phone among students?' },
     { prompt: 'What connector does the current flagship use?' },
     { explanation: 'This model was recently released.' },
+    { prompt: 'What is Apple’s latest iPhone?' },
+    { prompt: 'Which is the newest Galaxy handset?' },
   ])('flags unsupported claims in any displayed field', (changes) => {
     expect(
       hasUnsupportedQuizQuestionClaim([{ ...stableQuestion, ...changes }])

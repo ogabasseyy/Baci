@@ -133,6 +133,29 @@ describe('streamSantaReply', () => {
     expect(options.onCartAction).toHaveBeenCalledWith('Phone', 450000, null);
   });
 
+  it('shows the server opening notice when a stale client submits a wish', async () => {
+    const openingNotice =
+      'Santa starts taking wishes on December 25. You can still ask us a question.';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { code: 'SANTA_WISHES_NOT_OPEN', message: openingNotice },
+          { status: 409 }
+        )
+      )
+    );
+    const { messages, options } = makeOptions();
+
+    await streamSantaReply(options);
+
+    expect(messages[0]).toMatchObject({
+      role: 'assistant',
+      content: openingNotice,
+    });
+    expect(options.onCartAction).not.toHaveBeenCalled();
+  });
+
   it('throws without dispatching cart actions when Santa errors', async () => {
     vi.stubGlobal(
       'fetch',

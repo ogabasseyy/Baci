@@ -49,3 +49,16 @@ it('opens the wish at Lagos midnight and keeps enquiries separate', () => {
   fireEvent.press(screen.getByRole('button', { name: 'Ask a question' }));
   expect(useUIStore.getState().chatMode).toBe('assistant');
 });
+
+it('keeps campaign enquiries open after the Lagos wish season ends', () => {
+  jest.setSystemTime(new Date('2026-12-31T22:59:59Z'));
+  render(<SantaScreen />);
+  act(() => jest.advanceTimersByTime(1_000));
+
+  expect(screen.getByText('Santa is taking a break.')).toBeTruthy();
+  expect(
+    screen.queryByRole('button', { name: 'Tell Santa your wish' })
+  ).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Ask a question' }));
+  expect(useUIStore.getState().chatMode).toBe('assistant');
+});

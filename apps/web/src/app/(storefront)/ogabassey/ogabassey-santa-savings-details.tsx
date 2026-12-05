@@ -1,3 +1,4 @@
+import { hasSantaSavingsChallengeEnded } from '@baci/shared/lib/santa-holiday';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,7 @@ export function OgabasseySantaSavingsDetails({
 }: {
   pathPrefix: string;
 }) {
+  const ended = hasSantaSavingsChallengeEnded();
   return (
     <section
       aria-labelledby="santa-savings-heading"
@@ -28,7 +30,11 @@ export function OgabasseySantaSavingsDetails({
           <p className="font-semibold text-emerald-100">
             December 7–25, 2026 · Lagos time
           </p>
-          <p>Pick a device and save towards it in the Ogabassey app.</p>
+          <p>
+            {ended
+              ? 'The challenge has ended. You can still view your plan in Wallet.'
+              : 'Pick a device and save towards it in the Ogabassey app.'}
+          </p>
         </div>
         <Image
           src="/campaigns/santa-savings-illustration.webp"
@@ -40,20 +46,25 @@ export function OgabasseySantaSavingsDetails({
       </div>
 
       <div className="mt-7 space-y-4">
-        <h2 className="font-semibold text-xl">How to join</h2>
-        <ol className="list-decimal space-y-2 pl-6">
-          <li>
-            Sign in to the Ogabassey app and open the challenge in Wallet.
-          </li>
-          <li>
-            Choose your device and savings target, then make manual
-            contributions.
-          </li>
-          <li>
-            Once you meet your target, you can send Santa a letter in the app.
-          </li>
-        </ol>
-        <p>New shoppers can join. Auto-debit is off for this challenge.</p>
+        {ended ? null : (
+          <>
+            <h2 className="font-semibold text-xl">How to join</h2>
+            <ol className="list-decimal space-y-2 pl-6">
+              <li>
+                Sign in to the Ogabassey app and open the challenge in Wallet.
+              </li>
+              <li>
+                Choose your device and savings target, then make manual
+                contributions.
+              </li>
+              <li>
+                Once you meet your target, you can send Santa a letter in the
+                app.
+              </li>
+            </ol>
+            <p>New shoppers can join. Auto-debit is off for this challenge.</p>
+          </>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Button asChild>
             <a href="ogabassey://wallet/savings/santa">

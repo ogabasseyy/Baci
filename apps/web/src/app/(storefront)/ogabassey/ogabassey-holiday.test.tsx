@@ -5,13 +5,19 @@ import { OgabasseyHolidayHomeBanners } from './ogabassey-holiday-home-banners';
 import { OgabasseySantaSavingsDetails } from './ogabassey-santa-savings-details';
 import { OgabasseySantaWishInfo } from './ogabassey-santa-wish-info';
 
-const { mockChatwootConfigured, mockRequestChatwootOpen } = vi.hoisted(() => ({
-  mockChatwootConfigured: vi.fn(() => true),
+const {
+  mockChatwootAvailable,
+  mockLauncherSuppressed,
+  mockRequestChatwootOpen,
+} = vi.hoisted(() => ({
+  mockChatwootAvailable: vi.fn(() => true),
+  mockLauncherSuppressed: vi.fn(() => true),
   mockRequestChatwootOpen: vi.fn(),
 }));
 
 vi.mock('@/components/storefront/chatwoot-widget', () => ({
-  useChatwootLauncherSuppressed: mockChatwootConfigured,
+  useChatwootOpenAvailable: mockChatwootAvailable,
+  useChatwootLauncherSuppressed: mockLauncherSuppressed,
 }));
 
 vi.mock('@/components/storefront/request-chatwoot-open', () => ({
@@ -31,7 +37,8 @@ vi.mock('next/link', () => ({
 describe('Ogabassey holiday storefront', () => {
   afterEach(() => {
     vi.useRealTimers();
-    mockChatwootConfigured.mockReset().mockReturnValue(true);
+    mockChatwootAvailable.mockReset().mockReturnValue(true);
+    mockLauncherSuppressed.mockReset().mockReturnValue(true);
     mockRequestChatwootOpen.mockReset();
   });
 
@@ -104,8 +111,12 @@ describe('Ogabassey holiday storefront', () => {
     ).toBeVisible();
   });
 
-  it('offers a working contact page when Chatwoot is unavailable', () => {
-    mockChatwootConfigured.mockReturnValue(false);
+  it.each([
+    false,
+    true,
+  ])('offers a working contact page when Chatwoot is unavailable and launcher suppression is %s', (suppressed) => {
+    mockChatwootAvailable.mockReturnValue(false);
+    mockLauncherSuppressed.mockReturnValue(suppressed);
 
     render(<OgabasseySantaWishInfo pathPrefix="/ogabassey" />);
 
@@ -113,6 +124,22 @@ describe('Ogabassey holiday storefront', () => {
       screen.getByRole('link', { name: 'Ask a question' })
     ).toHaveAttribute('href', '/ogabassey/contact');
     expect(mockRequestChatwootOpen).not.toHaveBeenCalled();
+  });
+
+  it('keeps the public enquiry open after the Lagos wish season ends', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T22:59:59Z'));
+    render(<OgabasseySantaWishInfo pathPrefix="" />);
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
+    expect(screen.getByText('Santa is taking a break.')).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Send your wish to Santa' })
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask a question' }));
+    expect(mockRequestChatwootOpen).toHaveBeenCalledOnce();
   });
 
   it('opens the separate wish composer on December 25', async () => {
@@ -130,6 +157,8 @@ describe('Ogabassey holiday storefront', () => {
   });
 
   it('provides the public Savings details and direct Wallet handoff', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T09:00:00Z'));
     render(<OgabasseySantaSavingsDetails pathPrefix="" />);
 
     expect(
@@ -147,5 +176,19 @@ describe('Ogabassey holiday storefront', () => {
       'href',
       'https://play.google.com/store/apps/details?id=com.ogabassey.store'
     );
+  });
+
+  it('keeps existing plans accessible from the public Savings page after closure', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-25T23:00:00Z'));
+    render(<OgabasseySantaSavingsDetails pathPrefix="" />);
+
+    expect(screen.getByText(/challenge has ended/i)).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: 'How to join' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open challenge in the app' })
+    ).toHaveAttribute('href', 'ogabassey://wallet/savings/santa');
   });
 });

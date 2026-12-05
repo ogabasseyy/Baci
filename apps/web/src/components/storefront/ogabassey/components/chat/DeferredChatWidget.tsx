@@ -3,7 +3,10 @@
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { StorefrontChatStyleLoader } from '@/app/(storefront)/storefront-chat-style-loader';
-import { useChatwootLauncherSuppressed } from '@/components/storefront/chatwoot-widget';
+import {
+  useChatwootLauncherSuppressed,
+  useChatwootOpenAvailable,
+} from '@/components/storefront/chatwoot-widget';
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
 import { useV2Theme } from '../../providers/v2-theme-context';
@@ -58,6 +61,7 @@ export function DeferredChatWidget({
 }: DeferredChatWidgetProps) {
   const { isCartOpen } = useCart();
   const chatwootLauncherSuppressed = useChatwootLauncherSuppressed();
+  const chatwootOpenAvailable = useChatwootOpenAvailable();
   const { theme } = useV2Theme();
   const pathname = usePathname();
   const isFooterVisible = useOgabasseyScrollVisibility();
@@ -69,7 +73,7 @@ export function DeferredChatWidget({
   const campaignHref = phase === 'off' ? undefined : holidayCampaignHref;
   const isSanta = holidayCampaignHref ? Boolean(campaignHref) : theme === 'santa';
   const useFestiveChatwootLauncher =
-    chatwootLauncherSuppressed && Boolean(campaignHref);
+    chatwootOpenAvailable && Boolean(campaignHref);
   const showLauncher =
     useFestiveChatwootLauncher || (!chatwootLauncherSuppressed && !ChatRuntime);
   const footerOffset = getMobileOffset(pathname);

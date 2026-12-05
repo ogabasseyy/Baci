@@ -3,7 +3,7 @@
 import { Info } from 'lucide-react';
 import Link from 'next/link';
 import { lazy, Suspense } from 'react';
-import { useChatwootLauncherSuppressed } from '@/components/storefront/chatwoot-widget';
+import { useChatwootOpenAvailable } from '@/components/storefront/chatwoot-widget';
 import { useSantaHolidayState } from '@/components/storefront/ogabassey/use-santa-holiday-state';
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { Button } from '@/components/ui/button';
@@ -24,9 +24,15 @@ const SantaChatDialog = lazy(() =>
   )
 );
 
+const wishStatus = {
+  off: 'Santa is taking a break.',
+  coming: 'Santa starts taking wishes on December 25.',
+  wishes: 'Santa is taking Christmas wishes.',
+};
+
 export function OgabasseySantaWishInfo({ pathPrefix }: { pathPrefix: string }) {
   const { phase } = useSantaHolidayState();
-  const hasChatwootLauncher = useChatwootLauncherSuppressed();
+  const hasChatwootLauncher = useChatwootOpenAvailable();
 
   return (
     <section
@@ -40,11 +46,7 @@ export function OgabasseySantaWishInfo({ pathPrefix }: { pathPrefix: string }) {
       >
         <Info aria-hidden="true" size={20} /> About the campaign
       </h2>
-      <p>
-        {phase === 'wishes'
-          ? 'Santa is taking Christmas wishes.'
-          : 'Santa starts taking wishes on December 25.'}
-      </p>
+      <p>{wishStatus[phase]}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {phase === 'wishes' ? (
           <Dialog>

@@ -6,11 +6,18 @@ import { useSantaHoliday } from '@/hooks/use-santa-holiday';
 import { CONFIG } from '@/lib/config';
 import { useUIStore } from '@/stores/ui-store';
 
+const wishStatus = {
+  off: 'Santa is taking a break.',
+  coming: 'Wishes open on 25 December, Lagos time.',
+  wishes: 'Santa is taking wishes through 31 December, Lagos time.',
+};
+
 export default function SantaScreen() {
   const { phase } = useSantaHoliday();
   if (CONFIG.MERCHANT_SLUG !== 'ogabassey') return <Redirect href="/" />;
 
   const wishesOpen = phase === 'wishes';
+  const title = phase === 'off' ? 'Santa campaign' : 'Santa is Coming';
   const openChat = (mode: 'assistant' | 'wish') => {
     const chat = useUIStore.getState();
     chat.resetChatDismissal();
@@ -19,18 +26,14 @@ export default function SantaScreen() {
 
   return (
     <StorefrontScreenShell themeBackground>
-      <Stack.Screen options={{ title: 'Santa is Coming' }} />
+      <Stack.Screen options={{ title }} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
           <SantaAvatar size={88} />
           <Text accessibilityRole="header" style={styles.title}>
-            Santa is Coming
+            {title}
           </Text>
-          <Text style={styles.body}>
-            {wishesOpen
-              ? 'Santa is taking wishes through 31 December, Lagos time.'
-              : 'Wishes open on 25 December, Lagos time.'}
-          </Text>
+          <Text style={styles.body}>{wishStatus[phase]}</Text>
           <View style={styles.actions}>
             {wishesOpen ? (
               <Pressable

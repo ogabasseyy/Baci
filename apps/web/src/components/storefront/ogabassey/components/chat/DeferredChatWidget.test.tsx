@@ -35,7 +35,7 @@ vi.mock('../../providers/v2-theme-context', () => ({
 
 import { useCart } from '@/hooks/cart';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
-import { CHATWOOT_OPEN_EVENT } from '@/components/storefront/request-chatwoot-open';
+import { config as chatwootConfig } from '@/components/storefront/chatwoot-widget.test-support';
 import { DeferredChatWidget } from './DeferredChatWidget';
 
 describe('DeferredChatWidget', () => {
@@ -71,20 +71,42 @@ describe('DeferredChatWidget', () => {
   it('keeps the Christmas head on configured Chatwoot while wishes are still closed', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-01T08:00:00Z'));
-    const onOpen = vi.fn();
-    window.addEventListener(CHATWOOT_OPEN_EVENT, onOpen);
     try {
       render(
-        <ChatwootWidget config={null} configPending>
+        <ChatwootWidget config={chatwootConfig}>
           <DeferredChatWidget holidayCampaignHref="/black-friday#wishes" />
         </ChatwootWidget>
       );
       expect(screen.getByRole('link', { name: 'About the campaign' }))
         .toHaveAttribute('href', '/black-friday#wishes');
       fireEvent.click(screen.getByRole('button', { name: 'Ask a question' }));
-      expect(onOpen).toHaveBeenCalledOnce();
+      const script = document.getElementById('baci-chatwoot-sdk');
+      expect(script).toBeInTheDocument();
+      fireEvent.error(script as HTMLElement);
+      expect(document.querySelector('[data-holiday-chatwoot-launcher]'))
+        .not.toBeInTheDocument();
     } finally {
-      window.removeEventListener(CHATWOOT_OPEN_EVENT, onOpen);
+      vi.useRealTimers();
+    }
+  });
+
+  it('withholds the festive launcher while Chatwoot configuration is pending', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T08:00:00Z'));
+    try {
+      render(
+        <ChatwootWidget config={null} configPending>
+          <DeferredChatWidget holidayCampaignHref="/black-friday#wishes" />
+        </ChatwootWidget>
+      );
+
+      expect(screen.queryByRole('button', { name: 'Ask a question' }))
+        .not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Open AI chat assistant' }))
+        .not.toBeInTheDocument();
+      expect(document.querySelector('[data-holiday-chatwoot-launcher]'))
+        .not.toBeInTheDocument();
+    } finally {
       vi.useRealTimers();
     }
   });
@@ -136,13 +158,6 @@ describe('DeferredChatWidget', () => {
   });
 
   it('suppresses the AI launcher during SSR and while configured Chatwoot is loading, and falls back on SDK error', () => {
-    const chatwootConfig = {
-      platformOrigin: 'https://support.example.com',
-      storefrontOrigin: 'https://shop.example.com',
-      websiteToken: 'public-widget-token-123456',
-      storeSlug: 'shop',
-    };
-
     const ssrHtml = renderToString(
       <ChatwootWidget config={chatwootConfig}>
         <DeferredChatWidget />

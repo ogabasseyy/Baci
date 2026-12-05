@@ -13,12 +13,20 @@ jest.mock('@/components/ui/AppKeyboardAwareScrollView', () => ({
 jest.mock('./SantaSavingsLetter', () => ({ SantaSavingsLetter: () => null }));
 jest.mock('@/lib/santa-savings', () => ({ useSantaSavings: jest.fn() }));
 
-it('shows Savings information to a guest and preserves the exact login return', () => {
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-12-05T09:00:00Z'));
+  useUIStore.setState(useUIStore.getInitialState());
   jest.mocked(useSantaSavings).mockReturnValue({
     campaign: {},
     isAuthInitialized: true,
     merchantSlug: 'ogabassey',
   } as ReturnType<typeof useSantaSavings>);
+});
+
+afterEach(() => jest.useRealTimers());
+
+it('shows Savings information to a guest and preserves the exact login return', () => {
   render(<SantaSavingsScreen />);
 
   expect(screen.getByText(/7–25 December 2026/)).toBeTruthy();
@@ -33,4 +41,14 @@ it('shows Savings information to a guest and preserves the exact login return', 
     pathname: '/auth/login',
     params: { returnTo: '/wallet/savings/santa' },
   });
+});
+
+it('shows enrollment has ended on a saved guest link and keeps sign-in open', () => {
+  jest.setSystemTime(new Date('2026-12-25T23:00:00Z'));
+  render(<SantaSavingsScreen />);
+
+  expect(screen.getByText(/challenge has ended/i)).toBeTruthy();
+  expect(screen.queryByText(/check availability and join/i)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Ask a question' })).toBeTruthy();
 });

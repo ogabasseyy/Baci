@@ -2,7 +2,11 @@ import { NIGERIAN_STATES } from '@baci/shared/contracts';
 import { getLocationStateAliasCandidates } from '@baci/shared/lib/location-state-aliases';
 
 const CHECKOUT =
-  /\b(?:cart|checkout|payments?|paid|pay|cancel\w*|refund\w*|returns?|receipt|instal{1,2}ments?|add\s+(?:it|this|that|them|these|those|one))\b/i;
+  /\b(?:cart|checkout|payments?|paid|cancel\w*|refund\w*|returns?|receipt|instal{1,2}ments?|add\s+(?:it|this|that|them|these|those|one))\b/i;
+const PAYMENT_ACTION =
+  /\b(?:pay\s+(?:small\s+small|cash|now|later|upfront|online|(?:by|via|through|using|with)(?=\s+\S)|on\s+(?:delivery|pickup)|(?:the|my|your)\s+(?:balance|bill|invoice))|(?:can|could|may|should|how\s+(?:do|can|should))\s+(?:i|we)\s+pay(?=\s*(?:[?!.]|$)))\b/i;
+const STORE_WALLET =
+  /\b(?:you|(?:the|your)\s+store|ogabassey)\s+(?:accept|take|support)\s+(?:apple|google|samsung)\s+pay\b/i;
 const ORDER =
   /\b(?:(?:my|our|your|existing|previous|recent|current|cancelled|confirmed|pending|placed|place|track|check|find)\s+(?:(?:an?|the|my|your)\s+)?orders?|orders?\s+(?:number|reference|status|history|in\s+(?:my|your|the)\s+account)|order\s+(?:#\w+|\d+)|order\s+(?:me|it|this|that|one|an?)\b|(?:how\s+(?:do|can)|can|could)\s+(?:i|we)\s+order(?=\s*(?:[?!.]|$)))/i;
 const MONEY_TRANSFER =
@@ -26,6 +30,8 @@ const DELIVERY_SHORTHAND = new RegExp(
 export function hasOgabasseyTransactionalIntent(text: string): boolean {
   return [
     CHECKOUT,
+    PAYMENT_ACTION,
+    STORE_WALLET,
     ORDER,
     MONEY_TRANSFER,
     PRODUCT_EXCHANGE,

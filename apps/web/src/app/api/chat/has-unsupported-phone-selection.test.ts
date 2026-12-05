@@ -45,6 +45,11 @@ it.each([
   'An iPhone 15 with between 128 GB and 512 GB storage',
   'iPhone 15 with 128GB to 512GB storage',
   'iPhone 15 with 256GB or more',
+  'Show me an iPhone 15 with 128GB or larger',
+  'iPhone 15 128GB or greater',
+  'iPhone 15 with storage larger than 128 GB',
+  'iPhone 15 512GB or smaller',
+  'iPhone 15 128GB or bigger',
   'iPhone 15 256GB+',
 ])('keeps a storage threshold from becoming an exact choice: %s', (text) => {
   expect(parsePhoneOptions(text).storage).toEqual([]);

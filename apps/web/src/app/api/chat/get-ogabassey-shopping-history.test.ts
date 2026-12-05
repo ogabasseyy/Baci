@@ -41,3 +41,13 @@ it('retains a comparison after a question about a phone’s tracking features', 
   ];
   expect(getOgabasseyShoppingHistory(shopping)).toEqual(shopping);
 });
+
+it('retains the chosen phone after a wallet capability question', () => {
+  const shopping = [
+    { role: 'user' as const, content: 'I’m looking for a used iPhone 15.' },
+    { role: 'user' as const, content: 'Does it support Apple Pay?' },
+    { role: 'assistant' as const, content: 'This iPhone supports Apple Pay.' },
+    { role: 'user' as const, content: 'How much is it?' },
+  ];
+  expect(getOgabasseyShoppingHistory(shopping)).toEqual(shopping);
+});

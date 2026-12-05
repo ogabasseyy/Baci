@@ -10,6 +10,9 @@ it.each([
   'Which phone supports Microsoft Exchange?',
   'Does it work with a power bank?',
   'Does the iPhone support USB-C power delivery?',
+  'Does it support Apple Pay?',
+  'Can this phone use Google Pay?',
+  'Is tap to pay available on this phone?',
 ])('keeps product questions outside transaction handling: %s', (text) => {
   expect(hasOgabasseyTransactionalIntent(text)).toBe(false);
 });
@@ -26,6 +29,13 @@ it.each([
   'Can you track this order?',
   'Can I have the tracking number?',
   'Can I pay by bank transfer?',
+  'Can I pay cash?',
+  'Can I pay with my debit card?',
+  'Do you accept Apple Pay?',
+  'Can I use Google Pay at checkout?',
+  'How do I pay?',
+  'I want to pay now',
+  'Can I use Pay Small Small?',
   'I made a transfer.',
   'Where is my order?',
   'Can I exchange my iPhone?',

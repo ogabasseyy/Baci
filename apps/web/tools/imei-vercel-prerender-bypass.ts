@@ -18,8 +18,9 @@ const cookieBypass = {
 
 function withSessionBypass(config: Record<string, unknown>, path: string) {
   const { initialHeaders, experimentalBypassFor, fallback } = config;
-  // The pinned CLI serializes a FileFsRef. Build Output API authors can
-  // also provide the fallback as a relative file name.
+  // Vercel CLI 57's writeBuildResultV2 materializes every builder File variant
+  // and serializes the resulting FileFsRef. Handwritten Build Output API
+  // artifacts use a filename string. A null fallback has no materialized HTML.
   const hasFallback =
     (typeof fallback === 'string' && fallback.length > 0) ||
     (fallback !== null &&

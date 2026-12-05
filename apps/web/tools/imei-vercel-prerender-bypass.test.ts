@@ -37,7 +37,10 @@ const prerender = {
 };
 
 describe('Ogabassey IMEI Vercel prerender bypass', () => {
-  it('updates only the seven document artifacts and preserves framework behavior', () => {
+  it.each([
+    ['CLI file reference', prerender.fallback],
+    ['Build Output API filename', 'imei-check.prerender-fallback.html'],
+  ])('preserves framework behavior with a %s fallback', (_format, fallback) => {
     const output = mkdtempSync(join(tmpdir(), 'imei-vercel-'));
     const artifacts = documents.map((doc) =>
       join(output, 'functions', 'ogabassey.com', `${doc}.prerender-config.json`)
@@ -49,7 +52,8 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
       'imei-check.rsc.prerender-config.json'
     );
     try {
-      const original = JSON.stringify(prerender);
+      const config = { ...prerender, fallback };
+      const original = JSON.stringify(config);
       for (const path of [...artifacts, flight]) {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, original);
@@ -59,6 +63,16 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
       rmSync(lastArtifact);
       expect(() => configureImeiVercelPrerenderBypass(output)).toThrow(
         'ENOENT'
+      );
+      for (const path of artifacts.slice(0, -1)) {
+        expect(readFileSync(path, 'utf8')).toBe(original);
+      }
+      writeFileSync(
+        lastArtifact,
+        JSON.stringify({ ...config, fallback: null })
+      );
+      expect(() => configureImeiVercelPrerenderBypass(output)).toThrow(
+        'Unexpected Next.js prerender config shape'
       );
       for (const path of artifacts.slice(0, -1)) {
         expect(readFileSync(path, 'utf8')).toBe(original);
@@ -77,7 +91,7 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
         expect(config).toEqual(patched);
       }
       expect(patched).toMatchObject({
-        ...prerender,
+        ...config,
         experimentalBypassFor: [
           prerender.experimentalBypassFor[0],
           { type: 'header', key: 'cookie', value: expect.any(String) },

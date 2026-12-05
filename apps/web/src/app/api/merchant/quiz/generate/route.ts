@@ -76,7 +76,7 @@ async function handleGeneration(
         error:
           'The generated questions included an unsupported popularity or recency claim. Generate again or choose topics about how products work.',
       },
-      { status: 502 }
+      { status: 422 }
     );
   }
 

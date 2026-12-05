@@ -94,8 +94,6 @@ describe('QuizAdminClient', () => {
     });
     const user = userEvent.setup();
     render(<QuizAdminClient initialPrizeProducts={[prize]} />);
-    // Scheduled timing is the form default; this flow covers the immediate
-    // activation payload.
     await user.selectOptions(
       screen.getByRole('combobox', { name: 'Launch timing' }),
       'immediate'
@@ -130,7 +128,6 @@ describe('QuizAdminClient', () => {
     );
     expect(screen.getByText('Quiz launched')).toBeInTheDocument();
   });
-
   it('posts the configured maxAttempts when retries are enabled in test mode', async () => {
     mockApiPost.mockResolvedValueOnce(generated).mockResolvedValueOnce({
       event: { ...generated.event, status: 'active' },
@@ -244,17 +241,20 @@ describe('QuizAdminClient', () => {
     await waitFor(() => expect(mockApiPost).toHaveBeenCalledTimes(3));
     expect(mockApiPost.mock.calls[1]).toEqual(mockApiPost.mock.calls[2]);
   });
-  it('hides the previous launch control when regeneration fails', async () => {
-    mockApiPost.mockResolvedValueOnce(generated);
+  it.each([false, true])('fails safely (%s)', async (hasDraft) => {
     const user = userEvent.setup();
     render(<QuizAdminClient initialPrizeProducts={[prize]} />);
     const generate = screen.getByRole('button', { name: /generate draft/i });
-    await user.click(generate);
-    const launch = await screen.findByRole('button', { name: /launch quiz/i });
+    const launchButton = { name: /launch quiz/i };
+    if (hasDraft) {
+      mockApiPost.mockResolvedValueOnce(generated);
+      await user.click(generate);
+      await screen.findByRole('button', launchButton);
+    }
     mockApiPost.mockRejectedValueOnce(new Error('Generate again'));
     await user.click(generate);
     expect(await screen.findByText('Generate again')).toBeVisible();
-    expect(launch).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', launchButton)).not.toBeInTheDocument();
   });
   it('shows an initial prize inventory error only in the product picker', async () => {
     const user = userEvent.setup();

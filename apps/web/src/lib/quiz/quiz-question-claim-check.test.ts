@@ -19,10 +19,26 @@ describe('quiz question claim check', () => {
     expect(hasUnsupportedQuizQuestionClaim([stableQuestion])).toBe(false);
   });
 
+  it('accepts incidental time wording in a stable concept question', () => {
+    expect(
+      hasUnsupportedQuizQuestionClaim([
+        {
+          ...stableQuestion,
+          prompt: 'What does USB-C describe?',
+          explanation:
+            'USB-C describes a connector shape and is currently used by many devices.',
+        },
+      ])
+    ).toBe(false);
+  });
+
   it.each([
     { prompt: 'What was the most common phone resolution in 2023?' },
     { explanation: 'This was the most widely used resolution.' },
-    { options: [{ id: 'a', label: 'The latest iPhone' }] },
+    { options: [{ id: 'a', label: 'The top-selling iPhone' }] },
+    { prompt: 'Which is a popular phone among students?' },
+    { prompt: 'What connector does the current flagship use?' },
+    { explanation: 'This model was recently released.' },
   ])('flags unsupported claims in any displayed field', (changes) => {
     expect(
       hasUnsupportedQuizQuestionClaim([{ ...stableQuestion, ...changes }])

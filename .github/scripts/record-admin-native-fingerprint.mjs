@@ -18,7 +18,9 @@ if (!['ios', 'android'].includes(platform) || !output) {
 const root = process.cwd();
 const require = createRequire(pathToFileURL(join(root, 'package.json')));
 const { buildEasUpdateConfig } = require('./config/eas-update-config.js');
-const { resolveAppVersion } = require('./config/resolve-app-versions.js');
+const { resolveAppVersion, storeVersionMatchesBuildNumber } = require(
+  './config/resolve-app-versions.js',
+);
 const version = resolveAppVersion(process.env);
 const number =
   platform === 'ios'
@@ -35,7 +37,7 @@ if (
     'Fingerprint capture requires the production runtime and release build number.',
   );
 }
-if (!version.endsWith(`.${number}`)) {
+if (!storeVersionMatchesBuildNumber(version, number)) {
   fail(3, 'The store version patch must equal the release build number.');
 }
 

@@ -66,6 +66,7 @@ function fixture(t) {
     activeOta = false,
     token = true,
     liveBuild = 639,
+    duplicatePlayRows = false,
     platform = 'ios',
     candidate = git('rev-parse', 'HEAD'),
   } = {}) {
@@ -110,7 +111,9 @@ function fixture(t) {
         if (endpoint.pathname === '/rest/v1/mobile_release_gate' &&
             endpoint.searchParams.get('app') === 'eq.admin' &&
             endpoint.searchParams.get('platform') === 'eq.android') {
-          return Response.json([{ latest_live_build: ${liveBuild}, source: 'google_play_live_track_cron' }]);
+          if (endpoint.searchParams.get('limit') !== '2') throw new Error('Expected a bounded Play lookup');
+          const item = { latest_live_build: ${liveBuild}, source: 'google_play_live_track_cron' };
+          return Response.json(${duplicatePlayRows} ? [item, item] : [item]);
         }
         throw new Error('Unexpected store lookup');
       };
@@ -163,6 +166,7 @@ test('keeps the native path for missing config, stale store builds, and unverifi
     { candidate: 'b'.repeat(40) },
     { liveBuild: 640, platform: 'ios' },
     { liveBuild: 640, platform: 'android' },
+    { duplicatePlayRows: true, platform: 'android' },
   ])
     assert.equal(repo.run(options), 'eligible=false\n');
 });

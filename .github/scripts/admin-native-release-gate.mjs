@@ -5,6 +5,7 @@ import {
   ADMIN_IOS_BUNDLE_ID,
   EAS_UPDATE_URL,
 } from '../../apps/mobile-admin/config/eas-update-config.js';
+import { storeVersionMatchesBuildNumber } from '../../apps/mobile-admin/config/resolve-app-versions.js';
 import adminEasConfig from '../../apps/mobile-admin/eas.json' with { type: 'json' };
 import { parseStoreBaseline, plan } from './admin-release-plan.mjs';
 
@@ -125,8 +126,12 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
   const [, version, number] = build;
   // App Store lookup exposes the version only. The release workflows encode
   // the build number in the version patch to identify the exact public binary.
-  if (!version.endsWith(`.${number}`) || !runtime.startsWith(`${version}-`))
+  if (
+    !storeVersionMatchesBuildNumber(version, number) ||
+    !runtime.startsWith(`${version}-`)
+  ) {
     return false;
+  }
   const options = { redirect: 'error', signal: AbortSignal.timeout(10_000) };
 
   if (platform === 'ios') {
@@ -155,13 +160,17 @@ export async function isLiveStoreBuild(platform, { storeBuild, runtime }) {
     app: 'eq.admin',
     platform: 'eq.android',
     select: 'latest_live_build,source',
+    limit: '2',
   });
   const response = await fetch(endpoint, {
     ...options,
     headers: { apikey: key },
   });
   if (!response.ok) return false;
-  const [live] = await response.json();
+  // The primary key is (app, platform). Fail closed if that invariant changes.
+  const rows = await response.json();
+  if (!Array.isArray(rows) || rows.length !== 1) return false;
+  const [live] = rows;
   return (
     live?.latest_live_build === Number(number) &&
     ['google_play_live_track', 'google_play_live_track_cron'].includes(

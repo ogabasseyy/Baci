@@ -36,7 +36,10 @@ function fixture(t) {
   mkdirSync(module, { recursive: true });
   mkdirSync(join(cwd, 'config'));
   writeFileSync(join(cwd, 'node_modules/expo/package.json'), '{"name":"expo"}');
-  writeFileSync(join(cwd, 'config/resolve-app-versions.js'), `exports.resolveAppVersion = (env) => env.APP_VERSION;`);
+  writeFileSync(join(cwd, 'config/resolve-app-versions.js'), `
+    exports.resolveAppVersion = (env) => env.APP_VERSION;
+    exports.storeVersionMatchesBuildNumber = (version, number) => version.endsWith('.' + number);
+  `);
   writeFileSync(join(cwd, 'config/eas-update-config.js'), `
     exports.buildEasUpdateConfig = (env) => ({
       runtimeVersion: env.APP_VERSION + '-sdk58-rn0880',

@@ -46,6 +46,10 @@ Store an Expo publishing token as the GitHub Actions secret `ADMIN_EAS_UPDATE_TO
 
 Once a native release with a captured fingerprint is live and recorded, each eligible push to `main` can publish for iOS and Android independently. CI checks the cumulative source changes, confirms the public store baseline, and calculates the candidate's Expo fingerprint with the matching release version and native build inputs. When they match, CI exports one platform and publishes that exact export to the Expo production channel. It checks the returned update and the live bundle and asset hashes before skipping a native build.
 
+The export uses the release environment configured by GitHub. The environment hash is checked by the EAS publish child because that is where `--environment production` can load remote Expo variables and change the resolved configuration.
+
 CI reuses an identical export already live for this runtime. An unavailable or stale baseline, missing token, mismatched fingerprint, or unconfirmed update keeps the native path available. Release tags and manual native runs are unaffected. Look at **Admin Production OTA Gate** in the native release run for the decision.
+
+If Expo confirms an update and CI then detects a newer commit or cannot reconfirm store eligibility, the existing update stays live for its runtime. The next eligible release reconciles its own export. CI preserves the native fallback and avoids publishing an automatic rollback directive.
 
 If the verified store build already covers the candidate and Expo has no active OTA for its runtime, CI skips both release paths. An active OTA sends the candidate through the export and verification path so a revert back to the store binary's source can still reach users.

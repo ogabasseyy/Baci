@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -54,11 +54,13 @@ export function configureImeiVercelPrerenderBypass(outputDir: string) {
     return [configPath, withSessionBypass(config, path)] as const;
   });
   for (const [configPath, config] of configs) {
-    writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
-    const persisted = JSON.parse(readFileSync(configPath, 'utf8'));
+    const staged = `${configPath}.staged-${process.pid}`;
+    writeFileSync(staged, `${JSON.stringify(config, null, 2)}\n`);
+    const persisted = JSON.parse(readFileSync(staged, 'utf8'));
     if (!isDeepStrictEqual(persisted, config)) {
       throw new Error(`Could not verify the IMEI bypass in ${configPath}`);
     }
+    renameSync(staged, configPath);
   }
   return configs.length;
 }
@@ -85,8 +87,8 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
     };
 
     let cloudflare: string | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await delay(1_000 * attempt);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) await delay(2_000 * attempt);
       cloudflare = (await read(documentHeaders)).get('cf-cache-status');
       if (cloudflare === 'HIT') break;
     }

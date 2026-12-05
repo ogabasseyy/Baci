@@ -19,7 +19,6 @@ import {
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
-import { withTimeout } from '@/app/api/chat/route-helpers';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
@@ -28,8 +27,8 @@ import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projecti
 import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
-import { checkTenantRateLimit } from '@/lib/tenant-rate-limit';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 import { attachShoppingProductIds } from './attach-shopping-product-ids';
 import { buildCatalogShoppingState } from './build-catalog-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
@@ -107,31 +106,7 @@ export async function runPhoneShoppingTurn(input: {
   )
     return null;
   const paidBudget = hasContext
-    ? await withTimeout(
-        Promise.all([
-          checkTenantRateLimit(
-            'ekaette-phone-shopping:minute',
-            tenant.merchantId,
-            {
-              maxRequests: 30,
-              windowMs: 60_000,
-            }
-          ),
-          checkTenantRateLimit(
-            'ekaette-phone-shopping:hour',
-            tenant.merchantId,
-            {
-              maxRequests: 240,
-              windowMs: 3_600_000,
-            }
-          ),
-        ]),
-        900,
-        'Phone shopping budget lookup timed out'
-      ).then(
-        (verdicts) => verdicts.every((verdict) => verdict === 'allowed'),
-        () => false
-      )
+    ? await admitPaidPhoneShopping(tenant.merchantId)
     : false;
   if (signal.aborted) return null;
   const providerPlan = paidBudget

@@ -23,6 +23,7 @@ interface ChatMessageRowProps {
 function canOpenAssistantLink(value: string, source: boolean): boolean {
   if (source && isVerifiedChatSource(value)) return true;
   try {
+    // First-party search links carry the shopper's query in the URL.
     const url = new URL(value);
     return (
       url.protocol === 'https:' &&

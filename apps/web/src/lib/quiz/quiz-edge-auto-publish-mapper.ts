@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export interface UntypedSelectBuilder {
+  abortSignal(signal: AbortSignal): UntypedSelectBuilder;
   eq(column: string, value: unknown): UntypedSelectBuilder;
   in(column: string, values: readonly unknown[]): UntypedSelectBuilder;
   gt(column: string, value: unknown): UntypedSelectBuilder;

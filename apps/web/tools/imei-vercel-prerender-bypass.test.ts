@@ -67,15 +67,24 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
       for (const path of artifacts.slice(0, -1)) {
         expect(readFileSync(path, 'utf8')).toBe(original);
       }
-      writeFileSync(
-        lastArtifact,
-        JSON.stringify({ ...config, fallback: null })
-      );
-      expect(() => configureImeiVercelPrerenderBypass(output)).toThrow(
-        'Unexpected Next.js prerender config shape'
-      );
-      for (const path of artifacts.slice(0, -1)) {
-        expect(readFileSync(path, 'utf8')).toBe(original);
+      for (const invalidFallback of [
+        null,
+        '',
+        '  ',
+        { type: 'FileFsRef' },
+        { type: 'FileFsRef', fsPath: '' },
+        { type: 'FileFsRef', fsPath: '  ' },
+      ]) {
+        writeFileSync(
+          lastArtifact,
+          JSON.stringify({ ...config, fallback: invalidFallback })
+        );
+        expect(() => configureImeiVercelPrerenderBypass(output)).toThrow(
+          'Unexpected Next.js prerender config shape'
+        );
+        for (const path of artifacts.slice(0, -1)) {
+          expect(readFileSync(path, 'utf8')).toBe(original);
+        }
       }
       writeFileSync(lastArtifact, original);
 

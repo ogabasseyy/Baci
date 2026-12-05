@@ -22,14 +22,14 @@ function withSessionBypass(config: Record<string, unknown>, path: string) {
   // and serializes the resulting FileFsRef. Handwritten Build Output API
   // artifacts use a filename string. A null fallback has no materialized HTML.
   const hasFallback =
-    (typeof fallback === 'string' && fallback.length > 0) ||
+    (typeof fallback === 'string' && fallback.trim().length > 0) ||
     (fallback !== null &&
       typeof fallback === 'object' &&
       'type' in fallback &&
       fallback.type === 'FileFsRef' &&
       'fsPath' in fallback &&
       typeof fallback.fsPath === 'string' &&
-      fallback.fsPath.length > 0);
+      fallback.fsPath.trim().length > 0);
   if (
     !initialHeaders ||
     typeof initialHeaders !== 'object' ||

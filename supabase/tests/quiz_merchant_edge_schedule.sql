@@ -1,4 +1,5 @@
 BEGIN;
+SET LOCAL TIME ZONE 'Africa/Lagos';
 SET LOCAL session_replication_role = replica;
 
 INSERT INTO auth.users (id, email) VALUES
@@ -30,6 +31,13 @@ FROM (VALUES
   ('ce310000-0000-4000-8000-000000000024','ce310000-0000-4000-8000-000000000011','unapproved','Legacy unapproved','live',interval '-1 minute',false,1),
   ('ce310000-0000-4000-8000-000000000025','ce310000-0000-4000-8000-000000000012','other-merchant','Other merchant','live',interval '-1 minute',true,2)
 ) AS fixture(id, merchant_id, slug, title, mode, delta, approved, contract_version);
+
+UPDATE public.quiz_events
+SET backend_mode = 'edge_rooms',
+    edge_admission_enabled = true,
+    edge_admission_entrant_cap = 1,
+    time_zone = 'America/New_York'
+WHERE id = 'ce310000-0000-4000-8000-000000000022';
 
 SET LOCAL session_replication_role = origin;
 
@@ -64,11 +72,18 @@ BEGIN
     OR response#>>'{events,0,title}' IS DISTINCT FROM 'Newer approved'
     OR response#>>'{events,1,title}' IS DISTINCT FROM 'Older approved'
     OR response#>>'{events,1,status}' IS DISTINCT FROM 'finalizing'
-    OR response#>>'{events,0,backendMode}' IS DISTINCT FROM 'postgres'
+    OR response#>>'{events,0,backendMode}' IS DISTINCT FROM 'edge_rooms'
+    OR response#>'{events,0,edgeAdmissionEnabled}' IS DISTINCT FROM 'true'::jsonb
+    OR response#>>'{events,0,timeZone}' IS DISTINCT FROM 'America/New_York'
+    OR (response#>>'{events,0,startsAt}')::timestamptz IS DISTINCT FROM (now() - interval '1 minute')
+    OR (response#>>'{events,0,endsAt}')::timestamptz IS DISTINCT FROM (now() + interval '1 minute')
+    OR response#>>'{events,1,backendMode}' IS DISTINCT FROM 'postgres'
+    OR response#>>'{events,1,timeZone}' IS DISTINCT FROM 'Africa/Lagos'
+    OR (response->'events'->1) ? 'edgeAdmissionEnabled'
     OR EXISTS (
       SELECT 1 FROM jsonb_array_elements(response->'events') AS event(value)
       WHERE value ?| ARRAY[
-        'edgeAdmissionEnabled', 'settings', 'compliance_verified', 'complianceVerified',
+        'settings', 'compliance_verified', 'complianceVerified',
         'regulatory_basis', 'regulatoryBasis', 'regulatory_jurisdiction', 'regulatoryJurisdiction',
         'regulatory_evidence_ref', 'regulatoryEvidenceRef'
       ]

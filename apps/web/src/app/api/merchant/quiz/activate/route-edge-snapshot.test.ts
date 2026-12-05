@@ -181,7 +181,7 @@ describe('POST /api/merchant/quiz/activate edge snapshot scheduling', () => {
     expect((await POST(createActivationRequest())).status).toBe(200);
     await scheduled[0]?.();
     expect(mockLogWarning).toHaveBeenCalledWith({
-      event: 'quiz_edge_events_snapshot_activate_failed',
+      event: 'quiz_edge_events_snapshot_activate_error',
       merchantId: 'merchant-1',
       reason: 'snapshot_query_failed',
     });

@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
           reason = 'unexpected_error';
         }
         logger.warn({
-          event: 'quiz_edge_events_snapshot_activate_failed',
+          event: 'quiz_edge_events_snapshot_activate_error',
           merchantId: context.merchantId,
           reason: reason ?? 'unknown_failure',
         });

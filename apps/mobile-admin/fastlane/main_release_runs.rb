@@ -9,6 +9,8 @@ NATIVE_RELEASE_JOB = "Build IPA & Submit to App Store Connect"
 RELEASE_UPLOAD_STEP = "Fastlane release"
 OTA_CONFIRM_STEP = "Publish and confirm Expo production delivery"
 NO_CHANGES_STEP = "Verified no Admin changes"
+NATIVE_HOLD_CALLER = "validate-santa-holiday-native-hold"
+NATIVE_HOLD_VERIFY_STEP = "Verify the approved squash and its changed files"
 RELEASE_JOBS_PER_PAGE = 100
 RELEASE_RUNS_PER_PAGE = 100
 # How that workflow names a run's build: <major>.<minor>.<run number + offset>.
@@ -115,9 +117,18 @@ def intentionally_skipped_native_release?(run)
   native_jobs.any? &&
     native_jobs.all? { |job| job["conclusion"] == "skipped" } &&
     jobs.any? do |job|
-      job["conclusion"] == "success" && job.fetch("steps", []).any? do |step|
-        [OTA_CONFIRM_STEP, NO_CHANGES_STEP].include?(step["name"]) &&
-          step["conclusion"] == "success"
+      next false unless job["conclusion"] == "success"
+
+      skip_steps = [OTA_CONFIRM_STEP, NO_CHANGES_STEP]
+      # Match the reusable workflow's caller ID and verification step so edits
+      # to the child job's display name do not invalidate historical receipts.
+      if job["name"].to_s.start_with?("#{NATIVE_HOLD_CALLER} / ") &&
+          run["run_attempt"].is_a?(Integer) &&
+          job["run_attempt"] == run["run_attempt"]
+        skip_steps << NATIVE_HOLD_VERIFY_STEP
+      end
+      job.fetch("steps", []).any? do |step|
+        skip_steps.include?(step["name"]) && step["conclusion"] == "success"
       end
     end
 end

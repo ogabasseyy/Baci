@@ -109,7 +109,7 @@ jobs:
     runs-on: baci-android
     # Both Android releases and production share one four-core VPS.
     # A shared group is the only mutual exclusion GitHub offers; a waiting run
-    # replaces an older pending one, and refuse-superseded guards stale builds.
+    # replaces an older pending one. The Admin release guard checks main again.
     concurrency:
       group: production-prebuilt-deploy
       cancel-in-progress: false
@@ -126,8 +126,9 @@ jobs:
       - name: Refuse superseded main release before build
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
+          GITHUB_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/refuse-superseded-android-build.sh
+        run: bash .github/scripts/refuse-superseded-android-build.sh build
 
       - name: Pre-run cleanup of stale secrets
         run: |
@@ -394,7 +395,7 @@ jobs:
       - name: Guard Google Play upload against stale main builds
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: upload_guard
-        run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" upload-guard
+        run: bash .github/scripts/refuse-superseded-android-build.sh upload
         env:
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ github.token }}

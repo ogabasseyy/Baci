@@ -30,6 +30,7 @@ describe('catalog budget conversation topics', () => {
     'Show me options within my budget',
     'What about 256 GB within my budget?',
     'How about a cheaper one within my budget?',
+    'Show me more phones, same budget',
   ])('retains the phone budget for a referential follow-up: %s', (question) => {
     expect(
       resolveConversationBudgetLimit(

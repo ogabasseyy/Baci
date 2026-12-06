@@ -8,6 +8,26 @@ const categories = [
 ];
 
 describe('pending complete search after a more-options product switch', () => {
+  it('recognizes the saved ceiling for a request for more phones', () => {
+    expect(
+      interpretFastCatalogIntent(
+        ['Show me phones under ₦400,000', 'Show me more phones, same budget'],
+        categories,
+        'NGN'
+      )
+    ).toMatchObject({ kind: 'clarify', reason: 'more-results' });
+  });
+
+  it('requires a fresh budget if there is no matching shopping context', () => {
+    expect(
+      interpretFastCatalogIntent(
+        ['Show laptops under ₦1m', 'Show me more phones, same budget'],
+        categories,
+        'NGN'
+      )
+    ).toMatchObject({ kind: 'clarify', reason: 'more-needs-search' });
+  });
+
   it.each([
     ['More iPhones', 'iPhone 16', 'iPhone 15'],
     ['More iPhones', 'iPhone 16', 'Under 300k', 'iPhone 15'],

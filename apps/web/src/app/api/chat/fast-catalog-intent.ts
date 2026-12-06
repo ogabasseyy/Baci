@@ -195,8 +195,17 @@ export function interpretFastCatalogIntent(
     return { kind: 'clarify' };
   if (contextualBudget.ambiguousMax)
     return { kind: 'clarify', reason: 'max-budget' };
+  const priorBudgetLimit =
+    latestBudget.referencesPriorBudget || contextualBudget.referencesPriorBudget
+      ? resolveConversationBudgetLimit(
+          userMessages.map((content) => ({ role: 'user', content })),
+          currencyCode ?? 'NGN'
+        )
+      : undefined;
   if (continuation?.kind === 'more-results')
-    return { kind: 'clarify', reason: 'more-results' };
+    return latestBudget.referencesPriorBudget && !priorBudgetLimit
+      ? { kind: 'clarify', reason: 'more-needs-search' }
+      : { kind: 'clarify', reason: 'more-results' };
   const category = catalogLanguage.resolveCatalogCategory(text, categories);
   if (
     options.categoriesLoaded !== false &&
@@ -205,14 +214,7 @@ export function interpretFastCatalogIntent(
   )
     return { kind: 'clarify', reason: 'product-type' };
   const priceLimit =
-    latestBudget.price ??
-    contextualBudget.price ??
-    (contextualBudget.referencesPriorBudget
-      ? resolveConversationBudgetLimit(
-          userMessages.map((content) => ({ role: 'user', content })),
-          currencyCode ?? 'NGN'
-        )
-      : undefined);
+    latestBudget.price ?? contextualBudget.price ?? priorBudgetLimit;
   if (contextualBudget.referencesPriorBudget && !priceLimit)
     return { kind: 'clarify' };
   const wirelessEarbudsOnly =
@@ -266,10 +268,8 @@ export function interpretFastCatalogIntent(
   if (wifiOnly && !PHONE_SIGNAL.test(text))
     return { kind: 'clarify', reason: 'options' };
   const phoneCategoryIds = categories
-    .filter((candidate) =>
-      ['smartphones', 'mobile-phones', 'phones'].includes(
-        candidate.slug.toLowerCase()
-      )
+    .filter(({ slug }) =>
+      ['smartphones', 'mobile-phones', 'phones'].includes(slug.toLowerCase())
     )
     .map((candidate) => candidate.id);
   if (!category && categories.length > 0 && phoneCategoryIds.length === 0) {

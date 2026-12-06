@@ -48,7 +48,10 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
 
   it('falls back to Paystack DVA when opt-in flag is off and preserves existing active or received accounts', async () => {
     vi.stubEnv('OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED', '');
-    const call = (rpc: ReturnType<typeof vi.fn>) =>
+    type RpcFn = Parameters<
+      typeof provisionOgabasseyPiggyvestInvoiceAccount
+    >[0]['supabase']['rpc'];
+    const call = (rpc: RpcFn) =>
       provisionOgabasseyPiggyvestInvoiceAccount({
         supabase: { rpc },
         merchantId: OGABASSEY_MERCHANT_ID,

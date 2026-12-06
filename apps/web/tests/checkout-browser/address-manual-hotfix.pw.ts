@@ -83,7 +83,7 @@ for (const width of [390, 1440]) {
     ).toBeVisible();
     await expect(page.getByLabel('Delivery Address')).toBeHidden();
     await expect(
-      page.getByRole('radio', { name: /Paystack Popular/ })
+      page.getByRole('radio', { name: /Pay with Card Popular/ })
     ).toBeVisible();
   });
 }

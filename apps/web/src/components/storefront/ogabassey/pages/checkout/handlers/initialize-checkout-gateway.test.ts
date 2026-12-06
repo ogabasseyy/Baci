@@ -34,6 +34,29 @@ describe('initializeCheckoutGateway', () => {
         body: expect.stringContaining('"order_id":"order-1"'),
       })
     );
+    const body = JSON.parse(
+      (request as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]
+        ?.body as string
+    );
+    expect(body.channels).toEqual(['card']);
+  });
+
+  it('omits Paystack card-only channels for non-Paystack gateways', async () => {
+    const request = vi.fn(async () =>
+      response({ success: true, checkout_url: 'https://korapay.example' })
+    ) as unknown as typeof fetch;
+
+    await initializeCheckoutGateway({
+      ...options,
+      gateway: 'korapay',
+      request,
+    });
+
+    const body = JSON.parse(
+      (request as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]
+        ?.body as string
+    );
+    expect(body.channels).toBeUndefined();
   });
 
   it('initializes the saved bank-offer order through Paystack with CSRF', async () => {

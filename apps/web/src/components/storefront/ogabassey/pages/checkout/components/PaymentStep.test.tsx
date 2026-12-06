@@ -243,7 +243,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} />);
 
       // Assert
-      expect(screen.getByText('Paystack')).toBeInTheDocument();
+      expect(screen.getByText('Pay with Card')).toBeInTheDocument();
       expect(screen.getByTestId('paystack-logo')).toBeInTheDocument();
     });
 
@@ -253,7 +253,7 @@ describe('PaymentStep', () => {
 
       // Assert
       expect(
-        screen.queryByRole('radio', { name: /^bank transfer/i })
+        screen.queryByRole('radio', { name: /^pay with bank transfer/i })
       ).not.toBeInTheDocument();
     });
 
@@ -269,7 +269,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       expect(
-        screen.getByRole('radio', { name: /^bank transfer/i })
+        screen.getByRole('radio', { name: /^pay with bank transfer/i })
       ).toBeInTheDocument();
     });
 
@@ -280,7 +280,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} currency="GHS" />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
     });
 
     it('hides Bank Transfer on a non-NGN checkout even when DVA is enabled', () => {
@@ -300,7 +300,7 @@ describe('PaymentStep', () => {
 
       // Assert
       expect(
-        screen.queryByRole('radio', { name: /^bank transfer/i })
+        screen.queryByRole('radio', { name: /^pay with bank transfer/i })
       ).not.toBeInTheDocument();
     });
 
@@ -334,8 +334,8 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
-      expect(screen.queryByText('Bank Transfer')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Bank Transfer')).not.toBeInTheDocument();
     });
 
     it('hides Korapay when explicitly disabled in feature settings', () => {
@@ -360,8 +360,8 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
-      expect(screen.queryByText('Bank Transfer')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Bank Transfer')).not.toBeInTheDocument();
     });
 
     it('shows Pay with Crypto when Juicyway is enabled in feature settings', () => {
@@ -412,7 +412,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} setPaymentMethod={setPaymentMethod} />);
 
       // Act
-      const paystackLabel = screen.getByText('Paystack').closest('label');
+      const paystackLabel = screen.getByText('Pay with Card').closest('label');
       if (paystackLabel) fireEvent.click(paystackLabel);
 
       // Assert
@@ -437,7 +437,7 @@ describe('PaymentStep', () => {
       );
 
       // Act
-      fireEvent.click(screen.getByRole('radio', { name: /^bank transfer/i }));
+      fireEvent.click(screen.getByRole('radio', { name: /^pay with bank transfer/i }));
 
       // Assert
       expect(setPaymentMethod).toHaveBeenCalledWith('bank_transfer');
@@ -1270,7 +1270,7 @@ describe('PaymentStep', () => {
       );
 
       // Assert
-      const paystackLabel = screen.getByText('Paystack').closest('label');
+      const paystackLabel = screen.getByText('Pay with Card').closest('label');
       expect(paystackLabel?.className).toContain('border-store-primary');
       expect(paystackLabel?.className).toContain('bg-store-primary/5');
     });
@@ -1300,7 +1300,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={null} />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
     });
 
     it('handles undefined merchant gracefully', () => {
@@ -1308,7 +1308,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={undefined} />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
     });
 
     it('handles merchant with null feature_settings', () => {
@@ -1322,7 +1322,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.getByText('Paystack')).toBeInTheDocument();
+      expect(screen.getByText('Pay with Card')).toBeInTheDocument();
     });
 
     it('handles merchant with undefined feature_settings', () => {
@@ -1336,7 +1336,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.getByText('Paystack')).toBeInTheDocument();
+      expect(screen.getByText('Pay with Card')).toBeInTheDocument();
     });
 
     it('handles remainingAmount of 0', () => {

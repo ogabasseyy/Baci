@@ -52,6 +52,7 @@ export async function initializeCheckoutGateway({
   request,
 }: InitializeCheckoutGatewayOptions): Promise<InitializedCheckoutGatewayPayment> {
   const isBankOffer = order.payment_method === 'bank_card_offer';
+  const effectiveGateway = isBankOffer ? 'paystack' : gateway;
   const send = request ?? (isBankOffer ? fetchWithCsrf : fetch);
   const response = await send('/api/payments/initialize', {
     method: 'POST',
@@ -63,7 +64,8 @@ export async function initializeCheckoutGateway({
       customer_email: customerEmail,
       customer_name: customerName,
       customer_phone: customerPhone,
-      gateway: isBankOffer ? 'paystack' : gateway,
+      gateway: effectiveGateway,
+      ...(effectiveGateway === 'paystack' && { channels: ['card'] }),
       ...(isBankOffer && { payment_method: 'bank_card_offer' }),
       billing_address: billingAddress,
     }),

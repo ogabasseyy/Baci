@@ -106,7 +106,14 @@ BEGIN
       AND vi.sold_at IS NULL
       AND (
         (r.has_variants IS FALSE AND (pv.id = r.inventory_anchor_variant_id OR COALESCE(pv.is_inventory_anchor, false) IS TRUE))
-        OR (r.has_variants IS TRUE AND COALESCE(pv.is_inventory_anchor, false) IS FALSE)
+        OR (
+          r.has_variants IS TRUE
+          AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+          AND public.get_effective_inventory_tracking_policy(
+            r.inventory_tracking_policy,
+            pv.inventory_tracking_policy
+          ) IN ('serialized_strict', 'serialized_then_unlimited')
+        )
       )
     GROUP BY pv.product_id
   ),
@@ -125,7 +132,20 @@ BEGIN
           pv.inventory_tracking_policy
         ) = 'serialized_then_unlimited'
       ) AS any_then_unlimited,
-      COALESCE(SUM(GREATEST(COALESCE(pv.stock_quantity, 0), 0)), 0)::integer AS variant_count_stock
+      COALESCE(
+        SUM(
+          CASE
+            WHEN r.manage_stock IS TRUE
+              AND public.get_effective_inventory_tracking_policy(
+                r.inventory_tracking_policy,
+                pv.inventory_tracking_policy
+              ) NOT IN ('serialized_strict', 'serialized_then_unlimited')
+            THEN GREATEST(COALESCE(pv.stock_quantity, 0), 0)
+            ELSE 0
+          END
+        ),
+        0
+      )::integer AS variant_count_stock
     FROM public.product_variants AS pv
     JOIN requested AS r ON r.id = pv.product_id
     WHERE pv.merchant_id = p_merchant_id
@@ -184,23 +204,21 @@ BEGIN
           END,
         'availableStock',
           CASE
-            WHEN (
+            WHEN r.has_variants IS TRUE THEN
               CASE
-                WHEN r.has_variants IS FALSE THEN
-                  private.resolve_merchant_agent_effective_tracking(
-                    r.inventory_tracking_policy,
-                    a.anchor_policy,
-                    r.manage_stock
-                  )
-                WHEN COALESCE(vs.any_strict, false) THEN 'serialized_strict'
-                WHEN COALESCE(vs.any_then_unlimited, false) THEN 'serialized_then_unlimited'
-                WHEN r.manage_stock IS FALSE THEN 'unmanaged'
-                ELSE 'count'
+                WHEN COALESCE(vs.any_strict, false)
+                  OR COALESCE(vs.any_then_unlimited, false)
+                THEN COALESCE(uc.scoped_units, 0) + COALESCE(vs.variant_count_stock, 0)
+                WHEN r.manage_stock IS FALSE THEN NULL
+                ELSE COALESCE(vs.variant_count_stock, 0)
               END
+            WHEN private.resolve_merchant_agent_effective_tracking(
+              r.inventory_tracking_policy,
+              a.anchor_policy,
+              r.manage_stock
             ) IN ('serialized_strict', 'serialized_then_unlimited')
             THEN COALESCE(uc.scoped_units, 0)
             WHEN r.manage_stock IS FALSE THEN NULL
-            WHEN r.has_variants IS TRUE THEN COALESCE(vs.variant_count_stock, 0)
             ELSE COALESCE(r.stock_quantity, r.stock, 0)
           END,
         'totalMerchantUnits',
@@ -352,7 +370,14 @@ BEGIN
       AND vi.sold_at IS NULL
       AND (
         (c.has_variants IS FALSE AND (pv.id = c.inventory_anchor_variant_id OR COALESCE(pv.is_inventory_anchor, false) IS TRUE))
-        OR (c.has_variants IS TRUE AND COALESCE(pv.is_inventory_anchor, false) IS FALSE)
+        OR (
+          c.has_variants IS TRUE
+          AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+          AND public.get_effective_inventory_tracking_policy(
+            c.inventory_tracking_policy,
+            pv.inventory_tracking_policy
+          ) IN ('serialized_strict', 'serialized_then_unlimited')
+        )
       )
     GROUP BY pv.product_id
   ),
@@ -371,7 +396,20 @@ BEGIN
           pv.inventory_tracking_policy
         ) = 'serialized_then_unlimited'
       ) AS any_then_unlimited,
-      COALESCE(SUM(GREATEST(COALESCE(pv.stock_quantity, 0), 0)), 0)::integer AS variant_count_stock
+      COALESCE(
+        SUM(
+          CASE
+            WHEN c.manage_stock IS TRUE
+              AND public.get_effective_inventory_tracking_policy(
+                c.inventory_tracking_policy,
+                pv.inventory_tracking_policy
+              ) NOT IN ('serialized_strict', 'serialized_then_unlimited')
+            THEN GREATEST(COALESCE(pv.stock_quantity, 0), 0)
+            ELSE 0
+          END
+        ),
+        0
+      )::integer AS variant_count_stock
     FROM public.product_variants AS pv
     JOIN candidates AS c ON c.id = pv.product_id
     WHERE pv.merchant_id = p_merchant_id
@@ -419,6 +457,12 @@ BEGIN
     SELECT
       e.*,
       CASE
+        WHEN e.has_variants IS TRUE THEN
+          CASE
+            WHEN e.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
+            THEN e.scoped_units + e.count_stock
+            ELSE e.count_stock
+          END
         WHEN e.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
         THEN e.scoped_units
         ELSE e.count_stock
@@ -438,6 +482,12 @@ BEGIN
     WHERE e.tracking_mode <> 'unmanaged'
       AND (
         CASE
+          WHEN e.has_variants IS TRUE THEN
+            CASE
+              WHEN e.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
+              THEN e.scoped_units + e.count_stock
+              ELSE e.count_stock
+            END
           WHEN e.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
           THEN e.scoped_units
           ELSE e.count_stock
@@ -566,7 +616,14 @@ BEGIN
       AND vi.sold_at IS NULL
       AND (
         (c.has_variants IS FALSE AND (pv.id = c.inventory_anchor_variant_id OR COALESCE(pv.is_inventory_anchor, false) IS TRUE))
-        OR (c.has_variants IS TRUE AND COALESCE(pv.is_inventory_anchor, false) IS FALSE)
+        OR (
+          c.has_variants IS TRUE
+          AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+          AND public.get_effective_inventory_tracking_policy(
+            c.inventory_tracking_policy,
+            pv.inventory_tracking_policy
+          ) IN ('serialized_strict', 'serialized_then_unlimited')
+        )
       )
     GROUP BY pv.product_id
   ),
@@ -585,7 +642,20 @@ BEGIN
           pv.inventory_tracking_policy
         ) = 'serialized_then_unlimited'
       ) AS any_then_unlimited,
-      COALESCE(SUM(GREATEST(COALESCE(pv.stock_quantity, 0), 0)), 0)::integer AS variant_count_stock
+      COALESCE(
+        SUM(
+          CASE
+            WHEN c.manage_stock IS TRUE
+              AND public.get_effective_inventory_tracking_policy(
+                c.inventory_tracking_policy,
+                pv.inventory_tracking_policy
+              ) NOT IN ('serialized_strict', 'serialized_then_unlimited')
+            THEN GREATEST(COALESCE(pv.stock_quantity, 0), 0)
+            ELSE 0
+          END
+        ),
+        0
+      )::integer AS variant_count_stock
     FROM public.product_variants AS pv
     JOIN candidates AS c ON c.id = pv.product_id
     WHERE pv.merchant_id = p_merchant_id
@@ -597,10 +667,14 @@ BEGIN
       c.name,
       c.updated_at,
       CASE
-        WHEN tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
+        WHEN c.has_variants IS TRUE THEN
+          CASE
+            WHEN tm.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
+            THEN COALESCE(uc.scoped_units, 0) + COALESCE(vs.variant_count_stock, 0)
+            ELSE COALESCE(vs.variant_count_stock, 0)
+          END
+        WHEN tm.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
         THEN COALESCE(uc.scoped_units, 0)
-        WHEN c.has_variants IS TRUE
-        THEN COALESCE(vs.variant_count_stock, 0)
         ELSE COALESCE(c.stock_quantity, c.stock, 0)
       END AS available_stock
     FROM candidates AS c
@@ -625,10 +699,14 @@ BEGIN
     WHERE tm.tracking_mode <> 'unmanaged'
       AND (
         CASE
+          WHEN c.has_variants IS TRUE THEN
+            CASE
+              WHEN tm.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
+              THEN COALESCE(uc.scoped_units, 0) + COALESCE(vs.variant_count_stock, 0)
+              ELSE COALESCE(vs.variant_count_stock, 0)
+            END
           WHEN tm.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
           THEN COALESCE(uc.scoped_units, 0)
-          WHEN c.has_variants IS TRUE
-          THEN COALESCE(vs.variant_count_stock, 0)
           ELSE COALESCE(c.stock_quantity, c.stock, 0)
         END
       ) <= c.low_stock_threshold

@@ -5,6 +5,7 @@ const STOREFRONT_NATIVE_PATHS = [
   { pathPrefix: '/category/' },
   { path: '/receipts' },
   { pathPrefix: '/receipts/claim/' },
+  { pathPrefix: '/pay-for-me/' },
   { path: '/account' },
   { pathPrefix: '/account/' },
   { path: '/cart' },

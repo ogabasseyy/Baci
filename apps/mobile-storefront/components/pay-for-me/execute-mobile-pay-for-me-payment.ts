@@ -70,7 +70,7 @@ export async function executeMobilePayForMeSubmit(params: {
     const baseUrl = buildPayForMeUrl({
       token: data.token,
       origin: resolveMobileStorefrontOrigin(),
-    });
+    }).replace('/pay-for-me/', '/pay-for-me-web/');
     await WebBrowser.openBrowserAsync(`${baseUrl}?method=credit_direct`);
     onRefresh();
     return { kind: 'refreshed' };

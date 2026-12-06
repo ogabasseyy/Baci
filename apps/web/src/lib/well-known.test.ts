@@ -142,7 +142,9 @@ describe('buildAssetLinks', () => {
 
     expect(components).not.toContainEqual({ '/': '/blog/*' });
     expect(components).not.toContainEqual({ '/': '/products/*' });
+    expect(components).not.toContainEqual({ '/': '/pay-for-me-web/*' });
     expect(components).toContainEqual({ '/': '/product/*' });
+    expect(components).toContainEqual({ '/': '/pay-for-me/*' });
   });
 
   it('returns admin entry without relation_extensions', () => {
@@ -215,7 +217,9 @@ describe('buildAASA', () => {
 
     expect(components).not.toContainEqual({ '/': '/blog/*' });
     expect(components).not.toContainEqual({ '/': '/products/*' });
+    expect(components).not.toContainEqual({ '/': '/pay-for-me-web/*' });
     expect(components).toContainEqual({ '/': '/product/*' });
+    expect(components).toContainEqual({ '/': '/pay-for-me/*' });
   });
 
   it('includes Apple Team ID in appIDs', () => {

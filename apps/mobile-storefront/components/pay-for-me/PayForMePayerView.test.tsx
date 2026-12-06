@@ -141,13 +141,13 @@ describe('PayForMePayerView', () => {
       });
     });
 
-    // Credit Direct opens the web checkout flow with ?method=credit_direct and refreshes on return.
+    // Credit Direct opens the browser-only web handoff path with ?method=credit_direct and refreshes on return.
     fireEvent.press(screen.getByText('Credit Direct'));
     fireEvent.press(screen.getByTestId('pfm-submit-button'));
     await waitFor(() => {
       expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
         expect.stringContaining(
-          '/pay-for-me/pfm_0123456789abcdef0123456789abcdef?method=credit_direct'
+          '/pay-for-me-web/pfm_0123456789abcdef0123456789abcdef?method=credit_direct'
         )
       );
       expect(onRefresh).toHaveBeenCalled();

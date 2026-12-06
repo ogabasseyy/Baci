@@ -1082,7 +1082,8 @@ BEGIN
   END IF;
 
   -- Block any new payment rail while an active DVA provisioning lease, a live
-  -- bank-transfer DVA, or a pending crypto deposit address exists on this order.
+  -- bank-transfer DVA, or a pending crypto deposit address exists on this order;
+  -- also reject starting a Juicyway crypto session while any card payment is pending.
   IF (
     v_link.dva_provisioning_started_at IS NOT NULL
     AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
@@ -1105,6 +1106,16 @@ BEGIN
       AND t.status = 'pending'
       AND t.gateway_reference IS DISTINCT FROM v_reference
       AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
+  ) OR (
+    v_gateway = 'juicyway'
+    AND EXISTS (
+      SELECT 1
+      FROM public.transactions t
+      WHERE t.order_id = v_order.id
+        AND t.transaction_type = 'payment'
+        AND t.status IN ('pending', 'completed')
+        AND t.gateway_reference IS DISTINCT FROM v_reference
+    )
   ) THEN
     RAISE EXCEPTION 'transfer_instructions_active';
   END IF;
@@ -1512,6 +1523,11 @@ BEGIN
   END IF;
 
   PERFORM pg_catalog.set_config('baci.paystack_dva_reservation_verified', 'on', true);
+  PERFORM pg_catalog.set_config(
+    'baci.paystack_dva_assignment_email',
+    pg_catalog.lower(pg_catalog.btrim(COALESCE(p_payer_email, ''))),
+    true
+  );
 
   v_result := public.reserve_paystack_order_payment_account(
     v_link.order_id,
@@ -1521,6 +1537,9 @@ BEGIN
     p_assigned_at,
     p_expires_at
   );
+
+  PERFORM pg_catalog.set_config('baci.paystack_dva_assignment_email', '', true);
+  PERFORM pg_catalog.set_config('baci.paystack_dva_reservation_verified', '', true);
 
   UPDATE public.pay_for_me_links l
   SET
@@ -2851,6 +2870,28 @@ BEGIN
   UPDATE public.credit_direct_checkout_tokens$pfm_cd$
   );
 
+  EXECUTE v_updated;
+
+  -- 13f. Persist the proof-validated Pay-for-Me payer email on order_payment_accounts
+  -- so Paystack DVA webhook matching (matchPaystackDvaCandidates) matches the actual
+  -- payer's transfer without mutating orders.customer_email.
+  v_def := pg_catalog.pg_get_functiondef('public.snapshot_paystack_order_alias_email()'::regprocedure);
+  v_needle := 'IF NEW.assignment_customer_email IS NOT NULL THEN';
+  v_occurrences := (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_needle, ''))) / pg_catalog.length(v_needle);
+  IF v_occurrences <> 1 THEN
+    RAISE EXCEPTION 'Unexpected snapshot_paystack_order_alias_email needle count: %', v_occurrences;
+  END IF;
+  v_updated := pg_catalog.replace(
+    v_def,
+    v_needle,
+    $pfm_email$IF pg_catalog.current_setting('baci.paystack_dva_reservation_verified', true) = 'on'
+     AND NULLIF(pg_catalog.lower(pg_catalog.btrim(COALESCE(pg_catalog.current_setting('baci.paystack_dva_assignment_email', true), ''))), '') IS NOT NULL THEN
+    NEW.assignment_customer_email := pg_catalog.lower(pg_catalog.btrim(pg_catalog.current_setting('baci.paystack_dva_assignment_email', true)));
+    NEW.assignment_customer_email_source := 'pay_for_me_payer';
+    RETURN NEW;
+  END IF;
+  IF NEW.assignment_customer_email IS NOT NULL THEN$pfm_email$
+  );
   EXECUTE v_updated;
 END;
 $pay_for_me_oxygen_patch$;

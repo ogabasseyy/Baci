@@ -66,6 +66,9 @@ DECLARE
   v_dva_sig text;
   v_dva_proof jsonb;
   v_dva_status text;
+  v_dva_email text;
+  v_dva_email_source text;
+  v_order_email text;
   v_snap record;
   v_cd_token record;
   v_cd_ok boolean;
@@ -359,6 +362,38 @@ BEGIN
       RAISE EXCEPTION 'Expected ineligible DVA reservation while pending card tx exists, got %', v_dva_status;
     END IF;
 
+    -- Reverse-order mutual exclusion: pending card tx MUST ALSO reject starting a Juicyway crypto session.
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_full_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'juicyway' || E'\n' || 'BAC-PFM-CARD-BLOCKS-CRYPTO-001'
+        || E'\n' || '150000.00' || E'\n' || 'NGN'
+        || E'\n' || '2000.00' || E'\n' || '148000.00'
+        || E'\n' || '9500' || E'\n' || 'USDT' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+    BEGIN
+      PERFORM public.create_pay_for_me_payment_transaction(
+        v_slug, v_link_full.token, 150000, 'NGN', 'juicyway', 'BAC-PFM-CARD-BLOCKS-CRYPTO-001',
+        2000, 148000, 'payer@pfm.test', 'Tunde', 'jw_blocked',
+        jsonb_build_object('juicyway_expected_amount', 9500, 'juicyway_expected_currency', 'USDT'),
+        v_tx_proof
+      );
+      RAISE EXCEPTION 'Juicyway crypto session was accepted while a pending card tx existed';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'transfer_instructions_active' THEN RAISE; END IF;
+    END;
+
     -- Clean Pay for Me order: DVA provisioning claim rejects forged proof, blocks concurrent card tx during lease, serializes concurrent claims, and returns existing DVA after insert.
     SELECT * INTO v_link_dva
     FROM public.create_storefront_pay_for_me_link(
@@ -485,6 +520,25 @@ BEGIN
     );
     IF v_dva_status <> 'inserted' THEN
       RAISE EXCEPTION 'Expected inserted DVA reservation, got %', v_dva_status;
+    END IF;
+
+    -- DVA assignment snapshot MUST store the proof-validated payer email for webhook matching
+    -- while keeping orders.customer_email bound to the original requester.
+    SELECT opa.assignment_customer_email, opa.assignment_customer_email_source
+    INTO v_dva_email, v_dva_email_source
+    FROM public.order_payment_accounts opa
+    WHERE opa.order_id = v_order_dva_id
+      AND opa.provider = 'paystack'
+      AND opa.account_number = '9900112233'
+    ORDER BY opa.created_at DESC
+    LIMIT 1;
+    SELECT o.customer_email INTO v_order_email
+    FROM public.orders o WHERE o.id = v_order_dva_id;
+    IF v_dva_email IS DISTINCT FROM 'payer@pfm.test'
+       OR v_dva_email_source IS DISTINCT FROM 'pay_for_me_payer'
+       OR v_order_email IS DISTINCT FROM 'requester@pfm.test' THEN
+      RAISE EXCEPTION 'Paystack DVA snapshot email mismatch (got email=%, source=%, order_email=%)',
+        v_dva_email, v_dva_email_source, v_order_email;
     END IF;
 
     -- Subsequent claim immediately returns the single persisted account.

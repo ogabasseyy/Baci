@@ -30,7 +30,13 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
       fullMethods.push('bank_transfer');
     }
     if (capabilities.korapay_enabled) fullMethods.push('korapay');
-    if (isNgn && capabilities.juicyway_enabled) fullMethods.push('juicyway');
+    if (
+      isNgn &&
+      capabilities.juicyway_enabled &&
+      (!data.has_gateway_attempt || Boolean(data.pending_crypto_payment))
+    ) {
+      fullMethods.push('juicyway');
+    }
   }
 
   const installmentMethods: Array<'oxygen' | 'credit_direct'> = [];

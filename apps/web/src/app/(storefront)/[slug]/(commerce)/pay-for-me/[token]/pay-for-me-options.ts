@@ -35,17 +35,13 @@ export function resolvePayForMeOptions(
     data.payment_status === 'bnpl_pending';
 
   if (!data.oxygen_claimed && !creditDirectActive) {
-    if (
+    const paystackReady =
       isNgn &&
       capabilities.paystack_enabled &&
-      capabilities.paystack_subaccount_configured
-    ) {
-      fullMethods.push('paystack');
-    }
+      capabilities.paystack_subaccount_configured;
+    if (paystackReady) fullMethods.push('paystack');
     if (
-      isNgn &&
-      capabilities.paystack_enabled &&
-      capabilities.paystack_subaccount_configured &&
+      paystackReady &&
       capabilities.wallet_paystack_dva_enabled &&
       data.retained_shipping_kobo === 0 &&
       (!data.has_gateway_attempt || Boolean(data.virtual_account))
@@ -53,7 +49,13 @@ export function resolvePayForMeOptions(
       fullMethods.push('bank_transfer');
     }
     if (capabilities.korapay_enabled) fullMethods.push('korapay');
-    if (isNgn && capabilities.juicyway_enabled) fullMethods.push('juicyway');
+    if (
+      isNgn &&
+      capabilities.juicyway_enabled &&
+      (!data.has_gateway_attempt || Boolean(data.pending_crypto_payment))
+    ) {
+      fullMethods.push('juicyway');
+    }
   }
 
   const installmentMethods: PayForMeInstallmentMethod[] = [];

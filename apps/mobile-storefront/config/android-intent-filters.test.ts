@@ -20,6 +20,10 @@ describe('buildStorefrontAndroidIntentFilters', () => {
           host: 'ogabassey.usebaci.com',
           pathPrefix: '/category/',
         }),
+        expect.objectContaining({
+          host: 'ogabassey.com',
+          pathPrefix: '/pay-for-me/',
+        }),
         expect.objectContaining({ host: 'ogabassey.com', path: '/cart' }),
         expect.objectContaining({ host: 'ogabassey.usebaci.com', path: '/' }),
       ])
@@ -28,6 +32,7 @@ describe('buildStorefrontAndroidIntentFilters', () => {
       expect.arrayContaining([
         expect.objectContaining({ pathPrefix: '/' }),
         expect.objectContaining({ pathPrefix: '/blog/' }),
+        expect.objectContaining({ pathPrefix: '/pay-for-me-web/' }),
       ])
     );
   });

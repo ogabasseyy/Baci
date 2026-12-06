@@ -96,6 +96,14 @@ export function checkPayForMePreProviderGuards(
     );
   }
 
+  if (gateway === 'juicyway' && context.has_gateway_attempt) {
+    return errorJson(
+      'A card payment attempt is already in progress for this order. Complete it instead of starting a crypto transfer.',
+      'TRANSFER_INSTRUCTIONS_ACTIVE',
+      409
+    );
+  }
+
   return null;
 }
 

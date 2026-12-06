@@ -9,6 +9,7 @@
 export const SENSITIVE_PATH_PREFIXES = [
   '/receipts/claim/',
   '/pay-for-me/',
+  '/pay-for-me-web/',
 ] as const;
 
 export const PATH_TOKEN_PLACEHOLDER = '[redacted]';

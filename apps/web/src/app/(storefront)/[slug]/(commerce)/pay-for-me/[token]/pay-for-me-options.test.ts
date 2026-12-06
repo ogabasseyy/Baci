@@ -189,6 +189,7 @@ describe('resolvePayForMeOptions', () => {
     );
     expect(withGatewayAttempt.installmentMethods).toEqual([]);
     expect(withGatewayAttempt.fullMethods).not.toContain('bank_transfer');
+    expect(withGatewayAttempt.fullMethods).not.toContain('juicyway');
   });
 });
 

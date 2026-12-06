@@ -66,7 +66,8 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         deps,
         tracked.offer,
         tracked.before,
-        recovered
+        recovered,
+        operationId
       );
       return;
     }
@@ -80,7 +81,8 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
           deps,
           persisted.meta,
           persisted.before,
-          recovered
+          recovered,
+          operationId
         );
         return;
       }
@@ -98,41 +100,65 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
       await acceptRecovered(pending, recovered, fallbackAccept);
       return true;
     } catch (error) {
-      if (!(error instanceof NativeCartError) || error.indeterminate) {
+      if (!(error instanceof NativeCartError) || error.indeterminate)
         throw error;
-      }
       if (error.code === 'version_conflict') {
         const cleanup = extractPersistedSantaCleanup(pending.body);
         if (!cleanup) throw error;
         await resumeSantaCleanupAfterConflict(deps, cleanup, error);
         return true;
       }
-      if (error.code === 'invalid_item') {
-        const add = extractPersistedExclusiveAdd(
-          pending.body,
-          deps.merchantId ?? ''
-        );
-        if (add && isExclusiveOfferExpired(add.meta.expiresAt)) {
-          exclusiveAddTracker.clear(pending.operationId);
-          return !(await reconcileExpiredExclusiveAdd(
-            deps,
-            pending.operationId,
-            add.meta,
-            add.before
-          ));
-        }
+      const add =
+        error.code === 'invalid_item'
+          ? extractPersistedExclusiveAdd(pending.body, deps.merchantId ?? '')
+          : null;
+      if (add && isExclusiveOfferExpired(add.meta.expiresAt)) {
+        exclusiveAddTracker.clear(pending.operationId);
+        return !(await reconcileExpiredExclusiveAdd(
+          deps,
+          pending.operationId,
+          add.meta,
+          add.before
+        ));
       }
       throw error;
+    }
+  }
+
+  async function writeClear(current: CartSnapshot): Promise<void> {
+    let active = current;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await deps.accept(
+          await deps.coordinator.command(active.cartId, {
+            operationId: deps.newOperationId(),
+            expectedVersion: active.version,
+            command: { type: 'clear' },
+          })
+        );
+        return;
+      } catch (error) {
+        if (error instanceof NativeCartError && error.code === 'cart_locked') {
+          await deps.refresh();
+          if (deps.getTerminal()) return;
+          throw error;
+        }
+        if (
+          attempt > 0 ||
+          !(error instanceof NativeCartError) ||
+          error.code !== 'version_conflict'
+        )
+          throw error;
+        await deps.refresh();
+        active = await deps.ensureCart();
+      }
     }
   }
 
   async function write(action: SharedCartWrite): Promise<void> {
     if (action.type === 'legacy_restore' || action.type === 'legacy_generation')
       return;
-    if (action.type === 'legacy_reprice') {
-      await deps.refresh();
-      return;
-    }
+    if (action.type === 'legacy_reprice') return deps.refresh();
     let current = await deps.ensureCart();
     deps.status('pending');
     const command = nativeWriteCommand(
@@ -140,57 +166,23 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
       current,
       deps.pinnedSantaLineIds
     );
-    if (!command) {
-      deps.status('ready');
-      return;
-    }
-    if (action.type === 'clear') {
-      for (let attempt = 0; ; attempt += 1) {
-        try {
-          await deps.accept(
-            await deps.coordinator.command(current.cartId, {
-              operationId: deps.newOperationId(),
-              expectedVersion: current.version,
-              command,
-            })
-          );
-          return;
-        } catch (error) {
-          if (
-            error instanceof NativeCartError &&
-            error.code === 'cart_locked'
-          ) {
-            await deps.refresh();
-            if (deps.getTerminal()) return;
-            throw error;
-          }
-          if (
-            attempt > 0 ||
-            !(error instanceof NativeCartError) ||
-            error.code !== 'version_conflict'
-          )
-            throw error;
-          await deps.refresh();
-          current = await deps.ensureCart();
-        }
-      }
-    }
+    if (!command) return deps.status('ready');
+    if (action.type === 'clear') return writeClear(current);
     const exclusiveAdd =
       action.type === 'add' && action.exclusiveOffer
-        ? {
-            item: action.item,
-            currency: action.exclusiveOffer.currency,
-            expiresAt: action.exclusiveOffer.expiresAt,
-          }
+        ? { item: action.item, ...action.exclusiveOffer }
         : undefined;
     let conflictAttempt = 0;
     let transientAttempt = 0;
     let recoveringPending = false;
     let activeOpId: string | null = null;
     const clearTracked = () => {
-      if (!activeOpId) return;
-      exclusiveAddTracker.clear(activeOpId);
-      activeOpId = null;
+      const opId = activeOpId;
+      if (activeOpId) {
+        exclusiveAddTracker.clear(activeOpId);
+        activeOpId = null;
+      }
+      return opId ?? undefined;
     };
     for (;;) {
       let next: CartSnapshot | null | undefined;
@@ -247,12 +239,19 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         current = await deps.ensureCart();
         continue;
       }
-      clearTracked();
+      const settledOpId = clearTracked();
       // Cleanup uses its own version fence; never retry the add.
       if (exclusiveAdd) {
         if (next) {
-          await acceptExclusiveSantaAdd(deps, exclusiveAdd, current, next);
+          await acceptExclusiveSantaAdd(
+            deps,
+            exclusiveAdd,
+            current,
+            next,
+            settledOpId
+          );
         } else if (recoveringPending) {
+          if (settledOpId) await deps.coordinator.clearPending?.(settledOpId);
           await deps.refresh();
           throw new NativeCartError('invalid_item');
         }

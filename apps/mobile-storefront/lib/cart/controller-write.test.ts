@@ -147,11 +147,15 @@ describe('createNativeCartWrite', () => {
     });
 
     expect(command).toHaveBeenCalledTimes(2);
-    expect(command).toHaveBeenLastCalledWith('cart-1', {
-      expectedVersion: 4,
-      operationId: 'offer-remove',
-      command: { type: 'remove', lineId: 'offer-line' },
-    });
+    expect(command).toHaveBeenLastCalledWith(
+      'cart-1',
+      {
+        expectedVersion: 4,
+        operationId: 'offer-remove',
+        command: { type: 'remove', lineId: 'offer-line' },
+      },
+      { replaceOperationId: 'offer-add' }
+    );
     if (concurrentEdit) {
       expect(deps.refresh).toHaveBeenCalledTimes(1);
       expect(deps.accept).not.toHaveBeenCalled();
@@ -931,7 +935,8 @@ describe('createNativeCartWrite', () => {
       expect.objectContaining({
         expectedVersion: 4,
         command: { type: 'remove', lineId: 'offer-line' },
-      })
+      }),
+      { replaceOperationId: 'cold-op' }
     );
     expect(deps.accept).toHaveBeenCalledWith(restored);
     expect(fallbackAccept).not.toHaveBeenCalled();

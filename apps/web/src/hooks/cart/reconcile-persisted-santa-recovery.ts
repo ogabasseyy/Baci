@@ -23,8 +23,27 @@ import {
 import { MAX_CONFLICT_ATTEMPTS } from './shared-cart-display';
 import { isTerminalCart } from './shared-cart-queue';
 
+const SENT_IN_FLIGHT_GRACE_MS = 60_000;
+
 function sameCart(left: CartSnapshot, right: CartSnapshot) {
   return left.cartId === right.cartId && left.merchantId === right.merchantId;
+}
+
+function isSentFenceExpired(
+  record: PersistedWebSantaSent,
+  now = Date.now()
+): boolean {
+  const offerExpiresAt = Date.parse(record.offer.expiresAt);
+  if (
+    Number.isFinite(offerExpiresAt) &&
+    now > offerExpiresAt + SENT_IN_FLIGHT_GRACE_MS
+  ) {
+    return true;
+  }
+  return (
+    typeof record.sentAt === 'number' &&
+    now > record.sentAt + SENT_IN_FLIGHT_GRACE_MS
+  );
 }
 
 async function runPersistedCleanup(
@@ -217,7 +236,13 @@ export async function reconcilePersistedWebSantaRecoveries(
       continue;
     }
     if (record.kind === 'sent') {
-      if (current.version <= record.before.version) continue;
+      if (current.version < record.before.version) continue;
+      if (current.version === record.before.version) {
+        if (isSentFenceExpired(record)) {
+          clearPersistedWebSantaRecovery(merchantSlug, record.operationId);
+        }
+        continue;
+      }
       const added = findOwnAddedLine(
         current,
         record.offer.productId,

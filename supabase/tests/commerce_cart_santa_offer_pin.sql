@@ -69,7 +69,7 @@ BEGIN
     )),
     'NGN'
   );
-  IF v_res ->> 'ok' <> 'false' OR v_res ->> 'code' <> 'invalid_item' THEN
+  IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'create with isSantaOffer quantity 2 must fail invalid_item: %', v_res;
   END IF;
 
@@ -98,7 +98,7 @@ BEGIN
     'quantity', 2,
     'isSantaOffer', true
   ));
-  IF v_res ->> 'ok' <> 'false' OR v_res ->> 'code' <> 'invalid_item' THEN
+  IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'add with isSantaOffer quantity 2 must fail invalid_item: %', v_res;
   END IF;
 
@@ -120,7 +120,7 @@ BEGIN
     'lineId', v_line,
     'quantity', 2
   ));
-  IF v_res ->> 'ok' <> 'false' OR v_res ->> 'code' <> 'invalid_item' THEN
+  IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'set_quantity > 1 on Santa line must fail invalid_item: %', v_res;
   END IF;
 
@@ -131,7 +131,7 @@ BEGIN
     'quantity', 1,
     'isSantaOffer', true
   ));
-  IF v_res ->> 'ok' <> 'false' OR v_res ->> 'code' <> 'invalid_item' THEN
+  IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'duplicate Santa add must fail invalid_item: %', v_res;
   END IF;
 
@@ -162,8 +162,71 @@ BEGIN
       'isSantaOffer', true
     ))
   ));
-  IF v_res ->> 'ok' <> 'false' OR v_res ->> 'code' <> 'invalid_item' THEN
+  IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'replace with Santa quantity 2 must fail invalid_item: %', v_res;
+  END IF;
+
+  -- Replace cannot strip is_santa_offer from an existing Santa line when replaced by unmarked multi-unit line.
+  v_res := public.commerce_cart_mutate(v_cart, 'santa-replace-strip', 3, jsonb_build_object(
+    'type', 'replace',
+    'lines', jsonb_build_array(jsonb_build_object(
+      'item', jsonb_build_object('productId', v_product),
+      'quantity', 3
+    ))
+  ));
+  IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
+    RAISE EXCEPTION 'replace stripping is_santa_offer must fail invalid_item: %', v_res;
+  END IF;
+  IF (SELECT quantity FROM public.commerce_cart_lines WHERE id = v_line) <> 1
+    OR NOT (SELECT is_santa_offer FROM public.commerce_cart_lines WHERE id = v_line) THEN
+    RAISE EXCEPTION 'failed replace strip must leave Santa line pinned at quantity 1';
+  END IF;
+
+  -- Discounted Santa line also rejects replace downgrade omitting isSantaOffer with quantity > 1.
+  v_res := public.commerce_cart_mutate(v_cart, 'santa-add-discounted', 3, jsonb_build_object(
+    'type', 'add',
+    'item', jsonb_build_object('productId', v_product),
+    'quantity', 1,
+    'negotiatedUnitPriceMinor', 90000,
+    'negotiationStatus', 'accepted',
+    'isSantaOffer', true
+  ));
+  IF v_res ->> 'ok' <> 'true' THEN
+    RAISE EXCEPTION 'discounted Santa add must succeed: %', v_res;
+  END IF;
+  v_res := public.commerce_cart_mutate(v_cart, 'santa-replace-strip-disc', 4, jsonb_build_object(
+    'type', 'replace',
+    'lines', jsonb_build_array(
+      jsonb_build_object('item', jsonb_build_object('productId', v_product), 'quantity', 1, 'isSantaOffer', true),
+      jsonb_build_object(
+        'item', jsonb_build_object('productId', v_product),
+        'quantity', 2,
+        'negotiatedUnitPriceMinor', 90000,
+        'negotiationStatus', 'accepted'
+      )
+    )
+  ));
+  IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
+    RAISE EXCEPTION 'replace stripping discounted is_santa_offer must fail invalid_item: %', v_res;
+  END IF;
+
+  -- Replace preserving Santa line alongside ordinary sibling succeeds.
+  v_res := public.commerce_cart_mutate(v_cart, 'santa-replace-preserve', 4, jsonb_build_object(
+    'type', 'replace',
+    'lines', jsonb_build_array(
+      jsonb_build_object('item', jsonb_build_object('productId', v_product), 'quantity', 1, 'isSantaOffer', true),
+      jsonb_build_object(
+        'item', jsonb_build_object('productId', v_product),
+        'quantity', 1,
+        'negotiatedUnitPriceMinor', 90000,
+        'negotiationStatus', 'accepted',
+        'isSantaOffer', true
+      ),
+      jsonb_build_object('item', jsonb_build_object('productId', v_product), 'quantity', 2)
+    )
+  ));
+  IF v_res ->> 'ok' <> 'true' THEN
+    RAISE EXCEPTION 'replace preserving Santa lines and ordinary sibling must succeed: %', v_res;
   END IF;
 
   -- Checkout snapshot includes isSantaOffer and allows quantity = 1.

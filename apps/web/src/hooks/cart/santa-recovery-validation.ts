@@ -20,6 +20,7 @@ export interface PersistedWebSantaSent {
   cartId: string;
   cookieEpoch: string | null | undefined;
   operationId: string;
+  sentAt?: number;
   before: PersistedWebSantaBeforeFence;
   offer: SantaWishOffer;
 }
@@ -125,7 +126,11 @@ export function isValidSantaRecovery(
     return false;
   }
   if (value.kind === 'sent') {
-    return isValidBeforeFence(value.before) && isValidOffer(value.offer);
+    return (
+      (value.sentAt === undefined || isFiniteNonNeg(value.sentAt)) &&
+      isValidBeforeFence(value.before) &&
+      isValidOffer(value.offer)
+    );
   }
   if (value.kind === 'cleanup') {
     return isValidSnapshot(value.receipt) && isValidLine(value.line);

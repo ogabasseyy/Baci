@@ -199,13 +199,14 @@ describe('reconcileExpiredExclusiveAdd', () => {
     await expect(
       reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
     ).rejects.toMatchObject({ code: 'invalid_item' });
-    expect(clearPending).toHaveBeenCalledWith('op-exp');
+    expect(clearPending).not.toHaveBeenCalled();
     expect(command).toHaveBeenCalledWith(
       'cart-1',
       expect.objectContaining({
         expectedVersion: 5,
         command: { type: 'remove', lineId: 'offer-line' },
-      })
+      }),
+      { replaceOperationId: 'op-exp' }
     );
     expect(deps.accept).toHaveBeenCalledWith(cleaned);
   });

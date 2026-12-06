@@ -56,6 +56,13 @@ function makeColdStartController(
     clear: jest.fn(async (_m: string, opId: string) => {
       if (pending?.operationId === opId) pending = null;
     }),
+    replace: jest.fn(
+      async (_m: string, expectedOpId: string, req: typeof pending) => {
+        if (pending?.operationId !== expectedOpId)
+          throw new Error('Unresolved cart request');
+        pending = req;
+      }
+    ),
   };
   const publish = jest.fn();
   const status = jest.fn();
@@ -589,6 +596,57 @@ it('removes an expired pre-committed normalized Santa line even after another de
         expect.objectContaining({ id: 'line-1' }),
         expect.objectContaining({ id: 'other-line' }),
       ],
+    })
+  );
+});
+
+it('recovers and cleans up an acknowledged exclusive Santa add that crashed before client offer validation', async () => {
+  const normalizedSnapshot = {
+    ...baseSnapshot,
+    version: 4,
+    lines: [
+      baseLine,
+      {
+        id: 'offer-line',
+        item: { productId: offeredProductId },
+        quantity: 1,
+        catalogUnitPriceMinor: 10_000_000,
+        unitPriceMinor: 10_000_000,
+        lineTotalMinor: 10_000_000,
+        negotiatedUnitPriceMinor: 9_800_000,
+        negotiationStatus: 'pending' as const,
+        isSantaOffer: true,
+      },
+    ],
+  };
+  const cleanedSnapshot = { ...baseSnapshot, version: 5, lines: [baseLine] };
+  const { client, controller, publish, receipts } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody(),
+  });
+  client.command
+    .mockResolvedValueOnce({ cart: normalizedSnapshot })
+    .mockResolvedValueOnce({ cart: cleanedSnapshot });
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+
+  expect(receipts.replace).toHaveBeenCalledWith(
+    merchant,
+    'cold-santa-add',
+    expect.objectContaining({ operationId: 'next-op-1' })
+  );
+  expect(client.command).toHaveBeenCalledTimes(2);
+  expect(client.command.mock.calls[1]?.[0]).toMatchObject({
+    expectedVersion: 4,
+    command: { type: 'remove', lineId: 'offer-line' },
+  });
+  expect(publish).toHaveBeenLastCalledWith(
+    cleanedSnapshot,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1' })],
     })
   );
 });

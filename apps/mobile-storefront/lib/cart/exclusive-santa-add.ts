@@ -53,7 +53,8 @@ async function runSantaCleanupLoop(
   cartId: string,
   initialReceipt: CartSnapshot,
   initialLine: CartLine,
-  rejectWithInvalidItem: boolean
+  rejectWithInvalidItem: boolean,
+  replaceOperationId?: string
 ): Promise<void> {
   let currentReceipt = initialReceipt;
   let currentLine = initialLine;
@@ -61,6 +62,7 @@ async function runSantaCleanupLoop(
   let conflictAttempt = 0;
   let transientAttempt = 0;
   let recoveringPending = false;
+  let pendingReplaceOpId = replaceOperationId;
   for (;;) {
     let restored: CartSnapshot | null;
     try {
@@ -76,10 +78,17 @@ async function runSantaCleanupLoop(
           expectedVersion,
           command: { type: 'remove' as const, lineId: currentLine.id },
         };
-        restored = cleanupMeta
-          ? await deps.coordinator.command(cartId, payload, {
-              santaCleanup: cleanupMeta,
-            })
+        const replaceOpId = pendingReplaceOpId;
+        pendingReplaceOpId = undefined;
+        const meta =
+          cleanupMeta || replaceOpId
+            ? {
+                ...(cleanupMeta ? { santaCleanup: cleanupMeta } : {}),
+                ...(replaceOpId ? { replaceOperationId: replaceOpId } : {}),
+              }
+            : undefined;
+        restored = meta
+          ? await deps.coordinator.command(cartId, payload, meta)
           : await deps.coordinator.command(cartId, payload);
       }
     } catch (error) {
@@ -182,10 +191,17 @@ export async function reconcileExpiredExclusiveAdd(
     await deps.coordinator.clearPending?.(operationId);
     return true;
   }
-  await deps.coordinator.clearPending?.(operationId);
   if (ownAdd && !priceOk && added) {
-    await runSantaCleanupLoop(deps, before.cartId, latest, added, true);
+    await runSantaCleanupLoop(
+      deps,
+      before.cartId,
+      latest,
+      added,
+      true,
+      operationId
+    );
   }
+  await deps.coordinator.clearPending?.(operationId);
   await deps.accept(latest);
   throw new NativeCartError('invalid_item');
 }
@@ -217,7 +233,8 @@ export async function acceptExclusiveSantaReceipt(
   deps: ExclusiveSantaAddDeps,
   meta: ExclusiveOfferRecoveryMeta,
   before: ExclusiveSantaBeforeFence,
-  next: CartSnapshot
+  next: CartSnapshot,
+  pendingAddOperationId?: string
 ): Promise<void> {
   const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
     next,
@@ -225,15 +242,28 @@ export async function acceptExclusiveSantaReceipt(
     before
   );
   if (!ownAdd || !added) {
+    if (pendingAddOperationId) {
+      await deps.coordinator.clearPending?.(pendingAddOperationId);
+    }
     await deps.refresh();
     throw new NativeCartError('invalid_item');
   }
   if (priceOk) {
     deps.pinSantaLine?.(added.id);
     await deps.accept(next);
+    if (pendingAddOperationId) {
+      await deps.coordinator.clearPending?.(pendingAddOperationId);
+    }
     return;
   }
-  await runSantaCleanupLoop(deps, before.cartId, next, added, true);
+  await runSantaCleanupLoop(
+    deps,
+    before.cartId,
+    next,
+    added,
+    true,
+    pendingAddOperationId
+  );
 }
 
 /** Verifies an exclusive Santa add receipt against offer terms or runs compensating removal. */
@@ -241,10 +271,14 @@ export async function acceptExclusiveSantaAdd(
   deps: ExclusiveSantaAddDeps,
   offer: ExclusiveSantaAddOffer,
   before: CartSnapshot,
-  next: CartSnapshot
+  next: CartSnapshot,
+  pendingAddOperationId?: string
 ): Promise<void> {
   const meta = buildExclusiveOfferRecoveryMeta(offer, before);
   if (!meta) {
+    if (pendingAddOperationId) {
+      await deps.coordinator.clearPending?.(pendingAddOperationId);
+    }
     await deps.refresh();
     throw new NativeCartError('invalid_item');
   }
@@ -260,6 +294,7 @@ export async function acceptExclusiveSantaAdd(
         (line) => line.item.productId === offer.item.product_id
       ),
     },
-    next
+    next,
+    pendingAddOperationId
   );
 }

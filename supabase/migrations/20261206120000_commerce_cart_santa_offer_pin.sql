@@ -304,6 +304,45 @@ BEGIN
     old || E'\n        AND w.is_santa_offer IS NOT DISTINCT FROM l.is_santa_offer'
   );
 
+  old := $old$    -- Delete lines with no matching wanted identity; update matched ones.$old$;
+  IF (length(definition) - length(replace(definition, old, ''))) / length(old) <> 1 THEN
+    RAISE EXCEPTION 'santa pin mutate replace downgrade guard source mismatch';
+  END IF;
+  definition := replace(
+    definition,
+    old,
+    $new$    IF EXISTS (
+      SELECT 1 FROM public.commerce_cart_lines l
+      JOIN cart_replace_want w
+        ON w.product_id = l.product_id
+        AND w.variant_id IS NOT DISTINCT FROM l.variant_id
+        AND w.condition IS NOT DISTINCT FROM l.condition
+        AND w.options = l.options
+        AND w.voucher_token IS NOT DISTINCT FROM l.voucher_token
+        AND w.voucher_award IS NOT DISTINCT FROM l.voucher_award_id
+        AND w.negotiated IS NOT DISTINCT FROM l.negotiated_unit_price_minor
+        AND w.neg_status IS NOT DISTINCT FROM l.negotiation_status
+      WHERE l.merchant_id = v_merchant AND l.cart_id = p_cart_id
+        AND l.is_santa_offer
+        AND NOT w.is_santa_offer
+        AND NOT EXISTS (
+          SELECT 1 FROM cart_replace_want keep
+          WHERE keep.product_id = l.product_id
+            AND keep.variant_id IS NOT DISTINCT FROM l.variant_id
+            AND keep.condition IS NOT DISTINCT FROM l.condition
+            AND keep.options = l.options
+            AND keep.voucher_token IS NOT DISTINCT FROM l.voucher_token
+            AND keep.voucher_award IS NOT DISTINCT FROM l.voucher_award_id
+            AND keep.negotiated IS NOT DISTINCT FROM l.negotiated_unit_price_minor
+            AND keep.neg_status IS NOT DISTINCT FROM l.negotiation_status
+            AND keep.is_santa_offer
+        )
+    ) THEN
+      RAISE EXCEPTION 'invalid_line' USING ERRCODE = 'P0001';
+    END IF;
+    -- Delete lines with no matching wanted identity; update matched ones.$new$
+  );
+
   old := $old$    INSERT INTO public.commerce_cart_lines (
       merchant_id, cart_id, product_id, variant_id, condition, options, quantity,
       negotiated_unit_price_minor, negotiation_status, voucher_token, voucher_award_id,

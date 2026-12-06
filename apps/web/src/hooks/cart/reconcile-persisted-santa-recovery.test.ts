@@ -51,13 +51,21 @@ describe('reconcilePersistedWebSantaRecoveries', () => {
     vi.clearAllMocks();
   });
 
-  function saveSent() {
+  function saveSent(
+    overrides: Partial<{
+      sentAt: number;
+      expiresAt: string;
+      catalogPrice: number;
+      grantedPrice: number;
+    }> = {}
+  ) {
     savePersistedWebSantaSent(PROVIDER_SLUG, {
       kind: 'sent',
       merchantId: PROVIDER_MERCHANT_ID,
       cartId,
       cookieEpoch: null,
       operationId: 'op-sent',
+      ...(overrides.sentAt !== undefined ? { sentAt: overrides.sentAt } : {}),
       before: {
         cartId,
         merchantId: PROVIDER_MERCHANT_ID,
@@ -71,9 +79,9 @@ describe('reconcilePersistedWebSantaRecoveries', () => {
         slug: 'phone',
         name: 'Phone',
         currency: 'NGN',
-        catalogPrice: 100,
-        grantedPrice: 98,
-        expiresAt: '2099-01-01T00:00:00.000Z',
+        catalogPrice: overrides.catalogPrice ?? 100,
+        grantedPrice: overrides.grantedPrice ?? 98,
+        expiresAt: overrides.expiresAt ?? '2099-01-01T00:00:00.000Z',
       },
     });
   }
@@ -439,5 +447,58 @@ describe('reconcilePersistedWebSantaRecoveries', () => {
       receipt: { version: 5 },
     });
     expect(retained[0]?.operationId).not.toBe('op-clean-retryable');
+  });
+
+  it('expires stale sent recovery past offer expiry or grace window so it cannot claim a later full-price Santa offer', async () => {
+    const expiredAt = new Date(Date.now() - 61_000).toISOString();
+    saveSent({
+      expiresAt: expiredAt,
+      sentAt: Date.now() - 65_000,
+      catalogPrice: 100,
+      grantedPrice: 100,
+    });
+    const unchanged = makeProviderSnapshot({ cartId, version: 3, lines: [] });
+    const afterSameVersion = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      unchanged,
+      () => true,
+      null
+    );
+    expect(afterSameVersion).toBe(unchanged);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+
+    const newFullPriceSantaLine = makeProviderCartLine({
+      catalogUnitPriceMinor: 12_000,
+      unitPriceMinor: 12_000,
+      lineTotalMinor: 12_000,
+      isSantaOffer: true,
+    });
+    const nextSnapshot = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [newFullPriceSantaLine],
+    });
+    const afterNewOffer = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      nextSnapshot,
+      () => true,
+      null
+    );
+    expect(afterNewOffer).toBe(nextSnapshot);
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
+
+  it('retains sent recovery on unchanged version within grace window', async () => {
+    saveSent({ sentAt: Date.now() - 5_000 });
+    const unchanged = makeProviderSnapshot({ cartId, version: 3, lines: [] });
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      unchanged,
+      () => true,
+      null
+    );
+    expect(result).toBe(unchanged);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(true);
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
   });
 });

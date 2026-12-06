@@ -106,6 +106,7 @@ export function createSentSantaRecovery(args: {
         cartId: before.cartId,
         cookieEpoch: args.cookieEpoch,
         operationId: envelope.operationId,
+        sentAt: Date.now(),
         before: {
           cartId: before.cartId,
           merchantId: before.merchantId,

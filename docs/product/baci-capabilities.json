@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T00:51:34+00:00",
-  "source_revision": "15fdbf83b882a23ceb11fed3d4b3792ae0f481ff",
-  "evidence_digest": "0cb0b80b7a4d367a6e73d6f7173b0992f7486ad9475c8e918666fda8ea1a115a",
-  "claims_digest": "1fba5203c0e0e97b170d9be673b42f75d647af035c9d3287391103b5be7943d6",
+  "reviewed_at": "2026-12-06T01:00:11+00:00",
+  "source_revision": "43ddbac1ed57c55ffd4bf6a8e6b3e08aa801141d",
+  "evidence_digest": "1a5082b7f968cb62de37eee9d8779d296a7ba4c3e84d37d6c9ef3a3194e7a8ec",
+  "claims_digest": "365af762ef33d4b1152939d836cd8de7935c071b6d4420c32806c125f2a1909b",
   "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after keeping saved delivery recipient names and phones separate from buyer contact fields, clearing saved recipient overrides on locality edits, persisting Nigerian saved-address country metadata while excluding it and saved names from strict quote overrides, and supporting imported address_line1/street fallbacks. Order identifiers can be saved in Step 1 before shipment and are available to the receipt flow. Existing capability claims and evidence levels are retained. Create Order waits for the selected customer's saved-address lookup when the order uses that address, while Edit Order skips automatic saved-address replacement so existing destination metadata is not partially overwritten. Failed lookups are visible and separately entered delivery addresses remain available.",
   "capabilities": [
     {

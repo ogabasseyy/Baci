@@ -10,12 +10,20 @@ it.each([
   '/sample-store/smartphones/apple/iphone-13?arm=pilot',
   '//unexpected.example/iphone-13',
   '/sample-store/smartphones/../iphone-13',
-  '/sample-store/smartphones/iphone-13?preview=unrecognized',
 ])('refuses a public fallback for an unverified route: %s', (productPath) => {
   expect(
     resolveChatwootProductDestination({ storeSlug, productPath })
       ?.publicOptionsUrl ?? null
   ).toBeNull();
+});
+
+it('drops unrecognized query parameters from a verified product route', () => {
+  const productPath =
+    '/sample-store/smartphones/iphone-13?utm_source=chat&redirect=https://example.test';
+  expect(
+    resolveChatwootProductDestination({ storeSlug, productPath })
+      ?.publicOptionsUrl
+  ).toBe('https://usebaci.com/sample-store/smartphones/iphone-13');
 });
 
 it('uses the canonical store slug and preserves the product route and permitted query', () => {

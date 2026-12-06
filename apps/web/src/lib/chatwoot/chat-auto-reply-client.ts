@@ -92,20 +92,21 @@ export function postAssistantMessage(
     deliveryQuote?: ChatDeliveryQuote;
   }
 ): Promise<boolean> {
-  const cardsWithActions = (input.cards ?? []).map((card) => ({
-    card,
-    actions: buildChatwootProductCardActions(card),
-  }));
-  if (cardsWithActions.some(({ actions }) => !actions.length))
-    return Promise.resolve(false);
+  const cardsWithActions = (input.cards ?? []).flatMap((card) => {
+    const actions = buildChatwootProductCardActions(card);
+    return actions.length ? [{ card, actions }] : [];
+  });
+  const filteredCards = cardsWithActions.length !== (input.cards?.length ?? 0);
+  if (filteredCards && !cardsWithActions.length) return Promise.resolve(false);
+  const content = filteredCards
+    ? cardsWithActions.map(({ card }) => card.name).join(', ')
+    : input.content;
   return providerPost(
     binding,
     `/conversations/${input.conversationId}/messages`,
     binding.botApiAccessToken,
     {
-      content: input.isPrivate
-        ? input.content
-        : formatEkaetteReplyText(input.content),
+      content: input.isPrivate ? content : formatEkaetteReplyText(content),
       message_type: 'outgoing',
       private: input.isPrivate === true,
       ...(input.cards?.length
@@ -113,20 +114,23 @@ export function postAssistantMessage(
             content_type: 'cards',
             content_attributes: {
               ...(input.contentAttributes ?? {}),
-              ...(input.cards.some((card) => card.initialProduct)
+              ...(cardsWithActions.some(({ card }) => card.initialProduct)
                 ? {
                     ekaette_product_options: {
                       prepared_at: Date.now(),
-                      products: input.cards.flatMap((card) =>
+                      products: cardsWithActions.flatMap(({ card }) =>
                         card.initialProduct ? [card.initialProduct] : []
                       ),
                     },
                   }
                 : {}),
-              ...(input.cartAction
+              ...(input.cartAction &&
+              cardsWithActions.some(
+                ({ card }) => card.slug === input.cartAction?.slug
+              )
                 ? { ekaette_cart_action: input.cartAction }
                 : {}),
-              ...(input.comparisonCard
+              ...(input.comparisonCard && !filteredCards
                 ? {
                     ekaette_comparison_card: {
                       ...input.comparisonCard,

@@ -3,8 +3,7 @@ import { DEFAULT_ROOT_DOMAIN } from '@/lib/default-root-domain';
 import { ROOT_DOMAIN } from '@/lib/proxy/host';
 import { normalizeHttpsOrigin } from './commerce-context-bindings';
 
-const STORE_ROUTE =
-  /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/[a-z0-9_-]+\/[a-z0-9_-]+(?:\?arm=(?:pilot|control))?$/i;
+const STORE_ROUTE = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/[a-z0-9_-]+\/[a-z0-9_-]+$/i;
 const PLATFORM_ORIGIN =
   normalizeHttpsOrigin(`https://${ROOT_DOMAIN}`) ??
   `https://${DEFAULT_ROOT_DOMAIN}`;
@@ -15,10 +14,14 @@ export function resolveChatwootProductDestination({
   storeSlug,
 }: Pick<ChatAutoReplyProduct, 'productPath' | 'storeSlug'>) {
   if (!path || !storeSlug) return null;
-  const [, routeSlug] = STORE_ROUTE.exec(path) ?? [];
+  const separator = path.indexOf('?');
+  const pathname = separator === -1 ? path : path.slice(0, separator);
+  const query = separator === -1 ? '' : path.slice(separator);
+  const [, routeSlug] = STORE_ROUTE.exec(pathname) ?? [];
   const canonicalSlug = storeSlug.toLowerCase();
   if (!routeSlug || routeSlug.toLowerCase() !== canonicalSlug) return null;
-  const canonicalPath = `/${canonicalSlug}${path.slice(routeSlug.length + 1)}`;
+  const labPin = /^\?arm=(?:pilot|control)$/i.test(query) ? query : '';
+  const canonicalPath = `/${canonicalSlug}${pathname.slice(routeSlug.length + 1)}${labPin}`;
   return {
     path: canonicalPath,
     publicOptionsUrl: `${PLATFORM_ORIGIN}${canonicalPath}`,

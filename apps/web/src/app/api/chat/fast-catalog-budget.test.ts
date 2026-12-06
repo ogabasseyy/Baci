@@ -186,6 +186,20 @@ it.each([
   });
 });
 
+it.each([
+  'Show phones within my budget, top 5 models',
+  'Show tablets within my budget, TOP 3 options',
+])('keeps the product count outside the saved budget in %s', (text) => {
+  const result = analyzeFastCatalogBudget(text, 'NGN');
+  expect(result).toMatchObject({
+    referencesPriorBudget: true,
+    invalid: false,
+    ambiguousCurrency: false,
+    price: undefined,
+  });
+  expect(result.searchText).toMatch(/top\s+\d+/i);
+});
+
 it('still identifies an explicit ALL currency instead of reusing naira', () => {
   expect(
     analyzeFastCatalogBudget('Show phones within my budget, ALL 5000', 'NGN')

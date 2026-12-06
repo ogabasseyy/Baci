@@ -9,11 +9,12 @@ const BUDGET_CUE = new RegExp(
   'giu'
 );
 const NON_MONETARY_LIMIT =
-  /^\s*(?:all\s+)?(?:[2-5]g\b|(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|(?:battery\s+)?cycles?)\b))/i;
+  /^\s*(?:all\s+)?(?:top\s+\d{1,3}\s+(?:models?|options?|products?|phones?|laptops?|tablets?|choices?|results?|picks?)\b|[2-5]g\b|(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|(?:battery\s+)?cycles?)\b))/i;
 const BUDGET_DETERMINER = String.raw`(?:my|our|your|that|this|the(?:\s+same)?)\s+`;
-const NON_NEGATED = String.raw`(?<!\b(?:not|no|never|without|avoid|don['’]?t)\s{1,32}(?:the\s{1,32})?)`;
+const NEGATED_PREFIX =
+  /\b(?:not|no|never|without|avoid|don['’]?t)\s{1,32}(?:the\s{1,32})?$/i;
 const EXISTING_BUDGET_REFERENCE = new RegExp(
-  String.raw`\b${NON_NEGATED}(?:(?:within|under|below|less\s+than|in|fits?|meets?)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER}|(?:the\s+)?same\s+)budget(?:\s+(?:limit|cap|ceiling))?\b`,
+  String.raw`\b(?:(?:within|under|below|less\s+than|in|fits?|meets?)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER}|(?:the\s+)?same\s+)budget(?:\s+(?:limit|cap|ceiling))?\b`,
   'gi'
 );
 const STRICT_REFERENCE_PREFIX = new RegExp(
@@ -48,6 +49,8 @@ export function getFastCatalogBudgetCues(text: string) {
   }
   const referenceSpans = [...text.matchAll(EXISTING_BUDGET_REFERENCE)].flatMap(
     ({ 0: reference, index: start }) => {
+      if (NEGATED_PREFIX.test(text.slice(Math.max(0, start - 80), start)))
+        return [];
       const end = start + reference.length;
       const tail = text.slice(end);
       const intro = LEADING_BUDGET_INTRO.exec(tail)?.[0];

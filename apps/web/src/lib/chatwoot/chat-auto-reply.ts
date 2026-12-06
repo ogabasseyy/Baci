@@ -233,8 +233,6 @@ export async function runChatAutoReply(
       : undefined,
     deliveryQuote: result.deliveryQuote,
   });
-  // A rejected reply (an expired bot credential, say) must not leave the
-  // customer pending with nobody queued: a person takes it from here.
   if (!sent) return handOver(binding, event, 'the reply could not be sent');
   if (result.cards?.length) {
     const cards = await prepareChatwootProductCards(
@@ -253,7 +251,10 @@ export async function runChatAutoReply(
         cartAction: result.cartAction
           ? { for_message_id: event.id, ...result.cartAction }
           : undefined,
-        comparisonCard: result.comparisonCard,
+        comparisonCard:
+          cards.length === result.cards.length
+            ? result.comparisonCard
+            : undefined,
       });
       if (!cardSent)
         return handOver(binding, event, 'the product cards could not be sent');

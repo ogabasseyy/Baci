@@ -56,3 +56,31 @@ it.each([
     },
   ]);
 });
+
+it('posts an actionable card when a different storefront-only card is rejected', async () => {
+  const fetchMock = stubFetch(() => ({ body: {} }));
+  const validCard = { name: 'iPhone 13', slug: 'iphone-13' };
+  const invalidCard = {
+    name: 'Unverified product',
+    slug: 'other',
+    storeSlug: 'savings-synthetic',
+    productPath: '/another-store/smartphones/other',
+    storefrontOnly: true,
+  };
+
+  await expect(
+    postAssistantMessage(binding, {
+      conversationId: 7,
+      content: `${validCard.name}, ${invalidCard.name}`,
+      cards: [validCard, invalidCard],
+      cartAction: { for_message_id: 10, slug: invalidCard.slug, options: [] },
+    })
+  ).resolves.toBe(true);
+
+  const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+  expect(payload.content).toBe(validCard.name);
+  expect(payload.content_attributes.items).toMatchObject([
+    { title: validCard.name, actions: [{ text: 'Options' }] },
+  ]);
+  expect(payload.content_attributes).not.toHaveProperty('ekaette_cart_action');
+});

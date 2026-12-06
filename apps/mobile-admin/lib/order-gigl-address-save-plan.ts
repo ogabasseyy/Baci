@@ -32,6 +32,51 @@ function trimmed(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function isExplicitNigeriaCountryPair(
+  country: string,
+  countryCode: string
+): boolean {
+  const normalizedCountry = country.trim().toLowerCase();
+  const normalizedCode = countryCode.trim().toUpperCase();
+  if (!normalizedCountry && !normalizedCode) return false;
+  if (
+    normalizedCountry &&
+    normalizedCountry !== 'nigeria' &&
+    normalizedCountry !== 'ng' &&
+    normalizedCountry !== 'nga'
+  ) {
+    return false;
+  }
+  if (normalizedCode && normalizedCode !== 'NG' && normalizedCode !== 'NGA') {
+    return false;
+  }
+  return true;
+}
+
+function didCountryChange(
+  storedCountry: string,
+  storedCountryCode: string,
+  storedState: unknown,
+  nextCountry: string,
+  nextCountryCode: string
+): boolean {
+  const hadCountry = Boolean(storedCountry || storedCountryCode);
+  const hasCountry = Boolean(nextCountry || nextCountryCode);
+  if (!hadCountry && !hasCountry) return false;
+  const storedIsNigeria =
+    isExplicitNigeriaCountryPair(storedCountry, storedCountryCode) ||
+    (!hadCountry && isNigerianState(storedState));
+  const nextIsNigeria = isExplicitNigeriaCountryPair(
+    nextCountry,
+    nextCountryCode
+  );
+  if (storedIsNigeria && nextIsNigeria) return false;
+  return (
+    nextCountry.toLowerCase() !== storedCountry.toLowerCase() ||
+    nextCountryCode !== storedCountryCode
+  );
+}
+
 function coordinate(value: unknown, limit: number) {
   const parsed =
     typeof value === 'number'
@@ -82,8 +127,9 @@ export function planOrderGiglAddressSave(
     next.name = name;
     changed = true;
   }
+  const storedCountry = trimmed(stored.country);
   const country = sanitizeText(receiver.country ?? '', 100);
-  if (country && country !== trimmed(stored.country)) {
+  if (country && country !== storedCountry) {
     next.country = country;
     changed = true;
   }
@@ -94,6 +140,11 @@ export function planOrderGiglAddressSave(
     receiver.countryCode ?? '',
     10
   ).toUpperCase();
+  if (country && country !== storedCountry && !nextCountryCode) {
+    delete next.countryCode;
+    delete next.country_code;
+    changed = true;
+  }
   if (
     nextCountryCode &&
     (nextCountryCode !== storedCountryCode || 'country_code' in next)
@@ -103,9 +154,14 @@ export function planOrderGiglAddressSave(
     if (!country && nextCountryCode !== storedCountryCode) delete next.country;
     changed = true;
   }
-  const destinationChanged = (['address', 'city', 'state'] as const).some(
-    (field) => trimmed(next[field]) !== trimmed(stored[field])
-  );
+  const storedStreet =
+    trimmed(stored.address) ||
+    trimmed(stored.street) ||
+    trimmed(stored.address_line1);
+  const destinationChanged =
+    trimmed(next.address) !== storedStreet ||
+    trimmed(next.city) !== trimmed(stored.city) ||
+    trimmed(next.state) !== trimmed(stored.state);
   // Only clear stale foreign country metadata when staff explicitly edits
   // state to a Nigerian state (preserve it when only street/city changes).
   const stateChanged = trimmed(next.state) !== trimmed(stored.state);
@@ -121,6 +177,25 @@ export function planOrderGiglAddressSave(
     delete next.country_code;
     changed = true;
   }
+  const nextCountry = trimmed(next.country);
+  const nextCode = trimmed(next.countryCode ?? next.country_code).toUpperCase();
+  const countryChanged = didCountryChange(
+    storedCountry,
+    storedCountryCode,
+    stored.state,
+    nextCountry,
+    nextCode
+  );
+  if (destinationChanged || countryChanged) {
+    if ('postalCode' in next) {
+      delete next.postalCode;
+      changed = true;
+    }
+    if ('postal_code' in next) {
+      delete next.postal_code;
+      changed = true;
+    }
+  }
   const { latitude, longitude } = receiver;
   if (latitude !== undefined && longitude !== undefined) {
     if (
@@ -131,7 +206,7 @@ export function planOrderGiglAddressSave(
       next.longitude = longitude;
       changed = true;
     }
-  } else if (destinationChanged) {
+  } else if (destinationChanged || countryChanged) {
     // The old map pin cannot describe an edited destination.
     delete next.latitude;
     delete next.longitude;

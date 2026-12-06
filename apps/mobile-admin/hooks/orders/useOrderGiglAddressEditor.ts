@@ -1,4 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import {
+  applyAddressCountry,
+  type OrderGiglSelectedCountry,
+} from '@/lib/apply-address-country';
 import { isNigerianState } from '@/lib/is-nigerian-state';
 import {
   applyAddressField,
@@ -40,6 +44,7 @@ export function useOrderGiglAddressEditor({
   const [addressDraft, setAddressDraft] = useState<Partial<OrderGiglReceiver>>(
     toOrderGiglAddressDraft(initialAddress)
   );
+  const [countryUnconfirmed, setCountryUnconfirmed] = useState(false);
   const addressRef = useRef(addressDraft);
   const editingAddressRef = useRef(false);
   const countryUnconfirmedRef = useRef(false);
@@ -48,9 +53,13 @@ export function useOrderGiglAddressEditor({
   const [missingFields, setMissingFields] = useState<OrderGiglMissingField[]>(
     []
   );
+  const setUnconfirmedCountry = (value: boolean) => {
+    countryUnconfirmedRef.current = value;
+    setCountryUnconfirmed(value);
+  };
   const reset = () => {
     editingAddressRef.current = false;
-    countryUnconfirmedRef.current = false;
+    setUnconfirmedCountry(false);
     addressRef.current = toOrderGiglAddressDraft(initialAddressRef.current);
     setAddressDraft(addressRef.current);
   };
@@ -77,18 +86,25 @@ export function useOrderGiglAddressEditor({
   };
   const updateAddressField = (field: OrderGiglMissingField, value: string) => {
     if (field === 'state' && isNigerianState(value)) {
-      countryUnconfirmedRef.current = false;
+      setUnconfirmedCountry(false);
     }
     editDraft((draft) => applyAddressField(draft, field, value));
     if (field === 'address') exposeMissingLocalityFields();
   };
+  const selectAddressCountry = (country: OrderGiglSelectedCountry) => {
+    if (country.name.trim() || country.code?.trim()) {
+      setUnconfirmedCountry(false);
+    }
+    editDraft((draft) => applyAddressCountry(draft, country));
+  };
   const selectAddressPlace = (place: OrderGiglSelectedPlace) => {
-    countryUnconfirmedRef.current =
+    const unconfirmed =
       !place.country?.trim() &&
       !place.countryCode?.trim() &&
       !isNigerianState(place.state);
+    setUnconfirmedCountry(unconfirmed);
     editDraft((draft) => applySelectedPlace(draft, place));
-    if (getOrderGiglReceiverPin(addressRef.current)) {
+    if (!unconfirmed && getOrderGiglReceiverPin(addressRef.current)) {
       setMissingFields((previous) =>
         previous.filter(
           (field) =>
@@ -127,6 +143,7 @@ export function useOrderGiglAddressEditor({
     addressDraft,
     addressRef,
     begin,
+    countryUnconfirmed,
     countryUnconfirmedRef,
     editingAddressRef,
     getSaveError: () =>
@@ -136,6 +153,7 @@ export function useOrderGiglAddressEditor({
       ),
     missingFields,
     reset,
+    selectAddressCountry,
     selectAddressPlace,
     setMissingFields,
     updateAddressField,

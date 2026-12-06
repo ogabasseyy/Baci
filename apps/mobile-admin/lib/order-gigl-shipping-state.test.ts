@@ -170,7 +170,7 @@ describe('order GIG shipping state', () => {
         true
       )
     ).toBe(
-      'Select a place with a country or enter a Nigerian state to get a quote.'
+      'Select a shipping country, pick a place with a country, or enter a Nigerian state to get a quote.'
     );
   });
 

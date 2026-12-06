@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+
+import { act } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OrderGiglReceiver } from '@/lib/order-gigl-shipping';
+import {
+  differsFromStored,
+  flushPromises,
+  renderBoundQuote,
+  server,
+  trim,
+} from './useOrderGiglShipping.address-save.test-support';
+import { quoteResult } from './useOrderGiglShipping.lifecycle.test-support';
+
+describe('useOrderGiglShipping country and postal save handling', () => {
+  beforeEach(() => {
+    server.getQuote.mockReset();
+    server.patch.mockReset();
+    server.getQuote.mockImplementation(
+      async (_orderId: string, receiver?: OrderGiglReceiver) => {
+        if (receiver && differsFromStored(receiver)) {
+          throw Object.assign(
+            new Error('Order address or items changed since this quote.'),
+            { code: 'stale_order_quote_inputs', status: 409 }
+          );
+        }
+        const stored = server.storedAddress;
+        if (!trim(stored.city) || !trim(stored.state)) {
+          throw Object.assign(new Error('Incomplete'), {
+            code: 'ORDER_SHIPPING_ADDRESS_INCOMPLETE',
+            missing: [
+              ...(trim(stored.city) ? [] : ['city']),
+              ...(trim(stored.state) ? [] : ['state']),
+            ],
+          });
+        }
+        return quoteResult;
+      }
+    );
+    vi.useFakeTimers();
+    vi.setSystemTime('2026-09-01T17:00:00.000Z');
+  });
+
+  it('persists a manually selected country and clears stale postal codes before binding', async () => {
+    const { result } = renderBoundQuote({
+      source: 'physical',
+      customer_name: 'Ada',
+      customer_phone: '08012345678',
+      shipping_address: {
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        postalCode: '100001',
+        name: 'Ada',
+        phone: '08012345678',
+      },
+    });
+    await flushPromises();
+
+    act(() => {
+      result.current.beginAddressEdit?.();
+      result.current.updateAddressField('address', '10 Downing St');
+      result.current.updateAddressField('city', 'London');
+      result.current.updateAddressField('state', 'Greater London');
+      result.current.selectAddressCountry({
+        code: 'GB',
+        name: 'United Kingdom',
+      });
+    });
+    await act(() => result.current.saveAddressAndRequestQuote());
+
+    expect(server.patch).toHaveBeenCalledWith({
+      shipping_address: {
+        address: '10 Downing St',
+        city: 'London',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        name: 'Ada',
+        phone: '08012345678',
+        state: 'Greater London',
+      },
+    });
+    expect(result.current.state).toBe('ready');
+  });
+});

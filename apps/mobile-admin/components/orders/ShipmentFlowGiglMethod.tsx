@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { SHIPPING_PROVIDER_LABELS } from '@/constants/shipping-provider-labels';
 import type { useOrderGiglShipping } from '@/hooks/orders/useOrderGiglShipping';
+import type { OrderGiglSelectedCountry } from '@/lib/apply-address-country';
 import { ShipmentFlowGiglPanel } from './ShipmentFlowGiglPanel';
 
 export type ShipmentFlowGiglShipping = Omit<
   ReturnType<typeof useOrderGiglShipping>,
-  'isEditingAddress'
+  'countryUnconfirmed' | 'isEditingAddress' | 'selectAddressCountry'
 > & {
   useSavedAddress?: () => void;
   canEditPreviewAddress?: boolean;
+  countryUnconfirmed?: boolean;
   isEditingAddress?: boolean;
+  selectAddressCountry?: (country: OrderGiglSelectedCountry) => void;
   showsSavedAddressPreview?: boolean;
   waitingForSavedAddress?: boolean;
   refreshSavedAddressQuote?: () => Promise<unknown>;
@@ -68,6 +71,7 @@ export function ShipmentFlowGiglMethod({
   return (
     <ShipmentFlowGiglPanel
       addressDraft={shipping.addressDraft}
+      countryUnconfirmed={shipping.countryUnconfirmed}
       error={shipping.error}
       fundingAccount={shipping.fundingAccount}
       missingFields={
@@ -76,6 +80,7 @@ export function ShipmentFlowGiglMethod({
           : []
       }
       onAddressFieldChange={shipping.updateAddressField}
+      onCountrySelect={shipping.selectAddressCountry}
       onEditAddress={selectionDisabled ? undefined : editAddress}
       onEnterAddressManually={selectionDisabled ? undefined : manualAddressEdit}
       onRefreshQuote={refreshQuote ? () => void refreshQuote() : undefined}

@@ -6,6 +6,23 @@ vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({ colors: { text: '#111', border: '#ddd' } }),
 }));
+vi.mock('@/components/ui/CountryPickerModal', () => ({
+  CountryPickerModal: ({
+    visible,
+    onSelect,
+  }: {
+    visible: boolean;
+    onSelect: (country: { code: string; name: string }) => void;
+  }) =>
+    visible ? (
+      <button
+        type="button"
+        onClick={() => onSelect({ code: 'CA', name: 'Canada' })}
+      >
+        Pick Canada
+      </button>
+    ) : null,
+}));
 vi.mock('react-native-google-places-autocomplete', () => ({
   GooglePlacesAutocomplete: ({
     onPress,
@@ -326,6 +343,28 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       target: { value: 'Abuja' },
     });
     expect(props.onAddressFieldChange).toHaveBeenCalledWith('city', 'Abuja');
+  });
+
+  it('allows selecting a shipping country in the manual destination fallback', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', '');
+    const onCountrySelect = vi.fn();
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        addressDraft={{ address: '100 King Street West', city: 'Toronto' }}
+        countryUnconfirmed
+        onCountrySelect={onCountrySelect}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Shipping country, Select country' })
+    );
+    fireEvent.click(screen.getByText('Pick Canada'));
+    expect(onCountrySelect).toHaveBeenCalledWith({
+      code: 'CA',
+      name: 'Canada',
+    });
   });
 
   it('hides the search when the address is not missing', () => {

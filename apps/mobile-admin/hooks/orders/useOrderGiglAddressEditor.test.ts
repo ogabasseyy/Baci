@@ -105,4 +105,25 @@ it('flags places missing country outside Nigerian states until confirmed', () =>
     })
   );
   expect(result.current.countryUnconfirmedRef.current).toBe(false);
+
+  act(() => {
+    result.current.selectAddressPlace({
+      address: '100 King Street West',
+      city: 'Toronto',
+      state: 'Ontario',
+      latitude: 43.65,
+      longitude: -79.38,
+    });
+  });
+  expect(result.current.countryUnconfirmed).toBe(true);
+  act(() =>
+    result.current.selectAddressCountry({ code: 'CA', name: 'Canada' })
+  );
+  expect(result.current.countryUnconfirmed).toBe(false);
+  expect(result.current.countryUnconfirmedRef.current).toBe(false);
+  expect(result.current.addressDraft).toMatchObject({
+    country: 'Canada',
+    countryCode: 'CA',
+  });
+  expect(result.current.addressDraft.latitude).toBeUndefined();
 });

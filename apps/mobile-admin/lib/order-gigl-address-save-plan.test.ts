@@ -217,7 +217,8 @@ describe('planOrderGiglAddressSave', () => {
     ).toEqual({ kind: 'unchanged' });
   });
 
-  it('saves typed city and state while keeping the other stored fields', () => {
+  it('saves typed city and state while keeping other non-destination fields and clearing stale postalCode', () => {
+    const { postalCode: _postalCode, ...expected } = storedAddress;
     expect(
       planOrderGiglAddressSave(
         {
@@ -227,7 +228,7 @@ describe('planOrderGiglAddressSave', () => {
       )
     ).toEqual({
       kind: 'save',
-      shippingAddress: storedAddress,
+      shippingAddress: expected,
     });
   });
 
@@ -303,7 +304,8 @@ describe('planOrderGiglAddressSave', () => {
     });
   });
 
-  it('drops a stale map pin when the street changes without new coordinates', () => {
+  it('drops a stale map pin and postalCode when the street changes without new coordinates', () => {
+    const { postalCode: _postalCode, ...expected } = storedAddress;
     const plan = planOrderGiglAddressSave(
       {
         shipping_address: {
@@ -315,10 +317,11 @@ describe('planOrderGiglAddressSave', () => {
       },
       receiver
     );
-    expect(plan).toEqual({ kind: 'save', shippingAddress: storedAddress });
+    expect(plan).toEqual({ kind: 'save', shippingAddress: expected });
   });
 
-  it('drops the old map pin when only the city or state changes', () => {
+  it('drops the old map pin and postalCode when only the city or state changes', () => {
+    const { postalCode: _postalCode, ...expected } = storedAddress;
     const plan = planOrderGiglAddressSave(
       {
         shipping_address: { ...storedAddress, latitude: 6.6, longitude: 3.35 },
@@ -327,7 +330,7 @@ describe('planOrderGiglAddressSave', () => {
     );
     expect(plan).toEqual({
       kind: 'save',
-      shippingAddress: { ...storedAddress, city: 'Lokoja', state: 'Kogi' },
+      shippingAddress: { ...expected, city: 'Lokoja', state: 'Kogi' },
     });
   });
 
@@ -379,7 +382,8 @@ describe('planOrderGiglAddressSave', () => {
     ).toEqual({ kind: 'locked' });
   });
 
-  it('preserves explicit foreign country metadata when only street changes on a colliding state name', () => {
+  it('preserves explicit foreign country metadata when only street changes on a colliding state name and clears stale postalCode', () => {
+    const { postalCode: _postalCode, ...expected } = storedAddress;
     expect(
       planOrderGiglAddressSave(
         {
@@ -395,7 +399,7 @@ describe('planOrderGiglAddressSave', () => {
     ).toEqual({
       kind: 'save',
       shippingAddress: {
-        ...storedAddress,
+        ...expected,
         address: '22 Oxford Street',
         country: 'Ghana',
         countryCode: 'GH',
@@ -404,8 +408,12 @@ describe('planOrderGiglAddressSave', () => {
     });
   });
 
-  it('clears stale foreign country metadata when state changes to a Nigerian state without explicit country', () => {
-    const { country: _country, ...expected } = storedAddress;
+  it('clears stale foreign country metadata and postalCode when state changes to a Nigerian state without explicit country', () => {
+    const {
+      country: _country,
+      postalCode: _postalCode,
+      ...expected
+    } = storedAddress;
     expect(
       planOrderGiglAddressSave(
         {

@@ -6,6 +6,23 @@ vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock('./CheckoutRecoveryAddressInput', () => ({
   CheckoutRecoveryAddressInput: () => null,
 }));
+vi.mock('@/components/ui/CountryPickerModal', () => ({
+  CountryPickerModal: ({
+    visible,
+    onSelect,
+  }: {
+    visible: boolean;
+    onSelect: (country: { code: string; name: string }) => void;
+  }) =>
+    visible ? (
+      <button
+        type="button"
+        onClick={() => onSelect({ code: 'GB', name: 'United Kingdom' })}
+      >
+        Select United Kingdom
+      </button>
+    ) : null,
+}));
 
 it('lets staff correct the locality manually when a saved street is missing', () => {
   const onAddressFieldChange = vi.fn();
@@ -26,4 +43,29 @@ it('lets staff correct the locality manually when a saved street is missing', ()
   fireEvent.change(city, { target: { value: 'Port Harcourt' } });
   expect(onAddressFieldChange).toHaveBeenCalledWith('city', 'Port Harcourt');
   expect(onPlaceSelect).not.toHaveBeenCalled();
+});
+
+it('lets staff pick a country during manual destination edits', () => {
+  const onCountrySelect = vi.fn();
+  render(
+    <ShipmentFlowGiglAddress
+      addressDraft={{ address: '10 Downing St', city: 'London' }}
+      loading={false}
+      missingFields={['city', 'state']}
+      onAddressFieldChange={vi.fn()}
+      onCountrySelect={onCountrySelect}
+      onPlaceSelect={vi.fn()}
+      onRetryQuote={vi.fn()}
+      selected
+    />
+  );
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Shipping country, Nigeria' })
+  );
+  fireEvent.click(screen.getByText('Select United Kingdom'));
+  expect(onCountrySelect).toHaveBeenCalledWith({
+    code: 'GB',
+    name: 'United Kingdom',
+  });
 });

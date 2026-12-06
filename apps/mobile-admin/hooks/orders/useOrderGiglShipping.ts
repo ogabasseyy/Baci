@@ -54,13 +54,7 @@ export function useOrderGiglShipping({
     preview,
     invalidateQuote,
   });
-  const {
-    addressDraft,
-    addressRef,
-    editingAddressRef,
-    missingFields,
-    setMissingFields,
-  } = addressEditor;
+  const { addressRef, editingAddressRef, setMissingFields } = addressEditor;
   const canEditAddress =
     canEditOrderGiglAddress(storedOrder) && !wallet?.boundChargeRecovery;
   const requester = useOrderGiglQuoteRequester({
@@ -273,14 +267,15 @@ export function useOrderGiglShipping({
     return () => subscription.remove();
   }, []);
   return {
-    addressDraft,
+    addressDraft: addressEditor.addressDraft,
     beginAddressEdit,
+    countryUnconfirmed: addressEditor.countryUnconfirmed,
     error,
     ensureFreshQuoteForConfirmation: () =>
       confirm(previewRef.current, requestQuote),
     fundingAccount,
     isEditingAddress: editingAddressRef.current,
-    missingFields,
+    missingFields: addressEditor.missingFields,
     quote,
     quoteIsPreview,
     refreshBalance,
@@ -291,6 +286,7 @@ export function useOrderGiglShipping({
     startFunding,
     startTransferPoll,
     state,
+    selectAddressCountry: addressEditor.selectAddressCountry,
     selectAddressPlace: addressEditor.selectAddressPlace,
     updateAddressField: addressEditor.updateAddressField,
     wallet,

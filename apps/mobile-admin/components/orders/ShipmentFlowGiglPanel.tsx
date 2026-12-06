@@ -3,6 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { OrderGiglShippingState } from '@/hooks/orders/useOrderGiglShipping';
 import { useTheme } from '@/hooks/useTheme';
+import type { OrderGiglSelectedCountry } from '@/lib/apply-address-country';
 import { formatMerchantPrice } from '@/lib/format-merchant-currency';
 import type {
   MerchantWalletFundingAccount,
@@ -47,10 +48,12 @@ const LOADING_DETAILS: ShipmentOptionDetail[] = [{ text: 'From your wallet' }];
 
 interface Props {
   addressDraft: Partial<OrderGiglReceiver>;
+  countryUnconfirmed?: boolean;
   error: string | null;
   fundingAccount: MerchantWalletFundingAccount | null;
   missingFields: OrderGiglMissingField[];
   onAddressFieldChange: (field: OrderGiglMissingField, value: string) => void;
+  onCountrySelect?: (country: OrderGiglSelectedCountry) => void;
   onEditAddress?: () => void;
   onEnterAddressManually?: () => void;
   onFundWallet: () => void;
@@ -73,10 +76,12 @@ interface Props {
 
 export function ShipmentFlowGiglPanel({
   addressDraft,
+  countryUnconfirmed = false,
   error,
   fundingAccount,
   missingFields,
   onAddressFieldChange,
+  onCountrySelect,
   onEditAddress,
   onEnterAddressManually,
   onFundWallet,
@@ -128,9 +133,11 @@ export function ShipmentFlowGiglPanel({
           (selected && missingFields.length > 0) || showDestination ? (
             <ShipmentFlowGiglAddress
               addressDraft={addressDraft}
+              countryUnconfirmed={countryUnconfirmed}
               loading={quoteBusy}
               missingFields={missingFields}
               onAddressFieldChange={onAddressFieldChange}
+              onCountrySelect={onCountrySelect}
               onEditAddress={canEditDestination ? onEditAddress : undefined}
               onPlaceSelect={onPlaceSelect}
               onRetryQuote={onRetryQuote}

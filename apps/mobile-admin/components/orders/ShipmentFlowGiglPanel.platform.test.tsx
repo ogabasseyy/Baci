@@ -3,6 +3,9 @@ import { expect, it, vi } from 'vitest';
 import { ShipmentFlowGiglPanel } from './ShipmentFlowGiglPanel';
 
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
+vi.mock('@/components/ui/CountryPickerModal', () => ({
+  CountryPickerModal: () => null,
+}));
 
 vi.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({

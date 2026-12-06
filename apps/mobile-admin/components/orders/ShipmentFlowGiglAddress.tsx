@@ -3,6 +3,7 @@ import { useContext, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useTheme } from '@/hooks/useTheme';
+import type { OrderGiglSelectedCountry } from '@/lib/apply-address-country';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,
@@ -10,12 +11,15 @@ import type {
 } from '@/lib/order-gigl-shipping';
 import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
 import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
+import { ShipmentFlowGiglCountryField } from './ShipmentFlowGiglCountryField';
 
 interface Props {
   addressDraft: Partial<OrderGiglReceiver>;
+  countryUnconfirmed?: boolean;
   loading: boolean;
   missingFields: OrderGiglMissingField[];
   onAddressFieldChange: (field: OrderGiglMissingField, value: string) => void;
+  onCountrySelect?: (country: OrderGiglSelectedCountry) => void;
   onEditAddress?: () => void;
   onPlaceSelect: (place: OrderGiglSelectedPlace) => void;
   onRetryQuote: () => void;
@@ -46,9 +50,11 @@ function endsWithLocality(street: string, locality: string) {
 
 export function ShipmentFlowGiglAddress({
   addressDraft,
+  countryUnconfirmed = false,
   loading,
   missingFields,
   onAddressFieldChange,
+  onCountrySelect,
   onEditAddress,
   onPlaceSelect,
   onRetryQuote,
@@ -72,6 +78,11 @@ export function ShipmentFlowGiglAddress({
   const manualFields = editableFields.filter(
     (field) => field !== 'address' || !showPlacesSearch
   );
+  const showCountryField =
+    Boolean(onCountrySelect) &&
+    (countryUnconfirmed ||
+      editableFields.includes('city') ||
+      editableFields.includes('state'));
   const city = addressDraft.city?.trim();
   const state = addressDraft.state?.trim();
   const streetPhrase = normalizeAddressPhrase(address);
@@ -225,6 +236,15 @@ export function ShipmentFlowGiglAddress({
           />
         </View>
       ))}
+      {showCountryField && onCountrySelect ? (
+        <ShipmentFlowGiglCountryField
+          country={addressDraft.country}
+          countryCode={addressDraft.countryCode}
+          countryUnconfirmed={countryUnconfirmed}
+          disabled={loading}
+          onSelect={onCountrySelect}
+        />
+      ) : null}
       {missingFields.length > 0 ? (
         <ShipmentFlowActionButton
           disabled={loading}

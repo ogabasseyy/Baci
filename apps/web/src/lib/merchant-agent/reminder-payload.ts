@@ -2,6 +2,25 @@ import { selectPreferredOrderPaymentAccount } from '@baci/shared';
 import { buildOrderTrackingLink } from '@/lib/build-order-tracking-link';
 import type { MerchantAgentAuthContext } from './auth-context';
 
+export function normalizeWhatsAppPhone(
+  phone: string | null | undefined
+): string | null {
+  if (!phone) return null;
+  let digits = phone.replace(/[^\d]/g, '');
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  }
+  if (digits.length === 11 && /^0[789]/.test(digits)) {
+    digits = `234${digits.slice(1)}`;
+  } else if (digits.length === 10 && /^[789]/.test(digits)) {
+    digits = `234${digits}`;
+  }
+  if (digits.length < 10 || digits.length > 15 || digits.startsWith('0')) {
+    return null;
+  }
+  return digits;
+}
+
 export interface ReminderOrderContext {
   orderId: string;
   orderNumber: string;
@@ -102,11 +121,9 @@ export async function loadReminderOrderContext(
   const amountPaid = Number(order.amount_paid ?? 0);
   const balanceDue = Math.max(0, total - amountPaid);
   const customerName = order.customer_name?.trim() || 'Customer';
-  const digits = order.customer_phone
-    ? order.customer_phone.replace(/[^\d]/g, '')
-    : '';
+  const normalizedPhone = normalizeWhatsAppPhone(order.customer_phone);
   const whatsappText = `Hi ${customerName}, friendly reminder for Order #${order.order_number} (Balance: ${currency} ${balanceDue.toLocaleString()}). Complete payment securely here: ${paymentLink}`;
-  const whatsappShareUrl = `${digits ? `https://wa.me/${digits}` : 'https://wa.me/'}?text=${encodeURIComponent(whatsappText)}`;
+  const whatsappShareUrl = `${normalizedPhone ? `https://wa.me/${normalizedPhone}` : 'https://wa.me/'}?text=${encodeURIComponent(whatsappText)}`;
 
   return {
     orderId: order.id,

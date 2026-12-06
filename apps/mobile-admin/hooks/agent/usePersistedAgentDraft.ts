@@ -8,6 +8,23 @@ import { apiClient } from '@/lib/api-client';
 
 export type AgentDraftPhase = 'editing' | 'submitting' | 'created' | 'error';
 
+function isDefinitiveClientRejection(err: unknown): boolean {
+  if (!(err instanceof Error) || !('statusCode' in err)) {
+    return false;
+  }
+  const statusCode = (err as { statusCode?: unknown }).statusCode;
+  if (typeof statusCode !== 'number') {
+    return false;
+  }
+  return (
+    statusCode >= 400 &&
+    statusCode < 500 &&
+    statusCode !== 408 &&
+    statusCode !== 409 &&
+    statusCode !== 429
+  );
+}
+
 interface UsePersistedAgentDraftOptions<TResult> {
   merchantId: string;
   draftKey: string;
@@ -74,6 +91,13 @@ export function usePersistedAgentDraft<TResult>({
       setPhase('created');
       onSuccess?.(response);
     } catch (err) {
+      if (isDefinitiveClientRejection(err)) {
+        submittedPayloadRef.current = undefined;
+        idempotencyKeyRef.current = Crypto.randomUUID();
+        saveAgentDraftState<TResult>(merchantId, draftKey, {
+          idempotencyKey: idempotencyKeyRef.current,
+        });
+      }
       setPhase('error');
       setErrorMsg(err instanceof Error ? err.message : fallbackError);
     }

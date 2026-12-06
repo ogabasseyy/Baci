@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import {
+  pickAgentPhoto,
   type UploadedAgentImageRef,
   uploadAgentProductPhotoOnce,
 } from '@/hooks/agent/agent-photo-attach';
@@ -55,6 +56,12 @@ export function EditableDraftProductCard({
       invalidateMerchantAgentProductQueries(queryClient, response.productId),
   });
 
+  const [reattachedPhoto, setReattachedPhoto] =
+    useState<AttachedAgentPhoto | null>(null);
+  const effectivePhoto = attachedPhoto ?? reattachedPhoto;
+  const requiresPhotoReattach = Boolean(
+    draft.hasPhotoAttached && !effectivePhoto && phase !== 'created'
+  );
   const [name, setName] = useState(draft.name);
   const [priceText, setPriceText] = useState(String(draft.price));
   const [stockText, setStockText] = useState(String(draft.stockQuantity));
@@ -81,13 +88,18 @@ export function EditableDraftProductCard({
       return;
     }
 
+    if (requiresPhotoReattach) {
+      setErrorMsg('Reattach the product photo before creating this listing.');
+      return;
+    }
+
     await submit(async (idempotencyKey) => {
       const imageUrls: string[] = [];
-      if (attachedPhoto) {
+      if (effectivePhoto) {
         const uploaded = await uploadAgentProductPhotoOnce({
           merchantId,
           idempotencyKey,
-          photo: attachedPhoto,
+          photo: effectivePhoto,
           cachedRef: uploadedImageRef.current,
         });
         uploadedImageRef.current = uploaded;
@@ -114,6 +126,15 @@ export function EditableDraftProductCard({
     }, 'Product creation failed. Tap Retry.');
   };
 
+  const inputStyle = [
+    styles.input,
+    {
+      backgroundColor: colors.inputBg,
+      borderColor: colors.border,
+      color: colors.text,
+    },
+  ];
+
   return (
     <View
       style={[
@@ -125,10 +146,27 @@ export function EditableDraftProductCard({
         <Text style={[styles.title, { color: colors.text }]}>
           Product Listing Draft
         </Text>
-        {attachedPhoto && (
+        {effectivePhoto && (
           <Text style={[styles.badge, { color: colors.success }]}>
             Photo ready
           </Text>
+        )}
+        {requiresPhotoReattach && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              void pickAgentPhoto('library').then((picked) => {
+                if (picked) {
+                  setReattachedPhoto(picked);
+                  setErrorMsg(null);
+                }
+              });
+            }}
+          >
+            <Text style={[styles.badge, { color: colors.warning }]}>
+              Reattach photo
+            </Text>
+          </Pressable>
         )}
       </View>
 
@@ -137,14 +175,7 @@ export function EditableDraftProductCard({
         onChangeText={setName}
         placeholder="Product name"
         placeholderTextColor={colors.placeholder}
-        style={[
-          styles.input,
-          {
-            backgroundColor: colors.inputBg,
-            borderColor: colors.border,
-            color: colors.text,
-          },
-        ]}
+        style={inputStyle}
         value={name}
       />
 
@@ -155,15 +186,7 @@ export function EditableDraftProductCard({
           onChangeText={setPriceText}
           placeholder={`Price (${draft.currency})`}
           placeholderTextColor={colors.placeholder}
-          style={[
-            styles.input,
-            styles.halfInput,
-            {
-              backgroundColor: colors.inputBg,
-              borderColor: colors.border,
-              color: colors.text,
-            },
-          ]}
+          style={[inputStyle, styles.halfInput]}
           value={priceText}
         />
         <TextInput
@@ -172,15 +195,7 @@ export function EditableDraftProductCard({
           onChangeText={setStockText}
           placeholder="Stock qty"
           placeholderTextColor={colors.placeholder}
-          style={[
-            styles.input,
-            styles.halfInput,
-            {
-              backgroundColor: colors.inputBg,
-              borderColor: colors.border,
-              color: colors.text,
-            },
-          ]}
+          style={[inputStyle, styles.halfInput]}
           value={stockText}
         />
       </View>
@@ -192,14 +207,7 @@ export function EditableDraftProductCard({
         onChangeText={setDescription}
         placeholder="Short description"
         placeholderTextColor={colors.placeholder}
-        style={[
-          styles.input,
-          {
-            backgroundColor: colors.inputBg,
-            borderColor: colors.border,
-            color: colors.text,
-          },
-        ]}
+        style={inputStyle}
         value={description}
       />
 

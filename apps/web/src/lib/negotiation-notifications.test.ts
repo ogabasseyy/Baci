@@ -276,6 +276,24 @@ describe('counter offer notifications', () => {
     expect(mockNotifyCustomer).not.toHaveBeenCalled();
   });
 
+  it('reports uncertain email delivery without throwing', async () => {
+    mockSendEmail.mockResolvedValueOnce({
+      success: false,
+      deliveryOutcome: 'unknown',
+      error: 'Provider timeout',
+    });
+    await expect(
+      notifyGuestNegotiationResponseByEmail({
+        email: 'guest@example.com',
+        merchantId: 'm1',
+        negotiationId: 'n1',
+        negotiationType: 'total',
+        status: 'countered',
+        acceptedPrice: 6000.5,
+      })
+    ).resolves.toBe('unknown');
+  });
+
   it('sends a counter offer email with the amount and escaped item name', async () => {
     mockSendEmail.mockResolvedValueOnce({ success: true });
     await notifyGuestNegotiationResponseByEmail({

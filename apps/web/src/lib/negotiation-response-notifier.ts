@@ -42,8 +42,10 @@ export async function notifyNegotiationResponseWithFallback({
   const normalizedCustomerEmail =
     normalizeNegotiationCustomerEmail(customerEmail);
 
-  async function notifyByEmail(email: string) {
-    await notifyGuestNegotiationResponseByEmail({
+  async function notifyByEmail(
+    email: string
+  ): Promise<NegotiationResponseNotificationResult> {
+    const outcome = await notifyGuestNegotiationResponseByEmail({
       acceptedPrice,
       ...(currency !== 'NGN' ? { currency } : {}),
       email,
@@ -54,7 +56,9 @@ export async function notifyNegotiationResponseWithFallback({
       productSlug,
       status,
     });
-    return { notified: true, channel: 'email' } as const;
+    return outcome === 'unknown'
+      ? { notified: false, reason: 'delivery_uncertain' }
+      : { notified: true, channel: 'email' };
   }
 
   if (!customerId) {

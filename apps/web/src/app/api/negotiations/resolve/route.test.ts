@@ -212,6 +212,51 @@ describe('POST /api/negotiations/resolve', () => {
     );
   });
 
+  it.each([
+    null,
+    'customer-456',
+  ])('preserves the counter when email delivery is uncertain for %s', async (customerId) => {
+    await setupAuth({
+      authenticated: true,
+      hasAccess: true,
+      merchantId: 'merchant-123',
+    });
+    mockSupabaseUpdates({
+      data: {
+        id: validBody.negotiationId,
+        merchant_id: 'merchant-123',
+        customer_id: customerId,
+        customer_email: 'customer@example.com',
+        type: 'total',
+        status: 'countered',
+        counter_offer: 6000.5,
+      },
+      error: null,
+    });
+    if (customerId) {
+      mockNotifyNegotiationResponse.mockResolvedValueOnce({
+        sent: 0,
+        failed: 1,
+        errors: [],
+      });
+    }
+    mockNotifyGuestNegotiationResponseByEmail.mockResolvedValueOnce('unknown');
+    const response = await POST(
+      createRequest({
+        ...validBody,
+        status: 'countered',
+        counterOffer: 6000.5,
+      })
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      status: 'countered',
+      notified: false,
+      reason: 'delivery_uncertain',
+    });
+    expect(updateCalls).toHaveLength(1);
+  });
+
   it('preserves the saved counter if push is uncertain and email fails', async () => {
     await setupAuth({
       authenticated: true,

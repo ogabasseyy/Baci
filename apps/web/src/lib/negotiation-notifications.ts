@@ -163,7 +163,7 @@ export async function notifyGuestNegotiationResponseByEmail({
   negotiationType,
   productSlug,
   status,
-}: NotifyGuestNegotiationResponseEmailParams): Promise<void> {
+}: NotifyGuestNegotiationResponseEmailParams): Promise<'unknown' | undefined> {
   const isAccepted = status === 'accepted';
   const formattedPrice =
     acceptedPrice != null
@@ -213,8 +213,10 @@ export async function notifyGuestNegotiationResponseByEmail({
   });
 
   if (!result.success) {
+    if (result.deliveryOutcome === 'unknown') return 'unknown';
     throw new Error(
       result.error || 'Failed to send negotiation response email'
     );
   }
+  return undefined;
 }

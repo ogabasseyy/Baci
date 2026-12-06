@@ -40,13 +40,21 @@ export function NegotiationDecisionControls({
   const [counterAmount, setCounterAmount] = useState('');
   const [showCounter, setShowCounter] = useState(false);
   const amountText = counterAmount.trim();
-  const amount = Number(amountText.replace(/[ ,]/g, ''));
-  const validAmount =
+  // A final comma followed by one or two digits is a decimal separator.
+  // Three-digit comma groups retain their existing thousands meaning.
+  const decimalComma =
+    /^(?:(?:\d+|\d{1,3}(?:[. ]\d{3})+),\d{1,2}|,\d{1,2})$/.test(amountText);
+  const decimalPoint =
     /^(?:(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.\d{1,2})?|\.\d{1,2})$/.test(
       amountText
-    ) &&
-    amount > 0 &&
-    amount <= 9999999999.99;
+    );
+  const amount = Number(
+    decimalComma
+      ? amountText.replace(/[. ]/g, '').replace(',', '.')
+      : amountText.replace(/[ ,]/g, '')
+  );
+  const validAmount =
+    (decimalComma || decimalPoint) && amount > 0 && amount <= 9999999999.99;
   if (status !== 'pending') {
     return (
       <View style={{ gap: 8 }}>

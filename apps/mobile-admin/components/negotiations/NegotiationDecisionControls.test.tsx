@@ -65,7 +65,11 @@ const colors: NegotiationCardColors = {
 };
 
 describe('NegotiationDecisionControls', () => {
-  it('validates the amount before sending a counter offer', () => {
+  it.each([
+    ' 850,000.50 ',
+    '850000,50',
+    '850.000,50',
+  ])('accepts %s as the same counter amount and rejects invalid input', (validInput) => {
     const onCounterOffer = vi.fn();
     render(
       <NegotiationDecisionControls
@@ -92,7 +96,7 @@ describe('NegotiationDecisionControls', () => {
     expect(
       screen.getByRole('button', { name: 'Send Counter Offer' })
     ).toBeDisabled();
-    fireEvent.change(input, { target: { value: ' 850,000.50 ' } });
+    fireEvent.change(input, { target: { value: validInput } });
     fireEvent.click(screen.getByRole('button', { name: 'Send Counter Offer' }));
     expect(onCounterOffer).toHaveBeenCalledWith('negotiation-1', 850000.5);
   });

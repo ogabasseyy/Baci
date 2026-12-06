@@ -15,7 +15,7 @@ export interface LoadPdpBrandHubEligibilityInventorySafelyInput {
   timeoutMs?: number;
 }
 
-export const PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS = 1_000;
+export const PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS = 4_500;
 
 /** Reuse the destination's scope, hydration and eligibility; never warm a scan after timeout. */
 export async function loadPdpBrandHubEligibilityInventorySafely(

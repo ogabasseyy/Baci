@@ -46,7 +46,7 @@ describe('PDP hub eligibility adapter', () => {
       'merchant-1',
       'smartphones',
       expect.objectContaining({ brandKey: 'apple' }),
-      { maxProducts: 300, timeoutMs: 1000 }
+      { maxProducts: 300, timeoutMs: 4_500 }
     );
     expect(products[0]?.condition).toBe('new');
     const destinations = resolveEligibleCategoryHubDestinations({

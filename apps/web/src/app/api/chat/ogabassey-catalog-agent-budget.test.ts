@@ -109,6 +109,40 @@ describe('ogabassey-catalog-agent-budget', () => {
     ).toBeUndefined();
   });
 
+  it.each([
+    'Do you have printers?',
+    'Do you carry printers?',
+    'Do you stock printers?',
+    'Can I get printers?',
+  ])('treats %s as a fresh category request', (question) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show me phones under ₦400,000' },
+          { role: 'user', content: question },
+          {
+            role: 'user',
+            content: 'What printers can I get within my budget?',
+          },
+        ],
+        'NGN'
+      )
+    ).toBeUndefined();
+  });
+
+  it('retains the same budget when the stock request refers to the selected phone', () => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show me phones under ₦400,000' },
+          { role: 'user', content: 'Do you have it?' },
+          { role: 'user', content: 'Does it fit within my budget?' },
+        ],
+        'NGN'
+      )
+    ).toEqual({ amount: 400_000, exclusive: true });
+  });
+
   it('resolves active conversation budgets, handles follow-up overrides safely, and isolates category shifts', () => {
     expect(
       resolveConversationBudgetLimit(

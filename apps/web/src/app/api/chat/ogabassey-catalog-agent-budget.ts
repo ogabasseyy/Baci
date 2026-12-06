@@ -25,8 +25,17 @@ const CONTINUATION_FOLLOW_UP_CUE =
 const CONTEXTUAL_CAMERA_QUESTION =
   /\b(?:its|their)\s+(?:[\p{L}-]+\s+){0,2}cameras?\b|^\s*(?:(?:how|what|which|does|is|can)\b[^.!?]{0,80}\bthe\s+(?:(?:front|rear|main|selfie)\s+)?|which\s+(?:(?:one|phone|model)\s+)?has\s+(?:the\s+)?(?:better|best)\s+)cameras?\b(?!\s+(?:from|by)\b)/iu;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
-const STARTS_CATALOG_SEARCH =
-  /^\s*(?:please\s+)?(?:show|find|suggest|recommend|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\b/i;
+const CATALOG_SEARCH_SUBJECT =
+  /^\s*(?:please\s+)?(?:show(?:\s+me)?|find(?:\s+me)?|suggest|recommend|do\s+you\s+(?:(?:currently|still)\s+)?(?:have|carry|stock|sell)|(?:can|could)\s+i\s+(?:get|buy)|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\s+(.+)/i;
+const EXISTING_SELECTION =
+  /^(?:it|them|both|either)\b|^(?:one|this|that|these|those)(?:\s+(?:ones?|models?|options?))?(?=\s*(?:[.!?,]|$)|\s+(?:in|with)\b)|^(?:the\s+)?(?:first|second|other)\s+(?:one|model|option)\b/i;
+
+function startsFreshCatalogSearch(text: string) {
+  const subject = CATALOG_SEARCH_SUBJECT.exec(text)?.[1];
+  if (!subject || EXISTING_SELECTION.test(subject)) return false;
+  const continuation = parseCatalogContinuation(text);
+  return !continuation || continuation.requiresFreshSearch === true;
+}
 
 function detectProductTopicGroup(text: string): string | undefined {
   if (
@@ -167,11 +176,9 @@ export function resolveConversationBudgetLimit(
       if (
         !priorGroup &&
         latestBudget.referencesPriorBudget &&
-        STARTS_CATALOG_SEARCH.test(priorContent)
-      ) {
-        const continuation = parseCatalogContinuation(priorContent);
-        if (!continuation || continuation.requiresFreshSearch) return undefined;
-      }
+        startsFreshCatalogSearch(priorContent)
+      )
+        return undefined;
       if (
         knownTopicGroup === 'phone' &&
         !priorGroup &&

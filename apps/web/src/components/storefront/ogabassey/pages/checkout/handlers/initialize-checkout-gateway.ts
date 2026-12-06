@@ -65,7 +65,9 @@ export async function initializeCheckoutGateway({
       customer_name: customerName,
       customer_phone: customerPhone,
       gateway: effectiveGateway,
-      ...(effectiveGateway === 'paystack' && { channels: ['card'] }),
+      ...(effectiveGateway === 'paystack' && {
+        channels: isBankOffer ? ['card'] : ['card', 'apple_pay', 'google_pay'],
+      }),
       ...(isBankOffer && { payment_method: 'bank_card_offer' }),
       billing_address: billingAddress,
     }),

@@ -1,4 +1,7 @@
-import { oxygenEligibilityProgressLabels } from '@baci/shared/oxygen';
+import {
+  oxygenEligibilityProgressLabels,
+  oxygenPendingBankLinkingCopy,
+} from '@baci/shared/oxygen';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 
 /** Label the actual prerequisite being checked, without inferring success. */
@@ -8,6 +11,7 @@ export function oxygenVerificationHeading(input: {
   ninPending: boolean;
   retryStatus?: boolean;
   bankPending: boolean;
+  bankStatementEmailPending?: boolean;
   review: boolean;
   checking: boolean;
   identityComplete: boolean;
@@ -32,6 +36,8 @@ export function oxygenVerificationHeading(input: {
       : 'Confirming your bank details';
   if (!input.checking && input.eligibilityFailed)
     return 'We couldn’t finish checking your payment options';
+  if (!input.checking && input.bankStatementEmailPending)
+    return oxygenPendingBankLinkingCopy.heading;
   if (!input.checking && input.review) return 'This is taking a little longer';
   if (input.identityComplete) return 'Checking your payment options';
   if (input.selfieConfirmed) return 'Confirming your identity';

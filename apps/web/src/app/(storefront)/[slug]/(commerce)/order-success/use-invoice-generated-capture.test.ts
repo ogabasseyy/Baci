@@ -138,9 +138,11 @@ describe('useInvoiceGeneratedCapture', () => {
     expect(mockFetchOrder).not.toHaveBeenCalled();
   });
 
-  it('stops without capturing when the budget is exhausted', async () => {
+  it('stops without capturing and marks preparation exhausted when the budget is exhausted', async () => {
     mockFetchOrder.mockResolvedValue(watchedOrder());
-    renderHook(() => useInvoiceGeneratedCapture(input()));
+    const { result } = renderHook(() => useInvoiceGeneratedCapture(input()));
+
+    expect(result.current.isPreparationExhausted).toBe(false);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(12 * 5000 + 60_000);
@@ -148,6 +150,7 @@ describe('useInvoiceGeneratedCapture', () => {
 
     expect(mockFetchOrder).toHaveBeenCalledTimes(12);
     expect(mockCapture).not.toHaveBeenCalled();
+    expect(result.current.isPreparationExhausted).toBe(true);
   });
 
   it('does not reset the budget when refreshes replace the order object', async () => {
@@ -165,6 +168,20 @@ describe('useInvoiceGeneratedCapture', () => {
     });
 
     expect(mockFetchOrder).toHaveBeenCalledTimes(12);
+    expect(mockCapture).not.toHaveBeenCalled();
+  });
+
+  it('marks preparation exhausted after the deadline even if a refresh lookup stalls', async () => {
+    mockFetchOrder.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useInvoiceGeneratedCapture(input()));
+
+    expect(result.current.isPreparationExhausted).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12 * 5000);
+    });
+
+    expect(result.current.isPreparationExhausted).toBe(true);
     expect(mockCapture).not.toHaveBeenCalled();
   });
 });

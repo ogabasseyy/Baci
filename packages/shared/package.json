@@ -56,7 +56,8 @@
     "./experience": "./src/experience/index.ts",
     "./experience/limits": "./src/experience/limits.ts",
     "./onboarding-chat": "./src/onboarding-chat/index.ts",
-    "./lib/is-product-variant-purchasable": "./src/lib/is-product-variant-purchasable.ts"
+    "./lib/is-product-variant-purchasable": "./src/lib/is-product-variant-purchasable.ts",
+    "./lib/mobile-update-policy": "./src/lib/mobile-update-policy.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

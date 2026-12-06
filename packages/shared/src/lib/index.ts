@@ -34,6 +34,7 @@ export * from './latest-open-disbursement-claim';
 export * from './location-state-aliases';
 export * from './merchant-contact-phone';
 export * from './merchant-sender-phone';
+export * from './mobile-update-policy';
 export * from './negotiation-cart-snapshot';
 export * from './negotiation-contact';
 export * from './negotiation-email';

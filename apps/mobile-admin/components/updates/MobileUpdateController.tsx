@@ -42,6 +42,14 @@ async function runMobileUpdateCheck(params: {
       checkForUpdateAsync: async () => ({ isAvailable: false }),
       isOtaEnabled: false,
       nativeVersion: Application.nativeApplicationVersion,
+      onRejectedStoreUrl: (kind, storeUrl) => {
+        if (__DEV__) {
+          console.warn(
+            `[MobileUpdateController] rejected invalid store URL for ${kind}`,
+            { hasStoreUrl: Boolean(storeUrl?.trim()) }
+          );
+        }
+      },
       pathname: params.pathname,
       platform: getSupportedPlatform(),
       runtimeVersion: null,

@@ -1,29 +1,21 @@
+import {
+  evaluateMobileUpdatePolicy,
+  hasNonEmptyText,
+  isSafeStoreUrl,
+  type MobileReleasePolicy,
+  type MobileUpdatePrompt,
+  type MobileUpdatePromptResult,
+  type OtaUpdateCheckResult,
+  resolvePolicyMetadata,
+} from '@baci/shared';
 import { shouldDeferMobileUpdatePrompt } from './mobile-update-route-safety';
 
-export interface MobileReleasePolicy {
-  enabled: boolean;
-  latestNativeVersion: string | null;
-  message: string | null;
-  minNativeVersion: string | null;
-  nativeUpdateRecommended: boolean;
-  nativeUpdateRequired: boolean;
-  storeUrl: string | null;
-}
-
-export type MobileUpdatePrompt =
-  | {
-      kind: 'native-recommended' | 'native-required';
-      message: string;
-      storeUrl: string | null;
-    }
-  | {
-      kind: 'ota-available';
-      message: string;
-    };
-
-export type MobileUpdatePromptResult =
-  | MobileUpdatePrompt
-  | { kind: 'deferred' | 'none' };
+export {
+  isSafeStoreUrl,
+  type MobileReleasePolicy,
+  type MobileUpdatePrompt,
+  type MobileUpdatePromptResult,
+};
 
 type SupportedPlatform = 'android' | 'ios';
 
@@ -31,27 +23,33 @@ interface ResolveMobileUpdatePromptInput {
   apiBaseUrl: string;
   buildNumber: string | null | undefined;
   channel: string | null | undefined;
-  checkForUpdateAsync: () => Promise<{ isAvailable?: boolean }>;
+  checkForUpdateAsync: () => Promise<OtaUpdateCheckResult>;
   fetchPolicy?: (url: string) => Promise<MobileReleasePolicy>;
   isOtaEnabled: boolean;
   nativeVersion: string | null | undefined;
+  onRejectedStoreUrl?: (
+    kind: 'native-required' | 'native-recommended',
+    storeUrl: string | null
+  ) => void;
   pathname: string | null | undefined;
   platform: SupportedPlatform | string;
   runtimeVersion: string | null | undefined;
-}
-
-function hasText(value: string | null | undefined): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
 }
 
 function buildReleasePolicyUrl(input: ResolveMobileUpdatePromptInput) {
   const url = new URL('/api/mobile/release-policy', input.apiBaseUrl);
   url.searchParams.set('app', 'storefront');
   url.searchParams.set('platform', input.platform);
-  url.searchParams.set('runtimeVersion', input.runtimeVersion ?? '');
+  url.searchParams.set(
+    'runtimeVersion',
+    resolvePolicyMetadata(input.runtimeVersion, input.isOtaEnabled)
+  );
   url.searchParams.set('nativeVersion', input.nativeVersion ?? '');
   url.searchParams.set('buildNumber', input.buildNumber ?? '');
-  url.searchParams.set('channel', input.channel ?? '');
+  url.searchParams.set(
+    'channel',
+    resolvePolicyMetadata(input.channel, input.isOtaEnabled)
+  );
   return url.toString();
 }
 
@@ -75,11 +73,16 @@ export async function resolveMobileUpdatePrompt(
   }
 
   if (
-    !hasText(input.apiBaseUrl) ||
-    !hasText(input.nativeVersion) ||
-    !hasText(input.runtimeVersion) ||
-    !hasText(input.channel) ||
-    !hasText(input.buildNumber)
+    !hasNonEmptyText(input.apiBaseUrl) ||
+    !hasNonEmptyText(input.nativeVersion) ||
+    !hasNonEmptyText(input.buildNumber)
+  ) {
+    return { kind: 'none' };
+  }
+
+  if (
+    input.isOtaEnabled &&
+    (!hasNonEmptyText(input.runtimeVersion) || !hasNonEmptyText(input.channel))
   ) {
     return { kind: 'none' };
   }
@@ -89,37 +92,13 @@ export async function resolveMobileUpdatePrompt(
       buildReleasePolicyUrl(input)
     );
 
-    if (!policy.enabled) {
-      return { kind: 'none' };
-    }
-
-    if (policy.nativeUpdateRequired) {
-      return {
-        kind: 'native-required',
-        message: policy.message ?? 'Install the latest app to continue.',
-        storeUrl: policy.storeUrl,
-      };
-    }
-
-    if (policy.nativeUpdateRecommended) {
-      return {
-        kind: 'native-recommended',
-        message: policy.message ?? 'A newer app version is available.',
-        storeUrl: policy.storeUrl,
-      };
-    }
-
-    if (!input.isOtaEnabled) {
-      return { kind: 'none' };
-    }
-
-    const update = await input.checkForUpdateAsync();
-    return update.isAvailable
-      ? {
-          kind: 'ota-available',
-          message: 'A faster version of Ogabassey is ready.',
-        }
-      : { kind: 'none' };
+    return await evaluateMobileUpdatePolicy({
+      checkForUpdateAsync: input.checkForUpdateAsync,
+      isOtaEnabled: input.isOtaEnabled,
+      onRejectedStoreUrl: input.onRejectedStoreUrl,
+      otaReadyMessage: 'A faster version of Ogabassey is ready.',
+      policy,
+    });
   } catch {
     return { kind: 'none' };
   }

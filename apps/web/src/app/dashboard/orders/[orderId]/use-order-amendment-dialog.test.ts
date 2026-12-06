@@ -22,10 +22,12 @@ const request = vi.mocked(requestAmendment);
 async function prepared({
   adjustmentMinor = 0,
   canRefund = true,
+  canRecordMerchantDelta,
   bankEvidence,
 }: {
   adjustmentMinor?: number;
   canRefund?: boolean;
+  canRecordMerchantDelta?: boolean;
   bankEvidence?: { id: string; amountMinor: number; occurredAt: string }[];
 } = {}) {
   const onConfirmed = vi.fn();
@@ -67,6 +69,7 @@ async function prepared({
     beforeTotalMinor: 500_000,
     afterTotalMinor: 500_000 + adjustmentMinor,
     adjustmentMinor,
+    canRecordMerchantDelta,
     bankEvidence,
   });
   await act(async () => result.current.fetchPreview());
@@ -81,7 +84,9 @@ describe('useOrderAmendmentDialog', () => {
   beforeEach(() => request.mockReset());
 
   it('confirms the prepared preview with consent and one submission key', async () => {
-    const { result, onConfirmed, resolveConfirmation } = await prepared();
+    const { result, onConfirmed, resolveConfirmation } = await prepared({
+      canRecordMerchantDelta: true,
+    });
     request.mockResolvedValueOnce({ amendmentId: lineId });
     await act(async () => result.current.confirm());
 

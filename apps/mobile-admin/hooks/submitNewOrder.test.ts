@@ -583,4 +583,37 @@ describe('submitNewOrder', () => {
     );
     expect(setIsSubmitting).toHaveBeenLastCalledWith(false);
   });
+
+  it('falls back to buyer customer_phone when sameAsCustomer deliveryPhone is whitespace', async () => {
+    mocks.createManualOrderWithItems.mockResolvedValueOnce({
+      id: 'order-fallback',
+    });
+
+    await submitNewOrder(
+      createSubmitParams({
+        customer: {
+          address: '1 Baci Street',
+          deliveryName: '   ',
+          deliveryPhone: '   ',
+          email: 'customer@example.com',
+          id: 'customer-1',
+          name: 'Ada Merchant',
+          phone: '08030000000',
+        },
+        sameAsCustomer: true,
+      })
+    );
+
+    expect(mocks.createManualOrderWithItems).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({
+        order: expect.objectContaining({
+          shipping_address: expect.objectContaining({
+            name: 'Ada Merchant',
+            phone: '08030000000',
+          }),
+        }),
+      })
+    );
+  });
 });

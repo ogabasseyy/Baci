@@ -97,6 +97,19 @@ describe('order-gigl-address-draft', () => {
     );
     expect(foreign).toMatchObject({ countryCode: 'GH' });
     expect('country' in foreign).toBe(false);
+
+    const cleared = applySelectedPlace(
+      { ...picked, country: 'United Kingdom', countryCode: 'GB' },
+      {
+        address: '5 Broad Street',
+        city: '',
+        state: '',
+        country: undefined,
+        countryCode: undefined,
+      }
+    );
+    expect('country' in cleared).toBe(false);
+    expect('countryCode' in cleared).toBe(false);
   });
 
   it('uses the phone attached to a saved place and preserves the draft phone otherwise', () => {

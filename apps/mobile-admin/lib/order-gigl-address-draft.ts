@@ -37,9 +37,7 @@ export function applySelectedPlace(
   draft: Draft,
   place: OrderGiglSelectedPlace
 ): Draft {
-  const hasPlaceCountry = Boolean(
-    place.country?.trim() || place.countryCode?.trim()
-  );
+  const replacesCountry = 'country' in place || 'countryCode' in place;
   const {
     latitude: _lat,
     longitude: _lng,
@@ -47,7 +45,7 @@ export function applySelectedPlace(
     countryCode: _countryCode,
     ...restWithoutCountry
   } = draft;
-  const rest = hasPlaceCountry
+  const rest = replacesCountry
     ? restWithoutCountry
     : {
         ...restWithoutCountry,

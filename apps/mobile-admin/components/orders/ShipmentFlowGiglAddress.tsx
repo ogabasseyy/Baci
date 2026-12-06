@@ -183,8 +183,8 @@ export function ShipmentFlowGiglAddress({
                 address: place.address,
                 city: place.city,
                 state: place.state,
-                ...(countryCode ? { countryCode } : {}),
-                ...(country ? { country } : {}),
+                countryCode: countryCode || undefined,
+                country: country || undefined,
                 latitude: hasPin ? latitude : undefined,
                 longitude: hasPin ? longitude : undefined,
               });

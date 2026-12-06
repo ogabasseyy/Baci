@@ -402,6 +402,8 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       address: '5 Broad Street',
       city: '',
       state: '',
+      country: undefined,
+      countryCode: undefined,
       latitude: undefined,
       longitude: undefined,
     });

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T11:58:00Z",
-  "source_revision": "cc4c58d273ddbf250162c71252e8b75a5ea3d61d",
-  "evidence_digest": "b9508f06a1c80ad2e29a6b610754760654ed6865989ef65fb6d73e299636d8ce",
-  "claims_digest": "d0ccf429c9e21775fbe931da1758c1b514919c8902ed6028e8256dd65cfb244c",
-  "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate from buyer contacts, cleared stale recipient overrides and stale pins/postcodes on edits, preserved and normalized postal codes and manual country selection, and kept imported street fallbacks and Step 1 receipt identifiers. Preserves paid-order item changes after default enablement, invoice/receipt rendering, Pay on Delivery preload, and storefront auth/receipt updates from main. Existing capability claims retained. Create Order awaits saved-address lookup when used; Edit Order skips automatic replacement; failed lookups leave manual entry available.",
+  "reviewed_at": "2026-12-06T12:12:00Z",
+  "source_revision": "73ef963385126131fa438d6768b6bd9e1b044d9a",
+  "evidence_digest": "cb04008a4fb8ba2cb0098396e88cad2d088cffac77a5dbbeac4fa4c1ce1fc975",
+  "claims_digest": "65dd15b353f89cc97b82175a6e2d3006e61ad3e9ba1e0fa497073dbfb6deeacd",
+  "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate from buyer contacts, cleared stale recipient overrides and stale pins/postcodes on edits, preserved and normalized postal codes and manual country selection (requiring country selection for manual non-Nigerian states too), and kept imported street fallbacks and Step 1 receipt identifiers. Preserves paid-order item changes after default enablement, invoice/receipt rendering, Pay on Delivery preload, and storefront auth/receipt updates from main. Existing capability claims retained. Create Order awaits saved-address lookup when used; Edit Order skips automatic replacement; failed lookups leave manual entry available.",
   "capabilities": [
     {
       "id": "payments",

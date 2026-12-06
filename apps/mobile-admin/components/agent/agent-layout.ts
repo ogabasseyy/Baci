@@ -23,6 +23,16 @@ export function getAgentSearchBarClearance(): number {
     : 0;
 }
 
+export function useIsMerchantAgentActive(merchantId?: string | null): boolean {
+  const eligibleMerchantId = useSyncExternalStore(
+    useAgentStore.subscribe,
+    () => useAgentStore.getState().eligibleMerchantId,
+    () => useAgentStore.getState().eligibleMerchantId
+  );
+  if (!isMerchantAgentPilotEnabled()) return false;
+  return Boolean(merchantId && eligibleMerchantId === merchantId);
+}
+
 export function useAgentSearchBarClearance(): number {
   const eligibleMerchantId = useSyncExternalStore(
     useAgentStore.subscribe,

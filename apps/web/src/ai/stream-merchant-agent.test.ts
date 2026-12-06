@@ -44,6 +44,7 @@ describe('OpenAI-only merchant agent provider chain', () => {
     expect(resolveMerchantAgentOpenAiProviderOptions('gpt-5.4-mini')).toEqual({
       openai: {
         reasoningEffort: 'none',
+        forceReasoning: true,
         store: false,
         serviceTier: 'default',
         promptCacheKey: 'baci-merchant-agent-v1',
@@ -52,6 +53,7 @@ describe('OpenAI-only merchant agent provider chain', () => {
     expect(resolveMerchantAgentOpenAiProviderOptions('gpt-6-luna')).toEqual({
       openai: {
         reasoningEffort: 'none',
+        forceReasoning: true,
         store: false,
         serviceTier: 'default',
         promptCacheKey: 'baci-merchant-agent-v1',
@@ -65,25 +67,42 @@ describe('OpenAI-only merchant agent provider chain', () => {
     });
   });
 
-  it('builds an OpenAI Responses API chain and never falls back to Gemini when OPENAI_API_KEY is absent', () => {
+  it('builds an OpenAI Responses API chain with backup key support and never falls back to Gemini', () => {
     vi.stubEnv('OPENAI_API_KEY', '');
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
     vi.stubEnv('GOOGLE_GENAI_API_KEY', 'google-key-should-be-ignored');
     expect(getMerchantAgentProviderChain()).toEqual([]);
 
-    vi.stubEnv('OPENAI_API_KEY', 'sk-test-key');
-    const chain = getMerchantAgentProviderChain();
-    expect(chain.map((entry) => entry.name)).toEqual([
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', 'sk-backup-only');
+    const backupChain = getMerchantAgentProviderChain();
+    expect(backupChain.map((entry) => entry.name)).toEqual([
       'openai:gpt-6-luna',
       'openai:gpt-6-sol',
     ]);
-    expect(chain.every((entry) => entry.vendor === 'openai')).toBe(true);
+
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-key');
+    const dualChain = getMerchantAgentProviderChain();
+    expect(dualChain.map((entry) => entry.name)).toEqual([
+      'openai:gpt-6-luna',
+      'openai-backup:gpt-6-luna',
+      'openai:gpt-6-sol',
+      'openai-backup:gpt-6-sol',
+    ]);
+    expect(dualChain.every((entry) => entry.vendor === 'openai')).toBe(true);
     expect(
-      chain.every(
+      dualChain.every(
         (entry) =>
           typeof entry.model !== 'string' &&
           entry.model.provider === 'openai.responses'
       )
     ).toBe(true);
+
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
+    const primaryOnlyChain = getMerchantAgentProviderChain();
+    expect(primaryOnlyChain.map((entry) => entry.name)).toEqual([
+      'openai:gpt-6-luna',
+      'openai:gpt-6-sol',
+    ]);
     vi.unstubAllEnvs();
   });
 });
@@ -298,6 +317,175 @@ describe('createMerchantAgentUIMessageStream failover (ai@6.0.205)', () => {
 
     expect(sideEffect).toBe(true);
     expect(fallbackSpy).not.toHaveBeenCalled();
+  });
+
+  it('fails over to backup key when primary emits nested in-stream credit_balance_exhausted error before output', async () => {
+    const exhaustedPrimary = new MockLanguageModelV3({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            {
+              type: 'error',
+              error: {
+                type: 'error',
+                error: {
+                  type: 'insufficient_quota',
+                  code: 'credit_balance_exhausted',
+                  message: 'You have no credits remaining.',
+                },
+              },
+            },
+          ],
+        }),
+      }),
+    });
+
+    const healthyBackup = new MockLanguageModelV3({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            { type: 'text-start', id: 'txt-1' },
+            {
+              type: 'text-delta',
+              id: 'txt-1',
+              delta: 'Served by backup key',
+            },
+            { type: 'text-end', id: 'txt-1' },
+            {
+              type: 'finish',
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage,
+            },
+          ],
+        }),
+      }),
+    });
+
+    const selected = vi.fn();
+    const failed = vi.fn();
+    const chunks = await collectChunks(
+      createMerchantAgentUIMessageStream({
+        providers: [
+          {
+            name: 'openai:gpt-6-luna',
+            vendor: 'openai',
+            modelName: 'gpt-6-luna',
+            model: exhaustedPrimary,
+          },
+          {
+            name: 'openai-backup:gpt-6-luna',
+            vendor: 'openai',
+            modelName: 'gpt-6-luna',
+            model: healthyBackup,
+          },
+        ],
+        system: 'You are Baci.',
+        messages: [{ role: 'user', content: 'Show orders' }],
+        tools: {},
+        sideEffectStarted: () => false,
+        onProviderSelected: selected,
+        onProviderFailed: failed,
+      })
+    );
+
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(selected).toHaveBeenCalledWith('openai-backup:gpt-6-luna');
+    expect(chunks.some((c) => c.type === 'error')).toBe(false);
+    expect(
+      chunks.some(
+        (c) => c.type === 'text-delta' && c.delta === 'Served by backup key'
+      )
+    ).toBe(true);
+  });
+
+  it('does NOT fail over to backup key or duplicate tool execution when credit_balance_exhausted occurs on step 2 after a tool call', async () => {
+    let stepCalls = 0;
+    const toolExecuteSpy = vi.fn(async ({ query }: { query: string }) => ({
+      items: [{ name: query }],
+    }));
+
+    const primaryFailsAfterTool = new MockLanguageModelV3({
+      doStream: async () => {
+        stepCalls += 1;
+        if (stepCalls === 1) {
+          return {
+            stream: simulateReadableStream({
+              chunks: [
+                {
+                  type: 'tool-call',
+                  toolCallId: 'call-read-1',
+                  toolName: 'searchProducts',
+                  input: JSON.stringify({ query: 'iPhone' }),
+                },
+                {
+                  type: 'finish',
+                  finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+                  usage,
+                },
+              ],
+            }),
+          };
+        }
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              {
+                type: 'error',
+                error: {
+                  type: 'error',
+                  error: {
+                    type: 'insufficient_quota',
+                    code: 'credit_balance_exhausted',
+                    message: 'You have no credits remaining.',
+                  },
+                },
+              },
+            ],
+          }),
+        };
+      },
+    });
+
+    const backupSpy = vi.fn();
+    const backupModel = new MockLanguageModelV3({
+      doStream: async () => {
+        backupSpy();
+        return { stream: simulateReadableStream({ chunks: [] }) };
+      },
+    });
+
+    const chunks = await collectChunks(
+      createMerchantAgentUIMessageStream({
+        providers: [
+          {
+            name: 'openai:gpt-6-luna',
+            vendor: 'openai',
+            modelName: 'gpt-6-luna',
+            model: primaryFailsAfterTool,
+          },
+          {
+            name: 'openai-backup:gpt-6-luna',
+            vendor: 'openai',
+            modelName: 'gpt-6-luna',
+            model: backupModel,
+          },
+        ],
+        system: 'You are Baci.',
+        messages: [{ role: 'user', content: 'Find iPhone stock' }],
+        tools: {
+          searchProducts: tool({
+            description: 'Search products',
+            inputSchema: z.object({ query: z.string() }),
+            execute: toolExecuteSpy,
+          }),
+        },
+        sideEffectStarted: () => false,
+      })
+    );
+
+    expect(toolExecuteSpy).toHaveBeenCalledTimes(1);
+    expect(backupSpy).not.toHaveBeenCalled();
+    expect(chunks.some((c) => c.type === 'error')).toBe(true);
   });
 
   it('does NOT fail over on non-retryable 400 validation errors', async () => {

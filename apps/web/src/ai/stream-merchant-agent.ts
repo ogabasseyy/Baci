@@ -26,7 +26,7 @@ const RETRYABLE_HTTP_STATUSES = new Set<number>([408, 429, 500, 502, 503, 504]);
 
 const RETRYABLE_MESSAGE_PATTERNS = [
   /\b(429|500|502|503|504|408)\b/i,
-  /rate.?limit|quota|resource.?exhausted|too many requests/i,
+  /rate.?limit|quota|insufficient_quota|credit_balance_exhausted|no credits remaining|resource.?exhausted|too many requests/i,
   /overloaded|temporar(?:y|ily) unavailable|service unavailable/i,
   /timeout|timed out|etimedout|econnreset|econnrefused|fetch failed|network/i,
   /model.*not found|deprecated|unsupported model/i,
@@ -80,6 +80,18 @@ export function isRetryableMerchantAgentError(error: unknown): boolean {
       return true;
     }
     if ('cause' in record && isRetryableMerchantAgentError(record.cause)) {
+      return true;
+    }
+    if ('error' in record && isRetryableMerchantAgentError(record.error)) {
+      return true;
+    }
+    const nestedFields = [record.type, record.code, record.message]
+      .filter((value): value is string => typeof value === 'string')
+      .join(' ');
+    if (
+      nestedFields.length > 0 &&
+      RETRYABLE_MESSAGE_PATTERNS.some((pattern) => pattern.test(nestedFields))
+    ) {
       return true;
     }
   }

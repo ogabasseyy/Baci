@@ -169,6 +169,7 @@ describe('Merchant Agent API route gates', () => {
 
   it('returns 503 when OPENAI_API_KEY is missing even if Google key is set', async () => {
     vi.stubEnv('OPENAI_API_KEY', '');
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
     vi.stubEnv('GOOGLE_GENAI_API_KEY', 'google-ignored');
     const req = new NextRequest('http://localhost/api/merchant/agent', {
       method: 'POST',

@@ -2,6 +2,7 @@ import './orders-screen-test-utils';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAgentStore } from '@/stores/agent-store';
 import OrdersScreen from './OrdersScreen';
 import { mockColors, mockOrder, mockShadows } from './orders-screen-test-utils';
 
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   refetch: vi.fn(),
   updateStatus: vi.fn(),
+  useAiInsightsCalls: [] as unknown[][],
   useOrdersCalls: [] as unknown[][],
 }));
 
@@ -65,11 +67,14 @@ vi.mock('@/hooks/useMerchant', () => ({
 }));
 
 vi.mock('@/hooks/useAiInsights', () => ({
-  useAiInsights: () => ({
-    data: { insights: [] },
-    isLoading: false,
-    refetch: mocks.refetch,
-  }),
+  useAiInsights: (...args: unknown[]) => {
+    mocks.useAiInsightsCalls.push(args);
+    return {
+      data: { insights: [] },
+      isLoading: false,
+      refetch: mocks.refetch,
+    };
+  },
 }));
 
 vi.mock('@/hooks/useDebounce', () => ({
@@ -153,9 +158,12 @@ vi.mock('./OrdersScrollSurface', () => ({
 describe('OrdersScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    mocks.useAiInsightsCalls.length = 0;
     mocks.useOrdersCalls.length = 0;
     merchantState.payoutCurrency = 'NGN';
     ordersListState.orders = undefined;
+    useAgentStore.setState({ eligibleMerchantId: null });
   });
 
   it('renders orders and opens create-order navigation', () => {
@@ -225,5 +233,25 @@ describe('OrdersScreen', () => {
     render(<OrdersScreen />);
 
     expect(screen.getByText('₹15,000')).toBeInTheDocument();
+  });
+
+  it('hides OrdersInsightCard and disables legacy insights query when Ask Baci is active for the merchant', () => {
+    vi.stubEnv('EXPO_PUBLIC_ENABLE_MERCHANT_AGENT', 'true');
+    useAgentStore.setState({ eligibleMerchantId: 'merchant-1' });
+
+    render(<OrdersScreen />);
+
+    expect(screen.queryByText('AI INSIGHTS')).not.toBeInTheDocument();
+    expect(mocks.useAiInsightsCalls.at(-1)).toEqual([{ enabled: false }]);
+  });
+
+  it('preserves OrdersInsightCard and keeps insights enabled for merchants outside the Ask Baci pilot', () => {
+    vi.stubEnv('EXPO_PUBLIC_ENABLE_MERCHANT_AGENT', 'true');
+    useAgentStore.setState({ eligibleMerchantId: 'other-merchant' });
+
+    render(<OrdersScreen />);
+
+    expect(screen.getByText('AI INSIGHTS')).toBeInTheDocument();
+    expect(mocks.useAiInsightsCalls.at(-1)).toEqual([{ enabled: true }]);
   });
 });

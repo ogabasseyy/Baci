@@ -207,7 +207,14 @@ it('keeps the selected configuration on a transient price check failure', async 
 });
 
 it('keeps an active phone choice when the catalog is explicitly unavailable', async () => {
-  mock.run.mockResolvedValueOnce({ reply: { catalogChecked: false } });
+  const requested = {
+    ...state,
+    targets: [{ ...state.targets[0], storage: [128] }],
+  };
+  mock.run.mockResolvedValueOnce({
+    reply: { catalogChecked: false },
+    state: requested,
+  });
   await expect(
     tryChatwootPhoneShopping({
       tenant,
@@ -223,7 +230,7 @@ it('keeps an active phone choice when the catalog is explicitly unavailable', as
     })
   ).resolves.toMatchObject({
     ok: true,
-    shoppingState: state,
+    shoppingState: requested,
     reply: { reply: expect.stringContaining('couldn’t check') },
   });
 });

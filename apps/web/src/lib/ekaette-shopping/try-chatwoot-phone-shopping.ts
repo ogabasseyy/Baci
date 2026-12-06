@@ -71,8 +71,11 @@ export async function tryChatwootPhoneShopping(input: {
     return failure;
   }
   if (!turn) return signal.aborted ? failure : null;
-  if (turn.reply.catalogChecked === false)
-    return failure ?? { ok: false, reason: 'unavailable' };
+  if (turn.reply.catalogChecked === false) {
+    return failure
+      ? { ...failure, shoppingState: turn.state ?? prior }
+      : { ok: false, reason: 'unavailable' };
+  }
   const cards = turn.reply.events
     .flatMap(({ products }) => products)
     .map((product) => {

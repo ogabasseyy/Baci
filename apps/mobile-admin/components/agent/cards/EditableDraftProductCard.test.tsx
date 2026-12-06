@@ -207,7 +207,10 @@ describe('EditableDraftProductCard deterministic photo reuse', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Product' }));
+    expect(screen.getByDisplayValue('5000')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Retry Create Product' })
+    );
 
     await waitFor(() => {
       expect(apiClientMock).toHaveBeenCalledWith(

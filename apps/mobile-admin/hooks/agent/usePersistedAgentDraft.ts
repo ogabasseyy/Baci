@@ -32,6 +32,20 @@ interface UsePersistedAgentDraftOptions<TResult> {
   onSuccess?: (result: TResult) => void;
 }
 
+function parseFrozenPayload(
+  raw: string | undefined
+): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function usePersistedAgentDraft<TResult>({
   merchantId,
   draftKey,
@@ -57,6 +71,9 @@ export function usePersistedAgentDraft<TResult>({
   );
   const [hasFrozenSubmission, setHasFrozenSubmission] = useState<boolean>(
     Boolean(initialDraft.current.submittedPayload)
+  );
+  const frozenPayload = parseFrozenPayload(
+    initialDraft.current.submittedPayload
   );
 
   const submit = async (
@@ -115,6 +132,7 @@ export function usePersistedAgentDraft<TResult>({
     setErrorMsg,
     result,
     hasFrozenSubmission,
+    frozenPayload,
     submit,
   };
 }

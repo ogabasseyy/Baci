@@ -16,6 +16,7 @@ import { invalidateMerchantAgentOrderQueries } from '@/hooks/agent/invalidate-ag
 import { usePersistedAgentDraft } from '@/hooks/agent/usePersistedAgentDraft';
 import { useTheme } from '@/hooks/useTheme';
 import { agentCardStyles as styles } from './agent-card-styles';
+import { resolveInitialOrderDraft } from './draft-card-initial';
 
 interface EditableDraftOrderCardProps {
   draft: ManualOrderDraft;
@@ -41,6 +42,8 @@ export function EditableDraftOrderCard({
     errorMsg,
     setErrorMsg,
     result: createdOrder,
+    hasFrozenSubmission,
+    frozenPayload,
     submit,
   } = usePersistedAgentDraft<CreateManualOrderResponse>({
     merchantId,
@@ -50,15 +53,26 @@ export function EditableDraftOrderCard({
       invalidateMerchantAgentOrderQueries(queryClient, response.orderId),
   });
 
-  const [customerName, setCustomerName] = useState(draft.customerName);
-  const [customerPhone, setCustomerPhone] = useState(draft.customerPhone ?? '');
+  const isLocked =
+    phase === 'created' || phase === 'submitting' || hasFrozenSubmission;
+  const initial = resolveInitialOrderDraft(draft, frozenPayload);
+  const [customerName, setCustomerName] = useState(initial.customerName);
+  const [customerPhone, setCustomerPhone] = useState(initial.customerPhone);
   const [paymentStatus, setPaymentStatus] = useState<
     'unpaid' | 'partially_paid' | 'paid'
-  >(draft.paymentStatus);
+  >(initial.paymentStatus);
   const [partialAmountText, setPartialAmountText] = useState(
-    draft.partialAmount !== undefined ? String(draft.partialAmount) : ''
+    initial.partialAmountText
   );
-  const [notes, setNotes] = useState(draft.notes ?? '');
+  const [notes, setNotes] = useState(initial.notes);
+  const inputStyle = [
+    styles.input,
+    {
+      backgroundColor: colors.inputBg,
+      borderColor: colors.border,
+      color: colors.text,
+    },
+  ];
 
   const subtotal = draft.items.reduce(
     (sum, item) => sum + item.price * item.quantity,
@@ -129,35 +143,21 @@ export function EditableDraftOrderCard({
       </Text>
 
       <TextInput
-        editable={phase !== 'created'}
+        editable={!isLocked}
         onChangeText={setCustomerName}
         placeholder="Customer name"
         placeholderTextColor={colors.placeholder}
-        style={[
-          styles.input,
-          {
-            backgroundColor: colors.inputBg,
-            borderColor: colors.border,
-            color: colors.text,
-          },
-        ]}
+        style={inputStyle}
         value={customerName}
       />
 
       <TextInput
-        editable={phase !== 'created'}
+        editable={!isLocked}
         keyboardType="phone-pad"
         onChangeText={setCustomerPhone}
         placeholder="Customer phone (optional)"
         placeholderTextColor={colors.placeholder}
-        style={[
-          styles.input,
-          {
-            backgroundColor: colors.inputBg,
-            borderColor: colors.border,
-            color: colors.text,
-          },
-        ]}
+        style={inputStyle}
         value={customerPhone}
       />
 
@@ -168,7 +168,7 @@ export function EditableDraftOrderCard({
             <Pressable
               key={status}
               accessibilityRole="button"
-              disabled={phase === 'created'}
+              disabled={isLocked}
               onPress={() => setPaymentStatus(status)}
               style={[
                 styles.statusPill,
@@ -192,19 +192,12 @@ export function EditableDraftOrderCard({
 
       {paymentStatus === 'partially_paid' && (
         <TextInput
-          editable={phase !== 'created'}
+          editable={!isLocked}
           keyboardType="decimal-pad"
           onChangeText={setPartialAmountText}
           placeholder={`Partial payment amount (${draft.currency})`}
           placeholderTextColor={colors.placeholder}
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.inputBg,
-              borderColor: colors.border,
-              color: colors.text,
-            },
-          ]}
+          style={inputStyle}
           value={partialAmountText}
         />
       )}
@@ -230,18 +223,11 @@ export function EditableDraftOrderCard({
       </View>
 
       <TextInput
-        editable={phase !== 'created'}
+        editable={!isLocked}
         onChangeText={setNotes}
         placeholder="Order notes (optional)"
         placeholderTextColor={colors.placeholder}
-        style={[
-          styles.input,
-          {
-            backgroundColor: colors.inputBg,
-            borderColor: colors.border,
-            color: colors.text,
-          },
-        ]}
+        style={inputStyle}
         value={notes}
       />
 
@@ -281,7 +267,9 @@ export function EditableDraftOrderCard({
             <ActivityIndicator color={colors.textOnPrimary} size="small" />
           ) : (
             <Text style={[styles.primaryText, { color: colors.textOnPrimary }]}>
-              {phase === 'error' ? 'Retry Create Order' : 'Create Order'}
+              {phase === 'error' || hasFrozenSubmission
+                ? 'Retry Create Order'
+                : 'Create Order'}
             </Text>
           )}
         </Pressable>

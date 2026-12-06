@@ -32,7 +32,6 @@ export function ActionConfirmCard({
 }: ActionConfirmCardProps) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  // Deterministic per-approval UUID key guarantees retries reuse the same key across remounts.
   const idempotencyKey = proposal.approvalId;
 
   const [phase, setPhase] = useState<
@@ -126,7 +125,10 @@ export function ActionConfirmCard({
           );
           return;
         }
-        if (err.statusCode === 409 || err.statusCode === 410) {
+        if (
+          (err.statusCode === 409 || err.statusCode === 410) &&
+          body?.outcome !== 'in_progress'
+        ) {
           setPhase('stale');
           setStatusMessage(err.message);
           return;
@@ -277,9 +279,9 @@ export function ActionConfirmCard({
       )}
 
       {whatsappUrl &&
-        (phase === 'executed' ||
-          phase === 'delivery_uncertain' ||
-          phase === 'manual_share_only') && (
+        ['executed', 'delivery_uncertain', 'manual_share_only'].includes(
+          phase
+        ) && (
           <Pressable
             accessibilityRole="button"
             onPress={() => void Linking.openURL(whatsappUrl)}

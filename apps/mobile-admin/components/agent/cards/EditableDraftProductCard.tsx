@@ -22,6 +22,10 @@ import { usePersistedAgentDraft } from '@/hooks/agent/usePersistedAgentDraft';
 import { useTheme } from '@/hooks/useTheme';
 import type { AttachedAgentPhoto } from '@/stores/agent-store';
 import { agentCardStyles as styles } from './agent-card-styles';
+import {
+  resolveInitialProductDraft,
+  validateProductDraftInputs,
+} from './draft-card-initial';
 
 interface EditableDraftProductCardProps {
   draft: ProductDraft;
@@ -48,6 +52,7 @@ export function EditableDraftProductCard({
     setErrorMsg,
     result: createdProduct,
     hasFrozenSubmission,
+    frozenPayload,
     submit,
   } = usePersistedAgentDraft<CreateAgentProductResponse>({
     merchantId,
@@ -66,28 +71,18 @@ export function EditableDraftProductCard({
       !hasFrozenSubmission &&
       phase !== 'created'
   );
-  const [name, setName] = useState(draft.name);
-  const [priceText, setPriceText] = useState(String(draft.price));
-  const [stockText, setStockText] = useState(String(draft.stockQuantity));
-  const [description, setDescription] = useState(draft.description);
-  const [status, setStatus] = useState<'draft' | 'active'>(draft.status);
+  const isLocked =
+    phase === 'created' || phase === 'submitting' || hasFrozenSubmission;
+  const initial = resolveInitialProductDraft(draft, frozenPayload);
+  const [name, setName] = useState(initial.name);
+  const [priceText, setPriceText] = useState(initial.priceText);
+  const [stockText, setStockText] = useState(initial.stockText);
+  const [description, setDescription] = useState(initial.description);
+  const [status, setStatus] = useState<'draft' | 'active'>(initial.status);
 
   const handleCreate = async () => {
-    const trimmedPrice = priceText.trim();
-    const parsedPrice = Number(trimmedPrice);
-    const trimmedStock = stockText.trim();
-    const isWholeStock = /^\d+$/.test(trimmedStock);
-    const parsedStock = isWholeStock ? Number(trimmedStock) : Number.NaN;
-    if (
-      !name.trim() ||
-      !trimmedPrice ||
-      !Number.isFinite(parsedPrice) ||
-      parsedPrice < 0 ||
-      !isWholeStock ||
-      !Number.isSafeInteger(parsedStock) ||
-      phase === 'submitting' ||
-      phase === 'created'
-    ) {
+    const parsed = validateProductDraftInputs(name, priceText, stockText);
+    if (!parsed || phase === 'submitting' || phase === 'created') {
       setErrorMsg('Enter a valid product name, price, and stock quantity.');
       return;
     }
@@ -114,10 +109,10 @@ export function EditableDraftProductCard({
         idempotencyKey,
         name: name.trim(),
         description: description.trim(),
-        price: parsedPrice,
+        price: parsed.price,
         compareAtPrice: draft.compareAtPrice ?? null,
         costPrice: draft.costPrice ?? null,
-        stockQuantity: parsedStock,
+        stockQuantity: parsed.stockQuantity,
         manageStock: draft.manageStock,
         lowStockThreshold: draft.lowStockThreshold,
         sku: draft.sku ?? null,
@@ -175,7 +170,7 @@ export function EditableDraftProductCard({
       </View>
 
       <TextInput
-        editable={phase !== 'created'}
+        editable={!isLocked}
         onChangeText={setName}
         placeholder="Product name"
         placeholderTextColor={colors.placeholder}
@@ -185,7 +180,7 @@ export function EditableDraftProductCard({
 
       <View style={styles.rowInputs}>
         <TextInput
-          editable={phase !== 'created'}
+          editable={!isLocked}
           keyboardType="decimal-pad"
           onChangeText={setPriceText}
           placeholder={`Price (${draft.currency})`}
@@ -194,7 +189,7 @@ export function EditableDraftProductCard({
           value={priceText}
         />
         <TextInput
-          editable={phase !== 'created'}
+          editable={!isLocked}
           keyboardType="number-pad"
           onChangeText={setStockText}
           placeholder="Stock qty"
@@ -205,7 +200,7 @@ export function EditableDraftProductCard({
       </View>
 
       <TextInput
-        editable={phase !== 'created'}
+        editable={!isLocked}
         multiline
         numberOfLines={2}
         onChangeText={setDescription}
@@ -222,7 +217,7 @@ export function EditableDraftProductCard({
             <Pressable
               key={option}
               accessibilityRole="button"
-              disabled={phase === 'created'}
+              disabled={isLocked}
               onPress={() => setStatus(option)}
               style={[
                 styles.statusPill,
@@ -285,7 +280,9 @@ export function EditableDraftProductCard({
             <ActivityIndicator color={colors.textOnPrimary} size="small" />
           ) : (
             <Text style={[styles.primaryText, { color: colors.textOnPrimary }]}>
-              {phase === 'error' ? 'Retry Create Product' : 'Create Product'}
+              {phase === 'error' || hasFrozenSubmission
+                ? 'Retry Create Product'
+                : 'Create Product'}
             </Text>
           )}
         </Pressable>

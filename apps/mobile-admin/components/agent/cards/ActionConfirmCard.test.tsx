@@ -219,4 +219,34 @@ describe('ActionConfirmCard', () => {
     });
     expect(apiClientMock).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps Retry Approve instead of Refresh & Re-Propose when HTTP 409 reports in_progress', async () => {
+    const { NetworkError } = await import('@/lib/api-client');
+    apiClientMock.mockRejectedValueOnce(
+      new NetworkError(
+        'Reminder is currently being dispatched. Try again shortly.',
+        {
+          statusCode: 409,
+          data: { outcome: 'in_progress' },
+        }
+      )
+    );
+
+    render(
+      <ActionConfirmCard
+        merchantId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        onRefreshProposal={vi.fn()}
+        proposal={PROPOSAL}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Retry Approve' })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Refresh & Re-Propose' })
+    ).toBeNull();
+  });
 });

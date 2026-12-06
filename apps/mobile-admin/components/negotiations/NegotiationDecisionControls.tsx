@@ -1,7 +1,4 @@
-import {
-  MAX_NEGOTIATION_COUNTER_AMOUNT,
-  NEGOTIATION_COUNTER_FRACTION_DIGITS,
-} from '@baci/shared';
+import { negotiationCounterAmountLimits } from '@baci/shared';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -48,7 +45,7 @@ export function NegotiationDecisionControls({
   // Three-digit comma groups retain their existing thousands meaning.
   const decimalComma =
     amountText.length - amountText.lastIndexOf(',') - 1 <=
-      NEGOTIATION_COUNTER_FRACTION_DIGITS &&
+      negotiationCounterAmountLimits.fractionDigits &&
     /^(?:(?:\d+|\d{1,3}(?:[. ]\d{3})+),\d+|,\d+)$/.test(amountText);
   const decimalPoint =
     /^(?:(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.\d+)?|\.\d+)$/.test(amountText);
@@ -61,9 +58,9 @@ export function NegotiationDecisionControls({
   const validAmount =
     (decimalComma ||
       (decimalPoint &&
-        fractionLength <= NEGOTIATION_COUNTER_FRACTION_DIGITS)) &&
+        fractionLength <= negotiationCounterAmountLimits.fractionDigits)) &&
     amount > 0 &&
-    amount <= MAX_NEGOTIATION_COUNTER_AMOUNT;
+    amount <= negotiationCounterAmountLimits.maxAmount;
   if (status !== 'pending') {
     return (
       <View style={{ gap: 8 }}>
@@ -148,8 +145,11 @@ export function NegotiationDecisionControls({
                   style={{ color: colors.error }}
                 >
                   Enter a positive amount up to {currency}{' '}
-                  {MAX_NEGOTIATION_COUNTER_AMOUNT.toLocaleString('en-US')} with
-                  at most {NEGOTIATION_COUNTER_FRACTION_DIGITS} decimal places.
+                  {negotiationCounterAmountLimits.maxAmount.toLocaleString(
+                    'en-US'
+                  )}{' '}
+                  with at most {negotiationCounterAmountLimits.fractionDigits}{' '}
+                  decimal places.
                 </Text>
               ) : null}
               <Text style={{ color: colors.textSecondary }}>

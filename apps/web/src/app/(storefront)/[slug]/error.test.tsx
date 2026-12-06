@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockUseMerchantSafe = vi.fn();
 const mockUseBoundaryErrorReport = vi.fn();
+const mockUseParams = vi.fn<() => { slug?: string } | null>(() => null);
 
 vi.mock('next/link', () => ({
   default: ({
@@ -12,6 +13,10 @@ vi.mock('next/link', () => ({
     children: React.ReactNode;
     href: string;
   }) => <a href={href}>{children}</a>,
+}));
+
+vi.mock('next/navigation', () => ({
+  useParams: () => mockUseParams(),
 }));
 
 vi.mock('@/hooks/merchant/use-merchant', () => ({
@@ -35,6 +40,9 @@ describe('StorefrontError', () => {
     mockUseMerchantSafe.mockReturnValue({ basePath: '/ogabassey' });
     mockUseBoundaryErrorReport.mockReset();
     mockUseBoundaryErrorReport.mockReturnValue(false);
+    mockUseParams.mockReset();
+    mockUseParams.mockReturnValue(null);
+    window.history.replaceState(null, '', '/');
   });
 
   it('renders the storefront error card and reports the error when no recovery is pending', async () => {
@@ -69,27 +77,92 @@ describe('StorefrontError', () => {
   });
 
   it('keeps minimal recovery controls mounted if lazy view import rejects', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.resetModules();
-    vi.doMock('./storefront-error-view', () => {
-      throw new Error('ChunkLoadError: failed to fetch');
-    });
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    try {
+      vi.resetModules();
+      vi.doMock('./storefront-error-view', () => {
+        throw new Error('ChunkLoadError: failed to fetch');
+      });
 
-    const { default: IsolatedStorefrontError } = await import('./error');
-    const reset = vi.fn();
+      const { default: IsolatedStorefrontError } = await import('./error');
+      const reset = vi.fn();
 
-    render(<IsolatedStorefrontError error={new Error('boom')} reset={reset} />);
+      render(
+        <IsolatedStorefrontError error={new Error('boom')} reset={reset} />
+      );
 
-    const retryButton = await screen.findByRole('button', {
-      name: /try again/i,
-    });
-    retryButton.click();
-    expect(reset).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByRole('link', { name: /go to homepage/i })
-    ).toHaveAttribute('href', '/');
+      const retryButton = await screen.findByRole('button', {
+        name: /try again/i,
+      });
+      retryButton.click();
+      expect(reset).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByRole('link', { name: /go to homepage/i })
+      ).toHaveAttribute('href', '/');
+    } finally {
+      consoleError.mockRestore();
+      vi.doUnmock('./storefront-error-view');
+      vi.resetModules();
+    }
+  });
 
-    vi.doUnmock('./storefront-error-view');
-    vi.resetModules();
+  it('keeps fallback homepage link tenant-scoped for path-based storefronts when lazy view import rejects', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    try {
+      mockUseParams.mockReturnValue({ slug: 'ogabassey' });
+      window.history.replaceState(null, '', '/ogabassey/products');
+      vi.resetModules();
+      vi.doMock('./storefront-error-view', () => {
+        throw new Error('ChunkLoadError: failed to fetch');
+      });
+
+      const { default: IsolatedStorefrontError } = await import('./error');
+
+      render(
+        <IsolatedStorefrontError error={new Error('boom')} reset={vi.fn()} />
+      );
+
+      const homepageLink = await screen.findByRole('link', {
+        name: /go to homepage/i,
+      });
+      expect(homepageLink).toHaveAttribute('href', '/ogabassey/');
+    } finally {
+      consoleError.mockRestore();
+      vi.doUnmock('./storefront-error-view');
+      vi.resetModules();
+    }
+  });
+
+  it('keeps fallback homepage link at root for custom domains when lazy view import rejects', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    try {
+      mockUseParams.mockReturnValue({ slug: 'ogabassey' });
+      window.history.replaceState(null, '', '/smartphones/iphone-14');
+      vi.resetModules();
+      vi.doMock('./storefront-error-view', () => {
+        throw new Error('ChunkLoadError: failed to fetch');
+      });
+
+      const { default: IsolatedStorefrontError } = await import('./error');
+
+      render(
+        <IsolatedStorefrontError error={new Error('boom')} reset={vi.fn()} />
+      );
+
+      const homepageLink = await screen.findByRole('link', {
+        name: /go to homepage/i,
+      });
+      expect(homepageLink).toHaveAttribute('href', '/');
+    } finally {
+      consoleError.mockRestore();
+      vi.doUnmock('./storefront-error-view');
+      vi.resetModules();
+    }
   });
 });

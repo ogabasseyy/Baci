@@ -1,11 +1,33 @@
 'use client';
 
-import { lazy } from 'react';
+import { useParams } from 'next/navigation';
+import { lazy, useEffect, useState } from 'react';
 import { LazyErrorBoundaryShell } from '@/components/system/lazy-error-boundary-shell';
 
 const StorefrontErrorView = lazy(() => import('./storefront-error-view'));
 
+function resolveFallbackHomeHref(slug?: string): string {
+  if (!slug || typeof window === 'undefined') {
+    return '/';
+  }
+
+  const pathname = window.location.pathname;
+  if (pathname === `/${slug}` || pathname.startsWith(`/${slug}/`)) {
+    return `/${slug}/`;
+  }
+
+  return '/';
+}
+
 function StorefrontErrorFallback({ reset }: { reset: () => void }) {
+  const params = useParams<{ slug?: string }>();
+  const slug = typeof params?.slug === 'string' ? params.slug : undefined;
+  const [homeHref, setHomeHref] = useState('/');
+
+  useEffect(() => {
+    setHomeHref(resolveFallbackHomeHref(slug));
+  }, [slug]);
+
   return (
     <main className="flex min-h-[60svh] items-center justify-center bg-store-background px-4 py-12 text-store-background-text">
       <section className="w-full max-w-md space-y-4 rounded-3xl border border-store-border p-6 text-center">
@@ -22,7 +44,7 @@ function StorefrontErrorFallback({ reset }: { reset: () => void }) {
             Try Again
           </button>
           <a
-            href="/"
+            href={homeHref}
             className="inline-flex h-12 min-w-[48px] items-center justify-center rounded-full border border-store-accent px-6 text-sm font-medium text-store-accent"
           >
             Go to Homepage

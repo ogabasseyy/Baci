@@ -132,3 +132,32 @@ it('keeps the submitted term separate from the follow-up input', () => {
   fireEvent.press(screen.getByLabelText('Start a new search'));
   expect(onClearQuery).toHaveBeenCalledTimes(1);
 });
+
+it('stops the searching spinner when trimmed input matches committedQuery with trailing whitespace', () => {
+  renderHeader({
+    query: '  iphone 14 ',
+    catalogActivity: { committedQuery: 'iphone 14 ', isLoading: false },
+  });
+
+  expect(screen.queryByLabelText('Searching catalog')).toBeNull();
+});
+
+it('marks Send follow-up disabled in accessibility state when canSend is false', () => {
+  const onSend = jest.fn();
+  renderHeader({
+    query: 'iphone 14',
+    followUp: {
+      term: 'iphone 14',
+      text: '',
+      canSend: false,
+      onChange: jest.fn(),
+      onSend,
+      onEdit: jest.fn(),
+    },
+  });
+
+  const sendButton = screen.getByLabelText('Send follow-up');
+  expect(sendButton.props.accessibilityState).toEqual({ disabled: true });
+  fireEvent.press(sendButton);
+  expect(onSend).not.toHaveBeenCalled();
+});

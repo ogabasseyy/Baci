@@ -100,6 +100,7 @@ it('keeps streamed feedback visible when the catalog suggestions hide', () => {
 it.each([
   ' iphone ',
   'iPhone',
+  'iphone?',
 ])('shows an explanation without applying the equivalent query %s', (query) => {
   render(
     <SearchAssistanceSuggestions
@@ -111,6 +112,22 @@ it.each([
 
   expect(screen.getByText(proposal.explanation)).toBeTruthy();
   expect(screen.queryByText('Apply search suggestions')).toBeNull();
+});
+
+it('suppresses Apply for a zero-budget proposal without other refinements', () => {
+  render(
+    <SearchAssistanceSuggestions
+      {...props}
+      currency="NGN"
+      assistance={{
+        ...assistance,
+        proposal: { ...proposal, filters: { maxPrice: 0 } },
+      }}
+    />
+  );
+
+  expect(screen.getByText(proposal.explanation)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Apply/ })).toBeNull();
 });
 
 it('withholds a budget when the storefront currency is malformed', () => {
@@ -126,4 +143,34 @@ it('withholds a budget when the storefront currency is malformed', () => {
   );
   expect(screen.getByText(proposal.explanation)).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Apply/ })).toBeNull();
+});
+
+it('strips an ignored non-positive maxPrice when applying other filters', () => {
+  const onApply = jest.fn();
+  const dismiss = jest.fn();
+  render(
+    <SearchAssistanceSuggestions
+      {...props}
+      currency={undefined}
+      onApply={onApply}
+      assistance={{
+        ...assistance,
+        dismiss,
+        proposal: {
+          ...proposal,
+          filters: { brands: ['Apple'], maxPrice: 0 },
+        },
+      }}
+    />
+  );
+
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Apply search suggestions' })
+  );
+
+  expect(onApply).toHaveBeenCalledWith({
+    ...proposal,
+    filters: { brands: ['Apple'] },
+  });
+  expect(dismiss).toHaveBeenCalledTimes(1);
 });

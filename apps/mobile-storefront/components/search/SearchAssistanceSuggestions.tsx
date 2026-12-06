@@ -1,3 +1,4 @@
+import { buildProductSearchQuery } from '@baci/shared/lib';
 import { formatMoney } from '@baci/shared/money';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import type { ComponentProps } from 'react';
@@ -37,20 +38,26 @@ export default function SearchAssistanceSuggestions({
       filters?.minPrice !== undefined
   );
   const budget = filters?.maxPrice;
+  const hasBudget = budget !== undefined && budget > 0;
   const currency = resolveSearchAssistanceCurrency(props.currency);
   const needsCurrency =
-    !currency && (budget !== undefined || filters?.minPrice !== undefined);
+    !currency && (hasBudget || filters?.minPrice !== undefined);
   const canApply =
     !needsCurrency &&
     (hasOtherFilters ||
-      budget !== undefined ||
+      hasBudget ||
       (proposal &&
-        proposal.query.trim().toLowerCase() !==
-          props.query.trim().toLowerCase()));
+        buildProductSearchQuery(proposal.query).normalized !==
+          buildProductSearchQuery(props.query).normalized));
   const applyLabel =
-    budget !== undefined && !hasOtherFilters && currency
+    hasBudget && !hasOtherFilters && currency
       ? `Apply ${formatMoney(budget, currency, { minimumFractionDigits: 0 })} limit`
       : 'Apply search suggestions';
+  const sanitizedProposal = (() => {
+    if (!proposal || !filters || hasBudget) return proposal;
+    const { maxPrice: _ignoredMaxPrice, ...remainingFilters } = filters;
+    return { ...proposal, filters: remainingFilters };
+  })();
   return (
     <View>
       {showCatalogSuggestions && <SearchAssistance {...props} />}
@@ -111,7 +118,9 @@ export default function SearchAssistanceSuggestions({
                   accessibilityLabel={applyLabel}
                   style={[styles.apply, { backgroundColor: colors.primary }]}
                   onPress={() => {
-                    props.onApply(proposal);
+                    if (sanitizedProposal) {
+                      props.onApply(sanitizedProposal);
+                    }
                     assistance.dismiss();
                   }}
                 >

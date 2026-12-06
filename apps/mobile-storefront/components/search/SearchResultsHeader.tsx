@@ -84,7 +84,7 @@ export default function SearchResultsHeader({
     typedQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
     isSearchableQuery(typedQuery) &&
     (catalogActivity.isLoading ||
-      typedQuery !== catalogActivity.committedQuery);
+      typedQuery !== catalogActivity.committedQuery.trim());
   return (
     <AppKeyboardDock
       availableHeight={availableHeight}

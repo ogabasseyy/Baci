@@ -97,4 +97,72 @@ describe('OgabasseyPdpCriticalProductImage', () => {
       expect(screen.getByAltText('Test phone')).toHaveAttribute('src', BASE_IMAGE);
     });
   });
+
+  it('renders an inline non-AVIF fallback img when AVIF initial image fails and variant chunk import rejects', async () => {
+    const cdnVariant =
+      'https://cdn.ogabassey.com/core-assets/products/pixel-9-pro-variant.avif';
+    const cdnFallback =
+      'https://cdn.ogabassey.com/core-assets/products/pixel-9-pro-base.avif';
+    commerce.value = { productForCart: { image: cdnVariant } };
+
+    vi.resetModules();
+    vi.doMock('./critical-product-image-variant.client', () => {
+      throw new Error('ChunkLoadError: failed to load variant image chunk');
+    });
+
+    try {
+      const { OgabasseyPdpCriticalProductImage: IsolatedProductImage } =
+        await import('./critical-product-image');
+
+      render(
+        <IsolatedProductImage
+          alt="Pixel 9 Pro"
+          fallbackImage={cdnFallback}
+          initialImage={cdnVariant}
+        />
+      );
+
+      const initial = screen.getByAltText('Pixel 9 Pro');
+      Object.defineProperty(initial, 'currentSrc', {
+        configurable: true,
+        value:
+          'https://cdn.ogabassey.com/image/width=640,quality=35,format=avif/core-assets/products/pixel-9-pro-variant.avif',
+      });
+
+      act(() => {
+        fireEvent.error(initial);
+      });
+
+      const inlineFallback = await screen.findByAltText('Pixel 9 Pro');
+      expect(inlineFallback).toHaveAttribute(
+        'src',
+        'https://cdn.ogabassey.com/image/width=750,quality=35,format=jpeg/core-assets/products/pixel-9-pro-variant.avif'
+      );
+      expect(inlineFallback.closest('picture')).toBeNull();
+      expect(inlineFallback).toHaveStyle({
+        position: 'absolute',
+        width: '100%',
+        height: '100%',
+      });
+
+      act(() => {
+        fireEvent.error(inlineFallback);
+      });
+
+      const baseFallback = await screen.findByAltText('Pixel 9 Pro');
+      expect(baseFallback).toHaveAttribute(
+        'src',
+        'https://cdn.ogabassey.com/image/width=750,quality=35,format=jpeg/core-assets/products/pixel-9-pro-base.avif'
+      );
+
+      act(() => {
+        fireEvent.error(baseFallback);
+      });
+
+      expect(screen.queryByAltText('Pixel 9 Pro')).not.toBeInTheDocument();
+    } finally {
+      vi.doUnmock('./critical-product-image-variant.client');
+      vi.resetModules();
+    }
+  });
 });

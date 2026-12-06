@@ -123,6 +123,9 @@ describe('catalog budget conversation topics', () => {
     'Do you have printers?',
     'Do you carry printers?',
     'Do you stock printers?',
+    'Have you got printers?',
+    'Are printers in stock?',
+    'Is a projector still available?',
     'Can I get printers?',
     'Can you show me printers?',
     'Could you find me printers?',
@@ -146,6 +149,10 @@ describe('catalog budget conversation topics', () => {
     'Can you show me another one?',
     'Could you find me another option?',
     'Do you have the latter model?',
+    'Have you got any of those?',
+    'Have you got it?',
+    'Is the second one in stock?',
+    'Are they available?',
   ])('keeps the phone’s ceiling after %s', (question) => {
     expect(
       resolveConversationBudgetLimit(

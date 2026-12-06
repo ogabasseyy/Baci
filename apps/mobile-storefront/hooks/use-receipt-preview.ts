@@ -19,6 +19,7 @@ import { useState } from 'react';
 import type { ReceiptListItem } from '@/types/receipt';
 import { selectReceiptCompletionDate } from './receipt-completion-date';
 import { isPromotedManualReceipt } from './receipt-promotion-gates';
+import { normalizeReceiptTransactions } from './receipt-transaction-mappers';
 import { useMerchantReceiptInfo, useReceiptDetail } from './use-receipts';
 
 export interface ReceiptPreviewOptions {
@@ -230,7 +231,7 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
             line_extension_amount: item.line_extension_amount ?? undefined,
           }))
       ),
-      transactions: receiptDetail.transactions,
+      transactions: normalizeReceiptTransactions(receiptDetail.transactions),
     };
 
     const merchant: ReceiptMerchant = {

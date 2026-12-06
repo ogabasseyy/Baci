@@ -62,3 +62,33 @@ export function mapCustomerTransactionRpcRows(transactionRows: unknown) {
     transaction_type: transaction.transaction_type,
   }));
 }
+
+type ReceiptOrderTransactionType = 'payment' | 'refund';
+
+interface RawReceiptTransaction {
+  amount: number;
+  created_at: string | null;
+  description: string | null;
+  metadata: { payment_method?: string } | null;
+  transaction_type?: string | null;
+}
+
+export function normalizeReceiptTransactionType(
+  transactionType: string | null | undefined
+): ReceiptOrderTransactionType | undefined {
+  if (transactionType === 'payment' || transactionType === 'refund') {
+    return transactionType;
+  }
+  return undefined;
+}
+
+export function normalizeReceiptTransactions<T extends RawReceiptTransaction>(
+  transactions: readonly T[] | null | undefined
+) {
+  return transactions?.map((transaction) => ({
+    ...transaction,
+    transaction_type: normalizeReceiptTransactionType(
+      transaction.transaction_type
+    ),
+  }));
+}

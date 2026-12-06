@@ -104,7 +104,7 @@ BEGIN
   IF public.read_paid_order_amendment_document(v_order_a,'original')#>>'{inputs,merchantRecordedPricing}' IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'unconfigured merchant original invoice did not pin merchantRecordedPricing';
   END IF;
-  IF jsonb_array_length(public.search_paid_order_amendment_replacements(v_order_a,v_line_a,'Replacement A')) <> 1 THEN
+  IF jsonb_array_length(public.search_paid_order_amendment_replacements(v_order_a,v_line_a,'Replacement A')) IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'unconfigured merchant replacement search did not find upgrade product';
   END IF;
 
@@ -113,7 +113,7 @@ BEGIN
     'replacement', jsonb_build_object('kind','product','id',v_prod_new_a)
   ));
   IF v_preview_a->>'scenario' IS DISTINCT FROM 'merchant_recorded:product_scalar:upgrade'
-    OR (v_preview_a->>'adjustmentMinor')::bigint <> 2000000 THEN
+    OR (v_preview_a->>'adjustmentMinor')::bigint IS DISTINCT FROM 2000000 THEN
     RAISE EXCEPTION 'unexpected preview for unconfigured merchant: %', v_preview_a;
   END IF;
 
@@ -138,8 +138,8 @@ BEGIN
     ) THEN
     RAISE EXCEPTION 'confirm did not settle or materialize default config row: %', v_summary_a;
   END IF;
-  IF (public.read_paid_order_amendment_document(v_order_a,'original')#>>'{inputs,order,total}')::numeric <> 100000
-    OR (public.read_paid_order_amendment_document(v_order_a,'current')#>>'{inputs,order,total}')::numeric <> 120000 THEN
+  IF (public.read_paid_order_amendment_document(v_order_a,'original')#>>'{inputs,order,total}')::numeric IS DISTINCT FROM 100000
+    OR (public.read_paid_order_amendment_document(v_order_a,'current')#>>'{inputs,order,total}')::numeric IS DISTINCT FROM 120000 THEN
     RAISE EXCEPTION 'original/revised totals drifted after default-rollout confirmation';
   END IF;
 

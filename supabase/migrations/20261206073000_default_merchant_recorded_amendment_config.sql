@@ -57,7 +57,19 @@ REVOKE ALL ON FUNCTION private.effective_paid_order_amendment_config(uuid)
 -- evidence, or pending offline disbursement. Explicit enabled = false kill-switch
 -- overrides and empty-scenario capture-only rows are preserved untouched.
 CREATE FUNCTION private.upgrade_active_legacy_paid_order_amendment_configs()
-RETURNS void LANGUAGE sql SET search_path = '' AS $$
+RETURNS void LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  -- Lock candidate legacy config rows in deterministic merchant_id order first
+  -- so any concurrent FOR SHARE confirm/checkout transaction commits before the
+  -- follow-up UPDATE takes a fresh READ COMMITTED snapshot for activity checks.
+  PERFORM 1
+  FROM private.paid_order_amendment_config c
+  WHERE c.enabled
+    AND cardinality(c.scenarios) > 0
+    AND NOT private.merchant_recorded_amendments_enabled(c.scenarios)
+  ORDER BY c.merchant_id
+  FOR UPDATE;
+
   UPDATE private.paid_order_amendment_config c
   SET enabled = true,
       version = c.version + 1,
@@ -93,6 +105,7 @@ RETURNS void LANGUAGE sql SET search_path = '' AS $$
       JOIN public.orders o ON o.id = d.order_id
       WHERE o.merchant_id = c.merchant_id AND d.evidence_id IS NULL
     );
+END;
 $$;
 REVOKE ALL ON FUNCTION private.upgrade_active_legacy_paid_order_amendment_configs()
   FROM PUBLIC, anon, authenticated, service_role;

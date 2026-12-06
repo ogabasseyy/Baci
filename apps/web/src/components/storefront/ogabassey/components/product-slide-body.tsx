@@ -46,6 +46,7 @@ export function ProductSlideBody({
           className="h-full w-full object-contain p-2"
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'low'}
+          preload={priority}
         />
       </div>
     </div>

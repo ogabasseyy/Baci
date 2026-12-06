@@ -69,6 +69,7 @@ interface CategoryPageResultsProps {
   pageTitle: string;
   categoryPath: string;
   prioritizeFirstRowImages?: boolean;
+  preloadFirstCard?: boolean;
 }
 
 /**
@@ -99,6 +100,7 @@ export function CategoryPageResults({
   pageTitle,
   categoryPath,
   prioritizeFirstRowImages = false,
+  preloadFirstCard = false,
 }: CategoryPageResultsProps) {
   // Filtered mode renders every matching product in one page (unbounded) — defer
   // offscreen card work with a correctly-sized reservation per view mode.
@@ -179,6 +181,7 @@ export function CategoryPageResults({
                       isAdded={isAdded}
                       viewMode={viewMode}
                       imagePriority={prioritizeFirstRowImages && index === 0}
+                      preloadImage={preloadFirstCard && index === 0}
                       imageLoading={
                         prioritizeFirstRowImages && viewMode === 'grid' && index === 1
                           ? 'eager'

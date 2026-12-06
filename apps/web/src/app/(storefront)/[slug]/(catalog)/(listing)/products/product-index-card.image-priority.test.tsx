@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
+import {
+  STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
+  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES,
+} from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 
 vi.mock('next/image', async (importOriginal) => {
   const actual = await importOriginal<typeof import('next/image')>();
@@ -57,7 +60,7 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
       String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
     );
     expect(PRODUCT_INDEX_CARD_IMAGE_SIZES).toBe(
-      '(max-width: 1279px) calc(50vw - 24px), 280px'
+      STOREFRONT_PRODUCT_CARD_IMAGE_SIZES
     );
     expect(img).toHaveAttribute('sizes', PRODUCT_INDEX_CARD_IMAGE_SIZES);
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/storefront/cdn-format-image', () => ({
   CdnFormatImage: (props: Record<string, unknown>) => {
-    const { fill: _fill, maxSrcSetWidth, preload: _preload, ...rest } = props;
+    const { fill: _fill, maxSrcSetWidth, preload, ...rest } = props;
     return (
       <img
         {...rest}
@@ -13,6 +13,7 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
             ? String(maxSrcSetWidth)
             : undefined
         }
+        data-preload={String(Boolean(preload))}
       />
     );
   },
@@ -50,6 +51,7 @@ describe('ProductSlideBody', () => {
     expect(image).toHaveAttribute('width', '560');
     expect(image).toHaveAttribute('height', '256');
     expect(image).toHaveAttribute('data-max-srcset-width', '1920');
+    expect(image).toHaveAttribute('data-preload', 'false');
     expect(image).toHaveClass('h-full', 'w-full', 'object-contain', 'p-2');
     expect(image.parentElement).toHaveClass(
       'col-span-2',
@@ -67,5 +69,6 @@ describe('ProductSlideBody', () => {
     const image = screen.getByRole('img', { name: 'Galaxy A27 5G — Samsung' });
     expect(image).toHaveAttribute('loading', 'eager');
     expect(image).toHaveAttribute('fetchpriority', 'high');
+    expect(image).toHaveAttribute('data-preload', 'true');
   });
 });

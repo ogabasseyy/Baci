@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
   STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
+  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES,
   STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH,
 } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 import type { NormalizedProduct } from '@/lib/normalize-product';
@@ -14,7 +15,7 @@ import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
 
 export const PRODUCT_INDEX_CARD_IMAGE_SIZES =
-  '(max-width: 1279px) calc(50vw - 24px), 280px';
+  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES;
 
 interface ProductIndexCardProps {
   formattedPrice: string;

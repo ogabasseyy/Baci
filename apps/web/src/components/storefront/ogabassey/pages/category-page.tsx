@@ -258,6 +258,7 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
 
       <CategoryPageResults
         prioritizeFirstRowImages={prioritizeFirstRowImages && !showFeaturedCarousel}
+        preloadFirstCard={prioritizeFirstRowImages && !showFeaturedCarousel}
         canShowFilters={canShowFilters}
         showPriceFilter={canUseClientFilters}
         filters={filters}

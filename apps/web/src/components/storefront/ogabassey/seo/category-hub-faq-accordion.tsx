@@ -1,27 +1,20 @@
-'use client';
-
+import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
 
 export interface CategoryHubFaqAccordionItem {
   /**
    * Stable React key. Content-derived (question + answer) rather than index so
-   * reordering FAQ items that share a question does not reuse a Radix item's
-   * open/closed state for different content.
+   * reordering FAQ items that share a question does not reuse open/closed
+   * state for different content.
    */
   reactKey: string;
-  /** Radix accordion item value, e.g. `faq-0`. */
+  /** Item identifier kept for contract compatibility. */
   value: string;
   question: string;
   /**
    * Pre-rendered answer node — a server-rendered `<SafeHtml>` element. Passing
-   * it as a ReactNode slot keeps `sanitize-html` (254 KB) in the server graph;
-   * this client shell only owns the accordion open/close state machine.
+   * it as a ReactNode slot keeps `sanitize-html` in the server graph; native
+   * `<details name="category-hub-faq">` handles single-open disclosure with zero JS.
    */
   answer: ReactNode;
 }
@@ -31,34 +24,39 @@ interface CategoryHubFaqAccordionProps {
 }
 
 /**
- * Thin client interactive shell for the category-hub FAQ. The sanitized answer
- * content is composed on the server and injected here as `children`, so this is
- * the only part of the FAQ that ships to the client (the Radix accordion).
+ * Server-rendered exclusive disclosure list for category-hub FAQs using native
+ * `<details name="category-hub-faq">` so zero client accordion JS ships.
  */
 export function CategoryHubFaqAccordion({
   items,
 }: CategoryHubFaqAccordionProps) {
+  if (items.length === 0) {
+    return null;
+  }
+
   return (
-    <Accordion type="single" collapsible className="w-full">
+    <div className="w-full">
       {items.map((item) => (
-        <AccordionItem
+        <details
           key={item.reactKey}
-          value={item.value}
-          className="border-b border-store-background-text/10"
+          name="category-hub-faq"
+          className="group border-b border-store-background-text/10"
         >
-          {/* Disable AccordionTrigger's default `transition-all` so system dark-mode
-              token updates apply immediately inside CategoryHubSections' offscreen
-              `content-auto` (`content-visibility: auto`) container instead of freezing
-              the `color` transition at light-mode `#111827/80` (`#101521`). The chevron
-              keeps its own `transition-transform`. */}
-          <AccordionTrigger className="py-3 text-left text-sm font-semibold text-store-background-text/80 transition-none hover:text-store-primary hover:no-underline">
-            {item.question}
-          </AccordionTrigger>
-          <AccordionContent className="text-sm leading-7 text-store-background-text/70">
+          {/* Disable color transitions so system dark-mode token updates apply
+              immediately inside CategoryHubSections' offscreen `content-auto`
+              container instead of freezing at light-mode ink. */}
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3 text-left text-sm font-semibold text-store-background-text/80 transition-none hover:text-store-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
+            <span>{item.question}</span>
+            <ChevronDown
+              aria-hidden="true"
+              className="size-4 shrink-0 text-store-background-text/60 transition-transform duration-200 group-open:rotate-180"
+            />
+          </summary>
+          <div className="pb-4 text-sm leading-7 text-store-background-text/70">
             {item.answer}
-          </AccordionContent>
-        </AccordionItem>
+          </div>
+        </details>
       ))}
-    </Accordion>
+    </div>
   );
 }

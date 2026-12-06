@@ -28,18 +28,21 @@ vi.mock('../components/ProductCard', () => ({
     contentVisibilityClassName,
     imagePriority,
     imageLoading,
+    preloadImage,
   }: {
     product: { name: string };
     onAddToCart?: (event: React.MouseEvent, product: unknown) => void;
     contentVisibilityClassName?: string;
     imagePriority?: boolean;
     imageLoading?: string;
+    preloadImage?: boolean;
   }) => (
     <article
       aria-label={product.name}
       className={contentVisibilityClassName || undefined}
       data-image-priority={String(Boolean(imagePriority))}
       data-image-loading={imageLoading}
+      data-preload-image={String(Boolean(preloadImage))}
     >
       <button type="button" onClick={(event) => onAddToCart?.(event, product)}>
         Add {product.name}
@@ -112,6 +115,27 @@ describe('CategoryPageResults', () => {
     renderResults({ prioritizeFirstRowImages: false });
     expect(screen.getByRole('article', { name: 'Phone A' })).toHaveAttribute(
       'data-image-priority',
+      'false'
+    );
+    expect(screen.getByRole('article', { name: 'Phone A' })).toHaveAttribute(
+      'data-preload-image',
+      'false'
+    );
+  });
+
+  it('forwards preloadImage only to the first card when preloadFirstCard is enabled', () => {
+    renderResults({
+      preloadFirstCard: true,
+      visibleProducts: ['A', 'B'].map((id) =>
+        buildProduct({ id, name: `Phone ${id}` })
+      ),
+    });
+    expect(screen.getByRole('article', { name: 'Phone A' })).toHaveAttribute(
+      'data-preload-image',
+      'true'
+    );
+    expect(screen.getByRole('article', { name: 'Phone B' })).toHaveAttribute(
+      'data-preload-image',
       'false'
     );
   });

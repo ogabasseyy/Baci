@@ -27,13 +27,28 @@ describe('findDefaultSavedDeliveryAddress', () => {
     expect(findDefaultSavedDeliveryAddress(null)).toBeUndefined();
   });
 
-  it('sanitizes locality before matching eligible saved addresses', () => {
+  it('sanitizes locality, country, and postal metadata before matching', () => {
     expect(
       findDefaultSavedDeliveryAddress(
-        [{ address: 'Plot 1', city: '<b>Ikeja</b>', state: ' La\0gos ' }],
+        [
+          {
+            address: 'Plot 1',
+            city: '<b>Ikeja</b>',
+            country: '<script>Nigeria</script>',
+            country_code: '<b>NG</b>',
+            postal_code: ' 100001\0 ',
+            state: ' La\0gos ',
+          },
+        ],
         ({ city, state }) => city === 'Ikeja' && state === 'Lagos'
       )
-    ).toMatchObject({ city: 'Ikeja', state: 'Lagos' });
+    ).toMatchObject({
+      city: 'Ikeja',
+      country: 'Nigeria',
+      country_code: 'NG',
+      postal_code: '100001',
+      state: 'Lagos',
+    });
   });
 
   it('treats punctuation-only saved phones as missing', () => {

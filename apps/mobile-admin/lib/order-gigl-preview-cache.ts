@@ -72,6 +72,8 @@ export function getOrderGiglPreviewQueryKey({
       receiver.address,
       receiver.city ?? null,
       receiver.state ?? null,
+      receiver.country ?? null,
+      receiver.countryCode ?? null,
       receiver.phone,
       receiver.latitude ?? null,
       receiver.longitude ?? null,

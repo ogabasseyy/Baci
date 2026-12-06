@@ -160,7 +160,7 @@ export function ShipmentFlowGiglAddress({
               const longitude = Number.parseFloat(place.longitude);
               const hasPin =
                 Number.isFinite(latitude) && Number.isFinite(longitude);
-              const countryCode = place.countryCode.trim().toUpperCase();
+              const countryCode = place.countryCode?.trim().toUpperCase() ?? '';
               onPlaceSelect({
                 address: place.address,
                 city: place.city,

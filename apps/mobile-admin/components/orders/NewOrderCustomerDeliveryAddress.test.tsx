@@ -75,5 +75,15 @@ describe('applyCustomerDeliveryAddressUpdate', () => {
     );
     expect(pinChanged.deliveryName).toBeUndefined();
     expect(pinChanged.deliveryPhone).toBeUndefined();
+
+    const countryChanged = applyCustomerDeliveryAddressUpdate(
+      savedCustomer,
+      (prev) => ({
+        ...prev,
+        country: 'Ghana',
+      })
+    );
+    expect(countryChanged.deliveryName).toBeUndefined();
+    expect(countryChanged.deliveryPhone).toBeUndefined();
   });
 });

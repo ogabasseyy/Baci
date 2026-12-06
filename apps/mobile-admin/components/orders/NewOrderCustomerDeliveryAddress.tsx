@@ -24,6 +24,8 @@ export function applyCustomerDeliveryAddressUpdate(
       normalizeStreetAddressForComparison(previous.city ?? '') &&
     normalizeStreetAddressForComparison(next.state) ===
       normalizeStreetAddressForComparison(previous.state ?? '') &&
+    (next.country?.trim().toLowerCase() ?? '') ===
+      (previous.country?.trim().toLowerCase() ?? '') &&
     (next.countryCode?.trim().toLowerCase() ?? '') ===
       (previous.countryCode?.trim().toLowerCase() ?? '') &&
     (next.postalCode?.trim() ?? '') === (previous.postalCode?.trim() ?? '') &&

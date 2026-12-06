@@ -72,11 +72,30 @@ describe('order GIG preview cache', () => {
     ).not.toBe(getOrderGiglPreviewCacheScope({ items, userId: 'owner-2' }));
   });
 
-  it('keys previews by order and receiver', () => {
+  it('keys previews by order and receiver, including country metadata', () => {
     expect(getOrderGiglPreviewQueryKey(request)).not.toEqual(
       getOrderGiglPreviewQueryKey({
         ...request,
         receiver: { ...request.receiver, city: 'Yaba' },
+      })
+    );
+    expect(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'Nigeria',
+          countryCode: 'NG',
+        },
+      })
+    ).not.toEqual(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'Ghana',
+          countryCode: 'GH',
+        },
       })
     );
   });

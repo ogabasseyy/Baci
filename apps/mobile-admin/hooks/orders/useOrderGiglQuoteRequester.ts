@@ -1,12 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type RefObject, useRef } from 'react';
+import { canEditOrderGiglAddress } from '@/lib/can-edit-order-gigl-address';
 import type { OrderGiglStoredAddressSource } from '@/lib/order-gigl-address-save-plan';
+import { getOrderGiglPreviewQueryKey } from '@/lib/order-gigl-preview-cache';
 import {
   readCachedOrderGiglPreview,
   requestOrderGiglQuote,
 } from '@/lib/order-gigl-quote-request';
 import type { OrderGiglReceiver } from '@/lib/order-gigl-shipping';
-import { getOrderGiglAddressSignature } from '@/lib/order-gigl-shipping-state';
+import {
+  getOrderGiglAddressSignature,
+  toCompleteOrderGiglReceiver,
+  toOrderGiglAddressDraft,
+} from '@/lib/order-gigl-shipping-state';
 import { getOrderGiglInitialAddress } from '@/lib/order-shipment';
 
 interface SavedAddress {
@@ -22,6 +28,34 @@ interface UseOrderGiglQuoteRequesterParams {
 }
 
 type InitialAddressOrder = Parameters<typeof getOrderGiglInitialAddress>[0];
+
+function trimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function needsCanonicalStoredAddressSave(
+  order?: OrderGiglStoredAddressSource
+): boolean {
+  if (!order || !canEditOrderGiglAddress(order)) return false;
+  const raw = order.shipping_address;
+  if (typeof raw === 'string') return Boolean(raw.trim());
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const record = raw as Record<string, unknown>;
+  const needsCanonicalStreet =
+    !trimmedString(record.address) &&
+    Boolean(
+      trimmedString(record.street) || trimmedString(record.address_line1)
+    );
+  const needsCanonicalPostal =
+    Boolean(trimmedString(record.postal_code)) &&
+    !trimmedString(record.postalCode);
+  const needsCanonicalCountryCode =
+    Boolean(trimmedString(record.country_code)) &&
+    !trimmedString(record.countryCode);
+  return (
+    needsCanonicalStreet || needsCanonicalPostal || needsCanonicalCountryCode
+  );
+}
 
 function addressBasis(order?: OrderGiglStoredAddressSource) {
   // The bound quote is scoped to these semantic destination fields. Using
@@ -79,7 +113,18 @@ export function useOrderGiglQuoteRequester({
     try {
       const result = await requestOrderGiglQuote({
         cacheScope: previewCacheScope,
-        draft: preview || saveAddress ? addressRef.current : {},
+        draft:
+          preview || saveAddress
+            ? addressRef.current
+            : needsCanonicalStoredAddressSave(order)
+              ? toOrderGiglAddressDraft(
+                  getOrderGiglInitialAddress({
+                    customer_phone: order?.customer_phone,
+                    shipping_address:
+                      order?.shipping_address as InitialAddressOrder['shipping_address'],
+                  })
+                )
+              : {},
         onAddressSaved: (shippingAddress) => {
           addressSaved = true;
           if (signal.aborted) return;
@@ -146,6 +191,21 @@ export function useOrderGiglQuoteRequester({
         orderId,
         queryClient,
       }),
+    refreshPreview: async <T>(orderId: string, refresh: () => Promise<T>) => {
+      const receiver = toCompleteOrderGiglReceiver(addressRef.current);
+      if (receiver && previewCacheScope !== undefined) {
+        await queryClient.invalidateQueries({
+          queryKey: getOrderGiglPreviewQueryKey({
+            cacheScope: previewCacheScope,
+            orderId,
+            receiver,
+          }),
+          exact: true,
+          refetchType: 'none',
+        });
+      }
+      return refresh();
+    },
     fetch: fetchQuote,
   };
 }

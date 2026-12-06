@@ -38,6 +38,7 @@ export function useNewOrderController({
   autoApplyVat = true,
   autoSelectDefaultBranch = true,
   initialSelectedChannel = 'physical',
+  useSavedAddressFallback = true,
 }: UseNewOrderControllerOptions = {}) {
   const { colors, shadows } = useTheme();
   const { merchant } = useMerchant();
@@ -56,7 +57,6 @@ export function useNewOrderController({
   const [customer, setCustomer] = useState<CustomerInfo>(
     createEmptyCustomerInfo
   );
-  const [customerSelectionRevision, setCustomerSelectionRevision] = useState(0);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -74,7 +74,13 @@ export function useNewOrderController({
   const [variantReplacementItemId, setVariantReplacementItemId] = useState<
     string | null
   >(null);
-  const customerDraft = useNewOrderCustomerDraftState();
+  const { canSubmitForCustomer, trackCustomerSelection, ...customerDraft } =
+    useNewOrderCustomerDraftState();
+  const { sameAsCustomer, setSameAsCustomer } = customerDraft;
+  const updateCustomer: typeof setCustomer = (value) => {
+    if (typeof value !== 'function') trackCustomerSelection();
+    setCustomer(value);
+  };
   const {
     customersData,
     customersQuery,
@@ -106,7 +112,6 @@ export function useNewOrderController({
     scope,
     setSelectedBranchId,
   });
-  const [sameAsCustomer, setSameAsCustomer] = useState(true);
   const [deliveryInfo, setDeliveryInfo] = useState(createEmptyDeliveryInfo);
   const [customItem, setCustomItem] = useState(createEmptyCustomItemDraft);
   const quickAddProductMatchState = useQuickAddProductMatches(customItem);
@@ -146,8 +151,8 @@ export function useNewOrderController({
     createCustomer: createCustomerMutation.mutateAsync,
     merchantId: merchant?.id,
     newCustomer: customerDraft.newCustomer,
-    onCustomerSelected: () =>
-      setCustomerSelectionRevision((revision) => revision + 1),
+    onCustomerSelected: trackCustomerSelection,
+    useSavedAddressFallback,
     setCustomer,
     setCustomerSearch: customerDraft.setCustomerSearch,
     setDuplicateCustomer: customerDraft.setDuplicateCustomer,
@@ -156,8 +161,9 @@ export function useNewOrderController({
     setSelectedCountryCode: customerDraft.setSelectedCountryCode,
     setShowCustomerModal: uiState.setShowCustomerModal,
   });
-  const handleSubmit = () =>
-    submitNewOrder({
+  const handleSubmit = () => {
+    if (!canSubmitForCustomer()) return Promise.resolve();
+    return submitNewOrder({
       billingCompanyName,
       customer,
       deliveryInfo,
@@ -184,11 +190,12 @@ export function useNewOrderController({
       total,
       userId: user?.id,
     });
+  };
   const resetOrderDraft = createResetOrderDraft({
     defaultBranchId,
     isVatRegistered,
     setBillingCompanyName,
-    setCustomer,
+    setCustomer: updateCustomer,
     setDate,
     setDeliveryInfo,
     setDiscount,
@@ -216,10 +223,10 @@ export function useNewOrderController({
   return {
     ...customerDraft,
     billingCompanyName,
+    canSubmitForCustomer,
     colors,
     createCustomerMutation,
     customer,
-    customerSelectionRevision,
     customersData,
     customersQuery,
     customItem,
@@ -247,7 +254,6 @@ export function useNewOrderController({
     quickAddProductMatches: quickAddProductMatchState.matches,
     refetchProducts,
     refetchSelectedParentProduct,
-    sameAsCustomer,
     selectableProductRows,
     branches,
     selectedChannel,
@@ -256,7 +262,7 @@ export function useNewOrderController({
     selectedParentProductError,
     ...uiState,
     setBillingCompanyName,
-    setCustomer,
+    setCustomer: updateCustomer,
     setCustomItem,
     setDate,
     setDeliveryInfo,
@@ -268,7 +274,6 @@ export function useNewOrderController({
     setPaymentMethod,
     setPaymentStatus,
     setProductSearch,
-    setSameAsCustomer,
     setSelectedChannel,
     setSelectedBranchId,
     setSelectedParentProduct,

@@ -39,17 +39,23 @@ export function NewOrderFooterBar({ controller }: NewOrderFooterBarProps) {
     shadows,
     formatPrice,
     handleSubmit,
+    isLoadingCustomerAddress,
     isSubmitting,
     orderItems,
     partialAmount,
     paymentMethod,
     paymentStatus,
+    sameAsCustomer,
     setPartialAmount,
     setPaymentMethod,
     setPaymentStatus,
     total,
   } = controller;
-
+  // Payment/delivery inputs stay interactive during lookup; stale results drop cleanly.
+  const loadingAddress = sameAsCustomer && isLoadingCustomerAddress;
+  const saveBusy = isSubmitting || loadingAddress;
+  const saveDisabled = saveBusy || orderItems.length === 0;
+  const saveLabel = loadingAddress ? 'Loading address…' : 'Save Order';
   return (
     <View
       style={[
@@ -130,7 +136,6 @@ export function NewOrderFooterBar({ controller }: NewOrderFooterBarProps) {
           })}
         </View>
       </View>
-
       {['paid', 'partially_paid'].includes(paymentStatus) && (
         <View style={{ marginBottom: 4 }}>
           <Text
@@ -209,7 +214,6 @@ export function NewOrderFooterBar({ controller }: NewOrderFooterBarProps) {
           </View>
         </View>
       )}
-
       {paymentStatus === 'partially_paid' && (
         <View style={{ marginBottom: 4 }}>
           <Text
@@ -243,7 +247,6 @@ export function NewOrderFooterBar({ controller }: NewOrderFooterBarProps) {
           />
         </View>
       )}
-
       <View style={styles.footerRow}>
         <View>
           <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
@@ -260,33 +263,30 @@ export function NewOrderFooterBar({ controller }: NewOrderFooterBarProps) {
           </Text>
         </View>
         <Pressable
-          accessibilityLabel={isSubmitting ? 'Saving order' : 'Save Order'}
+          accessibilityLabel={isSubmitting ? 'Saving order' : saveLabel}
           accessibilityRole="button"
-          accessibilityState={{
-            disabled: isSubmitting || orderItems.length === 0,
-            busy: isSubmitting,
-          }}
-          disabled={isSubmitting || orderItems.length === 0}
+          accessibilityState={{ disabled: saveDisabled, busy: saveBusy }}
+          disabled={saveDisabled}
           onPress={handleSubmit}
           style={({ pressed }) => [
             styles.payBtn,
             {
               backgroundColor: colors.primary,
-              opacity: isSubmitting || orderItems.length === 0 ? 0.6 : 1,
+              opacity: saveDisabled ? 0.6 : 1,
             },
             pressed && { opacity: 0.7 },
           ]}
         >
-          {isSubmitting ? (
+          {saveBusy ? (
             <ActivityIndicator
               color={colors.textOnPrimary}
               style={{ marginRight: 8 }}
             />
           ) : null}
           <Text style={[styles.payBtnText, { color: colors.textOnPrimary }]}>
-            {isSubmitting ? 'Saving...' : 'Save Order'}
+            {isSubmitting ? 'Saving...' : saveLabel}
           </Text>
-          {!isSubmitting && (
+          {!saveBusy && (
             <Ionicons
               color={colors.textOnPrimary}
               name="arrow-forward"

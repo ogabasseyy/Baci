@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveOrderGiglPreviewTarget } from './order-gigl-preview-target';
 
 const order = {
-  customer_phone: '0801',
+  customer_phone: '08012345678',
   id: 'order-1',
   selected_quote_id: null,
   shipment_id: null,
@@ -24,7 +24,7 @@ describe('resolveOrderGiglPreviewTarget', () => {
       receiver: {
         address: '1 Allen Avenue',
         city: 'Ikeja',
-        phone: '0801',
+        phone: '08012345678',
         state: 'Lagos',
       },
     });
@@ -38,14 +38,14 @@ describe('resolveOrderGiglPreviewTarget', () => {
           address: '1 Allen Avenue',
           latitude: 6.6,
           longitude: 3.35,
-          phone: '0801',
+          phone: '08012345678',
         },
       })?.receiver
     ).toEqual({
       address: '1 Allen Avenue',
       latitude: 6.6,
       longitude: 3.35,
-      phone: '0801',
+      phone: '08012345678',
     });
   });
 
@@ -63,7 +63,7 @@ describe('resolveOrderGiglPreviewTarget', () => {
       'a missing city and state without coordinates',
       {
         ...order,
-        shipping_address: { address: '1 Allen Avenue', phone: '0801' },
+        shipping_address: { address: '1 Allen Avenue', phone: '08012345678' },
       },
     ],
     ['no delivery or customer phone', { ...order, customer_phone: null }],

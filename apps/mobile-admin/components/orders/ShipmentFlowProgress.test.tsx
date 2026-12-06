@@ -6,6 +6,17 @@ import { COLORS } from '@/constants/theme';
 import { ShipmentFlowProgress } from './ShipmentFlowProgress';
 
 vi.mock('react-native', () => ({
+  Pressable: ({
+    accessibilityLabel,
+    children,
+  }: {
+    accessibilityLabel?: string;
+    children: ReactNode;
+  }) => (
+    <button aria-label={accessibilityLabel} type="button">
+      {children}
+    </button>
+  ),
   StyleSheet: {
     create: (styles: Record<string, unknown>) => styles,
     hairlineWidth: 1,

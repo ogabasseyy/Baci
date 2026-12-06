@@ -67,8 +67,12 @@ export type OrderGiglMissingField = NonNullable<
 
 export interface OrderGiglReceiver {
   address: string;
+  name?: string;
   city?: string;
   state?: string;
+  country?: string;
+  countryCode?: string;
+  postalCode?: string;
   phone: string;
   latitude?: number;
   longitude?: number;
@@ -76,8 +80,13 @@ export interface OrderGiglReceiver {
 
 export interface OrderGiglSelectedPlace {
   address: string;
+  name?: string;
   city: string;
   state: string;
+  country?: string;
+  countryCode?: string;
+  postalCode?: string;
+  phone?: string;
   latitude?: number;
   longitude?: number;
 }
@@ -123,11 +132,22 @@ export async function getOrderGiglQuote(
   signal?: AbortSignal,
   preview = false
 ) {
+  // Preview runs only for domestic Nigerian quotes (foreign orders suppress
+  // auto-preview), while international/bound quotes save the destination first
+  // and quote without a receiver override; the server's strict receiver
+  // override schema accepts only routing fields.
+  const {
+    name: _name,
+    country: _country,
+    countryCode: _countryCode,
+    postalCode: _postalCode,
+    ...routingAddress
+  } = receiver ?? {};
   const response = await createAuthenticatedFetch(
     `${BASE_URL}/api/orders/${encodeURIComponent(orderId)}/shipping/gigl-quote`,
     {
       body: JSON.stringify({
-        ...(receiver ? { receiver } : {}),
+        ...(receiver ? { receiver: routingAddress } : {}),
         ...(preview ? { preview: true } : {}),
       }),
       headers: { 'Content-Type': 'application/json' },

@@ -39,4 +39,43 @@ describe('useNewOrderCustomerDraftState', () => {
     expect(result.current.selectedCountryCode).toBe('GB');
     expect(result.current.duplicateCustomer).toBe(duplicate);
   });
+
+  it('does not let an older lookup unlock or block a newer selection', async () => {
+    const first = Promise.withResolvers<boolean>();
+    const second = Promise.withResolvers<boolean>();
+    const { result } = renderHook(() => useNewOrderCustomerDraftState());
+    act(() => {
+      result.current.trackCustomerSelection(first.promise);
+      result.current.trackCustomerSelection(second.promise);
+    });
+
+    await act(async () => first.resolve(false));
+    expect(result.current.isLoadingCustomerAddress).toBe(true);
+    expect(result.current.canSubmitForCustomer()).toBe(false);
+    expect(result.current.isCustomerAddressLookupFailed).toBe(false);
+
+    act(() => result.current.setSameAsCustomer(false));
+    expect(result.current.canSubmitForCustomer()).toBe(true);
+    act(() => {
+      const previousRenderCanSubmit = result.current.canSubmitForCustomer;
+      result.current.setSameAsCustomer(true);
+      expect(previousRenderCanSubmit()).toBe(false);
+    });
+    act(() => result.current.trackCustomerSelection());
+    await act(async () => second.resolve(true));
+    expect(result.current.customerSelectionRevision).toBe(3);
+    expect(result.current.canSubmitForCustomer()).toBe(true);
+  });
+
+  it('surfaces a rejected lookup and leaves manual entry available', async () => {
+    const { result } = renderHook(() => useNewOrderCustomerDraftState());
+    await act(async () =>
+      result.current.trackCustomerSelection(
+        Promise.reject(new Error('Offline'))
+      )
+    );
+    expect(result.current.isCustomerAddressLookupFailed).toBe(true);
+    expect(result.current.isLoadingCustomerAddress).toBe(false);
+    expect(result.current.canSubmitForCustomer()).toBe(true);
+  });
 });

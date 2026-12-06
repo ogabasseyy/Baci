@@ -17,11 +17,11 @@ import { useOrderGiglQuoteRequester } from './useOrderGiglQuoteRequester';
 const draft = {
   address: '1 Allen',
   city: 'Ikeja',
-  phone: '0801',
+  phone: '08012345678',
   state: 'Lagos',
 };
 const staleOrder: OrderGiglStoredAddressSource = {
-  shipping_address: { address: '1 Allen', name: 'Ada', phone: '0801' },
+  shipping_address: { address: '1 Allen', name: 'Ada', phone: '08012345678' },
 };
 const signal = new AbortController().signal;
 
@@ -89,7 +89,7 @@ describe('useOrderGiglQuoteRequester', () => {
             address: '99 New Street',
             city: 'Yaba',
             state: 'Lagos',
-            phone: '0801',
+            phone: '08012345678',
           },
         },
       });
@@ -123,7 +123,7 @@ describe('useOrderGiglQuoteRequester', () => {
             address: '1 Allen',
             city: 'Ikeja',
             state: 'Lagos',
-            phone: '0801',
+            phone: '08012345678',
             name: 'Ada',
           },
         },
@@ -155,7 +155,7 @@ describe('useOrderGiglQuoteRequester', () => {
       rerender({
         order: {
           shipping_address: {
-            phone: '0801',
+            phone: '08012345678',
             name: 'Ada',
             address: '1 Allen',
           },
@@ -225,7 +225,7 @@ describe('useOrderGiglQuoteRequester', () => {
     const saved = result.current.storedAddressSignature();
     expect(saved).not.toBe(before);
     expect(saved).toBe(
-      JSON.stringify(['1 Allen', 'Ikeja', 'Lagos', '0801', null, null])
+      JSON.stringify(['1 Allen', 'Ikeja', 'Lagos', '08012345678', null, null])
     );
 
     // The refetched order (jsonb reorders keys) yields the same signature.
@@ -234,7 +234,7 @@ describe('useOrderGiglQuoteRequester', () => {
         shipping_address: {
           city: 'Ikeja',
           name: 'Ada',
-          phone: '0801',
+          phone: '08012345678',
           state: 'Lagos',
           address: '1 Allen',
         },
@@ -245,12 +245,12 @@ describe('useOrderGiglQuoteRequester', () => {
 
   it('falls back to the customer phone like the panel does', () => {
     const { result } = renderRequester({
-      customer_phone: ' 0802 ',
+      customer_phone: ' 08023456789 ',
       shipping_address: { address: '1 Allen', phone: '' },
     });
 
     expect(result.current.storedAddressSignature()).toBe(
-      JSON.stringify(['1 Allen', null, null, '0802', null, null])
+      JSON.stringify(['1 Allen', null, null, '08023456789', null, null])
     );
   });
 });

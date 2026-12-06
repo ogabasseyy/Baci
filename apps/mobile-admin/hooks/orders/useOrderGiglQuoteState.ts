@@ -16,7 +16,10 @@ import {
  * from, so the order refetch after an address save can keep it.
  */
 export function useOrderGiglQuoteState() {
-  const [quote, setQuoteState] = useState<OrderGiglQuote | null>(null);
+  const [{ quote, isPreview }, setQuoteState] = useState<{
+    quote: OrderGiglQuote | null;
+    isPreview: boolean;
+  }>({ quote: null, isPreview: false });
   const quoteRef = useRef<OrderGiglQuote | null>(null);
   const [wallet, setWalletState] = useState<OrderGiglWalletState | null>(null);
   const walletRef = useRef<OrderGiglWalletState | null>(null);
@@ -33,7 +36,10 @@ export function useOrderGiglQuoteState() {
     next: OrderGiglQuote | null,
     boundSignature: string | null
   ) => {
-    setQuoteState(next);
+    setQuoteState({
+      quote: next,
+      isPreview: !!next && boundSignature === null,
+    });
     quoteRef.current = next;
     quoteBoundRef.current = boundSignature !== null;
     boundSignatureRef.current = boundSignature;
@@ -81,6 +87,7 @@ export function useOrderGiglQuoteState() {
     isBoundTo: (signature: string) =>
       quoteBoundRef.current && boundSignatureRef.current === signature,
     quote,
+    quoteIsPreview: isPreview,
     quoteBoundRef,
     quoteRef,
     setWallet,

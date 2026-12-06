@@ -26,23 +26,6 @@ export const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
   },
-  keyboardContent: {
-    flexGrow: 1,
-    justifyContent: 'flex-end',
-    // Override the keyboard container's default bottom padding so the sheet
-    // sits flush on top of the keyboard; the sheet's own paddingBottom still
-    // protects the safe area when no keyboard is shown.
-    paddingBottom: 0,
-  },
-  sheet: {
-    borderTopLeftRadius: RADIUS.xl,
-    borderTopRightRadius: RADIUS.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: SPACING.md,
-    maxHeight: '84%',
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.lg,
-  },
   header: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -111,9 +94,6 @@ export const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.size.xs,
     fontWeight: '600',
   },
-  content: {
-    flexGrow: 0,
-  },
   infoCard: {
     borderRadius: RADIUS.lg,
     flexDirection: 'row',
@@ -160,20 +140,6 @@ export const styles = StyleSheet.create({
   input: {
     fontSize: TYPOGRAPHY.size.md,
   },
-  fulfillmentItemBanner: {
-    borderRadius: RADIUS.lg,
-    gap: CONTENT_GAP,
-    marginBottom: SPACING.md,
-    padding: SPACING.md,
-  },
-  fulfillmentItemLabel: {
-    fontSize: TYPOGRAPHY.size.md,
-    fontWeight: '700',
-  },
-  fulfillmentItemCount: {
-    fontSize: TYPOGRAPHY.size.xs,
-    fontWeight: '600',
-  },
   riderPhoneRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -201,13 +167,9 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   optionCard: {
-    alignItems: 'center',
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    flexDirection: 'row',
-    gap: SPACING.md,
     marginBottom: SPACING.md,
-    padding: SPACING.md,
   },
   optionIconWrap: {
     alignItems: 'center',

@@ -1,5 +1,6 @@
+import { QueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => ({
   StatusBar: () => null,
@@ -18,10 +19,23 @@ vi.mock('@/lib/order-shipment', () => ({
   shouldPersistFulfillmentDetails: vi.fn(() => false),
 }));
 
+const writeOrder = vi.hoisted(() => ({
+  from: vi.fn(),
+  update: vi.fn(),
+  eq: vi.fn(),
+  select: vi.fn(),
+  maybeSingle: vi.fn(),
+}));
+vi.mock('@/lib/supabase', () => ({ supabase: { from: writeOrder.from } }));
+
 vi.mock('./completeOrderShipment', () => ({
   completeOrderShipment: vi.fn(),
 }));
 
+import {
+  areFulfillmentDetailsComplete,
+  shouldPersistFulfillmentDetails,
+} from '@/lib/order-shipment';
 import { completeOrderShipment } from './completeOrderShipment';
 import { createOrderDetailsShipmentActions } from './createOrderDetailsShipmentActions';
 import { OrderStatusUpdateError } from './orders/order-status-update-error';
@@ -59,6 +73,119 @@ function makeActions(
 }
 
 describe('createOrderDetailsShipmentActions', () => {
+  beforeEach(() => {
+    writeOrder.update.mockClear();
+    writeOrder.from.mockReturnValue(writeOrder);
+    writeOrder.update.mockReturnValue(writeOrder);
+    writeOrder.eq.mockReturnValue(writeOrder);
+    writeOrder.select.mockReturnValue(writeOrder);
+    writeOrder.maybeSingle.mockReset();
+  });
+
+  it('saves identifiers and refreshes receipt data before advancing to shipping', async () => {
+    const queryClient = new QueryClient();
+    const queryKey = ['order', 'order-1', 'merchant-1', 'all'];
+    const order = {
+      id: 'order-1',
+      fulfillment_details: null,
+      shipping_status: 'processing',
+      updated_at: '2026-12-03T12:00:00Z',
+    };
+    queryClient.setQueryData(queryKey, order);
+    const saved = {
+      fulfillment_details: { imei: '353456789012345' },
+      updated_at: '2026-12-03T12:01:00Z',
+    };
+    writeOrder.maybeSingle.mockResolvedValueOnce({ data: saved, error: null });
+    const setShipmentFlowStep = vi.fn();
+    const updateStatus = vi.fn();
+    vi.mocked(shouldPersistFulfillmentDetails).mockReturnValueOnce(true);
+    vi.mocked(areFulfillmentDetailsComplete).mockReturnValueOnce(true);
+    const actions = makeActions({
+      fulfillmentDetails: {
+        imei: '353456789012345',
+        items: [],
+        serialNumber: '',
+      },
+      merchantId: 'merchant-1',
+      order: order as Parameters<
+        typeof createOrderDetailsShipmentActions
+      >[0]['order'],
+      queryClient,
+      requiresShipmentDetails: true,
+      setShipmentFlowStep,
+      updateStatus,
+    });
+
+    await actions.proceedFromFulfillmentDetails();
+
+    expect(writeOrder.update).toHaveBeenCalledWith({
+      fulfillment_details: expect.objectContaining({ imei: '353456789012345' }),
+    });
+    expect(writeOrder.eq).toHaveBeenCalledWith('merchant_id', 'merchant-1');
+    expect(writeOrder.eq).toHaveBeenCalledWith('updated_at', order.updated_at);
+    expect(queryClient.getQueryData(queryKey)).toEqual({ ...order, ...saved });
+    expect(setShipmentFlowStep).toHaveBeenCalledWith('method');
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it('keeps the identifier step open if the order changed before saving', async () => {
+    vi.mocked(shouldPersistFulfillmentDetails).mockReturnValueOnce(true);
+    vi.mocked(areFulfillmentDetailsComplete).mockReturnValueOnce(true);
+    writeOrder.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    const setShipmentFlowStep = vi.fn();
+    const setIsShipmentSubmitting = vi.fn();
+    const actions = makeActions({
+      fulfillmentDetails: { imei: '', items: [], serialNumber: 'DEVICE-1' },
+      merchantId: 'merchant-1',
+      order: { id: 'order-1', updated_at: 'original' } as never,
+      queryClient: new QueryClient(),
+      requiresShipmentDetails: true,
+      setShipmentFlowStep,
+      setIsShipmentSubmitting,
+    });
+
+    await actions.proceedFromFulfillmentDetails();
+
+    expect(setShipmentFlowStep).not.toHaveBeenCalled();
+    expect(setIsShipmentSubmitting).toHaveBeenLastCalledWith(false);
+    expect(Alert.alert).toHaveBeenLastCalledWith(
+      'Order changed',
+      expect.any(String)
+    );
+  });
+
+  it('opens an earlier detail item directly from Dispatch', () => {
+    const setShipmentFlowStep = vi.fn();
+    const setFulfillmentItemIndex = vi.fn();
+    const actions = makeActions({
+      requiresShipmentDetails: true,
+      showShipmentFlow: true,
+      shipmentFlowStep: 'rider',
+      setShipmentFlowStep,
+      setFulfillmentItemIndex,
+    });
+
+    actions.handleGoBackToShipmentStep(0);
+
+    expect(setShipmentFlowStep).toHaveBeenCalledWith('details');
+    expect(setFulfillmentItemIndex).toHaveBeenCalledWith(0);
+  });
+
+  it('cannot use the back-step action to skip ahead to Dispatch', () => {
+    const setShipmentFlowStep = vi.fn();
+    const actions = makeActions({
+      requiresShipmentDetails: true,
+      showShipmentFlow: true,
+      shipmentFlowStep: 'method',
+      setShipmentFlowStep,
+    });
+
+    actions.handleGoBackToShipmentStep(2);
+
+    expect(setShipmentFlowStep).not.toHaveBeenCalled();
+  });
+
   it('closes the booking flow and asks the merchant to check status once the sheet has gone when the shipment outcome is unconfirmed', async () => {
     vi.mocked(Alert.alert).mockClear();
     const setShowShipmentFlow = vi.fn();
@@ -168,10 +295,20 @@ describe('createOrderDetailsShipmentActions', () => {
     expect(setShipmentFlowStep).toHaveBeenCalledWith('method');
   });
 
-  it('advances through required fulfillment items before shipping', () => {
+  it('advances through required fulfillment items before shipping', async () => {
     const setFulfillmentItemIndex = vi.fn();
     const setShipmentFlowStep = vi.fn();
+    writeOrder.maybeSingle.mockResolvedValueOnce({
+      data: {
+        fulfillment_details: { imei: '353456789012345' },
+        updated_at: 'saved',
+      },
+      error: null,
+    });
     const actions = makeActions({
+      merchantId: 'merchant-1',
+      order: { id: 'order-1', updated_at: 'original' } as never,
+      queryClient: new QueryClient(),
       fulfillmentDetails: {
         imei: '353456789012345',
         items: [
@@ -202,8 +339,9 @@ describe('createOrderDetailsShipmentActions', () => {
       setShipmentFlowStep,
     });
 
-    actions.proceedFromFulfillmentDetails();
+    await actions.proceedFromFulfillmentDetails();
 
+    expect(writeOrder.update).toHaveBeenCalledOnce();
     expect(setFulfillmentItemIndex).toHaveBeenCalledWith(1);
     expect(setShipmentFlowStep).not.toHaveBeenCalledWith('method');
   });

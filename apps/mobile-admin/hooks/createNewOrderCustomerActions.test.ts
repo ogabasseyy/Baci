@@ -1,7 +1,11 @@
 import { Alert } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyNewCustomerDraft } from '@/components/orders/new-order.defaults';
+import {
+  createEmptyCustomerInfo,
+  createEmptyNewCustomerDraft,
+} from '@/components/orders/new-order.defaults';
 import { createNewOrderCustomerActions } from './createNewOrderCustomerActions';
+import { fetchCustomerSavedAddresses } from './fetch-customer-saved-addresses';
 
 vi.mock('react-native', () => ({
   StatusBar: () => null,
@@ -12,6 +16,10 @@ vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: vi.fn(),
   },
+}));
+
+vi.mock('./fetch-customer-saved-addresses', () => ({
+  fetchCustomerSavedAddresses: vi.fn(),
 }));
 
 type CustomerActionsParams = Parameters<
@@ -177,6 +185,138 @@ describe('createNewOrderCustomerActions', () => {
       actions.handleSelectCustomer(input);
       expect(setCustomer).toHaveBeenNthCalledWith(index + 1, expected);
     });
+  });
+
+  const customerWithSavedAddresses = {
+    id: 'customer-1',
+    address: null,
+    city: 'Stale city',
+    latitude: 6.6,
+    longitude: 3.35,
+    company_name: null,
+    customer_type: 'individual' as const,
+    email: null,
+    first_name: 'Ada',
+    full_name: 'Ada Merchant',
+    last_name: 'Merchant',
+    phone: '08030000000',
+    saved_addresses: [
+      null,
+      { is_default: false, address: '1 Other Street' },
+      {
+        is_default: true,
+        address: '12 Example Road',
+        phone: '08020000000',
+        city: 'Port Harcourt',
+        state: 'Rivers',
+        country: 'Nigeria',
+        postal_code: '500102',
+      },
+    ],
+  };
+
+  it('uses the default saved delivery address when the profile street is blank', () => {
+    const setCustomer = vi.fn();
+    makeActions({ setCustomer }).handleSelectCustomer(
+      customerWithSavedAddresses
+    );
+
+    expect(setCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '12 Example Road',
+        deliveryPhone: '08020000000',
+        phone: '08030000000',
+        city: 'Port Harcourt',
+        state: 'Rivers',
+        country: 'Nigeria',
+        postalCode: '500102',
+        latitude: undefined,
+        longitude: undefined,
+      })
+    );
+  });
+
+  it('keeps a manually entered street when the selected customer lookup returns', async () => {
+    vi.mocked(fetchCustomerSavedAddresses).mockResolvedValueOnce(
+      customerWithSavedAddresses.saved_addresses
+    );
+    let customer = createEmptyCustomerInfo();
+    const setCustomer = vi.fn<CustomerActionsParams['setCustomer']>(
+      (update) => {
+        customer = typeof update === 'function' ? update(customer) : update;
+      }
+    );
+    makeActions({ setCustomer }).handleSelectCustomer({
+      ...customerWithSavedAddresses,
+      saved_addresses: undefined,
+    });
+    customer = { ...customer, address: '7 Entered Street' };
+
+    await vi.waitFor(() => expect(setCustomer).toHaveBeenCalledTimes(2));
+    expect(customer.address).toBe('7 Entered Street');
+  });
+
+  it('keeps a complete profile address ahead of the saved-address fallback', () => {
+    const setCustomer = vi.fn();
+    makeActions({ setCustomer }).handleSelectCustomer({
+      ...customerWithSavedAddresses,
+      address: '9 Profile Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+    });
+    expect(setCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '9 Profile Road',
+        city: 'Ikeja',
+        state: 'Lagos',
+      })
+    );
+  });
+
+  it('keeps a delivery address entered by staff ahead of the saved address', () => {
+    const setCustomer = vi.fn();
+    makeActions({
+      setCustomer,
+      newCustomer: {
+        ...createEmptyNewCustomerDraft(),
+        address: '7 New Street',
+        city: 'Abuja',
+        state: 'FCT',
+      },
+    }).handleSelectCustomer(customerWithSavedAddresses, true);
+    expect(setCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '7 New Street',
+        city: 'Abuja',
+        state: 'FCT',
+      })
+    );
+  });
+
+  it('keeps a different address from using the saved destination phone', () => {
+    const setCustomer = vi.fn();
+    makeActions({
+      setCustomer,
+      newCustomer: { ...createEmptyNewCustomerDraft(), address: 'New Road' },
+    }).handleSelectCustomer(
+      {
+        ...customerWithSavedAddresses,
+        phone: null,
+        saved_addresses: [
+          {
+            address: 'Saved Road',
+            city: 'Ikeja',
+            state: 'Lagos',
+            phone: '08020000000',
+          },
+        ],
+      },
+      true
+    );
+    expect(setCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({ address: 'New Road', phone: '' })
+    );
+    expect(setCustomer.mock.lastCall?.[0]).not.toHaveProperty('deliveryPhone');
   });
 
   it.each([

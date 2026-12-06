@@ -74,6 +74,7 @@ function createBaseController(
     discount: 0,
     notes: '',
     orderItems,
+    canSubmitForCustomer: vi.fn(() => true),
     sameAsCustomer: true,
     selectedBranchId: 'branch-1',
     selectedChannel: 'physical',
@@ -99,6 +100,22 @@ describe('useEditOrderController submit', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useOrderMock.mockReturnValue({ data: undefined, isLoading: false });
+  });
+
+  it('rejects edit submission from an outdated customer selection', async () => {
+    const canSubmitForCustomer = vi.fn(() => false);
+    const mutateAsync = vi.fn().mockResolvedValue({});
+    useNewOrderControllerMock.mockReturnValue(
+      createBaseController({ canSubmitForCustomer })
+    );
+    useUpdateOrderMock.mockReturnValue({ isPending: false, mutateAsync });
+    const { result } = renderHook(() => useEditOrderController());
+
+    await act(async () => result.current.handleSubmit());
+    expect(mutateAsync).not.toHaveBeenCalled();
+    canSubmitForCustomer.mockReturnValue(true);
+    await act(async () => result.current.handleSubmit());
+    expect(mutateAsync).toHaveBeenCalledOnce();
   });
 
   it('submits the update payload for the current order id', async () => {

@@ -77,6 +77,7 @@ vi.mock('./useNewOrderUiState', () => ({
     customItem: { name: '', price: '' },
     setCustomItem: vi.fn(),
     setShowCustomItemModal: vi.fn(),
+    setShowCustomerModal: vi.fn(),
     setShowProductModal: vi.fn(),
     showCustomItemModal: false,
     showProductModal: false,
@@ -91,13 +92,9 @@ vi.mock('./useQuickAddProductMatches', () => ({
   useQuickAddProductMatches: () => ({ isLoading: false, matches: [] }),
 }));
 
-vi.mock('./createNewOrderCustomerActions', () => ({
-  createNewOrderCustomerActions: () => ({
-    handleCloseCustomerModal: vi.fn(),
-    handleCreateCustomer: vi.fn(),
-    handleSelectCustomer: vi.fn(),
-    resetNewCustomerForm: vi.fn(),
-  }),
+vi.mock('@/lib/supabase', () => ({ supabase: {} }));
+vi.mock('./fetch-customer-saved-addresses', () => ({
+  fetchCustomerSavedAddresses: vi.fn(),
 }));
 
 vi.mock('./createNewOrderProductActions', () => ({
@@ -132,6 +129,7 @@ vi.mock('expo-router', () => ({
 
 vi.mock('react-native-country-picker-modal', () => ({}));
 
+import { fetchCustomerSavedAddresses } from './fetch-customer-saved-addresses';
 import { submitNewOrder } from './submitNewOrder';
 import { useNewOrderController } from './useNewOrderController';
 
@@ -144,6 +142,43 @@ describe('useNewOrderController', () => {
       { id: 'branch-2', name: 'Abuja branch', is_default: false },
     ];
     branchState.scope = { type: 'branch', branchId: 'branch-2' };
+  });
+
+  it('waits for the selected delivery address before saving an order', async () => {
+    merchantState.current = { id: 'merchant-1' };
+    const lookup = Promise.withResolvers<unknown>();
+    vi.mocked(fetchCustomerSavedAddresses).mockReturnValueOnce(lookup.promise);
+    const { result } = renderHook(() => useNewOrderController());
+
+    act(() => {
+      result.current.handleSelectCustomer({
+        address: null,
+        company_name: null,
+        customer_type: 'individual',
+        email: null,
+        first_name: 'Customer',
+        full_name: 'Customer',
+        id: 'customer-1',
+        last_name: null,
+        phone: null,
+      });
+      void result.current.handleSubmit();
+    });
+    expect(submitNewOrder).not.toHaveBeenCalled();
+    await result.current.handleSubmit();
+    expect(submitNewOrder).not.toHaveBeenCalled();
+
+    await act(async () => {
+      lookup.resolve([
+        { address: '12 Example Road', city: 'Ikeja', state: 'Lagos' },
+      ]);
+    });
+    await result.current.handleSubmit();
+    expect(submitNewOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customer: expect.objectContaining({ address: '12 Example Road' }),
+      })
+    );
   });
 
   it('returns initial default state', () => {

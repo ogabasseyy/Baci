@@ -72,6 +72,7 @@ function createBaseController(
     discount: 0,
     notes: '',
     orderItems,
+    canSubmitForCustomer: vi.fn(() => true),
     sameAsCustomer: true,
     selectedBranchId: 'branch-1',
     selectedChannel: 'physical',
@@ -157,6 +158,7 @@ describe('useEditOrderController prefill', () => {
       autoApplyVat: false,
       autoSelectDefaultBranch: false,
       initialSelectedChannel: null,
+      useSavedAddressFallback: false,
     });
     await waitFor(() => {
       expect(baseController.setCustomer).toHaveBeenCalledWith({

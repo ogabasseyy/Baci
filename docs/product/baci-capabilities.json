@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T11:11:21Z",
-  "source_revision": "4574804c77531db5d7651af13319a079e4e98f04",
-  "evidence_digest": "7d63f69db5f76c1545c588e4129573427e2f4993cd28e9bda1f76325766470e3",
-  "claims_digest": "1c6b3de9b0a3c43f27cc3eb859d288702cd6dfefe555d71e1e20ec3570965772",
-  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after default merchant-recorded enablement and Pay on Delivery server preload sync. No production capability promotion.",
+  "reviewed_at": "2026-12-06T14:36:00Z",
+  "source_revision": "63811c49bbe136bde00c3b8e2c48af6fab9d0ddb",
+  "evidence_digest": "17194d21a4cdf4590cdf2369520aa32e4b56b3277f8e4c8363fd34f2e828e099",
+  "claims_digest": "3a3332e0376fb34741eadb4ca11976f0350add430d6afa5245507420938fc309",
+  "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate, preserved saved postal_code, cleared stale overrides/pins and explicitly cleared postcodes on edits, validated country/code conflicts, narrowed non-string locality fields, canonicalized legacy address_line1/street and snake-case postal_code/country_code keys before binding, guarded missing-country non-Nigerian states on manual/auto quotes, added manual postcodes and country/postcode destination review, hid quote refresh during wallet funding/polling/edits, and kept Step 1 receipt identifiers. Preserves main updates. Create Order awaits saved-address lookup; Edit Order skips automatic replacement.",
   "capabilities": [
     {
       "id": "payments",

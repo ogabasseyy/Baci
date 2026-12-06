@@ -6,6 +6,9 @@ vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({ colors: { text: '#111', border: '#ddd' } }),
 }));
+vi.mock('@/components/ui/CountryPickerModal', () => ({
+  CountryPickerModal: () => null,
+}));
 vi.mock('react-native-google-places-autocomplete', () => ({
   GooglePlacesAutocomplete: ({
     onPress,
@@ -28,7 +31,7 @@ vi.mock('react-native-google-places-autocomplete', () => ({
         value={textInputProps.value}
         onChange={(event) => textInputProps.onChangeText(event.target.value)}
       />
-      <span role="status">{query.components}</span>
+      <span role="status">{query.components ?? ''}</span>
       <button
         type="button"
         onClick={() =>
@@ -55,6 +58,20 @@ vi.mock('react-native-google-places-autocomplete', () => ({
       >
         Pick place
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          onPress(
+            { description: '5 Broad Street' },
+            {
+              address_components: undefined,
+              geometry: { location: { lat: Number.NaN, lng: 'bad' } },
+            }
+          )
+        }
+      >
+        Pick place with malformed details
+      </button>
     </>
   ),
 }));
@@ -77,7 +94,7 @@ const props = {
   onTransferred: vi.fn(),
   providerName: 'GIG',
   quote: null,
-  selected: false,
+  selected: true,
   state: 'ready' as const,
   wallet: null,
 };
@@ -88,60 +105,6 @@ afterEach(() => {
 });
 
 describe('ShipmentFlowGiglPanel places autocomplete', () => {
-  it('shows the saved destination and asks before editing it', () => {
-    const onEditAddress = vi.fn();
-    const onRetryQuote = vi.fn();
-    const { rerender } = render(
-      <ShipmentFlowGiglPanel
-        {...props}
-        onRetryQuote={onRetryQuote}
-        selected
-        missingFields={[]}
-        addressDraft={{ address: '1 Allen', city: 'Ikeja', state: 'Lagos' }}
-        onEditAddress={onEditAddress}
-      />
-    );
-    expect(screen.getByText('Deliver to 1 Allen, Ikeja, Lagos')).toBeTruthy();
-    expect(screen.queryByLabelText('Shipping address')).toBeNull();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Edit shipping address' })
-    );
-    expect(onEditAddress).toHaveBeenCalledOnce();
-    expect(onRetryQuote).not.toHaveBeenCalled();
-
-    rerender(
-      <ShipmentFlowGiglPanel
-        {...props}
-        onRetryQuote={onRetryQuote}
-        selected
-        missingFields={['city']}
-        onEditAddress={onEditAddress}
-      />
-    );
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Save address and get quote' })
-    );
-    expect(onRetryQuote).toHaveBeenCalledOnce();
-  });
-
-  it('allows street correction when only locality is missing', () => {
-    const onEditAddress = vi.fn();
-    render(
-      <ShipmentFlowGiglPanel
-        {...props}
-        addressDraft={{ address: '1 Allen', city: '', state: '' }}
-        missingFields={['city', 'state']}
-        onEditAddress={onEditAddress}
-        selected
-      />
-    );
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Edit shipping address' })
-    );
-    expect(onEditAddress).toHaveBeenCalledOnce();
-  });
-
   it('sends address, city, state and pin from the selected place', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
     render(
@@ -151,16 +114,62 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       />
     );
     expect(screen.getByDisplayValue('Saved street')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('country:NG');
+    expect(screen.getByRole('status').textContent).toBe('');
     expect(screen.queryByLabelText('Shipping address')).toBeNull();
     fireEvent.click(screen.getByText('Pick place'));
     expect(props.onPlaceSelect).toHaveBeenCalledWith({
       address: '12 Allen Ave, Ikeja',
       city: 'Ikeja',
       state: 'Lagos',
+      country: 'Nigeria',
+      countryCode: 'NG',
       latitude: 6.6,
       longitude: 3.35,
     });
+  });
+
+  it('shows one address input and an editable phone when the saved place has a pin', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        onEditAddress={vi.fn()}
+        state="missing_address"
+        missingFields={['address', 'phone']}
+        addressDraft={{
+          address: '12 Allen Ave, Ikeja',
+          city: 'Ikeja',
+          state: 'Lagos',
+          phone: '08012345678',
+          latitude: 6.6,
+          longitude: 3.35,
+        }}
+      />
+    );
+    expect(screen.getByDisplayValue('12 Allen Ave, Ikeja')).toBeTruthy();
+    expect(
+      (screen.getByLabelText('Recipient phone') as HTMLInputElement).value
+    ).toBe('08012345678');
+    expect(screen.queryByLabelText('Shipping city')).toBeNull();
+    expect(screen.queryByLabelText('Shipping state')).toBeNull();
+  });
+
+  it('lets a merchant correct locality fields explicitly opened for a pinned draft', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        missingFields={['city', 'state']}
+        addressDraft={{ address: 'Plot 2', latitude: 6.6, longitude: 3.35 }}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Shipping city'), {
+      target: { value: 'Ikeja' },
+    });
+    expect(props.onAddressFieldChange).toHaveBeenCalledWith('city', 'Ikeja');
+    expect(screen.getByLabelText('Shipping state')).toBeTruthy();
   });
 
   it('keeps typed search text in the address draft', () => {
@@ -168,9 +177,7 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     render(<ShipmentFlowGiglPanel {...props} />);
     fireEvent.change(
       screen.getByLabelText('Search or enter shipping address'),
-      {
-        target: { value: '12 Allen' },
-      }
+      { target: { value: '12 Allen' } }
     );
     expect(props.onAddressFieldChange).toHaveBeenCalledWith(
       'address',
@@ -212,5 +219,20 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
     render(<ShipmentFlowGiglPanel {...props} missingFields={['city']} />);
     expect(screen.queryByText('Pick place')).toBeNull();
+  });
+
+  it('handles malformed Places details without forwarding invalid coordinates', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
+    render(<ShipmentFlowGiglPanel {...props} />);
+    fireEvent.click(screen.getByText('Pick place with malformed details'));
+    expect(props.onPlaceSelect).toHaveBeenCalledWith({
+      address: '5 Broad Street',
+      city: '',
+      state: '',
+      country: undefined,
+      countryCode: undefined,
+      latitude: undefined,
+      longitude: undefined,
+    });
   });
 });

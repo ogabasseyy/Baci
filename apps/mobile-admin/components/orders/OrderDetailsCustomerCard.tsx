@@ -98,11 +98,7 @@ export function OrderDetailsCustomerCard({
           {isGeneratingReceipt ? (
             <ActivityIndicator color={colors.primary} size="small" />
           ) : (
-            <Ionicons
-              color={colors.primary}
-              name="document-text-outline"
-              size={18}
-            />
+            <Ionicons color={colors.primary} name="receipt-outline" size={20} />
           )}
           <Text style={[styles.receiptButtonText, { color: colors.text }]}>
             {isGeneratingReceipt ? 'Generating...' : 'Receipt'}

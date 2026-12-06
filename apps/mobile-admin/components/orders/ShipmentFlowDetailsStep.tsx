@@ -1,18 +1,22 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { useContext } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
+import SafeImage from '@/components/ui/SafeImage';
 import { useTheme } from '@/hooks/useTheme';
 import { normalizeFulfillmentIdentifier } from '@/lib/order-fulfillment-identifiers';
 import type { ShipmentFulfillmentDetails } from '@/lib/order-shipment';
 import { withTwentyPercentAlpha } from '@/utils/colors/withTwentyPercentAlpha';
 import { ShipmentField } from './ShipmentField';
 import { identifierStyles } from './ShipmentFlowIdentifier.styles';
-import { styles } from './ShipmentFlowSheet.styles';
 import { ShipmentInfoCard } from './ShipmentInfoCard';
 
 interface ShipmentFlowDetailsStepProps {
   fulfillmentDetails: ShipmentFulfillmentDetails;
   fulfillmentItemIndex: number;
   hasExistingFulfillment: boolean;
+  isSubmitting: boolean;
+  onKeyboardSubmit?: () => void;
   onFulfillmentDetailsChange: (
     field: 'imei' | 'serialNumber',
     value: string
@@ -24,10 +28,15 @@ export function ShipmentFlowDetailsStep({
   fulfillmentDetails,
   fulfillmentItemIndex,
   hasExistingFulfillment,
+  isSubmitting,
+  onKeyboardSubmit: submitDetails,
   onFulfillmentDetailsChange,
   onScanIdentifier,
 }: ShipmentFlowDetailsStepProps) {
   const { colors } = useTheme();
+  const sheetInput = useContext(KeyboardSheetInputContext);
+  const Input = sheetInput ?? TextInput;
+  const onKeyboardSubmit = sheetInput ? submitDetails : undefined;
   const activeItem = fulfillmentDetails.items[fulfillmentItemIndex];
   const imei = activeItem?.imei ?? fulfillmentDetails.imei;
   const serialNumber =
@@ -65,21 +74,36 @@ export function ShipmentFlowDetailsStep({
       {activeItemLabel ? (
         <View
           style={[
-            styles.fulfillmentItemBanner,
+            identifierStyles.fulfillmentItemBanner,
             { backgroundColor: colors.backgroundLight },
           ]}
         >
-          <Text style={[styles.fulfillmentItemLabel, { color: colors.text }]}>
-            {activeItemLabel}
-          </Text>
-          <Text
-            style={[
-              styles.fulfillmentItemCount,
-              { color: colors.textSecondary },
-            ]}
-          >
-            Item {fulfillmentItemIndex + 1} of {totalItems}
-          </Text>
+          {activeItem?.imageUrl ? (
+            <SafeImage
+              accessibilityLabel={`${activeItem.productName} photo`}
+              contentFit="contain"
+              source={{ uri: activeItem.imageUrl }}
+              style={identifierStyles.fulfillmentItemImage}
+            />
+          ) : null}
+          <View style={identifierStyles.fulfillmentItemCopy}>
+            <Text
+              style={[
+                identifierStyles.fulfillmentItemLabel,
+                { color: colors.text },
+              ]}
+            >
+              {activeItemLabel}
+            </Text>
+            <Text
+              style={[
+                identifierStyles.fulfillmentItemCount,
+                { color: colors.textSecondary },
+              ]}
+            >
+              Item {fulfillmentItemIndex + 1} of {totalItems}
+            </Text>
+          </View>
         </View>
       ) : null}
 
@@ -90,8 +114,9 @@ export function ShipmentFlowDetailsStep({
         withInnerPadding={false}
       >
         <View style={identifierStyles.inputRow}>
-          <TextInput
-            keyboardType="numeric"
+          <Input
+            editable={!isSubmitting}
+            keyboardType={onKeyboardSubmit ? 'number-pad' : 'numeric'}
             maxLength={15}
             onChangeText={(value) =>
               onFulfillmentDetailsChange(
@@ -101,13 +126,15 @@ export function ShipmentFlowDetailsStep({
             }
             placeholder="e.g. 353456789012345"
             placeholderTextColor={colors.textSecondary}
-            returnKeyType="done"
+            onSubmitEditing={onKeyboardSubmit}
+            returnKeyType={onKeyboardSubmit ? 'default' : 'done'}
             style={[identifierStyles.input, { color: colors.text }]}
             value={imei}
           />
           <Pressable
             accessibilityLabel="Scan IMEI"
             accessibilityRole="button"
+            disabled={isSubmitting}
             onPress={() => onScanIdentifier('imei')}
             style={[
               identifierStyles.scanButton,
@@ -137,9 +164,10 @@ export function ShipmentFlowDetailsStep({
         withInnerPadding={false}
       >
         <View style={identifierStyles.inputRow}>
-          <TextInput
+          <Input
             autoCapitalize="characters"
             autoCorrect={false}
+            editable={!isSubmitting}
             onChangeText={(value) =>
               onFulfillmentDetailsChange(
                 'serialNumber',
@@ -148,6 +176,7 @@ export function ShipmentFlowDetailsStep({
             }
             placeholder="e.g. C02ZK0ABC123"
             placeholderTextColor={colors.textSecondary}
+            onSubmitEditing={onKeyboardSubmit}
             returnKeyType="done"
             style={[identifierStyles.input, { color: colors.text }]}
             value={serialNumber}
@@ -155,6 +184,7 @@ export function ShipmentFlowDetailsStep({
           <Pressable
             accessibilityLabel="Scan serial number"
             accessibilityRole="button"
+            disabled={isSubmitting}
             onPress={() => onScanIdentifier('serialNumber')}
             style={[
               identifierStyles.scanButton,

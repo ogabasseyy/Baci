@@ -19,7 +19,7 @@ const request = {
   receiver: {
     address: '1 Allen',
     city: 'Ikeja',
-    phone: '0801',
+    phone: '08012345678',
     state: 'Lagos',
   },
 };
@@ -72,11 +72,72 @@ describe('order GIG preview cache', () => {
     ).not.toBe(getOrderGiglPreviewCacheScope({ items, userId: 'owner-2' }));
   });
 
-  it('keys previews by order and receiver', () => {
+  it('keys previews by order and receiver, including country metadata', () => {
     expect(getOrderGiglPreviewQueryKey(request)).not.toEqual(
       getOrderGiglPreviewQueryKey({
         ...request,
         receiver: { ...request.receiver, city: 'Yaba' },
+      })
+    );
+    expect(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'Nigeria',
+          countryCode: 'NG',
+        },
+      })
+    ).not.toEqual(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'Ghana',
+          countryCode: 'GH',
+        },
+      })
+    );
+    expect(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: '  nigeria ',
+          countryCode: ' ng ',
+          postalCode: ' 100001 ',
+        },
+      })
+    ).toEqual(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'Nigeria',
+          countryCode: 'NG',
+          postalCode: '100001',
+        },
+      })
+    );
+    expect(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'United Kingdom',
+          countryCode: 'GB',
+          postalCode: 'SW1A 1AA',
+        },
+      })
+    ).not.toEqual(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'United Kingdom',
+          countryCode: 'GB',
+          postalCode: 'SW1A 2AA',
+        },
       })
     );
   });

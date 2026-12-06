@@ -21,6 +21,7 @@ const auditEventsState = vi.hoisted(() => ({
 
 const merchantState = vi.hoisted(() => ({
   current: null as unknown,
+  isLoading: false,
 }));
 
 const authState = vi.hoisted(() => ({
@@ -55,7 +56,10 @@ vi.mock('@/hooks/useTheme', () => ({
 }));
 
 vi.mock('@/hooks/useMerchant', () => ({
-  useMerchant: () => ({ merchant: merchantState.current }),
+  useMerchant: () => ({
+    merchant: merchantState.current,
+    isLoading: merchantState.isLoading,
+  }),
 }));
 
 vi.mock('@/hooks/useAuth', () => ({
@@ -97,6 +101,14 @@ vi.mock('@/hooks/orders/refundEvidenceBlocksChoice', () => ({
 
 vi.mock('@/hooks/orders/useOrderAuditEvents', () => ({
   useOrderAuditEvents: () => auditEventsState.current,
+}));
+
+vi.mock('@/hooks/orders/useGiglSavedAddressPreview', () => ({
+  useGiglSavedAddressPreview: () => undefined,
+}));
+
+vi.mock('@/hooks/orders/useGiglSavedDeliveryAddress', () => ({
+  useGiglSavedDeliveryAddress: () => ({ address: undefined, isLoading: false }),
 }));
 
 vi.mock('@/hooks/orders/useOrderGiglPreviewPrefetch', () => ({
@@ -255,6 +267,7 @@ describe('useOrderDetailsController', () => {
     auditEventsState.current = { data: [], isError: false, isLoading: false };
     orderState.current = undefined;
     merchantState.current = null;
+    merchantState.isLoading = false;
     authState.user = null;
     giglShippingState.calls = [];
     giglShippingState.prefetchCalls = [];
@@ -274,6 +287,17 @@ describe('useOrderDetailsController', () => {
     expect(result.current.orderId).toBeUndefined();
     expect(result.current.isLoading).toBe(false);
     expect(result.current.isInvalidRoute).toBe(true);
+  });
+
+  it('waits for the store before showing an empty order as a failure', () => {
+    merchantState.isLoading = true;
+    const { result, rerender } = renderHook(() => useOrderDetailsController());
+
+    expect(result.current.isLoading).toBe(true);
+
+    merchantState.isLoading = false;
+    rerender();
+    expect(result.current.isLoading).toBe(false);
   });
 
   it('uses NGN as fallback currency when merchant has no payout_currency', () => {
@@ -440,7 +464,10 @@ describe('useOrderDetailsController', () => {
     const { result } = renderHook(() => useOrderDetailsController());
 
     expect(giglShippingState.calls.at(-1)).toMatchObject({ enabled: true });
-    expect(result.current.giglShipping).toEqual({ quote: null, wallet: null });
+    expect(result.current.giglShipping).toMatchObject({
+      quote: null,
+      wallet: null,
+    });
   });
 
   it('hides wallet-backed GIGL shipping from staff accounts', () => {
@@ -486,7 +513,10 @@ describe('useOrderDetailsController', () => {
 
     expect(giglShippingState.calls.at(-1)).toMatchObject({ enabled: true });
     expect(result.current.providerBookingAvailable).toBe(true);
-    expect(result.current.giglShipping).toEqual({ quote: null, wallet: null });
+    expect(result.current.giglShipping).toMatchObject({
+      quote: null,
+      wallet: null,
+    });
   });
 
   it('starts the GIG price prefetch only once the owner opens the status sheet', () => {
@@ -556,4 +586,27 @@ it('routes eligible checkout quote rejection through the controller without wall
       )
     )
   ).resolves.toBeUndefined();
+});
+
+it('keeps back navigation enabled while shipment flow is idle', async () => {
+  const { useOrderDetailsBackHandler } = await import(
+    '@/hooks/useOrderDetailsBackHandler'
+  );
+  orderState.current = {
+    id: 'order',
+    merchant_id: 'merchant',
+    payment_status: 'paid',
+    shipping_status: 'processing',
+  };
+  merchantState.current = {
+    id: 'merchant',
+    user_id: 'owner',
+    country: 'NG',
+    payout_currency: 'NGN',
+  };
+  authState.user = { id: 'owner' };
+  renderHook(() => useOrderDetailsController());
+  expect(useOrderDetailsBackHandler).toHaveBeenLastCalledWith(
+    expect.objectContaining({ isShipmentSubmitting: false })
+  );
 });

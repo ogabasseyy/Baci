@@ -32,7 +32,7 @@ describe('bugfix: the order refetch after an address save asked for the bound qu
   it('keeps the explicit delivery draft while the same order refreshes', async () => {
     const order = {
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: { address: '1 Allen', city: 'Ikeja', state: 'Lagos' },
     };
     const { result, rerender } = renderBoundQuote(order);
@@ -56,7 +56,7 @@ describe('bugfix: the order refetch after an address save asked for the bound qu
   it('lets an explicit address save finish when fresh order data arrives', async () => {
     const order = {
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: { address: '1 Allen', city: 'Ikeja', state: 'Lagos' },
     };
     const { result, rerender } = renderBoundQuote(order);
@@ -71,7 +71,7 @@ describe('bugfix: the order refetch after an address save asked for the bound qu
       address: '2 Merchant Road',
       city: 'Yaba',
       name: 'Ada',
-      phone: '0801',
+      phone: '08012345678',
       state: 'Lagos',
     };
     const quoteCallsBeforeSave = server.getQuote.mock.calls.length;
@@ -104,7 +104,7 @@ describe('bugfix: the order refetch after an address save asked for the bound qu
   it('rejects a delayed quote when the saved destination has changed', async () => {
     const order = {
       customer_name: 'Ada',
-      customer_phone: '0801',
+      customer_phone: '08012345678',
       shipping_address: { address: '1 Allen', city: 'Ikeja', state: 'Lagos' },
     };
     const { result, rerender } = renderBoundQuote(order);
@@ -169,6 +169,41 @@ describe('bugfix: the order refetch after an address save asked for the bound qu
       expect.any(AbortSignal)
     );
     expect(server.patch).toHaveBeenCalledOnce();
+    expect(result.current.state).toBe('ready');
+  });
+
+  it('asks again when the refreshed order changes only postalCode', async () => {
+    const order = {
+      customer_name: 'Ada',
+      customer_phone: '08012345678',
+      shipping_address: {
+        address: '10 Downing St',
+        city: 'London',
+        state: 'England',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        postalCode: 'SW1A 1AA',
+        name: 'Ada',
+        phone: '08012345678',
+      },
+    };
+    const { rerender, result } = renderBoundQuote(order);
+    await flushPromises();
+    const initialCalls = server.getQuote.mock.calls.length;
+
+    rerender({
+      current: {
+        ...order,
+        shipping_address: {
+          ...order.shipping_address,
+          postalCode: 'SW1A 2AA',
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(server.getQuote).toHaveBeenCalledTimes(initialCalls + 1);
+    expect(result.current.addressDraft.postalCode).toBe('SW1A 2AA');
     expect(result.current.state).toBe('ready');
   });
 });

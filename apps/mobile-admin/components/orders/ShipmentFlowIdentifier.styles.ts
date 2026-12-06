@@ -5,6 +5,32 @@ const INPUT_HEIGHT = 56;
 const SCANNER_FRAME_SIZE = 240;
 
 export const identifierStyles = StyleSheet.create({
+  fulfillmentItemBanner: {
+    alignItems: 'center',
+    borderRadius: RADIUS.lg,
+    flexDirection: 'row',
+    gap: SPACING.md,
+    marginBottom: SPACING.md,
+    padding: SPACING.md,
+  },
+  fulfillmentItemCopy: {
+    flex: 1,
+    gap: SPACING.xs,
+    minWidth: 0,
+  },
+  fulfillmentItemImage: {
+    borderRadius: RADIUS.md,
+    height: 56,
+    width: 56,
+  },
+  fulfillmentItemLabel: {
+    fontSize: TYPOGRAPHY.size.md,
+    fontWeight: '700',
+  },
+  fulfillmentItemCount: {
+    fontSize: TYPOGRAPHY.size.xs,
+    fontWeight: '600',
+  },
   inputRow: {
     alignItems: 'center',
     flexDirection: 'row',

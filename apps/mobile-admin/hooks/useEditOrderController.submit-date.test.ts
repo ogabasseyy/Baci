@@ -74,6 +74,7 @@ function createBaseController(
     discount: 0,
     notes: '',
     orderItems,
+    canSubmitForCustomer: vi.fn(() => true),
     sameAsCustomer: true,
     selectedBranchId: 'branch-1',
     selectedChannel: 'physical',

@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { getOrderGiglReceiverPin } from './get-order-gigl-receiver-pin';
 import type { OrderGiglStoredAddressSource } from './order-gigl-address-save-plan';
 import type { OrderGiglQuote, OrderGiglReceiver } from './order-gigl-shipping';
+import { sanitizeDeliveryPhone } from './sanitize';
 
 export const GIGL_CONFIRMATION_SAFETY_MS = 30_000;
 export const GIGL_POLL_INTERVAL_MS = 3_000;
@@ -49,6 +51,9 @@ export interface OrderGiglInitialAddress {
   address?: string | null;
   city?: string | null;
   state?: string | null;
+  country?: string | null;
+  countryCode?: string | null;
+  postalCode?: string | null;
   phone?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -72,6 +77,9 @@ export function getOrderGiglAddressSignature(
     address?.address,
     address?.city,
     address?.state,
+    address?.country?.trim().toLowerCase() || undefined,
+    address?.countryCode?.trim().toUpperCase() || undefined,
+    address?.postalCode?.trim().toUpperCase() || undefined,
     address?.phone,
     address?.latitude,
     address?.longitude,
@@ -81,6 +89,9 @@ export function getOrderGiglAddressSignature(
 export function toOrderGiglAddressDraft(
   address?: OrderGiglInitialAddress
 ): Partial<OrderGiglReceiver> {
+  const country = address?.country?.trim() || undefined;
+  const countryCode = address?.countryCode?.trim().toUpperCase() || undefined;
+  const postalCode = address?.postalCode?.trim() || undefined;
   const latitude =
     typeof address?.latitude === 'number' && Number.isFinite(address.latitude)
       ? address.latitude
@@ -94,6 +105,9 @@ export function toOrderGiglAddressDraft(
     ...(address?.address ? { address: address.address } : {}),
     ...(address?.city ? { city: address.city } : {}),
     ...(address?.state ? { state: address.state } : {}),
+    ...(country ? { country } : {}),
+    ...(countryCode ? { countryCode } : {}),
+    ...(postalCode ? { postalCode } : {}),
     ...(address?.phone ? { phone: address.phone } : {}),
     ...(hasCoordinates ? { latitude, longitude } : {}),
   };
@@ -102,26 +116,24 @@ export function toOrderGiglAddressDraft(
 export function toCompleteOrderGiglReceiver(
   draft: Partial<OrderGiglReceiver>
 ): OrderGiglReceiver | undefined {
-  const { latitude, longitude } = draft;
-  const hasCoordinates =
-    typeof latitude === 'number' &&
-    Number.isFinite(latitude) &&
-    latitude >= -90 &&
-    latitude <= 90 &&
-    typeof longitude === 'number' &&
-    Number.isFinite(longitude) &&
-    longitude >= -180 &&
-    longitude <= 180;
-  const hasLocality = Boolean(draft.city && draft.state);
-  if (!draft.address || !draft.phone || (!hasLocality && !hasCoordinates)) {
+  const pin = getOrderGiglReceiverPin(draft);
+  const hasLocality = Boolean(draft.city?.trim() && draft.state?.trim());
+  const phone = sanitizeDeliveryPhone(draft.phone ?? '');
+  if (!draft.address?.trim() || !phone || (!hasLocality && !pin)) {
     return undefined;
   }
   return {
     address: draft.address,
+    ...(draft.name ? { name: draft.name } : {}),
     ...(draft.city ? { city: draft.city } : {}),
     ...(draft.state ? { state: draft.state } : {}),
-    phone: draft.phone,
-    ...(hasCoordinates ? { latitude, longitude } : {}),
+    ...(draft.country ? { country: draft.country } : {}),
+    ...(draft.countryCode ? { countryCode: draft.countryCode } : {}),
+    ...(draft.postalCode !== undefined
+      ? { postalCode: draft.postalCode.trim() }
+      : {}),
+    phone,
+    ...pin,
   };
 }
 

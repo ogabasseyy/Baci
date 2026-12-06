@@ -51,6 +51,10 @@ vi.mock('@/lib/supabase', () => ({
           mocks.calls.push({ args, method: `${table}.select` });
           return query;
         },
+        maybeSingle: async () => ({
+          data: { saved_addresses: [{ address: 'Plot 14' }] },
+          error: null,
+        }),
         // biome-ignore lint/suspicious/noThenProperty: Supabase query builders are awaitable, so this mock must be thenable too.
         then: (resolve: (value: unknown) => void) => {
           resolve({
@@ -88,6 +92,19 @@ describe('customers-data', () => {
       args: ['search.Ada'],
       method: 'customers.or',
     });
+  });
+
+  it('keeps address histories out of customer search results', async () => {
+    await fetchCustomers('merchant-1');
+
+    expect(
+      mocks.calls.filter(({ method }) => method === 'customers.select')
+    ).toEqual([
+      {
+        method: 'customers.select',
+        args: ['id, merchant_id, full_name', { count: 'exact' }],
+      },
+    ]);
   });
 
   it('filters by customer type when a type segment is active', async () => {

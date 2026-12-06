@@ -1,6 +1,7 @@
 import type { Order } from '@baci/shared';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useCheckoutShippingRecovery } from '@/hooks/orders/useCheckoutShippingRecovery';
 import { useTheme } from '@/hooks/useTheme';
 import { checkoutRecoveryInitialStreet } from '@/lib/checkout-recovery-initial-street';
@@ -19,6 +20,7 @@ export function CheckoutRecoveryForm({
   onBusyChange: (value: boolean) => void;
 }) {
   const { colors } = useTheme();
+  const Input = useContext(KeyboardSheetInputContext) ?? TextInput;
   const initialAddress = getOrderGiglInitialAddress(order);
   const recovery = useCheckoutShippingRecovery(order.id, {
     address: checkoutRecoveryInitialStreet(order.shipping_address),
@@ -80,7 +82,7 @@ export function CheckoutRecoveryForm({
                 ? 'Longitude (confirmed pin)'
                 : field.charAt(0).toUpperCase() + field.slice(1)}
           </Text>
-          <TextInput
+          <Input
             accessibilityLabel={`Recovery ${field}`}
             editable={!recovery.busy}
             value={recovery.draft[field]}

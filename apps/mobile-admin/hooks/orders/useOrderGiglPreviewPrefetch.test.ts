@@ -36,7 +36,7 @@ type TestOrder = {
 
 const completeOrder: TestOrder = {
   customer_name: 'Ada',
-  customer_phone: '0801',
+  customer_phone: '08012345678',
   id: 'order-1',
   items: [{ id: 'item-1', name: 'Phone', price: 50000, quantity: 1 }],
   selected_quote_id: null,
@@ -44,7 +44,7 @@ const completeOrder: TestOrder = {
     address: '1 Allen Avenue',
     city: 'Ikeja',
     name: 'Ada',
-    phone: '0801',
+    phone: '08012345678',
     state: 'Lagos',
   },
   shipping_funding_source: null,
@@ -113,7 +113,7 @@ describe('useOrderGiglPreviewPrefetch', () => {
       {
         address: '1 Allen Avenue',
         city: 'Ikeja',
-        phone: '0801',
+        phone: '08012345678',
         state: 'Lagos',
       },
       undefined,
@@ -130,7 +130,7 @@ describe('useOrderGiglPreviewPrefetch', () => {
           address: '1 Allen Avenue',
           latitude: 6.6,
           longitude: 3.35,
-          phone: '0801',
+          phone: '08012345678',
         },
       },
       sheetOpen: false,
@@ -144,7 +144,7 @@ describe('useOrderGiglPreviewPrefetch', () => {
       'the delivery address is incomplete',
       {
         ...completeOrder,
-        shipping_address: { address: '1 Allen Avenue', phone: '0801' },
+        shipping_address: { address: '1 Allen Avenue', phone: '08012345678' },
       },
     ],
     [

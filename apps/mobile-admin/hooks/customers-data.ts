@@ -16,6 +16,7 @@ export interface Customer {
   last_name: string | null;
   phone: string | null;
   address: string | null;
+  saved_addresses?: unknown;
   city: string | null;
   state: string | null;
   zip_code: string | null;
@@ -41,14 +42,16 @@ interface CustomersPage {
 
 const PAGE_SIZE = 20;
 
+export interface CustomerFilters {
+  customerType?: 'individual' | 'company';
+  search?: string;
+  sortBy?: 'recent' | 'orders' | 'spent' | 'alpha';
+}
+
 export async function fetchCustomers(
   merchantId: string,
   cursor: number = 0,
-  filters?: {
-    customerType?: 'individual' | 'company';
-    search?: string;
-    sortBy?: 'recent' | 'orders' | 'spent' | 'alpha';
-  }
+  filters?: CustomerFilters
 ): Promise<CustomersPage> {
   let query = supabase
     .from('customers')

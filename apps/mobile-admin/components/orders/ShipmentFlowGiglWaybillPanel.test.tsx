@@ -11,6 +11,7 @@ vi.mock('@/hooks/useTheme', () => ({
       border: '#ddd',
       card: '#fff',
       error: '#d00',
+      inputBg: '#f1f5f9',
       primary: '#06f',
       primaryLight: '#def',
       text: '#111',
@@ -85,10 +86,38 @@ describe('ShipmentFlowGiglWaybillPanel', () => {
         selected
       />
     );
-    fireEvent.change(screen.getByLabelText('GIG waybill number'), {
+    const waybillInput = screen.getByRole('textbox', {
+      name: 'GIG waybill number',
+    });
+    const option = screen.getByRole('radio', {
+      name: /^Already booked on GIG/,
+    });
+    expect(option.parentElement?.parentElement?.contains(waybillInput)).toBe(
+      true
+    );
+    fireEvent.change(waybillInput, {
       target: { value: '1349639588' },
     });
     expect(state.setWaybill).toHaveBeenCalledWith('1349639588');
+  });
+
+  it('highlights the waybill outline on focus and restores it on blur', () => {
+    render(
+      <ShipmentFlowGiglWaybillPanel
+        externalWaybill={externalWaybill()}
+        onSelect={vi.fn()}
+        selected
+      />
+    );
+
+    const input = screen.getByRole('textbox', { name: 'GIG waybill number' });
+    const outline = input.parentElement;
+    if (!outline) throw new Error('Expected an outlined input wrapper');
+    expect(getComputedStyle(outline).borderTopColor).toBe('rgb(221, 221, 221)');
+    fireEvent.focus(input);
+    expect(getComputedStyle(outline).borderTopColor).toBe('rgb(0, 102, 255)');
+    fireEvent.blur(input);
+    expect(getComputedStyle(outline).borderTopColor).toBe('rgb(221, 221, 221)');
   });
 
   it('shows who the parcel is for and that it matches the order', () => {

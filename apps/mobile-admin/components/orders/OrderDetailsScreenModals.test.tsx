@@ -125,6 +125,7 @@ function createController(
     handleSendOrderDetailsToRider: vi.fn(),
     handleShareReceiptPdf: vi.fn(),
     handleShipmentFlowBack: vi.fn(),
+    handleGoBackToShipmentStep: vi.fn(),
     handleShipmentFlowDismissed: vi.fn(),
     handleShipOnCredit: vi.fn(),
     handleStatusUpdate: vi.fn(),

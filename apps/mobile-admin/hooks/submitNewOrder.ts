@@ -25,6 +25,7 @@ import {
   sanitizePhone,
   sanitizeText,
 } from '@/lib/sanitize';
+import { sanitizeCoordinates } from '@/lib/sanitize-coordinates';
 import { supabase } from '@/lib/supabase';
 
 interface SubmitNewOrderParams {
@@ -113,9 +114,6 @@ export async function submitNewOrder({
     const sanitizedCustomerPhone = customer.phone
       ? sanitizePhone(customer.phone)
       : null;
-    const sanitizedCustomerAddress = customer.address
-      ? sanitizeAddress(customer.address)
-      : '';
     const sanitizedNotes = notes.trim() ? sanitizeNotes(notes) : null;
     const normalizedMerchantCurrency =
       normalizeMerchantCurrency(merchantCurrency);
@@ -135,16 +133,18 @@ export async function submitNewOrder({
     }
     const shippingAddress: ShippingAddress = sameAsCustomer
       ? {
-          address: sanitizedCustomerAddress,
-          name: sanitizedCustomerName,
-          phone: sanitizedCustomerPhone || '',
+          address: customer.address ? sanitizeAddress(customer.address) : '',
+          name: customer.deliveryName?.trim() || sanitizedCustomerName,
+          phone:
+            sanitizePhone(customer.deliveryPhone ?? '') ||
+            sanitizedCustomerPhone ||
+            '',
           city: sanitizeText(customer.city ?? '', 100),
           state: sanitizeText(customer.state ?? '', 100),
           country: sanitizeText(customer.country ?? '', 100),
           countryCode: sanitizeText(customer.countryCode ?? '', 10),
           postalCode: sanitizeText(customer.postalCode ?? '', 30),
-          latitude: customer.latitude,
-          longitude: customer.longitude,
+          ...sanitizeCoordinates(customer.latitude, customer.longitude),
         }
       : {
           address: sanitizeAddress(deliveryInfo.address),
@@ -155,8 +155,7 @@ export async function submitNewOrder({
           country: sanitizeText(deliveryInfo.country ?? '', 100),
           countryCode: sanitizeText(deliveryInfo.countryCode ?? '', 10),
           postalCode: sanitizeText(deliveryInfo.postalCode ?? '', 30),
-          latitude: deliveryInfo.latitude,
-          longitude: deliveryInfo.longitude,
+          ...sanitizeCoordinates(deliveryInfo.latitude, deliveryInfo.longitude),
         };
     const validatedBranchId = await validateSelectedBranch(
       selectedBranchId,

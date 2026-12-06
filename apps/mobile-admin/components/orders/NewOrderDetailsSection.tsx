@@ -227,9 +227,14 @@ export function NewOrderDetailsSection({
             <Text
               style={[styles.listSubValue, { color: colors.textSecondary }]}
             >
-              {sameAsCustomer
-                ? 'Deliver to same person'
-                : 'Deliver to different person'}
+              {/* Walk-in/manual orders do not require a delivery street to save, so a failed lookup surfaces this error while leaving Save Order and manual entry available. */}
+              {sameAsCustomer &&
+              controller.isCustomerAddressLookupFailed &&
+              !customer.address.trim()
+                ? 'Could not load the saved delivery address.'
+                : sameAsCustomer
+                  ? 'Deliver to same person'
+                  : 'Deliver to different person'}
             </Text>
           </View>
           <Switch

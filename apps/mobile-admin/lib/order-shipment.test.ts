@@ -204,6 +204,25 @@ describe('order-shipment', () => {
     ).toEqual({ address: '1 Allen Avenue', phone: '08010000000' });
   });
 
+  it('normalizes a legacy imported street into the GIG address draft', () => {
+    expect(
+      getOrderGiglInitialAddress({
+        customer_phone: '08010000000',
+        shipping_address: {
+          address: ' ',
+          address_line1: ' 1 Allen Avenue ',
+          city: 'Ikeja',
+          state: 'Lagos',
+        },
+      })
+    ).toEqual({
+      address: '1 Allen Avenue',
+      city: 'Ikeja',
+      state: 'Lagos',
+      phone: '08010000000',
+    });
+  });
+
   it('prefers the shipping recipient phone over the customer phone', () => {
     expect(
       getOrderGiglInitialAddress({
@@ -231,6 +250,52 @@ describe('order-shipment', () => {
       phone: '08010000000',
       latitude: 6.6018,
       longitude: 3.3515,
+    });
+  });
+
+  it('preserves normalized country, country code, and postalCode metadata on initial GIG addresses', () => {
+    expect(
+      getOrderGiglInitialAddress({
+        customer_phone: '08010000000',
+        shipping_address: {
+          address: '10 Oxford Street',
+          city: 'Accra',
+          state: 'Greater Accra',
+          country: ' Ghana ',
+          country_code: ' gh ',
+          postal_code: ' 00233 ',
+        },
+      })
+    ).toEqual({
+      address: '10 Oxford Street',
+      city: 'Accra',
+      state: 'Greater Accra',
+      country: 'Ghana',
+      countryCode: 'GH',
+      postalCode: '00233',
+      phone: '08010000000',
+    });
+  });
+
+  it('ignores non-string city, state, country, postalCode, and phone metadata instead of throwing', () => {
+    expect(
+      getOrderGiglInitialAddress({
+        customer_phone: '08010000000',
+        shipping_address: {
+          address: '10 Oxford Street',
+          city: 123,
+          state: { name: 'Greater Accra' },
+          country: 44,
+          countryCode: { code: 'GH' },
+          country_code: true,
+          postalCode: 12345,
+          postal_code: null,
+          phone: 8020000000,
+        } as never,
+      })
+    ).toEqual({
+      address: '10 Oxford Street',
+      phone: '08010000000',
     });
   });
 });

@@ -1,11 +1,11 @@
 import type { Order } from '@baci/shared';
 import type { OrderGiglExternalWaybill } from '@/hooks/orders/useOrderGiglExternalWaybill';
-import type { useOrderGiglShipping } from '@/hooks/orders/useOrderGiglShipping';
 import type {
   ShipmentCompletionMode,
   ShipmentFlowStep,
   ShipmentFulfillmentDetails,
 } from '@/lib/order-shipment';
+import type { ShipmentFlowGiglShipping } from './ShipmentFlowGiglMethod';
 
 export interface ShipmentFlowSheetProps {
   recoveryOrder?: Order;
@@ -15,7 +15,7 @@ export interface ShipmentFlowSheetProps {
   externalWaybill?: OrderGiglExternalWaybill;
   fulfillmentDetails: ShipmentFulfillmentDetails;
   fulfillmentItemIndex: number;
-  giglShipping?: ReturnType<typeof useOrderGiglShipping>;
+  giglShipping?: ShipmentFlowGiglShipping;
   hasExistingFulfillment: boolean;
   isSubmitting: boolean;
   onClose: () => void;
@@ -24,7 +24,7 @@ export interface ShipmentFlowSheetProps {
   // Fires once the sheet is on screen, so whatever opened it can close
   // underneath without the dimmed background flashing off in between.
   onPresented?: () => void;
-  onContinueFromDetails: () => void;
+  onContinueFromDetails: () => void | Promise<void>;
   onContinueFromMethod:
     | (() => void)
     | (() =>
@@ -40,6 +40,7 @@ export interface ShipmentFlowSheetProps {
   onRiderPhoneChange: (value: string) => void;
   onSelectSavedRider: (phone: string) => void;
   onStepBack: () => void;
+  onGoBackToStep?: (index: number) => void;
   orderNumber: string;
   providerLabel: string | null;
   requiresFulfillment: boolean;

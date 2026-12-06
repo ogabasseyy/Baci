@@ -3,6 +3,7 @@ import type { ShipmentOptionDetail } from './ShipmentOptionCard';
 
 export interface GiglWalletSummary {
   availableBalance: number;
+  boundChargeRecovery?: boolean;
   canBook: boolean;
   paidByBaci?: boolean;
   shortfall: number;
@@ -19,7 +20,14 @@ export function getGiglWalletDetails(
   // Baci pays: never a top-up prompt; only claim it when booking is allowed.
   if (wallet.paidByBaci)
     return wallet.canBook ? [{ text: 'Paid by Baci' }] : [];
-  if (wallet.canBook) return [{ text: 'From your wallet' }];
+  if (wallet.canBook)
+    return [
+      {
+        text: wallet.boundChargeRecovery
+          ? 'Resume booking with held wallet charge'
+          : 'From your wallet',
+      },
+    ];
   return [
     { text: `Wallet balance: ${formatPrice(wallet.availableBalance)}` },
     {

@@ -44,12 +44,8 @@ import {
   updateShipmentFulfillmentDetails,
 } from '@/lib/order-shipment';
 import { orderDetailsRouteParamsSchema } from '@/schemas/order-details-route-params';
-
 export function useOrderDetailsController() {
-  const rawParams = useLocalSearchParams<{
-    action?: string;
-    id: string;
-  }>();
+  const rawParams = useLocalSearchParams<{ action?: string; id: string }>();
   const { colors } = useTheme();
   const routeResult = orderDetailsRouteParamsSchema.safeParse({
     action: Array.isArray(rawParams.action)
@@ -63,7 +59,7 @@ export function useOrderDetailsController() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { data: order, error, isLoading } = useOrder(orderId ?? '');
-  const { merchant, storeUrl } = useMerchant();
+  const { merchant, storeUrl, isLoading: isMerchantLoading } = useMerchant();
   const giglEligibility = useGiglAdminShippingEligibility(merchant);
   const auditEventsQuery = useOrderAuditEvents({
     merchantId: order?.merchant_id ?? merchant?.id,
@@ -103,6 +99,8 @@ export function useOrderDetailsController() {
   );
   useOrderDetailsBackHandler({
     fulfillmentItemIndex: uiState.fulfillmentItemIndex,
+    isShipmentSubmitting:
+      uiState.isShipmentSubmitting || Boolean(giglShipping?.isSavingAddress),
     requiresShipmentDetails,
     selectedOrderItemOpen: uiState.selectedOrderItem !== null,
     setFulfillmentItemIndex: uiState.setFulfillmentItemIndex,
@@ -271,13 +269,14 @@ export function useOrderDetailsController() {
     handleShareReceiptPdf: receiptActions.handleShareReceiptPdf,
     handleShipOnCredit: paymentActions.handleShipOnCredit,
     handleShipmentFlowBack: shipmentActions.handleShipmentFlowBack,
+    handleGoBackToShipmentStep: shipmentActions.handleGoBackToShipmentStep,
     handleStatusUpdate: statusActions.handleStatusUpdate,
     handleSubmitSelfFulfillment: shipmentActions.handleSubmitSelfFulfillment,
     handleWhatsApp: contactActions.handleWhatsApp,
     isAuditEventsLoading: auditEventsQuery.isLoading,
     isAuditEventsError: auditEventsQuery.isError,
     isInvalidRoute,
-    isLoading,
+    isLoading: isLoading || (!order && isMerchantLoading),
     order,
     orderCurrency,
     orderId,

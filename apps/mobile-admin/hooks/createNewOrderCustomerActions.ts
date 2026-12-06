@@ -5,14 +5,15 @@ import { createEmptyNewCustomerDraft } from '@/components/orders/new-order.defau
 import {
   type CustomerType,
   DEFAULT_COUNTRY_CODE,
-  getCustomerDisplayName,
 } from '@/components/orders/new-order.shared';
 import type {
   CustomerInfo,
   NewCustomerDraft,
   SelectableCustomer,
 } from '@/components/orders/new-order.types';
-import { normalizeStreetAddressForComparison } from '@/lib/normalize-street-address';
+import { buildNewOrderCustomerInfo } from '@/lib/build-new-order-customer-info';
+import { loadNewOrderSavedDeliveryAddress } from '@/lib/load-new-order-saved-delivery-address';
+import { resolveNewOrderCustomerAddress } from '@/lib/resolve-new-order-customer-address';
 import {
   sanitizeAddress,
   sanitizeCustomerName,
@@ -40,7 +41,8 @@ interface CreateNewOrderCustomerActionsParams {
   }) => Promise<SelectableCustomer>;
   merchantId?: string;
   newCustomer: NewCustomerDraft;
-  onCustomerSelected?: () => void;
+  useSavedAddressFallback?: boolean;
+  onCustomerSelected?: (addressLookup?: Promise<boolean>) => void;
   setCustomer: Dispatch<SetStateAction<CustomerInfo>>;
   setCustomerSearch: Dispatch<SetStateAction<string>>;
   setDuplicateCustomer: Dispatch<SetStateAction<SelectableCustomer | null>>;
@@ -79,6 +81,7 @@ export function createNewOrderCustomerActions({
   createCustomer,
   merchantId,
   newCustomer,
+  useSavedAddressFallback = true,
   onCustomerSelected,
   setCustomer,
   setCustomerSearch,
@@ -91,7 +94,6 @@ export function createNewOrderCustomerActions({
   const resetNewCustomerForm = () => {
     setNewCustomer(createEmptyNewCustomerDraft());
   };
-
   const handleCloseCustomerModal = () => {
     setShowCustomerModal(false);
     setIsCreatingCustomer(false);
@@ -102,61 +104,40 @@ export function createNewOrderCustomerActions({
     setDuplicateCustomer(null);
     setCustomerSearch('');
   };
-
   const handleSelectCustomer = (
-    item: SelectableCustomer,
+    selectedCustomer: SelectableCustomer,
     keepEnteredAddress = false
   ) => {
+    const item = resolveNewOrderCustomerAddress(
+      selectedCustomer,
+      useSavedAddressFallback
+    );
     const entered = keepEnteredAddress
       ? normalizeNewCustomerDraft(newCustomer)
       : null;
-    const address = entered?.address ? entered : null;
-    // Profile locality can fill gaps only when it describes the same destination.
-    const storedStreet = sanitizeAddress(item.address ?? '');
-    const sameDestination =
-      !address ||
-      (normalizeStreetAddressForComparison(address.address) ===
-        normalizeStreetAddressForComparison(storedStreet) &&
-        (!address.city ||
-          normalizeStreetAddressForComparison(address.city) ===
-            normalizeStreetAddressForComparison(item.city ?? '')) &&
-        (!address.state ||
-          normalizeStreetAddressForComparison(address.state) ===
-            normalizeStreetAddressForComparison(item.state ?? '')) &&
-        (!address.countryCode ||
-          !item.country_code?.trim() ||
-          address.countryCode.toLowerCase() ===
-            item.country_code?.trim().toLowerCase()));
-    const profile = sameDestination ? item : undefined;
-    // Coordinates describe one location; never combine a draft coordinate
-    // with the other half of a profile pin.
-    const pin =
-      address?.latitude === undefined && address?.longitude === undefined
-        ? profile
-        : address;
-    const { latitude, longitude } = pin ?? {};
-    const hasPin = latitude != null && longitude != null;
-    setCustomer({
-      address: address?.address ?? (item.address || ''),
-      email: item.email || '',
-      id: item.id,
-      name: getCustomerDisplayName(item),
-      phone: item.phone || '',
-      city: (address?.city || profile?.city || '').trim().replace(/,\s*$/, ''),
-      state: (address?.state || profile?.state || '')
-        .trim()
-        .replace(/,\s*$/, ''),
-      country: address?.country || profile?.country || '',
-      countryCode: address?.countryCode || profile?.country_code || '',
-      postalCode: address?.postalCode || profile?.zip_code || '',
-      latitude: hasPin ? latitude : undefined,
-      longitude: hasPin ? longitude : undefined,
-    });
-    onCustomerSelected?.();
+    const nextCustomer = buildNewOrderCustomerInfo(item, entered);
+    setCustomer(nextCustomer);
+    const addressLookup =
+      useSavedAddressFallback &&
+      merchantId &&
+      !nextCustomer.address.trim() &&
+      selectedCustomer.saved_addresses == null
+        ? loadNewOrderSavedDeliveryAddress(merchantId, item).then(
+            (saved) => {
+              setCustomer((current) =>
+                saved && current === nextCustomer
+                  ? { ...current, ...saved }
+                  : current
+              );
+              return true;
+            },
+            () => false
+          )
+        : undefined;
+    onCustomerSelected?.(addressLookup);
     setShowCustomerModal(false);
     setCustomerSearch('');
   };
-
   const handleCreateCustomer = async () => {
     const normalizedCustomer = normalizeNewCustomerDraft(newCustomer);
     const isCompany = normalizedCustomer.customerType === 'company';
@@ -201,7 +182,7 @@ export function createNewOrderCustomerActions({
         let query = supabase
           .from('customers')
           .select(
-            'id, customer_type, company_name, full_name, first_name, last_name, email, phone, address, city, state, zip_code, country, country_code, latitude, longitude'
+            'id, customer_type, company_name, full_name, first_name, last_name, email, phone, address, city, state, zip_code, country, country_code, latitude, longitude, saved_addresses'
           )
           .eq('merchant_id', merchantId)
           .is('deleted_at', null);
@@ -249,7 +230,7 @@ export function createNewOrderCustomerActions({
         longitude: normalizedCustomer.longitude,
       });
 
-      handleSelectCustomer(customer);
+      handleSelectCustomer({ ...customer, saved_addresses: [] });
       setCustomer((previous) => ({
         ...previous,
         city: normalizedCustomer.city,

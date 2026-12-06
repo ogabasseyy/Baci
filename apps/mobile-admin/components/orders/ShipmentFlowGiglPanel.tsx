@@ -1,8 +1,11 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
 import * as Clipboard from 'expo-clipboard';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { OrderGiglShippingState } from '@/hooks/orders/useOrderGiglShipping';
 import { useTheme } from '@/hooks/useTheme';
+import type { OrderGiglSelectedCountry } from '@/lib/apply-address-country';
 import { formatMerchantPrice } from '@/lib/format-merchant-currency';
+import type { OrderGiglEditableField } from '@/lib/order-gigl-address-draft';
 import type {
   MerchantWalletFundingAccount,
   OrderGiglMissingField,
@@ -10,7 +13,10 @@ import type {
   OrderGiglReceiver,
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
-import { getGiglWalletDetails } from './getGiglWalletDetails';
+import {
+  type GiglWalletSummary,
+  getGiglWalletDetails,
+} from './getGiglWalletDetails';
 import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
 import { ShipmentFlowGiglAddress } from './ShipmentFlowGiglAddress';
 import {
@@ -21,13 +27,15 @@ import {
 const formatPrice = (amount: number) =>
   formatMerchantPrice(amount, { payout_currency: 'NGN' });
 
-// One line: "GoStandard · 2 days · Abakaliki" (the state when no city).
+// The destination row owns street and locality when a street is available.
 function getQuoteSummary(
   quote: OrderGiglQuote,
   address: Partial<OrderGiglReceiver>
 ): string {
   const days = `${quote.estimatedDays} day${quote.estimatedDays === 1 ? '' : 's'}`;
-  const place = address.city?.trim() || address.state?.trim();
+  const place = address.address?.trim()
+    ? undefined
+    : address.city?.trim() || address.state?.trim();
   return [quote.serviceTier || quote.displayName, days, place]
     .filter(Boolean)
     .join(' · ');
@@ -41,51 +49,65 @@ const LOADING_DETAILS: ShipmentOptionDetail[] = [{ text: 'From your wallet' }];
 
 interface Props {
   addressDraft: Partial<OrderGiglReceiver>;
+  countryUnconfirmed?: boolean;
   error: string | null;
   fundingAccount: MerchantWalletFundingAccount | null;
   missingFields: OrderGiglMissingField[];
-  onAddressFieldChange: (field: OrderGiglMissingField, value: string) => void;
+  onAddressFieldChange: (field: OrderGiglEditableField, value: string) => void;
+  onCountrySelect?: (country: OrderGiglSelectedCountry) => void;
   onEditAddress?: () => void;
+  onEnterAddressManually?: () => void;
   onFundWallet: () => void;
   onPlaceSelect: (place: OrderGiglSelectedPlace) => void;
   onRefreshFundingAccount: () => void;
   onModeChange: () => void;
   onRetryQuote: () => void;
+  onRefreshQuote?: () => void;
   onTransferred: () => void;
+  onUseSavedAddress?: () => void;
   /** Merchant-facing provider name, e.g. "GIG" — shown as "Ship with …". */
   providerName: string;
   quote: OrderGiglQuote | null;
   selected: boolean;
+  showsSavedAddressPreview?: boolean;
+  isRefreshingQuote?: boolean;
   state: OrderGiglShippingState;
-  wallet: {
-    availableBalance: number;
-    canBook: boolean;
-    paidByBaci?: boolean;
-    shortfall: number;
-  } | null;
+  wallet: GiglWalletSummary | null;
 }
 
 export function ShipmentFlowGiglPanel({
   addressDraft,
+  countryUnconfirmed = false,
   error,
   fundingAccount,
   missingFields,
   onAddressFieldChange,
+  onCountrySelect,
   onEditAddress,
+  onEnterAddressManually,
   onFundWallet,
   onPlaceSelect,
   onRefreshFundingAccount,
   onModeChange,
   onRetryQuote,
+  onRefreshQuote,
   onTransferred,
+  onUseSavedAddress,
   providerName,
   quote,
   selected,
+  showsSavedAddressPreview,
+  isRefreshingQuote = false,
   state,
   wallet,
 }: Props) {
   const { colors } = useTheme();
   const loading = state === 'loading';
+  const quoteBusy = loading || isRefreshingQuote;
+  const canEditDestination = selected || showsSavedAddressPreview;
+  const showDestination = Boolean(
+    addressDraft.address?.trim() && (canEditDestination || quote)
+  );
   const description = quote
     ? getQuoteSummary(quote, addressDraft)
     : loading
@@ -105,28 +127,60 @@ export function ShipmentFlowGiglPanel({
   return (
     <View>
       <ShipmentOptionCard
-        badge={providerName}
         colors={colors}
         description={description}
         details={details}
-        disabled={loading}
+        footer={
+          (selected && missingFields.length > 0) || showDestination ? (
+            <ShipmentFlowGiglAddress
+              addressDraft={addressDraft}
+              countryUnconfirmed={countryUnconfirmed}
+              loading={quoteBusy}
+              missingFields={missingFields}
+              onAddressFieldChange={onAddressFieldChange}
+              onCountrySelect={onCountrySelect}
+              onEditAddress={canEditDestination ? onEditAddress : undefined}
+              onPlaceSelect={onPlaceSelect}
+              onRetryQuote={onRetryQuote}
+              onUseSavedAddress={onUseSavedAddress}
+              showDestination={showDestination}
+              selected={selected}
+            />
+          ) : undefined
+        }
         icon="paper-plane-outline"
         onPress={onModeChange}
         price={price}
         selected={selected}
         title={`Ship with ${providerName}`}
+        trailingAction={
+          quote && onRefreshQuote ? (
+            <Pressable
+              accessibilityLabel={`Refresh ${providerName} quote`}
+              accessibilityRole="button"
+              accessibilityState={{
+                busy: quoteBusy,
+                disabled: quoteBusy,
+              }}
+              disabled={quoteBusy}
+              onPress={onRefreshQuote}
+              style={panelStyles.refreshButton}
+            >
+              <Ionicons
+                name="refresh-outline"
+                size={20}
+                color={quoteBusy ? colors.textMuted : colors.primary}
+              />
+            </Pressable>
+          ) : undefined
+        }
       />
-
-      <ShipmentFlowGiglAddress
-        addressDraft={addressDraft}
-        loading={loading}
-        missingFields={missingFields}
-        onAddressFieldChange={onAddressFieldChange}
-        onEditAddress={onEditAddress}
-        onPlaceSelect={onPlaceSelect}
-        onRetryQuote={onRetryQuote}
-        selected={selected}
-      />
+      {onEnterAddressManually ? (
+        <ShipmentFlowActionButton
+          label="Enter delivery address manually"
+          onPress={onEnterAddressManually}
+        />
+      ) : null}
 
       {selected &&
       quote &&
@@ -208,6 +262,12 @@ export function ShipmentFlowGiglPanel({
 }
 
 const panelStyles = StyleSheet.create({
+  refreshButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 44,
+  },
   account: {
     borderRadius: 12,
     borderWidth: 1,

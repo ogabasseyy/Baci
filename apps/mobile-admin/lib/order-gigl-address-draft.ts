@@ -5,7 +5,13 @@ import type {
   OrderGiglSelectedPlace,
 } from './order-gigl-shipping';
 
-const PIN_FIELDS: OrderGiglMissingField[] = ['address', 'city', 'state'];
+export type OrderGiglEditableField = OrderGiglMissingField | 'postalCode';
+
+const PIN_FIELDS: readonly OrderGiglEditableField[] = [
+  'address',
+  'city',
+  'state',
+];
 
 type Draft = Partial<OrderGiglReceiver>;
 export type DraftEdit = (draft: Draft) => Draft;
@@ -13,7 +19,7 @@ export type DraftEdit = (draft: Draft) => Draft;
 // Editing the street, city or state by hand invalidates the old pin.
 export function applyAddressField(
   draft: Draft,
-  field: OrderGiglMissingField,
+  field: OrderGiglEditableField,
   value: string
 ): Draft {
   if (!PIN_FIELDS.includes(field)) return { ...draft, [field]: value };
@@ -24,19 +30,40 @@ export function applyAddressField(
   ) {
     return { ...draft, address: value };
   }
-  const { latitude: _lat, longitude: _lng, ...rest } = draft;
+  const {
+    latitude: _lat,
+    longitude: _lng,
+    postalCode: _postalCode,
+    ...rest
+  } = draft;
   if (field === 'address') {
     return { ...rest, address: value, city: '', state: '' };
   }
   return { ...rest, [field]: value };
 }
 
-// A picked place replaces address, city, state and pin together.
+// A picked place replaces address, city, state and pin together while preserving
+// existing country metadata unless the picked place supplies its own.
 export function applySelectedPlace(
   draft: Draft,
   place: OrderGiglSelectedPlace
 ): Draft {
-  const { latitude: _lat, longitude: _lng, ...rest } = draft;
+  const replacesCountry = 'country' in place || 'countryCode' in place;
+  const {
+    latitude: _lat,
+    longitude: _lng,
+    postalCode: _postalCode,
+    country: _country,
+    countryCode: _countryCode,
+    ...restWithoutCountry
+  } = draft;
+  const rest = replacesCountry
+    ? restWithoutCountry
+    : {
+        ...restWithoutCountry,
+        ...(draft.country ? { country: draft.country } : {}),
+        ...(draft.countryCode ? { countryCode: draft.countryCode } : {}),
+      };
   const hasPin =
     Number.isFinite(place.latitude) &&
     Number.isFinite(place.longitude) &&
@@ -47,6 +74,15 @@ export function applySelectedPlace(
     address: place.address,
     city: place.city,
     state: place.state,
+    ...(place.country?.trim() ? { country: place.country.trim() } : {}),
+    ...(place.countryCode?.trim()
+      ? { countryCode: place.countryCode.trim().toUpperCase() }
+      : {}),
+    ...(place.postalCode?.trim()
+      ? { postalCode: place.postalCode.trim() }
+      : {}),
+    ...(place.name?.trim() ? { name: place.name.trim() } : {}),
+    ...(place.phone?.trim() ? { phone: place.phone.trim() } : {}),
     ...(hasPin ? { latitude: place.latitude, longitude: place.longitude } : {}),
   };
 }

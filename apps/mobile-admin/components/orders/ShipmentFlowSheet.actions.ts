@@ -10,9 +10,20 @@ interface PrimaryActionInput {
   externalWaybill?: OrderGiglExternalWaybill;
   fulfillmentItemIndex: number;
   hasGiglQuote: boolean;
+  needsSavedAddressConfirmation?: boolean;
   providerLabel: string | null;
   selectedMode: ShipmentCompletionMode;
   step: ShipmentFlowStep;
+}
+
+export function canAdvanceFromShipmentProgress(
+  step: ShipmentFlowStep,
+  selectedMode: ShipmentCompletionMode
+): boolean {
+  return (
+    step === 'details' ||
+    (step === 'method' && selectedMode === 'self_fulfillment')
+  );
 }
 
 export function getShipmentFlowPrimaryActionLabel({
@@ -20,14 +31,15 @@ export function getShipmentFlowPrimaryActionLabel({
   externalWaybill,
   fulfillmentItemIndex,
   hasGiglQuote,
+  needsSavedAddressConfirmation,
   providerLabel,
   selectedMode,
   step,
 }: PrimaryActionInput): string {
   if (step === 'details') {
     return fulfillmentItemIndex < detailStepCount - 1
-      ? 'Next Item'
-      : 'Continue';
+      ? 'Save & Next Item'
+      : 'Save & Continue';
   }
   if (step !== 'method') return 'Mark Shipped';
   if (selectedMode === 'self_fulfillment') return 'Continue to Rider';
@@ -36,6 +48,7 @@ export function getShipmentFlowPrimaryActionLabel({
       ? 'Attach Waybill'
       : 'Check Waybill';
   }
+  if (needsSavedAddressConfirmation) return 'Confirm delivery address';
   return `Book with ${providerLabel || (hasGiglQuote ? 'GIG Logistics' : 'Shipping Provider')}`;
 }
 
@@ -67,6 +80,8 @@ export function isShipmentFlowPrimaryDisabled({
   }
   if (selectedMode !== 'provider') return false;
   if (!giglShipping) return !canUseProvider;
+  if (giglShipping.isRefreshingSavedAddressQuote) return true;
+  if (giglShipping.confirmSavedAddress) return giglShipping.state === 'loading';
   return (
     !giglShipping.wallet?.canBook ||
     giglShipping.state === 'loading' ||

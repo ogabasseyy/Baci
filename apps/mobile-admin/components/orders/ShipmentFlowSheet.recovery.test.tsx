@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import type { Order } from '@baci/shared';
-import type { QueryClient } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -92,9 +92,26 @@ vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('@/config/runtime-platform', () => ({
   isRuntimePlatform: () => false,
 }));
-vi.mock('@/components/ui/KeyboardAwareModalContainer', () => ({
-  KeyboardAwareModalContainer: ({ children }: { children: ReactNode }) => (
-    <section>{children}</section>
+vi.mock('@/components/ui/SafeImage', () => ({ default: () => null }));
+
+vi.mock('@/components/ui/AppKeyboardSheet', () => ({
+  AppKeyboardSheet: ({
+    backdrop,
+    children,
+    footer,
+    header,
+  }: {
+    backdrop: ReactNode;
+    children: ReactNode;
+    footer: ReactNode;
+    header: ReactNode;
+  }) => (
+    <section>
+      {backdrop}
+      {header}
+      {children}
+      {footer}
+    </section>
   ),
 }));
 vi.mock('./ShipmentIdentifierScanner', () => ({
@@ -105,7 +122,21 @@ vi.mock('./CheckoutRecoveryAddressInput', () => ({
 }));
 
 vi.mock('@/lib/api-client', () => ({ BASE_URL: 'https://synthetic.invalid' }));
-vi.mock('@/lib/supabase', () => ({ supabase: {} }));
+vi.mock('@/lib/supabase', () => {
+  const write = {
+    update: () => write,
+    eq: () => write,
+    select: () => write,
+    maybeSingle: async () => ({
+      data: {
+        fulfillment_details: { imei: 'synthetic-imei' },
+        updated_at: '2026-12-03T12:00:00Z',
+      },
+      error: null,
+    }),
+  };
+  return { supabase: { from: () => write } };
+});
 
 const order = {
   id: 'order',
@@ -273,6 +304,7 @@ describe('ShipmentFlowSheet prepaid recovery reachability', () => {
   });
   it('can navigate required fulfillment details after closing and reopening required review', async () => {
     const booking = vi.fn(async () => 'review_checkout_quote' as const);
+    const queryClient = new QueryClient();
     function Flow() {
       const [visible, setVisible] = useState(true);
       const [step, setStep] = useState<ShipmentFlowStep>('method');
@@ -287,7 +319,7 @@ describe('ShipmentFlowSheet prepaid recovery reachability', () => {
         pendingShipmentMode: 'provider',
         providerBookingAvailable: true,
         providerLabel: 'GIG Logistics',
-        queryClient: { invalidateQueries: vi.fn() } as unknown as QueryClient,
+        queryClient,
         requiresShipmentDetails: true,
         riderPhone: '',
         runAfterShipmentFlowDismissed: (task: () => void) => task(),
@@ -340,12 +372,14 @@ describe('ShipmentFlowSheet prepaid recovery reachability', () => {
     expect(
       screen.queryByRole('button', { name: 'Preview new shipping quote' })
     ).not.toBeInTheDocument();
-    const next = screen.getByRole('button', { name: 'Continue' });
+    const next = screen.getByRole('button', { name: 'Save & Continue' });
     expect(next).toBeEnabled();
     fireEvent.click(next);
-    expect(
-      screen.getByRole('button', { name: 'Preview new shipping quote' })
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Preview new shipping quote' })
+      ).toBeInTheDocument()
+    );
     expect(
       screen.getByRole('button', { name: 'Book with GIG Logistics' })
     ).toBeDisabled();
@@ -431,6 +465,7 @@ describe('ShipmentFlowSheet prepaid recovery reachability', () => {
       saveAddressAndRequestQuote: vi.fn(),
       missingFields: [],
       quote: null,
+      quoteIsPreview: false,
       state: 'idle',
       wallet: null,
       ensureFreshQuoteForConfirmation: vi

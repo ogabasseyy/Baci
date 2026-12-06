@@ -4,6 +4,8 @@ import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ShipmentFlowDetailsStep } from './ShipmentFlowDetailsStep';
 
+vi.mock('@/components/ui/SafeImage', () => ({ default: () => null }));
+
 vi.mock('@react-native-vector-icons/ionicons', () => ({
   Ionicons: ({ name }: { name: string }) => (
     <span aria-label={name} role="img" />
@@ -79,6 +81,7 @@ describe('ShipmentFlowDetailsStep', () => {
         fulfillmentDetails={{ imei: '', items: [], serialNumber: '' }}
         fulfillmentItemIndex={0}
         hasExistingFulfillment={false}
+        isSubmitting={false}
         onFulfillmentDetailsChange={vi.fn()}
         onScanIdentifier={vi.fn()}
       />
@@ -121,6 +124,7 @@ describe('ShipmentFlowDetailsStep', () => {
         fulfillmentDetails={{ imei: '', items: [], serialNumber: '' }}
         fulfillmentItemIndex={0}
         hasExistingFulfillment={false}
+        isSubmitting={false}
         onFulfillmentDetailsChange={onFulfillmentDetailsChange}
         onScanIdentifier={vi.fn()}
       />
@@ -174,6 +178,7 @@ describe('ShipmentFlowDetailsStep', () => {
         }}
         fulfillmentItemIndex={1}
         hasExistingFulfillment={false}
+        isSubmitting={false}
         onFulfillmentDetailsChange={vi.fn()}
         onScanIdentifier={onScanIdentifier}
       />

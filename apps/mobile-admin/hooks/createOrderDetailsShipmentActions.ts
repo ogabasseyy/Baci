@@ -2,9 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import type { OrderDetailsRecord } from '@/components/orders/order-details.types';
 import {
-  areFulfillmentDetailsComplete,
   getDispatchPhoneFromOrder,
-  getFirstIncompleteFulfillmentItemIndex,
   getInitialFulfillmentDetails,
   type ShipmentCompletionMode,
   type ShipmentFlowStep,
@@ -15,6 +13,7 @@ import {
 import { completeOrderShipment } from './completeOrderShipment';
 import type { ProviderBookingErrorOutcome } from './handleOrderDetailsProviderBookingError';
 import { OrderStatusUpdateError } from './orders/order-status-update-error';
+import { proceedFromShipmentDetails } from './proceedFromShipmentDetails';
 
 interface SuccessModalState {
   actionLabel: string;
@@ -119,6 +118,25 @@ export function createOrderDetailsShipmentActions({
     closeShipmentFlow();
   };
 
+  const handleGoBackToShipmentStep = (index: number) => {
+    if (!showShipmentFlow || !Number.isInteger(index) || index < 0) return;
+    const detailsCount = requiresShipmentDetails
+      ? Math.max(fulfillmentDetails.items.length, 1)
+      : 0;
+    const currentIndex =
+      shipmentFlowStep === 'details'
+        ? fulfillmentItemIndex
+        : detailsCount + (shipmentFlowStep === 'rider' ? 1 : 0);
+    if (index >= currentIndex) return;
+
+    if (index < detailsCount) {
+      setFulfillmentItemIndex(index);
+      setShipmentFlowStep('details');
+    } else {
+      setShipmentFlowStep('method');
+    }
+  };
+
   const openShipmentFlow = () => {
     if (!order) {
       return;
@@ -174,44 +192,18 @@ export function createOrderDetailsShipmentActions({
     }
   };
 
-  const proceedFromFulfillmentDetails = () => {
-    if (
-      requiresShipmentDetails &&
-      !(
-        fulfillmentDetails.items[fulfillmentItemIndex]?.imei.trim() ||
-        fulfillmentDetails.items[fulfillmentItemIndex]?.serialNumber.trim() ||
-        (fulfillmentDetails.items.length === 0 &&
-          shouldPersistFulfillmentDetails(fulfillmentDetails))
-      )
-    ) {
-      Alert.alert('Required', 'Please enter the IMEI or serial number');
-      return;
-    }
-
-    if (
-      requiresShipmentDetails &&
-      fulfillmentItemIndex < fulfillmentDetails.items.length - 1
-    ) {
-      setFulfillmentItemIndex(fulfillmentItemIndex + 1);
-      return;
-    }
-
-    if (
-      requiresShipmentDetails &&
-      !areFulfillmentDetailsComplete(fulfillmentDetails)
-    ) {
-      const incompleteIndex =
-        getFirstIncompleteFulfillmentItemIndex(fulfillmentDetails);
-      setFulfillmentItemIndex(Math.max(incompleteIndex, 0));
-      Alert.alert(
-        'Required',
-        'Please enter every device IMEI or serial number'
-      );
-      return;
-    }
-
-    setShipmentFlowStep('method');
-  };
+  const proceedFromFulfillmentDetails = () =>
+    proceedFromShipmentDetails({
+      fulfillmentDetails,
+      fulfillmentItemIndex,
+      merchantId,
+      order,
+      queryClient,
+      requiresShipmentDetails,
+      setFulfillmentItemIndex,
+      setIsShipmentSubmitting,
+      setShipmentFlowStep,
+    });
 
   const proceedFromShipmentMethod = async () => {
     if (pendingShipmentMode === 'self_fulfillment') {
@@ -262,6 +254,7 @@ export function createOrderDetailsShipmentActions({
   return {
     closeShipmentFlow,
     handleShipmentFlowBack,
+    handleGoBackToShipmentStep,
     handleSubmitSelfFulfillment,
     openShipmentFlow,
     proceedFromFulfillmentDetails,

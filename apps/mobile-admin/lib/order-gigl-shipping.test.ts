@@ -65,7 +65,12 @@ describe('order GIG shipping API', () => {
     const controller = new AbortController();
     await getOrderGiglQuote(
       'order-1',
-      { address: '1 Allen', city: 'Ikeja', state: 'Lagos', phone: '0801' },
+      {
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        phone: '08012345678',
+      },
       controller.signal
     );
     expect(fetchMock).toHaveBeenCalledWith(
@@ -76,7 +81,7 @@ describe('order GIG shipping API', () => {
             address: '1 Allen',
             city: 'Ikeja',
             state: 'Lagos',
-            phone: '0801',
+            phone: '08012345678',
           },
         }),
         signal: controller.signal,
@@ -89,7 +94,7 @@ describe('order GIG shipping API', () => {
     fetchMock.mockResolvedValue(response(quotePayload));
     await getOrderGiglQuote('order-1', {
       address: 'Google place',
-      phone: '0801',
+      phone: '08012345678',
       latitude: 6.6018,
       longitude: 3.3515,
     });
@@ -98,10 +103,40 @@ describe('order GIG shipping API', () => {
       body: JSON.stringify({
         receiver: {
           address: 'Google place',
-          phone: '0801',
+          phone: '08012345678',
           latitude: 6.6018,
           longitude: 3.3515,
         },
+      }),
+    });
+  });
+
+  it('strips postalCode, name, and country metadata from preview receiver overrides', async () => {
+    fetchMock.mockResolvedValue(response(quotePayload));
+    await getOrderGiglQuote(
+      'order-1',
+      {
+        address: '100 King Street West',
+        city: 'Toronto',
+        state: 'Ontario',
+        country: 'Canada',
+        countryCode: 'CA',
+        postalCode: 'M5X 1A9',
+        name: 'Delivery Contact',
+        phone: '08012345678',
+      },
+      undefined,
+      true
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      body: JSON.stringify({
+        receiver: {
+          address: '100 King Street West',
+          city: 'Toronto',
+          state: 'Ontario',
+          phone: '08012345678',
+        },
+        preview: true,
       }),
     });
   });
@@ -112,7 +147,7 @@ describe('order GIG shipping API', () => {
       'order-1',
       {
         address: 'Google place',
-        phone: '0801',
+        phone: '08012345678',
         latitude: 6.6,
         longitude: 3.35,
       },
@@ -123,13 +158,46 @@ describe('order GIG shipping API', () => {
       body: JSON.stringify({
         receiver: {
           address: 'Google place',
-          phone: '0801',
+          phone: '08012345678',
           latitude: 6.6,
           longitude: 3.35,
         },
         preview: true,
       }),
     });
+  });
+
+  it('omits saved recipient name and country metadata from the serialized quote override', async () => {
+    fetchMock.mockResolvedValue(response(quotePayload));
+    await getOrderGiglQuote(
+      'order-1',
+      {
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 'Nigeria',
+        countryCode: 'NG',
+        phone: '08012345678',
+        name: 'Recipient Name',
+      },
+      undefined,
+      true
+    );
+    const body = JSON.parse(
+      (fetchMock.mock.calls[0]?.[1] as { body: string }).body
+    ) as { receiver: Record<string, unknown>; preview?: boolean };
+    expect(body).toEqual({
+      receiver: {
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        phone: '08012345678',
+      },
+      preview: true,
+    });
+    expect(body.receiver).not.toHaveProperty('name');
+    expect(body.receiver).not.toHaveProperty('country');
+    expect(body.receiver).not.toHaveProperty('countryCode');
   });
 
   it('preserves server missing-field details on quote errors', async () => {
@@ -155,7 +223,7 @@ describe('order GIG shipping API', () => {
     const shippingAddress = {
       address: '1 Allen',
       city: 'Ikeja',
-      phone: '0801',
+      phone: '08012345678',
     };
     await saveOrderGiglShippingAddress(
       'order 1',

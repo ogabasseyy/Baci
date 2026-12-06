@@ -39,6 +39,8 @@ export interface CustomerInfo {
   name: string;
   email: string;
   phone: string;
+  deliveryName?: string;
+  deliveryPhone?: string;
   address: string;
   city?: string;
   state?: string;
@@ -100,6 +102,7 @@ export type SelectableCustomer = Pick<
   | 'email'
   | 'phone'
   | 'address'
+  | 'saved_addresses'
 > & {
   city?: string | null;
   state?: string | null;

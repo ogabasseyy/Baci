@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { ShipmentFlowGiglShipping } from './ShipmentFlowGiglMethod';
 import {
+  canAdvanceFromShipmentProgress,
   getShipmentFlowPrimaryActionLabel,
   isShipmentFlowPrimaryDisabled,
 } from './ShipmentFlowSheet.actions';
@@ -20,18 +22,41 @@ function waybill(state: string, linkable?: boolean) {
   } as never;
 }
 
+describe('canAdvanceFromShipmentProgress', () => {
+  it('allows advancing from details across modes and from method only for self-fulfillment', () => {
+    expect(canAdvanceFromShipmentProgress('details', 'provider')).toBe(true);
+    expect(canAdvanceFromShipmentProgress('details', 'self_fulfillment')).toBe(
+      true
+    );
+    expect(canAdvanceFromShipmentProgress('details', 'external_waybill')).toBe(
+      true
+    );
+    expect(canAdvanceFromShipmentProgress('method', 'self_fulfillment')).toBe(
+      true
+    );
+    expect(canAdvanceFromShipmentProgress('method', 'provider')).toBe(false);
+    expect(canAdvanceFromShipmentProgress('method', 'external_waybill')).toBe(
+      false
+    );
+    expect(canAdvanceFromShipmentProgress('rider', 'self_fulfillment')).toBe(
+      false
+    );
+    expect(canAdvanceFromShipmentProgress('rider', 'provider')).toBe(false);
+  });
+});
+
 describe('getShipmentFlowPrimaryActionLabel', () => {
-  it('keeps the existing labels', () => {
+  it('labels saving identifiers before moving to shipping', () => {
     expect(
       getShipmentFlowPrimaryActionLabel({ ...labelInput, step: 'details' })
-    ).toBe('Next Item');
+    ).toBe('Save & Next Item');
     expect(
       getShipmentFlowPrimaryActionLabel({
         ...labelInput,
         fulfillmentItemIndex: 1,
         step: 'details',
       })
-    ).toBe('Continue');
+    ).toBe('Save & Continue');
     expect(
       getShipmentFlowPrimaryActionLabel({ ...labelInput, hasGiglQuote: true })
     ).toBe('Book with GIG Logistics');
@@ -112,6 +137,21 @@ describe('isShipmentFlowPrimaryDisabled', () => {
         ...base,
         isRecoveryBlocking: true,
         selectedMode: 'self_fulfillment',
+      })
+    ).toBe(true);
+  });
+
+  it('waits for a GIG preview refresh before confirming the destination', () => {
+    const shipping = {
+      confirmSavedAddress: () => Promise.resolve(),
+      isRefreshingSavedAddressQuote: true,
+      state: 'ready',
+    } as ShipmentFlowGiglShipping;
+    expect(
+      isShipmentFlowPrimaryDisabled({
+        ...base,
+        selectedMode: 'provider',
+        giglShipping: shipping,
       })
     ).toBe(true);
   });

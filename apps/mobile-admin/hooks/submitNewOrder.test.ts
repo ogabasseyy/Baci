@@ -258,6 +258,25 @@ describe('submitNewOrder', () => {
     );
   });
 
+  it('saves the delivery contact separately from the buyer number', async () => {
+    const params = createSubmitParams();
+    await submitNewOrder({
+      ...params,
+      customer: {
+        ...params.customer,
+        deliveryName: 'Delivery Contact',
+        deliveryPhone: '08020000000',
+      },
+    });
+    expect(
+      mocks.createManualOrderWithItems.mock.lastCall?.[1].order
+    ).toMatchObject({
+      customer_name: 'Ada Merchant',
+      customer_phone: '08030000000',
+      shipping_address: { name: 'Delivery Contact', phone: '08020000000' },
+    });
+  });
+
   it('creates the order, invalidates queries, and shows success', async () => {
     const setIsSubmitting = vi.fn();
     const setLastOrderId = vi.fn();
@@ -563,5 +582,38 @@ describe('submitNewOrder', () => {
       'Selected branch is not available for this merchant'
     );
     expect(setIsSubmitting).toHaveBeenLastCalledWith(false);
+  });
+
+  it('falls back to buyer customer_phone when sameAsCustomer deliveryPhone is whitespace', async () => {
+    mocks.createManualOrderWithItems.mockResolvedValueOnce({
+      id: 'order-fallback',
+    });
+
+    await submitNewOrder(
+      createSubmitParams({
+        customer: {
+          address: '1 Baci Street',
+          deliveryName: '   ',
+          deliveryPhone: '   ',
+          email: 'customer@example.com',
+          id: 'customer-1',
+          name: 'Ada Merchant',
+          phone: '08030000000',
+        },
+        sameAsCustomer: true,
+      })
+    );
+
+    expect(mocks.createManualOrderWithItems).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({
+        order: expect.objectContaining({
+          shipping_address: expect.objectContaining({
+            name: 'Ada Merchant',
+            phone: '08030000000',
+          }),
+        }),
+      })
+    );
   });
 });

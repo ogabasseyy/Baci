@@ -32,7 +32,7 @@ interface ResetOrderDraftArgs {
   setPartialAmount: Setter<string>;
   setPaymentMethod: Setter<string>;
   setPaymentStatus: Setter<PaymentStatus>;
-  setSameAsCustomer: Setter<boolean>;
+  setSameAsCustomer: (value: boolean) => void;
   setSelectedBranchId: Setter<string | null>;
   setSelectedChannel: Setter<OrderSource | null>;
   setShippingFee: Setter<number>;

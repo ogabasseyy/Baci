@@ -1,13 +1,18 @@
+import {
+  canEditOrderGiglAddress,
+  type OrderGiglStoredAddressSource,
+} from './can-edit-order-gigl-address';
+import { hasExplicitForeignCountry } from './has-explicit-foreign-country';
+import { isNigerianState } from './is-nigerian-state';
 import type { OrderGiglReceiver } from './order-gigl-shipping';
-import { sanitizeAddress, sanitizePhone, sanitizeText } from './sanitize';
+import {
+  sanitizeAddress,
+  sanitizeCustomerName,
+  sanitizePhone,
+  sanitizeText,
+} from './sanitize';
 
-export interface OrderGiglStoredAddressSource {
-  customer_name?: string | null;
-  customer_phone?: string | null;
-  selected_quote_id?: string | null;
-  shipping_address?: unknown;
-  shipping_funding_source?: string | null;
-}
+export type { OrderGiglStoredAddressSource } from './can-edit-order-gigl-address';
 
 export type OrderGiglAddressSavePlan =
   | { kind: 'unchanged' }
@@ -25,6 +30,51 @@ const SANITIZERS: Record<ReceiverTextField, (value: string) => string> = {
 
 function trimmed(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function isExplicitNigeriaCountryPair(
+  country: string,
+  countryCode: string
+): boolean {
+  const normalizedCountry = country.trim().toLowerCase();
+  const normalizedCode = countryCode.trim().toUpperCase();
+  if (!normalizedCountry && !normalizedCode) return false;
+  if (
+    normalizedCountry &&
+    normalizedCountry !== 'nigeria' &&
+    normalizedCountry !== 'ng' &&
+    normalizedCountry !== 'nga'
+  ) {
+    return false;
+  }
+  if (normalizedCode && normalizedCode !== 'NG' && normalizedCode !== 'NGA') {
+    return false;
+  }
+  return true;
+}
+
+function didCountryChange(
+  storedCountry: string,
+  storedCountryCode: string,
+  storedState: unknown,
+  nextCountry: string,
+  nextCountryCode: string
+): boolean {
+  const hadCountry = Boolean(storedCountry || storedCountryCode);
+  const hasCountry = Boolean(nextCountry || nextCountryCode);
+  if (!hadCountry && !hasCountry) return false;
+  const storedIsNigeria =
+    isExplicitNigeriaCountryPair(storedCountry, storedCountryCode) ||
+    (!hadCountry && isNigerianState(storedState));
+  const nextIsNigeria = isExplicitNigeriaCountryPair(
+    nextCountry,
+    nextCountryCode
+  );
+  if (storedIsNigeria && nextIsNigeria) return false;
+  return (
+    nextCountry.toLowerCase() !== storedCountry.toLowerCase() ||
+    nextCountryCode !== storedCountryCode
+  );
 }
 
 function coordinate(value: unknown, limit: number) {
@@ -67,10 +117,93 @@ export function planOrderGiglAddressSave(
     next[field] = SANITIZERS[field](value);
     changed = true;
   }
-  const customerName = trimmed(order.customer_name);
-  if ((stored.name === undefined || stored.name === null) && customerName) {
-    next.name = customerName;
+  const recipientName = sanitizeCustomerName(receiver.name ?? '');
+  const missingName =
+    stored.name == null ||
+    (typeof stored.name === 'string' && !stored.name.trim());
+  const name =
+    recipientName || (missingName ? trimmed(order.customer_name) : '');
+  if (name && name !== trimmed(stored.name)) {
+    next.name = name;
     changed = true;
+  }
+  const storedCountry = trimmed(stored.country);
+  const country = sanitizeText(receiver.country ?? '', 100);
+  if (country && country !== storedCountry) {
+    next.country = country;
+    changed = true;
+  }
+  const storedCountryCode = trimmed(
+    stored.countryCode ?? stored.country_code
+  ).toUpperCase();
+  const nextCountryCode = sanitizeText(
+    receiver.countryCode ?? '',
+    10
+  ).toUpperCase();
+  if (country && country !== storedCountry && !nextCountryCode) {
+    delete next.countryCode;
+    delete next.country_code;
+    changed = true;
+  }
+  if (
+    nextCountryCode &&
+    (nextCountryCode !== storedCountryCode || 'country_code' in next)
+  ) {
+    next.countryCode = nextCountryCode;
+    delete next.country_code;
+    if (!country && nextCountryCode !== storedCountryCode) delete next.country;
+    changed = true;
+  }
+  const storedStreet =
+    trimmed(stored.address) ||
+    trimmed(stored.street) ||
+    trimmed(stored.address_line1);
+  const destinationChanged =
+    trimmed(next.address) !== storedStreet ||
+    trimmed(next.city) !== trimmed(stored.city) ||
+    trimmed(next.state) !== trimmed(stored.state);
+  // Only clear stale foreign country metadata when staff explicitly edits
+  // state to a Nigerian state (preserve it when only street/city changes).
+  const stateChanged = trimmed(next.state) !== trimmed(stored.state);
+  if (
+    !country &&
+    !nextCountryCode &&
+    stateChanged &&
+    hasExplicitForeignCountry(stored) &&
+    isNigerianState(next.state)
+  ) {
+    delete next.country;
+    delete next.countryCode;
+    delete next.country_code;
+    changed = true;
+  }
+  const nextCountry = trimmed(next.country);
+  const nextCode = trimmed(next.countryCode ?? next.country_code).toUpperCase();
+  const countryChanged = didCountryChange(
+    storedCountry,
+    storedCountryCode,
+    stored.state,
+    nextCountry,
+    nextCode
+  );
+  const storedPostalCode = trimmed(stored.postalCode ?? stored.postal_code);
+  const hasExplicitPostalCode = receiver.postalCode !== undefined;
+  const nextPostalCode = sanitizeText(receiver.postalCode ?? '', 30);
+  if (nextPostalCode) {
+    if (nextPostalCode !== storedPostalCode || 'postal_code' in next) {
+      next.postalCode = nextPostalCode;
+      delete next.postal_code;
+      changed = true;
+    }
+  } else if (hasExplicitPostalCode || destinationChanged || countryChanged) {
+    if ('postalCode' in next) {
+      delete next.postalCode;
+      changed = true;
+    }
+    if ('postal_code' in next) {
+      delete next.postal_code;
+      changed = true;
+    }
   }
   const { latitude, longitude } = receiver;
   if (latitude !== undefined && longitude !== undefined) {
@@ -82,23 +215,14 @@ export function planOrderGiglAddressSave(
       next.longitude = longitude;
       changed = true;
     }
-  } else if (
-    (['address', 'city', 'state'] as const).some(
-      (field) => trimmed(next[field]) !== trimmed(stored[field])
-    )
-  ) {
+  } else if (destinationChanged || countryChanged) {
     // The old map pin cannot describe an edited destination.
     delete next.latitude;
     delete next.longitude;
   }
   if (!changed) return { kind: 'unchanged' };
-  // The order edit clears a saved quote, and checkout-funded shipping must keep
-  // its paid destination, so those orders are never rewritten from the panel.
-  if (
-    order.selected_quote_id ||
-    order.shipping_funding_source === 'customer_checkout'
-  ) {
-    return { kind: 'locked' };
-  }
+  // The order PATCH clears a wallet quote when changing its destination.
+  // The server also guards against changes while a booking charge is active.
+  if (!canEditOrderGiglAddress(order)) return { kind: 'locked' };
   return { kind: 'save', shippingAddress: next };
 }

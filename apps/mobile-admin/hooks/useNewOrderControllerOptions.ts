@@ -4,4 +4,5 @@ export interface UseNewOrderControllerOptions {
   autoApplyVat?: boolean;
   autoSelectDefaultBranch?: boolean;
   initialSelectedChannel?: OrderSource | null;
+  useSavedAddressFallback?: boolean;
 }

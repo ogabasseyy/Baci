@@ -128,3 +128,27 @@ it.each([
     price: { amount: 400_000, exclusive: true },
   });
 });
+
+it.each([
+  'Show me laptops within my budget 2024 models',
+  'Show me laptops within my budget, 2024 models',
+  'Show me laptops within my budget (2024 model)',
+])('keeps the saved budget and retains the model year: %s', (question) => {
+  const result = analyzeFastCatalogBudget(question, 'NGN');
+
+  expect(result).toMatchObject({ referencesPriorBudget: true, invalid: false });
+  expect(result.price).toBeUndefined();
+  expect(result.searchText).toContain('2024 model');
+});
+
+it.each([
+  'Show me laptops within my budget 2024',
+  'Show me laptops within my budget ₦2024',
+  'Show me laptops within my budget 2024 naira',
+])('still accepts a four-digit budget: %s', (question) => {
+  expect(analyzeFastCatalogBudget(question, 'NGN')).toMatchObject({
+    referencesPriorBudget: false,
+    invalid: false,
+    price: { amount: 2024, exclusive: false },
+  });
+});

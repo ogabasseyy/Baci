@@ -230,7 +230,13 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
             line_extension_amount: item.line_extension_amount ?? undefined,
           }))
       ),
-      transactions: receiptDetail.transactions,
+      transactions: receiptDetail.transactions?.map((tx) => ({
+        ...tx,
+        transaction_type:
+          tx.transaction_type === 'payment' || tx.transaction_type === 'refund'
+            ? tx.transaction_type
+            : undefined,
+      })),
     };
 
     const merchant: ReceiptMerchant = {

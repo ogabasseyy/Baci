@@ -116,6 +116,28 @@ export function configureImeiVercelPrerenderBypass(outputDir: string) {
   return configs.length;
 }
 
+function assertPrivateSessionHeaders(
+  headers: Headers,
+  path: string,
+  label: string
+) {
+  const cloudflare = headers.get('cf-cache-status');
+  const vercel = headers.get('x-vercel-cache');
+  const cacheControl = headers.get('cache-control') ?? '';
+  const directives = cacheControl
+    .split(',')
+    .map((directive) => directive.split('=', 1)[0].trim().toLowerCase());
+  if (
+    (cloudflare !== 'DYNAMIC' && cloudflare !== 'BYPASS') ||
+    !directives.includes('private') ||
+    !directives.includes('no-store')
+  ) {
+    throw new Error(
+      `${path}: ${label} returned Cloudflare ${cloudflare}, Vercel ${vercel}, Cache-Control ${cacheControl}`
+    );
+  }
+}
+
 export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
   const documentHeaders = {
     accept: 'text/html',
@@ -198,28 +220,20 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
         ...probe.headers,
       };
       let signed = await read(sessionHeaders);
-      // A cold prerender in this Vercel region follows the normal miss flow.
+      // Verify Cloudflare exclusion and privacy headers before retrying a cold
+      // prerender status so an unisolated first response cannot pass via retry.
+      assertPrivateSessionHeaders(signed, path, probe.label);
       if (
         ['MISS', 'STALE', 'PRERENDER'].includes(
           signed.get('x-vercel-cache') ?? ''
         )
       ) {
         signed = await read(sessionHeaders);
+        assertPrivateSessionHeaders(signed, path, probe.label);
       }
-      const signedCloudflare = signed.get('cf-cache-status');
-      const vercel = signed.get('x-vercel-cache');
-      const cacheControl = signed.get('cache-control') ?? '';
-      const cacheDirectives = cacheControl
-        .split(',')
-        .map((directive) => directive.split('=', 1)[0].trim().toLowerCase());
-      if (
-        (signedCloudflare !== 'DYNAMIC' && signedCloudflare !== 'BYPASS') ||
-        vercel !== 'BYPASS' ||
-        !cacheDirectives.includes('private') ||
-        !cacheDirectives.includes('no-store')
-      ) {
+      if (signed.get('x-vercel-cache') !== 'BYPASS') {
         throw new Error(
-          `${path}: ${probe.label} returned Cloudflare ${signedCloudflare}, Vercel ${vercel}, Cache-Control ${cacheControl}`
+          `${path}: ${probe.label} returned Cloudflare ${signed.get('cf-cache-status')}, Vercel ${signed.get('x-vercel-cache')}, Cache-Control ${signed.get('cache-control') ?? ''}`
         );
       }
     }

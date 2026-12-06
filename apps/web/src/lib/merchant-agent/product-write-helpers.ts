@@ -41,7 +41,8 @@ export async function proposeProductStockOrPriceAdjustment(
   input: AdjustProductStockOrPriceInput
 ): Promise<ApprovalProposalOutput> {
   const needsPrice = input.newPrice !== undefined;
-  const needsStock = input.newStock !== undefined;
+  const needsStock =
+    input.newStock !== undefined || input.stockDelta !== undefined;
 
   if (needsPrice && !hasPermission(ctx.access, 'products', 'edit')) {
     throw new Error('FORBIDDEN_PRODUCTS_EDIT');
@@ -83,13 +84,17 @@ export async function proposeProductStockOrPriceAdjustment(
 
   const currentPrice = Number(inv.price);
   const currentStock = Number(inv.stockQuantity ?? inv.stock ?? 0);
+  const resolvedNewStock =
+    input.stockDelta !== undefined
+      ? Math.max(0, currentStock + input.stockDelta)
+      : input.newStock;
 
   return createMerchantAgentApproval(ctx, {
     toolName: 'adjustProductStockOrPrice',
     args: {
       productId: inv.productId,
       ...(needsPrice ? { newPrice: input.newPrice } : {}),
-      ...(needsStock ? { newStock: input.newStock } : {}),
+      ...(needsStock ? { newStock: resolvedNewStock } : {}),
     },
     expectedState: {
       price: currentPrice,
@@ -120,7 +125,7 @@ export async function proposeProductStockOrPriceAdjustment(
             {
               label: 'Stock',
               before: `${currentStock} units`,
-              after: `${input.newStock} units`,
+              after: `${resolvedNewStock} units`,
             },
           ]
         : []),

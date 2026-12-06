@@ -195,7 +195,7 @@ export function ProductListCard({
                         accessibilityRole="button"
                         onPress={() =>
                           onQuickPrompt(
-                            `Propose restocking ${item.name} (${item.id}) to ${(item.availableStock ?? 0) + 5} units`
+                            `Propose adding 5 units to stock for ${item.name} (${item.id}) using current inventory`
                           )
                         }
                         style={[

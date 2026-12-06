@@ -2,7 +2,7 @@ import {
   MERCHANT_AGENT_CONTRACT_VERSION,
   type ProductListOutput,
 } from '@baci/shared/contracts';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LIGHT_COLORS } from '@/constants/theme';
 
@@ -112,16 +112,22 @@ describe('ProductListCard inventory mode controls', () => {
       ],
     };
 
+    const quickPromptSpy = vi.fn();
     render(
       <ProductListCard
         data={data}
         onDismissSheet={vi.fn()}
-        onQuickPrompt={vi.fn()}
+        onQuickPrompt={quickPromptSpy}
       />
     );
 
-    expect(screen.getAllByRole('button', { name: 'Restock +5' })).toHaveLength(
-      1
+    const restockButtons = screen.getAllByRole('button', {
+      name: 'Restock +5',
+    });
+    expect(restockButtons).toHaveLength(1);
+    fireEvent.click(restockButtons[0]);
+    expect(quickPromptSpy).toHaveBeenCalledWith(
+      'Propose adding 5 units to stock for Count Charger (f1111111-1111-4111-8111-111111111111) using current inventory'
     );
     expect(screen.getByRole('button', { name: 'Manage Units' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open Editor' })).toBeTruthy();

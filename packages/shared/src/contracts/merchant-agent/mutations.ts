@@ -43,9 +43,19 @@ export const adjustProductStockOrPriceInputSchema = z
     productId: z.string().uuid(),
     newPrice: z.number().finite().min(0).max(1_000_000_000).optional(),
     newStock: z.number().int().min(0).max(1_000_000).optional(),
+    stockDelta: z.number().int().min(-100_000).max(100_000).optional(),
   })
-  .refine((v) => v.newPrice !== undefined || v.newStock !== undefined, {
-    message: 'Provide newPrice or newStock',
+  .refine(
+    (v) =>
+      v.newPrice !== undefined ||
+      v.newStock !== undefined ||
+      v.stockDelta !== undefined,
+    {
+      message: 'Provide newPrice, newStock, or stockDelta',
+    }
+  )
+  .refine((v) => !(v.newStock !== undefined && v.stockDelta !== undefined), {
+    message: 'Provide either newStock or stockDelta, not both',
   });
 export type AdjustProductStockOrPriceInput = z.infer<
   typeof adjustProductStockOrPriceInputSchema

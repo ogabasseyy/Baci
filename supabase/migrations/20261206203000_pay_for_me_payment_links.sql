@@ -1232,6 +1232,22 @@ BEGIN
     RAISE EXCEPTION 'invalid_dva_claim_proof' USING ERRCODE = '42501';
   END IF;
 
+  SELECT l.order_id
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('baci_order_payment:' || v_link.order_id::text, 0)
+  );
+
   SELECT
     l.id,
     l.order_id,
@@ -1245,13 +1261,13 @@ BEGIN
     o.cancelled_at,
     o.currency
   INTO v_link
-  FROM public.pay_for_me_links l
-  JOIN public.orders o ON o.id = l.order_id
+  FROM public.orders o
+  JOIN public.pay_for_me_links l ON l.order_id = o.id
   JOIN public.merchants m ON m.id = l.merchant_id
   WHERE l.token = v_token
     AND pg_catalog.lower(m.slug) = v_slug
   LIMIT 1
-  FOR UPDATE OF l, o;
+  FOR UPDATE OF o, l;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'pay_for_me_not_found';
@@ -1374,6 +1390,22 @@ BEGIN
     RAISE EXCEPTION 'pay_for_me_not_found';
   END IF;
 
+  SELECT l.order_id
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('baci_order_payment:' || v_link.order_id::text, 0)
+  );
+
   SELECT
     l.id,
     l.order_id,
@@ -1385,13 +1417,13 @@ BEGIN
     o.cancelled_at,
     o.currency
   INTO v_link
-  FROM public.pay_for_me_links l
-  JOIN public.orders o ON o.id = l.order_id
+  FROM public.orders o
+  JOIN public.pay_for_me_links l ON l.order_id = o.id
   JOIN public.merchants m ON m.id = l.merchant_id
   WHERE l.token = v_token
     AND pg_catalog.lower(m.slug) = v_slug
   LIMIT 1
-  FOR UPDATE OF l, o;
+  FOR UPDATE OF o, l;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'pay_for_me_not_found';
@@ -1674,7 +1706,7 @@ BEGIN
     RAISE EXCEPTION 'invalid_session';
   END IF;
 
-  SELECT l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at
+  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at
   INTO v_link
   FROM public.pay_for_me_links l
   JOIN public.merchants m ON m.id = l.merchant_id
@@ -1686,9 +1718,9 @@ BEGIN
     RAISE EXCEPTION 'order_not_found';
   END IF;
 
-  IF v_link.expires_at <= pg_catalog.now() THEN
-    RAISE EXCEPTION 'order_not_payable';
-  END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('baci_order_payment:' || v_link.order_id::text, 0)
+  );
 
   SELECT
     o.id,
@@ -1712,8 +1744,22 @@ BEGIN
     RAISE EXCEPTION 'order_not_found';
   END IF;
 
+  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at
+  INTO v_link
+  FROM public.pay_for_me_links l
+  WHERE l.id = v_link.id
+  FOR UPDATE;
+
+  IF v_link.expires_at <= pg_catalog.now() THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
   IF v_order.payment_method NOT IN ('payforme', 'credit_direct')
-     OR v_link.claimed_for_oxygen_at IS NOT NULL THEN
+     OR v_link.claimed_for_oxygen_at IS NOT NULL
+     OR (
+       v_link.dva_provisioning_started_at IS NOT NULL
+       AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
+     ) THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
 
@@ -2712,6 +2758,78 @@ BEGIN
     v_updated,
     v_needle,
     'CASE WHEN o.customer_id IS DISTINCT FROM u.id THEN '''' ELSE coalesce(o.shipping_address->>''address'',o.shipping_address->>''address_line1'','''') END AS address'
+  );
+
+  EXECUTE v_updated;
+
+  -- 13e. Revalidate competing Pay-for-Me rails inside set_credit_direct_session
+  -- under the baci_order_payment advisory lock + row locks so concurrent
+  -- gateway/DVA/Oxygen starts cannot coexist with a signed Credit Direct session.
+  v_def := pg_catalog.pg_get_functiondef('public.set_credit_direct_session(text,uuid,uuid,text,numeric)'::regprocedure);
+
+  v_needle := 'SELECT o.notes, o.total, o.amount_paid, o.wallet_amount_used,';
+  v_occurrences := (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_needle, ''))) / pg_catalog.length(v_needle);
+  IF v_occurrences <> 1 THEN
+    RAISE EXCEPTION 'Unexpected set_credit_direct_session lock needle count: %', v_occurrences;
+  END IF;
+  v_updated := pg_catalog.replace(
+    v_def,
+    v_needle,
+    'PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''baci_order_payment:'' || p_order_id::text, 0));'
+    || E'\n  ' || v_needle
+  );
+
+  v_needle := 'UPDATE public.credit_direct_checkout_tokens';
+  v_occurrences := (pg_catalog.length(v_updated) - pg_catalog.length(pg_catalog.replace(v_updated, v_needle, ''))) / pg_catalog.length(v_needle);
+  IF v_occurrences <> 1 THEN
+    RAISE EXCEPTION 'Unexpected set_credit_direct_session consume needle count: %', v_occurrences;
+  END IF;
+  v_updated := pg_catalog.replace(
+    v_updated,
+    v_needle,
+    $pfm_cd$PERFORM 1
+  FROM public.pay_for_me_links pfm_l
+  WHERE pfm_l.order_id = p_order_id
+  FOR UPDATE;
+  IF FOUND THEN
+    IF EXISTS (
+      SELECT 1
+      FROM public.pay_for_me_links pfm_l
+      JOIN public.orders pfm_o ON pfm_o.id = pfm_l.order_id
+      WHERE pfm_l.order_id = p_order_id
+        AND (
+          pfm_l.expires_at <= pg_catalog.now()
+          OR pfm_l.claimed_for_oxygen_at IS NOT NULL
+          OR (
+            pfm_l.dva_provisioning_started_at IS NOT NULL
+            AND pfm_l.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
+          )
+          OR pfm_o.payment_method NOT IN ('payforme', 'credit_direct')
+          OR pfm_o.cancelled_at IS NOT NULL
+          OR pg_catalog.lower(COALESCE(pfm_o.shipping_status, '')) IN ('cancelled', 'canceled')
+        )
+    ) OR EXISTS (
+      SELECT 1
+      FROM public.transactions pfm_t
+      WHERE pfm_t.order_id = p_order_id
+        AND pfm_t.transaction_type = 'payment'
+        AND pfm_t.status IN ('pending', 'completed')
+    ) OR EXISTS (
+      SELECT 1
+      FROM public.order_payment_accounts pfm_opa
+      WHERE pfm_opa.order_id = p_order_id
+        AND pfm_opa.provider = 'paystack'
+        AND COALESCE(
+          pfm_opa.expires_at,
+          pfm_opa.assigned_at + INTERVAL '90 minutes',
+          pfm_opa.created_at + INTERVAL '90 minutes'
+        ) > pg_catalog.now()
+    ) THEN
+      RAISE EXCEPTION 'order_not_payable';
+    END IF;
+  END IF;
+
+  UPDATE public.credit_direct_checkout_tokens$pfm_cd$
   );
 
   EXECUTE v_updated;

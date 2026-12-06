@@ -19,18 +19,23 @@ DECLARE
   v_order_cd_id uuid := 'c9000000-0000-4000-8000-000000000033';
   v_order_crypto_id uuid := 'c9000000-0000-4000-8000-000000000034';
   v_order_cancelled_dva_id uuid := 'c9000000-0000-4000-8000-000000000035';
+  v_order_cd_race_id uuid := 'c9000000-0000-4000-8000-000000000036';
   v_slug text := 'pfm-test-store';
   v_tracking_full text := 'trk_pfm_full_000000000000000001';
   v_tracking_oxygen text := 'trk_pfm_oxy_000000000000000002';
   v_tracking_cd text := 'trk_pfm_cd_0000000000000000003';
   v_tracking_crypto text := 'trk_pfm_cry_00000000000000004';
   v_tracking_cancelled text := 'trk_pfm_can_00000000000000005';
+  v_tracking_cd_race text := 'trk_pfm_cdr_00000000000000006';
   v_link_full record;
   v_link_replay record;
   v_link_oxygen record;
   v_link_cd record;
   v_link_crypto record;
   v_link_cancelled record;
+  v_link_cd_race record;
+  v_cd_race_token record;
+  v_race_method text;
   v_rls_count integer;
   v_rls_link_count integer;
   v_rls_wf_count integer;
@@ -158,7 +163,8 @@ BEGIN
     (v_order_non_pfm_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-003', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 50000, 0, 50000, 'NGN', 'unpaid', 'pending', 'paystack', 'trk_non_pfm_00000000000003'),
     (v_order_cd_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-004', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 180000, 0, 180000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd),
     (v_order_crypto_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-005', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 160000, 0, 160000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_crypto),
-    (v_order_cancelled_dva_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-006', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 140000, 0, 140000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cancelled);
+    (v_order_cancelled_dva_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-006', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 140000, 0, 140000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cancelled),
+    (v_order_cd_race_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-007', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 175000, 0, 175000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd_race);
 
   -- 1. Creating link for non-payforme order returns no rows.
   IF EXISTS (
@@ -705,6 +711,59 @@ BEGIN
     );
     IF v_dva_claim_res.status <> 'ineligible' THEN
       RAISE EXCEPTION 'Expected ineligible DVA claim after Credit Direct started, got %', v_dva_claim_res.status;
+    END IF;
+
+    -- Regression: if a competing gateway payment starts AFTER Credit Direct token issuance
+    -- but BEFORE set_credit_direct_session consumes the token, set_credit_direct_session
+    -- MUST reject with order_not_payable and leave payment_method = 'payforme'.
+    SELECT * INTO v_link_cd_race
+    FROM public.create_storefront_pay_for_me_link(
+      v_order_cd_race_id, v_merchant_id, v_tracking_cd_race, 'Race Friend', NULL, NULL
+    );
+    SELECT * INTO v_cd_race_token
+    FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_cd_race.token, 'cd_pfm_race_001');
+
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_cd_race_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'paystack' || E'\n' || 'BAC-PFM-CD-RACE-001'
+        || E'\n' || '175000.00' || E'\n' || 'NGN'
+        || E'\n' || '2050.00' || E'\n' || '172950.00'
+        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+    PERFORM public.create_pay_for_me_payment_transaction(
+      v_slug, v_link_cd_race.token, 175000, 'NGN', 'paystack', 'BAC-PFM-CD-RACE-001',
+      2050, 172950, 'race@pfm.test', 'Race Payer', NULL, '{}'::jsonb, v_tx_proof
+    );
+
+    BEGIN
+      PERFORM public.set_credit_direct_session(
+        v_cd_race_token.checkout_token,
+        v_cd_race_token.order_id,
+        v_cd_race_token.merchant_id,
+        'cd_pfm_race_001',
+        v_cd_race_token.signed_amount
+      );
+      RAISE EXCEPTION 'set_credit_direct_session consumed token after competing gateway tx started';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'order_not_payable' THEN RAISE; END IF;
+    END;
+
+    SELECT o.payment_method INTO v_race_method
+    FROM public.orders o WHERE o.id = v_order_cd_race_id;
+    IF v_race_method IS DISTINCT FROM 'payforme' THEN
+      RAISE EXCEPTION 'Expected raced order to remain payforme, got %', v_race_method;
     END IF;
   END IF;
 

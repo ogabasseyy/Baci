@@ -86,6 +86,8 @@ interface TrackedOrder {
   notification_delivered?: boolean | null;
   // Stored payment method. Optional: older RPC projections omit it.
   payment_method?: string | null;
+  // Opaque Pay-for-Me share token projected only on token-authenticated lookups.
+  pay_for_me_token?: string | null;
 }
 
 function getCustomerOrderStatusKey(status: string): string {
@@ -309,6 +311,9 @@ export async function GET(request: NextRequest) {
         // exactly like the storefront lookup branch.
         payment_method: order.payment_method ?? null,
         shipping_status: order.shipping_status,
+        ...(validatedToken && order.pay_for_me_token
+          ? { pay_for_me_token: order.pay_for_me_token }
+          : {}),
       },
       customer: {
         name: order.customer_name,

@@ -285,10 +285,30 @@ describe('useGuestInvoicePaidState', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('captures pay_for_me_token when returned by guest tracking lookup', async () => {
-    mockTrackedOrder('pending', 'order-inv-1', {
-      pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
-    });
+  it('captures pay_for_me_token from the real track-order API response shape', async () => {
+    global.fetch = jest.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            order: {
+              id: 'order-inv-1',
+              order_number: 'ORD-PFM-1',
+              status: 'placed',
+              payment_status: 'unpaid',
+              payment_method: 'payforme',
+              shipping_status: 'pending',
+              amount_paid: 0,
+              currency: 'NGN',
+              notification_delivered: false,
+              total: 50000,
+              pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
+            },
+            customer: { name: 'Ada', email: 'ada@example.com', phone: '' },
+            items: [],
+          }),
+          { status: 200 }
+        )
+    ) as unknown as typeof fetch;
 
     const { result } = renderHook(() =>
       useGuestInvoicePaidState({ ...baseParams, paymentMethod: 'payforme' })

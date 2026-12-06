@@ -115,7 +115,9 @@ export function resolveConversationBudgetLimit(
   if (
     !detectedLatestGroup &&
     latestBudget.referencesPriorBudget &&
-    startsFreshCatalogSearch(latestBudget.searchText)
+    startsFreshCatalogSearch(latestBudget.searchText, {
+      includeBareSubject: true,
+    })
   )
     return undefined;
   const latestGroup = knownTopicGroup ?? detectedLatestGroup;

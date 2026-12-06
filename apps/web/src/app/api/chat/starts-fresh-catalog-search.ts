@@ -1,4 +1,5 @@
 import { parseCatalogContinuation } from './fast-catalog-continuation';
+import { parseRequestedPhoneOptions } from './parse-requested-phone-options';
 
 const SEARCH_SUBJECT =
   /^\s*(?:please\s+)?(?:(?:(?:can|could|would)\s+you\s+)?(?:show(?:\s+me)?|find(?:\s+me)?|suggest|recommend)|do\s+you\s+(?:(?:currently|still)\s+)?(?:have|carry|stock|sell)|(?:can|could)\s+i\s+(?:get|buy)|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\s+(.+)/i;
@@ -9,18 +10,34 @@ const EXISTING_SELECTION =
   /^(?:it|them|both|either|else)\b|^(?:ones?|models?|options?|this|that|these|those)(?:\s+(?:ones?|models?|options?))?(?=\s*(?:[.!?,]|$)|\s+(?:in|with)\b)|^(?:the\s+)?(?:first|second|former|latter|other|more|another)\s+(?:ones?|models?|options?)\b|^one\s+of\s+(?:them|these|those)\b/i;
 const ALTERNATIVE_REFINEMENT =
   /^(?:(?:an?|the)\s+)?(?:(?:cheaper|similar|different|more affordable)\s+(?:ones?|models?|options?)\b|(?:new|used|open[ -]box)\s*[?!.]*$)/i;
+const BARE_SUBJECT =
+  /^(?!(?:what|which|how|can|could|would|should|do|does|is|are)\b)[\p{L}][\p{L}\p{N}-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}-]*){0,5}[.!?,;]*$/iu;
 
-export function startsFreshCatalogSearch(text: string): boolean {
+export function startsFreshCatalogSearch(
+  text: string,
+  { includeBareSubject = false }: { includeBareSubject?: boolean } = {}
+): boolean {
   const subject =
     SEARCH_SUBJECT.exec(text)?.[1] ?? QUESTION_SUBJECT.exec(text)?.[1];
   const alternative = subject ? undefined : ALTERNATIVE_SUBJECT.exec(text)?.[1];
-  const target = subject ?? alternative;
+  const trimmed = text.trim();
+  const bareSubject =
+    !subject && !alternative && includeBareSubject && BARE_SUBJECT.test(trimmed)
+      ? trimmed
+      : undefined;
+  const target = subject ?? alternative ?? bareSubject;
   if (
     !target ||
     EXISTING_SELECTION.test(target) ||
-    (alternative && ALTERNATIVE_REFINEMENT.test(alternative))
+    (!subject && ALTERNATIVE_REFINEMENT.test(target))
   )
     return false;
+  if (bareSubject) {
+    const { storage, colors, conditions, cleared } =
+      parseRequestedPhoneOptions(bareSubject);
+    if (storage.length || colors.length || conditions.length || cleared?.length)
+      return false;
+  }
   const continuation = parseCatalogContinuation(text);
   return !continuation || continuation.requiresFreshSearch === true;
 }

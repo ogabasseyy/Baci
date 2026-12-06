@@ -204,6 +204,47 @@ describe('PayOnDeliveryLocationsCard', () => {
     });
   });
 
+  it('hides Save Locations when a deselected location is re-selected in a different order', () => {
+    const existingLocations: PayOnDeliveryLocation[] = [
+      {
+        id: 'loc-1',
+        locationType: 'subdivision',
+        shippingZoneId: null,
+        countryCode: 'NG',
+        subdivisionCode: 'NG-LA',
+        label: 'Lagos',
+        isActive: true,
+      },
+      {
+        id: 'loc-2',
+        locationType: 'subdivision',
+        shippingZoneId: null,
+        countryCode: 'NG',
+        subdivisionCode: 'NG-FC',
+        label: 'Abuja (FCT)',
+        isActive: true,
+      },
+    ];
+
+    render(
+      <PayOnDeliveryLocationsCard
+        locationMode="selected"
+        locations={existingLocations}
+        shippingZones={ZONES}
+        merchantCountryCode="NG"
+        settingsVersion={2}
+        busy={false}
+        onSaveLocations={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.queryByText('Save Locations')).toBeNull();
+    fireEvent.click(screen.getByText('Lagos'));
+    expect(screen.getByText('Save Locations')).toBeTruthy();
+    fireEvent.click(screen.getByText('Lagos'));
+    expect(screen.queryByText('Save Locations')).toBeNull();
+  });
+
   it('disables mode switching and saving while busy', () => {
     const onSaveLocations = vi.fn().mockResolvedValue(undefined);
 

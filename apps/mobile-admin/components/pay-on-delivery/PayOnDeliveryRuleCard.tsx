@@ -20,10 +20,16 @@ function describeRuleEffect(rule: PayOnDeliveryRule): string {
       ? 'Allows all products unless excluded by a more specific rule.'
       : 'Blocks other products unless allowed by a brand, category, or product rule.';
   }
-  const target = TARGET_LABELS[rule.targetType].toLowerCase();
   if (!isAllow) {
-    return `Never allow Pay on Delivery for this ${target}, even if broader rules allow it.`;
+    if (rule.targetType === 'product') {
+      return 'Blocks Pay on Delivery for this product.';
+    }
+    if (rule.targetType === 'brand') {
+      return 'Blocks Pay on Delivery for this brand unless a product rule allows it.';
+    }
+    return 'Blocks Pay on Delivery for this category unless a brand or product rule allows it.';
   }
+  const target = TARGET_LABELS[rule.targetType].toLowerCase();
   return hasLimits
     ? `Allows this ${target} with custom order limits.`
     : `Allows Pay on Delivery for this ${target}.`;

@@ -47,18 +47,17 @@ export function PayOnDeliveryQuickCatalogCard({
   const { colors, shadows } = useTheme();
   const mode = getPodCatalogMode(state.rules);
   const activeAllowAllRule = findActiveAllowAllRule(state.rules);
-  const {
-    brands,
-    loadingBrands,
-    brandLoadError,
-    brandSearch,
-    setBrandSearch,
-    retryBrands,
-  } = usePodBrandTargets(merchantId);
-
-  const visibleBrands = mergeVisibleBrandTargets(brands, state.rules);
+  const brandState = usePodBrandTargets(merchantId);
+  const visibleBrands = mergeVisibleBrandTargets(
+    brandState.brands,
+    state.rules
+  );
   const selectedBrandCount = state.rules.filter(
-    (r) => r.targetType === 'brand' && r.active && r.effect === 'allow'
+    (r) =>
+      r.targetType === 'brand' &&
+      r.active &&
+      r.effect === 'allow' &&
+      r.isTargetValid
   ).length;
   const showEmptyBanner =
     state.settings.masterEnabled && state.settings.activeAllowRuleCount === 0;
@@ -188,10 +187,11 @@ export function PayOnDeliveryQuickCatalogCard({
         </View>
       ) : (
         <View style={{ gap: 10 }}>
-          {(brands.length > 8 || brandSearch.length > 0) && (
+          {(brandState.brands.length > 8 ||
+            brandState.brandSearch.length > 0) && (
             <TextInput
-              value={brandSearch}
-              onChangeText={setBrandSearch}
+              value={brandState.brandSearch}
+              onChangeText={brandState.setBrandSearch}
               placeholder="Filter brands..."
               placeholderTextColor={colors.textSecondary}
               style={[
@@ -205,13 +205,13 @@ export function PayOnDeliveryQuickCatalogCard({
             />
           )}
 
-          {brandLoadError && (
+          {brandState.brandLoadError && (
             <View style={styles.rowBetween}>
               <Text style={{ color: colors.notification, fontSize: 13 }}>
                 Couldn&apos;t load brands.
               </Text>
               <Pressable
-                onPress={retryBrands}
+                onPress={brandState.retryBrands}
                 accessibilityRole="button"
                 style={outlineStyle}
               >
@@ -220,13 +220,13 @@ export function PayOnDeliveryQuickCatalogCard({
             </View>
           )}
 
-          {loadingBrands && visibleBrands.length === 0 ? (
+          {brandState.loadingBrands && visibleBrands.length === 0 ? (
             <ActivityIndicator size="small" color={colors.primary} />
           ) : visibleBrands.length === 0 ? (
-            !brandLoadError && (
+            !brandState.brandLoadError && (
               <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-                {brandSearch
-                  ? `No brands matching "${brandSearch}".`
+                {brandState.brandSearch
+                  ? `No brands matching "${brandState.brandSearch}".`
                   : 'No brands found in your catalog yet.'}
               </Text>
             )

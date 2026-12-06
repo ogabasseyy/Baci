@@ -13,7 +13,7 @@ export const styles = StyleSheet.create({
   },
   modeBtn: {
     flex: 1,
-    minHeight: 38,
+    minHeight: 44,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',

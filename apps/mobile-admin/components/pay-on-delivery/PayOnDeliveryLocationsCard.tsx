@@ -57,11 +57,14 @@ export function PayOnDeliveryLocationsCard({
 
   const activeZones = shippingZones.filter((z) => z.active);
   const subdivisions = getPayOnDeliverySubdivisions(merchantCountryCode);
+  const sortedKey = (items: string[]) => [...items].sort().join(',');
+  const savedKey = (csv: string) =>
+    csv ? csv.split(',').sort().join(',') : '';
   const isDirty =
     mode !== locationMode ||
-    selectedCountries.join(',') !== countriesKey ||
-    selectedZoneIds.join(',') !== zoneIdsKey ||
-    selectedSubdivisions.join(',') !== subdivisionsKey;
+    sortedKey(selectedCountries) !== savedKey(countriesKey) ||
+    sortedKey(selectedZoneIds) !== savedKey(zoneIdsKey) ||
+    sortedKey(selectedSubdivisions) !== savedKey(subdivisionsKey);
   const normalizedSearch = search.trim().toLowerCase();
   const filteredSubdivisions = normalizedSearch
     ? subdivisions.filter((sub) =>

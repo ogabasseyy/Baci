@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-05T23:04:00Z",
-  "source_revision": "f389cdbcd91c3ee08a6bfaf8c4ab1fe3ac9e985d",
-  "evidence_digest": "c523ef751a210b918ea9af31802d75a9829a3a752fe76d29fdfe2497ab048aa5",
-  "claims_digest": "a2d7128814a4d4a293024c8938fd30c931beeb45cc76e41ca20c99f318d9a5ae",
+  "reviewed_at": "2026-12-06T00:30:00Z",
+  "source_revision": "be3dd04acf21e9c9a5f2779060cc812341cfda13",
+  "evidence_digest": "e59262980e5014cd9b42f8ccc6ddcbaf4bad2ed841a71dd0386b6a3aab2d8d88",
+  "claims_digest": "b763b072a15b9c9921e28caea74087e56dc4820570d50681c6f530e0c4f10785",
   "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after the merchant-recorded difference path. No production capability promotion.",
   "capabilities": [
     {
@@ -96,7 +96,7 @@
       "title": "Change items on paid orders",
       "status": "code_evidenced",
       "claim": "Baci implements replacement of items on eligible paid orders in the mobile admin and web dashboard. The merchant-recorded path uses the order ledger across original payment methods, keeps the original payment and records the price difference as cash, bank transfer or POS.",
-      "limitations": "Requires an enabled merchant scenario, settled NGN ledger, reproducible pricing, eligible inventory and staff permission. Refund recording requires refund permission and records money the merchant has already sent. Bank transfer and POS require a reference. A merchant configuration cannot mix merchant-recorded and legacy settlement scenarios. Orders with immutable bank-card offer or RedVault contracts are ineligible. Full-order cancellation after a merchant-recorded difference requires separate handling. Staging rehearsal does not establish availability in production.",
+      "limitations": "Requires an enabled merchant scenario, settled NGN ledger, reproducible pricing, eligible inventory and staff permission. Refund recording requires refund permission and records money the merchant has already sent. Bank transfer and POS require a reference. A merchant configuration cannot mix merchant-recorded and legacy settlement scenarios. Orders with immutable bank-card offer, RedVault, fiscalized FIRS identifiers or static invoice PDFs are ineligible. Full-order cancellation after a merchant-recorded difference requires separate handling. Staging rehearsal does not establish availability in production.",
       "source_refs": [
         "apps/mobile-admin/components/orders/PaidOrderChangeItemsSheet.tsx",
         "apps/web/src/app/dashboard/orders/[orderId]/order-amendment-dialog.tsx",
@@ -111,7 +111,9 @@
         "supabase/migrations/20261205214000_preserve_immutable_financing_and_invoice_tax_bases.sql",
         "supabase/migrations/20261205215000_guard_merchant_recorded_settlement_and_bank_references.sql",
         "supabase/migrations/20261205221600_reject_inconsistent_paid_order_amendment_vat.sql",
-        "supabase/migrations/20261205224000_preserve_exemption_reasons_in_pinned_amendment_tax.sql"
+        "supabase/migrations/20261205224000_preserve_exemption_reasons_in_pinned_amendment_tax.sql",
+        "supabase/migrations/20261205233500_harden_merchant_recorded_amendment_guards.sql",
+        "supabase/migrations/20261205233600_harden_merchant_recorded_amendment_vat_and_documents.sql"
       ]
     },
     {

@@ -234,7 +234,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     if (!state || !merchantId) return;
     Alert.alert(
       'Delete rule',
-      `Remove the ${rule.effect} rule for ${rule.targetLabel || 'All products'}?`,
+      `Remove the ${rule.effect === 'allow' ? 'allow' : 'exclude'} rule for ${rule.targetLabel || 'All products'}?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {

@@ -111,6 +111,36 @@ describe('order GIG shipping API', () => {
     });
   });
 
+  it('strips postalCode, name, and country metadata from preview receiver overrides', async () => {
+    fetchMock.mockResolvedValue(response(quotePayload));
+    await getOrderGiglQuote(
+      'order-1',
+      {
+        address: '100 King Street West',
+        city: 'Toronto',
+        state: 'Ontario',
+        country: 'Canada',
+        countryCode: 'CA',
+        postalCode: 'M5X 1A9',
+        name: 'Delivery Contact',
+        phone: '08012345678',
+      },
+      undefined,
+      true
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      body: JSON.stringify({
+        receiver: {
+          address: '100 King Street West',
+          city: 'Toronto',
+          state: 'Ontario',
+          phone: '08012345678',
+        },
+        preview: true,
+      }),
+    });
+  });
+
   it('marks preview requests so the server can avoid quote mutation', async () => {
     fetchMock.mockResolvedValue(response(quotePayload));
     await getOrderGiglQuote(

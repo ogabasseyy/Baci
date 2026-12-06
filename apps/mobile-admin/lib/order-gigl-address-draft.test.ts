@@ -131,4 +131,31 @@ describe('order-gigl-address-draft', () => {
         applySelectedPlace({}, { ...base, latitude: Number.NaN, longitude: 3 })
     ).toBe(false);
   });
+
+  it('forwards postalCode from a selected place and clears stale postalCode on manual edits', () => {
+    const intl = applySelectedPlace(
+      { ...picked, postalCode: '100001' },
+      {
+        address: '100 King Street West',
+        city: 'Toronto',
+        state: 'Ontario',
+        country: 'Canada',
+        countryCode: 'CA',
+        postalCode: ' M5X 1A9 ',
+      }
+    );
+    expect(intl.postalCode).toBe('M5X 1A9');
+
+    expect(
+      'postalCode' in
+        applySelectedPlace(intl, {
+          address: 'Next',
+          city: 'Toronto',
+          state: 'Ontario',
+        })
+    ).toBe(false);
+    expect('postalCode' in applyAddressField(intl, 'city', 'Ottawa')).toBe(
+      false
+    );
+  });
 });

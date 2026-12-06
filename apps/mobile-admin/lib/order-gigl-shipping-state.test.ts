@@ -138,6 +138,9 @@ describe('order GIG shipping state', () => {
       longitude: 3.3515,
     });
     expect(toCompleteOrderGiglReceiver(draft)).toEqual(draft);
+    expect(
+      toCompleteOrderGiglReceiver({ ...draft, postalCode: ' M5X 1A9 ' })
+    ).toEqual({ ...draft, postalCode: 'M5X 1A9' });
   });
 
   it('rejects incomplete or non-finite coordinate pairs', () => {

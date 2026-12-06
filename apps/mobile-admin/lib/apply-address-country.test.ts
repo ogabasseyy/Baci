@@ -5,6 +5,7 @@ const picked = {
   address: '12 Allen',
   city: 'Ikeja',
   state: 'Lagos',
+  postalCode: '100001',
   latitude: 6.6,
   longitude: 3.35,
 };

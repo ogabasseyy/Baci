@@ -21,6 +21,7 @@ export function applyAddressCountry(
   const {
     latitude: _lat,
     longitude: _lng,
+    postalCode: _postalCode,
     country: _country,
     countryCode: _countryCode,
     ...rest

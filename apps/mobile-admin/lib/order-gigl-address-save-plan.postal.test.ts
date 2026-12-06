@@ -211,4 +211,84 @@ describe('planOrderGiglAddressSave postal code and country transitions', () => {
       },
     });
   });
+
+  it('saves incoming postalCode from a selected international place and drops postal_code', () => {
+    expect(
+      planOrderGiglAddressSave(
+        {
+          customer_name: 'Ada',
+          shipping_address: {
+            ...storedAddress,
+            postalCode: '100001',
+            postal_code: '100001',
+          },
+        },
+        {
+          ...receiver,
+          address: '100 King Street West',
+          city: 'Toronto',
+          state: 'Ontario',
+          country: 'Canada',
+          countryCode: 'CA',
+          postalCode: 'M5X 1A9',
+          latitude: 43.65,
+          longitude: -79.38,
+        }
+      )
+    ).toEqual({
+      kind: 'save',
+      shippingAddress: {
+        address: '100 King Street West',
+        city: 'Toronto',
+        country: 'Canada',
+        countryCode: 'CA',
+        latitude: 43.65,
+        longitude: -79.38,
+        name: 'Ada',
+        phone: '08012345678',
+        postalCode: 'M5X 1A9',
+        state: 'Ontario',
+      },
+    });
+  });
+
+  it('saves a newly supplied postalCode on an address that lacked one', () => {
+    expect(
+      planOrderGiglAddressSave(
+        {
+          customer_name: 'Ada',
+          shipping_address: {
+            address: '10 Downing St',
+            city: 'London',
+            state: 'England',
+            country: 'United Kingdom',
+            countryCode: 'GB',
+            name: 'Ada',
+            phone: '08012345678',
+          },
+        },
+        {
+          address: '10 Downing St',
+          city: 'London',
+          state: 'England',
+          country: 'United Kingdom',
+          countryCode: 'GB',
+          postalCode: 'SW1A 2AA',
+          phone: '08012345678',
+        }
+      )
+    ).toEqual({
+      kind: 'save',
+      shippingAddress: {
+        address: '10 Downing St',
+        city: 'London',
+        state: 'England',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        name: 'Ada',
+        phone: '08012345678',
+        postalCode: 'SW1A 2AA',
+      },
+    });
+  });
 });

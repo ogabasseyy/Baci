@@ -59,6 +59,41 @@ vi.mock('react-native-google-places-autocomplete', () => ({
       >
         Select pin
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          onPress(
+            { description: '10 Downing St, London' },
+            {
+              address_components: [
+                {
+                  long_name: 'London',
+                  short_name: 'London',
+                  types: ['postal_town'],
+                },
+                {
+                  long_name: 'England',
+                  short_name: 'England',
+                  types: ['administrative_area_level_1'],
+                },
+                {
+                  long_name: 'United Kingdom',
+                  short_name: 'GB',
+                  types: ['country'],
+                },
+                {
+                  long_name: 'SW1A 2AA',
+                  short_name: 'SW1A 2AA',
+                  types: ['postal_code'],
+                },
+              ],
+              geometry: { location: { lat: 51.5, lng: -0.12 } },
+            }
+          )
+        }
+      >
+        Select international pin
+      </button>
     </>
   ),
 }));
@@ -99,9 +134,22 @@ describe('CheckoutRecoveryAddressInput', () => {
       address: 'Selected',
       city: 'Ikeja',
       state: 'Lagos',
+      country: 'Nigeria',
       countryCode: 'NG',
+      postalCode: '',
       latitude: '6',
       longitude: '3',
+    });
+    fireEvent.click(screen.getByText('Select international pin'));
+    expect(select).toHaveBeenLastCalledWith({
+      address: '10 Downing St, London',
+      city: 'London',
+      state: 'England',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+      postalCode: 'SW1A 2AA',
+      latitude: '51.5',
+      longitude: '-0.12',
     });
     vi.unstubAllEnvs();
   });

@@ -202,12 +202,14 @@ export function ShipmentFlowGiglAddress({
               const country =
                 place.country?.trim() ||
                 (countryCode === 'NG' ? 'Nigeria' : '');
+              const postalCode = place.postalCode?.trim();
               onPlaceSelect({
                 address: place.address,
                 city: place.city,
                 state: place.state,
                 countryCode: countryCode || undefined,
                 country: country || undefined,
+                ...(postalCode ? { postalCode } : {}),
                 latitude: hasPin ? latitude : undefined,
                 longitude: hasPin ? longitude : undefined,
               });

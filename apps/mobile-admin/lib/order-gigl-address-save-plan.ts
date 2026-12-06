@@ -186,7 +186,15 @@ export function planOrderGiglAddressSave(
     nextCountry,
     nextCode
   );
-  if (destinationChanged || countryChanged) {
+  const storedPostalCode = trimmed(stored.postalCode ?? stored.postal_code);
+  const nextPostalCode = sanitizeText(receiver.postalCode ?? '', 30);
+  if (nextPostalCode) {
+    if (nextPostalCode !== storedPostalCode || 'postal_code' in next) {
+      next.postalCode = nextPostalCode;
+      delete next.postal_code;
+      changed = true;
+    }
+  } else if (destinationChanged || countryChanged) {
     if ('postalCode' in next) {
       delete next.postalCode;
       changed = true;

@@ -24,7 +24,12 @@ export function applyAddressField(
   ) {
     return { ...draft, address: value };
   }
-  const { latitude: _lat, longitude: _lng, ...rest } = draft;
+  const {
+    latitude: _lat,
+    longitude: _lng,
+    postalCode: _postalCode,
+    ...rest
+  } = draft;
   if (field === 'address') {
     return { ...rest, address: value, city: '', state: '' };
   }
@@ -41,6 +46,7 @@ export function applySelectedPlace(
   const {
     latitude: _lat,
     longitude: _lng,
+    postalCode: _postalCode,
     country: _country,
     countryCode: _countryCode,
     ...restWithoutCountry
@@ -65,6 +71,9 @@ export function applySelectedPlace(
     ...(place.country?.trim() ? { country: place.country.trim() } : {}),
     ...(place.countryCode?.trim()
       ? { countryCode: place.countryCode.trim().toUpperCase() }
+      : {}),
+    ...(place.postalCode?.trim()
+      ? { postalCode: place.postalCode.trim() }
       : {}),
     ...(place.name?.trim() ? { name: place.name.trim() } : {}),
     ...(place.phone?.trim() ? { phone: place.phone.trim() } : {}),

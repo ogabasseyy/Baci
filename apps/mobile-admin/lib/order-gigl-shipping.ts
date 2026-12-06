@@ -72,6 +72,7 @@ export interface OrderGiglReceiver {
   state?: string;
   country?: string;
   countryCode?: string;
+  postalCode?: string;
   phone: string;
   latitude?: number;
   longitude?: number;
@@ -84,6 +85,7 @@ export interface OrderGiglSelectedPlace {
   state: string;
   country?: string;
   countryCode?: string;
+  postalCode?: string;
   phone?: string;
   latitude?: number;
   longitude?: number;
@@ -138,6 +140,7 @@ export async function getOrderGiglQuote(
     name: _name,
     country: _country,
     countryCode: _countryCode,
+    postalCode: _postalCode,
     ...routingAddress
   } = receiver ?? {};
   const response = await createAuthenticatedFetch(

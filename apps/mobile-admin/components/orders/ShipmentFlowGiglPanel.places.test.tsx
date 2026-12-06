@@ -86,6 +86,41 @@ vi.mock('react-native-google-places-autocomplete', () => ({
       >
         Pick place with malformed details
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          onPress(
+            { description: '100 King Street West, Toronto' },
+            {
+              address_components: [
+                {
+                  long_name: 'Toronto',
+                  short_name: 'Toronto',
+                  types: ['locality'],
+                },
+                {
+                  long_name: 'Ontario',
+                  short_name: 'ON',
+                  types: ['administrative_area_level_1'],
+                },
+                {
+                  long_name: 'Canada',
+                  short_name: 'CA',
+                  types: ['country'],
+                },
+                {
+                  long_name: 'M5X 1A9',
+                  short_name: 'M5X 1A9',
+                  types: ['postal_code'],
+                },
+              ],
+              geometry: { location: { lat: 43.65, lng: -79.38 } },
+            }
+          )
+        }
+      >
+        Pick international place
+      </button>
     </>
   ),
 }));
@@ -448,6 +483,22 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       countryCode: undefined,
       latitude: undefined,
       longitude: undefined,
+    });
+  });
+
+  it('forwards postalCode from international Places details', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
+    render(<ShipmentFlowGiglPanel {...props} />);
+    fireEvent.click(screen.getByText('Pick international place'));
+    expect(props.onPlaceSelect).toHaveBeenCalledWith({
+      address: '100 King Street West, Toronto',
+      city: 'Toronto',
+      state: 'Ontario',
+      country: 'Canada',
+      countryCode: 'CA',
+      postalCode: 'M5X 1A9',
+      latitude: 43.65,
+      longitude: -79.38,
     });
   });
 });

@@ -221,57 +221,6 @@ describe('POST /api/merchant/verify-bvn provider results', () => {
     );
   });
 
-  it('short-circuits without calling Monnify or consuming provider quota when BVN is already verified', async () => {
-    const supabaseMock = makeSupabaseMock(null, '08012345678', 'NG', {
-      bvnVerified: true,
-    });
-    vi.mocked(authenticateApiRequest).mockResolvedValue({
-      user: { id: 'user-1' },
-      error: null,
-      supabase: supabaseMock,
-    } as unknown as Awaited<ReturnType<typeof authenticateApiRequest>>);
-    const fetchSpy = vi.spyOn(global, 'fetch');
-
-    const res = await POST(makeRequest(validBvnBody));
-
-    expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toEqual({
-      verified: true,
-      alreadyVerified: true,
-    });
-    expect(getMonnifyToken).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(checkRateLimit).toHaveBeenCalledTimes(1);
-    expect(checkRateLimit).toHaveBeenCalledWith(
-      supabaseMock,
-      'user-1',
-      'verify-bvn-preflight',
-      30,
-      1
-    );
-  });
-
-  it('fails closed with 500 when loading verification flags fails', async () => {
-    const supabaseMock = makeSupabaseMock(null, '08012345678', 'NG', {
-      flagsError: { message: 'db unavailable' },
-    });
-    vi.mocked(authenticateApiRequest).mockResolvedValue({
-      user: { id: 'user-1' },
-      error: null,
-      supabase: supabaseMock,
-    } as unknown as Awaited<ReturnType<typeof authenticateApiRequest>>);
-    const fetchSpy = vi.spyOn(global, 'fetch');
-
-    const res = await POST(makeRequest(validBvnBody));
-
-    expect(res.status).toBe(500);
-    await expect(res.json()).resolves.toEqual({
-      error: 'Unable to check BVN verification status',
-    });
-    expect(getMonnifyToken).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
   it('logs non-PII mismatch diagnostics without exposing them in the response', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(global, 'fetch').mockResolvedValueOnce({

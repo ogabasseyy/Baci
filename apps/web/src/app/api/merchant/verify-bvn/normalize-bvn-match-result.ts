@@ -34,18 +34,23 @@ function getMatchStatus(value: unknown): BvnMatchStatus | null {
 }
 
 function parseMatchPercentage(value: unknown): number | null {
+  let parsed: number | null = null;
+
   if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null;
-  }
-
-  if (typeof value === 'string') {
+    parsed = Number.isFinite(value) ? value : null;
+  } else if (typeof value === 'string') {
     const cleaned = value.trim().replace(/%$/, '').trim();
-    if (!cleaned) return null;
-    const parsed = Number(cleaned);
-    return Number.isFinite(parsed) ? parsed : null;
+    if (cleaned) {
+      const candidate = Number(cleaned);
+      parsed = Number.isFinite(candidate) ? candidate : null;
+    }
   }
 
-  return null;
+  if (parsed === null || parsed < 0 || parsed > 100) {
+    return null;
+  }
+
+  return parsed;
 }
 
 export function analyzeBvnMatchResult(

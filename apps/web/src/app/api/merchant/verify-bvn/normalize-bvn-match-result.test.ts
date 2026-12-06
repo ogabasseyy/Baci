@@ -110,17 +110,34 @@ describe('normalizeBvnMatchResult', () => {
     ).toEqual({ verified: true });
   });
 
-  it('rejects PARTIAL_MATCH on name when matchPercentage is below 60, missing, or non-numeric', () => {
-    for (const matchPercentage of [59, undefined, 'invalid']) {
-      expect(
-        normalizeBvnMatchResult({
-          responseBody: {
-            name: { matchStatus: 'PARTIAL_MATCH', matchPercentage },
-            dateOfBirth: 'FULL_MATCH',
-            mobileNo: 'FULL_MATCH',
-          },
-        })
-      ).toEqual({ verified: false, mismatchFields: ['name'] });
+  it('rejects PARTIAL_MATCH on name when matchPercentage is below 60, out of 0-100 range, missing, or non-numeric', () => {
+    for (const matchPercentage of [
+      -5,
+      59,
+      101,
+      1000,
+      '150%',
+      undefined,
+      'invalid',
+    ]) {
+      const analyzed = analyzeBvnMatchResult({
+        responseBody: {
+          name: { matchStatus: 'PARTIAL_MATCH', matchPercentage },
+          dateOfBirth: 'FULL_MATCH',
+          mobileNo: 'FULL_MATCH',
+        },
+      });
+      expect(analyzed?.result).toEqual({
+        verified: false,
+        mismatchFields: ['name'],
+      });
+      if (
+        typeof matchPercentage !== 'number' ||
+        matchPercentage < 0 ||
+        matchPercentage > 100
+      ) {
+        expect(analyzed?.diagnostics?.nameMatchPercentage).toBeNull();
+      }
     }
   });
 

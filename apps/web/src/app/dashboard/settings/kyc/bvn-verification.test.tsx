@@ -223,4 +223,71 @@ describe('BvnVerification', () => {
     await user.click(submitButton);
     await waitFor(() => expect(mockFetchWithCsrf).toHaveBeenCalledTimes(2));
   });
+
+  it('clears the displayed mismatch alert when editing a field', async () => {
+    const user = userEvent.setup();
+    mockFetchWithCsrf.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({ verified: false, mismatchFields: ['name'] }),
+    });
+    render(
+      <BvnVerification
+        {...baseProps}
+        prefillBvn="22345678901"
+        prefillDateOfBirth="1985-12-01"
+        prefillFirstName="John"
+        prefillLastName="Smith"
+        prefillPhone="08012345678"
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /verify bvn/i }));
+    const mismatchText =
+      "Your name doesn't match BVN records. Include your middle name if it appears on your BVN.";
+    expect(await screen.findByText(mismatchText)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/middle name/i), 'Emeka');
+    expect(screen.queryByText(mismatchText)).not.toBeInTheDocument();
+  });
+
+  it('keeps unreadable HTTP 200 JSON responses retryable without recording a failed signature', async () => {
+    const user = userEvent.setup();
+    mockFetchWithCsrf
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(new SyntaxError('Unexpected end of JSON')),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ verified: true }),
+      });
+
+    render(
+      <BvnVerification
+        {...baseProps}
+        prefillBvn="22345678901"
+        prefillDateOfBirth="1985-12-01"
+        prefillFirstName="John"
+        prefillLastName="Smith"
+        prefillPhone="08012345678"
+      />
+    );
+
+    const submitButton = screen.getByRole('button', { name: /verify bvn/i });
+    await user.click(submitButton);
+    await waitFor(() => expect(mockFetchWithCsrf).toHaveBeenCalledTimes(1));
+    expect(mockToast).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        variant: 'destructive',
+        description: 'Network error. Please try again.',
+      })
+    );
+
+    await user.click(submitButton);
+    await waitFor(() => expect(mockFetchWithCsrf).toHaveBeenCalledTimes(2));
+  });
 });

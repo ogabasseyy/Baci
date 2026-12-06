@@ -120,7 +120,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ verified: true, alreadyVerified: true });
   }
 
-  const monnifyDateOfBirth = formatDateOfBirthForMonnify(dateOfBirth);
   let effectiveMobileNo = mobileNo?.trim() ?? '';
 
   if (!effectiveMobileNo) {
@@ -137,6 +136,8 @@ export async function POST(request: NextRequest) {
   const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ');
 
   try {
+    const monnifyDateOfBirth = formatDateOfBirthForMonnify(dateOfBirth);
+
     const providerRateLimitError = await getVerificationRateLimitError(
       auth.supabase,
       auth.user.id,

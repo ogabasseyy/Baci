@@ -3,6 +3,7 @@ import {
   applyAddressCountry,
   type OrderGiglSelectedCountry,
 } from '@/lib/apply-address-country';
+import { hasExplicitForeignCountry } from '@/lib/has-explicit-foreign-country';
 import { isNigerianState } from '@/lib/is-nigerian-state';
 import {
   applyAddressField,
@@ -57,6 +58,9 @@ export function useOrderGiglAddressEditor({
     countryUnconfirmedRef.current = value;
     setCountryUnconfirmed(value);
   };
+  const hasForeignContext = () =>
+    hasExplicitForeignCountry(initialAddressRef.current) ||
+    hasExplicitForeignCountry(addressRef.current);
   const reset = () => {
     editingAddressRef.current = false;
     setUnconfirmedCountry(false);
@@ -85,7 +89,7 @@ export function useOrderGiglAddressEditor({
     ]);
   };
   const updateAddressField = (field: OrderGiglMissingField, value: string) => {
-    if (field === 'state' && isNigerianState(value)) {
+    if (field === 'state' && isNigerianState(value) && !hasForeignContext()) {
       setUnconfirmedCountry(false);
     }
     editDraft((draft) => applyAddressField(draft, field, value));
@@ -98,10 +102,9 @@ export function useOrderGiglAddressEditor({
     editDraft((draft) => applyAddressCountry(draft, country));
   };
   const selectAddressPlace = (place: OrderGiglSelectedPlace) => {
+    const missingCountry = !place.country?.trim() && !place.countryCode?.trim();
     const unconfirmed =
-      !place.country?.trim() &&
-      !place.countryCode?.trim() &&
-      !isNigerianState(place.state);
+      missingCountry && (hasForeignContext() || !isNigerianState(place.state));
     setUnconfirmedCountry(unconfirmed);
     editDraft((draft) => applySelectedPlace(draft, place));
     if (!unconfirmed && getOrderGiglReceiverPin(addressRef.current)) {

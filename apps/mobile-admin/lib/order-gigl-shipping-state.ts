@@ -148,7 +148,7 @@ export function getOrderGiglAddressSaveError(
   countryUnconfirmed = false
 ) {
   if (countryUnconfirmed) {
-    return 'Select a shipping country, pick a place with a country, or enter a Nigerian state to get a quote.';
+    return 'Select a shipping country or pick a place with a country to get a quote.';
   }
   if (toCompleteOrderGiglReceiver(draft)) return null;
 

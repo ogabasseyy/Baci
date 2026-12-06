@@ -127,3 +127,50 @@ it('flags places missing country outside Nigerian states until confirmed', () =>
   });
   expect(result.current.addressDraft.latitude).toBeUndefined();
 });
+
+it('requires country confirmation for a countryless Nigerian-state place when foreign metadata was stored', () => {
+  const { result } = renderHook(() =>
+    useOrderGiglAddressEditor({
+      initialAddress: {
+        address: '10 High St',
+        city: 'Lagos',
+        state: 'Lagos',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        phone: '08012345678',
+      },
+      orderId: 'order-1',
+      preview: false,
+      invalidateQuote: vi.fn(),
+    })
+  );
+
+  act(() => {
+    result.current.begin();
+    result.current.selectAddressPlace({
+      address: '12 Allen Avenue',
+      city: 'Ikeja',
+      state: 'Lagos',
+      latitude: 6.6,
+      longitude: 3.35,
+    });
+  });
+
+  expect(result.current.countryUnconfirmed).toBe(true);
+  expect(result.current.getSaveError()).toBe(
+    'Select a shipping country or pick a place with a country to get a quote.'
+  );
+
+  act(() => result.current.updateAddressField('state', 'Lagos'));
+  expect(result.current.countryUnconfirmed).toBe(true);
+
+  act(() =>
+    result.current.selectAddressCountry({ code: 'NG', name: 'Nigeria' })
+  );
+  expect(result.current.countryUnconfirmed).toBe(false);
+  expect(result.current.getSaveError()).toBeNull();
+  expect(result.current.addressDraft).toMatchObject({
+    country: 'Nigeria',
+    countryCode: 'NG',
+  });
+});

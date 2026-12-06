@@ -21,7 +21,7 @@ export interface NegotiationCardRequest {
   customer_id: string | null;
   type: 'single' | 'total';
   status: NegotiationStatus;
-  offered_price: number;
+  offered_price: number | null;
   current_price: number | null;
   item_info: NegotiationItemInfo | null;
   cart_snapshot: NegotiationCartLine[] | null;
@@ -149,10 +149,13 @@ export function NegotiationCard({
             Offered
           </Text>
           <Text style={[styles.newPrice, { color: colors.primary }]}>
-            {formatNegotiationPrice(item.offered_price, currency)}
+            {item.offered_price == null
+              ? 'Amount unavailable'
+              : formatNegotiationPrice(item.offered_price, currency)}
           </Text>
         </View>
         {item.current_price != null &&
+          item.offered_price != null &&
           item.current_price > 0 &&
           item.offered_price < item.current_price && (
             <View style={styles.savingsBadge}>
@@ -193,7 +196,9 @@ export function NegotiationCard({
       ) : null}
 
       <Text style={[styles.label, { color: colors.textSecondary }]}>
-        Customer
+        {item.customer_name && !item.customer_id
+          ? 'Name matched by guest email'
+          : 'Customer'}
       </Text>
       <Text style={[styles.itemName, { color: colors.text }]}>
         {item.customer_name || 'Name not available'}

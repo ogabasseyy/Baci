@@ -60,6 +60,12 @@ function guestEmailPattern(emails: string[]): string {
   return `^(${escaped.join('|')})$`;
 }
 
+function readAmount(value: unknown): number | null {
+  const amount =
+    typeof value === 'string' && value.trim() ? Number(value) : value;
+  return typeof amount === 'number' && Number.isFinite(amount) ? amount : null;
+}
+
 // Module-scope helpers keep try/throw out of the component body so React
 // Compiler can memoize the screen (try/finally + throw-in-try are bailouts).
 export async function loadNegotiationRequests(
@@ -138,6 +144,8 @@ export async function loadNegotiationRequests(
     // cart_snapshot is arbitrary client-supplied JSONB; coerce anything that
     // isn't an array to null so one malformed row can't crash the list on .map.
     cart_snapshot: Array.isArray(row.cart_snapshot) ? row.cart_snapshot : null,
-    current_price: row.item_info?.current_price ?? null,
+    offered_price: readAmount(row.offered_price),
+    counter_offer: readAmount(row.counter_offer),
+    current_price: readAmount(row.item_info?.current_price),
   })) as NegotiationCardRequest[];
 }

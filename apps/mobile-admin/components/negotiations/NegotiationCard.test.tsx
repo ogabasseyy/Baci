@@ -138,6 +138,19 @@ describe('NegotiationCard', () => {
     expect(screen.getByText('Name not available')).toBeInTheDocument();
   });
 
+  it('labels a guest email match and shows when the offer amount is unavailable', () => {
+    renderCard({
+      ...baseItem,
+      customer_id: null,
+      customer_name: 'Chidi Okeke',
+      offered_price: null,
+    });
+
+    expect(screen.getByText('Name matched by guest email')).toBeInTheDocument();
+    expect(screen.getByText('Chidi Okeke')).toBeInTheDocument();
+    expect(screen.getByText('Amount unavailable')).toBeInTheDocument();
+  });
+
   it('renders variant metadata and opens evidence/contact actions', () => {
     const onOpenEvidence = vi.fn();
     const onOpenExternalUrl = vi.fn();

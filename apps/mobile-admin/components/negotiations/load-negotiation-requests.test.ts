@@ -82,6 +82,33 @@ describe('loadNegotiationRequests', () => {
     expect(from).toHaveBeenCalledTimes(1);
   });
 
+  it('normalizes numeric strings and leaves missing or invalid prices unavailable', async () => {
+    results.push({
+      data: [
+        {
+          offered_price: '8500.50',
+          counter_offer: '9000.25',
+          item_info: { current_price: '10000.00' },
+        },
+        { offered_price: 'invalid', counter_offer: null },
+      ],
+      error: null,
+    });
+
+    const rows = await loadNegotiationRequests('merchant-1');
+
+    expect(
+      rows.map(({ offered_price, counter_offer, current_price }) => ({
+        offered_price,
+        counter_offer,
+        current_price,
+      }))
+    ).toEqual([
+      { offered_price: 8500.5, counter_offer: 9000.25, current_price: 10000 },
+      { offered_price: null, counter_offer: null, current_price: null },
+    ]);
+  });
+
   it('finds a known guest name by email within the same merchant', async () => {
     results.push(
       {

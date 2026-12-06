@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type HookInput = Parameters<typeof useOrderDetailsGiglShipping>[0];
@@ -278,6 +278,70 @@ describe('useOrderDetailsGiglShipping', () => {
     );
     expect(shipping.selectAddressPlace).not.toHaveBeenCalled();
     expect(shipping.saveAddressAndRequestQuote).not.toHaveBeenCalled();
+  });
+
+  it('tracks isConfirmingSavedAddress while confirmSavedAddress awaits quote save', async () => {
+    let resolveSave!: () => void;
+    const savedAddress = {
+      address: '12 Example Road',
+      city: 'Port Harcourt',
+      state: 'Rivers',
+      country: 'Nigeria',
+      countryCode: 'NG',
+      phone: '08020000000',
+    };
+    const saveAddressAndRequestQuote = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+    savedAddressHook.mockReturnValue({
+      address: savedAddress,
+      isLoading: false,
+    });
+    savedPreviewHook.mockReturnValue({
+      quote: { id: 'preview-1', price: 5000 },
+      isLoading: false,
+    });
+    shippingHook.mockReturnValue({
+      addressDraft: {},
+      missingFields: [],
+      beginAddressEdit: vi.fn(),
+      saveAddressAndRequestQuote,
+      selectAddressPlace: vi.fn(),
+    });
+
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant(),
+        order: buildOrder({
+          shipping_status: 'processing',
+          customer_id: 'cust-1',
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(result.current.giglShipping?.isConfirmingSavedAddress).toBe(false);
+    const confirmSavedAddress =
+      result.current.giglShipping?.confirmSavedAddress;
+    if (!confirmSavedAddress) throw new Error('Expected confirmSavedAddress');
+    let pending: Promise<unknown> | undefined;
+    await act(async () => {
+      pending = confirmSavedAddress();
+    });
+    expect(result.current.giglShipping?.isConfirmingSavedAddress).toBe(true);
+    await act(async () => {
+      resolveSave();
+      await pending;
+    });
+    expect(result.current.giglShipping?.isConfirmingSavedAddress).toBe(false);
   });
 
   it('shows the read-only saved-address price even when Self Fulfill is selected', () => {

@@ -66,9 +66,15 @@ export function ShipmentFlowSheet({
     step === 'method' &&
     (recoveryRequired ? selectedMode === 'provider' : recoveryBlocking);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [confirmingSavedAddress, setConfirmingSavedAddress] = useState(false);
   const isBusy =
     isSubmitting ||
     recoveryBusy ||
+    confirmingSavedAddress ||
+    Boolean(giglShipping?.isConfirmingSavedAddress) ||
+    (selectedMode === 'provider' &&
+      Boolean(giglShipping?.confirmSavedAddress) &&
+      giglShipping?.state === 'loading') ||
     externalWaybill?.state === 'checking' ||
     externalWaybill?.state === 'linking';
   const [activeScanField, setActiveScanField] = useState<
@@ -133,7 +139,12 @@ export function ShipmentFlowSheet({
     // fresh bound quote; booking still runs ensureFreshQuoteForConfirmation()
     // on the next press of the primary button.
     if (selectedMode === 'provider' && giglShipping?.confirmSavedAddress) {
-      await giglShipping.confirmSavedAddress();
+      setConfirmingSavedAddress(true);
+      try {
+        await giglShipping.confirmSavedAddress();
+      } finally {
+        setConfirmingSavedAddress(false);
+      }
       return;
     }
     if (

@@ -10,9 +10,9 @@ export const defaultSavedDeliveryAddressSchema = z.object({
   address: z.string().trim().min(1),
   city: z.string().nullish(),
   state: z.string().nullish(),
-  country: z.string().nullish(),
-  country_code: z.string().nullish(),
-  postal_code: z.string().nullish(),
+  country: optionalString,
+  country_code: optionalString,
+  postal_code: optionalString,
   full_name: optionalString,
   phone: optionalString,
 });

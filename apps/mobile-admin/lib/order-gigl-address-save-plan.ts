@@ -1,4 +1,9 @@
-import { getLocationStateAliasCandidates, NIGERIAN_STATES } from '@baci/shared';
+import {
+  canEditOrderGiglAddress,
+  type OrderGiglStoredAddressSource,
+} from './can-edit-order-gigl-address';
+import { hasExplicitForeignCountry } from './has-explicit-foreign-country';
+import { isNigerianState } from './is-nigerian-state';
 import type { OrderGiglReceiver } from './order-gigl-shipping';
 import {
   sanitizeAddress,
@@ -7,26 +12,7 @@ import {
   sanitizeText,
 } from './sanitize';
 
-export interface OrderGiglStoredAddressSource {
-  customer_name?: string | null;
-  customer_phone?: string | null;
-  selected_quote_id?: string | null;
-  shipment_id?: string | null;
-  shipping_address?: unknown;
-  shipping_funding_source?: string | null;
-  tracking_number?: string | null;
-}
-
-export function canEditOrderGiglAddress(order?: OrderGiglStoredAddressSource) {
-  return Boolean(
-    order &&
-      !order.shipment_id &&
-      !order.tracking_number &&
-      order.shipping_funding_source !== 'customer_checkout' &&
-      (!order.selected_quote_id ||
-        order.shipping_funding_source === 'merchant_wallet')
-  );
-}
+export type { OrderGiglStoredAddressSource } from './can-edit-order-gigl-address';
 
 export type OrderGiglAddressSavePlan =
   | { kind: 'unchanged' }
@@ -44,34 +30,6 @@ const SANITIZERS: Record<ReceiverTextField, (value: string) => string> = {
 
 function trimmed(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
-}
-
-export function hasExplicitForeignCountry(value: unknown) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return [record.country, record.countryCode, record.country_code].some(
-    (entry) => {
-      const normalized = trimmed(entry).toLowerCase();
-      return (
-        Boolean(normalized) && !['ng', 'nga', 'nigeria'].includes(normalized)
-      );
-    }
-  );
-}
-
-export function isNigerianState(state: unknown) {
-  const normalized = trimmed(state);
-  if (!normalized) return false;
-  const aliases = getLocationStateAliasCandidates(normalized).map((value) =>
-    value.toLowerCase()
-  );
-  return NIGERIAN_STATES.some(
-    ({ code, name }) =>
-      aliases.includes(code.toLowerCase()) ||
-      aliases.includes(name.toLowerCase())
-  );
 }
 
 function coordinate(value: unknown, limit: number) {

@@ -743,4 +743,66 @@ describe('ShipmentFlowSheet', () => {
     expect(defaultProps.onContinueFromMethod).not.toHaveBeenCalled();
     expect(defaultProps.onClose).not.toHaveBeenCalled();
   });
+
+  it('blocks closing and stepping back while confirming a saved delivery address', async () => {
+    let resolveConfirm!: () => void;
+    const confirmSavedAddress = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveConfirm = resolve;
+        })
+    );
+    const onClose = vi.fn();
+    const onStepBack = vi.fn();
+    render(
+      <ShipmentFlowSheet
+        {...defaultProps}
+        step="method"
+        selectedMode="provider"
+        onClose={onClose}
+        onStepBack={onStepBack}
+        giglShipping={{
+          addressDraft: {},
+          missingFields: [],
+          state: 'ready',
+          quote: null,
+          quoteIsPreview: false,
+          error: null,
+          fundingAccount: null,
+          wallet: null,
+          beginAddressEdit: undefined,
+          confirmSavedAddress,
+          ensureFreshQuoteForConfirmation: vi.fn().mockResolvedValue(true),
+          saveAddressAndRequestQuote: vi.fn(),
+          refreshBalance: vi.fn(),
+          refreshFundingAccount: vi.fn(),
+          requestQuote: vi.fn(),
+          reset: vi.fn(),
+          startFunding: vi.fn(),
+          startTransferPoll: vi.fn(),
+          updateAddressField: vi.fn(),
+          selectAddressPlace: vi.fn(),
+        }}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm delivery address' })
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cancel shipment flow' })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onStepBack).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveConfirm();
+      await Promise.resolve();
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cancel shipment flow' })
+    );
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

@@ -587,3 +587,26 @@ it('routes eligible checkout quote rejection through the controller without wall
     )
   ).resolves.toBeUndefined();
 });
+
+it('keeps back navigation enabled while shipment flow is idle', async () => {
+  const { useOrderDetailsBackHandler } = await import(
+    '@/hooks/useOrderDetailsBackHandler'
+  );
+  orderState.current = {
+    id: 'order',
+    merchant_id: 'merchant',
+    payment_status: 'paid',
+    shipping_status: 'processing',
+  };
+  merchantState.current = {
+    id: 'merchant',
+    user_id: 'owner',
+    country: 'NG',
+    payout_currency: 'NGN',
+  };
+  authState.user = { id: 'owner' };
+  renderHook(() => useOrderDetailsController());
+  expect(useOrderDetailsBackHandler).toHaveBeenLastCalledWith(
+    expect.objectContaining({ isShipmentSubmitting: false })
+  );
+});

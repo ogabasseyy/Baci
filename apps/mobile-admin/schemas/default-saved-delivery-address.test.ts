@@ -23,6 +23,29 @@ describe('defaultSavedDeliveryAddressSchema', () => {
     });
   });
 
+  it('ignores non-string optional country and postal metadata instead of rejecting valid addresses', () => {
+    expect(
+      defaultSavedDeliveryAddressSchema.safeParse({
+        address: 'Plot 14',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 123,
+        country_code: null,
+        postal_code: 100001,
+      })
+    ).toMatchObject({
+      success: true,
+      data: {
+        address: 'Plot 14',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: undefined,
+        country_code: undefined,
+        postal_code: undefined,
+      },
+    });
+  });
+
   it.each([
     { address: ' ' },
     { address: 'Plot 14', is_default: 'yes' },

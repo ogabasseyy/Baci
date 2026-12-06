@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { canEditOrderGiglAddress } from '@/lib/order-gigl-address-save-plan';
+import { canEditOrderGiglAddress } from '@/lib/can-edit-order-gigl-address';
 import {
   OrderGiglFundingPoller,
   type OrderGiglPollContext,

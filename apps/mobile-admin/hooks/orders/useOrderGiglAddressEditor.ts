@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { isNigerianState } from '@/lib/is-nigerian-state';
 import {
   applyAddressField,
   applySelectedPlace,
   type DraftEdit,
 } from '@/lib/order-gigl-address-draft';
-import { isNigerianState } from '@/lib/order-gigl-address-save-plan';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,

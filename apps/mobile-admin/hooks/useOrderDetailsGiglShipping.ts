@@ -1,14 +1,13 @@
 import { isValidNigerianPhone, type Order } from '@baci/shared';
+import { useState } from 'react';
 import type { ShipmentFlowGiglShipping } from '@/components/orders/ShipmentFlowGiglMethod';
 import { useGiglSavedAddressPreview } from '@/hooks/orders/useGiglSavedAddressPreview';
 import { useGiglSavedDeliveryAddress } from '@/hooks/orders/useGiglSavedDeliveryAddress';
 import { useOrderGiglPreviewPrefetch } from '@/hooks/orders/useOrderGiglPreviewPrefetch';
 import { useOrderGiglShipping } from '@/hooks/orders/useOrderGiglShipping';
 import type { Merchant } from '@/hooks/useMerchant';
-import {
-  canEditOrderGiglAddress,
-  hasExplicitForeignCountry,
-} from '@/lib/order-gigl-address-save-plan';
+import { canEditOrderGiglAddress } from '@/lib/can-edit-order-gigl-address';
+import { hasExplicitForeignCountry } from '@/lib/has-explicit-foreign-country';
 import { toCompleteOrderGiglReceiver } from '@/lib/order-gigl-shipping-state';
 import { getOrderGiglShippingVisibility } from '@/lib/order-gigl-shipping-visibility';
 import {
@@ -49,6 +48,8 @@ export function useOrderDetailsGiglShipping({
     order,
     userId,
   });
+  const [isConfirmingSavedAddress, setIsConfirmingSavedAddress] =
+    useState(false);
   const walletFlowApplicable =
     isMerchantOwner &&
     giglEligible &&
@@ -64,7 +65,9 @@ export function useOrderDetailsGiglShipping({
   const initialAddress = order ? getOrderGiglInitialAddress(order) : undefined;
   const giglShippingState = useOrderGiglShipping({
     enabled:
-      walletFlowApplicable && showShipmentFlow && shipmentFlowStep === 'method',
+      walletFlowApplicable &&
+      (showShipmentFlow || isConfirmingSavedAddress) &&
+      shipmentFlowStep === 'method',
     initialAddress,
     orderId: order?.id ?? '',
     preview: pendingShipmentMode !== 'provider',
@@ -148,6 +151,7 @@ export function useOrderDetailsGiglShipping({
     walletFlowApplicable
       ? {
           ...giglShippingState,
+          isConfirmingSavedAddress,
           error:
             giglShippingState.error ?? savedPreviewError ?? savedAddressError,
           canEditPreviewAddress:
@@ -163,9 +167,14 @@ export function useOrderDetailsGiglShipping({
                 refreshSavedAddressQuote: savedPreview.refresh,
                 isRefreshingSavedAddressQuote: savedPreview.isRefreshing,
                 confirmSavedAddress: editingSuggestedAddress
-                  ? () => {
-                      editingSuggestedAddress();
-                      return giglShippingState.saveAddressAndRequestQuote();
+                  ? async () => {
+                      setIsConfirmingSavedAddress(true);
+                      try {
+                        editingSuggestedAddress();
+                        return await giglShippingState.saveAddressAndRequestQuote();
+                      } finally {
+                        setIsConfirmingSavedAddress(false);
+                      }
                     }
                   : undefined,
               }

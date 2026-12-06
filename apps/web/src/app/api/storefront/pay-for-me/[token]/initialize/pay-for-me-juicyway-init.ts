@@ -49,14 +49,31 @@ export function resolvePublicClientIp(request: NextRequest): string | null {
   return null;
 }
 
+export class PayForMeCryptoAddressPendingError extends Error {
+  constructor() {
+    super(
+      'Crypto wallet address is taking longer than expected. Please try again or choose another payment method.'
+    );
+    this.name = 'PayForMeCryptoAddressPendingError';
+  }
+}
+
 export async function initializePayForMeJuicyway(params: {
   context: PayForMePaymentContext;
   input: PayForMeInitializeInput;
   callbackUrl: string;
   reference: string;
   clientIp: string | null;
+  pollDelayMs?: number;
 }): Promise<PayForMeGatewayResult> {
-  const { context, input, callbackUrl, reference, clientIp } = params;
+  const {
+    context,
+    input,
+    callbackUrl,
+    reference,
+    clientIp,
+    pollDelayMs = 1500,
+  } = params;
   if (!process.env.JUICYWAY_SECRET_KEY) {
     throw new Error('Crypto payments are not configured');
   }
@@ -136,16 +153,20 @@ export async function initializePayForMeJuicyway(params: {
 
   let payment = capture.data.payment;
   let extracted = extractCryptoAddress(payment?.payment_method);
-  if (!extracted) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+  if (!extracted?.address) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
       const polled = await getPaymentSession(session.id);
       if (polled.success) {
         payment = polled.data.payment;
         extracted = extractCryptoAddress(payment?.payment_method);
-        if (extracted) break;
+        if (extracted?.address) break;
       }
     }
+  }
+
+  if (!extracted?.address) {
+    throw new PayForMeCryptoAddressPendingError();
   }
 
   const expectedAmount =

@@ -23,6 +23,7 @@ export type MobilePayForMeSubmitOutcome =
   | { kind: 'navigated' }
   | { kind: 'dva'; dva: MobilePayForMeVirtualAccount }
   | { kind: 'crypto'; crypto: ActiveMobileCrypto }
+  | { kind: 'verifying'; reference: string }
   | { kind: 'refreshed' }
   | { kind: 'error'; message: string };
 
@@ -91,7 +92,7 @@ export async function executeMobilePayForMeSubmit(params: {
   if (res.dva) {
     return { kind: 'dva', dva: res.dva };
   }
-  if (res.crypto_payment) {
+  if (res.crypto_payment?.address) {
     return { kind: 'crypto', crypto: res.crypto_payment };
   }
 
@@ -103,9 +104,22 @@ export async function executeMobilePayForMeSubmit(params: {
   await WebBrowser.openBrowserAsync(redirectUrl);
   if (res.reference) {
     try {
-      await verifyMobilePayForMePayment(data.token, res.reference);
+      const verification = await verifyMobilePayForMePayment(
+        data.token,
+        res.reference
+      );
+      if (verification.status === 'failed') {
+        onRefresh();
+        return {
+          kind: 'error',
+          message: 'That payment did not go through. You can try again below.',
+        };
+      }
+      if (!verification.success) {
+        return { kind: 'verifying', reference: res.reference };
+      }
     } catch {
-      // Verification refresh still proceeds via onRefresh below.
+      return { kind: 'verifying', reference: res.reference };
     }
   }
   onRefresh();

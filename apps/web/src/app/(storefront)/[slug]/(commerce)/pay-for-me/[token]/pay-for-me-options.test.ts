@@ -121,7 +121,7 @@ describe('resolvePayForMeOptions', () => {
     const withAttempt = resolvePayForMeOptions(
       makePayload({ has_gateway_attempt: true })
     );
-    expect(withAttempt.installmentMethods).toEqual(['credit_direct']);
+    expect(withAttempt.installmentMethods).toEqual([]);
     expect(withAttempt.oxygenBlockedReason).toMatch(/bank transfer or card/i);
   });
 
@@ -148,6 +148,41 @@ describe('resolvePayForMeOptions', () => {
       makePayload({ outstanding_balance: 10000 })
     );
     expect(tooSmall.installmentMethods).not.toContain('credit_direct');
+  });
+
+  it('does not offer Oxygen in staging when the merchant has oxygen_enabled disabled', () => {
+    mockIsOxygenStaging.mockReturnValueOnce(true);
+    const result = resolvePayForMeOptions(
+      makePayload({
+        capabilities: {
+          ...makePayload().capabilities,
+          oxygen_enabled: false,
+          oxygen_available: false,
+        },
+      })
+    );
+    expect(result.installmentMethods).not.toContain('oxygen');
+  });
+
+  it('enforces mutual exclusion between Credit Direct and Pay in Full methods', () => {
+    const withCreditDirectActive = resolvePayForMeOptions(
+      makePayload({
+        payment_method: 'credit_direct',
+        payment_status: 'bnpl_pending',
+      })
+    );
+    expect(withCreditDirectActive.fullMethods).toEqual([]);
+    expect(withCreditDirectActive.installmentMethods).toEqual([
+      'credit_direct',
+    ]);
+    expect(withCreditDirectActive.oxygenBlockedReason).toMatch(
+      /Credit Direct/i
+    );
+
+    const withGatewayAttempt = resolvePayForMeOptions(
+      makePayload({ has_gateway_attempt: true })
+    );
+    expect(withGatewayAttempt.installmentMethods).toEqual([]);
   });
 });
 

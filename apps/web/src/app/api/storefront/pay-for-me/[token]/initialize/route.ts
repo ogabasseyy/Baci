@@ -23,6 +23,7 @@ import {
 } from './pay-for-me-gateway-init';
 import {
   initializePayForMeJuicyway,
+  PayForMeCryptoAddressPendingError,
   resolvePublicClientIp,
 } from './pay-for-me-juicyway-init';
 
@@ -112,6 +113,17 @@ export async function POST(
       return errorJson(
         'An Oxygen installment plan is already active for this order',
         'OXYGEN_IN_PROGRESS',
+        409
+      );
+    }
+
+    if (
+      context.payment_method === 'credit_direct' ||
+      context.payment_status === 'bnpl_pending'
+    ) {
+      return errorJson(
+        'A Credit Direct installment application is already in progress for this order.',
+        'CREDIT_DIRECT_IN_PROGRESS',
         409
       );
     }
@@ -245,10 +257,18 @@ export async function POST(
         gateway,
         error: txError.message,
       });
+      const isConflict =
+        txError.message?.includes('order_not_payable') ||
+        txError.message?.includes('oxygen_payment_in_progress') ||
+        txError.message?.includes('credit_direct_payment_in_progress');
       return errorJson(
-        'Failed to initialize payment. Please try again.',
-        'TRANSACTION_CREATE_FAILED',
-        txError.message?.includes('order_not_payable') ? 409 : 500
+        txError.message?.includes('credit_direct_payment_in_progress')
+          ? 'A Credit Direct installment application is already in progress for this order.'
+          : 'Failed to initialize payment. Please try again.',
+        txError.message?.includes('credit_direct_payment_in_progress')
+          ? 'CREDIT_DIRECT_IN_PROGRESS'
+          : 'TRANSACTION_CREATE_FAILED',
+        isConflict ? 409 : 500
       );
     }
 
@@ -270,6 +290,9 @@ export async function POST(
       { headers: { 'Cache-Control': 'private, no-store' } }
     );
   } catch (error) {
+    if (error instanceof PayForMeCryptoAddressPendingError) {
+      return errorJson(error.message, 'CRYPTO_ADDRESS_PENDING', 503);
+    }
     logger.error({
       message: 'Unexpected error in Pay for Me initialize',
       error: error instanceof Error ? error.message : error,

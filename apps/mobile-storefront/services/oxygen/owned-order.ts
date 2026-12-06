@@ -43,21 +43,54 @@ export async function readOwnedOxygenOrder(
   z.uuid().parse(orderId);
   z.uuid().parse(customerId);
   z.uuid().parse(merchantId);
+  const { data: payForMeContext, error: payForMeContextError } =
+    await supabase.rpc('get_pay_for_me_oxygen_context', {
+      p_order_id: orderId,
+    });
+  if (payForMeContextError)
+    throw new Error(
+      'Your saved order is unavailable. Check your account and connection.'
+    );
+  const payForMeRow = Array.isArray(payForMeContext)
+    ? (payForMeContext[0] as Record<string, unknown> | undefined)
+    : (payForMeContext as Record<string, unknown> | null);
+  const isPayForMeOrder = payForMeRow?.is_pay_for_me === true;
+
   const [
-    { data, error },
+    orderResult,
     { data: walletLedgerRows, error: walletLedgerError },
     { data: savingsLedgerRows, error: savingsLedgerError },
-    { data: payForMeContext, error: payForMeContextError },
   ] = await Promise.all([
-    supabase
-      .from('orders')
-      .select(
-        'id,order_number,total,amount_paid,wallet_amount_used,payment_method,payment_status,shipping_status,cancelled_at,customer_email,shipping_address,delivery_method'
-      )
-      .eq('id', orderId)
-      .eq('customer_id', customerId)
-      .eq('merchant_id', merchantId)
-      .single(),
+    isPayForMeOrder && typeof payForMeRow?.total !== 'undefined'
+      ? Promise.resolve({
+          data: {
+            id: payForMeRow.order_id ?? orderId,
+            order_number: payForMeRow.order_number ?? null,
+            total: payForMeRow.total,
+            amount_paid: payForMeRow.amount_paid ?? 0,
+            wallet_amount_used: payForMeRow.wallet_amount_used ?? 0,
+            payment_method: payForMeRow.payment_method ?? 'oxygen',
+            payment_status: payForMeRow.payment_status ?? 'unpaid',
+            shipping_status: payForMeRow.shipping_status ?? 'pending',
+            cancelled_at: payForMeRow.cancelled_at ?? null,
+          },
+          error:
+            (typeof payForMeRow.merchant_id === 'string' &&
+              payForMeRow.merchant_id !== merchantId) ||
+            (typeof payForMeRow.customer_id === 'string' &&
+              payForMeRow.customer_id !== customerId)
+              ? { message: 'Order ownership mismatch' }
+              : null,
+        })
+      : supabase
+          .from('orders')
+          .select(
+            'id,order_number,total,amount_paid,wallet_amount_used,payment_method,payment_status,shipping_status,cancelled_at,customer_email,shipping_address,delivery_method'
+          )
+          .eq('id', orderId)
+          .eq('customer_id', customerId)
+          .eq('merchant_id', merchantId)
+          .single(),
     supabase
       .from('customer_wallet_transactions')
       .select('amount, status, source_type, type')
@@ -70,18 +103,12 @@ export async function readOwnedOxygenOrder(
       .eq('order_id', orderId)
       .eq('customer_id', customerId)
       .eq('merchant_id', merchantId),
-    supabase.rpc('get_pay_for_me_oxygen_context', {
-      p_order_id: orderId,
-    }),
   ]);
-  if (error || walletLedgerError || savingsLedgerError || payForMeContextError)
+  const { data, error } = orderResult;
+  if (error || walletLedgerError || savingsLedgerError)
     throw new Error(
       'Your saved order is unavailable. Check your account and connection.'
     );
-  const payForMeRow = Array.isArray(payForMeContext)
-    ? (payForMeContext[0] as { is_pay_for_me?: boolean } | undefined)
-    : (payForMeContext as { is_pay_for_me?: boolean } | null);
-  const isPayForMeOrder = payForMeRow?.is_pay_for_me === true;
   const order = orderSchema.parse(data);
   if (order.payment_method !== 'oxygen')
     throw new Error(

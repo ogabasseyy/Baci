@@ -9,6 +9,7 @@ import {
   oxygenCustomerAccessRowSchema,
   oxygenOrderAccessRowSchema,
 } from '@/schemas/oxygen-order-context';
+import { readPayForMeOxygenContext } from './pay-for-me-oxygen-context';
 
 export interface OxygenOrderRow {
   id: string;
@@ -96,10 +97,31 @@ export async function resolveOxygenOrderContext(
   if (orderError) {
     throw orderError;
   }
-  if (!order) {
+  let resolvedOrder = order;
+  if (!resolvedOrder) {
+    // Third-party Pay-for-Me borrowers are blocked from reading public.orders
+    // under RLS; resolve strictly non-PII ownership identifiers from the RPC.
+    const pfm = await readPayForMeOxygenContext(supabase, orderId);
+    if (!pfm.ok) {
+      throw pfm.error;
+    }
+    if (
+      pfm.data?.is_pay_for_me &&
+      pfm.data.order_id &&
+      pfm.data.merchant_id &&
+      pfm.data.customer_id
+    ) {
+      resolvedOrder = {
+        id: pfm.data.order_id,
+        merchant_id: pfm.data.merchant_id,
+        customer_id: pfm.data.customer_id,
+      };
+    }
+  }
+  if (!resolvedOrder) {
     return { denied: true };
   }
-  const typedOrder = oxygenOrderAccessRowSchema.parse(order);
+  const typedOrder = oxygenOrderAccessRowSchema.parse(resolvedOrder);
 
   const { data: customerData, error: customerError } = await supabase
     .from('customers')

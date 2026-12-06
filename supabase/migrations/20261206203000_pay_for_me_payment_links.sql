@@ -59,11 +59,62 @@ CREATE POLICY "pay_for_me_links_select_policy"
       FROM public.customers c
       WHERE c.user_id = (SELECT auth.uid())
     )
-    OR EXISTS (
-      SELECT 1
-      FROM public.orders o
-      WHERE o.id = pay_for_me_links.order_id
-        AND public.can_access_order(o.merchant_id, o.customer_id)
+  );
+
+-- Orders RLS helper: blocks third-party Pay-for-Me Oxygen borrowers from
+-- selecting the raw public.orders row (protecting requester email, phone, and
+-- shipping_address at the database RLS layer) while preserving merchant/staff
+-- access, normal customer access, and the original requester's order history.
+CREATE OR REPLACE FUNCTION public.can_select_storefront_order(
+  p_order_id uuid,
+  p_merchant_id uuid,
+  p_customer_id uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    public.has_merchant_access(p_merchant_id)
+    OR (
+      public.can_access_order(p_merchant_id, p_customer_id)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.pay_for_me_links l
+        WHERE l.order_id = p_order_id
+          AND l.claimed_for_oxygen_at IS NOT NULL
+          AND l.claimed_by_user_id = (SELECT auth.uid())
+          AND l.requester_customer_id IS DISTINCT FROM l.claimed_by_customer_id
+      )
+    )
+    OR (
+      (SELECT auth.uid()) IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM public.pay_for_me_links l
+        JOIN public.customers rc ON rc.id = l.requester_customer_id
+        WHERE l.order_id = p_order_id
+          AND rc.user_id = (SELECT auth.uid())
+      )
+    )
+$$;
+
+REVOKE ALL ON FUNCTION public.can_select_storefront_order(uuid, uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.can_select_storefront_order(uuid, uuid, uuid) TO anon, authenticated;
+
+DROP POLICY IF EXISTS orders_select_policy ON public.orders;
+CREATE POLICY orders_select_policy
+  ON public.orders
+  FOR SELECT
+  TO public
+  USING (
+    public.can_select_storefront_order(id, merchant_id, customer_id)
+    OR (
+      public.is_agentic_checkout_context()
+      AND merchant_id = public.current_agentic_merchant_id()
+      AND source = 'agentic_ai'
     )
   );
 
@@ -926,6 +977,15 @@ BEGIN
     RAISE EXCEPTION 'oxygen_payment_in_progress';
   END IF;
 
+  IF v_order.payment_method = 'credit_direct'
+     OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) = 'bnpl_pending' THEN
+    RAISE EXCEPTION 'credit_direct_payment_in_progress';
+  END IF;
+
+  IF v_order.payment_method IS DISTINCT FROM 'payforme' THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
   IF EXISTS (
     SELECT 1
     FROM private.paid_order_amendments pa
@@ -1134,11 +1194,11 @@ BEGIN
   END IF;
 
   IF v_link.expires_at <= pg_catalog.now()
-     OR v_link.payment_method = 'oxygen'
+     OR v_link.payment_method IS DISTINCT FROM 'payforme'
      OR v_link.claimed_for_oxygen_at IS NOT NULL
      OR v_link.cancelled_at IS NOT NULL
      OR v_link.shipping_status IN ('cancelled', 'canceled', 'refunded')
-     OR v_link.payment_status IN ('paid', 'refunded', 'bnpl_approved')
+     OR v_link.payment_status IN ('paid', 'refunded', 'bnpl_pending', 'bnpl_approved')
      OR COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN' THEN
     status := 'ineligible';
     RETURN NEXT;
@@ -1200,7 +1260,14 @@ BEGIN
     RAISE EXCEPTION 'pay_for_me_not_found';
   END IF;
 
-  SELECT l.id, l.order_id, l.expires_at, l.claimed_for_oxygen_at, o.payment_method, o.currency
+  SELECT
+    l.id,
+    l.order_id,
+    l.expires_at,
+    l.claimed_for_oxygen_at,
+    o.payment_method,
+    o.payment_status,
+    o.currency
   INTO v_link
   FROM public.pay_for_me_links l
   JOIN public.orders o ON o.id = l.order_id
@@ -1218,7 +1285,9 @@ BEGIN
     RETURN 'ineligible';
   END IF;
 
-  IF v_link.payment_method = 'oxygen' OR v_link.claimed_for_oxygen_at IS NOT NULL THEN
+  IF v_link.payment_method IS DISTINCT FROM 'payforme'
+     OR v_link.claimed_for_oxygen_at IS NOT NULL
+     OR pg_catalog.lower(COALESCE(v_link.payment_status, 'unpaid')) IN ('paid', 'refunded', 'bnpl_pending', 'bnpl_approved') THEN
     RETURN 'ineligible';
   END IF;
 
@@ -1511,7 +1580,25 @@ BEGIN
     RAISE EXCEPTION 'order_not_found';
   END IF;
 
-  IF v_order.payment_method = 'oxygen' OR v_link.claimed_for_oxygen_at IS NOT NULL THEN
+  IF v_order.payment_method NOT IN ('payforme', 'credit_direct')
+     OR v_link.claimed_for_oxygen_at IS NOT NULL THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
+  -- Reciprocal mutual exclusion: reject Credit Direct once a gateway payment
+  -- attempt or active bank-transfer DVA exists on this order.
+  IF EXISTS (
+    SELECT 1
+    FROM public.transactions t
+    WHERE t.order_id = v_order.id
+      AND t.transaction_type = 'payment'
+      AND t.status IN ('pending', 'completed')
+  ) OR EXISTS (
+    SELECT 1
+    FROM public.paystack_order_payment_accounts p
+    WHERE p.order_id = v_order.id
+      AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
+  ) THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
 
@@ -1902,13 +1989,31 @@ REVOKE ALL ON FUNCTION public.claim_pay_for_me_for_oxygen(text, text)
 GRANT EXECUTE ON FUNCTION public.claim_pay_for_me_for_oxygen(text, text)
   TO authenticated;
 
--- 11. Authenticated borrower context helper for OxygenStorefrontCheckout so a
--- third-party payer sees "Paying for <Requester>" and their own email prefill
--- instead of the requester's email.
+-- 11. Authenticated borrower PII-free projection for Oxygen checkout (web &
+-- mobile) and Oxygen workflow routes. Because orders_select_policy blocks direct
+-- public.orders reads for third-party Pay-for-Me borrowers, this SECURITY
+-- DEFINER RPC returns strictly non-PII order totals and line items (zero
+-- requester email, phone, or shipping_address) only to claimed_by_user_id.
 CREATE OR REPLACE FUNCTION public.get_pay_for_me_oxygen_context(p_order_id uuid)
 RETURNS TABLE (
   is_pay_for_me boolean,
-  requester_display_name text
+  requester_display_name text,
+  order_id uuid,
+  order_number text,
+  merchant_id uuid,
+  customer_id uuid,
+  payment_method text,
+  payment_status text,
+  shipping_status text,
+  cancelled_at timestamptz,
+  currency text,
+  subtotal numeric,
+  shipping_fee numeric,
+  tax_amount numeric,
+  total numeric,
+  amount_paid numeric,
+  wallet_amount_used numeric,
+  items jsonb
 )
 LANGUAGE sql
 STABLE
@@ -1917,8 +2022,49 @@ SET search_path = ''
 AS $$
   SELECT
     true AS is_pay_for_me,
-    l.requester_display_name
+    l.requester_display_name,
+    o.id AS order_id,
+    o.order_number,
+    o.merchant_id,
+    o.customer_id,
+    o.payment_method,
+    o.payment_status,
+    o.shipping_status,
+    o.cancelled_at,
+    COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(o.currency)), ''), 'NGN') AS currency,
+    COALESCE(o.subtotal, 0) AS subtotal,
+    COALESCE(o.shipping_fee, 0) AS shipping_fee,
+    COALESCE(o.tax_amount, 0) AS tax_amount,
+    COALESCE(o.total, 0) AS total,
+    COALESCE(o.amount_paid, 0) AS amount_paid,
+    COALESCE(o.wallet_amount_used, 0) AS wallet_amount_used,
+    COALESCE(
+      (
+        SELECT pg_catalog.jsonb_agg(
+          pg_catalog.jsonb_build_object(
+            'id', oi.id,
+            'name', oi.name,
+            'quantity', oi.quantity,
+            'price', oi.price,
+            'image_url', COALESCE(
+              NULLIF(pg_catalog.btrim(COALESCE(oi.image_url, '')), ''),
+              CASE
+                WHEN pg_catalog.jsonb_typeof(p.images) = 'array' AND pg_catalog.jsonb_array_length(p.images) > 0
+                THEN COALESCE(p.images->0->>'url', p.images->>0)
+                ELSE NULL
+              END
+            )
+          )
+          ORDER BY oi.line_id NULLS LAST, oi.id
+        )
+        FROM public.order_items oi
+        LEFT JOIN public.products p ON p.id = oi.product_id
+        WHERE oi.order_id = o.id
+      ),
+      '[]'::jsonb
+    ) AS items
   FROM public.pay_for_me_links l
+  JOIN public.orders o ON o.id = l.order_id
   WHERE l.order_id = p_order_id
     AND auth.uid() IS NOT NULL
     AND l.claimed_by_user_id = auth.uid()

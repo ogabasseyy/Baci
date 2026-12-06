@@ -472,7 +472,33 @@ it('does not treat settled gateway amount_paid as store credit for paid or bnpl_
 
 it('keeps borrower prefill and hides requester email for a claimed Pay for Me order', async () => {
   mocks.rpc.mockResolvedValueOnce({
-    data: [{ is_pay_for_me: true, requester_display_name: 'Ada B.' }],
+    data: [
+      {
+        is_pay_for_me: true,
+        requester_display_name: 'Ada B.',
+        order_id: id,
+        merchant_id: 'merchant',
+        customer_id: 'customer',
+        payment_method: 'oxygen',
+        payment_status: 'unpaid',
+        currency: 'NGN',
+        subtotal: 400000,
+        shipping_fee: 0,
+        tax_amount: 0,
+        total: 400000,
+        amount_paid: 0,
+        wallet_amount_used: 0,
+        items: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            name: 'Saved phone',
+            quantity: 1,
+            price: 400000,
+            image_url: 'https://cdn.example.com/saved.jpg',
+          },
+        ],
+      },
+    ],
     error: null,
   });
   const checkout = await OxygenStorefrontCheckout({
@@ -637,7 +663,33 @@ it('subtracts device savings ledger credit on settled bnpl_approved orders', asy
 
 it('keeps borrower prefill and hides requester email for a claimed Pay for Me order', async () => {
   mocks.rpc.mockResolvedValueOnce({
-    data: [{ is_pay_for_me: true, requester_display_name: 'Ada B.' }],
+    data: [
+      {
+        is_pay_for_me: true,
+        requester_display_name: 'Ada B.',
+        order_id: id,
+        merchant_id: 'merchant',
+        customer_id: 'customer',
+        payment_method: 'oxygen',
+        payment_status: 'unpaid',
+        currency: 'NGN',
+        subtotal: 400000,
+        shipping_fee: 0,
+        tax_amount: 0,
+        total: 400000,
+        amount_paid: 0,
+        wallet_amount_used: 0,
+        items: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            name: 'Saved phone',
+            quantity: 1,
+            price: 400000,
+            image_url: 'https://cdn.example.com/saved.jpg',
+          },
+        ],
+      },
+    ],
     error: null,
   });
   const checkout = await OxygenStorefrontCheckout({
@@ -878,7 +930,33 @@ it('does not render OxygenApplicationDialog for already-settled paid orders with
 
 it('keeps borrower prefill and hides requester email for a claimed Pay for Me order', async () => {
   mocks.rpc.mockResolvedValueOnce({
-    data: [{ is_pay_for_me: true, requester_display_name: 'Ada B.' }],
+    data: [
+      {
+        is_pay_for_me: true,
+        requester_display_name: 'Ada B.',
+        order_id: id,
+        merchant_id: 'merchant',
+        customer_id: 'customer',
+        payment_method: 'oxygen',
+        payment_status: 'unpaid',
+        currency: 'NGN',
+        subtotal: 400000,
+        shipping_fee: 0,
+        tax_amount: 0,
+        total: 400000,
+        amount_paid: 0,
+        wallet_amount_used: 0,
+        items: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            name: 'Saved phone',
+            quantity: 1,
+            price: 400000,
+            image_url: 'https://cdn.example.com/saved.jpg',
+          },
+        ],
+      },
+    ],
     error: null,
   });
   const checkout = await OxygenStorefrontCheckout({

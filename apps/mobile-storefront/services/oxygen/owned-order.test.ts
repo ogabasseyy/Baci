@@ -435,8 +435,8 @@ it('subtracts partial pre-gateway amount_paid on pending orders and ignores reve
   ).rejects.toThrow('This order is closed');
 });
 
-it('strips requester email and shipping address from prefill for Pay for Me orders and fails closed on RPC errors', async () => {
-  mockOrderQuery({
+it('loads Pay for Me Oxygen order from PII-free RPC without reading orders table and fails closed on RPC errors', async () => {
+  const orderQuery = mockOrderQuery({
     id: orderId,
     total: 198000,
     payment_method: 'oxygen',
@@ -450,11 +450,26 @@ it('strips requester email and shipping address from prefill for Pay for Me orde
     },
   });
   jest.mocked(supabase.rpc).mockResolvedValueOnce({
-    data: [{ is_pay_for_me: true }],
+    data: [
+      {
+        is_pay_for_me: true,
+        order_id: orderId,
+        merchant_id: merchantId,
+        customer_id: customerId,
+        total: 198000,
+        amount_paid: 0,
+        wallet_amount_used: 0,
+        payment_method: 'oxygen',
+        payment_status: 'unpaid',
+        shipping_status: 'pending',
+        cancelled_at: null,
+      },
+    ],
     error: null,
   } as never);
 
   const result = await readOwnedOxygenOrder(orderId, customerId, merchantId);
+  expect(orderQuery.single).not.toHaveBeenCalled();
   expect(result.prefill).toEqual({});
   expect(result.customer_email).toBeUndefined();
   expect(result.shipping_address).toBeUndefined();

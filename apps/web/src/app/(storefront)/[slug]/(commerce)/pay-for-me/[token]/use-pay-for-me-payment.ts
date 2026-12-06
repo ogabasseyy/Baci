@@ -214,7 +214,7 @@ export function usePayForMePayment({
         setIsSubmitting(false);
         return;
       }
-      if (json?.crypto_payment) {
+      if (json?.crypto_payment?.address) {
         setActiveCrypto({
           ...json.crypto_payment,
           reference: json.reference ?? '',

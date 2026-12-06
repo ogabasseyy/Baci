@@ -35,7 +35,11 @@ import { OrderConditionUnavailableError } from '@/lib/checkout/order-condition-p
 import { conditionOfferUnavailableResponse } from '@/lib/checkout/order-condition-response';
 import type { OrderIdempotencyPayloadInput } from '@/lib/checkout/order-idempotency';
 import { computeOrderNegotiationDiscount } from '@/lib/checkout/order-negotiation-discount';
-import { persistPayForMeLink } from '@/lib/checkout/persist-pay-for-me-link';
+import {
+  PayForMeLinkPersistenceError,
+  type PersistedPayForMeLink,
+  persistPayForMeLink,
+} from '@/lib/checkout/persist-pay-for-me-link';
 import { persistReplayedDeliveryMetadata } from '@/lib/checkout/persist-replayed-delivery-metadata';
 import { prepareCheckoutQuoteDestination } from '@/lib/checkout/prepare-checkout-quote-destination';
 import { prepareLoyaltyCheckout } from '@/lib/checkout/prepare-loyalty-checkout';
@@ -2725,15 +2729,32 @@ export async function POST(request: NextRequest) {
       invoiceDueDays: invoice_due_days,
     });
 
-    const persistedPayForMeLink = await persistPayForMeLink({
-      supabase,
-      orderId: order.id,
-      merchantId: merchant_id,
-      trackingToken:
-        typeof order.tracking_token === 'string' ? order.tracking_token : null,
-      effectivePaymentMethod,
-      details: pay_for_me,
-    });
+    let persistedPayForMeLink: PersistedPayForMeLink | null = null;
+    try {
+      persistedPayForMeLink = await persistPayForMeLink({
+        supabase,
+        orderId: order.id,
+        merchantId: merchant_id,
+        trackingToken:
+          typeof order.tracking_token === 'string'
+            ? order.tracking_token
+            : null,
+        effectivePaymentMethod,
+        details: pay_for_me,
+      });
+    } catch (error) {
+      if (error instanceof PayForMeLinkPersistenceError) {
+        return NextResponse.json(
+          {
+            error:
+              'Unable to generate your Pay for Me payment link. Please try again.',
+            code: 'PAY_FOR_ME_LINK_UNAVAILABLE',
+          },
+          { status: 503 }
+        );
+      }
+      throw error;
+    }
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the
     // self-fulfill flow, which also writes orders.shipping_provider via an

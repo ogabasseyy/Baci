@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { persistPayForMeLink } from './persist-pay-for-me-link';
+import {
+  PayForMeLinkPersistenceError,
+  persistPayForMeLink,
+} from './persist-pay-for-me-link';
 
 describe('persistPayForMeLink', () => {
   it('skips non-payforme orders without calling RPC', async () => {
@@ -59,11 +62,37 @@ describe('persistPayForMeLink', () => {
     });
   });
 
-  it('returns null gracefully when RPC fails', async () => {
+  it('retries once and throws PayForMeLinkPersistenceError when RPC fails', async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: null,
       error: { message: 'db error' },
     });
+    await expect(
+      persistPayForMeLink({
+        supabase: { rpc } as never,
+        orderId: 'order-1',
+        merchantId: 'merchant-1',
+        trackingToken: 'trk_123',
+        effectivePaymentMethod: 'payforme',
+      })
+    ).rejects.toBeInstanceOf(PayForMeLinkPersistenceError);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers when the second attempt succeeds', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: { message: 'transient' } })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            token: 'pfm_abcdef0123456789abcdef0123456789',
+            expires_at: '2026-12-13T20:00:00.000Z',
+            requester_display_name: 'Ada O.',
+          },
+        ],
+        error: null,
+      });
     const result = await persistPayForMeLink({
       supabase: { rpc } as never,
       orderId: 'order-1',
@@ -71,6 +100,7 @@ describe('persistPayForMeLink', () => {
       trackingToken: 'trk_123',
       effectivePaymentMethod: 'payforme',
     });
-    expect(result).toBeNull();
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(result?.token).toBe('pfm_abcdef0123456789abcdef0123456789');
   });
 });

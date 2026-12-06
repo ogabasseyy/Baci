@@ -235,6 +235,71 @@ describe('PayForMePayerView', () => {
     });
   });
 
+  it('keeps polling card verification when pending and disables CTA until settled', async () => {
+    jest.useFakeTimers();
+    const fetchMock = jest
+      .fn()
+      // 1. Initialize Paystack card redirect with reference
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          authorization_url: 'https://checkout.paystack.com/pay123',
+          reference: 'BAC-CARD-PEND',
+        }),
+      })
+      // 2. Initial post-browser verify returns pending
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: false, status: 'pending' }),
+      })
+      // 3. Poll tick verify returns success
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, status: 'success' }),
+      })
+      // 4. Poll tick request refresh returns paid order
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ...sampleData,
+          is_paid: true,
+          payment_status: 'paid',
+        }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={sampleData}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    fireEvent.changeText(
+      screen.getByTestId('pfm-payer-email'),
+      'tunde@example.com'
+    );
+    fireEvent.changeText(screen.getByTestId('pfm-payer-phone'), '08012345678');
+    fireEvent.press(screen.getByTestId('pfm-submit-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Confirming payment...')).toBeTruthy();
+    });
+    expect(
+      screen.getByTestId('pfm-submit-button').props.accessibilityState?.disabled
+    ).toBe(true);
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Payment Completed')).toBeTruthy();
+    });
+  });
+
   it('renders terminal paid state', () => {
     render(
       <PayForMePayerView

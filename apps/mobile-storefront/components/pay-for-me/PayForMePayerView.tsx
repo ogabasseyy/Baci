@@ -47,6 +47,10 @@ export function PayForMePayerView({
   const [activeCrypto, setActiveCrypto] = useState<ActiveMobileCrypto | null>(
     null
   );
+  const [pollAfterCreditDirect, setPollAfterCreditDirect] = useState(false);
+  const [verifyingReference, setVerifyingReference] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     setLiveData(data);
@@ -76,14 +80,28 @@ export function PayForMePayerView({
   const hasTransferInstructions =
     (selectedMethod === 'bank_transfer' && Boolean(activeDva)) ||
     (selectedMethod === 'juicyway' && Boolean(activeCrypto));
+  const isVerifyingPayment = Boolean(verifyingReference);
 
   useMobilePayForMePolling({
     token: liveData.token,
     merchantSlug: liveData.merchant.slug,
-    enabled: isActionable && (Boolean(activeDva) || Boolean(activeCrypto)),
+    enabled:
+      isActionable &&
+      (Boolean(activeDva) ||
+        Boolean(activeCrypto) ||
+        pollAfterCreditDirect ||
+        isVerifyingPayment),
+    verifyingReference,
     onUpdate: (next) => {
       setLiveData(next);
       setActiveDva(next.virtual_account);
+      if (next.is_paid || next.is_cancelled || next.is_expired) {
+        setVerifyingReference(null);
+      }
+    },
+    onVerificationFailed: (message) => {
+      setVerifyingReference(null);
+      setErrorMessage(message);
     },
   });
 
@@ -125,6 +143,13 @@ export function PayForMePayerView({
         setActiveDva(outcome.dva);
       } else if (outcome.kind === 'crypto') {
         setActiveCrypto(outcome.crypto);
+      } else if (outcome.kind === 'verifying') {
+        setVerifyingReference(outcome.reference);
+      } else if (
+        outcome.kind === 'refreshed' &&
+        selectedMethod === 'credit_direct'
+      ) {
+        setPollAfterCreditDirect(true);
       } else if (outcome.kind === 'error') {
         setErrorMessage(outcome.message);
       }
@@ -146,7 +171,11 @@ export function PayForMePayerView({
           ? 'Get Bank Transfer Account'
           : `Pay ${amountText} Now`;
 
-  const isDisabled = submitting || !selectedMethod || hasTransferInstructions;
+  const isDisabled =
+    submitting ||
+    !selectedMethod ||
+    hasTransferInstructions ||
+    isVerifyingPayment;
 
   return (
     <ScrollView
@@ -219,7 +248,11 @@ export function PayForMePayerView({
               <ActivityIndicator color={Colors.light.white} />
             ) : (
               <Text style={styles.ctaText}>
-                {hasTransferInstructions ? 'Waiting for transfer...' : ctaText}
+                {isVerifyingPayment
+                  ? 'Confirming payment...'
+                  : hasTransferInstructions
+                    ? 'Waiting for transfer...'
+                    : ctaText}
               </Text>
             )}
           </Pressable>

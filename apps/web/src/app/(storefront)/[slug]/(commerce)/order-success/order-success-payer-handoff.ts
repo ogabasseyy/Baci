@@ -50,7 +50,6 @@ export function buildPayerHandoff({
   merchantSlug,
   order,
   origin,
-  payForMeTokenParam,
   payerNameParam,
   type,
 }: {
@@ -73,12 +72,11 @@ export function buildPayerHandoff({
   const isShippingCancelled =
     normalizedShippingStatus === 'cancelled' ||
     normalizedShippingStatus === 'canceled';
+  // Only trust the server-authoritative token from the fetched order record
+  // so a crafted order-success URL cannot inject an attacker's payment link.
   const resolvedPayForMeToken = isValidPayForMeToken(order?.pay_for_me_token)
     ? order.pay_for_me_token.trim()
-    : isValidPayForMeToken(payForMeTokenParam) &&
-        order?.payment_method?.trim().toLowerCase() === 'payforme'
-      ? payForMeTokenParam.trim()
-      : null;
+    : null;
   const isStoredPayForMeMethod =
     order?.payment_method?.trim().toLowerCase() === 'payforme' ||
     Boolean(order?.pay_for_me_token);

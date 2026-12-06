@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import {
   fetchMobilePayForMeRequest,
   type MobilePayForMeRequest,
+  verifyMobilePayForMePayment,
 } from './pay-for-me-api';
 
 const MAX_POLL_ATTEMPTS = 24;
@@ -11,11 +12,22 @@ export function useMobilePayForMePolling(params: {
   token: string;
   merchantSlug: string;
   enabled: boolean;
+  verifyingReference?: string | null;
   onUpdate: (next: MobilePayForMeRequest) => void;
+  onVerificationFailed?: (message: string) => void;
 }) {
-  const { token, merchantSlug, enabled, onUpdate } = params;
+  const {
+    token,
+    merchantSlug,
+    enabled,
+    verifyingReference,
+    onUpdate,
+    onVerificationFailed,
+  } = params;
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
+  const onVerificationFailedRef = useRef(onVerificationFailed);
+  onVerificationFailedRef.current = onVerificationFailed;
 
   useEffect(() => {
     if (!enabled) return;
@@ -27,6 +39,18 @@ export function useMobilePayForMePolling(params: {
       if (cancelled || attempts >= MAX_POLL_ATTEMPTS) return;
       attempts += 1;
       try {
+        if (verifyingReference) {
+          const verified = await verifyMobilePayForMePayment(
+            token,
+            verifyingReference
+          );
+          if (!cancelled && verified.status === 'failed') {
+            onVerificationFailedRef.current?.(
+              'That payment did not go through. You can try again below.'
+            );
+            return;
+          }
+        }
         const next = await fetchMobilePayForMeRequest(token, { merchantSlug });
         if (!cancelled && next && typeof next.currency === 'string') {
           onUpdateRef.current(next);
@@ -44,5 +68,5 @@ export function useMobilePayForMePolling(params: {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [enabled, merchantSlug, token]);
+  }, [enabled, merchantSlug, token, verifyingReference]);
 }

@@ -25,8 +25,11 @@ export function resolvePayForMeOptions(
   const amount = data.outstanding_balance;
   const { capabilities } = data;
   const fullMethods: PayForMeFullMethod[] = [];
+  const creditDirectActive =
+    data.payment_method === 'credit_direct' ||
+    data.payment_status === 'bnpl_pending';
 
-  if (!data.oxygen_claimed) {
+  if (!data.oxygen_claimed && !creditDirectActive) {
     if (
       isNgn &&
       capabilities.paystack_enabled &&
@@ -57,11 +60,14 @@ export function resolvePayForMeOptions(
   const oxygenEnabledForStore =
     isNgn &&
     amount > 0 &&
-    ((capabilities.oxygen_enabled && capabilities.oxygen_available) ||
-      isOxygenStorefrontStagingEnabled());
+    capabilities.oxygen_enabled &&
+    (capabilities.oxygen_available || isOxygenStorefrontStagingEnabled());
 
   if (oxygenEnabledForStore) {
-    if (data.oxygen_claimed && !data.oxygen_claimed_by_me) {
+    if (creditDirectActive) {
+      oxygenBlockedReason =
+        'Oxygen is unavailable while a Credit Direct installment application is in progress.';
+    } else if (data.oxygen_claimed && !data.oxygen_claimed_by_me) {
       oxygenBlockedReason =
         'Another payer has already started an Oxygen plan for this order.';
     } else if (data.has_local_credit) {
@@ -83,7 +89,9 @@ export function resolvePayForMeOptions(
     capabilities.credit_direct_enabled &&
     amount >= capabilities.credit_direct_min_amount &&
     amount <= capabilities.credit_direct_max_amount &&
-    !data.oxygen_claimed;
+    !data.oxygen_claimed &&
+    !data.has_gateway_attempt &&
+    !data.virtual_account;
 
   if (creditDirectEligible) {
     installmentMethods.push('credit_direct');

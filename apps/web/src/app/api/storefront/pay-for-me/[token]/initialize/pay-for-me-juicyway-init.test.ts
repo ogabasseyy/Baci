@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const initializePaymentMock = vi.fn();
 const capturePaymentWithCryptoMock = vi.fn();
+const getPaymentSessionMock = vi.fn();
+const extractCryptoAddressMock = vi.fn();
 const resolveJuicywaySessionAmountMock = vi.fn();
 
 vi.mock(
@@ -17,12 +19,9 @@ vi.mock('@/lib/juicyway', () => ({
   initializePayment: (...args: unknown[]) => initializePaymentMock(...args),
   capturePaymentWithCrypto: (...args: unknown[]) =>
     capturePaymentWithCryptoMock(...args),
-  getPaymentSession: vi.fn(),
-  extractCryptoAddress: () => ({
-    address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
-    chain: 'TRX',
-    currency: 'USDT',
-  }),
+  getPaymentSession: (...args: unknown[]) => getPaymentSessionMock(...args),
+  extractCryptoAddress: (...args: unknown[]) =>
+    extractCryptoAddressMock(...args),
   formatPhoneToE164: (v: string) => v,
   getChainConfirmationTime: () => '2-5 minutes',
   JUICYWAY_CHAIN_SUPPORT: { USDT: ['TRX', 'ETH'], USDC: ['ETH'] },
@@ -37,6 +36,7 @@ vi.mock('@/lib/korapay', () => ({
 
 import {
   initializePayForMeJuicyway,
+  PayForMeCryptoAddressPendingError,
   resolvePublicClientIp,
 } from './pay-for-me-juicyway-init';
 
@@ -80,6 +80,15 @@ describe('initializePayForMeJuicyway', () => {
       conversionRate: 1500,
     });
     initializePaymentMock.mockResolvedValue({ id: 'jw-session-1' });
+    extractCryptoAddressMock.mockReturnValue({
+      address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+      chain: 'TRX',
+      currency: 'USDT',
+    });
+    getPaymentSessionMock.mockResolvedValue({
+      success: true,
+      data: { payment: { amount: 10000, payment_method: {} } },
+    });
     capturePaymentWithCryptoMock.mockResolvedValue({
       success: true,
       data: {
@@ -136,5 +145,52 @@ describe('initializePayForMeJuicyway', () => {
       customer: Record<string, unknown>;
     };
     expect(callArg.customer).not.toHaveProperty('ip_address');
+  });
+
+  it('throws PayForMeCryptoAddressPendingError instead of returning an empty address when Juicyway never yields one', async () => {
+    extractCryptoAddressMock.mockReturnValue(null);
+
+    await expect(
+      initializePayForMeJuicyway({
+        context: {
+          order_id: 'ord-1',
+          order_number: 'ORD-1',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: null,
+          currency: 'NGN',
+          outstanding_balance: 150000,
+          retained_shipping_kobo: 0,
+          payment_status: 'unpaid',
+          shipping_status: 'pending',
+          payment_method: 'payforme',
+          preferred_local_gateway: 'paystack',
+          preferred_international_gateway: 'paystack',
+          is_expired: false,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          paystack_enabled: true,
+          korapay_enabled: false,
+          wallet_paystack_dva_enabled: true,
+          juicyway_enabled: true,
+          items: [],
+          existing_dva: null,
+        },
+        input: {
+          merchant_slug: 'ogabassey',
+          payer_name: 'Tunde Balogun',
+          payer_email: 'tunde@example.com',
+          payer_phone: '+2348012345678',
+          gateway: 'juicyway',
+          crypto_chain: 'TRX',
+          crypto_currency: 'USDT',
+        },
+        callbackUrl: 'https://ogabassey.com/pay-for-me/pfm_123',
+        reference: 'JW-TEST-002',
+        clientIp: '198.51.100.10',
+        pollDelayMs: 1,
+      })
+    ).rejects.toBeInstanceOf(PayForMeCryptoAddressPendingError);
   });
 });

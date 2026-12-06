@@ -8,6 +8,7 @@ import { CheckoutStepCard } from '@/components/storefront/ogabassey/pages/checko
 import { CheckoutPage } from '@/components/storefront/ogabassey/pages/checkout-page';
 import { readOxygenCustomerPrefill } from '@/lib/payments/oxygen/customer-prefill';
 import { readOxygenHostedOrigins } from '@/lib/payments/oxygen/oxygen-hosted-origins';
+import { readPayForMeOxygenContext } from '@/lib/payments/oxygen/pay-for-me-oxygen-context';
 import { createClient } from '@/lib/supabase/server';
 import {
   getOxygenOrderNetPayable,
@@ -55,56 +56,8 @@ export async function OxygenStorefrontCheckout({
   if (!user) return <OxygenRecoverySignIn merchantSlug={merchantSlug} />;
   const { selfie: selfieOrigins, hosted: hostedOrigins } =
     readOxygenHostedOrigins();
-  const customerId = await readOwnedOxygenCustomerId(
-    client,
-    orderId,
-    merchantId,
-    user.id
-  );
-  if (!customerId) notFound();
-  const { data, error } = await client
-    .from('orders')
-    .select(
-      'id, merchant_id, customer_id, payment_method, payment_status, customers!orders_customer_id_fkey1!inner(id, merchant_id, user_id), customer_name, customer_email, currency, subtotal, shipping_fee, tax_amount, total, amount_paid, wallet_amount_used, order_items(id, name, image_url, quantity, price, products:products!order_items_product_id_fkey(images))'
-    )
-    .eq('id', orderId)
-    .eq('merchant_id', merchantId)
-    .eq('customer_id', customerId)
-    .eq('payment_method', 'oxygen')
-    .eq('customers.user_id', user.id)
-    .maybeSingle();
-  const parsed = oxygenCheckoutOrderSchema.safeParse(data);
-  if (
-    error ||
-    !ownsOxygenCheckoutOrder(data, orderId, merchantId, customerId, user.id) ||
-    !parsed.success
-  )
-    notFound();
-  const [
-    { data: walletLedgerRows, error: walletLedgerError },
-    { data: savingsLedgerRows, error: savingsLedgerError },
-    prefill,
-    payForMeContextResult,
-  ] = await Promise.all([
-    client
-      .from('customer_wallet_transactions')
-      .select('amount, status, source_type, type')
-      .eq('source_id', orderId)
-      .eq('customer_id', customerId)
-      .eq('merchant_id', merchantId),
-    client
-      .from('customer_savings_redemptions')
-      .select('amount, metadata')
-      .eq('order_id', orderId)
-      .eq('customer_id', customerId)
-      .eq('merchant_id', merchantId),
-    readOxygenCustomerPrefill(client, orderId, user.id),
-    typeof client.rpc === 'function'
-      ? client.rpc('get_pay_for_me_oxygen_context', { p_order_id: orderId })
-      : Promise.resolve({ data: null, error: null }),
-  ]);
-  if (walletLedgerError || savingsLedgerError) notFound();
-  if (payForMeContextResult?.error) {
+  const pfmResult = await readPayForMeOxygenContext(client, orderId);
+  if (!pfmResult.ok) {
     return (
       <section
         aria-label="Oxygen payment context unavailable"
@@ -120,24 +73,115 @@ export async function OxygenStorefrontCheckout({
       </section>
     );
   }
-  const payForMeContextRow = Array.isArray(payForMeContextResult?.data)
-    ? payForMeContextResult.data[0]
-    : payForMeContextResult?.data;
-  const isPayForMeClaimedOrder = Boolean(
-    payForMeContextRow &&
-      typeof payForMeContextRow === 'object' &&
-      (payForMeContextRow as { is_pay_for_me?: unknown }).is_pay_for_me === true
-  );
+  const pfmData = pfmResult.data;
+  const isPayForMeClaimedOrder = Boolean(pfmData?.is_pay_for_me);
   const payForMeRequesterName =
-    isPayForMeClaimedOrder &&
-    typeof (payForMeContextRow as { requester_display_name?: unknown })
-      .requester_display_name === 'string'
-      ? (payForMeContextRow as { requester_display_name: string })
-          .requester_display_name
+    isPayForMeClaimedOrder && pfmData?.requester_display_name
+      ? pfmData.requester_display_name
       : null;
+
+  let customerId: string | null = null;
+  let parsedOrder: ReturnType<typeof oxygenCheckoutOrderSchema.safeParse>;
+
+  if (
+    isPayForMeClaimedOrder &&
+    pfmData?.order_id &&
+    pfmData.merchant_id &&
+    pfmData.customer_id
+  ) {
+    if (
+      pfmData.merchant_id !== merchantId ||
+      pfmData.payment_method !== 'oxygen'
+    ) {
+      notFound();
+    }
+    customerId = pfmData.customer_id;
+    parsedOrder = oxygenCheckoutOrderSchema.safeParse({
+      id: pfmData.order_id,
+      merchant_id: pfmData.merchant_id,
+      customer_id: pfmData.customer_id,
+      payment_method: pfmData.payment_method,
+      payment_status: pfmData.payment_status ?? 'unpaid',
+      customer_name: null,
+      customer_email: null,
+      currency: pfmData.currency ?? 'NGN',
+      subtotal: pfmData.subtotal ?? 0,
+      shipping_fee: pfmData.shipping_fee ?? 0,
+      tax_amount: pfmData.tax_amount ?? 0,
+      total: pfmData.total ?? 0,
+      amount_paid: pfmData.amount_paid ?? 0,
+      wallet_amount_used: pfmData.wallet_amount_used ?? 0,
+      order_items: (pfmData.items ?? []).map((item) => ({
+        id: item.id,
+        name: item.name,
+        image_url: item.image_url ?? null,
+        quantity: item.quantity,
+        price: item.price,
+        products: null,
+      })),
+    });
+    if (!parsedOrder.success) notFound();
+  } else {
+    customerId = await readOwnedOxygenCustomerId(
+      client,
+      orderId,
+      merchantId,
+      user.id
+    );
+    if (!customerId) notFound();
+    const { data, error } = await client
+      .from('orders')
+      .select(
+        'id, merchant_id, customer_id, payment_method, payment_status, customers!orders_customer_id_fkey1!inner(id, merchant_id, user_id), customer_name, customer_email, currency, subtotal, shipping_fee, tax_amount, total, amount_paid, wallet_amount_used, order_items(id, name, image_url, quantity, price, products:products!order_items_product_id_fkey(images))'
+      )
+      .eq('id', orderId)
+      .eq('merchant_id', merchantId)
+      .eq('customer_id', customerId)
+      .eq('payment_method', 'oxygen')
+      .eq('customers.user_id', user.id)
+      .maybeSingle();
+    parsedOrder = oxygenCheckoutOrderSchema.safeParse(data);
+    if (
+      error ||
+      !ownsOxygenCheckoutOrder(
+        data,
+        orderId,
+        merchantId,
+        customerId,
+        user.id
+      ) ||
+      !parsedOrder.success
+    )
+      notFound();
+  }
+  const [
+    { data: walletLedgerRows, error: walletLedgerError },
+    { data: savingsLedgerRows, error: savingsLedgerError },
+    prefill,
+  ] = await Promise.all([
+    client
+      .from('customer_wallet_transactions')
+      .select('amount, status, source_type, type')
+      .eq('source_id', orderId)
+      .eq('customer_id', customerId)
+      .eq('merchant_id', merchantId),
+    client
+      .from('customer_savings_redemptions')
+      .select('amount, metadata')
+      .eq('order_id', orderId)
+      .eq('customer_id', customerId)
+      .eq('merchant_id', merchantId),
+    readOxygenCustomerPrefill(
+      client,
+      orderId,
+      user.id,
+      isPayForMeClaimedOrder ? { customerId, merchantId } : undefined
+    ),
+  ]);
+  if (walletLedgerError || savingsLedgerError) notFound();
   const walletLedgerSummary = summarizeWalletLedgerCredit(walletLedgerRows);
   const order = {
-    ...parsed.data,
+    ...parsedOrder.data,
     wallet_ledger_used: walletLedgerSummary.netCredit,
     wallet_reversal_completed: walletLedgerSummary.hasCompletedReversal,
     wallet_reversed_credit: walletLedgerSummary.reversedCredit,

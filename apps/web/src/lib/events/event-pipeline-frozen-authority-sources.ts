@@ -145,7 +145,7 @@ export const eventPipelineFrozenRoutes = {
   // payer email into the existing audited confirmation-email path (no new
   // service-role, credential, or event-dispatch authority).
   'apps/web/src/app/api/orders/route.ts':
-    'e358b23c7a6ed1076ece50df232b0f7bce1dcdf65e6a4c678689a20275f792a1',
+    'ec6435cdd32ac911788d8dbcc30e3888f8d7adc29545416dd0645a348b22f33c',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.

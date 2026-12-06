@@ -6,6 +6,7 @@ import {
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getBearerTokenFromRequest } from '@/lib/api-auth';
 import { OxygenActionPreflightError } from './action-preflight-error';
+import { readPayForMeOxygenContext } from './pay-for-me-oxygen-context';
 
 /** Resolve fulfillment from the owned workflow and order, never from the request. */
 async function needsWebHomeAddress(client: SupabaseClient, workflowId: string) {
@@ -22,7 +23,16 @@ async function needsWebHomeAddress(client: SupabaseClient, workflowId: string) {
     .eq('merchant_id', workflow.data.merchant_id)
     .eq('customer_id', workflow.data.customer_id)
     .maybeSingle();
-  if (order.error || !order.data) throw new Error('Workflow unavailable');
+  if (order.error) throw new Error('Workflow unavailable');
+  if (!order.data) {
+    // Third-party Pay-for-Me borrowers are blocked from reading public.orders
+    // under RLS and must always enter and confirm their own home address.
+    const pfm = await readPayForMeOxygenContext(client, workflow.data.order_id);
+    if (pfm.ok && pfm.data?.is_pay_for_me) {
+      return true;
+    }
+    throw new Error('Workflow unavailable');
+  }
   // Only known door delivery can safely fall back to a delivery address.
   return order.data.delivery_method !== 'door';
 }

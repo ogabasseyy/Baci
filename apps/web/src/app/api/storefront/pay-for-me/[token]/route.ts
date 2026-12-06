@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { loadStorefrontPayForMeRequest } from '@/lib/payments/pay-for-me-request';
+import { getAuthenticatedUser } from '@/lib/supabase/mobile-auth';
 import { createClient } from '@/lib/supabase/server';
 import {
   payForMeMerchantSlugSchema,
@@ -30,8 +31,22 @@ export async function GET(
     );
   }
 
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+  // Forward mobile Bearer tokens when present so auth.uid() resolves inside
+  // get_storefront_pay_for_me_request (enabling oxygen_claimed_by_me resume).
+  let supabase: ReturnType<typeof createClient>;
+  if (request.headers.get('authorization')?.match(/^bearer\s+.+$/i)) {
+    const auth = await getAuthenticatedUser(request);
+    if (auth?.supabase) {
+      supabase = auth.supabase;
+    } else {
+      const cookieStore = await cookies();
+      supabase = createClient(cookieStore);
+    }
+  } else {
+    const cookieStore = await cookies();
+    supabase = createClient(cookieStore);
+  }
+
   const payload = await loadStorefrontPayForMeRequest({
     supabase,
     merchantSlug: parsedSlug.data,

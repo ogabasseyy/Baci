@@ -26,6 +26,7 @@ export interface MobilePayForMeRequest {
   outstanding_balance: number;
   retained_shipping_kobo: number;
   payment_status: string;
+  payment_method?: string | null;
   order_status: string;
   is_paid: boolean;
   is_cancelled: boolean;
@@ -80,8 +81,11 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
   const fullMethods: Array<
     'paystack' | 'bank_transfer' | 'korapay' | 'juicyway'
   > = [];
+  const creditDirectActive =
+    data.payment_method === 'credit_direct' ||
+    data.payment_status === 'bnpl_pending';
 
-  if (!data.oxygen_claimed) {
+  if (!data.oxygen_claimed && !creditDirectActive) {
     if (
       isNgn &&
       capabilities.paystack_enabled &&
@@ -110,7 +114,10 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
     capabilities.oxygen_enabled &&
     capabilities.oxygen_available;
   if (oxygenEnabled) {
-    if (data.oxygen_claimed && !data.oxygen_claimed_by_me) {
+    if (creditDirectActive) {
+      oxygenBlockedReason =
+        'Oxygen is unavailable while a Credit Direct installment application is in progress.';
+    } else if (data.oxygen_claimed && !data.oxygen_claimed_by_me) {
       oxygenBlockedReason =
         'Another payer has already started an Oxygen plan for this order.';
     } else if (data.has_local_credit) {
@@ -131,7 +138,9 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
     capabilities.credit_direct_enabled &&
     amount >= capabilities.credit_direct_min_amount &&
     amount <= capabilities.credit_direct_max_amount &&
-    !data.oxygen_claimed
+    !data.oxygen_claimed &&
+    !data.has_gateway_attempt &&
+    !data.virtual_account
   ) {
     installmentMethods.push('credit_direct');
   }

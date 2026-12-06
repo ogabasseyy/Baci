@@ -139,4 +139,55 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       })
     );
   });
+
+  it('rejects full-payment initialization with 409 when Credit Direct is already in progress', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          order_id: 'ord-1',
+          order_number: 'ORD-1001',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: 'ACCT_123',
+          currency: 'NGN',
+          outstanding_balance: 150000,
+          retained_shipping_kobo: 0,
+          payment_status: 'bnpl_pending',
+          shipping_status: 'pending',
+          payment_method: 'credit_direct',
+          is_expired: false,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          paystack_enabled: true,
+          korapay_enabled: false,
+          wallet_paystack_dva_enabled: true,
+          juicyway_enabled: false,
+          items: [],
+        },
+      ],
+      error: null,
+    });
+
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          merchant_slug: 'ogabassey',
+          payer_name: 'Tunde Balogun',
+          payer_email: 'tunde@example.com',
+          payer_phone: '+2348012345678',
+          gateway: 'paystack',
+        }),
+      }
+    );
+    const res = await POST(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      code: 'CREDIT_DIRECT_IN_PROGRESS',
+    });
+  });
 });

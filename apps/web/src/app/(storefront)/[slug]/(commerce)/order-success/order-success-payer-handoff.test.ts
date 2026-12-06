@@ -99,4 +99,17 @@ describe('buildPayerHandoff', () => {
     expect(handoff.isPayForMeUnpaid).toBe(true);
     expect(handoff.payerTransferAccount).toBeNull();
   });
+
+  it('never falls back to an untrusted URL payForMeTokenParam when order.pay_for_me_token is absent', () => {
+    const handoff = buildPayerHandoff({
+      order: { ...baseOrder(), pay_for_me_token: null },
+      payForMeTokenParam: 'pfm_0123456789abcdef0123456789abcdef',
+      payerNameParam: 'Tunde',
+      type: 'payforme',
+      origin: 'https://ogabassey.com',
+    });
+
+    expect(handoff.payerPaymentUrl).toBeNull();
+    expect(handoff.payerWhatsAppUrl).toBeNull();
+  });
 });

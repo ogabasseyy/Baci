@@ -16,12 +16,16 @@ DECLARE
   v_order_full_id uuid := 'c9000000-0000-4000-8000-000000000030';
   v_order_oxygen_id uuid := 'c9000000-0000-4000-8000-000000000031';
   v_order_non_pfm_id uuid := 'c9000000-0000-4000-8000-000000000032';
+  v_order_cd_id uuid := 'c9000000-0000-4000-8000-000000000033';
   v_slug text := 'pfm-test-store';
   v_tracking_full text := 'trk_pfm_full_000000000000000001';
   v_tracking_oxygen text := 'trk_pfm_oxy_000000000000000002';
+  v_tracking_cd text := 'trk_pfm_cd_0000000000000000003';
   v_link_full record;
   v_link_replay record;
   v_link_oxygen record;
+  v_link_cd record;
+  v_rls_count integer;
   v_req record;
   v_ctx record;
   v_tx_id uuid;
@@ -124,7 +128,8 @@ BEGIN
   ) VALUES
     (v_order_full_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-001', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 150000, 0, 150000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_full),
     (v_order_oxygen_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-002', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 200000, 0, 200000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_oxygen),
-    (v_order_non_pfm_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-003', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 50000, 0, 50000, 'NGN', 'unpaid', 'pending', 'paystack', 'trk_non_pfm_00000000000003');
+    (v_order_non_pfm_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-003', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 50000, 0, 50000, 'NGN', 'unpaid', 'pending', 'paystack', 'trk_non_pfm_00000000000003'),
+    (v_order_cd_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-004', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 180000, 0, 180000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd);
 
   -- 1. Creating link for non-payforme order returns no rows.
   IF EXISTS (
@@ -394,10 +399,27 @@ BEGIN
     END IF;
   END IF;
 
-  -- 7. Credit Direct token issuance + set_credit_direct_session works with payer flow.
+  -- 7. Bidirectional mutual exclusion between Pay in Full and Credit Direct.
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    -- Order with existing gateway tx / active DVA MUST reject Credit Direct token issuance.
+    BEGIN
+      PERFORM * FROM public.issue_pay_for_me_credit_direct_token(
+        v_slug, v_link_full.token, 'cd_pfm_blocked_001'
+      );
+      RAISE EXCEPTION 'Credit Direct token was issued on order with active gateway attempt/DVA';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'order_not_payable' THEN RAISE; END IF;
+    END;
+  END IF;
+
+  -- Clean Pay for Me order succeeds with Credit Direct token + session.
+  SELECT * INTO v_link_cd
+  FROM public.create_storefront_pay_for_me_link(
+    v_order_cd_id, v_merchant_id, v_tracking_cd, 'Chidi', NULL, NULL
+  );
   SELECT * INTO v_cd_token
-  FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_full.token, 'cd_pfm_sess_001');
-  IF v_cd_token.order_id <> v_order_full_id OR v_cd_token.signed_amount <> 150000 THEN
+  FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_cd.token, 'cd_pfm_sess_001');
+  IF v_cd_token.order_id <> v_order_cd_id OR v_cd_token.signed_amount <> 180000 THEN
     RAISE EXCEPTION 'Credit Direct token issuance failed for Pay for Me';
   END IF;
   v_cd_ok := public.set_credit_direct_session(
@@ -405,6 +427,62 @@ BEGIN
   );
   IF v_cd_ok IS NOT TRUE THEN
     RAISE EXCEPTION 'set_credit_direct_session failed for Pay for Me capability token';
+  END IF;
+
+  -- Once Credit Direct starts (bnpl_pending), Pay in Full gateway + DVA MUST be rejected.
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_cd_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'paystack' || E'\n' || 'BAC-PFM-CD-BLOCK-001'
+        || E'\n' || '180000.00' || E'\n' || 'NGN'
+        || E'\n' || '2050.00' || E'\n' || '177950.00'
+        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+    BEGIN
+      PERFORM public.create_pay_for_me_payment_transaction(
+        v_slug, v_link_cd.token, 180000, 'NGN', 'paystack', 'BAC-PFM-CD-BLOCK-001',
+        2050, 177950, 'payer@pfm.test', 'Chidi', NULL, '{}'::jsonb, v_tx_proof
+      );
+      RAISE EXCEPTION 'Full payment transaction was accepted after Credit Direct started';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'credit_direct_payment_in_progress' THEN RAISE; END IF;
+    END;
+
+    v_dva_claim_sig := encode(
+      extensions.hmac(
+        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
+        || E'\n' || v_link_cd.token || E'\n' || v_dva_claim_id_1::text
+        || E'\n' || 'false' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_claim_proof := jsonb_build_object(
+      'version', 'pay-for-me-dva-claim:v1',
+      'scope', 'pay_for_me_dva_claim',
+      'issued_at', v_issued_at,
+      'signature', v_dva_claim_sig
+    );
+    SELECT * INTO v_dva_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_cd.token, v_dva_claim_id_1, false, v_dva_claim_proof
+    );
+    IF v_dva_claim_res.status <> 'ineligible' THEN
+      RAISE EXCEPTION 'Expected ineligible DVA claim after Credit Direct started, got %', v_dva_claim_res.status;
+    END IF;
   END IF;
 
   -- 8. Oxygen borrower claim on a fresh Pay for Me order (zero transactions, zero DVA).
@@ -434,11 +512,32 @@ BEGIN
     RAISE EXCEPTION 'Expected idempotent Oxygen claim for same borrower';
   END IF;
 
-  -- Borrower context RPC returns requester display name (PII-free).
+  -- Borrower context RPC returns PII-free projection (zero requester email/phone/address).
   SELECT * INTO v_oxy_ctx FROM public.get_pay_for_me_oxygen_context(v_order_oxygen_id);
-  IF v_oxy_ctx.is_pay_for_me IS NOT TRUE OR v_oxy_ctx.requester_display_name <> 'Bassey O.' THEN
+  IF v_oxy_ctx.is_pay_for_me IS NOT TRUE
+     OR v_oxy_ctx.requester_display_name <> 'Bassey O.'
+     OR v_oxy_ctx.order_id <> v_order_oxygen_id
+     OR v_oxy_ctx.total <> 200000 THEN
     RAISE EXCEPTION 'Unexpected Oxygen Pay for Me context';
   END IF;
+
+  -- True PostgreSQL RLS check: third-party borrower CANNOT directly select public.orders,
+  -- while the original requester STILL can see their own order.
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', v_borrower_user::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_borrower_user::text, 'role', 'authenticated')::text, true);
+  SELECT count(*) INTO v_rls_count FROM public.orders WHERE id = v_order_oxygen_id;
+  IF v_rls_count <> 0 THEN
+    RAISE EXCEPTION 'Third-party Oxygen borrower read requester order via RLS (% rows)', v_rls_count;
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', v_requester_user::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_requester_user::text, 'role', 'authenticated')::text, true);
+  SELECT count(*) INTO v_rls_count FROM public.orders WHERE id = v_order_oxygen_id;
+  IF v_rls_count <> 1 THEN
+    RAISE EXCEPTION 'Original requester lost RLS visibility to their Pay for Me order (% rows)', v_rls_count;
+  END IF;
+  RESET ROLE;
 
   -- A second borrower cannot steal an already-claimed Pay for Me order.
   PERFORM set_config('request.jwt.claim.sub', v_other_user::text, true);

@@ -563,6 +563,9 @@ export function buildPostHogClientConfig(
     capture_heatmaps: false,
     capture_pageview: false,
     capture_pageleave: false,
+    // ScrollManager capture-phase scroll/resize listeners cause synchronous
+    // layout reads on mobile interactions when scroll properties are enabled.
+    disable_scroll_properties: true,
     mask_all_text: true,
     mask_all_element_attributes: true,
     capture_exceptions: {

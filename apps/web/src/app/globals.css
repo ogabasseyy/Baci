@@ -53,6 +53,12 @@
 :root {
   --store-checkout-button-bg: #000;
   --store-checkout-button-text: #fff;
+  --store-hero-accent-tint: #f5ac79;
+  --store-swap-paper-default: #fffaf6;
+  --store-swap-ink-default: #2b211c;
+  --store-swap-primary-default: #c82b30;
+  --store-swap-primary-text-default: #ffffff;
+  --store-swap-sustainability-tint: #27804b;
 }
 
 /*

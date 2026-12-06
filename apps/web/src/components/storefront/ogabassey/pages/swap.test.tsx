@@ -20,6 +20,7 @@ vi.mock('@/hooks/use-merchant-client', () => ({
 }));
 
 import { OgabasseyV2Swap } from './swap';
+import { swapPageStyles } from './swap-page-styles';
 
 describe('OgabasseyV2Swap', () => {
   beforeEach(() => {
@@ -313,5 +314,30 @@ describe('OgabasseyV2Swap', () => {
     render(<OgabasseyV2Swap />);
 
     expect(screen.queryByText(/gemini/i)).not.toBeInTheDocument();
+  });
+
+  it('derives swap surface, text, and button colors from storefront tokens', () => {
+    expect(swapPageStyles).toContain(
+      '--swap-paper: var(--store-background, var(--store-swap-paper-default, #fffaf6))'
+    );
+    expect(swapPageStyles).toContain(
+      '--swap-ink: var(--store-background-text, var(--store-swap-ink-default, #2b211c))'
+    );
+    expect(swapPageStyles).toContain(
+      '--swap-primary: var(--store-primary, var(--store-swap-primary-default, #c82b30))'
+    );
+    expect(swapPageStyles).toContain(
+      '--swap-primary-text: var(--store-primary-text, var(--store-swap-primary-text-default, #ffffff))'
+    );
+    expect(swapPageStyles).toContain(
+      '--swap-line: var(--store-border, color-mix(in srgb, var(--swap-ink) 16%, var(--swap-paper)))'
+    );
+    expect(swapPageStyles).toContain(
+      '.swap-button--primary { background:var(--swap-primary); color:var(--swap-primary-text); }'
+    );
+    expect(swapPageStyles).toContain(
+      '.swap-page-mark { display:grid; place-items:center; width:50px; height:50px; border-radius:16px; background:var(--swap-primary); color:var(--swap-primary-text); flex-shrink:0; }'
+    );
+    expect(swapPageStyles).not.toContain('light-dark(');
   });
 });

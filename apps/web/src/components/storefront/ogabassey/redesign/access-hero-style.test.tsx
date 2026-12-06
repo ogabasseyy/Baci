@@ -29,4 +29,20 @@ describe('AccessHeroStyle', () => {
     expect(hasServiceNavRule).toBe(true);
     expect(document.querySelector('link[rel="stylesheet"]')).toBeNull();
   });
+
+  it('derives mobile hero surface from storefront theme tokens without hardcoded light-dark override', () => {
+    render(<AccessHeroStyle />);
+
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+
+    expect(css).toContain(
+      '--oa-peach:color-mix(in srgb,var(--oa-paper) 89%,var(--store-hero-accent-tint,#f5ac79))'
+    );
+    expect(css).toMatch(
+      /@media\(max-width:767px\)\{[^}]*\[data-ogabassey-access-hero\]\{background:var\(--oa-peach\)\}/
+    );
+    expect(css).not.toContain('light-dark(#fff1d7,#2e211e)');
+  });
 });

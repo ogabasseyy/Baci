@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  lazy,
   type ReactNode,
   Suspense,
   useContext,
@@ -10,9 +9,9 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
-import { logger } from '@/lib/logger';
 import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
+import { useChatwootActiveAddons } from './use-chatwoot-active-addons';
 import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
@@ -24,16 +23,6 @@ export {
   requestChatwootOpen,
 } from './request-chatwoot-open';
 export type { ChatwootWidgetConfig };
-
-const ChatwootActiveAddons = lazy(() =>
-  import('./chatwoot-active-addons').catch((error: unknown) => {
-    logger.warn({
-      message: 'Failed to load Chatwoot add-ons',
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return { default: () => null };
-  })
-);
 
 const ChatwootSupportActiveContext = createContext(false);
 const ChatwootLauncherSuppressedContext = createContext(false);
@@ -81,13 +70,15 @@ function ChatwootWidgetRuntime({
     };
   }, [onFallbackKeyChange, onWidgetStartedChange]);
 
+  const ChatwootActiveAddons = useChatwootActiveAddons(
+    Boolean(widgetStarted && config)
+  );
+
   return (
     <>
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
-      {widgetStarted && config ? (
-        <Suspense fallback={null}>
-          <ChatwootActiveAddons config={config} />
-        </Suspense>
+      {widgetStarted && config && ChatwootActiveAddons ? (
+        <ChatwootActiveAddons config={config} />
       ) : null}
     </>
   );

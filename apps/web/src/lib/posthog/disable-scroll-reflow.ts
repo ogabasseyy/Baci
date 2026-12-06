@@ -84,7 +84,10 @@ export function disablePostHogScrollContextReflow(
   }
 
   const scrollManager = candidate as PostHogScrollManager;
-  if (config.disable_scroll_properties !== true || config.capture_heatmaps) {
+  if (
+    config.disable_scroll_properties !== true ||
+    config.capture_heatmaps !== false
+  ) {
     restoreScrollManagerMethods(scrollManager);
     return false;
   }

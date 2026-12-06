@@ -73,6 +73,12 @@ describe('disablePostHogScrollContextReflow', () => {
         capture_heatmaps: { flush_interval_milliseconds: 1000 },
       })
     ).toBe(false);
+    expect(
+      disablePostHogScrollContextReflow(instance, {
+        disable_scroll_properties: true,
+        capture_heatmaps: undefined,
+      })
+    ).toBe(false);
     expect(instance.scrollManager.resetContext).toBe(resetContext);
   });
 

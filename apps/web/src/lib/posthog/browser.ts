@@ -177,12 +177,12 @@ export function initializePostHogBrowser(
     posthog.init(projectToken, {
       ...initConfig,
       loaded(posthogInstance) {
-        disablePostHogScrollContextReflow(posthogInstance, initConfig);
         applyPostHogFlagDisableConfig(
           posthogInstance,
           advancedDisableFlags,
           lightweight
         );
+        disablePostHogScrollContextReflow(posthogInstance, initConfig);
 
         try {
           clientLoaded?.(posthogInstance);

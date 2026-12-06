@@ -7,6 +7,7 @@ import {
   hasPermission,
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { negotiationCounterAmount } from '@/lib/negotiation-counter-amount';
 import { notifyNegotiationResponseWithFallback } from '@/lib/negotiation-response-notifier';
 import { resolvePayoutOnlyCurrencyConfig } from '@/lib/resolve-merchant-currency';
 
@@ -14,13 +15,7 @@ const bodySchema = z
   .object({
     negotiationId: z.uuid(),
     status: z.enum(['accepted', 'rejected', 'countered']),
-    counterOffer: z
-      .number()
-      .finite()
-      .positive()
-      .max(9999999999.99)
-      .multipleOf(0.01)
-      .optional(),
+    counterOffer: negotiationCounterAmount.optional(),
   })
   .refine((body) => body.status !== 'countered' || body.counterOffer != null, {
     message: 'A positive counter offer is required',
@@ -79,7 +74,7 @@ function notifyResolvedNegotiation({
   const savedCounterAmount = Number(negotiation.counter_offer);
   if (
     negotiationStatus === 'countered' &&
-    (!Number.isFinite(savedCounterAmount) || savedCounterAmount <= 0)
+    !negotiationCounterAmount.safeParse(savedCounterAmount).success
   ) {
     throw new Error('Missing or invalid saved counter offer amount');
   }

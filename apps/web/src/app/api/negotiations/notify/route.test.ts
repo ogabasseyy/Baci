@@ -360,6 +360,8 @@ describe('POST /api/negotiations/notify', () => {
   it.each([
     6000.5,
     null,
+    6000.501,
+    10000000000,
   ])('retries a counter using its saved amount %s', async (counterOffer) => {
     await setupAuth({
       authenticated: true,
@@ -376,7 +378,7 @@ describe('POST /api/negotiations/notify', () => {
       counter_offer: counterOffer,
     });
     const response = await POST(createRequest(validBody));
-    if (counterOffer === null) {
+    if (counterOffer !== 6000.5) {
       expect(response.status).toBe(400);
       expect(mockNotifyNegotiationResponse).not.toHaveBeenCalled();
     } else {

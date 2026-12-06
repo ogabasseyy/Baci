@@ -6,6 +6,7 @@ import {
   hasPermission,
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { negotiationCounterAmount } from '@/lib/negotiation-counter-amount';
 import { notifyNegotiationResponseWithFallback } from '@/lib/negotiation-response-notifier';
 import { resolvePayoutOnlyCurrencyConfig } from '@/lib/resolve-merchant-currency';
 
@@ -114,7 +115,7 @@ export async function POST(request: NextRequest) {
   const counterAmount = Number(negotiation.counter_offer);
   if (
     negotiationStatus === 'countered' &&
-    (!Number.isFinite(counterAmount) || counterAmount <= 0)
+    !negotiationCounterAmount.safeParse(counterAmount).success
   ) {
     return NextResponse.json(
       { error: 'Invalid saved counter offer' },

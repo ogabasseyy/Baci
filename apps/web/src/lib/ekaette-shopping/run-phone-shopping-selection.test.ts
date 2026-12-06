@@ -116,5 +116,6 @@ it.each([
   expect(turn?.reply.text).toContain('₦420,000');
   expect(turn?.reply.text).toMatch(/in stock/i);
   expect(turn?.reply.events[0]?.products).toMatchObject([{ id: item.id }]);
+  expect(mock.admit).not.toHaveBeenCalled();
   expect(mock.plan).not.toHaveBeenCalled();
 });

@@ -123,7 +123,7 @@ export function analyzeFastCatalogBudget(
   let ambiguousCurrency = false;
   let unsupportedCurrency = false;
 
-  for (const { amountSpan, phrase, start } of cues) {
+  for (const { amountSpan, phrase, start, exclusive } of cues) {
     const tail = text.slice(start + phrase.length);
     const prefixCurrency = currencyToken(tail);
     const amountTail = tail.slice(prefixCurrency?.length ?? 0);
@@ -218,7 +218,7 @@ export function analyzeFastCatalogBudget(
     }
     price = {
       amount: limit,
-      exclusive: /^(?:under|below|less\s+than)$/i.test(phrase),
+      exclusive,
     };
     spans.push(amountSpan(consumed));
   }

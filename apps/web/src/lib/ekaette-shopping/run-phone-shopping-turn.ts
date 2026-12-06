@@ -114,10 +114,6 @@ export async function runPhoneShoppingTurn(input: {
     !hasPhoneShoppingFollowUp(latest.content)
   )
     return null;
-  const paidBudget = hasContext
-    ? await admitPaidPhoneShopping(tenant.merchantId)
-    : false;
-  if (signal.aborted) return null;
   const previousQuestion = messages
     .slice(0, -1)
     .findLast(
@@ -127,15 +123,20 @@ export async function runPhoneShoppingTurn(input: {
     prior && budgetChange === undefined
       ? planShoppingExplanation(latest.content, previousQuestion, prior)
       : null;
-  if (explanationPlan && !paidBudget) return null;
-  const selectedPlan =
-    explanationPlan ??
-    (prior &&
+  const lookupPlan =
+    prior &&
     budgetChange === undefined &&
     !latestModels.length &&
     rechecksCurrentPhoneChoice(latest.content)
       ? planShoppingFallback(latest.content, prior, previousQuestion)
-      : null);
+      : null;
+  const paidBudget = Boolean(
+    hasContext &&
+      !lookupPlan &&
+      (await admitPaidPhoneShopping(tenant.merchantId))
+  );
+  if (signal.aborted || (explanationPlan && !paidBudget)) return null;
+  const selectedPlan = explanationPlan ?? lookupPlan;
   const providerPlan =
     paidBudget && !selectedPlan
       ? await planShoppingTurn({

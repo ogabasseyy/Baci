@@ -12,8 +12,12 @@ const NON_MONETARY_LIMIT =
   /^\s*\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|(?:battery\s+)?cycles?)\b)/i;
 const BUDGET_DETERMINER = String.raw`(?:my|our|your|that|this|the(?:\s+same)?)\s+`;
 const EXISTING_BUDGET_REFERENCE = new RegExp(
-  String.raw`\b(?:(?:within|under|below|in|fits?|meets?)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER})budget(?:\s+(?:limit|cap|ceiling))?\b`,
+  String.raw`\b(?:(?:within|under|below|less\s+than|in|fits?|meets?)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER})budget(?:\s+(?:limit|cap|ceiling))?\b`,
   'gi'
+);
+const STRICT_REFERENCE_PREFIX = new RegExp(
+  String.raw`\b(?:under|below|less\s+than)\s+(?:${BUDGET_DETERMINER})?$`,
+  'i'
 );
 const LEADING_BUDGET_INTRO = new RegExp(`^${BUDGET_AMOUNT_INTRO}`, 'iu');
 const APPOSITIVE_SEPARATOR = /^\s*[,–—(-]$/u;
@@ -34,6 +38,7 @@ export function getFastCatalogBudgetCues(text: string) {
         {
           phrase: '',
           start: 0,
+          exclusive: false,
           amountSpan: () => ({ start: 0, end: text.length }),
         },
       ],
@@ -67,6 +72,12 @@ export function getFastCatalogBudgetCues(text: string) {
       {
         phrase,
         start,
+        exclusive:
+          /^(?:under|below|less\s+than)$/i.test(phrase) ||
+          (/^budget\b/i.test(phrase) &&
+            STRICT_REFERENCE_PREFIX.test(
+              text.slice(Math.max(0, start - 64), start)
+            )),
         amountSpan(consumed: number) {
           const end = amountStart + consumed;
           const suffix = /^(?:will|would|can|could)\b/i.test(phrase)

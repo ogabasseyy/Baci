@@ -227,7 +227,7 @@ export async function generateChatAutoReply(input: {
         ...input,
         deadlineMs: budget.wishDeadline,
       });
-      if (wish) return santaWishOutcome(object, wish);
+      if (wish) return santaWishOutcome(object, wish, tenant.merchantSlug);
     }
     const researchTopic = object.researchTopic;
     if (

@@ -117,3 +117,14 @@ it.each([
     price: { amount: 400000, exclusive: false },
   });
 });
+
+it.each([
+  'Show phones under my budget, ₦400,000',
+  'Show phones below my budget – ₦400,000',
+  'Show phones less than my budget, which is ₦400,000',
+])('retains a strict comparator in %s', (question) => {
+  expect(analyzeFastCatalogBudget(question, 'NGN')).toMatchObject({
+    invalid: false,
+    price: { amount: 400_000, exclusive: true },
+  });
+});

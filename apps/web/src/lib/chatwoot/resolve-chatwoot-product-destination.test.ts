@@ -18,12 +18,12 @@ it.each([
   ).toBeNull();
 });
 
-it('preserves a valid path when the store slug differs in case', () => {
+it('uses the canonical store slug and preserves the product route and permitted query', () => {
   const productPath = '/Sample-Store/smartphones/iphone-13?arm=pilot';
   expect(
     resolveChatwootProductDestination({ storeSlug, productPath })
       ?.publicOptionsUrl ?? null
-  ).toBe(`https://usebaci.com${productPath}`);
+  ).toBe('https://usebaci.com/sample-store/smartphones/iphone-13?arm=pilot');
 });
 
 it('uses the same platform domain as storefront routing for fallback links', async () => {

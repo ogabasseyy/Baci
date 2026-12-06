@@ -17,8 +17,7 @@ export async function prepareChatwootProductCards(
 ): Promise<ChatAutoReplyProduct[]> {
   const renderableCards = cards.filter(
     (card) =>
-      (!card.storeSlug ||
-        card.storeSlug.toLowerCase() === verifiedStoreSlug?.toLowerCase()) &&
+      card.storeSlug?.toLowerCase() === verifiedStoreSlug?.toLowerCase() &&
       (!card.storefrontOnly || resolveChatwootProductDestination(card))
   );
   try {

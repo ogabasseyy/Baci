@@ -68,7 +68,7 @@ describe('prepareChatwootProductCards', () => {
         storeSlug: 'example',
         productPath: '/example/smartphones/iphone-13',
       },
-      { name: 'Mystery', slug: 'mystery' },
+      { name: 'Mystery', slug: 'mystery', storeSlug: 'example' },
     ];
     const result = await prepareChatwootProductCards(
       'merchant-1',
@@ -98,6 +98,13 @@ describe('prepareChatwootProductCards', () => {
     };
     expect(
       await prepareChatwootProductCards('merchant-1', [foreignCard], 'example')
+    ).toEqual([]);
+    expect(mocks.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('omits cards missing store identity when a verified store is available', async () => {
+    expect(
+      await prepareChatwootProductCards('merchant-1', [baseCard], 'example')
     ).toEqual([]);
     expect(mocks.readSnapshot).not.toHaveBeenCalled();
   });

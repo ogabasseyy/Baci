@@ -16,6 +16,11 @@ export function resolveChatwootProductDestination({
 }: Pick<ChatAutoReplyProduct, 'productPath' | 'storeSlug'>) {
   if (!path || !storeSlug) return null;
   const [, routeSlug] = STORE_ROUTE.exec(path) ?? [];
-  if (routeSlug?.toLowerCase() !== storeSlug.toLowerCase()) return null;
-  return { path, publicOptionsUrl: `${PLATFORM_ORIGIN}${path}` };
+  const canonicalSlug = storeSlug.toLowerCase();
+  if (!routeSlug || routeSlug.toLowerCase() !== canonicalSlug) return null;
+  const canonicalPath = `/${canonicalSlug}${path.slice(routeSlug.length + 1)}`;
+  return {
+    path: canonicalPath,
+    publicOptionsUrl: `${PLATFORM_ORIGIN}${canonicalPath}`,
+  };
 }

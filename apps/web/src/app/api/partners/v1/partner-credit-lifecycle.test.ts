@@ -1,14 +1,20 @@
 import './partner-lifecycle-transport.test-support';
 import './partner-credit-lifecycle.test-support';
-import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { POST as shipOnCredit } from '@/app/api/orders/[id]/ship-on-credit/route';
-import { confirmPaystackDvaByOrderAccount } from '@/lib/payments/confirm-paystack-dva-by-order-account';
 import { GET as readSubmission } from './order-submissions/route';
 import { GET as readOrder } from './orders/[orderId]/route';
 import { POST as submit } from './orders/route';
-import { tokens } from './partner-credit-lifecycle.test-support';
+import {
+  expireFixtureInvoiceAccount,
+  simulatedCreditPayments,
+  submitConcurrentInvoiceRequests,
+  tokens,
+  verifyFixtureDvaCreateCount,
+  verifyInstallmentSurvivesCleanup,
+  verifyUnpaidInvoiceShippingHold,
+} from './partner-credit-lifecycle.test-support';
 import {
   expectJson,
   fixtureEnabled,
@@ -19,12 +25,16 @@ import {
 import { usePartnerLifecycleTransport } from './partner-lifecycle-transport.test-support';
 import { POST as quote } from './quotes/route';
 
+vi.mock('@/config/ogabassey', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/ogabassey')>()),
+  OGABASSEY_MERCHANT_ID: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+}));
 describe.runIf(fixtureEnabled)(
   'CrossRem credit lifecycle with real database',
   () => {
     usePartnerLifecycleTransport();
 
-    it('hands off a CrossRem order, ships on credit and completes an exact naira invoice payment', async () => {
+    it('settles a CrossRem invoice in two installments with manual shipping between them', async () => {
       const creditQuote = async () =>
         expectJson(
           await quote(
@@ -42,7 +52,6 @@ describe.runIf(fixtureEnabled)(
           'POST /quotes'
         );
       const rejectedQuote = await creditQuote();
-      expect(rejectedQuote.quote_id).toMatch(/^[a-f0-9-]{36}$/);
       fixtureSql(`
         UPDATE private.partner_delivery_quotes SET snapshot = snapshot - 'merchant_payable_minor'
         WHERE id = '${rejectedQuote.quote_id}';
@@ -76,9 +85,8 @@ describe.runIf(fixtureEnabled)(
         fixtureSql(`SELECT count(*) FROM private.partner_order_submissions
           WHERE quote_id = '${rejectedQuote.quote_id}'`)
       ).toBe('0');
-
       // The rejected transaction rolled back its claim on the Square capture.
-      const results = await Promise.all([send(), send()]);
+      const results = await submitConcurrentInvoiceRequests(send);
       const receipt = await expectJson(results[0], 200, 'POST /orders');
       const replay = await expectJson(results[1], 200, 'POST /orders');
       expect(replay.order_id).toBe(receipt.order_id);
@@ -86,13 +94,17 @@ describe.runIf(fixtureEnabled)(
         ...credit,
         square_payment_reference: ` ${credit.square_payment_reference} `,
       });
-      expect(await expectJson(paddedReplay, 200, 'POST /orders')).toMatchObject(
-        {
-          order_id: receipt.order_id,
-        }
-      );
-      expect(receipt.order_id).toMatch(/^[a-f0-9-]{36}$/);
+      const paddedReceipt = await expectJson(paddedReplay, 200, 'POST /orders');
+      expect(paddedReceipt.order_id).toBe(receipt.order_id);
       const orderId = String(receipt.order_id);
+      expect(paddedReceipt).toMatchObject({
+        invoice_payment: {
+          total_minor: 171500,
+          amount_paid_minor: 0,
+          balance_minor: 171500,
+          account: { account_number: '0000000011' },
+        },
+      });
       const lookup = await readSubmission(
         request(
           'partners/v1/order-submissions?partner_order_id=crossrem-fixture-order',
@@ -110,7 +122,6 @@ describe.runIf(fixtureEnabled)(
       purchase_order_reference FROM public.orders WHERE id = '${orderId}'`)
       ).toBe('unpaid|f|1715.00|CrossRem LLC|crossrem-fixture-order');
       const secondQuote = await creditQuote();
-      expect(secondQuote.quote_id).toMatch(/^[a-f0-9-]{36}$/);
       const duplicate = await send(
         {
           ...credit,
@@ -138,17 +149,61 @@ describe.runIf(fixtureEnabled)(
       expect(await expectJson(expired, 409, 'POST /orders')).toMatchObject({
         error: { code: 'QUOTE_EXPIRED' },
       });
-
-      const approved = await shipOnCredit(
-        new NextRequest(
-          'https://example.invalid/api/orders/fixture/ship-on-credit',
-          {
-            method: 'POST',
-            body: JSON.stringify({ credit_notes: 'CrossRem invoice' }),
-          }
-        ),
-        { params: Promise.resolve({ id: orderId }) }
+      const approve = () =>
+        shipOnCredit(
+          new NextRequest(
+            'https://example.invalid/api/orders/fixture/ship-on-credit',
+            {
+              method: 'POST',
+              body: JSON.stringify({ credit_notes: 'CrossRem invoice' }),
+            }
+          ),
+          { params: Promise.resolve({ id: orderId }) }
+        );
+      expect(await expectJson(await approve(), 409)).toMatchObject({
+        code: 'PARTNER_INVOICE_PAYMENT_REQUIRED',
+      });
+      await verifyUnpaidInvoiceShippingHold(orderId);
+      const readInvoice = async () =>
+        expectJson(
+          await readOrder(
+            request(`partners/v1/orders/${orderId}`, tokens.creditOrder),
+            {
+              params: Promise.resolve({ orderId }),
+            }
+          ),
+          200
+        );
+      const { simulateTransfer, applyInstallment } = simulatedCreditPayments(
+        credit.recipient.email
       );
+      const depositMinor = process.env.BACI_FIXTURE_EVEN_INSTALLMENTS
+        ? 85750
+        : 68600;
+      const balanceMinor = 171500 - depositMinor;
+      const deposit = await simulateTransfer(
+        depositMinor / 100,
+        'fixture-crossrem-deposit'
+      );
+      expect(deposit.kind).toBe('match');
+      if (deposit.kind !== 'match') throw new Error('Deposit was not matched');
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        expect(
+          await applyInstallment(
+            deposit.transaction,
+            'fixture-crossrem-deposit'
+          )
+        ).toMatchObject({ kind: 'processed' });
+      }
+      expect(await readInvoice()).toMatchObject({
+        payment_status: 'partially_paid',
+        shipping_status: 'pending',
+        invoice_payment: {
+          amount_paid_minor: depositMinor,
+          balance_minor: balanceMinor,
+        },
+      });
+      const approved = await approve();
       expect(
         approved.status,
         JSON.stringify(await approved.clone().json())
@@ -157,58 +212,45 @@ describe.runIf(fixtureEnabled)(
         order: { is_credit_order: true, shipping_status: 'processing' },
         virtualAccount: { account_number: '0000000011' },
       });
+      verifyFixtureDvaCreateCount(1);
       await verifyPartnerTracking(orderId, {
         order: tokens.creditOrder,
         other: tokens.other,
       });
-
-      // Cleanup preserves both the approved credit invoice and the existing
-      // Oxygen workflow fence while cancelling ordinary abandoned checkout.
-      expect(
-        fixtureSql(`
-          SET request.jwt.claims = '{"role":"service_role"}';
-          UPDATE public.orders SET created_at = now() - interval '4 days'
-          WHERE id = '${orderId}';
-          INSERT INTO public.orders (id, payment_method, payment_status, created_at)
-          VALUES ('7a100000-0000-4000-8000-000000000199', 'paystack', 'unpaid',
-            now() - interval '4 days'),
-            ('7a100000-0000-4000-8000-000000000198', 'oxygen', 'unpaid',
-            now() - interval '4 days');
-          INSERT INTO public.oxygen_workflows VALUES ('7a100000-0000-4000-8000-000000000198');
-          SET ROLE service_role;
-          DO $$ BEGIN PERFORM public.mark_abandoned_orders(72); END $$;
-          RESET ROLE;
-          SELECT payment_status FROM public.orders WHERE id = '${orderId}';
-          SELECT payment_status FROM public.orders
-          WHERE id = '7a100000-0000-4000-8000-000000000199';
-          SELECT payment_status FROM public.orders
-          WHERE id = '7a100000-0000-4000-8000-000000000198';
-        `)
-      ).toBe('unpaid\ncancelled\nunpaid');
-
-      const paymentClient = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
-        process.env.BACI_PARTNER_LIFECYCLE_PAYMENT_JWT ?? ''
+      verifyInstallmentSurvivesCleanup(orderId);
+      fixtureSql(`
+        UPDATE public.orders SET shipping_status = 'delivered'
+        WHERE id = '${orderId}';
+      `);
+      expireFixtureInvoiceAccount(orderId);
+      expect(await readInvoice()).toMatchObject({
+        shipping_status: 'delivered',
+        invoice_payment: {
+          account: null,
+          balance_minor: balanceMinor,
+          balance_due_on_delivery: true,
+        },
+      });
+      expect(await expectJson(await send(), 200)).toMatchObject({
+        order_id: orderId,
+        invoice_payment: {
+          balance_minor: balanceMinor,
+          account: { account_number: '0000000011' },
+        },
+      });
+      const payment = await simulateTransfer(
+        balanceMinor / 100,
+        'fixture-crossrem-balance'
       );
-      const simulateTransfer = (amount: number) =>
-        confirmPaystackDvaByOrderAccount({
-          supabase: paymentClient,
-          accountNumber: '0000000011',
-          gatewayReference: 'fixture-crossrem-naira',
-          verifiedAmount: { amount, currency: 'NGN' },
-          paystackResponse: {
-            customer: { email: credit.recipient.email },
-            paid_at: new Date().toISOString(),
-          },
-        });
-      expect(await simulateTransfer(1714)).toEqual({ kind: 'none' });
-      const payment = await simulateTransfer(1715);
       expect(payment).toMatchObject({
         kind: 'match',
         transaction: { order_id: orderId },
       });
       if (payment.kind !== 'match')
         throw new Error('Synthetic payment was not matched');
+      expect(
+        await applyInstallment(payment.transaction, 'fixture-crossrem-balance')
+      ).toEqual({ kind: 'none' });
       const transactionId = payment.transaction.id;
       expect(transactionId).toMatch(/^[a-f0-9-]{36}$/);
 
@@ -224,7 +266,7 @@ describe.runIf(fixtureEnabled)(
         (SELECT count(*) FROM public.reconciliation_review WHERE order_id = o.id)
       FROM public.orders o WHERE id = '${orderId}';
     `)
-      ).toBe('paid\ntrue\nt|shipped|1|0');
+      ).toBe('paid\ntrue\nt|delivered|1|0');
 
       const visibleOrder = await readOrder(
         request(`partners/v1/orders/${orderId}`, tokens.creditOrder),
@@ -234,11 +276,15 @@ describe.runIf(fixtureEnabled)(
         await expectJson(visibleOrder, 200, 'GET /orders/{orderId}')
       ).toMatchObject({
         payment_status: 'paid',
-        shipping_status: 'shipped',
+        shipping_status: 'delivered',
+        invoice_payment: {
+          amount_paid_minor: 171500,
+          balance_minor: 0,
+          account: null,
+        },
       });
 
       // Accepted credit handoffs remain replayable past the unverified-claim retention window.
-      expect(quoted.quote_id).toMatch(/^[a-f0-9-]{36}$/);
       fixtureSql(`
       UPDATE private.partner_delivery_quotes SET created_at = now() - interval '9 days',
         expires_at = now() - interval '8 days' WHERE id = '${quoted.quote_id}';

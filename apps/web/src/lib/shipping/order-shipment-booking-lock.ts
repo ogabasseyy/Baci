@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
+import { isPartnerInvoiceShippingHold } from '@/lib/shipping/order-shipment-booking-error';
 import { OrderShipmentBookingError } from '@/lib/shipping/order-shipment-booking-utils';
 
 const DEFAULT_LOCK_TIMEOUT_SECONDS = 15 * 60;
@@ -134,6 +135,17 @@ export async function claimOrderShipmentBooking(
         'This UBA order has not been paid and cannot be shipped yet.',
         400,
         'ORDER_UNPAID'
+      );
+    }
+
+    if (
+      typeof error === 'object' &&
+      isPartnerInvoiceShippingHold(error as RpcErrorLike)
+    ) {
+      throw new OrderShipmentBookingError(
+        'Record a verified invoice payment before shipping this order.',
+        409,
+        'PARTNER_INVOICE_PAYMENT_REQUIRED'
       );
     }
 

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T13:17:00Z",
-  "source_revision": "b0c2a23f71644e75417e6c344abccde324c93dc0",
-  "evidence_digest": "1db27219b7f4a0cc36f2539dfd9b39880bbc8614ad9551dff13215f42631e15c",
-  "claims_digest": "c7de08bff34ef3afce26da320a936db86ae6f82aaa3cbccb884b5af893d3e22b",
+  "reviewed_at": "2026-12-06T13:26:00Z",
+  "source_revision": "3b34e00d09fa322acc6228ad4a9aba5e9f06f27b",
+  "evidence_digest": "ba7b5327ce3570c01e09745382909c2e32638078bf0c8bf0824b2a37cc5a8646",
+  "claims_digest": "0b64f35b33f592895f534aa9028f1caf399d6a957ba78f3cef993736b8189db5",
   "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate from buyer contacts, cleared stale overrides and pins/postcodes on edits, validated country/code conflicts, missing-country non-Nigerian states on manual/auto quotes, and manual postcodes, revealed country/postcode in expanded destination review, hid quote refresh during wallet funding/polling/edits, and kept Step 1 receipt identifiers. Preserves paid-order item changes, Paystack Apple Pay, invoice download readiness, Pay on Delivery polish, and storefront auth/receipt updates from main. Create Order awaits saved-address lookup; Edit Order skips automatic replacement.",
   "capabilities": [
     {

@@ -1,5 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useTheme } from '@/hooks/useTheme';
@@ -74,15 +74,13 @@ export function ShipmentFlowGiglAddress({
     (countryUnconfirmed ||
       editableFields.includes('city') ||
       editableFields.includes('state'));
-  if (!showCountryField && keepPostalFieldOpen) {
-    setKeepPostalFieldOpen(false);
-  } else if (
-    showCountryField &&
-    !keepPostalFieldOpen &&
-    addressDraft.postalCode?.trim()
-  ) {
-    setKeepPostalFieldOpen(true);
-  }
+  useEffect(() => {
+    if (!showCountryField) {
+      setKeepPostalFieldOpen(false);
+    } else if (addressDraft.postalCode?.trim()) {
+      setKeepPostalFieldOpen(true);
+    }
+  }, [showCountryField, addressDraft.postalCode]);
   const showPostalCodeField =
     showCountryField &&
     (hasExplicitForeignCountry(addressDraft) ||

@@ -1,6 +1,8 @@
 import {
+  isOxygenBankLinkingPending,
   type OxygenRuntimeSnapshot,
   oxygenEligibilityProgressLabels,
+  oxygenPendingBankLinkingCopy,
 } from '@baci/shared/oxygen';
 import { View } from 'react-native';
 import { OxygenStatusCard } from './OxygenStatusCard';
@@ -12,6 +14,8 @@ export function OxygenEligibilityState({
   eligible,
   failureReason,
   progress,
+  identityComplete = true,
+  bankStatus,
   delayed,
   disabled,
   hasError,
@@ -22,6 +26,10 @@ export function OxygenEligibilityState({
   eligible?: boolean;
   failureReason?: OxygenRuntimeSnapshot['state']['eligibilityFailureReason'];
   progress?: OxygenRuntimeSnapshot['state']['eligibilityProgress'];
+  identityComplete?: boolean;
+  bankStatus?: NonNullable<
+    OxygenRuntimeSnapshot['state']['kyc']
+  >['bank_status'];
   delayed: boolean;
   disabled: boolean;
   hasError: boolean;
@@ -32,8 +40,30 @@ export function OxygenEligibilityState({
     status === 'pending' && progress
       ? oxygenEligibilityProgressLabels[progress]
       : undefined;
-  if (disabled || (status === 'pending' && !delayed))
-    return <OxygenVerificationProgress operation="eligibility" title={title} />;
+  const bankLinkingPending = isOxygenBankLinkingPending({
+    identityComplete,
+    eligible,
+    eligibilityStatus: status,
+    eligibilityProgress: progress,
+    bankStatus,
+  });
+  if (disabled || (status === 'pending' && !delayed)) {
+    return (
+      <OxygenVerificationProgress
+        operation="eligibility"
+        title={
+          !disabled && bankLinkingPending
+            ? oxygenPendingBankLinkingCopy.heading
+            : title
+        }
+        description={
+          !disabled && bankLinkingPending
+            ? oxygenPendingBankLinkingCopy.description
+            : undefined
+        }
+      />
+    );
+  }
   const declined = status === 'completed' && eligible === false;
   if (!hasError && status !== 'failed' && !delayed && !declined) return null;
 
@@ -49,7 +79,9 @@ export function OxygenEligibilityState({
             ? 'Oxygen couldn’t offer a payment plan'
             : failed
               ? 'We couldn’t complete the check'
-              : (title ?? 'Oxygen is taking longer')
+              : bankLinkingPending
+                ? oxygenPendingBankLinkingCopy.heading
+                : (title ?? 'Oxygen is taking longer')
         }
         description={
           declined
@@ -58,7 +90,9 @@ export function OxygenEligibilityState({
               ? 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.'
               : failed
                 ? 'Your progress is saved. Try again or contact support for help.'
-                : 'Your verification is saved. You can check again when you’re ready.'
+                : bankLinkingPending
+                  ? oxygenPendingBankLinkingCopy.description
+                  : 'Your verification is saved. You can check again when you’re ready.'
         }
       />
       <OxygenAction

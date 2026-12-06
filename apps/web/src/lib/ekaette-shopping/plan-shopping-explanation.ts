@@ -38,10 +38,11 @@ export function planShoppingExplanation(
       phoneShoppingSpecTopics
     ) as (keyof typeof phoneShoppingSpecTopics)[]
   ).find((key) => phoneShoppingSpecTopics[key] === topic);
+  if (!priority) return null;
   return {
     intent: 'recommend',
     targets: selected,
     budget: prior.budget,
-    priority: priority ?? null,
+    priority,
   };
 }

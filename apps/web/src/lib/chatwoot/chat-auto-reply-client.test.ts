@@ -154,6 +154,7 @@ describe('chat auto-reply provider client', () => {
     [20, '/savings-synthetic/smartphones/apple/iphone-13?arm=pilot', true],
     [99, '/savings-synthetic/smartphones/iphone-13', true],
     [null, '/savings-synthetic/smartphones/iphone-13', true],
+    [null, '/Savings-Synthetic/smartphones/iphone-13', true],
     [null, '/smartphones/iphone-13', false],
     [20, '//unexpected.example/iphone-13', false],
   ] as const)('shows a first-party Options link for storefront-only cards (inbox %s, path %s)', async (inboxId, productPath, showLink) => {

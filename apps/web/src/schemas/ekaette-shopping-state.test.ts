@@ -17,8 +17,11 @@ const state = {
   productIds: [id, id],
 };
 
-it('carries reference IDs and preferences within the state limits', () => {
-  expect(shoppingStateSchema.parse(state)).toEqual(state);
+it('normalizes legacy model casing and keeps reference IDs and preferences', () => {
+  expect(shoppingStateSchema.parse(state)).toEqual({
+    ...state,
+    targets: [{ ...state.targets[0], model: 'iphone 15' }],
+  });
 });
 
 it.each([

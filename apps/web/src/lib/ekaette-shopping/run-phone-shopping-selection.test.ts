@@ -9,10 +9,12 @@ import {
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
 it.each([
-  'Why?',
-  'Why did you recommend the iPhone 15 for my budget?',
-  'Why did you favour the iPhone 15 within my budget for photography?',
-])('keeps the verified shopping choice and budget when explaining it: %s', async (latest) => {
+  ['Why?', 'Which phone would you recommend for photography?'],
+  [
+    'Why did you favour the iPhone 15 within my budget for photography?',
+    'Which phone do you recommend?',
+  ],
+] as const)('keeps the verified phone, budget, and photography criterion for %s', async (latest, previous) => {
   mock.plan.mockResolvedValue({ ...plan, intent: 'other', targets: [] });
   const budget = { amount: 500000, currency: 'NGN', exclusive: true };
   const turn = await runPhoneShoppingTurn({
@@ -22,13 +24,29 @@ it.each([
       targets: [{ ...plan.targets[0], model: 'iphone 15' }],
       budget,
     },
-    messages: [user('Which phone do you recommend?'), user(latest)],
+    messages: [user(previous), user(latest)],
   });
   expect(turn?.state).toMatchObject({
     budget,
     targets: [{ model: 'iphone 15' }],
   });
   expect(turn?.reply.text).toContain('₦450,000');
+  expect(mock.plan).not.toHaveBeenCalled();
+});
+
+it('keeps the saved budget when the planner handles an unspecified explanation', async () => {
+  const budget = { amount: 500000, currency: 'NGN', exclusive: true };
+  const prior = {
+    version: 1 as const,
+    targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+    budget,
+  };
+  await runPhoneShoppingTurn({
+    ...options(),
+    prior,
+    messages: [user('Which phone do you recommend?'), user('Why?')],
+  });
+  expect(mock.plan).toHaveBeenCalledWith(expect.objectContaining({ prior }));
 });
 
 it.each([

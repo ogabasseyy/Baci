@@ -11,7 +11,7 @@ export function getPublicProductOptionsUrl({
 }: ChatAutoReplyProduct) {
   return path &&
     storeSlug &&
-    path.startsWith(`/${storeSlug}/`) &&
+    path.toLowerCase().startsWith(`/${storeSlug.toLowerCase()}/`) &&
     PRODUCT_ROUTE.test(path) &&
     STOREFRONT_ROUTE.test(path)
     ? `https://usebaci.com${path}`

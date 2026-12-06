@@ -63,3 +63,9 @@ it('leaves mixed criteria to the planner even when there was a previous priority
     )
   ).toBeNull();
 });
+
+it('leaves a request for unspecified reasoning to the conversational planner', () => {
+  expect(
+    planShoppingExplanation('Why?', 'Which phone do you recommend?', selected)
+  ).toBeNull();
+});

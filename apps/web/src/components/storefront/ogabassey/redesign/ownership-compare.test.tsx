@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   act,
   fireEvent,
@@ -107,5 +109,25 @@ describe('ownership comparison', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     );
+  });
+
+  it('derives the sustainability section palette from storefront theme tokens', () => {
+    const css = readFileSync(
+      resolve(__dirname, 'ownership-styles.css'),
+      'utf8'
+    );
+
+    expect(css).toContain(
+      '--oa-planet-surface:color-mix(in srgb,var(--oa-paper) 84%,var(--store-planet-accent-tint,#27804b))'
+    );
+    expect(css).toContain(
+      '--oa-planet-accent:color-mix(in srgb,var(--store-planet-accent-tint,#27804b) 60%,var(--oa-ink))'
+    );
+    expect(css).toContain(
+      '--oa-planet-ring-bg:color-mix(in srgb,var(--oa-paper) 68%,var(--store-planet-ring-tint,#66b98c))'
+    );
+    expect(css).not.toContain('--oa-ink:#f4f5d9');
+    expect(css).not.toContain('#174d38');
+    expect(css).not.toContain('#f4f5d9');
   });
 });

@@ -142,9 +142,11 @@ export function PaymentStep({
   const [hasOpenedPaymentStep, setHasOpenedPaymentStep] = useState(
     currentStep === 'payment'
   );
-  if (currentStep === 'payment' && !hasOpenedPaymentStep) {
-    setHasOpenedPaymentStep(true);
-  }
+  useEffect(() => {
+    if (currentStep === 'payment') {
+      setHasOpenedPaymentStep(true);
+    }
+  }, [currentStep]);
   const shouldRenderPaymentOptions =
     currentStep === 'payment' || hasOpenedPaymentStep;
 

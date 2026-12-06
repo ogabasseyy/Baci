@@ -80,6 +80,14 @@ export async function beginCheckoutOrderSubmission(
           variant: 'destructive',
         });
       }
+    } catch (error) {
+      console.error('Failed to recover pending checkout:', error);
+      toast({
+        title: 'Checkout Failed',
+        description:
+          'Could not check your previous payment. Please try again.',
+        variant: 'destructive',
+      });
     } finally {
       processing.releaseSubmission();
     }
@@ -119,6 +127,15 @@ export async function beginCheckoutOrderSubmission(
         routerPush: (url) => navigation.pushSuccessRoute(url),
         getHref: navigation.getHref,
       });
+    } catch (error) {
+      console.error('Failed to resume direct payment:', error);
+      toast({
+        title: 'Checkout Failed',
+        description:
+          'Could not load payment handler. Please check your connection and try again.',
+        variant: 'destructive',
+      });
+      processing.releaseSubmission();
     } finally {
       processing.isOrderInFlightRef.current = false;
     }

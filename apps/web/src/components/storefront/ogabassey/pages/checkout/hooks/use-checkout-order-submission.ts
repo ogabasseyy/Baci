@@ -30,18 +30,18 @@ export function useCheckoutOrderSubmission(
     if (!merchant) return;
     const { cart, navigation, payment, processing } = context;
     const { session: paymentSession } = payment;
+    try {
+      if (podCheckoutGuards.blockIfScopedGroupUnresolved(context)) return;
 
-    if (podCheckoutGuards.blockIfScopedGroupUnresolved(context)) return;
-
-    const { guardOxygenOrderSubmission } = await import(
-      './guard-oxygen-order-submission'
-    );
-    if (await guardOxygenOrderSubmission(context, merchant.id)) return;
-    const submissionOptions = buildCheckoutOrderSubmissionOptions(
-      context,
-      merchant.id
-    );
-    const prepared = prepareCheckoutOrderSubmission(submissionOptions);
+      const { guardOxygenOrderSubmission } = await import(
+        './guard-oxygen-order-submission'
+      );
+      if (await guardOxygenOrderSubmission(context, merchant.id)) return;
+      const submissionOptions = buildCheckoutOrderSubmissionOptions(
+        context,
+        merchant.id
+      );
+      const prepared = prepareCheckoutOrderSubmission(submissionOptions);
 
     if (prepared.kind === 'issue') {
       const { handleTerminalRedvaultDeliveryIssue } = await import(
@@ -162,21 +162,18 @@ export function useCheckoutOrderSubmission(
         merchant?.slug
       );
       if (!review.ok) {
-        if (review.code === 'refresh_required') {
-          await cart.refreshSharedCart?.();
-          toast({
-            title: 'Cart Changed',
-            description:
-              'Your cart changed during checkout. Review the updated cart and submit again.',
-            variant: 'destructive',
-          });
-        } else {
-          toast({
-            title: 'Checkout Unavailable',
-            description: 'We could not review your cart. Please try again.',
-            variant: 'destructive',
-          });
-        }
+        await (review.code === 'refresh_required' ? cart.refreshSharedCart?.() : undefined);
+        toast({
+          title:
+            review.code === 'refresh_required'
+              ? 'Cart Changed'
+              : 'Checkout Unavailable',
+          description:
+            review.code === 'refresh_required'
+              ? 'Your cart changed during checkout. Review the updated cart and submit again.'
+              : 'We could not review your cart. Please try again.',
+          variant: 'destructive',
+        });
         processing.isOrderInFlightRef.current = false;
         return;
       }
@@ -268,24 +265,34 @@ export function useCheckoutOrderSubmission(
       }
     }
 
-    const { submitPreparedCheckout } = await import(
-      '../handlers/submit-prepared-checkout'
-    );
-    await submitPreparedCheckout(
-      { ...context, merchant },
-      sharedCartBinding
-        ? {
-            ...prepared,
-            identity: {
-              ...prepared.identity,
-              ...(reviewedCheckoutItemsResult
-                ? { items: reviewedCheckoutItemsResult }
-                : {}),
-              sharedCartBinding,
-            },
-          }
-        : prepared
-    );
+      const { submitPreparedCheckout } = await import(
+        '../handlers/submit-prepared-checkout'
+      );
+      await submitPreparedCheckout(
+        { ...context, merchant },
+        sharedCartBinding
+          ? {
+              ...prepared,
+              identity: {
+                ...prepared.identity,
+                ...(reviewedCheckoutItemsResult
+                  ? { items: reviewedCheckoutItemsResult }
+                  : {}),
+                sharedCartBinding,
+              },
+            }
+          : prepared
+      );
+    } catch (error) {
+      console.error('Checkout submission failed:', error);
+      toast({
+        title: 'Checkout Failed',
+        description:
+          'Could not load checkout payment handler. Please check your connection and try again.',
+        variant: 'destructive',
+      });
+      processing.releaseSubmission();
+    }
   };
 
   return { handlePlaceOrder };

@@ -1,18 +1,33 @@
-import type { ReceiptOrder } from '@baci/shared';
-import type { ReceiptDetail } from '@/types/receipt';
+type ReceiptOrderTransactionType = 'payment' | 'refund';
+
+interface RawReceiptTransaction {
+  amount: number;
+  created_at: string | null;
+  description: string | null;
+  metadata: { payment_method?: string } | null;
+  transaction_type?: string | null;
+}
+
+function normalizeReceiptTransactionType(
+  transactionType: string | null | undefined
+): ReceiptOrderTransactionType | undefined {
+  if (transactionType === 'payment' || transactionType === 'refund') {
+    return transactionType;
+  }
+  return undefined;
+}
 
 /**
- * Narrows nullable or unrecognized transaction_type strings on receipt detail
- * rows to the union expected by ReceiptOrder before HTML generation.
+ * Narrows nullable or unrecognized RPC transaction types to the
+ * `ReceiptOrder` union expected by the shared HTML receipt generator.
  */
-export function normalizeReceiptTransactions(
-  transactions: ReceiptDetail['transactions']
-): ReceiptOrder['transactions'] {
-  return transactions?.map((tx) => ({
-    ...tx,
-    transaction_type:
-      tx.transaction_type === 'payment' || tx.transaction_type === 'refund'
-        ? tx.transaction_type
-        : undefined,
+export function normalizeReceiptTransactions<T extends RawReceiptTransaction>(
+  transactions: readonly T[] | null | undefined
+) {
+  return transactions?.map((transaction) => ({
+    ...transaction,
+    transaction_type: normalizeReceiptTransactionType(
+      transaction.transaction_type
+    ),
   }));
 }

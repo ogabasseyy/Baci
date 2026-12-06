@@ -18,7 +18,13 @@ interface NotifyNegotiationResponseWithFallbackParams {
 
 export type NegotiationResponseNotificationResult =
   | { notified: true; channel?: 'email' }
-  | { notified: false; reason: 'no_customer_email' | 'no_delivery_channel' };
+  | {
+      notified: false;
+      reason:
+        | 'no_customer_email'
+        | 'no_delivery_channel'
+        | 'delivery_uncertain';
+    };
 
 export async function notifyNegotiationResponseWithFallback({
   acceptedPrice,
@@ -56,9 +62,11 @@ export async function notifyNegotiationResponseWithFallback({
     return notifyByEmail(normalizedCustomerEmail);
   }
 
+  let deliveryUncertain = false;
   try {
     const pushResult = await notifyNegotiationResponse(
       customerId,
+      merchantId,
       negotiationType,
       status,
       negotiationId,
@@ -67,6 +75,7 @@ export async function notifyNegotiationResponseWithFallback({
       productSlug
     );
 
+    deliveryUncertain = pushResult.deliveryUncertain === true;
     if (pushResult.sent > 0) {
       return { notified: true };
     }
@@ -85,8 +94,23 @@ export async function notifyNegotiationResponseWithFallback({
   }
 
   if (normalizedCustomerEmail) {
-    return notifyByEmail(normalizedCustomerEmail);
+    try {
+      return await notifyByEmail(normalizedCustomerEmail);
+    } catch (error) {
+      if (!deliveryUncertain) throw error;
+      console.error(
+        'Negotiation email fallback failed after uncertain push delivery',
+        {
+          merchantId,
+          negotiationId,
+          error,
+        }
+      );
+    }
   }
 
-  return { notified: false, reason: 'no_delivery_channel' };
+  return {
+    notified: false,
+    reason: deliveryUncertain ? 'delivery_uncertain' : 'no_delivery_channel',
+  };
 }

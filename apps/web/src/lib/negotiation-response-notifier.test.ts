@@ -107,6 +107,7 @@ describe('notifyNegotiationResponseWithFallback', () => {
 
     expect(mockNotifyNegotiationResponse).toHaveBeenCalledWith(
       'customer-1',
+      'merchant-1',
       'single',
       'accepted',
       'negotiation-1',

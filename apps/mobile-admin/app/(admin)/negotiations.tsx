@@ -34,7 +34,7 @@ type ResolveNegotiationResponse = {
   channel?: 'email';
   manualContactAvailable?: boolean;
   notified: boolean;
-  reason?: 'no_customer_email' | 'no_delivery_channel';
+  reason?: 'no_customer_email' | 'no_delivery_channel' | 'delivery_uncertain';
   status: 'accepted' | 'rejected' | 'countered';
 };
 
@@ -97,6 +97,11 @@ export default function NegotiationsScreen() {
             : result.status === 'countered'
               ? 'The counter offer notification was sent.'
               : 'The decision notification was sent.'
+        );
+      } else if (result.reason === 'delivery_uncertain') {
+        Alert.alert(
+          'Status updated',
+          'Notification delivery could not be confirmed. Check with the customer before sending it again.'
         );
       } else {
         Alert.alert(

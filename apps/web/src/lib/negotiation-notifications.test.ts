@@ -97,6 +97,7 @@ describe('notifyNegotiationResponse', () => {
   it('sends accepted notification for single item with price', async () => {
     await notifyNegotiationResponse(
       'u1',
+      'm1',
       'single',
       'accepted',
       'n1',
@@ -117,6 +118,7 @@ describe('notifyNegotiationResponse', () => {
   it('sends rejected notification for cart-level negotiation', async () => {
     await notifyNegotiationResponse(
       'u1',
+      'm1',
       'total',
       'rejected',
       'n2',
@@ -133,6 +135,7 @@ describe('notifyNegotiationResponse', () => {
   it('sends accepted notification without price when offeredPrice is null', async () => {
     await notifyNegotiationResponse(
       'u1',
+      'm1',
       'single',
       'accepted',
       'n3',
@@ -245,6 +248,7 @@ describe('counter offer notifications', () => {
   it('includes the counter amount in push content and navigation data', async () => {
     await notifyNegotiationResponse(
       'customer-1',
+      'm1',
       'single',
       'countered',
       'n1',
@@ -260,13 +264,14 @@ describe('counter offer notifications', () => {
         counter_offer: 220000,
         negotiation_id: 'n1',
       }),
-      'orders'
+      'orders',
+      { merchantId: 'm1' }
     );
   });
 
   it('does not send a counter push without a positive amount', () => {
     expect(() =>
-      notifyNegotiationResponse('customer-1', 'total', 'countered', 'n1')
+      notifyNegotiationResponse('customer-1', 'm1', 'total', 'countered', 'n1')
     ).toThrow('A positive counter offer amount is required');
     expect(mockNotifyCustomer).not.toHaveBeenCalled();
   });

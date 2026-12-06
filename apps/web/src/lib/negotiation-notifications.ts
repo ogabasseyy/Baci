@@ -79,6 +79,7 @@ function formatCounterAmount(amount: number | null | undefined) {
  */
 export function notifyNegotiationResponse(
   userId: string,
+  merchantId: string,
   negotiationType: 'single' | 'total',
   status: 'accepted' | 'rejected' | 'countered',
   negotiationId: string,
@@ -123,7 +124,8 @@ export function notifyNegotiationResponse(
       ...(status === 'countered' ? { counter_offer: offeredPrice } : {}),
       ...(productSlug ? { product_slug: productSlug } : {}),
     },
-    'orders'
+    'orders',
+    { merchantId }
   );
 }
 

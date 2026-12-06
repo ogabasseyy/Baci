@@ -346,6 +346,7 @@ describe('POST /api/negotiations/notify', () => {
     expect(data).toEqual({ notified: true });
     expect(mockNotifyNegotiationResponse).toHaveBeenCalledWith(
       'customer-456',
+      'merchant-123',
       'single',
       'accepted',
       validBody.negotiationId,
@@ -353,6 +354,43 @@ describe('POST /api/negotiations/notify', () => {
       5000,
       null
     );
+  });
+
+  it.each([
+    6000.5,
+    null,
+  ])('retries a counter using its saved amount %s', async (counterOffer) => {
+    await setupAuth({
+      authenticated: true,
+      hasAccess: true,
+      merchantId: 'merchant-123',
+    });
+    mockSupabaseQuery({
+      id: validBody.negotiationId,
+      merchant_id: 'merchant-123',
+      customer_id: 'customer-456',
+      type: 'total',
+      status: 'countered',
+      offered_price: 5000,
+      counter_offer: counterOffer,
+    });
+    const response = await POST(createRequest(validBody));
+    if (counterOffer === null) {
+      expect(response.status).toBe(400);
+      expect(mockNotifyNegotiationResponse).not.toHaveBeenCalled();
+    } else {
+      expect(response.status).toBe(200);
+      expect(mockNotifyNegotiationResponse).toHaveBeenCalledWith(
+        'customer-456',
+        'merchant-123',
+        'total',
+        'countered',
+        validBody.negotiationId,
+        null,
+        counterOffer,
+        null
+      );
+    }
   });
 
   it('falls back to captured email when authenticated customer push reaches no devices', async () => {
@@ -511,6 +549,7 @@ describe('POST /api/negotiations/notify', () => {
     expect(response.status).toBe(200);
     expect(mockNotifyNegotiationResponse).toHaveBeenCalledWith(
       'customer-456',
+      'merchant-123',
       'total',
       'rejected',
       validBody.negotiationId,

@@ -18,6 +18,7 @@ type NegotiationNotificationRow = {
   id: string;
   item_info: { name?: string | null; product_slug?: string | null } | null;
   merchant_id: string;
+  counter_offer: number | null;
   offered_price: number | null;
   status: string;
   type: string;
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest) {
   const { data: negotiation, error: fetchError } = await supabase
     .from('negotiation_requests')
     .select(
-      'id, merchant_id, customer_id, customer_email, type, item_info, offered_price, status'
+      'id, merchant_id, customer_id, customer_email, type, item_info, offered_price, counter_offer, status'
     )
     .eq('id', negotiationId)
     .eq('merchant_id', access.merchantId)
@@ -89,7 +90,11 @@ export async function POST(request: NextRequest) {
 
   // Use persisted status from DB (not client input) for notification accuracy
   const negotiationStatus = negotiation.status;
-  if (negotiationStatus !== 'accepted' && negotiationStatus !== 'rejected') {
+  if (
+    negotiationStatus !== 'accepted' &&
+    negotiationStatus !== 'rejected' &&
+    negotiationStatus !== 'countered'
+  ) {
     return NextResponse.json(
       { error: 'Negotiation has not been resolved yet' },
       { status: 400 }
@@ -104,11 +109,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const counterAmount = Number(negotiation.counter_offer);
+  if (
+    negotiationStatus === 'countered' &&
+    (!Number.isFinite(counterAmount) || counterAmount <= 0)
+  ) {
+    return NextResponse.json(
+      { error: 'Invalid saved counter offer' },
+      { status: 400 }
+    );
+  }
+
   const itemName = negotiation.item_info?.name ?? null;
   const acceptedPrice =
     negotiationStatus === 'accepted' && negotiation.offered_price != null
       ? Number(negotiation.offered_price)
-      : null;
+      : negotiationStatus === 'countered'
+        ? counterAmount
+        : null;
   const productSlug = negotiation.item_info?.product_slug ?? null;
 
   try {

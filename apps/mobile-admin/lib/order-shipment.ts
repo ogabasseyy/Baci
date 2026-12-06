@@ -89,6 +89,9 @@ export function getOrderGiglInitialAddress(order: {
         street?: string | null;
         city?: string | null;
         state?: string | null;
+        country?: string | null;
+        countryCode?: string | null;
+        country_code?: string | null;
         phone?: string | null;
         latitude?: number | null;
         longitude?: number | null;
@@ -109,6 +112,10 @@ export function getOrderGiglInitialAddress(order: {
         ]
           .find((value) => typeof value === 'string' && value.trim())
           ?.trim();
+  const country = coordinateAddress?.country?.trim() || undefined;
+  const rawCountryCode =
+    coordinateAddress?.countryCode ?? coordinateAddress?.country_code;
+  const countryCode = rawCountryCode?.trim().toUpperCase() || undefined;
   const latitude =
     typeof coordinateAddress?.latitude === 'number' &&
     Number.isFinite(coordinateAddress.latitude)
@@ -127,6 +134,8 @@ export function getOrderGiglInitialAddress(order: {
     ...(streetAddress ? { address: streetAddress } : {}),
     ...(coordinateAddress?.city ? { city: coordinateAddress.city } : {}),
     ...(coordinateAddress?.state ? { state: coordinateAddress.state } : {}),
+    ...(country ? { country } : {}),
+    ...(countryCode ? { countryCode } : {}),
     ...(recipientPhone ? { phone: recipientPhone } : {}),
     ...(latitude !== undefined && longitude !== undefined
       ? { latitude, longitude }

@@ -98,6 +98,25 @@ describe('order GIG preview cache', () => {
         },
       })
     );
+    expect(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: '  nigeria ',
+          countryCode: ' ng ',
+        },
+      })
+    ).toEqual(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'Nigeria',
+          countryCode: 'NG',
+        },
+      })
+    );
   });
 
   it('stays fresh until 30 seconds before the quote expires', () => {

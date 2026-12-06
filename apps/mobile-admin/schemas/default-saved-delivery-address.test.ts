@@ -11,6 +11,18 @@ describe('defaultSavedDeliveryAddressSchema', () => {
     ).toEqual({ address: 'Plot 14', phone: '08012345678' });
   });
 
+  it('treats non-string phone values as missing so valid addresses remain usable', () => {
+    expect(
+      defaultSavedDeliveryAddressSchema.safeParse({
+        address: 'Plot 14',
+        phone: 8012345678,
+      })
+    ).toMatchObject({
+      success: true,
+      data: { address: 'Plot 14', phone: undefined },
+    });
+  });
+
   it.each([
     { address: ' ' },
     { address: 'Plot 14', is_default: 'yes' },

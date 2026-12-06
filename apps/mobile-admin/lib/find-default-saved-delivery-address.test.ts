@@ -51,11 +51,22 @@ describe('findDefaultSavedDeliveryAddress', () => {
     });
   });
 
-  it('treats punctuation-only saved phones as missing', () => {
+  it('treats punctuation-only and non-string saved phones as missing without dropping the address', () => {
     expect(
       findDefaultSavedDeliveryAddress([{ address: 'Plot 1', phone: '---()' }])
         ?.phone
     ).toBeUndefined();
+    expect(
+      findDefaultSavedDeliveryAddress([
+        { address: 'Plot 2', city: 'Ikeja', phone: 8012345678 },
+        { address: 'Plot 3', city: 'Yaba', phone: { raw: '08012345678' } },
+      ])
+    ).toMatchObject({ address: 'Plot 2', city: 'Ikeja', phone: undefined });
+    expect(
+      findDefaultSavedDeliveryAddress([
+        { address: 'Plot 3', city: 'Yaba', phone: { raw: '08012345678' } },
+      ])
+    ).toMatchObject({ address: 'Plot 3', city: 'Yaba', phone: undefined });
   });
 
   it('preserves older addresses with missing or nonstring full_name while sanitizing valid names', () => {

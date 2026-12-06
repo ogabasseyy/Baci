@@ -75,6 +75,54 @@ describe('order GIG shipping state', () => {
     expect(toCompleteOrderGiglReceiver(draft)).toBeUndefined();
   });
 
+  it('includes normalized country metadata in initial address signatures and drafts', () => {
+    expect(
+      getOrderGiglAddressSignature({
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 'Ghana',
+        countryCode: 'gh',
+        phone: '08012345678',
+      })
+    ).not.toBe(
+      getOrderGiglAddressSignature({
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 'Nigeria',
+        countryCode: 'NG',
+        phone: '08012345678',
+      })
+    );
+    expect(
+      getOrderGiglAddressSignature({
+        address: '1 Allen',
+        country: '  nigeria ',
+        countryCode: ' ng ',
+      })
+    ).toBe(
+      getOrderGiglAddressSignature({
+        address: '1 Allen',
+        country: 'Nigeria',
+        countryCode: 'NG',
+      })
+    );
+    expect(
+      toOrderGiglAddressDraft({
+        address: '1 Allen',
+        country: ' Nigeria ',
+        countryCode: ' ng ',
+        phone: '08012345678',
+      })
+    ).toEqual({
+      address: '1 Allen',
+      country: 'Nigeria',
+      countryCode: 'NG',
+      phone: '08012345678',
+    });
+  });
+
   it('accepts a coordinate-only Google address and forwards its paired coordinates', () => {
     const draft = toOrderGiglAddressDraft({
       address: 'Google place',

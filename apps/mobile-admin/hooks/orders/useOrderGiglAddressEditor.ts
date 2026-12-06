@@ -103,6 +103,8 @@ export function useOrderGiglAddressEditor({
   }, [
     initialAddress?.address,
     initialAddress?.city,
+    initialAddress?.country,
+    initialAddress?.countryCode,
     initialAddress?.latitude,
     initialAddress?.longitude,
     initialAddress?.phone,

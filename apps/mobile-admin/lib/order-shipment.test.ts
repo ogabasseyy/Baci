@@ -252,4 +252,26 @@ describe('order-shipment', () => {
       longitude: 3.3515,
     });
   });
+
+  it('preserves normalized country and country code metadata on initial GIG addresses', () => {
+    expect(
+      getOrderGiglInitialAddress({
+        customer_phone: '08010000000',
+        shipping_address: {
+          address: '10 Oxford Street',
+          city: 'Accra',
+          state: 'Greater Accra',
+          country: ' Ghana ',
+          country_code: ' gh ',
+        },
+      })
+    ).toEqual({
+      address: '10 Oxford Street',
+      city: 'Accra',
+      state: 'Greater Accra',
+      country: 'Ghana',
+      countryCode: 'GH',
+      phone: '08010000000',
+    });
+  });
 });

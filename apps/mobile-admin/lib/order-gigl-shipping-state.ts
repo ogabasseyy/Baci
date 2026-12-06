@@ -50,6 +50,8 @@ export interface OrderGiglInitialAddress {
   address?: string | null;
   city?: string | null;
   state?: string | null;
+  country?: string | null;
+  countryCode?: string | null;
   phone?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -73,6 +75,8 @@ export function getOrderGiglAddressSignature(
     address?.address,
     address?.city,
     address?.state,
+    address?.country?.trim().toLowerCase() || undefined,
+    address?.countryCode?.trim().toUpperCase() || undefined,
     address?.phone,
     address?.latitude,
     address?.longitude,
@@ -82,6 +86,8 @@ export function getOrderGiglAddressSignature(
 export function toOrderGiglAddressDraft(
   address?: OrderGiglInitialAddress
 ): Partial<OrderGiglReceiver> {
+  const country = address?.country?.trim() || undefined;
+  const countryCode = address?.countryCode?.trim().toUpperCase() || undefined;
   const latitude =
     typeof address?.latitude === 'number' && Number.isFinite(address.latitude)
       ? address.latitude
@@ -95,6 +101,8 @@ export function toOrderGiglAddressDraft(
     ...(address?.address ? { address: address.address } : {}),
     ...(address?.city ? { city: address.city } : {}),
     ...(address?.state ? { state: address.state } : {}),
+    ...(country ? { country } : {}),
+    ...(countryCode ? { countryCode } : {}),
     ...(address?.phone ? { phone: address.phone } : {}),
     ...(hasCoordinates ? { latitude, longitude } : {}),
   };

@@ -31,10 +31,11 @@ export const STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH = 750;
 
 /**
  * Calibrated for `SearchResultsGrid` (`grid-cols-2 xl:grid-cols-3`), which
- * stays two columns wide up to the `xl` (`1280px`) breakpoint.
+ * stays two columns wide below `xl` (`1280px`) and renders three ~344px
+ * columns beside the 256px desktop filter sidebar at `1400px` max width.
  */
 export const SEARCH_RESULTS_CARD_IMAGE_SIZES =
-  '(max-width: 1279px) calc(50vw - 24px), 280px';
+  '(max-width: 1279px) calc(50vw - 24px), 344px';
 
 /**
  * Responsive sizing, intrinsic dimensions (`col-span-2` of 5 up to 1400px

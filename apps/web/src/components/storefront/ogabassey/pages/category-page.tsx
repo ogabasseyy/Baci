@@ -14,7 +14,6 @@ import { shouldRouteGraphicsChangeThroughServer } from './category-graphics-rout
 import styles from './category-page.module.css';
 import {
   buildAvailableFilterOptions,
-  deriveCategoryPaginationState,
   filterCategoryProducts,
   hasActiveFilterSelection,
   INITIAL_CATEGORY_FILTER_STATE,
@@ -22,6 +21,7 @@ import {
 import { CategoryPageMobileFilterDrawer } from './category-page-mobile-filter-drawer';
 import { CategoryPageResults } from './category-page-results';
 import { CategoryPageToolbar } from './category-page-toolbar';
+import { deriveCategoryPaginationState } from './derive-category-pagination-state';
 import { resolveCategoryLeadMediaState } from './resolve-category-lead-media-state';
 import { useServerCategoryGraphicsFilter } from './use-server-category-graphics-filter';
 

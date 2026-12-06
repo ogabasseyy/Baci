@@ -1,11 +1,11 @@
 import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
-import { parseCatalogContinuation } from './fast-catalog-continuation';
 import { isCatalogBoundary } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { requestsPhoneListingFacts } from './requests-phone-listing-facts';
+import { startsFreshCatalogSearch } from './starts-fresh-catalog-search';
 
 export interface CatalogBudgetLimit {
   amount: number;
@@ -25,21 +25,6 @@ const CONTINUATION_FOLLOW_UP_CUE =
 const CONTEXTUAL_CAMERA_QUESTION =
   /\b(?:its|their)\s+(?:[\p{L}-]+\s+){0,2}cameras?\b|^\s*(?:(?:how|what|which|does|is|can)\b[^.!?]{0,80}\bthe\s+(?:(?:front|rear|main|selfie)\s+)?|which\s+(?:(?:one|phone|model)\s+)?has\s+(?:the\s+)?(?:better|best)\s+)cameras?\b(?!\s+(?:from|by)\b)/iu;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
-const CATALOG_SEARCH_SUBJECT =
-  /^\s*(?:please\s+)?(?:show(?:\s+me)?|find(?:\s+me)?|suggest|recommend|do\s+you\s+(?:(?:currently|still)\s+)?(?:have|carry|stock|sell)|(?:can|could)\s+i\s+(?:get|buy)|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\s+(.+)/i;
-const CATALOG_QUESTION_SUBJECT =
-  /^\s*(?:what|which)\s+(.{1,96}?)\s+(?:can|could)\s+(?:i|we)\s+(?:get|buy)\b/i;
-const EXISTING_SELECTION =
-  /^(?:it|them|both|either|else)\b|^(?:ones?|models?|options?|this|that|these|those)(?:\s+(?:ones?|models?|options?))?(?=\s*(?:[.!?,]|$)|\s+(?:in|with)\b)|^(?:the\s+)?(?:first|second|other|more)\s+(?:ones?|models?|options?)\b/i;
-
-function startsFreshCatalogSearch(text: string) {
-  const subject =
-    CATALOG_SEARCH_SUBJECT.exec(text)?.[1] ??
-    CATALOG_QUESTION_SUBJECT.exec(text)?.[1];
-  if (!subject || EXISTING_SELECTION.test(subject)) return false;
-  const continuation = parseCatalogContinuation(text);
-  return !continuation || continuation.requiresFreshSearch === true;
-}
 
 function detectProductTopicGroup(text: string): string | undefined {
   if (

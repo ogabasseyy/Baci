@@ -1,0 +1,15 @@
+import { expect, it } from 'vitest';
+import { startsFreshCatalogSearch } from './starts-fresh-catalog-search';
+
+it.each([
+  ['What printers can I get?', true],
+  ['Which projectors could we buy?', true],
+  ['Do you carry printers?', true],
+  ['Find me more laptops', true],
+  ['Which other models can I get?', false],
+  ['What else can I get?', false],
+  ['Show me more options', false],
+  ['Do you have it?', false],
+])('identifies whether %s starts a new catalog search', (question, fresh) => {
+  expect(startsFreshCatalogSearch(question)).toBe(fresh);
+});

@@ -4,12 +4,14 @@ import {
   applySelectedPlace,
   type DraftEdit,
 } from '@/lib/order-gigl-address-draft';
+import { isNigerianState } from '@/lib/order-gigl-address-save-plan';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
 import {
+  getOrderGiglAddressSaveError,
   getOrderGiglReceiverPin,
   type OrderGiglInitialAddress,
   toOrderGiglAddressDraft,
@@ -40,6 +42,7 @@ export function useOrderGiglAddressEditor({
   );
   const addressRef = useRef(addressDraft);
   const editingAddressRef = useRef(false);
+  const countryUnconfirmedRef = useRef(false);
   const scopeRef = useRef({ orderId, preview });
   const initialAddressRef = useRef(initialAddress);
   const [missingFields, setMissingFields] = useState<OrderGiglMissingField[]>(
@@ -47,6 +50,7 @@ export function useOrderGiglAddressEditor({
   );
   const reset = () => {
     editingAddressRef.current = false;
+    countryUnconfirmedRef.current = false;
     addressRef.current = toOrderGiglAddressDraft(initialAddressRef.current);
     setAddressDraft(addressRef.current);
   };
@@ -72,10 +76,17 @@ export function useOrderGiglAddressEditor({
     ]);
   };
   const updateAddressField = (field: OrderGiglMissingField, value: string) => {
+    if (field === 'state' && isNigerianState(value)) {
+      countryUnconfirmedRef.current = false;
+    }
     editDraft((draft) => applyAddressField(draft, field, value));
     if (field === 'address') exposeMissingLocalityFields();
   };
   const selectAddressPlace = (place: OrderGiglSelectedPlace) => {
+    countryUnconfirmedRef.current =
+      !place.country?.trim() &&
+      !place.countryCode?.trim() &&
+      !isNigerianState(place.state);
     editDraft((draft) => applySelectedPlace(draft, place));
     if (getOrderGiglReceiverPin(addressRef.current)) {
       setMissingFields((previous) =>
@@ -116,7 +127,13 @@ export function useOrderGiglAddressEditor({
     addressDraft,
     addressRef,
     begin,
+    countryUnconfirmedRef,
     editingAddressRef,
+    getSaveError: () =>
+      getOrderGiglAddressSaveError(
+        addressRef.current,
+        countryUnconfirmedRef.current
+      ),
     missingFields,
     reset,
     selectAddressPlace,

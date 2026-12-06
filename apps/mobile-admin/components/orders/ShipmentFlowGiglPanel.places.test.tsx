@@ -381,12 +381,15 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       name: 'Deliver to 12 Lagos Street, Lagos, Ikeja',
     });
     expect(collapsed.textContent).toBe('12 Lagos Street, Lagos, Ikeja');
+    expect(screen.queryByText(/Recipient phone:/)).toBeNull();
     fireEvent.click(collapsed);
     const expanded = screen.getByRole('button', {
       name: 'Deliver to 12 Lagos Street, Lagos, Ikeja, Lagos',
     });
     expect(expanded.textContent).toBe('12 Lagos Street, Lagos, Ikeja, Lagos');
+    expect(screen.getByText('Recipient phone: 08012345678')).toBeTruthy();
     fireEvent.click(expanded);
+    expect(screen.queryByText(/Recipient phone:/)).toBeNull();
     expect(
       screen.getByRole('button', {
         name: 'Deliver to 12 Lagos Street, Lagos, Ikeja',

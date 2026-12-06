@@ -115,22 +115,34 @@ export function ShipmentFlowGiglAddress({
                 name="location-outline"
                 size={18}
               />
-              <Pressable
-                accessibilityHint="Tap to expand or collapse the full destination address"
-                accessibilityLabel={`Deliver to ${displayedDestination}`}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showFullDestination }}
-                onPress={() => setShowFullDestination((current) => !current)}
-                style={panelStyles.destinationText}
-              >
-                <Text
-                  ellipsizeMode="tail"
-                  numberOfLines={showFullDestination ? undefined : 1}
-                  style={{ color: colors.text }}
+              <View style={panelStyles.destinationText}>
+                <Pressable
+                  accessibilityHint="Tap to expand or collapse the full destination address"
+                  accessibilityLabel={`Deliver to ${displayedDestination}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showFullDestination }}
+                  onPress={() => setShowFullDestination((current) => !current)}
                 >
-                  {displayedDestination}
-                </Text>
-              </Pressable>
+                  <Text
+                    ellipsizeMode="tail"
+                    numberOfLines={showFullDestination ? undefined : 1}
+                    style={{ color: colors.text }}
+                  >
+                    {displayedDestination}
+                  </Text>
+                </Pressable>
+                {showFullDestination && addressDraft.phone?.trim() ? (
+                  <Text
+                    style={{
+                      color: colors.textSecondary,
+                      fontSize: 12,
+                      marginTop: 2,
+                    }}
+                  >
+                    Recipient phone: {addressDraft.phone.trim()}
+                  </Text>
+                ) : null}
+              </View>
             </View>
           ) : null}
           {showEdit ? (

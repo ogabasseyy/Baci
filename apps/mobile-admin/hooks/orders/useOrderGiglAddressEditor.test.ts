@@ -73,3 +73,36 @@ it('requires a city before quoting a street selected without locality', () => {
     state: 'Rivers',
   });
 });
+
+it('flags places missing country outside Nigerian states until confirmed', () => {
+  const { result } = renderHook(() =>
+    useOrderGiglAddressEditor({
+      orderId: 'order-1',
+      preview: false,
+      invalidateQuote: vi.fn(),
+    })
+  );
+
+  act(() => {
+    result.current.begin();
+    result.current.selectAddressPlace({
+      address: '100 King Street West',
+      city: 'Toronto',
+      state: 'Ontario',
+    });
+  });
+  expect(result.current.countryUnconfirmedRef.current).toBe(true);
+
+  act(() => result.current.updateAddressField('state', 'Lagos'));
+  expect(result.current.countryUnconfirmedRef.current).toBe(false);
+
+  act(() =>
+    result.current.selectAddressPlace({
+      address: '100 King Street West',
+      city: 'Toronto',
+      state: 'Ontario',
+      countryCode: 'CA',
+    })
+  );
+  expect(result.current.countryUnconfirmedRef.current).toBe(false);
+});

@@ -15,6 +15,7 @@ export function CheckoutRecoveryAddressInput({
 }: {
   onSearchChange: (text: string) => void;
   address: string;
+  /** Defaults to `true` (`country:NG` for checkout recovery); GIGL order editing passes `false` for international rates. */
   restrictToNigeria?: boolean;
   disabled?: boolean;
   placeholder?: string;

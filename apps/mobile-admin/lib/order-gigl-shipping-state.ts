@@ -144,8 +144,12 @@ export function toCompleteOrderGiglReceiver(
 }
 
 export function getOrderGiglAddressSaveError(
-  draft: Partial<OrderGiglReceiver>
+  draft: Partial<OrderGiglReceiver>,
+  countryUnconfirmed = false
 ) {
+  if (countryUnconfirmed) {
+    return 'Select a place with a country or enter a Nigerian state to get a quote.';
+  }
   if (toCompleteOrderGiglReceiver(draft)) return null;
 
   const missing = [

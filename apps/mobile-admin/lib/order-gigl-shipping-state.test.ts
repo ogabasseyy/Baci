@@ -158,6 +158,22 @@ describe('order GIG shipping state', () => {
     ).toBeUndefined();
   });
 
+  it('requires country confirmation before quoting an unconfirmed foreign place', () => {
+    expect(
+      getOrderGiglAddressSaveError(
+        {
+          address: '100 King Street West',
+          city: 'Toronto',
+          state: 'Ontario',
+          phone: '08012345678',
+        },
+        true
+      )
+    ).toBe(
+      'Select a place with a country or enter a Nigerian state to get a quote.'
+    );
+  });
+
   it('invalidates every order and wallet view after observed funding', () => {
     const invalidateQueries = vi.fn();
     invalidateOrderGiglFundingQueries(

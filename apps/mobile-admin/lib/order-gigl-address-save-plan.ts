@@ -61,7 +61,7 @@ export function hasExplicitForeignCountry(value: unknown) {
   );
 }
 
-function isNigerianState(state: unknown) {
+export function isNigerianState(state: unknown) {
   const normalized = trimmed(state);
   if (!normalized) return false;
   const aliases = getLocationStateAliasCandidates(normalized).map((value) =>

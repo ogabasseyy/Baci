@@ -12,7 +12,6 @@ import {
 } from '@/lib/order-gigl-shipping';
 import { bindOrderGiglShippingAppState } from '@/lib/order-gigl-shipping-app-state';
 import {
-  getOrderGiglAddressSaveError,
   getOrderGiglAddressSignature,
   invalidateOrderGiglFundingQueries,
   type OrderGiglShippingParams,
@@ -113,8 +112,7 @@ export function useOrderGiglShipping({
   ) => {
     if (!enabledRef.current || !orderId) return null;
     if (editingAddressRef.current && !saveAddress) return null;
-    const addressError =
-      saveAddress && getOrderGiglAddressSaveError(addressRef.current);
+    const addressError = saveAddress && addressEditor.getSaveError();
     if (addressError) {
       setError(addressError);
       return null;

@@ -19,6 +19,9 @@ export interface AnalyzedBvnMatchResult {
   diagnostics?: BvnMatchDiagnostics;
 }
 
+// Nigerian BVNs commonly include a middle name (3+ tokens). When a merchant
+// enters First + Last and omits their middle name, Monnify returns
+// PARTIAL_MATCH (~66.7%). Only accept >= 60% when DOB and mobile are FULL_MATCH.
 export const MIN_PARTIAL_NAME_MATCH_PERCENTAGE = 60;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

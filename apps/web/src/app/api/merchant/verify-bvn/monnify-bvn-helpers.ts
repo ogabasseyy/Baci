@@ -20,7 +20,13 @@ export function formatDateOfBirthForMonnify(dateOfBirth: string): string {
   }
 
   const [year, month, day] = dateOfBirth.split('-').map(Number);
-  if (!year || month < 1 || month > 12 || day < 1 || day > 31) {
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    !year ||
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() !== month - 1 ||
+    utcDate.getUTCDate() !== day
+  ) {
     throw new Error('Invalid date of birth format');
   }
 
@@ -29,12 +35,13 @@ export function formatDateOfBirthForMonnify(dateOfBirth: string): string {
 }
 
 export function isMerchantBvnAlreadyVerified(flags: unknown): boolean {
+  const row = Array.isArray(flags) ? flags[0] : flags;
   return (
-    typeof flags === 'object' &&
-    flags !== null &&
-    !Array.isArray(flags) &&
-    'bvn_verified' in flags &&
-    (flags as { bvn_verified?: unknown }).bvn_verified === true
+    typeof row === 'object' &&
+    row !== null &&
+    !Array.isArray(row) &&
+    'bvn_verified' in row &&
+    (row as { bvn_verified?: unknown }).bvn_verified === true
   );
 }
 

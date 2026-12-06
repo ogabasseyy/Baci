@@ -131,6 +131,7 @@ jobs:
           cp .github/scripts/smoke-check-ota-manifest.mjs "$RUNNER_TEMP/"
           cp .github/scripts/smoke-check-ota-manifest.test.mjs "$RUNNER_TEMP/"
           cp apps/ota-server/scripts/publish-ota-args.mjs "$RUNNER_TEMP/"
+          cp apps/ota-server/scripts/publish-ota-patches.mjs "$RUNNER_TEMP/"
           cp apps/ota-server/scripts/publish-ota-sanitize.mjs "$RUNNER_TEMP/"
           cp apps/ota-server/scripts/publish-ota.mjs "$RUNNER_TEMP/"
           git checkout --detach "$SOURCE_SHA"
@@ -407,6 +408,13 @@ jobs:
             "$SOURCE_SHA" \
             "$OTA_MANIFEST_URL"
 
+      - name: Install bsdiff for differential OTA patches
+        if: inputs.action == 'publish'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bsdiff
+
       - name: Publish OTA update to ota.ogabassey.com and smoke-check manifest
         if: inputs.action == 'publish'
         env:
@@ -429,7 +437,8 @@ jobs:
               --platform "$PLATFORM" \
               --runtime "$RUNTIME_VERSION" \
               --channel "$CHANNEL" \
-              --source-sha "$SOURCE_SHA"
+              --source-sha "$SOURCE_SHA" \
+              --generate-patches
           )"
           echo "$result_json"
           if ! OTA_OPERATION_RESULT="$result_json" node "$RUNNER_TEMP/smoke-check-ota-manifest.mjs"; then

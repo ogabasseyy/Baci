@@ -158,6 +158,7 @@ export function OxygenWorkflowBody({
           eligible={s.eligible}
           failureReason={s.eligibilityFailureReason}
           progress={s.eligibilityProgress}
+          bankStatus={s.kyc?.bank_status}
           delayed={eligibilityProgress.delayed}
           disabled={disabled}
           hasError={Boolean(controller.getState().error)}

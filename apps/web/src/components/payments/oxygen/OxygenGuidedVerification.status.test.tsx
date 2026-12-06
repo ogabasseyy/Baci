@@ -210,6 +210,100 @@ it('shows the reported statement review while eligibility is pending', () => {
   ).toBeVisible();
 });
 
+it('guides the customer to check email and spam/junk for bank-statement linking when eligibility is pending with bank_status NOT_DONE', async () => {
+  vi.useFakeTimers();
+  try {
+    const submit = vi.fn().mockResolvedValue(true);
+    const pendingBankSnapshot: OxygenRuntimeSnapshot = {
+      ...base,
+      state: {
+        ...base.state,
+        kyc: { ...kyc, selfie_status: 'DONE', bank_status: 'NOT_DONE' },
+        eligibilityStatus: 'pending',
+      },
+    };
+    const view = render(
+      <OxygenGuidedVerification
+        snapshot={pendingBankSnapshot}
+        busy={false}
+        error=""
+        submit={submit}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Check your email from Oxygen' })
+    ).toBeVisible();
+    expect(screen.getByText(/spam or junk/i)).toBeVisible();
+    expect(
+      screen.getByText(/bank-statement linking instructions/i)
+    ).toBeVisible();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(submit).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 2; i += 1) {
+      view.rerender(
+        <OxygenGuidedVerification
+          snapshot={{
+            ...pendingBankSnapshot,
+            version: pendingBankSnapshot.version + i + 1,
+            state: { ...pendingBankSnapshot.state },
+          }}
+          busy={false}
+          error=""
+          submit={submit}
+        />
+      );
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+    view.rerender(
+      <OxygenGuidedVerification
+        snapshot={{
+          ...pendingBankSnapshot,
+          version: pendingBankSnapshot.version + 3,
+          state: { ...pendingBankSnapshot.state },
+        }}
+        busy={false}
+        error=""
+        submit={submit}
+      />
+    );
+    expect(submit).toHaveBeenCalledTimes(3);
+    expect(
+      screen.getByRole('heading', { name: 'Check your email from Oxygen' })
+    ).toBeVisible();
+    expect(screen.getByText(/spam or junk/i)).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Check for an update' })
+    ).toBeVisible();
+    expect(screen.queryByText('This is taking a little longer')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('preserves specific eligibilityProgress labels even when bank_status is NOT_DONE', () => {
+  render(
+    <OxygenGuidedVerification
+      snapshot={{
+        ...base,
+        state: {
+          ...base.state,
+          kyc: { ...kyc, selfie_status: 'DONE', bank_status: 'NOT_DONE' },
+          eligibilityStatus: 'pending',
+          eligibilityProgress: 'bank_statement',
+        },
+      }}
+      busy={false}
+      error=""
+      submit={vi.fn()}
+    />
+  );
+  expect(
+    screen.getByRole('heading', {
+      name: 'Oxygen is checking your bank statement',
+    })
+  ).toBeVisible();
+});
+
 it('defers competing refresh_kyc on mount and still polls after 20s if selfie_status remains PROCESSING', async () => {
   vi.useFakeTimers();
   try {

@@ -78,3 +78,58 @@ it('shows the provider-reported stage and lets the customer check for an update'
   fireEvent.press(screen.getByRole('button', { name: 'Check for an update' }));
   expect(check).toHaveBeenCalledTimes(1);
 });
+
+it('guides the customer to check email and spam/junk when pending with bank_status NOT_DONE and no progress', () => {
+  const check = jest.fn();
+  const { rerender } = render(
+    <OxygenEligibilityState
+      status="pending"
+      bankStatus="NOT_DONE"
+      delayed={false}
+      disabled={false}
+      hasError={false}
+      onRetry={check}
+      onViewOrders={jest.fn()}
+    />
+  );
+  expect(screen.getByText('Check your email from Oxygen')).toBeTruthy();
+  expect(screen.getByText(/spam or junk/i)).toBeTruthy();
+  expect(screen.getByText(/bank-statement linking instructions/i)).toBeTruthy();
+
+  rerender(
+    <OxygenEligibilityState
+      status="pending"
+      bankStatus="NOT_DONE"
+      delayed
+      disabled={false}
+      hasError={false}
+      onRetry={check}
+      onViewOrders={jest.fn()}
+    />
+  );
+  expect(screen.getByText('Check your email from Oxygen')).toBeTruthy();
+  expect(screen.getByText(/spam or junk/i)).toBeTruthy();
+  expect(screen.getByText(/bank-statement linking instructions/i)).toBeTruthy();
+  expect(screen.queryByText(/taking longer/i)).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Check for an update' }));
+  expect(check).toHaveBeenCalledTimes(1);
+});
+
+it('preserves specific eligibilityProgress copy even when bankStatus is NOT_DONE', () => {
+  render(
+    <OxygenEligibilityState
+      status="pending"
+      progress="bank_statement"
+      bankStatus="NOT_DONE"
+      delayed
+      disabled={false}
+      hasError={false}
+      onRetry={jest.fn()}
+      onViewOrders={jest.fn()}
+    />
+  );
+  expect(
+    screen.getByText('Oxygen is checking your bank statement')
+  ).toBeTruthy();
+  expect(screen.queryByText(/spam or junk/i)).toBeNull();
+});

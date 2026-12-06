@@ -9,9 +9,14 @@ const { apiClientMock, uuidCounter } = vi.hoisted(() => ({
 vi.mock('@/lib/api-client', () => {
   class NetworkError extends Error {
     statusCode?: number;
-    constructor(message: string, opts?: { statusCode?: number }) {
+    data?: unknown;
+    constructor(
+      message: string,
+      opts?: { statusCode?: number; data?: unknown }
+    ) {
       super(message);
       this.statusCode = opts?.statusCode;
+      this.data = opts?.data;
     }
   }
   return { apiClient: apiClientMock, NetworkError };
@@ -118,5 +123,46 @@ describe('usePersistedAgentDraft', () => {
     expect(secondPayload.name).toBe('ValidName');
     expect(secondPayload.idempotencyKey).not.toBe(firstPayload.idempotencyKey);
     expect(result.current.phase).toBe('created');
+  });
+
+  it('unfreezes and rotates idempotencyKey after a confirmed 23505 uniqueness 409 but stays frozen on idempotency conflicts', async () => {
+    const { NetworkError } = await import('@/lib/api-client');
+    apiClientMock
+      .mockRejectedValueOnce(
+        new NetworkError('Duplicate SKU', {
+          statusCode: 409,
+          data: { code: '23505' },
+        })
+      )
+      .mockRejectedValueOnce(
+        new NetworkError('Idempotency key conflict', {
+          statusCode: 409,
+          data: { code: 'IDEMPOTENCY_KEY_CONFLICT' },
+        })
+      );
+
+    const { result } = renderHook(() =>
+      usePersistedAgentDraft<{ id: string }>({
+        merchantId: 'm-1',
+        draftKey: 'tool-3',
+        endpoint: '/api/test',
+      })
+    );
+
+    await act(async () => {
+      await result.current.submit(
+        (key) => ({ idempotencyKey: key, sku: 'DUP-1' }),
+        'Failed'
+      );
+    });
+    expect(result.current.hasFrozenSubmission).toBe(false);
+
+    await act(async () => {
+      await result.current.submit(
+        (key) => ({ idempotencyKey: key, sku: 'UNIQUE-2' }),
+        'Failed'
+      );
+    });
+    expect(result.current.hasFrozenSubmission).toBe(true);
   });
 });

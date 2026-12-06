@@ -16,11 +16,20 @@ function isDefinitiveClientRejection(err: unknown): boolean {
   if (typeof statusCode !== 'number') {
     return false;
   }
+  if (statusCode === 409) {
+    const data = (err as { data?: unknown }).data;
+    const code =
+      data && typeof data === 'object'
+        ? (data as { code?: unknown }).code
+        : undefined;
+    // Confirmed database uniqueness rejection (e.g. duplicate slug/SKU) never created a row;
+    // unfreeze so the merchant can edit and retry with a fresh idempotency key.
+    return code === '23505';
+  }
   return (
     statusCode >= 400 &&
     statusCode < 500 &&
     statusCode !== 408 &&
-    statusCode !== 409 &&
     statusCode !== 429
   );
 }

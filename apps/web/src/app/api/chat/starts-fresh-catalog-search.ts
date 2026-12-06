@@ -2,7 +2,7 @@ import { parseCatalogContinuation } from './fast-catalog-continuation';
 import { parseRequestedPhoneOptions } from './parse-requested-phone-options';
 
 const SEARCH_SUBJECT =
-  /^\s*(?:please\s+)?(?:(?:(?:can|could|would)\s+you\s+)?(?:show(?:\s+me)?|find(?:\s+me)?|suggest|recommend)|do\s+you\s+(?:(?:currently|still)\s+)?(?:have|carry|stock|sell)|have\s+you\s+got|(?:can|could)\s+i\s+(?:get|buy)|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\s+(.+)/i;
+  /^\s*(?:please\s+)?(?:(?:(?:can|could|would)\s+you\s+)?(?:show(?:\s+me)?|find(?:\s+me)?|suggest|recommend)|do\s+you\s+(?:(?:currently|still)\s+)?(?:have|carry|stock|sell)|have\s+you\s+got|(?:can|could|may)\s+i\s+(?:get|buy|see|browse|look\s+at)|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\s+(.+)/i;
 const QUESTION_SUBJECT =
   /^\s*(?:what|which)\s+(.{1,96}?)\s+(?:can|could)\s+(?:i|we)\s+(?:get|buy)\b/i;
 const AVAILABILITY_SUBJECT =

@@ -61,6 +61,9 @@ describe('catalog budget conversation topics', () => {
     'How about printers within my budget?',
     'Printers within my budget',
     'Office printers within my budget',
+    'Can I see printers within my budget?',
+    'Could I browse projectors within my budget?',
+    'May I see printers within my budget?',
     'Are there any printers within my budget?',
     'Is there a projector within my budget?',
   ])('does not apply the previous phone budget to %s', (question) => {
@@ -81,6 +84,7 @@ describe('catalog budget conversation topics', () => {
     'Which other models can I get within my budget?',
     'What else can I get within my budget?',
     'Show me options within my budget',
+    'Can I see another one within my budget?',
     'What about 256 GB within my budget?',
     'How about a cheaper one within my budget?',
     'Blue within my budget',

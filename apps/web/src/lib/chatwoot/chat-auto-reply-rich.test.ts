@@ -182,6 +182,46 @@ describe('runChatAutoReply rich payload forwarding', () => {
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
+  it('reserves time to prepare cards and reread the current conversation after late generation', async () => {
+    vi.useFakeTimers();
+    try {
+      const cards = [{ name: 'iPhone 13', slug: 'iphone-13' }];
+      mocks.generate.mockImplementationOnce(async ({ deadlineMs }) => {
+        await new Promise((resolve) =>
+          setTimeout(resolve, deadlineMs - Date.now())
+        );
+        return {
+          ok: true,
+          storeSlug: 'ogabassey',
+          reply: {
+            reply: 'The iPhone is available.',
+            confidence: 0.9,
+            needsHuman: false,
+          },
+          cards,
+        };
+      });
+      mocks.prepareCards.mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2_800));
+        return cards;
+      });
+      mocks.latest.mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return true;
+      });
+      const outcome = runChatAutoReply(binding, event);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await outcome).toBe('replied');
+      expect(mocks.post).toHaveBeenNthCalledWith(
+        2,
+        binding,
+        expect.objectContaining({ cards })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('forwards rich comparisonCard, specHighlights, and deliveryQuote payloads to Chatwoot', async () => {
     const specHighlights = [
       {

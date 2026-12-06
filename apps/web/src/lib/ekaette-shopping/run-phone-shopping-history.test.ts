@@ -74,6 +74,25 @@ it('uses the saved ceiling when a shopper switches to a named model', async () =
 });
 
 it.each([
+  ['Show Galaxy S24', 400_000],
+  ['Show Galaxy S24 without a budget', undefined],
+] as const)('honors only the available transcript ceiling after %s', async (middle, amount) => {
+  const galaxy = { ...plan.targets[0], model: 'galaxy s24' };
+  mock.plan.mockResolvedValue({ ...plan, targets: [galaxy] });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: { version: 1, targets: [galaxy], budget: null },
+    messages: [
+      user('Show phones under ₦400,000'),
+      user(middle),
+      user('Show it within my budget'),
+    ],
+  });
+  expect(turn?.state?.budget?.amount).toBe(amount);
+  if (amount === undefined) expect(turn?.reply.text).toMatch(/maximum budget/i);
+});
+
+it.each([
   'Show me a Galaxy S24 not within my budget',
   'Show me a Galaxy S24 not within my budget, which is ₦400,000',
 ])('defers the request %s without spending shopping quota', async (question) => {

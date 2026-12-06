@@ -11,11 +11,9 @@ import type {
   NewCustomerDraft,
   SelectableCustomer,
 } from '@/components/orders/new-order.types';
-import {
-  buildNewOrderCustomerInfo,
-  loadNewOrderSavedDeliveryAddress,
-  resolveNewOrderCustomerAddress,
-} from '@/lib/resolve-new-order-customer-address';
+import { buildNewOrderCustomerInfo } from '@/lib/build-new-order-customer-info';
+import { loadNewOrderSavedDeliveryAddress } from '@/lib/load-new-order-saved-delivery-address';
+import { resolveNewOrderCustomerAddress } from '@/lib/resolve-new-order-customer-address';
 import {
   sanitizeAddress,
   sanitizeCustomerName,

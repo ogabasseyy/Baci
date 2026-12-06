@@ -60,9 +60,10 @@ export function useGiglSavedDeliveryAddress({
           address: saved.address,
           city: saved.city,
           state: saved.state,
-          ...(hasCountryMetadata
-            ? { country: 'Nigeria', countryCode: 'NG' }
-            : {}),
+          // Accepted countryless saved addresses matched NIGERIAN_STATES above;
+          // normalize to Nigeria so reusing them clears any stale foreign draft country.
+          country: 'Nigeria',
+          countryCode: 'NG',
           ...(saved.full_name ? { name: saved.full_name } : {}),
           ...(saved.phone ? { phone: saved.phone } : {}),
         },

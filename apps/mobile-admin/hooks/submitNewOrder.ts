@@ -15,10 +15,7 @@ import type {
 import { getManualOrderDocumentDates } from '@/lib/manual-order-document-dates';
 import { generateOrderNumber } from '@/lib/manual-order-number';
 import { createManualOrderWithItems } from '@/lib/manual-order-persistence';
-import {
-  sanitizeCoordinates,
-  validateOrderDate,
-} from '@/lib/manual-order-validation';
+import { validateOrderDate } from '@/lib/manual-order-validation';
 import { normalizeMerchantCurrency } from '@/lib/merchant-currency';
 import {
   sanitizeAddress,
@@ -28,6 +25,7 @@ import {
   sanitizePhone,
   sanitizeText,
 } from '@/lib/sanitize';
+import { sanitizeCoordinates } from '@/lib/sanitize-coordinates';
 import { supabase } from '@/lib/supabase';
 
 interface SubmitNewOrderParams {

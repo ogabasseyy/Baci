@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { applySelectedPlace } from '@/lib/order-gigl-address-draft';
 import { useGiglSavedDeliveryAddress } from './useGiglSavedDeliveryAddress';
 
 const db = vi.hoisted(() => ({
@@ -156,11 +157,51 @@ describe('useGiglSavedDeliveryAddress', () => {
               address: 'Example Road',
               city: 'Test city',
               state: location.state,
+              country: 'Nigeria',
+              countryCode: 'NG',
             }
           : null
       )
     );
     expect(result.current.countryNeedsReview).toBe(accepted);
+  });
+
+  it('clears stale foreign draft country when reusing an accepted countryless Nigerian address', async () => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: {
+        saved_addresses: [
+          {
+            address: 'Example Road',
+            city: 'Ikeja',
+            state: 'Lagos',
+            country: null,
+            country_code: null,
+          },
+        ],
+      },
+      error: null,
+    });
+    const { result } = renderAddressHook();
+    await waitFor(() => expect(result.current.address).toBeTruthy());
+    const savedPlace = result.current.address;
+    if (!savedPlace) throw new Error('Expected saved address');
+    const nextDraft = applySelectedPlace(
+      {
+        address: '10 Downing St',
+        city: 'London',
+        state: 'England',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+      },
+      savedPlace
+    );
+    expect(nextDraft).toMatchObject({
+      address: 'Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      country: 'Nigeria',
+      countryCode: 'NG',
+    });
   });
 
   it('keeps a countryless address available for review when only its postcode matches', async () => {

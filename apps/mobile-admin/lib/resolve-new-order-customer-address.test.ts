@@ -1,14 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { SelectableCustomer } from '@/components/orders/new-order.types';
-import { fetchCustomerSavedAddresses } from '@/hooks/customers-data';
-import {
-  loadNewOrderSavedDeliveryAddress,
-  resolveNewOrderCustomerAddress,
-} from './resolve-new-order-customer-address';
-
-vi.mock('@/hooks/customers-data', () => ({
-  fetchCustomerSavedAddresses: vi.fn(),
-}));
+import { resolveNewOrderCustomerAddress } from './resolve-new-order-customer-address';
 
 const profile = {
   id: 'customer-1',
@@ -18,7 +10,7 @@ const profile = {
 } as SelectableCustomer;
 const saved = { address: '14 Plot Road', city: 'Ikeja', state: 'Lagos' };
 
-describe('saved delivery address for a manual order', () => {
+describe('resolveNewOrderCustomerAddress', () => {
   it('skips incomplete defaults and drops an unrelated profile pin', () => {
     expect(
       resolveNewOrderCustomerAddress({
@@ -49,23 +41,6 @@ describe('saved delivery address for a manual order', () => {
         saved_addresses: [destination],
       })
     ).toMatchObject(destination);
-  });
-
-  it('loads the selected customer only and reports a failed lookup', async () => {
-    vi.mocked(fetchCustomerSavedAddresses)
-      .mockResolvedValueOnce([{ ...saved, phone: '(0802) 0000000' }])
-      .mockRejectedValueOnce(new Error('Unavailable'));
-
-    await expect(
-      loadNewOrderSavedDeliveryAddress('merchant-1', profile)
-    ).resolves.toMatchObject({ ...saved, deliveryPhone: '(0802) 0000000' });
-    expect(fetchCustomerSavedAddresses).toHaveBeenCalledWith(
-      'merchant-1',
-      'customer-1'
-    );
-    await expect(
-      loadNewOrderSavedDeliveryAddress('merchant-1', profile)
-    ).rejects.toThrow('Unavailable');
   });
 
   it('keeps the profile and saved delivery phones separate', () => {

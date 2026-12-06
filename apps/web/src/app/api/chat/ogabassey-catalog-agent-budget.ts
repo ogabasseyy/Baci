@@ -1,6 +1,6 @@
 import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
-import { isCatalogBoundary } from './fast-catalog-language';
+import { hasNegatedBudget, isCatalogBoundary } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
@@ -77,6 +77,7 @@ export function hasInvalidLatestBudget(
     .filter((message) => message.role === 'user')
     .at(-1);
   if (!latestUser) return false;
+  if (hasNegatedBudget(latestUser.content)) return true;
   const parsed = analyzeFastCatalogBudget(latestUser.content, currencyCode);
   return parsed.hasBudget
     ? parsed.invalid || !parsed.price
@@ -91,7 +92,7 @@ export function resolveConversationBudgetLimit(
 ): CatalogBudgetLimit | undefined {
   const userMessages = messages.filter((message) => message.role === 'user');
   const latestUser = userMessages.at(-1);
-  if (!latestUser) return undefined;
+  if (!latestUser || hasNegatedBudget(latestUser.content)) return undefined;
 
   const latestBudget = analyzeFastCatalogBudget(
     latestUser.content,
@@ -123,10 +124,11 @@ export function resolveConversationBudgetLimit(
     latestBudget.referencesPriorBudget;
 
   let activeGroup = latestGroup;
-  let exclusiveReference = latestBudget.exclusivePriorBudget;
+  let referenceComparison = latestBudget.priorBudgetComparison;
   for (let i = userMessages.length - 2; i >= 0; i -= 1) {
     const priorContent = userMessages[i].content;
     if (
+      hasNegatedBudget(priorContent) ||
       ((knownTopicGroup || latestBudget.referencesPriorBudget) &&
         isIndependentTopic(priorContent)) ||
       (latestBudget.referencesPriorBudget && isCatalogBoundary(priorContent))
@@ -165,7 +167,7 @@ export function resolveConversationBudgetLimit(
         !resolvePhoneIntent(userMessages.slice(0, i + 1))?.targets.length
       )
         return undefined;
-      exclusiveReference ||= budget.exclusivePriorBudget;
+      referenceComparison ??= budget.priorBudgetComparison;
       continue;
     }
     if (budget.invalid || !budget.price) return undefined;
@@ -173,7 +175,7 @@ export function resolveConversationBudgetLimit(
     if (hasContinuationCue || (latestGroup && latestGroup === priorGroup)) {
       return {
         ...budget.price,
-        exclusive: budget.price.exclusive || exclusiveReference,
+        exclusive: budget.price.exclusive || referenceComparison === 'strict',
       };
     }
 

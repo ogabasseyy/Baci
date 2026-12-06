@@ -104,6 +104,11 @@ export function preserveShoppingBudgets(
       !budgetReference.referencesPriorBudget
         ? null
         : priorBudget;
+    const originalComparison =
+      budgetReference.priorBudgetComparison === 'original' &&
+      transcriptBudget?.amount === sharedBudget?.amount
+        ? transcriptBudget?.exclusive
+        : undefined;
     return {
       ...plan,
       intent: keepPair ? 'compare' : plan.intent,
@@ -113,7 +118,9 @@ export function preserveShoppingBudgets(
           : {
               ...sharedBudget,
               exclusive:
-                sharedBudget.exclusive || budgetReference.exclusivePriorBudget,
+                originalComparison ??
+                (sharedBudget.exclusive ||
+                  budgetReference.priorBudgetComparison === 'strict'),
             },
       targets: targets.map((target, index) => ({
         ...target,

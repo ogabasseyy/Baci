@@ -6,7 +6,7 @@ const QUESTION_SUBJECT =
   /^\s*(?:what|which)\s+(.{1,96}?)\s+(?:can|could)\s+(?:i|we)\s+(?:get|buy)\b/i;
 const ALTERNATIVE_SUBJECT = /^\s*(?:how|what)\s+about\s+([a-z][^.!?]*)/i;
 const EXISTING_SELECTION =
-  /^(?:it|them|both|either|else)\b|^(?:ones?|models?|options?|this|that|these|those)(?:\s+(?:ones?|models?|options?))?(?=\s*(?:[.!?,]|$)|\s+(?:in|with)\b)|^(?:the\s+)?(?:first|second|other|more)\s+(?:ones?|models?|options?)\b/i;
+  /^(?:it|them|both|either|else)\b|^(?:ones?|models?|options?|this|that|these|those)(?:\s+(?:ones?|models?|options?))?(?=\s*(?:[.!?,]|$)|\s+(?:in|with)\b)|^(?:the\s+)?(?:first|second|former|latter|other|more|another)\s+(?:ones?|models?|options?)\b|^one\s+of\s+(?:them|these|those)\b/i;
 const ALTERNATIVE_REFINEMENT =
   /^(?:(?:an?|the)\s+)?(?:(?:cheaper|similar|different|more affordable)\s+(?:ones?|models?|options?)\b|(?:new|used|open[ -]box)\s*[?!.]*$)/i;
 

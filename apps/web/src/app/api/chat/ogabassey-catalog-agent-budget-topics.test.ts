@@ -34,6 +34,27 @@ describe('catalog budget conversation topics', () => {
   });
 
   it.each([
+    false,
+    true,
+  ])('uses the original ceiling when the shopper returns to within my budget (original strict %s)', (exclusive) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          {
+            role: 'user',
+            content: exclusive
+              ? 'Show phones under ₦400,000'
+              : 'Show phones with a budget of ₦400,000',
+          },
+          { role: 'user', content: 'Show phones below my budget' },
+          { role: 'user', content: 'Show phones within my budget' },
+        ],
+        'NGN'
+      )
+    ).toEqual({ amount: 400_000, exclusive });
+  });
+
+  it.each([
     'What printers can I get within my budget?',
     'Which projectors could we buy within our budget?',
     'Show me printers within my budget',
@@ -111,6 +132,23 @@ describe('catalog budget conversation topics', () => {
         'NGN'
       )
     ).toBeUndefined();
+  });
+
+  it.each([
+    'Can you show me another one?',
+    'Could you find me another option?',
+    'Do you have the latter model?',
+  ])('keeps the phone’s ceiling after %s', (question) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show phones under ₦400,000' },
+          { role: 'user', content: question },
+          { role: 'user', content: 'Does it fit within my budget?' },
+        ],
+        'NGN'
+      )
+    ).toEqual({ amount: 400_000, exclusive: true });
   });
 
   it('retains the same budget when the stock request refers to the selected phone', () => {

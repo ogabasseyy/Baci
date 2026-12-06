@@ -11,8 +11,9 @@ const BUDGET_CUE = new RegExp(
 const NON_MONETARY_LIMIT =
   /^\s*(?:(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|(?:battery\s+)?cycles?)\b))/i;
 const BUDGET_DETERMINER = String.raw`(?:my|our|your|that|this|the(?:\s+same)?)\s+`;
+const NON_NEGATED = String.raw`(?<!\b(?:not|no|never|without|avoid|don['’]?t)\s{1,32}(?:the\s{1,32})?)`;
 const EXISTING_BUDGET_REFERENCE = new RegExp(
-  String.raw`\b(?:(?:within|under|below|less\s+than|in|fits?|meets?)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER}|(?<!\b(?:not|without)\s{1,32}(?:the\s{1,32})?)(?:the\s+)?same\s+)budget(?:\s+(?:limit|cap|ceiling))?\b`,
+  String.raw`\b${NON_NEGATED}(?:(?:within|under|below|less\s+than|in|fits?|meets?)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER}|(?:the\s+)?same\s+)budget(?:\s+(?:limit|cap|ceiling))?\b`,
   'gi'
 );
 const STRICT_REFERENCE_PREFIX = new RegExp(
@@ -58,7 +59,11 @@ export function getFastCatalogBudgetCues(text: string) {
             {
               start,
               end,
-              exclusive: /^(?:under|below|less\s+than)\b/i.test(reference),
+              comparison: /^(?:under|below|less\s+than)\b/i.test(reference)
+                ? ('strict' as const)
+                : /^(?:within|in|fits?|meets?)\b/i.test(reference)
+                  ? ('original' as const)
+                  : undefined,
             },
           ];
     }

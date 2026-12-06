@@ -108,7 +108,7 @@ export function analyzeFastCatalogBudget(
   searchText: string;
   hasBudget: boolean;
   referencesPriorBudget: boolean;
-  exclusivePriorBudget: boolean;
+  priorBudgetComparison?: 'strict' | 'original';
   invalid: boolean;
   ambiguousMax: boolean;
   ambiguousCurrency: boolean;
@@ -236,7 +236,9 @@ export function analyzeFastCatalogBudget(
     searchText: fragments.join(''),
     hasBudget,
     referencesPriorBudget: referenceSpans.length > 0,
-    exclusivePriorBudget: referenceSpans.some(({ exclusive }) => exclusive),
+    priorBudgetComparison: referenceSpans.findLast(
+      ({ comparison }) => comparison
+    )?.comparison,
     invalid: invalid || hasRange,
     ambiguousMax,
     ambiguousCurrency,

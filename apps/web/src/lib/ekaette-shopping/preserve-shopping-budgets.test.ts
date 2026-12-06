@@ -67,6 +67,20 @@ it.each([
   ).toEqual({ ...inclusiveBudget, exclusive });
 });
 
+it('uses the verified original rule when an earlier turn used a stricter comparison', () => {
+  const prior = { version: 1 as const, targets, budget };
+  expect(
+    preserveShoppingBudgets(
+      plan,
+      'Show it within my budget',
+      'NGN',
+      undefined,
+      prior,
+      { amount: budget.amount, exclusive: false }
+    )?.budget
+  ).toEqual({ ...budget, exclusive: false });
+});
+
 it('keeps the old ceiling on the retained phone when a comparison adds a model', () => {
   const existing = { ...targets[0], model: 'iphone 15', budget: undefined };
   const galaxy = { ...targets[0], model: 'Galaxy S24', budget: undefined };

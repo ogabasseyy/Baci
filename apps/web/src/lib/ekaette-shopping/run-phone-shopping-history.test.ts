@@ -74,6 +74,25 @@ it('uses the saved ceiling when a shopper switches to a named model', async () =
 });
 
 it.each([
+  'Show me a Galaxy S24 not within my budget',
+  'Show me a Galaxy S24 not within my budget, which is ₦400,000',
+])('defers the request %s without spending shopping quota', async (question) => {
+  await expect(
+    runPhoneShoppingTurn({
+      ...options(),
+      prior: {
+        version: 1,
+        targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+        budget: { amount: 400_000, currency: 'NGN', exclusive: false },
+      },
+      messages: [user(question)],
+    })
+  ).resolves.toBeNull();
+  expect(mock.admit).not.toHaveBeenCalled();
+  expect(mock.plan).not.toHaveBeenCalled();
+});
+
+it.each([
   'denied',
   'planner unavailable',
 ])('remembers an unverified requirement when the planner is %s', async (failure) => {

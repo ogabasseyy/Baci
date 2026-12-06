@@ -159,9 +159,8 @@ export async function runPhoneShoppingTurn(input: {
       : null);
   const historyIntent = (plan && resolvePhoneIntent(messages)) ?? undefined;
   const transcriptBudget =
-    !prior &&
-    (localBudget.referencesPriorBudget ||
-      historyIntent?.inheritedRequests.length)
+    localBudget.referencesPriorBudget ||
+    (!prior && historyIntent?.inheritedRequests.length)
       ? resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
       : undefined;
   const validatedPlan =

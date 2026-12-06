@@ -213,12 +213,22 @@ export function createLlmsResponse(
     request.headers
   );
 
+  // HTML routes can negotiate into llms-full.txt through the Accept rewrite.
+  // A shared cache may key by the public URL alone, so that representation
+  // must never populate the same cache entry as the storefront document.
+  const negotiatesMarkdown =
+    full && (request.headers.get('accept')?.includes('text/markdown') ?? false);
+
   return new NextResponse(body, {
     status: 200,
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
-      'Cache-Control': CACHE_CONTROL,
-      'Vercel-CDN-Cache-Control': VERCEL_CDN_CACHE_CONTROL,
+      'Cache-Control': negotiatesMarkdown ? 'private, no-store' : CACHE_CONTROL,
+      'Vercel-CDN-Cache-Control': negotiatesMarkdown
+        ? 'no-store'
+        : VERCEL_CDN_CACHE_CONTROL,
+      ...(full && { Vary: 'Accept' }),
+      ...(negotiatesMarkdown && { 'CDN-Cache-Control': 'no-store' }),
       'X-Robots-Tag': 'noarchive',
     },
   });

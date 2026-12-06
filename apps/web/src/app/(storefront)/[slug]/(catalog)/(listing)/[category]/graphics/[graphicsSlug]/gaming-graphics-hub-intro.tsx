@@ -1,3 +1,5 @@
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-index.css';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-discovery.css';
 import {
   buildGamingLaptopGraphicsHubPath,
   type GamingLaptopGraphicsHub,
@@ -9,6 +11,7 @@ interface GamingGraphicsHubIntroProps {
   countryName: string;
   currentHub: GamingLaptopGraphicsHub;
   merchantName: string;
+  isOgabassey?: boolean;
   productCount: number;
   storeUrl: string;
 }
@@ -19,6 +22,7 @@ export function GamingGraphicsHubIntro({
   countryName,
   currentHub,
   merchantName,
+  isOgabassey,
   productCount,
   storeUrl,
 }: GamingGraphicsHubIntroProps) {
@@ -27,7 +31,10 @@ export function GamingGraphicsHubIntro({
   );
 
   return (
-    <section className="bg-store-background text-store-background-text">
+    <section
+      className="bg-store-background text-store-background-text"
+      data-ogabassey-index={isOgabassey ? 'graphics' : undefined}
+    >
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <nav
           aria-label="Breadcrumb"
@@ -38,7 +45,7 @@ export function GamingGraphicsHubIntro({
           </a>{' '}
           / {currentHub.label}
         </nav>
-        <header className="max-w-4xl space-y-4">
+        <header className="oga-index-heading oga-discovery-heading max-w-4xl space-y-4">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
             {currentHub.label} Gaming Laptops in {countryName}
           </h1>
@@ -71,7 +78,7 @@ export function GamingGraphicsHubIntro({
                       categorySlug,
                       hub.slug
                     )}`}
-                    className="inline-flex rounded-full border border-store-border px-4 py-2 text-sm font-medium hover:border-store-primary hover:text-store-primary"
+                    className="oga-discovery-pill inline-flex rounded-full border border-store-border px-4 py-2 text-sm font-medium hover:border-store-primary hover:text-store-primary"
                   >
                     {hub.label} laptops
                   </a>

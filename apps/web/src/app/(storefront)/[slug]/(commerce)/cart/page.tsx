@@ -1,3 +1,4 @@
+import '@/app/(storefront)/storefront-cart-empty.css';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';

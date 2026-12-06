@@ -42,9 +42,10 @@ const LCP_QUIET_WINDOW_MS = 500;
 
 export function waitForLcpWindowEnd(
   timeoutMs: number = LCP_WINDOW_TIMEOUT_MS,
-  quietMs: number = LCP_QUIET_WINDOW_MS
+  quietMs: number = LCP_QUIET_WINDOW_MS,
+  signal?: AbortSignal
 ): Promise<void> {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || signal?.aborted) {
     return Promise.resolve();
   }
 
@@ -76,6 +77,7 @@ export function waitForLcpWindowEnd(
       window.removeEventListener('pointerdown', done);
       window.removeEventListener('keydown', done);
       window.removeEventListener('load', onPageLoad);
+      signal?.removeEventListener('abort', done);
       resolve();
     }
 
@@ -116,6 +118,7 @@ export function waitForLcpWindowEnd(
     });
     window.addEventListener('keydown', done, { once: true });
     window.addEventListener('load', onPageLoad, { once: true });
+    signal?.addEventListener('abort', done, { once: true });
 
     try {
       observer = new PerformanceObserver(() => {

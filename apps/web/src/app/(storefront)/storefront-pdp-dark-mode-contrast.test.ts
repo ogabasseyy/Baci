@@ -55,6 +55,36 @@ function parseColorMixAlpha(value: string): number {
 }
 
 describe('OgaBassey PDP dark-mode WCAG AA contrast math', () => {
+  it('inverts selected variant pills on dark surfaces with AA contrast', () => {
+    const root = postcss.parse(
+      readStorefrontFile('storefront-pdp-critical-summary-dark.css')
+    );
+    const backgrounds: string[] = [];
+    const colors: string[] = [];
+    root.walkRules((rule) => {
+      if (rule.selector.includes('[data-selected="true"]')) {
+        rule.walkDecls('background', (decl) => {
+          backgrounds.push(decl.value);
+        });
+        rule.walkDecls('color', (decl) => {
+          colors.push(decl.value);
+        });
+      }
+    });
+    expect(backgrounds).toContain(
+      'var(\n        --storefront-dark-foreground,\n        var(--store-background-text, #f9fafb)\n      )'
+    );
+    expect(colors).toContain(
+      'var(\n        --storefront-dark-background,\n        var(--store-background, #0a0a0a)\n      )'
+    );
+    expect(
+      contrastRatio(
+        OGABASSEY_DARK_TOKENS.background,
+        OGABASSEY_DARK_TOKENS.foreground
+      )
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('meets WCAG 2.1 AA (>= 4.5:1 text, >= 3:1 non-text) for declared dark tokens and color-mix alphas across dark surfaces', () => {
     const darkSurfaces = [
       OGABASSEY_DARK_TOKENS.background,

@@ -91,7 +91,7 @@ describe('ImeiCheckPage', () => {
     expect(
       screen.getByText(/network status, carrier locks/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/NGN 500,000/)).toBeInTheDocument();
+    expect(screen.getByText(/Review the available report/)).toBeInTheDocument();
   });
 
   it('omits in-content IMEI copy because the page already committed the LCP hero', async () => {

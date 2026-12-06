@@ -10,6 +10,20 @@ describe('GET /llms-full.txt', () => {
     expect(body).toContain('Authenticated routes such as `/dashboard`');
     expect(body).toContain('/.well-known/llms.txt');
     expect(body).toContain('/pricing.md');
+    expect(response.headers.get('cache-control')).toContain('public');
+    expect(response.headers.get('vary')).toBe('Accept');
+  });
+
+  it('keeps negotiated Markdown out of the public page cache', () => {
+    const response = GET(
+      new Request('https://ogabassey.com/', {
+        headers: { accept: 'text/html, text/markdown' },
+      })
+    );
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vary')).toBe('Accept');
   });
 
   it('returns expanded storefront guidance', async () => {

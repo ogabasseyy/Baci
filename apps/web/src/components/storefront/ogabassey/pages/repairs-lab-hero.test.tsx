@@ -18,12 +18,7 @@ describe('RepairsLabHero', () => {
     expect(
       screen.getByRole('heading', { name: 'Repair Lab' })
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/extend the life of your devices/i)
-    ).not.toHaveClass('sr-only');
-    expect(
-      screen.getByText(/confirm available parts and repair terms/i)
-    ).not.toHaveClass('sr-only');
+    expect(screen.queryByText(/confirm available parts and repair terms/i)).toBeNull();
     const support = document.querySelector('[data-cwv-lcp-support]');
     expect(support).toHaveTextContent(
       'Every device repaired is one less in a landfill.'

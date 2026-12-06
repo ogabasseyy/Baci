@@ -11,6 +11,27 @@ describe('imageLoader', () => {
     expect(imageLoader({ src: url, width: 800 })).toBe(`${url}?w=800&q=75`);
   });
 
+  it('resizes public legacy catalogue images with Cloudinary path transforms', () => {
+    const origin = 'https://res.cloudinary.com/dfn83v6jq/image/upload/';
+    const asset =
+      'v1/media/products/380/046323e4-SeagateBackupPlusSlimDriveandBox.png';
+
+    expect(
+      imageLoader({ src: `${origin}${asset}`, width: 384, quality: 70 })
+    ).toBe(`${origin}c_limit,w_384,q_70,f_auto/${asset}`);
+  });
+
+  it.each([
+    'https://res.cloudinary.com/another-account/image/upload/v1/media/products/1/phone.png',
+    'https://res.cloudinary.com/dfn83v6jq/image/upload/c_crop/v1/media/products/1/phone.png',
+    'https://res.cloudinary.com/dfn83v6jq/image/upload/v1/media/products/1/phone.png?token=example',
+  ])('preserves existing loader behavior for other Cloudinary URLs (%s)', (src) => {
+    const separator = src.includes('?') ? '&' : '?';
+    expect(imageLoader({ src, width: 384 })).toBe(
+      `${src}${separator}w=384&q=75`
+    );
+  });
+
   it('rewrites known external placeholder hosts to the local placeholder asset', () => {
     expect(
       imageLoader({

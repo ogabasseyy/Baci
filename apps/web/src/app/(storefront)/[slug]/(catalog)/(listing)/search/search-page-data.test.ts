@@ -91,6 +91,27 @@ describe('loadSearchPageData', () => {
     mockNotFound.mockReset();
   });
 
+  it('keeps links at the custom-domain root when middleware resolves by domain', async () => {
+    mockHeaders.mockResolvedValue(new Headers([['host', 'ogabassey.com']]));
+    vi.mocked(getRequestScopedMerchant).mockResolvedValue({
+      id: 'merchant-1',
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+      business_name: 'Ogabassey',
+    } as never);
+    mockGetStorefrontSearchProducts.mockResolvedValueOnce(
+      searchPage() as never
+    );
+
+    const data = await loadSearchPageData({
+      params: Promise.resolve({ slug: 'ogabassey.com' }),
+      searchParams: Promise.resolve({ q: 'iphone' }),
+    });
+
+    expect(data.pathPrefix).toBe('');
+    expect(data.searchBasePath).toBe('/search');
+  });
+
   it('starts filters while products are still loading', async () => {
     mockStorefrontContext();
     let resolveProducts!: (value: never) => void;

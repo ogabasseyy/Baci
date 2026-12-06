@@ -157,6 +157,32 @@ describe('[category]/[productSlug] page route-selection indexing', () => {
     return metadata.robots;
   };
 
+  it('resolves Ogabassey metadata without reading request selection', async () => {
+    mockGetCachedProductLcpHint.mockResolvedValue(categorizedProduct);
+    mockNormalizeStorefrontProductVariants.mockReturnValue([]);
+    const searchParams = new Proxy(
+      Promise.resolve<Record<string, string>>({}),
+      {
+        get(_target, property) {
+          if (property === 'then') {
+            throw new Error(
+              'Request search params must not block canonical metadata'
+            );
+          }
+        },
+      }
+    );
+    const metadata = await generateMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'laptops',
+        productSlug: 'hp-laptop-14-ep0063nia',
+      }),
+      searchParams,
+    });
+    expect(metadata.description).toEqual(expect.any(String));
+  });
+
   it('keeps index: true for a valid variant_id on a published product', async () => {
     mockGetCachedProductLcpHint.mockResolvedValue({
       ...categorizedProduct,

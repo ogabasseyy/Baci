@@ -22,6 +22,9 @@ export const trackOrderScreenStyles = StyleSheet.create({
     textAlign: 'center',
   },
   retryBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: RADIUS.md,

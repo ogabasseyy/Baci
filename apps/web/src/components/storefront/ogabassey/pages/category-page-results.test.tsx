@@ -27,16 +27,19 @@ vi.mock('../components/ProductCard', () => ({
     onAddToCart,
     contentVisibilityClassName,
     imagePriority,
+    imageLoading,
   }: {
     product: { name: string };
     onAddToCart?: (event: React.MouseEvent, product: unknown) => void;
     contentVisibilityClassName?: string;
     imagePriority?: boolean;
+    imageLoading?: string;
   }) => (
     <article
       aria-label={product.name}
       className={contentVisibilityClassName || undefined}
       data-image-priority={String(Boolean(imagePriority))}
+      data-image-loading={imageLoading}
     >
       <button type="button" onClick={(event) => onAddToCart?.(event, product)}>
         Add {product.name}
@@ -114,7 +117,7 @@ describe('CategoryPageResults', () => {
   });
 
   it.each(['grid', 'list'] as const)(
-    'limits eager image candidates to the first %s row',
+    'limits high priority to one %s image and keeps the first row eager',
     (viewMode) => {
       renderResults({
         viewMode,
@@ -128,8 +131,14 @@ describe('CategoryPageResults', () => {
       );
       expect(screen.getByRole('article', { name: 'Phone B' })).toHaveAttribute(
         'data-image-priority',
-        viewMode === 'grid' ? 'true' : 'false'
+        'false'
       );
+      const secondCard = screen.getByRole('article', { name: 'Phone B' });
+      if (viewMode === 'grid') {
+        expect(secondCard).toHaveAttribute('data-image-loading', 'eager');
+      } else {
+        expect(secondCard).not.toHaveAttribute('data-image-loading');
+      }
       expect(screen.getByRole('article', { name: 'Phone C' })).toHaveAttribute(
         'data-image-priority',
         'false'

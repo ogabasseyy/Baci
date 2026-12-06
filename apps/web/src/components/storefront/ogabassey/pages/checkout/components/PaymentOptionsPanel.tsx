@@ -231,7 +231,7 @@ export function PaymentOptionsPanel({
               setPaymentMethod={setPaymentMethod}
               title="Create Proforma Invoice"
               description="Send it to your company"
-              icon={<FileText className="size-6 text-store-foreground" />}
+              icon={<FileText className="size-6 text-store-background-text" />}
             />
           </div>
           {(setBillingCompanyName || setInvoiceDueDays) && (

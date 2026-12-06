@@ -12,15 +12,23 @@ function setDocumentPrerendering(value: boolean): void {
 describe('DeferredPageViewTracker', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubGlobal(
+      'PerformanceObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
   });
 
   afterEach(() => {
     vi.runOnlyPendingTimers();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     Reflect.deleteProperty(document, 'prerendering');
   });
 
-  it('waits for the defer window before loading the page tracker', async () => {
+  it('waits for the defer window but records short visits at the 600ms backstop', async () => {
     const loadTrackerModule = vi.fn().mockResolvedValue({
       PageViewTracker: ({ merchantId }: { merchantId: string }) => (
         <div>Tracking {merchantId}</div>

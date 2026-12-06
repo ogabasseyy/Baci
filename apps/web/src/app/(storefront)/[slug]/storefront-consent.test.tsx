@@ -50,15 +50,7 @@ vi.mock('next/script', async () => {
   );
   return { default: ConsentScriptStub };
 });
-vi.mock('next/dynamic', async () => {
-  const { CookieConsent } = await import(
-    '@/components/storefront/cookie-consent'
-  );
-  return {
-    default: (loader: () => unknown) =>
-      loader.toString().includes('cookie-consent') ? CookieConsent : () => null,
-  };
-});
+vi.mock('next/dynamic', () => ({ default: () => () => null }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/store/product',
   notFound: () => {
@@ -183,6 +175,7 @@ describe('storefront consent wiring', () => {
       'PageView',
       {},
     ]);
+    await act(vi.dynamicImportSettled);
     expect(screen.getByTestId('tiktok-pixel-CT123456789')).toHaveTextContent(
       'CT123456789'
     );

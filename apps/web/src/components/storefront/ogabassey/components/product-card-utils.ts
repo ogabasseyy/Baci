@@ -1,0 +1,52 @@
+import type { Product } from '../types';
+
+/** Strips HTML tags iteratively to prevent bypass via nested tags like `<<script>script>`. */
+export function stripHtml(html: string): string {
+  if (!html) return '';
+  let result = html;
+  let prev = '';
+  while (result !== prev) {
+    prev = result;
+    result = result.replace(/<[^>]*>/g, '');
+  }
+  return result;
+}
+
+/** Only real, finite, positive ratings earn a star row. */
+export function hasVisibleRating(rating: number | undefined): rating is number {
+  return typeof rating === 'number' && Number.isFinite(rating) && rating > 0;
+}
+
+const PLATFORM_LABELS: Record<string, string> = {
+  'Nintendo Switch': 'Switch',
+  'PlayStation 4': 'PS4',
+  'PlayStation 5': 'PS5',
+};
+
+/** Resolves the platform or condition badge styling and display text for a product card. */
+export function resolveProductCardBadge(
+  product: Product
+): { colorClass: string; label: string } | null {
+  const platform = product.variant_attributes?.Platform;
+  if (!platform && !product.condition) return null;
+  const badgeText = platform
+    ? Array.isArray(platform)
+      ? 'Multi-Platform'
+      : String(platform)
+    : String(product.condition || '');
+  const lower = badgeText.toLowerCase();
+  const colorClass = platform
+    ? /playstation|ps5|ps4/.test(lower)
+      ? 'ogabassey-product-card-badge--playstation'
+      : lower.includes('xbox')
+        ? 'ogabassey-product-card-badge--xbox'
+        : /nintendo|switch/.test(lower)
+          ? 'ogabassey-product-card-badge--nintendo'
+          : lower.includes('multi')
+            ? 'ogabassey-product-card-badge--multi'
+            : 'ogabassey-product-card-badge--condition'
+    : product.condition === 'New'
+      ? 'ogabassey-product-card-badge--new'
+      : 'ogabassey-product-card-badge--condition';
+  return { colorClass, label: PLATFORM_LABELS[badgeText] ?? badgeText };
+}

@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { getRepairDevicesForMerchant } from '@/lib/repairs/repairs-catalog-data';
+import { getStoreRepairProducts } from '@/lib/repairs/store-repair-products';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
@@ -64,7 +66,7 @@ export async function generateMetadata({
     title: `Device Repairs - ${merchant.business_name}`,
     fallback: 'Device Repairs',
   });
-  const description = `Explore phone, laptop, and gadget repair services from ${merchant.business_name} with expert technicians and genuine parts.`;
+  const description = `Explore phone, laptop, and gadget repair services from ${merchant.business_name} with available service quotes and device assessment before repair approval.`;
 
   return {
     title: metadataTitle,
@@ -112,8 +114,19 @@ async function RepairsPageResolved(props: RepairsPageRouteProps) {
       })
     : undefined;
 
+  const storeDevices =
+    merchant.template_id === OGABASSEY_TEMPLATE_ID &&
+    groups &&
+    groups.length === 0
+      ? await getStoreRepairProducts(merchant.id).catch(() => {
+          console.warn('Storefront repair product catalogue unavailable');
+          return [];
+        })
+      : undefined;
+
   return (
     <RepairsPageContent
+      storeDevices={storeDevices}
       groups={groups}
       merchant={merchant}
       omitHero={isOgabasseyStaticTenant(slug)}

@@ -115,6 +115,11 @@ describe('CheckoutStepComposition', () => {
         level: 2,
       })
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign In' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+      'min-h-11'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
     expect(model.session.onSignIn).toHaveBeenCalledOnce();
 

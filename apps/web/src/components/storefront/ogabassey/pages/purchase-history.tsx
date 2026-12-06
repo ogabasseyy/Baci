@@ -1,168 +1,192 @@
 'use client';
 
-import {
-  Calendar,
-  ExternalLink,
-  History,
-  ShieldCheck,
-  ShoppingCart,
-} from 'lucide-react';
-import type React from 'react';
+import { ArrowUpRight, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
+import { formatOrderItemOptionLabel } from '@baci/shared/lib';
+import { formatOrderStatus } from '@/app/(storefront)/[slug]/(customer)/account/orders/[orderId]/format-order-status';
+import { buildStorefrontProductPath } from '@/lib/build-storefront-product-path';
 import { useCurrency } from '@/hooks/use-currency';
 import { formatCurrencyWithConfig, getCurrencyConfig } from '@/lib/currency';
+import { asRoute, joinRouteBasePath } from '@/lib/routes';
 import { EmptyState } from '../components/empty-state';
+import { OrderItemThumbnail } from './order-item-thumbnail';
 
-// Interface matching the real order structure from the API
-export interface OrderItem {
+interface OrderItem {
   id: string;
-  name: string;
+  name?: string | null;
+  product_name?: string | null;
   quantity: number;
   price: number;
-  image?: string; // Optional since API might not return it directly yet
+  product_slug?: string | null;
+  category_slug?: string | null;
+  image_url?: string | null;
+  product_images?: string[];
+  condition?: string | null;
+  variant_name?: string | null;
   has_assurance?: boolean;
 }
 
-export interface Order {
+export interface PurchaseHistoryOrder {
   id: string;
   order_number: string;
   created_at: string;
   currency?: string | null;
   total: number;
+  payment_method?: string | null;
+  payment_status?: string | null;
+  shipping_status?: string | null;
   items: OrderItem[];
 }
 
-export interface PurchaseHistoryProps {
-  orders: Order[];
-  onBuyAgain?: (productName: string) => void; // Placeholder for now
-  onViewDetails?: (orderId: string) => void;
-}
-
-export const OgabasseyV2PurchaseHistory: React.FC<PurchaseHistoryProps> = ({
+export function OgabasseyV2PurchaseHistory({
   orders,
-  onBuyAgain,
-  onViewDetails,
-}) => {
+  basePath = '',
+}: {
+  orders: PurchaseHistoryOrder[];
+  basePath?: string;
+}) {
   const { formatCurrency } = useCurrency();
+  const getHref = (path: string) => asRoute(joinRouteBasePath(basePath, path));
+
   const formatOrderCurrency = (
     amount: number,
-    orderCurrency?: string | null
+    storedCurrency?: string | null
   ) => {
-    const normalizedOrderCurrency = orderCurrency?.trim().toUpperCase();
-    if (normalizedOrderCurrency) {
-      const orderCurrencyConfig = getCurrencyConfig(
-        null,
-        normalizedOrderCurrency
-      );
-      if (orderCurrencyConfig.code === normalizedOrderCurrency) {
-        return formatCurrencyWithConfig(amount, orderCurrencyConfig);
-      }
+    const code = storedCurrency?.trim().toUpperCase();
+    if (code) {
+      const config = getCurrencyConfig(null, code);
+      if (config.code === code) return formatCurrencyWithConfig(amount, config);
     }
-
     return formatCurrency(amount);
   };
 
-  // Helper to format date
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
+  if (orders.length === 0) {
+    return (
+      <div className="oga-account-orders-empty">
+        <EmptyState
+          variant="history"
+          title="No purchase history"
+          description="You haven't bought anything yet. Your purchased items will appear here."
+          actionLabel="Start Shopping"
+          actionLink={getHref('/products')}
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-          <History className="text-red-600 fill-red-600" />
-          Purchase History
-        </h1>
-
-        {orders.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center">
-            <EmptyState
-              variant="history"
-              title="No purchase history"
-              description="You haven't bought anything yet. Your purchased items will appear here."
-              actionLabel="Start Shopping"
-              actionLink="/"
-            />
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {orders.map((order) => (
-              <div key={order.id} className="space-y-4">
-                {/* Render each item in the order separately for the history view, or group them. 
-                     The design suggests a list of items. 
-                     We'll iterate items within the order. */}
-                {order.items.map((item, idx) => (
-                  <div
-                    key={item.id || idx}
-                    className="bg-white rounded-2xl border border-gray-100 p-4 md:p-6 flex flex-col md:flex-row gap-6 items-start md:items-center shadow-sm hover:shadow-md transition-shadow"
-                  >
-                    {/* Image - Placeholder for now if not in API */}
-                    <div className="size-20 bg-gray-50 rounded-xl p-2 shrink-0 border border-gray-100 flex items-center justify-center">
-                      {/* TODO: Add image to Order Item API response */}
-                      <ShoppingCart className="text-gray-300" size={32} />
-                    </div>
-
-                    {/* Details */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 text-xs text-gray-500 mb-1">
-                        <Calendar size={12} />
-                        <span>Purchased on {formatDate(order.created_at)}</span>
-                      </div>
-                      <h3 className="font-bold text-gray-900 text-sm md:text-base mb-1 truncate">
-                        {item.name}
-                      </h3>
-                      <p className="text-sm font-bold text-red-600">
-                        {formatOrderCurrency(item.price, order.currency)}{' '}
-                        <span className="text-gray-400 font-normal">
-                          x {item.quantity}
-                        </span>
-                      </p>
-                      <p className="text-xs text-gray-400 mt-1">
-                        Order #{order.order_number}
-                      </p>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex items-center gap-3 w-full md:w-auto mt-2 md:mt-0">
-                      <button
-                        type="button"
-                        onClick={() => onBuyAgain?.(item.name)}
-                        className="flex-1 md:flex-none bg-gray-900 text-white text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-red-600 transition-colors flex items-center justify-center gap-2 shadow-sm active:scale-95"
-                      >
-                        <ShoppingCart size={14} /> Buy Again
-                      </button>
-
-
-                      <button
-                        type="button"
-                        onClick={() => onViewDetails?.(order.id)}
-                        className="p-2.5 border border-gray-200 rounded-xl text-gray-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
-                        title="View Order Details"
-                      >
-                        <ExternalLink size={16} />
-                      </button>
-                      {/* Assurance / Insurance Policy Link */}
-                      {item.has_assurance && (
-                        <a
-                          href={`/account/orders/${order.id}/insurance`}
-                          className="p-2.5 border border-green-200 bg-green-50 rounded-xl text-green-700 hover:bg-green-100 transition-colors flex items-center justify-center"
-                          title="View Insurance Policy"
-                        >
-                          <ShieldCheck size={16} />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                ))}
+    <div className="oga-account-order-list">
+      {orders.map((order) => {
+        const orderPath = `/account/orders/${encodeURIComponent(order.id)}`;
+        return (
+          <article key={order.id} className="oga-account-order-card">
+            <header className="oga-account-order-card-heading">
+              <div>
+                <h2>Order #{order.order_number}</h2>
+                <p>
+                  Purchased on{' '}
+                  {new Date(order.created_at).toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                  })}
+                </p>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+              <ul
+                className="oga-account-order-badges"
+                aria-label="Order status"
+              >
+                {order.shipping_status && (
+                  <li data-positive={order.shipping_status === 'delivered'}>
+                    {formatOrderStatus(order.shipping_status)}
+                  </li>
+                )}
+                {order.payment_status && (
+                  <li data-positive={order.payment_status === 'paid'}>
+                    {formatOrderStatus(
+                      order.payment_status,
+                      order.payment_method
+                    )}
+                  </li>
+                )}
+              </ul>
+              <p className="oga-account-order-total">
+                <span>Total</span>
+                <strong>
+                  {formatOrderCurrency(order.total, order.currency)}
+                </strong>
+              </p>
+            </header>
+            <ul
+              className="oga-account-order-items"
+              aria-label="Purchased items"
+            >
+              {order.items.map((item, index) => {
+                const itemName = item.name || item.product_name;
+                const productSlug = item.product_slug?.trim();
+                const buyAgainPath = productSlug
+                  ? buildStorefrontProductPath(productSlug, null, item.category_slug)
+                  : itemName
+                    ? `/search?q=${encodeURIComponent(itemName)}`
+                    : null;
+                const option = formatOrderItemOptionLabel({
+                  condition: item.condition,
+                  variantName: item.variant_name,
+                });
+                return (
+                  <li
+                    key={item.id || index}
+                    className="oga-account-history-item"
+                  >
+                    <OrderItemThumbnail
+                      src={item.image_url || item.product_images?.[0]}
+                    />
+                    <div className="oga-account-order-item-info">
+                      <h3>{itemName || 'Product'}</h3>
+                      {option && <p>{option}</p>}
+                      <p>
+                        Qty: {item.quantity} ·{' '}
+                        {formatOrderCurrency(item.price, order.currency)}
+                      </p>
+                    </div>
+                    {buyAgainPath && (
+                      <Link
+                        href={getHref(buyAgainPath)}
+                        prefetch={false}
+                        className="oga-account-order-link"
+                        aria-label={
+                          itemName ? `Buy ${itemName} again` : undefined
+                        }
+                      >
+                        Buy Again
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="oga-account-order-card-actions">
+              <Link
+                href={getHref(orderPath)}
+                prefetch={false}
+                className="oga-account-order-link oga-account-order-primary"
+              >
+                View Order Details <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+              {order.items.some((item) => item.has_assurance) && (
+                <Link
+                  href={getHref(`${orderPath}/insurance`)}
+                  className="oga-account-order-link"
+                  prefetch={false}
+                >
+                  <ShieldCheck size={16} aria-hidden="true" /> View Insurance
+                  Policy
+                </Link>
+              )}
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
-};
+}

@@ -7,12 +7,7 @@ describe('ImeiCheckFallback', () => {
     render(<ImeiCheckFallback />);
 
     const shell = screen.getByRole('status', { name: 'Loading IMEI checker' });
-    expect(shell).toHaveClass('pt-4', 'md:pt-8');
-    expect(shell.firstElementChild).toHaveClass(
-      'px-4',
-      'md:px-6',
-      'max-w-[1400px]'
-    );
+    expect(shell.firstElementChild).toHaveClass('ogabassey-imei-page');
   });
 
   it('paints the IMEI hero LCP copy in the visible page shell', () => {

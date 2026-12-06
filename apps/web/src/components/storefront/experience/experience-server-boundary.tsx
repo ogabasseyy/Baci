@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/seo/json-ld';
 import { resolveExperienceBoundary } from '@/lib/experience/route-data-revision';
 import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
-import { ExperienceEngineFallback } from './ExperienceEngineFallback';
-import { ExperienceRouteBoundary } from './ExperienceRouteBoundary';
 import { ExperienceSemanticFallback } from './ExperienceSemanticFallback';
+import { ExperienceBoundaryEntry } from './experience-boundary-entry';
+
 export async function ExperienceServerBoundary({
   merchant,
   path,
@@ -14,17 +14,27 @@ export async function ExperienceServerBoundary({
   path: string;
   fallback: ReactNode;
 }) {
-  if (!getExperienceStorefrontRuntime()) return fallback;
+  const runtime = getExperienceStorefrontRuntime();
+  if (!runtime) return fallback;
   const data = await resolveExperienceBoundary(merchant, path);
   if (!data) return fallback;
-  const snapshot = await getExperienceStorefrontRuntime()?.snapshot?.(
-    merchant,
-    data
-  );
+  const snapshot = await runtime.snapshot?.(merchant, data);
   const product =
     data.bootstrap.route.routeId === 'product'
       ? data.bootstrap.catalog.products.find((p) => p.canonicalPath === path)
       : undefined;
+  const semanticFallback = snapshot ? (
+    <ExperienceSemanticFallback
+      snapshot={{
+        revision: snapshot.key.catalog ?? 'non-catalog',
+        path: snapshot.key.path,
+        nodes: snapshot.nodes,
+      }}
+      currentRevision={data.bootstrap.catalog.revision}
+      canonicalBase={data.launch.canonicalBase}
+    />
+  ) : null;
+
   return (
     <>
       {product && (
@@ -46,29 +56,13 @@ export async function ExperienceServerBoundary({
           }}
         />
       )}
-      <ExperienceRouteBoundary
+      <ExperienceBoundaryEntry
+        bootstrap={data.bootstrap}
+        canonicalBase={data.launch.canonicalBase}
         data={data}
-        fallback={
-          <>
-            {snapshot && (
-              <ExperienceSemanticFallback
-                snapshot={{
-                  revision: snapshot.key.catalog ?? 'non-catalog',
-                  path: snapshot.key.path,
-                  nodes: snapshot.nodes,
-                }}
-                currentRevision={data.bootstrap.catalog.revision}
-                canonicalBase={data.launch.canonicalBase}
-              />
-            )}
-            <ExperienceEngineFallback
-              bootstrap={data.bootstrap}
-              title={data.title}
-              merchantId={merchant.id}
-              canonicalBase={data.launch.canonicalBase}
-            />
-          </>
-        }
+        merchantId={merchant.id}
+        semanticFallback={semanticFallback}
+        title={data.title}
       />
     </>
   );

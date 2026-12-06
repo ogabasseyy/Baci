@@ -1,0 +1,219 @@
+.oga-policy {
+  --policy-paper: var(
+    --store-background,
+    var(--store-surface-paper-default, #faf8f5)
+  );
+  --policy-ink: var(
+    --store-background-text,
+    var(--store-surface-ink-default, #231f1c)
+  );
+  --policy-card: color-mix(in srgb, var(--policy-paper) 97%, var(--policy-ink));
+  --policy-muted: color-mix(
+    in srgb,
+    var(--policy-ink) 74%,
+    var(--policy-paper)
+  );
+  --policy-line: var(
+    --store-border,
+    color-mix(in srgb, var(--policy-ink) 16%, var(--policy-paper))
+  );
+  --policy-soft: color-mix(in srgb, var(--policy-paper) 92%, var(--policy-ink));
+  --policy-primary: var(
+    --store-primary,
+    var(--store-swap-primary-default, #c82b30)
+  );
+  --policy-primary-text: var(
+    --store-primary-text,
+    var(--store-swap-primary-text-default, #ffffff)
+  );
+  --policy-primary-hover: color-mix(
+    in srgb,
+    var(--policy-primary) 86%,
+    var(--policy-ink)
+  );
+  --policy-accent: color-mix(
+    in srgb,
+    var(
+        --store-accent,
+        var(--store-primary, var(--store-swap-primary-default, #c82b30))
+      )
+      76%,
+    var(--policy-ink)
+  );
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem)
+    clamp(3rem, 6vw, 6rem);
+  color: var(--policy-ink);
+  background: var(--policy-paper);
+}
+
+.oga-policy-document {
+  display: grid;
+  gap: clamp(1rem, 2vw, 1.5rem);
+}
+
+.oga-policy-document > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.oga-policy .oga-policy-hero,
+.oga-policy
+  :is(
+    .oga-policy-guidance,
+    .oga-policy-checks,
+    .oga-policy-assurance,
+    .oga-policy-return-shipping,
+    .oga-policy-facts > div
+  ) {
+  border: 1px solid var(--policy-line);
+  border-radius: 1.5rem;
+  padding: clamp(1.125rem, 2.6vw, 2.25rem);
+}
+
+.oga-policy .oga-policy-hero {
+  background: var(--policy-soft);
+}
+
+.oga-policy .oga-policy-hero h1 {
+  color: var(--policy-ink);
+  font-size: clamp(2.5rem, 7vw, 5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+
+.oga-policy .oga-policy-hero p {
+  max-width: 75ch;
+  color: var(--policy-muted);
+}
+
+.oga-policy-icon {
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
+  place-items: center;
+  margin-bottom: 1.25rem;
+  border: 1px solid var(--policy-line);
+  border-radius: 1rem;
+  background: var(--policy-card);
+  color: var(--policy-accent);
+}
+
+.oga-policy
+  :is(
+    .oga-policy-guidance,
+    .oga-policy-checks,
+    .oga-policy-return-shipping,
+    .oga-policy-facts > div
+  ) {
+  background: var(--policy-card);
+}
+
+.oga-policy .oga-policy-assurance,
+.oga-policy .oga-policy-checks li {
+  background: var(--policy-soft);
+}
+
+.oga-policy :is(h2, dd) {
+  color: var(--policy-ink);
+  line-height: 1.25;
+}
+
+.oga-policy h2 {
+  font-size: clamp(1.25rem, 2vw, 1.625rem);
+  font-weight: 750;
+}
+
+.oga-policy
+  :is(
+    .oga-policy-guidance-copy,
+    .oga-policy-checks li p,
+    .oga-policy-assurance p,
+    .oga-policy-return-shipping p,
+    dt
+  ) {
+  color: var(--policy-muted);
+}
+
+.oga-policy .oga-policy-checks ol {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.oga-policy .oga-policy-checks li {
+  margin: 0;
+  padding: 1rem;
+}
+
+.oga-policy
+  :is(
+    .oga-policy-checks svg,
+    .oga-policy-assurance svg,
+    .oga-policy-return-shipping svg,
+    .oga-policy-assurance a
+  ) {
+  color: var(--policy-accent);
+}
+
+.oga-policy .oga-policy-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.oga-policy .oga-policy-facts > div {
+  border-radius: 1rem;
+  padding: clamp(0.875rem, 1.5vw, 1.25rem);
+  overflow-wrap: anywhere;
+}
+
+.oga-policy .oga-policy-facts dd {
+  font-weight: 700;
+}
+
+.oga-policy .oga-policy-support a {
+  min-height: 2.75rem;
+  padding-inline: 1.125rem;
+  border-color: var(--policy-primary);
+  background: var(--policy-primary);
+  color: var(--policy-primary-text);
+  font-weight: 650;
+}
+
+.oga-policy .oga-policy-support a:hover {
+  background: var(--policy-primary-hover);
+}
+
+.oga-policy a:focus-visible {
+  outline: 2px solid var(--policy-accent);
+  outline-offset: 3px;
+}
+
+@media (min-width: 48rem) {
+  .oga-policy .oga-policy-checks ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .oga-policy-document {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .oga-policy .oga-policy-hero,
+  .oga-policy-checks,
+  .oga-policy-return-shipping,
+  .oga-policy-support,
+  .oga-policy[data-policy="warranty"] .oga-policy-guidance {
+    grid-column: 1 / -1;
+  }
+
+  .oga-policy[data-policy="warranty"] .oga-policy-guidance-copy {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .oga-policy[data-policy="warranty"] .oga-policy-guidance-copy p {
+    margin: 0;
+  }
+}

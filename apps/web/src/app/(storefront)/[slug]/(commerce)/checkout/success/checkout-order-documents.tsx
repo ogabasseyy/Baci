@@ -17,7 +17,7 @@ export function CheckoutOrderDocuments({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.8 }}
-      className="bg-linear-to-br from-gray-900 to-gray-800 rounded-3xl p-6 text-white"
+      className="oga-post-document bg-linear-to-br from-gray-900 to-gray-800 rounded-3xl p-6 text-white"
     >
       <div className="flex items-start gap-4">
         <div className="size-12 bg-white/10 rounded-xl flex items-center justify-center shrink-0">

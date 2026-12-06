@@ -26,32 +26,33 @@ function buildStorefrontPath(
 
 const STOREFRONT_NOT_FOUND_CRITICAL_CSS = `
 [data-storefront-not-found] {
-  position: relative; isolation: isolate; display: flex; min-height: calc(100svh - 4rem);
+  position: relative; isolation: isolate; display: flex; min-height: 60svh;
   flex-direction: column; align-items: center; justify-content: center;
   background: var(--store-background, #ffffff); color: var(--store-background-text, #111827);
   padding: 4rem 1rem;
 }
 [data-storefront-not-found-card] {
-  max-width: 32rem; border-radius: 1.5rem; border: 1px solid var(--store-border, #e5e7eb);
-  background: var(--store-background, #ffffff); padding: 1.5rem; text-align: center;
+  width: min(100%, 44rem); max-width: none; border-radius: 1.5rem; border: 1px solid var(--store-border, #e5e7eb);
+  background: color-mix(in srgb, var(--store-background-text, #111827) 5%, var(--store-background, #ffffff));
+  padding: clamp(1.25rem, 4vw, 3rem); text-align: center; box-shadow: none;
 }
 [data-storefront-not-found-code] {
-  font-size: 6rem; line-height: 1; font-weight: 700; color: var(--store-primary, #d62027); opacity: 0.2;
+  font-size: 0.875rem; line-height: 1.5; font-weight: 750; color: var(--store-background-text, #111827); opacity: 0.7;
 }
 [data-storefront-not-found-card] h1 {
-  margin-top: -2rem; font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; color: var(--store-primary, #d62027);
+  margin: 0.5rem 0 1rem; font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1.05;
+  font-weight: 800; letter-spacing: -0.045em; color: var(--store-background-text, #111827);
 }
 [data-storefront-not-found-actions] {
   display: flex; flex-direction: column; gap: 1rem; justify-content: center; padding-top: 1rem;
 }
 [data-storefront-not-found-actions] a {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  border-radius: 0.5rem; padding: 0.625rem 1.5rem; font-weight: 500; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem;
+  border-radius: 9999px; padding: 0.625rem 1.5rem; font-weight: 500; text-decoration: none;
 }
 [data-storefront-not-found] svg { width: 1rem; height: 1rem; flex-shrink: 0; }
 @media (min-width: 640px) {
   [data-storefront-not-found] { padding: 4rem 2rem; }
-  [data-storefront-not-found-card] { padding: 2rem; }
   [data-storefront-not-found-actions] { flex-direction: row; }
 }
 `.trim();
@@ -87,7 +88,7 @@ export function StorefrontNotFoundContent() {
         <style>{STOREFRONT_NOT_FOUND_CRITICAL_CSS}</style>
         <div className="h-32 w-48 bg-store-background-text/10 rounded-lg mb-8" />
         <div className="h-8 w-64 bg-store-background-text/10 rounded mb-4" />
-        <div className="h-4 w-96 bg-store-background-text/10 rounded" />
+        <div className="h-4 w-96 max-w-full bg-store-background-text/10 rounded" />
       </div>
     );
   }
@@ -105,6 +106,7 @@ export function StorefrontNotFoundContent() {
         <div
           className="text-8xl font-bold text-store-primary opacity-20 md:text-9xl"
           data-storefront-not-found-code="true"
+          aria-hidden="true"
         >
           404
         </div>

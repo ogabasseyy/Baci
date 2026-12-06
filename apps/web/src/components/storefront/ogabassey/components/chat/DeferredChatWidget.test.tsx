@@ -40,6 +40,7 @@ import {
   resetChatwootGlobals,
 } from '@/components/storefront/chatwoot-widget.test-support';
 import { useCart } from '@/hooks/cart';
+import { useV2Theme } from '../../providers/v2-theme-context';
 import { DeferredChatWidget } from './DeferredChatWidget';
 
 describe('DeferredChatWidget', () => {
@@ -63,6 +64,19 @@ describe('DeferredChatWidget', () => {
     ).toBeInTheDocument();
     expect(loadChatWidget).not.toHaveBeenCalled();
     expect(screen.queryByText('Loaded chat runtime')).not.toBeInTheDocument();
+  });
+
+  it('keeps the unloaded seasonal launcher free of late images', () => {
+    vi.mocked(useV2Theme).mockReturnValueOnce({
+      ...useV2Theme(),
+      theme: 'santa',
+    });
+
+    render(<DeferredChatWidget />);
+
+    const launcher = screen.getByRole('button', { name: 'Open AI chat assistant' });
+    expect(launcher.querySelector('img')).toBeNull();
+    expect(launcher).toHaveTextContent('AI');
   });
 
   it('keeps pre-Christmas enquiries available when the configured Chatwoot SDK fails', () => {
@@ -140,6 +154,29 @@ describe('DeferredChatWidget', () => {
     expect(
       await screen.findByText('Loaded chat runtime open')
     ).toBeInTheDocument();
+  });
+
+  it('announces a failed runtime load and lets the shopper retry', async () => {
+    const loadChatWidget = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({
+        ChatWidget: () => <div>Loaded chat runtime</div>,
+      });
+
+    const user = userEvent.setup();
+    render(<DeferredChatWidget loadChatWidget={loadChatWidget} />);
+    const launcher = screen.getByRole('button', {
+      name: 'Open AI chat assistant',
+    });
+
+    await user.click(launcher);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Chat could not load. Try again.'
+    );
+    expect(launcher).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Loaded chat runtime')).toBeInTheDocument();
   });
 
   it('keeps the launcher mounted but hidden while the cart is open', () => {

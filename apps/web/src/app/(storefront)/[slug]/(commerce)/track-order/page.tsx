@@ -89,7 +89,7 @@ function HorizontalProgressBar({
     const label =
       normalizedStatus === 'cancelled' ? 'Order Cancelled' : 'Order Failed';
     return (
-      <div className="py-8 w-full max-w-2xl mx-auto px-4">
+      <div className="py-5 w-full max-w-2xl mx-auto">
         <output aria-label={label} className="flex flex-col items-center gap-3">
           <div className="size-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
             <XCircle className="size-7 text-red-500" />
@@ -99,7 +99,7 @@ function HorizontalProgressBar({
           </span>
         </output>
         <div className="mt-6 text-center">
-          <p className="text-sm text-muted-foreground bg-gray-50 dark:bg-gray-900 inline-block px-4 py-1.5 rounded-full border border-gray-100 dark:border-gray-800">
+          <p className="tracking-update text-sm text-muted-foreground bg-gray-50 dark:bg-gray-900 inline-block px-4 py-1.5 rounded-full border border-gray-100 dark:border-gray-800">
             Latest update: {latestUpdate}
           </p>
         </div>
@@ -117,23 +117,21 @@ function HorizontalProgressBar({
   else activeIndex = 0; // pending/placed
 
   return (
-    <div className="py-8 w-full max-w-2xl mx-auto px-4">
+    <div className="py-5 w-full max-w-2xl mx-auto">
       <div
-        className="relative flex justify-between items-center"
+        className="tracking-stages relative grid grid-cols-4 items-start"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={stages.length - 1}
         aria-valuenow={activeIndex}
+        aria-valuetext={stages[activeIndex].label}
         aria-label="Order progress"
       >
-        {/* Progress Line Background */}
-        <div className="absolute top-5 left-0 right-0 h-1 bg-gray-200 dark:bg-gray-700 -translate-y-1/2 rounded-full z-0" />
-
-        {/* Active Progress Line */}
-        <div
-          className="absolute top-5 left-0 h-1 bg-store-accent -translate-y-1/2 rounded-full z-0 transition-all duration-700 ease-in-out"
-          style={{ width: `${(activeIndex / (stages.length - 1)) * 100}%` }}
-        />
+        <div className="tracking-stage-track" aria-hidden="true">
+          <div
+            style={{ width: `${(activeIndex / (stages.length - 1)) * 100}%` }}
+          />
+        </div>
 
         {stages.map((stage, index) => {
           const isCompleted = index <= activeIndex;
@@ -141,14 +139,15 @@ function HorizontalProgressBar({
           return (
             <div
               key={stage.id}
-              className="relative z-10 flex flex-col items-center"
+              className="relative z-10 flex min-w-0 flex-col items-center gap-2"
             >
               <div
                 className={cn(
-                  'w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 border-4',
+                  'tracking-stage-marker rounded-full flex items-center justify-center border-2',
                   isCompleted
-                    ? 'bg-store-accent border-store-accent text-store-accent-text scale-110 shadow-lg'
-                    : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-600 text-gray-300'
+                    ? 'tracking-stage-marker-current'
+                    : 'tracking-stage-marker-pending',
+                  index === activeIndex && 'tracking-stage-marker-active'
                 )}
               >
                 {isCompleted ? (
@@ -157,12 +156,12 @@ function HorizontalProgressBar({
                   <div className="size-2.5 rounded-full bg-gray-300 dark:bg-gray-600" />
                 )}
               </div>
-              <div className="absolute top-12 left-1/2 -translate-x-1/2 w-32 text-center pointer-events-none">
+              <div className="tracking-stage-label text-center">
                 <p
                   className={cn(
-                    'text-sm font-medium transition-colors duration-300',
+                    'font-medium',
                     isCompleted
-                      ? 'text-store-accent font-bold'
+                      ? 'tracking-stage-label-current font-bold'
                       : 'text-muted-foreground'
                   )}
                 >
@@ -173,8 +172,8 @@ function HorizontalProgressBar({
           );
         })}
       </div>
-      <div className="mt-16 text-center">
-        <p className="text-sm text-muted-foreground bg-gray-50 dark:bg-gray-900 inline-block px-4 py-1.5 rounded-full border border-gray-100 dark:border-gray-800">
+      <div className="mt-5 text-center">
+        <p className="tracking-update text-sm text-muted-foreground bg-gray-50 dark:bg-gray-900 inline-block px-4 py-1.5 rounded-full border border-gray-100 dark:border-gray-800">
           Latest update: {latestUpdate}
         </p>
       </div>
@@ -342,18 +341,25 @@ function OrderTrackContent() {
   };
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl">
-      <div className="text-center mb-8">
+    <main
+      className={cn(
+        'order-tracking container mx-auto px-4 py-8 max-w-4xl',
+        ['ogabassey', 'ogabassey.com', 'www.ogabassey.com'].includes(
+          merchantSlug?.toLowerCase() ?? ''
+        ) && 'ogabassey-tracking'
+      )}
+    >
+      <header className="tracking-intro mb-6">
         <h1 className="text-3xl font-bold mb-2">Track Your Order</h1>
         {!isTokenLookup && (
           <p className="text-muted-foreground">
             Enter your order number and email to track your delivery
           </p>
         )}
-      </div>
+      </header>
 
       {!isTokenLookup && (
-        <ThemedCard className="mb-8">
+        <ThemedCard className="tracking-lookup mb-6">
           <CardContent className="pt-6">
             <form onSubmit={handleTrackOrder} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -387,7 +393,11 @@ function OrderTrackContent() {
                   />
                 </div>
               </div>
-              <ThemedButton type="submit" className="w-full" disabled={loading}>
+              <ThemedButton
+                type="submit"
+                className="tracking-submit w-full"
+                disabled={loading}
+              >
                 {loading ? (
                   <>
                     <Clock className="mr-2 size-4 animate-spin" />
@@ -418,7 +428,7 @@ function OrderTrackContent() {
         <div
           role="alert"
           aria-atomic="true"
-          className="mb-6 p-4 bg-red-50 text-red-600 rounded-lg text-sm"
+          className="tracking-error mb-6 rounded-xl border p-4 text-sm"
         >
           {error}
         </div>
@@ -427,10 +437,13 @@ function OrderTrackContent() {
       {orderData && (
         <div className="space-y-6">
           {/* Order Header */}
-          <ThemedCard>
+          <ThemedCard className="tracking-overview">
             <CardContent className="pt-6">
               <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
                 <div className="space-y-1">
+                  <h2 className="text-xl font-bold break-words">
+                    Order {orderData.order.order_number}
+                  </h2>
                   <p className="text-sm text-muted-foreground">
                     Placed on {formatDate(orderData.order.created_at)}
                   </p>
@@ -487,14 +500,7 @@ function OrderTrackContent() {
                 )}
               />
 
-              <Separator className="my-6" />
-
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-bold text-lg">
-                    Order {orderData.order.order_number}
-                  </h3>
-                </div>
+              <div className="flex flex-wrap items-center justify-end gap-4">
                 {orderData.estimated_delivery && (
                   <div className="text-right">
                     <p className="text-sm text-muted-foreground">
@@ -754,6 +760,6 @@ function OrderTrackContent() {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

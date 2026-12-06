@@ -201,7 +201,7 @@ describe('CartPage', () => {
   it('renders negotiate total button', () => {
     render(<CartPage />);
     expect(
-      screen.getByRole('button', { name: /negotiate total/i })
+      screen.getByRole('button', { name: /bulk negotiate/i })
     ).toBeInTheDocument();
   });
 
@@ -211,7 +211,7 @@ describe('CartPage', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<CartPage />);
     fireEvent.click(
-      screen.getByRole('button', { name: /negotiate total/i })
+      screen.getByRole('button', { name: /bulk negotiate/i })
     );
     expect(confirmSpy).toHaveBeenCalled();
     expect(mockClearNegotiatedPrice).toHaveBeenCalledWith('ci-1');
@@ -223,7 +223,7 @@ describe('CartPage', () => {
     mockMerchant = null;
     render(<CartPage />);
     const negotiateBtn = screen.getByRole('button', {
-      name: /negotiate total/i,
+      name: /bulk negotiate/i,
     });
     fireEvent.click(negotiateBtn);
     expect(
@@ -237,7 +237,7 @@ describe('CartPage', () => {
 
     // Should not render Negotiate Total button
     expect(
-      screen.queryByRole('button', { name: /negotiate total/i })
+      screen.queryByRole('button', { name: /bulk negotiate/i })
     ).not.toBeInTheDocument();
 
     // Should display original subtotal (25000) instead of negotiated (20000)
@@ -270,7 +270,7 @@ describe('CartPage', () => {
       screen.queryByRole('button', { name: /^negotiate$/i })
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /negotiate total/i })
+      screen.queryByRole('button', { name: /bulk negotiate/i })
     ).not.toBeInTheDocument();
   });
 
@@ -310,7 +310,7 @@ describe('CartPage', () => {
       screen.getAllByRole('button', { name: /^negotiate$/i })
     ).toHaveLength(1);
     expect(
-      screen.getByRole('button', { name: /negotiate total/i })
+      screen.getByRole('button', { name: /bulk negotiate/i })
     ).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -235,6 +235,31 @@ describe('ProductCard', () => {
     );
     expect(container).toBeDefined();
   });
+
+  it.each(['grid', 'list'] as const)(
+    'keeps the purchase action available in category %s cards',
+    (viewMode) => {
+      const onAddToCart = vi.fn();
+      render(
+        <ProductCard
+          appearance="category"
+          product={mockProduct}
+          onAddToCart={onAddToCart}
+          isAdded={false}
+          viewMode={viewMode}
+        />
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: `Add ${mockProduct.name} to cart`,
+        })
+      );
+
+      expect(onAddToCart).toHaveBeenCalledWith(expect.anything(), mockProduct);
+      expect(screen.getByText('+1')).toBeInTheDocument();
+    }
+  );
 
   it('links SKU-matrix products to option selection instead of quick-adding', () => {
     const onAddToCart = vi.fn();

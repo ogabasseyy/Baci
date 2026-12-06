@@ -1,21 +1,23 @@
 'use client';
 
-import { ShoppingBag, Truck, X } from 'lucide-react';
-import Link from 'next/link';
+import '@/app/(storefront)/storefront-cart-drawer.css';
+
+import { ShoppingBag, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { analytics } from '@/lib/analytics';
 import { asRoute } from '@/lib/routes';
 import { usePayOnDeliveryEligibility } from '../hooks/use-pay-on-delivery-eligibility';
+import { CartSidebarBody } from './cart-sidebar-body';
 // import { ActionTooltip } from './Tooltip';
 import { hasCartMerchantContext } from './cart-sidebar-merchant-context';
 import { CartSidebarFooter } from './cart-sidebar-footer';
 import { CheckoutIdentityModal } from './CheckoutIdentityModal';
 import { useCartCheckout } from './use-cart-checkout';
-import { CartSidebarLineItem } from './cart-sidebar-line-item';
-import { EmptyState } from './empty-state';
+import { CartSidebarStyles } from './cart-sidebar-styles';
+import { useCartSidebarFocus } from './cart-sidebar-focus';
 import {
   deriveCartLineNegotiationProps,
   NegotiationModal,
@@ -86,7 +88,9 @@ export const CartSidebar: React.FC = () => {
   });
 
   const getHref = (path: string) =>
-    path.startsWith('http') ? path : `${basePath || ''}${path === '/' ? '' : path}`;
+    path.startsWith('http')
+      ? path
+      : `${basePath || ''}${path === '/' ? '' : path}`;
 
   const {
     closeCart,
@@ -112,7 +116,17 @@ export const CartSidebar: React.FC = () => {
     clearNegotiatedPrice,
   });
 
-  /* eslint-enable @typescript-eslint/no-unused-vars */
+  const titleId = useId();
+  const showNegotiation = Boolean(
+    negotiationState?.isOpen && cartMerchantContextMatches && merchant?.id
+  );
+  const hasNestedDialog = isIdentityOpen || showNegotiation;
+  const { closeRef, panelRef, lastDrawerFocus, handleKeyDown } =
+    useCartSidebarFocus(isCartOpen, hasNestedDialog, closeCart);
+  const itemCount = displayCart.reduce(
+    (total, item) => total + item.quantity,
+    0
+  );
 
   const lastCartView = useRef<string | null>(null);
   useEffect(() => {
@@ -124,11 +138,23 @@ export const CartSidebar: React.FC = () => {
       const fingerprint = JSON.stringify([
         merchant?.id,
         merchant?.payout_currency ?? 'NGN',
-        displayCart.map((item) => JSON.stringify([
-          item.id, item.variantId ?? null, item.offerId ?? null, item.condition ?? null,
-          Object.entries(item.variantAttributes ?? {}).sort(([a], [b]) => a.localeCompare(b)),
-          item.selectedColor ?? null, item.selectedStorage ?? null, item.quantity, item.price,
-        ])).sort(),
+        displayCart
+          .map((item) =>
+            JSON.stringify([
+              item.id,
+              item.variantId ?? null,
+              item.offerId ?? null,
+              item.condition ?? null,
+              Object.entries(item.variantAttributes ?? {}).sort(([a], [b]) =>
+                a.localeCompare(b)
+              ),
+              item.selectedColor ?? null,
+              item.selectedStorage ?? null,
+              item.quantity,
+              item.price,
+            ])
+          )
+          .sort(),
       ]);
       if (lastCartView.current === fingerprint) return;
       lastCartView.current = fingerprint;
@@ -148,121 +174,99 @@ export const CartSidebar: React.FC = () => {
 
   return (
     <>
-      {/* Keep all cart actions above the mobile footer (z-70). */}
-      <div className="fixed inset-0 z-80 overflow-hidden">
-        {/* Backdrop */}
+      <CartSidebarStyles />
+      <div
+        className="ogab-cart-drawer z-80"
+        aria-hidden={hasNestedDialog || undefined}
+        inert={hasNestedDialog}
+      >
         <button
           type="button"
           aria-label="Dismiss cart backdrop"
           tabIndex={-1}
-          className="absolute inset-0 border-0 bg-black/50 p-0 backdrop-blur-xs transition-opacity"
+          className="ogab-cart-drawer__backdrop"
           onClick={closeCart}
         />
 
-        {/* Sidebar Panel - SWIPES FROM RIGHT */}
-        <div className="absolute inset-y-0 right-0 max-w-full flex">
-          <div className="w-screen max-w-md bg-store-background shadow-2xl flex flex-col h-full animate-in slide-in-from-right duration-300">
-            {/* Header */}
-            <div className="px-4 sm:px-6 py-4 border-b border-store-border flex items-center justify-between bg-store-background shrink-0">
-              <h2 className="text-xl font-bold text-store-background-text flex items-center gap-2">
-                <ShoppingBag className="text-store-primary" />
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal={hasNestedDialog ? undefined : true}
+          aria-labelledby={titleId}
+          className="ogab-cart-drawer__panel"
+          onKeyDown={handleKeyDown}
+          onFocus={(event) => {
+            if (event.target instanceof HTMLElement) {
+              lastDrawerFocus.current = event.target;
+            }
+          }}
+        >
+          <header className="ogab-cart-drawer__header">
+            <span className="ogab-cart-drawer__bag">
+              <ShoppingBag aria-hidden="true" size={21} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 id={titleId} className="ogab-cart-drawer__title">
                 Your Cart
-                <span className="text-sm font-medium text-store-background-text/60 ml-2">
-                  ({displayCart.length} items)
-                </span>
               </h2>
-              <button
-                type="button"
-                onClick={closeCart}
-                className="p-2 hover:bg-store-background-text/10 rounded-full transition-colors text-store-background-text/60 hover:text-store-primary"
-                aria-label="Close cart"
-              >
-                <X size={24} />
-              </button>
+              <p className="ogab-cart-drawer__muted text-sm" aria-live="polite">
+                {itemCount} {itemCount === 1 ? 'item' : 'items'}
+              </p>
             </div>
-
-            {/* Cart Items List */}
-            <div
-              className={`flex-1 overflow-y-auto p-4 sm:p-6 bg-store-background-text/5 ${displayCart.length === 0 ? 'flex flex-col' : 'space-y-4'}`}
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={closeCart}
+              className="ogab-cart-drawer__icon"
+              aria-label="Close cart"
             >
-              {displayCart.length === 0 ? (
-                <div className="flex-1 flex items-center justify-center">
-                  <EmptyState
-                    variant="cart"
-                    title="Your cart is empty"
-                    description="Add an item to your cart and it will appear here."
-                    actionLabel="Start Shopping"
-                    onAction={closeCart}
-                  />
-                </div>
-              ) : (
-                <>
-                  {podPartitioned.mode === 'split' && (
-                    <div className="rounded-xl border border-store-primary/25 bg-store-primary/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-store-background-text">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Truck
-                          size={15}
-                          className="text-store-primary shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span className="font-medium truncate">
-                          {podPartitioned.podItems.length}{' '}
-                          {podPartitioned.podItems.length === 1
-                            ? 'item qualifies'
-                            : 'items qualify'}{' '}
-                          for Pay on Delivery
-                        </span>
-                      </div>
-                      <Link
-                        href={asRoute(getHref('/cart'))}
-                        onClick={closeCart}
-                        className="font-bold text-store-primary hover:underline shrink-0"
-                      >
-                        Split in Cart
-                      </Link>
-                    </div>
-                  )}
-                  {displayCart.map((item) => (
-                    <CartSidebarLineItem
-                      key={item.cartItemId}
-                      item={item}
-                      basePath={basePath}
-                      hasPriceNegotiation={hasPriceNegotiation}
-                      cartMerchantContextMatches={cartMerchantContextMatches}
-                      merchantSlug={merchant?.slug}
-                      shippingInsuranceEnabled={
-                        merchant?.feature_settings
-                          ?.shipping_insurance_enabled
-                      }
-                      onRemove={removeFromCart}
-                      onUpdateQuantity={updateQuantity}
-                      onNegotiate={openItemNegotiation}
-                      onToggleAssurance={toggleAssurance}
-                    />
-                  ))}
-                </>
-              )}
-            </div>
+              <X aria-hidden="true" size={20} />
+            </button>
+          </header>
 
-            {/* Cart totals; delivery costs are handled in checkout. */}
-            {displayCart.length > 0 && (
-              <CartSidebarFooter
-                total={displayCartTotal}
-                hasPriceNegotiation={hasPriceNegotiation}
-                hasNonNegotiableCartItem={hasNonNegotiableCartItem}
-                isCheckoutLoading={isCheckoutLoading}
-                checkoutError={checkoutError}
-                cartHref={asRoute(getHref('/cart'))}
-                onNegotiateTotal={openTotalNegotiation}
-                onCheckout={handleCheckout}
-                onClose={handleClose}
-              />
-            )}
-          </div>
+          <CartSidebarBody
+            basePath={basePath}
+            cartHref={getHref('/cart')}
+            cartMerchantContextMatches={cartMerchantContextMatches}
+            closeRef={closeRef}
+            displayCart={displayCart}
+            hasPriceNegotiation={hasPriceNegotiation}
+            merchantSlug={merchant?.slug}
+            onClose={closeCart}
+            onNegotiate={openItemNegotiation}
+            onRemove={removeFromCart}
+            onToggleAssurance={toggleAssurance}
+            onUpdateQuantity={updateQuantity}
+            podItemsCount={podPartitioned.podItems.length}
+            podMode={podPartitioned.mode}
+            shippingInsuranceEnabled={
+              merchant?.feature_settings?.shipping_insurance_enabled
+            }
+          />
+
+          {/* Cart totals; delivery costs are handled in checkout. */}
+          {displayCart.length > 0 && (
+            <CartSidebarFooter
+              total={displayCartTotal}
+              hasPriceNegotiation={hasPriceNegotiation}
+              hasNonNegotiableCartItem={hasNonNegotiableCartItem}
+              isCheckoutLoading={isCheckoutLoading}
+              checkoutError={checkoutError}
+              cartHref={asRoute(getHref('/cart'))}
+              onNegotiateTotal={openTotalNegotiation}
+              onCheckout={handleCheckout}
+              onClose={handleClose}
+            />
+          )}
         </div>
       </div>
 
-      <CheckoutIdentityModal isOpen={isIdentityOpen} onClose={() => setIsIdentityOpen(false)} checkoutUrl={getHref('/checkout')} onProceed={closeCart} />
+      <CheckoutIdentityModal
+        isOpen={isIdentityOpen}
+        onClose={() => setIsIdentityOpen(false)}
+        checkoutUrl={getHref('/checkout')}
+        onProceed={closeCart}
+      />
       {/* Negotiation Modal — only render when merchant context is available */}
       {negotiationState && cartMerchantContextMatches && merchant?.id && (
         <NegotiationModal

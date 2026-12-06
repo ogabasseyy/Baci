@@ -9,7 +9,6 @@ import {
 } from '@/components/storefront/chatwoot-widget';
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
-import { useV2Theme } from '../../providers/v2-theme-context';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
 import { useSantaHolidayState } from '../../use-santa-holiday-state';
 import { ChatLauncherButton } from './chat-launcher-button';
@@ -62,16 +61,18 @@ export function DeferredChatWidget({
   const { isCartOpen } = useCart();
   const chatwootLauncherSuppressed = useChatwootLauncherSuppressed();
   const chatwootOpenAvailable = useChatwootOpenAvailable();
-  const { theme } = useV2Theme();
   const pathname = usePathname();
   const isFooterVisible = useOgabasseyScrollVisibility();
   const [ChatRuntime, setChatRuntime] =
     useState<ChatWidgetModule['ChatWidget'] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const { phase } = useSantaHolidayState(Boolean(holidayCampaignHref));
   const campaignHref = phase === 'off' ? undefined : holidayCampaignHref;
-  const isSanta = holidayCampaignHref ? Boolean(campaignHref) : theme === 'santa';
+  // Seasonal launcher artwork only renders for explicit holiday campaigns so
+  // standard/theme views keep late images off the unloaded LCP path.
+  const isSanta = Boolean(campaignHref);
   const useFestiveChatwootLauncher =
     chatwootOpenAvailable && Boolean(campaignHref);
   const showLauncher =
@@ -86,7 +87,6 @@ export function DeferredChatWidget({
     .join(' ');
   const buttonClasses = [
     'ogabassey-chat-button',
-    isSanta && 'ogabassey-chat-button--santa',
     isLoading && 'ogabassey-chat-button--loading',
   ]
     .filter(Boolean)
@@ -98,11 +98,15 @@ export function DeferredChatWidget({
     }
 
     setIsLoading(true);
+    setLoadFailed(false);
     const resolveChatWidget = loadChatWidget ?? loadDefaultChatWidget;
 
     void resolveChatWidget()
       .then((module) => {
         setChatRuntime(() => module.ChatWidget);
+      })
+      .catch(() => {
+        setLoadFailed(true);
       })
       .finally(() => {
         setIsLoading(false);
@@ -130,6 +134,11 @@ export function DeferredChatWidget({
           {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
         >
           <StorefrontChatStyleLoader />
+          {loadFailed ? (
+            <p className="ogabassey-chat-load-error" role="status">
+              Chat could not load. Try again.
+            </p>
+          ) : null}
           <div className="relative group">
             {campaignHref ? (
               <HolidayChatLink
@@ -138,7 +147,12 @@ export function DeferredChatWidget({
               />
             ) : null}
             <ChatLauncherButton
+              ariaBusy={isLoading}
+              ariaDisabled={isLoading}
+              ariaExpanded={false}
+              ariaHaspopup="dialog"
               className={buttonClasses}
+              dataChatLoading={isLoading}
               isFestive={isSanta}
               isLoading={isLoading}
               label={campaignHref ? 'Ask a question' : 'Open AI chat assistant'}

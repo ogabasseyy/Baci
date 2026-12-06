@@ -128,13 +128,15 @@ describe('CartSidebar negotiation and analytics', () => {
   it('opens negotiation modal with type=total when Negotiate Total is clicked', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<CartSidebar />);
+    const cartLayer = screen.getByRole('button', { name: /dismiss cart backdrop/i }).parentElement;
     fireEvent.click(screen.getByRole('button', { name: /negotiate total amount/i }));
     expect(confirmSpy).toHaveBeenCalled();
     expect(mockClearNegotiatedPrice).toHaveBeenCalled();
     expect(screen.getByPlaceholderText('Enter amount...')).toBeInTheDocument();
     const modalLayer = screen.getByRole('dialog', { name: /negotiate price/i }).parentElement;
-    const cartLayer = screen.getByRole('button', { name: /dismiss cart backdrop/i }).parentElement;
     expect(cartLayer).toHaveClass('z-80');
+    expect(cartLayer).toHaveAttribute('inert');
+    expect(screen.queryByRole('dialog', { name: 'Your Cart' })).not.toBeInTheDocument();
     expect(modalLayer).toHaveClass('z-90');
     expect(modalLayer?.parentElement).toBe(cartLayer?.parentElement);
     confirmSpy.mockRestore();

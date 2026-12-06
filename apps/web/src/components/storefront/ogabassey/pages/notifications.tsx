@@ -1,257 +1,271 @@
 'use client';
 
 import {
+  ArrowLeft,
   Bell,
   Check,
-  CheckCircle2,
-  Gift,
-  Package,
-  Shield,
-  Trash2,
+  CheckCheck,
+  EyeOff,
+  PiggyBank,
 } from 'lucide-react';
-import type React from 'react';
-import { useState } from 'react';
+import type { Route } from 'next';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import type { z } from 'zod';
+import { fetchWithCsrf } from '@/lib/api-client';
+import {
+  type customerSavingsNotificationSchema,
+  customerSavingsNotificationsApiResponseSchema,
+} from '@/schemas/customer-savings-notifications';
 
-type NotificationType = 'order' | 'promo' | 'system';
+type InboxItem = z.infer<typeof customerSavingsNotificationSchema>;
 
-interface Notification {
-  id: string;
-  title: string;
-  message: string;
-  time: string;
-  date: string;
-  type: NotificationType;
-  read: boolean;
-}
+const inboxEndpoint = '/api/storefront/customer/savings/notifications';
+const dateLabel = new Intl.DateTimeFormat('en-NG', { dateStyle: 'long' });
+const timeLabel = new Intl.DateTimeFormat('en-NG', { timeStyle: 'short' });
 
-// Mock notifications data
-const initialNotifications: Notification[] = [
-  {
-    id: '1',
-    title: 'Order Shipped',
-    message: 'Your order #ORD-2024-001 has been shipped and is on its way.',
-    time: '2 hours ago',
-    date: 'Today',
-    type: 'order',
-    read: false,
-  },
-  {
-    id: '2',
-    title: 'Flash Sale Alert!',
-    message: 'Get 30% off on all iPhones. Limited time offer!',
-    time: '5 hours ago',
-    date: 'Today',
-    type: 'promo',
-    read: false,
-  },
-  {
-    id: '3',
-    title: 'Security Update',
-    message: 'We have updated our privacy policy. Please review the changes.',
-    time: '1 day ago',
-    date: 'Yesterday',
-    type: 'system',
-    read: true,
-  },
-  {
-    id: '4',
-    title: 'Order Delivered',
-    message: 'Your order #ORD-2024-002 has been delivered successfully.',
-    time: '2 days ago',
-    date: 'Earlier',
-    type: 'order',
-    read: true,
-  },
-];
-
-export const OgabasseyV2Notifications: React.FC = () => {
-  const [notifications, setNotifications] =
-    useState<Notification[]>(initialNotifications);
+export function OgabasseyV2Notifications({
+  merchantId,
+  accountHref,
+}: {
+  merchantId: string;
+  accountHref: Route;
+}) {
+  const [items, setItems] = useState<InboxItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
-
-  const markAsRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
-  };
-
-  const markAllAsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  };
-
-  const removeNotification = (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-  };
-
-  const filteredNotifications = notifications.filter((n) =>
-    filter === 'all' ? true : !n.read
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(
+    'loading'
   );
+  const [readError, setReadError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const mutation = useRef<AbortController | null>(null);
 
-  const getIcon = (type: NotificationType) => {
-    switch (type) {
-      case 'order':
-        return <Package size={18} />;
-      case 'promo':
-        return <Gift size={18} />;
-      case 'system':
-        return <Shield size={18} />;
-      default:
-        return <Bell size={18} />;
-    }
-  };
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ merchantId });
 
-  const getColorClass = (type: NotificationType) => {
-    switch (type) {
-      case 'order':
-        return 'bg-blue-50 text-blue-600';
-      case 'promo':
-        return 'bg-red-50 text-red-600';
-      case 'system':
-        return 'bg-amber-50 text-amber-600';
-      default:
-        return 'bg-gray-50 text-gray-600';
-    }
-  };
-
-  // Group by date for visual separation
-  const groupedNotifications = filteredNotifications.reduce(
-    (acc, notification) => {
-      const date = notification.date || 'Earlier';
-      if (!acc[date]) {
-        acc[date] = [];
+    async function loadInbox() {
+      try {
+        const response = await fetch(`${inboxEndpoint}?${query}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Unable to load inbox');
+        const inbox = customerSavingsNotificationsApiResponseSchema.parse(
+          await response.json()
+        );
+        if (!controller.signal.aborted) {
+          setItems(inbox.notifications);
+          setLoadState('ready');
+        }
+      } catch {
+        if (!controller.signal.aborted) setLoadState('error');
       }
-      acc[date].push(notification);
-      return acc;
-    },
-    {} as Record<string, Notification[]>
-  );
+    }
+
+    void loadInbox();
+    return () => {
+      controller.abort();
+      mutation.current?.abort();
+    };
+  }, [merchantId, loadAttempt]);
+
+  const unreadItems = items.filter((item) => !item.readAt);
+  const visibleItems = filter === 'all' ? items : unreadItems;
+  const groups = new Map<string, InboxItem[]>();
+  for (const item of visibleItems) {
+    const date = dateLabel.format(new Date(item.createdAt));
+    const group = groups.get(date);
+    if (group) group.push(item);
+    else groups.set(date, [item]);
+  }
+
+  async function markRead(selected: InboxItem[]) {
+    if (mutation.current) return;
+    const controller = new AbortController();
+    mutation.current = controller;
+    setSaving(true);
+    setReadError(false);
+
+    const readIds = new Set<string>();
+    try {
+      for (
+        let offset = 0;
+        offset < selected.length && !controller.signal.aborted;
+        offset += 4
+      ) {
+        const batch = selected.slice(offset, offset + 4);
+        await Promise.allSettled(
+          batch.map(async ({ id }) => {
+            const result = await fetchWithCsrf(inboxEndpoint, {
+              method: 'PATCH',
+              body: JSON.stringify({ merchantId, readNotificationId: id }),
+              signal: controller.signal,
+            });
+            if (result.ok && (await result.json()).success === true)
+              readIds.add(id);
+          })
+        );
+      }
+      if (!controller.signal.aborted) {
+        const timestamp = new Date().toISOString();
+        setItems((current) =>
+          current.map((item) =>
+            readIds.has(item.id) ? { ...item, readAt: timestamp } : item
+          )
+        );
+        setReadError(readIds.size !== selected.length);
+      }
+    } finally {
+      if (mutation.current === controller) mutation.current = null;
+      if (!controller.signal.aborted) setSaving(false);
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Bell className="text-red-600 fill-red-600" />
-            Notifications
-          </h1>
+    <div className="oga-inbox">
+      <header className="oga-inbox-heading">
+        <Link className="oga-inbox-back" href={accountHref}>
+          <ArrowLeft size={16} aria-hidden="true" /> Back to account
+        </Link>
+        <h1>Notifications</h1>
+        <p>Updates about your device savings.</p>
+      </header>
 
-          <div className="flex items-center gap-3">
-            <div className="bg-white p-1 rounded-lg border border-gray-200 flex">
+      {loadState === 'loading' && (
+        <p className="oga-inbox-message" role="status">
+          Loading notifications…
+        </p>
+      )}
+      {loadState === 'error' && (
+        <div className="oga-inbox-message">
+          <p role="alert">Couldn’t load notifications.</p>
+          <button
+            type="button"
+            className="oga-inbox-action"
+            onClick={() => {
+              setLoadState('loading');
+              setLoadAttempt((attempt) => attempt + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {loadState === 'ready' && (
+        <>
+          <div className="oga-inbox-controls">
+            <div
+              className="oga-inbox-filters"
+              role="group"
+              aria-label="Show notifications"
+            >
               <button
                 type="button"
+                aria-pressed={filter === 'all'}
                 onClick={() => setFilter('all')}
-                className={`px-4 py-1.5 text-xs font-bold rounded-md transition-colors ${filter === 'all' ? 'bg-gray-100 text-gray-900' : 'text-gray-500 hover:text-gray-900'}`}
               >
                 All
               </button>
               <button
                 type="button"
+                aria-pressed={filter === 'unread'}
                 onClick={() => setFilter('unread')}
-                className={`px-4 py-1.5 text-xs font-bold rounded-md transition-colors ${filter === 'unread' ? 'bg-red-50 text-red-600' : 'text-gray-500 hover:text-gray-900'}`}
               >
-                Unread
+                Unread ({unreadItems.length})
               </button>
             </div>
-
-            {notifications.some((n) => !n.read) && (
+            {unreadItems.length > 0 && (
               <button
                 type="button"
-                onClick={markAllAsRead}
-                className="text-xs font-bold text-gray-500 hover:text-red-600 flex items-center gap-1 transition-colors px-3 py-2 hover:bg-white rounded-lg"
+                className="oga-inbox-action"
+                disabled={saving}
+                onClick={() => void markRead(unreadItems)}
               >
-                <CheckCircle2 size={14} />
-                Mark all read
+                <CheckCheck size={18} aria-hidden="true" />{' '}
+                {saving ? 'Updating…' : 'Mark all as read'}
               </button>
             )}
           </div>
-        </div>
-
-        {filteredNotifications.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center py-16">
-              <div className="size-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Bell className="text-gray-400" size={32} />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-1">
-                All caught up!
-              </h3>
-              <p className="text-gray-500 text-sm">
+          {readError && (
+            <p role="alert" className="oga-inbox-error">
+              Some notifications couldn’t be marked as read. Try again.
+            </p>
+          )}
+          {visibleItems.length === 0 && (
+            <div className="oga-inbox-message">
+              <Bell size={24} aria-hidden="true" />
+              <h2>
+                {filter === 'unread' ? 'All caught up' : 'No notifications yet'}
+              </h2>
+              <p>
                 {filter === 'unread'
                   ? 'You have no unread notifications.'
-                  : 'You have no notifications at the moment.'}
+                  : 'Updates about your savings will appear here.'}
               </p>
             </div>
-          </div>
-        ) : (
-          <div className="space-y-8 max-w-3xl">
-            {Object.entries(groupedNotifications).map(([date, items]) => (
-              <div key={date}>
-                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3 ml-1">
-                  {date}
-                </h3>
-                <div className="space-y-3">
-                  {items.map((notification) => (
-                    <div
-                      key={notification.id}
-                      className={`relative p-4 rounded-xl border transition-all duration-200 group ${notification.read ? 'bg-white border-gray-100' : 'bg-white border-red-100 shadow-sm'}`}
-                    >
-                      {!notification.read && (
-                        <div className="absolute top-4 right-4 size-2 bg-red-600 rounded-full" />
-                      )}
-
-                      <div className="flex gap-4">
-                        <div
-                          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${getColorClass(notification.type)}`}
-                        >
-                          {getIcon(notification.type)}
-                        </div>
-
-                        <div className="flex-1 pr-8">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-1">
-                            <h4
-                              className={`text-sm font-bold ${notification.read ? 'text-gray-700' : 'text-gray-900'}`}
-                            >
-                              {notification.title}
-                            </h4>
-                            <span className="text-[10px] text-gray-400 whitespace-nowrap">
-                              {notification.time}
-                            </span>
-                          </div>
-                          <p className="text-sm text-gray-500 leading-relaxed">
-                            {notification.message}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Hover Actions */}
-                      <div className="absolute bottom-4 right-4 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        {!notification.read && (
-                          <button
-                            type="button"
-                            onClick={() => markAsRead(notification.id)}
-                            className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-full transition-colors"
-                            title="Mark as read"
-                          >
-                            <Check size={16} />
-                          </button>
+          )}
+          {[...groups].map(([date, notifications]) => (
+            <section key={date} className="oga-inbox-date">
+              <h2>{date}</h2>
+              <ul>
+                {notifications.map((item) => (
+                  <li
+                    key={item.id}
+                    className="oga-inbox-item"
+                    data-unread={!item.readAt}
+                  >
+                    <span className="oga-inbox-icon">
+                      <PiggyBank size={21} aria-hidden="true" />
+                    </span>
+                    <div className="oga-inbox-content">
+                      <div className="oga-inbox-item-heading">
+                        <h3>{item.title}</h3>
+                        {!item.readAt && (
+                          <span className="oga-inbox-unread">Unread</span>
                         )}
+                      </div>
+                      <p>{item.body}</p>
+                      <time dateTime={item.createdAt}>
+                        {timeLabel.format(new Date(item.createdAt))}
+                      </time>
+                    </div>
+                    <div className="oga-inbox-item-actions">
+                      {!item.readAt && (
                         <button
                           type="button"
-                          onClick={() => removeNotification(notification.id)}
-                          className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors"
-                          title="Remove"
+                          className="oga-inbox-action"
+                          disabled={saving}
+                          aria-label={`Mark as read: ${item.title}`}
+                          onClick={() => void markRead([item])}
                         >
-                          <Trash2 size={16} />
+                          <Check size={16} aria-hidden="true" /> Mark as read
                         </button>
-                      </div>
+                      )}
+                      <button
+                        type="button"
+                        className="oga-inbox-action"
+                        disabled={saving}
+                        title="Hide for this visit"
+                        aria-label={`Hide for this visit: ${item.title}`}
+                        onClick={() =>
+                          setItems((current) =>
+                            current.filter(({ id }) => id !== item.id)
+                          )
+                        }
+                      >
+                        <EyeOff size={16} aria-hidden="true" /> Hide
+                      </button>
                     </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
     </div>
   );
-};
+}

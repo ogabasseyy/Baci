@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
       { error: 'Please try again shortly' },
       { status: 429 }
     );
-  const { requestId, query } = parsed.data;
+  const { requestId, query, question } = parsed.data;
   const encoder = new TextEncoder();
   const abort = new AbortController();
   const signal = AbortSignal.any([request.signal, abort.signal]);
@@ -120,8 +120,10 @@ export async function POST(request: NextRequest) {
       try {
         send({ kind: 'status', message: 'Finding useful filters…' });
         const result = await generateTextWithChain({
-          system: buildSystemPrompt(tenant),
-          prompt: query,
+          system: question
+            ? `${buildSystemPrompt(tenant)} The input supplies an existing catalogue query and a separate follow-up question. Keep the current query. Infer filter changes only from the question. Explain when a question cannot be answered from catalogue filters alone.`
+            : buildSystemPrompt(tenant),
+          prompt: question ? JSON.stringify({ query, question }) : query,
           temperature: 0,
           maxOutputTokens: 500,
           perProviderTimeoutMs: 5000,
@@ -145,9 +147,10 @@ export async function POST(request: NextRequest) {
             }
           },
         });
+        const proposal = parseModelProposal(result.text);
         send({
           kind: 'proposal',
-          proposal: parseModelProposal(result.text),
+          proposal: question ? { ...proposal, query } : proposal,
         });
         send({ kind: 'done' });
       } catch (error) {

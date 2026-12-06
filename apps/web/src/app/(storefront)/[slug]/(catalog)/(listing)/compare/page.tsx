@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getOgabasseyStaticParams } from '@/app/(storefront)/[slug]/ogabassey-static-params';
-import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import {
   getCachedCategoryPageData,
   getRequestScopedMerchant,
@@ -15,7 +14,6 @@ import {
   getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
-import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
@@ -31,76 +29,17 @@ import { CompareHubIntroDescription } from './compare-hub-intro-description';
 import { buildCompareIndexSections } from './compare-index-discovery';
 import { CompareIndexFallback } from './compare-index-fallback';
 import { ComparePageContent } from './compare-page-content';
-
-interface CompareIndexPageProps {
-  params: Promise<{ slug: string }>;
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-}
-
-const COMPARE_CATEGORY_SLUG = 'compare';
+import {
+  buildCompareCategoryPageProps,
+  buildCompareNotFoundMetadata,
+  type CompareIndexPageProps,
+  hasActiveCompareCategory,
+  hasCompareHubSearchParams,
+} from './compare-page-helpers';
+import { CompareRouteStyles } from './compare-route-styles';
 
 export function generateStaticParams(): Array<{ slug: string }> {
   return getOgabasseyStaticParams();
-}
-
-const COMPARE_HUB_IGNORED_SEARCH_PARAM_KEYS = new Set([
-  STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM,
-]);
-
-function hasActiveCompareCategory(
-  categories: {
-    is_active?: boolean | null;
-    slug: string | null | undefined;
-  }[]
-) {
-  return categories.some(
-    (category) =>
-      category.is_active !== false &&
-      canonicalizeCategorySlug(category.slug) === COMPARE_CATEGORY_SLUG
-  );
-}
-
-function buildCompareCategoryPageProps(
-  slug: string,
-  searchParams: CompareIndexPageProps['searchParams'] = Promise.resolve({})
-) {
-  return {
-    params: Promise.resolve({
-      slug,
-      category: COMPARE_CATEGORY_SLUG,
-    }),
-    searchParams,
-  };
-}
-
-async function hasCompareHubSearchParams(
-  searchParams: CompareIndexPageProps['searchParams']
-) {
-  const resolvedSearchParams = await (searchParams ?? Promise.resolve({}));
-  return Object.keys(resolvedSearchParams).some(
-    (key) => !COMPARE_HUB_IGNORED_SEARCH_PARAM_KEYS.has(key)
-  );
-}
-
-function buildCompareNotFoundMetadata(): Metadata {
-  const title = 'Compare products page not found';
-  const description = 'This compare products page is unavailable or has moved.';
-
-  return {
-    title,
-    description,
-    alternates: null,
-    robots: { index: false, follow: true },
-    openGraph: {
-      title,
-      description,
-    },
-    twitter: {
-      card: 'summary',
-      title,
-      description,
-    },
-  };
 }
 
 export async function generateMetadata({
@@ -221,16 +160,15 @@ export async function CompareIndexRuntime(props: CompareIndexPageProps) {
   }
 
   return (
-    <div className="bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-20">
-      <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+    <div className="compare-route pb-20">
+      <div className="compare-wrap">
         <ComparePageContent omitIntro {...props} />
       </div>
     </div>
   );
 }
 
-const COMPARE_HUB_SHELL_CLASS =
-  'bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-4 pt-6';
+const COMPARE_HUB_SHELL_CLASS = 'compare-route pb-4 pt-6';
 
 async function CompareHubResolvedIntro({
   params,
@@ -257,8 +195,9 @@ async function CompareHubResolvedIntro({
 export default function CompareIndexPage(props: CompareIndexPageProps) {
   return (
     <main className={COMPARE_HUB_SHELL_CLASS}>
+      <CompareRouteStyles />
       <header data-compare-hub-chrome="">
-        <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+        <div className="compare-wrap">
           <nav
             aria-label="Breadcrumb"
             className="flex items-center gap-2 text-sm text-store-background-text/55"
@@ -286,8 +225,8 @@ export default function CompareIndexPage(props: CompareIndexPageProps) {
       </header>
       <Suspense
         fallback={
-          <div className="bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-20">
-            <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+          <div className="compare-route pb-20">
+            <div className="compare-wrap">
               <CompareIndexFallback hideChrome />
             </div>
           </div>

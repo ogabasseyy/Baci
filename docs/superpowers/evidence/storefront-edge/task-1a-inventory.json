@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "1961da36687fe619648bb4f5d4cebf0e26df338f",
+  "originMainSha": "9dc527eec30d936680dbf81bf2fe52ceab9ce0ac",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "6f52bcecf4c8dd80a93b9036fd32c61ed60ab1f918582d8006a3d8e55c88a59f",
-  "routingProxyInputSha256": "0fd02c7044182a996fb72dae2ad6a40e7d31faca70c7ba0fa8e9cda0064c01a6",
+  "routeTreeSha256": "3d80d5524c5b5836e2caf50c264682a00d53c045d21b58014ec3a568bacad4ec",
+  "routingProxyInputSha256": "9c99b8c93971373e1978c6e9d6ee3112b14d833dfb938652c9f0f091e024a279",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -2354,6 +2354,18 @@
       "routePattern": "/api/storefront/pay-for-me/{token}",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/pay-for-me/[token]/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/pay-for-me/[token]/credit-direct/client-completion/route.ts",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/pay-for-me/{token}/credit-direct/client-completion",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/pay-for-me/[token]/credit-direct/client-completion/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -9813,5 +9825,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "85c917757ae4e2841dbd66b5d2cebf14679d783e4c833eb4387e62c30f4b9ba9"
+  "inventorySha256": "cb470477512dc57ce13ae987fcb24f4d184028169f6f26ead76151e4bb65957e"
 }

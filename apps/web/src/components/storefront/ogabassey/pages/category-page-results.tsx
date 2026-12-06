@@ -181,7 +181,9 @@ export function CategoryPageResults({
                       isAdded={isAdded}
                       viewMode={viewMode}
                       imagePriority={prioritizeFirstRowImages && index === 0}
-                      preloadImage={preloadFirstCard && index === 0}
+                      preloadImage={
+                        preloadFirstCard && !hasActiveFilters && index === 0
+                      }
                       imageLoading={
                         prioritizeFirstRowImages && viewMode === 'grid' && index === 1
                           ? 'eager'

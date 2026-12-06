@@ -62,21 +62,29 @@ describe('CategoryHubFaqAccordion', () => {
       },
     ];
 
-    const { rerender } = render(<CategoryHubFaqAccordion items={first} />);
+    const { container, rerender } = render(
+      <CategoryHubFaqAccordion items={first} />
+    );
 
     expect(
       screen.getAllByText(/Battery\.|Camera\./).map((node) => node.textContent)
     ).toEqual(['Battery.', 'Camera.']);
+
+    const detailsBefore = container.querySelectorAll('details');
+    detailsBefore[0].open = true;
 
     rerender(
       <CategoryHubFaqAccordion items={[first[1], first[0]] as typeof first} />
     );
 
     // Content-derived keys move with their content, so the reordered array
-    // renders Camera before Battery instead of reusing stale item state.
+    // preserves open state on the Battery <details> element rather than index 0.
     expect(
       screen.getAllByText(/Battery\.|Camera\./).map((node) => node.textContent)
     ).toEqual(['Camera.', 'Battery.']);
+    const detailsAfter = container.querySelectorAll('details');
+    expect(detailsAfter[0].open).toBe(false);
+    expect(detailsAfter[1].open).toBe(true);
   });
 
   it('disables color transitions on disclosure summaries so dark-mode tokens resolve immediately inside content-auto sections', () => {

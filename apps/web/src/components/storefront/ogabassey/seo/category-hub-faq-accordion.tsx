@@ -8,13 +8,15 @@ export interface CategoryHubFaqAccordionItem {
    * state for different content.
    */
   reactKey: string;
-  /** Item identifier kept for contract compatibility. */
-  value: string;
+  /** @deprecated Unused by native `<details>`; kept optional for caller compatibility. */
+  value?: string;
   question: string;
   /**
    * Pre-rendered answer node — a server-rendered `<SafeHtml>` element. Passing
    * it as a ReactNode slot keeps `sanitize-html` in the server graph; native
-   * `<details name="category-hub-faq">` handles single-open disclosure with zero JS.
+   * `<details name="category-hub-faq">` handles exclusive disclosure in modern
+   * browsers (Chrome/Edge 120+, Firefox 130+, Safari 17.2+) and gracefully
+   * degrades to independent disclosures in older browsers with zero JS.
    */
   answer: ReactNode;
 }
@@ -24,8 +26,9 @@ interface CategoryHubFaqAccordionProps {
 }
 
 /**
- * Server-rendered exclusive disclosure list for category-hub FAQs using native
- * `<details name="category-hub-faq">` so zero client accordion JS ships.
+ * Server-rendered disclosure list for category-hub FAQs using native
+ * `<details name="category-hub-faq">` (zero client accordion JS; exclusive
+ * open/close on Chrome/Edge 120+, Firefox 130+, Safari 17.2+).
  */
 export function CategoryHubFaqAccordion({
   items,

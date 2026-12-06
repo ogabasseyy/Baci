@@ -295,4 +295,15 @@ describe('CategoryPageResults', () => {
 
     expect(screen.queryByTestId('category-ad-unit')).not.toBeInTheDocument();
   });
+
+  it('disables first-card preloading while active filters are applied to avoid hint buildup', () => {
+    renderResults({
+      hasActiveFilters: true,
+      prioritizeFirstRowImages: true,
+      preloadFirstCard: true,
+    });
+
+    const card = screen.getByRole('article', { name: 'Phone A' });
+    expect(card).toHaveAttribute('data-preload-image', 'false');
+  });
 });

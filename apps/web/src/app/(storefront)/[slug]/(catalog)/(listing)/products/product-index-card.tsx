@@ -7,15 +7,20 @@ import type { ReactNode } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
   STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
-  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES,
   STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH,
 } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 import type { NormalizedProduct } from '@/lib/normalize-product';
 import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
 
+/**
+ * Calibrated for the 2-col (<768px), 3-col (768–1023px), and 4-col (1024px+)
+ * index/search/brand grids (`grid-cols-2 md:grid-cols-3 lg:grid-cols-4`).
+ * Retaining `calc(50vw - 24px)` on mobile prevents 3x-DPR image softness while
+ * narrowing tablet and `lg` viewports from the previous blanket `calc(50vw - 24px)`.
+ */
 export const PRODUCT_INDEX_CARD_IMAGE_SIZES =
-  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES;
+  '(max-width: 767px) calc(50vw - 24px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 280px';
 
 interface ProductIndexCardProps {
   formattedPrice: string;

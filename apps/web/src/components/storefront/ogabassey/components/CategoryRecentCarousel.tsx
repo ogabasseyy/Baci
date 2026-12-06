@@ -124,6 +124,7 @@ export function CategoryRecentCarousel({
             className="object-cover"
             loading="eager"
             fetchPriority={prioritizeLeadImage ? 'high' : undefined}
+            preload={prioritizeLeadImage}
           />
         </div>
       </section>

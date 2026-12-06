@@ -199,4 +199,37 @@ describe('catalog budget conversation topics', () => {
       )
     ).toEqual({ amount: 400_000, exclusive: true });
   });
+
+  it.each([
+    'How about the battery?',
+    'What about its battery life?',
+    'How about the display?',
+  ])('keeps the selected phone’s budget after asking about an attribute in %s', (question) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show phones under ₦400,000' },
+          { role: 'user', content: question },
+          { role: 'user', content: 'Does it fit within my budget?' },
+        ],
+        'NGN'
+      )
+    ).toEqual({ amount: 400_000, exclusive: true });
+  });
+
+  it.each([
+    'How about a battery pack?',
+    'What about the display stand?',
+  ])('does not carry the phone budget into an alternative product in %s', (question) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show phones under ₦400,000' },
+          { role: 'user', content: question },
+          { role: 'user', content: 'Does it fit within my budget?' },
+        ],
+        'NGN'
+      )
+    ).toBeUndefined();
+  });
 });

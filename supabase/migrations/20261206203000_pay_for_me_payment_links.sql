@@ -1966,7 +1966,7 @@ BEGIN
   SELECT
     o.id,
     o.merchant_id,
-    l.claimed_by_customer_id AS customer_id,
+    o.customer_id,
     o.payment_method,
     o.payment_status,
     o.shipping_status,

@@ -1,4 +1,5 @@
 import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
+import { readFastCatalogCurrencyToken } from './read-fast-catalog-currency-token';
 
 const RELATIVE_BUDGET_AMOUNT = String.raw`(?:\s*[,;]\s*|\s+)(?:which|that)\s+is\b`;
 const APPOSITIVE_BUDGET_AMOUNT = String.raw`\s*[,–—(-](?=\s*(?:\p{Sc}|[a-z]{1,3}\s*\d|\d{1,3}(?:,\d{3})+|\d{4,}|\d+(?:\.\d+)?\s*(?:[km]|thousand|million|naira|ngn)\b))`;
@@ -12,8 +13,15 @@ const NON_MONETARY_LIMIT =
 const EXISTING_BUDGET_REFERENCE =
   /\b(?:for|within|under|below|in|about|with|on|using|given|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?:\s+(?:limit|cap|ceiling))?\b/gi;
 const LEADING_BUDGET_INTRO = new RegExp(`^${BUDGET_AMOUNT_INTRO}`, 'iu');
-const BARE_BUDGET_AMOUNT =
-  /^\s*(?:\p{Sc}|(?:(?!(?:and|or|but|for|with)\b)[a-z]{1,5}\s*)?\d)/iu;
+const APPOSITIVE_SEPARATOR = /^\s*[,–—(-]$/u;
+
+function startsBudgetAmount(text: string) {
+  const currency = readFastCatalogCurrencyToken(text, true);
+  return (
+    /^\s*\p{Sc}/u.test(text) ||
+    /^\s*(?:n(?=\d))?\d/iu.test(text.slice(currency?.length ?? 0))
+  );
+}
 
 export function getFastCatalogBudgetCues(text: string) {
   if (isStandaloneNairaBudget(text)) {
@@ -35,7 +43,8 @@ export function getFastCatalogBudgetCues(text: string) {
       const intro = LEADING_BUDGET_INTRO.exec(tail)?.[0];
       const amount = tail.slice(intro?.length ?? 0);
       return !NON_MONETARY_LIMIT.test(amount) &&
-        (intro || BARE_BUDGET_AMOUNT.test(amount))
+        ((intro && !APPOSITIVE_SEPARATOR.test(intro)) ||
+          startsBudgetAmount(amount))
         ? []
         : [{ start, end }];
     }

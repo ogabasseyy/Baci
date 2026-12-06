@@ -1,64 +1,9 @@
 import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
+import { readFastCatalogCurrencyToken as currencyToken } from './read-fast-catalog-currency-token';
 
 const AMOUNT =
   /^\s*(?:(₦|ngn\s*|n(?=\d))\s*)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(million|thousand|[km]))?(?:\s*(naira|ngn|₦))?(?![\p{L}\p{N}_]|[,.]\d)/iu;
-const SYMBOL_CODES: Readonly<Record<string, string>> = {
-  $: 'USD',
-  '€': 'EUR',
-  '£': 'GBP',
-  '₹': 'INR',
-  '₩': 'KRW',
-};
-const AMBIGUOUS_WORD_CODES = new Set(
-  'ALL TOP TRY PEN MOP COP MAD BOB GEL SOS CUP BAM RUB'.split(' ')
-);
-type CurrencyToken = { length: number; code?: string; ambiguous?: boolean };
-const CURRENCY_CODES = new Set(
-  'AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CLF CLP CNY COP COU CRC CUC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VED VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL'.split(
-    ' '
-  )
-);
-
-/** Identify currency immediately attached to an amount, without converting it. */
-function currencyToken(
-  text: string,
-  includeNaira = false
-): CurrencyToken | undefined {
-  const symbol = /^\s*(\p{Sc})/u.exec(text);
-  if (symbol) {
-    if (symbol[1] === '₦')
-      return includeNaira
-        ? { length: symbol[0].length, code: 'NGN' }
-        : undefined;
-    const code = SYMBOL_CODES[symbol[1]];
-    return { length: symbol[0].length, code };
-  }
-  const word = /^\s*([A-Za-z]{3,})(?=\b|\d)/.exec(text);
-  if (!word) return undefined;
-  const raw = word[1];
-  const code = raw.toUpperCase();
-  if (
-    raw !== 'ALL' &&
-    code === 'ALL' &&
-    /^\s+(?:brands?|models?)\b/i.test(text.slice(word[0].length))
-  )
-    return undefined;
-  if (code === 'NGN' || code === 'NAIRA')
-    return includeNaira ? { length: word[0].length, code: 'NGN' } : undefined;
-  if (CURRENCY_CODES.has(code))
-    return {
-      length: word[0].length,
-      code,
-      ambiguous: raw !== code && AMBIGUOUS_WORD_CODES.has(code),
-    };
-  if (
-    /^(?:dollars?|pounds?|euros?|yen|yuan|rupees?|kobo|pesos?|cedis?|dirhams?|francs?|shillings?|won|rands?|dinars?)$/i.test(
-      raw
-    )
-  )
-    return { length: word[0].length };
-  return undefined;
-}
+type CurrencyToken = NonNullable<ReturnType<typeof currencyToken>>;
 
 /** Read adjacent currency qualifiers without consuming product preferences. */
 function suffixCurrencies(text: string): {
@@ -131,9 +76,7 @@ function hasAttachedAmbiguousCode(rawAmount: string | undefined): boolean {
   if (!suffix) return false;
   const withoutMultiplier = suffix.replace(/^(?:million|thousand|k|m)/i, '');
   return [suffix, withoutMultiplier].some(
-    (word) =>
-      word !== word.toUpperCase() &&
-      AMBIGUOUS_WORD_CODES.has(word.toUpperCase())
+    (word) => currencyToken(word)?.ambiguous
   );
 }
 

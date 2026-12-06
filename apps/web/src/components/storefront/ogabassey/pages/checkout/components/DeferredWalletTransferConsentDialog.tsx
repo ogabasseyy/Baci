@@ -24,7 +24,10 @@ export function DeferredWalletTransferConsentDialog(
       onDismiss={props.onDecline}
       onRetry={retry}
       loadingFallback={
-        <CheckoutDeferredModalLoadingFallback label="Loading account consent dialog…" />
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading account consent dialog…"
+          onDismiss={props.onDecline}
+        />
       }
     >
       <Component {...props} />

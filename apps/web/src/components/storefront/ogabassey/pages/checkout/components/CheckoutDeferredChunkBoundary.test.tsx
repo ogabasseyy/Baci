@@ -63,7 +63,17 @@ describe('CheckoutDeferredChunkBoundary', () => {
         name: 'Unable to load crypto payment details',
       })
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus();
+    const retryBtn = screen.getByRole('button', { name: 'Try again' });
+    const closeBtn = screen.getByRole('button', { name: 'Close' });
+    expect(retryBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab' });
+    closeBtn.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(retryBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(closeBtn).toHaveFocus();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(trigger).toHaveFocus();

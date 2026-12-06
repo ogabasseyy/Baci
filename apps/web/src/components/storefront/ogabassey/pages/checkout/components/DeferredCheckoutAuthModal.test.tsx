@@ -22,3 +22,32 @@ it('loads the deferred dialog and preserves its dismissal action', async () => {
 
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it('unmounts cleanly when isOpen becomes false after a deferred chunk rejection', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.resetModules();
+  vi.doMock('@/components/storefront/checkout-auth-modal', () => {
+    throw new Error('Auth chunk failed');
+  });
+  const { DeferredCheckoutAuthModal: FreshAuthModal } = await import(
+    './DeferredCheckoutAuthModal'
+  );
+  const onOpenChange = vi.fn();
+
+  const view = render(
+    <FreshAuthModal isOpen onOpenChange={onOpenChange} onSuccess={vi.fn()} />
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Unable to load sign-in dialog' })
+  ).toBeInTheDocument();
+
+  view.rerender(
+    <FreshAuthModal
+      isOpen={false}
+      onOpenChange={onOpenChange}
+      onSuccess={vi.fn()}
+    />
+  );
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});

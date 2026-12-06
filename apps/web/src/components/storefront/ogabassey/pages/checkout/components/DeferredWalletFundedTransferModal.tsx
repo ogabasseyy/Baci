@@ -24,7 +24,10 @@ export function DeferredWalletFundedTransferModal(
       onDismiss={props.onClose}
       onRetry={retry}
       loadingFallback={
-        <CheckoutDeferredModalLoadingFallback label="Loading transfer details…" />
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading transfer details…"
+          onDismiss={props.onClose}
+        />
       }
     >
       <Component {...props} />

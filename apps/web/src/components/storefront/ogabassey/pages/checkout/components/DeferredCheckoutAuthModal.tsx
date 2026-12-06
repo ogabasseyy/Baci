@@ -17,16 +17,21 @@ export function DeferredCheckoutAuthModal(
 ) {
   const { Component, retry } = useCheckoutAuthModal();
 
+  if (!props.isOpen) {
+    return null;
+  }
+
   return (
     <CheckoutDeferredChunkBoundary
-      modal={props.isOpen}
+      modal
       errorTitle="Unable to load sign-in dialog"
       onDismiss={() => props.onOpenChange(false)}
       onRetry={retry}
       loadingFallback={
-        props.isOpen ? (
-          <CheckoutDeferredModalLoadingFallback label="Loading sign-in dialog…" />
-        ) : null
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading sign-in dialog…"
+          onDismiss={() => props.onOpenChange(false)}
+        />
       }
     >
       <Component {...props} />

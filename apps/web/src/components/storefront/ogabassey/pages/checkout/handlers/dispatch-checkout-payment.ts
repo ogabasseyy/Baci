@@ -1,5 +1,9 @@
+// Static import persists fresh local-cart Oxygen snapshots before any deferred
+// payment-rail chunk load can fail and drop `freshOrder` on retry.
 import { captureOxygenCheckoutSnapshot } from '@/components/payments/oxygen/oxygen-checkout-snapshot';
 import { toast } from '@/hooks/use-toast';
+// Static import reuses the chunk already loaded by submit-prepared-checkout.
+import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
 import { loadCheckoutModule } from '../hooks/load-checkout-module';
 import type { CheckoutPaymentDispatchContext } from './checkout-payment-dispatch-context';
 
@@ -207,12 +211,10 @@ export async function dispatchCheckoutPayment(
       { openCheckoutCredpal },
       { captureCheckoutPaymentCompleted },
       { captureCheckoutPaymentFailed },
-      { clearCheckoutIdempotencyKey },
     ] = await Promise.all([
       loadCheckoutModule(() => import('./open-checkout-credpal')),
       loadCheckoutModule(() => import('../capture-checkout-payment-completed')),
       loadCheckoutModule(() => import('../capture-checkout-payment-failed')),
-      loadCheckoutModule(() => import('../checkout-idempotency')),
     ]);
     await openCheckoutCredpal({
       key: undefined,

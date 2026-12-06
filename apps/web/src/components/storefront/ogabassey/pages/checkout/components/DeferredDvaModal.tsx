@@ -21,7 +21,10 @@ export function DeferredDvaModal(props: ComponentProps<typeof DvaModal>) {
       onDismiss={props.onClose}
       onRetry={retry}
       loadingFallback={
-        <CheckoutDeferredModalLoadingFallback label="Loading bank transfer details…" />
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading bank transfer details…"
+          onDismiss={props.onClose}
+        />
       }
     >
       <Component {...props} />

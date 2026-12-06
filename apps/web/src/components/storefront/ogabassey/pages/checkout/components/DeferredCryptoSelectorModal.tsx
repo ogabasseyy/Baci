@@ -22,7 +22,10 @@ export function DeferredCryptoSelectorModal(
       onDismiss={props.onClose}
       onRetry={retry}
       loadingFallback={
-        <CheckoutDeferredModalLoadingFallback label="Loading crypto selector…" />
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading crypto selector…"
+          onDismiss={props.onClose}
+        />
       }
     >
       <Component {...props} />

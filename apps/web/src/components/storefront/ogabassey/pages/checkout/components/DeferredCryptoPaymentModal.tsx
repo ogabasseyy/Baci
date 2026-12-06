@@ -23,7 +23,10 @@ export function DeferredCryptoPaymentModal(
       onDismiss={props.onCloseConfirm}
       onRetry={retry}
       loadingFallback={
-        <CheckoutDeferredModalLoadingFallback label="Loading crypto payment details…" />
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading crypto payment details…"
+          onDismiss={props.onCloseConfirm}
+        />
       }
     >
       <Component {...props} />

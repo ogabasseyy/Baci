@@ -15,6 +15,7 @@ export function guardScopedCheckoutGroup(
     variant: 'destructive',
   });
   context.processing.releaseSubmission();
+  context.processing.isOrderInFlightRef.current = false;
   return true;
 }
 
@@ -30,6 +31,7 @@ export async function guardUnresolvedSharedCartSubset(
       'Your selected checkout items are still syncing. Wait a moment and submit again.',
     variant: 'destructive',
   });
+  context.processing.releaseSubmission();
   context.processing.isOrderInFlightRef.current = false;
   return true;
 }

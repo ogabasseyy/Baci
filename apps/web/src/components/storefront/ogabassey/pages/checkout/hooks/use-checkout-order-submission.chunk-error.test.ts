@@ -35,7 +35,10 @@ vi.mock('../handlers/submit-prepared-checkout', () => ({
     submitPreparedCheckoutMock(...args),
 }));
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
 
 describe('useCheckoutOrderSubmission chunk-load recovery', () => {
   it('releases the submit lock and shows chunk-load copy when a dynamic import rejects', async () => {
@@ -62,7 +65,35 @@ describe('useCheckoutOrderSubmission chunk-load recovery', () => {
     );
   });
 
-  it('does not mask operational errors as chunk-load failures', async () => {
+  it('sets processing state before awaiting deferred chunks', async () => {
+    const context = createContext();
+    context.resumed.order = null;
+    let resolveGuard!: (value: unknown) => void;
+    let observedProcessingDuringLoad = false;
+    vi.spyOn(loadCheckoutModuleNs, 'loadCheckoutModule').mockImplementationOnce(
+      () => {
+        observedProcessingDuringLoad =
+          vi.mocked(context.processing.setIsProcessing).mock.calls.some(
+            ([value]) => value === true
+          );
+        return new Promise((resolve) => {
+          resolveGuard = resolve;
+        });
+      }
+    );
+
+    const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+    await act(async () => {
+      const pending = result.current.handlePlaceOrder();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(observedProcessingDuringLoad).toBe(true);
+      resolveGuard({ guardOxygenOrderSubmission: async () => true });
+      await pending;
+    });
+  });
+
+  it('does not mask operational errors as chunk-load failures and releases the lock', async () => {
     const context = createContext();
     context.resumed.order = null;
     submitPreparedCheckoutMock.mockRejectedValueOnce(
@@ -73,7 +104,8 @@ describe('useCheckoutOrderSubmission chunk-load recovery', () => {
     await expect(
       act(async () => result.current.handlePlaceOrder())
     ).rejects.toThrow('Payment declined by gateway');
-    expect(context.processing.releaseSubmission).not.toHaveBeenCalled();
+    expect(context.processing.releaseSubmission).toHaveBeenCalledOnce();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it('releases processing and lock state if resumed direct-payment chunk load rejects', async () => {

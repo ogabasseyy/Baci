@@ -2,8 +2,8 @@ import { type ComponentType, lazy, useState } from 'react';
 
 /**
  * Create a deferred component slot whose resolved module caches synchronously
- * across remounts, while failed chunk imports stay isolated to the mount so
- * closing or retrying never replays a stale rejected promise.
+ * for future mounts while keeping one stable component identity per mount
+ * and isolating failed chunk imports per mount so closing or retrying recovers.
  */
 export function createDeferredSlot<P extends object>(
   loader: () => Promise<ComponentType<P>>
@@ -20,13 +20,12 @@ export function createDeferredSlot<P extends object>(
     Component: ComponentType<P>;
     retry: () => void;
   } {
-    const [LazyComponent, setLazyComponent] = useState(load);
-    if (Resolved) {
-      return { Component: Resolved, retry: () => {} };
-    }
+    const [Component, setComponent] = useState<ComponentType<P>>(
+      () => Resolved ?? load()
+    );
     return {
-      Component: LazyComponent,
-      retry: () => setLazyComponent(load),
+      Component,
+      retry: () => setComponent(load),
     };
   };
 }

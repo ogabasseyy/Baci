@@ -34,6 +34,7 @@ export function useCheckoutOrderSubmission(
     try {
       if (podCheckoutGuards.blockIfScopedGroupUnresolved(context)) return;
 
+      processing.setIsProcessing(true);
       const { guardOxygenOrderSubmission } = await loadCheckoutModule(
         () => import('./guard-oxygen-order-submission')
       );
@@ -61,12 +62,14 @@ export function useCheckoutOrderSubmission(
         toast({ title: 'Select Delivery Option', description: 'Please select a delivery option before placing your order.', variant: 'destructive' });
         navigation.setCurrentStep('delivery');
         navigation.setCompletedSteps((p) => ({ ...p, delivery: false }));
+        processing.setIsProcessing(false);
         processing.isOrderInFlightRef.current = false;
         return;
       }
       const gatewayMsg = UNAVAILABLE_GATEWAY_MESSAGES[prepared.issue];
       if (gatewayMsg) {
         toast({ title: 'Payment Unavailable', description: gatewayMsg, variant: 'destructive' });
+        processing.setIsProcessing(false);
         processing.isOrderInFlightRef.current = false;
         return;
       }
@@ -119,7 +122,7 @@ export function useCheckoutOrderSubmission(
           'Your cart is still connecting. Wait a moment and submit again.',
         variant: 'destructive',
       });
-      processing.isOrderInFlightRef.current = false;
+      processing.releaseSubmission();
       return;
     }
     if (cart.sharedCartRef) {
@@ -138,7 +141,7 @@ export function useCheckoutOrderSubmission(
               : 'Your cart is still syncing. Wait a moment and submit again.',
           variant: 'destructive',
         });
-        processing.isOrderInFlightRef.current = false;
+        processing.releaseSubmission();
         return;
       }
       const [
@@ -174,14 +177,14 @@ export function useCheckoutOrderSubmission(
             : 'We could not review your cart. Please try again.',
           variant: 'destructive',
         });
-        processing.isOrderInFlightRef.current = false;
+        processing.releaseSubmission();
         return;
       }
-      // The review is authoritative for availability and price. A line
-      // that became unavailable, or a subtotal that moved without a
-      // version change, stops here with a refreshed cart: the shopper
-      // reviews the updated lines and submits again, mirroring the
-      // native checkout path.
+      // The reviewed subtotal is items-only: assurance is priced per
+      // order item at binding time, so comparing against the
+      // assurance-inclusive checkoutCartTotal would reject every
+      // insured cart. checkoutCart is already entitlement-sanitized,
+      // hence the permissive flag on the recompute.
       if (
         review.review.unavailableCount > 0 ||
         review.review.lines.some((line) => !line.available)
@@ -193,7 +196,7 @@ export function useCheckoutOrderSubmission(
             'Some items are unavailable. Review your updated cart and submit again.',
           variant: 'destructive',
         });
-        processing.isOrderInFlightRef.current = false;
+        processing.releaseSubmission();
         return;
       }
       // The reviewed subtotal is items-only: assurance is priced per
@@ -214,14 +217,14 @@ export function useCheckoutOrderSubmission(
             'Prices changed during checkout. Review the updated cart and submit again.',
           variant: 'destructive',
         });
-        processing.isOrderInFlightRef.current = false;
+        processing.releaseSubmission();
         return;
       }
       const reviewedItems = reviewedCheckoutItems(cart.checkoutCart, review.review);
       if (!reviewedItems) {
         await cart.refreshSharedCart?.();
         toast({ title: 'Cart Changed', description: 'Your cart changed during checkout. Review the updated cart and submit again.', variant: 'destructive' });
-        processing.isOrderInFlightRef.current = false;
+        processing.releaseSubmission();
         return;
       }
       reviewedCheckoutItemsResult = buildCheckoutOrderItems(reviewedItems);
@@ -276,7 +279,10 @@ export function useCheckoutOrderSubmission(
           : prepared
       );
     } catch (error) {
-      if (!(error instanceof CheckoutChunkLoadError)) throw error;
+      if (!(error instanceof CheckoutChunkLoadError)) {
+        processing.releaseSubmission();
+        throw error;
+      }
       notifyCheckoutChunkLoadError(error, processing.releaseSubmission, 'Checkout submission chunk load failed:');
     }
   };

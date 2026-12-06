@@ -20,25 +20,14 @@ interface BoundaryState {
   hasError: boolean;
 }
 
-function ModalRecoveryFocusEffect({ onDismiss }: { onDismiss?: () => void }) {
+function ModalEscapeEffect({ onDismiss }: { onDismiss?: () => void }) {
   useEffect(() => {
-    const previousFocus =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    if (!onDismiss) {
-      return () => {
-        previousFocus?.focus?.();
-      };
-    }
+    if (!onDismiss) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onDismiss();
     };
     document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      previousFocus?.focus?.();
-    };
+    return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onDismiss]);
   return null;
 }
@@ -49,6 +38,7 @@ class DeferredChunkErrorBoundary extends Component<
 > {
   state: BoundaryState = { hasError: false };
   private readonly retryButtonRef = createRef<HTMLButtonElement>();
+  private previousFocus: HTMLElement | null = null;
 
   static getDerivedStateFromError(): BoundaryState {
     return { hasError: true };
@@ -58,10 +48,33 @@ class DeferredChunkErrorBoundary extends Component<
     console.error('Checkout deferred chunk failed to load:', error);
   }
 
+  private focusRetryButton(): void {
+    this.previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    this.retryButtonRef.current?.focus();
+  }
+
+  componentDidMount(): void {
+    if (this.state.hasError) {
+      this.focusRetryButton();
+    }
+  }
+
   componentDidUpdate(_prevProps: BoundaryProps, prevState: BoundaryState): void {
     if (!prevState.hasError && this.state.hasError) {
-      this.retryButtonRef.current?.focus();
+      this.focusRetryButton();
+    } else if (prevState.hasError && !this.state.hasError) {
+      this.previousFocus = null;
     }
+  }
+
+  componentWillUnmount(): void {
+    if (this.state.hasError && this.previousFocus?.isConnected) {
+      this.previousFocus.focus();
+    }
+    this.previousFocus = null;
   }
 
   private readonly handleRetry = () => {
@@ -109,7 +122,7 @@ class DeferredChunkErrorBoundary extends Component<
         aria-label={this.props.errorTitle}
         className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--store-overlay)]/50 p-4"
       >
-        <ModalRecoveryFocusEffect onDismiss={this.props.onDismiss} />
+        <ModalEscapeEffect onDismiss={this.props.onDismiss} />
         {card}
       </div>
     );

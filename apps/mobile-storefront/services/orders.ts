@@ -23,13 +23,16 @@ import {
   CreateOrderRequestSchema,
 } from './orders.schemas';
 import { recordOrderCreatedAnalytics } from './orders-analytics';
-import { resolveCheckoutAuth } from './orders-auth';
 import {
   cartBindingMatchesCurrentDevice,
   readSharedCartOrderProof,
 } from './orders-cart-binding';
 import { buildSnapshottedOrderPayload } from './orders-credit-freeze';
 import { releaseCreditAfterDefinitiveRejection } from './orders-credit-release';
+import {
+  assertLiveCheckoutSendOwner,
+  resolveCheckoutOrderAuth,
+} from './orders-live-auth-owner';
 import {
   getCustomerOrders as getCustomerOrdersForMerchant,
   getOrder as getOrderForCustomer,
@@ -120,22 +123,23 @@ export async function createOrder(
     supabaseAuthStorage,
     supabaseAuthStorageKey
   );
-  const storedSession = initialSession.session;
   // A persisted token can still be accepted by Auth while the Data API no
   // longer has a compatible signing key for it. Refresh before the money/order
   // boundary so PostgREST receives a token minted by the active signing key.
-  const checkoutAuth = await resolveCheckoutAuth(
-    supabase.auth,
-    storedSession,
-    undefined,
-    () => getCheckoutStoredSession(supabaseAuthStorage, supabaseAuthStorageKey)
-  );
-  const { session } = checkoutAuth;
+  const { outcome: authOutcome, storedSession } =
+    await resolveCheckoutOrderAuth({
+      auth: supabase.auth,
+      expectedOwner: options?.expectedOwner,
+      initialStoredSession: initialSession.session,
+      readCurrentStoredSession: () =>
+        getCheckoutStoredSession(supabaseAuthStorage, supabaseAuthStorageKey),
+    });
+  const { session } = authOutcome.result;
   const {
     data: { user },
     error: authError,
   } =
-    checkoutAuth.canValidateUser && session?.access_token
+    authOutcome.result.canValidateUser && session?.access_token
       ? await validateCheckoutUser(supabase.auth, session.access_token)
       : { data: { user: null }, error: null };
 
@@ -170,7 +174,7 @@ export async function createOrder(
     const authPartition = await resolveCheckoutAuthPartition(
       effectiveCheckoutGeneration,
       storedSession?.user?.id,
-      { sessionReadInconclusive: initialSession.timedOut }
+      { sessionReadInconclusive: initialSession.timedOut && !storedSession }
     );
     const idempotencyKey =
       validatedRequest.idempotency_key ??
@@ -188,11 +192,20 @@ export async function createOrder(
       supabaseAuthStorage,
       supabaseAuthStorageKey
     );
-    assertQueuedCreateOrderSendOwner(options?.expectedOwner, {
-      resolvedUserIds: [user?.id, session?.user?.id],
-      storageReadInconclusive: sendSession.timedOut,
-      storageUserId: sendSession.session?.user?.id,
-    });
+    if (options?.queuedReplay === true) {
+      assertQueuedCreateOrderSendOwner(options?.expectedOwner, {
+        resolvedUserIds: [user?.id, session?.user?.id],
+        storageReadInconclusive: sendSession.timedOut,
+        storageUserId: sendSession.session?.user?.id,
+      });
+    } else {
+      assertLiveCheckoutSendOwner(options?.expectedOwner, {
+        authFailureReason: authOutcome.failureReason,
+        resolvedUserIds: [user?.id, session?.user?.id],
+        storageReadInconclusive: sendSession.timedOut,
+        storageUserId: sendSession.session?.user?.id,
+      });
+    }
 
     log.info('Submitting order request', {
       apiUrl: API_URL,
@@ -219,7 +232,7 @@ export async function createOrder(
           'Content-Type': 'application/json',
           'Idempotency-Key': idempotencyKey,
           ...(cartProof ? { 'x-cart-proof': cartProof } : {}),
-          ...checkoutAuth.authorizationHeaders,
+          ...authOutcome.result.authorizationHeaders,
         },
         body: JSON.stringify(orderPayload),
       },

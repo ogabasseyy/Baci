@@ -20,7 +20,7 @@ import {
   returnToEmailFromAuthStep,
   validateLoginEmailInput,
 } from './login-screen-controller.helpers';
-import { runLoginSocialSignIn } from './login-social-sign-in';
+import { createLoginSocialSignInHandler } from './login-social-sign-in';
 import { useLoginAuthStore } from './use-login-auth-store';
 import { useLoginEmailHintGuidance } from './use-login-email-hint-guidance';
 import { useLoginHardwareBackHandler } from './useLoginHardwareBackHandler';
@@ -33,10 +33,12 @@ export function useLoginScreenController() {
   const {
     email: emailParam,
     mode,
+    reauth,
     returnTo,
   } = useLocalSearchParams<{
     email?: string;
     mode?: string;
+    reauth?: string;
     returnTo?: string;
   }>();
   const resumeReturnTo = returnTo ?? null;
@@ -83,10 +85,10 @@ export function useLoginScreenController() {
   }, []);
 
   useEffect(() => {
-    if (isInitialized && user) {
+    if (isInitialized && user && reauth !== '1') {
       dismissAuthenticatedLogin(returnTo);
     }
-  }, [isInitialized, user, returnTo]);
+  }, [isInitialized, user, reauth, returnTo]);
 
   const emailHintGuidance = useLoginEmailHintGuidance({
     currentEmail: email,
@@ -238,25 +240,23 @@ export function useLoginScreenController() {
     step,
   });
 
-  const handleGoogleSignIn = async () => {
-    await runLoginSocialSignIn({
-      errorMessage: 'Failed to sign in with Google',
-      loading: setIsGoogleLoading,
-      log,
-      provider: 'Google',
-      signIn: signInWithGoogle,
-    });
-  };
-
-  const handleAppleSignIn = async () => {
-    await runLoginSocialSignIn({
-      errorMessage: 'Failed to sign in with Apple',
-      loading: setIsAppleLoading,
-      log,
-      provider: 'Apple',
-      signIn: signInWithApple,
-    });
-  };
+  const onReauthSuccess = reauth === '1' ? dismissAndNavigate : undefined;
+  const handleGoogleSignIn = createLoginSocialSignInHandler({
+    errorMessage: 'Failed to sign in with Google',
+    loading: setIsGoogleLoading,
+    log,
+    onSuccess: onReauthSuccess,
+    provider: 'Google',
+    signIn: signInWithGoogle,
+  });
+  const handleAppleSignIn = createLoginSocialSignInHandler({
+    errorMessage: 'Failed to sign in with Apple',
+    loading: setIsAppleLoading,
+    log,
+    onSuccess: onReauthSuccess,
+    provider: 'Apple',
+    signIn: signInWithApple,
+  });
 
   return {
     authMethod,

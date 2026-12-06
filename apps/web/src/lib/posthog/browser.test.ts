@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => {
   const posthogStopSessionRecording = vi.fn();
   const posthogSessionRecordingStarted = vi.fn(() => false);
   const webVitalsStartIfEnabled = vi.fn();
+  const scrollResetContext = vi.fn(() => ({ maxScrollY: 10 }));
+  const scrollStartMeasuring = vi.fn();
   const buildPostHogClientConfig = vi.fn(
     (
       _env: unknown,
@@ -33,6 +35,10 @@ const mocks = vi.hoisted(() => {
     captureException: posthogCaptureException,
     init: posthogInit,
     reloadFeatureFlags: posthogReloadFeatureFlags,
+    scrollManager: {
+      resetContext: scrollResetContext,
+      startMeasuringScrollPosition: scrollStartMeasuring,
+    },
     sessionRecordingStarted: posthogSessionRecordingStarted,
     set_config: posthogSetConfig,
     startSessionRecording: posthogStartSessionRecording,
@@ -58,6 +64,8 @@ const mocks = vi.hoisted(() => {
     posthogSetConfig,
     posthogStartSessionRecording,
     posthogStopSessionRecording,
+    scrollResetContext,
+    scrollStartMeasuring,
     webVitalsStartIfEnabled,
   };
 });
@@ -105,6 +113,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   mocks.posthogClient.__loaded = false;
+  mocks.posthogClient.scrollManager.resetContext = mocks.scrollResetContext;
+  mocks.posthogClient.scrollManager.startMeasuringScrollPosition =
+    mocks.scrollStartMeasuring;
   vi.clearAllMocks();
   vi.resetModules();
 });
@@ -966,5 +977,43 @@ describe('capturePostHogWebVitals', () => {
     });
 
     expect(mocks.posthogCapture).not.toHaveBeenCalled();
+  });
+
+  it('disables PostHog scrollManager geometry reflows on init and loaded callback', async () => {
+    mocks.buildPostHogClientConfig.mockImplementationOnce(() => ({
+      advanced_disable_flags: false,
+      api_host: '/baci-relay',
+      capture_heatmaps: false,
+      disable_scroll_properties: true,
+      loaded: mocks.clientConfigLoaded,
+    }));
+    const { initializePostHogBrowser } = await importBrowserInitializer();
+
+    initializePostHogBrowser({
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    });
+
+    expect(mocks.posthogInit).toHaveBeenCalledWith(
+      'ph_project_token',
+      expect.objectContaining({
+        disable_scroll_properties: true,
+      })
+    );
+    expect(mocks.posthogClient.scrollManager.resetContext()).toBeUndefined();
+    expect(
+      mocks.posthogClient.scrollManager.startMeasuringScrollPosition()
+    ).toBeUndefined();
+    expect(mocks.scrollResetContext).not.toHaveBeenCalled();
+    expect(mocks.scrollStartMeasuring).not.toHaveBeenCalled();
+
+    // Restore original spies before verifying the loaded callback re-applies
+    // the guard cleanly too.
+    mocks.posthogClient.scrollManager.resetContext = mocks.scrollResetContext;
+    mocks.posthogClient.scrollManager.startMeasuringScrollPosition =
+      mocks.scrollStartMeasuring;
+    loadPostHogClient();
+
+    expect(mocks.posthogClient.scrollManager.resetContext()).toBeUndefined();
+    expect(mocks.scrollResetContext).not.toHaveBeenCalled();
   });
 });

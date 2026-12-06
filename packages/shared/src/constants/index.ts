@@ -4,6 +4,7 @@ export * from './countries';
 export * from './has-bank-card-offer-reference-prefix';
 export * from './media-cdn';
 export * from './merchant-countries';
+export * from './negotiation-counter-amount';
 export * from './order-status';
 export * from './quiz';
 export * from './shipping-providers';

@@ -1,5 +1,6 @@
 import {
   areLocationStateLabelsEquivalent,
+  type ProformaInvoiceDueDays,
   parseMerchantRateQuoteId,
 } from '@baci/shared/lib';
 import {
@@ -29,6 +30,7 @@ export interface CheckoutSnapshot {
 interface BuildOrderRequestParams {
   address: ShippingAddressInput;
   billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -177,6 +179,7 @@ export function mapCartItemsToOrderItems(
 export function buildCheckoutOrderRequest({
   address,
   billingCompanyName,
+  invoiceDueDays,
   customerEmail,
   customerName,
   customerPhone,
@@ -218,6 +221,10 @@ export function buildCheckoutOrderRequest({
 
   const trimmedBillingCompanyName =
     paymentMethodForOrder === 'invoice' ? billingCompanyName?.trim() || '' : '';
+  const invoiceDueDaysForOrder =
+    paymentMethodForOrder === 'invoice' && invoiceDueDays !== undefined
+      ? invoiceDueDays
+      : undefined;
 
   return {
     customer_email: customerEmail,
@@ -225,6 +232,9 @@ export function buildCheckoutOrderRequest({
     customer_phone: customerPhone,
     ...(trimmedBillingCompanyName
       ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
+    ...(invoiceDueDaysForOrder !== undefined
+      ? { invoice_due_days: invoiceDueDaysForOrder }
       : {}),
     items: mapCartItemsToOrderItems(itemsSnapshot, sharedCartBinding),
     ...(sharedCartBinding ? { shared_cart: sharedCartBinding } : {}),

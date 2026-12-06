@@ -1,8 +1,10 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { Text, TextInput, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type Colors from '@/constants/Colors';
 import { BRAND } from '@/constants/Colors';
 import { formatPrice } from '@/stores/cart-store';
+import { ProformaInvoiceFields } from './ProformaInvoiceFields';
 import { paymentMethodSelectorStyles as styles } from './styles';
 import {
   BNPL_MAX_AMOUNT,
@@ -18,8 +20,10 @@ interface PaymentMethodStatusPanelsProps {
   billingCompanyName?: string;
   colors: ThemeColors;
   hasValidTotal: boolean;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   isBNPLEligible: boolean;
   onBillingCompanyNameChange?: (value: string) => void;
+  onInvoiceDueDaysChange?: (value: ProformaInvoiceDueDays) => void;
   orderTotal: number;
   selectedMethod: PaymentMethodType;
   selectedTab: PaymentTab;
@@ -34,8 +38,10 @@ export function PaymentMethodStatusPanels({
   billingCompanyName = '',
   colors,
   hasValidTotal,
+  invoiceDueDays,
   isBNPLEligible,
   onBillingCompanyNameChange,
+  onInvoiceDueDaysChange,
   orderTotal,
   selectedMethod,
   selectedTab,
@@ -162,46 +168,15 @@ export function PaymentMethodStatusPanels({
         </View>
       ) : null}
 
-      {selectedMethod === 'invoice' && onBillingCompanyNameChange ? (
-        <View style={styles.invoiceCompanyContainer}>
-          <Text style={[styles.invoiceCompanyLabel, { color: colors.text }]}>
-            Company Name{' '}
-            <Text
-              style={[
-                styles.invoiceCompanyOptional,
-                { color: colors.textSecondary },
-              ]}
-            >
-              (Optional)
-            </Text>
-          </Text>
-          <TextInput
-            accessibilityLabel="Company Name (Optional)"
-            autoCapitalize="words"
-            autoComplete="organization"
-            maxLength={200}
-            onChangeText={onBillingCompanyNameChange}
-            placeholder="e.g. Acme Corporation Ltd"
-            placeholderTextColor={colors.placeholder}
-            returnKeyType="done"
-            style={[
-              styles.invoiceCompanyInput,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                color: colors.text,
-              },
-            ]}
-            testID="invoice-billing-company-name-input"
-            value={billingCompanyName}
-          />
-          <Text
-            style={[styles.invoiceCompanyHint, { color: colors.textSecondary }]}
-          >
-            Shown on your proforma invoice above your name for company or
-            procurement billing.
-          </Text>
-        </View>
+      {selectedMethod === 'invoice' &&
+      (onBillingCompanyNameChange || onInvoiceDueDaysChange) ? (
+        <ProformaInvoiceFields
+          billingCompanyName={billingCompanyName}
+          colors={colors}
+          invoiceDueDays={invoiceDueDays}
+          onBillingCompanyNameChange={onBillingCompanyNameChange}
+          onInvoiceDueDaysChange={onInvoiceDueDaysChange}
+        />
       ) : null}
     </>
   );

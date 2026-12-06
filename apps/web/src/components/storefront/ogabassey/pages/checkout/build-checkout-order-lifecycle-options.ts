@@ -1,3 +1,4 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared';
 import type { CheckoutOrderLifecycleOptions } from './handlers/checkout-order-lifecycle';
 import type { PrepareCheckoutOrderSubmissionResult } from './prepare-checkout-order-submission';
 import type { CartItem } from '@/hooks/cart';
@@ -26,6 +27,7 @@ interface CheckoutOrderState {
   newsletterOptIn: boolean;
   paymentMethod: PaymentMethod;
   billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   bankCardOffer?: BankCardOfferSelection;
   recoverSavedOffer?: boolean;
   total: number;
@@ -133,6 +135,7 @@ export function buildCheckoutOrderLifecycleOptions({
         items: identity.items,
         paymentMethod: identity.normalizedPaymentMethod,
         billingCompanyName: state.billingCompanyName,
+        invoiceDueDays: state.invoiceDueDays,
         bankCardOffer: state.bankCardOffer,
         acceptsMarketing: state.newsletterOptIn,
         customer: {

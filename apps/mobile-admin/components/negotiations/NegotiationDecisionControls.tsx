@@ -41,6 +41,7 @@ export function NegotiationDecisionControls({
   const [counterAmount, setCounterAmount] = useState('');
   const [showCounter, setShowCounter] = useState(false);
   const amountText = counterAmount.trim();
+  const ungroupedAmountText = amountText.replace(/[ ,]/g, '');
   // A single comma before three digits may be a group separator or an
   // over-precision decimal. Require the merchant to disambiguate it.
   const ambiguousComma = /^[\d ]+,\d{3}$/.test(amountText);
@@ -53,16 +54,18 @@ export function NegotiationDecisionControls({
   const amount = Number(
     decimalComma
       ? amountText.replace(/[. ]/g, '').replace(',', '.')
-      : amountText.replace(/[ ,]/g, '')
+      : ungroupedAmountText
   );
+  const amountWithinLimits =
+    amount > 0 && amount <= negotiationCounterAmountLimits.maxAmount;
+  const canUseWholeAmount = ambiguousComma && amountWithinLimits;
   const fractionLength = amountText.split('.')[1]?.length ?? 0;
   const validAmount =
     !ambiguousComma &&
     (decimalComma ||
       (decimalPoint &&
         fractionLength <= negotiationCounterAmountLimits.fractionDigits)) &&
-    amount > 0 &&
-    amount <= negotiationCounterAmountLimits.maxAmount;
+    amountWithinLimits;
   if (status !== 'pending') {
     return (
       <View style={{ gap: 8 }}>
@@ -146,10 +149,20 @@ export function NegotiationDecisionControls({
                   accessibilityLiveRegion="polite"
                   style={{ color: colors.error }}
                 >
-                  {ambiguousComma
-                    ? 'For whole amounts, enter the digits without commas.'
+                  {canUseWholeAmount
+                    ? 'Confirm the whole amount or enter up to two decimal places.'
                     : `Enter a positive amount up to ${currency} ${negotiationCounterAmountLimits.maxAmount.toLocaleString('en-US')} with at most ${negotiationCounterAmountLimits.fractionDigits} decimal places.`}
                 </Text>
+              ) : null}
+              {canUseWholeAmount && !actionsDisabled ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setCounterAmount(ungroupedAmountText)}
+                >
+                  <Text style={{ color: colors.primary, paddingVertical: 12 }}>
+                    Use {currency} {ungroupedAmountText} as a whole amount
+                  </Text>
+                </Pressable>
               ) : null}
               <Text style={{ color: colors.textSecondary }}>
                 The customer will receive a push notification or email when

@@ -34,6 +34,8 @@ function jsonError(error: string, status: number, code?: string) {
   return NextResponse.json({ error, ...(code ? { code } : {}) }, { status });
 }
 
+class InvalidSavedNegotiationError extends Error {}
+
 function notifyResolvedNegotiation({
   accessMerchantId,
   negotiation,
@@ -47,14 +49,16 @@ function notifyResolvedNegotiation({
     negotiationStatus !== 'rejected' &&
     negotiationStatus !== 'countered'
   ) {
-    throw new Error('Negotiation has not been resolved yet');
+    throw new InvalidSavedNegotiationError(
+      'Negotiation has not been resolved yet'
+    );
   }
   const resolvedStatus: 'accepted' | 'rejected' | 'countered' =
     negotiationStatus;
 
   const negotiationType = negotiation.type;
   if (negotiationType !== 'single' && negotiationType !== 'total') {
-    throw new Error('Invalid negotiation type');
+    throw new InvalidSavedNegotiationError('Invalid negotiation type');
   }
   const resolvedType: 'single' | 'total' = negotiationType;
 
@@ -63,7 +67,9 @@ function notifyResolvedNegotiation({
     negotiationStatus === 'countered' &&
     !negotiationCounterAmount.safeParse(savedCounterAmount).success
   ) {
-    throw new Error('Missing or invalid saved counter offer amount');
+    throw new InvalidSavedNegotiationError(
+      'Missing or invalid saved counter offer amount'
+    );
   }
   const itemName = negotiation.item_info?.name ?? null;
   const savedOfferedPrice = Number(negotiation.offered_price);
@@ -242,6 +248,14 @@ export async function POST(request: NextRequest) {
         'Failed to notify the customer and restore request state. Please refresh before retrying.',
         500,
         'rollback_failed'
+      );
+    }
+
+    if (error instanceof InvalidSavedNegotiationError) {
+      return jsonError(
+        'The saved negotiation data was invalid. Please refresh the request.',
+        422,
+        'invalid_saved_negotiation'
       );
     }
 

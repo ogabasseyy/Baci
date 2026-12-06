@@ -101,8 +101,17 @@ describe('NegotiationDecisionControls', () => {
       screen.getByRole('button', { name: 'Send Counter Offer' })
     ).toBeDisabled();
     expect(
-      screen.getByText('For whole amounts, enter the digits without commas.')
+      screen.getByText(
+        'Confirm the whole amount or enter up to two decimal places.'
+      )
     ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Use NGN 1234 as a whole amount' })
+    );
+    expect(input).toHaveValue('1234');
+    expect(
+      screen.getByRole('button', { name: 'Send Counter Offer' })
+    ).toBeEnabled();
     expect(onCounterOffer).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: validInput } });
     fireEvent.click(screen.getByRole('button', { name: 'Send Counter Offer' }));

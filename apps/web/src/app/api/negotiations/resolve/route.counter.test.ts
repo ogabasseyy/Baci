@@ -228,7 +228,7 @@ describe('POST /api/negotiations/resolve counter', () => {
     expect(updateCalls[1].eq).toContainEqual(['counter_offer', 6000]);
   });
 
-  it('rolls back and skips notifications if the saved counter amount is missing', async () => {
+  it('rolls back and reports invalid data if the saved counter amount is missing', async () => {
     await setupAuth({
       authenticated: true,
       hasAccess: true,
@@ -254,7 +254,10 @@ describe('POST /api/negotiations/resolve counter', () => {
     const response = await POST(
       createRequest({ ...validBody, status: 'countered', counterOffer: 6000 })
     );
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      code: 'invalid_saved_negotiation',
+    });
     expect(mockNotifyGuestNegotiationResponseByEmail).not.toHaveBeenCalled();
     expect(mockNotifyNegotiationResponse).not.toHaveBeenCalled();
     expect(updateCalls[1].payload).toEqual({

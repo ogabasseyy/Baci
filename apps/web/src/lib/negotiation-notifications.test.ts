@@ -253,15 +253,15 @@ describe('counter offer notifications', () => {
       'countered',
       'n1',
       'Samsung Galaxy S21',
-      220000
+      220000.5
     );
     expect(mockNotifyCustomer).toHaveBeenCalledWith(
       'customer-1',
       '🤝 New Counter Offer',
-      expect.stringContaining('220,000'),
+      expect.stringContaining('220,000.50'),
       expect.objectContaining({
         status: 'countered',
-        counter_offer: 220000,
+        counter_offer: 220000.5,
         negotiation_id: 'n1',
       }),
       'orders',
@@ -284,13 +284,15 @@ describe('counter offer notifications', () => {
       negotiationId: 'n1',
       negotiationType: 'single',
       status: 'countered',
-      acceptedPrice: 220000,
+      acceptedPrice: 220000.5,
       itemName: '<Samsung>',
     });
     expect(mockSendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         subject: 'You received a counter offer',
-        textContent: expect.stringMatching(/220,000[\s\S]*submit a new offer/),
+        textContent: expect.stringMatching(
+          /220,000\.50[\s\S]*submit a new offer/
+        ),
         htmlContent: expect.stringContaining('&lt;Samsung&gt;'),
       })
     );

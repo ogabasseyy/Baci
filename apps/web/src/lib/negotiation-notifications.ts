@@ -4,6 +4,7 @@
  * Extracted from expo-push.ts to respect the one-utility-per-file convention.
  */
 
+import { formatMoney } from '@baci/shared/money';
 import {
   formatCurrency,
   type NotificationSendResult,
@@ -69,7 +70,10 @@ function formatCounterAmount(amount: number | null | undefined) {
   if (amount == null || !Number.isFinite(amount) || amount <= 0) {
     throw new Error('A positive counter offer amount is required');
   }
-  return formatCurrency(amount);
+  return formatMoney(amount, 'NGN', {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 /**

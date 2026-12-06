@@ -25,6 +25,14 @@ describe('buildSantaWishOfferReply', () => {
     'I can give you the phone for ninety thousand.',
     'How about two hundred thousand?',
     'Xiaomi 14 for 950?',
+    'I can do nine hundred and fifty.',
+    'Nine hundred and fifty.',
+    'How about five hundred?',
+    'I can do ninety-five.',
+    'Maybe eighty five?',
+    'Would you take fifty?',
+    'My final would be nine hundred today.',
+    'Price is twelve.',
   ])('does not surface the unverified short proposal %s', (reply) => {
     const result = buildSantaWishOfferReply(
       { reply, offers: [], dropped: false },
@@ -50,6 +58,10 @@ describe('buildSantaWishOfferReply', () => {
     'Offers stay valid for 24 hours!',
     'Looking at the Redmi Note 13 or Infinix Hot 40?',
     'It has a 5000 mAh battery and 120 Hz display.',
+    'Maybe two devices?',
+    'Offers stay valid for twenty-four hours!',
+    'Tell me which one you prefer.',
+    'How about that one?',
   ])('keeps the non-price follow-up %s', (reply) => {
     const result = buildSantaWishOfferReply(
       { reply, offers: [], dropped: false },

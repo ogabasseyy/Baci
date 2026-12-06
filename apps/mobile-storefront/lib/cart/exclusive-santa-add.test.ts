@@ -1,14 +1,10 @@
 import type { CartSnapshot } from '@baci/shared/cart';
 import {
   acceptExclusiveSantaAdd,
-  buildExclusiveOfferRecoveryMeta,
-  buildSantaCleanupRecoveryMeta,
-  createExclusiveAddTracker,
   type ExclusiveSantaAddOffer,
-  extractPersistedExclusiveAdd,
-  extractPersistedSantaCleanup,
   isTransientCleanupError,
   MAX_CLEANUP_CONFLICT_RETRIES,
+  reconcileExpiredExclusiveAdd,
 } from './exclusive-santa-add';
 import { NativeCartError } from './shared-cart-client';
 
@@ -23,6 +19,7 @@ const before = {
 
 const offer: ExclusiveSantaAddOffer = {
   currency: 'NGN',
+  expiresAt: '2099-01-01T00:00:00.000Z',
   item: {
     product_id: 'offered',
     slug: 'phone',
@@ -66,24 +63,57 @@ describe('isTransientCleanupError', () => {
   });
 });
 
-describe('createExclusiveAddTracker', () => {
-  it('consumes matching operation ids once and ignores non-matching ids', () => {
-    const tracker = createExclusiveAddTracker();
-    tracker.track('op-1', offer, before);
-    expect(tracker.consume('op-other')).toBeNull();
-    expect(tracker.consume('op-1')).toEqual({
-      operationId: 'op-1',
-      offer,
-      before,
-    });
-    expect(tracker.consume('op-1')).toBeNull();
+describe('reconcileExpiredExclusiveAdd', () => {
+  const meta = {
+    productId: 'offered',
+    currency: 'NGN',
+    catalogUnitPriceMinor: 10_000_000,
+    offeredUnitPriceMinor: 9_800_000,
+    discounted: true,
+    beforeLineIds: ['line-1'],
+    expiresAt: '2020-01-01T00:00:00.000Z',
+  };
+  const fence = {
+    cartId: 'cart-1',
+    merchantId: 'merchant-1',
+    version: 3,
+    lineIds: ['line-1'],
+    hasProduct: false,
+  };
+
+  it('returns true when an already-committed line matches the offer', async () => {
+    const accepted = {
+      ...before,
+      version: 4,
+      lines: [
+        ...before.lines,
+        {
+          id: 'offer-line',
+          item: { productId: 'offered' },
+          quantity: 1,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 9_800_000,
+          lineTotalMinor: 9_800_000,
+          negotiatedUnitPriceMinor: 9_800_000,
+          negotiationStatus: 'accepted',
+        },
+      ],
+    } as unknown as CartSnapshot;
+    const deps = makeDeps({ getSnapshot: () => accepted });
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, meta, fence)
+    ).resolves.toBe(true);
+    expect(deps.refresh).toHaveBeenCalledTimes(1);
+    expect(deps.coordinator.command).not.toHaveBeenCalled();
   });
 
-  it('clears matching operation ids without clearing newer operations', () => {
-    const tracker = createExclusiveAddTracker();
-    tracker.track('op-1', offer, before);
-    tracker.clear('op-other');
-    expect(tracker.consume('op-1')).not.toBeNull();
+  it('rejects with invalid_item when uncommitted on expiry', async () => {
+    const deps = makeDeps({ getSnapshot: () => before });
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, meta, fence)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(deps.refresh).toHaveBeenCalledTimes(1);
+    expect(deps.coordinator.command).not.toHaveBeenCalled();
   });
 });
 
@@ -145,139 +175,6 @@ describe('acceptExclusiveSantaAdd', () => {
     ).rejects.toMatchObject({ code: 'invalid_item' });
 
     expect(deps.accept).toHaveBeenCalledWith(restored);
-  });
-});
-
-describe('persisted exclusive recovery metadata helpers', () => {
-  const validCartId = '22222222-2222-4222-8222-222222222222';
-  const validProductId = '44444444-4444-4444-8444-444444444444';
-
-  it('builds recovery metadata and extracts a validated cold-start fence', () => {
-    const meta = buildExclusiveOfferRecoveryMeta(
-      { ...offer, item: { ...offer.item, product_id: validProductId } },
-      before
-    );
-    expect(meta).toEqual({
-      productId: validProductId,
-      currency: 'NGN',
-      catalogUnitPriceMinor: 10_000_000,
-      offeredUnitPriceMinor: 9_800_000,
-      discounted: true,
-      beforeLineIds: ['line-1'],
-    });
-    expect(
-      extractPersistedExclusiveAdd(
-        {
-          kind: 'command',
-          cartId: validCartId,
-          input: {
-            operationId: 'op-1',
-            expectedVersion: 3,
-            command: {
-              type: 'add',
-              item: { productId: validProductId },
-              quantity: 1,
-            },
-          },
-          exclusiveOffer: meta,
-        },
-        'merchant-1'
-      )
-    ).toEqual({
-      meta,
-      before: {
-        cartId: validCartId,
-        merchantId: 'merchant-1',
-        version: 3,
-        lineIds: ['line-1'],
-        hasProduct: false,
-      },
-    });
-  });
-
-  it('returns null for non-exclusive or malformed pending bodies', () => {
-    expect(extractPersistedExclusiveAdd(null, 'merchant-1')).toBeNull();
-    expect(
-      extractPersistedExclusiveAdd(
-        {
-          kind: 'command',
-          cartId: validCartId,
-          input: {
-            operationId: 'op-1',
-            expectedVersion: 3,
-            command: { type: 'clear' },
-          },
-        },
-        'merchant-1'
-      )
-    ).toBeNull();
-  });
-
-  it('builds and extracts santaCleanup recovery metadata and rejects non-remove bodies', () => {
-    const validMerchantId = '11111111-1111-4111-8111-111111111111';
-    const receiptLine = {
-      id: 'offer-line',
-      item: { productId: validProductId },
-      quantity: 1,
-      catalogUnitPriceMinor: 10_000_000,
-      unitPriceMinor: 10_000_000,
-      lineTotalMinor: 10_000_000,
-      negotiatedUnitPriceMinor: 9_800_000,
-      negotiationStatus: 'pending' as const,
-    };
-    const receiptSnapshot = {
-      ...before,
-      merchantId: validMerchantId,
-      cartId: validCartId,
-      version: 4,
-      lines: [...before.lines, receiptLine],
-    } as unknown as CartSnapshot;
-
-    const cleanupMeta = buildSantaCleanupRecoveryMeta(
-      receiptSnapshot,
-      receiptLine
-    );
-    expect(cleanupMeta).toEqual({
-      merchantId: validMerchantId,
-      currency: 'NGN',
-      line: receiptLine,
-    });
-
-    expect(
-      extractPersistedSantaCleanup({
-        kind: 'command',
-        cartId: validCartId,
-        input: {
-          operationId: 'op-rm',
-          expectedVersion: 4,
-          command: { type: 'remove', lineId: 'offer-line' },
-        },
-        santaCleanup: cleanupMeta,
-      })
-    ).toMatchObject({
-      cartId: validCartId,
-      expectedVersion: 4,
-      line: receiptLine,
-      receipt: {
-        cartId: validCartId,
-        merchantId: validMerchantId,
-        version: 4,
-        currency: 'NGN',
-      },
-    });
-
-    expect(
-      extractPersistedSantaCleanup({
-        kind: 'command',
-        cartId: validCartId,
-        input: {
-          operationId: 'op-rm',
-          expectedVersion: 4,
-          command: { type: 'clear' },
-        },
-        santaCleanup: cleanupMeta,
-      })
-    ).toBeNull();
   });
 });
 

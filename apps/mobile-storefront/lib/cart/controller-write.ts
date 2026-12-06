@@ -13,8 +13,10 @@ import {
   createExclusiveAddTracker,
   extractPersistedExclusiveAdd,
   extractPersistedSantaCleanup,
+  isExclusiveOfferExpired,
   isTransientCleanupError,
   MAX_TRANSIENT_CLEANUP_RETRIES,
+  reconcileExpiredExclusiveAdd,
   resumeSantaCleanupAfterConflict,
 } from './exclusive-santa-add';
 import { planNativeLegacyMerge } from './legacy-merge';
@@ -85,26 +87,37 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
     pending: Pick<PendingCartRequest, 'operationId' | 'body'>,
     fallbackAccept: (next: CartSnapshot) => Promise<void>
   ): Promise<boolean> {
-    let recovered: CartSnapshot | null;
     try {
-      recovered = await deps.coordinator.recover();
+      const recovered = await deps.coordinator.recover();
+      if (!recovered) return false;
+      await acceptRecovered(pending, recovered, fallbackAccept);
+      return true;
     } catch (error) {
-      if (
-        error instanceof NativeCartError &&
-        !error.indeterminate &&
-        error.code === 'version_conflict'
-      ) {
-        const persistedCleanup = extractPersistedSantaCleanup(pending.body);
-        if (persistedCleanup) {
-          await resumeSantaCleanupAfterConflict(deps, persistedCleanup, error);
-          return true;
+      if (!(error instanceof NativeCartError) || error.indeterminate) {
+        throw error;
+      }
+      if (error.code === 'version_conflict') {
+        const cleanup = extractPersistedSantaCleanup(pending.body);
+        if (!cleanup) throw error;
+        await resumeSantaCleanupAfterConflict(deps, cleanup, error);
+        return true;
+      }
+      if (error.code === 'invalid_item') {
+        const add = extractPersistedExclusiveAdd(
+          pending.body,
+          deps.merchantId ?? ''
+        );
+        if (add && isExclusiveOfferExpired(add.meta.expiresAt)) {
+          exclusiveAddTracker.clear(pending.operationId);
+          return !(await reconcileExpiredExclusiveAdd(
+            deps,
+            add.meta,
+            add.before
+          ));
         }
       }
       throw error;
     }
-    if (!recovered) return false;
-    await acceptRecovered(pending, recovered, fallbackAccept);
-    return true;
   }
 
   async function write(action: SharedCartWrite): Promise<void> {
@@ -133,13 +146,8 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
           );
           return;
         } catch (error) {
-          // A bound order already completed this cart server-side, so
-          // clearing it is rejected as locked. Retire the finished
-          // generation locally instead of failing the checkout that
-          // just succeeded; the next write starts a fresh session. The
-          // lock alone does not prove that outcome — carts in checkout
-          // are locked too — so only swallow it once the refreshed cart
-          // is actually terminal.
+          // Cart-locked on clear may follow a just-completed order or an active
+          // checkout hold; swallow only once refreshed state confirms terminal.
           if (
             error instanceof NativeCartError &&
             error.code === 'cart_locked'
@@ -164,12 +172,22 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
     }
     const exclusiveAdd =
       action.type === 'add' && action.exclusiveOffer
-        ? { item: action.item, currency: action.exclusiveOffer.currency }
+        ? {
+            item: action.item,
+            currency: action.exclusiveOffer.currency,
+            expiresAt: action.exclusiveOffer.expiresAt,
+          }
         : undefined;
     let conflictAttempt = 0;
     let transientAttempt = 0;
     let recoveringPending = false;
     let activeOpId: string | null = null;
+    const clearTracked = () => {
+      if (activeOpId) {
+        exclusiveAddTracker.clear(activeOpId);
+        activeOpId = null;
+      }
+    };
     for (;;) {
       let next: CartSnapshot | null | undefined;
       try {
@@ -211,10 +229,7 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
           }
           throw error;
         }
-        if (activeOpId) {
-          exclusiveAddTracker.clear(activeOpId);
-          activeOpId = null;
-        }
+        clearTracked();
         if (
           conflictAttempt > 0 ||
           !(error instanceof NativeCartError) ||
@@ -228,10 +243,7 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         current = await deps.ensureCart();
         continue;
       }
-      if (activeOpId) {
-        exclusiveAddTracker.clear(activeOpId);
-        activeOpId = null;
-      }
+      clearTracked();
       // Cleanup has its own version fence. A cleanup failure must never
       // retry the original add.
       if (exclusiveAdd) {

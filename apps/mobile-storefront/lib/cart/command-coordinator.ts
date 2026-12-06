@@ -107,6 +107,14 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
     const body = parsed.data;
     if (body.kind === 'account') return transmitAccount(request, body);
     await assertActor(request.actor);
+    if (
+      body.kind === 'command' &&
+      body.exclusiveOffer &&
+      !(Date.parse(body.exclusiveOffer.expiresAt) > Date.now())
+    ) {
+      await receipts.clear(options.merchantId, request.operationId);
+      throw new NativeCartError('invalid_item');
+    }
     let result: Awaited<ReturnType<NativeCartClient['command']>> | undefined;
     try {
       result =

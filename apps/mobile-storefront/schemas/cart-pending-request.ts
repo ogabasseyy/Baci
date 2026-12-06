@@ -107,6 +107,10 @@ export const exclusiveOfferRecoverySchema = z.object({
   offeredUnitPriceMinor: z.number().int().nonnegative(),
   discounted: z.boolean(),
   beforeLineIds: z.array(z.string().min(1)).max(40),
+  expiresAt: z
+    .string()
+    .min(1)
+    .refine((value) => Number.isFinite(Date.parse(value))),
 });
 export type ExclusiveOfferRecoveryMeta = z.infer<
   typeof exclusiveOfferRecoverySchema

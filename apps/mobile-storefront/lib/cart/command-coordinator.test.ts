@@ -516,3 +516,44 @@ it('stages a remove command with santaCleanup metadata without transmitting', as
     })
   );
 });
+it('refuses to transmit an expired exclusiveOffer command on recover and enforces session check first', async () => {
+  const s = setup();
+  const productId = '44444444-4444-4444-8444-444444444444';
+  const expiredBody = {
+    kind: 'command',
+    cartId,
+    input: {
+      operationId: 'expired-santa',
+      expectedVersion: 1,
+      command: { type: 'add', item: { productId }, quantity: 1 },
+    },
+    exclusiveOffer: {
+      productId,
+      currency: 'NGN',
+      catalogUnitPriceMinor: 10_000_000,
+      offeredUnitPriceMinor: 9_800_000,
+      discounted: true,
+      beforeLineIds: [],
+      expiresAt: '2020-01-01T00:00:00.000Z',
+    },
+  };
+  s.receipts.read.mockResolvedValue({
+    actor: 'guest-a',
+    operationId: 'expired-santa',
+    body: expiredBody,
+  });
+
+  await expect(
+    createCartCommandCoordinator(s.options).recover()
+  ).rejects.toMatchObject({ code: 'invalid_item' });
+  expect(s.client.command).not.toHaveBeenCalled();
+  expect(s.receipts.clear).toHaveBeenCalledWith(merchantId, 'expired-santa');
+
+  s.receipts.clear.mockClear();
+  s.actor('guest-b');
+  await expect(
+    createCartCommandCoordinator(s.options).recover()
+  ).rejects.toMatchObject({ code: 'session_changed' });
+  expect(s.client.command).not.toHaveBeenCalled();
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+});

@@ -76,7 +76,7 @@ function makeColdStartController(
   return { client, controller, publish, receipts };
 }
 
-function persistedBody() {
+function persistedBody(expiresAt = '2099-01-01T00:00:00.000Z') {
   return {
     kind: 'command' as const,
     cartId,
@@ -98,6 +98,7 @@ function persistedBody() {
       offeredUnitPriceMinor: 9_800_000,
       discounted: true,
       beforeLineIds: ['line-1'],
+      expiresAt,
     },
   };
 }
@@ -370,6 +371,111 @@ it('retains retryable cleanup across >3 conflicts during exclusive add and settl
     cleanedV9,
     expect.objectContaining({
       items: [expect.objectContaining({ id: 'line-1', quantity: 5 })],
+    })
+  );
+});
+
+it('rejects an uncommitted expired exclusive Santa add on cold-start without transmitting', async () => {
+  const { client, controller, publish, receipts } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody('2020-01-01T00:00:00.000Z'),
+  });
+  client.read.mockResolvedValueOnce({ cart: baseSnapshot });
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+
+  expect(client.command).not.toHaveBeenCalled();
+  expect(receipts.clear).toHaveBeenCalledWith(merchant, 'cold-santa-add');
+  expect(publish).toHaveBeenLastCalledWith(
+    baseSnapshot,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1' })],
+    })
+  );
+});
+
+it('adopts a pre-committed verified exclusive Santa add even if the add window expired before restart', async () => {
+  const acceptedSnapshot = {
+    ...baseSnapshot,
+    version: 4,
+    lines: [
+      baseLine,
+      {
+        id: 'offer-line',
+        item: { productId: offeredProductId },
+        quantity: 1,
+        catalogUnitPriceMinor: 10_000_000,
+        unitPriceMinor: 9_800_000,
+        lineTotalMinor: 9_800_000,
+        negotiatedUnitPriceMinor: 9_800_000,
+        negotiationStatus: 'accepted' as const,
+      },
+    ],
+  };
+  const { client, controller, publish, receipts } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody('2020-01-01T00:00:00.000Z'),
+  });
+  client.read.mockResolvedValueOnce({ cart: acceptedSnapshot });
+
+  await controller.refresh();
+
+  expect(client.command).not.toHaveBeenCalled();
+  expect(receipts.clear).toHaveBeenCalledWith(merchant, 'cold-santa-add');
+  expect(publish).toHaveBeenLastCalledWith(
+    acceptedSnapshot,
+    expect.objectContaining({
+      items: expect.arrayContaining([
+        expect.objectContaining({ id: 'offer-line', negotiatedPrice: 98_000 }),
+      ]),
+    })
+  );
+});
+
+it('removes a pre-committed normalized Santa line without re-sending add when expired', async () => {
+  const normalizedSnapshot = {
+    ...baseSnapshot,
+    version: 4,
+    lines: [
+      baseLine,
+      {
+        id: 'offer-line',
+        item: { productId: offeredProductId },
+        quantity: 1,
+        catalogUnitPriceMinor: 10_000_000,
+        unitPriceMinor: 10_000_000,
+        lineTotalMinor: 10_000_000,
+        negotiatedUnitPriceMinor: 9_800_000,
+        negotiationStatus: 'pending' as const,
+      },
+    ],
+  };
+  const cleanedSnapshot = { ...baseSnapshot, version: 5, lines: [baseLine] };
+  const { client, controller, publish } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody('2020-01-01T00:00:00.000Z'),
+  });
+  client.read.mockResolvedValueOnce({ cart: normalizedSnapshot });
+  client.command.mockResolvedValueOnce({ cart: cleanedSnapshot });
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+
+  expect(client.command).toHaveBeenCalledTimes(1);
+  expect(client.command.mock.calls[0]?.[0]).toMatchObject({
+    expectedVersion: 4,
+    command: { type: 'remove', lineId: 'offer-line' },
+  });
+  expect(publish).toHaveBeenLastCalledWith(
+    cleanedSnapshot,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1' })],
     })
   );
 });

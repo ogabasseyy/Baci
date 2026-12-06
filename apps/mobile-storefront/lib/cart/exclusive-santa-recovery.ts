@@ -11,6 +11,7 @@ import type { CartItem } from '@/stores/cart-store.types';
 export interface ExclusiveSantaAddOffer {
   item: Omit<CartItem, 'id'>;
   currency: string;
+  expiresAt: string;
 }
 
 export interface ExclusiveSantaBeforeFence {
@@ -28,11 +29,51 @@ export interface PersistedSantaCleanup {
   line: CartLine;
 }
 
+export function isExclusiveOfferExpired(
+  expiresAt: string,
+  now = Date.now()
+): boolean {
+  return !(Date.parse(expiresAt) > now);
+}
+
+/** Tracks in-flight exclusive Santa adds so deferred recovery still enforces offer terms. */
+export function createExclusiveAddTracker() {
+  let pending: {
+    operationId: string;
+    offer: ExclusiveSantaAddOffer;
+    before: CartSnapshot;
+  } | null = null;
+
+  return {
+    track(
+      operationId: string,
+      offer: ExclusiveSantaAddOffer,
+      before: CartSnapshot
+    ) {
+      pending = { operationId, offer, before };
+    },
+    clear(operationId: string) {
+      if (pending?.operationId === operationId) {
+        pending = null;
+      }
+    },
+    consume(operationId: string) {
+      if (pending?.operationId !== operationId) return null;
+      const matched = pending;
+      pending = null;
+      return matched;
+    },
+  };
+}
+
 /** Builds durable recovery metadata persisted alongside an exclusive Santa add command. */
 export function buildExclusiveOfferRecoveryMeta(
   offer: ExclusiveSantaAddOffer,
   before: CartSnapshot
 ): ExclusiveOfferRecoveryMeta | null {
+  if (!Number.isFinite(Date.parse(offer.expiresAt))) {
+    return null;
+  }
   const catalogUnitPriceMinor = exactSantaMinorUnits(offer.item.price);
   const offeredUnitPriceMinor = exactSantaMinorUnits(
     offer.item.negotiatedPrice ?? offer.item.price
@@ -47,6 +88,7 @@ export function buildExclusiveOfferRecoveryMeta(
     offeredUnitPriceMinor,
     discounted: offer.item.negotiatedPrice !== undefined,
     beforeLineIds: before.lines.map((line) => line.id),
+    expiresAt: offer.expiresAt,
   };
 }
 

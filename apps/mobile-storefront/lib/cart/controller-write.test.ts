@@ -479,6 +479,7 @@ describe('createNativeCartWrite', () => {
           offeredUnitPriceMinor: 9_800_001,
           discounted: true,
           beforeLineIds: [],
+          expiresAt: expect.any(String),
         },
       }
     );
@@ -913,6 +914,7 @@ describe('createNativeCartWrite', () => {
           offeredUnitPriceMinor: 9_800_000,
           discounted: true,
           beforeLineIds: ['line-1'],
+          expiresAt: '2099-01-01T00:00:00.000Z',
         },
       },
     };

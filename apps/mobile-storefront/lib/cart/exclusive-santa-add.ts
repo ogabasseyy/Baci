@@ -8,10 +8,12 @@ import type { createCartCommandCoordinator } from './command-coordinator';
 import {
   buildExclusiveOfferRecoveryMeta,
   buildSantaCleanupRecoveryMeta,
+  createExclusiveAddTracker,
   type ExclusiveSantaAddOffer,
   type ExclusiveSantaBeforeFence,
   extractPersistedExclusiveAdd,
   extractPersistedSantaCleanup,
+  isExclusiveOfferExpired,
   type PersistedSantaCleanup,
 } from './exclusive-santa-recovery';
 import { NativeCartError } from './shared-cart-client';
@@ -19,10 +21,12 @@ import { NativeCartError } from './shared-cart-client';
 export {
   buildExclusiveOfferRecoveryMeta,
   buildSantaCleanupRecoveryMeta,
+  createExclusiveAddTracker,
   type ExclusiveSantaAddOffer,
   type ExclusiveSantaBeforeFence,
   extractPersistedExclusiveAdd,
   extractPersistedSantaCleanup,
+  isExclusiveOfferExpired,
   type PersistedSantaCleanup,
 };
 
@@ -51,36 +55,6 @@ export function isTransientCleanupError(error: unknown): boolean {
       error.code === 'temporarily_unavailable' ||
       error.code === 'rate_limited')
   );
-}
-
-/** Tracks in-flight exclusive Santa adds so deferred recovery still enforces offer terms. */
-export function createExclusiveAddTracker() {
-  let pending: {
-    operationId: string;
-    offer: ExclusiveSantaAddOffer;
-    before: CartSnapshot;
-  } | null = null;
-
-  return {
-    track(
-      operationId: string,
-      offer: ExclusiveSantaAddOffer,
-      before: CartSnapshot
-    ) {
-      pending = { operationId, offer, before };
-    },
-    clear(operationId: string) {
-      if (pending?.operationId === operationId) {
-        pending = null;
-      }
-    },
-    consume(operationId: string) {
-      if (pending?.operationId !== operationId) return null;
-      const matched = pending;
-      pending = null;
-      return matched;
-    },
-  };
 }
 
 function receiptMatchesExclusiveMeta(
@@ -221,6 +195,30 @@ async function runSantaCleanupLoop(
     }
     return;
   }
+}
+
+/** Reconciles an expired persisted exclusive Santa add without re-transmitting it. */
+export async function reconcileExpiredExclusiveAdd(
+  deps: ExclusiveSantaAddDeps,
+  meta: ExclusiveOfferRecoveryMeta,
+  before: ExclusiveSantaBeforeFence
+): Promise<boolean> {
+  await deps.refresh();
+  const latest = deps.getSnapshot();
+  if (latest) {
+    const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
+      latest,
+      meta,
+      before
+    );
+    if (ownAdd && priceOk) {
+      return true;
+    }
+    if (ownAdd && !priceOk && added) {
+      await runSantaCleanupLoop(deps, before.cartId, latest, added, true);
+    }
+  }
+  throw new NativeCartError('invalid_item');
 }
 
 /** Resumes persisted Santa compensating removal after recovery hit version_conflict. */

@@ -76,6 +76,10 @@ BEGIN
   SELECT version, enabled INTO v_config_version, v_config_enabled
     FROM private.paid_order_amendment_config WHERE merchant_id = o.merchant_id FOR SHARE;
   PERFORM pg_advisory_xact_lock(hashtextextended('baci_order_payment:' || p_order_id::text, 0));
+  -- Lock existing order transactions before the order row (matching gateway
+  -- completion, capture resolution, and the transactions guard trigger) so
+  -- confirmation waits for any open ledger write before pinning funding.
+  PERFORM 1 FROM public.transactions WHERE order_id = p_order_id ORDER BY id FOR SHARE;
   SELECT * INTO o FROM public.orders WHERE id = p_order_id FOR UPDATE;
   IF NOT FOUND OR NOT private.can_access_paid_order_amendment(o.merchant_id, 'edit') THEN
     RAISE EXCEPTION 'order_not_found' USING ERRCODE = 'P0002';

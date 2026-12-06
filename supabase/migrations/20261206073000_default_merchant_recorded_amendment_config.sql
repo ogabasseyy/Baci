@@ -52,66 +52,6 @@ $$;
 REVOKE ALL ON FUNCTION private.effective_paid_order_amendment_config(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
--- Upgrade any existing active legacy-pilot merchant config row that has no
--- open legacy amendment, checkout claim, capture exception, unallocated bank
--- evidence, or pending offline disbursement. Explicit enabled = false kill-switch
--- overrides and empty-scenario capture-only rows are preserved untouched.
-CREATE FUNCTION private.upgrade_active_legacy_paid_order_amendment_configs()
-RETURNS void LANGUAGE plpgsql SET search_path = '' AS $$
-BEGIN
-  -- Lock candidate legacy config rows in deterministic merchant_id order first
-  -- so any concurrent FOR SHARE confirm/checkout transaction commits before the
-  -- follow-up UPDATE takes a fresh READ COMMITTED snapshot for activity checks.
-  PERFORM 1
-  FROM private.paid_order_amendment_config c
-  WHERE c.enabled
-    AND cardinality(c.scenarios) > 0
-    AND NOT private.merchant_recorded_amendments_enabled(c.scenarios)
-  ORDER BY c.merchant_id
-  FOR UPDATE;
-
-  UPDATE private.paid_order_amendment_config c
-  SET enabled = true,
-      version = c.version + 1,
-      scenarios = private.default_merchant_recorded_amendment_scenarios(),
-      checkout_capture_enabled = false,
-      integration_wallet_checkout = false
-  WHERE c.enabled
-    AND cardinality(c.scenarios) > 0
-    AND NOT private.merchant_recorded_amendments_enabled(c.scenarios)
-    AND NOT EXISTS (
-      SELECT 1 FROM private.paid_order_amendments a
-      WHERE a.merchant_id = c.merchant_id
-        AND a.settlement_route <> 'merchant_recorded'
-        AND (a.state IN ('awaiting_payment', 'awaiting_refund') OR a.hold_fulfillment)
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM private.paid_order_checkout_claims cl
-      JOIN public.orders o ON o.id = cl.order_id
-      WHERE o.merchant_id = c.merchant_id
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM private.paid_order_checkout_capture_exceptions ex
-      JOIN public.orders o ON o.id = ex.order_id
-      WHERE o.merchant_id = c.merchant_id AND ex.returned_at IS NULL
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM private.paid_order_bank_evidence e
-      WHERE e.merchant_id = c.merchant_id
-        AND (e.allocation IS NULL OR e.allocation = 'unapplied')
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM private.paid_order_offline_disbursements d
-      JOIN public.orders o ON o.id = d.order_id
-      WHERE o.merchant_id = c.merchant_id AND d.evidence_id IS NULL
-    );
-END;
-$$;
-REVOKE ALL ON FUNCTION private.upgrade_active_legacy_paid_order_amendment_configs()
-  FROM PUBLIC, anon, authenticated, service_role;
-
-SELECT private.upgrade_active_legacy_paid_order_amendment_configs();
-
 CREATE OR REPLACE FUNCTION private.guard_verified_funding_amendment_transactions()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -124,14 +64,13 @@ BEGIN
     (to_jsonb(NEW) - 'updated_at') = (to_jsonb(OLD) - 'updated_at') THEN RETURN NEW; END IF;
   IF TG_OP <> 'INSERT' THEN prior_order := OLD.order_id; END IF;
   IF TG_OP <> 'DELETE' THEN next_order := NEW.order_id; END IF;
-  -- Serialize amendable paid-order ledger writes with confirmation (acyclic
-  -- lock order: confirm takes config FOR SHARE -> advisory -> orders FOR UPDATE;
-  -- this trigger takes orders FOR UPDATE only and reads config without locking).
+  -- Serialize open-order ledger writes (including pre-paid writes before a
+  -- wallet/manual paid transition) with confirmation under acyclic lock order:
+  -- config FOR SHARE -> advisory -> transactions -> orders FOR UPDATE.
   PERFORM 1 FROM public.orders o WHERE o.id IN (prior_order,next_order) AND (
     EXISTS (SELECT 1 FROM private.paid_order_verified_funding f WHERE f.order_id = o.id)
     OR (
-      o.payment_status = 'paid'
-      AND o.cancelled_at IS NULL
+      o.cancelled_at IS NULL
       AND o.shipping_status IN ('pending', 'processing')
       AND EXISTS (
         SELECT 1
@@ -214,7 +153,16 @@ BEGIN
         AND (
           SELECT COALESCE(sum(COALESCE(i.vat_amount, 0)), 0)
           FROM public.order_items i WHERE i.order_id = o.id
-        ) = COALESCE(o.tax_amount, 0) THEN
+        ) = COALESCE(o.tax_amount, 0)
+        AND (
+          (COALESCE(o.shipping_fee, 0) = 0
+            AND COALESCE(o.gift_wrapping_fee, 0) = 0
+            AND COALESCE(o.discount_amount, 0) = 0)
+          OR NOT EXISTS (
+            SELECT 1 FROM public.order_items i
+            WHERE i.order_id = o.id AND btrim(i.vat_category_code) IS DISTINCT FROM 'O'
+          )
+        ) THEN
         RETURN jsonb_build_object('inputs',private.pin_merchant_recorded_amendment_document(
           private.paid_order_invoice_snapshot(p_order_id,true)), 'amendment',NULL,'documentNumber',NULL);
       END IF;

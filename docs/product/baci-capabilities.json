@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T12:12:00Z",
-  "source_revision": "73ef963385126131fa438d6768b6bd9e1b044d9a",
-  "evidence_digest": "cb04008a4fb8ba2cb0098396e88cad2d088cffac77a5dbbeac4fa4c1ce1fc975",
-  "claims_digest": "65dd15b353f89cc97b82175a6e2d3006e61ad3e9ba1e0fa497073dbfb6deeacd",
+  "reviewed_at": "2026-12-06T12:13:00Z",
+  "source_revision": "58028f8ae6ee1c70fd1283423a2053e98594effc",
+  "evidence_digest": "0c4c5d804c0a970e7c14acd0a70646d32d9e188c86db8c1811129127010972dc",
+  "claims_digest": "8cb3dd378aa35e4adf6e1f3e5d079cc59e8d179fe6d855edfa7fdaadefa6ef2c",
   "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate from buyer contacts, cleared stale recipient overrides and stale pins/postcodes on edits, preserved and normalized postal codes and manual country selection (requiring country selection for manual non-Nigerian states too), and kept imported street fallbacks and Step 1 receipt identifiers. Preserves paid-order item changes after default enablement, invoice/receipt rendering, Pay on Delivery preload, and storefront auth/receipt updates from main. Existing capability claims retained. Create Order awaits saved-address lookup when used; Edit Order skips automatic replacement; failed lookups leave manual entry available.",
   "capabilities": [
     {

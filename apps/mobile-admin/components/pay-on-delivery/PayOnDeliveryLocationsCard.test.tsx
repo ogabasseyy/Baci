@@ -109,8 +109,9 @@ describe('PayOnDeliveryLocationsCard', () => {
     );
 
     expect(screen.queryByText('Lagos Metro')).toBeNull();
+    expect(screen.queryByText('Save Locations')).toBeNull();
 
-    fireEvent.click(screen.getByText('Selected states & zones'));
+    fireEvent.click(screen.getByText('Specific areas'));
     expect(screen.getByText('Lagos Metro')).toBeTruthy();
     expect(screen.queryByText('Paused Zone')).toBeNull();
 
@@ -203,10 +204,51 @@ describe('PayOnDeliveryLocationsCard', () => {
     });
   });
 
+  it('hides Save Locations when a deselected location is re-selected in a different order', () => {
+    const existingLocations: PayOnDeliveryLocation[] = [
+      {
+        id: 'loc-1',
+        locationType: 'subdivision',
+        shippingZoneId: null,
+        countryCode: 'NG',
+        subdivisionCode: 'NG-LA',
+        label: 'Lagos',
+        isActive: true,
+      },
+      {
+        id: 'loc-2',
+        locationType: 'subdivision',
+        shippingZoneId: null,
+        countryCode: 'NG',
+        subdivisionCode: 'NG-FC',
+        label: 'Abuja (FCT)',
+        isActive: true,
+      },
+    ];
+
+    render(
+      <PayOnDeliveryLocationsCard
+        locationMode="selected"
+        locations={existingLocations}
+        shippingZones={ZONES}
+        merchantCountryCode="NG"
+        settingsVersion={2}
+        busy={false}
+        onSaveLocations={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.queryByText('Save Locations')).toBeNull();
+    fireEvent.click(screen.getByText('Lagos'));
+    expect(screen.getByText('Save Locations')).toBeTruthy();
+    fireEvent.click(screen.getByText('Lagos'));
+    expect(screen.queryByText('Save Locations')).toBeNull();
+  });
+
   it('disables mode switching and saving while busy', () => {
     const onSaveLocations = vi.fn().mockResolvedValue(undefined);
 
-    render(
+    const { rerender } = render(
       <PayOnDeliveryLocationsCard
         locationMode="all"
         locations={[]}
@@ -218,7 +260,34 @@ describe('PayOnDeliveryLocationsCard', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('Selected states & zones'));
+    fireEvent.click(screen.getByText('Specific areas'));
+    expect(screen.queryByText('Save Locations')).toBeNull();
+
+    rerender(
+      <PayOnDeliveryLocationsCard
+        locationMode="all"
+        locations={[]}
+        shippingZones={ZONES}
+        merchantCountryCode="NG"
+        settingsVersion={1}
+        busy={false}
+        onSaveLocations={onSaveLocations}
+      />
+    );
+    fireEvent.click(screen.getByText('Specific areas'));
+    expect(screen.getByText('Save Locations')).toBeTruthy();
+
+    rerender(
+      <PayOnDeliveryLocationsCard
+        locationMode="all"
+        locations={[]}
+        shippingZones={ZONES}
+        merchantCountryCode="NG"
+        settingsVersion={1}
+        busy={true}
+        onSaveLocations={onSaveLocations}
+      />
+    );
     fireEvent.click(screen.getByText('Save Locations'));
 
     expect(onSaveLocations).not.toHaveBeenCalled();

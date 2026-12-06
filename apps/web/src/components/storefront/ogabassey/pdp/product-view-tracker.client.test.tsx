@@ -16,7 +16,9 @@ vi.mock('@/hooks/use-merchant-client', () => ({
 }));
 
 const productView = vi.fn();
-const loadTracker = vi.fn(async () => ({ trackEvent: { productView } }) as never);
+const loadTracker = vi.fn(
+  async () => ({ trackEvent: { productView } }) as never
+);
 
 describe('bugfix: ogabassey product page never reported product_view', () => {
   beforeEach(() => {
@@ -49,7 +51,12 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
     await vi.waitFor(() => expect(productView).toHaveBeenCalledTimes(1));
     expect(productView).toHaveBeenCalledWith(
       'merchant-1',
-      { id: 'prod-1', name: 'iPhone 15 Pro', price: 1_250_000, category: 'Phones' },
+      {
+        id: 'prod-1',
+        name: 'iPhone 15 Pro',
+        price: 1_250_000,
+        category: 'Phones',
+      },
       'NGN'
     );
   });
@@ -219,7 +226,9 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
   it('falls back to keepalive fetch when sendBeacon returns false on pagehide', () => {
     mockWaitForLcpWindowEnd.mockImplementation(() => new Promise(() => {}));
     const sendBeacon = vi.fn(() => false);
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 200 })));
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(null, { status: 200 }))
+    );
     vi.stubGlobal('navigator', {
       ...window.navigator,
       sendBeacon,
@@ -271,5 +280,66 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     expect(sendBeacon).not.toHaveBeenCalled();
     expect(productView).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes pending product_view via sendBeacon when unmounted during client-side navigation', async () => {
+    let resolveLcp!: () => void;
+    mockWaitForLcpWindowEnd.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLcp = resolve;
+        })
+    );
+    const sendBeacon = vi.fn(() => true);
+    vi.stubGlobal('navigator', {
+      ...window.navigator,
+      sendBeacon,
+      userAgent: 'VitestBrowser/1.0',
+    });
+
+    const { unmount } = render(
+      <OgabasseyPdpProductViewTracker
+        productId="prod-nav"
+        name="Pixel 9 Pro"
+        price={980_000}
+        category="Phones"
+        loadTracker={loadTracker}
+      />
+    );
+
+    unmount();
+
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    expect(productView).not.toHaveBeenCalled();
+    resolveLcp();
+    await Promise.resolve();
+    expect(productView).not.toHaveBeenCalled();
+  });
+
+  it('does not flush unactivated prerenders when unmounted before activation', () => {
+    Object.defineProperty(document, 'prerendering', {
+      configurable: true,
+      value: true,
+    });
+    const sendBeacon = vi.fn(() => true);
+    vi.stubGlobal('navigator', {
+      ...window.navigator,
+      sendBeacon,
+      userAgent: 'VitestBrowser/1.0',
+    });
+
+    const { unmount } = render(
+      <OgabasseyPdpProductViewTracker
+        productId="prod-prerender"
+        name="iPad Air"
+        price={750_000}
+        loadTracker={loadTracker}
+      />
+    );
+
+    unmount();
+
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(loadTracker).not.toHaveBeenCalled();
   });
 });

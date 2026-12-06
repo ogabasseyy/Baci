@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { buildProductEvent } from '@/lib/analytics/build-product-event';
 import { resolveTrackingCurrency } from '@/lib/analytics/resolve-tracking-currency';
@@ -139,18 +139,29 @@ export function OgabasseyPdpProductViewTracker({
   const merchant = useMerchantSafe()?.merchant;
   const merchantId = merchant?.id;
   const currency = resolveTrackingCurrency(merchant);
+  const reportedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!merchantId || !productId) return;
     const activeMerchantId = merchantId;
+    const trackingKey = `${activeMerchantId}:${productId}`;
+    if (reportedKeyRef.current === trackingKey) return;
     let cancelled = false;
     let reported = false;
+    let pageActivated = false;
     let removePageHideListener: () => void = () => undefined;
     let cancelActivation: () => void = () => undefined;
 
-    function handlePageHide() {
-      if (cancelled || reported) return;
+    function flushUnloadSafe() {
+      if (
+        reported ||
+        reportedKeyRef.current === trackingKey ||
+        !pageActivated
+      ) {
+        return;
+      }
       reported = true;
+      reportedKeyRef.current = trackingKey;
       removePageHideListener();
       cancelActivation();
       sendUnloadSafeProductView({
@@ -163,8 +174,21 @@ export function OgabasseyPdpProductViewTracker({
       });
     }
 
+    function handlePageHide() {
+      if (cancelled) return;
+      flushUnloadSafe();
+    }
+
     const cancelPrerender = runWhenPageActivated(() => {
-      if (cancelled || reported || typeof window === 'undefined') return;
+      if (cancelled) return;
+      pageActivated = true;
+      if (
+        reported ||
+        reportedKeyRef.current === trackingKey ||
+        typeof window === 'undefined'
+      ) {
+        return;
+      }
       window.addEventListener('pagehide', handlePageHide, { once: true });
       removePageHideListener = () => {
         window.removeEventListener('pagehide', handlePageHide);
@@ -172,11 +196,14 @@ export function OgabasseyPdpProductViewTracker({
     });
 
     cancelActivation = schedulePostLcpActivation(() => {
-      if (cancelled || reported) return;
+      if (cancelled || reported || reportedKeyRef.current === trackingKey)
+        return;
       void loadTracker()
         .then(({ trackEvent }) => {
-          if (cancelled || reported) return;
+          if (cancelled || reported || reportedKeyRef.current === trackingKey)
+            return;
           reported = true;
+          reportedKeyRef.current = trackingKey;
           removePageHideListener();
           trackEvent.productView(
             activeMerchantId,
@@ -191,6 +218,7 @@ export function OgabasseyPdpProductViewTracker({
 
     return () => {
       cancelled = true;
+      flushUnloadSafe();
       removePageHideListener();
       cancelPrerender();
       cancelActivation();

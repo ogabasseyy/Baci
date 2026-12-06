@@ -60,7 +60,9 @@ export interface RevenueCatState {
     | { status: 'cancelled' }
     | { error: string; status: 'error' }
   >;
-  restorePurchases: () => Promise<boolean>;
+  restorePurchases: () => Promise<
+    { isPro: boolean; status: 'success' } | { error: string; status: 'error' }
+  >;
   reload: () => Promise<void>;
   cleanup: () => void;
 }

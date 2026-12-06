@@ -14,13 +14,14 @@ const WEEKLY_PACKAGE_TYPE = 'WEEKLY' as PurchasesPackage['packageType'];
 function createPackage(
   identifier: string,
   packageType: PurchasesPackage['packageType'],
-  priceString = '$9.99'
+  priceString = '$9.99',
+  price?: number
 ): PurchasesPackage {
   return {
     identifier,
     packageType,
     product: {
-      price: priceString.trim() ? 9.99 : 0,
+      price: price ?? (priceString.trim() ? 9.99 : 0),
       priceString,
       title: identifier,
     },
@@ -69,5 +70,47 @@ describe('paywall.constants', () => {
       pricedMonthly
     );
     expect(getDefaultPackage([unpricedAnnual])).toBeNull();
+  });
+
+  it('rejects non-positive and non-finite numeric prices even when priceString is present', () => {
+    const zeroPriceAnnual = createPackage(
+      'annual',
+      ANNUAL_PACKAGE_TYPE,
+      '$0.00',
+      0
+    );
+    const negativePriceMonthly = createPackage(
+      'monthly',
+      MONTHLY_PACKAGE_TYPE,
+      '-$1.00',
+      -1
+    );
+    const nanPriceWeekly = createPackage(
+      'weekly',
+      WEEKLY_PACKAGE_TYPE,
+      '$4.99',
+      Number.NaN
+    );
+    const validMonthly = createPackage(
+      'monthly-valid',
+      MONTHLY_PACKAGE_TYPE,
+      '₦5,000',
+      5000
+    );
+
+    expect(hasPackagePrice(zeroPriceAnnual)).toBe(false);
+    expect(hasPackagePrice(negativePriceMonthly)).toBe(false);
+    expect(hasPackagePrice(nanPriceWeekly)).toBe(false);
+    expect(
+      getPricedPackages([
+        zeroPriceAnnual,
+        negativePriceMonthly,
+        nanPriceWeekly,
+        validMonthly,
+      ])
+    ).toEqual([validMonthly]);
+    expect(
+      getDefaultPackage([zeroPriceAnnual, negativePriceMonthly, nanPriceWeekly])
+    ).toBeNull();
   });
 });

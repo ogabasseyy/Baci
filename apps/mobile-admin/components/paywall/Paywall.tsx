@@ -142,8 +142,17 @@ export default function Paywall({ onClose }: PaywallProps) {
 
   const onRestore = async () => {
     try {
-      const success = await restorePurchases();
-      if (success) {
+      const restoreResult = await restorePurchases();
+      if (restoreResult.status === 'error') {
+        Alert.alert(
+          'Restore Failed',
+          restoreResult.error ||
+            "We couldn't restore your purchases right now. Please try again."
+        );
+        return;
+      }
+
+      if (restoreResult.isPro) {
         Alert.alert('Restored', 'Your purchases have been restored.', [
           { text: 'OK', onPress: onClose },
         ]);
@@ -151,7 +160,7 @@ export default function Paywall({ onClose }: PaywallProps) {
         Alert.alert('Notice', 'No active subscriptions found to restore.');
       }
     } catch (_err) {
-      Alert.alert('Error', 'Could not restore purchases.');
+      Alert.alert('Restore Failed', 'Could not restore purchases.');
     }
   };
 

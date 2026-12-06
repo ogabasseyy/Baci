@@ -668,4 +668,70 @@ describe('Paywall', () => {
       expect.any(String)
     );
   });
+
+  it('shows Restore Failed alert when restorePurchases returns an error status', async () => {
+    mocks.restorePurchases.mockResolvedValue({
+      error: 'Store lookup timed out',
+      status: 'error',
+    });
+
+    render(<Paywall />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /restore previous purchases/i })
+    );
+
+    await waitFor(() => {
+      expect(mocks.alert).toHaveBeenCalledWith(
+        'Restore Failed',
+        'Store lookup timed out'
+      );
+    });
+    expect(mocks.alert).not.toHaveBeenCalledWith(
+      'Notice',
+      'No active subscriptions found to restore.'
+    );
+  });
+
+  it('shows empty-entitlement notice when restorePurchases succeeds without Pro access', async () => {
+    mocks.restorePurchases.mockResolvedValue({
+      isPro: false,
+      status: 'success',
+    });
+
+    render(<Paywall />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /restore previous purchases/i })
+    );
+
+    await waitFor(() => {
+      expect(mocks.alert).toHaveBeenCalledWith(
+        'Notice',
+        'No active subscriptions found to restore.'
+      );
+    });
+  });
+
+  it('shows Restored alert and closes paywall when restorePurchases restores Pro access', async () => {
+    const onClose = vi.fn();
+    mocks.restorePurchases.mockResolvedValue({
+      isPro: true,
+      status: 'success',
+    });
+
+    render(<Paywall onClose={onClose} />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /restore previous purchases/i })
+    );
+
+    await waitFor(() => {
+      expect(mocks.alert).toHaveBeenCalledWith(
+        'Restored',
+        'Your purchases have been restored.',
+        [{ text: 'OK', onPress: onClose }]
+      );
+    });
+  });
 });

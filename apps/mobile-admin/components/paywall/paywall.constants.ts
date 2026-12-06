@@ -46,7 +46,16 @@ export const PRO_FEATURES: ProFeature[] = [
 export function hasPackagePrice(
   pack: PurchasesPackage | null | undefined
 ): boolean {
-  return Boolean(pack?.product?.priceString?.trim());
+  const product = pack?.product;
+  if (!product?.priceString?.trim()) {
+    return false;
+  }
+
+  if (typeof product.price === 'number') {
+    return Number.isFinite(product.price) && product.price > 0;
+  }
+
+  return true;
 }
 
 export function getPricedPackages(

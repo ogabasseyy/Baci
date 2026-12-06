@@ -539,4 +539,60 @@ describe('useRevenueCatStore', () => {
     );
     warnSpy.mockRestore();
   });
+
+  it('returns structured success and error results from restorePurchases', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockPurchases.getCustomerInfo.mockResolvedValue({
+      entitlements: { active: {} },
+    });
+    mockPurchases.getOfferings.mockResolvedValue({ current: null });
+    mockPurchases.addCustomerInfoUpdateListener.mockReturnValue(vi.fn());
+    mockPurchases.restorePurchases
+      .mockResolvedValueOnce({
+        entitlements: {
+          active: { 'Baci - Ecommerce Website Builder Pro': {} },
+        },
+      })
+      .mockResolvedValueOnce({ entitlements: { active: {} } })
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Store lookup timed out'), {
+          code: 'NETWORK_ERROR',
+          readableErrorCode: 'NETWORK_ERROR',
+        })
+      );
+    mockNativeRuntime({ isDevice: true });
+
+    const { useRevenueCatStore } = await import('@/stores/revenueCatStore');
+    await useRevenueCatStore.getState().initialize();
+
+    await expect(
+      useRevenueCatStore.getState().restorePurchases()
+    ).resolves.toEqual({ isPro: true, status: 'success' });
+    expect(useRevenueCatStore.getState().isPro).toBe(true);
+
+    await expect(
+      useRevenueCatStore.getState().restorePurchases()
+    ).resolves.toEqual({ isPro: false, status: 'success' });
+    expect(useRevenueCatStore.getState().isPro).toBe(false);
+
+    await expect(
+      useRevenueCatStore.getState().restorePurchases()
+    ).resolves.toEqual({
+      error: 'Store lookup timed out',
+      status: 'error',
+    });
+    expect(useRevenueCatStore.getState().error).toBe('Store lookup timed out');
+    expect(useRevenueCatStore.getState().isLoading).toBe(false);
+    expect(mockCaptureAdminException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        feature: 'revenuecat',
+        platform: 'android',
+        revenuecat_code: 'NETWORK_ERROR',
+        revenuecat_readable_code: 'NETWORK_ERROR',
+        stage: 'restore',
+      })
+    );
+    warnSpy.mockRestore();
+  });
 });

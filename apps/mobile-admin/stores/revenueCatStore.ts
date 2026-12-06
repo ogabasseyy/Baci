@@ -254,23 +254,23 @@ export const useRevenueCatStore = create<RevenueCatState>((set, get) => {
       try {
         set({ isLoading: true, error: null });
         if (!Purchases) {
-          finishActionError(
+          const error = finishActionError(
             'restore',
             new Error('Purchases not initialized'),
             platform
           );
-          return false;
+          return { error, status: 'error' };
         }
         const customerInfo = await Purchases.restorePurchases();
         const isPro = isProFromInfo(customerInfo);
 
         customerInfoVersion += 1;
         set({ customerInfo, isPro, isLoading: false });
-        return isPro;
+        return { isPro, status: 'success' };
       } catch (e: unknown) {
         console.debug('[RevenueCat] Restore notice:', e);
-        finishActionError('restore', e, platform);
-        return false;
+        const error = finishActionError('restore', e, platform);
+        return { error, status: 'error' };
       }
     },
 

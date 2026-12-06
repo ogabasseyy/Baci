@@ -10,6 +10,25 @@ const TARGET_LABELS: Record<PayOnDeliveryRule['targetType'], string> = {
   product: 'Product',
 };
 
+function describeRuleEffect(rule: PayOnDeliveryRule): string {
+  const isAllow = rule.effect === 'allow';
+  const hasLimits = Boolean(
+    rule.minimumProductSubtotal || rule.maximumProductSubtotal
+  );
+  if (rule.targetType === 'all') {
+    return isAllow
+      ? 'Allows all products unless excluded by a more specific rule.'
+      : 'Blocks other products unless allowed by a brand, category, or product rule.';
+  }
+  const target = TARGET_LABELS[rule.targetType].toLowerCase();
+  if (!isAllow) {
+    return `Never allow Pay on Delivery for this ${target}, even if broader rules allow it.`;
+  }
+  return hasLimits
+    ? `Allows this ${target} with custom order limits.`
+    : `Allows Pay on Delivery for this ${target}.`;
+}
+
 export function PayOnDeliveryRuleCard({
   rule,
   busy,
@@ -69,6 +88,9 @@ export function PayOnDeliveryRuleCard({
           </View>
           <Text style={[styles.ruleTitle, { color: colors.text }]}>
             {label}
+          </Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+            {describeRuleEffect(rule)}
           </Text>
           {!rule.isTargetValid && (
             <Text style={{ color: colors.warning, fontSize: 12 }}>

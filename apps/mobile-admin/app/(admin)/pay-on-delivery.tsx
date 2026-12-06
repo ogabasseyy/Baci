@@ -135,9 +135,15 @@ export default function PayOnDeliveryScreen() {
           {exceptionRules.length > 0 && (
             <>
               <View style={styles.sectionHeader}>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>
-                  Exceptions &amp; custom rules ({exceptionRules.length})
-                </Text>
+                <View style={styles.flex1}>
+                  <Text style={[styles.cardTitle, { color: colors.text }]}>
+                    Exceptions &amp; custom rules ({exceptionRules.length})
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                    Override your choices above—exclude specific items or add
+                    categories, products, and custom limits.
+                  </Text>
+                </View>
                 <Pressable
                   onPress={() => openNewRule('deny')}
                   disabled={busy}

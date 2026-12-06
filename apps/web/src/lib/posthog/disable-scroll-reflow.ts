@@ -109,7 +109,7 @@ export function disablePostHogScrollContextReflow(
     scrollManager.startMeasuringScrollPosition = () => undefined;
     return true;
   } catch {
-    originalScrollManagerMethods.delete(scrollManager);
+    restoreScrollManagerMethods(scrollManager);
     return false;
   }
 }

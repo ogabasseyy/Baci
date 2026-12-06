@@ -1,3 +1,4 @@
+import posthog from 'posthog-js';
 import { describe, expect, it, vi } from 'vitest';
 import { disablePostHogScrollContextReflow } from './disable-scroll-reflow';
 
@@ -138,7 +139,7 @@ describe('disablePostHogScrollContextReflow', () => {
     );
   });
 
-  it('returns false without throwing if scrollManager properties are frozen', () => {
+  it('returns false without throwing and rolls back partial writes if scrollManager properties are read-only', () => {
     const frozenManager = Object.freeze({
       resetContext: vi.fn(),
       startMeasuringScrollPosition: vi.fn(),
@@ -153,5 +154,79 @@ describe('disablePostHogScrollContextReflow', () => {
         }
       )
     ).toBe(false);
+
+    const originalStart = vi.fn();
+    const originalReset = vi.fn();
+    const halfWritableManager: {
+      resetContext: () => void;
+      startMeasuringScrollPosition: () => void;
+    } = {
+      resetContext: originalReset,
+      startMeasuringScrollPosition: originalStart,
+    };
+    Object.defineProperty(halfWritableManager, 'startMeasuringScrollPosition', {
+      value: originalStart,
+      writable: false,
+      configurable: true,
+    });
+
+    expect(
+      disablePostHogScrollContextReflow(
+        { scrollManager: halfWritableManager },
+        {
+          disable_scroll_properties: true,
+          capture_heatmaps: false,
+        }
+      )
+    ).toBe(false);
+    expect(halfWritableManager.resetContext).toBe(originalReset);
+    expect(halfWritableManager.startMeasuringScrollPosition).toBe(
+      originalStart
+    );
+  });
+
+  it('patches and restores the installed posthog-js scrollManager methods', () => {
+    const scrollManager = (
+      posthog as unknown as {
+        scrollManager?: {
+          resetContext?: () => unknown;
+          startMeasuringScrollPosition?: () => void;
+        };
+      }
+    ).scrollManager;
+    expect(scrollManager).toBeDefined();
+    expect(typeof scrollManager?.resetContext).toBe('function');
+    expect(typeof scrollManager?.startMeasuringScrollPosition).toBe('function');
+
+    const originalReset = scrollManager?.resetContext;
+    const originalStart = scrollManager?.startMeasuringScrollPosition;
+
+    try {
+      expect(
+        disablePostHogScrollContextReflow(posthog, {
+          disable_scroll_properties: true,
+          capture_heatmaps: false,
+        })
+      ).toBe(true);
+      expect(scrollManager?.resetContext).not.toBe(originalReset);
+      expect(scrollManager?.resetContext?.()).toBeUndefined();
+      expect(scrollManager?.startMeasuringScrollPosition).not.toBe(
+        originalStart
+      );
+
+      expect(
+        disablePostHogScrollContextReflow(posthog, {
+          disable_scroll_properties: false,
+          capture_heatmaps: false,
+        })
+      ).toBe(false);
+      expect(scrollManager?.resetContext).toBe(originalReset);
+      expect(scrollManager?.startMeasuringScrollPosition).toBe(originalStart);
+    } finally {
+      disablePostHogScrollContextReflow(posthog, {
+        disable_scroll_properties: false,
+        capture_heatmaps: false,
+      });
+    }
   });
 });

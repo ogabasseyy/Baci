@@ -63,7 +63,7 @@ describe('shared-cart-client snapshot', () => {
       '/api/storefront/cart',
       expect.objectContaining({
         headers: expect.objectContaining({
-          'x-baci-cart-probe': '1',
+          'x-baci-cart-probe': '2',
           'x-baci-client-credential': expect.any(String),
         }),
       })

@@ -9,6 +9,12 @@ import {
   type AttemptPolicy,
 } from '@/lib/api-attempt-policy';
 import { fetchWithCsrf } from '@/lib/api-client';
+import {
+  CART_PROBE_REQUEST_HEADER,
+  CART_PROBE_STATE_BOOTSTRAP,
+  CART_PROBE_STATE_HEADER,
+  CART_PROBE_VERSION_V2,
+} from '@/lib/cart/probe-protocol';
 import { writeCartSessionHint } from './cart-session-hint';
 import {
   isCartSessionRetiring,
@@ -66,7 +72,7 @@ async function requestSharedCartSnapshot(
       cache: 'no-store',
       credentials: 'same-origin',
       headers: {
-        'x-baci-cart-probe': '1',
+        [CART_PROBE_REQUEST_HEADER]: CART_PROBE_VERSION_V2,
         ...cartClientCredentialHeaders(merchantSlug),
       },
       method: 'GET',
@@ -76,9 +82,16 @@ async function requestSharedCartSnapshot(
     return UNAVAILABLE_FETCH;
   }
   if (response.status === 204) {
+    const probeState = response.headers
+      .get(CART_PROBE_STATE_HEADER)
+      ?.trim()
+      .toLowerCase();
     return {
       ok: false,
-      code: 'unauthorized',
+      code:
+        probeState === CART_PROBE_STATE_BOOTSTRAP
+          ? 'not_found'
+          : 'unauthorized',
       snapshot: null,
       retryable: false,
     };

@@ -4,14 +4,33 @@ import type { UIMessage } from 'ai';
 export const MAX_AGENT_HISTORY_MESSAGES = 16;
 // Comfortably under proxy.ts's hard 2 MiB Content-Length cap.
 export const MAX_AGENT_REQUEST_BYTES = 1_600_000;
+// Matches server `/api/merchant/agent` aggregate text/reasoning character budget.
+export const MAX_AGENT_TOTAL_TEXT_CHARS = 32_000;
+export const MAX_AGENT_PARTS_PER_MESSAGE = 24;
 
 export class AgentPayloadTooLargeError extends Error {
-  constructor() {
-    super(
-      'This photo is too large to send right now. Please choose a smaller image.'
-    );
+  constructor(
+    message = 'This message or photo is too large to send right now. Please shorten it or choose a smaller image.'
+  ) {
+    super(message);
     this.name = 'AgentPayloadTooLargeError';
   }
+}
+
+function countTotalTextChars(messages: readonly UIMessage[]): number {
+  let total = 0;
+  for (const msg of messages) {
+    for (const part of msg.parts ?? []) {
+      if (
+        (part.type === 'text' || part.type === 'reasoning') &&
+        'text' in part &&
+        typeof part.text === 'string'
+      ) {
+        total += part.text.length;
+      }
+    }
+  }
+  return total;
 }
 
 function utf8ByteLength(value: string): number {
@@ -25,11 +44,13 @@ function stripTransientPartsFromMessage(
   message: UIMessage,
   keepFiles: boolean
 ): UIMessage {
-  const filteredParts = (message.parts ?? []).filter((part) => {
-    if (part.type === 'data-spec') return false;
-    if (!keepFiles && part.type === 'file') return false;
-    return true;
-  });
+  const filteredParts = (message.parts ?? [])
+    .filter((part) => {
+      if (part.type === 'data-spec') return false;
+      if (!keepFiles && part.type === 'file') return false;
+      return true;
+    })
+    .slice(-MAX_AGENT_PARTS_PER_MESSAGE);
   return {
     ...message,
     parts:
@@ -60,12 +81,14 @@ export function prepareAgentRequestBody(input: {
   screenContext: AgentScreenContext | null;
   maxMessages?: number;
   maxBytes?: number;
+  maxTextChars?: number;
 }): {
   messages: UIMessage[];
   screenContext?: AgentScreenContext;
 } {
   const maxMessages = input.maxMessages ?? MAX_AGENT_HISTORY_MESSAGES;
   const maxBytes = input.maxBytes ?? MAX_AGENT_REQUEST_BYTES;
+  const maxTextChars = input.maxTextChars ?? MAX_AGENT_TOTAL_TEXT_CHARS;
 
   const recent = input.messages.slice(-maxMessages);
   let lastUserIndex = -1;
@@ -87,13 +110,17 @@ export function prepareAgentRequestBody(input: {
 
   while (
     bounded.length > 1 &&
-    utf8ByteLength(JSON.stringify(buildPayload(bounded))) > maxBytes
+    (utf8ByteLength(JSON.stringify(buildPayload(bounded))) > maxBytes ||
+      countTotalTextChars(bounded) > maxTextChars)
   ) {
     bounded = bounded.slice(1);
   }
 
   const finalPayload = buildPayload(bounded);
-  if (utf8ByteLength(JSON.stringify(finalPayload)) > maxBytes) {
+  if (
+    utf8ByteLength(JSON.stringify(finalPayload)) > maxBytes ||
+    countTotalTextChars(bounded) > maxTextChars
+  ) {
     throw new AgentPayloadTooLargeError();
   }
 

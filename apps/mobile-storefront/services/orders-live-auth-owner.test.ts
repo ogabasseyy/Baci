@@ -1,0 +1,239 @@
+import { jest } from '@jest/globals';
+import {
+  AuthApiError,
+  AuthRefreshDiscardedError,
+  AuthRetryableFetchError,
+  type Session,
+} from '@supabase/supabase-js';
+import {
+  assertLiveCheckoutSendOwner,
+  readActiveCheckoutSession,
+  resolveCheckoutOrderAuth,
+} from './orders-live-auth-owner';
+
+jest.mock('@/lib/logger', () => ({
+  createLogger: () => ({
+    debug: jest.fn(),
+    error: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+  }),
+}));
+
+jest.mock('@/services/analytics', () => ({
+  trackError: jest.fn(),
+}));
+
+const accountA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const accountB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+function makeSession(
+  accessToken: string,
+  refreshToken: string,
+  userId = accountA
+): Session {
+  return {
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    user: { id: userId },
+  } as Session;
+}
+
+describe('readActiveCheckoutSession', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('returns null when getSession is unavailable or returns an error', async () => {
+    await expect(readActiveCheckoutSession({})).resolves.toBeNull();
+    await expect(
+      readActiveCheckoutSession({
+        getSession: jest.fn(async () => ({
+          data: { session: null },
+          error: new Error('failed'),
+        })),
+      })
+    ).resolves.toBeNull();
+  });
+
+  it('bounds stalled getSession calls with a timeout', async () => {
+    jest.useFakeTimers();
+    const pending = readActiveCheckoutSession(
+      {
+        getSession: jest.fn(() => new Promise<never>(() => undefined)),
+      },
+      100
+    );
+    await jest.advanceTimersByTimeAsync(100);
+    await expect(pending).resolves.toBeNull();
+  });
+});
+
+describe('resolveCheckoutOrderAuth', () => {
+  it('recovers active session via getSession when initial storage read was null for expectedOwner', async () => {
+    const active = makeSession('active-access', 'active-refresh');
+    const refreshed = makeSession('fresh-access', 'fresh-refresh');
+    const auth = {
+      getSession: jest.fn(async () => ({
+        data: { session: active },
+        error: null,
+      })),
+      refreshSession: jest.fn(async () => ({
+        data: { session: refreshed },
+        error: null,
+      })),
+    };
+
+    const { outcome, storedSession } = await resolveCheckoutOrderAuth({
+      auth,
+      expectedOwner: accountA,
+      initialStoredSession: null,
+      readCurrentStoredSession: async () => null,
+    });
+
+    expect(storedSession).toEqual(active);
+    expect(outcome.result.session).toEqual(refreshed);
+    expect(outcome.failureReason).toBeUndefined();
+  });
+
+  it('retries refresh once when AuthRefreshDiscardedError occurs but getSession confirms same-token session', async () => {
+    const stored = makeSession('access-1', 'refresh-1');
+    const refreshed = makeSession('access-2', 'refresh-2');
+    const auth = {
+      getSession: jest.fn(async () => ({
+        data: { session: stored },
+        error: null,
+      })),
+      refreshSession: jest
+        .fn<
+          () => Promise<{
+            data: { session: Session | null };
+            error: Error | null;
+          }>
+        >()
+        .mockResolvedValueOnce({
+          data: { session: null },
+          error: new AuthRefreshDiscardedError(),
+        })
+        .mockResolvedValueOnce({
+          data: { session: refreshed },
+          error: null,
+        }),
+    };
+
+    const { outcome } = await resolveCheckoutOrderAuth({
+      auth,
+      expectedOwner: accountA,
+      initialStoredSession: stored,
+      readCurrentStoredSession: async () => stored,
+    });
+
+    expect(auth.refreshSession).toHaveBeenCalledTimes(2);
+    expect(outcome.result.session).toEqual(refreshed);
+    expect(outcome.failureReason).toBeUndefined();
+  });
+
+  it('classifies rejected refresh tokens as refresh_rejected', async () => {
+    const stored = makeSession('access-1', 'refresh-1');
+    const auth = {
+      refreshSession: jest.fn(async () => ({
+        data: { session: null },
+        error: new AuthApiError('Invalid Refresh Token', 400, 'invalid_grant'),
+      })),
+    };
+
+    const { outcome } = await resolveCheckoutOrderAuth({
+      auth,
+      expectedOwner: accountA,
+      initialStoredSession: stored,
+      readCurrentStoredSession: async () => stored,
+    });
+
+    expect(outcome.result.session).toBeNull();
+    expect(outcome.failureReason).toBe('refresh_rejected');
+  });
+
+  it('classifies retryable fetch errors as refresh_transient', async () => {
+    const stored = makeSession('access-1', 'refresh-1');
+    const auth = {
+      refreshSession: jest.fn(async () => ({
+        data: { session: null },
+        error: new AuthRetryableFetchError('network down', 0),
+      })),
+    };
+
+    const { outcome } = await resolveCheckoutOrderAuth({
+      auth,
+      expectedOwner: accountA,
+      initialStoredSession: stored,
+      readCurrentStoredSession: async () => stored,
+    });
+
+    expect(outcome.result.session).toBeNull();
+    expect(outcome.failureReason).toBe('refresh_transient');
+  });
+});
+
+describe('assertLiveCheckoutSendOwner', () => {
+  it('allows guest or undefined expectedOwner', () => {
+    expect(() =>
+      assertLiveCheckoutSendOwner(undefined, { resolvedUserIds: [] })
+    ).not.toThrow();
+    expect(() =>
+      assertLiveCheckoutSendOwner('guest', { resolvedUserIds: [] })
+    ).not.toThrow();
+  });
+
+  it('throws AUTH_ERROR when resolved user belongs to another account', () => {
+    expect(() =>
+      assertLiveCheckoutSendOwner(accountA, {
+        resolvedUserIds: [accountB],
+        storageUserId: accountA,
+      })
+    ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
+  });
+
+  it('throws TIMEOUT_ERROR when storage read timed out with no resolved owner', () => {
+    expect(() =>
+      assertLiveCheckoutSendOwner(accountA, {
+        resolvedUserIds: [],
+        storageReadInconclusive: true,
+      })
+    ).toThrow(expect.objectContaining({ code: 'TIMEOUT_ERROR' }));
+  });
+
+  it('throws TIMEOUT_ERROR or NETWORK_ERROR when refresh failed transiently with storage still matching', () => {
+    expect(() =>
+      assertLiveCheckoutSendOwner(accountA, {
+        authFailureReason: 'refresh_timeout',
+        resolvedUserIds: [],
+        storageUserId: accountA,
+      })
+    ).toThrow(expect.objectContaining({ code: 'TIMEOUT_ERROR' }));
+
+    expect(() =>
+      assertLiveCheckoutSendOwner(accountA, {
+        authFailureReason: 'refresh_transient',
+        resolvedUserIds: [],
+        storageUserId: accountA,
+      })
+    ).toThrow(expect.objectContaining({ code: 'NETWORK_ERROR' }));
+  });
+
+  it('throws AUTH_ERROR when refresh was rejected or session is missing', () => {
+    expect(() =>
+      assertLiveCheckoutSendOwner(accountA, {
+        authFailureReason: 'refresh_rejected',
+        resolvedUserIds: [],
+        storageUserId: accountA,
+      })
+    ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
+
+    expect(() =>
+      assertLiveCheckoutSendOwner(accountA, {
+        resolvedUserIds: [],
+        storageUserId: undefined,
+      })
+    ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
+  });
+});

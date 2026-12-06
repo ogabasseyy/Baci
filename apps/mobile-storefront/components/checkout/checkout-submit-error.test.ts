@@ -358,6 +358,22 @@ describe('handleCheckoutSubmitError', () => {
     );
   });
 
+  it('routes AUTH_ERROR Sign In action to /auth/login?reauth=1 so an existing stale session can re-authenticate', () => {
+    handleCheckoutSubmitError(
+      new OrderError('Session expired. Please sign in again.', 'AUTH_ERROR'),
+      'oxygen' as Parameters<typeof handleCheckoutSubmitError>[1]
+    );
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Session Expired',
+      'Please sign in again to complete your order.',
+      expect.any(Array)
+    );
+    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2];
+    buttons?.find((button) => button.text === 'Sign In')?.onPress?.();
+    expect(router.push).toHaveBeenCalledWith('/auth/login?reauth=1');
+  });
+
   it.each([
     ['TIMEOUT_ERROR'],
     ['RETRY_EXHAUSTED'],

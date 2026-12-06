@@ -43,7 +43,6 @@ import {
 
 const HANDOVER_MESSAGE =
   "Thanks for your message. I'm passing this to our team, and someone will reply here shortly.";
-
 export type ChatAutoReplyOutcome =
   | 'replied'
   | 'handed_over'
@@ -214,7 +213,6 @@ export async function runChatAutoReply(
   );
   if (!work) return handOver(binding, event, 'the assistant took too long');
   const { generated: result, latest, cards } = work;
-  // A later customer message has its own run; skip if superseded.
   if (latest === false) return 'skipped';
   if (latest === null)
     return handOver(binding, event, 'the chat could not be read');
@@ -222,10 +220,13 @@ export async function runChatAutoReply(
     return handOver(binding, event, 'the assistant was unavailable');
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);
-  if (result.cards?.length && !cards.length)
-    return handOver(binding, event, 'the product options were unavailable');
   const partialCards = cards.length < (result.cards?.length ?? 0);
-  // Recheck right before sending in case a person replied meanwhile.
+  if (
+    (partialCards && !cards.length) ||
+    (result.santaOffers?.length &&
+      (partialCards || cards.some((card) => card.storefrontOnly)))
+  )
+    return handOver(binding, event, 'the product options were unavailable');
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
   const sent = await postAssistantMessage(binding, {
     conversationId,

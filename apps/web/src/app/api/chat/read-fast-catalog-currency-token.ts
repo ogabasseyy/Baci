@@ -39,6 +39,13 @@ export function readFastCatalogCurrencyToken(
     /^\s+(?:brands?|models?)\b/i.test(text.slice(word[0].length))
   )
     return undefined;
+  if (
+    code === 'AMD' &&
+    /^\s+(?:ryzen|athlon|epyc|threadripper|radeon|processors?|cpus?|gpus?|graphics|chips?|chipsets?|powered)\b/i.test(
+      text.slice(word[0].length)
+    )
+  )
+    return undefined;
   if (code === 'NGN' || code === 'NAIRA')
     return includeNaira ? { length: word[0].length, code: 'NGN' } : undefined;
   if (CURRENCY_CODES.has(code))

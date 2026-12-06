@@ -98,6 +98,21 @@ describe('fast catalog budget analysis', () => {
     expect(result.searchText).toContain('. Try Samsung models');
   });
 
+  it('keeps AMD Ryzen as a laptop preference after an explicit naira budget', () => {
+    const result = analyzeFastCatalogBudget(
+      'Show laptops under ₦500,000, AMD Ryzen',
+      'NGN'
+    );
+    expect(result).toMatchObject({
+      price: { amount: 500_000, exclusive: true },
+      invalid: false,
+    });
+    expect(result.searchText).toContain('AMD Ryzen');
+    expect(
+      analyzeFastCatalogBudget('Show laptops under 500 AMD', 'AMD').price
+    ).toEqual({ amount: 500, exclusive: true });
+  });
+
   it('bounds work when many Max words appear in a customer message', () => {
     const text = 'max '.repeat(2_000);
     const result = analyzeFastCatalogBudget(text, 'NGN');

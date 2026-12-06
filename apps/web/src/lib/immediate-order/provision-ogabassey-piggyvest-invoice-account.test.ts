@@ -46,19 +46,20 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
     vi.unstubAllEnvs();
   });
 
-  it('falls back to Paystack DVA when opt-in flag is off and no PiggyVest account exists, but preserves an existing active account', async () => {
+  it('falls back to Paystack DVA when opt-in flag is off and preserves existing active or received accounts', async () => {
     vi.stubEnv('OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED', '');
-    const rpcNone = vi
-      .fn()
-      .mockResolvedValue({ data: { status: 'none' }, error: null });
-    expect(
-      await provisionOgabasseyPiggyvestInvoiceAccount({
-        supabase: { rpc: rpcNone },
+    const call = (rpc: ReturnType<typeof vi.fn>) =>
+      provisionOgabasseyPiggyvestInvoiceAccount({
+        supabase: { rpc },
         merchantId: OGABASSEY_MERCHANT_ID,
         orderId: ORDER_ID,
         trackingToken: TOKEN,
-      })
-    ).toEqual({ outcome: 'fallback' });
+      });
+
+    const rpcNone = vi
+      .fn()
+      .mockResolvedValue({ data: { status: 'none' }, error: null });
+    expect(await call(rpcNone)).toEqual({ outcome: 'fallback' });
     expect(rpcNone).toHaveBeenCalledExactlyOnceWith(
       'get_storefront_piggyvest_invoice_account_status',
       { p_order_id: ORDER_ID, p_tracking_token: TOKEN }
@@ -74,14 +75,7 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
       },
       error: null,
     });
-    expect(
-      await provisionOgabasseyPiggyvestInvoiceAccount({
-        supabase: { rpc: rpcActive },
-        merchantId: OGABASSEY_MERCHANT_ID,
-        orderId: ORDER_ID,
-        trackingToken: TOKEN,
-      })
-    ).toEqual({
+    expect(await call(rpcActive)).toEqual({
       outcome: 'active',
       virtualAccount: {
         account_number: '8012345678',
@@ -90,6 +84,11 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
       },
       expiresAt: '2026-12-06T03:00:00.000Z',
     });
+
+    const rpcReceived = vi
+      .fn()
+      .mockResolvedValue({ data: { status: 'received' }, error: null });
+    expect(await call(rpcReceived)).toEqual({ outcome: 'payment_received' });
   });
 
   it('falls back immediately for non-Ogabassey merchants without calling RPC', async () => {

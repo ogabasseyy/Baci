@@ -5,6 +5,7 @@ describe('projectChatProductCard', () => {
   it.each([
     ['ogabassey', 'iphone-11', false],
     ['demo--store', 'iphone-11', false],
+    ['ogabassey', 'iphone-11-r1.1', false],
     ['ogabassey', 'café-phone', true],
   ] as const)('formats a product card for %s with slug %s', (storeSlug, slug, storefrontOnly) => {
     const card = projectChatProductCard(

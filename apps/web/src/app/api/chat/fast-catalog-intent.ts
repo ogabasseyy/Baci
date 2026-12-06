@@ -7,7 +7,6 @@ import {
 } from './fast-catalog-continuation';
 import * as catalogLanguage from './fast-catalog-language';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
-
 export interface FastCatalogCategory {
   id: string;
   name: string;
@@ -195,15 +194,17 @@ export function interpretFastCatalogIntent(
     return { kind: 'clarify' };
   if (contextualBudget.ambiguousMax)
     return { kind: 'clarify', reason: 'max-budget' };
-  const priorBudgetLimit =
-    latestBudget.referencesPriorBudget || contextualBudget.referencesPriorBudget
-      ? resolveConversationBudgetLimit(
-          userMessages.map((content) => ({ role: 'user', content })),
-          currencyCode ?? 'NGN'
-        )
-      : undefined;
+  const referencesPriorBudget =
+    latestBudget.referencesPriorBudget ||
+    contextualBudget.referencesPriorBudget;
+  const priorBudgetLimit = referencesPriorBudget
+    ? resolveConversationBudgetLimit(
+        userMessages.map((content) => ({ role: 'user', content })),
+        currencyCode ?? 'NGN'
+      )
+    : undefined;
   if (continuation?.kind === 'more-results')
-    return latestBudget.referencesPriorBudget && !priorBudgetLimit
+    return referencesPriorBudget && !priorBudgetLimit
       ? { kind: 'clarify', reason: 'more-needs-search' }
       : { kind: 'clarify', reason: 'more-results' };
   const category = catalogLanguage.resolveCatalogCategory(text, categories);

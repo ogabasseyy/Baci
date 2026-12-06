@@ -79,6 +79,20 @@ describe('pending complete search after a more-options product switch', () => {
     ).toMatchObject({ kind: 'clarify', reason: 'more-needs-search' });
   });
 
+  it('does not request more results when the previous turn references an unavailable category budget', () => {
+    expect(
+      interpretFastCatalogIntent(
+        [
+          'Show phones under ₦400,000',
+          'Show laptops within my budget',
+          'Show more',
+        ],
+        [...categories, { id: 'laptops', name: 'Laptops', slug: 'laptops' }],
+        'NGN'
+      )
+    ).toMatchObject({ kind: 'clarify', reason: 'more-needs-search' });
+  });
+
   it.each([
     ['More iPhones', 'iPhone 16', 'iPhone 15'],
     ['More iPhones', 'iPhone 16', 'Under 300k', 'iPhone 15'],

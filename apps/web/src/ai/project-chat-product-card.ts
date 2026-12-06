@@ -3,6 +3,7 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 import { isStorefrontProductSlugSegment } from '@/lib/serialize-storefront-product-path-segment';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { isValidMerchantSlug } from '@/lib/validation';
+import { chatwootProductSlugSchema } from '@/schemas/chatwoot-product-slug';
 import type { ChatAutoReplyProduct } from './chat-auto-reply';
 
 export function projectChatProductCard(
@@ -12,7 +13,8 @@ export function projectChatProductCard(
 ): ChatAutoReplyProduct | null {
   const { slug, image_url, brand } = product;
   if (!slug || !isStorefrontProductSlugSegment(slug)) return null;
-  const inlineSlug = /^[a-z0-9_]+(?:-[a-z0-9_]+)*$/i.test(slug);
+  // Keep a working product-page link when the inline lookup cannot accept the slug.
+  const inlineSlug = chatwootProductSlugSchema.safeParse(slug).success;
   const price = new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency,

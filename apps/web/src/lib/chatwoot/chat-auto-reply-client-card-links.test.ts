@@ -20,6 +20,8 @@ afterEach(() => {
 it.each([
   ['/savings-synthetic/smartphones/iphone-13', true],
   ['/savings--synthetic/smartphones/iphone-13', true],
+  ['/savings-synthetic/smartphones/iphone-13-r1.1', true],
+  ['/savings-synthetic/smartphones/.', false],
   ['/savings-synthetic/smartphones/iphone-13?arm=pilot', true],
   ['/savings-synthetic/electron%C3%ADca/caf%C3%A9-phone', true],
   ['/savings-synthetic/smartphones/%2e%2e', false],

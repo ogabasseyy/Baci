@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T09:52:46Z",
-  "source_revision": "ced8cab29df4be1fc5ec931babe931ebd80a3e0a",
-  "evidence_digest": "551b7d1be7709145dc0a88f818bc40d45a2a002bd609f50985f5f1876a9741a4",
-  "claims_digest": "614c9fb59c3dcde648c2a79ec6a9e1f37597793e266e840d29a965ab1dbefc72",
-  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after the merchant-recorded difference path. No production capability promotion.",
+  "reviewed_at": "2026-12-06T09:56:00Z",
+  "source_revision": "6e8c5b22b80fff58e0e442c053af340094a794b8",
+  "evidence_digest": "342987237f1dd9186968c55e43b6f221dfda728912127107986c6b565e7677c0",
+  "claims_digest": "f5685bf45bcfdf39815effe9601397c52d0ec006529239fc84f0b4e3cc7069b6",
+  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after default merchant-recorded enablement and Pay on Delivery server preload sync. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

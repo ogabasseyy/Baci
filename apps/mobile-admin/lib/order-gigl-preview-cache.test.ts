@@ -105,6 +105,7 @@ describe('order GIG preview cache', () => {
           ...request.receiver,
           country: '  nigeria ',
           countryCode: ' ng ',
+          postalCode: ' 100001 ',
         },
       })
     ).toEqual(
@@ -114,6 +115,28 @@ describe('order GIG preview cache', () => {
           ...request.receiver,
           country: 'Nigeria',
           countryCode: 'NG',
+          postalCode: '100001',
+        },
+      })
+    );
+    expect(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'United Kingdom',
+          countryCode: 'GB',
+          postalCode: 'SW1A 1AA',
+        },
+      })
+    ).not.toEqual(
+      getOrderGiglPreviewQueryKey({
+        ...request,
+        receiver: {
+          ...request.receiver,
+          country: 'United Kingdom',
+          countryCode: 'GB',
+          postalCode: 'SW1A 2AA',
         },
       })
     );

@@ -1,4 +1,5 @@
 import { useChat } from '@ai-sdk/react';
+import { MERCHANT_AGENT_CONTRACT_VERSION } from '@baci/shared/contracts';
 import { DefaultChatTransport, type UIMessage } from 'ai';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
@@ -126,14 +127,15 @@ export function useMerchantAgentChat({
         const storedContext = useAgentStore.getState().screenContext;
         const { branchId: liveBranchId, branchName: liveBranchName } =
           branchRef.current;
-        const screenContext = storedContext
-          ? {
-              ...storedContext,
-              branchId: liveBranchId,
-              ...(liveBranchName ? { branchName: liveBranchName } : {}),
-              timezoneOffsetMinutes: new Date().getTimezoneOffset(),
-            }
-          : null;
+        const screenContext = {
+          contractVersion: MERCHANT_AGENT_CONTRACT_VERSION,
+          surface: 'mobile-admin' as const,
+          screen: 'home' as const,
+          ...(storedContext ?? {}),
+          branchId: liveBranchId,
+          ...(liveBranchName ? { branchName: liveBranchName } : {}),
+          timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+        };
         const body = prepareAgentRequestBody({ messages, screenContext });
         return { body };
       },

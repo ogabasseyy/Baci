@@ -22,6 +22,10 @@ function toToolPartLike(part: UIMessage['parts'][number]): ToolPartLike | null {
   if (!part.type.startsWith('tool-') && part.type !== 'dynamic-tool') {
     return null;
   }
+  const toolCallId =
+    'toolCallId' in part && typeof part.toolCallId === 'string'
+      ? part.toolCallId
+      : undefined;
   const toolName =
     'toolName' in part && typeof part.toolName === 'string'
       ? part.toolName
@@ -34,7 +38,15 @@ function toToolPartLike(part: UIMessage['parts'][number]): ToolPartLike | null {
     'errorText' in part && typeof part.errorText === 'string'
       ? part.errorText
       : undefined;
-  return { type: part.type, toolName, state, input, output, errorText };
+  return {
+    type: part.type,
+    toolCallId,
+    toolName,
+    state,
+    input,
+    output,
+    errorText,
+  };
 }
 
 export function AgentMessageBubble({

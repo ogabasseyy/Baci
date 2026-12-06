@@ -177,4 +177,33 @@ describe('useMerchantAgentChat scope isolation', () => {
     expect(resolveOriginatingPhotoForMessage(messages, 3, map)).toEqual(photo2);
     expect(resolveOriginatingPhotoForMessage(messages, 5, map)).toBeNull();
   });
+
+  it('ignores concurrent sendPrompt calls while a request is already in flight or streaming', async () => {
+    let resolveFirst!: () => void;
+    sendMessageMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+
+    let api!: ReturnType<typeof useMerchantAgentChat>;
+    render(
+      <TestHarness
+        merchantId="m-1"
+        onReady={(next) => {
+          api = next;
+        }}
+        userId="u-1"
+      />
+    );
+
+    const first = api.sendPrompt('First prompt');
+    const second = api.sendPrompt('Quick prompt while busy');
+    await second;
+    expect(sendMessageMock).toHaveBeenCalledTimes(1);
+
+    resolveFirst();
+    await first;
+  });
 });

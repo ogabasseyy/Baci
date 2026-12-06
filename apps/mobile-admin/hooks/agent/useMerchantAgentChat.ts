@@ -67,6 +67,7 @@ export function useMerchantAgentChat({
   branchName = null,
 }: UseMerchantAgentChatParams) {
   const activeScopeRef = useRef(scopeKey);
+  const isSendingRef = useRef(false);
   const branchRef = useRef<{
     branchId: string | null;
     branchName: string | null;
@@ -181,6 +182,14 @@ export function useMerchantAgentChat({
   ) => {
     const trimmed = text.trim();
     if (!trimmed && !photo) return;
+    if (
+      isSendingRef.current ||
+      chat.status === 'submitted' ||
+      chat.status === 'streaming'
+    ) {
+      return;
+    }
+    isSendingRef.current = true;
     setLocalError(null);
 
     try {
@@ -212,10 +221,13 @@ export function useMerchantAgentChat({
           ? err.message
           : 'Could not send message. Please try again.'
       );
+    } finally {
+      isSendingRef.current = false;
     }
   };
 
   const clearConversation = () => {
+    isSendingRef.current = false;
     abortControllerRef.current?.abort();
     void chat.stop();
     sentPhotosByDataUrlRef.current.clear();

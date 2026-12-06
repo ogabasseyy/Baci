@@ -212,7 +212,7 @@ export const productDraftSchema = z.object({
   brand: z.string().trim().max(120).nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
   categoryName: z.string().trim().max(120).nullable().optional(),
-  condition: z.enum(['new', 'used', 'open_box', 'refurbished']).default('new'),
+  condition: z.enum(['new', 'used', 'open_box']).default('new'),
   status: z.enum(['draft', 'active']).default('draft'),
   currency: z.string().trim().min(3).max(6).default('NGN'),
   hasPhotoAttached: z.boolean().default(false),
@@ -245,7 +245,7 @@ export const createAgentProductRequestSchema = z.strictObject({
   sku: z.string().trim().max(100).nullable().optional(),
   brand: z.string().trim().max(120).nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
-  condition: z.enum(['new', 'used', 'open_box', 'refurbished']).default('new'),
+  condition: z.enum(['new', 'used', 'open_box']).default('new'),
   status: z.enum(['draft', 'active']).default('draft'),
   imageUrls: z.array(z.string().url()).max(5).default([]),
 });

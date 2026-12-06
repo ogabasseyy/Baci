@@ -271,9 +271,7 @@ export function buildMerchantAgentTools(
         lowStockThreshold: z.number().int().min(0).default(5),
         sku: z.string().max(100).nullable().optional(),
         brand: z.string().max(120).nullable().optional(),
-        condition: z
-          .enum(['new', 'used', 'open_box', 'refurbished'])
-          .default('new'),
+        condition: z.enum(['new', 'used', 'open_box']).default('new'),
         status: z.enum(['draft', 'active']).default('draft'),
         hasPhotoAttached: z.boolean().default(false),
       }),

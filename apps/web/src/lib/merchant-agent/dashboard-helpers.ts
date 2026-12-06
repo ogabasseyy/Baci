@@ -5,49 +5,13 @@ import {
 } from '@baci/shared/contracts';
 import { hasPermission } from '@/lib/api-auth';
 import type { MerchantAgentAuthContext } from './auth-context';
-
-interface BranchResolution {
-  branchId: string | null;
-  branchName: string | null;
-}
-
-async function resolveBranchScope(
-  ctx: MerchantAgentAuthContext,
-  requestedBranchId: string | null | undefined
-): Promise<BranchResolution> {
-  if (!requestedBranchId) {
-    return { branchId: null, branchName: null };
-  }
-  const { data, error } = await ctx.supabase
-    .from('branches')
-    .select('id, name')
-    .eq('id', requestedBranchId)
-    .eq('merchant_id', ctx.merchantId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Branch lookup failed: ${error.message}`);
-  }
-  if (!data) {
-    throw new Error('BRANCH_NOT_FOUND');
-  }
-  return { branchId: data.id, branchName: data.name };
-}
-
-function computeBriefingDateBoundaries(
-  timezoneOffsetMinutes = 0,
-  now = new Date()
-): { todayStart: Date; monthStart: Date } {
-  const offsetMs = timezoneOffsetMinutes * 60_000;
-  const localNow = new Date(now.getTime() - offsetMs);
-  const year = localNow.getUTCFullYear();
-  const month = localNow.getUTCMonth();
-  const day = localNow.getUTCDate();
-  return {
-    todayStart: new Date(Date.UTC(year, month, day) + offsetMs),
-    monthStart: new Date(Date.UTC(year, month, 1) + offsetMs),
-  };
-}
+import {
+  computeBriefingDateBoundaries,
+  fetchBriefingLowStock,
+  fetchBriefingOrdersAndFailed,
+  fetchBriefingRevenue,
+  resolveBranchScope,
+} from './dashboard-briefing-sections';
 
 interface FailedCheckoutRow {
   id: string;
@@ -157,7 +121,9 @@ export async function getMerchantDailyBriefing(
     ctx,
     requestedBranchId
   );
-  const effectiveScope = branchId ? 'branch' : 'merchant_wide';
+  const effectiveScope: 'branch' | 'merchant_wide' = branchId
+    ? 'branch'
+    : 'merchant_wide';
 
   const canViewOrders = hasPermission(ctx.access, 'orders', 'view');
   const canViewAnalytics = hasPermission(ctx.access, 'analytics', 'view');
@@ -167,184 +133,43 @@ export async function getMerchantDailyBriefing(
     timezoneOffsetMinutes
   );
 
-  // 1. Orders counts + full-scope failed checkout totals (STRICTLY gated by orders:view)
-  let ordersSection: DailyBriefingOutput['orders'] = {
-    authorized: false,
-    scope: effectiveScope,
-    branchName,
-  };
-  let failedSection: DailyBriefingOutput['failedCheckouts'] = {
-    authorized: false,
-    scope: effectiveScope,
-    branchName,
-  };
-
-  if (canViewOrders) {
-    let unpaidQuery = ctx.supabase
-      .from('orders')
-      .select('id', { count: 'exact', head: true })
-      .eq('merchant_id', ctx.merchantId)
-      .in('payment_status', ['unpaid', 'pending', 'partially_paid'])
-      .neq('shipping_status', 'cancelled');
-    if (branchId) {
-      unpaidQuery = unpaidQuery.eq('branch_id', branchId);
-    }
-
-    const [countsResult, unpaidCountResult, failedSummaryResult] =
-      await Promise.all([
-        ctx.supabase.rpc('get_mobile_admin_order_counts', {
-          p_merchant_id: ctx.merchantId,
-          p_branch_id: branchId,
+  const [ordersAndFailed, revenueSection, lowStockSection] = await Promise.all([
+    canViewOrders
+      ? fetchBriefingOrdersAndFailed(ctx, branchId, branchName)
+      : Promise.resolve({
+          orders: {
+            authorized: false as const,
+            scope: effectiveScope,
+            branchName,
+          },
+          failedCheckouts: {
+            authorized: false as const,
+            scope: effectiveScope,
+            branchName,
+          },
         }),
-        unpaidQuery,
-        ctx.supabase.rpc('get_merchant_agent_failed_checkout_summary', {
-          p_merchant_id: ctx.merchantId,
-          p_branch_id: branchId,
+    canViewAnalytics
+      ? fetchBriefingRevenue(ctx, branchId, branchName, todayStart, monthStart)
+      : Promise.resolve({
+          authorized: false as const,
+          scope: effectiveScope,
+          branchName,
         }),
-      ]);
-
-    if (countsResult.error || !countsResult.data || unpaidCountResult.error) {
-      ordersSection = {
-        authorized: true,
-        unavailable: true,
-        scope: effectiveScope,
-        branchName,
-      };
-    } else {
-      const counts = countsResult.data as Record<string, number>;
-      const allCount = Number(counts.all ?? 0);
-      ordersSection = {
-        authorized: true,
-        scope: effectiveScope,
-        branchName,
-        totalCount: allCount,
-        unpaidCount: Number(unpaidCountResult.count ?? 0),
-        pendingCount: Number(counts.pending ?? 0),
-        processingCount: Number(counts.processing ?? 0),
-        shippedCount: Number(counts.shipped ?? 0),
-        deliveredCount: Number(counts.delivered ?? 0),
-      };
-    }
-
-    if (failedSummaryResult.error || !failedSummaryResult.data) {
-      failedSection = {
-        authorized: true,
-        unavailable: true,
-        scope: effectiveScope,
-        branchName,
-      };
-    } else {
-      const summary = failedSummaryResult.data as {
-        count?: number | string;
-        total_at_risk?: number | string;
-      };
-      failedSection = {
-        authorized: true,
-        scope: effectiveScope,
-        branchName,
-        count: Number(summary.count ?? 0),
-        totalAtRisk: Number(summary.total_at_risk ?? 0),
-      };
-    }
-  }
-
-  // 2. Revenue metrics (STRICTLY gated by analytics:view)
-  let revenueSection: DailyBriefingOutput['revenue'] = {
-    authorized: false,
-    scope: effectiveScope,
-    branchName,
-  };
-
-  if (canViewAnalytics) {
-    const [todayRes, monthRes] = await Promise.all([
-      ctx.supabase.rpc('get_mobile_admin_dashboard_stats', {
-        p_merchant_id: ctx.merchantId,
-        p_branch_id: branchId,
-        p_start_at: todayStart.toISOString(),
-        p_previous_start_at: null,
-        p_previous_end_at: null,
-      }),
-      ctx.supabase.rpc('get_mobile_admin_dashboard_stats', {
-        p_merchant_id: ctx.merchantId,
-        p_branch_id: branchId,
-        p_start_at: monthStart.toISOString(),
-        p_previous_start_at: null,
-        p_previous_end_at: null,
-      }),
-    ]);
-
-    if (todayRes.error || monthRes.error || !todayRes.data || !monthRes.data) {
-      revenueSection = {
-        authorized: true,
-        unavailable: true,
-        scope: effectiveScope,
-        branchName,
-      };
-    } else {
-      const todayStats = todayRes.data as Record<string, number>;
-      const monthStats = monthRes.data as Record<string, number>;
-
-      revenueSection = {
-        authorized: true,
-        scope: effectiveScope,
-        branchName,
-        todayRevenue: Number(todayStats.revenue ?? 0),
-        monthRevenue: Number(monthStats.revenue ?? 0),
-        todayOrders: Number(todayStats.orders ?? 0),
-        pendingOrders: Number(todayStats.pendingOrders ?? 0),
-      };
-    }
-  }
-
-  // 3. Low stock summary (STRICTLY gated by products:view, effective inventory & per-product thresholds)
-  let lowStockSection: DailyBriefingOutput['lowStock'] = {
-    authorized: false,
-    scope: 'merchant_wide',
-    branchName: null,
-  };
-
-  if (canViewProducts) {
-    const defaultThreshold = 5;
-    const { data: lowStockSummary, error: lowStockError } =
-      await ctx.supabase.rpc('get_merchant_agent_low_stock_summary', {
-        p_merchant_id: ctx.merchantId,
-        p_branch_id: null,
-      });
-
-    if (lowStockError || !lowStockSummary) {
-      lowStockSection = {
-        authorized: true,
-        unavailable: true,
-        scope: 'merchant_wide',
-        branchName: null,
-      };
-    } else {
-      const summary = lowStockSummary as {
-        count?: number;
-        sampleNames?: unknown;
-      };
-      const sampleNames = Array.isArray(summary.sampleNames)
-        ? summary.sampleNames
-            .filter((entry): entry is string => typeof entry === 'string')
-            .slice(0, 5)
-        : [];
-      lowStockSection = {
-        authorized: true,
-        scope: 'merchant_wide',
-        branchName: null,
-        count: Number(summary.count ?? sampleNames.length),
-        threshold: defaultThreshold,
-        sampleNames,
-      };
-    }
-  }
+    canViewProducts
+      ? fetchBriefingLowStock(ctx)
+      : Promise.resolve({
+          authorized: false as const,
+          scope: 'merchant_wide' as const,
+          branchName: null,
+        }),
+  ]);
 
   return {
     contractVersion: MERCHANT_AGENT_CONTRACT_VERSION,
     currency: ctx.merchantMeta.currency,
     generatedAt: new Date().toISOString(),
-    orders: ordersSection,
-    failedCheckouts: failedSection,
+    orders: ordersAndFailed.orders,
+    failedCheckouts: ordersAndFailed.failedCheckouts,
     revenue: revenueSection,
     lowStock: lowStockSection,
   };

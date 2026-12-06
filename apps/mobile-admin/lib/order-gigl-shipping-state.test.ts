@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  getOrderGiglAddressSaveError,
   getOrderGiglAddressSignature,
   invalidateOrderGiglFundingQueries,
   isOrderGiglQuoteFresh,
@@ -24,23 +23,6 @@ const quote = {
 };
 
 describe('order GIG shipping state', () => {
-  it.each([
-    '---()',
-    'abc1',
-    '0801234567890123',
-    '0801+2345678',
-  ])('asks for a valid recipient phone for %s', (phone) => {
-    const draft = {
-      address: 'Example Road',
-      city: 'Ikeja',
-      state: 'Lagos',
-      phone,
-    };
-    expect(toCompleteOrderGiglReceiver(draft)).toBeUndefined();
-    expect(getOrderGiglAddressSaveError(draft)).toBe(
-      'Enter the recipient phone to get a quote.'
-    );
-  });
   it('changes the address signature when only Google coordinates change', () => {
     const first = getOrderGiglAddressSignature({
       address: '1 Allen Avenue',
@@ -55,6 +37,47 @@ describe('order GIG shipping state', () => {
       phone: '08012345678',
     });
     expect(second).not.toBe(first);
+  });
+
+  it('includes normalized postalCode in the bound-quote signature and draft', () => {
+    const first = getOrderGiglAddressSignature({
+      address: '10 Downing St',
+      city: 'London',
+      state: 'England',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+      postalCode: ' sw1a 1aa ',
+      phone: '08012345678',
+    });
+    const sameNormalized = getOrderGiglAddressSignature({
+      address: '10 Downing St',
+      city: 'London',
+      state: 'England',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+      postalCode: 'SW1A 1AA',
+      phone: '08012345678',
+    });
+    const changedPostal = getOrderGiglAddressSignature({
+      address: '10 Downing St',
+      city: 'London',
+      state: 'England',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+      postalCode: 'SW1A 2AA',
+      phone: '08012345678',
+    });
+    expect(sameNormalized).toBe(first);
+    expect(changedPostal).not.toBe(first);
+    expect(
+      toOrderGiglAddressDraft({
+        address: '10 Downing St',
+        postalCode: ' SW1A 2AA ',
+      })
+    ).toEqual({
+      address: '10 Downing St',
+      postalCode: 'SW1A 2AA',
+    });
   });
 
   it('treats quotes inside the submit safety window as stale', () => {
@@ -159,22 +182,6 @@ describe('order GIG shipping state', () => {
         longitude: 3.3515,
       })
     ).toBeUndefined();
-  });
-
-  it('requires country confirmation before quoting an unconfirmed foreign place', () => {
-    expect(
-      getOrderGiglAddressSaveError(
-        {
-          address: '100 King Street West',
-          city: 'Toronto',
-          state: 'Ontario',
-          phone: '08012345678',
-        },
-        true
-      )
-    ).toBe(
-      'Select a shipping country or pick a place with a country to get a quote.'
-    );
   });
 
   it('invalidates every order and wallet view after observed funding', () => {

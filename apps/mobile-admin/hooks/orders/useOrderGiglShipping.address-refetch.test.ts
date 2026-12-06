@@ -171,4 +171,39 @@ describe('bugfix: the order refetch after an address save asked for the bound qu
     expect(server.patch).toHaveBeenCalledOnce();
     expect(result.current.state).toBe('ready');
   });
+
+  it('asks again when the refreshed order changes only postalCode', async () => {
+    const order = {
+      customer_name: 'Ada',
+      customer_phone: '08012345678',
+      shipping_address: {
+        address: '10 Downing St',
+        city: 'London',
+        state: 'England',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        postalCode: 'SW1A 1AA',
+        name: 'Ada',
+        phone: '08012345678',
+      },
+    };
+    const { rerender, result } = renderBoundQuote(order);
+    await flushPromises();
+    const initialCalls = server.getQuote.mock.calls.length;
+
+    rerender({
+      current: {
+        ...order,
+        shipping_address: {
+          ...order.shipping_address,
+          postalCode: 'SW1A 2AA',
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(server.getQuote).toHaveBeenCalledTimes(initialCalls + 1);
+    expect(result.current.addressDraft.postalCode).toBe('SW1A 2AA');
+    expect(result.current.state).toBe('ready');
+  });
 });

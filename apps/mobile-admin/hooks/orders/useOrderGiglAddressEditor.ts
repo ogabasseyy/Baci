@@ -3,6 +3,8 @@ import {
   applyAddressCountry,
   type OrderGiglSelectedCountry,
 } from '@/lib/apply-address-country';
+import { getOrderGiglAddressSaveError } from '@/lib/get-order-gigl-address-save-error';
+import { getOrderGiglReceiverPin } from '@/lib/get-order-gigl-receiver-pin';
 import { hasExplicitForeignCountry } from '@/lib/has-explicit-foreign-country';
 import { isNigerianState } from '@/lib/is-nigerian-state';
 import {
@@ -16,8 +18,6 @@ import type {
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
 import {
-  getOrderGiglAddressSaveError,
-  getOrderGiglReceiverPin,
   type OrderGiglInitialAddress,
   toOrderGiglAddressDraft,
 } from '@/lib/order-gigl-shipping-state';
@@ -137,6 +137,7 @@ export function useOrderGiglAddressEditor({
     initialAddress?.countryCode,
     initialAddress?.latitude,
     initialAddress?.longitude,
+    initialAddress?.postalCode,
     initialAddress?.phone,
     initialAddress?.state,
     preview,

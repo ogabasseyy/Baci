@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { getOrderGiglReceiverPin } from './get-order-gigl-receiver-pin';
 import type { OrderGiglStoredAddressSource } from './order-gigl-address-save-plan';
 import type { OrderGiglQuote, OrderGiglReceiver } from './order-gigl-shipping';
 import { sanitizeDeliveryPhone } from './sanitize';
@@ -52,6 +53,7 @@ export interface OrderGiglInitialAddress {
   state?: string | null;
   country?: string | null;
   countryCode?: string | null;
+  postalCode?: string | null;
   phone?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -77,6 +79,7 @@ export function getOrderGiglAddressSignature(
     address?.state,
     address?.country?.trim().toLowerCase() || undefined,
     address?.countryCode?.trim().toUpperCase() || undefined,
+    address?.postalCode?.trim().toUpperCase() || undefined,
     address?.phone,
     address?.latitude,
     address?.longitude,
@@ -88,6 +91,7 @@ export function toOrderGiglAddressDraft(
 ): Partial<OrderGiglReceiver> {
   const country = address?.country?.trim() || undefined;
   const countryCode = address?.countryCode?.trim().toUpperCase() || undefined;
+  const postalCode = address?.postalCode?.trim() || undefined;
   const latitude =
     typeof address?.latitude === 'number' && Number.isFinite(address.latitude)
       ? address.latitude
@@ -103,23 +107,10 @@ export function toOrderGiglAddressDraft(
     ...(address?.state ? { state: address.state } : {}),
     ...(country ? { country } : {}),
     ...(countryCode ? { countryCode } : {}),
+    ...(postalCode ? { postalCode } : {}),
     ...(address?.phone ? { phone: address.phone } : {}),
     ...(hasCoordinates ? { latitude, longitude } : {}),
   };
-}
-
-export function getOrderGiglReceiverPin(draft: Partial<OrderGiglReceiver>) {
-  const { latitude, longitude } = draft;
-  const hasCoordinates =
-    typeof latitude === 'number' &&
-    Number.isFinite(latitude) &&
-    latitude >= -90 &&
-    latitude <= 90 &&
-    typeof longitude === 'number' &&
-    Number.isFinite(longitude) &&
-    longitude >= -180 &&
-    longitude <= 180;
-  return hasCoordinates ? { latitude, longitude } : undefined;
 }
 
 export function toCompleteOrderGiglReceiver(
@@ -144,24 +135,6 @@ export function toCompleteOrderGiglReceiver(
     phone,
     ...pin,
   };
-}
-
-export function getOrderGiglAddressSaveError(
-  draft: Partial<OrderGiglReceiver>,
-  countryUnconfirmed = false
-) {
-  if (countryUnconfirmed) {
-    return 'Select a shipping country or pick a place with a country to get a quote.';
-  }
-  if (toCompleteOrderGiglReceiver(draft)) return null;
-
-  const missing = [
-    !draft.address?.trim() && 'the street address',
-    !sanitizeDeliveryPhone(draft.phone ?? '') && 'the recipient phone',
-    !draft.city?.trim() && 'the city',
-    !draft.state?.trim() && 'the state',
-  ].find(Boolean);
-  return `Enter ${missing} to get a quote.`;
 }
 
 export function isOrderGiglQuoteFresh(quote: OrderGiglQuote, now = Date.now()) {

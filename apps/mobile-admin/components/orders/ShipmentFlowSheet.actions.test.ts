@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ShipmentFlowGiglShipping } from './ShipmentFlowGiglMethod';
 import {
+  canAdvanceFromShipmentProgress,
   getShipmentFlowPrimaryActionLabel,
   isShipmentFlowPrimaryDisabled,
 } from './ShipmentFlowSheet.actions';
@@ -20,6 +21,29 @@ function waybill(state: string, linkable?: boolean) {
     preview: linkable === undefined ? null : { linkable },
   } as never;
 }
+
+describe('canAdvanceFromShipmentProgress', () => {
+  it('allows advancing from details across modes and from method only for self-fulfillment', () => {
+    expect(canAdvanceFromShipmentProgress('details', 'provider')).toBe(true);
+    expect(canAdvanceFromShipmentProgress('details', 'self_fulfillment')).toBe(
+      true
+    );
+    expect(canAdvanceFromShipmentProgress('details', 'external_waybill')).toBe(
+      true
+    );
+    expect(canAdvanceFromShipmentProgress('method', 'self_fulfillment')).toBe(
+      true
+    );
+    expect(canAdvanceFromShipmentProgress('method', 'provider')).toBe(false);
+    expect(canAdvanceFromShipmentProgress('method', 'external_waybill')).toBe(
+      false
+    );
+    expect(canAdvanceFromShipmentProgress('rider', 'self_fulfillment')).toBe(
+      false
+    );
+    expect(canAdvanceFromShipmentProgress('rider', 'provider')).toBe(false);
+  });
+});
 
 describe('getShipmentFlowPrimaryActionLabel', () => {
   it('labels saving identifiers before moving to shipping', () => {

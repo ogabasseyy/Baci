@@ -253,7 +253,7 @@ describe('order-shipment', () => {
     });
   });
 
-  it('preserves normalized country and country code metadata on initial GIG addresses', () => {
+  it('preserves normalized country, country code, and postalCode metadata on initial GIG addresses', () => {
     expect(
       getOrderGiglInitialAddress({
         customer_phone: '08010000000',
@@ -263,6 +263,7 @@ describe('order-shipment', () => {
           state: 'Greater Accra',
           country: ' Ghana ',
           country_code: ' gh ',
+          postal_code: ' 00233 ',
         },
       })
     ).toEqual({
@@ -271,11 +272,12 @@ describe('order-shipment', () => {
       state: 'Greater Accra',
       country: 'Ghana',
       countryCode: 'GH',
+      postalCode: '00233',
       phone: '08010000000',
     });
   });
 
-  it('ignores non-string country and phone metadata instead of throwing', () => {
+  it('ignores non-string country, postalCode, and phone metadata instead of throwing', () => {
     expect(
       getOrderGiglInitialAddress({
         customer_phone: '08010000000',
@@ -286,6 +288,8 @@ describe('order-shipment', () => {
           country: 44,
           countryCode: { code: 'GH' },
           country_code: true,
+          postalCode: 12345,
+          postal_code: null,
           phone: 8020000000,
         } as never,
       })

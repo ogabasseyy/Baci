@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LIGHT_COLORS } from '@/constants/theme';
+import { applyCustomerDeliveryAddressUpdate } from './apply-customer-delivery-address-update';
 import { NewOrderAddressInput } from './NewOrderAddressInput';
-import { applyCustomerDeliveryAddressUpdate } from './NewOrderCustomerDeliveryAddress';
 
 const googlePlacesState: {
   lastProps?: Record<string, unknown>;

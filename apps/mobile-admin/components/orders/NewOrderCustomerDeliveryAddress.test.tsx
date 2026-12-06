@@ -1,8 +1,68 @@
-import { describe, expect, it } from 'vitest';
-import { applyCustomerDeliveryAddressUpdate } from './NewOrderCustomerDeliveryAddress';
-import type { CustomerInfo } from './new-order.types';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { useEffect, useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { LIGHT_COLORS } from '@/constants/theme';
+import { NewOrderCustomerDeliveryAddress } from './NewOrderCustomerDeliveryAddress';
+import type { CustomerInfo, DeliveryInfo } from './new-order.types';
 
-const savedCustomer: CustomerInfo = {
+const mountTracker = vi.fn();
+
+vi.mock('./NewOrderAddressInput', () => ({
+  NewOrderAddressInput: ({
+    controller,
+    googleMapsApiKey,
+  }: {
+    controller: {
+      colors: unknown;
+      deliveryInfo: DeliveryInfo;
+      setDeliveryInfo: (
+        update: DeliveryInfo | ((prev: DeliveryInfo) => DeliveryInfo)
+      ) => void;
+    };
+    googleMapsApiKey: string | undefined;
+  }) => {
+    useEffect(() => {
+      mountTracker(googleMapsApiKey);
+    }, [googleMapsApiKey]);
+    return (
+      <div>
+        <output aria-label="Delivery summary">
+          {JSON.stringify({
+            address: controller.deliveryInfo.address,
+            city: controller.deliveryInfo.city,
+            state: controller.deliveryInfo.state,
+            hasColors: Boolean(controller.colors),
+            googleMapsApiKey,
+          })}
+        </output>
+        <button
+          type="button"
+          onClick={() =>
+            controller.setDeliveryInfo((prev) => ({
+              ...prev,
+              address: '1 Allen Avenue,',
+            }))
+          }
+        >
+          Format street
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            controller.setDeliveryInfo((prev) => ({
+              ...prev,
+              city: 'Yaba',
+            }))
+          }
+        >
+          Change city
+        </button>
+      </div>
+    );
+  },
+}));
+
+const initialCustomer: CustomerInfo = {
   id: 'customer-1',
   name: 'Buyer Name',
   email: 'buyer@example.test',
@@ -10,80 +70,57 @@ const savedCustomer: CustomerInfo = {
   deliveryName: 'Saved Recipient',
   deliveryPhone: '08099999999',
   address: '1 Allen Avenue',
-  city: 'Ikeja',
-  state: 'Lagos',
   country: 'Nigeria',
   countryCode: 'NG',
 };
 
-describe('applyCustomerDeliveryAddressUpdate', () => {
-  it('clears saved recipient details when city or state changes', () => {
-    const cityChanged = applyCustomerDeliveryAddressUpdate(
-      savedCustomer,
-      (prev) => ({
-        ...prev,
-        city: 'Yaba',
-      })
-    );
-    expect(cityChanged.deliveryName).toBeUndefined();
-    expect(cityChanged.deliveryPhone).toBeUndefined();
+describe('NewOrderCustomerDeliveryAddress', () => {
+  it('wires delivery state, defaults locality strings, remounts on selection change, and applies updates', () => {
+    mountTracker.mockClear();
 
-    const stateChanged = applyCustomerDeliveryAddressUpdate(
-      savedCustomer,
-      (prev) => ({
-        ...prev,
-        state: 'Ogun',
-      })
-    );
-    expect(stateChanged.deliveryName).toBeUndefined();
-    expect(stateChanged.deliveryPhone).toBeUndefined();
-  });
+    function Harness({ revision }: { revision: number }) {
+      const [customer, setCustomer] = useState<CustomerInfo>(initialCustomer);
+      return (
+        <>
+          <output aria-label="Customer recipient">
+            {`${customer.deliveryName ?? 'none'}|${customer.deliveryPhone ?? 'none'}|${customer.city ?? ''}`}
+          </output>
+          <NewOrderCustomerDeliveryAddress
+            controller={{
+              colors: LIGHT_COLORS,
+              customer,
+              customerSelectionRevision: revision,
+              setCustomer,
+            }}
+            googleMapsApiKey="maps-key"
+          />
+        </>
+      );
+    }
 
-  it('retains saved recipient details for formatting-only destination edits', () => {
-    const formatted = applyCustomerDeliveryAddressUpdate(
-      savedCustomer,
-      (prev) => ({
-        ...prev,
-        address: '1 Allen Avenue,',
-        city: ' ikeja ',
-        state: ' lagos ',
-        countryCode: 'ng',
-      })
-    );
-    expect(formatted.deliveryName).toBe('Saved Recipient');
-    expect(formatted.deliveryPhone).toBe('08099999999');
-  });
+    const { rerender } = render(<Harness revision={1} />);
+    expect(
+      JSON.parse(screen.getByLabelText('Delivery summary').textContent ?? '{}')
+    ).toEqual({
+      address: '1 Allen Avenue',
+      city: '',
+      state: '',
+      hasColors: true,
+      googleMapsApiKey: 'maps-key',
+    });
+    expect(mountTracker).toHaveBeenCalledTimes(1);
 
-  it('clears saved recipient details when postalCode or coordinates change', () => {
-    const postalChanged = applyCustomerDeliveryAddressUpdate(
-      { ...savedCustomer, postalCode: '100001' },
-      (prev) => ({
-        ...prev,
-        postalCode: '900001',
-      })
+    fireEvent.click(screen.getByText('Format street'));
+    expect(screen.getByLabelText('Customer recipient').textContent).toBe(
+      'Saved Recipient|08099999999|'
     );
-    expect(postalChanged.deliveryName).toBeUndefined();
-    expect(postalChanged.deliveryPhone).toBeUndefined();
 
-    const pinChanged = applyCustomerDeliveryAddressUpdate(
-      { ...savedCustomer, latitude: 6.6, longitude: 3.35 },
-      (prev) => ({
-        ...prev,
-        latitude: 6.45,
-        longitude: 3.4,
-      })
+    fireEvent.click(screen.getByText('Change city'));
+    expect(screen.getByLabelText('Customer recipient').textContent).toBe(
+      'none|none|Yaba'
     );
-    expect(pinChanged.deliveryName).toBeUndefined();
-    expect(pinChanged.deliveryPhone).toBeUndefined();
 
-    const countryChanged = applyCustomerDeliveryAddressUpdate(
-      savedCustomer,
-      (prev) => ({
-        ...prev,
-        country: 'Ghana',
-      })
-    );
-    expect(countryChanged.deliveryName).toBeUndefined();
-    expect(countryChanged.deliveryPhone).toBeUndefined();
+    rerender(<Harness revision={2} />);
+    expect(mountTracker).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T21:42:36Z",
-  "source_revision": "b440c79f54b5744a3e1719ee8c042335ad06eb21",
-  "evidence_digest": "679ee1deb322b065bc4bbc80b50e7873df70ee9a3964f76f8d238d0aa66219b8",
-  "claims_digest": "566fa29c754c1f73d3db665bf65c54b70e2e8e748e557b406654e148b34b5a92",
+  "reviewed_at": "2026-12-06T21:44:37Z",
+  "source_revision": "97db497367c18bff17b461f2e4d6de15c371c283",
+  "evidence_digest": "1c039cd7ff957841fe6106a958ab31dfd3e010113aa64906629aca09f0c14ad1",
+  "claims_digest": "01b269601d098476f7d3e1ce3d5e297d10eea9a3f5f31cb0e1a2668f6183c3c3",
   "review_scope": "Source evidence only. Re-reviewed checkout payment configuration after adding Pay for Me shareable payment links (Pay in Full and Credit Direct/Oxygen installments) and retiring Klump from active storefront checkout options. No production capability promotion.",
   "capabilities": [
     {

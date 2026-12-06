@@ -46,6 +46,7 @@ function sendUnloadSafeProductView({
   currency,
   merchantId,
   name,
+  pageUrl,
   price,
   productId,
 }: {
@@ -53,6 +54,7 @@ function sendUnloadSafeProductView({
   currency: string;
   merchantId: string;
   name: string;
+  pageUrl?: string;
   price: number;
   productId: string;
 }) {
@@ -77,10 +79,7 @@ function sendUnloadSafeProductView({
         typeof document !== 'undefined' && document.referrer
           ? sanitizeTrackingUrl(document.referrer)
           : undefined,
-      page_url:
-        typeof window !== 'undefined'
-          ? sanitizeTrackingUrl(window.location.href)
-          : undefined,
+      page_url: pageUrl,
       analytics_consent: isAnalyticsAllowed(),
       marketing_consent: isMarketingAllowed(),
       timestamp: new Date().toISOString(),
@@ -149,6 +148,7 @@ export function OgabasseyPdpProductViewTracker({
     let cancelled = false;
     let reported = false;
     let pageActivated = false;
+    let activatedPageUrl: string | undefined;
     let removePageHideListener: () => void = () => undefined;
     let cancelActivation: () => void = () => undefined;
 
@@ -169,6 +169,7 @@ export function OgabasseyPdpProductViewTracker({
         currency,
         merchantId: activeMerchantId,
         name,
+        pageUrl: activatedPageUrl,
         price,
         productId,
       });
@@ -182,6 +183,10 @@ export function OgabasseyPdpProductViewTracker({
     const cancelPrerender = runWhenPageActivated(() => {
       if (cancelled) return;
       pageActivated = true;
+      activatedPageUrl =
+        typeof window !== 'undefined'
+          ? sanitizeTrackingUrl(window.location.href)
+          : undefined;
       if (
         reported ||
         reportedKeyRef.current === trackingKey ||

@@ -307,9 +307,32 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
       />
     );
 
+    window.history.replaceState(null, '', '/ogabassey/phones/pixel-9-pro');
+    const { unmount: unmountAfterUrl } = render(
+      <OgabasseyPdpProductViewTracker
+        productId="prod-nav-url"
+        name="Pixel 9 Pro XL"
+        price={1_080_000}
+        category="Phones"
+        loadTracker={loadTracker}
+      />
+    );
+    // Simulate client-side router updating the browser URL before React cleans up.
+    window.history.replaceState(null, '', '/other-tenant/laptops/other-item');
     unmount();
+    unmountAfterUrl();
 
-    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    expect(sendBeacon).toHaveBeenCalledTimes(2);
+    const secondBlob = sendBeacon.mock.calls[1]?.[1] as Blob | undefined;
+    if (!(secondBlob instanceof Blob)) {
+      throw new Error('Expected sendBeacon payload to be a Blob');
+    }
+    const payload = JSON.parse(
+      new TextDecoder().decode(await secondBlob.arrayBuffer())
+    );
+    expect(payload.page_url).toBe(
+      'http://localhost:3000/ogabassey/phones/pixel-9-pro'
+    );
     expect(productView).not.toHaveBeenCalled();
     resolveLcp();
     await Promise.resolve();

@@ -130,7 +130,7 @@ export async function BlogAuthorPageContent({
       <div
         className={
           isOgabassey
-            ? 'min-h-screen bg-[light-dark(#faf8f5,#141414)] text-store-background-text'
+            ? 'min-h-screen bg-store-background text-store-background-text'
             : 'min-h-screen bg-background'
         }
       >

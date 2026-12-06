@@ -10,6 +10,7 @@ import {
 import type { CustomerInfo } from 'react-native-purchases';
 import type { ThemeColors, ThemeShadows } from '@/constants/theme';
 import { RADIUS, SPACING, TYPOGRAPHY } from '@/constants/theme';
+import { isProEntitlementKey } from '@/stores/revenueCatStore.helpers';
 
 interface SubscriptionStatusCardProps {
   isPro: boolean;
@@ -20,21 +21,11 @@ interface SubscriptionStatusCardProps {
   onPress: () => void;
 }
 
-const POSSIBLE_PRO_KEYS = [
-  'pro',
-  'baci_pro',
-  'premium',
-  'all_features',
-  'monthly',
-  'yearly',
-  'default',
-];
-
 function getLatestProEntitlement(customerInfo: CustomerInfo | null) {
   if (!customerInfo) return null;
 
   const proEntitlements = Object.entries(customerInfo.entitlements.active)
-    .filter(([key]) => POSSIBLE_PRO_KEYS.includes(key.toLowerCase()))
+    .filter(([key]) => isProEntitlementKey(key))
     .map(([, entitlement]) => entitlement);
 
   if (proEntitlements.length === 0) {

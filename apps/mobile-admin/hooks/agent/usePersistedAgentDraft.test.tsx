@@ -165,4 +165,58 @@ describe('usePersistedAgentDraft', () => {
     });
     expect(result.current.hasFrozenSubmission).toBe(true);
   });
+
+  it('preserves frozen payload and idempotencyKey when a retry receives 401 or 403', async () => {
+    const { NetworkError } = await import('@/lib/api-client');
+    apiClientMock
+      .mockRejectedValueOnce(new Error('Response lost'))
+      .mockRejectedValueOnce(
+        new NetworkError('Session expired', { statusCode: 401 })
+      )
+      .mockRejectedValueOnce(new NetworkError('Forbidden', { statusCode: 403 }))
+      .mockResolvedValueOnce({ id: 'ord-recovered' });
+
+    const { result } = renderHook(() =>
+      usePersistedAgentDraft<{ id: string }>({
+        merchantId: 'm-1',
+        draftKey: 'tool-4',
+        endpoint: '/api/test',
+      })
+    );
+
+    await act(async () => {
+      await result.current.submit(
+        (key) => ({ idempotencyKey: key, customer: 'Ada' }),
+        'Failed'
+      );
+    });
+    expect(result.current.hasFrozenSubmission).toBe(true);
+
+    await act(async () => {
+      await result.current.submit(
+        (key) => ({ idempotencyKey: key, customer: 'Different' }),
+        'Failed'
+      );
+    });
+    expect(result.current.hasFrozenSubmission).toBe(true);
+
+    await act(async () => {
+      await result.current.submit(
+        (key) => ({ idempotencyKey: key, customer: 'Different2' }),
+        'Failed'
+      );
+    });
+    expect(result.current.hasFrozenSubmission).toBe(true);
+
+    await act(async () => {
+      await result.current.submit(
+        (key) => ({ idempotencyKey: key, customer: 'Different3' }),
+        'Failed'
+      );
+    });
+    expect(result.current.phase).toBe('created');
+    expect(apiClientMock.mock.calls[3]?.[1]?.body).toBe(
+      apiClientMock.mock.calls[0]?.[1]?.body
+    );
+  });
 });

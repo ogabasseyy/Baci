@@ -3,10 +3,13 @@ import { APICallError, type UIMessageChunk } from 'ai';
 export const SAFE_PROVIDER_ERROR_MESSAGE =
   'The assistant is temporarily unavailable. Please try again.';
 
-const RETRYABLE_HTTP_STATUSES = new Set<number>([408, 429, 500, 502, 503, 504]);
+const RETRYABLE_HTTP_STATUSES = new Set<number>([
+  401, 403, 408, 429, 500, 502, 503, 504,
+]);
 
 const RETRYABLE_MESSAGE_PATTERNS = [
-  /\b(429|500|502|503|504|408)\b/i,
+  /\b(401|403|408|429|500|502|503|504)\b/i,
+  /invalid.?api.?key|incorrect api key|unauthorized|authentication/i,
   /rate.?limit|quota|insufficient_quota|credit_balance_exhausted|no credits remaining|resource.?exhausted|too many requests/i,
   /overloaded|temporar(?:y|ily) unavailable|service unavailable/i,
   /timeout|timed out|etimedout|econnreset|econnrefused|fetch failed|network/i,

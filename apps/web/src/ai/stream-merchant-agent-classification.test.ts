@@ -38,6 +38,13 @@ describe('stream-merchant-agent-classification', () => {
       statusCode: 429,
       isRetryable: true,
     });
+    const authFailed = new APICallError({
+      message: 'Incorrect API key provided',
+      url: 'https://api.openai.com/v1/responses',
+      requestBodyValues: {},
+      statusCode: 401,
+      isRetryable: false,
+    });
     const badRequest = new APICallError({
       message: 'Invalid schema',
       url: 'https://api.openai.com/v1/responses',
@@ -47,6 +54,7 @@ describe('stream-merchant-agent-classification', () => {
     });
 
     expect(isRetryableMerchantAgentError(rateLimited)).toBe(true);
+    expect(isRetryableMerchantAgentError(authFailed)).toBe(true);
     expect(isRetryableMerchantAgentError({ cause: { statusCode: 503 } })).toBe(
       true
     );

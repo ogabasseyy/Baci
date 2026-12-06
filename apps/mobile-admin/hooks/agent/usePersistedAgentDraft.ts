@@ -26,12 +26,9 @@ function isDefinitiveClientRejection(err: unknown): boolean {
     // unfreeze so the merchant can edit and retry with a fresh idempotency key.
     return code === '23505';
   }
-  return (
-    statusCode >= 400 &&
-    statusCode < 500 &&
-    statusCode !== 408 &&
-    statusCode !== 429
-  );
+  // Auth/permission rejections (401/403) on a retry cannot prove an earlier
+  // ambiguous submission failed; preserve the frozen payload and key for recovery.
+  return statusCode === 400 || statusCode === 422;
 }
 
 interface UsePersistedAgentDraftOptions<TResult> {

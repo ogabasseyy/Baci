@@ -1,5 +1,4 @@
-import { Banknote, CalendarDays, FileText, Truck } from 'lucide-react';
-import Image from 'next/image';
+import { Banknote, CalendarDays, FileText, Truck, Users } from 'lucide-react';
 import creditDirectLogo from '@/../public/partners/credit-direct-filled.png';
 import oxygenLogo from '@/../public/partners/oxygen-x-filled.png';
 import { useContext, useEffect } from 'react';
@@ -16,6 +15,7 @@ import { BankCardOfferOptions } from './BankCardOfferOptions';
 import { PaymentInstallmentDetails } from './PaymentInstallmentDetails';
 import { PaymentOptionCard } from './PaymentOptionCard';
 import { PaymentScheduleCard } from './PaymentScheduleCard';
+import { PayForMeFields } from './PayForMeFields';
 import { ProformaInvoiceFields } from './ProformaInvoiceFields';
 import { FinanceProviderOption } from './FinanceProviderOption';
 import {
@@ -36,7 +36,6 @@ export function PaymentOptionsPanel({
   korapayCheckoutAvailable,
   bankTransferCheckoutAvailable,
   featureSettings,
-  klumpEligible,
   creditDirectEligible,
   oxygenEligible = false,
   hasInstallmentOptions,
@@ -51,6 +50,8 @@ export function PaymentOptionsPanel({
   setBillingCompanyName,
   invoiceDueDays,
   setInvoiceDueDays,
+  payForMeDetails = { name: '', contact: '', note: '' },
+  setPayForMeDetails,
 }: PaymentOptionsPanelProps) {
   const bankOfferModel = useContext(BankCardOfferOptionsContext);
   useEffect(() => {
@@ -68,12 +69,15 @@ export function PaymentOptionsPanel({
   const selectPaymentTab = (nextTab: PaymentTab) => {
     if (nextTab === visiblePaymentTab) return;
     setPaymentTab(nextTab);
+    if (nextTab === 'pay_for_me') {
+      setPaymentMethod('payforme');
+      return;
+    }
     setPaymentMethod('');
   };
-  // Juicyway, CredPal, and Credit Direct can only ever charge NGN (see
+  // Juicyway and Credit Direct can only ever charge NGN (see
   // resolveChargeCurrency), so their feature flags alone must not surface
-  // them on a non-NGN checkout. Klump is already currency-gated upstream
-  // via `klumpEligible` (isKlumpEligible).
+  // them on a non-NGN checkout.
   const ngnOnlyRailsAvailable = isNgnChargeCurrency(currency);
 
   return (
@@ -196,29 +200,31 @@ export function PaymentOptionsPanel({
                 ngnOnlyRailsAvailable)) && (
               <FinanceProviderOption provider="credit_direct" selected={paymentMethod === 'credit_direct'} onSelect={setPaymentMethod} logo={creditDirectLogo} />
             )}
-            {klumpEligible && (
-              <PaymentOptionCard
-                method="klump"
-                paymentMethod={paymentMethod}
-                setPaymentMethod={setPaymentMethod}
-                title="Klump"
-                description="Split payment at checkout"
-                badge={{
-                  label: 'Split payments',
-                  className: 'bg-store-primary/10 text-store-primary',
-                }}
-                icon={
-                  <div className="size-8 bg-store-primary/5 rounded-lg flex items-center justify-center text-xs font-black text-store-primary">
-                    K
-                  </div>
-                }
-              />
-            )}
           </div>
 
           {paymentMethod !== 'credit_direct' && <PaymentInstallmentDetails paymentMethod={paymentMethod} />}
         </div>
       </PaymentScheduleCard>}
+      <PaymentScheduleCard title="Pay for Me" subtitle="Send a payment link so someone else can pay in full or installments" icon={Users} selected={visiblePaymentTab === 'pay_for_me'} onSelect={() => selectPaymentTab('pay_for_me')}>
+        <div className="space-y-3 animate-in fade-in">
+          <div className="grid grid-cols-1 gap-3">
+            <PaymentOptionCard
+              method="payforme"
+              paymentMethod={paymentMethod}
+              setPaymentMethod={setPaymentMethod}
+              title="Send a Pay for Me Link"
+              description="Let a friend or family member pay in full or in installments"
+              icon={<Users className="size-6 text-store-background-text" />}
+            />
+          </div>
+          {setPayForMeDetails && (
+            <PayForMeFields
+              details={payForMeDetails}
+              onChange={setPayForMeDetails}
+            />
+          )}
+        </div>
+      </PaymentScheduleCard>
       <PaymentScheduleCard title="Create Proforma Invoice" subtitle="Send it to your company" icon={FileText} selected={visiblePaymentTab === 'invoice'} onSelect={() => selectPaymentTab('invoice')}>
         <div className="space-y-3 animate-in fade-in">
           <p className="text-xs text-store-background-text/60">

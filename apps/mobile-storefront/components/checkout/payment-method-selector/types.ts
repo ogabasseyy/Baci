@@ -2,6 +2,7 @@ import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
 import type { IoniconsIconName } from '@react-native-vector-icons/ionicons';
 import type { RefObject } from 'react';
 import type { ScrollViewInstance } from 'react-native';
+import type { MobilePayForMeDetails } from '@/components/checkout/use-pay-for-me-state';
 import type {
   SavingsSelection,
   WalletSelection,
@@ -87,6 +88,9 @@ export interface PaymentMethodSelectorProps {
   /** Customer-selected due date preset (days) for a proforma invoice order. */
   invoiceDueDays?: ProformaInvoiceDueDays;
   onInvoiceDueDaysChange?: (value: ProformaInvoiceDueDays) => void;
+  /** Optional third-party payer details for Pay for Me links. */
+  payForMeDetails?: MobilePayForMeDetails;
+  onPayForMeDetailsChange?: (value: MobilePayForMeDetails) => void;
 }
 
 export const BNPL_MIN_AMOUNT = 10000;

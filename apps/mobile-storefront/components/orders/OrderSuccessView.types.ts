@@ -39,6 +39,7 @@ export interface OrderSuccessViewProps {
   onViewDocument?: () => void;
   onViewOrders: () => void;
   orderNumber?: string;
+  payForMeToken?: string;
   paymentMethod?: string;
   reference?: string;
   remainingCartCount?: number;

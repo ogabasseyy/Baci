@@ -1,0 +1,1914 @@
+-- Pay for Me shareable payment links:
+-- - PII-safe opaque token links stored in public.pay_for_me_links (RLS enabled,
+--   never reuses tracking_token so requester email, phone, and shipping address
+--   are never disclosed to third-party payers).
+-- - Proof-bound SECURITY DEFINER RPCs so user-facing Pay for Me APIs run on the
+--   normal request/anon Supabase client without service_role.
+-- - Supports Pay in Full (Paystack Card/Apple Pay/Google Pay, Korapay, Bank
+--   Transfer DVA, Juicyway Crypto) and Pay in Installments (Credit Direct and
+--   Oxygen) on a single authoritative order record.
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.pay_for_me_links (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL UNIQUE REFERENCES public.orders(id) ON DELETE CASCADE,
+  merchant_id uuid NOT NULL REFERENCES public.merchants(id) ON DELETE CASCADE,
+  token text NOT NULL UNIQUE,
+  requester_display_name text NOT NULL,
+  requester_customer_id uuid REFERENCES public.customers(id) ON DELETE SET NULL,
+  payer_name text,
+  payer_email text,
+  note text,
+  expires_at timestamptz NOT NULL,
+  claimed_by_user_id uuid,
+  claimed_by_customer_id uuid REFERENCES public.customers(id) ON DELETE SET NULL,
+  claimed_for_oxygen_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT pay_for_me_links_token_format CHECK (token ~ '^[A-Za-z0-9_-]{24,128}$')
+);
+
+CREATE INDEX IF NOT EXISTS idx_pay_for_me_links_merchant_id
+  ON public.pay_for_me_links (merchant_id);
+
+CREATE INDEX IF NOT EXISTS idx_pay_for_me_links_requester_customer_id
+  ON public.pay_for_me_links (requester_customer_id);
+
+CREATE INDEX IF NOT EXISTS idx_pay_for_me_links_claimed_by_customer_id
+  ON public.pay_for_me_links (claimed_by_customer_id);
+
+ALTER TABLE public.pay_for_me_links ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.pay_for_me_links FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.pay_for_me_links TO authenticated;
+GRANT ALL ON TABLE public.pay_for_me_links TO service_role;
+
+DROP POLICY IF EXISTS "pay_for_me_links_select_policy" ON public.pay_for_me_links;
+CREATE POLICY "pay_for_me_links_select_policy"
+  ON public.pay_for_me_links
+  FOR SELECT
+  TO authenticated
+  USING (
+    public.has_merchant_access(merchant_id)
+    OR claimed_by_user_id = (SELECT auth.uid())
+    OR requester_customer_id IN (
+      SELECT c.id
+      FROM public.customers c
+      WHERE c.user_id = (SELECT auth.uid())
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.orders o
+      WHERE o.id = pay_for_me_links.order_id
+        AND public.can_access_order(o.merchant_id, o.customer_id)
+    )
+  );
+
+-- Pure helper to derive a PII-safe requester display name ("Bassey O.").
+CREATE OR REPLACE FUNCTION private.format_pay_for_me_display_name(p_full_name text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+  v_clean text;
+  v_parts text[];
+  v_first text;
+  v_last text;
+BEGIN
+  v_clean := pg_catalog.btrim(
+    pg_catalog.regexp_replace(COALESCE(p_full_name, ''), '\s+', ' ', 'g')
+  );
+  IF v_clean = '' OR pg_catalog.strpos(v_clean, '@') > 0 THEN
+    RETURN 'Someone';
+  END IF;
+
+  v_parts := pg_catalog.string_to_array(v_clean, ' ');
+  v_first := pg_catalog.left(v_parts[1], 40);
+  IF pg_catalog.array_length(v_parts, 1) IS NULL OR pg_catalog.array_length(v_parts, 1) <= 1 THEN
+    RETURN v_first;
+  END IF;
+
+  v_last := pg_catalog.upper(pg_catalog.left(v_parts[pg_catalog.array_length(v_parts, 1)], 1));
+  IF v_last <> '' THEN
+    RETURN v_first || ' ' || v_last || '.';
+  END IF;
+  RETURN v_first;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.format_pay_for_me_display_name(text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Server-only HMAC verifier for Pay for Me payment transaction writes.
+-- Mirrors paystack_dva_reservation_proof_valid using the Vault service_role_key
+-- so direct anon PostgREST callers cannot forge pending transactions or fees.
+CREATE OR REPLACE FUNCTION private.pay_for_me_tx_proof_valid(
+  p_proof jsonb,
+  p_order_id uuid,
+  p_merchant_id uuid,
+  p_gateway text,
+  p_reference text,
+  p_amount numeric,
+  p_currency text,
+  p_platform_fee numeric,
+  p_merchant_amount numeric,
+  p_expected_session_amount text,
+  p_expected_session_currency text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_version text := COALESCE(p_proof->>'version', '');
+  v_scope text := COALESCE(p_proof->>'scope', '');
+  v_issued_at text := COALESCE(p_proof->>'issued_at', '');
+  v_signature text := COALESCE(p_proof->>'signature', '');
+  v_issued_at_ts timestamptz;
+  v_secret text;
+  v_canonical text;
+  v_expected_signature text;
+BEGIN
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1'
+      INTO v_secret
+      USING 'service_role_key';
+  END IF;
+
+  IF p_proof IS NULL
+    OR v_version <> 'pay-for-me-tx:v1'
+    OR v_scope <> 'pay_for_me_transaction'
+    OR v_signature !~ '^[0-9a-f]{64}$'
+    OR v_issued_at = ''
+    OR v_secret IS NULL THEN
+    RETURN false;
+  END IF;
+
+  BEGIN
+    v_issued_at_ts := v_issued_at::timestamptz;
+  EXCEPTION WHEN others THEN
+    RETURN false;
+  END;
+
+  IF v_issued_at_ts < pg_catalog.now() - INTERVAL '5 minutes'
+    OR v_issued_at_ts > pg_catalog.now() + INTERVAL '30 seconds' THEN
+    RETURN false;
+  END IF;
+
+  v_canonical := v_version
+    || E'\n' || v_scope
+    || E'\n' || COALESCE(p_order_id::text, '')
+    || E'\n' || COALESCE(p_merchant_id::text, '')
+    || E'\n' || pg_catalog.lower(pg_catalog.btrim(COALESCE(p_gateway, '')))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_reference, ''))
+    || E'\n' || pg_catalog.to_char(COALESCE(p_amount, 0), 'FM999999999999990.00')
+    || E'\n' || pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, '')))
+    || E'\n' || pg_catalog.to_char(COALESCE(p_platform_fee, 0), 'FM999999999999990.00')
+    || E'\n' || pg_catalog.to_char(COALESCE(p_merchant_amount, 0), 'FM999999999999990.00')
+    || E'\n' || COALESCE(p_expected_session_amount, '')
+    || E'\n' || COALESCE(p_expected_session_currency, '')
+    || E'\n' || v_issued_at;
+
+  v_expected_signature := pg_catalog.encode(
+    extensions.hmac(v_canonical, v_secret, 'sha256'),
+    'hex'
+  );
+
+  RETURN extensions.digest(v_signature, 'sha256') =
+    extensions.digest(v_expected_signature, 'sha256');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_tx_proof_valid(
+  jsonb, uuid, uuid, text, text, numeric, text, numeric, numeric, text, text
+) FROM PUBLIC, anon, authenticated, service_role;
+
+-- 1. Create or idempotently fetch a Pay for Me link right after order creation.
+CREATE OR REPLACE FUNCTION public.create_storefront_pay_for_me_link(
+  p_order_id uuid,
+  p_merchant_id uuid,
+  p_tracking_token text,
+  p_payer_name text DEFAULT NULL,
+  p_payer_email text DEFAULT NULL,
+  p_note text DEFAULT NULL
+)
+RETURNS TABLE (
+  token text,
+  expires_at timestamptz,
+  requester_display_name text,
+  payer_name text,
+  note text
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_order record;
+  v_existing record;
+  v_token text;
+  v_display_name text;
+  v_payer_name text;
+  v_payer_email text;
+  v_note text;
+  v_expires_at timestamptz;
+BEGIN
+  IF p_order_id IS NULL
+     OR p_merchant_id IS NULL
+     OR NULLIF(pg_catalog.btrim(COALESCE(p_tracking_token, '')), '') IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT
+    o.id,
+    o.merchant_id,
+    o.customer_id,
+    o.customer_name,
+    o.payment_method,
+    o.created_at
+  INTO v_order
+  FROM public.orders o
+  WHERE o.id = p_order_id
+    AND o.merchant_id = p_merchant_id
+    AND o.tracking_token = p_tracking_token
+  LIMIT 1
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  -- Idempotent replay returns the persisted link even after the 10-minute
+  -- creation window (or after an Oxygen claim changed orders.payment_method).
+  SELECT
+    l.token,
+    l.expires_at,
+    l.requester_display_name,
+    l.payer_name,
+    l.note
+  INTO v_existing
+  FROM public.pay_for_me_links l
+  WHERE l.order_id = v_order.id
+  LIMIT 1;
+
+  IF FOUND THEN
+    token := v_existing.token;
+    expires_at := v_existing.expires_at;
+    requester_display_name := v_existing.requester_display_name;
+    payer_name := v_existing.payer_name;
+    note := v_existing.note;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  IF pg_catalog.lower(pg_catalog.btrim(COALESCE(v_order.payment_method, ''))) <> 'payforme'
+     OR v_order.created_at < pg_catalog.now() - INTERVAL '10 minutes' THEN
+    RETURN;
+  END IF;
+
+  v_display_name := private.format_pay_for_me_display_name(v_order.customer_name);
+  v_payer_name := NULLIF(pg_catalog.left(pg_catalog.btrim(COALESCE(p_payer_name, '')), 100), '');
+  v_payer_email := NULLIF(pg_catalog.lower(pg_catalog.left(pg_catalog.btrim(COALESCE(p_payer_email, '')), 254)), '');
+  v_note := NULLIF(pg_catalog.left(pg_catalog.btrim(COALESCE(p_note, '')), 300), '');
+  v_token := 'pfm_' || pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
+  v_expires_at := v_order.created_at + INTERVAL '7 days';
+
+  INSERT INTO public.pay_for_me_links (
+    order_id,
+    merchant_id,
+    token,
+    requester_display_name,
+    requester_customer_id,
+    payer_name,
+    payer_email,
+    note,
+    expires_at
+  ) VALUES (
+    v_order.id,
+    v_order.merchant_id,
+    v_token,
+    v_display_name,
+    v_order.customer_id,
+    v_payer_name,
+    v_payer_email,
+    v_note,
+    v_expires_at
+  )
+  ON CONFLICT (order_id) DO NOTHING;
+
+  RETURN QUERY
+  SELECT
+    l.token,
+    l.expires_at,
+    l.requester_display_name,
+    l.payer_name,
+    l.note
+  FROM public.pay_for_me_links l
+  WHERE l.order_id = v_order.id
+  LIMIT 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_storefront_pay_for_me_link(uuid, uuid, text, text, text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_storefront_pay_for_me_link(uuid, uuid, text, text, text, text)
+  TO anon, authenticated;
+
+-- 2. PII-safe public read model for the payer landing page (/pay-for-me/[token]).
+CREATE OR REPLACE FUNCTION public.get_storefront_pay_for_me_request(
+  p_merchant_slug text,
+  p_token text
+)
+RETURNS TABLE (
+  order_id uuid,
+  order_number text,
+  merchant_id uuid,
+  merchant_slug text,
+  merchant_business_name text,
+  merchant_logo_url text,
+  merchant_country text,
+  merchant_support_email text,
+  merchant_support_phone text,
+  requester_display_name text,
+  payer_name text,
+  note text,
+  currency text,
+  subtotal numeric,
+  shipping_fee numeric,
+  tax_amount numeric,
+  discount_amount numeric,
+  gift_wrapping_fee numeric,
+  total numeric,
+  amount_paid numeric,
+  outstanding_balance numeric,
+  retained_shipping_kobo bigint,
+  payment_status text,
+  shipping_status text,
+  payment_method text,
+  expires_at timestamptz,
+  is_expired boolean,
+  is_paid boolean,
+  is_cancelled boolean,
+  has_gateway_attempt boolean,
+  has_local_credit boolean,
+  oxygen_claimed boolean,
+  oxygen_claimed_by_me boolean,
+  paystack_enabled boolean,
+  paystack_subaccount_configured boolean,
+  korapay_enabled boolean,
+  wallet_paystack_dva_enabled boolean,
+  juicyway_enabled boolean,
+  credit_direct_enabled boolean,
+  credit_direct_min_amount numeric,
+  credit_direct_max_amount numeric,
+  oxygen_enabled boolean,
+  oxygen_available boolean,
+  items jsonb,
+  virtual_account jsonb
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
+  v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+BEGIN
+  IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    o.id AS order_id,
+    o.order_number,
+    m.id AS merchant_id,
+    m.slug AS merchant_slug,
+    m.business_name AS merchant_business_name,
+    m.logo_url AS merchant_logo_url,
+    m.country AS merchant_country,
+    m.support_email AS merchant_support_email,
+    COALESCE(m.support_phone, m.phone) AS merchant_support_phone,
+    l.requester_display_name,
+    l.payer_name,
+    l.note,
+    COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(o.currency)), ''), 'NGN') AS currency,
+    COALESCE(o.subtotal, 0) AS subtotal,
+    COALESCE(o.shipping_fee, 0) AS shipping_fee,
+    COALESCE(o.tax_amount, 0) AS tax_amount,
+    COALESCE(o.discount_amount, 0) AS discount_amount,
+    COALESCE(o.gift_wrapping_fee, 0) AS gift_wrapping_fee,
+    COALESCE(o.total, 0) AS total,
+    COALESCE(o.amount_paid, 0) AS amount_paid,
+    CASE
+      WHEN pg_catalog.lower(COALESCE(o.payment_status, '')) IN ('paid', 'bnpl_approved') THEN 0::numeric
+      ELSE GREATEST(
+        COALESCE(
+          private.credit_direct_net_payable(
+            o.id,
+            o.merchant_id,
+            o.total,
+            o.amount_paid,
+            o.wallet_amount_used,
+            o.payment_status
+          ),
+          0
+        ),
+        0
+      )
+    END AS outstanding_balance,
+    pg_catalog.round(
+      COALESCE(private.gigl_order_remaining_retained_shipping(o.id, o.merchant_id), 0) * 100
+    )::bigint AS retained_shipping_kobo,
+    o.payment_status,
+    o.shipping_status,
+    o.payment_method,
+    l.expires_at,
+    (l.expires_at <= pg_catalog.now()) AS is_expired,
+    (pg_catalog.lower(COALESCE(o.payment_status, '')) IN ('paid', 'bnpl_approved')) AS is_paid,
+    (
+      o.cancelled_at IS NOT NULL
+      OR pg_catalog.lower(COALESCE(o.shipping_status, '')) IN ('cancelled', 'canceled')
+      OR pg_catalog.lower(COALESCE(o.payment_status, '')) IN ('cancelled', 'canceled', 'refunded')
+    ) AS is_cancelled,
+    EXISTS (
+      SELECT 1
+      FROM public.transactions t
+      WHERE t.order_id = o.id
+        AND t.transaction_type = 'payment'
+    ) AS has_gateway_attempt,
+    (
+      COALESCE(o.wallet_amount_used, 0) > 0
+      OR EXISTS (
+        SELECT 1
+        FROM public.customer_wallet_transactions wt
+        WHERE wt.source_id = o.id
+          AND wt.source_type = 'order_redemption'
+          AND wt.type = 'redemption'
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM public.customer_savings_redemptions sr
+        WHERE sr.order_id = o.id
+      )
+    ) AS has_local_credit,
+    (l.claimed_for_oxygen_at IS NOT NULL) AS oxygen_claimed,
+    (auth.uid() IS NOT NULL AND l.claimed_by_user_id = auth.uid()) AS oxygen_claimed_by_me,
+    COALESCE(s.paystack_enabled, true) AS paystack_enabled,
+    (NULLIF(pg_catalog.btrim(COALESCE(m.paystack_subaccount_code, '')), '') IS NOT NULL) AS paystack_subaccount_configured,
+    COALESCE(s.korapay_enabled, false) AS korapay_enabled,
+    COALESCE(s.wallet_paystack_dva_enabled, false) AS wallet_paystack_dva_enabled,
+    COALESCE(s.juicyway_enabled, false) AS juicyway_enabled,
+    COALESCE(s.credit_direct_enabled, false) AS credit_direct_enabled,
+    COALESCE(s.credit_direct_min_amount, 10000)::numeric AS credit_direct_min_amount,
+    COALESCE(s.credit_direct_max_amount, 5000000)::numeric AS credit_direct_max_amount,
+    COALESCE(s.oxygen_enabled, false) AS oxygen_enabled,
+    public.oxygen_storefront_pilot_available(m.id) AS oxygen_available,
+    COALESCE(
+      (
+        SELECT pg_catalog.jsonb_agg(
+          pg_catalog.jsonb_build_object(
+            'id', oi.id,
+            'name', oi.name,
+            'variant_name', oi.variant_name,
+            'condition', oi.condition,
+            'quantity', oi.quantity,
+            'price', oi.price,
+            'image_url', COALESCE(
+              NULLIF(pg_catalog.btrim(COALESCE(oi.image_url, '')), ''),
+              CASE
+                WHEN pg_catalog.jsonb_typeof(p.images) = 'array' AND pg_catalog.jsonb_array_length(p.images) > 0
+                THEN COALESCE(p.images->0->>'url', p.images->>0)
+                ELSE NULL
+              END
+            )
+          )
+          ORDER BY oi.line_id NULLS LAST, oi.id
+        )
+        FROM public.order_items oi
+        LEFT JOIN public.products p ON p.id = oi.product_id
+        WHERE oi.order_id = o.id
+      ),
+      '[]'::jsonb
+    ) AS items,
+    (
+      SELECT pg_catalog.jsonb_build_object(
+        'account_number', opa.account_number,
+        'bank_name', opa.bank_name,
+        'account_name', opa.account_name,
+        'expires_at', opa.expires_at
+      )
+      FROM public.order_payment_accounts opa
+      WHERE opa.order_id = o.id
+        AND opa.provider = 'paystack'
+        AND COALESCE(
+          opa.expires_at,
+          opa.assigned_at + INTERVAL '90 minutes',
+          opa.created_at + INTERVAL '90 minutes'
+        ) > pg_catalog.now()
+      ORDER BY opa.created_at DESC NULLS LAST
+      LIMIT 1
+    ) AS virtual_account
+  FROM public.pay_for_me_links l
+  JOIN public.orders o ON o.id = l.order_id
+  JOIN public.merchants m ON m.id = l.merchant_id
+  LEFT JOIN public.merchant_feature_settings s ON s.merchant_id = m.id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_storefront_pay_for_me_request(text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_storefront_pay_for_me_request(text, text)
+  TO anon, authenticated;
+
+-- 3. Server-route payment initialization context (no service_role needed, no PII).
+CREATE OR REPLACE FUNCTION public.get_pay_for_me_payment_context(
+  p_merchant_slug text,
+  p_token text
+)
+RETURNS TABLE (
+  order_id uuid,
+  order_number text,
+  merchant_id uuid,
+  merchant_slug text,
+  merchant_business_name text,
+  paystack_subaccount_code text,
+  currency text,
+  outstanding_balance numeric,
+  retained_shipping_kobo bigint,
+  payment_status text,
+  shipping_status text,
+  payment_method text,
+  is_expired boolean,
+  is_cancelled boolean,
+  oxygen_claimed boolean,
+  paystack_enabled boolean,
+  korapay_enabled boolean,
+  wallet_paystack_dva_enabled boolean,
+  juicyway_enabled boolean,
+  preferred_local_gateway text,
+  preferred_international_gateway text,
+  existing_dva jsonb,
+  items jsonb
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
+  v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+BEGIN
+  IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    o.id AS order_id,
+    o.order_number,
+    m.id AS merchant_id,
+    m.slug AS merchant_slug,
+    m.business_name AS merchant_business_name,
+    NULLIF(pg_catalog.btrim(COALESCE(m.paystack_subaccount_code, '')), '') AS paystack_subaccount_code,
+    COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(o.currency)), ''), 'NGN') AS currency,
+    GREATEST(
+      COALESCE(
+        private.credit_direct_net_payable(
+          o.id,
+          o.merchant_id,
+          o.total,
+          o.amount_paid,
+          o.wallet_amount_used,
+          o.payment_status
+        ),
+        0
+      ),
+      0
+    ) AS outstanding_balance,
+    pg_catalog.round(
+      COALESCE(private.gigl_order_remaining_retained_shipping(o.id, o.merchant_id), 0) * 100
+    )::bigint AS retained_shipping_kobo,
+    o.payment_status,
+    o.shipping_status,
+    o.payment_method,
+    (l.expires_at <= pg_catalog.now()) AS is_expired,
+    (
+      o.cancelled_at IS NOT NULL
+      OR pg_catalog.lower(COALESCE(o.shipping_status, '')) IN ('cancelled', 'canceled')
+      OR pg_catalog.lower(COALESCE(o.payment_status, '')) IN ('cancelled', 'canceled', 'refunded')
+    ) AS is_cancelled,
+    (l.claimed_for_oxygen_at IS NOT NULL) AS oxygen_claimed,
+    COALESCE(s.paystack_enabled, true) AS paystack_enabled,
+    COALESCE(s.korapay_enabled, false) AS korapay_enabled,
+    COALESCE(s.wallet_paystack_dva_enabled, false) AS wallet_paystack_dva_enabled,
+    COALESCE(s.juicyway_enabled, false) AS juicyway_enabled,
+    COALESCE(s.preferred_local_gateway, 'paystack') AS preferred_local_gateway,
+    COALESCE(s.preferred_international_gateway, 'korapay') AS preferred_international_gateway,
+    (
+      SELECT pg_catalog.jsonb_build_object(
+        'account_number', opa.account_number,
+        'bank_name', opa.bank_name,
+        'account_name', opa.account_name,
+        'expires_at', opa.expires_at
+      )
+      FROM public.order_payment_accounts opa
+      WHERE opa.order_id = o.id
+        AND opa.provider = 'paystack'
+        AND COALESCE(
+          opa.expires_at,
+          opa.assigned_at + INTERVAL '90 minutes',
+          opa.created_at + INTERVAL '90 minutes'
+        ) > pg_catalog.now()
+      ORDER BY opa.created_at DESC NULLS LAST
+      LIMIT 1
+    ) AS existing_dva,
+    COALESCE(
+      (
+        SELECT pg_catalog.jsonb_agg(
+          pg_catalog.jsonb_build_object(
+            'name', oi.name,
+            'type', 'physical'
+          )
+          ORDER BY oi.line_id NULLS LAST, oi.id
+        )
+        FROM public.order_items oi
+        WHERE oi.order_id = o.id
+      ),
+      '[]'::jsonb
+    ) AS items
+  FROM public.pay_for_me_links l
+  JOIN public.orders o ON o.id = l.order_id
+  JOIN public.merchants m ON m.id = l.merchant_id
+  LEFT JOIN public.merchant_feature_settings s ON s.merchant_id = m.id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_pay_for_me_payment_context(text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_pay_for_me_payment_context(text, text)
+  TO anon, authenticated;
+
+-- 4. Proof-bound transaction writer for Pay for Me Pay in Full payments.
+CREATE OR REPLACE FUNCTION public.create_pay_for_me_payment_transaction(
+  p_merchant_slug text,
+  p_token text,
+  p_amount numeric,
+  p_currency text,
+  p_gateway text,
+  p_reference text,
+  p_platform_fee numeric,
+  p_merchant_amount numeric,
+  p_payer_email text,
+  p_payer_name text,
+  p_session_id text DEFAULT NULL,
+  p_metadata jsonb DEFAULT '{}'::jsonb,
+  p_server_proof jsonb DEFAULT NULL
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
+  v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_gateway text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_gateway, '')));
+  v_currency text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, '')));
+  v_reference text := pg_catalog.btrim(COALESCE(p_reference, ''));
+  v_link record;
+  v_order record;
+  v_net_payable numeric;
+  v_existing_id uuid;
+  v_existing_order_id uuid;
+  v_existing_merchant_id uuid;
+  v_expected_session_amount text;
+  v_expected_session_currency text;
+BEGIN
+  IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+  IF v_gateway NOT IN ('paystack', 'korapay', 'juicyway') THEN
+    RAISE EXCEPTION 'gateway_invalid';
+  END IF;
+  IF v_reference = '' OR pg_catalog.length(v_reference) > 200 THEN
+    RAISE EXCEPTION 'reference_required';
+  END IF;
+  IF p_amount IS NULL OR p_amount <= 0 THEN
+    RAISE EXCEPTION 'amount_invalid';
+  END IF;
+
+  SELECT l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+
+  IF v_link.expires_at <= pg_catalog.now() THEN
+    RAISE EXCEPTION 'pay_for_me_expired';
+  END IF;
+
+  v_expected_session_amount := COALESCE(p_metadata->>'expected_session_amount', '');
+  v_expected_session_currency := COALESCE(p_metadata->>'expected_session_currency', '');
+
+  IF NOT private.pay_for_me_tx_proof_valid(
+    p_server_proof,
+    v_link.order_id,
+    v_link.merchant_id,
+    v_gateway,
+    v_reference,
+    p_amount,
+    v_currency,
+    COALESCE(p_platform_fee, 0),
+    COALESCE(p_merchant_amount, 0),
+    v_expected_session_amount,
+    v_expected_session_currency
+  ) THEN
+    RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('baci_order_payment:' || v_link.order_id::text, 0)
+  );
+
+  SELECT
+    o.id,
+    o.merchant_id,
+    o.total,
+    o.amount_paid,
+    o.wallet_amount_used,
+    o.payment_status,
+    o.shipping_status,
+    o.payment_method,
+    o.currency,
+    o.cancelled_at
+  INTO v_order
+  FROM public.orders o
+  WHERE o.id = v_link.order_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+
+  IF v_order.cancelled_at IS NOT NULL
+     OR pg_catalog.lower(COALESCE(v_order.shipping_status, '')) IN ('cancelled', 'canceled')
+     OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) IN (
+       'paid',
+       'bnpl_approved',
+       'refunded',
+       'cancelled',
+       'canceled'
+     ) THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
+  IF v_order.payment_method = 'oxygen' OR v_link.claimed_for_oxygen_at IS NOT NULL THEN
+    RAISE EXCEPTION 'oxygen_payment_in_progress';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM private.paid_order_amendments pa
+    WHERE pa.order_id = v_order.id
+  ) THEN
+    RAISE EXCEPTION 'amendment_payment_open';
+  END IF;
+
+  IF v_currency IS DISTINCT FROM COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_order.currency)), ''), 'NGN') THEN
+    RAISE EXCEPTION 'currency_mismatch';
+  END IF;
+
+  -- Canonical lock order matching create_payment_transaction
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    ('x' || pg_catalog.substr(pg_catalog.md5(v_order.id::text), 1, 16))::bit(64)::bigint
+  );
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('savings_reversal:' || v_order.id::text, 0)
+  );
+
+  v_net_payable := private.credit_direct_net_payable(
+    v_order.id,
+    v_order.merchant_id,
+    v_order.total,
+    v_order.amount_paid,
+    v_order.wallet_amount_used,
+    v_order.payment_status
+  );
+
+  IF v_net_payable IS NULL OR v_net_payable <= 0 THEN
+    RAISE EXCEPTION 'amount_invalid';
+  END IF;
+
+  IF pg_catalog.abs(p_amount - v_net_payable) > 0.01 THEN
+    RAISE EXCEPTION 'order_amount_changed';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_reference, 0));
+
+  SELECT t.id, t.order_id, t.merchant_id
+  INTO v_existing_id, v_existing_order_id, v_existing_merchant_id
+  FROM public.transactions t
+  WHERE t.gateway_reference = v_reference
+  LIMIT 1;
+
+  IF v_existing_id IS NOT NULL THEN
+    IF v_existing_order_id IS DISTINCT FROM v_order.id
+       OR v_existing_merchant_id IS DISTINCT FROM v_order.merchant_id THEN
+      RAISE EXCEPTION 'reference_in_use';
+    END IF;
+    RETURN v_existing_id;
+  END IF;
+
+  INSERT INTO public.transactions (
+    merchant_id,
+    order_id,
+    transaction_type,
+    amount,
+    currency,
+    status,
+    gateway,
+    gateway_reference,
+    platform_fee,
+    merchant_amount,
+    description,
+    metadata
+  ) VALUES (
+    v_order.merchant_id,
+    v_order.id,
+    'payment',
+    p_amount,
+    v_currency,
+    'pending',
+    v_gateway,
+    v_reference,
+    COALESCE(p_platform_fee, 0),
+    COALESCE(p_merchant_amount, p_amount),
+    'Pay for Me payment for order ' || v_order.id::text,
+    pg_catalog.jsonb_strip_nulls(
+      pg_catalog.jsonb_build_object(
+        'pay_for_me', true,
+        'customer_email', NULLIF(pg_catalog.lower(pg_catalog.btrim(COALESCE(p_payer_email, ''))), ''),
+        'customer_name', NULLIF(pg_catalog.btrim(COALESCE(p_payer_name, '')), ''),
+        'session_id', p_session_id
+      ) || COALESCE(p_metadata, '{}'::jsonb)
+    )
+  )
+  RETURNING id INTO v_existing_id;
+
+  UPDATE public.orders o
+  SET
+    payment_status = 'pending',
+    updated_at = pg_catalog.now()
+  WHERE o.id = v_order.id
+    AND o.payment_status = 'unpaid';
+
+  RETURN v_existing_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_pay_for_me_payment_transaction(
+  text, text, numeric, text, text, text, numeric, numeric, text, text, text, jsonb, jsonb
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_pay_for_me_payment_transaction(
+  text, text, numeric, text, text, text, numeric, numeric, text, text, text, jsonb, jsonb
+) TO anon, authenticated;
+
+-- 5. Proof-bound on-demand Paystack DVA reservation for Pay for Me bank transfer.
+CREATE OR REPLACE FUNCTION public.reserve_pay_for_me_paystack_dva(
+  p_merchant_slug text,
+  p_token text,
+  p_payer_email text,
+  p_account_number text,
+  p_bank_name text,
+  p_account_name text,
+  p_assigned_at timestamptz,
+  p_expires_at timestamptz,
+  p_provisioning_proof jsonb
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
+  v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_link record;
+BEGIN
+  IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+
+  SELECT l.order_id, l.expires_at, l.claimed_for_oxygen_at, o.payment_method, o.currency
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.orders o ON o.id = l.order_id
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+
+  IF v_link.expires_at <= pg_catalog.now() THEN
+    RETURN 'ineligible';
+  END IF;
+
+  IF v_link.payment_method = 'oxygen' OR v_link.claimed_for_oxygen_at IS NOT NULL THEN
+    RETURN 'ineligible';
+  END IF;
+
+  IF COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN' THEN
+    RETURN 'ineligible';
+  END IF;
+
+  IF NOT public.paystack_dva_reservation_proof_valid(
+    p_provisioning_proof,
+    v_link.order_id,
+    p_account_number,
+    p_bank_name,
+    p_account_name,
+    p_assigned_at,
+    p_expires_at,
+    p_payer_email
+  ) THEN
+    RAISE EXCEPTION 'invalid_provisioning_proof' USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM pg_catalog.set_config('baci.paystack_dva_reservation_verified', 'on', true);
+
+  RETURN public.reserve_paystack_order_payment_account(
+    v_link.order_id,
+    p_account_number,
+    p_bank_name,
+    p_account_name,
+    p_assigned_at,
+    p_expires_at
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.reserve_pay_for_me_paystack_dva(
+  text, text, text, text, text, text, timestamptz, timestamptz, jsonb
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.reserve_pay_for_me_paystack_dva(
+  text, text, text, text, text, text, timestamptz, timestamptz, jsonb
+) TO anon, authenticated;
+
+-- 6. Read-only verification snapshot bound to pay_for_me_links.token (no tracking_token needed).
+CREATE OR REPLACE FUNCTION public.get_pay_for_me_payment_reference_snapshot(
+  p_token text,
+  p_gateway_reference text
+)
+RETURNS TABLE (
+  transaction_id uuid,
+  order_id uuid,
+  merchant_id uuid,
+  amount numeric,
+  currency text,
+  transaction_status text,
+  gateway text,
+  gateway_reference text,
+  order_number text,
+  order_payment_status text,
+  order_shipping_status text,
+  order_total numeric,
+  inventory_confirmed boolean
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+STABLE
+AS $$
+  SELECT t.id,
+         t.order_id,
+         t.merchant_id,
+         t.amount,
+         t.currency,
+         t.status,
+         t.gateway,
+         t.gateway_reference,
+         o.order_number,
+         o.payment_status,
+         o.shipping_status,
+         o.total,
+         NOT EXISTS (
+           SELECT 1
+             FROM public.order_items AS oi
+             JOIN public.products AS p
+               ON p.id = oi.product_id
+              AND p.merchant_id = o.merchant_id
+             LEFT JOIN public.product_variants AS vv
+               ON vv.id = CASE
+                    WHEN (p.has_variants IS DISTINCT FROM TRUE
+                          AND COALESCE(p.variant_model, 'legacy') <> 'sku_matrix')
+                    THEN p.inventory_anchor_variant_id
+                    ELSE oi.variant_id
+                  END
+            WHERE oi.order_id = o.id
+              AND COALESCE(
+                    NULLIF(vv.inventory_tracking_policy, 'inherit'),
+                    p.inventory_tracking_policy,
+                    'off'
+                  ) = 'serialized_strict'
+              AND (
+                (SELECT count(*)::integer
+                   FROM public.variant_inventory AS vi
+                  WHERE vi.order_item_id = oi.id
+                    AND (vi.status = 'sold'
+                         OR (vi.status = 'reserved'
+                             AND vi.reservation_expires_at IS NULL))
+                ) < oi.quantity
+                OR EXISTS (
+                  SELECT 1
+                    FROM public.variant_inventory AS vi
+                   WHERE vi.order_item_id = oi.id
+                     AND NOT (vi.status = 'sold'
+                              OR (vi.status = 'reserved'
+                                  AND vi.reservation_expires_at IS NULL))
+                )
+              )
+         )
+    FROM public.pay_for_me_links AS l
+    JOIN public.orders AS o ON o.id = l.order_id
+    JOIN public.transactions AS t ON t.order_id = o.id
+   WHERE l.token = pg_catalog.btrim(COALESCE(p_token, ''))
+     AND t.gateway_reference = pg_catalog.btrim(COALESCE(p_gateway_reference, ''));
+$$;
+
+REVOKE ALL ON FUNCTION public.get_pay_for_me_payment_reference_snapshot(text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_pay_for_me_payment_reference_snapshot(text, text)
+  TO anon, authenticated;
+
+-- 7. Wedge-sweep confirmation marker bound to pay_for_me_links.token.
+CREATE OR REPLACE FUNCTION public.flag_pay_for_me_payment_provider_confirmed(
+  p_token text,
+  p_gateway_reference text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_updated integer;
+BEGIN
+  IF NULLIF(pg_catalog.btrim(COALESCE(p_token, '')), '') IS NULL
+     OR NULLIF(pg_catalog.btrim(COALESCE(p_gateway_reference, '')), '') IS NULL THEN
+    RETURN false;
+  END IF;
+
+  SELECT l.order_id INTO v_order_id
+  FROM public.pay_for_me_links l
+  WHERE l.token = pg_catalog.btrim(p_token)
+  LIMIT 1;
+
+  IF v_order_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.transactions AS t
+  SET
+    metadata = COALESCE(t.metadata, '{}'::jsonb) || pg_catalog.jsonb_build_object(
+      'guest_provider_confirmed', true,
+      'guest_provider_confirmed_at', pg_catalog.now()
+    ),
+    updated_at = pg_catalog.now()
+  WHERE t.order_id = v_order_id
+    AND t.gateway_reference = pg_catalog.btrim(p_gateway_reference)
+    AND t.transaction_type = 'payment'
+    AND t.status = 'pending'
+    AND COALESCE(t.metadata->>'guest_provider_confirmed', 'false') IS DISTINCT FROM 'true';
+
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+  RETURN v_updated > 0;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.flag_pay_for_me_payment_provider_confirmed(text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.flag_pay_for_me_payment_provider_confirmed(text, text)
+  TO anon, authenticated;
+
+-- 8. Single-use Credit Direct capability token issuer bound to pay_for_me_links.token.
+-- Consumed by the existing set_credit_direct_session RPC after server-side HMAC signing.
+CREATE OR REPLACE FUNCTION public.issue_pay_for_me_credit_direct_token(
+  p_merchant_slug text,
+  p_token text,
+  p_session_id text
+)
+RETURNS TABLE (
+  order_id uuid,
+  merchant_id uuid,
+  checkout_token text,
+  signed_amount numeric,
+  expires_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
+  v_link_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_session_id text := NULLIF(pg_catalog.btrim(COALESCE(p_session_id, '')), '');
+  v_link record;
+  v_order record;
+  v_enabled boolean;
+  v_min numeric;
+  v_max numeric;
+  v_amount numeric;
+  v_token text;
+  v_hash text;
+  v_expires timestamptz := pg_catalog.now() + INTERVAL '30 minutes';
+BEGIN
+  IF v_slug = '' OR v_link_token = '' OR v_link_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
+    RAISE EXCEPTION 'order_not_found';
+  END IF;
+  IF v_session_id IS NULL OR pg_catalog.length(v_session_id) > 200 THEN
+    RAISE EXCEPTION 'invalid_session';
+  END IF;
+
+  SELECT l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.token = v_link_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'order_not_found';
+  END IF;
+
+  IF v_link.expires_at <= pg_catalog.now() THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
+  SELECT
+    o.id,
+    o.merchant_id,
+    o.total,
+    o.amount_paid,
+    o.wallet_amount_used,
+    o.shipping_status,
+    o.payment_status,
+    o.payment_method,
+    o.currency,
+    o.cancelled_at
+  INTO v_order
+  FROM public.orders o
+  WHERE o.id = v_link.order_id
+    AND o.merchant_id = v_link.merchant_id
+  LIMIT 1
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'order_not_found';
+  END IF;
+
+  IF v_order.payment_method = 'oxygen' OR v_link.claimed_for_oxygen_at IS NOT NULL THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
+  IF COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_order.currency)), ''), 'NGN') <> 'NGN' THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
+  SELECT s.credit_direct_enabled,
+         COALESCE(s.credit_direct_min_amount, 10000),
+         COALESCE(s.credit_direct_max_amount, 5000000)
+  INTO v_enabled, v_min, v_max
+  FROM public.merchant_feature_settings s
+  WHERE s.merchant_id = v_order.merchant_id
+  LIMIT 1;
+
+  IF NOT COALESCE(v_enabled, false) THEN
+    RAISE EXCEPTION 'credit_direct_disabled';
+  END IF;
+
+  IF v_order.cancelled_at IS NOT NULL
+     OR pg_catalog.lower(COALESCE(v_order.shipping_status, '')) IN ('cancelled', 'canceled')
+     OR v_order.payment_status IS NULL
+     OR v_order.payment_status NOT IN ('unpaid', 'pending', 'partially_paid', 'bnpl_pending') THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
+  v_amount := private.credit_direct_net_payable(
+    v_order.id,
+    v_order.merchant_id,
+    v_order.total,
+    v_order.amount_paid,
+    v_order.wallet_amount_used,
+    v_order.payment_status
+  );
+
+  IF v_amount IS NULL OR v_amount <= 0 THEN
+    RAISE EXCEPTION 'invalid_order_amount';
+  END IF;
+  IF v_amount < v_min OR v_amount > v_max THEN
+    RAISE EXCEPTION 'amount_out_of_range';
+  END IF;
+
+  DELETE FROM public.credit_direct_checkout_tokens
+  WHERE public.credit_direct_checkout_tokens.order_id = v_order.id
+    AND consumed_at IS NULL;
+
+  v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
+  v_hash := pg_catalog.encode(extensions.digest(v_token, 'sha256'), 'hex');
+
+  INSERT INTO public.credit_direct_checkout_tokens (
+    token_hash, order_id, merchant_id, signed_amount, session_id, expires_at
+  ) VALUES (
+    v_hash, v_order.id, v_order.merchant_id, v_amount, v_session_id, v_expires
+  );
+
+  order_id := v_order.id;
+  merchant_id := v_order.merchant_id;
+  checkout_token := v_token;
+  signed_amount := v_amount;
+  expires_at := v_expires;
+  RETURN NEXT;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text)
+  TO anon, authenticated;
+
+-- 9. Extend Oxygen payment-rail entry guard ONLY for the fenced Pay-for-Me claim.
+-- All direct or non-Pay-for-Me updates into payment_method='oxygen' remain strictly blocked.
+CREATE OR REPLACE FUNCTION oxygen_private.guard_oxygen_order_entry()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NEW.payment_method = 'oxygen' AND OLD.payment_method IS DISTINCT FROM 'oxygen' THEN
+    IF OLD.payment_method = 'payforme'
+       AND COALESCE(pg_catalog.current_setting('baci.pay_for_me_oxygen_claim', true), '') = OLD.id::text
+       AND EXISTS (
+         SELECT 1
+         FROM public.pay_for_me_links l
+         WHERE l.order_id = OLD.id
+           AND l.claimed_for_oxygen_at IS NULL
+           AND l.expires_at > pg_catalog.now()
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM public.transactions t
+         WHERE t.order_id = OLD.id
+           AND t.transaction_type = 'payment'
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM public.order_payment_accounts opa
+         WHERE opa.order_id = OLD.id
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM public.oxygen_workflows w
+         WHERE w.order_id = OLD.id
+       ) THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'oxygen_previous_payment_unresolved' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION oxygen_private.guard_oxygen_order_entry()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- 10. Authenticated borrower claim for Pay for Me -> Oxygen installment checkout.
+CREATE OR REPLACE FUNCTION public.claim_pay_for_me_for_oxygen(
+  p_merchant_slug text,
+  p_token text
+)
+RETURNS TABLE (
+  order_id uuid,
+  merchant_id uuid,
+  already_claimed boolean
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
+  v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_link record;
+  v_order record;
+  v_borrower_customer_id uuid;
+  v_auth_email text;
+  v_auth_meta jsonb;
+  v_first_name text;
+  v_last_name text;
+  v_full_name text;
+  v_oxygen_enabled boolean;
+  v_runtime_env text;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'authentication_required' USING ERRCODE = '42501';
+  END IF;
+  IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
+    RAISE EXCEPTION 'pay_for_me_not_found' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT
+    l.id,
+    l.order_id,
+    l.merchant_id,
+    l.expires_at,
+    l.claimed_by_user_id,
+    l.claimed_by_customer_id,
+    l.claimed_for_oxygen_at
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- Lock order payment slot first (matches assert_no_recorded_gateway_payment & create_payment_transaction).
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('baci_order_payment:' || v_link.order_id::text, 0)
+  );
+
+  SELECT
+    o.id,
+    o.merchant_id,
+    o.customer_id,
+    o.payment_method,
+    o.payment_status,
+    o.shipping_status,
+    o.currency,
+    o.total,
+    o.amount_paid,
+    o.wallet_amount_used,
+    o.cancelled_at
+  INTO v_order
+  FROM public.orders o
+  WHERE o.id = v_link.order_id
+    AND o.merchant_id = v_link.merchant_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- Re-read link under the order lock so concurrent claims serialize cleanly.
+  SELECT
+    l.id,
+    l.order_id,
+    l.merchant_id,
+    l.expires_at,
+    l.claimed_by_user_id,
+    l.claimed_by_customer_id,
+    l.claimed_for_oxygen_at
+  INTO v_link
+  FROM public.pay_for_me_links l
+  WHERE l.order_id = v_order.id
+  FOR UPDATE;
+
+  -- Idempotent re-entry for the same authenticated borrower.
+  IF v_link.claimed_for_oxygen_at IS NOT NULL THEN
+    IF v_link.claimed_by_user_id = v_user_id AND v_order.payment_method = 'oxygen' THEN
+      order_id := v_order.id;
+      merchant_id := v_order.merchant_id;
+      already_claimed := true;
+      RETURN NEXT;
+      RETURN;
+    END IF;
+    RAISE EXCEPTION 'pay_for_me_oxygen_already_claimed' USING ERRCODE = '23514';
+  END IF;
+
+  IF v_link.expires_at <= pg_catalog.now() THEN
+    RAISE EXCEPTION 'pay_for_me_expired' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_order.payment_method IS DISTINCT FROM 'payforme'
+     OR COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_order.currency)), ''), 'NGN') <> 'NGN'
+     OR COALESCE(NULLIF(pg_catalog.lower(pg_catalog.btrim(v_order.payment_status)), ''), 'unpaid') NOT IN ('unpaid', 'pending')
+     OR v_order.cancelled_at IS NOT NULL
+     OR pg_catalog.lower(COALESCE(v_order.shipping_status, '')) IN ('cancelled', 'canceled')
+     OR COALESCE(v_order.total, 0) <= 0
+     OR COALESCE(v_order.amount_paid, 0) <> 0
+     OR COALESCE(v_order.wallet_amount_used, 0) <> 0 THEN
+    RAISE EXCEPTION 'pay_for_me_oxygen_ineligible' USING ERRCODE = '22023';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.transactions t
+    WHERE t.order_id = v_order.id AND t.transaction_type = 'payment'
+  ) OR EXISTS (
+    SELECT 1 FROM public.order_payment_accounts opa
+    WHERE opa.order_id = v_order.id
+  ) OR EXISTS (
+    SELECT 1 FROM public.customer_wallet_transactions wt
+    WHERE wt.source_id = v_order.id
+      AND wt.source_type = 'order_redemption'
+      AND wt.type = 'redemption'
+  ) OR EXISTS (
+    SELECT 1 FROM public.customer_savings_redemptions sr
+    WHERE sr.order_id = v_order.id
+  ) THEN
+    RAISE EXCEPTION 'pay_for_me_oxygen_ineligible' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT s.oxygen_enabled INTO v_oxygen_enabled
+  FROM public.merchant_feature_settings s
+  WHERE s.merchant_id = v_order.merchant_id
+  LIMIT 1;
+
+  IF NOT COALESCE(v_oxygen_enabled, false) THEN
+    RAISE EXCEPTION 'oxygen_unavailable' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT b.environment INTO v_runtime_env
+  FROM oxygen_private.runtime_bindings b
+  WHERE b.merchant_id = v_order.merchant_id
+    AND b.enabled IS TRUE
+  LIMIT 1;
+
+  IF v_runtime_env IS NULL THEN
+    RAISE EXCEPTION 'oxygen_unavailable' USING ERRCODE = '55000';
+  END IF;
+
+  IF v_runtime_env = 'production' AND NOT EXISTS (
+    SELECT 1
+    FROM oxygen_private.production_admission_policy p
+    WHERE p.merchant_id = v_order.merchant_id
+      AND (
+        p.mode = 'open'
+        OR (
+          p.mode = 'pilot'
+          AND EXISTS (
+            SELECT 1
+            FROM oxygen_private.production_pilot_customers a
+            WHERE a.merchant_id = v_order.merchant_id
+              AND a.user_id = v_user_id
+          )
+        )
+      )
+  ) THEN
+    RAISE EXCEPTION 'oxygen_unavailable' USING ERRCODE = '42501';
+  END IF;
+
+  -- Resolve or create the borrower's customer row for this merchant.
+  SELECT c.id INTO v_borrower_customer_id
+  FROM public.customers c
+  WHERE c.merchant_id = v_order.merchant_id
+    AND c.user_id = v_user_id
+    AND c.deleted_at IS NULL
+  LIMIT 1;
+
+  IF v_borrower_customer_id IS NULL THEN
+    SELECT u.email, COALESCE(u.raw_user_meta_data, '{}'::jsonb)
+    INTO v_auth_email, v_auth_meta
+    FROM auth.users u
+    WHERE u.id = v_user_id
+    LIMIT 1;
+
+    IF v_auth_email IS NOT NULL AND pg_catalog.btrim(v_auth_email) <> '' THEN
+      SELECT c.id INTO v_borrower_customer_id
+      FROM public.customers c
+      WHERE c.merchant_id = v_order.merchant_id
+        AND pg_catalog.lower(COALESCE(c.email, '')) = pg_catalog.lower(pg_catalog.btrim(v_auth_email))
+        AND c.user_id IS NULL
+        AND c.deleted_at IS NULL
+      LIMIT 1
+      FOR UPDATE;
+
+      IF v_borrower_customer_id IS NOT NULL THEN
+        UPDATE public.customers
+        SET user_id = v_user_id, updated_at = pg_catalog.now()
+        WHERE id = v_borrower_customer_id;
+      END IF;
+    END IF;
+  END IF;
+
+  IF v_borrower_customer_id IS NULL THEN
+    v_first_name := NULLIF(pg_catalog.btrim(COALESCE(v_auth_meta->>'first_name', '')), '');
+    v_last_name := NULLIF(pg_catalog.btrim(COALESCE(v_auth_meta->>'last_name', '')), '');
+    v_full_name := NULLIF(
+      pg_catalog.btrim(
+        COALESCE(
+          v_auth_meta->>'full_name',
+          v_auth_meta->>'name',
+          pg_catalog.concat_ws(' ', v_first_name, v_last_name)
+        )
+      ),
+      ''
+    );
+
+    INSERT INTO public.customers (
+      merchant_id,
+      user_id,
+      email,
+      first_name,
+      last_name,
+      full_name
+    ) VALUES (
+      v_order.merchant_id,
+      v_user_id,
+      NULLIF(pg_catalog.lower(pg_catalog.btrim(COALESCE(v_auth_email, ''))), ''),
+      v_first_name,
+      v_last_name,
+      v_full_name
+    )
+    RETURNING id INTO v_borrower_customer_id;
+  END IF;
+
+  -- Fence transition into Oxygen and record official payment rail origin.
+  PERFORM pg_catalog.set_config('baci.pay_for_me_oxygen_claim', v_order.id::text, true);
+
+  INSERT INTO oxygen_private.payment_rail_origins (order_id)
+  VALUES (v_order.id)
+  ON CONFLICT (order_id) DO NOTHING;
+
+  UPDATE public.orders
+  SET
+    payment_method = 'oxygen',
+    customer_id = v_borrower_customer_id,
+    updated_at = pg_catalog.now()
+  WHERE id = v_order.id;
+
+  UPDATE public.pay_for_me_links
+  SET
+    claimed_by_user_id = v_user_id,
+    claimed_by_customer_id = v_borrower_customer_id,
+    claimed_for_oxygen_at = pg_catalog.now(),
+    updated_at = pg_catalog.now()
+  WHERE id = v_link.id;
+
+  order_id := v_order.id;
+  merchant_id := v_order.merchant_id;
+  already_claimed := false;
+  RETURN NEXT;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_pay_for_me_for_oxygen(text, text)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.claim_pay_for_me_for_oxygen(text, text)
+  TO authenticated;
+
+-- 11. Authenticated borrower context helper for OxygenStorefrontCheckout so a
+-- third-party payer sees "Paying for <Requester>" and their own email prefill
+-- instead of the requester's email.
+CREATE OR REPLACE FUNCTION public.get_pay_for_me_oxygen_context(p_order_id uuid)
+RETURNS TABLE (
+  is_pay_for_me boolean,
+  requester_display_name text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    true AS is_pay_for_me,
+    l.requester_display_name
+  FROM public.pay_for_me_links l
+  WHERE l.order_id = p_order_id
+    AND auth.uid() IS NOT NULL
+    AND l.claimed_by_user_id = auth.uid()
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_pay_for_me_oxygen_context(uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_pay_for_me_oxygen_context(uuid)
+  TO authenticated;
+
+-- 12. Extend get_order_tracking with pay_for_me_token appended at the end of
+-- RETURNS TABLE (only exposed on token lookups so requester /order-success and
+-- mobile order-success can render and share the payment link after reload).
+DROP FUNCTION IF EXISTS public.get_order_tracking(text, uuid, text, text, text);
+
+CREATE FUNCTION public.get_order_tracking(
+  p_merchant_slug TEXT,
+  p_order_id UUID DEFAULT NULL,
+  p_order_number TEXT DEFAULT NULL,
+  p_email TEXT DEFAULT NULL,
+  p_tracking_token TEXT DEFAULT NULL
+)
+RETURNS TABLE (
+  id UUID,
+  order_number TEXT,
+  shipping_status TEXT,
+  payment_status TEXT,
+  payment_method TEXT,
+  subtotal NUMERIC,
+  shipping_cost NUMERIC,
+  discount_amount NUMERIC,
+  tax_amount NUMERIC,
+  gift_wrapping_fee NUMERIC,
+  total NUMERIC,
+  amount_paid NUMERIC,
+  wallet_amount_used NUMERIC,
+  wallet_ledger_used NUMERIC,
+  savings_ledger_used NUMERIC,
+  wallet_reversal_completed BOOLEAN,
+  wallet_reversed_credit NUMERIC,
+  currency TEXT,
+  created_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ,
+  customer_name TEXT,
+  billing_company_name TEXT,
+  customer_email TEXT,
+  customer_phone TEXT,
+  shipping_address JSONB,
+  tracking_number TEXT,
+  shipping_provider TEXT,
+  paid_at TIMESTAMPTZ,
+  shipped_at TIMESTAMPTZ,
+  delivered_at TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ,
+  external_source TEXT,
+  import_job_id UUID,
+  merchant_id UUID,
+  merchant_business_name TEXT,
+  merchant_slug TEXT,
+  merchant_logo_url TEXT,
+  merchant_support_email TEXT,
+  merchant_support_phone TEXT,
+  merchant_phone TEXT,
+  items JSONB,
+  payment_accounts JSONB,
+  notification_delivered BOOLEAN,
+  payment_due_date DATE,
+  pay_for_me_token TEXT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_email TEXT;
+  v_merchant_id UUID;
+  v_order_id UUID;
+  v_is_token_lookup BOOLEAN := FALSE;
+BEGIN
+  IF p_merchant_slug IS NULL OR pg_catalog.btrim(p_merchant_slug) = '' THEN
+    RAISE EXCEPTION 'merchant_slug_required';
+  END IF;
+
+  SELECT m.id INTO v_merchant_id
+  FROM public.merchants m
+  WHERE pg_catalog.lower(m.slug) = pg_catalog.lower(pg_catalog.btrim(p_merchant_slug))
+  LIMIT 1;
+
+  IF v_merchant_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  IF p_tracking_token IS NOT NULL AND pg_catalog.btrim(p_tracking_token) != '' THEN
+    v_is_token_lookup := TRUE;
+    SELECT o.id INTO v_order_id
+    FROM public.orders o
+    WHERE o.merchant_id = v_merchant_id
+      AND o.tracking_token = p_tracking_token
+    LIMIT 1;
+  ELSE
+    v_email := pg_catalog.lower(pg_catalog.btrim(p_email));
+
+    IF v_email IS NULL OR v_email = '' THEN
+      RAISE EXCEPTION 'email_required';
+    END IF;
+
+    IF p_order_id IS NULL AND (p_order_number IS NULL OR pg_catalog.btrim(p_order_number) = '') THEN
+      RAISE EXCEPTION 'order_id_or_number_required';
+    END IF;
+
+    SELECT o.id INTO v_order_id
+    FROM public.orders o
+    WHERE o.merchant_id = v_merchant_id
+      AND pg_catalog.lower(o.customer_email) = v_email
+      AND (
+        (
+          p_order_id IS NOT NULL
+          AND p_order_number IS NOT NULL
+          AND o.id = p_order_id
+          AND o.order_number = p_order_number
+        )
+        OR (
+          p_order_id IS NOT NULL
+          AND p_order_number IS NULL
+          AND o.id = p_order_id
+        )
+        OR (
+          p_order_id IS NULL
+          AND p_order_number IS NOT NULL
+          AND o.order_number = p_order_number
+        )
+      )
+    LIMIT 1;
+  END IF;
+
+  IF v_order_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    o.id,
+    o.order_number,
+    o.shipping_status,
+    o.payment_status,
+    o.payment_method,
+    o.subtotal,
+    o.shipping_fee AS shipping_cost,
+    o.discount_amount,
+    o.tax_amount,
+    o.gift_wrapping_fee,
+    o.total,
+    o.amount_paid,
+    COALESCE(o.wallet_amount_used, 0) AS wallet_amount_used,
+    GREATEST(
+      COALESCE(
+        (
+          SELECT SUM(GREATEST(t.amount, 0))
+          FROM public.customer_wallet_transactions t
+          WHERE t.source_id = o.id
+            AND t.merchant_id = o.merchant_id
+            AND t.source_type = 'order_redemption'
+            AND t.type = 'redemption'
+            AND t.status = 'completed'
+        ),
+        0
+      ) - COALESCE(
+        (
+          SELECT SUM(GREATEST(t.amount, 0))
+          FROM public.customer_wallet_transactions t
+          WHERE t.source_id = o.id
+            AND t.merchant_id = o.merchant_id
+            AND t.source_type = 'order_reversal'
+            AND t.status = 'completed'
+        ),
+        0
+      ),
+      0
+    ) AS wallet_ledger_used,
+    COALESCE(
+      (
+        SELECT SUM(GREATEST(r.amount, 0))
+        FROM public.customer_savings_redemptions r
+        WHERE r.order_id = o.id
+          AND r.merchant_id = o.merchant_id
+          AND NOT (COALESCE(r.metadata, '{}'::jsonb) ? 'reversed_at')
+      ),
+      0
+    ) AS savings_ledger_used,
+    EXISTS (
+      SELECT 1
+      FROM public.customer_wallet_transactions rev
+      WHERE rev.source_id = o.id
+        AND rev.merchant_id = o.merchant_id
+        AND rev.source_type = 'order_reversal'
+        AND rev.status = 'completed'
+    ) AS wallet_reversal_completed,
+    COALESCE(
+      (
+        SELECT SUM(GREATEST(rev.amount, 0))
+        FROM public.customer_wallet_transactions rev
+        WHERE rev.source_id = o.id
+          AND rev.merchant_id = o.merchant_id
+          AND rev.source_type = 'order_reversal'
+          AND rev.status = 'completed'
+      ),
+      0
+    ) AS wallet_reversed_credit,
+    o.currency,
+    o.created_at,
+    o.updated_at,
+    o.customer_name,
+    o.billing_company_name,
+    CASE WHEN v_is_token_lookup THEN o.customer_email
+    ELSE
+      CASE WHEN o.customer_email IS NULL OR o.customer_email = '' THEN '***'
+           WHEN pg_catalog.strpos(o.customer_email, '@') = 0 THEN '***'
+           WHEN pg_catalog.length(pg_catalog.split_part(o.customer_email, '@', 1)) <= 2
+             THEN pg_catalog.left(pg_catalog.split_part(o.customer_email, '@', 1), 1) || '***@' || pg_catalog.split_part(o.customer_email, '@', 2)
+           ELSE pg_catalog.left(pg_catalog.split_part(o.customer_email, '@', 1), 2) || '***@' || pg_catalog.split_part(o.customer_email, '@', 2)
+      END
+    END AS customer_email,
+    CASE WHEN v_is_token_lookup THEN o.customer_phone
+    ELSE
+      CASE WHEN o.customer_phone IS NULL OR o.customer_phone = '' THEN '***'
+           WHEN pg_catalog.length(o.customer_phone) <= 6 THEN pg_catalog.repeat('*', pg_catalog.length(o.customer_phone))
+           ELSE pg_catalog.left(o.customer_phone, 2) || pg_catalog.repeat('*', GREATEST(pg_catalog.length(o.customer_phone) - 4, 2)) || pg_catalog.right(o.customer_phone, 2)
+      END
+    END AS customer_phone,
+    o.shipping_address,
+    o.tracking_number,
+    o.shipping_provider,
+    o.paid_at,
+    o.shipped_at,
+    o.delivered_at,
+    o.cancelled_at,
+    o.external_source,
+    o.import_job_id,
+    m.id AS merchant_id,
+    m.business_name AS merchant_business_name,
+    m.slug AS merchant_slug,
+    m.logo_url AS merchant_logo_url,
+    m.support_email AS merchant_support_email,
+    m.support_phone AS merchant_support_phone,
+    m.phone AS merchant_phone,
+    COALESCE(
+      (
+        SELECT pg_catalog.jsonb_agg(
+          pg_catalog.jsonb_build_object(
+            'id', oi.id,
+            'product_id', oi.product_id,
+            'image_url', oi.image_url,
+            'name', oi.name,
+            'condition', oi.condition,
+            'variant_name', oi.variant_name,
+            'quantity', oi.quantity,
+            'price', oi.price,
+            'assurance_fee', oi.assurance_fee,
+            'line_extension_amount', oi.line_extension_amount,
+            'product_images', p.images
+          )
+          ORDER BY oi.line_id NULLS LAST, oi.id
+        )
+        FROM public.order_items oi
+        LEFT JOIN public.products p ON p.id = oi.product_id
+        WHERE oi.order_id = o.id
+      ),
+      '[]'::jsonb
+    ) AS items,
+    COALESCE(
+      (
+        SELECT pg_catalog.jsonb_agg(
+          pg_catalog.jsonb_build_object(
+            'account_number', opa.account_number,
+            'bank_name', opa.bank_name,
+            'account_name', opa.account_name,
+            'provider', CASE opa.provider WHEN 'piggyvest' THEN 'one_time' ELSE opa.provider END,
+            'assignment_customer_email_source', opa.assignment_customer_email_source,
+            'created_at', opa.created_at,
+            'assigned_at', opa.assigned_at,
+            'expires_at', opa.expires_at
+          )
+          ORDER BY opa.created_at DESC NULLS LAST, opa.account_number
+        )
+        FROM public.order_payment_accounts opa
+        WHERE opa.order_id = o.id
+      ),
+      '[]'::jsonb
+    ) AS payment_accounts,
+    EXISTS (
+      SELECT 1
+      FROM public.immediate_order_notification_claims c
+      WHERE c.order_id = o.id
+        AND c.status = 'sent'
+    ) AS notification_delivered,
+    o.payment_due_date,
+    CASE WHEN v_is_token_lookup THEN pfm.token ELSE NULL END AS pay_for_me_token
+  FROM public.orders o
+  JOIN public.merchants m ON m.id = o.merchant_id
+  LEFT JOIN public.pay_for_me_links pfm ON pfm.order_id = o.id
+  WHERE o.id = v_order_id
+  LIMIT 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_order_tracking(text, uuid, text, text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_order_tracking(text, uuid, text, text, text)
+  TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;

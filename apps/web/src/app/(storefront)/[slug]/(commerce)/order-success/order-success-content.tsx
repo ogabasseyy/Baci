@@ -105,16 +105,20 @@ export function OrderSuccessContent() {
       type: _type,
     });
   const payerHandoff = buildPayerHandoff({
+    basePath,
     merchantCountry: merchant?.country,
+    merchantName: merchant?.business_name,
+    merchantSlug: merchant?.slug,
     order,
+    origin: typeof window !== 'undefined' ? window.location.origin : null,
+    payForMeTokenParam: searchParams.get('payForMeToken'),
     payerNameParam: searchParams.get('payerName'),
     type: _type,
   });
   const { isPayForMeUnpaid, payerName } = payerHandoff;
-  // The retry-provisioned DVA can land after the first lookup (pre-response
-  // Paystack timeout → after() retry): refetch on a bounded lane while the
-  // handoff is unpaid and account-less so the bank details appear without
-  // a manual refresh.
+  // The retry-provisioned DVA can land after the first lookup (legacy Pay for Me
+  // orders without a payment link): only poll when neither a payment link nor
+  // a transfer account is present yet.
   usePayformeHandoffRefresh({
     lookupEmail,
     merchantSlug: merchant?.slug,
@@ -122,7 +126,10 @@ export function OrderSuccessContent() {
     orderId,
     orderToken,
     shouldRefresh:
-      isPayForMeUnpaid && !payerHandoff.payerTransferAccount && !loading,
+      isPayForMeUnpaid &&
+      !payerHandoff.payerPaymentUrl &&
+      !payerHandoff.payerTransferAccount &&
+      !loading,
   });
   // invoice_generated is captured only after the server confirms terminal
   // artifact delivery (never optimistically at creation): the hook

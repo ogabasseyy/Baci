@@ -38,6 +38,7 @@ export type GuestInvoicePaymentStatus =
 
 export interface GuestInvoicePaymentState {
   status: GuestInvoicePaymentStatus;
+  payForMeToken: string | null;
   /**
    * Whether the status is authoritative yet: true synchronously when no
    * lookup is needed (skipped, non-deferred, or missing identity), and
@@ -76,6 +77,7 @@ export function useGuestInvoicePaidState({
     !!orderId &&
     !!trackingToken;
   const [status, setStatus] = useState<GuestInvoicePaymentStatus>('unpaid');
+  const [payForMeToken, setPayForMeToken] = useState<string | null>(null);
   const [lookupSettled, setLookupSettled] = useState(false);
   useEffect(() => {
     // The payment state belongs to one lookup identity: same-route
@@ -84,6 +86,7 @@ export function useGuestInvoicePaidState({
     // not inherit the previous order's paid presentation
     // (receipt/commercial copy for an unpaid order).
     setStatus('unpaid');
+    setPayForMeToken(null);
     setLookupSettled(false);
     if (!lookupNeeded) {
       return;
@@ -119,6 +122,12 @@ export function useGuestInvoicePaidState({
             return;
           }
           if (order && order.id === orderId) {
+            if (
+              typeof order.pay_for_me_token === 'string' &&
+              order.pay_for_me_token
+            ) {
+              setPayForMeToken(order.pay_for_me_token);
+            }
             // Terminal cancellation first: a cancelled tracked order is
             // non-payable whatever payment_status says (legacy rows keep
             // payment pending on a cancelled order). Both spellings: the
@@ -173,5 +182,9 @@ export function useGuestInvoicePaidState({
       activeController?.abort();
     };
   }, [lookupNeeded, orderId, trackingToken]);
-  return { status, isResolved: !lookupNeeded || lookupSettled };
+  return {
+    status,
+    payForMeToken,
+    isResolved: !lookupNeeded || lookupSettled,
+  };
 }

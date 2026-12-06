@@ -273,6 +273,22 @@ SELECT * FROM (VALUES
   ('public.get_storefront_piggyvest_invoice_account_status(uuid,text,text)',
    'guest or bearer flow; Ogabassey invoice tracking token verified in the body'),
   ('public.fail_storefront_piggyvest_invoice_account_request(uuid,text,text,jsonb)',
-   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body')
+   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body'),
+  ('public.create_storefront_pay_for_me_link(uuid,uuid,text,text,text,text)',
+   'guest or bearer flow; order tracking token verified in the body, 10-minute payforme creation window'),
+  ('public.get_storefront_pay_for_me_request(text,text)',
+   'public Pay for Me link read; high-entropy opaque token verified in the body, PII-free projection'),
+  ('public.get_pay_for_me_payment_context(text,text)',
+   'Pay for Me server route payment initialization context; opaque token verified in the body, PII-free projection'),
+  ('public.create_pay_for_me_payment_transaction(text,text,numeric,text,text,text,numeric,numeric,text,text,text,jsonb,jsonb)',
+   'Pay for Me payment initialization; opaque token + short-lived server HMAC proof verified in the body, no service role'),
+  ('public.reserve_pay_for_me_paystack_dva(text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,jsonb)',
+   'Pay for Me DVA reservation; opaque token + short-lived Paystack DVA HMAC proof verified in the body, no service role'),
+  ('public.get_pay_for_me_payment_reference_snapshot(text,text)',
+   'Pay for Me verification snapshot; opaque link token + gateway reference verified in the body, read-only PII-free projection'),
+  ('public.flag_pay_for_me_payment_provider_confirmed(text,text)',
+   'Pay for Me verification wedge-sweep marker; opaque link token + gateway reference verified in the body'),
+  ('public.issue_pay_for_me_credit_direct_token(text,text,text)',
+   'Pay for Me Credit Direct capability token issuer; opaque link token verified in the body, server-derived net payable')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

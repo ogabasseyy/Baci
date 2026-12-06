@@ -93,6 +93,7 @@ export async function submitPreparedCheckout(
         paymentMethod,
         billingCompanyName: paymentSession.invoice?.companyName,
         invoiceDueDays: paymentSession.invoice?.dueDays,
+        payForMeDetails: paymentSession.payForMe.details,
         bankCardOffer,
         recoverSavedOffer: payment.recoverSavedOffer,
         total: bankCardOffer ? bankCardOffer.payableKobo / 100 : total,

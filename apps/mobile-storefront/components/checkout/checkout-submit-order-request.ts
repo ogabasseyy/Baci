@@ -17,12 +17,14 @@ import {
   buildCheckoutOrderRequest,
   type CheckoutSnapshot,
 } from './checkout-order-builders';
+import type { MobilePayForMeDetails } from './use-pay-for-me-state';
 
 export type CheckoutSubmitOrderRequestInput = {
   address: ShippingAddressInput;
   appliedDiscountCode?: string | null;
   billingCompanyName?: string;
   invoiceDueDays?: ProformaInvoiceDueDays;
+  payForMeDetails?: MobilePayForMeDetails;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -49,6 +51,7 @@ export function buildCheckoutSubmitOrderRequest({
   appliedDiscountCode,
   billingCompanyName,
   invoiceDueDays,
+  payForMeDetails,
   customerEmail,
   customerName,
   customerPhone,
@@ -83,6 +86,7 @@ export function buildCheckoutSubmitOrderRequest({
         address,
         billingCompanyName,
         invoiceDueDays,
+        payForMeDetails,
         customerEmail,
         customerName,
         customerPhone,

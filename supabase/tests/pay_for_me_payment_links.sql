@@ -1,0 +1,315 @@
+-- Transactional regression test for Pay for Me payment links, HMAC-bounded
+-- transaction/DVA writes, Credit Direct token issuance, and Oxygen borrower
+-- claim without violating existing Oxygen payment-rail origin guards.
+BEGIN;
+
+DO $$
+DECLARE
+  v_secret text := repeat('p', 32);
+  v_existing_secret text;
+  v_merchant_owner uuid := 'c9000000-0000-4000-8000-000000000001';
+  v_requester_user uuid := 'c9000000-0000-4000-8000-000000000002';
+  v_borrower_user uuid := 'c9000000-0000-4000-8000-000000000003';
+  v_other_user uuid := 'c9000000-0000-4000-8000-000000000004';
+  v_merchant_id uuid := 'c9000000-0000-4000-8000-000000000010';
+  v_requester_customer_id uuid := 'c9000000-0000-4000-8000-000000000020';
+  v_order_full_id uuid := 'c9000000-0000-4000-8000-000000000030';
+  v_order_oxygen_id uuid := 'c9000000-0000-4000-8000-000000000031';
+  v_order_non_pfm_id uuid := 'c9000000-0000-4000-8000-000000000032';
+  v_slug text := 'pfm-test-store';
+  v_tracking_full text := 'trk_pfm_full_000000000000000001';
+  v_tracking_oxygen text := 'trk_pfm_oxy_000000000000000002';
+  v_link_full record;
+  v_link_replay record;
+  v_link_oxygen record;
+  v_req record;
+  v_ctx record;
+  v_tx_id uuid;
+  v_issued_at text := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_assigned_at timestamptz := now();
+  v_expires_at timestamptz := now() + interval '90 minutes';
+  v_assigned_at_text text := to_char(v_assigned_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_expires_at_text text := to_char(v_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_tx_sig text;
+  v_tx_proof jsonb;
+  v_dva_sig text;
+  v_dva_proof jsonb;
+  v_dva_status text;
+  v_snap record;
+  v_cd_token record;
+  v_cd_ok boolean;
+  v_claim record;
+  v_claim_again record;
+  v_oxy_ctx record;
+  v_track record;
+BEGIN
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1'
+      INTO v_existing_secret
+      USING 'service_role_key';
+
+    IF v_existing_secret IS NOT NULL THEN
+      v_secret := v_existing_secret;
+    ELSIF EXISTS (
+      SELECT 1
+      FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'vault' AND p.proname = 'create_secret'
+    ) THEN
+      PERFORM vault.create_secret(v_secret, 'service_role_key');
+    ELSIF EXISTS (
+      SELECT 1
+      FROM pg_catalog.pg_class c
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'vault'
+        AND c.relname = 'decrypted_secrets'
+        AND c.relkind = 'r'
+    ) THEN
+      INSERT INTO vault.decrypted_secrets (name, decrypted_secret)
+      VALUES ('service_role_key', v_secret);
+    END IF;
+  END IF;
+
+  INSERT INTO auth.users (
+    id, instance_id, aud, role, email, encrypted_password,
+    email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+  ) VALUES
+    (v_merchant_owner, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'owner@pfm.test', 'x', now(), now(), now(), '{}', '{}'),
+    (v_requester_user, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'requester@pfm.test', 'x', now(), now(), now(), '{}', '{"first_name":"Bassey","last_name":"Okon"}'),
+    (v_borrower_user, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'borrower@pfm.test', 'x', now(), now(), now(), '{}', '{"first_name":"Ada","last_name":"Eze"}'),
+    (v_other_user, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'other@pfm.test', 'x', now(), now(), now(), '{}', '{}');
+
+  INSERT INTO public.merchants (id, user_id, email, business_name, slug, country, paystack_subaccount_code)
+  VALUES (v_merchant_id, v_merchant_owner, 'owner@pfm.test', 'PFM Test Store', v_slug, 'NG', 'ACCT_pfm_test_123');
+
+  INSERT INTO public.merchant_feature_settings (
+    merchant_id, paystack_enabled, korapay_enabled, juicyway_enabled,
+    wallet_paystack_dva_enabled, credit_direct_enabled, credit_direct_min_amount,
+    credit_direct_max_amount, oxygen_enabled
+  ) VALUES (
+    v_merchant_id, true, true, true, true, true, 10000, 5000000, true
+  )
+  ON CONFLICT (merchant_id) DO UPDATE SET
+    paystack_enabled = EXCLUDED.paystack_enabled,
+    korapay_enabled = EXCLUDED.korapay_enabled,
+    juicyway_enabled = EXCLUDED.juicyway_enabled,
+    wallet_paystack_dva_enabled = EXCLUDED.wallet_paystack_dva_enabled,
+    credit_direct_enabled = EXCLUDED.credit_direct_enabled,
+    credit_direct_min_amount = EXCLUDED.credit_direct_min_amount,
+    credit_direct_max_amount = EXCLUDED.credit_direct_max_amount,
+    oxygen_enabled = EXCLUDED.oxygen_enabled;
+
+  INSERT INTO oxygen_private.runtime_bindings (merchant_id, environment, enabled)
+  VALUES (v_merchant_id, 'production', true)
+  ON CONFLICT (merchant_id) DO UPDATE SET environment = 'production', enabled = true;
+
+  INSERT INTO oxygen_private.production_admission_policy (merchant_id, mode)
+  VALUES (v_merchant_id, 'open')
+  ON CONFLICT (merchant_id) DO UPDATE SET mode = 'open';
+
+  INSERT INTO public.customers (id, merchant_id, user_id, first_name, last_name, email)
+  VALUES (v_requester_customer_id, v_merchant_id, v_requester_user, 'Bassey', 'Okon', 'requester@pfm.test');
+
+  INSERT INTO public.orders (
+    id, merchant_id, customer_id, order_number, customer_name, customer_email,
+    customer_phone, subtotal, shipping_fee, total, currency,
+    payment_status, shipping_status, payment_method, tracking_token
+  ) VALUES
+    (v_order_full_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-001', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 150000, 0, 150000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_full),
+    (v_order_oxygen_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-002', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 200000, 0, 200000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_oxygen),
+    (v_order_non_pfm_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-003', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 50000, 0, 50000, 'NGN', 'unpaid', 'pending', 'paystack', 'trk_non_pfm_00000000000003');
+
+  -- 1. Creating link for non-payforme order returns no rows.
+  IF EXISTS (
+    SELECT 1 FROM public.create_storefront_pay_for_me_link(
+      v_order_non_pfm_id, v_merchant_id, 'trk_non_pfm_00000000000003', 'Friend', 'f@pfm.test', 'Note'
+    )
+  ) THEN
+    RAISE EXCEPTION 'Non-payforme order created a Pay for Me link';
+  END IF;
+
+  -- 2. Create Pay for Me link + verify idempotent replay returns same token.
+  SELECT * INTO v_link_full
+  FROM public.create_storefront_pay_for_me_link(
+    v_order_full_id, v_merchant_id, v_tracking_full, 'Tunde', 'tunde@pfm.test', 'Please help with this!'
+  );
+  IF v_link_full.token IS NULL OR v_link_full.requester_display_name <> 'Bassey O.' THEN
+    RAISE EXCEPTION 'Unexpected created Pay for Me link: %', v_link_full;
+  END IF;
+
+  SELECT * INTO v_link_replay
+  FROM public.create_storefront_pay_for_me_link(
+    v_order_full_id, v_merchant_id, v_tracking_full, 'Changed', 'changed@pfm.test', 'Changed'
+  );
+  IF v_link_replay.token IS DISTINCT FROM v_link_full.token
+     OR v_link_replay.payer_name IS DISTINCT FROM 'Tunde' THEN
+    RAISE EXCEPTION 'Pay for Me link replay did not preserve original row';
+  END IF;
+
+  -- 3. Tracking RPC returns pay_for_me_token ONLY on token lookup.
+  SELECT * INTO v_track
+  FROM public.get_order_tracking(v_slug, NULL, NULL, NULL, v_tracking_full);
+  IF v_track.pay_for_me_token IS DISTINCT FROM v_link_full.token THEN
+    RAISE EXCEPTION 'get_order_tracking token lookup missing pay_for_me_token';
+  END IF;
+
+  SELECT * INTO v_track
+  FROM public.get_order_tracking(v_slug, v_order_full_id, NULL, 'requester@pfm.test', NULL);
+  IF v_track.pay_for_me_token IS NOT NULL THEN
+    RAISE EXCEPTION 'get_order_tracking email lookup leaked pay_for_me_token';
+  END IF;
+
+  -- 4. Public read projection returns PII-free data and payment capabilities.
+  SELECT * INTO v_req
+  FROM public.get_storefront_pay_for_me_request(v_slug, v_link_full.token);
+  IF v_req.order_id <> v_order_full_id
+     OR v_req.requester_display_name <> 'Bassey O.'
+     OR v_req.outstanding_balance <> 150000
+     OR v_req.credit_direct_enabled IS NOT TRUE
+     OR v_req.oxygen_available IS NOT TRUE THEN
+    RAISE EXCEPTION 'Unexpected public Pay for Me request projection';
+  END IF;
+
+  -- 5. Transaction writer rejects forged/missing HMAC proof.
+  BEGIN
+    PERFORM public.create_pay_for_me_payment_transaction(
+      v_slug, v_link_full.token, 150000, 'NGN', 'paystack', 'BAC-FORGED-001',
+      2000, 148000, 'payer@pfm.test', 'Tunde', NULL, '{}'::jsonb, '{}'::jsonb
+    );
+    RAISE EXCEPTION 'Forged transaction proof was accepted';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'invalid_server_proof' THEN RAISE; END IF;
+  END;
+
+  -- 6. Valid server HMAC proof creates pending transaction & snapshot verifies it.
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_full_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'paystack' || E'\n' || 'BAC-PFM-VALID-001'
+        || E'\n' || '150000.00' || E'\n' || 'NGN'
+        || E'\n' || '2050.00' || E'\n' || '147950.00'
+        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+
+    v_tx_id := public.create_pay_for_me_payment_transaction(
+      v_slug, v_link_full.token, 150000, 'NGN', 'paystack', 'BAC-PFM-VALID-001',
+      2050, 147950, 'payer@pfm.test', 'Tunde', NULL, '{}'::jsonb, v_tx_proof
+    );
+    IF v_tx_id IS NULL THEN
+      RAISE EXCEPTION 'Expected transaction id from valid proof';
+    END IF;
+
+    SELECT * INTO v_snap
+    FROM public.get_pay_for_me_payment_reference_snapshot(v_link_full.token, 'BAC-PFM-VALID-001');
+    IF v_snap.transaction_id <> v_tx_id OR v_snap.amount <> 150000 THEN
+      RAISE EXCEPTION 'Pay for Me reference snapshot mismatch';
+    END IF;
+
+    IF public.flag_pay_for_me_payment_provider_confirmed(v_link_full.token, 'BAC-PFM-VALID-001') IS NOT TRUE THEN
+      RAISE EXCEPTION 'Expected first confirmation flag to return true';
+    END IF;
+
+    -- Valid DVA proof reserves paystack DVA.
+    v_dva_sig := encode(
+      extensions.hmac(
+        'paystack-dva-reservation:v1' || E'\n' || 'paystack_dva_reservation'
+        || E'\n' || v_order_full_id::text || E'\n' || 'payer@pfm.test'
+        || E'\n' || '9900112233' || E'\n' || 'Wema Bank'
+        || E'\n' || 'PFM Test / Tunde' || E'\n' || v_assigned_at_text
+        || E'\n' || v_expires_at_text || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_proof := jsonb_build_object(
+      'version', 'paystack-dva-reservation:v1',
+      'scope', 'paystack_dva_reservation',
+      'order_id', v_order_full_id::text,
+      'customer_email', 'payer@pfm.test',
+      'account_number', '9900112233',
+      'bank_name', 'Wema Bank',
+      'account_name', 'PFM Test / Tunde',
+      'assigned_at', v_assigned_at_text,
+      'expires_at', v_expires_at_text,
+      'issued_at', v_issued_at,
+      'signature', v_dva_sig
+    );
+    v_dva_status := public.reserve_pay_for_me_paystack_dva(
+      v_slug, v_link_full.token, 'payer@pfm.test', '9900112233', 'Wema Bank',
+      'PFM Test / Tunde', v_assigned_at, v_expires_at, v_dva_proof
+    );
+    IF v_dva_status <> 'inserted' THEN
+      RAISE EXCEPTION 'Expected inserted DVA reservation, got %', v_dva_status;
+    END IF;
+  END IF;
+
+  -- 7. Credit Direct token issuance + set_credit_direct_session works with payer flow.
+  SELECT * INTO v_cd_token
+  FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_full.token, 'cd_pfm_sess_001');
+  IF v_cd_token.order_id <> v_order_full_id OR v_cd_token.signed_amount <> 150000 THEN
+    RAISE EXCEPTION 'Credit Direct token issuance failed for Pay for Me';
+  END IF;
+  v_cd_ok := public.set_credit_direct_session(
+    v_cd_token.checkout_token, v_cd_token.order_id, v_cd_token.merchant_id, 'cd_pfm_sess_001', v_cd_token.signed_amount
+  );
+  IF v_cd_ok IS NOT TRUE THEN
+    RAISE EXCEPTION 'set_credit_direct_session failed for Pay for Me capability token';
+  END IF;
+
+  -- 8. Oxygen borrower claim on a fresh Pay for Me order (zero transactions, zero DVA).
+  SELECT * INTO v_link_oxygen
+  FROM public.create_storefront_pay_for_me_link(
+    v_order_oxygen_id, v_merchant_id, v_tracking_oxygen, 'Ada', NULL, NULL
+  );
+
+  -- Direct update without claim RPC MUST still be rejected by guard_oxygen_order_entry.
+  BEGIN
+    UPDATE public.orders SET payment_method = 'oxygen' WHERE id = v_order_oxygen_id;
+    RAISE EXCEPTION 'Direct payforme->oxygen update bypassed guard';
+  EXCEPTION WHEN check_violation THEN
+    IF SQLERRM <> 'oxygen_previous_payment_unresolved' THEN RAISE; END IF;
+  END;
+
+  -- Authenticated borrower claims the order for Oxygen.
+  PERFORM set_config('request.jwt.claim.sub', v_borrower_user::text, true);
+  SELECT * INTO v_claim FROM public.claim_pay_for_me_for_oxygen(v_slug, v_link_oxygen.token);
+  IF v_claim.order_id <> v_order_oxygen_id OR v_claim.already_claimed IS NOT FALSE THEN
+    RAISE EXCEPTION 'Unexpected first Oxygen claim result';
+  END IF;
+
+  -- Same borrower re-claiming is idempotent.
+  SELECT * INTO v_claim_again FROM public.claim_pay_for_me_for_oxygen(v_slug, v_link_oxygen.token);
+  IF v_claim_again.order_id <> v_order_oxygen_id OR v_claim_again.already_claimed IS NOT TRUE THEN
+    RAISE EXCEPTION 'Expected idempotent Oxygen claim for same borrower';
+  END IF;
+
+  -- Borrower context RPC returns requester display name (PII-free).
+  SELECT * INTO v_oxy_ctx FROM public.get_pay_for_me_oxygen_context(v_order_oxygen_id);
+  IF v_oxy_ctx.is_pay_for_me IS NOT TRUE OR v_oxy_ctx.requester_display_name <> 'Bassey O.' THEN
+    RAISE EXCEPTION 'Unexpected Oxygen Pay for Me context';
+  END IF;
+
+  -- A second borrower cannot steal an already-claimed Pay for Me order.
+  PERFORM set_config('request.jwt.claim.sub', v_other_user::text, true);
+  BEGIN
+    PERFORM public.claim_pay_for_me_for_oxygen(v_slug, v_link_oxygen.token);
+    RAISE EXCEPTION 'Second borrower stole already-claimed Oxygen Pay for Me order';
+  EXCEPTION WHEN check_violation THEN
+    IF SQLERRM <> 'pay_for_me_oxygen_already_claimed' THEN RAISE; END IF;
+  END;
+END $$;
+
+ROLLBACK;

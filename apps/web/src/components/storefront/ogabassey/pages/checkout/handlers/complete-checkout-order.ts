@@ -54,8 +54,12 @@ export async function completeCheckoutOrder({
     completion.kind === 'zero_due'
       ? new URLSearchParams({ orderId: order.id, wallet: 'true' })
       : new URLSearchParams({ type: completion.kind, orderId: order.id });
-  if (completion.kind === 'payforme')
-    query.set('payerName', completion.payerName);
+  if (completion.kind === 'payforme') {
+    if (completion.payerName) query.set('payerName', completion.payerName);
+    if (order.pay_for_me_token) {
+      query.set('payForMeToken', order.pay_for_me_token);
+    }
+  }
   if (order.tracking_token) query.set('trackingToken', order.tracking_token);
 
   pushSuccessRoute(`/order-success?${query.toString()}`);

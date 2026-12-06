@@ -24,6 +24,7 @@ import type { MobileCheckoutIdempotencyState } from '@/lib/checkout-order-idempo
 import { CheckoutOverlays } from './CheckoutOverlays';
 import { checkoutScreenViewStyles as styles } from './CheckoutScreenView.styles';
 import { CheckoutTopNotices } from './CheckoutTopNotices';
+import { checkoutControllerSubmitParams } from './checkout-controller-submit-params';
 import { isPrizeOnlyCheckout } from './checkout-prize-display';
 import type { CheckoutScreenViewProps } from './checkout-prize-simulation.types';
 import type { AppliedDiscount } from './DiscountCodeInput';
@@ -42,7 +43,6 @@ import { useCheckoutScopedCart } from './use-checkout-scoped-cart';
 import { useCheckoutScreenPayment } from './use-checkout-screen-payment';
 import { useCheckoutStepActions } from './use-checkout-step-actions';
 import { useRedvaultReview } from './use-redvault-review';
-import { walletFundedTransferSubmitParams } from './wallet-funded-transfer-submit-params';
 
 export function CheckoutScreenView({
   prizeSimulation,
@@ -150,8 +150,6 @@ export function CheckoutScreenView({
     invalidateShippingQuote: shipping.invalidateShippingQuote,
     accountPassword,
     appliedDiscountCode: compatibleDiscount?.code ?? null,
-    billingCompanyName: paymentController.billingCompanyName,
-    invoiceDueDays: paymentController.invoiceDueDays,
     availablePaymentMethods,
     clearCart,
     currentShippingQuoteContextKey,
@@ -188,7 +186,7 @@ export function CheckoutScreenView({
     setStep,
     user,
     walletBalance,
-    ...walletFundedTransferSubmitParams(paymentController),
+    ...checkoutControllerSubmitParams(paymentController),
     walletSelection,
     handleSubmit: form.handleSubmit,
     setIsContactCollapsed: savedAddressState.setIsContactCollapsed,

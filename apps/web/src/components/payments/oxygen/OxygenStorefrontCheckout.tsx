@@ -84,6 +84,7 @@ export async function OxygenStorefrontCheckout({
     { data: walletLedgerRows, error: walletLedgerError },
     { data: savingsLedgerRows, error: savingsLedgerError },
     prefill,
+    payForMeContextResult,
   ] = await Promise.all([
     client
       .from('customer_wallet_transactions')
@@ -98,8 +99,42 @@ export async function OxygenStorefrontCheckout({
       .eq('customer_id', customerId)
       .eq('merchant_id', merchantId),
     readOxygenCustomerPrefill(client, orderId, user.id),
+    typeof client.rpc === 'function'
+      ? client.rpc('get_pay_for_me_oxygen_context', { p_order_id: orderId })
+      : Promise.resolve({ data: null, error: null }),
   ]);
   if (walletLedgerError || savingsLedgerError) notFound();
+  if (payForMeContextResult?.error) {
+    return (
+      <section
+        aria-label="Oxygen payment context unavailable"
+        className="mx-auto max-w-lg rounded-2xl border border-store-border bg-store-background p-6 text-center space-y-3"
+      >
+        <h2 className="text-lg font-bold text-store-background-text">
+          Unable to verify payment details
+        </h2>
+        <p className="text-sm text-store-background-text/70">
+          We couldn&apos;t load your payment context right now. Please refresh
+          this page to continue safely.
+        </p>
+      </section>
+    );
+  }
+  const payForMeContextRow = Array.isArray(payForMeContextResult?.data)
+    ? payForMeContextResult.data[0]
+    : payForMeContextResult?.data;
+  const isPayForMeClaimedOrder = Boolean(
+    payForMeContextRow &&
+      typeof payForMeContextRow === 'object' &&
+      (payForMeContextRow as { is_pay_for_me?: unknown }).is_pay_for_me === true
+  );
+  const payForMeRequesterName =
+    isPayForMeClaimedOrder &&
+    typeof (payForMeContextRow as { requester_display_name?: unknown })
+      .requester_display_name === 'string'
+      ? (payForMeContextRow as { requester_display_name: string })
+          .requester_display_name
+      : null;
   const walletLedgerSummary = summarizeWalletLedgerCredit(walletLedgerRows);
   const order = {
     ...parsed.data,
@@ -111,15 +146,32 @@ export async function OxygenStorefrontCheckout({
   const netPayable = getOxygenOrderNetPayable(order);
   const isPreGateway = isOxygenPreGatewayStatus(order.payment_status);
   const isZeroDuePreGateway = isPreGateway && netPayable <= 0;
+  // For a Pay-for-Me order claimed by a third-party borrower, NEVER overwrite
+  // borrower contact prefill with the requester's order email or display it in
+  // Step 1 — prefill strictly from the borrower's own profile & session email.
+  const borrowerEmail =
+    user.email ??
+    (prefill.email &&
+    prefill.email.toLowerCase() !== order.customer_email?.toLowerCase()
+      ? prefill.email
+      : '');
   const names = order.customer_name?.trim().split(/\s+/) ?? [];
-  const checkoutContact = oxygenCustomerPrefillSchema.safeParse({
-    ...prefill,
-    ...(names.length >= 2
-      ? { first_name: names[0], last_name: names.slice(1).join(' ') }
-      : {}),
-    ...(order.customer_email ? { email: order.customer_email } : {}),
-  });
+  const checkoutContact = isPayForMeClaimedOrder
+    ? oxygenCustomerPrefillSchema.safeParse({
+        ...prefill,
+        email: borrowerEmail || undefined,
+      })
+    : oxygenCustomerPrefillSchema.safeParse({
+        ...prefill,
+        ...(names.length >= 2
+          ? { first_name: names[0], last_name: names.slice(1).join(' ') }
+          : {}),
+        ...(order.customer_email ? { email: order.customer_email } : {}),
+      });
   const contact = checkoutContact.success ? checkoutContact.data : prefill;
+  const stepOneSummary = isPayForMeClaimedOrder
+    ? `Paying for ${payForMeRequesterName || 'Friend'}${borrowerEmail ? ` · ${borrowerEmail}` : ''}`
+    : `${order.customer_name ?? ''} · ${order.customer_email ?? ''}`;
   return (
     <CheckoutPage
       verifiedOxygenOrderId={order.id}
@@ -129,7 +181,7 @@ export async function OxygenStorefrontCheckout({
             number={1}
             title="Contact Information"
             complete
-            summary={`${order.customer_name ?? ''} · ${order.customer_email ?? ''}`}
+            summary={stepOneSummary}
           />
           <CheckoutStepCard
             number={2}

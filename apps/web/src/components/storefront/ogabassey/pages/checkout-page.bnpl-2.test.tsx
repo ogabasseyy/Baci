@@ -21,7 +21,7 @@ import {
   waitFor,
 } from './checkout-page-test-support';
 
-it('keeps Klump available when partial wallet credit reduces the payable balance', async () => {
+it('keeps Credit Direct available when partial wallet credit reduces the payable balance', async () => {
   vi.mocked(useAuthSafe).mockReturnValue({
     user: {
       id: 'customer-1',
@@ -53,7 +53,7 @@ it('keeps Klump available when partial wallet credit reduces the payable balance
       vat_rate: 7.5,
       country: 'NG',
       feature_settings: {
-        klump_enabled: true,
+        credit_direct_enabled: true,
       },
     },
     basePath: '/ogabassey',
@@ -105,7 +105,7 @@ it('keeps Klump available when partial wallet credit reduces the payable balance
       ).toBe(true);
     });
     await waitFor(() => {
-      expect(screen.getByText('Klump')).toBeInTheDocument();
+      expect(screen.getByText('Credit Direct')).toBeInTheDocument();
     });
   } finally {
     fetchMock.mockRestore();

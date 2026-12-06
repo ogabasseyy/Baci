@@ -606,7 +606,7 @@ describe('PaymentStep', () => {
       expect(screen.getByRole('img', { name: 'Credit Direct lending logo' })).toBeInTheDocument();
     });
 
-    it('shows Klump when enabled in feature settings', () => {
+    it('hides retired Klump even when klump_enabled is true', () => {
       const merchant = {
         feature_settings: { klump_enabled: true } as FeatureSettings,
       };
@@ -616,29 +616,6 @@ describe('PaymentStep', () => {
           {...defaultProps}
           merchant={merchant}
           paymentTab="installments"
-        />
-      );
-
-      expect(screen.getByText('Klump')).toBeInTheDocument();
-      expect(screen.getByText('Split payment at checkout')).toBeInTheDocument();
-    });
-
-    it('hides Klump when the order amount is outside merchant bounds', () => {
-      const merchant = {
-        feature_settings: {
-          klump_enabled: true,
-          klump_min_amount: 20_000,
-          klump_max_amount: 500_000,
-        } as FeatureSettings,
-      };
-
-      render(
-        <PaymentStep
-          {...defaultProps}
-          merchant={merchant}
-          paymentTab="installments"
-          orderAmount={10_000}
-          remainingAmount={10_000}
         />
       );
 
@@ -648,190 +625,21 @@ describe('PaymentStep', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('uses fallback Klump bounds when merchant limits are blank strings', () => {
-      const merchant = {
-        feature_settings: {
-          klump_enabled: true,
-          klump_min_amount: '',
-          klump_max_amount: '   ',
-        } as FeatureSettings,
-      };
-
+    it('renders the Pay for Me tab and optional payer fields', () => {
+      const setPayForMeDetails = vi.fn();
       render(
         <PaymentStep
           {...defaultProps}
-          merchant={merchant}
-          paymentTab="installments"
-          orderAmount={10_000}
-          remainingAmount={10_000}
+          paymentTab="pay_for_me"
+          paymentMethod="payforme"
+          payForMeDetails={{ name: '', contact: '', note: '' }}
+          setPayForMeDetails={setPayForMeDetails}
         />
       );
 
-      expect(screen.getByText('Klump')).toBeInTheDocument();
-    });
-
-    it('hides Klump above the fallback one million naira maximum', () => {
-      const merchant = {
-        feature_settings: {
-          klump_enabled: true,
-          klump_min_amount: '',
-          klump_max_amount: '',
-        } as FeatureSettings,
-      };
-
-      render(
-        <PaymentStep
-          {...defaultProps}
-          merchant={merchant}
-          paymentTab="installments"
-          orderAmount={1_000_001}
-          remainingAmount={1_000_001}
-        />
-      );
-
-      expect(screen.queryByText('Klump')).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: 'Pay Small Small' }),
-      ).not.toBeInTheDocument();
-    });
-
-    it('shows Klump at the fallback one million naira maximum boundary', () => {
-      const merchant = {
-        feature_settings: {
-          klump_enabled: true,
-          klump_min_amount: '',
-          klump_max_amount: '',
-        } as FeatureSettings,
-      };
-
-      render(
-        <PaymentStep
-          {...defaultProps}
-          merchant={merchant}
-          paymentTab="installments"
-          orderAmount={1_000_000}
-          remainingAmount={1_000_000}
-        />
-      );
-
-      expect(screen.getByText('Klump')).toBeInTheDocument();
-      expect(
-        screen.queryByText(/no installment options are currently available/i),
-      ).not.toBeInTheDocument();
-    });
-
-    it('checks Klump bounds against the gateway payable amount', () => {
-      const merchant = {
-        feature_settings: {
-          klump_enabled: true,
-          klump_min_amount: 10_000,
-          klump_max_amount: 10_000,
-        } as FeatureSettings,
-      };
-
-      render(
-        <PaymentStep
-          {...defaultProps}
-          merchant={merchant}
-          paymentTab="installments"
-          orderAmount={10_000.005}
-          remainingAmount={10_000}
-        />
-      );
-
-      expect(screen.getByText('Klump')).toBeInTheDocument();
-    });
-
-    it('keeps Klump visible when partial wallet credit reduces the payable amount within limits and hides at zero', () => {
-      const merchant = {
-        feature_settings: { klump_enabled: true } as FeatureSettings,
-      };
-
-      const view = render(
-        <PaymentStep
-          {...defaultProps}
-          merchant={merchant}
-          paymentTab="installments"
-          orderAmount={50_000}
-          remainingAmount={45_000}
-        />
-      );
-
-      expect(screen.getByText('Klump')).toBeInTheDocument();
-
-      view.rerender(
-        <PaymentStep
-          {...defaultProps}
-          merchant={merchant}
-          paymentTab="installments"
-          orderAmount={50_000}
-          remainingAmount={0}
-        />
-      );
-
-      expect(screen.queryByText('Klump')).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: 'Pay Small Small' }),
-      ).not.toBeInTheDocument();
-    });
-
-    it('hides Klump for non-NGN checkout currency', () => {
-      const merchant = {
-        feature_settings: { klump_enabled: true } as FeatureSettings,
-      };
-
-      render(
-        <PaymentStep
-          {...defaultProps}
-          merchant={merchant}
-          paymentTab="installments"
-          currency="USD"
-        />
-      );
-
-      expect(screen.queryByText('Klump')).not.toBeInTheDocument();
-    });
-
-    it('allows keyboard focus and selection for the Klump radio', async () => {
-      const user = userEvent.setup();
-      const merchant = {
-        feature_settings: { klump_enabled: true } as FeatureSettings,
-      };
-
-      function StatefulPaymentStep() {
-        const [paymentMethod, setPaymentMethod] =
-          useState<PaymentMethod>('');
-
-        return (
-          <PaymentStep
-            {...defaultProps}
-            merchant={merchant}
-            paymentTab="installments"
-            paymentMethod={paymentMethod}
-            setPaymentMethod={setPaymentMethod}
-          />
-        );
-      }
-
-      render(<StatefulPaymentStep />);
-
-      const klumpRadio = screen.getByRole('radio', { name: /klump/i });
-      const focusableCount = document.body.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      ).length;
-      for (
-        let tabStop = 0;
-        tabStop <= focusableCount && document.activeElement !== klumpRadio;
-        tabStop++
-      ) {
-        await user.tab();
-      }
-
-      expect(klumpRadio).toHaveFocus();
-
-      await user.keyboard(' ');
-
-      await waitFor(() => expect(klumpRadio).toBeChecked());
+      expect(screen.getByText('Send a Pay for Me Link')).toBeInTheDocument();
+      expect(screen.getByLabelText(/Payer's Name/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Payer's Email/i)).toBeInTheDocument();
     });
 
     it('hides installments when no installment options are enabled', () => {
@@ -899,7 +707,8 @@ describe('PaymentStep', () => {
       expect(screen.queryByText(/instant approval decision/i)).not.toBeInTheDocument();
     });
 
-    it('shows Klump info when Klump is selected', () => {
+    it('clears a stale Klump selection immediately since Klump is retired', () => {
+      const setPaymentMethod = vi.fn();
       const merchant = {
         feature_settings: { klump_enabled: true } as FeatureSettings,
       };
@@ -910,11 +719,12 @@ describe('PaymentStep', () => {
           merchant={merchant}
           paymentTab="installments"
           paymentMethod="klump"
+          setPaymentMethod={setPaymentMethod}
         />
       );
 
-      expect(screen.getByText('How Klump works')).toBeInTheDocument();
-      expect(screen.getByText(/complete approval securely/i)).toBeInTheDocument();
+      expect(screen.queryByText('Klump')).not.toBeInTheDocument();
+      expect(setPaymentMethod).toHaveBeenCalledWith('');
     });
 
     it('never offers CredPal selection after retirement', () => {
@@ -937,7 +747,7 @@ describe('PaymentStep', () => {
       expect(setPaymentMethod).not.toHaveBeenCalledWith('credpal');
     });
 
-    it('calls setPaymentMethod when Klump is selected', () => {
+    it('never offers Klump selection after retirement', () => {
       const setPaymentMethod = vi.fn();
       const merchant = {
         feature_settings: { klump_enabled: true } as FeatureSettings,
@@ -952,10 +762,8 @@ describe('PaymentStep', () => {
         />
       );
 
-      const klumpLabel = screen.getByText('Klump').closest('label');
-      if (klumpLabel) fireEvent.click(klumpLabel);
-
-      expect(setPaymentMethod).toHaveBeenCalledWith('klump');
+      expect(screen.queryByText('Klump')).not.toBeInTheDocument();
+      expect(setPaymentMethod).not.toHaveBeenCalledWith('klump');
     });
 
     it.each([
@@ -1000,10 +808,10 @@ describe('PaymentStep', () => {
       }
     );
 
-    it('clears a stale Klump selection only when wallet credit leaves nothing payable', () => {
+    it('clears a stale Credit Direct selection when wallet credit leaves nothing payable', () => {
       const setPaymentMethod = vi.fn();
       const merchant = {
-        feature_settings: { klump_enabled: true } as FeatureSettings,
+        feature_settings: { credit_direct_enabled: true } as FeatureSettings,
       };
 
       const view = render(
@@ -1011,7 +819,7 @@ describe('PaymentStep', () => {
           {...defaultProps}
           merchant={merchant}
           paymentTab="installments"
-          paymentMethod="klump"
+          paymentMethod="credit_direct"
           setPaymentMethod={setPaymentMethod}
           orderAmount={50_000}
           remainingAmount={45_000}
@@ -1025,7 +833,7 @@ describe('PaymentStep', () => {
           {...defaultProps}
           merchant={merchant}
           paymentTab="installments"
-          paymentMethod="klump"
+          paymentMethod="credit_direct"
           setPaymentMethod={setPaymentMethod}
           orderAmount={50_000}
           remainingAmount={0}

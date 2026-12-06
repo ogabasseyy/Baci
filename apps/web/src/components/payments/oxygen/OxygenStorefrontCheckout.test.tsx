@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   one: vi.fn(),
   eq: vi.fn(),
   from: vi.fn(),
+  rpc: vi.fn(),
   walletLedger: vi.fn(),
   savingsLedger: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: mocks.auth },
     from: mocks.from,
+    rpc: mocks.rpc,
   }),
 }));
 vi.mock('@/lib/payments/oxygen/customer-prefill', () => ({
@@ -95,6 +97,7 @@ beforeEach(() => {
   mocks.eq.mockReturnValue(query);
   mocks.walletLedger.mockResolvedValue({ data: [], error: null });
   mocks.savingsLedger.mockResolvedValue({ data: [], error: null });
+  mocks.rpc.mockResolvedValue({ data: null, error: null });
   mocks.from.mockImplementation((table: string) => {
     if (table === 'customer_wallet_transactions') {
       return createLedgerQuery(() => mocks.walletLedger());
@@ -467,6 +470,37 @@ it('does not treat settled gateway amount_paid as store credit for paid or bnpl_
   expect(screen.getByText(/already been completed/i)).toBeVisible();
 });
 
+it('keeps borrower prefill and hides requester email for a claimed Pay for Me order', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: [{ is_pay_for_me: true, requester_display_name: 'Ada B.' }],
+    error: null,
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  expect(screen.getByText(`Verify ${id} for Saved`)).toBeVisible();
+  expect(screen.getByText(/Paying for Ada B\./)).toBeVisible();
+  expect(screen.queryByText(/ada@example\.com/)).toBeNull();
+});
+
+it('fails closed when the Pay for Me context RPC errors instead of exposing requester contact', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: null,
+    error: { message: 'temporary rpc error' },
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  expect(screen.getByText('Unable to verify payment details')).toBeVisible();
+  expect(screen.queryByText(/ada@example\.com/)).toBeNull();
+});
+
 it('falls back to wallet and savings ledger rows when order credit columns are zero', async () => {
   mocks.walletLedger.mockResolvedValueOnce({
     data: [
@@ -599,6 +633,37 @@ it('subtracts device savings ledger credit on settled bnpl_approved orders', asy
   expect(summary).toHaveTextContent('₦250,000.00');
   expect(screen.queryByText(/Plan amount:/i)).toBeNull();
   expect(screen.getByText(/already been completed/i)).toBeVisible();
+});
+
+it('keeps borrower prefill and hides requester email for a claimed Pay for Me order', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: [{ is_pay_for_me: true, requester_display_name: 'Ada B.' }],
+    error: null,
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  expect(screen.getByText(`Verify ${id} for Saved`)).toBeVisible();
+  expect(screen.getByText(/Paying for Ada B\./)).toBeVisible();
+  expect(screen.queryByText(/ada@example\.com/)).toBeNull();
+});
+
+it('fails closed when the Pay for Me context RPC errors instead of exposing requester contact', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: null,
+    error: { message: 'temporary rpc error' },
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  expect(screen.getByText('Unable to verify payment details')).toBeVisible();
+  expect(screen.queryByText(/ada@example\.com/)).toBeNull();
 });
 
 it('renders zero due summary without financing for a pending Oxygen order covered 100% by store credit', async () => {
@@ -809,4 +874,35 @@ it('does not render OxygenApplicationDialog for already-settled paid orders with
   render(checkout);
   expect(screen.queryByText(/Plan amount:/i)).toBeNull();
   expect(screen.getByText(/already been completed/i)).toBeVisible();
+});
+
+it('keeps borrower prefill and hides requester email for a claimed Pay for Me order', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: [{ is_pay_for_me: true, requester_display_name: 'Ada B.' }],
+    error: null,
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  expect(screen.getByText(`Verify ${id} for Saved`)).toBeVisible();
+  expect(screen.getByText(/Paying for Ada B\./)).toBeVisible();
+  expect(screen.queryByText(/ada@example\.com/)).toBeNull();
+});
+
+it('fails closed when the Pay for Me context RPC errors instead of exposing requester contact', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: null,
+    error: { message: 'temporary rpc error' },
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  expect(screen.getByText('Unable to verify payment details')).toBeVisible();
+  expect(screen.queryByText(/ada@example\.com/)).toBeNull();
 });

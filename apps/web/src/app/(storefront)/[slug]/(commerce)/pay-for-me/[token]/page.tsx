@@ -1,0 +1,69 @@
+import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
+import { notFound } from 'next/navigation';
+import { loadStorefrontPayForMeRequest } from '@/lib/payments/pay-for-me-request';
+import { createClient } from '@/lib/supabase/server';
+import { PayForMePageClient } from './PayForMePageClient';
+
+export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string; token: string }>;
+}): Promise<Metadata> {
+  const { slug, token } = await params;
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const request = await loadStorefrontPayForMeRequest({
+    supabase,
+    merchantSlug: slug,
+    token,
+  });
+
+  if (!request) {
+    return {
+      title: 'Payment Request Not Found',
+      robots: { index: false, follow: false },
+    };
+  }
+
+  return {
+    title: `${request.requester_display_name} wants you to pay for their order | ${request.merchant.business_name}`,
+    description: `Secure Pay for Me request on ${request.merchant.business_name}. Choose to pay in full or pay in installments.`,
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function PayForMePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; token: string }>;
+  searchParams: Promise<{ reference?: string; gateway?: string }>;
+}) {
+  const { slug, token } = await params;
+  const query = await searchParams;
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const initialData = await loadStorefrontPayForMeRequest({
+    supabase,
+    merchantSlug: slug,
+    token,
+  });
+
+  if (!initialData) {
+    notFound();
+  }
+
+  return (
+    <PayForMePageClient
+      initialData={initialData}
+      initialReference={
+        typeof query.reference === 'string' && query.reference.trim()
+          ? query.reference.trim()
+          : null
+      }
+    />
+  );
+}

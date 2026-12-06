@@ -7,6 +7,7 @@ export interface StorefrontOrderData {
   order_number: string;
   short_id?: string;
   tracking_token?: string;
+  pay_for_me_token?: string | null;
   customer_name?: string;
   customer_email?: string;
   customer_phone?: string;

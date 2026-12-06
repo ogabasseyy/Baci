@@ -140,8 +140,12 @@ export const eventPipelineFrozenRoutes = {
   // Re-pinned for optional invoice_due_days persistence via
   // persistInvoicePaymentDueDate and idempotency-hash forwarding (normal caller
   // RLS client, no service-role, notification, credential, or event-dispatch authority).
+  // Re-pinned for Pay for Me payment-link persistence via persistPayForMeLink
+  // (normal caller RLS client) and forwarding the shareable link URL + optional
+  // payer email into the existing audited confirmation-email path (no new
+  // service-role, credential, or event-dispatch authority).
   'apps/web/src/app/api/orders/route.ts':
-    '57b73078da04a8672cd973ad50ec7be9792eb1c49004034582db6358750b5eeb',
+    'e358b23c7a6ed1076ece50df232b0f7bce1dcdf65e6a4c678689a20275f792a1',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.

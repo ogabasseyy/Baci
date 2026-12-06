@@ -7,19 +7,11 @@ import {
 } from './payment-step-availability';
 
 describe('payment-step availability helpers', () => {
-  it('requires enabled NGN Klump payments with matching payable amount', () => {
+  it('keeps Klump retired and gates Oxygen on payable amount', () => {
     expect(
       isKlumpEligible({
         featureSettings: { klump_enabled: true },
         currency: 'NGN',
-        orderAmount: 50_000,
-        payableAmount: 50_000,
-      }),
-    ).toBe(true);
-    expect(
-      isKlumpEligible({
-        featureSettings: { klump_enabled: true },
-        currency: null,
         orderAmount: 50_000,
         payableAmount: 50_000,
       }),
@@ -27,17 +19,9 @@ describe('payment-step availability helpers', () => {
     expect(
       isKlumpEligible({
         featureSettings: { klump_enabled: true },
-        currency: 'NGN',
+        currency: null,
         orderAmount: 50_000,
-        payableAmount: 45_000,
-      }),
-    ).toBe(true);
-    expect(
-      isKlumpEligible({
-        featureSettings: { klump_enabled: true, klump_min_amount: 0 },
-        currency: 'NGN',
-        orderAmount: 50_000,
-        payableAmount: 0,
+        payableAmount: 50_000,
       }),
     ).toBe(false);
     expect(
@@ -66,32 +50,13 @@ describe('payment-step availability helpers', () => {
     ).toBe(false);
   });
 
-  it('falls back empty Klump limits to the default eligibility bounds', () => {
+  it('reports no installment options when only retired Klump is enabled', () => {
     expect(
-      isKlumpEligible({
-        featureSettings: {
-          klump_enabled: true,
-          klump_min_amount: '',
-          klump_max_amount: '   ',
-        },
-        currency: 'ngn',
-        orderAmount: 1_000_000,
-        payableAmount: 1_000_000,
-      }),
-    ).toBe(true);
-  });
-
-  it('hides Klump above the default one million naira limit', () => {
-    expect(
-      isKlumpEligible({
-        featureSettings: {
-          klump_enabled: true,
-          klump_min_amount: '',
-          klump_max_amount: null,
-        },
+      hasAnyInstallmentOption({
+        featureSettings: { klump_enabled: true },
         currency: 'NGN',
-        orderAmount: 1_000_001,
-        payableAmount: 1_000_001,
+        orderAmount: 50_000,
+        payableAmount: 50_000,
       }),
     ).toBe(false);
   });
@@ -105,6 +70,18 @@ describe('payment-step availability helpers', () => {
     expect(
       isPaymentMethodAvailable({
         paymentMethod: 'klump',
+        paystackCheckoutAvailable: false,
+        korapayCheckoutAvailable: false,
+        bankTransferCheckoutAvailable: false,
+        featureSettings,
+        currency: 'NGN',
+        orderAmount: 50_000,
+        payableAmount: 50_000,
+      }),
+    ).toBe(false);
+    expect(
+      isPaymentMethodAvailable({
+        paymentMethod: 'credit_direct',
         paystackCheckoutAvailable: false,
         korapayCheckoutAvailable: false,
         bankTransferCheckoutAvailable: false,

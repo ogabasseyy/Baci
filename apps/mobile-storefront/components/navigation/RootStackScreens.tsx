@@ -94,11 +94,12 @@ export function renderRootStackScreens({
     <Stack.Screen
       key="order-success"
       name="order-success"
-      options={{
-        headerShown: false,
-        gestureEnabled: false,
-        animation: 'fade',
-      }}
+      options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }}
+    />,
+    <Stack.Screen
+      key="pay-for-me/[token]"
+      name="pay-for-me/[token]"
+      options={{ title: 'Pay for Me', animation: 'slide_from_right' }}
     />,
     <Stack.Screen
       key="track-order/index"

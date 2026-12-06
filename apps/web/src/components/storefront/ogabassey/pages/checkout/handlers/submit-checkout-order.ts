@@ -11,6 +11,7 @@ export interface CheckoutPaymentOrder {
   payment_status?: string;
   total?: number;
   tracking_token?: string;
+  pay_for_me_token?: string | null;
   currency?: string | null;
   payment_method?: string | null;
 }

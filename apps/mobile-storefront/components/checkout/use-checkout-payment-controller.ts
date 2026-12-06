@@ -29,6 +29,7 @@ import { computeCheckoutDisplayAndKlumpGateTotals } from './checkout-store-credi
 import { isEligibleForWalletFundedBankTransfer } from './is-eligible-for-wallet-funded-bank-transfer';
 import { submitWalletTransferChecks } from './is-submit-wallet-transfer-held';
 import { useOxygenCheckoutAvailability } from './use-oxygen-checkout-availability';
+import { usePayForMeState } from './use-pay-for-me-state';
 import { useProformaInvoiceState } from './use-proforma-invoice-state';
 import { useRedvaultAvailability } from './use-redvault-availability';
 import { useTransferModeAtSelection } from './use-transfer-mode-at-selection';
@@ -106,6 +107,7 @@ export function useCheckoutPaymentController({
     useState<PaymentMethodType | null>(null);
   const [paymentTab, setPaymentTab] = useState<PaymentTab | null>(null);
   const proformaInvoice = useProformaInvoiceState();
+  const payForMe = usePayForMeState();
   const [walletSelection, setWalletSelection] = useState<WalletSelection>();
   const [orderTotals, setOrderTotals] = useState<{
     total: number;
@@ -269,6 +271,7 @@ export function useCheckoutPaymentController({
     savings,
     selectedPayment,
     ...proformaInvoice,
+    ...payForMe,
     setSelectedPayment: handleSelectPaymentMethod,
     setWalletSelection,
     total,

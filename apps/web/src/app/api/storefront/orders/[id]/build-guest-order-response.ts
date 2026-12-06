@@ -34,6 +34,7 @@ export interface GuestTrackingOrderRow {
   import_job_id?: unknown;
   merchant_id?: unknown;
   notification_delivered?: unknown;
+  pay_for_me_token?: unknown;
 }
 
 export interface GuestOrderResponseInput {
@@ -90,6 +91,10 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
     import_job_id: order.import_job_id ?? null,
     merchant_id: order.merchant_id,
     tracking_token: token || null,
+    ...(typeof order.pay_for_me_token === 'string' &&
+    order.pay_for_me_token.trim()
+      ? { pay_for_me_token: order.pay_for_me_token.trim() }
+      : {}),
     items,
     virtual_account: virtualAccount,
     // Terminal after() delivery (invoice artifacts built and proforma

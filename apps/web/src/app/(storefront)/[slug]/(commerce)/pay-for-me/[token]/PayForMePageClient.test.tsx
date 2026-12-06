@@ -1,0 +1,129 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
+import { PayForMePageClient } from './PayForMePageClient';
+
+vi.mock('next/image', () => ({
+  default: ({ alt }: { alt: string }) => <span role="img" aria-label={alt} />,
+}));
+
+vi.mock('@/hooks/use-merchant-client', () => ({
+  useMerchantSafe: () => ({ basePath: '' }),
+}));
+
+vi.mock('@/components/payments/oxygen/OxygenSignIn', () => ({
+  OxygenSignIn: () => <div>Oxygen Sign In</div>,
+}));
+
+const sampleData: PayForMeRequestPayload = {
+  token: 'pfm_0123456789abcdef0123456789abcdef',
+  order_number: 'ORD-8822',
+  requester_display_name: 'Ada O.',
+  payer_name: 'Tunde',
+  note: 'Help me pay please',
+  currency: 'NGN',
+  subtotal: 120000,
+  shipping_fee: 5000,
+  tax_amount: 0,
+  discount_amount: 0,
+  total: 125000,
+  amount_paid: 0,
+  outstanding_balance: 125000,
+  retained_shipping_kobo: 0,
+  payment_status: 'unpaid',
+  order_status: 'pending',
+  is_paid: false,
+  is_cancelled: false,
+  is_expired: false,
+  expires_at: '2026-12-20T12:00:00.000Z',
+  oxygen_claimed: false,
+  oxygen_claimed_by_me: false,
+  has_gateway_attempt: false,
+  has_local_credit: false,
+  virtual_account: null,
+  items: [
+    {
+      id: 'item-1',
+      name: 'AirPods Pro',
+      quantity: 1,
+      price: 120000,
+      image_url: null,
+      variant_name: null,
+    },
+  ],
+  merchant: {
+    slug: 'ogabassey',
+    business_name: 'Ogabassey',
+    logo_url: null,
+    country: 'NG',
+  },
+  capabilities: {
+    paystack_enabled: true,
+    paystack_subaccount_configured: true,
+    wallet_paystack_dva_enabled: true,
+    korapay_enabled: true,
+    juicyway_enabled: true,
+    credit_direct_enabled: true,
+    credit_direct_min_amount: 30000,
+    credit_direct_max_amount: 1000000,
+    oxygen_enabled: true,
+    oxygen_available: true,
+  },
+};
+
+describe('PayForMePageClient', () => {
+  it('renders requester summary, full/installment choice, and hides receipt inputs for Oxygen', () => {
+    render(
+      <PayForMePageClient initialData={sampleData} initialReference={null} />
+    );
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Ada O. wants you to pay for their order',
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Your Full Name')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('radio', { name: /Pay in Installments/i })
+    );
+    expect(screen.queryByLabelText('Your Full Name')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Continue with Oxygen/i })
+    ).toBeInTheDocument();
+  });
+
+  it('renders paid, cancelled, and expired terminal states cleanly', () => {
+    const first = render(
+      <PayForMePageClient
+        initialData={{ ...sampleData, is_paid: true }}
+        initialReference={null}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Payment Completed' })
+    ).toBeInTheDocument();
+    first.unmount();
+
+    const second = render(
+      <PayForMePageClient
+        initialData={{ ...sampleData, is_cancelled: true }}
+        initialReference={null}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Order Cancelled' })
+    ).toBeInTheDocument();
+    second.unmount();
+
+    render(
+      <PayForMePageClient
+        initialData={{ ...sampleData, is_expired: true }}
+        initialReference={null}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Payment Link Expired' })
+    ).toBeInTheDocument();
+  });
+});

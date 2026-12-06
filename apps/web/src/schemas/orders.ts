@@ -23,6 +23,7 @@ import {
   orderItemOfferAliasFields,
 } from './order-item-offer-aliases';
 import { orderShippingAddressSchema } from './order-shipping-address';
+import { payForMeOrderDetailsSchema } from './pay-for-me';
 
 export { merchantOrderCancellationSchema } from './merchant-order-cancellation';
 export { orderIdParamsSchema } from './order-id-params';
@@ -186,6 +187,7 @@ const orderCreateSchemaBase = z
       .transform((val) => (val ? sanitizeText(val) : val)),
     billing_company_name: billingCompanyNameSchema,
     invoice_due_days: invoiceDueDaysSchema,
+    pay_for_me: payForMeOrderDetailsSchema,
     ad_tracking: z
       .looseObject({
         fbp: z.string().optional(),
@@ -228,11 +230,7 @@ const orderCreateSchemaBase = z
     // for these orders. Nullable like selected_quote_id so clients can send
     // an explicit null for "no merchant rate selected".
     shipping_rate_id: z.uuid().nullable().optional(),
-    // B3 review fix: mirror reuseCheckoutOrderSchema.shipping_provider —
-    // sanitize at the validation boundary so both order-create AND
-    // order-reuse paths persist the same normalized provider string.
-    // Pre-fix, orderCreateSchemaBase accepted raw client input; the
-    // legacy `shipping_provider_legacy` field already had the transform.
+    // Sanitized at the validation boundary for both order-create and reuse.
     shipping_provider: z
       .string()
       .nullable()

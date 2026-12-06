@@ -1,0 +1,194 @@
+import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
+import { loadCreditDirectScript } from '@/lib/credit-direct-client';
+import { prepareCreditDirectAmounts } from '@/lib/credit-direct-products';
+import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
+
+export type PayForMeSchedule = 'full' | 'installments';
+export type PayForMeFullMethod =
+  | 'paystack'
+  | 'bank_transfer'
+  | 'korapay'
+  | 'juicyway';
+export type PayForMeInstallmentMethod = 'credit_direct' | 'oxygen';
+export type PayForMeMethod = PayForMeFullMethod | PayForMeInstallmentMethod;
+
+export interface PayForMeAvailableOptions {
+  fullMethods: PayForMeFullMethod[];
+  installmentMethods: PayForMeInstallmentMethod[];
+  oxygenBlockedReason: string | null;
+}
+
+export function resolvePayForMeOptions(
+  data: PayForMeRequestPayload
+): PayForMeAvailableOptions {
+  const isNgn = data.currency.trim().toUpperCase() === 'NGN';
+  const amount = data.outstanding_balance;
+  const { capabilities } = data;
+  const fullMethods: PayForMeFullMethod[] = [];
+
+  if (!data.oxygen_claimed) {
+    if (
+      isNgn &&
+      capabilities.paystack_enabled &&
+      capabilities.paystack_subaccount_configured
+    ) {
+      fullMethods.push('paystack');
+    }
+    if (
+      isNgn &&
+      capabilities.paystack_enabled &&
+      capabilities.paystack_subaccount_configured &&
+      capabilities.wallet_paystack_dva_enabled &&
+      data.retained_shipping_kobo === 0
+    ) {
+      fullMethods.push('bank_transfer');
+    }
+    if (capabilities.korapay_enabled) {
+      fullMethods.push('korapay');
+    }
+    if (isNgn && capabilities.juicyway_enabled) {
+      fullMethods.push('juicyway');
+    }
+  }
+
+  const installmentMethods: PayForMeInstallmentMethod[] = [];
+  let oxygenBlockedReason: string | null = null;
+
+  const oxygenEnabledForStore =
+    isNgn &&
+    amount > 0 &&
+    ((capabilities.oxygen_enabled && capabilities.oxygen_available) ||
+      isOxygenStorefrontStagingEnabled());
+
+  if (oxygenEnabledForStore) {
+    if (data.oxygen_claimed && !data.oxygen_claimed_by_me) {
+      oxygenBlockedReason =
+        'Another payer has already started an Oxygen plan for this order.';
+    } else if (data.has_local_credit) {
+      oxygenBlockedReason =
+        'Oxygen cannot be combined with store credit on this order.';
+    } else if (
+      !data.oxygen_claimed_by_me &&
+      (data.has_gateway_attempt || Boolean(data.virtual_account))
+    ) {
+      oxygenBlockedReason =
+        'Oxygen is unavailable after a bank transfer or card payment attempt has started.';
+    } else {
+      installmentMethods.push('oxygen');
+    }
+  }
+
+  const creditDirectEligible =
+    isNgn &&
+    capabilities.credit_direct_enabled &&
+    amount >= capabilities.credit_direct_min_amount &&
+    amount <= capabilities.credit_direct_max_amount &&
+    !data.oxygen_claimed;
+
+  if (creditDirectEligible) {
+    installmentMethods.push('credit_direct');
+  }
+
+  return { fullMethods, installmentMethods, oxygenBlockedReason };
+}
+
+export async function openPayForMeCreditDirectPopup(params: {
+  token: string;
+  merchantSlug: string;
+  payerEmail: string;
+  payerPhone: string;
+  payerName: string;
+  items: PayForMeRequestPayload['items'];
+  onSuccess: () => void;
+  onClose: () => void;
+  onError: (message: string) => void;
+}): Promise<void> {
+  try {
+    const signRes = await fetch(
+      `/api/storefront/pay-for-me/${encodeURIComponent(params.token)}/credit-direct/sign`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          merchant_slug: params.merchantSlug,
+          payer_email: params.payerEmail,
+          payer_name: params.payerName,
+          payer_phone: params.payerPhone,
+        }),
+      }
+    );
+
+    const signData = (await signRes.json().catch(() => null)) as {
+      signature?: string;
+      publicKey?: string;
+      sessionId?: string;
+      isLive?: boolean;
+      amount?: number;
+      orderId?: string;
+      error?: string;
+    } | null;
+
+    if (
+      !signRes.ok ||
+      !signData?.signature ||
+      !signData.publicKey ||
+      !signData.sessionId ||
+      !signData.orderId ||
+      typeof signData.amount !== 'number' ||
+      signData.amount <= 0
+    ) {
+      throw new Error(
+        signData?.error || 'Unable to start Credit Direct right now.'
+      );
+    }
+
+    await loadCreditDirectScript();
+    if (!window.Connect) {
+      throw new Error('Credit Direct checkout failed to load.');
+    }
+
+    const { products, totalAmount } = prepareCreditDirectAmounts(
+      params.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+      })),
+      signData.amount
+    );
+
+    let completed = false;
+    const checkout = new window.Connect({
+      publicKey: signData.publicKey,
+      signature: signData.signature,
+      isLive: Boolean(signData.isLive),
+      transaction: {
+        totalAmount,
+        customerEmail: params.payerEmail,
+        customerPhone: params.payerPhone,
+        sessionId: signData.sessionId,
+        metaData: signData.orderId,
+        products,
+      },
+      onSuccess: () => {
+        completed = true;
+        params.onSuccess();
+      },
+      onClose: () => {
+        if (!completed) params.onClose();
+      },
+      onPopup: () => {
+        // Popup open lifecycle is tracked via onSuccess and onClose.
+      },
+    });
+
+    checkout.setup();
+    checkout.open();
+  } catch (error) {
+    params.onError(
+      error instanceof Error
+        ? error.message
+        : 'Unable to start Credit Direct checkout.'
+    );
+  }
+}

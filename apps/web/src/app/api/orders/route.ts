@@ -1,3 +1,4 @@
+import { buildPayForMeUrl } from '@baci/shared';
 import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { getQuizPhaseEnv, getQuizProductionApprovedEnv } from '@/env';
@@ -34,6 +35,7 @@ import { OrderConditionUnavailableError } from '@/lib/checkout/order-condition-p
 import { conditionOfferUnavailableResponse } from '@/lib/checkout/order-condition-response';
 import type { OrderIdempotencyPayloadInput } from '@/lib/checkout/order-idempotency';
 import { computeOrderNegotiationDiscount } from '@/lib/checkout/order-negotiation-discount';
+import { persistPayForMeLink } from '@/lib/checkout/persist-pay-for-me-link';
 import { persistReplayedDeliveryMetadata } from '@/lib/checkout/persist-replayed-delivery-metadata';
 import { prepareCheckoutQuoteDestination } from '@/lib/checkout/prepare-checkout-quote-destination';
 import { prepareLoyaltyCheckout } from '@/lib/checkout/prepare-loyalty-checkout';
@@ -520,6 +522,7 @@ export async function POST(request: NextRequest) {
       notes,
       billing_company_name,
       invoice_due_days,
+      pay_for_me,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -2722,6 +2725,16 @@ export async function POST(request: NextRequest) {
       invoiceDueDays: invoice_due_days,
     });
 
+    const persistedPayForMeLink = await persistPayForMeLink({
+      supabase,
+      orderId: order.id,
+      merchantId: merchant_id,
+      trackingToken:
+        typeof order.tracking_token === 'string' ? order.tracking_token : null,
+      effectivePaymentMethod,
+      details: pay_for_me,
+    });
+
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the
     // self-fulfill flow, which also writes orders.shipping_provider via an
     // UPDATE (the column is unconstrained free text); the create RPC has no
@@ -3272,6 +3285,24 @@ export async function POST(request: NextRequest) {
       if (merchant.business_name && merchant.slug) {
         const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com';
         const merchantUrl = `https://${merchant.slug}.${rootDomain}`;
+        const requestHost = request.headers.get('host')?.split(',')[0]?.trim();
+        const requestHostName = requestHost?.split(':')[0]?.toLowerCase() ?? '';
+        const isStorefrontCustomHost =
+          Boolean(requestHostName) &&
+          requestHostName !== 'localhost' &&
+          requestHostName !== '127.0.0.1' &&
+          !requestHostName.endsWith('.localhost') &&
+          !requestHostName.endsWith('.vercel.app') &&
+          requestHostName !== rootDomain.toLowerCase() &&
+          requestHostName !== `www.${rootDomain.toLowerCase()}`;
+        const payForMeLinkUrl = persistedPayForMeLink
+          ? buildPayForMeUrl({
+              token: persistedPayForMeLink.token,
+              customDomain: isStorefrontCustomHost ? requestHostName : null,
+              merchantSlug: merchant.slug,
+              rootDomain,
+            })
+          : null;
 
         const emailItems = items.map((item: EmailOrderItem) => ({
           name: getOrderItemDisplayName(item),
@@ -3390,6 +3421,12 @@ export async function POST(request: NextRequest) {
               : null,
           notes,
           shippingAddress: shippingAddressForOrder,
+          payForMeLinkUrl,
+          payForMePayerEmail: pay_for_me?.payer_email ?? null,
+          payForMePayerName:
+            persistedPayForMeLink?.payerName ?? pay_for_me?.payer_name ?? null,
+          payForMeNote: persistedPayForMeLink?.note ?? pay_for_me?.note ?? null,
+          payForMeExpiresAt: persistedPayForMeLink?.expiresAt ?? null,
         };
 
         // Pay for Me DVA is provisioned BEFORE the response (not in
@@ -3476,7 +3513,13 @@ export async function POST(request: NextRequest) {
             payment_status: 'paid',
             payment_method: 'quiz_voucher',
           }
-        : { ...order, currency: orderCurrency };
+        : {
+            ...order,
+            currency: orderCurrency,
+            ...(persistedPayForMeLink
+              ? { pay_for_me_token: persistedPayForMeLink.token }
+              : {}),
+          };
 
     await recordPlatformOrderCreatedEvent({
       currency: orderCurrency,

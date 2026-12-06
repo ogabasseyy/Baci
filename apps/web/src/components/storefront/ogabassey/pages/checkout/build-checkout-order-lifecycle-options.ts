@@ -28,6 +28,7 @@ interface CheckoutOrderState {
   paymentMethod: PaymentMethod;
   billingCompanyName?: string;
   invoiceDueDays?: ProformaInvoiceDueDays;
+  payForMeDetails?: { name: string; contact: string; note: string };
   bankCardOffer?: BankCardOfferSelection;
   recoverSavedOffer?: boolean;
   total: number;
@@ -136,6 +137,7 @@ export function buildCheckoutOrderLifecycleOptions({
         paymentMethod: identity.normalizedPaymentMethod,
         billingCompanyName: state.billingCompanyName,
         invoiceDueDays: state.invoiceDueDays,
+        payForMeDetails: state.payForMeDetails,
         bankCardOffer: state.bankCardOffer,
         acceptsMarketing: state.newsletterOptIn,
         customer: {

@@ -36,6 +36,8 @@ export function PaymentStep({
   isProcessing,
   isPayForMeValid,
   isDeliveryValid,
+  payForMeDetails,
+  setPayForMeDetails,
   billingCompanyName,
   setBillingCompanyName,
   invoiceDueDays,
@@ -180,6 +182,8 @@ export function PaymentStep({
         setBillingCompanyName={setBillingCompanyName}
         invoiceDueDays={invoiceDueDays}
         setInvoiceDueDays={setInvoiceDueDays}
+        payForMeDetails={payForMeDetails}
+        setPayForMeDetails={setPayForMeDetails}
       />
 
       {/* Mobile/Inline Place Order Button for Payment Step */}

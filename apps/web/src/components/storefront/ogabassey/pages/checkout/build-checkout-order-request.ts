@@ -11,6 +11,7 @@ export interface CheckoutOrderRequestInput {
   paymentMethod: string;
   billingCompanyName?: string;
   invoiceDueDays?: ProformaInvoiceDueDays;
+  payForMeDetails?: { name: string; contact: string; note: string };
   bankCardOffer?: BankCardOfferSelection;
   acceptsMarketing: boolean;
   customer: { name: string; email: string; phone: string; userId?: string };
@@ -52,6 +53,7 @@ export function buildCheckoutOrderRequest({
   paymentMethod,
   billingCompanyName,
   invoiceDueDays,
+  payForMeDetails,
   bankCardOffer,
   acceptsMarketing,
   customer,
@@ -79,6 +81,20 @@ export function buildCheckoutOrderRequest({
     invoiceDueDays !== undefined
       ? invoiceDueDays
       : undefined;
+  const payForMePayload =
+    !bankCardOffer && paymentMethod === 'payforme' && payForMeDetails
+      ? {
+          ...(payForMeDetails.name.trim()
+            ? { payer_name: payForMeDetails.name.trim() }
+            : {}),
+          ...(payForMeDetails.contact.trim()
+            ? { payer_email: payForMeDetails.contact.trim() }
+            : {}),
+          ...(payForMeDetails.note.trim()
+            ? { note: payForMeDetails.note.trim() }
+            : {}),
+        }
+      : undefined;
   return {
     merchant_id: merchantId,
     customer_email: customer.email,
@@ -89,6 +105,9 @@ export function buildCheckoutOrderRequest({
       : {}),
     ...(invoiceDueDaysForOrder !== undefined
       ? { invoice_due_days: invoiceDueDaysForOrder }
+      : {}),
+    ...(payForMePayload && Object.keys(payForMePayload).length > 0
+      ? { pay_for_me: payForMePayload }
       : {}),
     items,
     subtotal: money.subtotal,

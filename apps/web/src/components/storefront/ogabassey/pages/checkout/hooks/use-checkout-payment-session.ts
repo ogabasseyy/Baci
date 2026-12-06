@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_PROFORMA_INVOICE_DUE_DAYS,
+  isValidOptionalPayerEmail,
   type ProformaInvoiceDueDays,
 } from '@baci/shared';
 import { useEffect, useEffectEvent, useState } from 'react';
@@ -258,7 +259,7 @@ export function useCheckoutPaymentSession({
       setDetails: setPayForMeDetails,
       isValid:
         method === 'payforme'
-          ? Boolean(payForMeDetails.name && payForMeDetails.contact)
+          ? isValidOptionalPayerEmail(payForMeDetails.contact)
           : true,
     },
     invoice: {

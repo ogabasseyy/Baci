@@ -1,7 +1,13 @@
+import { formatPayForMeRequesterDisplayName } from '@baci/shared';
+import { formatCurrency as formatCurrencyForCode } from '@/lib/currency';
 import {
   generateOrderConfirmationEmail,
   generateOrderConfirmationText,
 } from '@/lib/email-templates';
+import {
+  generatePayForMeRequestEmail,
+  generatePayForMeRequestText,
+} from '@/lib/email-templates/pay-for-me-request';
 import { logger } from '@/lib/logger';
 import { sendEmail } from '@/lib/zeptomail';
 import {
@@ -38,15 +44,19 @@ export async function sendImmediateOrderConfirmationEmail(
     ctx.immediateEmail.documentKind === 'confirmation' &&
     !ctx.immediateEmail.isPaidForEmail &&
     emailAmountDue > 0;
+  const effectiveEmailData =
+    ctx.effectivePaymentMethod === 'payforme' && ctx.payForMeLinkUrl
+      ? { ...ctx.emailData, paymentLink: ctx.payForMeLinkUrl }
+      : ctx.emailData;
   const htmlContent = generateOrderConfirmationEmail({
-    ...ctx.emailData,
+    ...effectiveEmailData,
     documentKind: ctx.immediateEmail.documentKind,
     amountDue: emailAmountDue,
     virtualAccount: emailVirtualAccount,
     balanceDueInstructions: emailBalanceDueInstructions,
   });
   const textContent = generateOrderConfirmationText({
-    ...ctx.emailData,
+    ...effectiveEmailData,
     documentKind: ctx.immediateEmail.documentKind,
     amountDue: emailAmountDue,
     virtualAccount: emailVirtualAccount,
@@ -98,4 +108,88 @@ export async function sendImmediateOrderConfirmationEmail(
     paymentMethod: ctx.effectivePaymentMethod,
     messageId: emailResult.messageId,
   });
+
+  // Optional friend email for Pay for Me: best-effort PII-safe invite with the
+  // shareable link (never blocks or fails the requester's confirmation claim).
+  const payerEmail = ctx.payForMePayerEmail?.trim().toLowerCase();
+  if (
+    ctx.effectivePaymentMethod === 'payforme' &&
+    ctx.payForMeLinkUrl &&
+    payerEmail &&
+    payerEmail !== ctx.customerEmail.trim().toLowerCase() &&
+    emailAmountDue > 0
+  ) {
+    try {
+      const expiresAtLabel = ctx.payForMeExpiresAt
+        ? new Date(ctx.payForMeExpiresAt).toLocaleDateString('en-GB', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          })
+        : undefined;
+      const amountFormatted = formatCurrencyForCode(
+        emailAmountDue,
+        undefined,
+        undefined,
+        ctx.orderCurrency
+      );
+      const payerEmailData = {
+        requesterName: ctx.customerName,
+        payerName: ctx.payForMePayerName,
+        note: ctx.payForMeNote,
+        orderNumber: ctx.orderNum,
+        amountFormatted,
+        storeName: ctx.merchant.business_name,
+        payForMeLinkUrl: ctx.payForMeLinkUrl,
+        expiresAtLabel,
+        items: ctx.emailData.items.map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+          priceFormatted: formatCurrencyForCode(
+            item.price * item.quantity,
+            undefined,
+            undefined,
+            ctx.orderCurrency
+          ),
+        })),
+      };
+      const requesterDisplay = formatPayForMeRequesterDisplayName(
+        ctx.customerName
+      );
+      const payerResult = await sendEmail({
+        to: payerEmail,
+        toName: ctx.payForMePayerName ?? undefined,
+        subject: `${requesterDisplay} wants you to pay for their order on ${ctx.merchant.business_name}`,
+        htmlContent: generatePayForMeRequestEmail(payerEmailData),
+        textContent: generatePayForMeRequestText(payerEmailData),
+        replyTo: ctx.replyToEmail,
+        emailType: 'orders',
+        fromName: ctx.senderName,
+        auditContext: {
+          merchantId: ctx.merchantId,
+          orderId: ctx.order.id,
+          metadata: {
+            trigger: 'pay_for_me_payer_invite',
+            paymentMethod: ctx.effectivePaymentMethod,
+          },
+        },
+      });
+      if (!payerResult.success) {
+        logger.warn({
+          message: 'Optional Pay for Me payer invite email failed',
+          orderId: ctx.order.id,
+          emailError: payerResult.error,
+        });
+      }
+    } catch (payerEmailError) {
+      logger.warn({
+        message: 'Unexpected error sending optional Pay for Me payer email',
+        orderId: ctx.order.id,
+        error:
+          payerEmailError instanceof Error
+            ? payerEmailError.message
+            : payerEmailError,
+      });
+    }
+  }
 }

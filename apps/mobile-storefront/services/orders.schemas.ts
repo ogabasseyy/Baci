@@ -1,4 +1,8 @@
-import { PROFORMA_INVOICE_DUE_DAY_OPTIONS } from '@baci/shared/lib';
+import {
+  PAY_FOR_ME_MAX_NOTE_LENGTH,
+  PAY_FOR_ME_MAX_PAYER_NAME_LENGTH,
+  PROFORMA_INVOICE_DUE_DAY_OPTIONS,
+} from '@baci/shared/lib';
 import { z } from 'zod';
 import { cartCheckoutBindingSchema } from '@/schemas/cart-checkout-binding';
 import {
@@ -55,6 +59,17 @@ const createOrderRequestSchemaBase = z.object({
       z.literal(PROFORMA_INVOICE_DUE_DAY_OPTIONS[2]),
       z.literal(PROFORMA_INVOICE_DUE_DAY_OPTIONS[3]),
     ])
+    .optional(),
+  pay_for_me: z
+    .object({
+      payer_name: z
+        .string()
+        .trim()
+        .max(PAY_FOR_ME_MAX_PAYER_NAME_LENGTH)
+        .optional(),
+      payer_email: z.email('Invalid payer email').optional(),
+      note: z.string().trim().max(PAY_FOR_ME_MAX_NOTE_LENGTH).optional(),
+    })
     .optional(),
   idempotency_key: z.string().trim().min(1).max(128).optional(),
   items: z.array(OrderItemSchema).min(1, 'At least one item required'),
@@ -164,6 +179,7 @@ const OrdinaryOrderResponseSchema = z.object({
     shipping_status: z.string(),
     created_at: z.string().default(() => new Date().toISOString()),
     tracking_token: z.string().nullable().optional(),
+    pay_for_me_token: z.string().nullable().optional(),
   }),
   wallet: z
     .object({

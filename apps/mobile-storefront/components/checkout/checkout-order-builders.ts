@@ -18,6 +18,7 @@ import type { ShippingAddressInput } from '@/lib/validation';
 import type { CartCheckoutBinding } from '@/schemas/cart-checkout-binding';
 import type { CreateOrderRequest } from '@/services/orders';
 import type { CartItem } from '@/stores/cart-store';
+import type { MobilePayForMeDetails } from './use-pay-for-me-state';
 
 export interface CheckoutSnapshot {
   assuranceFee: number;
@@ -31,6 +32,7 @@ interface BuildOrderRequestParams {
   address: ShippingAddressInput;
   billingCompanyName?: string;
   invoiceDueDays?: ProformaInvoiceDueDays;
+  payForMeDetails?: MobilePayForMeDetails;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -180,6 +182,7 @@ export function buildCheckoutOrderRequest({
   address,
   billingCompanyName,
   invoiceDueDays,
+  payForMeDetails,
   customerEmail,
   customerName,
   customerPhone,
@@ -225,6 +228,22 @@ export function buildCheckoutOrderRequest({
     paymentMethodForOrder === 'invoice' && invoiceDueDays !== undefined
       ? invoiceDueDays
       : undefined;
+  const trimmedPayForMe =
+    paymentMethodForOrder === 'payforme' && payForMeDetails
+      ? {
+          ...(payForMeDetails.name.trim()
+            ? { payer_name: payForMeDetails.name.trim() }
+            : {}),
+          ...(payForMeDetails.email.trim()
+            ? { payer_email: payForMeDetails.email.trim() }
+            : {}),
+          ...(payForMeDetails.note.trim()
+            ? { note: payForMeDetails.note.trim() }
+            : {}),
+        }
+      : undefined;
+  const hasPayForMeMetadata =
+    trimmedPayForMe && Object.keys(trimmedPayForMe).length > 0;
 
   return {
     customer_email: customerEmail,
@@ -236,6 +255,7 @@ export function buildCheckoutOrderRequest({
     ...(invoiceDueDaysForOrder !== undefined
       ? { invoice_due_days: invoiceDueDaysForOrder }
       : {}),
+    ...(hasPayForMeMetadata ? { pay_for_me: trimmedPayForMe } : {}),
     items: mapCartItemsToOrderItems(itemsSnapshot, sharedCartBinding),
     ...(sharedCartBinding ? { shared_cart: sharedCartBinding } : {}),
     subtotal: snapshot.subtotal,

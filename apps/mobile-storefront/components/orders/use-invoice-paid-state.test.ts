@@ -110,7 +110,11 @@ describe('useGuestInvoicePaidState', () => {
     // screen must withhold authoritative presentation and success side
     // effects rather than bless guessed-unpaid for an order that may in
     // fact be refunded.
-    expect(result.current).toEqual({ status: 'unpaid', isResolved: false });
+    expect(result.current).toEqual({
+      status: 'unpaid',
+      payForMeToken: null,
+      isResolved: false,
+    });
   });
 
   it('resets paid when the route swaps to a different unpaid invoice', async () => {
@@ -236,7 +240,11 @@ describe('useGuestInvoicePaidState', () => {
 
     // The lookup is in flight: screens must withhold purchase-success
     // side effects until the status is authoritative.
-    expect(result.current).toEqual({ status: 'unpaid', isResolved: false });
+    expect(result.current).toEqual({
+      status: 'unpaid',
+      payForMeToken: null,
+      isResolved: false,
+    });
 
     resolveFetch(
       new Response(
@@ -252,7 +260,11 @@ describe('useGuestInvoicePaidState', () => {
       )
     );
     await waitFor(() =>
-      expect(result.current).toEqual({ status: 'refunded', isResolved: true })
+      expect(result.current).toEqual({
+        status: 'refunded',
+        payForMeToken: null,
+        isResolved: true,
+      })
     );
   });
 
@@ -265,8 +277,27 @@ describe('useGuestInvoicePaidState', () => {
     );
 
     // Non-deferred methods never look up: side effects must not stall.
-    expect(result.current).toEqual({ status: 'unpaid', isResolved: true });
+    expect(result.current).toEqual({
+      status: 'unpaid',
+      payForMeToken: null,
+      isResolved: true,
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('captures pay_for_me_token when returned by guest tracking lookup', async () => {
+    mockTrackedOrder('pending', 'order-inv-1', {
+      pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
+    });
+
+    const { result } = renderHook(() =>
+      useGuestInvoicePaidState({ ...baseParams, paymentMethod: 'payforme' })
+    );
+
+    await waitFor(() => expect(result.current.isResolved).toBe(true));
+    expect(result.current.payForMeToken).toBe(
+      'pfm_0123456789abcdef0123456789abcdef'
+    );
   });
 
   it('skips the lookup for immediate-settlement methods', () => {

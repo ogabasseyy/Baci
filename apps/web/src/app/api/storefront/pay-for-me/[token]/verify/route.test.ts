@@ -1,0 +1,110 @@
+import { NextRequest } from 'next/server';
+import { describe, expect, it, vi } from 'vitest';
+
+const rpcMock = vi.fn();
+const verifyGatewayMock = vi.fn();
+vi.mock('@/lib/supabase/anon', () => ({
+  createAnonClient: () => ({ rpc: rpcMock }),
+}));
+vi.mock('@/app/api/payments/verify/verify-gateway-payment', () => ({
+  verifyGatewayPayment: (...args: unknown[]) => verifyGatewayMock(...args),
+  getVerifiedAmount: vi.fn().mockReturnValue(null),
+}));
+
+import { GET } from './route';
+
+const VALID_TOKEN = 'pfm_0123456789abcdef0123456789abcdef';
+
+describe('GET /api/storefront/pay-for-me/[token]/verify', () => {
+  it('returns 400 when reference is missing', async () => {
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/verify`
+    );
+    const res = await GET(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 200 success when snapshot is already completed, paid, and inventory confirmed', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          transaction_id: 'tx-1',
+          order_id: 'ord-1',
+          merchant_id: 'mer-1',
+          amount: 150000,
+          currency: 'NGN',
+          transaction_status: 'completed',
+          gateway: 'paystack',
+          gateway_reference: 'BAC-123456',
+          order_number: 'ORD-1001',
+          order_payment_status: 'paid',
+          order_shipping_status: 'processing',
+          order_total: 150000,
+          inventory_confirmed: true,
+        },
+      ],
+      error: null,
+    });
+
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/verify?reference=BAC-123456`
+    );
+    const res = await GET(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: true,
+      status: 'success',
+      orderNumber: 'ORD-1001',
+    });
+  });
+
+  it('flags provider-confirmed pending payment for wedge sweep without finalizing', async () => {
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            transaction_id: 'tx-2',
+            order_id: 'ord-1',
+            merchant_id: 'mer-1',
+            amount: 150000,
+            currency: 'NGN',
+            transaction_status: 'pending',
+            gateway: 'paystack',
+            gateway_reference: 'BAC-999999',
+            order_number: 'ORD-1001',
+            order_payment_status: 'pending',
+            order_shipping_status: 'pending',
+            order_total: 150000,
+            inventory_confirmed: false,
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: true, error: null });
+    verifyGatewayMock.mockResolvedValueOnce({
+      success: true,
+      status: 'success',
+      gatewayResponse: {},
+    });
+
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/verify?reference=BAC-999999`
+    );
+    const res = await GET(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      status: 'pending',
+    });
+    expect(rpcMock).toHaveBeenCalledWith(
+      'flag_pay_for_me_payment_provider_confirmed',
+      { p_token: VALID_TOKEN, p_gateway_reference: 'BAC-999999' }
+    );
+  });
+});

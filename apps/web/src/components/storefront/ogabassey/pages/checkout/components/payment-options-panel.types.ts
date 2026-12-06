@@ -27,4 +27,10 @@ export interface PaymentOptionsPanelProps {
   setBillingCompanyName?: (v: string) => void;
   invoiceDueDays?: ProformaInvoiceDueDays;
   setInvoiceDueDays?: (v: ProformaInvoiceDueDays) => void;
+  payForMeDetails?: { name: string; contact: string; note: string };
+  setPayForMeDetails?: (v: {
+    name: string;
+    contact: string;
+    note: string;
+  }) => void;
 }

@@ -9,25 +9,33 @@ async function loadCustomerBatches<T>(
   keys: string[],
   lookup: (batch: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>
 ) {
-  const batches: Promise<T[]>[] = [];
-  for (let i = 0; i < keys.length; i += CUSTOMER_LOOKUP_BATCH_SIZE) {
-    const batch = keys.slice(i, i + CUSTOMER_LOOKUP_BATCH_SIZE);
-    batches.push(
-      Promise.resolve()
-        .then(() => lookup(batch))
-        .then(({ data, error }) => {
+  const customers: T[] = [];
+  const concurrency = 3;
+  for (
+    let i = 0;
+    i < keys.length;
+    i += CUSTOMER_LOOKUP_BATCH_SIZE * concurrency
+  ) {
+    const group = keys.slice(i, i + CUSTOMER_LOOKUP_BATCH_SIZE * concurrency);
+    const results = await Promise.allSettled(
+      Array.from(
+        { length: Math.ceil(group.length / CUSTOMER_LOOKUP_BATCH_SIZE) },
+        async (_, index) => {
+          const start = index * CUSTOMER_LOOKUP_BATCH_SIZE;
+          const { data, error } = await lookup(
+            group.slice(start, start + CUSTOMER_LOOKUP_BATCH_SIZE)
+          );
           if (error) throw error;
           return data ?? [];
-        })
+        }
+      )
     );
+    for (const result of results) {
+      if (result.status === 'fulfilled') customers.push(...result.value);
+      else console.warn('Some negotiation customer names could not be loaded.');
+    }
   }
-  const results = await Promise.allSettled(batches);
-  if (results.some((result) => result.status === 'rejected')) {
-    console.warn('Some negotiation customer names could not be loaded.');
-  }
-  return results.flatMap((result) =>
-    result.status === 'fulfilled' ? result.value : []
-  );
+  return customers;
 }
 
 function guestEmailPattern(emails: string[]): string {

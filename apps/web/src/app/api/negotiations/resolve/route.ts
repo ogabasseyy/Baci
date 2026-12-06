@@ -8,6 +8,7 @@ import {
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { notifyNegotiationResponseWithFallback } from '@/lib/negotiation-response-notifier';
+import { resolvePayoutOnlyCurrencyConfig } from '@/lib/resolve-merchant-currency';
 
 const bodySchema = z
   .object({
@@ -31,7 +32,7 @@ const bodySchema = z
   });
 
 const NEGOTIATION_RESPONSE_SELECT =
-  'id, merchant_id, customer_id, customer_email, customer_phone, type, item_info, offered_price, counter_offer, status';
+  'id, merchant_id, customer_id, customer_email, customer_phone, type, item_info, offered_price, counter_offer, status, merchant:merchants(payout_currency)';
 
 type ResolvedNegotiation = {
   customer_email: string | null;
@@ -40,6 +41,7 @@ type ResolvedNegotiation = {
   id: string;
   item_info: { name?: string | null; product_slug?: string | null } | null;
   merchant_id: string;
+  merchant?: { payout_currency: string | null } | null;
   offered_price: number | null;
   counter_offer: number | null;
   status: string;
@@ -92,6 +94,7 @@ function notifyResolvedNegotiation({
 
   return notifyNegotiationResponseWithFallback({
     acceptedPrice,
+    currency: resolvePayoutOnlyCurrencyConfig(negotiation.merchant ?? {}).code,
     customerEmail: negotiation.customer_email,
     customerId: negotiation.customer_id,
     itemName,

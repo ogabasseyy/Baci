@@ -123,6 +123,16 @@ describe('NegotiationCard', () => {
     );
   });
 
+  it('uses the merchant currency for counter amounts', () => {
+    renderCard(
+      { ...baseItem, status: 'countered', counter_offer: 850000.5 },
+      { currency: 'USD' }
+    );
+    expect(screen.getByText(/Your counter offer:/)).toHaveTextContent(
+      '$850,000.50'
+    );
+  });
+
   it('shows a clear fallback when the customer name is unavailable', () => {
     renderCard(baseItem);
     expect(screen.getByText('Name not available')).toBeInTheDocument();

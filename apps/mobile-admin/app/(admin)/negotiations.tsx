@@ -23,6 +23,7 @@ import {
   openNegotiationExternalUrl,
 } from '@/components/negotiations/negotiation-evidence-actions';
 import { negotiationScreenStyles as styles } from '@/components/negotiations/negotiations-screen.styles';
+import { HeaderKeyboardAvoidingView } from '@/components/ui/HeaderKeyboardAvoidingView';
 import { useMerchant } from '@/hooks/useMerchant';
 import { useTheme } from '@/hooks/useTheme';
 import { apiClient } from '@/lib/api-client';
@@ -42,6 +43,8 @@ export default function NegotiationsScreen() {
   const isFocused = useIsFocused();
   const { merchant, isLoading: isMerchantLoading } = useMerchant();
   const { colors } = useTheme();
+  const payoutCurrency = merchant?.payout_currency?.trim().toUpperCase() ?? '';
+  const currency = /^[A-Z]{3}$/.test(payoutCurrency) ? payoutCurrency : 'NGN';
   const queryClient = useQueryClient();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -101,7 +104,9 @@ export default function NegotiationsScreen() {
       } else if (result.reason === 'delivery_uncertain') {
         Alert.alert(
           'Status updated',
-          'Notification delivery could not be confirmed. Check with the customer before sending it again.'
+          result.manualContactAvailable
+            ? 'Notification delivery could not be confirmed. Use Call or WhatsApp to follow up.'
+            : 'Notification delivery could not be confirmed. The offer remains saved.'
         );
       } else {
         Alert.alert(
@@ -199,6 +204,7 @@ export default function NegotiationsScreen() {
         actionLoading={actionLoadingId === item.id}
         actionsDisabled={actionLoadingId !== null}
         colors={colors}
+        currency={currency}
         expanded={expandedId === item.id}
         item={item}
         onAction={handleAction}
@@ -251,8 +257,11 @@ export default function NegotiationsScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <HeaderKeyboardAvoidingView
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
       <FlashList
+        keyboardShouldPersistTaps="handled"
         data={requests}
         renderItem={renderItem}
         keyExtractor={(item) => item.id}
@@ -279,6 +288,6 @@ export default function NegotiationsScreen() {
           </View>
         }
       />
-    </View>
+    </HeaderKeyboardAvoidingView>
   );
 }

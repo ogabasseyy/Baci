@@ -17,6 +17,7 @@ interface NegotiationDecisionControlsProps {
   actionsDisabled: boolean;
   colors: NegotiationCardColors;
   itemId: string;
+  currency?: string;
   onCounterOffer?: (id: string, amount: number) => void;
   onAction: (id: string, status: 'accepted' | 'rejected') => void;
   status: NegotiationStatus;
@@ -31,6 +32,7 @@ export function NegotiationDecisionControls({
   actionsDisabled,
   colors,
   itemId,
+  currency = 'NGN',
   onCounterOffer,
   onAction,
   status,
@@ -107,10 +109,10 @@ export function NegotiationDecisionControls({
           {showCounter ? (
             <View style={{ gap: 8 }}>
               <Text style={{ color: colors.textSecondary }}>
-                Counter offer amount (NGN)
+                Counter offer amount ({currency})
               </Text>
               <TextInput
-                accessibilityLabel="Counter offer amount (NGN)"
+                accessibilityLabel={`Counter offer amount (${currency})`}
                 keyboardType="decimal-pad"
                 value={counterAmount}
                 onChangeText={setCounterAmount}
@@ -128,8 +130,8 @@ export function NegotiationDecisionControls({
                   accessibilityLiveRegion="polite"
                   style={{ color: colors.error }}
                 >
-                  Enter a positive amount up to NGN 9,999,999,999.99 with at
-                  most two decimal places.
+                  Enter a positive amount up to {currency} 9,999,999,999.99 with
+                  at most two decimal places.
                 </Text>
               ) : null}
               <Text style={{ color: colors.textSecondary }}>

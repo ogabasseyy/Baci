@@ -66,11 +66,14 @@ export async function notifyNegotiationRequest(
   );
 }
 
-function formatCounterAmount(amount: number | null | undefined) {
+function formatCounterAmount(
+  amount: number | null | undefined,
+  currency: string
+) {
   if (amount == null || !Number.isFinite(amount) || amount <= 0) {
     throw new Error('A positive counter offer amount is required');
   }
-  return formatMoney(amount, 'NGN', {
+  return formatMoney(amount, currency, {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2,
   });
@@ -89,7 +92,8 @@ export function notifyNegotiationResponse(
   negotiationId: string,
   itemName?: string | null,
   offeredPrice?: number | null,
-  productSlug?: string | null
+  productSlug?: string | null,
+  currency = 'NGN'
 ): Promise<NotificationSendResult> {
   const isAccepted = status === 'accepted';
   const title =
@@ -106,7 +110,7 @@ export function notifyNegotiationResponse(
       : 'Your cart offer was declined. Try a new offer or buy at the listed price.';
   } else {
     const formattedPrice =
-      offeredPrice != null ? formatCurrency(offeredPrice) : '';
+      offeredPrice != null ? formatCurrency(offeredPrice, currency) : '';
 
     body = isAccepted
       ? `Your offer${formattedPrice ? ` of ${formattedPrice}` : ''} for ${itemName} has been accepted!`
@@ -114,7 +118,7 @@ export function notifyNegotiationResponse(
   }
 
   if (status === 'countered') {
-    body = `You received a counter offer of ${formatCounterAmount(offeredPrice)} for ${negotiationType === 'total' ? 'your cart' : (itemName ?? 'your item')}. Contact the store about this price or submit a new offer to keep negotiating.`;
+    body = `You received a counter offer of ${formatCounterAmount(offeredPrice, currency)} for ${negotiationType === 'total' ? 'your cart' : (itemName ?? 'your item')}. Contact the store about this price or submit a new offer to keep negotiating.`;
   }
 
   return notifyCustomer(
@@ -135,6 +139,7 @@ export function notifyNegotiationResponse(
 
 interface NotifyGuestNegotiationResponseEmailParams {
   acceptedPrice?: number | null;
+  currency?: string;
   email: string;
   itemName?: string | null;
   merchantId: string;
@@ -146,6 +151,7 @@ interface NotifyGuestNegotiationResponseEmailParams {
 
 export async function notifyGuestNegotiationResponseByEmail({
   acceptedPrice,
+  currency = 'NGN',
   email,
   itemName,
   merchantId,
@@ -156,7 +162,7 @@ export async function notifyGuestNegotiationResponseByEmail({
 }: NotifyGuestNegotiationResponseEmailParams): Promise<void> {
   const isAccepted = status === 'accepted';
   const formattedPrice =
-    acceptedPrice != null ? formatCurrency(acceptedPrice) : null;
+    acceptedPrice != null ? formatCurrency(acceptedPrice, currency) : null;
   const subject =
     status === 'countered'
       ? 'You received a counter offer'
@@ -167,7 +173,7 @@ export async function notifyGuestNegotiationResponseByEmail({
     negotiationType === 'total' || !itemName ? 'your cart offer' : itemName;
   const decisionText =
     status === 'countered'
-      ? `You received a counter offer of ${formatCounterAmount(acceptedPrice)} for ${itemLabel}.`
+      ? `You received a counter offer of ${formatCounterAmount(acceptedPrice, currency)} for ${itemLabel}.`
       : isAccepted
         ? `Your offer${formattedPrice ? ` of ${formattedPrice}` : ''} for ${itemLabel} has been accepted.`
         : `Your offer for ${itemLabel} was declined. You can return to the store to make another offer or buy at the listed price.`;

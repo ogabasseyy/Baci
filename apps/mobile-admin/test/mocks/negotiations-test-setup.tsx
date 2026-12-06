@@ -74,6 +74,11 @@ function makeQueryChain() {
   return chain;
 }
 
+vi.mock('@/components/ui/HeaderKeyboardAvoidingView', () => ({
+  HeaderKeyboardAvoidingView: ({ children }: { children: ReactNode }) =>
+    children,
+}));
+
 vi.mock('@/hooks/useMerchant', () => ({
   useMerchant: () => ({ merchant: mocks.merchant, isLoading: false }),
 }));

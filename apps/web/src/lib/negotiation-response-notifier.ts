@@ -6,6 +6,7 @@ import {
 
 interface NotifyNegotiationResponseWithFallbackParams {
   acceptedPrice?: number | null;
+  currency?: string;
   customerEmail?: string | null;
   customerId?: string | null;
   itemName?: string | null;
@@ -28,6 +29,7 @@ export type NegotiationResponseNotificationResult =
 
 export async function notifyNegotiationResponseWithFallback({
   acceptedPrice,
+  currency = 'NGN',
   customerEmail,
   customerId,
   itemName,
@@ -43,6 +45,7 @@ export async function notifyNegotiationResponseWithFallback({
   async function notifyByEmail(email: string) {
     await notifyGuestNegotiationResponseByEmail({
       acceptedPrice,
+      ...(currency !== 'NGN' ? { currency } : {}),
       email,
       itemName,
       merchantId,
@@ -72,7 +75,8 @@ export async function notifyNegotiationResponseWithFallback({
       negotiationId,
       itemName,
       acceptedPrice,
-      productSlug
+      productSlug,
+      currency
     );
 
     deliveryUncertain = pushResult.deliveryUncertain === true;

@@ -113,7 +113,8 @@ describe('notifyNegotiationResponseWithFallback', () => {
       'negotiation-1',
       'Test Product',
       5000,
-      'test-product'
+      'test-product',
+      'NGN'
     );
     expect(mockNotifyGuestNegotiationResponseByEmail).not.toHaveBeenCalled();
   });

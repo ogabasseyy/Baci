@@ -352,7 +352,8 @@ describe('POST /api/negotiations/notify', () => {
       validBody.negotiationId,
       'Cool Sneakers',
       5000,
-      null
+      null,
+      'NGN'
     );
   });
 
@@ -388,7 +389,8 @@ describe('POST /api/negotiations/notify', () => {
         validBody.negotiationId,
         null,
         counterOffer,
-        null
+        null,
+        'NGN'
       );
     }
   });
@@ -555,7 +557,8 @@ describe('POST /api/negotiations/notify', () => {
       validBody.negotiationId,
       null,
       null,
-      null
+      null,
+      'NGN'
     );
   });
 });

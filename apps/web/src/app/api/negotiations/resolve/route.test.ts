@@ -669,7 +669,8 @@ describe('POST /api/negotiations/resolve', () => {
       validBody.negotiationId,
       null,
       null,
-      null
+      null,
+      'NGN'
     );
     expect(mockNotifyGuestNegotiationResponseByEmail).not.toHaveBeenCalled();
   });
@@ -716,7 +717,8 @@ describe('POST /api/negotiations/resolve', () => {
       validBody.negotiationId,
       'Product',
       5000,
-      'product-slug'
+      'product-slug',
+      'NGN'
     );
     expect(mockNotifyGuestNegotiationResponseByEmail).toHaveBeenCalledWith({
       acceptedPrice: 5000,

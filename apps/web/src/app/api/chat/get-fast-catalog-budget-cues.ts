@@ -12,7 +12,7 @@ const BUDGET_CUE = new RegExp(
   'giu'
 );
 const NON_MONETARY_LIMIT =
-  /^\s*(?:all\s+)?(?:top\s+\d{1,3}\s+(?:models?|options?|products?|phones?|laptops?|tablets?|choices?|results?|picks?)\b|[2-5]g\b|(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|cores?|threads?|(?:battery\s+)?cycles?)\b))/i;
+  /^\s*(?:all\s+)?(?:top\s+\d{1,3}\s+(?:models?|options?|products?|phones?|laptops?|tablets?|choices?|results?|picks?)\b|[2-5]g\b|(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|cores?|threads?|(?:e-?)?sims?(?:\s+slots?)?|(?:(?:front|rear|main|selfie)\s+)?cameras?|lenses|(?:battery\s+)?cycles?)\b))/i;
 const BUDGET_DETERMINER = String.raw`(?:my|our|your|that|this|the(?:\s+same)?)\s+`;
 const ORIGINAL_REFERENCE_FORMS = String.raw`(?:within|in|fits?|meets?|up\s+to|at\s+most|(?:no|not)\s+more\s+than)`;
 const ORIGINAL_REFERENCE = new RegExp(`^${ORIGINAL_REFERENCE_FORMS}\\b`, 'i');

@@ -230,6 +230,8 @@ it('recognizes thousands as money when the shopper supplies a currency', () => {
 it.each([
   'Show phones within my budget, all 5G models',
   'Show phones within my budget, all 128 GB models',
+  'Show phones within my budget 2 SIM slots',
+  'Show phones within my budget 2 rear cameras',
 ])('keeps the numeric specification outside the saved budget in %s', (text) => {
   expect(analyzeFastCatalogBudget(text, 'NGN')).toMatchObject({
     referencesPriorBudget: true,
@@ -237,6 +239,21 @@ it.each([
     ambiguousCurrency: false,
     price: undefined,
   });
+});
+
+it('keeps CAD software as a laptop preference and recognizes a Canadian dollar budget', () => {
+  const result = analyzeFastCatalogBudget(
+    'Show laptops under ₦500,000, CAD software',
+    'NGN'
+  );
+  expect(result).toMatchObject({
+    price: { amount: 500_000, exclusive: true },
+    invalid: false,
+  });
+  expect(result.searchText).toContain('CAD software');
+  expect(
+    analyzeFastCatalogBudget('Show laptops under 500 CAD', 'CAD').price
+  ).toEqual({ amount: 500, exclusive: true });
 });
 
 it.each([

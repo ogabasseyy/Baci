@@ -1,69 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { richReplyFixture } from './chat-auto-reply-rich.test-support';
 
-const mocks = vi.hoisted(() => ({
-  generate: vi.fn(),
-  history: vi.fn(),
-  latest: vi.fn(),
-  post: vi.fn(),
-  status: vi.fn(),
-  labels: vi.fn(),
-  snapshot: vi.fn(),
-  prepareCards: vi.fn(),
-}));
-vi.mock('./chat-handover-alert', () => ({
-  alertMerchantOfHandover: vi.fn().mockResolvedValue('notified'),
-}));
-vi.mock('@/ai/chat-auto-reply', () => ({
-  generateChatAutoReply: mocks.generate,
-}));
-vi.mock('./chat-auto-reply-history', () => ({
-  loadChatAutoReplyHistory: mocks.history,
-  isLatestChatMessage: mocks.latest,
-}));
-vi.mock('./chat-auto-reply-client', () => ({
-  postAssistantMessage: mocks.post,
-  setConversationStatus: mocks.status,
-  setConversationLabels: mocks.labels,
-  getConversationSnapshot: mocks.snapshot,
-}));
-vi.mock(import('./prepare-product-cards'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  prepareChatwootProductCards: mocks.prepareCards,
-}));
-
-import { runChatAutoReply } from './chat-auto-reply';
-
-const binding = {
-  merchantId: '11111111-1111-4111-8111-111111111111',
-  accountId: 2,
-  inboxId: 20,
-  apiAccessToken: 'synthetic-agent-token-aaaa',
-  botApiAccessToken: 'synthetic-bot-token-bbbb',
-  apiOrigin: 'https://chat.example.test',
-};
-
-const event = {
-  event: 'message_created' as const,
-  id: 100,
-  message_type: 'incoming',
-  private: false,
-  content: 'Compare iPhone 13 and Samsung Galaxy S24',
-  account: { id: 2 },
-  inbox: { id: 20 },
-  conversation: { id: 7, status: 'pending', labels: ['vip'] },
-  sender: { name: 'Ada', type: 'contact' },
-};
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.history.mockResolvedValue([]);
-  mocks.latest.mockReset().mockResolvedValue(true);
-  mocks.post.mockResolvedValue(true);
-  mocks.status.mockResolvedValue(true);
-  mocks.labels.mockResolvedValue(true);
-  mocks.snapshot.mockResolvedValue({ status: 'pending', labels: ['vip'] });
-  mocks.prepareCards.mockImplementation(async (_merchantId, cards) => cards);
-});
+const { binding, event, mocks, runChatAutoReply } = richReplyFixture;
 
 const comparisonCard = {
   title: 'Compare options',
@@ -224,9 +162,10 @@ describe('runChatAutoReply rich payload forwarding', () => {
   });
 
   it.each([
-    false,
-    true,
-  ])('forwards only usable rich payloads to Chatwoot (partial cards: %s)', async (partial) => {
+    [false, false],
+    [true, false],
+    [true, true],
+  ])('forwards only usable rich payloads (partial cards: %s, saved comparison: %s)', async (partial, savedComparison) => {
     const specHighlights = [
       {
         productName: 'iPhone 13',
@@ -248,7 +187,18 @@ describe('runChatAutoReply rich payload forwarding', () => {
       ],
       timelineNote: 'Estimated delivery to Lagos: Same day.',
     };
-    const shoppingState = { version: 1, targets: [], budget: null };
+    const shoppingState = {
+      version: 1,
+      targets: savedComparison
+        ? ['iphone 13', 'galaxy s24'].map((model) => ({
+            model,
+            storage: [],
+            colors: [],
+            conditions: [],
+          }))
+        : [],
+      budget: null,
+    };
     mocks.generate.mockResolvedValueOnce({
       ok: true,
       storeSlug: 'ogabassey',
@@ -274,7 +224,32 @@ describe('runChatAutoReply rich payload forwarding', () => {
       mocks.prepareCards.mockImplementationOnce(async (_merchant, cards) =>
         cards.slice(0, 1)
       );
-    expect(await runChatAutoReply(binding, event)).toBe('replied');
+    const outcome = await runChatAutoReply(binding, event);
+    if (savedComparison) {
+      expect(outcome).toBe('handed_over');
+      expect(mocks.status).toHaveBeenCalledWith(binding, {
+        conversationId: 7,
+        status: 'open',
+      });
+      expect(
+        mocks.post.mock.calls.every(
+          ([, payload]) =>
+            !payload.contentAttributes?.ekaette_shopping_state && !payload.cards
+        )
+      ).toBe(true);
+      const posts = mocks.post.mock.calls.length;
+      expect(
+        await runChatAutoReply(binding, {
+          ...event,
+          id: event.id + 1,
+          content: 'How much is the second one?',
+          conversation: { ...event.conversation, status: 'open' },
+        })
+      ).toBe('skipped');
+      expect(mocks.post).toHaveBeenCalledTimes(posts);
+      return;
+    }
+    expect(outcome).toBe('replied');
     expect(mocks.post).toHaveBeenNthCalledWith(
       1,
       binding,

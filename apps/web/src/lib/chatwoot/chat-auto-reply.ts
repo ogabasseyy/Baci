@@ -222,7 +222,7 @@ export async function runChatAutoReply(
   if (reason) return handOver(binding, event, reason);
   const partialCards = cards.length < (result.cards?.length ?? 0);
   if (
-    (partialCards && !cards.length) ||
+    (partialCards && (!cards.length || result.shoppingState?.targets.length)) ||
     (result.santaOffers?.length &&
       (partialCards || cards.some((card) => card.storefrontOnly)))
   )

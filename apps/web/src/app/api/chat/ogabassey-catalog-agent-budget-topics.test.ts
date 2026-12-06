@@ -202,6 +202,7 @@ describe('catalog budget conversation topics', () => {
 
   it.each([
     'How about the battery?',
+    'How about battery life?',
     'What about its battery life?',
     'How about the display?',
   ])('keeps the selected phone’s budget after asking about an attribute in %s', (question) => {

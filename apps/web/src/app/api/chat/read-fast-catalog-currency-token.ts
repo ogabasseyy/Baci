@@ -8,6 +8,10 @@ const SYMBOL_CODES: Readonly<Record<string, string>> = {
 const AMBIGUOUS_WORD_CODES = new Set(
   'ALL TOP TRY PEN MOP COP MAD BOB GEL SOS CUP BAM RUB'.split(' ')
 );
+const PRODUCT_QUALIFIERS: Readonly<Record<string, RegExp>> = {
+  AMD: /^\s+(?:ryzen|athlon|epyc|threadripper|radeon|processors?|cpus?|gpus?|graphics|chips?|chipsets?|powered)\b/i,
+  CAD: /^\s+(?:software|apps?|applications?|design|work|workstations?|modeling|modelling|drafting|rendering)\b/i,
+};
 type CurrencyToken = { length: number; code?: string; ambiguous?: boolean };
 const CURRENCY_CODES = new Set(
   'AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CLF CLP CNY COP COU CRC CUC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VED VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL'.split(
@@ -39,12 +43,7 @@ export function readFastCatalogCurrencyToken(
     /^\s+(?:brands?|models?)\b/i.test(text.slice(word[0].length))
   )
     return undefined;
-  if (
-    code === 'AMD' &&
-    /^\s+(?:ryzen|athlon|epyc|threadripper|radeon|processors?|cpus?|gpus?|graphics|chips?|chipsets?|powered)\b/i.test(
-      text.slice(word[0].length)
-    )
-  )
+  if (PRODUCT_QUALIFIERS[code]?.test(text.slice(word[0].length)))
     return undefined;
   if (code === 'NGN' || code === 'NAIRA')
     return includeNaira ? { length: word[0].length, code: 'NGN' } : undefined;

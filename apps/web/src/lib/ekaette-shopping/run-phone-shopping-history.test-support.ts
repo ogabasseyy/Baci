@@ -5,8 +5,12 @@ const mock = vi.hoisted(() => ({
   plan: vi.fn(),
   snapshot: vi.fn(),
   admit: vi.fn(),
+  research: vi.fn(),
 }));
 vi.mock('./plan-shopping-turn', () => ({ planShoppingTurn: mock.plan }));
+vi.mock('@/ai/ekaette-product-research', () => ({
+  researchEkaetteProductSpecs: mock.research,
+}));
 vi.mock('@/lib/tenant-rate-limit', () => ({
   checkTenantRateLimit: mock.admit,
 }));
@@ -59,6 +63,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mock.plan.mockResolvedValue(plan);
   mock.admit.mockResolvedValue('allowed');
+  mock.research.mockResolvedValue(null);
   mock.snapshot.mockResolvedValue({
     status: 'found',
     value: { kind: 'product', product: item },

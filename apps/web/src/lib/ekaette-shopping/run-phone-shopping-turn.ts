@@ -4,7 +4,6 @@ import {
   handleGetProductDetails,
   handleSearchProducts,
 } from '@/ai/chat-catalog-handlers';
-import { researchEkaetteProductSpecs } from '@/ai/ekaette-product-research';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
@@ -12,10 +11,7 @@ import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shoppi
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from '@/app/api/chat/ogabassey-catalog-agent-budget';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
-import {
-  OGABASSEY_NEGOTIATION,
-  OGABASSEY_OPENAI_MODEL_ID,
-} from '@/app/api/chat/ogabassey-model-providers';
+import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
@@ -32,6 +28,7 @@ import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 import { attachShoppingProductIds } from './attach-shopping-product-ids';
 import { buildCatalogShoppingState } from './build-catalog-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
+import { createPhoneShoppingResearch } from './create-phone-shopping-research';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
@@ -131,26 +128,25 @@ export async function runPhoneShoppingTurn(input: {
     rechecksCurrentPhoneChoice(latest.content)
       ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null;
+  const selectedPlan = explanationPlan ?? lookupPlan;
   const paidBudget = Boolean(
     hasContext &&
-      !lookupPlan &&
+      !selectedPlan &&
       (await admitPaidPhoneShopping(tenant.merchantId))
   );
   if (signal.aborted) return null;
-  const selectedPlan = explanationPlan ?? lookupPlan;
-  const providerPlan =
-    paidBudget && !selectedPlan
-      ? await planShoppingTurn({
-          currency: tenant.currencyCode,
-          messages,
-          prior,
-          signal,
-          timeoutMs: Math.min(
-            4800,
-            Math.max(0, input.deadlineMs - Date.now() - 5000)
-          ),
-        })
-      : null;
+  const providerPlan = paidBudget
+    ? await planShoppingTurn({
+        currency: tenant.currencyCode,
+        messages,
+        prior,
+        signal,
+        timeoutMs: Math.min(
+          4800,
+          Math.max(0, input.deadlineMs - Date.now() - 5000)
+        ),
+      })
+    : null;
   const plan =
     selectedPlan ??
     providerPlan ??
@@ -275,15 +271,10 @@ export async function runPhoneShoppingTurn(input: {
             Math.min(2000, input.deadlineMs - Date.now() - 250)
           )
       : undefined,
-    research: paidBudget
-      ? (product, topic) =>
-          researchEkaetteProductSpecs({
-            model: OGABASSEY_OPENAI_MODEL_ID,
-            product,
-            topic,
-            abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
-          })
-      : undefined,
+    research:
+      paidBudget || explanationPlan
+        ? createPhoneShoppingResearch(tenant.merchantId, signal, paidBudget)
+        : undefined,
   });
   if (!reply) return null;
   const state =

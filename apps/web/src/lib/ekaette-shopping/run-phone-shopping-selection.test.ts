@@ -30,6 +30,8 @@ it.each([
   });
   expect(turn?.reply.text).toContain('₦450,000');
   expect(mock.plan).not.toHaveBeenCalled();
+  expect(mock.research).toHaveBeenCalledOnce();
+  expect(mock.admit).toHaveBeenCalledTimes(2);
 });
 
 it('keeps the saved budget when the planner handles an unspecified explanation', async () => {
@@ -45,6 +47,24 @@ it('keeps the saved budget when the planner handles an unspecified explanation',
     messages: [user('Which phone do you recommend?'), user('Why?')],
   });
   expect(mock.plan).toHaveBeenCalledWith(expect.objectContaining({ prior }));
+});
+
+it('does not spend paid admission when a recommendation explanation has no listing to research', async () => {
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], model: 'galaxy s24' }],
+      budget: null,
+    },
+    messages: [
+      user('Should I get the Galaxy S24 for photography?'),
+      user('Why did you recommend it for photography?'),
+    ],
+  });
+  expect(turn?.reply.text).toMatch(/couldn’t confirm a listing/i);
+  expect(mock.admit).not.toHaveBeenCalled();
+  expect(mock.plan).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -71,6 +91,7 @@ it.each([
   );
   expect(turn?.reply.verifiedSources).toEqual([]);
   expect(mock.snapshot).toHaveBeenCalled();
+  expect(mock.research).not.toHaveBeenCalled();
   expect(mock.plan).not.toHaveBeenCalled();
 });
 

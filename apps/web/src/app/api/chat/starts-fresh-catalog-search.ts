@@ -15,7 +15,7 @@ const EXISTING_SELECTION =
 const ALTERNATIVE_REFINEMENT =
   /^(?:(?:an?|the)\s+)?(?:(?:cheaper|similar|different|more affordable)\s+(?:ones?|models?|options?)\b|(?:new|used|open[ -]box)\s*[?!.]*$)/i;
 const CONTEXTUAL_ATTRIBUTE =
-  /^(?:the|its|their)\s+(?:battery(?:\s+(?:life|health|capacity))?|(?:(?:front|rear|main|selfie)\s+)?camera(?:\s+quality)?|screens?|displays?|speakers?|audio|processor|performance|charging(?:\s+speed)?|storage|memory|ram)\s*[?!.]*$/i;
+  /^(?:(?:the|its|their)\s+(?:battery|(?:(?:front|rear|main|selfie)\s+)?camera|screens?|displays?|speakers?|audio|processor|charging|storage|memory|ram)|(?:(?:the|its|their)\s+)?(?:battery\s+(?:life|health|capacity)|camera\s+quality|charging\s+speed|screen\s+size|storage\s+capacity|sound\s+quality|performance))\s*[?!.]*$/i;
 const BARE_SUBJECT =
   /^(?!(?:what|which|how|can|could|would|should|do|does|is|are)\b)[\p{L}][\p{L}\p{N}-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}-]*){0,5}[.!?,;]*$/iu;
 

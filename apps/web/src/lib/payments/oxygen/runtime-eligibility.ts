@@ -1,5 +1,6 @@
 import 'server-only';
 import type { OxygenEligibilityProgress } from '@baci/shared/oxygen';
+import { MAX_LOGGED_PROVIDER_MESSAGE_LENGTH } from '@/constants/oxygen-logging';
 import { oxygenEligibilityReportSchema } from '@/schemas/oxygen-eligibility-report';
 import type {
   OxygenProviderContext,
@@ -8,6 +9,7 @@ import type {
 import { OxygenLocalValidationError } from './local-validation-diagnostic';
 import { toOxygenMinorUnits } from './money';
 import type { OxygenProvider } from './provider';
+import { redactOxygenDiagnosticText } from './redact-diagnostic';
 import { requireValue } from './runtime-policy';
 
 // Owner-confirmed Oxygen minimum in naira (2026-10-31); omitted fields only.
@@ -70,8 +72,15 @@ export async function refreshOxygenEligibility(
     state.eligibilityFailureReason = 'financial_details_mismatch';
   } else {
     delete state.eligibilityFailureReason;
-    if (response.status === 'FAILED')
-      console.warn('oxygen_eligibility_failure_unclassified');
+    if (response.status === 'FAILED') {
+      console.warn('oxygen_eligibility_failure_unclassified', {
+        workflowId: context.workflowId,
+        reason: redactOxygenDiagnosticText(response.message, undefined).slice(
+          0,
+          MAX_LOGGED_PROVIDER_MESSAGE_LENGTH
+        ),
+      });
+    }
   }
   if (response.status === 'COMPLETED') state.eligible = response.is_eligible;
   else delete state.eligible;

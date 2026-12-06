@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { MAX_LOGGED_PROVIDER_MESSAGE_LENGTH } from '@/constants/oxygen-logging';
 import type {
   OxygenProviderContext,
   OxygenProviderState,
@@ -7,7 +8,10 @@ import { oxygenProviderStateSchema } from '@/schemas/oxygen-runtime';
 import { refreshOxygenEligibility } from './runtime-eligibility';
 
 vi.mock('server-only', () => ({}));
-const context = { partnerReference: 'partner' } as OxygenProviderContext;
+const context = {
+  workflowId: '60000000-0000-4000-8000-000000000001',
+  partnerReference: 'partner',
+} as OxygenProviderContext;
 const response = {
   loan_request_reference: 'application',
   partner_reference: 'partner',
@@ -79,27 +83,33 @@ it('keeps an empty pending response pending instead of treating it as a decline'
   expect(state.offers).toBeUndefined();
 });
 it('retains a safe reason for the observed financial-details mismatch', async () => {
-  const state: OxygenProviderState = {
-    applicationReference: '60000000-0000-4000-8000-000000000001',
-  };
-  await refreshOxygenEligibility(context, state, {
-    call: vi.fn().mockResolvedValue({
-      ...response,
-      loan_request_reference: state.applicationReference,
-      status: 'FAILED',
-      is_eligible: false,
-      offers: [],
-      message:
-        'Your financial details do not match. Please visit your bank to regularize or contact support for help private@example.test',
-    }),
-  });
-  expect(state).toMatchObject({
-    eligibilityStatus: 'failed',
-    eligibilityFailureReason: 'financial_details_mismatch',
-  });
-  expect(state.eligible).toBeUndefined();
-  expect(oxygenProviderStateSchema.parse(state)).toEqual(state);
-  expect(JSON.stringify(state)).not.toContain('private@example.test');
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const state: OxygenProviderState = {
+      applicationReference: '60000000-0000-4000-8000-000000000001',
+    };
+    await refreshOxygenEligibility(context, state, {
+      call: vi.fn().mockResolvedValue({
+        ...response,
+        loan_request_reference: state.applicationReference,
+        status: 'FAILED',
+        is_eligible: false,
+        offers: [],
+        message:
+          'Your financial details do not match. Please visit your bank to regularize or contact support for help private@example.test',
+      }),
+    });
+    expect(warn).not.toHaveBeenCalled();
+    expect(state).toMatchObject({
+      eligibilityStatus: 'failed',
+      eligibilityFailureReason: 'financial_details_mismatch',
+    });
+    expect(state.eligible).toBeUndefined();
+    expect(oxygenProviderStateSchema.parse(state)).toEqual(state);
+    expect(JSON.stringify(state)).not.toContain('private@example.test');
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 it.each([
@@ -118,7 +128,7 @@ it.each([
   expect(state.eligibilityFailureReason).toBe('financial_details_mismatch');
 });
 
-it('records an unknown failure without logging provider text or identifiers', async () => {
+it('logs workflowId and redacted reason for an unknown failure without storing provider text', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const state: OxygenProviderState = { applicationReference: 'application' };
@@ -131,9 +141,57 @@ it('records an unknown failure without logging provider text or identifiers', as
       }),
     });
     expect(warn).toHaveBeenCalledExactlyOnceWith(
-      'oxygen_eligibility_failure_unclassified'
+      'oxygen_eligibility_failure_unclassified',
+      {
+        workflowId: context.workflowId,
+        reason: 'Unexpected provider error for [redacted]',
+      }
     );
+    expect(state.eligibilityStatus).toBe('failed');
     expect(state.eligibilityFailureReason).toBeUndefined();
+    expect(JSON.stringify(state)).not.toContain('Unexpected provider error');
+    expect(JSON.stringify(state)).not.toContain('private@example.test');
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('redacts secrets, phone numbers, and Bearer tokens and bounds the logged unclassified failure reason', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const state: OxygenProviderState = { applicationReference: 'application' };
+    const padding = 'detail '.repeat(30);
+    const rawMessage = `Auth Bearer secret-jwt-token-123 failed with api_key=super-secret-value for phone 08012345678 ${padding}`;
+    await refreshOxygenEligibility(context, state, {
+      call: vi.fn().mockResolvedValue({
+        ...response,
+        status: 'FAILED',
+        is_eligible: false,
+        message: rawMessage,
+      }),
+    });
+    expect(warn).toHaveBeenCalledOnce();
+    const [event, metadata] = warn.mock.calls[0] as [
+      string,
+      { workflowId: string; reason: string },
+    ];
+    expect(event).toBe('oxygen_eligibility_failure_unclassified');
+    expect(metadata.workflowId).toBe(context.workflowId);
+    expect(metadata.reason.length).toBe(MAX_LOGGED_PROVIDER_MESSAGE_LENGTH);
+    expect(metadata.reason).toBe(
+      `Auth Bearer [redacted] failed with credential [redacted] for phone [redacted] ${padding}`.slice(
+        0,
+        MAX_LOGGED_PROVIDER_MESSAGE_LENGTH
+      )
+    );
+    expect(metadata.reason).not.toContain('secret-jwt-token-123');
+    expect(metadata.reason).not.toContain('super-secret-value');
+    expect(metadata.reason).not.toContain('08012345678');
+    expect(state.eligibilityFailureReason).toBeUndefined();
+    expect(state).not.toHaveProperty('message');
+    expect(JSON.stringify(state)).not.toContain('secret-jwt-token-123');
+    expect(JSON.stringify(state)).not.toContain('super-secret-value');
+    expect(JSON.stringify(state)).not.toContain('08012345678');
   } finally {
     warn.mockRestore();
   }

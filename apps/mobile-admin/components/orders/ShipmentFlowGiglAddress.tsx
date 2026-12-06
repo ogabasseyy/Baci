@@ -3,6 +3,7 @@ import { useContext, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useTheme } from '@/hooks/useTheme';
+import { hasExplicitForeignCountry } from '@/lib/order-gigl-address-save-plan';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,
@@ -115,16 +116,22 @@ export function ShipmentFlowGiglAddress({
                 name="location-outline"
                 size={18}
               />
-              <Text
+              <Pressable
                 accessibilityHint="Tap to expand or collapse the full destination address"
                 accessibilityLabel={`Deliver to ${displayedDestination}`}
-                ellipsizeMode="tail"
-                numberOfLines={showFullDestination ? undefined : 1}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showFullDestination }}
                 onPress={() => setShowFullDestination((current) => !current)}
-                style={[panelStyles.destinationText, { color: colors.text }]}
+                style={panelStyles.destinationText}
               >
-                {displayedDestination}
-              </Text>
+                <Text
+                  ellipsizeMode="tail"
+                  numberOfLines={showFullDestination ? undefined : 1}
+                  style={{ color: colors.text }}
+                >
+                  {displayedDestination}
+                </Text>
+              </Pressable>
             </View>
           ) : null}
           {showEdit ? (
@@ -160,8 +167,14 @@ export function ShipmentFlowGiglAddress({
           <CheckoutRecoveryAddressInput
             accessibilityLabel="Search or enter shipping address"
             address={addressDraft.address ?? ''}
+            countryCode={addressDraft.countryCode}
             disabled={loading}
             onSearchChange={(text) => onAddressFieldChange('address', text)}
+            restrictToNigeria={
+              !hasExplicitForeignCountry(
+                addressDraft as Record<string, unknown>
+              )
+            }
             onSelect={(place) => {
               const latitude = Number.parseFloat(place.latitude);
               const longitude = Number.parseFloat(place.longitude);

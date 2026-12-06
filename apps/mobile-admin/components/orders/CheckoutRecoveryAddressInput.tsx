@@ -8,12 +8,16 @@ export function CheckoutRecoveryAddressInput({
   onSelect,
   onSearchChange,
   address,
+  countryCode,
+  restrictToNigeria = true,
   disabled = false,
   placeholder = 'Search confirmed destination',
   accessibilityLabel = 'Search confirmed delivery destination',
 }: {
   onSearchChange: (text: string) => void;
   address: string;
+  countryCode?: string;
+  restrictToNigeria?: boolean;
   disabled?: boolean;
   placeholder?: string;
   accessibilityLabel?: string;
@@ -34,14 +38,20 @@ export function CheckoutRecoveryAddressInput({
   isDisabled.current = disabled;
   const key = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
   if (!key) return null;
+  const normalizedCode = countryCode?.trim().toLowerCase() ?? '';
+  const components = /^[a-z]{2}$/.test(normalizedCode)
+    ? `country:${normalizedCode}`
+    : restrictToNigeria
+      ? 'country:NG'
+      : undefined;
   return (
     <GooglePlacesAutocomplete
       placeholder={placeholder}
       fetchDetails
       keyboardShouldPersistTaps="handled"
       enablePoweredByContainer={false}
-      // GIGL destination lookup is scoped to domestic Nigeria addresses (`country:NG`).
-      query={{ key, language: 'en', components: 'country:NG' }}
+      // GIGL destination lookup defaults to Nigeria unless an explicit foreign country is set.
+      query={{ key, language: 'en', ...(components ? { components } : {}) }}
       listViewDisplayed={disabled ? false : 'auto'}
       textInputProps={{
         // Places renders InputComp as its input when supplied by the sheet.

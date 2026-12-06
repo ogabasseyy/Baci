@@ -174,4 +174,15 @@ describe('ShipmentFlowGiglMethod', () => {
       screen.queryByRole('button', { name: 'Enter delivery address manually' })
     ).toBeNull();
   });
+
+  it('hides quote refresh while the address editor is open', () => {
+    render(
+      <ShipmentFlowGiglMethod
+        shipping={{ ...fixture(), isEditingAddress: true }}
+        selected
+        onSelect={() => true}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
 });

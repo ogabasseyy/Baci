@@ -28,7 +28,7 @@ vi.mock('react-native-google-places-autocomplete', () => ({
         value={textInputProps.value}
         onChange={(event) => textInputProps.onChangeText(event.target.value)}
       />
-      <span role="status">{query.components}</span>
+      <span role="status">{query.components ?? ''}</span>
       <button
         type="button"
         onClick={() =>
@@ -320,9 +320,9 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     expect(screen.queryByText('Pick place')).toBeNull();
   });
 
-  it('scopes Places queries to Nigeria and forwards parsed country metadata', () => {
+  it('scopes Places queries to Nigeria by default, to a selected foreign countryCode, or globally for explicit foreign country names', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
-    render(<ShipmentFlowGiglPanel {...props} />);
+    const { rerender } = render(<ShipmentFlowGiglPanel {...props} />);
     expect(screen.getByRole('status').textContent).toBe('country:NG');
     fireEvent.click(screen.getByText('Pick place'));
     expect(props.onPlaceSelect).toHaveBeenCalledWith({
@@ -334,9 +334,19 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       latitude: 6.6,
       longitude: 3.35,
     });
+
+    rerender(
+      <ShipmentFlowGiglPanel {...props} addressDraft={{ countryCode: 'GH' }} />
+    );
+    expect(screen.getByRole('status').textContent).toBe('country:gh');
+
+    rerender(
+      <ShipmentFlowGiglPanel {...props} addressDraft={{ country: 'Ghana' }} />
+    );
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 
-  it('expands the truncated destination row on tap to reveal hidden locality details', () => {
+  it('expands and collapses the truncated destination button on press to reveal hidden locality details', () => {
     render(
       <ShipmentFlowGiglPanel
         {...props}
@@ -350,17 +360,20 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       />
     );
 
-    const collapsed = screen.getByLabelText(
-      'Deliver to 12 Lagos Street, Lagos, Ikeja'
-    );
+    const collapsed = screen.getByRole('button', {
+      name: 'Deliver to 12 Lagos Street, Lagos, Ikeja',
+    });
+    expect(collapsed.textContent).toBe('12 Lagos Street, Lagos, Ikeja');
     fireEvent.click(collapsed);
-    const expanded = screen.getByLabelText(
-      'Deliver to 12 Lagos Street, Lagos, Ikeja, Lagos'
-    );
+    const expanded = screen.getByRole('button', {
+      name: 'Deliver to 12 Lagos Street, Lagos, Ikeja, Lagos',
+    });
     expect(expanded.textContent).toBe('12 Lagos Street, Lagos, Ikeja, Lagos');
     fireEvent.click(expanded);
     expect(
-      screen.getByLabelText('Deliver to 12 Lagos Street, Lagos, Ikeja')
+      screen.getByRole('button', {
+        name: 'Deliver to 12 Lagos Street, Lagos, Ikeja',
+      })
     ).toBeTruthy();
   });
 });

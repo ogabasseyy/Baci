@@ -46,7 +46,7 @@ function trimmed(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function hasExplicitForeignCountry(record: Record<string, unknown>) {
+export function hasExplicitForeignCountry(record: Record<string, unknown>) {
   return [record.country, record.countryCode, record.country_code].some(
     (value) => {
       const normalized = trimmed(value).toLowerCase();

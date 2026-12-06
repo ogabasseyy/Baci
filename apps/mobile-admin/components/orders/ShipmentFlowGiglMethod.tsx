@@ -56,13 +56,13 @@ export function ShipmentFlowGiglMethod({
         ? selectToEdit
         : undefined
     : undefined;
-  // Held wallet charges must not refresh or replace the bound quote, which
-  // would orphan the active charge; booking handles server reconciliation and repricing.
-  // Both refresh paths record request failures in the shipping state.
-  const refreshQuote = shipping.wallet?.boundChargeRecovery
-    ? undefined
-    : (shipping.refreshSavedAddressQuote ??
-      (selected ? shipping.requestQuote : undefined));
+  // Held wallet charges must not refresh or replace the bound quote, and active
+  // edits skip requestQuote until saved to avoid a silent no-op.
+  const refreshQuote =
+    shipping.wallet?.boundChargeRecovery || shipping.isEditingAddress
+      ? undefined
+      : (shipping.refreshSavedAddressQuote ??
+        (selected ? shipping.requestQuote : undefined));
 
   return (
     <ShipmentFlowGiglPanel

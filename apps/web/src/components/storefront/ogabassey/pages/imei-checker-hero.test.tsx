@@ -21,6 +21,7 @@ describe('ImeiCheckerHero', () => {
     expect(screen.getByText('Device identity')).toBeTruthy();
     expect(screen.getByText('Status checks')).toBeTruthy();
     expect(screen.getByText('Review before buying')).toBeTruthy();
+    expect(screen.queryByText('100% Accurate')).not.toBeInTheDocument();
     expect(
       screen.getByText(/stolen, iCloud locked, or refurbished/)
     ).not.toHaveClass('sr-only');

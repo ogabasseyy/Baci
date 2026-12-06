@@ -231,6 +231,8 @@ describe('fetchOrderById core details', () => {
           amount: 20000,
           transaction_type: 'payment',
           status: 'completed',
+          gateway: 'manual',
+          gateway_reference: 'f7f659bc-6710-468f-9a3a-93034b3f2797',
           created_at: recordedAt,
           metadata: {
             paid_order_amendment_id: 'change-1',

@@ -119,7 +119,7 @@ describe('OgabasseyImeiChecker', () => {
     expect(
       screen.getByRole('radio', { name: tierButtonName('carrier') })
     ).toBeInTheDocument();
-    expect(screen.getByText('Quick ID')).toBeInTheDocument();
+    expect(screen.getByText('Phone Model Check')).toBeInTheDocument();
   });
 
   it('posts IMEI checks with an idempotency key', async () => {

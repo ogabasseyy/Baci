@@ -10,6 +10,7 @@ import {
   isRelativePriceRequest,
   normalizeUseCasePhrases,
   PHONE_SIGNAL,
+  resolveCatalogCategory,
   resolveWifiOnly,
   stripRelativePricePhrases,
 } from './fast-catalog-language';
@@ -114,4 +115,21 @@ describe('catalog conversation language', () => {
     expect(PHONE_SIGNAL.test('show pixels per inch')).toBe(false);
     expect(PHONE_SIGNAL.test('pixels density')).toBe(false);
   });
+});
+
+it('routes a phone cover to accessories but a budget that will cover a phone to phones', () => {
+  const categories = [{ slug: 'accessories' }, { slug: 'smartphones' }];
+  expect(hasCatalogProductCue('Will ₦500k cover?')).toBe(false);
+  expect(
+    resolveCatalogCategory('Will ₦500k cover?', categories)
+  ).toBeUndefined();
+  expect(
+    resolveCatalogCategory('Will ₦500,000 cover an iPhone 15?', categories)
+  ).toEqual(categories[1]);
+  expect(
+    resolveCatalogCategory('Do you have an iPhone 15 cover?', categories)
+  ).toEqual(categories[0]);
+  expect(resolveCatalogCategory('A cover for iPhone 15', categories)).toEqual(
+    categories[0]
+  );
 });

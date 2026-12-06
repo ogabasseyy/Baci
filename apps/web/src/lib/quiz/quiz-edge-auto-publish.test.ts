@@ -160,10 +160,45 @@ describe('syncFinalizedEdgeQuizShards', () => {
       nowMs: Date.parse('2026-12-01T09:16:00.000Z'),
     });
 
-    expect(result).toEqual({ eventsPublished: 0, eventsFailed: 1 });
+    expect(result).toEqual({
+      eventsPublished: 0,
+      eventsFailed: 1,
+      pending: true,
+    });
     const postCalls = fetchMock.mock.calls.filter(
       ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
     );
     expect(postCalls).toHaveLength(0);
+  });
+  it('clears a prior cursor and avoids a redundant write on an empty scan from the start', async () => {
+    const client = createMockQuizAutoPublishSupabase({
+      events: [],
+      results: [],
+      customers: [],
+      awards: [],
+    });
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ cursor: '2026-12-01T09:15:00.000Z|evt-9' })
+      )
+      .mockResolvedValueOnce(Response.json({ applied: true }))
+      .mockResolvedValueOnce(Response.json({ cursor: null }));
+    const options = {
+      fetchImpl,
+      nowMs: Date.parse('2026-12-01T09:17:00.000Z'),
+    };
+
+    expect(
+      (await syncFinalizedEdgeQuizShards(client, options)).pending
+    ).toBeUndefined();
+    expect(
+      (await syncFinalizedEdgeQuizShards(client, options)).pending
+    ).toBeUndefined();
+    expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual([
+      'GET',
+      'POST',
+      'GET',
+    ]);
   });
 });

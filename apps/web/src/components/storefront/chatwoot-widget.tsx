@@ -37,6 +37,7 @@ const ChatwootActiveAddons = lazy(() =>
 
 const ChatwootSupportActiveContext = createContext(false);
 const ChatwootLauncherSuppressedContext = createContext(false);
+const ChatwootOpenAvailableContext = createContext(false);
 
 export function useChatwootSupportActive(): boolean {
   return useContext(ChatwootSupportActiveContext);
@@ -44,6 +45,11 @@ export function useChatwootSupportActive(): boolean {
 
 export function useChatwootLauncherSuppressed(): boolean {
   return useContext(ChatwootLauncherSuppressedContext);
+}
+
+/** True when an explicit open request can start the configured widget. */
+export function useChatwootOpenAvailable(): boolean {
+  return useContext(ChatwootOpenAvailableContext);
 }
 
 /**
@@ -99,13 +105,16 @@ export function ChatwootWidget({
   const [widgetStarted, setWidgetStarted] = useState(false);
   const [fallbackKey, setFallbackKey] = useState<string | null>(null);
   const configKey = getChatwootWidgetConfigKey(config);
-  const launcherSuppressed =
-    configPending || (Boolean(configKey) && fallbackKey !== configKey);
+  const openAvailable =
+    !configPending && Boolean(configKey) && fallbackKey !== configKey;
+  const launcherSuppressed = configPending || openAvailable;
 
   return (
     <ChatwootSupportActiveContext.Provider value={widgetStarted}>
       <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
-        {children}
+        <ChatwootOpenAvailableContext.Provider value={openAvailable}>
+          {children}
+        </ChatwootOpenAvailableContext.Provider>
         <Suspense fallback={null}>
           <ChatwootWidgetRuntime
             config={config}

@@ -7,10 +7,27 @@ on:
     paths:
       - 'apps/mobile-admin/**'
       - 'packages/shared/**'
+      - 'packages/tiktok-business/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'
+      - 'pnpm-lock.yaml'
       - '.npmrc'
+      - '.nvmrc'
+      - 'tsconfig.json'
+      - 'patches/**'
+      - '.github/actions/setup-pnpm-store/**'
+      - '.github/actions/pnpm-install-cached/**'
       - '.github/workflows/android-release.yml'
+      - '.github/workflows/admin-ota-gate.yml'
+      - '.github/scripts/admin-native-release-gate.mjs'
+      - '.github/scripts/admin-ota-manifest.mjs'
+      - '.github/scripts/admin-release-plan.mjs'
+      - '.github/scripts/publish-admin-ota.mjs'
+      - '.github/scripts/record-admin-native-fingerprint.mjs'
+      - '.github/scripts/android-storefront-release.sh'
+      - '.github/scripts/expoAndroidGradleFixes.js'
+      - '.github/scripts/patch-hermes-gradle.mjs'
+      - '.github/scripts/pnpm-install-with-retry.sh'
       - '.github/scripts/refuse-superseded-android-build.sh'
     tags:
       # Tag pushes bypass the paths filter above (GitHub Actions behaviour).
@@ -26,11 +43,6 @@ on:
         required: false
         default: false
         type: boolean
-
-concurrency:
-  # Per-ref serialization only; VPS resource ownership is job-scoped below.
-  group: android-admin-release-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -54,12 +66,50 @@ env:
   APP_VERSION_MAJOR_MINOR: '2.0'
 
 jobs:
+  validate-santa-holiday-native-hold:
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))) }}
+    uses: ./.github/workflows/santa-holiday-native-hold.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  ota-gate:
+    # Resolve the hold before scheduling a job in the production OTA group.
+    needs: validate-santa-holiday-native-hold
+    if: ${{ always() && !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: admin-production-ota-android
+      cancel-in-progress: true
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/admin-ota-gate.yml
+    with:
+      platform: android
+    secrets:
+      ADMIN_EAS_UPDATE_TOKEN: ${{ secrets.ADMIN_EAS_UPDATE_TOKEN }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
+      EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
+      EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
+      EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID: ${{ secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID }}
+      ANDROID_ADMIN_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_ADMIN_GOOGLE_SERVICES_JSON_BASE64 }}
+
   build-and-deploy:
     name: Build AAB & Upload to Play Store
+    needs: [validate-santa-holiday-native-hold, ota-gate]
+    if: ${{ always() && !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped' && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.ota-gate.result != 'success' || needs.ota-gate.outputs.skip_native != 'true') }}
     runs-on: baci-android
     # Both Android releases and production share one four-core VPS.
     # A shared group is the only mutual exclusion GitHub offers; a waiting run
-    # replaces an older pending one, and refuse-superseded guards stale builds.
+    # replaces an older pending one. The Admin release guard checks main again.
     concurrency:
       group: production-prebuilt-deploy
       cancel-in-progress: false
@@ -76,8 +126,9 @@ jobs:
       - name: Refuse superseded main release before build
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
+          GITHUB_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/refuse-superseded-android-build.sh
+        run: bash .github/scripts/refuse-superseded-android-build.sh build
 
       - name: Pre-run cleanup of stale secrets
         run: |
@@ -245,7 +296,14 @@ jobs:
           EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
           EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
           EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID: ${{ secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID }}
-        run: pnpm exec expo prebuild --platform android --clean
+        run: |
+          receipt="${RUNNER_TEMP}/admin-android-fingerprint-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+          if node ../../.github/scripts/record-admin-native-fingerprint.mjs android "$receipt" >/dev/null 2>&1; then
+            echo "ADMIN_NATIVE_FINGERPRINT_PATH=$receipt" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Admin Expo fingerprint could not be recorded for this build"
+          fi
+          pnpm exec expo prebuild --platform android --clean
 
       - name: Decode keystore
         env:
@@ -318,6 +376,15 @@ jobs:
             --mapping apps/mobile-admin/android/app/build/outputs/mapping/release/mapping.txt \
             --bundletool "${BUNDLETOOL_JAR}"
 
+      - name: Upload the Admin native fingerprint
+        if: env.ADMIN_NATIVE_FINGERPRINT_PATH != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-android-native-fingerprint
+          path: ${{ env.ADMIN_NATIVE_FINGERPRINT_PATH }}
+          overwrite: true
+
       - name: Upload AAB artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -328,7 +395,7 @@ jobs:
       - name: Guard Google Play upload against stale main builds
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: upload_guard
-        run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" upload-guard
+        run: bash .github/scripts/refuse-superseded-android-build.sh upload
         env:
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ github.token }}

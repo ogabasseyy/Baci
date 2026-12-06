@@ -1,13 +1,27 @@
 import { getMerchantSlugCacheTag } from '@/lib/merchant-slug-cache-tag';
+import { normalizeMerchantId } from '@/lib/normalize-merchant-id';
 import { resolvePurgeHostnames } from '@/lib/storefront-purge-shared';
 
 const SAFE_MERCHANT_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_CACHE_TAG_BYTES = 256;
 
+function fitsCacheTag(tag: string): boolean {
+  return new TextEncoder().encode(tag).byteLength <= MAX_CACHE_TAG_BYTES;
+}
+
 function addCacheTagWithinLimit(tags: Set<string>, tag: string): void {
-  if (new TextEncoder().encode(tag).byteLength <= MAX_CACHE_TAG_BYTES) {
+  if (fitsCacheTag(tag)) {
     tags.add(tag);
   }
+}
+
+export function getMerchantPublicationIdCacheTag(
+  merchantId: string
+): string | null {
+  const id = normalizeMerchantId(merchantId);
+  if (!id) return null;
+  const tag = `merchant-id-${id}`;
+  return fitsCacheTag(tag) ? tag : null;
 }
 
 interface MerchantPublicationDataCacheTagsInput {
@@ -26,7 +40,7 @@ export function buildMerchantPublicationDataCacheTags({
   identifiers,
   merchantId,
 }: MerchantPublicationDataCacheTagsInput): string[] {
-  const normalizedMerchantId = merchantId.trim();
+  const normalizedMerchantId = normalizeMerchantId(merchantId);
   if (!normalizedMerchantId) {
     return [];
   }
@@ -48,7 +62,8 @@ export function buildMerchantPublicationDataCacheTags({
   }
 
   const tags = new Set<string>();
-  addCacheTagWithinLimit(tags, `merchant-id-${normalizedMerchantId}`);
+  const merchantTag = getMerchantPublicationIdCacheTag(normalizedMerchantId);
+  if (merchantTag) tags.add(merchantTag);
   addCacheTagWithinLimit(tags, `features-${normalizedMerchantId}`);
   for (const identifier of normalizedIdentifiers) {
     if (SAFE_MERCHANT_SLUG_PATTERN.test(identifier)) {

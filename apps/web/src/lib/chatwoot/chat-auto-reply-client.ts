@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { formatEkaetteReplyText } from '@baci/shared/storefront';
 import { z } from 'zod';
 import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
 import type {
@@ -95,7 +96,9 @@ export function postAssistantMessage(
     `/conversations/${input.conversationId}/messages`,
     binding.botApiAccessToken,
     {
-      content: input.content,
+      content: input.isPrivate
+        ? input.content
+        : formatEkaetteReplyText(input.content),
       message_type: 'outgoing',
       private: input.isPrivate === true,
       ...(input.cards?.length
@@ -117,16 +120,32 @@ export function postAssistantMessage(
                 ? { ekaette_cart_action: input.cartAction }
                 : {}),
               ...(input.comparisonCard
-                ? { ekaette_comparison_card: input.comparisonCard }
+                ? {
+                    ekaette_comparison_card: {
+                      ...input.comparisonCard,
+                      items: input.comparisonCard.items.map((item) => ({
+                        ...item,
+                        ...(item.specSummary
+                          ? {
+                              specSummary: formatEkaetteReplyText(
+                                item.specSummary
+                              ),
+                            }
+                          : {}),
+                      })),
+                    },
+                  }
                 : {}),
               items: input.cards.map((card) => ({
                 title: card.name,
                 ...(card.imageUrl ? { media_url: card.imageUrl } : {}),
-                description: [
-                  card.brand ?? '',
-                  card.priceLabel ?? '',
-                  ...(card.highlight ? [card.highlight] : []),
-                ].join('\n'),
+                description: formatEkaetteReplyText(
+                  [
+                    card.brand ?? '',
+                    card.priceLabel ?? '',
+                    ...(card.highlight ? [card.highlight] : []),
+                  ].join('\n')
+                ),
                 actions: [
                   ...(card.productPath
                     ? [
@@ -166,7 +185,14 @@ export function postAssistantMessage(
                   ? { ekaette_checkout_name: input.checkoutName }
                   : {}),
                 ...(input.specHighlights?.length
-                  ? { ekaette_spec_highlights: input.specHighlights }
+                  ? {
+                      ekaette_spec_highlights: input.specHighlights.map(
+                        (spec) => ({
+                          ...spec,
+                          summary: formatEkaetteReplyText(spec.summary),
+                        })
+                      ),
+                    }
                   : {}),
                 ...(input.deliveryQuote
                   ? { ekaette_delivery_quote: input.deliveryQuote }

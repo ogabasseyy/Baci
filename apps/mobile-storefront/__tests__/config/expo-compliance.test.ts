@@ -85,7 +85,7 @@ describe('Expo compliance', () => {
 
       expect(typeof config.runtimeVersion).toBe('string');
       expect(config.runtimeVersion).toBe(
-        `${config.version}-ios-sdk58-rn0880-splashmotion1`
+        `${config.version}-ios-sdk58-rn0880-splashmotion1-appcheck1`
       );
     } finally {
       if (originalFacebookAppId === undefined) {

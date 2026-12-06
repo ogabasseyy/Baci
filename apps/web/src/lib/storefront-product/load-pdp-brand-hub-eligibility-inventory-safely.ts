@@ -42,7 +42,6 @@ export async function loadPdpBrandHubEligibilityInventorySafely(
       input.categorySlug,
       entry,
       {
-        joinCategory: true,
         maxProducts: OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS,
         timeoutMs:
           input.timeoutMs ?? PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,

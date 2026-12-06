@@ -29,7 +29,18 @@ on:
         type: boolean
 
 concurrency:
-  group: ios-storefront-release-${{ github.ref }}${{ (github.event_name == 'workflow_dispatch' && inputs.testflight_only) && '-testflight' || '' }}
+  # The marked Santa squash must not cancel an earlier production build.
+  group: >-
+    ios-storefront-release-${{
+      (github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"'))
+          || (github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))))
+      && github.sha || github.ref
+    }}${{ (github.event_name == 'workflow_dispatch' && inputs.testflight_only) && '-testflight' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -50,8 +61,147 @@ env:
   APP_VERSION_MAJOR_MINOR: '2.1'
 
 jobs:
+  validate-santa-holiday-native-hold:
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))) }}
+    uses: ./.github/workflows/santa-holiday-native-hold.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  validate-santa-ota-only:
+    name: Classify the Santa OTA-only push
+    if: >-
+      ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): launch Santa Savings Challenge [storefront-ota-only]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): launch Santa Savings Challenge [storefront-ota-only]\n"')))) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    timeout-minutes: 2
+    outputs:
+      skip: ${{ steps.classify.outputs.skip }}
+    steps:
+      - name: Match the merged Santa pull request
+        id: classify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SANTA_OTA_ONLY_APPROVAL: ${{ vars.STOREFRONT_OTA_ONLY_APPROVAL }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+          PUSH_HEAD: ${{ github.event.head_commit.id }}
+          PUSH_FIRST_COMMIT: ${{ github.event.commits[0].id }}
+          PUSH_HAS_SECOND_COMMIT: ${{ github.event.commits[1] != null }}
+        run: |
+          set -euo pipefail
+          zero_sha='0000000000000000000000000000000000000000'
+          if [[ ! "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ || "$PUSH_BEFORE" == "$zero_sha" ||
+                "$PUSH_BEFORE" == "$GITHUB_SHA" || "$PUSH_AFTER" != "$GITHUB_SHA" ||
+                "$PUSH_HEAD" != "$GITHUB_SHA" || "$PUSH_FIRST_COMMIT" != "$GITHUB_SHA" ||
+                "$PUSH_HAS_SECOND_COMMIT" != false ]]; then
+            echo '::error::Invalid Santa OTA-only push: expected one commit with matching push and head SHAs.' >&2
+            exit 1
+          fi
+
+          if [[ ! "${SANTA_OTA_ONLY_APPROVAL:-}" =~ ^([1-9][0-9]*):([0-9a-f]{40})$ || "${BASH_REMATCH[2]}" == "$zero_sha" ]]; then
+            echo '::error::STOREFRONT_OTA_ONLY_APPROVAL must specify the PR number and reviewed head SHA (PR:SHA).' >&2
+            exit 1
+          fi
+          pr_endpoint="repos/$GITHUB_REPOSITORY/pulls/${BASH_REMATCH[1]}"
+          reviewed_head="${BASH_REMATCH[2]}"
+
+          # GitHub can report the PR as unmerged briefly after the main push.
+          merge_sha=''
+          for attempt in 1 2 3; do
+            if summary="$(timeout 10s gh api "$pr_endpoint" \
+              --jq 'select(.merged == true and .base.ref == "main") | {merge_commit_sha, head_sha: .head.sha, changed_files}' 2>/dev/null)" &&
+              merge_sha="$(jq -ser 'select(length == 1) | .[0].merge_commit_sha | strings' <<<"$summary" 2>/dev/null)" &&
+              [[ "$merge_sha" =~ ^[0-9a-f]{40}$ && "$merge_sha" != "$zero_sha" ]]; then
+              break
+            fi
+            merge_sha=''
+            if [[ "$attempt" != 3 ]]; then sleep 2; fi
+          done
+          if [[ -z "$merge_sha" ]]; then
+            echo '::error::Could not verify the merged main commit for the configured Santa pull request.' >&2
+            exit 1
+          fi
+          if [[ "$merge_sha" != "$GITHUB_SHA" ]]; then
+            printf 'skip=false\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # The files endpoint cannot prove coverage if GitHub caps the result.
+          if ! changed_files="$(jq -er --arg head "$reviewed_head" '
+            select(.head_sha == $head) | .changed_files
+            | select(type == "number" and . > 0 and . <= 3000 and . == floor)
+          ' <<<"$summary" 2>/dev/null)"; then
+            echo '::error::The merged Santa pull request must match the approved head and have a verifiable changed-file count.' >&2
+            exit 1
+          fi
+
+          if ! pages="$(timeout 25s gh api --paginate --slurp "$pr_endpoint/files?per_page=100" 2>/dev/null)" ||
+            ! jq -se --argjson expected "$changed_files" '
+              def ota_path:
+                type == "string" and test("\\A[A-Za-z0-9_./@()+\\[\\]-]+\\z")
+                and all(split("/")[]; . != "" and . != "." and . != "..")
+                and (
+                  test("\\Aapps/mobile-storefront/(__tests__|app|components|constants|lib|schemas)/.+\\.tsx?\\z")
+                  or test("\\Aapps/web/(src|tools)/.+\\.(tsx?|mjs)\\z")
+                  or test("\\Aapps/web/tools/db/replay-registry/[0-9]+_santa_savings_challenge/(expected-pending-sources|pending-sources|sql-checks)\\.txt\\z")
+                  or test("\\Adocs/.+\\.(md|json)\\z")
+                  or test("\\Asupabase/migrations/[0-9]+_[a-z0-9_]*santa_[a-z0-9_]+\\.sql\\z")
+                  or test("\\Atools/test/santa-savings-[a-z-]+\\.sql\\z")
+                  or IN(
+                    "apps/mobile-storefront/assets/images/campaigns/santa-savings-illustration.webp",
+                    "apps/mobile-storefront/config/development-storefront-expo-config-production.js",
+                    "apps/mobile-storefront/config/storefront-runtime.js",
+                    "apps/mobile-storefront/config/storefront-runtime.test.mjs",
+                    ".github/workflows/ios-storefront-release.yml",
+                    ".github/workflows/android-storefront-release.yml",
+                    ".github/workflows/storefront-ota-publish.yml",
+                    ".github/scripts/storefront-ota-publish-workflow.test.mjs",
+                    ".github/scripts/storefront-release-gate-cutover.test.mjs",
+                    ".github/scripts/storefront-release-gate-santa-classifier.test.mjs",
+                    ".github/scripts/storefront-release-gate-steps.mjs",
+                    "supabase/tests/santa_savings_challenge.sql",
+                    "tools/test/run-santa-savings-sql-local.sh",
+                    "vercel.json"
+                  )
+                );
+              def ota_file:
+                type == "object"
+                and (.status | IN("added", "modified", "removed", "renamed", "copied", "changed"))
+                and (.filename | ota_path)
+                and (if (.status | IN("renamed", "copied")) or has("previous_filename")
+                  then (.previous_filename | ota_path) else true end);
+              select(length == 1) | .[0]
+              | select(type == "array" and length > 0)
+              | select(all(.[]; type == "array" and length > 0 and length <= 100))
+              | select(all(.[0:-1][]; length == 100))
+              | add
+              | length == $expected and all(.[]; ota_file)
+                and (map(.filename) | unique | length) == $expected
+            ' <<<"$pages" >/dev/null 2>&1; then
+            echo '::error::Could not verify a complete OTA-only pull request file list.' >&2
+            exit 1
+          fi
+          printf 'skip=true\n' >> "$GITHUB_OUTPUT"
+
   build-and-submit:
     name: Build Storefront IPA & Submit to App Store Connect
+    needs: [validate-santa-ota-only, validate-santa-holiday-native-hold]
+    # Marked holiday runs stop here regardless of the validator outcome.
+    if: >-
+      ${{ !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped'
+        && (needs.validate-santa-ota-only.result == 'skipped'
+          || (needs.validate-santa-ota-only.result == 'success'
+            && needs.validate-santa-ota-only.outputs.skip == 'false')) }}
     # GitHub's Xcode 27 image is still a preview. To fall back, set the repository
     # variables IOS_XCODE_RUNNER (e.g. macos-26) and IOS_XCODE_VERSION (e.g. 26.2).
     runs-on: ${{ vars.IOS_XCODE_RUNNER || 'xcode-27' }}
@@ -202,6 +352,7 @@ jobs:
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
           EXPO_PUBLIC_API_URL: https://usebaci.com
           EXPO_PUBLIC_QUIZ_EDGE_URL: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_URL || 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev' }}
+          EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED || 'false' }}
           EXPO_PUBLIC_OTA_UPDATES_URL: https://ota.ogabassey.com/api/manifest
           EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH || './certs/ota-code-signing.crt' }}
           EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID || vars.OTA_SIGNING_KEY_ID || 'main' }}
@@ -282,6 +433,7 @@ jobs:
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
           EXPO_PUBLIC_API_URL: https://usebaci.com
           EXPO_PUBLIC_QUIZ_EDGE_URL: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_URL || 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev' }}
+          EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED || 'false' }}
           EXPO_PUBLIC_OTA_UPDATES_URL: https://ota.ogabassey.com/api/manifest
           EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH || './certs/ota-code-signing.crt' }}
           EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID || vars.OTA_SIGNING_KEY_ID || 'main' }}
@@ -326,6 +478,7 @@ jobs:
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           ASC_API_KEY_PATH: ${{ env.ASC_API_KEY_PATH }}
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           STOREFRONT_FACEBOOK_APP_ID: ${{ secrets.STOREFRONT_FACEBOOK_APP_ID }}
           STOREFRONT_FACEBOOK_CLIENT_TOKEN: ${{ secrets.STOREFRONT_FACEBOOK_CLIENT_TOKEN }}

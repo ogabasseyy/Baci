@@ -3,6 +3,7 @@ import {
   quizEdgeAdmissionRpcResultSchema,
   quizEdgeCheckInParamsSchema,
   quizEdgeCheckInRequestSchema,
+  quizEdgePassSubjectSchema,
 } from './quiz-edge-check-in';
 
 describe('quiz-edge-check-in schemas', () => {
@@ -47,6 +48,39 @@ describe('quiz-edge-check-in schemas', () => {
     expect(parsed.success).toBe(true);
     expect(
       quizEdgeAdmissionRpcResultSchema.safeParse({ admissionId: 'bad' }).success
+    ).toBe(false);
+  });
+  it('accepts the pass subject projection and requires its email identity', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const identity = {
+      eventId: id,
+      userId: id,
+      customerId: id,
+      merchantId: id,
+      roomId: 'room-1',
+      roomIndex: 1,
+      mode: 'live',
+      leaderboardUsername: 'Ada',
+    };
+    const verifiedIdentity = {
+      ...identity,
+      normalizedEmail: 'ada@example.test',
+    };
+    const subject = { ...verifiedIdentity, emailIdentityRevision: 0 };
+    expect(quizEdgePassSubjectSchema.parse(subject)).toEqual(subject);
+    expect(quizEdgePassSubjectSchema.safeParse(identity).success).toBe(false);
+    expect(quizEdgePassSubjectSchema.safeParse(verifiedIdentity).success).toBe(
+      false
+    );
+    expect(
+      quizEdgePassSubjectSchema.safeParse({
+        ...subject,
+        emailIdentityRevision: -1,
+      }).success
+    ).toBe(false);
+    expect(
+      quizEdgePassSubjectSchema.safeParse({ ...subject, customerId: 'invalid' })
+        .success
     ).toBe(false);
   });
 });

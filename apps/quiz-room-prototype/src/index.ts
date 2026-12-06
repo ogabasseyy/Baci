@@ -1,8 +1,10 @@
 /// <reference path="../.wrangler-types/worker-configuration.d.ts" />
 import { DurableObject } from 'cloudflare:workers';
+import { RoomAdmissionControlRefresh } from './admission-control-refresh';
 import { type ArchiveRetry, resumeArchiveActivation } from './archive-alarm';
 import { ArchiveSettlement } from './archive-settlement';
 import { archiveWorkerServices } from './archive-worker-services';
+import { assertAdmissionEligible } from './assert-admission-eligible';
 import type {
   QuizAdmissionTicket,
   QuizAttemptBundle,
@@ -36,6 +38,7 @@ import {
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
+import type { AdmissionBindings } from './edge-admission';
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
 import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
@@ -51,15 +54,30 @@ import {
 import { parseResultEventScope } from './parse-result-event-scope';
 import { persistRoomArchiveReceipt } from './persist-room-archive-receipt';
 import {
+  deferPausedRankProjection,
+  PublishedRankAlarm,
+} from './published-rank-alarm';
+import { PublishedRankPublisher } from './published-rank-publisher';
+import type { PublishedRankReplicaDO } from './published-rank-replica';
+import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
 } from './queue-consumer';
 import { readArchiveResultRetention } from './read-archive-result-retention';
+import { handleReadFanoutRoute } from './read-fanout-routes';
+import type { QuizReadReplicaDO } from './read-replica';
+import { readSourceControl } from './read-source-control';
 import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
+import { routeAdminControlState } from './route-admin-control-state';
+import { routeEdgePlayerCheckIn } from './route-edge-player-check-in';
+import { routePlayerPassTokenClaim } from './route-player-pass-token-claim';
 import { runCoordinatorArchiveAlarm } from './run-coordinator-archive-alarm';
+import { quizControlStateSchema } from './schemas/quiz-control-state';
+import { rankProjectionStartSchema } from './schemas/rank-projection-start';
+import { rankSourceReadSchema } from './schemas/rank-source-read';
 import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
@@ -67,14 +85,15 @@ import {
 import {
   requireConfiguredSecret,
   verifyAdmissionTicket,
-  verifyBearerJwt,
   verifyInternalCoordinatorAuth,
 } from './ticket';
 
+export { AppCheckJtiDO } from './app-check-jti';
 export type * from './batch-packer';
 export type * from './contracts';
 export type * from './control-state';
 export type * from './coordinator';
+export { CustomerAdmissionDO } from './customer-admission';
 export type * from './demo-config';
 export type * from './demo-finalizer';
 export type * from './demo-isp';
@@ -82,14 +101,26 @@ export type * from './demo-player-routes';
 export type * from './demo-routes';
 export type * from './demo-state';
 export type * from './demo-ui';
+export { DeviceCapDO } from './device-cap';
+export { EmailAdmissionDO } from './email-admission';
 export type * from './live-rank';
+export { PublishedRankReplicaDO } from './published-rank-replica';
 export type * from './queue-consumer';
+export { QuizReadReplicaDO } from './read-replica';
 export type * from './result-shard';
 export type * from './room-do';
+export { RoomSlotDO } from './room-slot';
+export { SlotAllocatorDO } from './slot-allocator';
 export type * from './sqlite-adapter';
 export type * from './ticket';
 
-interface WorkerEnv extends QuizEventsKvEnv {
+interface WorkerEnv extends AdmissionBindings, QuizEventsKvEnv {
+  QUIZ_READ_REPLICA?: DurableObjectNamespace<QuizReadReplicaDO>;
+  QUIZ_PUBLISHED_RANK_REPLICA?: DurableObjectNamespace<PublishedRankReplicaDO>;
+  QUIZ_PUBLISHED_RANK_READS_ENABLED?: string;
+  QUIZ_EDGE_ADMISSION_ENABLED?: string;
+  QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
+  QUIZ_APP_CHECK_APP_IDS?: string;
   QUIZ_ROOM: DurableObjectNamespace<QuizRoomDO>;
   LIVE_RANK_INDEX: DurableObjectNamespace<LiveRankIndexDO>;
   RESULT_SHARD: DurableObjectNamespace<ResultShardDO>;
@@ -137,11 +168,14 @@ function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers: mergedHeaders });
 }
 
-function withPublicationRetryGuidance(response: Response): Response {
+function withPublicationRetryGuidance(
+  response: Response,
+  retryAfter = '60'
+): Response {
   if (response.status !== 503) return response;
   const headers = new Headers(response.headers);
   headers.set('Cache-Control', 'no-store');
-  if (!headers.has('Retry-After')) headers.set('Retry-After', '60');
+  if (!headers.has('Retry-After')) headers.set('Retry-After', retryAfter);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -153,7 +187,10 @@ function errorResponse(error: unknown): Response {
   if (error instanceof QuizRoomError) {
     return jsonResponse(
       { error: error.message, code: error.code },
-      error.status
+      error.status,
+      error.code === 'QUIZ_ADMISSION_COMMIT_PENDING'
+        ? { 'Cache-Control': 'private, no-store', 'Retry-After': '2' }
+        : undefined
     );
   }
   const message =
@@ -181,6 +218,7 @@ async function readJsonBody<T>(request: Request): Promise<T> {
 export class QuizRoomDO extends DurableObject<WorkerEnv> {
   private readonly controlState: QuizControlStateStore;
   private readonly engine: QuizRoomEngine;
+  private readonly admissionRefresh = new RoomAdmissionControlRefresh();
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -300,6 +338,14 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
     this.controlState.applySnapshot(snapshot);
   }
 
+  private refreshAdmissionControl(eventId: string) {
+    return this.admissionRefresh.refresh(this.controlState, () =>
+      getWeurStub(this.env.EVENT_COORDINATOR, eventId).fetch(
+        `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`
+      )
+    );
+  }
+
   async alarm(): Promise<void> {
     await this.engine.onAlarm(Date.now());
   }
@@ -307,6 +353,21 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
   async fetch(request: Request): Promise<Response> {
     try {
       const url = new URL(request.url);
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/admission-context'
+      ) {
+        const config = this.engine.getAdmissionConfig();
+        const subject = await readJsonBody<{
+          eventId: string;
+          customerId: string;
+          userId: string;
+          emailIdentityRevision?: number;
+        }>(request);
+        await this.refreshAdmissionControl(config.eventId);
+        assertAdmissionEligible(this.controlState, subject, Date.now());
+        return jsonResponse(config);
+      }
       if (request.method === 'POST' && url.pathname === '/internal/init') {
         const config = await readJsonBody<QuizEventConfig>(request);
         const epochHeader = request.headers.get('X-Quiz-Provisioning-Epoch');
@@ -355,6 +416,8 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
           appVersion: string;
           platform: QuizPlatform;
         }>(request);
+        if (this.engine.usesEdgeAdmissions())
+          await this.refreshAdmissionControl(body.ticket.eventId);
         await this.refreshControlStateIfStale(body.ticket.eventId, Date.now());
         return jsonResponse(
           this.engine.startAttempt({ ...body, nowMs: Date.now() })
@@ -472,6 +535,7 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
 export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
   private readonly controlState: QuizControlStateStore;
   private readonly engine: LiveRankIndexEngine;
+  private readonly projection?: PublishedRankAlarm;
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -479,10 +543,28 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
       ctx.storage as unknown as CloudflareDoStorageLike
     );
     this.controlState = new QuizControlStateStore();
+    const replicas =
+      env.QUIZ_PUBLISHED_RANK_READS_ENABLED === 'true'
+        ? env.QUIZ_PUBLISHED_RANK_REPLICA
+        : undefined;
     this.engine = new LiveRankIndexEngine({
       storage: adapter,
       controlState: this.controlState,
+      projectionEnabled: replicas !== undefined,
     });
+    if (replicas)
+      this.projection = new PublishedRankAlarm(
+        ctx.storage,
+        new PublishedRankPublisher(adapter, replicas),
+        this.engine,
+        this.controlState,
+        (eventId) => this.refreshControlState(eventId)
+      );
+  }
+
+  async alarm(): Promise<void> {
+    if (this.projection) await this.projection.run();
+    else await deferPausedRankProjection(this.ctx.storage);
   }
 
   private async refreshControlState(eventId: string): Promise<void> {
@@ -512,10 +594,36 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
       const url = new URL(request.url);
       if (
         request.method === 'POST' &&
+        url.pathname === '/internal/start-projection'
+      ) {
+        const parsed = rankProjectionStartSchema.safeParse(
+          await readJsonBody<unknown>(request)
+        );
+        if (!parsed.success)
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'Invalid rank projection initialization',
+            400
+          );
+        const body = parsed.data;
+        this.engine.initializeEventTenant(body.eventId, body.merchantId);
+        await this.projection?.schedule(body.eventId, body);
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
         url.pathname === '/internal/control-state'
       ) {
-        const snapshot = await readJsonBody<QuizControlStateSnapshot>(request);
-        const applied = this.controlState.applySnapshot(snapshot);
+        const parsed = quizControlStateSchema.safeParse(
+          await readJsonBody<unknown>(request)
+        );
+        if (!parsed.success)
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'Invalid rank control state',
+            400
+          );
+        const applied = this.controlState.applySnapshot(parsed.data);
         return jsonResponse({
           ok: true,
           applied,
@@ -531,9 +639,15 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
           submissions: readonly QuizLiveRankSubmission[];
           publish?: boolean;
         }>(request);
-        const publishNowMs = body.publish === false ? undefined : Date.now();
+        const eventId = body.submissions[0]?.eventId;
+        // Arm the durable projection before committing the rank write.
+        if (eventId && body.publish !== false)
+          await this.projection?.schedule(eventId);
         return jsonResponse(
-          this.engine.recordSubmissionsBatch(body.submissions, publishNowMs)
+          this.engine.recordSubmissionsBatch(
+            body.submissions,
+            body.publish === false ? undefined : Date.now()
+          )
         );
       }
       if (request.method === 'POST' && url.pathname === '/internal/submit') {
@@ -542,8 +656,38 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
       }
       if (request.method === 'POST' && url.pathname === '/internal/publish') {
         const body = await readJsonBody<{ eventId: string }>(request);
+        await this.projection?.schedule(body.eventId);
         return jsonResponse(
           this.engine.publishSnapshot(body.eventId, Date.now())
+        );
+      }
+      if (
+        request.method === 'POST' &&
+        (url.pathname === '/internal/standings' ||
+          url.pathname === '/internal/positions')
+      ) {
+        const raw = await readJsonBody<Record<string, unknown>>(request);
+        const parsed = rankSourceReadSchema.safeParse({
+          ...raw,
+          kind:
+            url.pathname === '/internal/standings' ? 'standings' : 'positions',
+        });
+        if (!parsed.success)
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'Invalid rank source read',
+            400
+          );
+        const body = parsed.data;
+        this.controlState.applySnapshot(body.control);
+        return jsonResponse(
+          body.kind === 'standings'
+            ? await this.engine.getSharedStandings(body.eventId)
+            : await this.engine.getPositionBucket(
+                body.eventId,
+                body.bucket,
+                body.version
+              )
         );
       }
       if (
@@ -994,11 +1138,35 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     );
   }
 
+  private async confirmAdmissionSource(eventId: string): Promise<void> {
+    this.engine.recordSourceControl(
+      eventId,
+      await readSourceControl(this.env, eventId)
+    );
+  }
+
   async alarm(): Promise<void> {
+    const sourceEvent = await this.ctx.storage.get<string>(
+      'source-control-event'
+    );
+    if (
+      sourceEvent &&
+      this.engine.isActiveUnsealedEvent(sourceEvent, Date.now())
+    ) {
+      try {
+        await this.confirmAdmissionSource(sourceEvent);
+      } catch {
+        console.warn(
+          '[EventCoordinatorDO] quiz source confirmation unavailable'
+        );
+      }
+    }
     await this.alarmController.runAlarm();
     await runCoordinatorArchiveAlarm({
       archive: this.archive,
       coordinator: this.engine,
+      sourceEvent,
+      confirmSource: (eventId) => this.confirmAdmissionSource(eventId),
       storage: this.ctx.storage,
       schedule: (at) => this.alarmController.scheduleEarlier(at),
       getServices: () =>
@@ -1074,6 +1242,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           endsAtMs: number;
           expectedRoomIds: readonly string[];
           configDigest: string;
+          sourceControlRequired?: boolean;
           attemptId: string;
           nowMs?: number;
         }>(request);
@@ -1081,6 +1250,9 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           ...body,
           nowMs: body.nowMs ?? Date.now(),
         });
+        if (body.sourceControlRequired) {
+          await this.ctx.storage.put('source-control-event', body.eventId);
+        }
         await this.alarmController.scheduleForEndsAt(body.endsAtMs);
         return jsonResponse({ ok: true });
       }
@@ -1121,14 +1293,18 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             400
           );
         }
-        const snapshot =
+        const current =
           await this.alarmController.readControlStateWithSelfHeal(eventId);
-        if (!snapshot) {
+        if (!current) {
           return jsonResponse(
             { error: 'Control state not initialized', code: 'NOT_FOUND' },
             404
           );
         }
+        const sourceControlRequired =
+          (await this.ctx.storage.get<string>('source-control-event')) ===
+          eventId;
+        const snapshot = { ...current, sourceControlRequired };
         return jsonResponse(snapshot);
       }
       if (
@@ -1169,8 +1345,25 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         const body = await readJsonBody<{
           eventId: string;
           updatedAtMs?: number;
+          refreshAdmissionSource?: boolean;
         }>(request);
         await this.alarmController.ensureForEvent(body.eventId);
+        if (
+          body.refreshAdmissionSource === true &&
+          (await this.ctx.storage.get<string>('source-control-event')) ===
+            body.eventId
+        ) {
+          try {
+            await this.confirmAdmissionSource(body.eventId);
+          } catch {
+            await this.alarmController.scheduleEarlier(Date.now() + 2000);
+            throw new QuizRoomError(
+              'QUIZ_CONTROL_STATE_UNAVAILABLE',
+              'Quiz admission source confirmation unavailable',
+              503
+            );
+          }
+        }
         return jsonResponse(
           this.engine.refreshControlStateFreshness(
             body.eventId,
@@ -1269,6 +1462,15 @@ export default {
     const isSchedulePublication =
       request.method === 'POST' && path === '/api/quiz/admin/events-snapshot';
     try {
+      const passClaim = await routePlayerPassTokenClaim(request, url, env);
+      if (passClaim) return passClaim;
+      const checkIn = await routeEdgePlayerCheckIn(
+        request,
+        path,
+        env,
+        (roomId) => getWeurStub(env.QUIZ_ROOM, roomId)
+      );
+      if (checkIn) return checkIn;
       const demoRes = await handleDemoWorkerRoute(request, url, {
         QUIZ_TICKET_SECRET: env.QUIZ_TICKET_SECRET,
         QUIZ_JWT_SECRET: env.QUIZ_JWT_SECRET,
@@ -1450,15 +1652,45 @@ export default {
         );
         const rawBody = await readJsonBody<unknown>(request);
         const { roomIds, config } = parseInitRoomsPayload(rawBody);
-        return jsonResponse(
-          await orchestrateInitRooms({
-            roomIds,
-            config,
-            getCoordinatorStub: (eventId) =>
-              getWeurStub(env.EVENT_COORDINATOR, eventId),
-            getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
+        const result = await orchestrateInitRooms({
+          roomIds,
+          config,
+          getCoordinatorStub: (eventId) =>
+            getWeurStub(env.EVENT_COORDINATOR, eventId),
+          getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
+        });
+        const rank = getWeurStub(env.LIVE_RANK_INDEX, config.eventId);
+        const started = await rank
+          .fetch('https://rank.internal/internal/start-projection', {
+            method: 'POST',
+            body: JSON.stringify({
+              eventId: config.eventId,
+              merchantId: config.merchantId,
+              startsAtMs: config.startsAtMs,
+              endsAtMs: config.endsAtMs,
+            }),
           })
-        );
+          .catch(() => null);
+        if (!started?.ok) {
+          console.warn('[quiz] Rank initialization awaiting retry', {
+            eventId: config.eventId,
+            stage: 'initialize-rank',
+            ...(started
+              ? { status: started.status }
+              : { failure: 'transport' }),
+          });
+          return withPublicationRetryGuidance(
+            jsonResponse(
+              {
+                code: 'QUIZ_RANK_PROJECTION_PENDING',
+                error: 'Unable to initialize quiz rankings',
+              },
+              503
+            ),
+            '5'
+          );
+        }
+        return jsonResponse(result);
       }
 
       if (
@@ -1549,28 +1781,13 @@ export default {
         });
       }
 
-      if (
-        request.method === 'POST' &&
-        path === '/api/quiz/admin/control-state'
-      ) {
-        verifyInternalCoordinatorAuth(
-          request.headers.get('Authorization'),
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET
-        );
-        const body = await readJsonBody<{
-          eventId: string;
-          snapshot: QuizControlStateSnapshot;
-          retryArchiveActivation?: boolean;
-        }>(request);
-        const coordStub = getWeurStub(env.EVENT_COORDINATOR, body.eventId);
-        return coordStub.fetch(
-          'https://coord.internal/internal/control-state',
-          {
-            method: 'POST',
-            body: JSON.stringify(body),
-          }
-        );
-      }
+      const adminControlState = await routeAdminControlState(request, path, {
+        secret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        getCoordinator: (eventId) =>
+          getWeurStub(env.EVENT_COORDINATOR, eventId),
+        readJsonBody,
+      });
+      if (adminControlState) return adminControlState;
 
       if (request.method === 'POST' && path === '/api/quiz/admin/heartbeat') {
         verifyInternalCoordinatorAuth(
@@ -1580,6 +1797,7 @@ export default {
         const body = await readJsonBody<{
           eventId: string;
           updatedAtMs?: number;
+          refreshAdmissionSource?: boolean;
         }>(request);
         if (
           typeof body.eventId !== 'string' ||
@@ -1605,6 +1823,9 @@ export default {
             body: JSON.stringify({
               eventId: body.eventId,
               updatedAtMs,
+              ...(body.refreshAdmissionSource === true && {
+                refreshAdmissionSource: true,
+              }),
             }),
           }
         );
@@ -2069,102 +2290,27 @@ export default {
             callerUserId: user.userId,
             callerCustomerId: user.customerId,
             callerMerchantId: user.merchantId,
-            callerAuthorizedEventId: user.eventId,
+            callerAuthorizedEventId: user.resultRoomId
+              ? user.eventId
+              : undefined,
           }),
         });
       }
 
-      if (request.method === 'GET' && path === '/api/quiz/leaderboard/live') {
-        const eventId = url.searchParams.get('eventId');
-        if (!eventId) {
-          throw new QuizRoomError(
-            'QUIZ_INVALID_INPUT',
-            'eventId query parameter is required',
-            400
-          );
-        }
-        const ticketHeader = request.headers.get('X-Baci-Quiz-Ticket');
-        let merchantId: string;
-        let customerId: string;
-        let userId: string;
-        if (ticketHeader) {
-          const ticketSecret = requireConfiguredSecret(
-            env.QUIZ_TICKET_SECRET,
-            'QUIZ_TICKET_SECRET'
-          );
-          const ticket = await verifyAdmissionTicket(ticketHeader, {
-            secret: ticketSecret,
-            expectedEventId: eventId,
-            nowMs: Date.now(),
-          });
-          merchantId = ticket.merchantId;
-          customerId = ticket.customerId;
-          userId = ticket.userId;
-        } else {
-          const jwtSecret = requireConfiguredSecret(
-            env.QUIZ_JWT_SECRET,
-            'QUIZ_JWT_SECRET'
-          );
-          const user = await verifyBearerJwt(
-            request.headers.get('Authorization'),
-            { secret: jwtSecret, nowMs: Date.now() }
-          );
-          if (!user.merchantId || !user.customerId) {
-            throw new QuizRoomError(
-              'QUIZ_JWT_CLAIMS_MISSING',
-              'Bearer JWT missing required merchantId or customerId claims',
-              403
-            );
-          }
-          merchantId = user.merchantId;
-          customerId = user.customerId;
-          userId = user.userId;
-        }
-        const rankStub = getWeurStub(env.LIVE_RANK_INDEX, eventId);
-        return rankStub.fetch('https://rank.internal/internal/leaderboard', {
-          method: 'POST',
-          body: JSON.stringify({
-            eventId,
-            merchantId,
-            callerCustomerId: customerId,
-            callerUserId: userId,
-          }),
-        });
-      }
-
-      const statusMatch = /^\/api\/quiz\/events\/([^/]+)\/status$/.exec(path);
-      if (request.method === 'GET' && statusMatch?.[1]) {
-        const eventId = statusMatch[1];
-        const coordStub = getWeurStub(env.EVENT_COORDINATOR, eventId);
-        const csRes = await coordStub.fetch(
-          `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`
-        );
-        if (!csRes.ok) {
+      try {
+        const fanoutResponse = await handleReadFanoutRoute(request, url, env);
+        if (fanoutResponse) return fanoutResponse;
+      } catch (error) {
+        if (!(error instanceof QuizRoomError))
           return jsonResponse(
             {
-              error: 'Coordinator status unavailable',
-              code: 'QUIZ_STATUS_UNAVAILABLE',
+              error: 'Unexpected quiz worker error',
+              code: 'QUIZ_INTERNAL_ERROR',
             },
-            503
+            500,
+            { 'Cache-Control': 'no-store' }
           );
-        }
-        const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
-        const pub = snapshot?.publishedEvents?.[eventId];
-        const cancelled =
-          Boolean(snapshot?.cancelledEvents?.[eventId]) ||
-          pub?.eventStatus === 'cancelled';
-        return jsonResponse(
-          {
-            eventId,
-            status: cancelled ? 'cancelled' : pub ? 'completed' : 'active',
-            resultsPublishedAt:
-              !cancelled && pub
-                ? new Date(pub.publishedAtMs).toISOString()
-                : null,
-          },
-          200,
-          { 'Cache-Control': 'public, max-age=3' }
-        );
+        return withPublicationRetryGuidance(errorResponse(error), '5');
       }
 
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);

@@ -1,13 +1,19 @@
 'use client';
 
-import { Sparkles } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { StorefrontChatStyleLoader } from '@/app/(storefront)/storefront-chat-style-loader';
-import { useChatwootLauncherSuppressed } from '@/components/storefront/chatwoot-widget';
+import {
+  useChatwootLauncherSuppressed,
+  useChatwootOpenAvailable,
+} from '@/components/storefront/chatwoot-widget';
+import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
+import { useSantaHolidayState } from '../../use-santa-holiday-state';
+import { ChatLauncherButton } from './chat-launcher-button';
 import type { ChatWidgetProps } from './ChatWidget';
+import { HolidayChatLink } from './holiday-chat-link';
 
 interface ChatWidgetModule {
   ChatWidget: React.ComponentType<ChatWidgetProps>;
@@ -15,6 +21,7 @@ interface ChatWidgetModule {
 
 interface DeferredChatWidgetProps {
   loadChatWidget?: () => Promise<ChatWidgetModule>;
+  holidayCampaignHref?: string;
 }
 
 const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
@@ -48,10 +55,12 @@ function getMobileOffset(pathname: string | null) {
 }
 
 export function DeferredChatWidget({
+  holidayCampaignHref,
   loadChatWidget,
 }: DeferredChatWidgetProps) {
   const { isCartOpen } = useCart();
   const chatwootLauncherSuppressed = useChatwootLauncherSuppressed();
+  const chatwootOpenAvailable = useChatwootOpenAvailable();
   const pathname = usePathname();
   const isFooterVisible = useOgabasseyScrollVisibility();
   const [ChatRuntime, setChatRuntime] =
@@ -59,6 +68,15 @@ export function DeferredChatWidget({
   const [isLoading, setIsLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
+  const { phase } = useSantaHolidayState(Boolean(holidayCampaignHref));
+  const campaignHref = phase === 'off' ? undefined : holidayCampaignHref;
+  // Seasonal launcher artwork only renders for explicit holiday campaigns so
+  // standard/theme views keep late images off the unloaded LCP path.
+  const isSanta = Boolean(campaignHref);
+  const useFestiveChatwootLauncher =
+    chatwootOpenAvailable && Boolean(campaignHref);
+  const showLauncher =
+    useFestiveChatwootLauncher || (!chatwootLauncherSuppressed && !ChatRuntime);
   const footerOffset = getMobileOffset(pathname);
   const mobileOffset = isFooterVisible ? footerOffset : 'screen';
   const anchorClasses = [
@@ -95,54 +113,56 @@ export function DeferredChatWidget({
       });
   };
 
-  if (chatwootLauncherSuppressed && !ChatRuntime) return null;
-
-  if (ChatRuntime) {
-    return (
-      <div hidden={chatwootLauncherSuppressed}>
-        <ChatRuntime openOnMount />
-      </div>
-    );
-  }
-
   return (
-    <div
-      className={anchorClasses}
-      data-mobile-offset={mobileOffset}
-      {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
-    >
-      <StorefrontChatStyleLoader />
-      {loadFailed && (
-        <p className="ogabassey-chat-load-error" role="status">
-          Chat could not load. Try again.
-        </p>
-      )}
-      <div className="relative group">
-        <button
-          type="button"
-          onClick={activateChat}
-          data-chat-loading={isLoading || undefined}
-          aria-busy={isLoading}
-          aria-disabled={isLoading}
-          aria-haspopup="dialog"
-          aria-expanded={false}
-          className={buttonClasses}
-          aria-label="Open AI chat assistant"
-        >
-          {/* Seasonal artwork belongs in the opened chat. A late launcher
-              image can replace the page content as the LCP candidate. */}
-          <Sparkles
-            size={28}
-            className="md:w-8 md:h-8 drop-shadow-xs"
-            fill="currentColor"
-            fillOpacity={0.1}
+    <>
+      {ChatRuntime ? (
+        <div hidden={chatwootLauncherSuppressed}>
+          <ChatRuntime
+            openOnMount
+            holidayCampaignHref={holidayCampaignHref}
+            holidayPhase={phase}
           />
-          <span className="ogabassey-chat-badge">
-            <span className="ogabassey-chat-badge__ping" />
-            <span className="ogabassey-chat-badge__label">AI</span>
-          </span>
-        </button>
-      </div>
-    </div>
+        </div>
+      ) : null}
+      {showLauncher ? (
+        <div
+          className={anchorClasses}
+          data-holiday-chatwoot-launcher={
+            useFestiveChatwootLauncher && !isCartOpen ? '' : undefined
+          }
+          data-mobile-offset={mobileOffset}
+          {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
+        >
+          <StorefrontChatStyleLoader />
+          {loadFailed ? (
+            <p className="ogabassey-chat-load-error" role="status">
+              Chat could not load. Try again.
+            </p>
+          ) : null}
+          <div className="relative group">
+            {campaignHref ? (
+              <HolidayChatLink
+                href={campaignHref}
+                wishesOpen={phase === 'wishes'}
+              />
+            ) : null}
+            <ChatLauncherButton
+              ariaBusy={isLoading}
+              ariaDisabled={isLoading}
+              ariaExpanded={false}
+              ariaHaspopup="dialog"
+              className={buttonClasses}
+              dataChatLoading={isLoading}
+              isFestive={isSanta}
+              isLoading={isLoading}
+              label={campaignHref ? 'Ask a question' : 'Open AI chat assistant'}
+              onClick={
+                useFestiveChatwootLauncher ? requestChatwootOpen : activateChat
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }

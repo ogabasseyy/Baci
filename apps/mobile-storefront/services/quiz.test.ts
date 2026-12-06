@@ -10,9 +10,12 @@ import {
 import { z } from 'zod';
 import {
   legacyQuizEventDefaults,
+  mockAuthState,
   mockConfig,
   mockExpoConstants,
   mockFetch,
+  mockFetchEdgeEvents,
+  mockResolveTicket,
   quizService,
   resetQuizServiceMocks,
   restoreQuizServiceGlobals,
@@ -28,6 +31,37 @@ describe('quiz event service', () => {
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it('sends a merchant edge ticket only for the current authenticated account', async () => {
+    mockAuthState.mockReturnValue({ user: { id: 'owner' } });
+    mockResolveTicket.mockResolvedValueOnce('bqt1.owner.sig');
+    mockFetchEdgeEvents.mockResolvedValueOnce([]);
+
+    await expect(fetchQuizEvents()).resolves.toEqual([]);
+    expect(mockResolveTicket).toHaveBeenCalledWith(
+      'merchant-1',
+      expect.any(Number),
+      'owner'
+    );
+    expect(mockFetchEdgeEvents).toHaveBeenCalledWith(expect.any(Function), {
+      admissionTicket: 'bqt1.owner.sig',
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('does not send a restored ticket when the account changes during lookup', async () => {
+    mockAuthState.mockReturnValue({ user: { id: 'owner' } });
+    mockResolveTicket.mockImplementationOnce(async () => {
+      mockAuthState.mockReturnValue({ user: { id: 'other' } });
+      return 'bqt1.owner.sig';
+    });
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ entryMode: 'free-v1', events: [] }))
+    );
+
+    await expect(fetchQuizEvents()).resolves.toEqual([]);
+    expect(mockFetchEdgeEvents).not.toHaveBeenCalled();
   });
 
   it('maps event list responses into mobile quiz events with safe legacy defaults', async () => {

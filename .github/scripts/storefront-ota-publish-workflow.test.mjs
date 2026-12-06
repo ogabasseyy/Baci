@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +12,104 @@ const WORKFLOW_PATH = path.resolve(
   SCRIPTS_DIR,
   '../workflows/storefront-ota-publish.yml'
 );
+
+function selectExportRuntime(platform, runtime, configuredQuizAdmission) {
+  const workflow = readFileSync(WORKFLOW_PATH, 'utf8');
+  const step = workflow.match(
+    /      - name: Select storefront OTA runtime\n[\s\S]*?        run: \|\n((?:          .*\n)+)/
+  );
+  assert.ok(step, 'The workflow must select the runtime before export');
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'ota-runtime-'));
+  const output = path.join(directory, 'step-output');
+  try {
+    const result = spawnSync('bash', ['-c', step[1]], {
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_OUTPUT: output,
+        PLATFORM: platform,
+        RUNTIME_VERSION: runtime,
+        QUIZ_EDGE_ADMISSION_ENABLED: configuredQuizAdmission,
+      },
+    });
+    if (result.status !== 0) return { error: result.stderr };
+    return Object.fromEntries(
+      readFileSync(output, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => line.split('='))
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test('the workflow exports only the verified legacy runtimes with Quiz admission disabled', () => {
+  for (const [platform, runtime] of [
+    ['ios', '2.1.699-ios-sdk58-rn0880-splashmotion1'],
+    ['android', '2.0.1-android-sdk58-rn0880-splashmotion1'],
+  ]) {
+    const selected = selectExportRuntime(platform, runtime, 'true');
+    assert.equal(selected.legacy_runtime, runtime);
+    assert.equal(selected.quiz_edge_admission_enabled, 'false');
+  }
+  for (const [platform, runtime] of [
+    ['android', '2.1.699-ios-sdk58-rn0880-splashmotion1'],
+    ['ios', '2.1.699-ios-sdk58-rn0880-splashmotion1-appcheck0'],
+  ]) {
+    assert.match(selectExportRuntime(platform, runtime, 'true').error, /Invalid/);
+  }
+});
+
+test('historical targets remain available to an exact matching historical source', () => {
+  for (const [platform, runtime] of [
+    ['ios', '2.1.663'],
+    ['ios', '2.1.690-ios-sdk58-rn0880-splashmotion1'],
+    ['android', '2.0.1-android-sdk58-rn0880'],
+  ]) {
+    assert.equal(selectExportRuntime(platform, runtime, 'true').legacy_runtime, '');
+  }
+  for (const expectedRuntimeVersion of ['2.1.663', '2.1.690-ios-sdk58-rn0880-splashmotion1']) {
+    assert.throws(
+      () => verifyStorefrontOtaExpoConfig({
+        publicConfig: { runtimeVersion: '2.1.690-ios-sdk58-rn0880-splashmotion1-appcheck1' },
+        platform: 'ios',
+        expectedRuntimeVersion,
+      }),
+      /does not match input runtime_version/
+    );
+  }
+});
+
+test('the workflow preserves configured Quiz admission on valid App Check runtimes', () => {
+  const ios = selectExportRuntime(
+    'ios',
+    '2.1.723-ios-sdk58-rn0880-splashmotion1-appcheck1',
+    'true'
+  );
+  assert.deepEqual(ios, {
+    ios_app_version: '2.1.723',
+    ios_build_number: '723',
+    legacy_runtime: '',
+    quiz_edge_admission_enabled: 'true',
+  });
+  const android = selectExportRuntime(
+    'android',
+    '2.0.1-android-sdk58-rn0880-splashmotion1-appcheck2',
+    'false'
+  );
+  assert.equal(android.legacy_runtime, '');
+  assert.equal(android.quiz_edge_admission_enabled, 'false');
+  const workflow = readFileSync(WORKFLOW_PATH, 'utf8');
+  assert.match(
+    workflow,
+    /BACI_STOREFRONT_LEGACY_OTA_RUNTIME: \$\{\{ steps\.runtime\.outputs\.legacy_runtime \}\}/
+  );
+  assert.match(
+    workflow,
+    /EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED: \$\{\{ steps\.runtime\.outputs\.quiz_edge_admission_enabled \}\}/
+  );
+});
 
 test('publish workflow fails closed when signing is enabled without a client-embeddable cert path', () => {
   const workflowText = readFileSync(WORKFLOW_PATH, 'utf8');

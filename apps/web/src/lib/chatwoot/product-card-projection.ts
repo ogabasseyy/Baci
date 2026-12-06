@@ -37,8 +37,12 @@ export function projectChatwootProductCard(input: {
   product: unknown;
   merchantId: string;
   requestedSlug: string;
+  allowIdRoute?: boolean;
 }): ChatwootProductCardProjection {
   const product = input.product;
+  const route = isRecord(product)
+    ? (product.slug ?? (input.allowIdRoute ? product.id : null))
+    : null;
   if (
     !/^[A-Z]{3}$/.test(input.currency) ||
     !isRecord(product) ||
@@ -46,8 +50,8 @@ export function projectChatwootProductCard(input: {
     typeof product.id !== 'string' ||
     !UUID_PATTERN.test(product.id) ||
     product.status !== 'active' ||
-    typeof product.slug !== 'string' ||
-    product.slug.toLowerCase() !== input.requestedSlug.toLowerCase() ||
+    typeof route !== 'string' ||
+    route.toLowerCase() !== input.requestedSlug.toLowerCase() ||
     toCardName(product.name) === null ||
     typeof product.has_variants !== 'boolean' ||
     product.has_condition_offers !== false
@@ -200,7 +204,7 @@ export function projectChatwootProductCard(input: {
   return {
     ok: true,
     product: {
-      slug: product.slug,
+      slug: route,
       name: toCardName(product.name) as string,
       price: cardPrice,
       currency: input.currency,

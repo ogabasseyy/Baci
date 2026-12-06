@@ -10,6 +10,8 @@ import { getDirectWorkerPreflightProblems } from './preflight-direct-web-workers
 const commonEnv = {
   BACI_REPO_DIR: fileURLToPath(new URL('../..', import.meta.url)),
   BACI_WEB_BASE_URL: 'https://usebaci.com',
+  CRON_SECRET: 'test-cron-secret',
+  NEXT_PUBLIC_APP_URL: 'https://usebaci.com',
   GIGL_BASE_URL: 'https://gigl.example.com',
   GIGL_EMAIL: 'worker@example.com',
   GIGL_PASSWORD: 'provider-password',

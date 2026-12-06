@@ -13,10 +13,18 @@ describe('formatChatAutoReplyProducts', () => {
   it('identifies listings whose exact price depends on product options', () => {
     expect(
       formatChatAutoReplyProducts(
-        [{ ...product('iPhone 13', 6), variant_model: 'sku_matrix' }],
+        [
+          {
+            ...product('iPhone 13', 6),
+            slug: 'iphone-13',
+            variant_model: 'sku_matrix',
+          },
+        ],
         'NGN'
       )
-    ).toContain('exact price and stock depend on selected options');
+    ).toContain(
+      'iPhone 13 (slug: iphone-13) | NGN 450000 | check options for availability | starting price, verify options with getProductVariantsAndStock'
+    );
   });
 
   it('lists name, price and a plain stock fact', () => {

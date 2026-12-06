@@ -101,7 +101,7 @@ paths:
   /orders:
     post:
       operationId: submitOrder
-      description: Submit payment captured during the quote validity window. Delivery of the submission may occur after the quote expires.
+      description: Submit a prepaid order with capture evidence, or use the enabled Ship on Credit capability while the quote is valid. Exact replays of an accepted order return the original Baci order ID.
       security: [{OrderCredential: []}]
       parameters:
         - in: header
@@ -116,7 +116,7 @@ paths:
             schema: {$ref: '#/components/schemas/OrderSubmission'}
       responses:
         '200':
-          description: The submitted order has already been accepted. The receipt includes its original Baci order ID.
+          description: Baci accepted the order. A credit handoff creates an unpaid order pending merchant approval. Exact replays include the original Baci order ID.
           content:
             application/json:
               schema:
@@ -138,7 +138,15 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409':
-          description: The claimed payment amount differs from the quote total, or the quote, order reference, or idempotency key conflicts with a previous submission.
+          description: >-
+            Payment amount mismatch, expired credit quote, order terms changed, or a conflict with a previous submission.
+            For Ship on Credit, ORDER_REVIEW_REQUIRED and QUOTE_EXPIRED roll back the submission and release its
+            claim on the Square reference.
+            Check the recipient, delivery address, items, and quoted totals. Correct the request and obtain a fresh quote
+            if the address or order terms changed or the API returned QUOTE_EXPIRED. For a corrected submission, use a new
+            idempotency key and retain the original partner order and Square payment references.
+            An accepted handoff reserves its Square reference per merchant connection.
+            Reusing a reserved reference with a changed request returns ORDER_CONFLICT.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -358,20 +366,20 @@ components:
         stock_reserved: {const: false}
         request_id: {type: string, format: uuid}
     OrderSubmission:
+      oneOf:
+        - $ref: '#/components/schemas/PrepaidOrderSubmission'
+        - $ref: '#/components/schemas/CreditOrderSubmission'
+    PrepaidOrderSubmission:
       type: object
       additionalProperties: false
       required: [quote_id, partner_order_id, recipient, payment]
       properties:
         quote_id: {type: string, format: uuid}
-        partner_order_id: {type: string, minLength: 1, maxLength: 128}
-        recipient:
-          type: object
-          additionalProperties: false
-          required: [name, phone, email]
-          properties:
-            name: {type: string, minLength: 1, maxLength: 160}
-            phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
-            email: {type: string, format: email, maxLength: 254}
+        partner_order_id:
+          type: string
+          pattern: '^\s*\S(?:[\s\S]{0,126}\S)?\s*$'
+          description: Baci trims surrounding whitespace and requires 1 to 128 characters after trimming.
+        recipient: {$ref: '#/components/schemas/OrderRecipient'}
         payment:
           type: object
           additionalProperties: false
@@ -381,6 +389,30 @@ components:
             reference: {type: string, minLength: 1, maxLength: 200}
             amount_minor: {type: integer, minimum: 1, maximum: 9007199254740991}
             currency: {const: NGN}
+    CreditOrderSubmission:
+      type: object
+      additionalProperties: false
+      required: [quote_id, partner_order_id, recipient, settlement_method, square_payment_reference]
+      properties:
+        quote_id: {type: string, format: uuid}
+        partner_order_id:
+          type: string
+          pattern: '^\s*[A-Za-z0-9_.:/-]{1,128}\s*$'
+          description: Partner order reference printed on the naira invoice. Baci trims surrounding whitespace.
+        recipient: {$ref: '#/components/schemas/OrderRecipient'}
+        settlement_method: {const: ship_on_credit}
+        square_payment_reference:
+          type: string
+          pattern: '^\s*[A-Za-z0-9_-]{1,128}\s*$'
+          description: The order route trims surrounding whitespace before validation, then passes the case-preserved value to the database uniqueness check. Replay compares the normalized value, so changing surrounding whitespace alone does not change the replay. The normalized reference is unique to one accepted credit handoff per merchant connection.
+    OrderRecipient:
+      type: object
+      additionalProperties: false
+      required: [name, phone, email]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 160}
+        phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
+        email: {type: string, format: email, maxLength: 254}
     OrderReceipt:
       type: object
       required: [submission_id, partner_order_id, received_at, status, request_id]
@@ -419,7 +451,7 @@ components:
           properties:
             code:
               enum: [INVALID_IDEMPOTENCY_KEY, INVALID_REQUEST, UNAUTHORIZED, SCOPE_REQUIRED,
-                ORDER_NOT_FOUND, ORDER_SUBMISSION_NOT_FOUND, QUOTE_NOT_FOUND, LISTING_UNAVAILABLE, ORDER_CONFLICT, ORDER_AMOUNT_MISMATCH,
+                ORDER_NOT_FOUND, ORDER_SUBMISSION_NOT_FOUND, QUOTE_NOT_FOUND, LISTING_UNAVAILABLE, ORDER_CONFLICT, ORDER_AMOUNT_MISMATCH, CREDIT_HANDOFF_DISABLED, INVALID_CREDIT_HANDOFF_PROOF, QUOTE_EXPIRED, ORDER_REVIEW_REQUIRED,
                 ADDRESS_UNSERVICEABLE, RATE_LIMITED, CARRIER_UNAVAILABLE, ORDER_INTAKE_UNAVAILABLE,
                 ORDER_LOOKUP_UNAVAILABLE, ORDER_RESPONSE_INVALID, QUOTE_UNAVAILABLE, QUOTE_ORIGIN_UNAVAILABLE, QUOTE_SETTLEMENT_UNAVAILABLE, PAYLOAD_TOO_LARGE]
         request_id: {type: string, format: uuid}

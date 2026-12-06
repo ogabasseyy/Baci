@@ -77,6 +77,50 @@ describe('read-only catalog handlers', () => {
     expect(query.eq).toHaveBeenCalledWith('status', 'active');
   });
 
+  it('uses the resolved storefront and abort signal for all catalog reads', async () => {
+    const tenant = {
+      agenticCheckoutEnabled: false,
+      businessName: 'Another storefront',
+      currencyCode: 'NGN',
+      merchantId: 'other-merchant',
+      merchantSlug: 'another-store',
+      priceNegotiationEnabled: false,
+    };
+    const { signal } = new AbortController();
+    const productQuery = createQueryMock({ data: null, error: null });
+    const searchQuery = createQueryMock({ data: [], error: null });
+    const from = vi
+      .fn()
+      .mockReturnValueOnce(searchQuery)
+      .mockReturnValue(productQuery);
+    mocks.createPublicClient.mockReturnValue({ from });
+    await handleSearchProducts({ query: '' }, tenant, signal);
+    await handleGetProductDetails({ productId: 'product-1' }, tenant, signal);
+    await handleGetRecommendations(
+      { productId: 'product-1', type: 'upsell' },
+      tenant,
+      signal
+    );
+    expect(mocks.resolveAgenticChatTenant).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [
+        { clientInfo: 'baci-chat-catalog', signal },
+      ])
+    );
+    expect(searchQuery.eq).toHaveBeenCalledWith(
+      'merchant_id',
+      'other-merchant'
+    );
+    expect(productQuery.eq).toHaveBeenCalledWith(
+      'merchant_id',
+      'other-merchant'
+    );
+    expect(productQuery.eq).not.toHaveBeenCalledWith(
+      'merchant_id',
+      OGABASSEY_MERCHANT_ID
+    );
+  });
+
   it('restricts recommendations to active Ogabassey products', async () => {
     const sourceQuery = createQueryMock({
       data: {
@@ -144,4 +188,43 @@ describe('read-only catalog handlers', () => {
       },
     ]);
   });
+});
+
+it('keeps a higher parent price eligible for separate option verification', async () => {
+  const query = createQueryMock({
+    data: [
+      { id: 'phone', name: 'iPhone 16', price: 550000, has_variants: true },
+    ],
+    error: null,
+  });
+  const rpc = vi.fn().mockResolvedValue({
+    data: [
+      {
+        product_id: 'phone',
+        total_count: 1,
+        effective_price: 500000,
+        matched_variant_id: 'option',
+      },
+    ],
+    error: null,
+  });
+  mocks.createPublicClient.mockReturnValue({ from: vi.fn(() => query), rpc });
+
+  const result = await handleSearchProducts(
+    { query: 'iphone 16', maxPrice: 500000 },
+    { merchantId: OGABASSEY_MERCHANT_ID },
+    undefined,
+    'ranked-option-price'
+  );
+
+  expect(rpc).toHaveBeenCalledWith(
+    'search_storefront_products_refined',
+    expect.objectContaining({
+      search_query: 'iphone 16',
+      max_price_filter: 500000,
+      merchant_id_param: OGABASSEY_MERCHANT_ID,
+    })
+  );
+  expect(query.lte).not.toHaveBeenCalled();
+  expect(result.products).toMatchObject([{ id: 'phone', price: 550000 }]);
 });

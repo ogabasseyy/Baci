@@ -1,12 +1,15 @@
-import { cacheLife } from 'next/cache';
+import { cacheLife, cacheTag } from 'next/cache';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { brandAuthorityTaxonomy } from './brand-authority-taxonomy';
-import { getCachedBrandAuthorityCategory } from './get-cached-brand-authority-category';
 import { getCachedBrandAuthorityInventory as read } from './get-cached-brand-authority-inventory';
 
 export const hydrate = vi.fn();
 export const counts = vi.fn();
-export const category = vi.fn();
+export const readPool = vi.fn();
+export const poolResponse = (products: unknown[]) => ({
+  data: { store: { pool: products } },
+  error: null,
+});
 let signal: AbortSignal | undefined;
 export const query = {
   select: vi.fn(),
@@ -15,8 +18,6 @@ export const query = {
   ilike: vi.fn(),
   order: vi.fn(),
   range: vi.fn(),
-  stripNulls: vi.fn(),
-  not: vi.fn(),
   maybeSingle: vi.fn(),
 };
 vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -33,10 +34,6 @@ vi.mock(
 );
 vi.mock('./brand-authority-public-data', () => ({
   brandAuthorityPublicData: {
-    readCategory: (...args: unknown[]) => {
-      signal = args[2] as AbortSignal;
-      return category(...args);
-    },
     createClient: (s?: AbortSignal) => {
       signal = s;
       return { from: () => query };
@@ -47,15 +44,9 @@ const entry = brandAuthorityTaxonomy.getEntry('smartphones', 'apple');
 if (!entry) throw new Error('Missing Apple entry');
 
 export const getCacheLifeMock = () => cacheLife;
-export const readCategoryWithCache = (
-  ...args: Parameters<typeof getCachedBrandAuthorityCategory>
-) => getCachedBrandAuthorityCategory(...args);
-export const readInventory = (timeoutMs: number, joinCategory = false) =>
-  read('merchant-1', 'smartphones', entry, {
-    maxProducts: 300,
-    timeoutMs,
-    joinCategory,
-  });
+export const getCacheTagMock = () => cacheTag;
+export const readInventory = (timeoutMs: number, merchantId = 'merchant-1') =>
+  read(merchantId, 'smartphones', entry, { maxProducts: 300, timeoutMs });
 export const getSignal = () => signal;
 export const load = () => readInventory(1000);
 export const rows = [
@@ -79,12 +70,13 @@ export function setupBrandInventoryTest() {
       'or',
       'ilike',
       'order',
-      'not',
-      'stripNulls',
+      'range',
     ] as const)
       query[method].mockReturnValue(query);
-    category.mockResolvedValue({ id: 'c-1', name: 'Smartphones' });
-    query.range.mockResolvedValue({ data: rows, count: 1, error: null });
+    query.maybeSingle.mockReturnValue({
+      overrideTypes: () => ({ stripNulls: () => ({ retry: readPool }) }),
+    });
+    readPool.mockResolvedValue(poolResponse(rows));
     counts.mockResolvedValue([]);
     hydrate.mockImplementation(
       async (_client, _merchantId, products) => products

@@ -24,10 +24,10 @@ describe('ImeiServiceDetailsSheet with the server keeping PiggyVest off', () => 
       />
     );
 
-    expect(screen.getByText('Is it reported stolen?')).toBeOnTheScreen();
+    expect(screen.getByText('Reported lost or stolen?')).toBeOnTheScreen();
     expect(screen.getByText('Blacklist Status')).toBeOnTheScreen();
     expect(screen.queryByText(/PiggyVest|savings/i)).toBeNull();
-    fireEvent.press(screen.getByLabelText('Choose Stolen Check'));
+    fireEvent.press(screen.getByLabelText('Choose IMEI Blacklist Check'));
     expect(onChoose).toHaveBeenCalledTimes(1);
   });
 

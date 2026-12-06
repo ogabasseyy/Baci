@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import {
   collectPostCutoverFailures,
@@ -22,17 +23,133 @@ test('the repository has completed the storefront release gate cutover and keeps
   assert.deepEqual(collectPostCutoverFailures(repository), []);
 });
 
-test('TestFlight-only runs use separate cancellation and job queues', () => {
+test('the profile refresh has its own queue and builds read the same signing branch', () => {
   const workflow = repository.readFile(IOS_RELEASE);
   const submitWorkflow = repository.readFile(SUBMIT);
-  const testflightRun = "github.event_name == 'workflow_dispatch' && inputs.testflight_only";
-  assert.ok(workflow.includes("group: ios-storefront-release-${{ github.ref }}${{ (" + testflightRun + ") && '-testflight' || '' }}"));
-  assert.ok(readJob(workflow, 'build-and-submit').includes("group: ${{ (" + testflightRun + ") && 'ios-storefront-testflight-upload' || 'ios-storefront-app-store-submission' }}"));
-  assert.match(readJob(submitWorkflow, 'submit'), /group: ios-storefront-app-store-submission/);
-  assert.match(
-    workflow,
-    /testflight_only:\n\s+description: 'Upload to TestFlight without submitting for App Review'\n\s+required: false\n\s+default: false\n\s+type: boolean/
-  );
+  const profileWorkflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const testflight = "github.event_name == 'workflow_dispatch' && inputs.testflight_only";
+  const testflightCancellation = "}}${{ (" + testflight + ") && '-testflight' || '' }}";
+  const jobQueue = "group: ${{ (" + testflight + ") && 'ios-storefront-testflight-upload' || 'ios-storefront-app-store-submission' }}";
+  assert.ok(workflow.includes(`${testflightCancellation}\n  cancel-in-progress: true`));
+  assert.ok(readJob(workflow, 'build-and-submit').includes(`${jobQueue}\n      cancel-in-progress: false`));
+  assert.match(readJob(submitWorkflow, 'submit'), /group: ios-storefront-app-store-submission\n\s+cancel-in-progress: false/);
+  assert.match(workflow, /testflight_only:\n\s+description: 'Upload to TestFlight without submitting for App Review'\n\s+required: false\n\s+default: false\n\s+type: boolean/);
+  assert.match(readJob(profileWorkflow, 'refresh-app-attest'), /group: ios-storefront-signing-profile\n\s+cancel-in-progress: false/);
+  for (const text of [workflow, profileWorkflow]) {
+    assert.ok(text.includes("MATCH_GIT_BRANCH: ${{ vars.OGABASSEY_MATCH_GIT_BRANCH || 'master' }}"));
+  }
+  assert.match(repository.readFile('apps/mobile-storefront/fastlane/Matchfile'), /git_branch\(ENV\.fetch\("MATCH_GIT_BRANCH", "master"\)\)/);
+});
+
+test('refuses non-main signing profile dispatch before allocating a signing runner', () => {
+  const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const guard = readJob(workflow, 'validate-source');
+  const refresh = readJob(workflow, 'refresh-app-attest');
+  assert.match(refresh, /needs: validate-source/);
+  assert.doesNotMatch(guard, /environment:|secrets\./);
+  assert.match(guard, /fetch-depth: 0/);
+  const revision = readStep(guard, 'Confirm the dispatched commit is the main tip')?.run;
+  assert.ok(revision);
+  for (const [sha, status] of [['active-main', 0], ['superseded-main', 1]]) {
+    const result = spawnSync('bash', ['-c', 'git() { printf "active-main\\n"; }\n' + revision], {
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_SHA: sha },
+    });
+    assert.equal(result.status, status, result.stderr || result.stdout);
+  }
+  const command = readStep(guard, 'Refuse signing profile sources that are not on main')?.run;
+  assert.ok(command, 'read the actual signing dispatch guard');
+  for (const [ref, status] of [['refs/heads/main', 0], ['refs/heads/topic', 1], ['refs/tags/main', 1]]) {
+    const result = spawnSync('bash', ['-c', command], {
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_REF: ref },
+    });
+    assert.equal(result.status, status, result.stderr || result.stdout);
+  }
+});
+
+test('publishes only a verified replacement of the existing Ogabassey profile', () => {
+  const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const job = readJob(workflow, 'refresh-app-attest');
+  const step = readStep(job, 'Refresh and verify the existing Ogabassey profile');
+  const command = step?.run;
+  assert.ok(command, 'read the actual signing workflow command');
+  assert.match(command, /--branch="\$MATCH_GIT_BRANCH"/);
+  const stubs = `
+    git() {
+      case "$1/\${3:-}" in
+        check-ref-format/*) [[ "$2" == "refs/heads/$MATCH_GIT_BRANCH" && -n "$MATCH_GIT_BRANCH" ]] ;;
+        clone/*) : ;;
+        -C/rev-parse) echo original ;;
+        -C/diff) [[ "$6" == -O/dev/null ]] && printf '%s' "$FIXTURE_DIFF" ;;
+        -C/show) [[ "$4" == "refs/heads/$MATCH_GIT_BRANCH:match_version.txt" ]] && printf '%s' "$FIXTURE_MATCH_VERSION" ;;
+        -C/push) [[ "$6" == "refs/heads/$MATCH_GIT_BRANCH:refs/heads/$MATCH_GIT_BRANCH" ]] && echo 'fixture-push' ;;
+        *) return 99 ;;
+      esac
+    }
+    bundle() { return "$FIXTURE_FASTLANE_STATUS"; }
+  `;
+  const profile = 'profiles/appstore/AppStore_com.ogabassey.app.mobileprovision';
+  const matchVersion = 'match_version.txt';
+  for (const fixture of [
+    { diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: `M\t${matchVersion}\nM\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: `A\t${matchVersion}\nM\t${profile}`, lane: 0, status: 0, pushes: true },
+    { diff: `M\t${matchVersion}\nM\t${profile}`, version: '2.240.1\ninvalid', lane: 0, status: 1, pushes: false },
+    { diff: `M\t${matchVersion}\nM\t${profile}`, version: '', lane: 0, status: 1, pushes: false },
+    { branch: 'signing/main', diff: `M\t${profile}`, lane: 0, status: 0, pushes: true },
+    { branch: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
+    { branch: '--origin', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: '', lane: 0, status: 0, pushes: false },
+    { diff: `M\t${profile}\nM\tcerts/dist/current.p12`, lane: 0, status: 1, pushes: false },
+    { diff: `M\tcerts/dist/current.p12\nM\t${matchVersion}\nM\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: `M\t${matchVersion}\nM\t${profile}\nM\tprofiles/appstore/AppStore_com.ogabassey.baci.mobileprovision`, lane: 0, status: 1, pushes: false },
+    { diff: `D\t${matchVersion}\nM\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: `M\t${matchVersion}`, lane: 0, status: 1, pushes: false },
+    { diff: `A\t${profile}`, lane: 0, status: 1, pushes: false },
+    { diff: `M\t${profile}`, lane: 3, status: 3, pushes: false },
+    { key: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
+    { signingRepository: '', diff: `M\t${profile}`, lane: 0, status: 1, pushes: false },
+  ]) {
+    const result = spawnSync('bash', ['-c', stubs + command], {
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        ASC_API_KEY_PATH: fixture.key ?? process.execPath,
+        FIXTURE_DIFF: fixture.diff,
+        FIXTURE_FASTLANE_STATUS: String(fixture.lane),
+        FIXTURE_MATCH_VERSION: fixture.version ?? '2.240.1',
+        MATCH_GIT_URL: fixture.signingRepository ?? 'fixture-only',
+        MATCH_GIT_BRANCH: fixture.branch ?? 'master',
+        OGABASSEY_MATCH_STAGING_CLONE: 'fixture-clone',
+      },
+    });
+    assert.equal(result.status, fixture.status, result.stdout + result.stderr);
+    assert.equal(result.stdout.includes('fixture-push'), fixture.pushes);
+  }
+});
+
+test('uses and removes a run-specific Fastlane keychain without changing the default', () => {
+  const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const refresh = readJob(workflow, 'refresh-app-attest');
+  assert.ok(refresh.includes('FL_SETUP_CI_KEYCHAIN_NAME: ogabassey-profile-${{ github.run_id }}-${{ github.run_attempt }}'));
+  assert.match(refresh, /FL_SETUP_CI_SET_DEFAULT_KEYCHAIN: 'false'/);
+  const cleanup = readStep(refresh, 'Remove runner signing material');
+  assert.match(cleanup?.run, /security delete-keychain "\$keychain"/);
+  assert.match(cleanup?.run, /\$HOME\/Library\/Keychains\/\$FL_SETUP_CI_KEYCHAIN_NAME/);
+});
+
+test('pins GitHub host verification for the Match write key and removes its files', () => {
+  const workflow = repository.readFile('.github/workflows/ios-storefront-signing-profile.yml');
+  const refresh = readJob(workflow, 'refresh-app-attest');
+  const configure = readStep(refresh, 'Configure signing repository access')?.run;
+  assert.match(configure, /github\.com ssh-ed25519/);
+  assert.match(configure, /StrictHostKeyChecking=yes/);
+  assert.match(configure, /UserKnownHostsFile=/);
+  const cleanup = readStep(refresh, 'Remove runner signing material')?.run;
+  assert.match(cleanup, /ogabassey-profile-ssh\/deploy_key/);
+  assert.match(cleanup, /ogabassey-profile-ssh\/known_hosts/);
+  assert.match(cleanup, /"\$OGABASSEY_MATCH_STAGING_CLONE"/);
 });
 
 test('post-cutover checks fail if restored triggers are dropped or the gate marker returns', () => {

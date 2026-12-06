@@ -26,23 +26,29 @@ const event = {
 describe('negotiateChatAgentUiResponse', () => {
   it('keeps the legacy plain-text response for non-widget consumers', async () => {
     const request = new Request('https://example.com/api/chat');
-    const response = new Response('Plain response', {
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    const response = new Response('In stock — ₦250,000.', {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Length': '24',
+      },
     });
 
     const negotiated = await negotiateChatAgentUiResponse(request, response, [
       event,
     ]);
 
-    expect(negotiated).toBe(response);
-    expect(await negotiated.text()).toBe('Plain response');
+    expect(negotiated.headers.get('content-type')).toBe(
+      'text/plain; charset=utf-8'
+    );
+    expect(negotiated.headers.get('content-length')).toBeNull();
+    expect(await negotiated.text()).toBe('In stock - ₦250,000.');
   });
 
   it('returns a validated JSON envelope when the widget opts in', async () => {
     const request = new Request('https://example.com/api/chat', {
       headers: { Accept: storefrontAgentUiContract.mediaType },
     });
-    const response = new Response('Here is the phone.', {
+    const response = new Response('Here is the phone — in stock.', {
       headers: {
         'Content-Length': '18',
         'Content-Type': 'text/plain; charset=utf-8',
@@ -62,7 +68,7 @@ describe('negotiateChatAgentUiResponse', () => {
     expect(negotiated.headers.get('x-baci-chat-fallback')).toBe('static');
     expect(await negotiated.json()).toEqual({
       events: [event],
-      text: 'Here is the phone.',
+      text: 'Here is the phone - in stock.',
       version: 1,
     });
   });
@@ -81,7 +87,6 @@ describe('negotiateChatAgentUiResponse', () => {
       event,
     ]);
 
-    expect(negotiated).toBe(response);
     expect(negotiated.headers.get('content-type')).toBe(
       'text/plain; charset=utf-8'
     );

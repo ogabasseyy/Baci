@@ -21,7 +21,9 @@ import {
   type FreezeCompatibilityParams,
 } from './coordinator-provisioning';
 import { sha256Hex } from './crypto';
+import type { SourceControl } from './read-source-control';
 import { selectRoomsForSeal } from './select-rooms-for-seal';
+import { SourceControlStore } from './source-control';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 export type { RoomArchivePending } from './coordinator-archive-checkpoint';
@@ -81,6 +83,7 @@ export class EventCoordinatorEngine {
   private readonly roomClient: CoordinatorRoomClient;
   private readonly provisioning: CoordinatorProvisioningStore;
   private readonly lifecycle: CoordinatorLifecycleDriver;
+  private readonly sourceControl: SourceControlStore;
   private readonly privacyStore: CoordinatorPrivacyStore;
   private schemaInitialized = false;
 
@@ -90,6 +93,7 @@ export class EventCoordinatorEngine {
   }) {
     this.storage = options.storage;
     this.roomClient = options.roomClient;
+    this.sourceControl = new SourceControlStore(options.storage);
     this.privacyStore = new CoordinatorPrivacyStore(options.storage);
     this.provisioning = new CoordinatorProvisioningStore({
       storage: options.storage,
@@ -126,6 +130,12 @@ export class EventCoordinatorEngine {
         last_error TEXT,
         attempts INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (event_id, room_id)
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_seal_retry (
+        event_id TEXT PRIMARY KEY,
+        failures INTEGER NOT NULL,
+        retry_at_ms INTEGER NOT NULL
       ) WITHOUT ROWID;
 
       CREATE TABLE IF NOT EXISTS coordinator_control_state (
@@ -169,10 +179,17 @@ export class EventCoordinatorEngine {
   }
 
   getControlState(eventId: string): QuizControlStateSnapshot | null {
-    return this.privacyStore.applyOverlay(
+    return this.sourceControl.apply(
       eventId,
-      this.getAuthoritativeControlState(eventId)
+      this.privacyStore.applyOverlay(
+        eventId,
+        this.getAuthoritativeControlState(eventId)
+      )
     );
+  }
+
+  recordSourceControl(eventId: string, snapshot: SourceControl) {
+    this.sourceControl.record(eventId, snapshot);
   }
 
   setControlState(
@@ -233,7 +250,7 @@ export class EventCoordinatorEngine {
         eventId,
         JSON.stringify(next)
       );
-      return this.privacyStore.applyOverlay(eventId, next) ?? next;
+      return this.getControlState(eventId) ?? next;
     });
   }
 
@@ -486,6 +503,10 @@ export class EventCoordinatorEngine {
     return this.getSnapshot(params.eventId);
   }
 
+  getArchiveAlarmEvent(eventId: string | null) {
+    return this.lifecycle.getArchiveAlarmEvent(eventId);
+  }
+
   async getSnapshot(eventId: string): Promise<CoordinatorStateSnapshot> {
     this.ensureSchemaSync();
     const meta = this.storage.exec<CoordMetaRow>(
@@ -547,11 +568,17 @@ export class EventCoordinatorEngine {
           })),
         })
       );
-      this.storage.exec(
-        `UPDATE coordinator_events SET manifest_checksum_sha256 = ? WHERE event_id = ?`,
-        manifestChecksumSha256,
-        eventId
-      );
+      this.storage.transactionSync(() => {
+        this.storage.exec(
+          `UPDATE coordinator_events SET manifest_checksum_sha256 = ? WHERE event_id = ?`,
+          manifestChecksumSha256,
+          eventId
+        );
+        this.storage.exec(
+          'DELETE FROM coordinator_seal_retry WHERE event_id = ?',
+          eventId
+        );
+      });
     }
 
     return {

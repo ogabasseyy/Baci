@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EventCoordinatorEngine } from '../src/coordinator';
 import { CoordinatorAlarmController } from '../src/coordinator-alarm-controller';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
@@ -135,9 +135,10 @@ describe('Coordinator archive checkpoint retries', () => {
   });
 });
 
-it('backs off room retries without waking archive settlement before all rooms are sealed', async ({
-  onTestFinished,
-}) => {
+it.each([
+  false,
+  true,
+])('continues room and control alarms while sealing (persisted source enrollment: %s)', async (enrolled) => {
   const { EventCoordinatorDO } = await import('../src/index');
   const storage = new NodeSqliteAdapter();
   onTestFinished(() => storage.close());
@@ -161,20 +162,32 @@ it('backs off room retries without waking archive settlement before all rooms ar
     expectedRoomIds: ['event:done', 'event:retry'],
     nowMs: now - 100,
   });
+  expect(
+    engine.getControlState(eventId)?.sourceControlRequired
+  ).toBeUndefined();
+  const values = new Map<string, unknown>(
+    enrolled ? [['source-control-event', eventId]] : []
+  );
   let next: number | null = null;
   const ctxStorage = {
     getAlarm: async () => next,
     setAlarm: vi.fn(async (at: number | Date) => {
       next = Number(at);
     }),
-    get: vi.fn(),
+    get: vi.fn((key: string) => Promise.resolve(values.get(key))),
+    put: vi.fn((key: string, value: unknown) => {
+      values.set(key, value);
+      return Promise.resolve();
+    }),
   };
   const archiveStep = vi.fn();
+  const confirmAdmissionSource = vi.fn();
   const coordinator = Object.assign(
     Object.create(EventCoordinatorDO.prototype),
     {
       ctx: { storage: ctxStorage },
       engine,
+      confirmAdmissionSource,
       archive: { pendingEvent: () => eventId, advance: archiveStep },
       alarmController: new CoordinatorAlarmController(ctxStorage, engine),
     }
@@ -187,6 +200,11 @@ it('backs off room retries without waking archive settlement before all rooms ar
   next = null;
   await coordinator.alarm();
   expect(ctxStorage.setAlarm).toHaveBeenNthCalledWith(2, now + 30_000);
-  expect(ctxStorage.get).not.toHaveBeenCalled();
+  expect(
+    ctxStorage.get.mock.calls.filter(([key]) => key === 'source-control-event')
+  ).toHaveLength(2);
+  if (enrolled)
+    expect(confirmAdmissionSource).toHaveBeenCalledExactlyOnceWith(eventId);
+  else expect(confirmAdmissionSource).not.toHaveBeenCalled();
   expect(archiveStep).not.toHaveBeenCalled();
 });

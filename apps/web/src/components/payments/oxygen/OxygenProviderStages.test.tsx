@@ -104,7 +104,15 @@ function props(
       addressDelayed: false,
       restartAddressReview: vi.fn(),
     },
-    residentialContext: { ready: false, fromCheckout: false, address: {} },
+    onBookingAddressChange: vi.fn(),
+    bookingAddress: {
+      street: 'Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      lga: 'Ikeja',
+      house_number: '4',
+      landmark: '',
+    },
     residential: { waiting: false, proof: undefined, prepare: vi.fn() },
   };
 }

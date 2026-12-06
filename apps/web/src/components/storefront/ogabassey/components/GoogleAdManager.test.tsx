@@ -22,7 +22,7 @@ vi.mock('@/components/storefront/use-cookie-consent', () => ({
   useCookieConsent: () => mockUseCookieConsent(),
 }));
 
-vi.mock('./google-ad-bootstrap', () => ({
+vi.mock('./gpt-tag-configuration', () => ({
   setGoogleAdManagerPath: (pathname?: string | null) =>
     mockSetGoogleAdManagerPath(pathname),
 }));
@@ -60,7 +60,7 @@ describe('GoogleAdManager', () => {
     vi.useRealTimers();
   });
 
-  it('withholds the bottom anchor while cookie consent is unanswered, mounts it once consent settles, and cleans up on shopping routes', () => {
+  it('withholds the bottom anchor while cookie consent is unanswered, mounts it once consent settles, and cleans up on shopping routes', async () => {
     const { rerender, unmount } = render(
       <GoogleAdManager merchantSlug="ogabassey" />
     );
@@ -72,6 +72,8 @@ describe('GoogleAdManager', () => {
       fireEvent.scroll(window);
       vi.advanceTimersByTime(300);
     });
+
+    await act(() => vi.dynamicImportSettled());
 
     // Only interstitial mounts while cookie consent is unanswered (`null`).
     expect(mockMountEditorialOutOfPageAds).toHaveBeenCalledTimes(1);
@@ -92,6 +94,8 @@ describe('GoogleAdManager', () => {
     act(() => {
       vi.advanceTimersByTime(250);
     });
+
+    await act(() => vi.dynamicImportSettled());
 
     expect(mockMountEditorialOutOfPageAds).toHaveBeenCalledWith({
       includeAnchor: true,

@@ -66,8 +66,25 @@ describe('OgabasseyV2Blog ad breaks', () => {
       '-mx-4',
       'hidden',
       'min-[300px]:flex',
-      'sm:mx-0'
+      'sm:mx-0',
+      'md:col-span-2',
+      'lg:col-span-3'
     );
+  });
+
+  it('renders a trailing BLOG_SIDEBAR ad break on smaller category pages with 2-5 grid posts', () => {
+    render(
+      <OgabasseyV2Blog
+        category="Reviews"
+        merchantSlug="ogabassey"
+        posts={eightPosts.slice(0, 4)}
+        storeSlug="/ogabassey"
+      />
+    );
+
+    const adUnits = screen.getAllByTestId('deferred-ad-unit');
+    expect(adUnits).toHaveLength(1);
+    expect(adUnits[0]).toHaveAttribute('data-slot-instance', 'blog-grid-4');
   });
 
   it('withholds platform GAM units on third-party stores using the Ogabassey template', () => {

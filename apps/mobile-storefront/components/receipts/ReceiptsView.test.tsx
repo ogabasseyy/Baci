@@ -96,10 +96,16 @@ jest.mock('./ReceiptsEmptyState', () => ({
 }));
 
 jest.mock('./ReceiptPreviewModal', () => ({
-  ReceiptPreviewModal: ({ visible }: { visible: boolean }) => {
+  ReceiptPreviewModal: ({
+    documentType,
+    visible,
+  }: {
+    documentType: string;
+    visible: boolean;
+  }) => {
     const { Text } =
       jest.requireActual<typeof import('react-native')>('react-native');
-    return visible ? <Text>Receipt preview open</Text> : null;
+    return visible ? <Text>{documentType} preview open</Text> : null;
   },
 }));
 
@@ -139,6 +145,7 @@ describe('ReceiptsView', () => {
     onPrefetch: mockPrefetch,
     onRefresh: mockRefresh,
     onRetry: mockRetry,
+    previewDocumentKind: 'proforma',
     previewHtml: '',
     searchQuery: '',
   };
@@ -161,7 +168,7 @@ describe('ReceiptsView', () => {
     expect(screen.getByText('Showing offline receipts')).toBeOnTheScreen();
     expect(screen.getByText('Loading receipt…')).toBeOnTheScreen();
     expect(screen.getByText('1 receipt found')).toBeOnTheScreen();
-    expect(screen.getByText('Receipt preview open')).toBeOnTheScreen();
+    expect(screen.getByText('proforma preview open')).toBeOnTheScreen();
 
     fireEvent.changeText(screen.getByLabelText('Search receipts'), 'phone');
     fireEvent.press(screen.getByLabelText('Clear search'));

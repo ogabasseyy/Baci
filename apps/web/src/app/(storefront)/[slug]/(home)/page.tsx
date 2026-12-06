@@ -29,7 +29,6 @@ import {
   OGABASSEY_DOMAIN_IDENTIFIER,
 } from './is-ogabassey-home-identifier';
 import { OgabasseyHomeCommittedLcp } from './ogabassey-home-committed-lcp';
-import { OgabasseyHomeCommittedSlideZeroPreload } from './ogabassey-home-committed-slide-zero-preload';
 // Statically imported alongside OgabasseyHomeCommittedLcp so
 // renderOgabasseyStaticHomePage returns a synchronous RSC element during
 // RenderStage.Static; GenericStorefrontHomePage remains dynamically imported.
@@ -61,9 +60,11 @@ export function generateStaticParams(): Array<{ slug: string }> {
   }));
 }
 
-async function renderGenericStorefrontHomePage(
-  params: Promise<{ slug: string }>
-) {
+async function GenericStorefrontHomeRoute({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
   const { GenericStorefrontHomePage } = await import(
     './generic-storefront-home-page'
   );
@@ -227,7 +228,6 @@ function renderOgabasseyHomeRouteWithOptionalCommittedShell(
       <div data-ogabassey-home-lcp-shell="true">
         <OgabasseyHomeCriticalShell />
       </div>
-      <OgabasseyHomeCommittedSlideZeroPreload />
       {renderOgabasseyStaticHomePage(slug)}
     </>
   );
@@ -257,7 +257,11 @@ async function renderStorefrontHomeRouteAsync(
     return renderOgabasseyHomeRouteWithOptionalCommittedShell(slug, params);
   }
 
-  return renderGenericStorefrontHomePage(params);
+  return (
+    <Suspense fallback={null}>
+      <GenericStorefrontHomeRoute params={params} />
+    </Suspense>
+  );
 }
 
 function StorefrontHomeRoute({
@@ -289,9 +293,7 @@ export default function StorefrontPage({
   return (
     <>
       <OgabasseyHomeCommittedLcp params={params} />
-      <Suspense fallback={null}>
-        <StorefrontHomeRoute params={params} />
-      </Suspense>
+      <StorefrontHomeRoute params={params} />
     </>
   );
 }

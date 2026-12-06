@@ -1,8 +1,8 @@
 import { generateText } from 'ai';
 import { getCopilotTextProviderChain } from '@/ai/copilot-provider-chain';
 import {
+  buildOgabasseyModelProviderOptions,
   getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
 import { logger } from '@/lib/logger';
 
@@ -59,7 +59,9 @@ function hasGoogleProviderCredentials(): boolean {
 }
 
 function getConfiguredProviderChain() {
-  const preferred = getOgabasseyPreferredProviders();
+  const preferred = getOgabasseyPreferredProviders({
+    allowOpenAIBackup: false,
+  });
   const seen = new Set(preferred.map((provider) => provider.name));
   const fallbacks = getCopilotTextProviderChain().filter(
     (provider) =>
@@ -132,7 +134,9 @@ export async function runQuizQuestionProviderChain<TResult>({
         abortSignal: attemptSignal,
         maxOutputTokens,
         maxRetries: 0,
-        providerOptions: OGABASSEY_MODEL_PROVIDER_OPTIONS,
+        providerOptions: buildOgabasseyModelProviderOptions({
+          promptCacheKey: 'baci:quiz-questions:v1',
+        }),
         temperature,
       });
 

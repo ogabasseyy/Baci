@@ -15,6 +15,7 @@ import {
   getStorefrontAccountDocumentData,
   StorefrontAccountDocumentError,
 } from '@/lib/storefront-account-document-data';
+import { loadPublicProformaPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import { paidOrderDocumentVersionSchema } from '@/schemas/order-amendment-document';
 import {
   storefrontAccountDocumentParamsSchema,
@@ -150,6 +151,10 @@ export async function GET(
       ),
     };
     const blob = await generateReceiptBlob(receiptOrder, data.receiptMerchant, {
+      proformaPolicyLinks:
+        data.invoiceData.invoice_type_code === '325'
+          ? await loadPublicProformaPolicyLinks(parsedQuery.data.merchantSlug)
+          : undefined,
       buyerReference: data.invoiceData.buyer_reference,
       documentDate: data.invoiceData.issue_date,
       documentKind:

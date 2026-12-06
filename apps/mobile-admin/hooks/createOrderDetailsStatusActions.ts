@@ -167,6 +167,7 @@ export function createOrderDetailsStatusActions({
       const cancellationShowsServerReason =
         newStatus === 'cancelled' &&
         (errorCode === 'PAYMENT_RECONCILIATION_REQUIRED' ||
+          errorCode === 'REFUND_REVIEW_REQUIRED' ||
           errorCode === 'ORDER_NOT_CANCELLABLE' ||
           errorCode === 'CANCEL_REFUND_FORBIDDEN');
       Alert.alert(

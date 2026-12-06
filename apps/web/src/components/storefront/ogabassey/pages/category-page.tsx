@@ -6,11 +6,13 @@ import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { STOREFRONT_PRODUCTS_PER_PAGE } from '@/lib/storefront-pagination';
 import { yieldToScheduler } from '@/lib/yield-to-scheduler';
 import type { FilterState } from '../components/CategoryFiltersSidebar';
+import { hasCategoryRecentCarouselImage } from '../components/category-recent-carousel-images';
 import { CategoryRecentCarousel } from '../components/CategoryRecentCarousel';
 import type { Product } from '../types';
-import { buildCategoryDisplayTitle } from './category-display-title';
 import { createCategoryAddToCartHandler } from './category-add-to-cart';
+import { buildCategoryDisplayTitle } from './category-display-title';
 import { shouldRouteGraphicsChangeThroughServer } from './category-graphics-routing';
+import styles from './category-page.module.css';
 import {
   buildAvailableFilterOptions,
   filterCategoryProducts,
@@ -212,7 +214,8 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
 
   const displayTitle = buildCategoryDisplayTitle(categoryName);
 
-  const categoryPath = paginationBasePath ?? serverGraphicsFilter.paginationPath;
+  const categoryPath =
+    paginationBasePath ?? serverGraphicsFilter.paginationPath;
   const clearFilters = () => {
     if (hasServerGraphicsFilter && selectedGraphics.length > 0) {
       serverGraphicsFilter.clear();
@@ -225,27 +228,24 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
     setViewMode(mode);
   };
 
-  return (
-    <div className="min-h-screen bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-20 pt-4">
-      {/* Product-driven banner carousel of the most recently-added products in
-          this category, replacing the static promo banner. When products are
-          server-pre-paginated, `products` is only the current page's slice, so
-          render the carousel only on the first page where the newest items are
-          (otherwise it would surface page-local items, not the true recents). */}
-      {!NON_RECENCY_COLLECTION_SLUGS.has(categorySlug.toLowerCase()) &&
-        !(productsArePrePaginated && currentPage > 1) && (
-          <CategoryRecentCarousel
-            categoryImage={categoryImage}
-            categoryName={displayTitle}
-            // Key by the slug so the carousel remounts (resetting the active
-            // slide) when navigating client-side between categories, instead of
-            // reusing the previous category's index (e.g. the ad slide).
-            key={categorySlug}
-            products={products}
-          />
-        )}
+  // Later pages cannot represent the actual newest products in the category.
+  const showFeaturedCarousel =
+    !NON_RECENCY_COLLECTION_SLUGS.has(categorySlug.toLowerCase()) &&
+    !(productsArePrePaginated && currentPage > 1) &&
+    hasCategoryRecentCarouselImage(products, categoryImage);
 
+  return (
+    <div className={`${styles.page} min-h-screen pb-20 pt-4`}>
       <CategoryPageToolbar
+        featured={showFeaturedCarousel ? (
+            <CategoryRecentCarousel
+              categoryImage={categoryImage}
+              categoryName={displayTitle}
+              key={categorySlug}
+              prioritizeLeadImage
+              products={products}
+            />
+          ) : null}
         basePath={basePath}
         displayTitle={displayTitle}
         paginationProductCount={paginationProductCount}
@@ -257,7 +257,7 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
       />
 
       <CategoryPageResults
-        prioritizeFirstRowImages={prioritizeFirstRowImages}
+        prioritizeFirstRowImages={prioritizeFirstRowImages && !showFeaturedCarousel}
         canShowFilters={canShowFilters}
         showPriceFilter={canUseClientFilters}
         filters={filters}

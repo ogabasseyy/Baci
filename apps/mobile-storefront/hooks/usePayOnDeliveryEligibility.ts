@@ -1,6 +1,7 @@
 import {
   buildPayOnDeliveryEligibilityRequest,
   type PartitionedPayOnDeliveryCart,
+  type PayOnDeliveryDestinationInput,
   type PayOnDeliveryEligibilityResult,
   type PayOnDeliveryEligibilityResultState,
   resolvePayOnDeliveryEligibilityState,
@@ -16,6 +17,7 @@ export interface UsePayOnDeliveryEligibilityOptions {
   podMasterEnabled: boolean;
   currency?: string | null;
   discountAmount?: number;
+  destination?: PayOnDeliveryDestinationInput | null;
   items: readonly CartItem[];
 }
 
@@ -33,6 +35,7 @@ export function usePayOnDeliveryEligibility({
   podMasterEnabled,
   currency,
   discountAmount = 0,
+  destination,
   items,
 }: UsePayOnDeliveryEligibilityOptions): UsePayOnDeliveryEligibilityResult {
   const [resultState, setResultState] =
@@ -45,6 +48,7 @@ export function usePayOnDeliveryEligibility({
       podMasterEnabled,
       currency,
       discountAmount,
+      destination,
       items: items.map((item) => ({
         productId: item.product_id || item.id,
         variantId: item.variant_id,

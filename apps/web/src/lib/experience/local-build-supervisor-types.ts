@@ -7,6 +7,7 @@ import type { LocalPrerenderArtifacts } from '../../../tools/experience-runner/p
 import type { TransientOutputStore } from '../../../tools/experience-runner/transient-output-store';
 import type { OwnerRequestContext } from './authorization';
 import type { BuildPerformanceDependencies } from './build-performance-types';
+import type { WorkerCompilerSettings } from './compile-worker-release-step';
 
 export interface VerifierReceipt {
   merchantId: string;
@@ -15,12 +16,14 @@ export interface VerifierReceipt {
   buildDigest: string;
   receiptDigest: string;
   hostOrigin: string;
+  workerBuildDigest?: string;
 }
 
 export type ExperienceBuildDependencies = {
   profile?: 'production';
   previewOrigin?: string;
   prerenderArtifacts?: LocalPrerenderArtifacts;
+  workerCompiler?: WorkerCompilerSettings;
   key: Uint8Array;
   toolchainDigest: string;
   hostOrigin: string;

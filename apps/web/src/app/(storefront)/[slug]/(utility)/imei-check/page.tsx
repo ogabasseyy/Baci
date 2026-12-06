@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { ImeiCheckerHero } from '@/components/storefront/ogabassey/pages/imei-checker-hero';
 import { OgabasseyImeiCheckerShell } from '@/components/storefront/ogabassey/pages/imei-checker-shell';
+import { hasImeiServicePages } from '@/config/has-imei-service-pages';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import {
   getCachedMerchant,
@@ -49,8 +50,8 @@ export async function generateMetadata({
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/imei-check`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
-    title: 'Free Phone IMEI Check & Verification',
-    fallback: 'Free Phone IMEI Check & Verification',
+    title: 'Phone IMEI Check & Verification',
+    fallback: 'Phone IMEI Check & Verification',
   });
   const description =
     'Check phone IMEI status, review verification requirements, and confirm device identity before buying, swapping, repairing or reselling a phone.';
@@ -110,7 +111,15 @@ export async function ImeiCheckResolvedContent({
 
   const { ImeiCheckPageContent } = await import('./imei-check-page-content');
 
-  return <ImeiCheckPageContent merchantSlug={merchant.slug} omitHero />;
+  return (
+    <ImeiCheckPageContent
+      merchantSlug={merchant.slug}
+      servicePageBaseUrl={
+        hasImeiServicePages(merchant) ? buildStoreUrl(merchant) : undefined
+      }
+      omitHero
+    />
+  );
 }
 
 export default function ImeiCheckPage({

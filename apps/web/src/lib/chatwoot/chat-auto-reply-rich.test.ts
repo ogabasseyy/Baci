@@ -1,0 +1,148 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  generate: vi.fn(),
+  history: vi.fn(),
+  latest: vi.fn(),
+  post: vi.fn(),
+  status: vi.fn(),
+  labels: vi.fn(),
+  snapshot: vi.fn(),
+}));
+vi.mock('./chat-handover-alert', () => ({
+  alertMerchantOfHandover: vi.fn().mockResolvedValue('notified'),
+}));
+vi.mock('@/ai/chat-auto-reply', () => ({
+  generateChatAutoReply: mocks.generate,
+}));
+vi.mock('./chat-auto-reply-history', () => ({
+  loadChatAutoReplyHistory: mocks.history,
+  isLatestChatMessage: mocks.latest,
+}));
+vi.mock('./chat-auto-reply-client', () => ({
+  postAssistantMessage: mocks.post,
+  setConversationStatus: mocks.status,
+  setConversationLabels: mocks.labels,
+  getConversationSnapshot: mocks.snapshot,
+}));
+vi.mock('./prepare-product-cards', () => ({
+  prepareChatwootProductCards: (_merchantId: string, cards: unknown) =>
+    Promise.resolve(cards),
+}));
+
+import { runChatAutoReply } from './chat-auto-reply';
+
+const binding = {
+  merchantId: '11111111-1111-4111-8111-111111111111',
+  accountId: 2,
+  inboxId: 20,
+  apiAccessToken: 'synthetic-agent-token-aaaa',
+  botApiAccessToken: 'synthetic-bot-token-bbbb',
+  apiOrigin: 'https://chat.example.test',
+};
+
+const event = {
+  event: 'message_created' as const,
+  id: 100,
+  message_type: 'incoming',
+  private: false,
+  content: 'Compare iPhone 13 and Samsung Galaxy S24',
+  account: { id: 2 },
+  inbox: { id: 20 },
+  conversation: { id: 7, status: 'pending', labels: ['vip'] },
+  sender: { name: 'Ada', type: 'contact' },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.history.mockResolvedValue([]);
+  mocks.latest.mockResolvedValue(true);
+  mocks.post.mockResolvedValue(true);
+  mocks.status.mockResolvedValue(true);
+  mocks.labels.mockResolvedValue(true);
+  mocks.snapshot.mockResolvedValue({ status: 'pending', labels: ['vip'] });
+});
+
+describe('runChatAutoReply rich payload forwarding', () => {
+  it('forwards rich comparisonCard, specHighlights, and deliveryQuote payloads to Chatwoot', async () => {
+    const comparisonCard = {
+      title: 'Compare options',
+      items: [
+        {
+          slug: 'iphone-13',
+          name: 'iPhone 13',
+          priceLabel: 'From ₦385,000',
+          availability: 'in_stock' as const,
+        },
+        {
+          slug: 'samsung-galaxy-s24',
+          name: 'Samsung Galaxy S24',
+          priceLabel: '₦690,000',
+          availability: 'in_stock' as const,
+        },
+      ],
+    };
+    const specHighlights = [
+      {
+        productName: 'iPhone 13',
+        productSlug: 'iphone-13',
+        topic: 'MagSafe support' as const,
+        summary: 'Supports MagSafe up to 15W.',
+        source: 'https://support.apple.com/en-us/111872',
+      },
+    ];
+    const deliveryQuote = {
+      state: 'Lagos',
+      currency: 'NGN',
+      options: [
+        {
+          displayName: 'Lagos Same-Day Delivery',
+          price: 4500,
+          currency: 'NGN',
+        },
+      ],
+      timelineNote: 'Estimated delivery to Lagos: Same day.',
+    };
+    const shoppingState = { version: 1, targets: [], budget: null };
+    mocks.generate.mockResolvedValueOnce({
+      ok: true,
+      reply: {
+        reply: 'Here is how they compare.',
+        confidence: 0.9,
+        needsHuman: false,
+      },
+      cards: [
+        { name: 'iPhone 13', slug: 'iphone-13', currency: 'NGN' },
+        {
+          name: 'Samsung Galaxy S24',
+          slug: 'samsung-galaxy-s24',
+          currency: 'NGN',
+        },
+      ],
+      comparisonCard,
+      specHighlights,
+      deliveryQuote,
+      shoppingState,
+    });
+
+    expect(await runChatAutoReply(binding, event)).toBe('replied');
+    expect(mocks.post).toHaveBeenNthCalledWith(
+      1,
+      binding,
+      expect.objectContaining({
+        conversationId: 7,
+        specHighlights,
+        deliveryQuote,
+      })
+    );
+    expect(mocks.post).toHaveBeenNthCalledWith(
+      2,
+      binding,
+      expect.objectContaining({
+        conversationId: 7,
+        comparisonCard,
+        contentAttributes: { ekaette_shopping_state: shoppingState },
+      })
+    );
+  });
+});

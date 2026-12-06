@@ -1,3 +1,5 @@
+import { sourceDigest } from '@baci/shared/experience';
+import { remapReservedCatalogAssetId } from '@baci/storefront-compiler/asset-remap';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { loadOfflineAssets } from './asset-service';
 import {
@@ -5,11 +7,17 @@ import {
   ownerRpcArgs,
   requireExperienceOwner,
 } from './authorization';
+import { digestBytes } from './manifest-digest';
 import {
   consumePrerenderPreview,
   type PrerenderPreviewOptions,
 } from './prerender-preview';
 import type { PreviewFile, PreviewVault } from './preview-service';
+import { recoverEvictedWorkerPreviewRelease } from './recover-worker-preview-release';
+import {
+  consumeWorkerPreviewLaunch,
+  normalizeWorkerCssForPreviewVault,
+} from './worker-preview-launch';
 export async function createPreviewLaunch(
   inputCtx: OwnerRequestContext,
   input: { buildId: string; routeId?: string },
@@ -46,17 +54,88 @@ export async function createPreviewLaunch(
   if (!routeId) throw Error('NOT_FOUND');
   if (!manifest.routes.some((r) => r.path === routeId || r.view === routeId))
     throw Error('NOT_FOUND');
-  const bytes = await ctx.supabase
-    .from('experience_build_files')
-    .select('path,mime,bytes,digest')
-    .eq('merchant_id', ctx.merchantId)
-    .eq('build_id', input.buildId)
-    .limit(2);
-  if (bytes.error || bytes.data?.length !== 2) throw Error('BUILD_FAILED');
-  const files: PreviewFile[] = bytes.data.map((f) => ({
-    ...f,
-    bytes: Buffer.from(f.bytes.slice(2), 'hex'),
-  }));
+  let workerRelease:
+    | ReturnType<
+        NonNullable<PrerenderPreviewOptions['workerArtifacts']>['read']
+      >
+    | undefined;
+  if (prerender?.workerArtifacts) {
+    try {
+      workerRelease = prerender.workerArtifacts.read({
+        merchantId: ctx.merchantId,
+        buildId: input.buildId,
+        buildDigest: build.data.build_digest,
+        sourceDigest: sourceDigest(manifest),
+      });
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        error.message !== 'OUTPUT_NOT_RETAINED'
+      ) {
+        throw error;
+      }
+      workerRelease = await recoverEvictedWorkerPreviewRelease(
+        ctx,
+        {
+          buildId: input.buildId,
+          buildDigest: build.data.build_digest,
+          jobId: build.data.job_id,
+          hostOrigin: build.data.host_origin as string,
+          manifest,
+        },
+        prerender
+      );
+    }
+  }
+  let files: PreviewFile[];
+  if (workerRelease) {
+    const occupiedIds = new Set(manifest.assets.map((a) => a.assetId));
+    const reverseAssetAliases = new Map<string, string>();
+    for (const asset of manifest.assets) {
+      if (!asset.assetId.startsWith('catalog-product-')) continue;
+      const mapped = remapReservedCatalogAssetId(asset.assetId, occupiedIds);
+      occupiedIds.add(mapped);
+      reverseAssetAliases.set(mapped, asset.assetId);
+    }
+    const normalizedJs = normalizeWorkerCssForPreviewVault(
+      workerRelease.clientCode,
+      workerRelease.buildDigest,
+      reverseAssetAliases
+    );
+    const jsBytes = Buffer.from(normalizedJs, 'utf8');
+    const normalizedCss = normalizeWorkerCssForPreviewVault(
+      workerRelease.cssCode,
+      workerRelease.buildDigest,
+      reverseAssetAliases
+    );
+    const cssBytes = Buffer.from(normalizedCss, 'utf8');
+    files = [
+      {
+        path: 'app.js',
+        mime: 'text/javascript',
+        bytes: jsBytes,
+        digest: digestBytes(jsBytes),
+      },
+      {
+        path: 'app.css',
+        mime: 'text/css',
+        bytes: cssBytes,
+        digest: digestBytes(cssBytes),
+      },
+    ];
+  } else {
+    const bytes = await ctx.supabase
+      .from('experience_build_files')
+      .select('path,mime,bytes,digest')
+      .eq('merchant_id', ctx.merchantId)
+      .eq('build_id', input.buildId)
+      .limit(2);
+    if (bytes.error || bytes.data?.length !== 2) throw Error('BUILD_FAILED');
+    files = bytes.data.map((f) => ({
+      ...f,
+      bytes: Buffer.from(f.bytes.slice(2), 'hex'),
+    }));
+  }
   if (manifest.assets.length) {
     const assets = await loadOfflineAssets(
       ctx,
@@ -86,8 +165,8 @@ export async function createPreviewLaunch(
   });
   try {
     return {
-      ...(prerender
-        ? await consumePrerenderPreview(
+      ...(workerRelease && prerender
+        ? await consumeWorkerPreviewLaunch(
             ctx,
             {
               buildId: input.buildId,
@@ -95,11 +174,25 @@ export async function createPreviewLaunch(
               manifest,
               routeId,
               ref,
+              release: workerRelease,
             },
             vault,
             prerender
           )
-        : vault.consume(ctx.actorUserId, ref)),
+        : prerender
+          ? await consumePrerenderPreview(
+              ctx,
+              {
+                buildId: input.buildId,
+                buildDigest: build.data.build_digest,
+                manifest,
+                routeId,
+                ref,
+              },
+              vault,
+              prerender
+            )
+          : vault.consume(ctx.actorUserId, ref)),
       hostOrigin: build.data.host_origin as string,
     };
   } catch (error) {

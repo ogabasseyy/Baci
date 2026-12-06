@@ -1,4 +1,10 @@
 import {
+  chatComparisonCardSchema,
+  chatDeliveryQuoteSchema,
+  chatSpecHighlightsListSchema,
+} from '@/schemas/chat-auto-reply';
+import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
+import {
   type MerchantInboxConversation,
   type MerchantInboxMessage,
   type MerchantInboxSender,
@@ -79,6 +85,32 @@ function cardTitles(attributes: unknown): string[] {
     .filter((title) => title.length > 0);
 }
 
+function extractRichEkaetteAttachments(
+  attributes: unknown
+): Pick<
+  MerchantInboxMessage,
+  'comparisonCard' | 'specHighlights' | 'deliveryQuote' | 'shoppingState'
+> {
+  if (attributes === null || typeof attributes !== 'object') return {};
+  const record = attributes as Record<string, unknown>;
+  const comparison = chatComparisonCardSchema.safeParse(
+    record.ekaette_comparison_card
+  );
+  const specs = chatSpecHighlightsListSchema.safeParse(
+    record.ekaette_spec_highlights
+  );
+  const delivery = chatDeliveryQuoteSchema.safeParse(
+    record.ekaette_delivery_quote
+  );
+  const shopping = shoppingStateSchema.safeParse(record.ekaette_shopping_state);
+  return {
+    ...(shopping.success ? { shoppingState: shopping.data } : {}),
+    ...(comparison.success ? { comparisonCard: comparison.data } : {}),
+    ...(specs.success ? { specHighlights: specs.data } : {}),
+    ...(delivery.success ? { deliveryQuote: delivery.data } : {}),
+  };
+}
+
 /**
  * Projects one provider message to the merchant-safe shape. Returns null for
  * anything a merchant timeline must not show as a customer-visible message:
@@ -120,6 +152,10 @@ export function projectMerchantInboxMessage(
     | { ekaette_follow_ups?: { actions?: unknown } }
     | undefined;
   const actions = followUps?.ekaette_follow_ups?.actions;
+  const richAttachments =
+    sender === 'assistant'
+      ? extractRichEkaetteAttachments(message.content_attributes)
+      : {};
   return {
     id: message.id,
     sender,
@@ -131,6 +167,7 @@ export function projectMerchantInboxMessage(
     actions.includes('review_checkout')
       ? { checkoutNameRequested: true as const }
       : {}),
+    ...richAttachments,
   };
 }
 

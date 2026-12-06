@@ -1,6 +1,7 @@
 import { unstable_rethrow } from 'next/navigation';
 import { hasBlogAuthorPage } from '@/lib/blog-authors';
 import { getRequestScopedBlogPost } from '@/lib/cached-data';
+import { resolveBlogReadingTimeMinutes } from '@/lib/resolve-blog-reading-time';
 import { generateSlug } from '@/lib/seo-utils';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
@@ -106,7 +107,7 @@ export async function resolveBlogPostHeroShell(
       authorHref: authorSlug ? `/blog/author/${authorSlug}` : undefined,
       category: post.category,
       published_at: post.published_at,
-      reading_time_minutes: post.reading_time_minutes,
+      reading_time_minutes: resolveBlogReadingTimeMinutes(post),
       title: post.title,
     },
   };

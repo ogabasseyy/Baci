@@ -2,6 +2,7 @@ export * from './assurance-policy';
 export * from './available-search-facets';
 export * from './build-offer-resolution-map';
 export * from './build-refined-search-href';
+export * from './bvn-verification';
 export * from './cac-registration';
 export * from './cancel-refund-attribution';
 export * from './cancel-refund-plan';
@@ -29,6 +30,7 @@ export * from './is-same-facet-choice';
 export * from './kuda-data-plan-bill-items';
 export * from './kuda-electricity-bill-items';
 export * from './kuda-electricity-meter-item-code';
+export * from './latest-open-disbursement-claim';
 export * from './location-state-aliases';
 export * from './merchant-contact-phone';
 export * from './merchant-sender-phone';
@@ -98,6 +100,7 @@ export * from './resumable-wallet-return-to';
 export * from './sanitize-html-text';
 export * from './sanitize-wallet-return-to';
 export * from './santa-granted-price';
+export { MAX_SEARCH_ASSISTANCE_QUERY_LENGTH } from './search-assistance-query-schema';
 export { getSearchQuickFilterGroups } from './search-quick-filter-groups';
 export {
   getSearchRefinementChips,

@@ -16,6 +16,7 @@ import {
 export interface OxygenHomeAddressProps {
   fields: OxygenFields;
   onChange: (patch: OxygenFields) => void;
+  onSearchPendingChange?: (pending: boolean) => void;
   checkoutAddress?: {
     kind: 'pickup' | 'delivery';
     fields: OxygenFields;
@@ -27,6 +28,7 @@ export interface OxygenHomeAddressProps {
 export function OxygenHomeAddress({
   fields,
   onChange,
+  onSearchPendingChange,
   checkoutAddress,
   busy,
   errors,
@@ -42,13 +44,17 @@ export function OxygenHomeAddress({
   const [search, setSearch] = useState(oxygenHomeSummary(fields));
   // Capture once per address selection. Typing a missing detail must not hide it.
   const [missing, setMissing] = useState(() => missingOxygenHomeFields(fields));
+  function changeMode(next: 'search' | 'manual' | 'summary') {
+    onSearchPendingChange?.(next === 'search');
+    setMode(next);
+  }
   function selectAddress(next: OxygenFields) {
     const home: OxygenFields = {};
     for (const [key] of oxygenHomeLabels) home[key] = next[key] ?? '';
     setMissing(missingOxygenHomeFields(home));
     setSearch(oxygenHomeSummary(home));
     onChange(home);
-    setMode('summary');
+    changeMode('summary');
   }
   return (
     <View style={{ gap: 12 }}>
@@ -64,7 +70,7 @@ export function OxygenHomeAddress({
           disabled={busy}
           onEdit={() => {
             setSearch(oxygenHomeSummary(fields));
-            setMode('search');
+            changeMode('search');
           }}
         />
       ) : null}
@@ -98,7 +104,7 @@ export function OxygenHomeAddress({
             title="Enter address manually"
             secondary
             disabled={busy}
-            onPress={() => setMode('manual')}
+            onPress={() => changeMode('manual')}
           />
         </>
       ) : null}
@@ -107,7 +113,7 @@ export function OxygenHomeAddress({
           title="Use address search"
           secondary
           disabled={busy}
-          onPress={() => setMode('search')}
+          onPress={() => changeMode('search')}
         />
       ) : null}
       {mode !== 'search'
@@ -132,7 +138,7 @@ export function OxygenHomeAddress({
           }
           onPress={() => {
             setMissing(missingOxygenHomeFields(fields));
-            setMode('summary');
+            changeMode('summary');
           }}
         />
       ) : null}
@@ -144,7 +150,7 @@ export function OxygenHomeAddress({
           title="Review address details"
           secondary
           disabled={busy}
-          onPress={() => setMode('manual')}
+          onPress={() => changeMode('manual')}
         />
       ) : null}
     </View>

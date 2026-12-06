@@ -25,3 +25,8 @@ export function residentialFileError(file: File): string {
     return 'Choose a document smaller than 1.5 MB.';
   return '';
 }
+
+export function bookingHomeAddress(address: ResidentialAddress) {
+  const { landmark: _, ...homeAddress } = address;
+  return homeAddress;
+}

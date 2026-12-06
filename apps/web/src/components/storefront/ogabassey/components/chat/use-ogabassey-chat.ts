@@ -62,7 +62,7 @@ export function useOgabasseyChat({
 
   // Scroll to bottom when messages change
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ block: 'nearest' });
   }, [messages]);
 
   // Opening the chat is a user event: hide the proactive nudge and seed the
@@ -132,6 +132,7 @@ export function useOgabasseyChat({
           santaActions,
           ...(aiReply.events.length > 0 ? { uiEvents: aiReply.events } : {}),
           ...(aiReply.action ? { orderAction: aiReply.action } : {}),
+          ...(aiReply.shoppingState ? { shoppingState: aiReply.shoppingState } : {}),
           ...(aiReply.merchantSlug
             ? { merchantSlug: aiReply.merchantSlug }
             : {}),
@@ -143,6 +144,7 @@ export function useOgabasseyChat({
         ...prev,
         {
           role: 'model',
+          requestFailed: true,
           text: isSanta
             ? "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!"
             : "I'm having trouble connecting right now. Please try again later.",

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { PublicBootstrap } from '@baci/shared/experience';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { requireExperienceOwner } from './authorization';
 import type { ExperienceOwnerRuntime } from './owner-runtime';
@@ -51,6 +52,7 @@ function createPreviewRuntime(
   profile: 'local-synthetic' | 'production'
 ): ExperienceOwnerRuntime {
   const base = new URL(canonicalBase);
+  const ownerMerchantSlug = prerender?.merchantSlug;
   if (base.username || base.password || base.search || base.hash)
     throw Error('Invalid preview origin');
   if (
@@ -115,9 +117,17 @@ function createPreviewRuntime(
           canonicalBase,
           merchantId: owner.merchantId,
           bootstrap:
-            'bootstrap' in launch
-              ? launch.bootstrap
+            'bootstrap' in launch && launch.bootstrap
+              ? {
+                  ...(launch.bootstrap as PublicBootstrap),
+                  ...(ownerMerchantSlug
+                    ? { merchantSlug: ownerMerchantSlug }
+                    : {}),
+                }
               : {
+                  ...(ownerMerchantSlug
+                    ? { merchantSlug: ownerMerchantSlug }
+                    : {}),
                   assets: Object.fromEntries(
                     launch.resources
                       .filter((f) => f.path.startsWith('assets/'))

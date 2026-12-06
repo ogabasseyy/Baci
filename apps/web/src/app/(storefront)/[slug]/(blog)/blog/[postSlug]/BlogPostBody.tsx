@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { rewriteStorefrontContentHref } from '@/lib/storefront-content-link-rewriting';
 import { isDeadStorefrontContentHref } from '@/lib/storefront-content-link-targets';
 import { isOgabasseyBlogStaticTenant } from '../blog-category-routing';
+import { BlogContextualCommerceCallout } from './BlogContextualCommerceCallout';
 import { BlogLegacyContent } from './BlogLegacyContent';
 import { OgabasseyBlogPostAdLayout } from './BlogPostAdLayout';
 import { OgabasseyBlogEndAd } from './BlogPostEndAd';
@@ -18,6 +19,7 @@ import { BlogVideoPanel } from './BlogVideoPanel';
 import { resolveContentLinks } from './blog-content-link-resolution';
 import { buildBlogUrl, resolveBlogPostContent } from './blog-post-content';
 import type { BlogRelatedProduct } from './blog-related-product';
+import { prepareLegacyBlogPostMarkup } from './prepare-legacy-blog-post-markup';
 import { renderOgabasseyBlogInlineAdSlot } from './render-blog-inline-ad-slot';
 
 export interface BlogPostBodyProps {
@@ -31,6 +33,7 @@ export interface BlogPostBodyProps {
   postUrl?: string;
   post: {
     author_bio?: string | null;
+    category?: string | null;
     id: string;
     slug: string;
     tags?: string[] | null;
@@ -129,6 +132,21 @@ export async function BlogPostBody({
   });
 
   const showOgabasseyBlogAds = isOgabasseyBlogStaticTenant(merchantSlug);
+  const preparedLegacy = !isJson
+    ? prepareLegacyBlogPostMarkup({
+        featuredImageUrl: post.featured_image_url,
+        html: legacyHtml,
+        trustedPriorityImageSources: legacyPriorityImageSources,
+      })
+    : null;
+  const renderInlineAdSlot = showOgabasseyBlogAds
+    ? (slotIndex: number) =>
+        renderOgabasseyBlogInlineAdSlot(
+          post.id,
+          showOgabasseyBlogAds,
+          slotIndex
+        )
+    : undefined;
 
   return (
     <div className="content-auto [contain-intrinsic-size:1152px_2400px]">
@@ -136,7 +154,11 @@ export async function BlogPostBody({
         enabled={showOgabasseyBlogAds}
         postId={post.id}
       >
-        {isJson && <TableOfContents />}
+        {isJson ? (
+          <TableOfContents />
+        ) : preparedLegacy && preparedLegacy.headings.length >= 3 ? (
+          <TableOfContents items={preparedLegacy.headings} />
+        ) : null}
 
         <div className="mb-8">
           {isJson ? (
@@ -150,21 +172,26 @@ export async function BlogPostBody({
               deadContentLinks={
                 hasDeadContentLinks ? deadContentLinks : undefined
               }
-              inArticleAdSlot={renderOgabasseyBlogInlineAdSlot(
-                post.id,
-                showOgabasseyBlogAds
-              )}
+              renderInArticleAdSlot={renderInlineAdSlot}
               merchantSlug={merchantSlug}
               priorityInlineImageSrc={hasPreloadedHeroImage ? null : undefined}
             />
           ) : (
             <BlogLegacyContent
-              html={legacyHtml}
-              featuredImageUrl={post.featured_image_url}
+              sanitizedHtml={preparedLegacy?.html}
+              renderInArticleAdSlot={renderInlineAdSlot}
               trustedPriorityImageSources={legacyPriorityImageSources}
             />
           )}
         </div>
+
+        <BlogContextualCommerceCallout
+          basePath={basePath}
+          category={post.category}
+          enabled={showOgabasseyBlogAds}
+          slug={post.slug}
+          title={post.title}
+        />
 
         <OgabasseyBlogEndAd enabled={showOgabasseyBlogAds} postId={post.id} />
 

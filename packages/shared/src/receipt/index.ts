@@ -1,5 +1,9 @@
 export { ASSURANCE_LINE_NAME } from './assurance-line-name';
 export { getBankNameFromCode, resolveMerchantBankName } from './bank-codes';
+export {
+  type DocumentPolicyLinks,
+  DocumentPolicyLinksSchema,
+} from './document-policy-links';
 export { escapeHtml, escapeJsString } from './escape-html';
 export { filterInvoiceBankSuggestions } from './filter-invoice-bank-suggestions';
 export { formatReceiptBilledToName } from './format-receipt-billed-to-name';
@@ -26,6 +30,9 @@ export { normalizeBillingCompanyName } from './normalize-billing-company-name';
 export {
   ASSURANCE_TAX_EXEMPTION_REASON,
   type AssuranceTaxSubtotalRow,
+  buildAssuranceReceiptItem,
+  getReceiptProductExtension,
+  itemizeReceiptAssurance,
   reconcileAssuranceTaxSubtotals,
   sumAssuranceFeeTotals,
 } from './receipt-assurance';
@@ -62,13 +69,16 @@ export {
   type ReceiptSortable,
   selectReceiptDisplayDate,
 } from './receipt-sort';
+export { resolveReceiptDocumentKind } from './receipt-status';
 export { resolveInvoiceTypeCode } from './resolve-invoice-type-code';
 export { sanitizeSvg } from './sanitize-svg';
 export { showMerchantBankDetails } from './show-merchant-bank-details';
 export type {
+  ProformaPolicyLinks,
   ReceiptDocumentKind,
   ReceiptFulfillmentDetails,
   ReceiptMerchant,
   ReceiptOptions,
   ReceiptOrder,
+  ReceiptPolicyLinks,
 } from './types';

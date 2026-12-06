@@ -63,7 +63,6 @@ export function ImeiCheckTierRow({
                 styles.rowName,
                 { color: isSelected ? BRAND.primary : colors.text },
               ]}
-              numberOfLines={1}
             >
               {tier.name}
             </Text>

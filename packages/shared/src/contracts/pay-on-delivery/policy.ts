@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  payOnDeliveryDestinationInputSchema,
+  payOnDeliveryLocationModes,
+} from './locations';
 
 export const PAY_ON_DELIVERY_DECIMAL_PATTERN =
   /^(0|[1-9]\d{0,13})(\.\d{1,2})?$/;
@@ -11,6 +15,7 @@ export const payOnDeliveryReasonCodes = [
   'POD_PRODUCT_SUBTOTAL_BELOW_MINIMUM',
   'POD_PRODUCT_SUBTOTAL_ABOVE_MAXIMUM',
   'POD_CURRENCY_UNSUPPORTED',
+  'POD_LOCATION_INELIGIBLE',
   'POD_CONFIGURATION_UNAVAILABLE',
 ] as const;
 
@@ -26,6 +31,8 @@ export const payOnDeliveryReasonCopy = {
   POD_PRODUCT_SUBTOTAL_ABOVE_MAXIMUM:
     "Pay on Delivery isn't available because the item subtotal exceeds the maximum.",
   POD_CURRENCY_UNSUPPORTED: "Pay on Delivery isn't available in this currency.",
+  POD_LOCATION_INELIGIBLE:
+    "Pay on Delivery isn't available for this delivery location.",
   POD_CONFIGURATION_UNAVAILABLE:
     'Pay on Delivery is temporarily unavailable. Other payment methods still work.',
 } as const satisfies Record<PayOnDeliveryReasonCode, string>;
@@ -96,6 +103,7 @@ export const payOnDeliverySettingsSchema = z
     minimumProductSubtotal: nullableDecimalSchema,
     maximumProductSubtotal: nullableDecimalSchema,
     currency: currencySchema,
+    locationMode: z.enum(payOnDeliveryLocationModes).default('all'),
     settingsVersion: z.number().int().positive(),
     activeAllowRuleCount: z.number().int().nonnegative(),
   })
@@ -172,6 +180,7 @@ export const payOnDeliveryEligibilityRequestSchema = z.strictObject({
   merchantSlug: z.string().trim().min(1).max(120).optional(),
   currency: currencySchema.optional(),
   discountAmount: z.number().finite().nonnegative().default(0),
+  destination: payOnDeliveryDestinationInputSchema.optional(),
   items: z
     .array(payOnDeliveryEligibilityItemInputSchema)
     .min(1)
@@ -198,6 +207,7 @@ export type PayOnDeliveryGroupSummary = z.infer<
 export const payOnDeliveryEligibilityResultSchema = z.strictObject({
   eligible: z.boolean(),
   reasonCode: z.enum(payOnDeliveryReasonCodes).nullable(),
+  locationEligible: z.boolean().optional(),
   ineligibleProductIds: z.array(normalizedUuidSchema),
   itemEligibility: z.record(z.string(), z.boolean()),
   podGroupSummary: payOnDeliveryGroupSummarySchema.nullable(),

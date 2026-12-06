@@ -6,6 +6,9 @@ import type {
 import type { PaymentStatus, ShippingStatus } from '@/hooks/useOrders';
 
 export interface OrderDetailsItem {
+  assurance_fee?: number;
+  line_extension_amount?: number;
+  sellers_item_id?: string;
   condition?: string;
   display_condition?: string;
   offer_id?: string;
@@ -29,8 +32,28 @@ export interface OrderDetailsItem {
   variant_name?: string;
 }
 
+export interface OrderAmendmentPayment {
+  id: string;
+  amount: number;
+  method: 'Cash' | 'Bank transfer' | 'POS';
+  recordedAt: string;
+}
+
+export type OrderAmendmentRefund = Pick<
+  OrderAmendmentPayment,
+  'id' | 'amount' | 'recordedAt'
+> & {
+  method?: OrderAmendmentPayment['method'] | 'Credit Direct';
+  merchantRecorded?: true;
+  provider?: string;
+  reference?: string;
+};
+
 export interface OrderDetailsRecord {
   amount_paid: number;
+  amount_refunded?: number;
+  amendment_payments?: OrderAmendmentPayment[];
+  amendment_refunds?: OrderAmendmentRefund[];
   balance: number;
   billing_company_name?: string | null;
   cancel_refund_plan?: CancelRefundPlan;
@@ -81,6 +104,7 @@ export interface OrderDetailsRecord {
   total: number;
   transaction_date?: string | null;
   invoice_issue_date?: string | null;
+  invoice_type_code?: string | null;
   updated_at: string;
   virtual_account?: {
     assignment_customer_email_source?: string | null;

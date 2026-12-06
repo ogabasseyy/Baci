@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const CHAT_AUTO_REPLY_MIN_CONFIDENCE = 0.6;
 /** Longest customer text sent to a model; the rest is cut. */
 export const CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH = 2000;
-export const CHAT_AUTO_REPLY_MAX_LENGTH = 1000;
+export const CHAT_AUTO_REPLY_MAX_LENGTH = 1600;
 
 /** What the customer is doing, as the model reads their message. */
 export const CHAT_AUTO_REPLY_INTENTS = [
@@ -31,6 +31,7 @@ export const ekaetteSpecTopics = [
   'camera specifications',
   'display specifications',
   'processor and memory specifications',
+  'expandable storage support',
   'key technical specifications',
 ] as const;
 
@@ -44,6 +45,56 @@ export const chatSuggestionSchema = z.enum([
   'review_checkout',
 ]);
 export type ChatSuggestion = z.infer<typeof chatSuggestionSchema>;
+
+export const chatSpecHighlightSchema = z.object({
+  productName: z.string().trim().min(1).max(120),
+  productSlug: z.string().trim().min(1).max(160).optional(),
+  topic: z.enum(ekaetteSpecTopics),
+  summary: z.string().trim().min(1).max(700),
+  source: z.string().trim().min(1).max(240),
+});
+export type ChatSpecHighlight = z.infer<typeof chatSpecHighlightSchema>;
+export const chatSpecHighlightsListSchema = z
+  .array(chatSpecHighlightSchema)
+  .min(1)
+  .max(3);
+
+export const chatComparisonItemSchema = z.object({
+  slug: z.string().trim().min(1).max(160),
+  name: z.string().trim().min(1).max(120),
+  brand: z.string().trim().min(1).max(80).optional(),
+  priceLabel: z.string().trim().min(1).max(80),
+  availability: z.enum(['in_stock', 'out_of_stock', 'check_options']),
+  variantSummary: z.string().trim().min(1).max(180).optional(),
+  specSummary: z.string().trim().min(1).max(280).optional(),
+});
+export type ChatComparisonItem = z.infer<typeof chatComparisonItemSchema>;
+
+export const chatComparisonCardSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  items: z.array(chatComparisonItemSchema).min(2).max(3),
+});
+export type ChatComparisonCard = z.infer<typeof chatComparisonCardSchema>;
+
+export const chatDeliveryQuoteOptionSchema = z.object({
+  displayName: z.string().trim().min(1).max(120),
+  price: z.number().finite().nonnegative(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  deliveryRange: z.string().trim().min(1).max(80).optional(),
+  isPickup: z.boolean().optional(),
+});
+export type ChatDeliveryQuoteOption = z.infer<
+  typeof chatDeliveryQuoteOptionSchema
+>;
+
+export const chatDeliveryQuoteSchema = z.object({
+  state: z.string().trim().min(2).max(100),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  options: z.array(chatDeliveryQuoteOptionSchema).max(6),
+  timelineNote: z.string().trim().min(1).max(240),
+});
+export type ChatDeliveryQuote = z.infer<typeof chatDeliveryQuoteSchema>;
+
 /**
  * What the model must return; anything else counts as a failed attempt. The
  * intent is advisory: a missing or unknown one is dropped (the store then just

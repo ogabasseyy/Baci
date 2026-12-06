@@ -1,9 +1,11 @@
-import { CheckCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle, Loader2, ShieldAlert } from 'lucide-react';
 
 export function OrderSuccessStatusIcon({
+  hasExpiredLinkState = false,
   hasValidatedOrder,
   hasRecoveryState,
 }: {
+  hasExpiredLinkState?: boolean;
   hasValidatedOrder: boolean;
   hasRecoveryState: boolean;
 }) {
@@ -19,14 +21,12 @@ export function OrderSuccessStatusIcon({
     >
       {hasValidatedOrder ? (
         <CheckCircle className="size-10 text-green-600" />
+      ) : hasExpiredLinkState ? (
+        <ShieldAlert className="size-10 text-amber-600" />
+      ) : hasRecoveryState ? (
+        <AlertCircle className="size-10 text-amber-600" />
       ) : (
-        <Loader2
-          className={`size-10 ${
-            hasRecoveryState
-              ? 'text-amber-600'
-              : 'animate-spin text-store-secondary-text'
-          }`}
-        />
+        <Loader2 className="size-10 animate-spin text-store-secondary-text" />
       )}
     </div>
   );

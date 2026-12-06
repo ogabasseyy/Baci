@@ -44,6 +44,7 @@ import { redvaultOrderDraftFulfillment } from '@/lib/checkout/redvault-order-dra
 import { getRedvaultPaymentAvailability } from '@/lib/checkout/redvault-payment-availability';
 import { resolveEffectiveCheckoutShippingProvider } from '@/lib/checkout/resolve-effective-checkout-shipping-provider';
 import { resolveOfferReplayForOrderRoute } from '@/lib/checkout/resolve-idempotent-offer-replay-route';
+import { resolveStorefrontOrderDeliveryAdTracking } from '@/lib/checkout/resolve-order-delivery-ad-tracking';
 import { scheduleCheckoutProductBlogPurge } from '@/lib/checkout/schedule-checkout-product-blog-purge';
 import { selectIdempotencyShippingAddress } from '@/lib/checkout/select-idempotency-shipping-address';
 import { createStorefrontOrderRpcClient } from '@/lib/checkout/storefront-order-rpc-client';
@@ -2170,7 +2171,11 @@ export async function POST(request: NextRequest) {
       p_shipping_address: shippingAddressForOrder || null,
       p_source: source,
       p_notes: notes || null,
-      p_ad_tracking: orderAdTrackingPayload,
+      p_ad_tracking: resolveStorefrontOrderDeliveryAdTracking(
+        orderAdTrackingPayload,
+        canonicalDeliveryMethod,
+        verifiedMerchantShippingRate?.kind
+      ),
       p_selected_quote_id: resolvedSelectedQuoteId,
       p_shipping_provider: rpcShippingProvider,
       p_tracking_number: resolvedTrackingNumber || null,

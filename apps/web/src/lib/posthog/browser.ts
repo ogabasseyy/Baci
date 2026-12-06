@@ -1,10 +1,20 @@
 import posthog from 'posthog-js';
 import { markPostHogBrowserInitialized } from '@/lib/posthog/browser-state';
 import { connectClientEventSink } from '@/lib/posthog/capture-client-event';
+import { connectCheckoutRecorder } from '@/lib/posthog/checkout-recording-boundary';
+import {
+  getActiveCheckoutSessionRecording,
+  isCheckoutPostHogSurface,
+  isLightweightPostHogSurface,
+  type PostHogSurfaceOptions,
+  registerPostHogRecordingController,
+  setActiveCheckoutSessionRecording,
+  stopCheckoutSessionRecording,
+  syncPostHogSessionRecording,
+} from '@/lib/posthog/checkout-replay-lifecycle';
 import { buildPostHogClientConfig } from '@/lib/posthog/client-config';
 import type { PostHogEnv } from '@/lib/posthog/config';
 import { pendingClientExceptionQueue } from '@/lib/posthog/pending-client-exception-queue';
-import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
 import {
   clearPendingPostHogWebVitals,
   drainPendingPostHogWebVitals,
@@ -40,37 +50,7 @@ function isPostHogDevelopmentMode(env: PostHogEnv): boolean {
   return (env.NODE_ENV ?? POSTHOG_NODE_ENV) === 'development';
 }
 
-export interface InitializePostHogBrowserOptions {
-  lightweight?: boolean;
-  pathname?: string;
-  hostname?: string;
-}
-
-function isLightweightPostHogSurface(
-  options: InitializePostHogBrowserOptions = {}
-): boolean {
-  if (options.lightweight !== undefined) {
-    return options.lightweight;
-  }
-
-  const pathname =
-    options.pathname ||
-    (typeof globalThis.location === 'undefined'
-      ? undefined
-      : globalThis.location.pathname);
-
-  if (!pathname) {
-    return false;
-  }
-
-  return isPublicBlogPathname(pathname, {
-    hostname:
-      options.hostname ||
-      (typeof globalThis.location === 'undefined'
-        ? undefined
-        : globalThis.location.hostname),
-  });
-}
+export type InitializePostHogBrowserOptions = PostHogSurfaceOptions;
 
 type PostHogBrowserClientConfig = ReturnType<typeof buildPostHogClientConfig>;
 
@@ -146,16 +126,34 @@ export function initializePostHogBrowser(
   isPostHogBrowserDisabled = false;
 
   const lightweight = isLightweightPostHogSurface(options);
+  // A checkout path alone is not enough: the store's checkout must have declared
+  // itself recordable (server-decided, see shouldRecordCheckout).
+  const sessionRecording = !lightweight && isCheckoutPostHogSurface(options);
 
   if (hasInitializedPostHogBrowser) {
-    if (lastConfiguredPostHogLightweight !== lightweight) {
+    if (
+      lastConfiguredPostHogLightweight !== lightweight ||
+      getActiveCheckoutSessionRecording() !== sessionRecording
+    ) {
       const clientConfig = buildPostHogClientConfig(env, projectToken, {
         lightweight,
+        sessionRecording,
       });
       const { loaded: _loaded, ...runtimeConfig } = clientConfig;
       const previousLightweight = lastConfiguredPostHogLightweight;
+      const previousSessionRecording = getActiveCheckoutSessionRecording();
       posthog.set_config(runtimeConfig);
       lastConfiguredPostHogLightweight = lightweight;
+      if (previousSessionRecording === true && sessionRecording === false) {
+        stopCheckoutSessionRecording(posthog);
+      } else {
+        syncPostHogSessionRecording(
+          posthog,
+          previousSessionRecording,
+          sessionRecording
+        );
+        setActiveCheckoutSessionRecording(sessionRecording);
+      }
       maybeReloadPostHogRemoteConfig(previousLightweight, lightweight);
       maybeReloadPostHogFeatureFlags(previousLightweight, lightweight);
     }
@@ -164,6 +162,7 @@ export function initializePostHogBrowser(
 
   const clientConfig = buildPostHogClientConfig(env, projectToken, {
     lightweight,
+    sessionRecording,
   });
   const { advancedDisableFlags, initConfig } =
     splitPostHogInitConfig(clientConfig);
@@ -171,6 +170,8 @@ export function initializePostHogBrowser(
 
   try {
     lastConfiguredPostHogLightweight = lightweight;
+    registerPostHogRecordingController(posthog);
+    setActiveCheckoutSessionRecording(sessionRecording);
     posthog.init(projectToken, {
       ...initConfig,
       loaded(posthogInstance) {
@@ -193,6 +194,11 @@ export function initializePostHogBrowser(
     });
     hasInitializedPostHogBrowser = true;
     markPostHogBrowserInitialized();
+    connectCheckoutRecorder({
+      isRecordingConfigured: () => getActiveCheckoutSessionRecording() === true,
+      refresh: () => initializePostHogBrowser(env, logger),
+      stop: () => stopCheckoutSessionRecording(posthog),
+    });
     postHogLoadedStateCheckAttempts = 0;
     flushPendingPostHogPageviewsIfClientLoaded();
     flushPendingPostHogWebVitals();
@@ -200,6 +206,7 @@ export function initializePostHogBrowser(
   } catch (error) {
     isPostHogReadyForCapture = false;
     lastConfiguredPostHogLightweight = undefined;
+    setActiveCheckoutSessionRecording(undefined);
     throw error;
   }
 }

@@ -1,9 +1,15 @@
 import { type ComponentType, Fragment, type ReactElement } from 'react';
+import { matchCategorizedStorefrontProductAlias } from './categorized-product-alias';
 import {
   defineCspAllowlist,
   type ExperienceCspAllowlistInput,
 } from './csp-allowlist';
 import type { AnyDefinedStorefrontSection } from './define-section';
+import {
+  normalizeEntryProps,
+  type StorefrontBridgeProps,
+  type StorefrontEntryProps,
+} from './normalize-bridge-props';
 import {
   matchStorefrontRoute,
   type StorefrontDeclaredView,
@@ -19,8 +25,11 @@ import {
 } from './storefront-router';
 
 export {
+  matchCategorizedStorefrontProductAlias,
   matchStorefrontRoute,
+  type StorefrontBridgeProps,
   type StorefrontDeclaredView,
+  type StorefrontEntryProps,
   type StorefrontFacetBucket,
   type StorefrontFacets,
   type StorefrontProduct,
@@ -67,10 +76,9 @@ export interface DefinedStorefrontMetadata {
   readonly sectionTypes: readonly string[];
 }
 
-export type DefinedStorefrontComponent =
-  ComponentType<StorefrontRenderProps> & {
-    readonly storefrontManifest: DefinedStorefrontMetadata;
-  };
+export type DefinedStorefrontComponent = ComponentType<StorefrontEntryProps> & {
+  readonly storefrontManifest: DefinedStorefrontMetadata;
+};
 
 function DefaultNotFoundView({ pathname }: StorefrontViewProps): ReactElement {
   return (
@@ -81,37 +89,31 @@ function DefaultNotFoundView({ pathname }: StorefrontViewProps): ReactElement {
   );
 }
 
-/**
- * Creates a storefront root component enforcing the True-404 routing contract:
- * unknown routes, missing categories (`view === 'not_found'`), and missing PDPs
- * (`view === 'product' && !productDetail`) always render the 404 boundary.
- */
+/** Enforces True-404 on unknown routes, upstream `not_found`, and missing PDPs. */
 export function defineStorefront(
   config: DefineStorefrontConfig
 ): DefinedStorefrontComponent {
   if (!Array.isArray(config.routes) || config.routes.length === 0) {
     throw new Error('defineStorefront requires at least one route declaration');
   }
-  for (const route of config.routes) {
+  for (const r of config.routes) {
     if (
-      typeof route.path !== 'string' ||
-      !route.path.startsWith('/') ||
-      route.path.includes('//') ||
-      (route.path !== '/' && route.path.endsWith('/')) ||
-      route.path === '/_baci' ||
-      route.path.startsWith('/_baci/') ||
-      !VALID_STOREFRONT_VIEWS.has(route.view)
+      typeof r.path !== 'string' ||
+      !r.path.startsWith('/') ||
+      r.path.includes('//') ||
+      (r.path !== '/' && r.path.endsWith('/')) ||
+      r.path === '/_baci' ||
+      r.path.startsWith('/_baci/') ||
+      !VALID_STOREFRONT_VIEWS.has(r.view)
     ) {
-      throw new Error(`Invalid storefront route declaration: "${route.path}"`);
+      throw new Error(`Invalid storefront route declaration: "${r.path}"`);
     }
   }
-
   const cspAllowlist = defineCspAllowlist(config.cspAllowlist);
   const sectionMap = new Map<string, AnyDefinedStorefrontSection>();
   for (const sec of config.sections ?? []) {
-    if (sectionMap.has(sec.type)) {
+    if (sectionMap.has(sec.type))
       throw new Error(`Duplicate storefront section type: "${sec.type}"`);
-    }
     sectionMap.set(sec.type, sec);
   }
   const frozenRoutes = Object.freeze(
@@ -119,11 +121,23 @@ export function defineStorefront(
   );
   const NotFoundComponent = config.views?.notFound ?? DefaultNotFoundView;
 
-  function StorefrontRoot(renderProps: StorefrontRenderProps): ReactElement {
-    const matched = matchStorefrontRoute(renderProps.pathname, frozenRoutes);
+  function StorefrontRoot(rawProps: StorefrontEntryProps): ReactElement {
+    const renderProps = normalizeEntryProps(rawProps, frozenRoutes);
+    const routePath = renderProps.pathname.split(/[?#]/)[0] || '/';
     const isUpstreamNotFound =
       renderProps.view === 'not_found' ||
-      (renderProps.view === 'product' && renderProps.productDetail === null);
+      (renderProps.view === 'product' &&
+        renderProps.productDetail === null &&
+        !renderProps.snapshotIncomplete);
+    const matched =
+      matchStorefrontRoute(routePath, frozenRoutes) ??
+      (!isUpstreamNotFound && renderProps.view === 'product'
+        ? matchCategorizedStorefrontProductAlias(
+            routePath,
+            frozenRoutes,
+            renderProps.productDetail?.slug
+          )
+        : null);
     const candidateView: StorefrontViewKind =
       isUpstreamNotFound || !matched ? 'not_found' : matched.view;
     const hasHomeSectionFallback =
@@ -146,29 +160,26 @@ export function defineStorefront(
       content = <NotFoundComponent {...viewProps} />;
     } else {
       const ViewComponent = config.views?.[effectiveView];
-      if (ViewComponent) {
-        content = <ViewComponent {...viewProps} />;
-      } else {
-        content = (
-          <main data-baci-view="home">
-            {(config.defaultHomeLayout ?? []).map((instance) => {
-              const sectionDef = sectionMap.get(instance.type);
-              if (!sectionDef) return null;
-              return (
-                <Fragment key={instance.id}>
-                  {sectionDef.render(
-                    instance.settings,
-                    renderProps.merchantSlug,
-                    renderProps.pathname
-                  )}
-                </Fragment>
-              );
-            })}
-          </main>
-        );
-      }
+      content = ViewComponent ? (
+        <ViewComponent {...viewProps} />
+      ) : (
+        <main data-baci-view="home">
+          {(config.defaultHomeLayout ?? []).map((instance) => {
+            const sectionDef = sectionMap.get(instance.type);
+            if (!sectionDef) return null;
+            return (
+              <Fragment key={instance.id}>
+                {sectionDef.render(
+                  instance.settings,
+                  renderProps.merchantSlug,
+                  renderProps.pathname
+                )}
+              </Fragment>
+            );
+          })}
+        </main>
+      );
     }
-
     if (config.Shell) {
       const ShellComponent = config.Shell;
       return (
@@ -182,18 +193,15 @@ export function defineStorefront(
     }
     return content;
   }
-
-  const metadata: DefinedStorefrontMetadata = Object.freeze({
-    routes: frozenRoutes,
-    cspAllowlist: Object.freeze({
-      scriptOrigins: Object.freeze([...cspAllowlist.scriptOrigins]),
-      connectOrigins: Object.freeze([...cspAllowlist.connectOrigins]),
-      imgOrigins: Object.freeze([...cspAllowlist.imgOrigins]),
-    }),
-    sectionTypes: Object.freeze(Array.from(sectionMap.keys())),
-  });
-
   return Object.assign(StorefrontRoot, {
-    storefrontManifest: metadata,
+    storefrontManifest: Object.freeze({
+      routes: frozenRoutes,
+      cspAllowlist: Object.freeze({
+        scriptOrigins: Object.freeze([...cspAllowlist.scriptOrigins]),
+        connectOrigins: Object.freeze([...cspAllowlist.connectOrigins]),
+        imgOrigins: Object.freeze([...cspAllowlist.imgOrigins]),
+      }),
+      sectionTypes: Object.freeze(Array.from(sectionMap.keys())),
+    }) satisfies DefinedStorefrontMetadata,
   });
 }

@@ -82,7 +82,7 @@ describe('ImeiCheckerTierSelector', () => {
 
     const radios = screen.getAllByRole('radio');
     const blacklistRadio = radios.find((radio) =>
-      radio.getAttribute('aria-label')?.startsWith('Stolen Check')
+      radio.getAttribute('aria-label')?.startsWith('IMEI Blacklist Check')
     );
     expect(blacklistRadio?.getAttribute('aria-checked')).toBe('true');
   });
@@ -203,8 +203,8 @@ function KeyboardPicker() {
 describe('service picker accessibility regressions', () => {
   it('uses one tab stop and arrow keys move focus and selection with wrapping', () => {
     render(<KeyboardPicker />);
-    const first = screen.getByRole('radio', { name: /quick id/i });
-    const next = screen.getByRole('radio', { name: /stolen check/i });
+    const first = screen.getByRole('radio', { name: /phone model check/i });
+    const next = screen.getByRole('radio', { name: /imei blacklist check/i });
     const last = screen.getByRole('radio', { name: /full report/i });
     expect(first.tabIndex).toBe(0);
     expect(next.tabIndex).toBe(-1);
@@ -280,7 +280,7 @@ it('keeps focus and the chosen alternative when its comparison closes', () => {
     name: 'Compare options for Device details',
   });
   fireEvent.click(disclosure);
-  const first = screen.getByRole('radio', { name: /quick id/i });
+  const first = screen.getByRole('radio', { name: /phone model check/i });
   first.focus();
   fireEvent.keyDown(first, { key: 'ArrowRight' });
   const alternative = screen.getByRole('radio', { name: /apple basic info/i });
@@ -292,7 +292,7 @@ it('keeps focus and the chosen alternative when its comparison closes', () => {
       .getByRole('radio', { name: /apple basic info/i })
       .getAttribute('aria-checked')
   ).toBe('true');
-  expect(screen.queryByRole('radio', { name: /quick id/i })).toBeNull();
+  expect(screen.queryByRole('radio', { name: /phone model check/i })).toBeNull();
 });
 
 it('walks every alternative in order across successive arrow presses', () => {
@@ -300,7 +300,7 @@ it('walks every alternative in order across successive arrow presses', () => {
   fireEvent.click(
     screen.getByRole('button', { name: 'Compare options for Device details' })
   );
-  const first = screen.getByRole('radio', { name: /quick id/i });
+  const first = screen.getByRole('radio', { name: /phone model check/i });
   first.focus();
   fireEvent.keyDown(first, { key: 'ArrowRight' });
   const second = screen.getByRole('radio', { name: /apple basic info/i });
@@ -313,5 +313,5 @@ it('walks every alternative in order across successive arrow presses', () => {
       .getAllByRole('radio')
       .slice(0, 3)
       .map((e) => e.getAttribute('aria-label')?.split(',')[0])
-  ).toEqual(['Quick ID', 'Apple Basic Info', 'Serial Info']);
+  ).toEqual(['Phone Model Check', 'Apple Basic Info', 'Serial Info']);
 });

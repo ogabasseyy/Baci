@@ -101,6 +101,9 @@ jest.mock('@/stores/ui-store', () => ({
 jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: jest.fn(() => 'light'),
 }));
+jest.mock('@/hooks/use-santa-holiday', () => ({
+  useSantaHoliday: () => ({ phase: 'off', showSavingsBanner: false }),
+}));
 
 // Mock expo-router usePathname
 const mockUsePathname = jest.fn(() => '/');
@@ -258,18 +261,6 @@ describe('ChatWidget', () => {
         name: 'Open chat assistant. Drag to move.',
       })
     ).toBeTruthy();
-  });
-
-  it('renders santa head image when santaMode is true', () => {
-    render(<ChatWidget santaMode={true} />);
-
-    expect(screen.getByTestId('santa-head-fab')).toBeTruthy();
-  });
-
-  it('does not render santa head image when santaMode is false', () => {
-    render(<ChatWidget santaMode={false} />);
-
-    expect(screen.queryByTestId('santa-head-fab')).toBeNull();
   });
 
   it('returns null when chatbot is dismissed', () => {

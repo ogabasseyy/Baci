@@ -1,0 +1,249 @@
+.oga-about {
+  --about-paper: var(--store-background);
+  --about-card: var(--store-surface, var(--store-background));
+  --about-soft: var(--store-secondary, var(--store-background));
+  --about-ink: var(--store-background-text, var(--store-foreground));
+  --about-muted: color-mix(in srgb, var(--about-ink) 76%, var(--about-paper));
+  --about-line: var(--store-border, color-mix(in srgb, var(--about-ink) 16%, var(--about-paper)));
+  --about-red: var(--store-accent, var(--store-primary));
+  --about-red-soft: color-mix(in srgb, var(--about-red) 12%, var(--about-paper));
+  --about-green: light-dark(#25634e, #a3ddbe);
+  --about-green-soft: color-mix(in srgb, var(--about-green) 14%, var(--about-paper));
+  background: var(--about-paper);
+  color: var(--about-ink);
+  padding-bottom: clamp(3rem, 6vw, 6rem);
+  overflow-wrap: anywhere;
+}
+
+.oga-about-wrap {
+  width: 100%;
+  max-width: 1400px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 2.5rem);
+}
+
+.oga-about-hero {
+  padding-block: clamp(2.5rem, 6vw, 6rem);
+  background: var(--about-soft);
+  border-bottom: 1px solid var(--about-line);
+}
+
+.oga-about-eyebrow {
+  color: var(--about-red);
+  font-size: 0.8125rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.oga-about h1 {
+  max-width: 16ch;
+  margin-block: 0.75rem 1rem;
+  font-size: clamp(2.5rem, 6vw, 5.5rem);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.oga-about-intro,
+.oga-about-copy {
+  color: var(--about-muted);
+  line-height: 1.65;
+}
+
+.oga-about-intro {
+  max-width: 52ch;
+  font-size: clamp(1rem, 2vw, 1.25rem);
+}
+
+.oga-about-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  margin-block: clamp(1.25rem, 3vw, 2.5rem) 0;
+  border: 1px solid var(--about-line);
+  border-radius: 1.5rem;
+  background: var(--about-line);
+}
+
+.oga-about-stats > div {
+  display: grid;
+  padding: clamp(1rem, 3vw, 2rem);
+  min-width: 0;
+  background: var(--about-card);
+}
+
+.oga-about-stats svg {
+  color: var(--about-red);
+}
+
+.oga-about-stats dt {
+  grid-row: 3;
+  color: var(--about-muted);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.oga-about-stats dd {
+  margin: 0.625rem 0 0.25rem;
+  font-size: clamp(1.875rem, 4vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+
+.oga-about-story,
+.oga-about-values,
+.oga-about-cta {
+  margin-top: clamp(2.75rem, 6vw, 5.5rem);
+}
+
+.oga-about-story {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 4.25rem);
+}
+
+.oga-about h2 {
+  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  margin-bottom: 0.875rem;
+}
+
+.oga-about-checks {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.375rem;
+  font-weight: 650;
+}
+
+.oga-about-checks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+
+.oga-about-checks svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--about-green);
+}
+
+.oga-about-values > ul {
+  display: grid;
+  gap: 0.875rem;
+  margin-top: 1.375rem;
+}
+
+.oga-about-values li {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--about-line);
+  border-radius: 1.5rem;
+  background: var(--about-card);
+}
+
+.oga-about-value-icon {
+  display: grid;
+  width: 2.875rem;
+  height: 2.875rem;
+  place-items: center;
+  margin-bottom: 1rem;
+  border-radius: 0.875rem;
+  background: var(--about-red-soft);
+  color: var(--about-red);
+}
+
+.oga-about-value-icon[data-tone="green"] {
+  background: var(--about-green-soft);
+  color: var(--about-green);
+}
+
+.oga-about-values h3 {
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.oga-about-values li p,
+.oga-about-cta p {
+  color: var(--about-muted);
+  line-height: 1.55;
+}
+
+.oga-about-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(1.25rem, 4vw, 3.25rem);
+  border: 1px solid var(--about-line);
+  border-radius: 1.5rem;
+  background: var(--about-soft);
+}
+
+.oga-about-cta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.5rem 1.125rem;
+  border-radius: 999px;
+  background: var(--store-primary);
+  color: var(--store-primary-text);
+  font-weight: 750;
+}
+
+.oga-about-cta a:hover {
+  filter: brightness(0.92);
+}
+
+.oga-about a:focus-visible {
+  outline: 2px solid var(--about-red);
+  outline-offset: 4px;
+}
+
+@media (min-width: 48rem) {
+  .oga-about-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .oga-about-story {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+
+  .oga-about-values > ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.oga-about-purpose {
+  display: grid;
+  gap: 0.875rem;
+  margin-top: clamp(2.75rem, 6vw, 5.5rem);
+}
+
+.oga-about-purpose section {
+  padding: clamp(1.25rem, 4vw, 2.75rem);
+  border: 1px solid var(--about-line);
+  border-radius: 1.5rem;
+  background: var(--about-card);
+}
+
+.oga-about-purpose section[aria-labelledby="oga-about-vision"] {
+  background: var(--about-green-soft);
+}
+
+.oga-about-purpose h2 {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+}
+
+@media (min-width: 48rem) {
+  .oga-about-purpose {
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  }
+}

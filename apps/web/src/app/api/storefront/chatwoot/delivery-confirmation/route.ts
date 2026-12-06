@@ -3,8 +3,8 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
 import { sanitizePromptInput } from '@/ai/provider';
 import {
+  buildOgabasseyOpenAIProviderOptions,
   getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
 import { fetchGoogleAutocomplete } from '@/app/api/places/google-autocomplete';
 import { readCartJsonBody } from '@/lib/cart/request-context';
@@ -79,7 +79,11 @@ export async function POST(request: NextRequest) {
     if (!provider) return result('unclear', 503);
     const modelOptions = {
       chain: [provider],
-      providerOptions: { openai: OGABASSEY_MODEL_PROVIDER_OPTIONS.openai },
+      providerOptions: {
+        openai: buildOgabasseyOpenAIProviderOptions({
+          promptCacheKey: `ekaette:delivery-confirm:v1:${parsed.data.action}`,
+        }),
+      },
       maxOutputTokens: 240,
       overallTimeoutMs: 8_000,
       abortSignal: request.signal,

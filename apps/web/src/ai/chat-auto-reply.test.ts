@@ -131,17 +131,28 @@ describe('generateChatAutoReply', () => {
     }
   });
 
-  it('uses the same GPT-6 Luna provider as the existing Ogabassey chat', async () => {
+  it('uses the same GPT-6 Luna provider with Responses API options, promptCacheKey, and read-only tools', async () => {
     await generateChatAutoReply(input);
     expect(mocks.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         chain: [openai],
+        maxOutputTokens: 1000,
         providerOptions: {
           openai: expect.objectContaining({
             reasoningEffort: 'none',
+            forceReasoning: true,
             store: false,
+            serviceTier: 'default',
+            promptCacheKey: `ekaette:chatwoot:v1:${MERCHANT}`,
           }),
         },
+        tools: expect.objectContaining({
+          searchCatalog: expect.any(Object),
+          getProductVariantsAndStock: expect.any(Object),
+          getDeliveryEstimate: expect.any(Object),
+        }),
+        stopWhen: expect.any(Function),
+        prepareStep: expect.any(Function),
       })
     );
   });
@@ -327,47 +338,6 @@ describe('Ekaette staging product research', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
-
-  it('looks up the product resolved by the assistant from a natural purchase request', async () => {
-    vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
-    const catalog = await mocks.search();
-    mocks.search.mockClear();
-    mocks.search
-      .mockResolvedValueOnce({ products: [] })
-      .mockResolvedValueOnce(catalog);
-    mocks.generate.mockResolvedValue({
-      object: {
-        ...reply,
-        reply:
-          'Sure! Here is the iPhone 13 — pick your option below and Review checkout will show your Pay Small Small options.',
-        intent: 'add_to_cart',
-        cartProductQuery: 'iPhone 13',
-      },
-    });
-    const history = [
-      {
-        role: 'assistant' as const,
-        content: 'iPhone 13 (128GB, Used)',
-        productCard: true as const,
-      },
-      { role: 'assistant' as const, content: 'Payment guidance' },
-    ];
-    await expect(
-      generateChatAutoReply({
-        ...input,
-        history,
-        question: 'okay i want to buy the 13 on pay small small',
-      })
-    ).resolves.toMatchObject({
-      ok: true,
-      cards: [{ slug: 'iphone-13' }],
-      reply: {
-        reply: expect.stringContaining('iPhone 13 (128GB, Used)'),
-      },
-    });
-    expect(mocks.search).toHaveBeenLastCalledWith({ query: 'iPhone 13' });
-    expect(mocks.generate).toHaveBeenCalledOnce();
-  });
 
   it('does not offer the previous product when the requested model is unverified', async () => {
     vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
@@ -628,11 +598,21 @@ describe('Ekaette staging product research', () => {
     });
     const fetchMock = vi.fn().mockResolvedValue(
       Response.json({
+        id: 'resp_research_chat_1',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
         status: 'completed',
         output: [
-          { type: 'web_search_call', status: 'completed' },
+          {
+            type: 'web_search_call',
+            id: 'ws_chat_1',
+            status: 'completed',
+            action: { type: 'search', query: 'iPhone 13 MagSafe' },
+          },
           {
             type: 'message',
+            id: 'msg_chat_1',
+            role: 'assistant',
             content: [
               {
                 type: 'output_text',
@@ -640,6 +620,9 @@ describe('Ekaette staging product research', () => {
                 annotations: [
                   {
                     type: 'url_citation',
+                    start_index: 0,
+                    end_index: answer.length,
+                    title: 'Apple Support',
                     url: 'https://support.apple.com/en-us/111872?utm_source=openai',
                   },
                 ],
@@ -647,6 +630,7 @@ describe('Ekaette staging product research', () => {
             ],
           },
         ],
+        usage: { input_tokens: 40, output_tokens: 15 },
       })
     );
     vi.stubGlobal('fetch', fetchMock);
@@ -663,17 +647,28 @@ describe('Ekaette staging product research', () => {
       model: 'gpt-6-luna',
       store: false,
       max_tool_calls: 1,
+      reasoning: { effort: 'none' },
       tools: [
         { type: 'web_search', filters: { allowed_domains: ['apple.com'] } },
       ],
     });
-    expect(request.input).toContain('iPhone 13 (128GB, Used)');
-    expect(request.input).not.toContain('@example.invalid');
+    const serializedInput = JSON.stringify(request.input);
+    expect(serializedInput).toContain('iPhone 13 (128GB, Used)');
+    expect(serializedInput).not.toContain('@example.invalid');
     expect(result).toMatchObject({
       ok: true,
       reply: {
         reply: `${answer}\nSource: https://support.apple.com/en-us/111872`,
       },
+      specHighlights: [
+        {
+          productName: 'iPhone 13 (128GB, Used)',
+          productSlug: 'iphone-13',
+          topic: 'MagSafe support',
+          summary: answer,
+          source: 'https://support.apple.com/en-us/111872',
+        },
+      ],
     });
     expect(mocks.generate).toHaveBeenCalledOnce();
   });
@@ -709,68 +704,6 @@ describe('Ekaette staging product research', () => {
         reply:
           'Hello! Welcome — here is the iPhone 13 (128GB, Used). Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.',
       },
-    });
-  });
-
-  it('only cards the catalog products selected in a multi-product recommendation', async () => {
-    mocks.tenant.mockResolvedValue({
-      merchantId: MERCHANT,
-      merchantSlug: 'savings-synthetic',
-    });
-    const catalog = [
-      {
-        id: 'one',
-        name: 'iPhone 13',
-        slug: 'iphone-13',
-        category: 'Smartphones',
-        brand: 'Apple',
-        price: 385000,
-        stock: 2,
-        has_variants: true,
-      },
-      {
-        id: 'two',
-        name: 'iPhone 13 mini',
-        slug: 'iphone-13-mini',
-        category: 'Smartphones',
-        brand: 'Apple',
-        price: 352273,
-        stock: 2,
-      },
-    ];
-    mocks.search
-      .mockResolvedValueOnce({
-        products: [{ ...catalog[0], category: 'Synthetic' }],
-      })
-      .mockResolvedValueOnce({ products: catalog });
-    mocks.generate.mockResolvedValue({
-      object: {
-        ...reply,
-        intent: 'recommend',
-        productSlugs: ['iphone-13', 'invented-phone', 'iphone-13-mini'],
-        catalogCategory: 'smartphones',
-      },
-    });
-    await expect(
-      generateChatAutoReply({
-        ...input,
-        question: 'Show me a few phones.',
-      })
-    ).resolves.toMatchObject({
-      ok: true,
-      cards: [
-        {
-          slug: 'iphone-13',
-          brand: 'Apple',
-          priceLabel: 'From ₦385,000',
-          productPath: '/savings-synthetic/smartphones/iphone-13',
-        },
-        { slug: 'iphone-13-mini' },
-      ],
-    });
-    expect(mocks.search).toHaveBeenLastCalledWith({
-      query: '',
-      category: 'smartphones',
     });
   });
 

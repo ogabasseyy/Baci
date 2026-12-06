@@ -22,6 +22,7 @@ const { buildSentryExpoConfiguration } = require('./sentry-expo-config.js');
 const {
   isSentryConfigurationRequired,
 } = require('./sentry-required-environment.js');
+const { resolveStorefrontRuntimes } = require('./storefront-runtime.js');
 const tiktokConstants = require('./tiktok-constants.js');
 
 const {
@@ -36,7 +37,6 @@ const parsedAndroidVersionCode =
     : Number(rawAndroidVersionCode);
 let androidVersionCode;
 const appVersion = '2.0.1';
-const androidRuntimeVersion = `${appVersion}-android-sdk58-rn0880-splashmotion1`;
 const DEFAULT_ANDROID_VERSION_CODE = 741;
 
 if (parsedAndroidVersionCode !== undefined) {
@@ -85,7 +85,11 @@ if (rawIosAppVersion !== undefined && rawIosAppVersion.trim().length > 0) {
 }
 
 const iosAppVersion = _iosAppVersion ?? appVersion;
-const runtimeVersion = `${iosAppVersion}-ios-sdk58-rn0880-splashmotion1`;
+const { runtimeVersion, androidRuntimeVersion } = resolveStorefrontRuntimes(
+  appVersion,
+  iosAppVersion,
+  iosBuildNumber
+);
 const tiktokIosAppStoreId =
   process.env.STOREFRONT_TIKTOK_APP_STORE_ID?.trim() ||
   DEFAULT_STOREFRONT_TIKTOK_IOS_APP_STORE_ID;
@@ -206,6 +210,9 @@ const buildStorefrontConfig = ({ config }) => ({
     supportsTablet: true,
     bundleIdentifier: 'com.ogabassey.app',
     buildNumber: iosBuildNumber ?? '9',
+    entitlements: {
+      'com.apple.developer.devicecheck.appattest-environment': 'production',
+    },
     associatedDomains: [
       'applinks:ogabassey.com',
       'applinks:ogabassey.usebaci.com',

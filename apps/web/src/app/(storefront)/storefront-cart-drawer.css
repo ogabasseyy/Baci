@@ -1,5 +1,4 @@
-/* Loaded by the storefront route layout. Deferred component CSS chunks can be
-   removed on navigation or hot updates; cart actions must remain styled. */
+/* Loaded with the client-side drawer when it opens, including its nested dialogs. */
 @import "tailwindcss" source(none);
 @import "./storefront-foundation.css";
 

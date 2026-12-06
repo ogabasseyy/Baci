@@ -10,6 +10,7 @@ import { hasBlogAuthorPage } from '@/lib/blog-authors';
 import { getBlogPostRedirect } from '@/lib/blog-post-redirects';
 import { isTecnoSponsoredBlogUrl } from '@/lib/posthog/is-tecno-sponsored-blog-url';
 import { getRequestLocale } from '@/lib/request-locale';
+import { resolveBlogReadingTimeMinutes } from '@/lib/resolve-blog-reading-time';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
 import { generateSlug } from '@/lib/seo-utils';
@@ -20,6 +21,7 @@ import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isDomainIdentifier } from '@/lib/validation';
 import { StorefrontRouteNotFoundContent } from '../../../storefront-route-not-found-content';
+import { isOgabasseyBlogStaticTenant } from '../blog-category-routing';
 import { getBlogStorefrontPathPrefix } from '../blog-storefront-path-prefix';
 import { BlogPostBody } from './BlogPostBody';
 import { BlogPostBodyFallback } from './BlogPostBodyFallback';
@@ -226,6 +228,7 @@ async function renderBlogPostContent({
           postUrl={postUrl}
           post={{
             author_bio: post.author_bio,
+            category: post.category,
             id: post.id,
             slug: post.slug,
             tags: post.tags,
@@ -257,6 +260,7 @@ async function renderBlogPostContent({
     <BlogPostShell
       beforeChrome={beforeChrome}
       blogHref={`${basePath}/blog`}
+      editorialTheme={isOgabasseyBlogStaticTenant(merchant.slug)}
       header={{
         author_bio: post.author_bio,
         author_name: post.author_name,
@@ -265,7 +269,11 @@ async function renderBlogPostContent({
         category: post.category,
         locale,
         published_at: post.published_at,
-        reading_time_minutes: post.reading_time_minutes,
+        reading_time_minutes: resolveBlogReadingTimeMinutes({
+          content,
+          reading_time_minutes: post.reading_time_minutes,
+          word_count: post.word_count,
+        }),
         title: post.title,
       }}
       hero={{

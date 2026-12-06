@@ -41,24 +41,55 @@ it('does not read an order when the workflow is not owned', async () => {
   expect((await GET(request())).status).toBe(404);
   expect(mocks.from).toHaveBeenCalledTimes(1);
 });
-it('scopes the order to its workflow and excludes pickup addresses', async () => {
+it.each([
+  'pickup',
+  'pickup_station',
+  'airport',
+])('scopes the order and excludes %s addresses', async (method) => {
   const workflow = query({
     order_id: 'order',
     merchant_id: 'merchant',
     customer_id: 'customer',
   });
   const order = query({
-    delivery_method: 'pickup_station',
+    delivery_method: method,
+    airport_type: method === 'airport' ? 'pickup' : null,
     shipping_address: { address: 'Merchant office' },
   });
   mocks.from.mockReturnValueOnce(workflow).mockReturnValueOnce(order);
   const response = await GET(request());
-  expect(await response.json()).toEqual({ address: {}, source: 'checkout' });
+  expect(await response.json()).toEqual({
+    address: {},
+    source: 'checkout',
+    pickup: true,
+  });
   expect(order.eq.mock.calls).toEqual([
     ['id', 'order'],
     ['merchant_id', 'merchant'],
     ['customer_id', 'customer'],
   ]);
+});
+
+it.each([
+  'delivery',
+  null,
+])('uses neutral address copy for airport fulfillment with subtype %s', async (airportType) => {
+  mocks.from
+    .mockReturnValueOnce(
+      query({ order_id: 'o', merchant_id: 'm', customer_id: 'c' })
+    )
+    .mockReturnValueOnce(
+      query({
+        delivery_method: 'airport',
+        airport_type: airportType,
+        shipping_address: { address: 'Airport Delivery' },
+      })
+    );
+  expect(await (await GET(request())).json()).toEqual({
+    address: {},
+    source: 'checkout',
+    pickup: false,
+  });
 });
 it('only returns a safe editable address projection for door delivery', async () => {
   mocks.from

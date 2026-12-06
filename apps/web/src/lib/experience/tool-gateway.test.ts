@@ -134,3 +134,35 @@ it('returns a safe execution error', async () => {
   expect(r.status).toBe(500);
   expect(await r.text()).not.toContain('private');
 });
+it('admits >100 KiB begin_experience_upload manifests within the 8 MiB source wire budget', async () => {
+  const f = fixture(['storefront.read', 'storefront.write']);
+  const largeSource = `export default () => <main>${'a'.repeat(110_000)}</main>;`;
+  const { createHash } = await import('node:crypto');
+  const digest = createHash('sha256').update(largeSource).digest('hex');
+  const r = await f.gateway(
+    request(
+      JSON.stringify({
+        storefrontId: id,
+        manifest: {
+          format: 'baci.experience/v2',
+          runtime: 'react-browser-sandbox/v1',
+          sdkVersion: 'commerce-bridge/v1',
+          entry: 'App.tsx',
+          files: [{ path: 'App.tsx', content: largeSource }],
+          packages: [],
+          routes: [{ path: '/', view: 'home' }],
+          assets: [],
+          capabilities: ['catalog.read'],
+        },
+        files: {
+          files: [
+            { path: 'App.tsx', bytes: Buffer.byteLength(largeSource), digest },
+          ],
+        },
+      })
+    ),
+    'begin_experience_upload'
+  );
+  expect(r.status).toBe(200);
+  expect(f.execute).toHaveBeenCalledTimes(1);
+});

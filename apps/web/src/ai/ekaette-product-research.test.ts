@@ -79,11 +79,21 @@ describe('researchEkaetteProduct', () => {
   it('returns a grounded reply with a sanitized manufacturer source URL', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
+        id: 'resp_research_1',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
         status: 'completed',
         output: [
-          { type: 'web_search_call', status: 'completed' },
+          {
+            type: 'web_search_call',
+            id: 'ws_1',
+            status: 'completed',
+            action: { type: 'search', query: 'iPhone 13 MagSafe' },
+          },
           {
             type: 'message',
+            id: 'msg_1',
+            role: 'assistant',
             content: [
               {
                 type: 'output_text',
@@ -91,39 +101,74 @@ describe('researchEkaetteProduct', () => {
                 annotations: [
                   {
                     type: 'url_citation',
-                    url: 'https://support.apple.com/en-us/111872?utm_source=test#top',
+                    start_index: 0,
+                    end_index: 54,
+                    title: 'iPhone 13 Tech Specs',
+                    url: 'https://support.apple.com/en-us/111872—specs?utm_source=test#top',
                   },
                 ],
               },
             ],
           },
         ],
+        usage: { input_tokens: 40, output_tokens: 20 },
       })
     );
 
     const result = await researchEkaetteProduct({
-      model: 'gpt-4.1-mini',
+      model: 'gpt-6-luna',
       topic: 'MagSafe support',
       product: makeProduct(),
     });
 
     expect(result).toEqual({
       reply:
-        'iPhone 13 supports MagSafe wireless charging up to 15W.\nSource: https://support.apple.com/en-us/111872',
+        'iPhone 13 supports MagSafe wireless charging up to 15W.\nSource: https://support.apple.com/en-us/111872%E2%80%94specs',
       confidence: 0.9,
       needsHuman: false,
       intent: 'details',
     });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('https://api.openai.com/v1/responses');
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({
+      model: 'gpt-6-luna',
+      store: false,
+      max_tool_calls: 1,
+      reasoning: { effort: 'none' },
+      service_tier: 'default',
+      prompt_cache_key: 'ekaette:product-research:v1',
+      tools: [
+        { type: 'web_search', filters: { allowed_domains: ['apple.com'] } },
+      ],
+    });
+
+    expect(
+      await researchEkaetteProduct({
+        model: 'gpt-6-luna',
+        topic: 'MagSafe support',
+        product: makeProduct({ price: 400000, stock: 0 }),
+      })
+    ).toEqual(result);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('rejects answers whose citations point outside the manufacturer domain', async () => {
+  it.each([
+    'https://random-blog.example.com/iphone-13',
+    'https://www.samsung.com/phone-specs',
+  ])('rejects a citation outside the product’s manufacturer: %s', async (source) => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
+        id: 'resp_research_2',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
         status: 'completed',
         output: [
-          { type: 'web_search_call', status: 'completed' },
+          { type: 'web_search_call', id: 'ws_2', status: 'completed' },
           {
             type: 'message',
+            id: 'msg_2',
+            role: 'assistant',
             content: [
               {
                 type: 'output_text',
@@ -131,13 +176,17 @@ describe('researchEkaetteProduct', () => {
                 annotations: [
                   {
                     type: 'url_citation',
-                    url: 'https://random-blog.example.com/iphone-13',
+                    start_index: 0,
+                    end_index: 22,
+                    title: 'Random Blog',
+                    url: source,
                   },
                 ],
               },
             ],
           },
         ],
+        usage: { input_tokens: 40, output_tokens: 20 },
       })
     );
 
@@ -148,6 +197,27 @@ describe('researchEkaetteProduct', () => {
         product: makeProduct(),
       })
     ).toBeNull();
+  });
+
+  it.each([
+    ['Realme', 'realme.com'],
+    ['itel', 'itel-life.com'],
+    ['POCO', 'po.co'],
+    ['Redmi', 'mi.com'],
+  ])('searches the official manufacturer site for %s', async (brand, domain) => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ status: 'completed', output: [] })
+    );
+    await researchEkaetteProduct({
+      model: 'gpt-6-luna',
+      topic: 'camera specifications',
+      product: makeProduct({ brand, name: `${brand} QA example` }),
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[0][1].body)).tools[0].filters
+        .allowed_domains
+    ).toContain(domain);
   });
 
   it('returns null for malformed responses, missing search call, or provider failure', async () => {

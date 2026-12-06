@@ -11,6 +11,78 @@ const confirmBody = {
 };
 
 describe('paid order amendment routes', () => {
+  it.each([
+    [{ method: 'cash' }, { method: 'cash' }],
+    [
+      { method: 'bank_transfer', receiptReference: ' BANK-123456 ' },
+      { method: 'bank_transfer', receiptReference: 'BANK-123456' },
+    ],
+    [
+      { method: 'pos', receiptReference: ' POS-123456 ' },
+      { method: 'pos', receiptReference: 'POS-123456' },
+    ],
+  ])('passes merchant-recorded tender %j to confirmation', async (input, recordedDelta) => {
+    const response = await POST(
+      request({ ...confirmBody, recordedDelta: input }),
+      context
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      'confirm_paid_order_amendment',
+      {
+        p_order_id: id,
+        p_payload: { ...confirmBody, recordedDelta },
+      }
+    );
+  });
+
+  it.each([
+    { recordedDelta: { method: 'pos' } },
+    {
+      recordedDelta: {
+        method: 'bank_transfer',
+        receiptReference: 'invalid ref',
+      },
+    },
+    { recordedDelta: { method: 'cash', receiptReference: 'CASH-1234' } },
+    { recordedDelta: { method: 'cash', amountMinor: 1 } },
+    { recordedDelta: { method: 'cash' }, bankEvidenceId: id },
+    { recordedDelta: { method: 'cash' }, staffTopUp: { method: 'cash' } },
+  ])('rejects invalid or mixed merchant tender input %j', async (input) => {
+    expect(
+      (await POST(request({ ...confirmBody, ...input }), context)).status
+    ).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('passes the POS receipt through to the authenticated confirmation RPC', async () => {
+    const staffTopUp = { method: 'pos', receiptReference: ' POS-123456 ' };
+    expect(
+      (await POST(request({ ...confirmBody, staffTopUp }), context)).status
+    ).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      'confirm_paid_order_amendment',
+      {
+        p_order_id: id,
+        p_payload: {
+          ...confirmBody,
+          staffTopUp: { method: 'pos', receiptReference: 'POS-123456' },
+        },
+      }
+    );
+  });
+
+  it.each([
+    { staffTopUp: { method: 'pos' } },
+    { staffTopUp: { method: 'cash', amountMinor: 1 } },
+    { staffTopUp: { method: 'cash' }, bankEvidenceId: id },
+  ])('rejects invalid staff tender input %j before posting', async (input) => {
+    expect(
+      (await POST(request({ ...confirmBody, ...input }), context)).status
+    ).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it('logs the database code without exposing unexpected RPC messages', async () => {
     mocks.rpc.mockResolvedValueOnce({
       data: null,
@@ -98,6 +170,18 @@ describe('paid order amendment routes', () => {
     expect(await response.json()).toEqual({
       code: 'preview_stale',
       error: 'The order changed. Preview the replacement again.',
+    });
+  });
+
+  it('reports an already-used merchant recording reference as a conflict', async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'P0001', message: 'amendment_delta_receipt_used' },
+    });
+    const response = await POST(request(confirmBody), context);
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      code: 'amendment_delta_receipt_used',
     });
   });
 

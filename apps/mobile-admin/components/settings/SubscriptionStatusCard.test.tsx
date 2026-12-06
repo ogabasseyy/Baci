@@ -141,4 +141,43 @@ describe('SubscriptionStatusCard', () => {
     fireEvent.click(card);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
+
+  it('reads expiry date from the live Baci - Ecommerce Website Builder Pro entitlement', () => {
+    const expirationDate = '2027-01-15T12:00:00.000Z';
+    const expectedDate = new Date(expirationDate).toLocaleDateString(
+      undefined,
+      {
+        day: '2-digit',
+        month: '2-digit',
+        year: '2-digit',
+      }
+    );
+
+    render(
+      <SubscriptionStatusCard
+        colors={colors}
+        customerInfo={
+          {
+            entitlements: {
+              active: {
+                'Baci - Ecommerce Website Builder Pro': {
+                  expirationDate,
+                },
+              },
+            },
+          } as unknown as Parameters<
+            typeof SubscriptionStatusCard
+          >[0]['customerInfo']
+        }
+        isLoading={false}
+        isPro={true}
+        onPress={vi.fn()}
+        shadows={shadows}
+      />
+    );
+
+    expect(
+      screen.getByText(`Active: Valid till ${expectedDate}`)
+    ).toBeInTheDocument();
+  });
 });

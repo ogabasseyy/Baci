@@ -2,7 +2,6 @@ import { act, render, screen } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asRoute } from '@/lib/routes';
-import { BlackFridayCountdown } from './black-friday-countdown';
 import { OgabasseyBlackFridayHomeLink } from './ogabassey-black-friday-home-link';
 import {
   BlackFridayHeroDetails,
@@ -45,47 +44,35 @@ afterEach(() => {
 });
 
 describe('Black Friday storefront page', () => {
-  it('renders the hero and keeps the placeholder below it while offers load', () => {
+  it.each([
+    ['2026-11-30T23:00:00Z', 'Santa starts taking wishes on December 25.'],
+    ['2026-12-24T23:00:00Z', 'Santa is taking Christmas wishes.'],
+    ['2026-12-31T23:00:00Z', 'Santa is taking a break.'],
+  ])('shows the campaign and current wish status while offers load on %s', async (now, wishStatus) => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-26T22:00:00Z'));
+    vi.setSystemTime(new Date(now));
     getBlackFridayProducts.mockReturnValue(new Promise(() => {}));
-    render(<OgabasseyBlackFridayPage pathPrefix="" />);
+    await act(async () => {
+      render(<OgabasseyBlackFridayPage pathPrefix="" />);
+    });
 
-    expect(
-      screen.queryByRole('link', { name: 'Shop the lineup' })
-    ).not.toBeInTheDocument();
+    const offers = screen.getByRole('region', { name: 'Festive offers' });
+    expect(screen.getByRole('heading', { name: 'Santa Season' })).toBeVisible();
+    expect(screen.getByText(wishStatus)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Ask a question' })).toBeVisible();
     expect(getBlackFridayProducts).toHaveBeenCalledOnce();
-    expect(
-      screen.getByRole('region', { name: 'Festive offers' })
-    ).toContainElement(document.getElementById('black-friday-offers'));
-    expect(
-      screen.getByRole('heading', { name: 'Santa is Coming' })
-    ).toBeVisible();
-    expect(screen.getByRole('timer')).toHaveTextContent('01Hours');
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Shop the lineup' })).toBeNull();
     expect(document.querySelector('header img')).toHaveAttribute(
       'src',
       '/african-santa-head.svg'
     );
-    expect(
-      screen.getByRole('region', { name: 'Festive offers' })
-    ).toContainElement(
+    expect(offers).toContainElement(
+      document.getElementById('black-friday-offers')
+    );
+    expect(offers).toContainElement(
       screen.getByRole('status', { name: 'Loading festive offers' })
     );
-  });
-
-  it('reaches launch at midnight in Lagos', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-26T22:59:59Z'));
-    render(<BlackFridayCountdown />);
-
-    expect(screen.getByRole('timer')).toHaveTextContent('01Seconds');
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-    expect(screen.getByRole('timer')).toHaveTextContent(
-      'Festive deals are live.'
-    );
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it.each([
@@ -128,6 +115,7 @@ describe('Black Friday storefront page', () => {
     expect(
       screen.getByRole('link', { name: 'Shop the lineup' })
     ).toHaveAttribute('href', '#black-friday-offers');
+    expect(screen.getByRole('timer')).toBeVisible();
   });
 
   it('keeps the catalog lineup order for an unsupported sort', async () => {
@@ -292,11 +280,13 @@ describe('Black Friday storefront page', () => {
 
   it('shows the browse link for an empty lineup', async () => {
     getBlackFridayProducts.mockReturnValue(Promise.resolve([]));
-    render(await BlackFridayOffers({ pathPrefix: '' }));
+    render(<OgabasseyBlackFridayPage pathPrefix="" />);
 
     expect(
       await screen.findByRole('link', { name: 'Browse all products' })
     ).toHaveAttribute('href', '/products');
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.getByText(/lineup will appear here/i)).toBeVisible();
   });
 
   it('renders the homepage banner and its campaign link without loading the lineup', () => {

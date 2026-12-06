@@ -192,6 +192,7 @@ export function OxygenBankFields({
         type="hidden"
         name="bank_name"
         value={banks.find((b) => b.code === bank)?.name ?? ''}
+        data-ph-block
       />
       {workflowId && banks.length === 0 && !loading && (
         <button type="button" disabled={busy} onClick={() => void loadBanks()}>

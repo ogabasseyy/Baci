@@ -180,7 +180,7 @@ function createSupabaseMock({
   taxSubtotals?: QueryResult;
   user?: { id: string } | null;
 } = {}) {
-  const orderQuery = createQuery(order);
+  const orderQuery = createQuery(structuredClone(order));
   const itemsQuery = createQuery(items);
   const paymentAccountsQuery = createQuery(paymentAccounts);
   const taxQuery = createQuery(taxSubtotals);
@@ -199,7 +199,11 @@ function createSupabaseMock({
       }),
     },
     from,
-    rpc: vi.fn().mockResolvedValue({ data: canViewOrders, error: null }),
+    rpc: vi.fn(async (name: string) => ({
+      data:
+        name === 'read_paid_order_amendment_document' ? null : canViewOrders,
+      error: null,
+    })),
     queries: {
       paymentAccountsQuery,
     },

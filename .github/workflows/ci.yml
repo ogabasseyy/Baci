@@ -465,6 +465,10 @@ jobs:
           SUPABASE_CLI_SHA256: 31ee8a152e9c8c8eddae072c6bc7c9119748a96c8cdaf21a6d31c9ce7e62cc18
           SUPABASE_CLI_VERSION: 2.111.0
         run: bash .github/scripts/install-supabase-replay-toolchain.sh
+      - name: Verify Worker ranking and candidate signatures in PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/18/bin
+        run: pnpm --filter @baci/quiz-room-prototype test:ranking-parity
       # The ~50 s pinned-image download runs while the PostgreSQL suites below run; the
       # "Prepare pinned Supabase database image" step waits for it before the replay needs it.
       - name: Start pinned Supabase database image download
@@ -609,8 +613,8 @@ jobs:
           test -x /usr/lib/postgresql/18/bin/initdb
           test -x /usr/lib/postgresql/18/bin/pg_ctl
           # The suites run on these binaries: fail on a server with older ones instead of testing the wrong release.
-          /usr/lib/postgresql/18/bin/postgres --version | grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$'
-          /usr/lib/postgresql/18/bin/psql --version | grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$'
+          grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/postgres --version)
+          grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/psql --version)
       - name: Run disposable BrilStash suites
         env:
           PGHOST: localhost
@@ -733,6 +737,12 @@ jobs:
       - uses: ./.github/actions/pnpm-install-cached
       - name: Test hoisted patched dependency installation
         run: node --test .github/scripts/pnpm-hoisted-patch-install.test.mjs
+      - name: Test Santa native release holds
+        run: >-
+          node --test
+          .github/scripts/santa-holiday-native-hold-verifier.test.mjs
+          .github/scripts/storefront-release-gate-santa-holiday-callers.test.mjs
+          .github/scripts/storefront-release-gate-santa-classifier.test.mjs
       - name: Run backfill scripts unit tests
         run: pnpm exec vitest run scripts/lib
       - name: Test Migration Version Guard
@@ -782,8 +792,8 @@ jobs:
           fi
           test -x /usr/lib/postgresql/18/bin/initdb
           test -x /usr/lib/postgresql/18/bin/pg_ctl
-          /usr/lib/postgresql/18/bin/postgres --version | grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$'
-          /usr/lib/postgresql/18/bin/psql --version | grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$'
+          grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/postgres --version)
+          grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/psql --version)
           pnpm --filter @baci/web exec vitest run tools/db/piggyvest-legacy
       - name: Test cart quota guard staging and signed PostgREST
         if: needs.changes.outputs.deploy_scripts == 'true'
@@ -797,8 +807,8 @@ jobs:
           fi
           test -x /usr/lib/postgresql/18/bin/initdb
           test -x /usr/lib/postgresql/18/bin/pg_ctl
-          /usr/lib/postgresql/18/bin/postgres --version | grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$'
-          /usr/lib/postgresql/18/bin/psql --version | grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$'
+          grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/postgres --version)
+          grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/psql --version)
           curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 --max-time 120 \
             -o "$RUNNER_TEMP/postgrest.tar.xz" \
             https://github.com/PostgREST/postgrest/releases/download/v16.4/postgrest-v16.4-linux-static-x86-64.tar.xz
@@ -922,10 +932,10 @@ jobs:
         uses: ./.github/actions/storefront-release-tests
       - name: Run Knip Dead Code Check
         if: needs.changes.outputs.web == 'true'
-        # The repository-wide analysis exceeds Node's default ~2 GiB heap.
-        # Scope the larger limit to Knip so other steps retain their defaults.
+        # Repository-wide analysis exceeded 4 GiB on hosted runners.
+        # Keep the larger heap scoped to Knip and preserve full scan coverage.
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm knip
 
 

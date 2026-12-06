@@ -14,6 +14,11 @@ case "$operation" in
     umask 077
     mkdir -p "$GRADLE_RELEASE_HOME"
     chmod 700 "$GRADLE_RELEASE_HOME"
+    cat > "$GRADLE_RELEASE_HOME/gradle.properties" <<'EOF'
+org.gradle.caching=true
+org.gradle.parallel=true
+EOF
+    chmod 600 "$GRADLE_RELEASE_HOME/gradle.properties"
     printf 'GRADLE_USER_HOME=%s\n' "$GRADLE_RELEASE_HOME" >> "$GITHUB_ENV"
     ;;
   configure-ccache)
@@ -162,13 +167,14 @@ case "$operation" in
     echo "ANDROID_STOREFRONT_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
     ;;
   build-native|build)
+    ANDROID_RELEASE_ABIS="${ANDROID_RELEASE_ABIS:-armeabi-v7a,arm64-v8a}"
     if [ "$operation" = build-native ]; then
       # Compile the included source build before the app's packaging budget.
       GRADLE_TASKS=":react-native:packages:react-native:ReactAndroid:assembleRelease :react-native:packages:react-native:ReactAndroid:hermes-engine:assembleRelease"
     else
       GRADLE_TASKS="app:bundleRelease"
     fi
-    GRADLE_ARGS="$GRADLE_TASKS -x lint -x lintVitalAnalyzeRelease -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace"
+    GRADLE_ARGS="$GRADLE_TASKS -PreactNativeArchitectures=$ANDROID_RELEASE_ABIS -x lint -x lintVitalAnalyzeRelease -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace"
     # shellcheck disable=SC2086
     ./gradlew $GRADLE_ARGS
     if [ "$operation" = build-native ] && command -v ccache >/dev/null 2>&1; then
@@ -180,7 +186,7 @@ case "$operation" in
         echo "::error::Expected the release bundle at $release_bundle after app:bundleRelease" >&2
         exit 1
       fi
-      node "$release_script_dir/android-native-library-check.mjs" "$release_bundle"
+      node "$release_script_dir/android-native-library-check.mjs" "$release_bundle" --abis "$ANDROID_RELEASE_ABIS"
     fi
     ;;
   upload-guard)

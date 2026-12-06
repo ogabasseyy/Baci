@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatAutoReply } from '@/schemas/chat-auto-reply';
+import {
+  CHAT_AUTO_REPLY_MAX_LENGTH,
+  type ChatAutoReply,
+} from '@/schemas/chat-auto-reply';
 import {
   CHAT_CART_LIMIT_REPLY,
   CHAT_NARROW_DOWN_NUDGE,
@@ -64,7 +67,7 @@ describe('withNarrowDownNudge', () => {
 
   it('leaves a reply alone when the line would push it past the length limit', () => {
     const long = {
-      reply: 'a'.repeat(950),
+      reply: 'a'.repeat(CHAT_AUTO_REPLY_MAX_LENGTH - 50),
       confidence: 0.9,
       needsHuman: false,
       intent: 'discover' as const,

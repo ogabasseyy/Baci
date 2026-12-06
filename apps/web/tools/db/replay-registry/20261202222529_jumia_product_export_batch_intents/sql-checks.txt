@@ -1,0 +1,2 @@
+supabase/tests/jumia_product_export_batch_intents.sql
+supabase/tests/jumia_product_export_batch_intents_concurrency.sql

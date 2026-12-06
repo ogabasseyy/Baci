@@ -130,20 +130,18 @@ function rememberEnrichedProducts(cache, state, isWorkerAuthoritative = true) {
       brand: typeof r.brand === 'string' ? r.brand : base.brand || '',
       condition: typeof r.condition === 'string' ? r.condition : base.condition || '',
       shortSpecs: typeof r.shortSpecs === 'string' ? r.shortSpecs : base.shortSpecs || '',
+      description: typeof r.description === 'string' ? r.description : base.description || '',
       sku: nextSku,
       categorySlug:
         typeof r.categorySlug === 'string' && (r.categorySlug !== 'catalog' || !base.categorySlug)
           ? r.categorySlug
           : base.categorySlug || '',
       categoryId: nextCatId,
+      categorySlugs: Array.isArray(r.categorySlugs) ? r.categorySlugs : Array.isArray(base.categorySlugs) ? base.categorySlugs.filter((s) => typeof s === 'string' && (!(typeof r.categorySlug === 'string' && r.categorySlug && r.categorySlug !== 'catalog' && base.categorySlug && base.categorySlug.toLowerCase() !== r.categorySlug.toLowerCase()) || s.toLowerCase() !== base.categorySlug.toLowerCase())) : undefined,
+      categoryIds: Array.isArray(r.categoryIds) ? r.categoryIds : Array.isArray(base.categoryIds) ? base.categoryIds.filter((id) => typeof id === 'string' && (!(typeof r.categoryId === 'string' && base.categoryId && base.categoryId !== r.categoryId) || id !== base.categoryId)) : undefined,
       imageUrl: typeof r.imageUrl === 'string' ? r.imageUrl : base.imageUrl || '',
       imageAlt: typeof r.imageAlt === 'string' ? r.imageAlt : base.imageAlt || '',
-      requiresVariant:
-        typeof r.requiresVariant === 'boolean'
-          ? r.requiresVariant
-          : Array.isArray(r.variants)
-            ? mergedVars.length > 0
-            : base.requiresVariant,
+      requiresVariant: typeof r.requiresVariant === 'boolean' ? r.requiresVariant : Array.isArray(r.variants) ? mergedVars.length > 0 : base.requiresVariant,
       variants: mergedVars,
     };
     if (merged.sku) activeSkus.add(merged.sku);
@@ -168,7 +166,7 @@ function rememberEnrichedProducts(cache, state, isWorkerAuthoritative = true) {
   }
 }
 
-function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrichedCache) {
+function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrichedCache, allowCacheWrite = true) {
   const pid = String(p.id || '');
   const pslug = String(p.slug || '');
   const hasExplicitSku = typeof p.sku === 'string';
@@ -183,26 +181,14 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
   const variants = mergeVariantListWithCached(p.variants, cachedVars, basePrice, explicitAvail);
   const avail = explicitAvail !== undefined ? explicitAvail : variants.some((v) => v.available);
   const rawAid = p.image && typeof p.image === 'object' && typeof p.image.assetId === 'string' ? p.image.assetId : '';
-  const isDeclared =
-    Boolean(rawAid) &&
-    typeof ASSETS_MAP === 'object' &&
-    ASSETS_MAP !== null &&
-    Object.prototype.hasOwnProperty.call(ASSETS_MAP, rawAid);
+  const isAssetDeclared = (id) => Boolean(id) && typeof ASSETS_MAP === 'object' && ASSETS_MAP !== null && Object.prototype.hasOwnProperty.call(ASSETS_MAP, id);
   const hasExplicitImgUrl = typeof p.imageUrl === 'string';
   const hasImgUrl = hasExplicitImgUrl && p.imageUrl.length > 0;
-  const aid = isDeclared && hasImgUrl ? '' : rawAid;
-  const selectedAid = hasImgUrl ? aid || \`catalog-product-\${pid || pslug || 'item'}\` : aid;
-  if (hasImgUrl) {
-    if (!(typeof ASSETS_MAP === 'object' && ASSETS_MAP !== null && Object.prototype.hasOwnProperty.call(ASSETS_MAP, selectedAid))) {
-      assetsTarget[selectedAid] = p.imageUrl;
-    }
-  }
-  const resolvedImg =
-    hasExplicitImgUrl
-      ? p.imageUrl
-      : aid && typeof assetsTarget[aid] === 'string'
-        ? assetsTarget[aid]
-        : existing?.imageUrl || '';
+  const aid = isAssetDeclared(rawAid) && hasImgUrl ? '' : rawAid;
+  const candidateCatAid = \`catalog-product-\${pid || pslug || 'item'}\`;
+  const selectedAid = hasImgUrl ? aid || (isAssetDeclared(candidateCatAid) ? \`catalog:product:\${pid || pslug || 'item'}\` : candidateCatAid) : aid;
+  if (hasImgUrl && !isAssetDeclared(selectedAid)) assetsTarget[selectedAid] = p.imageUrl;
+  const resolvedImg = hasExplicitImgUrl ? p.imageUrl : aid && typeof assetsTarget[aid] === 'string' ? assetsTarget[aid] : existing?.imageUrl || '';
   const resolvedImageAlt =
     typeof p.imageAlt === 'string' && p.imageAlt.length > 0
       ? p.imageAlt
@@ -249,20 +235,33 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
     typeof existing?.categorySlug === 'string' && existing.categorySlug.length > 0 && existing.categorySlug !== 'catalog'
       ? existing.categorySlug
       : '';
-  const categorySlug =
-    typeof p.categorySlug === 'string' && p.categorySlug.length > 0 && p.categorySlug !== 'catalog'
-      ? p.categorySlug
-      : derivedCanonCat || cachedCat || fallbackCategory || 'catalog';
+  const hasExplicitCatSlug = typeof p.categorySlug === 'string' && p.categorySlug.length > 0 && p.categorySlug !== 'catalog';
+  const categorySlug = hasExplicitCatSlug ? p.categorySlug : derivedCanonCat || cachedCat || fallbackCategory || 'catalog';
+  const stalePrimSlug = hasExplicitCatSlug && cachedCat && cachedCat.toLowerCase() !== p.categorySlug.toLowerCase() ? cachedCat.toLowerCase() : '';
   const hasExplicitCatId = typeof p.categoryId === 'string';
-  const categoryId = hasExplicitCatId ? p.categoryId : existing?.categoryId || '';
+  const prevCatId = typeof existing?.categoryId === 'string' ? existing.categoryId : '';
+  const categoryId = hasExplicitCatId ? p.categoryId : prevCatId;
+  const stalePrimId = hasExplicitCatId && prevCatId && prevCatId !== p.categoryId ? prevCatId : '';
+  const rawCatSlugs = Array.isArray(p.categorySlugs) ? p.categorySlugs : Array.isArray(existing?.categorySlugs) ? existing.categorySlugs.filter((s) => typeof s === 'string' && s.toLowerCase() !== stalePrimSlug) : [];
+  const categorySlugs = Array.from(new Set([...(categorySlug && categorySlug !== 'catalog' ? [categorySlug] : []), ...rawCatSlugs.filter((s) => typeof s === 'string' && s && s !== 'catalog')]));
+  const rawCatIds = Array.isArray(p.categoryIds) ? p.categoryIds : Array.isArray(existing?.categoryIds) ? existing.categoryIds.filter((id) => typeof id === 'string' && id !== stalePrimId) : [];
+  const categoryIds = Array.from(new Set([...(categoryId ? [categoryId] : []), ...rawCatIds.filter((id) => typeof id === 'string' && id)]));
   const resolvedSku = hasExplicitSku ? psku : existing?.sku || '';
-  if (existing) {
+  if (existing && allowCacheWrite !== false) {
     if (hasExplicitSku && !psku && existing.sku) {
       if (enrichedCache?.get('sku:' + existing.sku) === existing) enrichedCache.delete('sku:' + existing.sku);
       existing.sku = '';
     }
-    if (hasExplicitCatId && !p.categoryId) existing.categoryId = '';
+    if (stalePrimId) {
+      existing.categoryId = p.categoryId;
+      existing.categoryIds = categoryIds;
+    }
+    if (stalePrimSlug) {
+      existing.categorySlug = p.categorySlug;
+      existing.categorySlugs = categorySlugs;
+    }
   }
+  const resolvedDesc = typeof p.description === 'string' ? p.description : existing?.description || '';
   return {
     id: pid,
     slug: pslug,
@@ -270,6 +269,8 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
     name: String(p.name || ''),
     categorySlug,
     ...(categoryId ? { categoryId } : {}),
+    ...(categorySlugs.length > 0 ? { categorySlugs } : {}),
+    ...(categoryIds.length > 0 ? { categoryIds } : {}),
     brand: typeof p.brand === 'string' ? p.brand : existing?.brand || '',
     condition: typeof p.condition === 'string' ? p.condition : existing?.condition || '',
     price: basePrice,
@@ -280,15 +281,9 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
     imageUrl: resolvedImg,
     imageAlt: resolvedImageAlt,
     shortSpecs: typeof p.shortSpecs === 'string' ? p.shortSpecs : existing?.shortSpecs || '',
+    ...(resolvedDesc ? { description: resolvedDesc } : {}),
     ...(typeof p.canonicalPath === 'string' ? { canonicalPath: p.canonicalPath } : {}),
-    requiresVariant:
-      typeof p.requiresVariant === 'boolean'
-        ? p.requiresVariant
-        : typeof p.has_variants === 'boolean'
-          ? p.has_variants
-          : Array.isArray(p.variants)
-            ? variants.length > 0
-            : Boolean(existing?.requiresVariant),
+    requiresVariant: typeof p.requiresVariant === 'boolean' ? p.requiresVariant : typeof p.has_variants === 'boolean' ? p.has_variants : Array.isArray(p.variants) ? variants.length > 0 : Boolean(existing?.requiresVariant),
     image: resolvedImage,
     variants,
   };

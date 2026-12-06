@@ -1,49 +1,48 @@
 import 'server-only';
 
+import {
+  getEkaetteManufacturerDomain,
+  isEkaetteManufacturerHost,
+} from '@baci/shared/storefront';
+import { generateText } from 'ai';
 import { z } from 'zod';
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import {
+  buildOgabasseyOpenAIProviderOptions,
+  createOgabasseyOpenAIProvider,
+} from '@/app/api/chat/ogabassey-model-providers';
 import type {
   ChatAutoReply,
   ekaetteSpecTopics,
 } from '@/schemas/chat-auto-reply';
 
-const MANUFACTURERS = new Map([
-  ['apple', 'apple.com'],
-  ['samsung', 'samsung.com'],
-  ['google', 'google.com'],
-  ['xiaomi', 'mi.com'],
-  ['lenovo', 'lenovo.com'],
-  ['hp', 'hp.com'],
-  ['dell', 'dell.com'],
-]);
-
 const MODEL_QUALIFIER =
   /^(?: pro| max| plus| ultra| mini| se| lite| fe| air)\b/;
-const responseSchema = z.object({
+
+const completedWebSearchBodySchema = z.object({
   status: z.literal('completed'),
   output: z.array(
     z.object({
       type: z.string(),
       status: z.string().optional(),
-      content: z
-        .array(
-          z.object({
-            type: z.string(),
-            text: z.string().optional(),
-            annotations: z
-              .array(
-                z.object({
-                  type: z.string(),
-                  url: z.string().optional(),
-                })
-              )
-              .optional(),
-          })
-        )
-        .optional(),
     })
   ),
 });
+
+export interface EkaetteProductSpecResult {
+  productName: string;
+  productSlug?: string;
+  topic: (typeof ekaetteSpecTopics)[number];
+  summary: string;
+  source: string;
+}
+
+const SPEC_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SPEC_CACHE_LIMIT = 256;
+const verifiedSpecCache = new Map<
+  string,
+  { spec: EkaetteProductSpecResult; expiresAt: number }
+>();
 
 function normalizedWords(text: string) {
   return ` ${text
@@ -77,7 +76,7 @@ function sourceUrl(raw: string, domain: string) {
     url.username ||
     url.password ||
     url.port ||
-    (url.hostname !== domain && !url.hostname.endsWith(`.${domain}`))
+    !isEkaetteManufacturerHost(url.hostname, domain)
   )
     return null;
   url.search = '';
@@ -85,80 +84,127 @@ function sourceUrl(raw: string, domain: string) {
   return url.href.length <= 240 ? url.href : null;
 }
 
-export async function researchEkaetteProduct(input: {
+function hasCompletedWebSearchCall(rawBody: unknown): boolean {
+  const parsed = completedWebSearchBodySchema.safeParse(rawBody);
+  if (!parsed.success) return false;
+  return parsed.data.output.some(
+    (item) => item.type === 'web_search_call' && item.status === 'completed'
+  );
+}
+
+export async function researchEkaetteProductSpecs(input: {
   model: string;
   topic: (typeof ekaetteSpecTopics)[number];
   product: ChatProductResult;
-}): Promise<ChatAutoReply | null> {
+  abortSignal?: AbortSignal;
+}): Promise<EkaetteProductSpecResult | null> {
   const { product, topic } = input;
-  const domain = MANUFACTURERS.get(product.brand?.toLowerCase() ?? '');
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  const domain = getEkaetteManufacturerDomain(product.brand);
+  const openai = createOgabasseyOpenAIProvider();
   if (
     !domain ||
-    !apiKey ||
+    !openai ||
+    input.abortSignal?.aborted ||
     !/^[\p{L}\p{N} .(),+"'&/-]{1,100}$/u.test(product.name)
-  )
+  ) {
     return null;
+  }
+
+  // Cache public manufacturer facts only. Listing prices and stock are
+  // verified separately on every shopping turn.
+  const cacheKey = JSON.stringify([
+    domain,
+    product.name,
+    product.slug,
+    topic,
+    input.model,
+  ]);
+  const cached = verifiedSpecCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.spec;
+  verifiedSpecCache.delete(cacheKey);
 
   try {
-    // Send only a public catalog label and a fixed topic for technical questions.
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      signal: AbortSignal.timeout(9_000),
-      body: JSON.stringify({
-        model: input.model,
-        input: `Using only official manufacturer documentation, explain ${topic} for the exact product ${JSON.stringify(product.name)} in at most two short sentences. Cite the manufacturer. The listing’s condition is irrelevant to technical specifications. Answer only the technical question. Omit all shopping terms, price, availability, payment, warranty, and delivery. If the source does not confirm the exact model, say so.`,
-        tools: [
-          {
-            type: 'web_search',
-            filters: { allowed_domains: [domain] },
-            search_context_size: 'low',
-          },
-        ],
-        tool_choice: 'required',
-        max_tool_calls: 1,
-        max_output_tokens: 450,
-        store: false,
-      }),
-    });
-    if (!response.ok) return null;
-    const parsed = responseSchema.safeParse(await response.json());
-    if (
-      !parsed.success ||
-      !parsed.data.output.some(
-        (item) => item.type === 'web_search_call' && item.status === 'completed'
-      )
-    )
-      return null;
+    const timeoutSignal = AbortSignal.timeout(9_000);
+    const abortSignal = input.abortSignal
+      ? AbortSignal.any([input.abortSignal, timeoutSignal])
+      : timeoutSignal;
 
-    const answer = parsed.data.output
-      .find((item) => item.type === 'message')
-      ?.content?.find((part) => part.type === 'output_text');
-    const source = answer?.annotations
-      ?.filter(
-        (annotation) => annotation.type === 'url_citation' && annotation.url
+    // Send only a public catalog label and a fixed topic for technical questions.
+    const result = await generateText({
+      model: openai.responses(input.model),
+      prompt: `Using only official manufacturer documentation, explain ${topic} for the exact product ${JSON.stringify(product.name)} in at most two short sentences. Cite the manufacturer. The listing’s condition is irrelevant to technical specifications. Answer only the technical question. Omit all shopping terms, price, availability, payment, warranty, and delivery. If the source does not confirm the exact model, say so.`,
+      tools: {
+        web_search: openai.tools.webSearch({
+          filters: { allowedDomains: [domain] },
+          searchContextSize: 'low',
+        }),
+      },
+      toolChoice: 'required',
+      maxOutputTokens: 450,
+      maxRetries: 0,
+      abortSignal,
+      providerOptions: {
+        openai: buildOgabasseyOpenAIProviderOptions({
+          maxToolCalls: 1,
+          promptCacheKey: 'ekaette:product-research:v1',
+        }),
+      },
+    });
+
+    if (!hasCompletedWebSearchCall(result.response?.body)) {
+      return null;
+    }
+
+    const source = result.sources
+      .filter(
+        (item): item is Extract<typeof item, { sourceType: 'url' }> =>
+          item.type === 'source' && item.sourceType === 'url'
       )
-      .map((annotation) => sourceUrl(annotation.url ?? '', domain))
+      .map((item) => sourceUrl(item.url, domain))
       .find(Boolean);
-    const message = answer?.text
-      ?.replace(
+
+    const summary = result.text
+      .replace(
         /\(\[.*?\]\(https?:\/\/[^)]+\)\)|\[.*?\]\(https?:\/\/[^)]+\)|https?:\/\/\S+/gu,
         ''
       )
       .trim();
-    if (!source || !message || message.length > 700) return null;
 
-    return {
-      reply: `${message}\nSource: ${source}`,
-      confidence: 0.9,
-      needsHuman: false,
-      intent: 'details',
+    if (!source || !summary || summary.length > 700) return null;
+
+    const spec = {
+      productName: product.name,
+      ...(product.slug ? { productSlug: product.slug } : {}),
+      topic,
+      summary,
+      source,
     };
+    if (verifiedSpecCache.size >= SPEC_CACHE_LIMIT) {
+      const oldest = verifiedSpecCache.keys().next().value;
+      if (oldest !== undefined) verifiedSpecCache.delete(oldest);
+    }
+    verifiedSpecCache.set(cacheKey, {
+      spec,
+      expiresAt: Date.now() + SPEC_CACHE_TTL_MS,
+    });
+    return spec;
   } catch {
     return null;
   }
+}
+
+export async function researchEkaetteProduct(input: {
+  model: string;
+  topic: (typeof ekaetteSpecTopics)[number];
+  product: ChatProductResult;
+  abortSignal?: AbortSignal;
+}): Promise<ChatAutoReply | null> {
+  const spec = await researchEkaetteProductSpecs(input);
+  if (!spec) return null;
+  return {
+    reply: `${spec.summary}\nSource: ${spec.source}`,
+    confidence: 0.9,
+    needsHuman: false,
+    intent: 'details',
+  };
 }

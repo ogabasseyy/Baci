@@ -151,9 +151,9 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
   } else if (matchedRoute.view === 'product') {
     const paramEntries = Object.entries(matchedRoute.params);
     const isNonProductParam = (k) => NON_PRODUCT_PARAM_SET.has(k) || isFilterOnlyRouteParam(k);
-    const explicitId = matchedRoute.params.productId || '';
+    const explicitId = matchedRoute.params.productId || matchedRoute.params.id || '';
     const explicitSku = matchedRoute.params.sku || '';
-    const fallbackProdEntry = [...paramEntries].reverse().find((e) => !isNonProductParam(e[0]) && e[0] !== 'productId' && e[0] !== 'sku');
+    const fallbackProdEntry = [...paramEntries].reverse().find((e) => !isNonProductParam(e[0]) && e[0] !== 'productId' && e[0] !== 'id' && e[0] !== 'sku');
     const explicitSlug =
       matchedRoute.params.productSlug ||
       matchedRoute.params.product ||
@@ -171,10 +171,12 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
         matchedRoute.params.category || matchedRoute.params.categorySlug || matchedRoute.params.collection || matchedRoute.params.collectionSlug || '';
       const categoryIdVal =
         matchedRoute.params.categoryId || matchedRoute.params.collectionId || '';
+      const reqVariant = matchedRoute.params.variantId || matchedRoute.params.variant || '';
       const qParts = [];
       if (categoryVal) qParts.push(\`category=\${encodeURIComponent(categoryVal)}\`);
       if (categoryIdVal) qParts.push(\`categoryId=\${encodeURIComponent(categoryIdVal)}\`);
       if (explicitSku) qParts.push(\`sku=\${encodeURIComponent(explicitSku)}\`);
+      if (reqVariant && reqVariant.length <= 200) qParts.push(\`variantId=\${encodeURIComponent(reqVariant)}\`);
       if (productSlug) qParts.push(\`productSlug=\${encodeURIComponent(productSlug)}\`);
       if (explicitId) qParts.push(\`productId=\${encodeURIComponent(explicitId)}\`);
       const upstream = await fetchCatalogJson(\`https://catalog.baci.internal/v1/product?\${qParts.join('&')}\`, 'product');
@@ -184,13 +186,16 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       } else if (!upstream.data.product) {
         status = 404;
         view = 'not_found';
-        title = 'Product Not Found';
+        title = matchedRoute.isCategorizedAlias ? 'Page Not Found' : 'Product Not Found';
       } else {
+        const rawUpstreamCanon = typeof upstream.data.product.canonicalPath === 'string' ? upstream.data.product.canonicalPath : '';
         const candidate = normalizeSsrCatalogProduct(upstream.data.product, routeAssetRegistry);
         const reqBrand = matchedRoute.params.brand || '';
         const reqCond = matchedRoute.params.condition || '';
-        const reqVariant = matchedRoute.params.variantId || matchedRoute.params.variant || '';
-        const idMismatch = Boolean(explicitId) && String(candidate.id) !== explicitId;
+        const idAliasKeys = ['productId', 'id'];
+        const idMismatch =
+          (Boolean(explicitId) && String(candidate.id) !== explicitId) ||
+          idAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && String(candidate.id) !== matchedRoute.params[k]);
         const skuMismatch =
           Boolean(explicitSku) &&
           candidate.sku !== explicitSku &&
@@ -200,13 +205,40 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
           (Boolean(productSlug) && String(candidate.slug) !== productSlug) ||
           slugAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && String(candidate.slug) !== matchedRoute.params[k]);
         const catAliasKeys = ['category', 'categorySlug', 'collection', 'collectionSlug'];
+        const hasCatSlug = (want) => {
+          const w = String(want).toLowerCase();
+          return (
+            (Boolean(candidate.categorySlug) && candidate.categorySlug.toLowerCase() === w) ||
+            (Array.isArray(candidate.categorySlugs) &&
+              candidate.categorySlugs.some((s) => typeof s === 'string' && s.toLowerCase() === w))
+          );
+        };
+        const hasCatId = (want) => {
+          const w = String(want).toLowerCase();
+          return (
+            (Boolean(candidate.categoryId) && candidate.categoryId.toLowerCase() === w) ||
+            (Array.isArray(candidate.categoryIds) &&
+              candidate.categoryIds.some((id) => typeof id === 'string' && id.toLowerCase() === w))
+          );
+        };
+        // For matchedRoute.isCategorizedAlias (/sale/orbit-phone), qParts already passed
+        // category=sale to get_edge_storefront_product, which validates both primary and
+        // secondary product_categories memberships in SQL while projecting primary categorySlug.
+        const aliasCategoryVerified = Boolean(matchedRoute.isCategorizedAlias && categoryVal);
+        const aliasCanonOk =
+          aliasCategoryVerified ||
+          (Boolean(matchedRoute.isCategorizedAlias) &&
+            !candidate.categorySlug &&
+            Boolean(categoryVal && productSlug) &&
+            rawUpstreamCanon === '/' + categoryVal + '/' + productSlug);
         const catMismatch =
-          (Boolean(categoryVal) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== categoryVal.toLowerCase())) ||
-          catAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== String(matchedRoute.params[k]).toLowerCase()));
+          !aliasCanonOk &&
+          ((Boolean(categoryVal) && !hasCatSlug(categoryVal)) ||
+            catAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && !hasCatSlug(matchedRoute.params[k])));
         const catIdAliasKeys = ['categoryId', 'collectionId'];
         const catIdMismatch =
-          (Boolean(categoryIdVal) && (!candidate.categoryId || candidate.categoryId.toLowerCase() !== categoryIdVal.toLowerCase())) ||
-          catIdAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!candidate.categoryId || candidate.categoryId.toLowerCase() !== String(matchedRoute.params[k]).toLowerCase()));
+          (Boolean(categoryIdVal) && !hasCatId(categoryIdVal)) ||
+          catIdAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && !hasCatId(matchedRoute.params[k]));
         const brandMismatch = Boolean(reqBrand) && (!candidate.brand || candidate.brand.toLowerCase() !== reqBrand.toLowerCase());
         const condMismatch = Boolean(reqCond) && (!candidate.condition || candidate.condition.toLowerCase() !== reqCond.toLowerCase());
         const varAliasKeys = ['variantId', 'variant'];

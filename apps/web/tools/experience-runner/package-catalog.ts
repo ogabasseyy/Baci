@@ -13,5 +13,6 @@ export const AUTHORED_PACKAGES = [
   'react',
   'react-dom',
   '@baci/experience-sdk',
+  '@baci/shared',
   'framer-motion',
 ] as const;

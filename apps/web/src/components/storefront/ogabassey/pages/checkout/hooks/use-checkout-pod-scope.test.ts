@@ -304,4 +304,61 @@ describe('useCheckoutPodGroup & useActiveGroupPodEligibility', () => {
     expect(result.current.podEligible).toBe(false);
     expect(result.current.podReasonMessage).toBeTruthy();
   });
+
+  it('re-evaluates POD eligibility when a checkout destination is provided and surfaces POD_LOCATION_INELIGIBLE', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      Response.json({
+        eligible: false,
+        reasonCode: 'POD_LOCATION_INELIGIBLE',
+        locationEligible: false,
+        ineligibleProductIds: [],
+        itemEligibility: { [POD_ID]: true },
+        podGroupSummary: {
+          eligible: false,
+          reasonCode: 'POD_LOCATION_INELIGIBLE',
+          subtotal: '200000.00',
+          minimumProductSubtotal: null,
+          maximumProductSubtotal: null,
+          currency: 'NGN',
+        },
+      })
+    );
+
+    const { result } = renderHook(() =>
+      useActiveGroupPodEligibility({
+        checkoutGroup: 'pod',
+        checkoutCart: [MIXED_CART[0]],
+        discountAmount: 0,
+        destination: {
+          deliveryMethod: 'door',
+          country: 'NG',
+          state: 'Abuja',
+        },
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+        fullEligibility: null,
+        fullLoading: false,
+        fullFailed: false,
+        hasEvaluableItems: true,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.podLoading).toBe(false);
+    });
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/storefront/pay-on-delivery/eligibility',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"state":"Abuja"'),
+      })
+    );
+    expect(result.current.podEligible).toBe(false);
+    expect(result.current.podReasonMessage).toBe(
+      "Pay on Delivery isn't available for this delivery location."
+    );
+  });
 });

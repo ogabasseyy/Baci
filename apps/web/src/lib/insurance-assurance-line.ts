@@ -1,8 +1,5 @@
-import type { ReceiptOrder } from '@baci/shared/receipt';
 import { ASSURANCE_LINE_NAME } from '@baci/shared/receipt';
 import type { InvoiceLineItem } from '@/lib/invoice-generator';
-
-type ReceiptLineItem = ReceiptOrder['items'][number];
 
 /**
  * Ogabassey Assurance (MyCover device cover) is charged as a per-item
@@ -74,29 +71,16 @@ export function buildAssuranceInvoiceLineItem(
   };
 }
 
-export function buildAssuranceReceiptItem(
-  assuranceTotal: number
-): ReceiptLineItem {
-  return {
-    product_name: ASSURANCE_LINE_NAME,
-    name: ASSURANCE_LINE_NAME,
-    quantity: 1,
-    price: assuranceTotal,
-    line_extension_amount: assuranceTotal,
-    unit_code: 'EA',
-    vat_category_code: 'O',
-    vat_rate: 0,
-    vat_amount: 0,
-  };
-}
-
 /**
  * Shared reconciler (single source of truth in @baci/shared/receipt):
  * the mobile preview and shared HTML generator reconcile through the
  * same function so every surface totals the VAT-free premium
  * identically. Re-exported here so existing importers keep working.
  */
-export { reconcileAssuranceTaxSubtotals as reconcileAssuranceTaxSubtotal } from '@baci/shared/receipt';
+export {
+  buildAssuranceReceiptItem,
+  reconcileAssuranceTaxSubtotals as reconcileAssuranceTaxSubtotal,
+} from '@baci/shared/receipt';
 
 /** Sum line-extension amounts across invoice line items. */
 export function sumLineExtensionAmounts(

@@ -34,6 +34,7 @@ import {
     tryStartPaymentLaunch,
 } from './checkout/bnpl-launch-keys';
 import type { BnplLaunchOrderContext } from './checkout/bnpl-launch-context';
+import styles from './checkout/components/payment-handoff.module.css';
 
 export { KLUMP_REDIRECT_URL_KEY } from './checkout/bnpl-launch-klump';
 
@@ -550,18 +551,18 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
 
     if (status === 'error') {
         return (
-            <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+            <div className={styles.screen}>
                 {shouldLoadKlumpScript && (
-                    <div id="klump__checkout" className="hidden" aria-hidden="true" />
+                    <div id="klump__checkout" className="hidden" aria-hidden="true" data-ph-block />
                 )}
-                <div className="bg-white rounded-xl shadow-lg max-w-md w-full p-8 text-center">
+                <div className={styles.panel}>
                     <div className="size-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <AlertCircle className="size-8 text-red-600" />
+                        <AlertCircle aria-hidden="true" className="size-8 text-red-600" />
                     </div>
-                    <h2 className="text-xl font-bold text-gray-900 mb-2">
+                    <h1 className={styles.title}>
                         Something went wrong
-                    </h2>
-                    <p className="text-gray-600 mb-6">{errorMessage}</p>
+                    </h1>
+                    <p className={styles.description} role="alert">{errorMessage}</p>
                     <button type="button"
                         onClick={() => {
                             // A cancelled/errored SDK attempt may have left a
@@ -571,13 +572,13 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
                             clearCreditDirectPopupMarker(orderId);
                             window.location.reload();
                         }}
-                        className="w-full py-3 bg-gray-900 text-white rounded-lg font-medium hover:bg-gray-800 transition-colors"
+                        className={styles.primary}
                     >
                         Try Again
                     </button>
                     <button type="button"
                         onClick={() => router.push('/')}
-                        className="w-full mt-3 py-3 text-gray-600 font-medium hover:text-gray-900 transition-colors"
+                        className={styles.secondary}
                     >
                         Return to Home
                     </button>
@@ -587,21 +588,21 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     }
 
     return (
-        <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4">
+        <div className={styles.screen}>
             {shouldLoadKlumpScript && (
-                <div id="klump__checkout" className="hidden" aria-hidden="true" />
+                <div id="klump__checkout" className="hidden" aria-hidden="true" data-ph-block />
             )}
-            <div className="text-center">
-                <div className="relative size-20 mx-auto mb-6">
+            <div className={styles.panel} role="status">
+                <div aria-hidden="true" className={styles.progressIcon}>
                     <div className="absolute inset-0 border-4 border-gray-100 rounded-full"></div>
-                    <div className="absolute inset-0 border-4 border-store-primary rounded-full border-t-transparent animate-spin"></div>
+                    <div className="absolute inset-0 border-4 border-store-primary rounded-full border-t-transparent motion-safe:animate-spin"></div>
                     <ShieldCheck className="absolute inset-0 m-auto text-store-primary size-8" />
                 </div>
-                <h1 className="text-2xl font-bold text-gray-900 mb-2">
+                <h1 className={styles.title}>
                     Secure Checkout
                 </h1>
-                <p className="text-gray-500">Launching payment gateway…</p>
-                <p className="text-xs text-gray-400 mt-8">
+                <p className={styles.muted}>Launching payment gateway…</p>
+                <p className={styles.note}>
                     Please do not close this window.
                 </p>
             </div>

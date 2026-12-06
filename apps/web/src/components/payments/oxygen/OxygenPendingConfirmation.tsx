@@ -11,6 +11,11 @@ import { OxygenSavedPlans } from './OxygenSavedPlans';
 import { OxygenSelfieButton } from './OxygenSelfieButton';
 import type { SubmitOxygenForm } from './OxygenVerificationForms';
 import { pendingReadRecovery } from './oxygen-read-recovery';
+import {
+  bookingHomeAddress,
+  type ResidentialAddress,
+} from './oxygen-residential-address';
+import { useOxygenAddressAction } from './use-oxygen-address-action';
 import type { useOxygenProvider } from './use-oxygen-provider';
 
 type Props = {
@@ -42,7 +47,8 @@ export function OxygenPendingConfirmation({
   const [bookingBusy, setBookingBusy] = useState(false);
   const [bookingFailed, setBookingFailed] = useState(false);
   const bookingLock = useRef(false);
-  async function resumeBooking() {
+  const addressAction = useOxygenAddressAction(snapshot?.workflowId);
+  async function resumeBooking(address: ResidentialAddress) {
     const pending = snapshot?.pending;
     if (
       bookingLock.current ||
@@ -63,6 +69,7 @@ export function OxygenPendingConfirmation({
           workflowId: snapshot.workflowId,
           idempotencyKey: pending.idempotencyKey,
           ...pending.bookingTerms,
+          homeAddress: bookingHomeAddress(address),
         }),
       });
       if (!response.ok) throw new Error('Unavailable');
@@ -76,6 +83,12 @@ export function OxygenPendingConfirmation({
     }
   }
   const s = snapshot?.state;
+  if (
+    addressAction.prompt &&
+    pendingReadRecovery(snapshot) === 'book' &&
+    !needsSignIn
+  )
+    return <div className="px-6 pb-6">{addressAction.prompt}</div>;
   if (
     awaitingConfirmation &&
     !needsSignIn &&
@@ -199,7 +212,8 @@ export function OxygenPendingConfirmation({
           busy={busy || bookingBusy}
           refresh={
             pendingReadRecovery(snapshot) === 'book'
-              ? resumeBooking
+              ? async () =>
+                  addressAction.run((address) => void resumeBooking(address))
               : [
                     'refresh_kyc',
                     'refresh_details',

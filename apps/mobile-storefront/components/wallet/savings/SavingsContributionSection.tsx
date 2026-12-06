@@ -54,7 +54,9 @@ export function SavingsContributionSection({
     <View style={styles.section}>
       <SavingsScheduleFields colors={colors} controller={controller} />
       <Text style={[styles.subheading, { color: colors.textSecondary }]}>
-        Pick an amount that works for you, {controller.frequency}.
+        {controller.santaTargetPercent
+          ? 'Pick an amount you can save each day.'
+          : `Pick an amount that works for you, ${controller.frequency}.`}
       </Text>
       <SavingsAmountInput
         colors={colors}
@@ -69,7 +71,7 @@ export function SavingsContributionSection({
         >
           {tooBig}
         </Text>
-      ) : (
+      ) : !controller.santaTargetPercent ? (
         <SavingsTimelinePreview
           colors={colors}
           targetAmount={controller.targetValue}
@@ -78,8 +80,8 @@ export function SavingsContributionSection({
           maturityDate={controller.maturityDate}
           initialContributionEnabled={controller.initialContributionEnabled}
         />
-      )}
-      {!tooBig && longPlan ? (
+      ) : null}
+      {!controller.santaTargetPercent && !tooBig && longPlan ? (
         <Text
           accessibilityLiveRegion="polite"
           style={[styles.subheading, { color: colors.textSecondary }]}

@@ -1,13 +1,11 @@
 import { notFound } from 'next/navigation';
 import type React from 'react';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
-import { ChatgptPixel } from '@/components/analytics/chatgpt-pixel';
-import { FacebookPixel } from '@/components/analytics/facebook-pixel';
-import { SnapchatPixel } from '@/components/analytics/snapchat-pixel';
-import { TikTokPixel } from '@/components/analytics/tiktok-pixel';
-import { TwitterPixel } from '@/components/analytics/twitter-pixel';
+import { GoogleAnalytics } from '@/components/analytics/google-analytics';
+import { StorefrontPixels } from '@/components/analytics/storefront-pixels';
+import { StorefrontShellAnalyticsProvider } from '@/components/analytics/storefront-shell-analytics-context';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
-import { CookieConsent } from '@/components/storefront/cookie-consent';
+import { DeferredCookieConsent } from '@/components/storefront/deferred-cookie-consent';
 import { DeferredPageViewTracker } from '@/components/storefront/deferred-page-view-tracker';
 import { WebMcpStorefrontTools } from '@/components/storefront/webmcp-storefront-tools';
 import { StorefrontCartProvider } from '@/hooks/cart/storefront-cart-provider';
@@ -36,7 +34,10 @@ export function StorefrontShellFrame({
   const merchantSlug = merchant.slug || '';
   const chatwootConfig = getStorefrontChatwootWidgetConfig(merchant.id);
   const analyticsSettings = buildMerchantAnalyticsSettings(merchant);
-  const facebookPixelId = analyticsSettings?.facebook_pixel_id;
+  const pixelSettings = {
+    ...analyticsSettings,
+    chatgpt_pixel_id: shellSnapshot.chatgptPixelId,
+  };
   const Layout = getExperienceStorefrontRuntime()
     ? ExperienceStorefrontLayout
     : StorefrontLayoutRenderer;
@@ -68,24 +69,14 @@ export function StorefrontShellFrame({
           merchantId={merchant.id}
           merchantSlug={merchantSlug}
         />
-        {shellSnapshot.chatgptPixelId ? (
-          <ChatgptPixel pixelId={shellSnapshot.chatgptPixelId} />
-        ) : null}
-        {facebookPixelId ? <FacebookPixel pixelId={facebookPixelId} /> : null}
-        {analyticsSettings?.twitter_pixel_id ? (
-          <TwitterPixel
-            pixelId={analyticsSettings.twitter_pixel_id}
-            eventIds={analyticsSettings.twitter_event_ids}
+        {analyticsSettings?.google_analytics_id ? (
+          <GoogleAnalytics
+            measurementId={analyticsSettings.google_analytics_id}
           />
         ) : null}
-        {analyticsSettings?.tiktok_pixel_id ? (
-          <TikTokPixel pixelId={analyticsSettings.tiktok_pixel_id} />
-        ) : null}
-        {analyticsSettings?.snapchat_pixel_id ? (
-          <SnapchatPixel pixelId={analyticsSettings.snapchat_pixel_id} />
-        ) : null}
+        <StorefrontPixels settings={pixelSettings} />
         <DeferredPageViewTracker merchantId={merchant.id} />
-        <CookieConsent />
+        <DeferredCookieConsent />
         {/*
           Global Layout Wrapper logic:
           - Keeps layout persistent across route changes (seamless navigation)
@@ -103,7 +94,9 @@ export function StorefrontShellFrame({
             preloadHeroLcpImages={preloadHeroLcpImages}
             routingMode={routingMode}
           >
-            {children}
+            <StorefrontShellAnalyticsProvider>
+              {children}
+            </StorefrontShellAnalyticsProvider>
           </Layout>
         </ChatwootWidget>
       </StorefrontCartProvider>

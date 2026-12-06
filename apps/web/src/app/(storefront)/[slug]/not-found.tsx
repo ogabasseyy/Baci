@@ -1,7 +1,7 @@
 import { headers } from 'next/headers';
 import { resolveKnownStorefrontAppearance } from '@/components/storefront/storefront-appearance';
 import { StorefrontThemeProvider } from '@/components/storefront/storefront-theme-provider';
-import { StorefrontNotFoundContent } from './storefront-not-found-content';
+import { StorefrontNotFoundClient } from './storefront-fallback-clients';
 
 function normalizeHostHeader(rawHost: string | null): string {
   return (
@@ -30,7 +30,7 @@ function resolveStorefrontNotFoundAppearance(headersList: Headers) {
 export default async function StorefrontNotFound() {
   const headersList = await headers();
   const appearance = resolveStorefrontNotFoundAppearance(headersList);
-  const content = <StorefrontNotFoundContent />;
+  const content = <StorefrontNotFoundClient />;
 
   if (!appearance) {
     return content;

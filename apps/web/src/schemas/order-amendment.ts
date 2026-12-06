@@ -1,3 +1,7 @@
+import {
+  merchantRecordedDeltaSchema,
+  staffTopUpSchema,
+} from '@baci/shared/schemas';
 import { z } from 'zod';
 import { paidOrderAmendmentStatusSchema } from './order-amendment-document';
 
@@ -18,13 +22,21 @@ export const amendmentPreviewSchema = z.strictObject({
   }),
 });
 
-export const amendmentConfirmSchema = z.strictObject({
-  customerAgreed: z.literal(true),
-  idempotencyKey: z.string().trim().min(8).max(128),
-  previewId: z.uuid(),
-  reason: z.string().trim().min(1).max(500),
-  supportReference: z.string().trim().min(1).max(200).optional(),
-});
+export const amendmentConfirmSchema = z
+  .strictObject({
+    bankEvidenceId: z.uuid().optional(),
+    customerAgreed: z.literal(true),
+    idempotencyKey: z.string().trim().min(8).max(128),
+    previewId: z.uuid(),
+    reason: z.string().trim().min(1).max(500),
+    recordedDelta: merchantRecordedDeltaSchema.optional(),
+    supportReference: z.string().trim().min(1).max(200).optional(),
+    staffTopUp: staffTopUpSchema.optional(),
+  })
+  .refine(
+    ({ bankEvidenceId, recordedDelta, staffTopUp }) =>
+      [bankEvidenceId, recordedDelta, staffTopUp].filter(Boolean).length <= 1
+  );
 
 export const amendmentActionParams = amendmentOrderParams.extend({
   amendmentId: z.uuid(),
@@ -63,9 +75,18 @@ export const amendmentActionSchema = z.discriminatedUnion('action', [
     operationId,
   }),
   z.strictObject({
-    action: z.literal(['reverse', 'cancel_for_recovery']),
+    action: z.literal([
+      'reverse',
+      'cancel_for_recovery',
+      'open_verified_cancellation',
+      'cancel_with_verified_refunds',
+    ]),
     idempotencyKey,
     reason,
+  }),
+  z.strictObject({
+    action: z.literal('record_verified_lender_refund'),
+    idempotencyKey,
   }),
 ]);
 
@@ -74,6 +95,11 @@ export const workspaceSchema = z.object({
   confirmationKey: z.string().nullish(),
   canEdit: z.boolean(),
   canRefund: z.boolean(),
+  isVerifiedFunding: z.boolean().optional(),
+  verifiedCreditDirectRefund: z.boolean().nullish(),
+  canOpenVerifiedCancellation: z.boolean().nullish(),
+  verifiedCancellationPending: z.boolean().nullish(),
+  verifiedCancellationReady: z.boolean().nullish(),
   customer: paidOrderAmendmentStatusSchema.nullable(),
   summary: z.object({ amendmentId: z.uuid() }).nullable(),
   events: z.array(
@@ -99,6 +125,7 @@ export const workspaceSchema = z.object({
       status: z.string().nullable(),
       transactionId: z.uuid().nullable(),
       occurredAt: z.string(),
+      method: z.string().optional(),
     })
   ),
 });
@@ -126,6 +153,18 @@ export const amendmentPreviewResult = z.object({
   beforeTotalMinor: z.number().int(),
   afterTotalMinor: z.number().int(),
   adjustmentMinor: z.number().int(),
+  canRecordMerchantDelta: z.boolean().optional(),
+  canRecordStaffTopUp: z.boolean().optional(),
+  bankEvidence: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        amountMinor: z.number().int().positive(),
+        method: z.enum(['bank_transfer', 'cash', 'pos']).optional(),
+        occurredAt: z.string(),
+      })
+    )
+    .optional(),
 });
 
 export const amendmentErrorSchema = z.object({

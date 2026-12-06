@@ -9,7 +9,11 @@ import {
 } from './repair-device-icons';
 
 interface RepairDeviceCardProps {
-  device: RepairDeviceSummary;
+  device: Pick<
+    RepairDeviceSummary,
+    'brand' | 'model' | 'imageUrl' | 'deviceType'
+  > &
+    Partial<RepairDeviceSummary>;
   href: Route;
 }
 

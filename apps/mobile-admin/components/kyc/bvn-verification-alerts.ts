@@ -5,7 +5,7 @@ export function showBvnVerificationError(error: unknown) {
   if (error instanceof NetworkError && error.statusCode === 429) {
     Alert.alert(
       'Rate Limited',
-      'Rate limit exceeded. Please wait a minute and try again.'
+      'Too many BVN verification attempts. Please double-check your BVN details and try again later.'
     );
     return;
   }

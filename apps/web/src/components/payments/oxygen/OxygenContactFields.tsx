@@ -21,13 +21,24 @@ export function OxygenContactFields({
   ) {
     return (
       <>
-        <input type="hidden" name="first_name" value={prefill.first_name} />
-        <input type="hidden" name="last_name" value={prefill.last_name} />
-        <input type="hidden" name="email" value={prefill.email} />
+        <input
+          type="hidden"
+          name="first_name"
+          value={prefill.first_name}
+          data-ph-block
+        />
+        <input
+          type="hidden"
+          name="last_name"
+          value={prefill.last_name}
+          data-ph-block
+        />
+        <input type="hidden" name="email" value={prefill.email} data-ph-block />
         <input
           type="hidden"
           name="middle_name"
           value={defaults.middle_name ?? ''}
+          data-ph-block
         />
       </>
     );

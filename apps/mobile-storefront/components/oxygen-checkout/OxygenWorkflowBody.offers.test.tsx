@@ -29,6 +29,9 @@ jest.mock('./use-oxygen-phone-marker', () => ({
 jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
+jest.mock('@/components/ui/AddressAutocomplete', () => ({
+  AddressAutocomplete: () => null,
+}));
 
 const makeSnapshot = (offers?: { tenure: number; loanAmount: number }[]) =>
   oxygenRuntimeSnapshotSchema.parse({
@@ -53,6 +56,13 @@ const controller = {
   getState: () => ({ error: null }),
 } as unknown as OxygenWorkflowController;
 const client = {} as OxygenClient;
+const deliveryPrefill = {
+  home_street: 'Olumo Street',
+  home_house_number: '12',
+  home_city: 'Ikeja',
+  home_lga: 'Ikeja',
+  home_state: 'Lagos',
+};
 
 it('refreshes missing legacy offers instead of presenting an unsafe plan', () => {
   execute.mockClear();
@@ -88,6 +98,7 @@ it('blocks a shorter period until the down payment covers its limit', () => {
         { tenure: 2, loanAmount: 131000 },
         { tenure: 3, loanAmount: 189000 },
       ])}
+      prefill={deliveryPrefill}
       client={client}
       controller={controller}
       capabilities={null}
@@ -105,10 +116,72 @@ it('blocks a shorter period until the down payment covers its limit', () => {
   fireEvent.press(
     screen.getByRole('button', { name: 'See payment breakdown' })
   );
+  expect(execute).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole('button', { name: 'Confirm home address' }));
   expect(execute).toHaveBeenCalledWith({
     action: 'book',
     equityPercentage: 50,
     tenure: 2,
+    homeAddress: {
+      street: 'Olumo Street',
+      house_number: '12',
+      city: 'Ikeja',
+      lga: 'Ikeja',
+      state: 'Lagos',
+    },
+  });
+});
+
+it('requires a new home address before resuming a queued pickup booking', () => {
+  const snapshot = makeSnapshot();
+  const recover = jest.fn();
+  render(
+    <OxygenWorkflowBody
+      focused
+      onViewOrders={jest.fn()}
+      snapshot={{
+        ...snapshot,
+        pending: {
+          action: 'book',
+          status: 'queued',
+          idempotencyKey: snapshot.workflowId,
+          bookingTerms: { equityPercentage: 25, tenure: 3 },
+        },
+      }}
+      client={client}
+      controller={{ ...controller, recover }}
+      capabilities={null}
+      busy={false}
+      productAmount={198000}
+      scopeKey="test"
+    />
+  );
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Recover saved progress' })
+  );
+  expect(recover).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('button', { name: 'Confirm home address' })
+  ).toBeDisabled();
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Enter address manually' })
+  );
+  for (const [label, value] of Object.entries({
+    'Street address': 'Olumo Street',
+    'House / flat number': '12',
+    'City / town': 'Ikeja',
+    'Local government area (LGA)': 'Ikeja',
+    State: 'Lagos',
+  })) {
+    fireEvent.changeText(screen.getByLabelText(label), value);
+  }
+  fireEvent.press(screen.getByRole('button', { name: 'Confirm home address' }));
+  expect(recover).toHaveBeenCalledWith({
+    street: 'Olumo Street',
+    house_number: '12',
+    city: 'Ikeja',
+    lga: 'Ikeja',
+    state: 'Lagos',
   });
 });
 

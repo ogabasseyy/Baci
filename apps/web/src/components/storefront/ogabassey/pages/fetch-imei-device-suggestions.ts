@@ -1,30 +1,52 @@
 import type { ProductSuggestion } from './imei-checker-types';
 
-/**
- * Module-scope fetch keeps the try/finally clause out of the component body
- * so React Compiler can memoize the checker.
- */
+/** Optional catalogue hints; selected products never alter paid-check identity. */
 export async function fetchDeviceSuggestions(
-  query: string
+  query: string,
+  merchantId: string,
+  signal?: AbortSignal
 ): Promise<ProductSuggestion[] | null> {
   try {
     const response = await fetch(
-      `/api/storefront/products?q=${encodeURIComponent(query)}&limit=5`
+      `/api/storefront/products?merchant_id=${encodeURIComponent(merchantId)}&q=${encodeURIComponent(query)}&limit=5&compact=true`,
+      { signal }
     );
-    if (!response.ok) {
-      return null;
-    }
-    const data = await response.json();
-    return (
-      data.data?.map((p: Record<string, unknown>) => ({
-        id: p.id as string,
-        name: p.name as string,
-        category: p.category as string | undefined,
-        image: p.image as string | undefined,
-      })) || []
-    );
+    if (!response.ok) return null;
+    const data: unknown = await response.json();
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('products' in data) ||
+      !Array.isArray(data.products)
+    )
+      return [];
+    return data.products.flatMap((product: unknown): ProductSuggestion[] => {
+      if (
+        !product ||
+        typeof product !== 'object' ||
+        !('id' in product) ||
+        typeof product.id !== 'string' ||
+        !('name' in product) ||
+        typeof product.name !== 'string'
+      )
+        return [];
+      return [
+        {
+          id: product.id,
+          name: product.name,
+          category:
+            'category' in product && typeof product.category === 'string'
+              ? product.category
+              : undefined,
+          image:
+            'image' in product && typeof product.image === 'string'
+              ? product.image
+              : undefined,
+        },
+      ];
+    });
   } catch {
-    console.warn('Failed to fetch device suggestions');
+    if (!signal?.aborted) console.warn('Failed to fetch device suggestions');
     return null;
   }
 }

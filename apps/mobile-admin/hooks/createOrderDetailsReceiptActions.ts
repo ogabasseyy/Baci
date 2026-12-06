@@ -1,5 +1,9 @@
-import type { ReceiptOrder } from '@baci/shared';
-import { generateReceiptHtml } from '@baci/shared';
+import {
+  generateReceiptHtml,
+  itemizeReceiptAssurance,
+  type ReceiptOrder,
+  resolveInvoiceTypeCode,
+} from '@baci/shared';
 import { Alert } from 'react-native';
 import type { OrderDetailsRecord } from '@/components/orders/order-details.types';
 import { supabase } from '@/lib/supabase';
@@ -7,6 +11,7 @@ import {
   buildOrderReceiptMerchant,
   type ReceiptMerchantDetails,
 } from './buildOrderReceiptMerchant';
+import { loadOrderReceiptPolicyLinks } from './loadOrderReceiptPolicyLinks';
 import { resolveOrderReceiptLogo } from './resolveOrderReceiptLogo';
 import { resolveOrderReceiptVirtualAccount } from './resolveOrderReceiptVirtualAccount';
 import { resolveReceiptItemFulfillmentDetails } from './resolveReceiptItemFulfillmentDetails';
@@ -66,6 +71,33 @@ function getOrderReceiptDate(order: OrderDetailsRecord | undefined) {
     : new Date();
 }
 
+function getDocumentDetails(order: OrderDetailsRecord | undefined) {
+  const paymentStatus =
+    typeof order?.payment_status === 'string'
+      ? order.payment_status.trim().toLowerCase()
+      : 'unpaid';
+  const isPaid = paymentStatus === 'paid';
+  const invoiceTypeCode = resolveInvoiceTypeCode({
+    paymentMethod: order?.payment_method,
+    isPaid,
+    wasPaid: paymentStatus === 'refunded',
+    paymentStatus,
+    amountPaid: order?.amount_paid,
+    storedTypeCode: order?.invoice_type_code,
+  });
+  // Ordinary settled orders get receipts. An explicitly stored commercial
+  // subtype, such as a credit note, keeps its invoice identity after payment.
+  const hasCommercialSubtype =
+    invoiceTypeCode !== '380' && invoiceTypeCode !== '325';
+  const kind =
+    isPaid && !hasCommercialSubtype
+      ? 'receipt'
+      : !isPaid && invoiceTypeCode === '325'
+        ? 'proforma'
+        : 'invoice';
+  return { kind, invoiceTypeCode, paymentStatus } as const;
+}
+
 export function createOrderDetailsReceiptActions({
   isGeneratingReceipt,
   merchant,
@@ -76,6 +108,7 @@ export function createOrderDetailsReceiptActions({
   setShowReceiptPreview,
   storeUrl,
 }: CreateOrderDetailsReceiptActionsParams) {
+  const document = getDocumentDetails(order);
   const handleSendReceipt = async () => {
     if (!order || !merchant || isGeneratingReceipt) {
       return;
@@ -102,20 +135,26 @@ export function createOrderDetailsReceiptActions({
         discount_amount: Number(order.discount_amount) || 0,
         fulfillment_details: order.fulfillment_details ?? null,
         is_credit_order: order.is_credit_order ?? false,
-        items: (order.items ?? []).map((item) => ({
-          description: item.details ?? null,
-          fulfillment_details: resolveReceiptItemFulfillmentDetails(
-            order.fulfillment_details,
-            item
-          ),
-          price: Number(item.price) || 0,
-          product_name: item.product_name || item.name || 'Product',
-          quantity: item.quantity,
-          variant_name: item.variant_name,
-        })),
+        items: itemizeReceiptAssurance(
+          (order.items ?? []).map((item) => ({
+            assurance_fee: item.assurance_fee,
+            condition: item.condition,
+            description: item.details ?? null,
+            line_extension_amount: item.line_extension_amount,
+            sellers_item_id: item.sellers_item_id,
+            fulfillment_details: resolveReceiptItemFulfillmentDetails(
+              order.fulfillment_details,
+              item
+            ),
+            price: Number(item.price) || 0,
+            product_name: item.product_name || item.name || 'Product',
+            quantity: item.quantity,
+            variant_name: item.variant_name,
+          }))
+        ),
         order_number: order.order_number,
         payment_method: order.payment_method ?? null,
-        payment_status: order.payment_status,
+        payment_status: document.paymentStatus,
         shipping_fee: Number(order.shipping_fee) || 0,
         subtotal: Number(order.subtotal) || Number(order.total) || 0,
         tax_amount: Number(order.tax_amount) || 0,
@@ -140,18 +179,25 @@ export function createOrderDetailsReceiptActions({
         // Ignore merchant-page refresh failures and fall back to the local merchant payload.
       }
 
-      const { logoUrl, svgXml } = await resolveOrderReceiptLogo(
-        merchant.logo_url
-      );
+      const policySlug = merchant.slug;
+      const [{ logoUrl, svgXml }, policyLinks] = await Promise.all([
+        resolveOrderReceiptLogo(merchant.logo_url),
+        policySlug && document.kind !== 'invoice'
+          ? loadOrderReceiptPolicyLinks(policySlug)
+          : undefined,
+      ]);
       const receiptMerchant = await buildOrderReceiptMerchant(
         merchant,
         logoUrl,
         merchantPages ?? undefined,
-        order.payment_status !== 'paid' && receiptOrder.balance > 0
+        document.paymentStatus !== 'paid' && receiptOrder.balance > 0
       );
 
       setReceiptHtml(
         generateReceiptHtml(receiptOrder, receiptMerchant, {
+          documentKind: document.kind,
+          invoiceTypeCode: document.invoiceTypeCode,
+          ...policyLinks,
           storeUrl,
           svgXml,
         })
@@ -181,7 +227,11 @@ export function createOrderDetailsReceiptActions({
       }
 
       const documentType =
-        order?.payment_status === 'paid' ? 'Receipt' : 'Invoice';
+        document.kind === 'receipt'
+          ? 'Receipt'
+          : document.kind === 'proforma'
+            ? 'Proforma-Invoice'
+            : 'Invoice';
       const businessName = (merchant?.business_name || 'Baci').replace(
         /[^a-zA-Z0-9]/g,
         '-'

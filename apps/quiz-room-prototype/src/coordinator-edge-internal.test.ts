@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MERCHANT_ID } from '../test/fixtures/events-kv';
 import { EventCoordinatorEngine } from './coordinator';
 import {
   type CoordinatorEdgeStorageLike,
   handleCoordinatorEdgeInternalRoute,
   propagatePrivacyUpdateToResultShards,
 } from './coordinator-edge-internal';
+import { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 
 function createMemoryDoStorage(): CoordinatorEdgeStorageLike & {
@@ -42,6 +44,10 @@ describe('handleCoordinatorEdgeInternalRoute', () => {
     const storage = createMemoryDoStorage();
     const deps = {
       storage,
+      eventsSnapshotWriter: new CoordinatorEventsSnapshotWriter(
+        storage,
+        `events-snapshot:id:${MERCHANT_ID}`
+      ),
       engine,
       ensureAlarmForEvent: vi.fn(async () => undefined),
       readJsonBody: async <T>(req: Request) => (await req.json()) as T,
@@ -79,7 +85,7 @@ describe('handleCoordinatorEdgeInternalRoute', () => {
       new Request('https://coord.internal/internal/events-snapshot', {
         method: 'POST',
         body: JSON.stringify({
-          merchantId: 'm-1',
+          merchantId: MERCHANT_ID,
           sourceUpdatedAtMs: 5_000,
           events: [],
         }),
@@ -93,7 +99,7 @@ describe('handleCoordinatorEdgeInternalRoute', () => {
       new Request('https://coord.internal/internal/events-snapshot', {
         method: 'POST',
         body: JSON.stringify({
-          merchantId: 'm-1',
+          merchantId: MERCHANT_ID,
           sourceUpdatedAtMs: 4_000,
           events: [],
         }),

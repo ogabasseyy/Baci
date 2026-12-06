@@ -95,7 +95,9 @@ describe('PayOnDeliveryRuleCard', () => {
       />
     );
 
-    expect(screen.getByText(/ALLOW · BRAND · Tecno/)).toBeInTheDocument();
+    expect(screen.getByText('Allow')).toBeInTheDocument();
+    expect(screen.getByText('Brand')).toBeInTheDocument();
+    expect(screen.getByText('Tecno')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Toggle Tecno rule' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit Tecno rule' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete Tecno rule' }));

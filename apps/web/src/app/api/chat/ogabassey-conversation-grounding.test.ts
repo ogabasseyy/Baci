@@ -3,6 +3,26 @@ import { resetProviderCooldowns } from '@/ai/provider-cooldown';
 import { runOgabasseyConversation } from './ogabassey-conversation';
 
 function completion(text: string, model: string) {
+  if (model === 'gpt-6-luna') {
+    return new Response(
+      JSON.stringify({
+        id: 'resp_test',
+        created_at: 1_700_000_000,
+        model,
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            id: 'msg_1',
+            role: 'assistant',
+            content: [{ type: 'output_text', text, annotations: [] }],
+          },
+        ],
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+  }
   return new Response(
     JSON.stringify({
       id: 'test-completion',

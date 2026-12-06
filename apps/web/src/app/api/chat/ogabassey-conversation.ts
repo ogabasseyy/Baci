@@ -4,8 +4,8 @@ import { buildStorefrontDisplayData } from '@/lib/agentic/storefront-display-dat
 import { isBusinessFactRequest } from './fast-catalog-language';
 import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
 import {
+  buildOgabasseyModelProviderOptions,
   getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
   OGABASSEY_NEGOTIATION,
   OGABASSEY_UNVERIFIED_COMMERCE_ACTION,
   OGABASSEY_UNVERIFIED_STORE_PURCHASE,
@@ -140,7 +140,9 @@ export async function runOgabasseyConversation(options: {
         PER_PROVIDER_TIMEOUT_MS
       ),
       overallTimeoutMs: Math.min(options.timeoutMs, MAX_CHAIN_TIMEOUT_MS),
-      providerOptions: OGABASSEY_MODEL_PROVIDER_OPTIONS,
+      providerOptions: buildOgabasseyModelProviderOptions({
+        promptCacheKey: 'ogabassey:conversation:v1',
+      }),
       acceptResult: (text) => {
         const claimCheckText = text.replace(
           UNCONFIRMED_STOCK_STATEMENT,

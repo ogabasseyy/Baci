@@ -114,11 +114,18 @@ export async function fetchProductsPage(
     };
   }
 
-  let query = supabase
-    .from('products')
-    .select(PRODUCT_SELECT, { count: 'exact' })
-    .eq('merchant_id', merchantId)
-    .eq('status', 'active');
+  const isFirstPage = offset === 0;
+  let query = isFirstPage
+    ? supabase
+        .from('products')
+        .select(PRODUCT_SELECT, { count: 'exact' })
+        .eq('merchant_id', merchantId)
+        .eq('status', 'active')
+    : supabase
+        .from('products')
+        .select(PRODUCT_SELECT)
+        .eq('merchant_id', merchantId)
+        .eq('status', 'active');
 
   if (options.category) query = query.eq('category_id', options.category);
   if (normalizedCondition) {
@@ -149,7 +156,12 @@ export async function fetchProductsPage(
       query = query.order('created_at', { ascending: false });
   }
 
-  query = query.range(offset, offset + limit - 1);
+  // On subsequent pages (offset > 0), skip Postgres count:'exact' and fetch
+  // limit + 1 rows to determine whether another page exists without a full count.
+  query = query.range(
+    offset,
+    isFirstPage ? offset + limit - 1 : offset + limit
+  );
   const result = await withSupabaseRetry(async () => await query, {
     maxRetries: 3,
     onRetry: (attempt, err) => {
@@ -158,12 +170,23 @@ export async function fetchProductsPage(
   });
   if (result.error) throw result.error;
 
-  const hydratedRows = await hydrateProductRows(
-    (result.data || []) as Record<string, unknown>[]
-  );
+  const rawRows = (result.data || []) as Record<string, unknown>[];
+  const hasMoreFromProbe = !isFirstPage && rawRows.length > limit;
+  const pageRows = hasMoreFromProbe ? rawRows.slice(0, limit) : rawRows;
+
+  const hydratedRows = await hydrateProductRows(pageRows);
   const products = hydratedRows
     .map(transformProduct)
     .filter((product): product is Product => product !== null);
+
+  if (!isFirstPage) {
+    return {
+      products,
+      nextOffset: hasMoreFromProbe ? offset + limit : null,
+      total: offset + pageRows.length,
+    };
+  }
+
   const resultWithCount = result as typeof result & { count: number | null };
   const total = resultWithCount.count ?? 0;
 

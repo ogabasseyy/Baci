@@ -9,10 +9,9 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
-import { useChatwootCustomerLink } from '@/hooks/use-chatwoot-customer-link';
 import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
-import { useChatwootInlineCartBridge } from './use-chatwoot-inline-cart-bridge';
+import { useChatwootActiveAddons } from './use-chatwoot-active-addons';
 import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
@@ -27,6 +26,7 @@ export type { ChatwootWidgetConfig };
 
 const ChatwootSupportActiveContext = createContext(false);
 const ChatwootLauncherSuppressedContext = createContext(false);
+const ChatwootOpenAvailableContext = createContext(false);
 
 export function useChatwootSupportActive(): boolean {
   return useContext(ChatwootSupportActiveContext);
@@ -34,6 +34,11 @@ export function useChatwootSupportActive(): boolean {
 
 export function useChatwootLauncherSuppressed(): boolean {
   return useContext(ChatwootLauncherSuppressedContext);
+}
+
+/** True when an explicit open request can start the configured widget. */
+export function useChatwootOpenAvailable(): boolean {
+  return useContext(ChatwootOpenAvailableContext);
 }
 
 /**
@@ -54,11 +59,6 @@ function ChatwootWidgetRuntime({
     onFallbackKeyChange,
     onLoadStart: preloadChatwootInlineCartBridge,
   });
-  useChatwootCustomerLink(config?.storeSlug, widgetStarted);
-  const ChatwootInlineCartBridge = useChatwootInlineCartBridge(
-    widgetStarted && Boolean(config)
-  );
-
   useLayoutEffect(() => {
     onWidgetStartedChange(widgetStarted);
   }, [onWidgetStartedChange, widgetStarted]);
@@ -70,17 +70,15 @@ function ChatwootWidgetRuntime({
     };
   }, [onFallbackKeyChange, onWidgetStartedChange]);
 
+  const ChatwootActiveAddons = useChatwootActiveAddons(
+    Boolean(widgetStarted && config)
+  );
+
   return (
     <>
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
-      {widgetStarted && config && ChatwootInlineCartBridge ? (
-        <ChatwootInlineCartBridge
-          storeSlug={config.storeSlug}
-          widgetOrigin={config.platformOrigin}
-          checkoutEnabled={config.checkoutEnabled === true}
-          oxygenHostedOrigins={config.oxygenHostedOrigins}
-          oxygenSelfieOrigins={config.oxygenSelfieOrigins}
-        />
+      {widgetStarted && config && ChatwootActiveAddons ? (
+        <ChatwootActiveAddons config={config} />
       ) : null}
     </>
   );
@@ -98,13 +96,16 @@ export function ChatwootWidget({
   const [widgetStarted, setWidgetStarted] = useState(false);
   const [fallbackKey, setFallbackKey] = useState<string | null>(null);
   const configKey = getChatwootWidgetConfigKey(config);
-  const launcherSuppressed =
-    configPending || (Boolean(configKey) && fallbackKey !== configKey);
+  const openAvailable =
+    !configPending && Boolean(configKey) && fallbackKey !== configKey;
+  const launcherSuppressed = configPending || openAvailable;
 
   return (
     <ChatwootSupportActiveContext.Provider value={widgetStarted}>
       <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
-        {children}
+        <ChatwootOpenAvailableContext.Provider value={openAvailable}>
+          {children}
+        </ChatwootOpenAvailableContext.Provider>
         <Suspense fallback={null}>
           <ChatwootWidgetRuntime
             config={config}

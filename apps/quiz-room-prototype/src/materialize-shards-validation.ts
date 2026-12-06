@@ -35,6 +35,10 @@ const top100EntrySchema = z.object({
 });
 
 const eventMetaSchema = z.object({
+  publicationVersion: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   eventId: nonEmptyString,
   merchantId: nonEmptyString,
   mode: z.enum(['test', 'live']),

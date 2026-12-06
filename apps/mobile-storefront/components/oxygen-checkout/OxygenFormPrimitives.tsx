@@ -28,6 +28,7 @@ export function useOxygenColors() {
 }
 export function OxygenField({
   label,
+  hint,
   value,
   onChange,
   error,
@@ -37,6 +38,7 @@ export function OxygenField({
   maxLength,
 }: {
   label: string;
+  hint?: string;
   value?: string;
   onChange: (value: string) => void;
   error?: string;
@@ -101,6 +103,10 @@ export function OxygenField({
           style={{ color: colors.error, fontSize: 13 }}
         >
           {error}
+        </Text>
+      ) : hint ? (
+        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+          {hint}
         </Text>
       ) : null}
     </View>

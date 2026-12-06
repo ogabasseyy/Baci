@@ -43,12 +43,34 @@ export const PRO_FEATURES: ProFeature[] = [
   },
 ];
 
+export function hasPackagePrice(
+  pack: PurchasesPackage | null | undefined
+): boolean {
+  const product = pack?.product;
+  if (!product?.priceString?.trim()) {
+    return false;
+  }
+
+  if (typeof product.price === 'number') {
+    return Number.isFinite(product.price) && product.price > 0;
+  }
+
+  return true;
+}
+
+export function getPricedPackages(
+  packages: PurchasesPackage[] | null | undefined
+): PurchasesPackage[] {
+  return (packages ?? []).filter((pack) => hasPackagePrice(pack));
+}
+
 export function getDefaultPackage(
   packages: PurchasesPackage[] | null | undefined
 ): PurchasesPackage | null {
-  if (!packages || packages.length === 0) return null;
+  const pricedPackages = getPricedPackages(packages);
+  if (pricedPackages.length === 0) return null;
 
-  const annual = packages.find((pack) => pack.packageType === 'ANNUAL');
-  const monthly = packages.find((pack) => pack.packageType === 'MONTHLY');
-  return annual ?? monthly ?? packages[0] ?? null;
+  const annual = pricedPackages.find((pack) => pack.packageType === 'ANNUAL');
+  const monthly = pricedPackages.find((pack) => pack.packageType === 'MONTHLY');
+  return annual ?? monthly ?? pricedPackages[0] ?? null;
 }

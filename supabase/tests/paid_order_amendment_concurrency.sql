@@ -26,8 +26,8 @@ BEGIN
         actor::text || '@example.invalid',now(),now());
     INSERT INTO public.merchants(id,user_id,email,business_name,slug)
       VALUES (m,actor,actor::text || '@example.invalid','Synthetic Amendment Race','fixture-' || m::text);
-    INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios,paystack_integration_id)
-      VALUES (m,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade'],987);
+    INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios,paystack_integration_id,checkout_capture_enabled)
+      VALUES (m,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade'],987,true);
     INSERT INTO public.products(id,merchant_id,name,price,status,taxable,vat_rate,has_variants,inventory_tracking_policy)
       VALUES (old_product,m,'Fixture original',300000,'active',false,0,true,'serialized_strict'),
         (new_product,m,'Fixture replacement',350000,'active',false,0,true,'serialized_strict');
@@ -52,6 +52,10 @@ BEGIN
   INSERT INTO public.merchant_settlements(merchant_id,source_type,source_id,gateway,gateway_reference,
     gross_amount,net_amount,expected_settlement_date,metadata)
   VALUES (m,'order',o,'paystack',capture_reference,300000,299000,current_date,'{"paystack_collection":"integration"}');
+  INSERT INTO private.paid_order_checkout_capture_bindings(
+    reference,order_id,expected_amount_minor,currency,provider_integration_id,order_fingerprint)
+  SELECT 'fixture-race-' || o::text,id,30000000,'NGN',987,private.paid_order_checkout_fingerprint(orders)
+  FROM public.orders WHERE id = o;
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM set_config('request.jwt.claim.sub',actor::text,true);
   preview := public.preview_paid_order_amendment(o,jsonb_build_object(
@@ -80,7 +84,30 @@ RETURNS text LANGUAGE sql AS $$
 $$;
 
 SELECT pg_temp.amendment_seed() AS seed \gset
-SELECT pg_temp.amendment_run_race(:'seed'::jsonb->>'actor',pg_temp.amendment_payment_sql(:'seed'),
+SELECT gen_random_uuid() AS checkout_order \gset
+SELECT 'BAC-' || upper(substr(replace(:'checkout_order','-',''),1,12)) AS checkout_reference \gset
+UPDATE private.paid_order_amendment_config SET checkout_capture_enabled = false
+  WHERE merchant_id = (:'seed'::jsonb->>'merchant')::uuid;
+SELECT set_config('request.jwt.claim.role','service_role',false) IS NOT NULL;
+INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_status,
+  shipping_status,total,subtotal,amount_paid,tracking_token)
+VALUES (:'checkout_order',(:'seed'::jsonb->>'merchant')::uuid,:'checkout_order','online_store','NGN',
+  'unpaid','pending',1000,1000,0,'synthetic-enrollment-cutover');
+SELECT pg_temp.amendment_run_race(NULL,
+  format('UPDATE private.paid_order_amendment_config SET checkout_capture_enabled = true WHERE merchant_id = %L',
+    :'seed'::jsonb->>'merchant'),
+  NULL,format('SELECT public.claim_checkout_for_paid_order_amendment(%L,''synthetic-enrollment-cutover'',''paystack'',%L,''NGN'',100000)',
+    :'checkout_order',:'checkout_reference'),NULL);
+SELECT 1 / (EXISTS (SELECT 1 FROM private.paid_order_checkout_claims
+  WHERE order_id = :'checkout_order' AND reference = :'checkout_reference')::integer);
+
+SELECT pg_temp.amendment_seed() AS seed \gset
+-- Simulate a pending payment arriving through another writer. The checkout
+-- initializer itself must never create a new payment for this paid order.
+SELECT pg_temp.amendment_run_race(:'seed'::jsonb->>'actor',
+  format('INSERT INTO public.transactions(merchant_id,order_id,transaction_type,amount,currency,status,gateway,gateway_reference)
+    VALUES (%L,%L,''payment'',300000,''NGN'',''pending'',''paystack'',%L) RETURNING id::text',
+    :'seed'::jsonb->>'merchant',:'seed'::jsonb->>'order','fixture-race-' || (:'seed'::jsonb->>'order')),
   :'seed'::jsonb->>'actor',pg_temp.amendment_confirm_sql(:'seed'),'amendment_payment_open',
   (:'seed'::jsonb->>'order')::uuid);
 SELECT 1 / ((

@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-02T23:06:40+00:00",
-  "source_revision": "731a9f68c132a8d7cf53589da452c95e40430be5",
-  "evidence_digest": "c1de86870f0012433c7759bf1fb967e527f84c617d5b12d94d30f97df820f7fd",
-  "claims_digest": "07ee36789aa026057ae8374a7c8d9411f11e642ff83e5ba144397837db8973f8",
-  "review_scope": "Source evidence only. Re-reviewed payment configuration and checkout payment availability (apps/mobile-admin/app/(admin)/payment-methods.tsx, apps/web/src/components/storefront/ogabassey/pages/checkout/components/payment-step-availability.ts) after adding merchant-customizable Pay on Delivery catalog/subtotal rules and grouped checkout eligibility gating. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-06T11:11:21Z",
+  "source_revision": "4574804c77531db5d7651af13319a079e4e98f04",
+  "evidence_digest": "7d63f69db5f76c1545c588e4129573427e2f4993cd28e9bda1f76325766470e3",
+  "claims_digest": "1c6b3de9b0a3c43f27cc3eb859d288702cd6dfefe555d71e1e20ec3570965772",
+  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after default merchant-recorded enablement and Pay on Delivery server preload sync. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
       "title": "Checkout payment configuration",
       "status": "code_evidenced",
-      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery (with merchant catalog/subtotal eligibility rules), with country and provider eligibility checks.",
+      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery (with merchant catalog, subtotal, and location/shipping-zone eligibility rules), with country and provider eligibility checks.",
       "limitations": "Not every gateway is enabled by default or available to every merchant. Country, currency, subaccount and provider configuration apply. Oxygen defaults disabled per merchant until enabled in admin payment settings (backfilled true only for enabled production bindings; staging-only bindings stay disabled until toggled). Production storefronts and mobile staging enforce oxygen_enabled, while localhost-only web staging checkout UI remains gated separately until the checkout follow-up (DB workflow start fails closed with 42501). Supports local staging plus a policy-controlled production rollout when runtime and merchant binding are enabled; pilot admission does not establish production readiness. Do not promise settlement timing or activation without live evidence.",
       "source_refs": [
         "apps/web/src/lib/checkout/payment-gateway-availability.ts",
@@ -89,6 +89,35 @@
         "apps/web/src/app/dashboard/orders/[orderId]/use-order-cancellation.ts",
         "apps/web/src/app/dashboard/orders/[orderId]/cancel-order-dialog.tsx",
         "apps/mobile-admin/hooks/createOrderDetailsStatusActions.ts"
+      ]
+    },
+    {
+      "id": "paid-order-item-changes",
+      "title": "Change items on paid orders",
+      "status": "code_evidenced",
+      "claim": "Baci implements replacement of items on eligible paid orders in the mobile admin and web dashboard. The merchant-recorded path uses the order ledger across original payment methods, keeps the original payment and records the price difference as cash, bank transfer or POS.",
+      "limitations": "Enabled by default for merchant-recorded scenarios across all merchants unless explicitly paused or overridden in paid_order_amendment_config. Requires a settled NGN ledger, reproducible pricing, eligible inventory and staff permission. Refund recording requires refund permission and records money the merchant has already sent. Bank transfer and POS require a reference. A merchant configuration cannot mix merchant-recorded and legacy settlement scenarios. Orders with immutable bank-card offer, RedVault, fiscalized FIRS identifiers or static invoice PDFs are ineligible. Full-order cancellation after a merchant-recorded difference requires separate handling. Staging rehearsal does not establish availability in production.",
+      "source_refs": [
+        "apps/mobile-admin/components/orders/PaidOrderChangeItemsSheet.tsx",
+        "apps/web/src/app/dashboard/orders/[orderId]/order-amendment-dialog.tsx",
+        "apps/web/src/app/api/orders/[id]/amendments/command.ts",
+        "apps/web/src/app/api/orders/[id]/invoice/route.ts",
+        "supabase/migrations/20261205203520_merchant_recorded_order_delta_ledger.sql",
+        "supabase/migrations/20261205203648_confirm_merchant_recorded_order_deltas.sql",
+        "supabase/migrations/20261205203650_guard_merchant_recorded_order_deltas.sql",
+        "supabase/migrations/20261205211506_show_merchant_recorded_refunds_on_revised_invoices.sql",
+        "supabase/migrations/20261205212215_allow_journaled_refunds_on_surcharged_order_changes.sql",
+        "apps/web/src/schemas/order-amendment-document.ts",
+        "supabase/migrations/20261205214000_preserve_immutable_financing_and_invoice_tax_bases.sql",
+        "supabase/migrations/20261205215000_guard_merchant_recorded_settlement_and_bank_references.sql",
+        "supabase/migrations/20261205221600_reject_inconsistent_paid_order_amendment_vat.sql",
+        "supabase/migrations/20261205224000_preserve_exemption_reasons_in_pinned_amendment_tax.sql",
+        "supabase/migrations/20261205233500_harden_merchant_recorded_amendment_guards.sql",
+        "supabase/migrations/20261205233600_harden_merchant_recorded_amendment_vat_and_documents.sql",
+        "supabase/migrations/20261206005000_restore_paystack_fee_guard_in_amendment_replacements.sql",
+        "supabase/migrations/20261206005100_harden_ambiguous_tax_basis_and_paid_document_reads.sql",
+        "supabase/migrations/20261206073000_default_merchant_recorded_amendment_config.sql",
+        "supabase/migrations/20261206073500_default_merchant_recorded_amendment_confirm.sql"
       ]
     },
     {

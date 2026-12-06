@@ -1,3 +1,13 @@
+import type { ReceiptDocumentKind } from './types';
+
+export function resolveReceiptDocumentKind(
+  isPaid: boolean,
+  requested?: ReceiptDocumentKind
+): ReceiptDocumentKind {
+  if (isPaid) return requested === 'invoice' ? 'invoice' : 'receipt';
+  return requested === 'proforma' ? 'proforma' : 'invoice';
+}
+
 export interface ReceiptStatusConfig {
   label: string;
   color: string;

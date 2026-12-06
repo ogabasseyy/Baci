@@ -22,6 +22,7 @@ function createMockSupabase(options?: {
                   minimum_product_subtotal: 10000,
                   maximum_product_subtotal: 1000000,
                   currency: 'NGN',
+                  location_mode: 'selected',
                   settings_version: 3,
                 },
                 error: null,
@@ -71,6 +72,67 @@ function createMockSupabase(options?: {
           }),
         };
       }
+      if (table === 'merchants') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { country: 'NG' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'pay_on_delivery_locations') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: async () => ({
+                data: [
+                  {
+                    id: '00000000-0000-4000-8000-000000000030',
+                    location_type: 'subdivision',
+                    shipping_zone_id: null,
+                    country_code: 'NG',
+                    subdivision_code: 'NG-LA',
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'merchant_shipping_zones') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: async () => ({
+                data: [
+                  {
+                    id: '00000000-0000-4000-8000-000000000040',
+                    name: 'Lagos Express',
+                    is_rest_of_world: false,
+                    active: true,
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'merchant_shipping_zone_locations') {
+        return {
+          select: () => ({
+            in: async () => ({
+              data: [{ zone_id: '00000000-0000-4000-8000-000000000040' }],
+              error: null,
+            }),
+          }),
+        };
+      }
       if (table === 'brands') {
         return {
           select: () => ({
@@ -108,9 +170,31 @@ describe('loadMerchantPayOnDeliveryState', () => {
       minimumProductSubtotal: '10000.00',
       maximumProductSubtotal: '1000000.00',
       currency: 'NGN',
+      locationMode: 'selected',
       settingsVersion: 3,
       activeAllowRuleCount: 1,
     });
+    expect(state.merchantCountryCode).toBe('NG');
+    expect(state.locations).toEqual([
+      {
+        id: '00000000-0000-4000-8000-000000000030',
+        locationType: 'subdivision',
+        shippingZoneId: null,
+        countryCode: 'NG',
+        subdivisionCode: 'NG-LA',
+        label: 'Lagos',
+        isActive: true,
+      },
+    ]);
+    expect(state.shippingZones).toEqual([
+      {
+        id: '00000000-0000-4000-8000-000000000040',
+        name: 'Lagos Express',
+        isRestOfWorld: false,
+        active: true,
+        locationCount: 1,
+      },
+    ]);
     expect(state.rules).toHaveLength(1);
     expect(state.rules[0]).toMatchObject({
       id: RULE_ID,

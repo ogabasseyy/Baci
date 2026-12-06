@@ -24,7 +24,17 @@ describe('getProductSlugFallbackCandidates', () => {
   it('normalizes uppercase slugs before generating fallback candidates', () => {
     expect(
       getProductSlugFallbackCandidates('IPHONE-13-PRO-128GB-USED')
-    ).toEqual(['iphone-13-pro-128gb', 'iphone-13-pro']);
+    ).toEqual([
+      'iphone-13-pro-128gb-used',
+      'iphone-13-pro-128gb',
+      'iphone-13-pro',
+    ]);
+  });
+
+  it('preserves a dotted suffix in the normalized full slug', () => {
+    expect(getProductSlugFallbackCandidates('iPhone-11.midnight')).toEqual([
+      'iphone-11.midnight',
+    ]);
   });
 
   it('returns an empty list for empty or whitespace-only input', () => {

@@ -60,6 +60,16 @@ it.each([
     tenure: number;
   }[] = [];
   fetcher.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({
+        address: {
+          street: '4 Example Road',
+          city: 'Ikeja',
+          state: 'Lagos',
+          lga: 'Ikeja',
+          house_number: '4',
+        },
+      });
     if (url.endsWith('/workflows'))
       return Response.json({ workflow: { id: workflowId } });
     if (url.includes('/workflows/actions?')) return Response.json(pending);
@@ -84,6 +94,9 @@ it.each([
   expect(commands).toHaveLength(0);
   fireEvent.click(button);
   if (status === 'queued') {
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Use this as my home address' })
+    );
     await waitFor(() => expect(commands).toHaveLength(1));
     expect(commands[0]).toMatchObject({
       idempotencyKey: key,
@@ -190,6 +203,16 @@ it.each([
   const requests: unknown[] = [];
   fetcher.mockReset();
   fetcher.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({
+        address: {
+          street: '4 Example Road',
+          city: 'Ikeja',
+          state: 'Lagos',
+          lga: 'Ikeja',
+          house_number: '4',
+        },
+      });
     if (url.endsWith('/workflows'))
       return Response.json({ workflow: { id: workflowId } });
     if (url.includes('/workflows/actions?'))
@@ -216,12 +239,22 @@ it.each([
   });
   fireEvent.click(button);
   fireEvent.click(button);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Use this as my home address' })
+  );
   await waitFor(() => expect(requests).toHaveLength(1));
   expect(requests[0]).toMatchObject({
     workflowId,
     idempotencyKey: key,
     equityPercentage: 35,
     tenure: 6,
+    homeAddress: {
+      street: '4 Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      lga: 'Ikeja',
+      house_number: '4',
+    },
   });
   release();
   expect(

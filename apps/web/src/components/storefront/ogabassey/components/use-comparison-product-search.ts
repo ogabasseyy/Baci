@@ -6,7 +6,7 @@ import type { SearchResultProduct } from './comparison-search-types';
 const SEARCH_ERROR_MESSAGE = 'Could not load products. Try again.';
 
 interface UseComparisonProductSearchOptions {
-    mainProduct: Product;
+    mainProduct: Pick<Product, 'id' | 'merchantId' | 'category' | 'categorySlug'>;
     comparisonProducts: Product[];
 }
 
@@ -73,12 +73,9 @@ export function useComparisonProductSearch({
     const handleQueryChange = (nextQuery: string) => {
         setQuery(nextQuery);
 
-        const trimmedNextQuery = nextQuery.trim();
-        if (!trimmedNextQuery || trimmedNextQuery.length < 2) {
-            setResults([]);
-            setSearchError(null);
-            setLoading(false);
-        }
+        setResults([]);
+        setSearchError(null);
+        setLoading(nextQuery.trim().length >= 2);
     };
 
     const resetSearch = () => {

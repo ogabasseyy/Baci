@@ -162,6 +162,8 @@ describe('buildStorefrontAccountDocumentBundle', () => {
     expect(result.order.is_manual_order).toBe(false);
     expect(result.order.manual_document_available).toBe(false);
     expect(result.order.customer_name).toBe('Oga Bassey');
+    expect(result.receiptOrder.customer_phone).toBe('08022222222');
+    expect(result.invoiceData.customer.phone).toBe('08022222222');
     expect(result.order.shipping_rate_id).toBe('rate-1');
     expect(result.order.shipping_rate_name).toBe('Express Delivery');
     expect(result.invoiceData.items[0]?.name).toBe(

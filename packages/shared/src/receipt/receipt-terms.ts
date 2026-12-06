@@ -1,8 +1,13 @@
 import { sanitizeHtmlToPlainText } from '../lib/sanitize-html-text';
 import { escapeHtml } from './escape-html';
-import type { ReceiptMerchant, ReceiptOptions } from './types';
+import type {
+  ProformaPolicyLinks,
+  ReceiptMerchant,
+  ReceiptOptions,
+  ReceiptPolicyLinks,
+} from './types';
 
-function buildTermsUrl(rawStoreUrl: string | undefined): string | null {
+function parseStoreUrl(rawStoreUrl: string | undefined): URL | null {
   const trimmed = rawStoreUrl?.trim();
   if (!trimmed) {
     return null;
@@ -20,10 +25,43 @@ function buildTermsUrl(rawStoreUrl: string | undefined): string | null {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return null;
     }
-    return `${parsed.origin}/terms`;
+    return parsed;
   } catch {
     return null;
   }
+}
+
+function renderPolicyLinkRow(
+  policies: ReadonlyArray<readonly [string | undefined, string]>
+): string {
+  const links: string[] = [];
+  for (const [href, label] of policies) {
+    if (!href) continue;
+    const url = parseStoreUrl(href);
+    if (!url || url.username || url.password) continue;
+    links.push(`<a href="${escapeHtml(url.href)}">${escapeHtml(label)}</a>`);
+  }
+  return links.length
+    ? `<div class="footer-row receipt-policies">${links.join('<span class="footer-sep">&middot;</span>')}</div>`
+    : '';
+}
+
+export function renderProformaPolicyLinks(
+  policies?: ProformaPolicyLinks
+): string {
+  return renderPolicyLinkRow([
+    [policies?.terms, 'Terms & Conditions'],
+    [policies?.returns, 'Return Policy'],
+  ]);
+}
+
+export function renderOptionalReceiptPolicyLinks(
+  policies?: ReceiptPolicyLinks
+): string {
+  return renderPolicyLinkRow([
+    [policies?.warranty, 'Warranty Policy'],
+    [policies?.returns, 'Return Policy'],
+  ]);
 }
 
 export function renderTermsHtml(
@@ -31,7 +69,8 @@ export function renderTermsHtml(
   options: ReceiptOptions
 ): string {
   const rawTerms = merchant.pages?.terms;
-  const termsUrl = buildTermsUrl(options.storeUrl);
+  const storeUrl = parseStoreUrl(options.storeUrl);
+  const termsUrl = storeUrl ? `${storeUrl.origin}/terms` : null;
   if (termsUrl) {
     return `<div class="terms-block"><div class="terms-label">Terms and Conditions</div><div class="terms-text">By shopping with us, you agree to our terms and conditions and return policies stated below.</div><div class="terms-link"><a href="${escapeHtml(termsUrl)}">${escapeHtml(termsUrl)}</a></div></div>`;
   }

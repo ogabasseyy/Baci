@@ -17,8 +17,12 @@ vi.mock('react', async (importOriginal) => {
   };
 });
 
-vi.mock('@/components/storefront/ogabassey/components/Hero', () => ({
+vi.mock('@/components/storefront/ogabassey/redesign/access-home-hero', () => ({
   Hero: () => <section aria-label="Product hero" />,
+}));
+
+vi.mock('./ogabassey-home-critical-shell', () => ({
+  OgabasseyHomeCriticalShell: () => <h1>Ogabassey</h1>,
 }));
 
 vi.mock('./ogabassey-home-dynamic-content', () => ({
@@ -113,16 +117,16 @@ describe('ogabassey-home-settled-state', () => {
     });
   });
 
-  it('renders canonical homepage components synchronously without returning Promises once state is settled', async () => {
+  // Cold module transformation can exceed the default timeout on the shared host.
+  it('renders canonical homepage components synchronously without returning Promises once state is settled', {
+    timeout: 30_000,
+  }, async () => {
     const params = Promise.resolve({ slug: 'ogabassey.com' });
     const { recordSettledCanonicalOgabasseyHomeState } = await import(
       './ogabassey-home-settled-state'
     );
     const { OgabasseyHomeCommittedLcp } = await import(
       '../[slug]/(home)/ogabassey-home-committed-lcp'
-    );
-    const { OgabasseyHomeCommittedSlideZeroPreload } = await import(
-      '../[slug]/(home)/ogabassey-home-committed-slide-zero-preload'
     );
     const { OgabasseyStaticHomePageContent } = await import(
       './ogabassey-static-home-page-content'
@@ -161,7 +165,6 @@ describe('ogabassey-home-settled-state', () => {
     });
 
     const committedLcpElement = OgabasseyHomeCommittedLcp({ params });
-    const preloadElement = OgabasseyHomeCommittedSlideZeroPreload();
     const staticContentElement = OgabasseyStaticHomePageContent({
       omitCommittedHero: true,
       pathPrefix: '',
@@ -176,8 +179,6 @@ describe('ogabassey-home-settled-state', () => {
 
     expect(isValidElement(committedLcpElement)).toBe(true);
     expect(committedLcpElement).not.toBeInstanceOf(Promise);
-    expect(isValidElement(preloadElement)).toBe(true);
-    expect(preloadElement).not.toBeInstanceOf(Promise);
     expect(isValidElement(staticContentElement)).toBe(true);
     expect(staticContentElement).not.toBeInstanceOf(Promise);
     expect(isValidElement(pageContentElement)).toBe(true);

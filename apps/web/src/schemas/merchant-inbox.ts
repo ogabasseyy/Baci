@@ -4,6 +4,15 @@ import {
   merchantInboxCustomerBadgeSchema,
 } from '@baci/shared';
 import { z } from 'zod';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import {
+  type ChatComparisonCard,
+  type ChatDeliveryQuote,
+  type ChatSpecHighlight,
+  chatComparisonCardSchema,
+  chatDeliveryQuoteSchema,
+  chatSpecHighlightSchema,
+} from './chat-auto-reply';
 import { INBOX_PRIORITIES } from './merchant-inbox-manage';
 
 const providerId = z.number().int().positive().safe();
@@ -112,6 +121,10 @@ export type MerchantInboxMessage = {
   text: string;
   createdAt: string;
   checkoutNameRequested?: true;
+  shoppingState?: ShoppingState;
+  comparisonCard?: ChatComparisonCard;
+  specHighlights?: ChatSpecHighlight[];
+  deliveryQuote?: ChatDeliveryQuote;
 };
 
 export type MerchantInboxConversation = {
@@ -138,6 +151,9 @@ export const merchantInboxMessageSchema = z.object({
   kind: z.enum(['text', 'product_card', 'other']),
   text: z.string().max(4_000),
   createdAt: z.string().min(1).max(40),
+  comparisonCard: chatComparisonCardSchema.optional(),
+  specHighlights: z.array(chatSpecHighlightSchema).max(3).optional(),
+  deliveryQuote: chatDeliveryQuoteSchema.optional(),
 }) satisfies z.ZodType<MerchantInboxMessage>;
 
 export const merchantInboxConversationSchema = z.object({

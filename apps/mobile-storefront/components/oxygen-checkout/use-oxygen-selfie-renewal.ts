@@ -84,6 +84,7 @@ export function useOxygenSelfieRenewal(options: Options) {
       )
         return;
       if (result.confirmed) {
+        recordOxygenSelfieDiagnostic('confirmed');
         const latestSnapshot = p.controller.getState?.()?.snapshot;
         if (
           latestSnapshot &&
@@ -97,6 +98,13 @@ export function useOxygenSelfieRenewal(options: Options) {
       } else {
         await p.controller.execute({ action: 'selfie_link' });
         const state = p.controller.getState();
+        if (
+          !state.error &&
+          state.snapshot?.state.kyc?.selfie_status === 'DONE'
+        ) {
+          recordOxygenSelfieDiagnostic('confirmed');
+          return;
+        }
         const fresh = state.snapshot?.state.selfieUrl;
         const expiry = oxygenSelfieExpiresAt(fresh);
         if (

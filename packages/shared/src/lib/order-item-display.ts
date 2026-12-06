@@ -152,7 +152,7 @@ function splitVariantName(
     .filter((part) => part.length > 0);
 }
 
-function buildOrderItemOptionLabel(
+function buildOrderItemOptionParts(
   { condition, variantName }: OrderItemOptionInput,
   includeConditionLabel: boolean
 ) {
@@ -170,13 +170,33 @@ function buildOrderItemOptionLabel(
     }
   );
 
-  return [includeConditionLabel ? conditionLabel : null, ...variantParts]
-    .filter(Boolean)
-    .join(' / ');
+  return [
+    includeConditionLabel ? conditionLabel : null,
+    ...variantParts,
+  ].filter((part): part is string => Boolean(part));
 }
 
 export function formatOrderItemOptionLabel(input: OrderItemOptionInput) {
-  return buildOrderItemOptionLabel(input, true);
+  return buildOrderItemOptionParts(input, true).join(' / ');
+}
+
+export function formatOrderItemDisplayOptionParts({
+  baseName,
+  condition,
+  variantName,
+}: OrderItemDisplayNameInput) {
+  const conditionLabel = getConditionDisplayLabel(condition);
+  const includeConditionLabel =
+    !conditionLabel ||
+    !hasExplicitConditionSegment(
+      baseName ?? '',
+      normalizeOptionToken(conditionLabel)
+    );
+
+  return buildOrderItemOptionParts(
+    { condition, variantName },
+    includeConditionLabel
+  );
 }
 
 export function formatOrderItemDisplayName({
@@ -188,17 +208,11 @@ export function formatOrderItemDisplayName({
     typeof baseName === 'string' && baseName.trim().length > 0
       ? baseName.trim()
       : 'Product';
-  const conditionLabel = getConditionDisplayLabel(condition);
-  const conditionKey = conditionLabel
-    ? normalizeOptionToken(conditionLabel)
-    : null;
-  const includeConditionLabel = conditionKey
-    ? !hasExplicitConditionSegment(displayName, conditionKey)
-    : true;
-  const optionLabel = buildOrderItemOptionLabel(
-    { condition, variantName },
-    includeConditionLabel
-  );
+  const optionLabel = formatOrderItemDisplayOptionParts({
+    baseName: displayName,
+    condition,
+    variantName,
+  }).join(' / ');
 
   return optionLabel ? `${displayName} (${optionLabel})` : displayName;
 }

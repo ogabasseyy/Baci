@@ -86,8 +86,9 @@ describe('useStartSavingsSubmit actions', () => {
     });
   });
 
-  it('opens Paystack authorization route with correct params', async () => {
-    const { result } = renderHook(() => useStartSavingsSubmit(createInput()));
+  it('preserves the Santa target through card authorization', async () => {
+    const input = createInput({ santaTargetPercent: 90 });
+    const { result } = renderHook(() => useStartSavingsSubmit(input));
 
     await act(async () => {
       await result.current.handleAuthorizeSavingsCard();
@@ -100,6 +101,7 @@ describe('useStartSavingsSubmit actions', () => {
           merchantId: 'merchant-1',
           merchantSlug: 'ogabassey',
           reference: 'AUTH-1',
+          returnTo: '/wallet/savings/start?santaTarget=90',
         }),
       })
     );

@@ -1,5 +1,4 @@
 import 'server-only';
-import { preconnect, prefetchDNS } from 'react-dom';
 import { emitOgabasseyImagePreload } from '@/app/(storefront)/ogabassey/emit-ogabassey-image-preload';
 import {
   BLOG_HERO_IMAGE_QUALITY,
@@ -8,7 +7,7 @@ import {
   BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/blog-media';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 import { isOgabasseyCdnImageUrl } from '@/lib/ogabassey-cdn-image-url';
 
 // Must stay in lockstep with the featured-story <Image> quality so the preload
@@ -65,8 +64,7 @@ export function preloadBlogListingFeaturedImage(
   if (!preloadSrc) return;
 
   if (isOgabasseyCdnImageUrl(preloadSrc)) {
-    prefetchDNS(OGABASSEY_CDN_ORIGIN);
-    preconnect(OGABASSEY_CDN_ORIGIN);
+    prefetchOgabasseyCdnDns();
   }
 
   emitOgabasseyImagePreload({

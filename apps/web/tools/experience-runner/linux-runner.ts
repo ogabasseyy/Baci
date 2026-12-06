@@ -12,21 +12,23 @@ export type LinuxRunnerCommand = (
   program: string,
   args: string[],
   input: string | undefined,
-  timeoutMs: number
+  timeoutMs: number,
+  maxOutputBytes?: number
 ) => Promise<string>;
 const runCommand: LinuxRunnerCommand = async (
   program,
   args,
   input,
-  timeoutMs
+  timeoutMs,
+  maxOutputBytes = 16 * 1024 * 1024
 ) => {
   const child = exec(program, args, {
     timeout: timeoutMs,
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: maxOutputBytes,
     encoding: 'utf8',
     env: { PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' },
   });
-  const exceeds = outputBudgetExceeded();
+  const exceeds = outputBudgetExceeded(maxOutputBytes);
   let overflow = false;
   const account = (chunk: Buffer | string) => {
     if (exceeds(chunk)) {
@@ -55,7 +57,7 @@ const runCommand: LinuxRunnerCommand = async (
 export function createDirectOCITransport(
   command: LinuxRunnerCommand = runCommand
 ): LocalTransport {
-  return async (args, input, timeoutMs = 10000) => {
+  return async (args, input, timeoutMs, maxOutputBytes) => {
     if (
       args[0] !== 'ssh' ||
       args[1] !== '--' ||
@@ -67,7 +69,8 @@ export function createDirectOCITransport(
       '/usr/bin/sudo',
       ['-n', ...args.slice(3)],
       input,
-      timeoutMs
+      timeoutMs ?? 10000,
+      maxOutputBytes
     );
   };
 }

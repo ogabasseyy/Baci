@@ -12,7 +12,7 @@ import { OxygenGuidedVerification } from './OxygenGuidedVerification';
 import { OxygenLoanSummary } from './OxygenLoanSummary';
 import { OxygenPaymentReady } from './OxygenPaymentReady';
 import { OxygenPaymentRecovery } from './OxygenPaymentRecovery';
-import { OxygenPlanRequired } from './OxygenPlanRequired';
+import { OxygenPlanStage } from './OxygenPlanStage';
 import {
   type OxygenCheckoutProduct,
   OxygenProductSummary,
@@ -20,11 +20,11 @@ import {
 import { OxygenSavedPlans } from './OxygenSavedPlans';
 import { OxygenVerificationForms } from './OxygenVerificationForms';
 import { canRefreshSavedOxygenOffers } from './oxygen-offer-refresh';
+import type { ResidentialAddress } from './oxygen-residential-address';
 import type { submitOxygenVerificationForm } from './submit-oxygen-verification-form';
 import type { useOxygenApprovedPayment } from './use-oxygen-approved-payment';
 import type { useOxygenBookingProgress } from './use-oxygen-booking-progress';
 import type { useOxygenProvider } from './use-oxygen-provider';
-import type { useOxygenResidentialContext } from './use-oxygen-residential-context';
 import type { useOxygenResidentialSubmission } from './use-oxygen-residential-submission';
 
 type Provider = ReturnType<typeof useOxygenProvider>;
@@ -61,7 +61,8 @@ type Props = {
   };
   approval: ReturnType<typeof useOxygenApprovedPayment>;
   bookingProgress: ReturnType<typeof useOxygenBookingProgress>;
-  residentialContext?: ReturnType<typeof useOxygenResidentialContext>;
+  bookingAddress?: ResidentialAddress;
+  onBookingAddressChange: (address?: ResidentialAddress) => void;
   residential: ReturnType<typeof useOxygenResidentialSubmission>;
 };
 export function OxygenProviderStages({
@@ -71,6 +72,8 @@ export function OxygenProviderStages({
   actions,
   approval,
   bookingProgress,
+  bookingAddress,
+  onBookingAddressChange,
   residential,
 }: Props) {
   const {
@@ -103,6 +106,7 @@ export function OxygenProviderStages({
     setComparingPlans,
   } = actions;
   const s = snapshot.state;
+  const showPlan = snapshot.stage === 'plan_required' && !activeLoanError;
   return (
     <>
       {!snapshot.executionEnabled && (
@@ -134,9 +138,11 @@ export function OxygenProviderStages({
         error={error}
         submit={submit}
       />
-      {snapshot.stage === 'plan_required' && !activeLoanError && (
-        <OxygenPlanRequired
-          state={s}
+      {showPlan && (
+        <OxygenPlanStage
+          snapshot={snapshot}
+          address={bookingAddress}
+          onAddressChange={onBookingAddressChange}
           productAmount={productAmount}
           disabled={disabled}
           submit={submit}
@@ -230,6 +236,7 @@ export function OxygenProviderStages({
         address={{}}
         workflowId={snapshot.workflowId}
         residentialProof={replacingAddress ? undefined : residential.proof}
+        confirmedAddress={replacingAddress ? undefined : bookingAddress}
         approvalOtpReady={snapshot.approvalOtpReady}
         validated={s?.validated}
         phoneError={phoneError}

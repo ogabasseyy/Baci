@@ -1,6 +1,5 @@
 'use client';
 import type React from 'react';
-import { CheckoutReplay } from '@/components/analytics/checkout-replay';
 import { useCart } from '@/hooks/cart';
 import { useCurrency } from '@/hooks/use-currency';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
@@ -20,6 +19,7 @@ import { useCheckoutFormSession } from './checkout/hooks/use-checkout-form-sessi
 import { useCheckoutNavigation } from './checkout/hooks/use-checkout-navigation';
 import { useCheckoutPaymentExecution } from './checkout/hooks/use-checkout-payment-execution';
 import {
+  resolvePodCheckoutDestination,
   useCheckoutPodCartSession,
   useCheckoutPodLifecycle,
 } from './checkout/hooks/use-checkout-pod-lifecycle';
@@ -33,14 +33,13 @@ export const CheckoutPage: React.FC<
   OxygenCheckoutSlots & { bankCardOffers?: readonly BrowserBankCardOffer[] }
 > = ({ bankCardOffers = [], ...oxygenSlots }) => {
   const cartState = useCart();
-  const merchantContext = useMerchantSafe();
-  const merchant = merchantContext?.merchant;
+  const { merchant, basePath } = useMerchantSafe() ?? {};
   const merchantCountry = (merchant?.country?.trim() || 'NG').toUpperCase();
   const { formatCurrencyAuto, currencySymbol, currencyCode } = useCurrency();
   const hasPriceNegotiation = hasStorefrontPriceNegotiation(merchant);
   const { searchParams, isHydrated, getHref, routerPush, pushSuccessRoute } =
     useCheckoutNavigation({
-      basePath: merchantContext?.basePath,
+      basePath,
       isCartHydrated: cartState.isHydrated,
       merchantSlug: merchant?.slug,
     });
@@ -67,8 +66,7 @@ export const CheckoutPage: React.FC<
   const paymentRails = checkoutPaymentRails(merchant, currencyCode);
   const user = useCheckoutUser();
   const checkoutFormSession = useCheckoutFormSession({ isHydrated, user });
-  const checkoutFormState = checkoutFormSession.form;
-  const checkoutFlow = checkoutFormSession.flow;
+  const { form: checkoutFormState, flow: checkoutFlow } = checkoutFormSession;
   const checkoutForm = checkoutFormState.values;
   const checkoutAttempt = useCheckoutAttemptSession({
     searchParams,
@@ -93,12 +91,9 @@ export const CheckoutPage: React.FC<
     clearPendingCheckoutOrder,
     displayModel: checkoutDisplay,
     resumeOrderId,
-    preferredGateway,
-    isOrderInFlightRef,
-    resumedOrder,
   } = checkoutAttempt;
   const giftWrappingCost =
-    resumedOrder?.gift_wrapping_fee ??
+    checkoutAttempt.resumedOrder?.gift_wrapping_fee ??
     (Number(searchParams.get('giftWrappingCost')) || 0);
   const delivery = useCheckoutDeliverySession({
     ...checkoutDeliveryFormFields(checkoutForm),
@@ -132,16 +127,16 @@ export const CheckoutPage: React.FC<
       currencyCode,
       discountSubtotal: checkoutDisplay.effectiveCheckoutCartTotal,
       hasAuthenticatedUser: Boolean(user),
-      isOrderInFlightRef,
+      isOrderInFlightRef: checkoutAttempt.isOrderInFlightRef,
       merchantSlug: merchant?.slug ?? undefined,
       pendingCheckoutOrder,
       walletSessionUserId: user?.id,
       resumeOrderId,
-      preferredGateway,
+      preferredGateway: checkoutAttempt.preferredGateway,
     });
   const bankCards = useBrowserBankCardOffer({
     offers: bankCardOffers,
-    isOrderInFlightRef,
+    isOrderInFlightRef: checkoutAttempt.isOrderInFlightRef,
     financial: { paymentSession, summaryAmounts },
     formatCurrency: formatCurrencyAuto,
     cart: checkoutCart,
@@ -167,6 +162,11 @@ export const CheckoutPage: React.FC<
     checkoutCart,
     clearCart: cartState.clearCart,
     currencyCode,
+    destination: resolvePodCheckoutDestination(
+      delivery,
+      checkoutFormState,
+      merchantCountry
+    ),
     discountAmount: paymentSession.checkoutValues.discountAmount,
     merchantId: merchant?.id,
     merchantSlug: merchant?.slug,
@@ -283,13 +283,9 @@ export const CheckoutPage: React.FC<
   });
   return (
     <BankCardOfferOptionsContext.Provider value={bankCards.model}>
-      {merchant?.slug === 'ogabassey' &&
-        checkoutFlow.currentStep === 'payment' &&
-        !searchParams.has('orderId') &&
-        !searchParams.has('oxygenOrderId') && <CheckoutReplay />}
       <CheckoutCartScreen
         model={{ ...screenModel, ...oxygenSlots }}
-        order={resumedOrder}
+        order={checkoutAttempt.resumedOrder}
         requestedId={searchParams.get('orderId')}
         verifiedOxygenOrderId={oxygenSlots.verifiedOxygenOrderId}
         requestedOxygenId={searchParams.get('oxygenOrderId')}

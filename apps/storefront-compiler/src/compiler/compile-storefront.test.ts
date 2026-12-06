@@ -149,4 +149,24 @@ describe('compileStorefrontWorker capability & closed-graph enforcement', () => 
       await mf.dispose();
     }
   });
+
+  it('preserves literal __BACI_BUILD_DIGEST__ strings inside merchant CSS while rewriting declared asset URLs', async () => {
+    const manifest = createOgabasseyStorefrontManifest();
+    manifest.assets = [{ assetId: 'hero-banner', alt: 'Hero' }];
+    manifest.files.push({
+      path: 'src/marker.css',
+      content:
+        '.notice::before { content: "__BACI_BUILD_DIGEST__"; background-image: url(/assets/hero-banner); }',
+    });
+    manifest.files = manifest.files.map((f) =>
+      f.path === manifest.entry
+        ? { ...f, content: `import './marker.css';\n${f.content}` }
+        : f
+    );
+    const compiled = await compileStorefrontWorker(manifest);
+    expect(compiled.cssCode).toContain('content:"__BACI_BUILD_DIGEST__"');
+    expect(compiled.cssCode).toContain(
+      `/published/ogabassey/${compiled.buildDigest}/assets/hero-banner`
+    );
+  });
 });

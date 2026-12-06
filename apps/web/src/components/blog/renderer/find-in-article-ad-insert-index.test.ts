@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { TipTapNode } from './blog-tiptap-node';
-import { findInArticleAdInsertIndex } from './find-in-article-ad-insert-index';
+import {
+  findInArticleAdInsertIndex,
+  findInArticleAdInsertIndices,
+} from './find-in-article-ad-insert-index';
 
 const nonEmptyPara = (): TipTapNode => ({
   type: 'paragraph',
@@ -40,5 +43,24 @@ describe('findInArticleAdInsertIndex', () => {
       nonEmptyPara(),
     ];
     expect(findInArticleAdInsertIndex(nodes, true)).toBe(-1);
+  });
+
+  it('returns spaced multi-slot indices after paragraphs #3, #11, #19, and #27 (capped at 4) while leaving trailing breathing room before the post-end ad', () => {
+    const thirtyParas = Array.from({ length: 30 }, nonEmptyPara);
+    expect(findInArticleAdInsertIndices(thirtyParas, true)).toEqual([
+      2, 10, 18, 26,
+    ]);
+
+    const fortyParas = Array.from({ length: 40 }, nonEmptyPara);
+    expect(findInArticleAdInsertIndices(fortyParas, true)).toHaveLength(4);
+
+    // 12 non-empty paragraphs: #11 is index 10, which is length - 2 (not < length - 2),
+    // so only #3 renders to avoid stacking directly above the end-of-post unit.
+    const twelveParas = Array.from({ length: 12 }, nonEmptyPara);
+    expect(findInArticleAdInsertIndices(twelveParas, true)).toEqual([2]);
+
+    // 13 non-empty paragraphs: index 10 has 2 trailing paragraphs after it -> [2, 10].
+    const thirteenParas = Array.from({ length: 13 }, nonEmptyPara);
+    expect(findInArticleAdInsertIndices(thirteenParas, true)).toEqual([2, 10]);
   });
 });

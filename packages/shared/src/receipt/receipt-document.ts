@@ -20,11 +20,13 @@ export interface ReceiptDocumentParams {
   docTitle: string;
   isPaid: boolean;
   isProforma: boolean;
+  isReceipt: boolean;
   itemRows: string;
   logoHtml: string;
   invoiceTermsHtml: string;
   vatBreakdownHtml: string;
   paymentHistoryHtml: string;
+  policyLinksHtml: string;
   qrHtml: string;
   socialItems: string[];
   statusConfig: ReceiptStatusConfig;
@@ -48,11 +50,13 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
     docTitle,
     isPaid,
     isProforma,
+    isReceipt,
     itemRows,
     logoHtml,
     invoiceTermsHtml,
     vatBreakdownHtml,
     paymentHistoryHtml,
+    policyLinksHtml,
     qrHtml,
     socialItems,
     statusConfig,
@@ -60,21 +64,30 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
     termsHtml,
     timeStr,
   } = params;
-  const footerHtml = renderFooterHtml({
-    merchant,
-    contactEmail,
-    socialItems,
-  });
+  const footerHtml = renderFooterHtml(contactEmail, socialItems);
+  const rcNumber = merchant.cac_rc_number?.trim();
+  const tin = merchant.tax_identification_number?.trim();
+  const registrationHtml =
+    rcNumber || tin
+      ? `<div class="merchant-registration">${rcNumber ? `<strong>RC: ${escapeHtml(rcNumber)}</strong>` : ''}${tin ? `<strong>TIN: ${escapeHtml(tin)}</strong>` : ''}</div>`
+      : '';
   const paymentMethodLabel = formatReceiptPaymentMethod(
     order.payment_method,
     isPaid
   );
 
+  const buyerPhone = order.customer_phone?.trim();
   const billedCompany = normalizeBillingCompanyName(order.billing_company_name);
   const billedCustomer = order.customer_name?.trim() || '';
   const billedToNameHtml = billedCompany
     ? `<div class="info-name">${escapeHtml(billedCompany)}</div>${billedCustomer ? `<div class="info-for-customer">for ${escapeHtml(billedCustomer)}</div>` : ''}`
     : `<div class="info-name">${escapeHtml(billedCustomer)}</div>`;
+
+  const footer = `<div class="footer-area">
+    ${footerHtml}
+    ${policyLinksHtml}
+    <div class="powered">Powered by Baci &middot; usebaci.com</div>
+  </div>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -88,9 +101,11 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
     statusConfig,
   })}</style>
 </head>
-<body>
+<body class="billing-document">
+<div class="billing-page-end print-page-end">${footer}</div>
+<div class="watermark print-watermark">${statusConfig.label}</div>
 <div class="page">
-  <div class="ticket">
+  <table class="ticket billing-pages" role="presentation"><thead><tr><td>
     <div class="header">
       ${renderReceiptIndustryIllustration(merchant.business_type)}
       <div class="header-brand">
@@ -99,7 +114,7 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
           ${merchant.business_address ? `<div>${escapeHtml(merchant.business_address)}</div>` : ''}
           ${contactPhone ? `<div>${escapeHtml(contactPhone)}</div>` : ''}
           ${contactEmail ? `<div>${escapeHtml(contactEmail)}</div>` : ''}
-          ${merchant.cac_rc_number ? `<div><strong>RC: ${escapeHtml(merchant.cac_rc_number)}</strong></div>` : ''}
+          ${registrationHtml}
         </div>
       </div>
       <div class="doc-meta">
@@ -109,6 +124,7 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
         <div class="status-badge"><span class="status-dot"></span>${statusConfig.label}</div>
       </div>
     </div>
+    </td></tr></thead><tbody><tr><td>
     <div class="content">
 
     <div class="info-grid">
@@ -117,12 +133,12 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
         ${billedToNameHtml}
         <div class="info-detail">
           ${addressParts.map((part) => `<div>${escapeHtml(part)}</div>`).join('')}
-          ${order.customer_phone ? `<div>${escapeHtml(order.customer_phone)}</div>` : ''}
+          ${buyerPhone ? `<div>Phone: ${escapeHtml(buyerPhone)}</div>` : ''}
           ${order.customer_email ? `<div>${escapeHtml(order.customer_email)}</div>` : ''}
         </div>
       </div>
       <div class="info-col info-col-right">
-        <div class="info-label">${isPaid ? 'Payment' : isProforma ? 'Proforma Info' : 'Invoice Info'}</div>
+        <div class="info-label">${isReceipt ? 'Receipt Info' : isProforma ? 'Proforma Info' : 'Invoice Info'}</div>
         <div class="info-name">${escapeHtml(paymentMethodLabel)}</div>
         <div class="info-detail">
           <div>${docTitle} #${escapeHtml(order.order_number)}</div>
@@ -150,6 +166,7 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
           ${itemRows}
         </tbody>
       </table>
+      ${isProforma && order.items.length ? '<div class="end-of-items">End of items</div>' : ''}
 
       <div class="summary">
         <div class="summary-inner">
@@ -165,19 +182,15 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
     ${bankDetailsHtml}
     ${qrHtml}
 
-      <div class="footer-area">
-        ${termsHtml}
-        ${footerHtml}
-        <div class="powered">Powered by Baci &middot; usebaci.com</div>
-      </div>
-    </div>
-  </div>
+      ${termsHtml}</div></td></tr></tbody><tfoot><tr><td><div class="billing-page-end">
+      ${footer}
+    </div></td></tr></tfoot></table>
 </div>
 </body>
 </html>`;
 }
 
-function formatReceiptPaymentMethod(
+export function formatReceiptPaymentMethod(
   paymentMethod: string | null,
   isPaid: boolean
 ) {
@@ -186,7 +199,12 @@ function formatReceiptPaymentMethod(
   }
 
   const normalizedMethod = paymentMethod?.trim().toLowerCase();
-  if (!normalizedMethod) {
+  // Invoice and Pay for Me describe how payment was requested.
+  if (
+    !normalizedMethod ||
+    normalizedMethod === 'invoice' ||
+    normalizedMethod === 'payforme'
+  ) {
     return 'Verified';
   }
 
@@ -215,14 +233,10 @@ function formatSentenceCasePaymentMethod(paymentMethod: string | null) {
   return lowerCaseLabel.charAt(0).toUpperCase() + lowerCaseLabel.slice(1);
 }
 
-function renderFooterHtml({
-  merchant,
-  contactEmail,
-  socialItems,
-}: Pick<
-  ReceiptDocumentParams,
-  'merchant' | 'contactEmail' | 'socialItems'
->): string {
+function renderFooterHtml(
+  contactEmail: string | null,
+  socialItems: string[]
+): string {
   const allItems: string[] = [];
   if (contactEmail) {
     allItems.push(
@@ -230,18 +244,7 @@ function renderFooterHtml({
     );
   }
   allItems.push(...socialItems);
-  if (merchant.cac_rc_number) {
-    allItems.push(
-      `<span class="footer-item">RC: ${escapeHtml(merchant.cac_rc_number)}</span>`
-    );
-  }
-  if (merchant.tax_identification_number) {
-    allItems.push(
-      `<span class="footer-item">TIN: ${escapeHtml(merchant.tax_identification_number)}</span>`
-    );
-  }
-
   return allItems.length > 0
-    ? `<div class="footer-row">${allItems.join('<span class="footer-sep">&middot;</span>')}</div>`
+    ? `<div class="footer-row footer-contacts">${allItems.join('')}</div>`
     : '';
 }

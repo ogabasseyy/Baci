@@ -5,7 +5,9 @@ WORKDIR /app
 RUN corepack enable pnpm
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY apps/storefront-compiler/package.json apps/storefront-compiler/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY packages/experience-sdk/package.json packages/experience-sdk/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY patches ./patches
 RUN pnpm install --frozen-lockfile --prod

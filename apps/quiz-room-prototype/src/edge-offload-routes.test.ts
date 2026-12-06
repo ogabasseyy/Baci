@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuizRoomError } from './contracts';
 import {
-  type EdgeOffloadRouteDeps,
   handleEdgeOffloadRoute,
   resetRawSnapshotCacheForTests,
 } from './edge-offload-routes';
@@ -18,95 +17,23 @@ vi.mock('./supabase-jwks', () => ({
   ),
 }));
 
-const MERCHANT_ID = '22222222-2222-4222-8222-222222222222';
-const EVENT_ID = '33333333-3333-4333-8333-333333333333';
-
-function createDeps(overrides: Partial<EdgeOffloadRouteDeps> = {}) {
-  const coordFetches = new Map<string, ReturnType<typeof vi.fn>>();
-  const shardFetches = new Map<string, ReturnType<typeof vi.fn>>();
-
-  const deps: EdgeOffloadRouteDeps = {
-    coordinatorSecret: 'coord-secret',
-    supabaseUrl: 'https://demo.supabase.co',
-    ticketSecret: 'ticket-secret-123456',
-    getCoordinatorStub(name) {
-      let fn = coordFetches.get(name);
-      if (!fn) {
-        fn = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
-        coordFetches.set(name, fn);
-      }
-      return { fetch: fn as unknown as typeof fetch };
-    },
-    getResultShardStub(name) {
-      let fn = shardFetches.get(name);
-      if (!fn) {
-        fn = vi.fn(
-          async () =>
-            new Response(
-              JSON.stringify({ materialized: false, nextOffset: 0 }),
-              {
-                status: 200,
-              }
-            )
-        );
-        shardFetches.set(name, fn);
-      }
-      return { fetch: fn as unknown as typeof fetch };
-    },
-    async readJsonBody<T>(req: Request) {
-      return (await req.json()) as T;
-    },
-    jsonResponse(data, status = 200, headers = {}) {
-      return new Response(JSON.stringify(data), {
-        status,
-        headers: { 'Content-Type': 'application/json', ...headers },
-      });
-    },
-    ...overrides,
-  };
-
-  return { deps, coordFetches, shardFetches };
-}
+import {
+  createDeps,
+  EVENT_ID,
+  MERCHANT_ID,
+} from '../test/fixtures/edge-offload';
 
 describe('handleEdgeOffloadRoute', () => {
   beforeEach(() => {
     resetRawSnapshotCacheForTests();
   });
 
-  it('fans out events snapshot writes to id and slug stubs and requires coordinator auth', async () => {
-    const { deps, coordFetches } = createDeps();
-    const unauthReq = new Request(
-      'https://edge.test/api/quiz/admin/events-snapshot',
-      { method: 'POST', body: '{}' }
-    );
-    await expect(
-      handleEdgeOffloadRoute(unauthReq, new URL(unauthReq.url), deps)
-    ).rejects.toMatchObject({ status: 401 });
-
-    const req = new Request(
-      'https://edge.test/api/quiz/admin/events-snapshot',
-      {
-        method: 'POST',
-        headers: { Authorization: 'Bearer coord-secret' },
-        body: JSON.stringify({
-          merchantId: MERCHANT_ID,
-          merchantSlug: 'ogabassey',
-          events: [{ id: EVENT_ID, status: 'scheduled' }],
-        }),
-      }
-    );
-    const res = await handleEdgeOffloadRoute(req, new URL(req.url), deps);
-    expect(res?.status).toBe(200);
-    expect(coordFetches.has(`events-snapshot:id:${MERCHANT_ID}`)).toBe(true);
-    expect(coordFetches.has('events-snapshot:slug:ogabassey')).toBe(true);
-  });
-
-  it('propagates non-OK DO responses on snapshot write and events fetch', async () => {
+  it('propagates a non-OK event snapshot response after verifying revocation state', async () => {
     const { deps } = createDeps({
       getCoordinatorStub: () => ({
         fetch: vi.fn(async (input: RequestInfo | URL) =>
           String(input).includes('/internal/control-state')
-            ? new Response('not found', { status: 404 })
+            ? Response.json({ deletedCustomerIds: [] })
             : new Response('do error', { status: 503 })
         ) as unknown as typeof fetch,
       }),

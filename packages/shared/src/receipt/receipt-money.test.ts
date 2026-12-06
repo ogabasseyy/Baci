@@ -79,6 +79,22 @@ describe('receipt VAT visibility', () => {
     ).toBe(true);
   });
 
+  it('uses the pinned inclusive tax basis when the order includes zero-rated items and non-taxable charges', () => {
+    const order = createReceiptOrder({
+      subtotal: 150,
+      shipping_fee: 20,
+      gift_wrapping_fee: 5,
+      discount_amount: 10,
+      tax_amount: 7.5,
+      tax_basis: 'inclusive',
+      total: 165,
+    });
+    expect(shouldShowVatLine(order, createReceiptMerchant())).toBe(true);
+    expect(getReceiptDisplaySubtotal(order, createReceiptMerchant())).toBe(
+      142.5
+    );
+  });
+
   it('removes shipping from the display subtotal for backfilled tax-inclusive totals', () => {
     expect(
       getReceiptDisplaySubtotal(

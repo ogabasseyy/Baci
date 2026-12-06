@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { testBookingHomeAddress } from '@/lib/payments/oxygen/booking-home-address.test-support';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ fetchWithCsrf: mocks.fetch }));
@@ -214,7 +215,14 @@ it('shows all eligible months, retrieves an uncached tenure once and reuses it a
   let selected = ref25;
   let quotes = 0;
   mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({
+        address: testBookingHomeAddress,
+      });
     if (url.endsWith('/quote')) {
+      expect(JSON.parse(String(options?.body))).toMatchObject({
+        homeAddress: testBookingHomeAddress,
+      });
       quotes++;
       plans = [...plans, six];
       selected = ref6;
@@ -241,6 +249,10 @@ it('shows all eligible months, retrieves an uncached tenure once and reuses it a
   );
   await screen.findByRole('radio', { name: '12 months' });
   fireEvent.click(screen.getByRole('radio', { name: '6 months' }));
+  expect(quotes).toBe(0);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Use this as my home address' })
+  );
   await screen.findByText(ref6);
   expect(quotes).toBe(1);
   fireEvent.click(screen.getByRole('radio', { name: '3 months' }));

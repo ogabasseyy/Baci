@@ -5,6 +5,7 @@ import type { RepairDeviceBrandGroup } from '@baci/shared/repairs';
 import {
   Battery,
   ChevronRight,
+  ClipboardCheck,
   HeartPulse,
   Laptop,
   Leaf,
@@ -17,7 +18,10 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { RepairDevicePicker } from '@/components/storefront/repairs/RepairDevicePicker';
+import { StoreRepairProductPicker } from '@/components/storefront/repairs/StoreRepairProductPicker';
+import type { StoreRepairProduct } from '@/lib/repairs/store-repair-products';
 import { asRoute } from '@/lib/routes';
+import { repairsPageStyles } from './repairs-page-styles';
 import { RepairsLabHero } from './repairs-lab-hero';
 import { RepairsRecyclingSection } from './repairs-recycling-section';
 
@@ -32,36 +36,34 @@ interface OgabasseyV2RepairsProps {
    * means the flag is on — render the real, catalogue-driven device picker.
    */
   groups?: RepairDeviceBrandGroup[];
+  storeDevices?: StoreRepairProduct[];
 }
 
 export function OgabasseyV2Repairs({
   basePath,
   groups,
+  storeDevices,
   omitHero = false,
   storeSlug,
 }: OgabasseyV2RepairsProps) {
   const services = [
     {
       title: 'Screen Renewal',
-      price: 'From ₦25,000',
       icon: Monitor,
       desc: "Don't let a crack end its life.",
     },
     {
       title: 'Battery Boost',
-      price: 'From ₦15,000',
       icon: Battery,
-      desc: 'Restore all-day power.',
+      desc: 'Discuss battery condition and replacement options.',
     },
     {
       title: 'Port Restoration',
-      price: 'From ₦12,000',
       icon: Smartphone,
       desc: 'Fix charging connection issues.',
     },
     {
       title: 'System Revive',
-      price: 'From ₦10,000',
       icon: Laptop,
       desc: 'Software fixes & optimization.',
     },
@@ -74,76 +76,48 @@ export function OgabasseyV2Repairs({
         ? `/${storeSlug}`
         : '/ogabassey';
   const repairLink = asRoute(`${normalizedBasePath}/repair`);
+  const statusLink = asRoute(`${normalizedBasePath}/repair/status`);
   const swapLink = asRoute(`${normalizedBasePath}/swap`);
 
   return (
     <div
-      className={`min-h-screen bg-store-secondary pb-24 md:pb-12 flex flex-col text-store-background-text ${
+      className={`ogabassey-repairs-surface min-h-screen bg-store-secondary pb-24 md:pb-12 flex flex-col text-store-background-text ${
         omitHero ? 'pt-0' : 'pt-4 md:pt-8'
       }`}
     >
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
+      <style href="ogabassey-repairs-design" precedence="default">{repairsPageStyles}</style>
+      <div className="ogabassey-repairs-content px-4 md:px-6 w-full flex-1 flex flex-col">
         {omitHero ? null : (
           <RepairsLabHero repairHref={repairLink} swapHref={swapLink} />
         )}
 
-        {/* The Repair Impact */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
-          <div className="bg-store-background p-6 rounded-2xl border border-store-border shadow-sm text-center group hover:-translate-y-1 transition-transform">
-            <div className="size-14 bg-store-primary/5 text-store-primary rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
-              <HeartPulse size={28} />
-            </div>
-            <h3 className="font-bold text-store-background-text mb-2">
-              Extend Lifespan
-            </h3>
-            <p className="text-sm text-store-background-text/55">
-              Repairing adds 2-3 years to your device's life, saving you the
-              cost of a new phone.
-            </p>
-          </div>
-          <div className="bg-store-background p-6 rounded-2xl border border-store-border shadow-sm text-center group hover:-translate-y-1 transition-transform">
-            <div className="size-14 bg-store-secondary text-store-secondary-text rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
-              <Leaf size={28} />
-            </div>
-            <h3 className="font-bold text-store-background-text mb-2">
-              Reduce E-Waste
-            </h3>
-            <p className="text-sm text-store-background-text/55">
-              Electronic waste is toxic. Repairing keeps hazardous materials out
-              of the soil.
-            </p>
-          </div>
-          <div className="bg-store-background p-6 rounded-2xl border border-store-border shadow-sm text-center group hover:-translate-y-1 transition-transform">
-            <div className="size-14 bg-store-accent/10 text-store-accent rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
-              <ShieldCheck size={28} />
-            </div>
-            <h3 className="font-bold text-store-background-text mb-2">
-              Data Safety
-            </h3>
-            <p className="text-sm text-store-background-text/55">
-              Keep your photos and files. Transferring data to a new device is
-              risky; keeping yours is safe.
-            </p>
-          </div>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <h2 className="flex items-center gap-2 text-2xl font-bold text-store-background-text">
+            <Wrench aria-hidden="true" size={21} />
+            {groups ? 'Select Your Device' : 'Restoration Services'}
+          </h2>
+          <Link
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-store-border bg-store-background px-4 text-sm font-semibold"
+            href={statusLink}
+          >
+            <ClipboardCheck aria-hidden="true" size={17} />
+            Track a repair
+          </Link>
         </div>
-
-        {/* Services / device picker */}
-        <h3 className="font-bold text-xl text-store-background-text mb-6 flex items-center gap-2">
-          <Wrench className="text-store-primary" size={20} />{' '}
-          {groups ? 'Select Your Device' : 'Restoration Services'}
-        </h3>
         {groups ? (
-          <div className="mb-16">
-            <RepairDevicePicker
+          <div className="mb-16 rounded-3xl border border-store-border bg-store-background p-4 sm:p-6">
+            {storeDevices?.length ? <StoreRepairProductPicker devices={storeDevices} basePath={normalizedBasePath} /> : <RepairDevicePicker
               basePath={normalizedBasePath}
               groups={groups}
               notListedHref={repairLink}
-            />
+            />}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-16">
             {services.map((service) => (
-              <div
+              <Link
+                href={repairLink}
+                aria-label={`Discuss ${service.title} repair`}
                 key={service.title}
                 className="bg-store-background p-5 rounded-2xl border border-store-border hover:border-store-primary/40 hover:shadow-md transition-all group cursor-pointer relative overflow-hidden"
               >
@@ -161,17 +135,57 @@ export function OgabasseyV2Repairs({
                 </p>
                 <div className="flex items-center justify-between mt-auto pt-3 border-t border-store-border/50">
                   <span className="text-sm font-bold text-store-primary">
-                    {service.price}
+                    Discuss repair
                   </span>
                   <ChevronRight
                     size={16}
                     className="text-store-background-text/30 group-hover:text-store-primary"
                   />
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         )}
+
+        {/* The Repair Impact */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
+          <div className="bg-store-background p-6 rounded-2xl border border-store-border shadow-sm text-center group hover:-translate-y-1 transition-transform">
+            <div className="size-14 bg-store-primary/5 text-store-primary rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
+              <HeartPulse size={28} />
+            </div>
+            <h3 className="font-bold text-store-background-text mb-2">
+              Extend Lifespan
+            </h3>
+            <p className="text-sm text-store-background-text/55">
+              Extend the life of your devices. A repair may help you keep using yours. Available options
+              depend on its condition and the parts required.
+            </p>
+          </div>
+          <div className="bg-store-background p-6 rounded-2xl border border-store-border shadow-sm text-center group hover:-translate-y-1 transition-transform">
+            <div className="size-14 bg-store-secondary text-store-secondary-text rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
+              <Leaf className="ogabassey-repairs-eco-icon" size={28} />
+            </div>
+            <h3 className="font-bold text-store-background-text mb-2">
+              Reduce E-Waste
+            </h3>
+            <p className="text-sm text-store-background-text/55">
+              Keeping a working device in use can reduce electronic waste.
+              Ask our team whether repair is suitable for yours.
+            </p>
+          </div>
+          <div className="bg-store-background p-6 rounded-2xl border border-store-border shadow-sm text-center group hover:-translate-y-1 transition-transform">
+            <div className="size-14 bg-store-accent/10 text-store-accent rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
+              <ShieldCheck size={28} />
+            </div>
+            <h3 className="font-bold text-store-background-text mb-2">
+              Prepare Your Device
+            </h3>
+            <p className="text-sm text-store-background-text/55">
+              Back up your photos and files before handing over your device.
+              Confirm available parts and repair terms with our team before approving a repair.
+            </p>
+          </div>
+        </div>
 
         {/* Maintenance Banner */}
         <div className="bg-store-background border border-store-border rounded-2xl p-8 md:p-10 relative overflow-hidden mb-16 shadow-sm">
@@ -189,10 +203,10 @@ export function OgabasseyV2Repairs({
             </div>
             <div className="shrink-0">
               <Link
-                href={asRoute(normalizedBasePath || '/')}
+                href={asRoute(`${normalizedBasePath}/contact`)}
                 className="bg-store-background-text text-store-background font-bold py-3 px-6 rounded-xl hover:opacity-90 transition-opacity shadow-lg active:scale-95"
               >
-                Visit Store
+                Contact the Store
               </Link>
             </div>
           </div>

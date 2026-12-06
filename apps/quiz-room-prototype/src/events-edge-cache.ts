@@ -1,4 +1,5 @@
 import { QuizRoomError } from './contracts';
+import { merchantScheduleSlugSchema } from './schemas/merchant-schedule-slug';
 
 export const MAX_SNAPSHOT_EVENTS = 200;
 export const EVENTS_SNAPSHOT_MAX_AGE_MS = 5 * 60 * 1000;
@@ -52,6 +53,7 @@ function sanitizePublicEventRecord(
       sanitized[key] = item[key];
     }
   }
+  if (item.edgeAdmissionEnabled === true) sanitized.edgeAdmissionEnabled = true;
   return sanitized as CachedQuizEventRecord;
 }
 
@@ -133,16 +135,18 @@ export function parseEventsSnapshotPayload(
     }
     events.push(sanitizePublicEventRecord(rec));
   }
-  const merchantSlug =
-    typeof obj.merchantSlug === 'string' && obj.merchantSlug.trim().length > 0
-      ? obj.merchantSlug.trim().toLowerCase()
-      : undefined;
+  const parsedSlug = merchantScheduleSlugSchema
+    .optional()
+    .safeParse(obj.merchantSlug);
+  if (!parsedSlug.success)
+    throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid merchant slug', 400);
+  const merchantSlug = parsedSlug.data;
   const hasActiveTestEvents = obj.hasActiveTestEvents === true;
   const sourceUpdatedAtMs =
     typeof obj.sourceUpdatedAtMs === 'number' &&
     Number.isFinite(obj.sourceUpdatedAtMs) &&
     obj.sourceUpdatedAtMs > 0
-      ? Math.trunc(obj.sourceUpdatedAtMs)
+      ? Math.min(nowMs, Math.trunc(obj.sourceUpdatedAtMs))
       : nowMs;
 
   return {

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { testBookingHomeAddress } from '@/lib/payments/oxygen/booking-home-address.test-support';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), capture: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ fetchWithCsrf: mocks.fetch }));
@@ -59,6 +60,10 @@ it('refreshes older applications that have no saved per-period offers', async ()
     settlementEnabled: false,
   };
   mocks.fetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+    if (url.includes('/residential-context?'))
+      return Response.json({
+        address: testBookingHomeAddress,
+      });
     if (url.endsWith('/actions') && opts?.method === 'POST') {
       return Response.json({
         ...snapshot,
@@ -81,6 +86,9 @@ it('refreshes older applications that have no saved per-period offers', async ()
     screen.queryByRole('button', { name: 'See full breakdown' })
   ).not.toBeInTheDocument();
   fireEvent.click(button);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Use this as my home address' })
+  );
   await screen.findByRole('button', { name: 'See full breakdown' });
   const post = mocks.fetch.mock.calls.find(
     ([url, opts]) => url.endsWith('/actions') && opts?.method === 'POST'

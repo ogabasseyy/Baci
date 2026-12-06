@@ -104,7 +104,7 @@ export function initAnalytics(): void {
       enableSessionReplay: false,
       sessionReplayConfig: {
         maskAllTextInputs: true,
-        maskAllImages: true,
+        maskAllImages: false,
         maskAllSandboxedViews: true,
         captureLog: false,
         captureNetworkTelemetry: false,

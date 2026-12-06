@@ -15,6 +15,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useMerchant } from '@/hooks/use-merchant-client';
+import styles from './checkout/components/payment-handoff.module.css';
 
 import { CHAIN_LABELS } from './crypto-chain-labels';
 import { writeTextToClipboard } from './write-text-to-clipboard';
@@ -213,21 +214,21 @@ export function CryptoCheckoutPage() {
 
   if (status === 'error' || missingOrderParams) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-xl shadow-lg max-w-md w-full p-8 text-center">
+      <div className={styles.screen}>
+        <div className={styles.panel}>
           <div className="size-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <AlertCircle className="size-8 text-red-600" />
+            <AlertCircle aria-hidden="true" className="size-8 text-red-600" />
           </div>
-          <h2 className="text-xl font-bold text-gray-900 mb-2">
+          <h1 className={styles.title}>
             Payment Initialization Failed
-          </h2>
-          <p className="text-gray-600 mb-6">
+          </h1>
+          <p className={styles.description} role="alert">
             {missingOrderParams ? 'Missing order ID or amount.' : errorMessage}
           </p>
           <button
             type="button"
             onClick={() => setAttempt((count) => count + 1)}
-            className="w-full py-3 bg-gray-900 text-white rounded-lg font-medium hover:bg-gray-800 transition-colors"
+            className={styles.primary}
           >
             Try Again
           </button>
@@ -238,20 +239,20 @@ export function CryptoCheckoutPage() {
 
   if (status === 'loading' || !cryptoData) {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4">
-        <div className="text-center">
-          <div className="relative size-20 mx-auto mb-6">
+      <div className={styles.screen}>
+        <div className={styles.panel} role="status">
+          <div aria-hidden="true" className={styles.progressIcon}>
             <div className="absolute inset-0 border-4 border-gray-100 rounded-full" />
-            <div className="absolute inset-0 border-4 border-emerald-500 rounded-full border-t-transparent animate-spin" />
+            <div className="absolute inset-0 border-4 border-store-primary rounded-full border-t-transparent motion-safe:animate-spin" />
             <ShieldCheck className="absolute inset-0 m-auto text-emerald-500 size-8" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">
+          <h1 className={styles.title}>
             Preparing Crypto Payment
           </h1>
-          <p className="text-gray-500">
+          <p className={styles.muted}>
             Generating wallet address…
           </p>
-          <p className="text-xs text-gray-400 mt-8">
+          <p className={styles.note}>
             Please do not close this window.
           </p>
         </div>
@@ -262,43 +263,43 @@ export function CryptoCheckoutPage() {
   const chainLabel = CHAIN_LABELS[cryptoData.chain] || cryptoData.chain;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+    <div className={styles.screen}>
+      <div className={styles.cryptoPanel}>
         {/* Header */}
-        <div className="bg-linear-to-r from-emerald-600 to-emerald-500 p-4 flex items-center gap-2">
+        <div className={styles.cryptoHeader}>
           <div className="size-8 bg-white/20 rounded-lg flex items-center justify-center">
-            <ShieldCheck size={16} className="text-white" />
+            <ShieldCheck aria-hidden="true" size={16} />
           </div>
-          <h2 className="font-bold text-white">Pay with Crypto</h2>
+          <h1 className={styles.title}>Pay with Crypto</h1>
         </div>
 
         <div className="p-5 space-y-4">
           {/* QR & Amount */}
-          <div className="flex gap-4 items-center">
+          <div className="flex flex-wrap gap-4 items-center">
             <div className="bg-white p-2 rounded-xl shadow-sm border border-gray-200">
               <img
                 src={
                   cryptoData.qrcode ||
                   `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${cryptoData.address}&margin=10`
                 }
+                data-ph-block
                 alt="Scan to pay"
                 className="size-24"
                 loading="lazy"
               />
             </div>
-            <div className="flex-1 space-y-2">
+            <div className="min-w-28 flex-1 space-y-2">
               <div>
-                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+                <p className={styles.label}>
                   Send Exactly
                 </p>
-                <p className="text-2xl font-black text-gray-900 leading-tight">
+                <p className="text-2xl font-bold leading-tight wrap-anywhere">
                   {cryptoData.amount.toLocaleString()}{' '}
-                  <span className="text-emerald-600">{cryptoData.currency}</span>
+                  <span>{cryptoData.currency}</span>
                 </p>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-100 border border-gray-200">
-                <span className="size-1.5 rounded-full bg-green-500 animate-pulse" />
-                <p className="text-xs font-semibold text-gray-700">
+              <div className={styles.network}>
+                <p className="text-sm font-semibold">
                   Network: {chainLabel}
                 </p>
               </div>
@@ -307,39 +308,37 @@ export function CryptoCheckoutPage() {
 
           {/* Wallet Address */}
           <div className="space-y-1.5">
-            <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest pl-1">
+            <span className={styles.label}>
               Recipient Address
             </span>
-            <div className="relative group">
-              <div className="w-full bg-gray-50 border border-gray-200 rounded-xl py-3 pl-3 pr-12 font-mono text-xs text-gray-600 break-all">
-                {cryptoData.address}
-              </div>
+            <div className={styles.address}>
+              <code>{cryptoData.address}</code>
               <button
                 type="button"
                 onClick={() => copyToClipboard(cryptoData.address)}
-                className={`absolute right-1 top-1 bottom-1 px-3 bg-white border rounded-lg shadow-sm transition-all flex items-center justify-center group-hover:shadow-md ${
-                  copiedText === cryptoData.address
-                    ? 'border-green-300 text-green-600'
-                    : 'border-gray-200 hover:border-emerald-400 hover:text-emerald-600'
-                }`}
+                className={styles.copy}
                 title={
                   copiedText === cryptoData.address ? 'Copied!' : 'Copy Address'
                 }
+                aria-label="Copy address"
               >
                 {copiedText === cryptoData.address ? (
-                  <Check size={16} />
+                  <Check aria-hidden="true" size={16} />
                 ) : (
-                  <Copy size={16} />
+                  <Copy aria-hidden="true" size={16} />
                 )}
               </button>
+              <span className="sr-only" role="status">
+                {copiedText === cryptoData.address ? 'Address copied' : ''}
+              </span>
             </div>
           </div>
 
           {/* Warning */}
-          <div className="bg-amber-50 border border-amber-100 rounded-lg p-3">
+          <div className={styles.notice} data-tone="warning">
             <div className="flex items-start gap-2">
-              <AlertTriangle size={14} className="text-amber-600 mt-0.5 shrink-0" />
-              <p className="text-[11px] leading-relaxed text-amber-800">
+              <AlertTriangle aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
+              <p className="text-sm leading-relaxed">
                 <strong className="font-bold">Warning:</strong> Only send{' '}
                 <span className="font-bold">{cryptoData.currency}</span> on the{' '}
                 <span className="font-bold">{chainLabel}</span> network. Using the
@@ -350,15 +349,15 @@ export function CryptoCheckoutPage() {
 
           {/* Confirmation Time */}
           {cryptoData.confirmation_time && (
-            <div className="flex items-center gap-3 bg-emerald-50 rounded-xl p-4 border border-emerald-100">
+            <div className={styles.confirmation}>
               <div className="size-10 bg-emerald-100 rounded-full flex items-center justify-center shrink-0">
                 <Clock size={20} className="text-emerald-600" />
               </div>
               <div>
-                <p className="text-sm font-medium text-gray-900">
+                <p className="text-sm font-medium">
                   Expected confirmation
                 </p>
-                <p className="text-xs text-gray-500">
+                <p className={styles.muted}>
                   {cryptoData.confirmation_time}
                 </p>
               </div>
@@ -366,36 +365,36 @@ export function CryptoCheckoutPage() {
           )}
 
           {/* Reference */}
-          <div className="text-center text-xs text-gray-400">
+          <div className={styles.reference}>
             Reference: {cryptoData.reference}
           </div>
 
           {/* Verification Status */}
           {status === 'verifying' && (
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-center">
+            <div className={styles.notice} role="status">
               <div className="flex items-center justify-center gap-2 mb-2">
-                <Loader2 size={18} className="animate-spin text-blue-600" />
-                <span className="text-sm font-medium text-blue-800">
+                <Loader2 aria-hidden="true" size={18} className="motion-safe:animate-spin" />
+                <span className="text-sm font-medium">
                   Checking payment status…
                 </span>
               </div>
-              <p className="text-xs text-blue-600">
+              <p className="text-xs">
                 This may take a few minutes. Do not close this window.
               </p>
             </div>
           )}
 
           {status === 'confirmed' && (
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center">
-              <p className="text-sm font-medium text-green-800">
+            <div className={styles.notice} data-tone="success" role="status">
+              <p className="text-sm font-medium">
                 Payment confirmed! Redirecting…
               </p>
             </div>
           )}
 
           {status === 'failed' && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-center">
-              <p className="text-sm font-medium text-red-800">
+            <div className={styles.notice} data-tone="error" role="alert">
+              <p className="text-sm font-medium">
                 Payment verification failed. Please contact support.
               </p>
             </div>
@@ -406,15 +405,11 @@ export function CryptoCheckoutPage() {
             type="button"
             onClick={verifyCryptoPayment}
             disabled={status === 'verifying' || status === 'confirmed'}
-            className={`w-full py-3.5 font-bold rounded-xl transition-colors shadow-lg ${
-              status === 'verifying' || status === 'confirmed'
-                ? 'bg-gray-400 text-gray-200 cursor-not-allowed'
-                : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-200'
-            }`}
+            className={styles.primary}
           >
             {status === 'verifying' ? (
               <span className="flex items-center justify-center gap-2">
-                <Loader2 size={18} className="animate-spin" />
+                <Loader2 aria-hidden="true" size={18} className="motion-safe:animate-spin" />
                 Verifying Payment…
               </span>
             ) : (
@@ -422,7 +417,7 @@ export function CryptoCheckoutPage() {
             )}
           </button>
 
-          <p className="text-center text-xs text-gray-400">
+          <p className={styles.reference}>
             Click the button above after sending. We'll verify the payment on
             the blockchain.
           </p>

@@ -1,8 +1,16 @@
+import { createOpenAI, type OpenAIProvider } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import type { JSONValue } from 'ai';
 import type {
   ChainProviderOptions,
   TextProvider,
 } from '@/ai/text-provider-chain';
+import {
+  createOpenAIFailoverFetch,
+  OPENAI_API_BASE_URL,
+} from './ogabassey-openai-failover-fetch';
+
+export const OGABASSEY_OPENAI_MODEL_ID = 'gpt-6-luna';
 
 export const OGABASSEY_NEGOTIATION =
   /\b(?:negotiat\w*|discount\w*|haggl\w*|(?:last|final)\s+price|(?:reduce|lower)\s+(?:the\s+|your\s+)?(?:price|cost)|bargain|deal)\b/i;
@@ -18,12 +26,37 @@ export const OGABASSEY_UNVERIFIED_COMMERCE_ACTION = new RegExp(
 export const OGABASSEY_UNVERIFIED_STORE_PURCHASE =
   /\b(?:buy|purchase|order|get)\b[^.!?\n]{0,100}\b(?:from|at)\s+(?:us|our\s+(?:store|shop))\b|\b(?:ready|available)\s+(?:to|for)\s+(?:buy|purchase|order|sale)\b/i;
 
-export const OGABASSEY_MODEL_PROVIDER_OPTIONS: ChainProviderOptions = {
-  openai: {
+export interface OgabasseyOpenAIOptionsInput {
+  promptCacheKey?: string;
+  maxToolCalls?: number;
+}
+
+/**
+ * OpenAI Responses API provider options for `gpt-6-luna`.
+ *
+ * `@ai-sdk/openai` only recognizes `o1`/`o3`/`o4-mini`/`gpt-5*` prefixes as
+ * reasoning models by default, so `forceReasoning: true` is required for
+ * `gpt-6-luna` to forward `reasoning: { effort: 'none' }` on `/v1/responses`.
+ */
+export function buildOgabasseyOpenAIProviderOptions(
+  options: OgabasseyOpenAIOptionsInput = {}
+): Record<string, JSONValue> {
+  return {
     reasoningEffort: 'none',
+    forceReasoning: true,
     store: false,
-    service_tier: 'default',
-  },
+    serviceTier: 'default',
+    ...(options.promptCacheKey
+      ? { promptCacheKey: options.promptCacheKey }
+      : {}),
+    ...(options.maxToolCalls != null
+      ? { maxToolCalls: options.maxToolCalls }
+      : {}),
+  };
+}
+
+export const OGABASSEY_MODEL_PROVIDER_OPTIONS: ChainProviderOptions = {
+  openai: buildOgabasseyOpenAIProviderOptions(),
   meta: {
     // muse-ember-1.0 defaults to reasoning_effort="max" and rejects "none" (HTTP 400);
     // "minimal" keeps latency and token budget bounded for customer chat.
@@ -32,31 +65,59 @@ export const OGABASSEY_MODEL_PROVIDER_OPTIONS: ChainProviderOptions = {
   deepseek: { thinking: { type: 'disabled' } },
 };
 
+export function buildOgabasseyModelProviderOptions(
+  options: OgabasseyOpenAIOptionsInput = {}
+): ChainProviderOptions {
+  return {
+    ...OGABASSEY_MODEL_PROVIDER_OPTIONS,
+    openai: buildOgabasseyOpenAIProviderOptions(options),
+  };
+}
+
+/**
+ * OpenAI credentials for the storefront chat and Ekaette’s product research.
+ * When apiKey is supplied, the provider uses that credential exclusively.
+ */
+export function createOgabasseyOpenAIProvider(
+  apiKey?: string,
+  { allowOpenAIBackup = true }: { allowOpenAIBackup?: boolean } = {}
+): OpenAIProvider | null {
+  const primaryKey = (apiKey ?? process.env.OPENAI_API_KEY)?.trim();
+  const backupKey =
+    allowOpenAIBackup && apiKey === undefined
+      ? process.env.OPENAI_API_KEY_BACKUP?.trim()
+      : undefined;
+
+  if (!primaryKey) {
+    const baseURL = process.env.OPENAI_BASE_URL?.trim().replace(/\/$/, '');
+    return backupKey && (!baseURL || baseURL === OPENAI_API_BASE_URL)
+      ? createOpenAI({ apiKey: backupKey, baseURL: OPENAI_API_BASE_URL })
+      : null;
+  }
+
+  return createOpenAI({
+    apiKey: primaryKey,
+    ...(backupKey && backupKey !== primaryKey
+      ? { fetch: createOpenAIFailoverFetch(backupKey) }
+      : {}),
+  });
+}
+
 export function getOgabasseyPreferredProviders(
-  options: { includeDeepSeek?: boolean } = {}
+  options: { includeDeepSeek?: boolean; allowOpenAIBackup?: boolean } = {}
 ): TextProvider[] {
   const providers: TextProvider[] = [];
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  const openaiProvider = createOgabasseyOpenAIProvider(undefined, options);
   // Intentionally require Meta-scoped META_MODEL_API_KEY rather than Meta's
   // generic doc name (MODEL_API_KEY) so multi-provider deployments cannot
   // silently route an unrelated vendor's MODEL_API_KEY to https://api.meta.ai/v1.
   const metaKey = process.env.META_MODEL_API_KEY?.trim();
   const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim();
 
-  if (openaiKey) {
+  if (openaiProvider) {
     providers.push({
-      name: 'openai:gpt-6-luna',
-      model: createOpenAICompatible({
-        name: 'openai',
-        baseURL: 'https://api.openai.com/v1',
-        apiKey: openaiKey,
-        transformRequestBody: ({ max_tokens, ...body }) => ({
-          ...body,
-          ...(max_tokens === undefined
-            ? {}
-            : { max_completion_tokens: max_tokens }),
-        }),
-      }).chatModel('gpt-6-luna'),
+      name: `openai:${OGABASSEY_OPENAI_MODEL_ID}`,
+      model: openaiProvider.responses(OGABASSEY_OPENAI_MODEL_ID),
     });
   }
 

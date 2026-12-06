@@ -9,9 +9,11 @@ export function buildPublicBootstrap(
   route: RouteState,
   catalog: PublicCatalog,
   capabilities: ExperienceCapability[],
-  currency?: string
+  currency?: string,
+  merchantSlug?: string
 ): PublicBootstrap {
   const bootstrap: PublicBootstrap = {
+    ...(merchantSlug ? { merchantSlug } : {}),
     ...(currency ? { currency } : {}),
     route: {
       epoch: route.epoch,

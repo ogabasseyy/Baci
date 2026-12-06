@@ -19,6 +19,12 @@ describe('OgabasseyHomeStaticShellHead', () => {
   it('renders the static homepage WebPage JSON-LD and deferred style loader', () => {
     render(<OgabasseyHomeStaticShellHead />);
 
+    const styles = document.head.querySelectorAll(
+      'style[data-href="ogabassey-access-hero"]'
+    );
+    expect(styles).toHaveLength(1);
+    expect(styles[0]).toHaveTextContent('.oa-hero-illustration');
+    expect(styles[0]).not.toHaveTextContent('.oa-planet');
     expect(screen.getByTestId('webpage-jsonld')).toBeInTheDocument();
     expect(screen.getByTestId('home-style-loader')).toBeInTheDocument();
     expect(mockJsonLd).toHaveBeenCalledWith(

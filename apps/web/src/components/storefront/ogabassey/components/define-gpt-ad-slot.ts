@@ -33,7 +33,8 @@ export function defineGptAdSlot(
     mobileHeight,
     desktopSizes,
     mobileSizes,
-  }: AdPlacement
+  }: AdPlacement,
+  slotTargeting?: Readonly<Record<string, string>>
 ): googletag.Slot | null {
   const desktopSizeArg = resolveViewportSizes(desktopSizes, width, height);
   const slot = googletag.defineSlot(slotPath, desktopSizeArg, id);
@@ -50,6 +51,13 @@ export function defineGptAdSlot(
       .addSize([0, 0], mobileSizeArg) // Mobile
       .build();
     slot.defineSizeMapping(mapping);
+  }
+  if (slotTargeting && typeof slot.setTargeting === 'function') {
+    for (const [key, value] of Object.entries(slotTargeting)) {
+      if (value) {
+        slot.setTargeting(key, value);
+      }
+    }
   }
   return slot.addService(googletag.pubads());
 }

@@ -28,21 +28,13 @@ ${buildFramedAnchorInterceptorSnippet(merchantSlug)}
 const RUNTIME_NAV_READY = installRuntimeNavigationBoundary();
 const UNSAFE_PATH_CHARS = /[\\\\\\u0000-\\u001f\\u007f]/;
 function resolveSafeInternalPath(p) {
-  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || UNSAFE_PATH_CHARS.test(p)) {
-    return null;
-  }
+  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || UNSAFE_PATH_CHARS.test(p)) return null;
   try {
-    const safeOrigin =
-      typeof window.location?.origin === 'string' && /^https?:\\/\\//i.test(window.location.origin)
-        ? window.location.origin
-        : 'https://storefront.baci.internal';
+    const safeOrigin = typeof window.location?.origin === 'string' && /^https?:\\/\\//i.test(window.location.origin) ? window.location.origin : 'https://storefront.baci.internal';
     const resolved = new URL(p, safeOrigin);
-    if (resolved.origin !== safeOrigin) return null;
-    if (resolved.pathname === '/_baci' || resolved.pathname.startsWith('/_baci/')) return null;
+    if (resolved.origin !== safeOrigin || resolved.pathname === '/_baci' || resolved.pathname.startsWith('/_baci/')) return null;
     const normalized = resolved.pathname + resolved.search + resolved.hash;
-    if (!normalized.startsWith('/') || normalized.startsWith('//') || UNSAFE_PATH_CHARS.test(normalized)) {
-      return null;
-    }
+    if (!normalized.startsWith('/') || normalized.startsWith('//') || UNSAFE_PATH_CHARS.test(normalized)) return null;
     return { normalized, pathname: resolved.pathname, search: resolved.search, hash: resolved.hash };
   } catch {
     return null;
@@ -54,7 +46,7 @@ function resolveDeclaredNavigationTarget(rawPath) {
     return { ok: false, error: { status: 'error', code: 'INVALID_REQUEST', message: 'Navigation path must be a same-origin relative path' } };
   }
   if (RANKED_DECLARED_ROUTES.length > 0) {
-    const matched = matchDeclaredRoute(target.pathname);
+    const matched = matchDeclaredRoute(target.pathname) || matchCategorizedProductAlias(target.pathname);
     if (!matched) {
       return { ok: false, error: { status: 'error', code: 'NOT_FOUND', message: 'Destination route is not declared' } };
     }
@@ -78,6 +70,7 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
       const enrichedCatalogCache = new Map();
       seedInitialCatalogAssets(runtimeAssets, initialProps);
       rememberEnrichedProducts(enrichedCatalogCache, initialProps);
+      if (initialProps?.previewCatalog) rememberEnrichedProducts(enrichedCatalogCache, initialProps.previewCatalog);
       let routeEpoch = 1;
       let currentRevision =
         typeof initialProps.publicDataRevision === 'string' && initialProps.publicDataRevision.length > 0
@@ -103,10 +96,9 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
             }
             return framedCat;
           }
-          if (typeof fetch !== 'function') {
-            return { status: 'error', code: 'UNSUPPORTED_BROWSER_API', message: 'Catalog fetch unavailable' };
-          }
           const op = method.slice('catalog.'.length);
+          if (initialProps && initialProps.workerOrigin === null) return queryEmbeddedPreviewCatalog(initialProps, op, rawVal.trim(), runtimeAssets, enrichedCatalogCache, currentProps?.pathname);
+          if (typeof fetch !== 'function') return { status: 'error', code: 'UNSUPPORTED_BROWSER_API', message: 'Catalog fetch unavailable' };
           const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
           const timer = ctrl && typeof setTimeout === 'function' ? setTimeout(() => ctrl.abort(), 4000) : null;
           try {
@@ -150,13 +142,17 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
             }
             return framedRes;
           }
-          const nextState = {
-            epoch: ++routeEpoch,
-            routeId: resolved.routeId,
-            params: resolved.params,
-            canonicalPath: resolved.normalized,
-            publicDataRevision: currentRevision,
-          };
+          const nextState = { epoch: ++routeEpoch, routeId: resolved.routeId, params: resolved.params, canonicalPath: resolved.normalized, publicDataRevision: currentRevision };
+          if (initialProps && initialProps.workerOrigin === null) {
+            const offlinePreview = resolvePreviewRoutePayload(initialProps, resolved.normalized, null, runtimeAssets, enrichedCatalogCache);
+            if (offlinePreview?.value?.view === 'product' && offlinePreview.value.productDetail === null && offlinePreview.value.snapshotIncomplete) {
+              return { status: 'error', code: 'SNAPSHOT_STALE', message: 'Preview catalog snapshot is incomplete' };
+            }
+            currentProps = deriveNextRenderProps(currentProps, nextState, initialProps.previewCatalog || null, runtimeAssets, enrichedCatalogCache);
+            refreshRouteEnrichment?.(resolved.pathname, nextState.epoch, null, resolved.normalized);
+            scheduleHydratedRender();
+            return { status: 'ok', value: nextState };
+          }
           dispatchAuthorizedStandaloneLocationAssign(resolved.normalized);
           return { status: 'ok', value: nextState };
         }
@@ -166,6 +162,9 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           const safePath = resolved.normalized;
           if (window.parent && window.parent !== window) {
             return dispatchFramedNavigation('navigation.open', safePath, routeEpoch);
+          }
+          if (initialProps && initialProps.workerOrigin === null) {
+            return { status: 'ok', value: { presented: false } };
           }
           if (!NATIVE_WINDOW_OPEN) {
             return { status: 'error', code: 'UNSUPPORTED_BROWSER_API', message: 'New browsing context unavailable' };
@@ -228,7 +227,7 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           if (!route || typeof route !== 'object') return false;
           const evtEpoch = Number.isSafeInteger(route.epoch) ? route.epoch : routeEpoch;
           if (evtEpoch > routeEpoch) routeEpoch = evtEpoch;
-          currentProps = deriveNextRenderProps(currentProps, route, null, runtimeAssets, enrichedCatalogCache);
+          currentProps = deriveNextRenderProps(currentProps, route, initialProps?.workerOrigin === null ? (lastHostBootstrap?.catalog || initialProps.previewCatalog || null) : null, runtimeAssets, enrichedCatalogCache);
           currentRevision = currentProps.publicDataRevision;
           refreshRouteEnrichment(currentProps.pathname, evtEpoch, null, route.canonicalPath);
           scrollCanonicalHash(route.canonicalPath);

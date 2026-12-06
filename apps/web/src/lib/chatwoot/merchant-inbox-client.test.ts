@@ -15,9 +15,53 @@ import {
   stubFetch,
 } from './merchant-inbox-client.test-support';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 describe('listMerchantInboxConversations', () => {
+  it('recovers from an early provider timeout within the original deadline', async () => {
+    const fetchMock = stubFetch(() => ({
+      body: { data: { payload: [conversation(1)] } },
+    }));
+    fetchMock.mockRejectedValueOnce(
+      new DOMException('timed out', 'TimeoutError')
+    );
+
+    await expect(
+      listMerchantInboxConversations(binding, { page: 1, status: 'open' })
+    ).resolves.toMatchObject({ ok: true, conversations: [{ id: 1 }] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts a successful five-second provider response on the first attempt', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((duration) => {
+      const controller = new AbortController();
+      setTimeout(
+        () => controller.abort(new DOMException('timed out', 'TimeoutError')),
+        duration
+      );
+      return controller.signal;
+    });
+    const fetchMock = vi.fn(async (_url: URL, init: RequestInit) => {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      init.signal?.throwIfAborted();
+      return Response.json({ data: { payload: [conversation(1)] } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await Promise.all([
+      expect(
+        listMerchantInboxConversations(binding, { page: 1, status: 'open' })
+      ).resolves.toMatchObject({ ok: true, conversations: [{ id: 1 }] }),
+      vi.advanceTimersByTimeAsync(10_000),
+    ]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('orders the page by latest activity regardless of provider order', async () => {
     stubFetch(() => ({
       body: {

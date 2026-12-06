@@ -152,6 +152,7 @@ export function OxygenApplicationDialog({
         }}
         onClose={() => {
           setOpen(false);
+          setSelfieDismissed(false);
           setPaymentUrl(null);
           setSelfieUrl(null);
           trackOxygenJourney('closed', orderId, stage.current);

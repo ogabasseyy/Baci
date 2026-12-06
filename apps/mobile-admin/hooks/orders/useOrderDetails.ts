@@ -16,6 +16,7 @@ import { ALL_BRANCH_SCOPE, type BranchScope } from '@/schemas/branch';
 import { useBranchScope } from '../useBranchScope';
 import { useMerchant } from '../useMerchant';
 import { fetchCancelRefundPlan } from './fetchCancelRefundPlan';
+import { getOrderAmendmentTransactions } from './getOrderAmendmentTransactions';
 import {
   attachOrderItemOfferLabels,
   mapOrderItems,
@@ -32,7 +33,7 @@ export async function fetchOrderById(
 ) {
   let orderQuery = supabase
     .from('orders')
-    .select(`${ORDER_COLUMNS}, cancelled_at`)
+    .select(`${ORDER_COLUMNS}, cancelled_at, invoice_type_code`)
     .eq('id', orderId)
     .eq('merchant_id', merchantId);
 
@@ -48,7 +49,7 @@ export async function fetchOrderById(
 
   // The offer_* columns may postdate the app binary's schema: retry once
   // without them instead of hard-failing order details on drift.
-  const orderItemsColumns = `${MOBILE_ADMIN_ORDER_ITEMS_COLUMNS}, products(name, images, condition, category, category_id, categories(name, slug))`;
+  const orderItemsColumns = `${MOBILE_ADMIN_ORDER_ITEMS_COLUMNS}, assurance_fee, line_extension_amount, sellers_item_id, products(name, images, condition, category, category_id, categories(name, slug))`;
   const [
     { data: items, error: itemsError },
     { data: transactions, error: transactionsError },
@@ -63,11 +64,14 @@ export async function fetchOrderById(
     }, orderItemsColumns),
     supabase
       .from('transactions')
-      .select('amount, gateway, created_at, metadata, status, transaction_type')
+      .select(
+        'id, amount, gateway, gateway_reference, created_at, metadata, status, transaction_type'
+      )
       .eq('order_id', orderId)
       .eq('merchant_id', merchantId)
-      .eq('transaction_type', 'payment')
-      .in('status', ['success', 'completed']),
+      .or(
+        'and(transaction_type.eq.payment,status.in.(success,completed)),and(transaction_type.eq.refund,status.in.(completed,refunded))'
+      ),
     supabase
       .from('order_payment_accounts')
       .select(
@@ -179,9 +183,12 @@ export async function fetchOrderById(
     }
   }
 
+  const paymentTransactions = (transactions ?? []).filter(
+    (transaction) => transaction.transaction_type === 'payment'
+  );
   const orderTotal = Number(order.total) || 0;
   const { transactionTotal, walletTransactionTotal } =
-    getOrderPaymentTransactionTotals(transactions);
+    getOrderPaymentTransactionTotals(paymentTransactions);
   const { amountPaid, balance, paymentStatus } =
     getEffectiveOrderPaymentSummary({
       isCancelled:
@@ -222,6 +229,7 @@ export async function fetchOrderById(
           error: unknown;
         }>
     ),
+    ...getOrderAmendmentTransactions(transactions ?? []),
     recorded_by_name: recordedByName,
     staff_terminal: staffTerminal,
     virtual_account:
@@ -229,7 +237,7 @@ export async function fetchOrderById(
         allowExpiredPaystackAccount: paymentStatus === 'paid',
         preferredPaystackAccountNumber:
           paymentStatus === 'paid'
-            ? getPaystackDvaAccountNumberFromTransactions(transactions)
+            ? getPaystackDvaAccountNumberFromTransactions(paymentTransactions)
             : null,
         allowDeviceClockSkew: true,
       }) || null,

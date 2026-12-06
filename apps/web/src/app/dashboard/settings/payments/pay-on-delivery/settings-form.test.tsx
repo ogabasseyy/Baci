@@ -1,25 +1,34 @@
-import type { PayOnDeliverySettings } from '@baci/shared/contracts';
+import type { PayOnDeliveryManagementState } from '@baci/shared/contracts';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PodSettingsForm } from './settings-form';
 
-const BASE_SETTINGS: PayOnDeliverySettings = {
-  masterEnabled: false,
-  currency: 'NGN',
-  minimumProductSubtotal: '15000.00',
-  maximumProductSubtotal: '500000.00',
-  settingsVersion: 3,
-  activeAllowRuleCount: 1,
+const BASE_STATE: PayOnDeliveryManagementState = {
+  settings: {
+    masterEnabled: false,
+    currency: 'NGN',
+    locationMode: 'all',
+    minimumProductSubtotal: '15000.00',
+    maximumProductSubtotal: '500000.00',
+    settingsVersion: 3,
+    activeAllowRuleCount: 1,
+  },
+  locations: [],
+  shippingZones: [],
+  merchantCountryCode: 'NG',
+  rules: [],
 };
 
 describe('PodSettingsForm', () => {
-  it('submits updated master switch and normalized decimal bounds', async () => {
-    const onSave = vi.fn(async () => undefined);
+  it('saves master switch immediately on toggle and saves normalized subtotal limits', async () => {
+    const onToggleMaster = vi.fn(async () => undefined);
+    const onSaveLimits = vi.fn(async () => undefined);
     render(
       <PodSettingsForm
-        settings={BASE_SETTINGS}
+        state={BASE_STATE}
         saving={false}
-        onSave={onSave}
+        onToggleMaster={onToggleMaster}
+        onSaveLimits={onSaveLimits}
       />
     );
 
@@ -27,8 +36,9 @@ describe('PodSettingsForm', () => {
       name: /enable pay on delivery/i,
     });
     expect(toggle).not.toBeChecked();
+    expect(screen.getByText('Off')).toBeInTheDocument();
     fireEvent.click(toggle);
-    expect(toggle).toBeChecked();
+    expect(onToggleMaster).toHaveBeenCalledWith(true);
 
     fireEvent.change(screen.getByLabelText(/minimum product subtotal/i), {
       target: { value: '20000' },
@@ -36,24 +46,24 @@ describe('PodSettingsForm', () => {
     fireEvent.change(screen.getByLabelText(/maximum product subtotal/i), {
       target: { value: '750000.5' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /save settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save limits/i }));
 
     await waitFor(() => {
-      expect(onSave).toHaveBeenCalledWith({
-        enabled: true,
+      expect(onSaveLimits).toHaveBeenCalledWith({
         minimumProductSubtotal: '20000.00',
         maximumProductSubtotal: '750000.50',
       });
     });
   });
 
-  it('rejects negative bounds and minimum greater than maximum without calling onSave', async () => {
-    const onSave = vi.fn(async () => undefined);
+  it('rejects negative bounds and minimum greater than maximum without calling onSaveLimits', () => {
+    const onSaveLimits = vi.fn(async () => undefined);
     render(
       <PodSettingsForm
-        settings={BASE_SETTINGS}
+        state={BASE_STATE}
         saving={false}
-        onSave={onSave}
+        onToggleMaster={vi.fn(async () => undefined)}
+        onSaveLimits={onSaveLimits}
       />
     );
 
@@ -61,12 +71,12 @@ describe('PodSettingsForm', () => {
       target: { value: '-5' },
     });
     const form = screen
-      .getByRole('button', { name: /save settings/i })
+      .getByRole('button', { name: /save limits/i })
       .closest('form');
     expect(form).not.toBeNull();
     if (form) fireEvent.submit(form);
     expect(screen.getByRole('alert')).toHaveTextContent(/non-negative amount/i);
-    expect(onSave).not.toHaveBeenCalled();
+    expect(onSaveLimits).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText(/minimum product subtotal/i), {
       target: { value: '600000' },
@@ -78,48 +88,56 @@ describe('PodSettingsForm', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       /greater than or equal to minimum/i
     );
-    expect(onSave).not.toHaveBeenCalled();
+    expect(onSaveLimits).not.toHaveBeenCalled();
   });
 
-  it('disables controls while saving and synchronizes local state when refreshed settings arrive', () => {
-    const onSave = vi.fn(async () => undefined);
+  it('collapses order limits by default when none are configured and disables controls while saving', () => {
+    const emptyLimitsState: PayOnDeliveryManagementState = {
+      ...BASE_STATE,
+      settings: {
+        ...BASE_STATE.settings,
+        masterEnabled: true,
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+      },
+    };
     const { rerender } = render(
-      <PodSettingsForm settings={BASE_SETTINGS} saving={true} onSave={onSave} />
-    );
-
-    expect(
-      screen.getByRole('switch', { name: /enable pay on delivery/i })
-    ).toBeDisabled();
-    expect(screen.getByLabelText(/minimum product subtotal/i)).toBeDisabled();
-    expect(screen.getByLabelText(/maximum product subtotal/i)).toBeDisabled();
-    expect(
-      screen.getByRole('button', { name: /save settings/i })
-    ).toBeDisabled();
-    expect(screen.getByText('Version 3')).toBeInTheDocument();
-
-    rerender(
       <PodSettingsForm
-        settings={{
-          ...BASE_SETTINGS,
-          masterEnabled: true,
-          minimumProductSubtotal: null,
-          maximumProductSubtotal: '250000.00',
-          settingsVersion: 4,
-        }}
-        saving={false}
-        onSave={onSave}
+        state={emptyLimitsState}
+        saving={true}
+        onToggleMaster={vi.fn(async () => undefined)}
+        onSaveLimits={vi.fn(async () => undefined)}
       />
     );
 
     expect(
       screen.getByRole('switch', { name: /enable pay on delivery/i })
-    ).toBeChecked();
-    expect(screen.getByLabelText(/minimum product subtotal/i)).toHaveValue(
-      null
+    ).toBeDisabled();
+    expect(screen.getByText('On')).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/minimum product subtotal/i)
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <PodSettingsForm
+        state={{
+          ...BASE_STATE,
+          settings: {
+            ...BASE_STATE.settings,
+            masterEnabled: true,
+            minimumProductSubtotal: null,
+            maximumProductSubtotal: '250000.00',
+            settingsVersion: 4,
+          },
+        }}
+        saving={false}
+        onToggleMaster={vi.fn(async () => undefined)}
+        onSaveLimits={vi.fn(async () => undefined)}
+      />
     );
+
     expect(screen.getByLabelText(/maximum product subtotal/i)).toHaveValue(
       250000
     );
-    expect(screen.getByText('Version 4')).toBeInTheDocument();
   });
 });

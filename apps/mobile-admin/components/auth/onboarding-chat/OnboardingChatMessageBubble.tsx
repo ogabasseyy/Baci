@@ -1,6 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { Image } from 'expo-image';
-import { Text, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Text, View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
 import { getOnboardingChatStyles } from './onboarding-chat.styles';
 import {
@@ -23,6 +23,9 @@ export function OnboardingChatMessageBubble({
 }: OnboardingChatMessageBubbleProps) {
   const styles = getOnboardingChatStyles(colors);
   const isUser = message.role === 'user';
+  const [failedLogoUri, setFailedLogoUri] = useState<string | null>(null);
+  const logoUri = message.logoPreviewUri;
+  const logoFailed = failedLogoUri === logoUri;
   const isSystem = message.role === 'system';
 
   return (
@@ -62,14 +65,26 @@ export function OnboardingChatMessageBubble({
           {message.text}
         </Text>
 
-        {message.logoPreviewUri ? (
-          <View style={styles.logoPreviewWrapper}>
-            <Image
-              accessibilityLabel="Generated store logo preview"
-              contentFit="contain"
-              source={{ uri: message.logoPreviewUri }}
-              style={styles.logoPreviewImage}
-            />
+        {logoUri ? (
+          <View
+            style={[
+              styles.logoPreviewWrapper,
+              logoFailed && { backgroundColor: colors.backgroundLight },
+            ]}
+          >
+            {logoFailed ? (
+              <Text style={{ color: colors.text }}>
+                Logo preview unavailable
+              </Text>
+            ) : (
+              <Image
+                accessibilityLabel="Generated store logo preview"
+                resizeMode="contain"
+                source={{ uri: logoUri }}
+                style={styles.logoPreviewImage}
+                onError={() => setFailedLogoUri(logoUri)}
+              />
+            )}
             {message.brandColors ? (
               <View style={styles.swatchesRow}>
                 <View

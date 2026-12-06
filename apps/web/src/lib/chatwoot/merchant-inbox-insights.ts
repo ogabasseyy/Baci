@@ -6,7 +6,8 @@ import type { MerchantInboxInsights } from '@/schemas/merchant-inbox-insights-re
 import type { MerchantInboxBinding } from './merchant-inbox-config';
 import { getHandledCounts } from './merchant-inbox-handled-counts';
 
-const REQUEST_TIMEOUT_MS = 8_000;
+import { readMerchantInboxProvider } from './merchant-inbox-provider-read';
+
 const SECONDS_PER_DAY = 86_400;
 
 /**
@@ -30,17 +31,12 @@ export async function getMerchantInboxInsights(
   url.searchParams.set('until', String(until));
 
   try {
-    const pending = fetch(url, {
-      cache: 'no-store',
-      headers: {
-        accept: 'application/json',
-        // Reports are administrator-only upstream; an agent token gets a 403.
-        api_access_token:
-          binding.reportsApiAccessToken ?? binding.apiAccessToken,
-      },
-      redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    // Reports are administrator-only upstream; an agent token gets a 403.
+    const pending = readMerchantInboxProvider(
+      url,
+      '/reports/summary',
+      binding.reportsApiAccessToken ?? binding.apiAccessToken
+    );
     // Started alongside the summary so the card waits for the slower one,
     // not both. It never rejects: an unreadable count is null.
     const handled = getHandledCounts(binding, {
@@ -48,14 +44,8 @@ export async function getMerchantInboxInsights(
       now: nowMs,
     });
     const response = await pending;
-    if (!response.ok) {
-      // Status only: never the token, URL query or response body.
-      console.error('[merchant-inbox] insights request failed', {
-        status: response.status,
-      });
-      return { ok: false };
-    }
-    const parsed = providerInboxSummarySchema.safeParse(await response.json());
+    if (!response.ok) return { ok: false };
+    const parsed = providerInboxSummarySchema.safeParse(response.body);
     if (!parsed.success) {
       // Field paths only: never the response body, so a fork that renamed a
       // key is diagnosable without logging provider data.

@@ -44,6 +44,7 @@ interface WishListItem {
 }
 
 interface WishListPageClientProps {
+  embedded?: boolean;
   merchantCountry: string | null;
   merchantPayoutCurrency: string | null;
 }
@@ -139,9 +140,11 @@ function buildCartProduct(item: WishListItem): Product {
 }
 
 export function WishListPageClient({
+  embedded = false,
   merchantCountry,
   merchantPayoutCurrency,
 }: WishListPageClientProps) {
+  const Title = embedded ? 'h2' : 'h1';
   const params = useParams();
   const { toast } = useToast();
   const { addToCart } = useCart();
@@ -380,7 +383,7 @@ export function WishListPageClient({
                 className="mx-auto size-12 text-red-500 mb-4"
                 aria-hidden="true"
               />
-              <h1 className="text-2xl font-bold mb-2">Your Wish List</h1>
+              <Title className="text-2xl font-bold mb-2">Your Wish List</Title>
               <p className="text-muted-foreground">
                 Enter your email to view and manage your saved items.
               </p>
@@ -413,7 +416,7 @@ export function WishListPageClient({
       <div className="mb-8">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold mb-2">Your Wish List</h1>
+            <Title className="text-3xl font-bold mb-2">Your Wish List</Title>
             <p className="text-muted-foreground">
               {customerEmail} • {wishListItems.length} item
               {wishListItems.length !== 1 ? 's' : ''}

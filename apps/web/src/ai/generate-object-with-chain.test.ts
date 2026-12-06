@@ -1,4 +1,4 @@
-import { generateObject } from 'ai';
+import { generateObject, generateText, Output } from 'ai';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -8,7 +8,11 @@ import {
 import { resetProviderCooldowns } from './provider-cooldown';
 import type { TextProvider } from './text-provider-chain';
 
-vi.mock('ai', () => ({ generateObject: vi.fn() }));
+vi.mock('ai', () => ({
+  generateObject: vi.fn(),
+  generateText: vi.fn(),
+  Output: { json: vi.fn(() => ({ name: 'json' })) },
+}));
 
 const schema = z.object({
   name: z.string().min(1),
@@ -39,6 +43,7 @@ function respondByModel(map: Record<string, Behavior>) {
 
 beforeEach(() => {
   vi.mocked(generateObject).mockReset();
+  vi.mocked(generateText).mockReset();
   resetProviderCooldowns();
 });
 
@@ -206,5 +211,85 @@ describe('generateObjectWithChain', () => {
     });
     expect(generateObject).toHaveBeenCalledTimes(1);
     nowSpy.mockRestore();
+  });
+
+  it('uses generateText with Output.json() when tools are supplied', async () => {
+    vi.mocked(generateText).mockResolvedValueOnce({
+      output: { name: 'iPhone 15', price: 950000 },
+    } as unknown as Awaited<ReturnType<typeof generateText>>);
+    const tools = { searchCatalog: { description: 'search' } } as never;
+    const prepareStep = vi.fn();
+
+    const result = await generateObjectWithChain({
+      schema,
+      chain: [provider('openai:gpt-6-luna')],
+      prompt: 'compare phones',
+      tools,
+      prepareStep,
+    });
+
+    expect(result).toEqual({
+      object: { name: 'iPhone 15', price: 950000 },
+      providerName: 'openai:gpt-6-luna',
+    });
+    expect(Output.json).toHaveBeenCalled();
+    expect(generateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tools,
+        prepareStep,
+        maxRetries: 0,
+      })
+    );
+    expect(generateObject).not.toHaveBeenCalled();
+  });
+
+  it('extracts cachedInputTokens usage and logs ai_chain_usage when promptCacheKey is set', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const onUsage = vi.fn();
+    vi.mocked(generateText).mockResolvedValueOnce({
+      output: { name: 'iPhone 15', price: 950000 },
+      steps: [{}, {}],
+      totalUsage: {
+        inputTokens: 2000,
+        outputTokens: 150,
+        inputTokenDetails: {
+          cacheReadTokens: 1500,
+          noCacheTokens: 500,
+          cacheWriteTokens: 0,
+        },
+      },
+    } as unknown as Awaited<ReturnType<typeof generateText>>);
+
+    const result = await generateObjectWithChain({
+      schema,
+      chain: [provider('openai:gpt-6-luna')],
+      prompt: 'compare phones',
+      tools: { searchCatalog: { description: 'search' } } as never,
+      providerOptions: {
+        openai: { promptCacheKey: 'ekaette:chatwoot:v1:merchant-1' },
+      },
+      onUsage,
+    });
+
+    expect(result.usage).toEqual({
+      inputTokens: 2000,
+      cachedInputTokens: 1500,
+      outputTokens: 150,
+      steps: 2,
+    });
+    expect(onUsage).toHaveBeenCalledWith('openai:gpt-6-luna', result.usage);
+    expect(infoSpy).toHaveBeenCalledWith(
+      'ai_chain_usage',
+      JSON.stringify({
+        provider: 'openai:gpt-6-luna',
+        promptCacheKey: 'ekaette:chatwoot:v1:merchant-1',
+        inputTokens: 2000,
+        cachedInputTokens: 1500,
+        outputTokens: 150,
+        steps: 2,
+        cacheHitRate: 0.75,
+      })
+    );
+    infoSpy.mockRestore();
   });
 });

@@ -13,8 +13,9 @@ export function buildWorkerSsrEntrySource(options: {
   manifest: WorkerStorefrontManifest;
   cssAssetPath: string;
   clientAssetPath: string;
+  assetsMap?: Readonly<Record<string, string>>;
 }): string {
-  const { manifest, cssAssetPath, clientAssetPath } = options;
+  const { manifest, cssAssetPath, clientAssetPath, assetsMap } = options;
   const entryImportPath = `./${manifest.entry}`;
   const themeTokensJson = JSON.stringify(manifest.themeTokens);
   const declaredRoutesJson = JSON.stringify(manifest.routes);
@@ -26,9 +27,10 @@ export function buildWorkerSsrEntrySource(options: {
       ? `https://${manifest.merchantSlug}.mybaci.store`
       : `https://${manifest.merchantSlug}.usebaci.com`);
   const assetsMapJson = JSON.stringify(
-    Object.fromEntries(
-      manifest.assets.map((a) => [a.assetId, `/assets/${a.assetId}`])
-    )
+    assetsMap ??
+      Object.fromEntries(
+        manifest.assets.map((a) => [a.assetId, `/assets/${a.assetId}`])
+      )
   );
 
   return `
@@ -180,7 +182,7 @@ export default {
         return new SAFE_RESPONSE('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
       }
       const merchantSlug = TRUSTED_MERCHANT_SLUG;
-      const matchedRoute = matchDeclaredRoute(url.pathname);
+      const matchedRoute = matchDeclaredRoute(url.pathname) || matchCategorizedProductAlias(url.pathname);
       if (matchedRoute && matchedRoute.view === 'bad_request') {
         return new SAFE_RESPONSE('Bad Request', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
       }

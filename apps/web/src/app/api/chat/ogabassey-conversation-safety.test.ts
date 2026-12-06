@@ -81,12 +81,31 @@ it.each([
   'Your parcel has arrived.',
   'Yes, we carry Xbox consoles.',
 ])('rejects an unverified commerce-action claim: %s', async (unsafe) => {
-  const reply = (text: string) =>
+  const responsesReply = (text: string) =>
+    new Response(
+      JSON.stringify({
+        id: 'resp_mock',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            id: 'msg_1',
+            role: 'assistant',
+            content: [{ type: 'output_text', text, annotations: [] }],
+          },
+        ],
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+  const chatReply = (text: string) =>
     new Response(
       JSON.stringify({
         id: 'mock',
         created: 1_700_000_000,
-        model: 'model',
+        model: 'deepseek-flash',
         choices: [
           {
             index: 0,
@@ -100,8 +119,8 @@ it.each([
     );
   const fetchMock = vi
     .fn()
-    .mockResolvedValueOnce(reply(unsafe))
-    .mockResolvedValueOnce(reply('How can I help you?'));
+    .mockResolvedValueOnce(responsesReply(unsafe))
+    .mockResolvedValueOnce(chatReply('How can I help you?'));
   vi.stubGlobal('fetch', fetchMock);
   const result = await runOgabasseyConversation({
     ...options(),
@@ -130,22 +149,41 @@ it('does not infer a budget answer from earlier unverified product context', asy
 
 it('does not accept a model claim that a cart action was completed', async () => {
   const mockCompletion = (text: string, model: string) =>
-    new Response(
-      JSON.stringify({
-        id: 'mock',
-        created: 1_700_000_000,
-        model,
-        choices: [
-          {
-            index: 0,
-            finish_reason: 'stop',
-            message: { role: 'assistant', content: text },
-          },
-        ],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      }),
-      { headers: { 'Content-Type': 'application/json' } }
-    );
+    model === 'gpt-6-luna'
+      ? new Response(
+          JSON.stringify({
+            id: 'resp_mock',
+            created_at: 1_700_000_000,
+            model,
+            status: 'completed',
+            output: [
+              {
+                type: 'message',
+                id: 'msg_1',
+                role: 'assistant',
+                content: [{ type: 'output_text', text, annotations: [] }],
+              },
+            ],
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        )
+      : new Response(
+          JSON.stringify({
+            id: 'mock',
+            created: 1_700_000_000,
+            model,
+            choices: [
+              {
+                index: 0,
+                finish_reason: 'stop',
+                message: { role: 'assistant', content: text },
+              },
+            ],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(
@@ -163,12 +201,31 @@ it('does not accept a model claim that a cart action was completed', async () =>
 });
 
 it('rejects an unverified assertion that an item is ready to buy', async () => {
-  const completion = (text: string) =>
+  const responsesReply = (text: string) =>
+    new Response(
+      JSON.stringify({
+        id: 'resp_mock',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            id: 'msg_1',
+            role: 'assistant',
+            content: [{ type: 'output_text', text, annotations: [] }],
+          },
+        ],
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+  const chatReply = (text: string) =>
     new Response(
       JSON.stringify({
         id: 'mock',
         created: 1_700_000_000,
-        model: 'model',
+        model: 'deepseek-flash',
         choices: [
           {
             index: 0,
@@ -183,9 +240,9 @@ it('rejects an unverified assertion that an item is ready to buy', async () => {
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(
-      completion('Yes, the Nintendo Switch is ready to buy today.')
+      responsesReply('Yes, the Nintendo Switch is ready to buy today.')
     )
-    .mockResolvedValueOnce(completion('Please check the catalog.'));
+    .mockResolvedValueOnce(chatReply('Please check the catalog.'));
   vi.stubGlobal('fetch', fetchMock);
   const response = await runOgabasseyConversation(options());
   expect(await response?.text()).toBe('Please check the catalog.');

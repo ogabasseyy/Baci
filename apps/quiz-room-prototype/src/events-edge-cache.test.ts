@@ -9,6 +9,14 @@ import {
 import { parseEventsListQuery } from './events-edge-query';
 
 describe('events-edge-cache', () => {
+  it('bounds the source revision by the trusted publication clock', () => {
+    expect(
+      parseEventsSnapshotPayload(
+        { merchantId: 'm', events: [], sourceUpdatedAtMs: 1000000 },
+        500
+      ).sourceUpdatedAtMs
+    ).toBe(500);
+  });
   it('promotes scheduled events to active at startsAt, transitions to finalizing at endsAt, and drops expired events', () => {
     const snapshot = parseEventsSnapshotPayload(
       {

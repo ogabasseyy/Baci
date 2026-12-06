@@ -47,7 +47,7 @@ async function open(fixture: ReturnType<typeof createProviderJourney>) {
     if (url === '/api/payments/oxygen/plans/accept')
       return Promise.resolve(Response.json({ accepted: true }));
     if (url.includes('/residential-context?'))
-      return Promise.resolve(Response.json({ address: {} }));
+      return Promise.resolve(Response.json({ address: {}, pickup: true }));
     return fixture.fetch(url, init);
   });
   vi.useFakeTimers();
@@ -75,6 +75,28 @@ it('books the chosen plan, loads its schedule, and resumes after address review 
   });
   await waitForUI(() =>
     expect(
+      screen.getByRole('form', { name: 'Home address for Oxygen' })
+    ).toBeVisible()
+  );
+  expect(fixture.actions).not.toContain('book');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Enter address manually' })
+  );
+  for (const [label, value] of [
+    ['State', 'Lagos'],
+    ['City / town', 'Ikeja'],
+    ['Local government area (LGA)', 'Ikeja'],
+    ['Street address', 'Example Road'],
+    ['Nearby landmark', 'Example Mall'],
+    ['House / flat number', '4'],
+  ]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.submit(
+    screen.getByRole('form', { name: 'Home address for Oxygen' })
+  );
+  await waitForUI(() =>
+    expect(
       screen.getByRole('form', { name: 'Choose payment plan' })
     ).toBeVisible()
   );
@@ -90,19 +112,7 @@ it('books the chosen plan, loads its schedule, and resumes after address review 
     expect(screen.getByRole('form', { name: 'Verify address' })).toBeVisible()
   );
   expect(screen.queryByText('Preparing your repayment schedule…')).toBeNull();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Enter address manually' })
-  );
-  for (const [label, value] of [
-    ['State', 'Lagos'],
-    ['City / town', 'Ikeja'],
-    ['Local government area (LGA)', 'Ikeja'],
-    ['Street address', 'Example Road'],
-    ['Nearby landmark', 'Example Mall'],
-    ['House / flat number', '4'],
-  ]) {
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  }
+  expect(screen.getByText(/^4, Example Road, Ikeja, Lagos$/)).toBeVisible();
   fireEvent.click(
     screen.getByLabelText(
       'This is my home address and matches my proof of address.'

@@ -18,14 +18,16 @@ export function usePodRuleEditorState({
   open,
   merchantId,
   editingRule,
+  defaultEffect = 'allow',
   onSubmit,
 }: {
   open: boolean;
   merchantId?: string;
   editingRule: PayOnDeliveryRule | null;
+  defaultEffect?: PayOnDeliveryRuleEffect;
   onSubmit: (input: PodRuleEditorSubmitInput) => Promise<void>;
 }) {
-  const [effect, setEffect] = useState<PayOnDeliveryRuleEffect>('allow');
+  const [effect, setEffect] = useState<PayOnDeliveryRuleEffect>(defaultEffect);
   const [targetType, setTargetType] =
     useState<PayOnDeliveryTargetType>('brand');
   const [targetId, setTargetId] = useState<string | null>(null);
@@ -41,14 +43,14 @@ export function usePodRuleEditorState({
     if (!open) return;
     setFormError(null);
     const draft = createPayOnDeliveryRuleEditorDraft(editingRule);
-    setEffect(draft.effect);
+    setEffect(editingRule ? draft.effect : defaultEffect);
     setTargetType(draft.targetType);
     setTargetId(draft.targetId);
     setSelectedLabel(draft.selectedLabel);
     setMinSubtotal(draft.minSubtotal);
     setMaxSubtotal(draft.maxSubtotal);
     setSearchQuery('');
-  }, [open, editingRule]);
+  }, [open, editingRule, defaultEffect]);
 
   useEffect(() => {
     if (!open || targetType === 'all') {

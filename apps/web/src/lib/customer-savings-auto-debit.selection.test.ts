@@ -3,7 +3,6 @@ import { chargeDueCustomerSavingsGoals } from './customer-savings-auto-debit';
 import {
   baseDueGoal,
   createAutoDebitSupabase,
-  createChain,
 } from './customer-savings-auto-debit.test-utils';
 import type {
   DueSavingsGoalRow,
@@ -13,15 +12,7 @@ import { logger } from './logger';
 
 describe('chargeDueCustomerSavingsGoals selection', () => {
   it('returns zero processed when no auto-debit goals are due', async () => {
-    const supabase = {
-      from: vi.fn((table: string) => {
-        if (table === 'customer_savings_goals') {
-          return createChain({ data: [], error: null });
-        }
-        return createChain({ data: null, error: null });
-      }),
-      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
-    };
+    const { supabase } = createAutoDebitSupabase({ goals: [] });
 
     const result = await chargeDueCustomerSavingsGoals({
       chargeAuthorizationFn: vi.fn(),
@@ -217,10 +208,13 @@ describe('chargeDueCustomerSavingsGoals primary-wallet goals and isolation', () 
 
   it('charges nothing when the goals can not be classified', async () => {
     const { supabase } = createAutoDebitSupabase({ goals: [legacyGoal] });
-    supabase.rpc.mockResolvedValueOnce({
-      data: [],
-      error: { message: 'rpc unavailable' },
-    });
+    const rpc = supabase.rpc.getMockImplementation();
+    if (!rpc) throw new Error('RPC fixture is missing');
+    supabase.rpc.mockImplementation((name, args) =>
+      name === 'savings_goal_ids_bound_to_primary'
+        ? Promise.resolve({ data: [], error: { message: 'rpc unavailable' } })
+        : rpc(name, args)
+    );
     const chargeAuthorizationFn = vi.fn();
 
     await expect(

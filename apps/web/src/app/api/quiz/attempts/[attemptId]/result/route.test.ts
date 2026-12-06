@@ -1,9 +1,18 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetQuizV2RuntimeCheckForTests } from '@/app/api/quiz/_shared/quiz-v2-contract';
 import { requireQuizUser } from '@/app/api/quiz/_shared/route-auth';
 import { createQuizResultClaimToken } from '@/lib/quiz/quiz-result-claim';
 import { GET } from './route';
+
+import {
+  ATTEMPT_ID,
+  AVAILABLE_AT,
+  authenticated,
+  context,
+  request,
+  resetResultRouteTest,
+  USER_ID,
+} from './route.test-support';
 
 vi.mock('@/app/api/quiz/_shared/route-auth', async () => {
   const actual = await vi.importActual<
@@ -36,46 +45,7 @@ vi.mock('../answers/submit-answer-voucher', async () => {
   };
 });
 
-const ATTEMPT_ID = '11111111-1111-4111-8111-111111111111';
-const USER_ID = '22222222-2222-4222-8222-222222222222';
-const AVAILABLE_AT = '2026-08-05T10:05:00.000Z';
-
-function request() {
-  return new NextRequest(
-    `https://shop.test/api/quiz/attempts/${ATTEMPT_ID}/result`,
-    { headers: { 'X-Baci-Quiz-Contract': '2' } }
-  );
-}
-
-function context(attemptId = ATTEMPT_ID) {
-  return { params: Promise.resolve({ attemptId }) };
-}
-
-function authenticated(
-  result: { data: unknown; error: unknown },
-  award: { data: unknown; error: unknown } = { data: null, error: null }
-) {
-  const rpc = vi.fn((name: string) => {
-    if (name === 'quiz_runtime_contract_version')
-      return Promise.resolve({ data: 2, error: null });
-    if (name === 'get_quiz_attempt_prize_claim_v2')
-      return Promise.resolve(award);
-    return Promise.resolve(result);
-  });
-  vi.mocked(requireQuizUser).mockResolvedValue({
-    authMethod: 'bearer',
-    response: null,
-    supabase: { rpc },
-    user: { id: USER_ID },
-  } as never);
-  return rpc;
-}
-
-beforeEach(() => {
-  resetQuizV2RuntimeCheckForTests();
-  vi.clearAllMocks();
-  vi.mocked(createQuizResultClaimToken).mockReturnValue('signed-claim');
-});
+beforeEach(resetResultRouteTest);
 
 describe('v2 quiz result route', () => {
   it('authenticates before params or result lookup', async () => {

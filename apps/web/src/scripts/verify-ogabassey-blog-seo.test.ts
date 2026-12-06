@@ -98,6 +98,37 @@ describe('verify-ogabassey-blog-seo', () => {
     });
   });
 
+  it('rejects an article description streamed after the document head', async () => {
+    const route = '/blog/best-phones';
+    const description = '<meta name="description" content="Compare dependable phones that fit your budget.">';
+    const article = VALID_HTML.replace(
+      /<meta[^>]+>/,
+      description
+    ).replace('https://ogabassey.com/blog"', 'https://ogabassey.com/blog/best-phones"')
+      .replace('Blog | Ogabassey', 'Best phones | Ogabassey')
+      .replace('href="/blog/best-phones"', 'href="/blog/budget-laptops"');
+    const options = {
+      hostHeader: '',
+      maxCanonicalHtmlBytes: 450000,
+      origin: 'https://ogabassey.com',
+      pathPrefix: '',
+      route,
+      uaName: 'mobile',
+      userAgent: 'Mozilla/5.0 (Linux; Android 13) Chrome/133.0.0.0 Mobile Safari/537.36',
+    };
+
+    await expect(verifyRoute({
+      ...options,
+      fetchImpl: async () => htmlResponse(
+        article.replace(description, '').replace('<body>', `<body>${description}`)
+      ),
+    })).rejects.toThrow('missing route description in the document head');
+    await expect(verifyRoute({
+      ...options,
+      fetchImpl: async () => htmlResponse(article),
+    })).resolves.toMatchObject({ route, uaName: 'mobile' });
+  });
+
   it('fails when a route falls back to the generic Ogabassey title', async () => {
     const fetchImpl = vi.fn(async () =>
       htmlResponse(VALID_HTML.replace('Blog | Ogabassey', 'Ogabassey'))

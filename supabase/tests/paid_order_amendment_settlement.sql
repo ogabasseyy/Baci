@@ -104,6 +104,18 @@ BEGIN
   END IF;
   SELECT transaction_id INTO STRICT paid_transaction FROM private.paid_order_bank_evidence WHERE id = exact_evidence;
   PERFORM public.cancel_order_as_merchant(o,'Synthetic mixed cancellation','automatic');
+  BEGIN
+    UPDATE private.paid_order_amendment_config
+    SET bank_account_id = gen_random_uuid(),bank_evidence_cutover = now()
+    WHERE merchant_id = m;
+    RAISE EXCEPTION 'Bank account rotated after cancellation before claiming the top-up return';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'bank_return_claim_open' THEN RAISE; END IF;
+  END;
+  IF (SELECT bank_account_id FROM private.paid_order_amendment_config WHERE merchant_id = m)
+    IS DISTINCT FROM (f->>'bank')::uuid THEN
+    RAISE EXCEPTION 'Rejected post-cancellation account rotation changed the configured bank';
+  END IF;
   claim := (pg_temp.amendment_action(f,jsonb_build_object('action','claim_offline_disbursement',
     'sourceKind','cancellation_leg','sourceId',paid_transaction,'idempotencyKey','fixture-cancel-offline'))->>'claimId')::uuid;
   BEGIN
@@ -115,7 +127,16 @@ BEGIN
   END;
   outgoing := pg_temp.amendment_bank(f,5000000,exact_evidence);
   late_evidence := pg_temp.amendment_bank(f,5000000);
-  UPDATE private.paid_order_amendment_config SET bank_account_id = NULL,bank_evidence_cutover = NULL WHERE merchant_id = m;
+  BEGIN
+    UPDATE private.paid_order_amendment_config SET bank_account_id = NULL,bank_evidence_cutover = NULL WHERE merchant_id = m;
+    RAISE EXCEPTION 'An open cancellation claim allowed bank account rotation';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'bank_return_claim_open' THEN RAISE; END IF;
+  END;
+  IF (SELECT bank_account_id FROM private.paid_order_amendment_config WHERE merchant_id = m)
+    IS DISTINCT FROM (f->>'bank')::uuid THEN
+    RAISE EXCEPTION 'Rejected account rotation changed the configured bank';
+  END IF;
   BEGIN
     INSERT INTO public.transactions(merchant_id,order_id,transaction_type,amount,currency,status,gateway,metadata)
     VALUES (m,o,'refund',50000,'NGN','completed','manual',jsonb_build_object('payment_transaction_id',paid_transaction));
@@ -155,6 +176,18 @@ BEGIN
       'idempotencyKey','fixture-late-cancelled'))->>'outcome' IS DISTINCT FROM 'unapplied' THEN
     RAISE EXCEPTION 'late money was allocated to a cancelled order';
   END IF;
+  BEGIN
+    UPDATE private.paid_order_amendment_config
+    SET bank_account_id = gen_random_uuid(),bank_evidence_cutover = now()
+    WHERE merchant_id = m;
+    RAISE EXCEPTION 'Bank account rotated before a canceled unapplied transfer was returned';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'bank_return_claim_open' THEN RAISE; END IF;
+  END;
+  IF (SELECT bank_account_id FROM private.paid_order_amendment_config WHERE merchant_id = m)
+    IS DISTINCT FROM (f->>'bank')::uuid THEN
+    RAISE EXCEPTION 'Rejected canceled unapplied-transfer rotation changed the configured bank';
+  END IF;
   claim := (pg_temp.amendment_action(f,jsonb_build_object('action','claim_offline_disbursement',
     'sourceKind','unapplied','sourceId',late_evidence,'idempotencyKey','fixture-late-claim'))->>'claimId')::uuid;
   outgoing := pg_temp.amendment_bank(f,5000000,late_evidence);
@@ -164,6 +197,15 @@ BEGIN
     OR (SELECT count(*) FROM public.transactions WHERE order_id = o AND transaction_type = 'refund') <> 1 THEN
     RAISE EXCEPTION 'returning post-cancellation money altered the order ledger';
   END IF;
+  UPDATE private.paid_order_amendment_config
+  SET bank_account_id = NULL,bank_evidence_cutover = NULL WHERE merchant_id = m;
+  BEGIN
+    INSERT INTO public.transactions(merchant_id,order_id,transaction_type,amount,currency,status,gateway,metadata)
+    VALUES (m,o,'refund',50000,'NGN','completed','manual',jsonb_build_object('payment_transaction_id',paid_transaction));
+    RAISE EXCEPTION 'Clearing the account bypassed historical disbursement ownership';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'bank_disbursement_evidence_required' THEN RAISE; END IF;
+  END;
 END;
 $$;
 ROLLBACK;

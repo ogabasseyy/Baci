@@ -21,7 +21,8 @@ Variable purposes:
 - `JUMIA_CLIENT_ID`: Jumia application/client identifier used when refreshing integration credentials.
 - `JUMIA_AUTHORIZATION_ENCRYPTION_KEY`: Base64-encoded 32-byte server-only key used to decrypt and rotate self-authorized Jumia grants.
 - `BACI_WEB_BASE_URL`: HTTPS base URL for retained web cron endpoint calls and direct Petrock remediation URLs, for example `https://ogabassey.com`. Direct Petrock execution rejects credentials and non-HTTPS values.
-- `CRON_SECRET`: Shared secret that must match the web deployment and protect cron endpoints.
+- `CRON_SECRET`: Shared secret that must match the Web deployment. It authenticates cron endpoints and the VPS quiz publication POST.
+- `NEXT_PUBLIC_APP_URL`: Must be `https://usebaci.com` for the direct-worker deployment preflight. Quiz publication only sends its cron bearer to this origin.
 - `OLLAMA_STOREFRONT_BASE_URL`: Local/private Ollama base URL for async storefront generation. Use `http://localhost:11434` when Ollama runs on the same VPS.
 - `OLLAMA_STOREFRONT_MODEL`: Gemma model used for storefront layout generation.
 - `OLLAMA_STOREFRONT_TIMEOUT_MS`: Per-request Ollama timeout for the storefront worker.

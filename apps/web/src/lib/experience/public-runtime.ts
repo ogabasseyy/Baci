@@ -211,7 +211,8 @@ export function createPublicExperienceRuntime(
         route,
         data,
         head.capabilities,
-        m.currency
+        m.currency,
+        m.slug
       );
       const canonicalBase = options.canonicalBase(m.slug).replace(/\/$/, '');
       const resources = `${base.origin}/published/${m.slug}/${head.buildDigest}`;

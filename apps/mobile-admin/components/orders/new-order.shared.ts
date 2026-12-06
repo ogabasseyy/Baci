@@ -193,4 +193,8 @@ export const PAYMENT_METHODS = [
   { id: 'transfer', label: 'Transfer', icon: 'card-outline' },
   { id: 'cash', label: 'Cash', icon: 'cash-outline' },
   { id: 'pos', label: 'POS', icon: 'calculator-outline' },
-];
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  icon: IoniconsIconName;
+}[];

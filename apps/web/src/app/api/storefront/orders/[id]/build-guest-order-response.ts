@@ -54,6 +54,7 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
   const { order, token, items, virtualAccount, inventoryConfirmed } = input;
   return sanitizePublicOrder({
     id: order.id,
+    account_document_eligible: false,
     order_number: order.order_number,
     short_id: order.order_number,
     currency: order.currency,

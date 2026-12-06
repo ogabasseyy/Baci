@@ -109,6 +109,28 @@ describe('createOrderDetailsStatusActions paid cancellation', () => {
     });
   });
 
+  it('shows the Finance review reason when cancellation needs a verified refund review', async () => {
+    const message =
+      'Finance must verify the refund before this order can be cancelled.';
+    const { actions } = createPaidOrderStatusActions({
+      updateStatus: vi
+        .fn()
+        .mockRejectedValue(
+          new OrderStatusUpdateError(message, 'REFUND_REVIEW_REQUIRED')
+        ),
+    });
+
+    await actions.handleStatusUpdate('cancelled');
+    const confirmation = vi.mocked(Alert.alert).mock.calls[0]?.[2];
+    const cancelOrder = confirmation?.find(
+      (button) => button.text === 'Cancel and refund to original payment method'
+    );
+    cancelOrder?.onPress?.();
+    await vi.waitFor(() => {
+      expect(Alert.alert).toHaveBeenCalledWith('Error', message);
+    });
+  });
+
   it('shows the server reason when the error is rewrapped without the class', async () => {
     const message =
       'A payment attempt needs to be checked before this order can be cancelled. Please contact support.';

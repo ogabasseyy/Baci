@@ -21,7 +21,14 @@ import {
   renderVatBreakdownHtml,
 } from './receipt-sections';
 import { buildSocialItems } from './receipt-social';
-import { getReceiptStatusConfig } from './receipt-status';
+import {
+  getReceiptStatusConfig,
+  resolveReceiptDocumentKind,
+} from './receipt-status';
+import {
+  renderOptionalReceiptPolicyLinks,
+  renderProformaPolicyLinks,
+} from './receipt-terms';
 import type { ReceiptMerchant, ReceiptOptions, ReceiptOrder } from './types';
 
 function normalizeAddressPart(value: string | null | undefined) {
@@ -115,19 +122,18 @@ export function generateReceiptHtml(
     brandPrimary
   );
   const brandLight = hexToRgba(brandPrimary, 0.06);
-  const brandCardBorder = hexToRgba(brandPrimary, 0.12);
+  const brandCardBorder = hexToRgba(brandPrimary, 0.6);
 
   const isPaid = order.payment_status === 'paid';
   const statusConfig = getReceiptStatusConfig(order.payment_status);
-  // Explicit invoices can describe paid orders. Proformas apply only to unpaid
-  // orders. The default is a receipt for paid orders and an invoice otherwise.
-  const isProforma = options.documentKind === 'proforma' && !isPaid;
-  const forceInvoice = options.documentKind === 'invoice';
+  const documentKind = resolveReceiptDocumentKind(isPaid, options.documentKind);
+  const isReceipt = documentKind === 'receipt';
+  const isProforma = documentKind === 'proforma';
   const invoiceTitle =
     INVOICE_TITLES.get(options.invoiceTypeCode ?? '') ?? 'Invoice';
   const docTitle = isProforma
     ? 'Proforma Invoice'
-    : isPaid && !forceInvoice
+    : isReceipt
       ? 'Receipt'
       : invoiceTitle;
 
@@ -190,10 +196,15 @@ export function generateReceiptHtml(
         .join(', ')
     : '';
   const displayMerchant =
-    docTitle === 'Receipt' || !invoiceAddress
+    isReceipt || !invoiceAddress
       ? merchant
       : { ...merchant, business_address: invoiceAddress };
 
+  const policyLinksHtml = isProforma
+    ? renderProformaPolicyLinks(options.proformaPolicyLinks)
+    : isReceipt
+      ? renderOptionalReceiptPolicyLinks(options.receiptPolicyLinks)
+      : '';
   return renderReceiptDocument({
     order,
     merchant: displayMerchant,
@@ -218,20 +229,11 @@ export function generateReceiptHtml(
     docTitle,
     isPaid,
     isProforma,
-    // The effective kind mirrors docTitle above: VAT detail lines render
-    // for invoices and proformas only, like the emailed PDF.
-    itemRows: renderItemRows(
-      order,
-      formatMoney,
-      isPaid && !forceInvoice ? 'receipt' : isProforma ? 'proforma' : 'invoice'
-    ),
+    isReceipt,
+    itemRows: renderItemRows(order, formatMoney),
     logoHtml: renderLogoHtml(merchant, storeName, options.svgXml),
-    invoiceTermsHtml: renderInvoiceTermsHtml(order, isPaid && !forceInvoice),
-    vatBreakdownHtml: renderVatBreakdownHtml(
-      order,
-      formatMoney,
-      isPaid && !forceInvoice
-    ),
+    invoiceTermsHtml: renderInvoiceTermsHtml(order, isReceipt),
+    vatBreakdownHtml: renderVatBreakdownHtml(order, formatMoney, isReceipt),
     paymentHistoryHtml: renderPaymentHistoryHtml(order, formatMoney),
     qrHtml: renderQrHtml(options, isPaid),
     socialItems: buildSocialItems(merchant.social_media),
@@ -242,9 +244,17 @@ export function generateReceiptHtml(
       formatMoney,
       statusConfig.color,
       isPaid,
-      isPaid && !forceInvoice
+      isReceipt
     ),
-    termsHtml: renderTermsHtml(merchant, options),
+    policyLinksHtml,
+    termsHtml:
+      isProforma &&
+      renderProformaPolicyLinks({ terms: options.proformaPolicyLinks?.terms })
+        ? ''
+        : renderTermsHtml(
+            merchant,
+            isProforma ? { ...options, storeUrl: undefined } : options
+          ),
     timeStr,
   });
 }

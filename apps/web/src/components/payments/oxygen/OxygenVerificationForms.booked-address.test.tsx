@@ -102,3 +102,33 @@ it('blocks submitting the previous address when search text was edited without s
   );
   expect(submit).not.toHaveBeenCalled();
 });
+
+it('updates the proof form when the booking address changes', () => {
+  const props = {
+    stage: 'booked',
+    address: {},
+    approvalOtpReady: false,
+    busy: false,
+    submit: vi.fn(),
+  };
+  const first = {
+    state: 'Lagos',
+    city: 'Ikeja',
+    lga: 'Ikeja',
+    street: 'Old Street',
+    house_number: '1',
+    landmark: '',
+  };
+  const view = render(
+    <OxygenVerificationForms {...props} confirmedAddress={first} />
+  );
+  expect(screen.getByText(/Old Street/)).toBeVisible();
+  view.rerender(
+    <OxygenVerificationForms
+      {...props}
+      confirmedAddress={{ ...first, street: 'New Street' }}
+    />
+  );
+  expect(screen.getByText(/New Street/)).toBeVisible();
+  expect(screen.queryByText(/Old Street/)).toBeNull();
+});

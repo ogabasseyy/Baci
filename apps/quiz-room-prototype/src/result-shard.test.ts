@@ -208,3 +208,61 @@ describe('ResultShardEngine', () => {
     storage.close();
   });
 });
+
+it('hides stale private rows when the new version omits that attempt and rejects late legacy batch updates', async () => {
+  const row = sampleRecord(2);
+  const meta = sampleEventMeta(row, 'live');
+  const version = 'a'.repeat(64);
+  const db = new NodeSqliteAdapter(':memory:');
+  const shard = new ResultShardEngine({
+    shardIndex: 0,
+    storage: db,
+    controlState: new QuizControlStateStore({
+      ...createEmptyControlState(meta.publishedAtMs, 2),
+      publishedEvents: {
+        [meta.eventId]: {
+          eventStatus: 'completed',
+          publishedAtMs: meta.publishedAtMs,
+          publicationVersion: version,
+        },
+      },
+    }),
+  });
+  shard.materializeResultsBatch(meta, [row]);
+  expect(
+    await shard.getAttemptResult({
+      attemptId: row.attemptId,
+      callerUserId: row.userId,
+      nowMs: meta.publishedAtMs,
+    })
+  ).toMatchObject({ availability: 'pending' });
+  expect(
+    await shard.getPublishedLeaderboard({
+      eventId: meta.eventId,
+      callerUserId: row.userId,
+      nowMs: meta.publishedAtMs,
+    })
+  ).toMatchObject({ status: 'live_hidden' });
+  shard.materializeResultsBatch(
+    { ...meta, publicationVersion: version, top100: [], participantCount: 0 },
+    []
+  );
+  expect(
+    await shard.getAttemptResult({
+      attemptId: row.attemptId,
+      callerUserId: row.userId,
+      nowMs: meta.publishedAtMs,
+    })
+  ).toMatchObject({ availability: 'unavailable' });
+  expect(
+    await shard.getPublishedLeaderboard({
+      eventId: meta.eventId,
+      callerUserId: row.userId,
+      nowMs: meta.publishedAtMs,
+    })
+  ).toMatchObject({ status: 'published', currentPlayer: null });
+  expect(() =>
+    shard.materializeResultsBatch(meta, [row], { publishMetadata: false })
+  ).toThrow(/version/i);
+  db.close();
+});

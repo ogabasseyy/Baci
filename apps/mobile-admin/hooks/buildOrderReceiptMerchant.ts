@@ -14,6 +14,7 @@ export interface ReceiptMerchantDetails {
   cac_rc_number?: string | null;
   email?: string | null;
   id: string;
+  slug?: string | null;
   legal_entity_name?: string | null;
   logo_url?: string | null;
   pages?: Record<string, unknown> | null;

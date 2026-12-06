@@ -35,6 +35,35 @@ it('lost create response resumes same owned order', async () => {
   expect(controller.getState().error).toBeNull();
   expect(client.action).not.toHaveBeenCalled();
 });
+it('reads the same saved payment and does not replay a payment command in reconciliation', async () => {
+  const { controller, client } = setup();
+  const awaitingPayment = {
+    ...snapshot,
+    stage: 'payment_required' as const,
+    state: {
+      bookingReference: id,
+      paymentUrl: 'https://oxygen.example/pay/saved-reference',
+    },
+  };
+  client.snapshot.mockResolvedValue(awaitingPayment);
+  await controller.initialize();
+  expect(client.createOrResume).toHaveBeenCalledWith(scope.orderId);
+  expect(controller.getState().snapshot).toEqual(awaitingPayment);
+  expect(client.action).not.toHaveBeenCalled();
+
+  const reconciliation = {
+    ...awaitingPayment,
+    version: awaitingPayment.version + 1,
+    stage: 'reconciliation_required' as const,
+  };
+  client.snapshot.mockResolvedValue(reconciliation);
+  await controller.refresh();
+  await controller.execute({ action: 'refresh_payment_setup' });
+  expect(controller.getState().snapshot).toEqual(reconciliation);
+  expect(controller.getState().error?.code).toBe('recovery');
+  expect(client.createOrResume).toHaveBeenCalledTimes(1);
+  expect(client.action).not.toHaveBeenCalled();
+});
 it('serializes duplicate handlers and finishes journal before dispatch', async () => {
   const { controller, client, storage } = setup();
   await controller.initialize();
@@ -135,8 +164,15 @@ it('a local journal alone cannot authorize a recovery POST', async () => {
   expect(client.snapshot).not.toHaveBeenCalled();
   expect(client.action).not.toHaveBeenCalled();
 });
-it('queued booking restores server numeric terms using the same key', async () => {
-  const { controller, client } = setup();
+it('queued booking uses the confirmed address and preserves terms and key', async () => {
+  const { controller, client, storage } = setup();
+  const homeAddress = {
+    state: 'Lagos',
+    lga: 'Ikeja',
+    city: 'Ikeja',
+    street: 'Olumo Street',
+    house_number: '12',
+  };
   await controller.initialize();
   client.snapshot.mockResolvedValue({
     ...snapshot,
@@ -149,12 +185,15 @@ it('queued booking restores server numeric terms using the same key', async () =
     },
   });
   await controller.recover();
+  expect(client.action).not.toHaveBeenCalled();
+  await controller.recover(homeAddress);
   expect(client.action).toHaveBeenCalledWith(
     expect.objectContaining({
-      command: { action: 'book', equityPercentage: 25, tenure: 3 },
+      command: { action: 'book', equityPercentage: 25, tenure: 3, homeAddress },
       idempotencyKey: id,
     })
   );
+  expect(storage.setItem.mock.calls.at(-1)?.[1]).not.toContain('Olumo Street');
 });
 it('rejects an approval captured against another booking version/reference', async () => {
   const { controller, client } = setup();

@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock3, LockKeyhole, RefreshCw } from 'lucide-react';
+import { ArrowRight, Clock3, LockKeyhole, RefreshCw } from 'lucide-react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { resolveStorefrontPathHref } from '@/lib/storefront-path-prefix';
 import type { ImeiRemediationOrder } from './imei-remediation-api';
@@ -33,26 +33,26 @@ export function OgabasseyUnlockOrders() {
     useUnlockOrdersPolling(merchantSlug);
 
   return (
-    <main className="min-h-screen bg-[var(--store-background,#f9fafb)] px-4 py-8 md:px-6">
-      <div className="mx-auto max-w-3xl">
-        <div className="flex items-start justify-between gap-4">
+    <main className="min-h-[70vh] bg-[var(--store-background,#f9fafb)] px-4 pt-9 pb-20 text-store-background-text sm:px-6 sm:pt-14">
+      <div className="mx-auto max-w-4xl">
+        <div className="flex flex-wrap items-end justify-between gap-5 border-b border-store-border pb-7">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[var(--store-primary,#dc2626)]">
-              Carrier services
-            </p>
-            <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold text-[var(--store-background-text,#111827)]">
-              <LockKeyhole aria-hidden="true" size={24} /> Unlock orders
+            <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl bg-store-background-text/5">
+              <LockKeyhole aria-hidden="true" size={22} />
+            </span>
+            <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
+              Unlock orders
             </h1>
-            <p className="mt-2 text-sm text-store-background-text/70">
-              Carrier unlocks are not instant. Status updates appear here and we
-              will also notify you when an order finishes.
+            <p className="mt-3 max-w-md text-sm leading-relaxed">
+              Follow your carrier unlock here. We’ll also notify you when your
+              order finishes.
             </p>
           </div>
           <a
-            className="shrink-0 text-sm font-bold text-[var(--store-primary,#dc2626)]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-store-border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4"
             href={resolveStorefrontPathHref(basePath, '/imei-check')}
           >
-            New check
+            New check <ArrowRight size={16} aria-hidden="true" />
           </a>
         </div>
 
@@ -77,30 +77,37 @@ export function OgabasseyUnlockOrders() {
             className="mt-8 flex justify-center rounded-2xl border border-[var(--store-border,#e5e7eb)] bg-[var(--ogabassey-surface)] p-12"
             role="status"
           >
-            <RefreshCw aria-hidden="true" className="animate-spin" />
+            <RefreshCw aria-hidden="true" className="motion-safe:animate-spin" />
           </div>
+        ) : error && orders.length === 0 ? (
+          <p
+            className="mt-6 rounded-xl border border-store-border bg-[var(--ogabassey-surface)] p-5 text-sm"
+            role="alert"
+          >
+            Unlock order history is temporarily unavailable.
+          </p>
         ) : orders.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-[var(--store-border,#e5e7eb)] bg-[var(--ogabassey-surface)] p-8 text-center">
             <h2 className="font-bold text-[var(--ogabassey-surface-text)]">
               No unlock orders yet
             </h2>
-            <p className="mt-2 text-sm text-store-background-text/70">
+            <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed">
               Eligible clean carrier-unlock options appear after a device check.
             </p>
           </div>
         ) : (
-          <div className="mt-8 space-y-4">
+          <div className="mt-6 space-y-4">
             {orders.map((order) => (
               <article
-                className="rounded-2xl border border-[var(--store-border,#e5e7eb)] bg-[var(--ogabassey-surface)] p-5 shadow-sm"
+                className="rounded-2xl border border-[var(--store-border,#e5e7eb)] bg-[var(--ogabassey-surface)] p-5 sm:p-7"
                 key={order.id}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-bold uppercase text-[var(--store-primary,#dc2626)]">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ogabassey-surface-text)]">
                       {order.carrier || 'Carrier unlock'}
                     </p>
-                    <h2 className="mt-1 font-bold text-[var(--ogabassey-surface-text)]">
+                    <h2 className="mt-1 text-xl font-bold text-[var(--ogabassey-surface-text)]">
                       {order.deviceModel || 'Device unlock'}
                     </h2>
                   </div>
@@ -108,7 +115,7 @@ export function OgabasseyUnlockOrders() {
                     {statusLabel(order.status)}
                   </span>
                 </div>
-                <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+                <dl className="mt-5 grid gap-3 border-t border-store-border pt-5 text-sm sm:grid-cols-3">
                   <div>
                     <dt className="text-store-background-text/70">
                       Paid

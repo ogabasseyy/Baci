@@ -4,6 +4,7 @@ import {
   reconcileAssuranceTaxSubtotals,
   sumAssuranceFeeTotals,
 } from './receipt-assurance';
+import { formatReceiptPaymentMethod } from './receipt-document';
 import {
   getReceiptDisplaySubtotal,
   type MoneyFormatter,
@@ -54,10 +55,6 @@ export function renderFinancialSummaryLines(
     summaryLines.push(
       `<div class="sum-row"><span>Shipping</span><span>${formatMoney(order.shipping_fee)}</span></div>`
     );
-  } else {
-    summaryLines.push(
-      '<div class="sum-row"><span>Shipping</span><span style="color:#059669;font-weight:600;">Free</span></div>'
-    );
   }
 
   if ((order.gift_wrapping_fee ?? 0) > 0) {
@@ -93,7 +90,7 @@ export function renderFinancialSummaryLines(
 
   summaryLines.push('<div class="sum-divider"></div>');
   summaryLines.push(
-    `<div class="sum-row sum-total"><span>Total</span><span>${formatMoney(order.total)}</span></div>`
+    `<div class="sum-row sum-total${isPaid ? ' sum-highlight' : ''}"><span>Total</span><span>${formatMoney(order.total)}</span></div>`
   );
 
   if (!isPaid) {
@@ -103,7 +100,7 @@ export function renderFinancialSummaryLines(
       );
     }
     summaryLines.push(
-      `<div class="sum-row sum-due"><span>Balance Due</span><span style="color:${statusColor};font-weight:800;">${formatMoney(order.balance)}</span></div>`
+      `<div class="sum-row sum-due sum-highlight"><span>Balance Due</span><span style="color:${statusColor};font-weight:800;">${formatMoney(order.balance)}</span></div>`
     );
   }
 
@@ -133,11 +130,16 @@ export function renderPaymentHistoryHtml(
               year: 'numeric',
               timeZone: 'Africa/Lagos',
             });
+      const recordedMethod = canonicalizeTransactionPaymentMethod(
+        tx.metadata?.payment_method
+      );
       const method =
-        canonicalizeTransactionPaymentMethod(tx.metadata?.payment_method) ||
-        tx.description ||
-        'Payment';
-      return `<tr><td>${txDate}</td><td>${escapeHtml(method)}</td><td style="text-align:right;font-weight:600;color:#059669;">${formatMoney(tx.amount)}</td></tr>`;
+        recordedMethod &&
+        ['bank_transfer', 'cash', 'pos'].includes(recordedMethod)
+          ? formatReceiptPaymentMethod(recordedMethod, true)
+          : recordedMethod || tx.description || 'Payment';
+      const refund = tx.transaction_type === 'refund';
+      return `<tr><td>${txDate}</td><td>${escapeHtml(refund ? `Refund · ${method}` : method)}</td><td style="text-align:right;font-weight:600;color:${refund ? '#b91c1c' : '#059669'};">${formatMoney(refund ? -tx.amount : tx.amount)}</td></tr>`;
     })
     .join('');
 
@@ -159,7 +161,7 @@ export function renderVatBreakdownHtml(
   // Like the emailed PDF (VAT Breakdown table): invoices and proformas
   // with stored subtotal rows show category totals plus exemption text.
   // Receipts never render it; absent rows render nothing.
-  const rows = Array.isArray(order.tax_subtotals) ? order.tax_subtotals : [];
+  const rows = order.tax_subtotals?.filter((row) => row != null) ?? [];
   if (isPaid || rows.length === 0) return '';
   // VAT-free assurance premiums never appear in the stored subtotals:
   // reconcile a copy like the emailed PDF so preview totals match it

@@ -21,6 +21,7 @@ import {
   normalizePaymentStatus,
   normalizeShippingStatus,
 } from '@/lib/storefront-account-document-eligibility';
+import { finalizeAccountDocument } from '@/lib/storefront-account-document-finalize';
 import { toOrderPaymentAccount } from '@/lib/storefront-customer-payment-account-adapter';
 import { loadStorefrontCustomerPaymentAccounts } from '@/lib/storefront-customer-payment-accounts';
 import { loadStorefrontCustomerTaxSubtotals } from '@/lib/storefront-customer-tax-subtotals';
@@ -28,7 +29,7 @@ import { loadStorefrontCustomerTransactions } from '@/lib/storefront-customer-tr
 import type { PaidOrderDocumentVersion } from '@/schemas/order-amendment-document';
 
 const MERCHANT_COLUMNS =
-  'id, slug, business_name, logo_url, email, phone, support_email, support_phone, rider_phone_number, business_address, cac_rc_number, tax_identification_number, legal_entity_name, brand_colors, vat_registration_status, vat_rate, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages, registered_address';
+  'id, slug, business_name, logo_url, email, phone, support_email, support_phone, rider_phone_number, business_address, cac_rc_number, tax_identification_number, legal_entity_name, brand_colors, vat_registration_status, vat_rate, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages, registered_address, trust_profile';
 
 const ORDER_SELECT = `${ORDER_COLUMNS}, transaction_date, recorded_by_user_id, external_source, import_job_id, is_credit_order, invoice_type_code, invoice_issue_date, tax_point_date, payment_due_date, buyer_reference, purchase_order_reference, tax_exclusive_amount, tax_inclusive_amount, invoice_note, firs_irn, firs_csid, firs_qr_code, payment_terms, shipping_rate_id, shipping_rate_name, shipping_pickup_details`;
 
@@ -39,6 +40,7 @@ interface StorefrontAccountDocumentParams {
   orderId: string;
   version?: PaidOrderDocumentVersion;
   view?: 'order' | 'fulfilled_receipt';
+  includeReceiptPolicyLinks?: boolean;
 }
 
 export class StorefrontAccountDocumentError extends Error {
@@ -59,6 +61,7 @@ export async function getStorefrontAccountDocumentData({
   orderId,
   version,
   view,
+  includeReceiptPolicyLinks,
 }: StorefrontAccountDocumentParams) {
   const { data: merchant, error: merchantError } = await supabase
     .from('merchants')
@@ -105,14 +108,11 @@ export async function getStorefrontAccountDocumentData({
     );
   }
 
-  const document =
-    order.source === 'online_store' || version
-      ? await loadPaidOrderDocument(
-          supabase,
-          orderId,
-          view ? 'live' : (version ?? 'original')
-        )
-      : { data: null, error: null };
+  const document = await loadPaidOrderDocument(
+    supabase,
+    orderId,
+    view ? 'live' : (version ?? 'original')
+  );
   if (document.error) {
     throw new StorefrontAccountDocumentError(
       'Unable to load order revision',
@@ -148,9 +148,12 @@ export async function getStorefrontAccountDocumentData({
             'id, product_id, variant_id, condition, variant_name, name, item_description, quantity, price, assurance_fee, line_extension_amount, line_id, unit_code, vat_category_code, vat_rate, vat_amount, sellers_item_id, fulfillment_data'
           )
           .eq('order_id', orderId),
-    amendment && (document.data?.inputs.payments || view !== 'order')
-      ? { data: document.data?.inputs.payments ?? [], error: null }
-      : loadStorefrontCustomerTransactions(supabase, [orderId]),
+    document.data?.inputs.payments &&
+    (amendment || document.data.inputs.merchantRecordedPricing)
+      ? { data: document.data.inputs.payments, error: null }
+      : amendment && view !== 'order'
+        ? { data: [], error: null }
+        : loadStorefrontCustomerTransactions(supabase, [orderId]),
     // Keep the archived payment instructions out of an amended order.
     // Existing payment evidence comes from the pinned document or live history.
     amendment
@@ -274,6 +277,7 @@ export async function getStorefrontAccountDocumentData({
     ),
     taxRows: (taxResult.data ||
       []) as StorefrontAccountDocumentTaxSubtotalRow[],
+    merchantRecordedPricing: document.data?.inputs.merchantRecordedPricing,
     deriveRevisedTax: Boolean(
       amendment &&
         (view || (version && version !== 'original')) &&
@@ -284,15 +288,13 @@ export async function getStorefrontAccountDocumentData({
     currentDocumentKind,
     canCancel,
   });
-  if (documentNumber) {
-    bundle.invoiceData.invoice_number += `-R${documentNumber}`;
-    bundle.receiptOrder.order_number += `-R${documentNumber}`;
-    bundle.invoiceData.notes = `Revised invoice R${documentNumber} for order ${order.order_number}`;
-  } else if (amendment) {
-    bundle.invoiceData.notes = 'Archived copy of the original order';
-  }
-  return {
-    ...bundle,
-    order: { ...bundle.order, ...(amendment ? { amendment } : {}) },
-  };
+  return finalizeAccountDocument({
+    bundle,
+    orderNumber: order.order_number,
+    documentNumber,
+    amendment,
+    merchantSlug,
+    trustProfile: merchant.trust_profile,
+    includeReceiptPolicyLinks,
+  });
 }

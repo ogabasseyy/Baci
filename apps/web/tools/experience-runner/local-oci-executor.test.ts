@@ -121,6 +121,26 @@ it('executes prerendering only in the credential-free Node sandbox with build li
   expect(execution?.timeout).toBe(60000);
 });
 
+it('executes storefront-worker-build inside the networkless Node 24 sandbox', async () => {
+  const calls: Array<{ args: string[]; input?: string; timeout?: number }> = [];
+  await runLocalQualification(
+    'storefront-worker-build',
+    { merchantSlug: 'orbit-gadgets', manifest: {} },
+    async (args, input, timeout) => {
+      calls.push({ args, input, timeout });
+      return args.includes('run') ? '{"bindings":[]}' : '';
+    }
+  );
+  const spec = JSON.parse(calls[0].input ?? '{}').spec;
+  expect(spec.root.path.endsWith('/node24/rootfs')).toBe(true);
+  expect(spec.process.args[1]).toBe(
+    '/opt/experience/storefront-worker-build.mjs'
+  );
+  const execution = calls.find((c) => c.args.includes('run'));
+  expect(execution?.args).toContain('--network=none');
+  expect(execution?.timeout).toBe(60000);
+});
+
 it('keeps prerender browser verification in the network-disabled capture profile', async () => {
   const calls: Array<{ args: string[]; input?: string; timeout?: number }> = [];
   await runLocalQualification(

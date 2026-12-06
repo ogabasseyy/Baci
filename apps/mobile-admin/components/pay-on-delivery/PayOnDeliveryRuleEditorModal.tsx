@@ -1,5 +1,6 @@
 import type {
   PayOnDeliveryRule,
+  PayOnDeliveryRuleEffect,
   PayOnDeliveryTargetType,
 } from '@baci/shared/contracts';
 import Ionicons from '@react-native-vector-icons/ionicons';
@@ -26,6 +27,7 @@ interface PayOnDeliveryRuleEditorModalProps {
   merchantId: string;
   currency: string;
   editingRule: PayOnDeliveryRule | null;
+  defaultEffect?: PayOnDeliveryRuleEffect;
   saving: boolean;
   onClose: () => void;
   onSubmit: (input: PayOnDeliveryRuleSubmitInput) => Promise<void>;
@@ -46,6 +48,7 @@ export function PayOnDeliveryRuleEditorModal({
   merchantId,
   currency,
   editingRule,
+  defaultEffect = 'allow',
   saving,
   onClose,
   onSubmit,
@@ -55,6 +58,7 @@ export function PayOnDeliveryRuleEditorModal({
     visible,
     merchantId,
     editingRule,
+    defaultEffect,
     onSubmit,
   });
 

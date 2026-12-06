@@ -46,6 +46,11 @@ describe('TrustSettingsForm', () => {
     fireEvent.change(screen.getByLabelText(/handling days maximum/i), {
       target: { value: '4' },
     });
+    const warranty = screen.getByRole('checkbox', { name: 'Warranty Policy' });
+    const returns = screen.getByRole('checkbox', { name: 'Return Policy' });
+    expect(warranty).not.toBeChecked();
+    expect(returns).not.toBeChecked();
+    fireEvent.click(warranty);
     fireEvent.click(
       screen.getByRole('button', { name: /save trust settings/i })
     );
@@ -54,6 +59,7 @@ describe('TrustSettingsForm', () => {
       expect(mockUpdateMerchant).toHaveBeenCalledWith(
         {
           trust_profile: expect.objectContaining({
+            receipt_policy_links: { warranty: true, returns: false },
             shipping_policy: expect.objectContaining({
               regions: ['NG', 'GH'],
               handling_days_min: 2,

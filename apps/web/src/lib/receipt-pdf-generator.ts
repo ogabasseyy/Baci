@@ -22,6 +22,9 @@ interface GenerateReceiptPdfOptions {
   renderDeadline?: number;
   logoDataUri?: string | null;
   paymentTerms?: string | null;
+  storeUrl?: string;
+  receiptPolicyLinks?: ReceiptOptions['receiptPolicyLinks'];
+  proformaPolicyLinks?: ReceiptOptions['proformaPolicyLinks'];
   taxSubtotals?: ReceiptOrder['tax_subtotals'];
 }
 
@@ -53,6 +56,10 @@ export async function generateReceiptBlob(
       ? null
       : (toDateString(order.invoice_issue_date)?.slice(0, 10) ??
         (date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null));
+  const paymentStatus =
+    typeof order.payment_status === 'string'
+      ? order.payment_status.trim().toLowerCase()
+      : 'unpaid';
   const documentOrder: ReceiptOrder = {
     ...order,
     payment_status:
@@ -60,7 +67,7 @@ export async function generateReceiptBlob(
       order.balance <= 0 &&
       order.amount_paid >= order.total
         ? 'paid'
-        : order.payment_status.trim().toLowerCase(),
+        : paymentStatus,
     transaction_date:
       date ??
       toDateString(order.transaction_date) ??
@@ -78,6 +85,9 @@ export async function generateReceiptBlob(
     documentKind: kind,
     invoiceTypeCode: options.invoiceTypeCode,
     complianceNote: options.complianceNote,
+    storeUrl: options.storeUrl,
+    receiptPolicyLinks: options.receiptPolicyLinks,
+    proformaPolicyLinks: options.proformaPolicyLinks,
   };
   // Only capped, allowlisted logo bytes may reach the isolated browser.
   const html = generateReceiptHtml(

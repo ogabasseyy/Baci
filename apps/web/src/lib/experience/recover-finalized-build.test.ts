@@ -5,6 +5,8 @@ import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import type { ExperienceContext } from './authorization';
 import { digestBytes } from './manifest-digest';
 import { recoverFinalizedBuild } from './recover-finalized-build';
+import { buildValidSyntheticWorkerRelease } from './verify-worker-release.test-support';
+import { createWorkerReleaseArtifacts } from './worker-release-artifacts';
 
 const hostOrigin = 'http://127.0.0.1:4100';
 const candidate = (javascript = 'export{}') => ({
@@ -14,7 +16,7 @@ const candidate = (javascript = 'export{}') => ({
   hostOrigin,
   digest: digestBytes(`${javascript}\0`),
 });
-function fixture() {
+function fixture(workerBuildDigest?: string | null) {
   const manifest = parseExperienceManifest({
     format: 'baci.experience/v2',
     runtime: 'react-browser-sandbox/v1',
@@ -58,7 +60,11 @@ function fixture() {
                   }
                 : table === 'experience_jobs'
                   ? job
-                  : { manifest },
+                  : table === 'experience_evidence'
+                    ? workerBuildDigest === undefined
+                      ? null
+                      : { worker_build_digest: workerBuildDigest }
+                    : { manifest },
           }),
         };
         return query;
@@ -70,7 +76,7 @@ function fixture() {
     wallMs: 1,
     output: { client: candidate(), renderer: candidate() },
   }));
-  const read = vi.fn(() => {
+  const read = vi.fn<() => ReturnType<typeof candidate>>(() => {
     throw Error('OUTPUT_NOT_RETAINED');
   });
   const retain = vi.fn();
@@ -132,4 +138,148 @@ it('does not overwrite corrupted companions or execute expired recovery jobs', a
   );
   expect(g.execute).not.toHaveBeenCalled();
   expect(g.retain).not.toHaveBeenCalled();
+});
+it('recovers a missing or evicted Worker release only when its digest matches the finalized Worker digest', async () => {
+  const workerRelease = buildValidSyntheticWorkerRelease('recovered-worker');
+  const f = fixture(workerRelease.buildDigest);
+  const workerArtifacts = createWorkerReleaseArtifacts();
+  const execute = vi.fn(async (kind: string) => ({
+    jobId: `job-${kind}`,
+    wallMs: 1,
+    output:
+      kind === 'storefront-worker-build'
+        ? workerRelease
+        : { client: candidate(), renderer: candidate() },
+  }));
+  const res = await recoverFinalizedBuild(f.ctx, f.job, {
+    hostOrigin,
+    execute: execute as never,
+    workerCompiler: {
+      merchantSlug: 'orbit-gadgets',
+      artifacts: workerArtifacts,
+    },
+  });
+  expect(res.buildId).toBe('build');
+  expect(execute).toHaveBeenCalledTimes(2);
+  expect(execute).toHaveBeenNthCalledWith(
+    1,
+    'storefront-worker-build',
+    expect.objectContaining({ merchantSlug: 'orbit-gadgets' })
+  );
+  expect(
+    (execute.mock.calls[0] as unknown as [string, Record<string, unknown>])[1]
+  ).not.toHaveProperty('hostOrigin');
+  const retained = workerArtifacts.read({
+    merchantId: 'merchant',
+    buildId: 'build',
+    buildDigest: candidate().digest,
+    sourceDigest: f.job.source_digest,
+  });
+  expect(retained.buildDigest).toBe(workerRelease.buildDigest);
+});
+
+it('rejects Worker recovery when the finalized Worker digest is missing or drifted', async () => {
+  const driftedRelease = buildValidSyntheticWorkerRelease('drifted-worker');
+  const originalRelease = buildValidSyntheticWorkerRelease('original-worker');
+  const mismatched = fixture(originalRelease.buildDigest);
+  const mismatchedArtifacts = createWorkerReleaseArtifacts();
+  const driftedExecute = vi.fn(async () => ({
+    jobId: 'job-drifted',
+    wallMs: 1,
+    output: driftedRelease,
+  }));
+  await expect(
+    recoverFinalizedBuild(mismatched.ctx, mismatched.job, {
+      hostOrigin,
+      execute: driftedExecute as never,
+      workerCompiler: {
+        merchantSlug: 'renamed-slug',
+        artifacts: mismatchedArtifacts,
+      },
+    })
+  ).rejects.toThrow('BUILD_FAILED');
+  expect(() =>
+    mismatchedArtifacts.read({
+      merchantId: 'merchant',
+      buildId: 'build',
+      buildDigest: candidate().digest,
+      sourceDigest: mismatched.job.source_digest,
+    })
+  ).toThrow('OUTPUT_NOT_RETAINED');
+
+  const missingEvidence = fixture(undefined);
+  const missingArtifacts = createWorkerReleaseArtifacts();
+  await expect(
+    recoverFinalizedBuild(missingEvidence.ctx, missingEvidence.job, {
+      hostOrigin,
+      execute: driftedExecute as never,
+      workerCompiler: {
+        merchantSlug: 'orbit-gadgets',
+        artifacts: missingArtifacts,
+      },
+    })
+  ).rejects.toThrow('BUILD_FAILED');
+
+  const malformedDigest = fixture('not-a-sha256');
+  await expect(
+    recoverFinalizedBuild(malformedDigest.ctx, malformedDigest.job, {
+      hostOrigin,
+      execute: driftedExecute as never,
+      workerCompiler: {
+        merchantSlug: 'orbit-gadgets',
+        artifacts: missingArtifacts,
+      },
+    })
+  ).rejects.toThrow('BUILD_FAILED');
+});
+
+it('treats null worker_build_digest as a legacy prerender-only build without failing idempotent retries', async () => {
+  const healthyLegacy = fixture(null);
+  healthyLegacy.job.expires_at = '2000-01-01T00:00:00.000Z';
+  healthyLegacy.read.mockImplementation(() => candidate());
+  const workerArtifacts = createWorkerReleaseArtifacts();
+  await expect(
+    recoverFinalizedBuild(healthyLegacy.ctx, healthyLegacy.job, {
+      hostOrigin,
+      execute: healthyLegacy.execute as never,
+      artifacts: { read: healthyLegacy.read, retain: healthyLegacy.retain },
+      workerCompiler: {
+        merchantSlug: 'orbit-gadgets',
+        artifacts: workerArtifacts,
+      },
+    })
+  ).resolves.toMatchObject({
+    buildId: 'build',
+    buildDigest: candidate().digest,
+  });
+  expect(healthyLegacy.execute).not.toHaveBeenCalled();
+
+  const missingPrerenderLegacy = fixture(null);
+  await expect(
+    recoverFinalizedBuild(
+      missingPrerenderLegacy.ctx,
+      missingPrerenderLegacy.job,
+      {
+        hostOrigin,
+        execute: missingPrerenderLegacy.execute as never,
+        artifacts: {
+          read: missingPrerenderLegacy.read,
+          retain: missingPrerenderLegacy.retain,
+        },
+        workerCompiler: {
+          merchantSlug: 'orbit-gadgets',
+          artifacts: workerArtifacts,
+        },
+      }
+    )
+  ).resolves.toMatchObject({
+    buildId: 'build',
+    buildDigest: candidate().digest,
+  });
+  expect(missingPrerenderLegacy.execute).toHaveBeenCalledTimes(2);
+  expect(
+    missingPrerenderLegacy.execute.mock.calls.every(
+      (call) => (call as unknown[])[0] === 'prerender-build'
+    )
+  ).toBe(true);
 });

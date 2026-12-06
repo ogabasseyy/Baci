@@ -18,6 +18,7 @@ const orderSchema = z.object({
   payment_method: z.string(),
   payment_status: z.string(),
   shipping_status: z.string(),
+  cancelled_at: z.string().nullish(),
   customer_email: z.unknown().optional(),
   shipping_address: z.unknown().optional(),
   delivery_method: z.unknown().optional(),
@@ -50,7 +51,7 @@ export async function readOwnedOxygenOrder(
     supabase
       .from('orders')
       .select(
-        'id,order_number,total,amount_paid,wallet_amount_used,payment_method,payment_status,shipping_status,customer_email,shipping_address,delivery_method'
+        'id,order_number,total,amount_paid,wallet_amount_used,payment_method,payment_status,shipping_status,cancelled_at,customer_email,shipping_address,delivery_method'
       )
       .eq('id', orderId)
       .eq('customer_id', customerId)
@@ -79,6 +80,7 @@ export async function readOwnedOxygenOrder(
       'This order uses another payment method. Open it from your order history.'
     );
   if (
+    order.cancelled_at ||
     isClosedOxygenShippingStatus(order.shipping_status) ||
     // Funded orders can be read back for the standard confirmation screen.
     !['unpaid', 'pending', 'paid', 'bnpl_approved'].includes(

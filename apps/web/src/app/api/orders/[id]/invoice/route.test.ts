@@ -32,7 +32,10 @@ describe('GET /api/orders/[id]/invoice', () => {
     );
   });
 
-  it('renders a pinned amendment invoice from one snapshot and leaves original links intact', async () => {
+  it.each([
+    'online_store',
+    'mobile_app',
+  ])('renders original and pinned amendment invoices for %s', async (source) => {
     const version = 'a95fed79-47c8-4cae-bfd0-b61c9900d1cd';
     const rpc = vi.fn(async (_name: string, args: { p_version: string }) => {
       const original = args.p_version === 'original';
@@ -89,7 +92,7 @@ describe('GET /api/orders/[id]/invoice', () => {
       order: {
         data: {
           ...(orderResult.data as object),
-          source: 'online_store',
+          source,
           merchants: {
             ...(orderResult.data as { merchants: object }).merchants,
             vat_registration_status: 'not_registered',
@@ -197,20 +200,421 @@ describe('GET /api/orders/[id]/invoice', () => {
     expect(generateReceiptBlob).not.toHaveBeenCalled();
   });
 
+  it('serves the pinned merchant amendment PDF even when gift wrapping prevents Peppol XML', async () => {
+    const originalPayment = {
+      amount: 151,
+      created_at: '2026-12-01T12:00:00Z',
+      description: 'Original financing',
+      gateway: 'credit_direct',
+      status: 'completed',
+      transaction_type: 'payment',
+    };
+    const topUp = {
+      amount: 21.5,
+      created_at: '2026-12-05T12:00:00Z',
+      description: 'Order change payment',
+      payment_method: 'bank_transfer',
+      status: 'completed',
+      transaction_type: 'payment',
+    };
+    const rpc = vi.fn(async (_name: string, args: { p_version: string }) => {
+      const isOriginal = args.p_version === 'original';
+      return {
+        error: null,
+        data: {
+          amendment: {
+            state: 'settled',
+            holdFulfillment: false,
+            balanceDueMinor: 0,
+            refundOwedMinor: 0,
+            documentId: null,
+            documentNumber: 1,
+          },
+          documentNumber: isOriginal ? null : 1,
+          inputs: {
+            merchantRecordedPricing: true,
+            revisedTaxPinned: !isOriginal,
+            payments: isOriginal ? [originalPayment] : [originalPayment, topUp],
+            order: isOriginal
+              ? {
+                  total: 151,
+                  subtotal: 130,
+                  shipping_fee: 20,
+                  gift_wrapping_fee: 5,
+                  discount_amount: 10,
+                  amount_paid: 151,
+                  tax_amount: 6,
+                  tax_exclusive_amount: 130,
+                  tax_inclusive_amount: 136,
+                  tax_basis: 'exclusive',
+                }
+              : {
+                  total: 172.5,
+                  subtotal: 150,
+                  shipping_fee: 20,
+                  gift_wrapping_fee: 5,
+                  discount_amount: 10,
+                  amount_paid: 172.5,
+                  tax_amount: 7.5,
+                  tax_exclusive_amount: 150,
+                  tax_inclusive_amount: 157.5,
+                  tax_basis: 'exclusive',
+                },
+            items: isOriginal
+              ? [
+                  {
+                    id: 'rounding',
+                    name: 'Rounded line',
+                    quantity: 1,
+                    price: 50,
+                    vat_category_code: 'S',
+                    vat_rate: 7.5,
+                    vat_amount: 0,
+                  },
+                  {
+                    id: 'taxed-original',
+                    name: 'Original taxed line',
+                    quantity: 1,
+                    price: 80,
+                    vat_category_code: 'S',
+                    vat_rate: 7.5,
+                    vat_amount: 6,
+                  },
+                ]
+              : [
+                  {
+                    id: 'rounding',
+                    name: 'Rounded line',
+                    quantity: 1,
+                    price: 50,
+                    vat_category_code: 'S',
+                    vat_rate: 7.5,
+                    vat_amount: 0,
+                  },
+                  {
+                    id: 'taxed',
+                    name: 'Taxed line',
+                    quantity: 1,
+                    price: 100,
+                    vat_category_code: 'S',
+                    vat_rate: 7.5,
+                    vat_amount: 7.5,
+                  },
+                ],
+            taxSubtotals: [
+              {
+                vat_category_code: 'S',
+                vat_rate: 7.5,
+                taxable_amount: isOriginal ? 130 : 150,
+                tax_amount: isOriginal ? 6 : 7.5,
+                exemption_reason: null,
+              },
+            ],
+          },
+        },
+      };
+    });
+    vi.mocked(createClient).mockReturnValue({
+      ...createSupabaseMock(),
+      rpc,
+    } as unknown as ReturnType<typeof createClient>);
+    const peppol = await vi.importActual<
+      typeof import('@/lib/peppol-ubl-invoice')
+    >('@/lib/peppol-ubl-invoice');
+    vi.mocked(generatePeppolInvoiceXml).mockImplementationOnce(
+      peppol.generatePeppolInvoiceXml
+    );
+    const response = await GET(
+      new NextRequest(
+        `http://localhost/api/orders/${ORDER_ID}/invoice?revision=current`
+      ),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+    expect(response.status).toBe(200);
+    expect(generatePeppolInvoiceXml).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        merchantRecordedPricing: true,
+        tax_exclusive_amount: 165,
+        tax_inclusive_amount: 172.5,
+        total: 172.5,
+      })
+    );
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        gift_wrapping_fee: 5,
+        total: 172.5,
+        transactions: [
+          expect.objectContaining({
+            amount: 151,
+            description: 'Original financing',
+          }),
+          expect.objectContaining({
+            amount: 21.5,
+            metadata: { payment_method: 'bank_transfer' },
+          }),
+        ],
+        items: [
+          expect.objectContaining({ vat_amount: 0 }),
+          expect.objectContaining({ vat_amount: 7.5 }),
+        ],
+      }),
+      expect.anything(),
+      expect.objectContaining({ complianceNote: undefined })
+    );
+    const original = await GET(
+      new NextRequest(`http://localhost/api/orders/${ORDER_ID}/invoice`),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+    expect(original.status).toBe(200);
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        order_number: 'ORD-1001',
+        total: 151,
+        amount_paid: 151,
+        transactions: [expect.objectContaining({ amount: 151 })],
+      }),
+      expect.anything(),
+      expect.objectContaining({
+        invoiceNotes: 'Archived copy of the original order',
+      })
+    );
+  });
+
+  it('infers inclusive tax_basis on legacy merchant-recorded mixed-VAT invoices when tax_basis is null', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      error: null,
+      data: {
+        amendment: null,
+        documentNumber: null,
+        inputs: {
+          merchantRecordedPricing: true,
+          revisedTaxPinned: true,
+          payments: [
+            {
+              amount: 215,
+              created_at: '2026-12-01T12:00:00Z',
+              description: 'Original payment',
+              gateway: 'cash',
+              status: 'completed',
+              transaction_type: 'payment',
+            },
+          ],
+          order: {
+            total: 215,
+            subtotal: 215,
+            shipping_fee: 0,
+            gift_wrapping_fee: 0,
+            discount_amount: 0,
+            amount_paid: 215,
+            tax_amount: 7.5,
+            tax_exclusive_amount: 207.5,
+            tax_inclusive_amount: 215,
+            tax_basis: null,
+          },
+          items: [
+            {
+              id: 'std',
+              name: 'Taxable item',
+              quantity: 1,
+              price: 107.5,
+              line_extension_amount: 107.5,
+              vat_category_code: 'S',
+              vat_rate: 7.5,
+              vat_amount: 7.5,
+            },
+            {
+              id: 'zero',
+              name: 'Zero-rated item',
+              quantity: 1,
+              price: 107.5,
+              line_extension_amount: 107.5,
+              vat_category_code: 'Z',
+              vat_rate: 0,
+              vat_amount: 0,
+            },
+          ],
+          taxSubtotals: [
+            {
+              vat_category_code: 'S',
+              vat_rate: 7.5,
+              taxable_amount: 100,
+              tax_amount: 7.5,
+              exemption_reason: null,
+            },
+            {
+              vat_category_code: 'Z',
+              vat_rate: 0,
+              taxable_amount: 107.5,
+              tax_amount: 0,
+              exemption_reason: null,
+            },
+          ],
+        },
+      },
+    });
+    vi.mocked(createClient).mockReturnValue({
+      ...createSupabaseMock(),
+      rpc,
+    } as unknown as ReturnType<typeof createClient>);
+
+    const response = await GET(
+      new NextRequest(`http://localhost/api/orders/${ORDER_ID}/invoice`),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        total: 215,
+        tax_amount: 7.5,
+        tax_basis: 'inclusive',
+      }),
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   it.each([
-    { summary: null, expectedStatus: 200 },
-    { summary: { state: 'settled' }, expectedStatus: 503 },
-  ])('falls back from a document RPC outage only after confirming the original is unamended ($expectedStatus)', async ({
+    {
+      exemptionReason: 'Statutory educational exemption',
+      expectedComplianceNote: PEPPOL_BIS_BILLING_COMPLIANCE_NOTE,
+    },
+    {
+      exemptionReason: null,
+      expectedComplianceNote: undefined,
+    },
+  ])('handles pinned exempt tax breakdown exemption_reason=$exemptionReason in the invoice route', async ({
+    exemptionReason,
+    expectedComplianceNote,
+  }) => {
+    const rpc = vi.fn().mockResolvedValue({
+      error: null,
+      data: {
+        amendment: null,
+        documentNumber: null,
+        inputs: {
+          merchantRecordedPricing: true,
+          revisedTaxPinned: true,
+          payments: [
+            {
+              amount: 10000,
+              created_at: '2026-12-01T12:00:00Z',
+              description: 'Original payment',
+              gateway: 'cash',
+              status: 'completed',
+              transaction_type: 'payment',
+            },
+          ],
+          order: {
+            total: 10000,
+            subtotal: 10000,
+            shipping_fee: 0,
+            discount_amount: 0,
+            amount_paid: 10000,
+            tax_amount: 0,
+            tax_exclusive_amount: 10000,
+            tax_inclusive_amount: 10000,
+            tax_basis: 'exclusive',
+          },
+          items: [
+            {
+              id: 'exempt-replacement',
+              name: 'Exempt replacement item',
+              quantity: 1,
+              price: 10000,
+              line_extension_amount: 10000,
+              vat_category_code: 'E',
+              vat_rate: 0,
+              vat_amount: 0,
+            },
+          ],
+          taxSubtotals: [
+            {
+              vat_category_code: 'E',
+              vat_rate: 0,
+              taxable_amount: 10000,
+              tax_amount: 0,
+              exemption_reason: exemptionReason,
+            },
+          ],
+        },
+      },
+    });
+    const orderData = orderResult.data as Record<string, unknown>;
+    vi.mocked(createClient).mockReturnValue({
+      ...createSupabaseMock({
+        order: {
+          data: {
+            ...orderData,
+            merchants: {
+              ...(orderData.merchants as Record<string, unknown>),
+              tax_identification_number: 'TIN-123456',
+            },
+          },
+          error: null,
+        },
+      }),
+      rpc,
+    } as unknown as ReturnType<typeof createClient>);
+    const peppol = await vi.importActual<
+      typeof import('@/lib/peppol-ubl-invoice')
+    >('@/lib/peppol-ubl-invoice');
+    vi.mocked(generatePeppolInvoiceXml).mockImplementationOnce(
+      peppol.generatePeppolInvoiceXml
+    );
+
+    const response = await GET(
+      new NextRequest(`http://localhost/api/orders/${ORDER_ID}/invoice`),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        total: 10000,
+      }),
+      expect.anything(),
+      expect.objectContaining({
+        complianceNote: expectedComplianceNote,
+        taxSubtotals: [
+          expect.objectContaining({
+            vat_category_code: 'E',
+            exemption_reason: exemptionReason ?? undefined,
+          }),
+        ],
+      })
+    );
+  });
+
+  it.each([
+    { projectionError: 'unavailable', summary: null, expectedStatus: 200 },
+    {
+      projectionError: 'unavailable',
+      summary: { state: 'settled' },
+      expectedStatus: 503,
+    },
+    { projectionError: 'invalid', summary: null, expectedStatus: 200 },
+    {
+      projectionError: 'invalid',
+      summary: { state: 'settled' },
+      expectedStatus: 503,
+    },
+  ])('falls back after a document projection returns $projectionError only after confirming the original is unamended ($expectedStatus)', async ({
+    projectionError,
     summary,
     expectedStatus,
   }) => {
     const supabase = createSupabaseMock();
     const rpc = vi
       .fn()
-      .mockResolvedValueOnce({
-        error: { code: 'PGRST202' },
-        data: null,
-      })
+      .mockResolvedValueOnce(
+        projectionError === 'unavailable'
+          ? { error: { code: 'PGRST202' }, data: null }
+          : {
+              error: null,
+              data: { inputs: { order: { total: null }, items: [] } },
+            }
+      )
       .mockResolvedValueOnce({ error: null, data: { summary } });
     vi.mocked(createClient).mockReturnValue({
       ...supabase,

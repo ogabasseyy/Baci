@@ -1,11 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sanitizePublicProduct } from '@/lib/public-fulfillment-sanitizer';
+import { getPublicSerializedProductStock } from '@/lib/public-serialized-product-stock';
 import {
   getPublicSerializedVariantSummariesByProductId,
   type PublicSerializedVariantSummary,
 } from '@/lib/public-serialized-variant-summary';
 
-export const SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY = 9999;
+import { SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY } from './public-serialized-product-stock';
+
+export { SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY } from './public-serialized-product-stock';
 
 type PublicVariantRecord = { id: string; [key: string]: unknown };
 
@@ -68,27 +71,10 @@ export async function hydrateAndSanitizePublicProducts<
       (summary) => summary.variantId === null
     );
     if (productSummary) {
-      const resolvedUnits =
-        productSummary.inventoryTrackingPolicy ===
-          'serialized_then_unlimited' &&
-        productSummary.publicAvailableUnits === 0
-          ? SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY
-          : productSummary.publicAvailableUnits;
-
-      updatedProduct.inventory_tracking_policy =
-        productSummary.inventoryTrackingPolicy;
-      updatedProduct.quantity = resolvedUnits;
-      updatedProduct.stock_quantity = resolvedUnits;
-      updatedProduct.stock = resolvedUnits;
-      if (productSummary.inventoryTrackingPolicy === 'serialized_strict') {
-        updatedProduct.track_quantity = true;
-        updatedProduct.manage_stock = true;
-      } else if (
-        productSummary.inventoryTrackingPolicy === 'serialized_then_unlimited'
-      ) {
-        updatedProduct.track_quantity = false;
-        updatedProduct.manage_stock = false;
-      }
+      Object.assign(
+        updatedProduct,
+        getPublicSerializedProductStock(productSummary)
+      );
     }
 
     for (const key of ['product_variants', 'variants'] as const) {

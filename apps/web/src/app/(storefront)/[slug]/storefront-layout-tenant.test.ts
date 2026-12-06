@@ -161,6 +161,7 @@ describe('storefront-layout-tenant', () => {
     expect(result).toEqual({
       kind: 'ready',
       appearance: { mode: 'light', variant: 'default' },
+      isCanonicalHome: false,
       shellSnapshot: fullSnapshot,
     });
     expect(mockClearSettledCanonicalOgabasseyHomeState).toHaveBeenCalledTimes(
@@ -183,7 +184,7 @@ describe('storefront-layout-tenant', () => {
 
     const result = await resolveStorefrontLayoutTenant(params);
 
-    expect(result.kind).toBe('ready');
+    expect(result).toMatchObject({ kind: 'ready', isCanonicalHome: true });
     expect(mockRecordSettledCanonicalOgabasseyHomeState).toHaveBeenCalledWith({
       box,
       heroShell,

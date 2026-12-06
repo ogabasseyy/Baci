@@ -3,10 +3,18 @@
 import { List } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-interface TocItem {
+export interface TocItem {
   id: string;
   text: string;
   level: number;
+}
+
+interface TableOfContentsProps {
+  /**
+   * Optional server-extracted headings. Supplying `items` from SSR renders the
+   * Table of Contents in the initial HTML payload so hydration causes zero CLS.
+   */
+  items?: TocItem[];
 }
 
 function collectHeadings(setHeadings: (items: TocItem[]) => void): void {
@@ -14,12 +22,12 @@ function collectHeadings(setHeadings: (items: TocItem[]) => void): void {
   if (!container) return;
 
   const elements = container.querySelectorAll('h2[id], h3[id], h4[id]');
-  const items: TocItem[] = Array.from(elements).map((el) => ({
+  const collected: TocItem[] = Array.from(elements).map((el) => ({
     id: el.id,
     text: el.textContent || '',
     level: Number(el.tagName[1]),
   }));
-  setHeadings(items);
+  setHeadings(collected);
 }
 
 function getHeadingIndentClass(level: number): string {
@@ -34,13 +42,16 @@ function getHeadingIndentClass(level: number): string {
   return '';
 }
 
-export function TableOfContents() {
-  const [headings, setHeadings] = useState<TocItem[]>([]);
+export function TableOfContents({ items }: TableOfContentsProps = {}) {
+  const [domHeadings, setDomHeadings] = useState<TocItem[]>([]);
   const [activeId, setActiveId] = useState('');
+  const headings = items ?? domHeadings;
+  const hasServerItems = items !== undefined;
 
   useEffect(() => {
-    collectHeadings(setHeadings);
-  }, []);
+    if (hasServerItems) return;
+    collectHeadings(setDomHeadings);
+  }, [hasServerItems]);
 
   useEffect(() => {
     if (headings.length === 0) return;
@@ -69,30 +80,40 @@ export function TableOfContents() {
   return (
     <nav
       aria-label="Table of contents"
-      className="mb-8 p-4 bg-muted/50 rounded-lg border border-border/50"
+      className="mb-8 rounded-lg border border-border/50 bg-muted/50 p-4"
     >
-      <div className="flex items-center gap-2 mb-3 text-sm font-semibold text-foreground">
-        <List className="size-4" />
-        In this article
-      </div>
-      <ul className="space-y-1.5">
-        {headings.map((heading) => (
-          <li key={heading.id}>
-            <a
-              href={`#${heading.id}`}
-              className={`block text-sm transition-colors hover:text-foreground ${getHeadingIndentClass(
-                heading.level
-              )} ${
-                activeId === heading.id
-                  ? 'text-primary font-medium'
-                  : 'text-muted-foreground'
-              }`}
-            >
-              {heading.text}
-            </a>
-          </li>
-        ))}
-      </ul>
+      <details className="group">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-foreground">
+          <span className="flex items-center gap-2">
+            <List className="size-4" />
+            In this article ({headings.length} sections)
+          </span>
+          <span
+            aria-hidden="true"
+            className="text-xs text-muted-foreground transition-transform group-open:rotate-180"
+          >
+            ▾
+          </span>
+        </summary>
+        <ul className="mt-3 space-y-1.5 border-t border-border/40 pt-3">
+          {headings.map((heading) => (
+            <li key={heading.id}>
+              <a
+                href={`#${heading.id}`}
+                className={`block text-sm transition-colors hover:text-foreground ${getHeadingIndentClass(
+                  heading.level
+                )} ${
+                  activeId === heading.id
+                    ? 'font-medium text-primary'
+                    : 'text-muted-foreground'
+                }`}
+              >
+                {heading.text}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </details>
     </nav>
   );
 }

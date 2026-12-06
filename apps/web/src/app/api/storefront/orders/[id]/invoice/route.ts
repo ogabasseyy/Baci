@@ -19,6 +19,7 @@ import {
   generateReceiptBlob,
   resolveReceiptLogoDataUri,
 } from '@/lib/receipt-pdf-generator';
+import { loadPublicProformaPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
   storefrontGuestInvoiceParamsSchema,
@@ -26,22 +27,12 @@ import {
 } from '@/schemas/storefront-guest-invoice';
 import { mapTrackingPaymentAccounts } from '../map-tracking-payment-accounts';
 import { checkGuestInvoiceRateLimit } from './guest-invoice-rate-limit';
+import { normalizeGuestInvoiceItems } from './normalize-guest-invoice-items';
 
 const PUBLIC_MERCHANT_INVOICE_COLUMNS =
   'id, slug, business_name, business_type, logo_url, phone, support_email, support_phone, business_address, registered_address, cac_rc_number, tax_identification_number, legal_entity_name, brand_colors, vat_registration_status, vat_rate, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages';
 
 const PROFORMA_ALLOWED_PAYMENT_STATUSES = new Set(['unpaid', 'pending']);
-
-interface TrackingOrderItemRow {
-  product_name?: string | null;
-  name?: string | null;
-  variant_name?: string | null;
-  condition?: string | null;
-  quantity?: number | null;
-  price?: number | null;
-  assurance_fee?: number | null;
-  line_extension_amount?: number | null;
-}
 
 interface TrackingOrderRow {
   id: string;
@@ -78,35 +69,6 @@ function toNumber(value: unknown, fallback = 0): number {
 function isCancelledStatus(value: string | null | undefined): boolean {
   const normalized = (value ?? '').trim().toLowerCase();
   return normalized === 'cancelled' || normalized === 'canceled';
-}
-
-function normalizeItems(rawItems: unknown): ReceiptOrder['items'] {
-  if (!Array.isArray(rawItems)) return [];
-  return rawItems.map((entry) => {
-    const item = (entry ?? {}) as TrackingOrderItemRow;
-    const quantity = Math.max(1, toNumber(item.quantity, 1));
-    const price = toNumber(item.price, 0);
-    const assuranceFee = Math.max(0, toNumber(item.assurance_fee, 0));
-    const explicitExtension =
-      item.line_extension_amount != null &&
-      Number.isFinite(Number(item.line_extension_amount))
-        ? Number(item.line_extension_amount)
-        : undefined;
-    const lineExtensionAmount =
-      explicitExtension ??
-      (assuranceFee > 0 ? price * quantity + assuranceFee : undefined);
-    return {
-      product_name: item.product_name || item.name || 'Item',
-      variant_name: item.variant_name ?? null,
-      condition: item.condition ?? null,
-      quantity,
-      price,
-      assurance_fee: assuranceFee,
-      ...(lineExtensionAmount !== undefined
-        ? { line_extension_amount: lineExtensionAmount }
-        : {}),
-    };
-  });
 }
 
 export async function GET(
@@ -192,6 +154,7 @@ export async function GET(
       .from('merchants')
       .select(PUBLIC_MERCHANT_INVOICE_COLUMNS)
       .eq('id', order.merchant_id)
+      .eq('is_published', true)
       .maybeSingle();
 
     if (
@@ -255,7 +218,7 @@ export async function GET(
           typeof buildImmediateInvoiceShippingAddress
         >[0]
       ),
-      items: normalizeItems(order.items),
+      items: normalizeGuestInvoiceItems(order.items),
       virtual_account: virtualAccount
         ? {
             account_name:
@@ -267,6 +230,7 @@ export async function GET(
     };
 
     const blob = await generateReceiptBlob(receiptOrder, receiptMerchant, {
+      proformaPolicyLinks: await loadPublicProformaPolicyLinks(merchantSlug),
       documentKind: 'proforma_invoice',
       dueDate,
       logoDataUri,

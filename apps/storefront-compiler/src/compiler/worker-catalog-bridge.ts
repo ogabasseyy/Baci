@@ -70,7 +70,11 @@ function isValidCatalogProductRecord(p) {
     return false;
   }
   if ((p.has_variants === true || p.requiresVariant === true) && p.variants.length === 0) {
-    return false;
+    const explicitlyUnavailable =
+      (p.available === false || p.inStock === false) &&
+      p.available !== true &&
+      p.inStock !== true;
+    if (!explicitlyUnavailable) return false;
   }
   return true;
 }
@@ -213,7 +217,7 @@ async function handleCatalogBridgeRequest(url, method) {
     if (parsedTarget.origin !== 'https://storefront.baci.internal' || /^\\/_baci(?:\\/|$)/i.test(parsedTarget.pathname)) {
       return jsonCatalogBridgeResponse(400, { status: 'error', code: 'INVALID_REQUEST', message: 'Invalid route path' }, method);
     }
-    const matched = matchDeclaredRoute(parsedTarget.pathname);
+    const matched = matchDeclaredRoute(parsedTarget.pathname) || matchCategorizedProductAlias(parsedTarget.pathname);
     if (matched && matched.view === 'bad_request') {
       return jsonCatalogBridgeResponse(400, { status: 'error', code: 'INVALID_REQUEST', message: 'Malformed route path' }, method);
     }

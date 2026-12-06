@@ -1,3 +1,5 @@
+import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
+import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
 import { AnalyticsPixelProvider } from '@/components/analytics/analytics-pixel-provider';
@@ -10,7 +12,7 @@ import {
   type getRequestScopedMerchant,
 } from '@/lib/cached-data';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import { OgabasseyBlackFridayHomeLink } from './ogabassey-black-friday-home-link';
+import { OgabasseyHolidayHomeBanners } from './ogabassey-holiday-home-banners';
 import { OgabasseyHomeDiscoverySection } from './ogabassey-home-discovery-section';
 import { loadOgabasseyLaunchProducts } from './ogabassey-home-launch-products';
 import { OgabasseyHomeProductSection } from './ogabassey-home-product-section';
@@ -22,6 +24,17 @@ type OgabasseyMerchant = NonNullable<
 interface OgabasseyHomeDynamicContentProps {
   merchant: OgabasseyMerchant;
   pathPrefix: string;
+}
+
+async function HolidayBannersRuntime({ pathPrefix }: { pathPrefix: string }) {
+  await connection();
+  return (
+    <OgabasseyHolidayHomeBanners
+      pathPrefix={pathPrefix}
+      initialState={getSantaHolidayState()}
+      hasFestiveDeals={BLACK_FRIDAY_PRODUCT_SLUGS.length > 0}
+    />
+  );
 }
 
 /**
@@ -63,10 +76,10 @@ export function OgabasseyHomeDynamicContent({
       <AnalyticsPixelProvider
         merchant={buildMerchantAnalyticsSettings(merchant)}
       />
-      {merchant.id === OGABASSEY_MERCHANT_ID &&
-      merchant.is_published &&
-      BLACK_FRIDAY_PRODUCT_SLUGS.length > 0 ? (
-        <OgabasseyBlackFridayHomeLink pathPrefix={pathPrefix} />
+      {merchant.id === OGABASSEY_MERCHANT_ID && merchant.is_published ? (
+        <Suspense fallback={null}>
+          <HolidayBannersRuntime pathPrefix={pathPrefix} />
+        </Suspense>
       ) : null}
       <Suspense
         fallback={

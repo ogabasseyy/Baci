@@ -1,4 +1,5 @@
 import type {
+  OxygenBookingHomeAddress,
   OxygenRuntimeAction,
   OxygenRuntimeSnapshot,
   OxygenTransientFile,
@@ -17,6 +18,7 @@ export function OxygenBookedAddress({
   snapshot,
   client,
   proof: prepared,
+  bookingAddress,
   checkoutAddress,
   busy,
   onExecute,
@@ -25,6 +27,7 @@ export function OxygenBookedAddress({
   snapshot: OxygenRuntimeSnapshot;
   client: OxygenClient;
   proof?: OxygenTransientFile;
+  bookingAddress?: OxygenBookingHomeAddress;
   checkoutAddress?: {
     kind: 'pickup' | 'delivery';
     fields: OxygenFields;
@@ -57,6 +60,17 @@ export function OxygenBookedAddress({
   const picked = useOxygenProof(proofScope);
   useEffect(() => {
     if (loadFailed) return;
+    if (bookingAddress) {
+      setFields({
+        home_street: bookingAddress.street,
+        home_house_number: bookingAddress.house_number,
+        home_city: bookingAddress.city,
+        home_lga: bookingAddress.lga,
+        home_state: bookingAddress.state,
+      });
+      setLoaded(true);
+      return;
+    }
     let live = true;
     void (async () => {
       try {
@@ -86,7 +100,7 @@ export function OxygenBookedAddress({
     return () => {
       live = false;
     };
-  }, [client, loadFailed, snapshot.workflowId]);
+  }, [bookingAddress, client, loadFailed, snapshot.workflowId]);
   const address = {
     state: fields.home_state ?? '',
     lga: fields.home_lga ?? '',
@@ -147,7 +161,9 @@ export function OxygenBookedAddress({
           }}
         >
           <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-            Saved home address
+            {bookingAddress
+              ? 'Home address for this booking'
+              : 'Saved home address'}
           </Text>
           <Text style={{ color: colors.text, fontWeight: '600' }}>
             {address.house_number} {address.street}

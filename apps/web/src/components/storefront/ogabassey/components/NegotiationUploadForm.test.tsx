@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { isMarkedReplayBlocked } from '@/lib/posthog/replay-exposure.test-support';
 import { NegotiationUploadForm } from './NegotiationUploadForm';
 
 function renderForm() {
@@ -34,6 +35,14 @@ describe('NegotiationUploadForm', () => {
     expect(form).toHaveAttribute('novalidate');
     expect(screen.getByLabelText('Email Address (Optional)')).toBeInTheDocument();
     expect(screen.getByLabelText('Phone / WhatsApp (Optional)')).toBeInTheDocument();
+  });
+
+  it('keeps the chosen file name out of a checkout recording', () => {
+    const { container } = renderForm();
+
+    expect(
+      isMarkedReplayBlocked(container.querySelector('input[type="file"]'))
+    ).toBe(true);
   });
 
   it('forwards file and contact changes', () => {

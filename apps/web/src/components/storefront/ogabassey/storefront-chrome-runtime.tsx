@@ -3,6 +3,7 @@ import {
   OgabasseyLayoutChrome,
   type OgabasseyLayoutChromeSection,
 } from './storefront-layout-chrome';
+import { buildSemanticFooterFallbackLinks } from './storefront-semantic-footer-links';
 
 interface StorefrontChromeRuntimeProps {
   section: OgabasseyLayoutChromeSection;
@@ -31,6 +32,11 @@ export function StorefrontChromeRuntime({
       hideNavigation={hideNavigation}
       merchant={merchant}
       section={section}
+      semanticFooterLinks={
+        section === 'footer'
+          ? buildSemanticFooterFallbackLinks(basePath, merchant)
+          : undefined
+      }
     />
   );
 }

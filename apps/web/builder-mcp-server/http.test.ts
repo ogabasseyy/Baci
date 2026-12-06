@@ -43,3 +43,245 @@ it.each([
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+it('serves all 22 builder + experience tools over Streamable HTTP when experience is enabled', async () => {
+  const handler = createBuilderMcpHttpHandler({
+    experience: { enabled: true },
+    executeBuilderTool: vi.fn(),
+    verifyAccessToken: vi.fn(),
+  });
+  const server = createServer((req, res) => {
+    void handler.handle(req, res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('fixture');
+  try {
+    const res = await fetch(`http://127.0.0.1:${address.port}/builder/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer valid.outer.token',
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      result: { tools: Array<{ name: string }> };
+    };
+    expect(body.result.tools).toHaveLength(22);
+    expect(body.result.tools.map((t) => t.name)).toEqual(
+      expect.arrayContaining([
+        'build_experience',
+        'preview_experience',
+        'read_experience',
+      ])
+    );
+  } finally {
+    await handler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it('admits >100 KiB begin_experience_upload payloads while rejecting >64 KiB legacy builder calls with 413', async () => {
+  const executeBuilderTool = vi.fn(async () => ({
+    status: 'ok',
+    value: {
+      uploadId: '22222222-2222-4222-8222-222222222222',
+      acceptedBytes: 0,
+    },
+  }));
+  const handler = createBuilderMcpHttpHandler({
+    experience: { enabled: true },
+    executeBuilderTool,
+    verifyAccessToken: vi.fn(),
+  });
+  const server = createServer((req, res) => {
+    void handler.handle(req, res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('fixture');
+  const largeSource = `export default function App() { return <main>${'x'.repeat(110_000)}</main>; }`;
+  const { createHash } = await import('node:crypto');
+  const digest = createHash('sha256').update(largeSource).digest('hex');
+  const storefrontId = '11111111-1111-4111-8111-111111111111';
+  try {
+    const uploadRes = await fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid.outer.token',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 10,
+          method: 'tools/call',
+          params: {
+            name: 'begin_experience_upload',
+            arguments: {
+              storefrontId,
+              manifest: {
+                format: 'baci.experience/v2',
+                runtime: 'react-browser-sandbox/v1',
+                sdkVersion: 'commerce-bridge/v1',
+                entry: 'App.tsx',
+                files: [{ path: 'App.tsx', content: largeSource }],
+                packages: [],
+                routes: [{ path: '/', view: 'home' }],
+                assets: [],
+                capabilities: ['catalog.read'],
+              },
+              files: {
+                files: [
+                  {
+                    path: 'App.tsx',
+                    bytes: Buffer.byteLength(largeSource),
+                    digest,
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      }
+    );
+    expect(uploadRes.status).toBe(200);
+    expect(executeBuilderTool).toHaveBeenCalledWith(
+      'valid.outer.token',
+      'begin_experience_upload',
+      expect.objectContaining({ storefrontId }),
+      expect.anything()
+    );
+
+    const legacyOversized = await fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid.outer.token',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 11,
+          method: 'tools/call',
+          params: {
+            name: 'list_storefronts',
+            arguments: { cursor: 'y'.repeat(70_000) },
+          },
+        }),
+      }
+    );
+    expect(legacyOversized.status).toBe(413);
+
+    let enteredFirstTool!: () => void;
+    const firstToolEntered = new Promise<void>((resolve) => {
+      enteredFirstTool = resolve;
+    });
+    let releaseFirstTool!: () => void;
+    const firstToolGate = new Promise<void>((resolve) => {
+      releaseFirstTool = resolve;
+    });
+    executeBuilderTool.mockImplementationOnce(async () => {
+      enteredFirstTool();
+      await firstToolGate;
+      return {
+        status: 'ok',
+        value: {
+          uploadId: '22222222-2222-4222-8222-222222222222',
+          acceptedBytes: 0,
+        },
+      };
+    });
+    const makeLargeUploadBody = (id: number) =>
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: {
+          name: 'begin_experience_upload',
+          arguments: {
+            storefrontId,
+            manifest: {
+              format: 'baci.experience/v2',
+              runtime: 'react-browser-sandbox/v1',
+              sdkVersion: 'commerce-bridge/v1',
+              entry: 'App.tsx',
+              files: [{ path: 'App.tsx', content: largeSource }],
+              packages: [],
+              routes: [{ path: '/', view: 'home' }],
+              assets: [],
+              capabilities: ['catalog.read'],
+            },
+            files: {
+              files: [
+                {
+                  path: 'App.tsx',
+                  bytes: Buffer.byteLength(largeSource),
+                  digest,
+                },
+              ],
+            },
+          },
+        },
+      });
+
+    const inFlightUpload = fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid.outer.token',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: makeLargeUploadBody(12),
+      }
+    );
+    await firstToolEntered;
+
+    const overlappingSameToken = await fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid.outer.token',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: makeLargeUploadBody(13),
+      }
+    );
+    expect(overlappingSameToken.status).toBe(429);
+
+    releaseFirstTool();
+    expect((await inFlightUpload).status).toBe(200);
+
+    const postReleaseUpload = await fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid.outer.token',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: makeLargeUploadBody(14),
+      }
+    );
+    expect(postReleaseUpload.status).toBe(200);
+  } finally {
+    await handler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

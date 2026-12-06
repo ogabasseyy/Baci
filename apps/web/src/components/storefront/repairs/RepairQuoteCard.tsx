@@ -2,6 +2,7 @@ import type { RepairQuoteSummary } from '@baci/shared/repairs';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
+import { repairQuoteAnchor } from '@/lib/storefront-repairs/repair-quote-anchor';
 
 interface RepairQuoteCardProps {
   quote: RepairQuoteSummary;
@@ -22,10 +23,13 @@ export function RepairQuoteCard({
   const priceLabel = `${quote.isFromPrice ? 'From ' : ''}${formatDisplayCurrency(quote.price, currency, { minimumFractionDigits: 0 })}`;
 
   return (
-    <div className="rounded-2xl border border-store-border bg-store-background p-5">
+    <div
+      className="flex scroll-mt-32 flex-col rounded-2xl border border-store-border bg-store-background p-5"
+      id={repairQuoteAnchor(quote.id)}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-store-background-text">
+          <h3 className="text-lg font-semibold text-store-background-text">
             {quote.serviceTypeName}
           </h3>
           {quote.description && (
@@ -34,7 +38,7 @@ export function RepairQuoteCard({
             </p>
           )}
         </div>
-        <span className="whitespace-nowrap text-lg font-bold text-store-primary">
+        <span className="whitespace-nowrap text-lg font-bold text-store-background-text">
           {priceLabel}
         </span>
       </div>
@@ -59,12 +63,14 @@ export function RepairQuoteCard({
         </div>
       )}
 
-      <Link
-        className="mt-4 inline-flex items-center justify-center rounded-xl bg-store-primary px-4 py-2 text-sm font-semibold text-store-primary-text transition-colors hover:bg-store-primary/90"
-        href={bookHref}
-      >
-        Book this repair
-      </Link>
+      <div className="mt-auto pt-4">
+        <Link
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-store-primary px-4 py-2 text-sm font-semibold text-store-primary-text transition-colors hover:bg-store-primary/90"
+          href={bookHref}
+        >
+          Book this repair
+        </Link>
+      </div>
     </div>
   );
 }

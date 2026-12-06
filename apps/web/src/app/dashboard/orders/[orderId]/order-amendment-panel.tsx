@@ -32,6 +32,7 @@ const labels: Record<string, string> = {
   refund_preflight_cleared: 'Refund history review cleared',
   bank_funds_unapplied: 'Transfer awaiting return',
   top_up_recorded: 'Top-up recorded',
+  merchant_refund_recorded: 'Refund recorded',
   refund_submission_claimed: 'Refund submission claimed',
   refund_status_changed: 'Refund status updated',
   customer_refund_verified: 'Customer refund verified',
@@ -190,7 +191,9 @@ export function OrderAmendmentPanel({
               {status.state === 'settled' && 'Change settled.'}
               {status.state === 'reversed' && 'Change reversed.'}
               {status.state === 'cancelled_for_recovery' &&
-                'Cancelled for recovery.'}
+                (workspace.isVerifiedFunding
+                  ? 'Order cancelled and refunds verified.'
+                  : 'Cancelled for recovery.')}
               {status.holdFulfillment && ' Fulfillment is on hold.'}
             </p>
             <div className="flex flex-wrap gap-2">

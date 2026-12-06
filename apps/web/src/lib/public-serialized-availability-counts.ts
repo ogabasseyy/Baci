@@ -1,5 +1,42 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+export const PUBLIC_SERIALIZED_COUNTS_BATCH_SIZE = 200;
+
+interface PublicSerializedAvailabilityCountRow {
+  product_id: string;
+  variant_id?: string | null;
+  public_available_units: number;
+}
+
+function isPublicSerializedAvailabilityCountRow(
+  value: unknown
+): value is PublicSerializedAvailabilityCountRow {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.product_id === 'string' &&
+    (typeof row.variant_id === 'string' ||
+      row.variant_id === null ||
+      typeof row.variant_id === 'undefined') &&
+    typeof row.public_available_units === 'number'
+  );
+}
+
+export function indexPublicSerializedAvailabilityCounts(data: unknown) {
+  const counts = Array.isArray(data)
+    ? data.filter(isPublicSerializedAvailabilityCountRow)
+    : [];
+  return new Map(
+    counts.map((row) => [
+      `${row.product_id}:${row.variant_id ?? 'null'}`,
+      row.public_available_units,
+    ])
+  );
+}
+
 function isTimeoutError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false;

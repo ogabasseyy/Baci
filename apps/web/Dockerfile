@@ -1,57 +1,94 @@
-FROM node:22-alpine AS base
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
 WORKDIR /app
-RUN corepack enable pnpm
+RUN corepack enable && corepack prepare pnpm@11.22.0 --activate
 
-# Install dependencies only when needed
+# Install all workspace dependencies for the build stage
 FROM base AS deps
-# Check https://github.com/nodejs/docker-node/tree/b4117f9333da4138b03a546ec926ef50a31506c3#nodealpine to understand why libc6-compat might be needed.
-RUN apk add --no-cache libc6-compat
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/cloudflare-evidence-qualification-worker/package.json apps/cloudflare-evidence-qualification-worker/package.json
 COPY apps/mobile-admin/package.json apps/mobile-admin/package.json
 COPY apps/mobile-storefront/package.json apps/mobile-storefront/package.json
+COPY apps/ota-server/package.json apps/ota-server/package.json
+COPY apps/quiz-room-prototype/package.json apps/quiz-room-prototype/package.json
+COPY apps/storefront-compiler/package.json apps/storefront-compiler/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY apps/web/mcp-server/widgets/package.json apps/web/mcp-server/widgets/package.json
+COPY apps/web/builder-mcp-server/widgets/package.json apps/web/builder-mcp-server/widgets/package.json
+COPY packages/experience-sdk/package.json packages/experience-sdk/package.json
 COPY packages/shared/package.json packages/shared/package.json
+COPY packages/tiktok-business/package.json packages/tiktok-business/package.json
 COPY patches ./patches
-# Install all dependencies (including dev) for the build stage
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile && \
+    mkdir -p /app/apps/web/node_modules \
+             /app/apps/storefront-compiler/node_modules \
+             /app/packages/experience-sdk/node_modules \
+             /app/packages/shared/node_modules
 
-# Rebuild the source code only when needed
+# Build @baci/storefront-compiler and @baci/web
 FROM base AS builder
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Next.js collects completely anonymous telemetry data about general usage.
-# Learn more here: https://nextjs.org/telemetry
-# Uncomment the following line in case you want to disable telemetry during the build.
-ENV NEXT_TELEMETRY_DISABLED 1
-RUN pnpm run build
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
+COPY --from=deps /app/apps/storefront-compiler/node_modules ./apps/storefront-compiler/node_modules
+COPY --from=deps /app/packages/experience-sdk/node_modules ./packages/experience-sdk/node_modules
+COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter @baci/storefront-compiler build && pnpm --filter @baci/web build
 
-# Production dependencies stage
+# Production dependencies stage (includes miniflare, workerd, and workspace packages)
 FROM base AS prod-deps
-RUN apk add --no-cache libc6-compat
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/cloudflare-evidence-qualification-worker/package.json apps/cloudflare-evidence-qualification-worker/package.json
 COPY apps/mobile-admin/package.json apps/mobile-admin/package.json
 COPY apps/mobile-storefront/package.json apps/mobile-storefront/package.json
+COPY apps/ota-server/package.json apps/ota-server/package.json
+COPY apps/quiz-room-prototype/package.json apps/quiz-room-prototype/package.json
+COPY apps/storefront-compiler/package.json apps/storefront-compiler/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY apps/web/mcp-server/widgets/package.json apps/web/mcp-server/widgets/package.json
+COPY apps/web/builder-mcp-server/widgets/package.json apps/web/builder-mcp-server/widgets/package.json
+COPY packages/experience-sdk/package.json packages/experience-sdk/package.json
 COPY packages/shared/package.json packages/shared/package.json
+COPY packages/tiktok-business/package.json packages/tiktok-business/package.json
 COPY patches ./patches
-# Install production dependencies only
-RUN pnpm install --frozen-lockfile --prod
+RUN pnpm install --frozen-lockfile --prod && \
+    mkdir -p /app/apps/web/node_modules \
+             /app/apps/storefront-compiler/node_modules \
+             /app/packages/experience-sdk/node_modules \
+             /app/packages/shared/node_modules
 
-# Production image, copy all the files and run next
+# Production runtime image
 FROM base AS runner
-WORKDIR /app
-ENV NODE_ENV production
-ENV NEXT_TELEMETRY_DISABLED 1
+WORKDIR /app/apps/web
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 
-# Create non-root user for security
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
+RUN groupadd --system --gid 1001 nodejs && \
+    useradd --system --uid 1001 --gid nodejs nextjs
 
-COPY --from=builder /app/next.config.ts ./
-COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
-COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
+COPY --from=prod-deps /app/node_modules /app/node_modules
+COPY --from=builder /app/package.json /app/pnpm-workspace.yaml /app/
+COPY --from=builder /app/packages/shared /app/packages/shared
+COPY --from=builder /app/packages/experience-sdk /app/packages/experience-sdk
+COPY --from=builder /app/apps/storefront-compiler /app/apps/storefront-compiler
+RUN rm -rf /app/packages/shared/node_modules \
+           /app/packages/experience-sdk/node_modules \
+           /app/apps/storefront-compiler/node_modules
+COPY --from=prod-deps /app/packages/shared/node_modules /app/packages/shared/node_modules
+COPY --from=prod-deps /app/packages/experience-sdk/node_modules /app/packages/experience-sdk/node_modules
+COPY --from=prod-deps /app/apps/storefront-compiler/node_modules /app/apps/storefront-compiler/node_modules
+COPY --from=prod-deps /app/apps/web/node_modules ./node_modules
+COPY --from=builder /app/apps/web/next.config.ts ./next.config.ts
+COPY --from=builder /app/apps/web/tsconfig.json ./tsconfig.json
+COPY --from=builder /app/apps/web/package.json ./package.json
+COPY --from=builder /app/apps/web/public ./public
+COPY --from=builder /app/apps/web/src/config ./src/config
+COPY --from=builder /app/apps/web/src/lib/cache ./src/lib/cache
+COPY --from=builder /app/apps/web/src/lib/image-loader.ts ./src/lib/image-loader.ts
+COPY --from=builder /app/apps/web/src/lib/posthog ./src/lib/posthog
+# Server preview and published storefront helpers import modules under tools.
+COPY --from=builder /app/apps/web/tools ./tools
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next ./.next
 
 USER nextjs
 
@@ -62,16 +99,18 @@ CMD ["pnpm", "start"]
 # Development image
 FROM base AS dev
 WORKDIR /app
-ENV NODE_ENV development
-ENV NEXT_TELEMETRY_DISABLED 1
+ENV NODE_ENV=development
+ENV NEXT_TELEMETRY_DISABLED=1
 
-# Create non-root user for security
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
+RUN groupadd --system --gid 1001 nodejs && \
+    useradd --system --uid 1001 --gid nodejs nextjs
 
-# Install all dependencies including devDependencies
-COPY --from=deps /app/node_modules ./node_modules
 COPY --chown=nextjs:nodejs . .
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
+COPY --from=deps /app/apps/storefront-compiler/node_modules ./apps/storefront-compiler/node_modules
+COPY --from=deps /app/packages/experience-sdk/node_modules ./packages/experience-sdk/node_modules
+COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
 
 USER nextjs
 

@@ -147,9 +147,12 @@ export async function requestQuiz<T>(
   const payload = await readQuizJson(response);
 
   if (!response.ok) {
+    const code = getQuizErrorCode(payload);
     throw new QuizServiceError(
       getQuizErrorMessage(payload),
-      getQuizErrorCode(payload),
+      response.status === 409 && code === 'session_changed'
+        ? 'quiz_session_changed'
+        : code,
       response.status
     );
   }

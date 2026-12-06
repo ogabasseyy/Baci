@@ -85,7 +85,10 @@ function normalizePersistedInvoiceOrderItems(
         has_assurance: typedRow.has_assurance === true,
         assurance_fee: toFiniteNumber(typedRow.assurance_fee) ?? undefined,
         item_description: getOptionalString(typedRow.item_description) ?? null,
-        line_extension_amount: toFiniteNumber(typedRow.line_extension_amount),
+        line_extension_amount:
+          typedRow.line_extension_amount == null
+            ? null
+            : toFiniteNumber(typedRow.line_extension_amount),
         sellers_item_id: getOptionalString(typedRow.sellers_item_id) ?? null,
         unit_code: getOptionalString(typedRow.unit_code) ?? null,
         variant_name: getOptionalString(typedRow.variant_name) ?? undefined,

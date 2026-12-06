@@ -1,12 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@/types/supabase';
-import {
-  pushQuizEventsSnapshotToEdge,
-  syncMerchantQuizEventsSnapshotToEdge,
-} from './quiz-edge-events-snapshot';
+import { syncMerchantQuizEventsSnapshotToEdge } from './quiz-edge-events-snapshot';
 
-describe('pushQuizEventsSnapshotToEdge', () => {
+describe('quiz event schedule synchronization', () => {
   const originalUrl = process.env.QUIZ_EDGE_WORKER_URL;
   const originalSecret = process.env.QUIZ_INTERNAL_COORDINATOR_SECRET;
 
@@ -20,41 +17,10 @@ describe('pushQuizEventsSnapshotToEdge', () => {
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = originalSecret;
   });
 
-  it('pushes merchant events snapshot to Cloudflare admin endpoint', async () => {
-    const fetchMock = vi.fn(
-      async () => new Response('{"ok":true}', { status: 200 })
-    );
-    const result = await pushQuizEventsSnapshotToEdge(
-      {
-        merchantId: 'merchant-1',
-        merchantSlug: 'ogabassey',
-        events: [{ id: 'evt-1', status: 'scheduled' }],
-      },
-      { fetchImpl: fetchMock as unknown as typeof fetch }
-    );
-
-    expect(result).toEqual({ pushed: true });
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://quiz-edge.example.workers.dev/api/quiz/admin/events-snapshot',
-      expect.objectContaining({ method: 'POST' })
-    );
-  });
-
-  it('no-ops cleanly when edge worker env is missing', async () => {
-    delete process.env.QUIZ_EDGE_WORKER_URL;
-    const fetchMock = vi.fn();
-    const result = await pushQuizEventsSnapshotToEdge(
-      { merchantId: 'merchant-1', events: [] },
-      { fetchImpl: fetchMock as unknown as typeof fetch }
-    );
-    expect(result).toEqual({
-      pushed: false,
-      reason: 'edge_worker_not_configured',
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('syncMerchantQuizEventsSnapshotToEdge projects live events and flags active test events', async () => {
+  it.each([
+    'edge_rooms',
+    'postgres',
+  ])('projects %s live events and flags active test events', async (backendMode) => {
     const fetchMock = vi.fn<typeof fetch>(
       async () => new Response('{"ok":true}', { status: 200 })
     );
@@ -84,7 +50,7 @@ describe('pushQuizEventsSnapshotToEdge', () => {
                   title: 'Friday Live Quiz',
                   mode: 'live',
                   status: 'scheduled',
-                  backend_mode: 'edge_rooms',
+                  backend_mode: backendMode,
                   compliance_verified: true,
                   regulatory_basis: 'free_skill_competition',
                   regulatory_jurisdiction: 'NG-LA',
@@ -180,7 +146,95 @@ describe('pushQuizEventsSnapshotToEdge', () => {
     expect(body.merchantSlug).toBe('ogabassey');
     expect(body.hasActiveTestEvents).toBe(true);
     expect(body.events).toHaveLength(1);
-    expect(body.events[0].id).toBe('evt-live');
+    expect(body.events[0]).toMatchObject({ id: 'evt-live', backendMode });
+  });
+
+  it('refreshes privacy even when reusing a confirmed merchant snapshot', async () => {
+    const privacy = await import('./quiz-edge-privacy-refresh');
+    const refresh = vi
+      .spyOn(privacy, 'refreshMaterializedEventPrivacy')
+      .mockResolvedValue(true);
+    try {
+      const rows = ['one', 'two'].map((id) => ({
+        id,
+        merchant_id: id,
+        status: 'active',
+        updated_at: '2026-12-01T09:15:00Z',
+        ends_at: '2026-12-01T10:00:00Z',
+      }));
+      const query = (data: unknown) => {
+        const q = {
+          abortSignal: () => q,
+          eq: () => q,
+          in: () => q,
+          gte: () => q,
+          order: () => q,
+          or: () => q,
+          limit: async () => ({ data, error: null }),
+          maybeSingle: async () => ({ data, error: null }),
+        };
+        return q;
+      };
+      const client = {
+        from: (table: string) => ({
+          select: (columns: string) =>
+            query(
+              table === 'merchants'
+                ? { slug: 'store' }
+                : columns.startsWith('id, merchant_id')
+                  ? rows
+                  : []
+            ),
+        }),
+      } as unknown as SupabaseClient<Database>;
+      let attempts = 0;
+      const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+        if (!String(input).includes('/events-snapshot')) {
+          return Response.json({ cursor: null });
+        }
+        const body = JSON.parse(String(init?.body));
+        if (body.merchantId === 'one') {
+          attempts += 1;
+          if (attempts === 1) {
+            return Response.json(
+              { code: 'QUIZ_SNAPSHOT_MIRROR_FAILED' },
+              { status: 503 }
+            );
+          }
+          if (attempts === 2) {
+            return Response.json({
+              applied: false,
+              sourceUpdatedAtMs: body.sourceUpdatedAtMs + 1,
+            });
+          }
+        }
+        return Response.json({
+          applied: true,
+          sourceUpdatedAtMs: body.sourceUpdatedAtMs,
+        });
+      });
+      const { syncActiveEdgeQuizEventSnapshots } = await import(
+        './quiz-edge-events-snapshot'
+      );
+      const snapshotCache = new Map();
+      const now = Date.parse('2026-12-01T09:50:00Z');
+      const pending: (true | undefined)[] = [];
+      for (const offset of [0, 1_000, 2_000, 31_000]) {
+        const result = await syncActiveEdgeQuizEventSnapshots(client, {
+          fetchImpl,
+          snapshotCache,
+          nowMs: now + offset,
+        });
+        pending.push(result.pending);
+      }
+      expect(pending).toEqual([true, true, undefined, undefined]);
+      expect(attempts).toBe(3);
+      expect(refresh.mock.calls.map(([args]) => args.eventId)).toEqual(
+        Array.from({ length: 4 }, () => ['one', 'two']).flat()
+      );
+    } finally {
+      refresh.mockRestore();
+    }
   });
 
   it('cursors active snapshot sweeps by updated_at and id so newly transitioned events are not skipped', async () => {
@@ -225,11 +279,12 @@ describe('pushQuizEventsSnapshotToEdge', () => {
     const { syncActiveEdgeQuizEventSnapshots } = await import(
       './quiz-edge-events-snapshot'
     );
-    await syncActiveEdgeQuizEventSnapshots(client, {
+    const resumed = await syncActiveEdgeQuizEventSnapshots(client, {
       fetchImpl: fetchMock as unknown as typeof fetch,
       nowMs: Date.parse('2026-12-01T09:50:00.000Z'),
     });
 
+    expect(resumed.pending).toBeUndefined();
     expect(calls).toContain('order:updated_at:asc');
     expect(calls).toContain('order:id:asc');
     expect(calls).toContain(

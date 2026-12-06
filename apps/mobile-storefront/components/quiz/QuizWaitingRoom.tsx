@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { AdSlot } from '@/components/ads/AdSlot';
 import { MODAL_DISMISS_FALLBACK_MS } from '@/constants/modal-dismiss';
 import { useQuizRewardedBadge } from '@/hooks/use-quiz-rewarded-badge';
+import { quizPlayerPrewarm } from '@/services/quiz-player-prewarm';
 import type { QuizEvent } from '@/services/quiz-types';
 import { useAuthStore } from '@/stores/auth-store';
 import { QuizAdBreakNotice } from './QuizAdBreakNotice';
@@ -38,6 +39,29 @@ export function QuizWaitingRoom({
   const colors = QUIZ_STAGE_COLORS;
   const styles = createQuizWaitingRoomStyles(colors);
   const userId = useAuthStore((state) => state.user?.id ?? null);
+  useEffect(() => {
+    if (
+      process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED === 'true' &&
+      userId &&
+      event.edgeAdmissionEnabled === true &&
+      event.mode === 'live' &&
+      event.backendMode === 'edge_rooms' &&
+      event.rulesVersion
+    ) {
+      void quizPlayerPrewarm.prewarmQuizPlayerPass(
+        event.id,
+        userId,
+        event.rulesVersion
+      );
+    }
+  }, [
+    event.id,
+    event.mode,
+    event.backendMode,
+    event.edgeAdmissionEnabled,
+    event.rulesVersion,
+    userId,
+  ]);
   const [rulesVisible, setRulesVisible] = useState(false);
   // iOS keeps the native rules modal rendered through its dismissal
   // animation. Track dismissal separately so the base slot stays withheld

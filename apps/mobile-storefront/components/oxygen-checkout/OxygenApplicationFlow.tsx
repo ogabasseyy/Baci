@@ -6,6 +6,7 @@ import type {
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { OxygenClient } from '@/services/oxygen/client';
+import { trackOxygenJourney } from '@/services/oxygen/journey-events';
 import { OxygenApplicationLoading } from './OxygenApplicationLoading';
 import { OxygenApplicationSteps } from './OxygenApplicationSteps';
 import { OxygenButton, useOxygenColors } from './OxygenFormPrimitives';
@@ -18,6 +19,8 @@ import { useOxygenApplicationSubmission } from './use-oxygen-application-submiss
 import { useOxygenBanks } from './use-oxygen-banks';
 import { useOxygenIdentityFeedback } from './use-oxygen-identity-feedback';
 export interface OxygenApplicationFlowProps {
+  orderId?: string;
+  onFormStepChange?: (step: 0 | 1 | 2) => void;
   prefill?: OxygenFields;
   snapshot: OxygenRuntimeSnapshot;
   client: OxygenClient;
@@ -98,18 +101,32 @@ export function OxygenApplicationFlow(props: OxygenApplicationFlowProps) {
     setConsentError(null);
   }, [scopeKey]);
   const previousApplication = useRef(snapshot.state.applicationReference);
+  const trackingOrderId = props.orderId ?? snapshot.workflowId;
+  const showingApplicationSteps =
+    snapshot.stage === 'application_required' &&
+    !snapshot.state.applicationReference &&
+    loaded;
+
+  useEffect(() => {
+    if (!showingApplicationSteps) return;
+    props.onFormStepChange?.(step);
+  }, [showingApplicationSteps, step, props.onFormStepChange]);
+
   useEffect(() => {
     if (
       snapshot.state.applicationReference &&
       !previousApplication.current &&
       !props.phoneSentAt
-    )
+    ) {
       props.onPhoneSentAt?.(new Date().toISOString());
+      trackOxygenJourney('step_completed', trackingOrderId, 'income');
+    }
     previousApplication.current = snapshot.state.applicationReference;
   }, [
     snapshot.state.applicationReference,
     props.phoneSentAt,
     props.onPhoneSentAt,
+    trackingOrderId,
   ]);
   const submission = useOxygenApplicationSubmission({
     fields,
@@ -172,6 +189,13 @@ export function OxygenApplicationFlow(props: OxygenApplicationFlowProps) {
         }
         setError(null);
         setConsentError(null);
+        if (next > step) {
+          trackOxygenJourney(
+            'step_completed',
+            trackingOrderId,
+            step === 0 ? 'identity' : 'bank'
+          );
+        }
         void save(next);
       }}
       onSubmit={() => void submission.submit()}

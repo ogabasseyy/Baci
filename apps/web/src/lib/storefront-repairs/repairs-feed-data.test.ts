@@ -68,7 +68,11 @@ describe('getRepairsFeedData', () => {
     await expect(getRepairsFeedData('merchant-1')).rejects.toThrow(dbError);
   });
 
-  it('maps one feed item per active quote, joined to its device and service type name', async () => {
+  it.each([
+    ' ',
+    ' apple-iphone-12 ',
+    'iPhone 12',
+  ])('maps active quotes with a device link and skips an unusable slug (%j)', async (unusableSlug) => {
     mocks.createAnonClient.mockReturnValue(
       makeClient({
         repair_devices: {
@@ -81,6 +85,12 @@ describe('getRepairsFeedData', () => {
               image_url: 'https://cdn.example.com/iphone-13.jpg',
               product_id: 'product-1',
             },
+            {
+              id: 'device-without-slug',
+              brand: 'Apple',
+              model: 'iPhone 12',
+              slug: unusableSlug,
+            },
           ],
           error: null,
         },
@@ -92,7 +102,14 @@ describe('getRepairsFeedData', () => {
               service_type_id: 'type-1',
               price: 25000,
               is_from_price: true,
+              part_quality: 'Original screen',
               description: 'OEM screen replacement',
+            },
+            {
+              id: 'quote-without-slug',
+              device_id: 'device-without-slug',
+              service_type_id: 'type-1',
+              price: 20000,
             },
           ],
           error: null,
@@ -120,6 +137,7 @@ describe('getRepairsFeedData', () => {
         quoteId: 'quote-1',
         price: 25000,
         isFromPrice: true,
+        partQuality: 'Original screen',
         description: 'OEM screen replacement',
         serviceTypeName: 'Screen Replacement',
         deviceId: 'device-1',

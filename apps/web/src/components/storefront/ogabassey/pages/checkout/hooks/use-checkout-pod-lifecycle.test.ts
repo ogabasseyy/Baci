@@ -5,7 +5,10 @@ import {
   consumeScopedCheckoutOrderCleanup,
   recordScopedCheckoutOrderCleanup,
 } from '../pod-checkout-subset';
-import { useCheckoutPodLifecycle } from './use-checkout-pod-lifecycle';
+import {
+  resolvePodCheckoutDestination,
+  useCheckoutPodLifecycle,
+} from './use-checkout-pod-lifecycle';
 import type { useCheckoutPodGroup } from './use-checkout-pod-scope';
 
 type PodScope = ReturnType<typeof useCheckoutPodGroup>;
@@ -268,5 +271,49 @@ describe('useCheckoutPodLifecycle', () => {
 
     expect(refreshSharedCart).toHaveBeenCalledTimes(1);
     expect(clearCart).not.toHaveBeenCalled();
+  });
+
+  it('treats merchant pickup_station quotes as pickup while keeping carrier station quotes as pickup_station', () => {
+    const baseAddress = {
+      isNewMode: true,
+      selectedId: null,
+      addresses: [],
+    };
+
+    expect(
+      resolvePodCheckoutDestination(
+        {
+          method: { selected: 'pickup_station' },
+          quotes: {
+            selected: { provider: 'MERCHANT', serviceTier: 'pickup' },
+          },
+          address: baseAddress,
+        },
+        { values: { newAddressState: 'Abuja' } },
+        'NG'
+      )
+    ).toEqual({
+      deliveryMethod: 'pickup',
+      country: 'NG',
+      state: 'Abuja',
+    });
+
+    expect(
+      resolvePodCheckoutDestination(
+        {
+          method: { selected: 'pickup_station' },
+          quotes: {
+            selected: { provider: 'GIGL', serviceTier: 'standard' },
+          },
+          address: baseAddress,
+        },
+        { values: { newAddressState: 'Abuja' } },
+        'NG'
+      )
+    ).toEqual({
+      deliveryMethod: 'pickup_station',
+      country: 'NG',
+      state: 'Abuja',
+    });
   });
 });

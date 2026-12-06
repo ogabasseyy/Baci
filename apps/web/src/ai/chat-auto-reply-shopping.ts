@@ -3,14 +3,15 @@ import 'server-only';
 import { requiresProductSelection } from '@baci/shared/lib';
 import { withCartLimit, withNarrowDownNudge } from '@/ai/chat-auto-reply-nudge';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
-import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
+import type { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import type { EkaetteToolCollector } from '@/ai/ekaette-chatwoot-tools';
 import { findNamedEkaetteProduct } from '@/ai/ekaette-product-research';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
 import { sanitizePromptInput } from '@/ai/provider';
 import {
+  buildOgabasseyOpenAIProviderOptions,
   type getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
@@ -19,7 +20,11 @@ import {
   type ChatSuggestion,
   checkoutNameDecisionSchema,
 } from '@/schemas/chat-auto-reply';
-import type { ChatAutoReplyProduct } from './chat-auto-reply';
+import type { ChatAutoReplyResult } from './chat-auto-reply';
+import {
+  enrichChatAutoReplyCard,
+  resolveAutoReplyCardsAndComparison,
+} from './chat-auto-reply-rich-cards';
 import { resolveShoppingReply } from './chat-auto-reply-shopping-copy';
 import { projectChatProductCard } from './project-chat-product-card';
 
@@ -46,7 +51,11 @@ export async function extractCheckoutNameReply(input: {
 }) {
   const { object } = await generateObjectWithChain({
     chain: [input.openAIProvider],
-    providerOptions: { openai: OGABASSEY_MODEL_PROVIDER_OPTIONS.openai },
+    providerOptions: {
+      openai: buildOgabasseyOpenAIProviderOptions({
+        promptCacheKey: 'ekaette:chatwoot-checkout-name:v1',
+      }),
+    },
     schema: checkoutNameDecisionSchema,
     system:
       'The assistant just asked the shopper for the first and last name for their new checkout. Extract only the name the shopper wants on this order from their response, regardless of how they say it. Return JSON {"checkoutName":{"firstName":"...", "lastName":"..."}} if both parts are explicitly provided, or {"checkoutName":null} if either part is missing, unclear, or the customer did not supply a checkout name. Never guess.',
@@ -87,16 +96,9 @@ export async function buildShoppingAutoReplyOutcome(input: {
   shoppingEnabled: boolean;
   checkoutEnabled: boolean;
   canGuidePaySmallSmall: boolean;
-}): Promise<{
-  ok: true;
-  reply: ChatAutoReply;
-  cards?: ChatAutoReplyProduct[];
-  cartAction?: {
-    slug: string;
-    options: { axis: string; value: string }[];
-  };
-  suggestions?: ChatSuggestion[];
-}> {
+  toolCollector?: EkaetteToolCollector;
+  searchCatalog: typeof handleSearchProducts;
+}): Promise<Extract<ChatAutoReplyResult, { ok: true }>> {
   const {
     object,
     search,
@@ -107,9 +109,17 @@ export async function buildShoppingAutoReplyOutcome(input: {
     shoppingEnabled,
     checkoutEnabled,
     canGuidePaySmallSmall,
+    toolCollector,
   } = input;
-
   const isFirstTurn = !history.some((turn) => turn.role === 'assistant');
+  const discoveredList = toolCollector
+    ? [...toolCollector.discoveredProducts.values()]
+    : [];
+  const allKnownProducts =
+    discoveredList.length > 0 ? discoveredList : search.products;
+  const inspectedProducts = toolCollector?.inspectedProducts;
+  const specHighlights = toolCollector?.specHighlights ?? [];
+  const deliveryQuote = toolCollector?.deliveryQuote ?? undefined;
 
   if (checkoutEnabled && object.checkoutHelp && !object.needsHuman) {
     return {
@@ -147,21 +157,27 @@ export async function buildShoppingAutoReplyOutcome(input: {
   ) {
     const query = object.cartProductQuery;
     const initialProduct = query
-      ? findNamedEkaetteProduct(query, search.products)
+      ? findNamedEkaetteProduct(query, allKnownProducts)
       : undefined;
     const fallbackProduct =
       query && !initialProduct
         ? findNamedEkaetteProduct(
             query,
-            (await withLookupDeadline(handleSearchProducts({ query }))).products
+            (await input.searchCatalog({ query })).products
           )
         : undefined;
     const product = initialProduct ?? fallbackProduct;
     const foundAfterGeneration = Boolean(fallbackProduct);
-    const card =
+    const projectedCard =
       product && currency
         ? projectChatProductCard(product, merchantSlug, currency)
         : null;
+    const card = projectedCard
+      ? enrichChatAutoReplyCard(
+          projectedCard,
+          inspectedProducts?.get(projectedCard.slug.toLowerCase())
+        )
+      : null;
     const needsOptionsFirst =
       Boolean(product && requiresProductSelection(product)) &&
       (object.cartOptions?.length ?? 0) === 0;
@@ -194,6 +210,8 @@ export async function buildShoppingAutoReplyOutcome(input: {
       },
       ...(card ? { cards: [card] } : {}),
       ...(cartAction ? { cartAction } : {}),
+      ...(specHighlights.length ? { specHighlights } : {}),
+      ...(deliveryQuote ? { deliveryQuote } : {}),
     };
   }
 
@@ -204,41 +222,29 @@ export async function buildShoppingAutoReplyOutcome(input: {
     object.intent !== 'other';
   const recommended =
     object.intent === 'discover' || object.intent === 'recommend';
+  const { catalogCategory } = object;
   const catalog =
     shoppingEnabled &&
     recommended &&
-    object.catalogCategory &&
-    !search.products.some(
-      (product) => product.category?.toLowerCase() === object.catalogCategory
+    catalogCategory &&
+    !allKnownProducts.some(
+      (product) => product.category?.toLowerCase() === catalogCategory
     )
-      ? await withLookupDeadline(
-          handleSearchProducts({ query: '', category: object.catalogCategory })
-        )
+      ? await input.searchCatalog({ query: '', category: catalogCategory })
       : search;
-  const listedProducts = new Map(
-    catalog.products.slice(0, 5).map((item) => [item.slug, item])
-  );
-  const selected =
-    recommended && object.productSlugs?.length
-      ? [...new Set(object.productSlugs)].flatMap((slug) => {
-          const item = listedProducts.get(slug);
-          return item ? [item] : [];
-        })
-      : [];
-  const picks = selected.length
-    ? selected
-    : namedProduct
-      ? [namedProduct]
-      : catalog !== search
-        ? catalog.products.slice(0, 3)
-        : [];
-  const cards =
-    canShowCards && currency
-      ? picks.flatMap((item) => {
-          const card = projectChatProductCard(item, merchantSlug, currency);
-          return card ? [card] : [];
-        })
-      : [];
+  const { cards, comparisonCard } = resolveAutoReplyCardsAndComparison({
+    canShowCards: Boolean(canShowCards),
+    currency,
+    merchantSlug,
+    catalogProducts: catalog.products,
+    discoveredProducts: discoveredList,
+    canSelectSlugs: recommended || object.intent === 'details',
+    productSlugs: object.productSlugs,
+    namedProduct,
+    preferCatalogFallback: catalog !== search,
+    inspectedProducts,
+    specHighlights,
+  });
   const draft =
     cards.some((card) => !card.storefrontOnly) &&
     object.intent === 'add_to_cart'
@@ -281,10 +287,14 @@ export async function buildShoppingAutoReplyOutcome(input: {
           }
         })
       : [];
+  const productCount = Math.max(catalog.products.length, discoveredList.length);
   return {
     ok: true,
     ...(suggestions.length ? { suggestions: suggestions.slice(0, 2) } : {}),
-    reply: withNarrowDownNudge(draft, catalog.products.length),
+    reply: withNarrowDownNudge(draft, productCount),
     ...(cards.length ? { cards } : {}),
+    ...(comparisonCard ? { comparisonCard } : {}),
+    ...(specHighlights.length ? { specHighlights } : {}),
+    ...(deliveryQuote ? { deliveryQuote } : {}),
   };
 }

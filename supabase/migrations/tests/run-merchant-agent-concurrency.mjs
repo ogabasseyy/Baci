@@ -567,7 +567,15 @@ try {
   sql(readFileSync(resolve(migrations, '20260702063638_restore_mobile_admin_product_rpc_contract.sql'), 'utf8'));
 
   // 3. Load NEW Phase 1 Merchant Agent migration
-  sql(readFileSync(resolve(migrations, '20261130070000_merchant_agent_approvals_and_idempotent_writes.sql'), 'utf8'));
+  sql(
+    readFileSync(
+      resolve(
+        migrations,
+        '20261130070500_merchant_agent_approvals_and_idempotent_writes.sql'
+      ),
+      'utf8'
+    )
+  );
 
   // 4. Execute SQL security & atomicity suite
   const secResult = spawnSync(

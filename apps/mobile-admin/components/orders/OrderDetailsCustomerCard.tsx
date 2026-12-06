@@ -83,29 +83,28 @@ export function OrderDetailsCustomerCard({
         <Pressable
           accessibilityLabel="Send receipt to customer"
           accessibilityRole="button"
+          accessibilityState={{ busy: isGeneratingReceipt }}
           disabled={isGeneratingReceipt}
           onPress={onSendReceipt}
           style={[
             styles.receiptButton,
             {
-              backgroundColor: isGeneratingReceipt
-                ? colors.textMuted
-                : colors.primary,
+              backgroundColor: colors.primaryLight,
+              borderColor: colors.border,
+              opacity: isGeneratingReceipt ? 0.65 : 1,
             },
           ]}
         >
           {isGeneratingReceipt ? (
-            <ActivityIndicator color={colors.textOnPrimary} size="small" />
+            <ActivityIndicator color={colors.primary} size="small" />
           ) : (
             <Ionicons
-              color={colors.textOnPrimary}
+              color={colors.primary}
               name="document-text-outline"
               size={18}
             />
           )}
-          <Text
-            style={[styles.receiptButtonText, { color: colors.textOnPrimary }]}
-          >
+          <Text style={[styles.receiptButtonText, { color: colors.text }]}>
             {isGeneratingReceipt ? 'Generating...' : 'Receipt'}
           </Text>
         </Pressable>

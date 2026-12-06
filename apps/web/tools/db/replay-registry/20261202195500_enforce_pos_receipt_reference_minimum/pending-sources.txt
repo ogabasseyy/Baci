@@ -1,0 +1,1 @@
+68a746c7e95d7d8935e37e0d5b6776681844b2aaf8bb6b4bb4cf5eb2b145879e 20261202195500_enforce_pos_receipt_reference_minimum.sql

@@ -1,6 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { digestBytes } from './manifest-digest';
 export interface PreviewFile {
   path: string;
@@ -79,7 +77,6 @@ export function createPreviewVault(deps: {
       const scopedLaunches = [...launches.values()].filter(
         (l) => scopeOf(l) === scope
       );
-      // Consuming a one-use reference does not retire its live resource lease.
       const bindings = new Map<string, string>();
       for (const launch of launches.values())
         bindings.set(`${scopeOf(launch)}:${launch.bindingId}`, scopeOf(launch));
@@ -87,21 +84,19 @@ export function createPreviewVault(deps: {
         bindings.set(`${resource.scope}:${resource.bindingId}`, resource.scope);
       const newBinding = !bindings.has(`${scope}:${input.bindingId}`);
       const scopedBindings = [...bindings.values()].filter(
-        (value) => value === scope
+        (v) => v === scope
       ).length;
+      const inputBytes = input.files.reduce((n, f) => n + f.bytes.length, 0);
       if (
         launches.size >= 32 ||
         (newBinding && bindings.size >= 32) ||
         (newBinding && scopedBindings >= 8) ||
         scopedLaunches.length >= 8 ||
         input.files.length > 34 ||
-        input.files.reduce((n, f) => n + f.bytes.length, 0) > 20971520
+        inputBytes > 20971520
       )
         throw Error('QUOTA_EXCEEDED');
-      checkQuota(
-        scope,
-        input.files.reduce((n, f) => n + f.bytes.length, 0)
-      );
+      checkQuota(scope, inputBytes);
       for (const f of input.files)
         if (
           f.path === 'index.html' ||
@@ -140,56 +135,38 @@ export function createPreviewVault(deps: {
           url: `${origin.origin}/resource/${ticket}/${file.path}`,
         };
       });
-      const css = listed.find((f) => f.path === 'app.css');
-      if (css) {
-        const resource = pending.get(css.ticket);
+      const urls = new Map<string, string>(
+        listed
+          .filter((f) => f.path.startsWith('assets/'))
+          .map((asset) => [`/${asset.path}`, asset.url])
+      );
+      const rewriteAssetRefs = (
+        target: (typeof listed)[number] | undefined,
+        pattern: RegExp
+      ) => {
+        if (!target || urls.size === 0) return;
+        const resource = pending.get(target.ticket);
         if (!resource) throw Error('BUILD_FAILED');
-        const urls = new Map<string, string>(
-          listed
-            .filter((f) => f.path.startsWith('assets/'))
-            .map((asset) => [`/${asset.path}`, asset.url])
-        );
         const text = Buffer.from(resource.file.bytes)
           .toString('utf8')
-          .replace(/\/assets\/[^"'()\s]+/g, (path) => urls.get(path) ?? path);
+          .replace(pattern, (path) => urls.get(path) ?? path);
         resource.file = {
           ...resource.file,
           bytes: Buffer.from(text),
           digest: digestBytes(text),
         };
-        css.digest = resource.file.digest;
-      }
+        target.digest = resource.file.digest;
+      };
+      const css = listed.find((f) => f.path === 'app.css');
+      rewriteAssetRefs(css, /\/assets\/[^"'()\s]+/g);
       const js = listed.find((f) => f.path === 'app.js');
       if (!js) throw Error('BUILD_FAILED');
-      const html =
-        '<!doctype html>' +
-        renderToStaticMarkup(
-          createElement(
-            'html',
-            null,
-            createElement(
-              'head',
-              null,
-              createElement('meta', {
-                name: 'viewport',
-                content: 'width=device-width,initial-scale=1',
-              }),
-              createElement('meta', {
-                name: 'robots',
-                content: 'noindex,nofollow',
-              }),
-              css
-                ? createElement('link', { rel: 'stylesheet', href: css.url })
-                : null
-            ),
-            createElement(
-              'body',
-              null,
-              createElement('div', { id: 'root' }),
-              createElement('script', { type: 'module', src: js.url })
-            )
-          )
-        );
+      rewriteAssetRefs(
+        js,
+        /(?<=["'`(\s=])\/assets\/[a-z0-9-]{1,80}(?![a-z0-9-./])/g
+      );
+      const cssTag = css ? `<link rel="stylesheet" href="${css.url}"/>` : '';
+      const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/>${cssTag}</head><body><div id="root"></div><script type="module" src="${js.url}"></script></body></html>`;
       const ticket = randomBytes(32).toString('hex');
       pending.set(ticket, {
         bindingId: launch.bindingId,
@@ -216,44 +193,76 @@ export function createPreviewVault(deps: {
         src: `${origin.origin}/resource/${ticket}/index.html`,
       };
     },
-
     async consumePrerender(
       ownerId: string,
       ref: string,
       render: (
-        resources: Array<{ path: string; url: string; digest: string }>
+        resources: Array<{ path: string; url: string; digest: string }>,
+        registerAsset: (file: PreviewFile) => {
+          path: string;
+          url: string;
+          digest: string;
+          ticket: string;
+        }
       ) => Promise<string>
     ) {
       const launch = this.consume(ownerId, ref);
       try {
-        const html = await render(launch.resources);
+        const originalTicket = new URL(launch.src).pathname.split('/')[2];
+        const original = resources.get(originalTicket);
+        if (!original) throw Error('LAUNCH_EXPIRED');
+        const registerAsset = (file: PreviewFile) => {
+          if (
+            file.path === 'index.html' ||
+            !safePath(file.path) ||
+            digestBytes(file.bytes) !== file.digest
+          )
+            throw Error('BUILD_FAILED');
+          sweep();
+          checkQuota(original.scope, file.bytes.length, 1);
+          const assetTicket = randomBytes(32).toString('hex');
+          const item = {
+            path: file.path,
+            digest: file.digest,
+            mime: file.mime,
+            ticket: assetTicket,
+            url: `${origin.origin}/resource/${assetTicket}/${file.path}`,
+          };
+          resources.set(assetTicket, {
+            bindingId: launch.bindingId,
+            scope: original.scope,
+            expiresAt: launch.expiresAt,
+            file,
+          });
+          launch.resources.push(item);
+          return item;
+        };
+        const html = await render(launch.resources, registerAsset);
         const bytes = Buffer.from(html);
         if (bytes.length > 4194304) throw Error('QUOTA_EXCEEDED');
         if (
           launch.expiresAt <= deps.now() ||
           !(await deps.isActive(launch.bindingId)) ||
           launch.expiresAt <= deps.now() ||
-          !launch.resources.every((r) => resources.has(r.ticket))
+          !launch.resources.every((r) => resources.has(r.ticket)) ||
+          !resources.has(originalTicket)
         )
           throw Error('LAUNCH_EXPIRED');
-        const originalTicket = new URL(launch.src).pathname.split('/')[2];
-        const original = resources.get(originalTicket);
-        if (!original) throw Error('LAUNCH_EXPIRED');
-        // Check after all awaits; replacing HTML charges only the byte delta.
         sweep();
         checkQuota(original.scope, bytes.length - original.file.bytes.length);
         resources.delete(originalTicket);
         const ticket = randomBytes(32).toString('hex');
+        const file: PreviewFile = {
+          path: 'index.html',
+          mime: 'text/html',
+          bytes,
+          digest: digestBytes(bytes),
+        };
         resources.set(ticket, {
           bindingId: launch.bindingId,
           scope: original.scope,
           expiresAt: launch.expiresAt,
-          file: {
-            path: 'index.html',
-            mime: 'text/html',
-            bytes,
-            digest: digestBytes(bytes),
-          },
+          file,
         });
         return {
           ...launch,
@@ -264,7 +273,6 @@ export function createPreviewVault(deps: {
         throw error;
       }
     },
-
     async read(ticket: string, path: string) {
       const r = resources.get(ticket);
       if (!r || !safePath(path) || r.file.path !== path)

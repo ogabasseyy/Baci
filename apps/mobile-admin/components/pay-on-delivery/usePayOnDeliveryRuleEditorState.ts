@@ -33,14 +33,16 @@ export function usePayOnDeliveryRuleEditorState({
   visible,
   merchantId,
   editingRule,
+  defaultEffect = 'allow',
   onSubmit,
 }: {
   visible: boolean;
   merchantId: string;
   editingRule: PayOnDeliveryRule | null;
+  defaultEffect?: PayOnDeliveryRuleEffect;
   onSubmit: (input: PayOnDeliveryRuleSubmitInput) => Promise<void>;
 }) {
-  const [effect, setEffect] = useState<PayOnDeliveryRuleEffect>('allow');
+  const [effect, setEffect] = useState<PayOnDeliveryRuleEffect>(defaultEffect);
   const [targetType, setTargetType] =
     useState<PayOnDeliveryTargetType>('brand');
   const [targetId, setTargetId] = useState<string | null>(null);
@@ -56,14 +58,14 @@ export function usePayOnDeliveryRuleEditorState({
     if (!visible) return;
     setError(null);
     const draft = createPayOnDeliveryRuleEditorDraft(editingRule);
-    setEffect(draft.effect);
+    setEffect(editingRule ? draft.effect : defaultEffect);
     setTargetType(draft.targetType);
     setTargetId(draft.targetId);
     setSelectedLabel(draft.selectedLabel);
     setMinSubtotal(draft.minSubtotal);
     setMaxSubtotal(draft.maxSubtotal);
     setSearch('');
-  }, [visible, editingRule]);
+  }, [visible, editingRule, defaultEffect]);
 
   useEffect(() => {
     if (!visible || targetType === 'all') {

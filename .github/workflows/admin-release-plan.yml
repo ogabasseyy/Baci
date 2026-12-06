@@ -1,0 +1,130 @@
+name: Admin Release Plan
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/mobile-admin/**'
+      - 'packages/shared/**'
+      - 'packages/tiktok-business/**'
+      - 'patches/**'
+      - '.npmrc'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.json'
+      - '.github/actions/setup-pnpm-store/**'
+      - '.github/actions/pnpm-install-cached/**'
+      - '.github/scripts/pnpm-install-with-retry.sh'
+      - '.github/scripts/patch-ios-activesupport.*'
+      - '.github/scripts/refuse-superseded-android-build.sh'
+      - '.github/scripts/android-storefront-release.sh'
+      - '.github/scripts/expoAndroidGradleFixes.js'
+      - '.github/scripts/patch-hermes-gradle.mjs'
+      - '.github/scripts/admin-native-release-gate*.mjs'
+      - '.github/scripts/admin-ota-manifest*.mjs'
+      - '.github/scripts/admin-release-plan*.mjs'
+      - '.github/scripts/record-admin-native-fingerprint*.mjs'
+      - '.github/scripts/publish-admin-ota*.mjs'
+      - '.github/workflows/admin-release-plan.yml'
+      - '.github/workflows/ios-release.yml'
+      - '.github/workflows/android-release.yml'
+      - '.github/workflows/admin-ota-gate.yml'
+      - '.github/workflows/ios-submit.yml'
+      - '.github/workflows/ios-admin-catch-up.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile-admin/**'
+      - 'packages/shared/**'
+      - 'packages/tiktok-business/**'
+      - 'patches/**'
+      - '.npmrc'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.json'
+      - '.github/actions/setup-pnpm-store/**'
+      - '.github/actions/pnpm-install-cached/**'
+      - '.github/scripts/pnpm-install-with-retry.sh'
+      - '.github/scripts/patch-ios-activesupport.*'
+      - '.github/scripts/refuse-superseded-android-build.sh'
+      - '.github/scripts/android-storefront-release.sh'
+      - '.github/scripts/expoAndroidGradleFixes.js'
+      - '.github/scripts/patch-hermes-gradle.mjs'
+      - '.github/scripts/admin-native-release-gate*.mjs'
+      - '.github/scripts/admin-ota-manifest*.mjs'
+      - '.github/scripts/admin-release-plan*.mjs'
+      - '.github/scripts/record-admin-native-fingerprint*.mjs'
+      - '.github/scripts/publish-admin-ota*.mjs'
+      - '.github/workflows/admin-release-plan.yml'
+      - '.github/workflows/ios-release.yml'
+      - '.github/workflows/android-release.yml'
+      - '.github/workflows/admin-ota-gate.yml'
+      - '.github/workflows/ios-submit.yml'
+      - '.github/workflows/ios-admin-catch-up.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out candidate and comparison history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/admin-release-plan.mjs
+            /.github/scripts/admin-release-plan.test.mjs
+            /.github/scripts/admin-native-release-gate.mjs
+            /.github/scripts/admin-native-release-gate.test.mjs
+            /.github/scripts/admin-native-release-gate-workflow.test.mjs
+            /.github/scripts/admin-ota-manifest.mjs
+            /.github/scripts/admin-ota-manifest.test.mjs
+            /.github/scripts/record-admin-native-fingerprint.mjs
+            /.github/scripts/record-admin-native-fingerprint.test.mjs
+            /.github/scripts/publish-admin-ota.mjs
+            /.github/scripts/publish-admin-ota.test.mjs
+            /.github/scripts/publish-admin-ota-config.test.mjs
+            /apps/mobile-admin/config/eas-update-config.js
+            /apps/mobile-admin/config/resolve-update-channel.js
+            /apps/mobile-admin/config/resolve-app-versions.js
+            /apps/mobile-admin/eas.json
+            /.github/scripts/review-first-ci/expression.mjs
+            /.github/workflows/admin-ota-gate.yml
+            /.github/workflows/ios-release.yml
+            /.github/workflows/android-release.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Test release plan
+        run: >-
+          node --test
+          .github/scripts/admin-release-plan.test.mjs
+          .github/scripts/admin-native-release-gate.test.mjs
+          .github/scripts/admin-native-release-gate-workflow.test.mjs
+          .github/scripts/admin-ota-manifest.test.mjs
+          .github/scripts/publish-admin-ota.test.mjs
+          .github/scripts/publish-admin-ota-config.test.mjs
+          .github/scripts/record-admin-native-fingerprint.test.mjs
+
+      - name: Write advisory release plan
+        env:
+          ADMIN_RELEASE_CANDIDATE: ${{ github.sha }}
+          ADMIN_RELEASE_PREVIEW_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          ADMIN_IOS_STORE_BASELINE: ${{ github.event_name != 'pull_request' && vars.ADMIN_IOS_STORE_BASELINE || '' }}
+          ADMIN_ANDROID_STORE_BASELINE: ${{ github.event_name != 'pull_request' && vars.ADMIN_ANDROID_STORE_BASELINE || '' }}
+        run: node .github/scripts/admin-release-plan.mjs

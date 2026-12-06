@@ -1,4 +1,9 @@
 import type { CaptureResult, PostHogConfig, Properties } from 'posthog-js';
+import { buildCheckoutReplayConfig } from '@/lib/posthog/checkout-replay-config';
+import {
+  dropLateCheckoutSnapshot,
+  registerPostHogRecordingController,
+} from '@/lib/posthog/checkout-replay-lifecycle';
 import { dropRecoveredChunkExceptionCapture } from '@/lib/posthog/chunk-recovery-exception-filter';
 import {
   getPostHogProxyPath,
@@ -10,9 +15,6 @@ import { sanitizePostHogExceptionText } from '@/lib/posthog/exception-text';
 import { PLATFORM_ROOT_ROUTE_SEGMENTS } from '@/lib/posthog/platform-root-route-segments';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
 import { getPostHogTracingHeaderHostnames } from '@/lib/posthog/tracing-hostnames';
-
-// Checkout starts replay explicitly. The SDK keeps sampling session-stable.
-const SESSION_RECORDING_SAMPLE_RATE = 0.01;
 
 const SENSITIVE_PROPERTY_TOKENS = new Set([
   'password',
@@ -513,6 +515,11 @@ export interface PostHogClientConfigOptions {
    * preserving manual pageview capture and privacy sanitization.
    */
   lightweight?: boolean;
+  /**
+   * Enables rrweb session recording exclusively on checkout surfaces so
+   * non-checkout pages pay zero Core Web Vitals / INP overhead.
+   */
+  sessionRecording?: boolean;
 }
 
 const LIGHTWEIGHT_PUBLIC_BLOG_CONFIG_OVERRIDES: Partial<PostHogConfig> = {
@@ -568,15 +575,11 @@ export function buildPostHogClientConfig(
     // metrics selectively without leaving extra observers active after SPA
     // transitions.
     capture_performance: false,
-    disable_session_recording: true,
+    disable_session_recording: options.sessionRecording !== true,
     disable_surveys: true,
-    session_recording: {
-      maskAllInputs: true,
-      maskTextFn: () => REDACTED_VALUE,
-      maskTextSelector: 'body',
-      blockSelector: 'iframe, [data-ph-block], [data-session-replay-block]',
-      sampleRate: SESSION_RECORDING_SAMPLE_RATE,
-    },
+    session_recording: buildCheckoutReplayConfig(REDACTED_VALUE),
+    // A project setting must not add console output to a recording.
+    enable_recording_console_log: false,
     // Project credential keys are intentionally absent here:
     // restorePostHogProjectCredentialProperties rewrites token/api_key after
     // sanitization, and blacklisting them would break PostHog ingestion.
@@ -602,11 +605,12 @@ export function buildPostHogClientConfig(
     ],
     before_send: (capture) =>
       sanitizePostHogCapture(
-        dropRecoveredChunkExceptionCapture(capture),
+        dropLateCheckoutSnapshot(dropRecoveredChunkExceptionCapture(capture)),
         projectToken,
         env
       ),
     loaded(posthog) {
+      registerPostHogRecordingController(posthog);
       posthog.register({
         app_surface: 'web',
         deployment_environment:

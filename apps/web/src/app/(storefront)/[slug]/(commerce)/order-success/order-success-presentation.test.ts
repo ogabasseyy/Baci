@@ -233,3 +233,20 @@ describe('resolvePaidInvoiceDocument', () => {
     ).toEqual({ kind: 'receipt', label: 'Download Receipt PDF' });
   });
 });
+
+describe('buildOrderSuccessCopy expired-link state', () => {
+  it('returns calm privacy copy when a tokenless confirmation link is reopened', () => {
+    const copy = buildOrderSuccessCopy({
+      hasExpiredLinkState: true,
+      hasRecoveryState: true,
+      hasValidatedOrder: false,
+      isDelivered: false,
+      isInvoice: true,
+      isPayForMeUnpaid: false,
+      payerName: '',
+    });
+
+    expect(copy.heading).toBe('Confirmation link expired');
+    expect(copy.description).toMatch(/privacy/i);
+  });
+});

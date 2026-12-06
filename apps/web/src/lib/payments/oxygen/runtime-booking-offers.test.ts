@@ -79,3 +79,42 @@ it.each([
   ).rejects.toThrow();
   expect(call).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['Olumo Street', '12 Olumo Street'],
+  ['12, Olumo Street', '12, Olumo Street'],
+  ['120 Olumo Street', '12 120 Olumo Street'],
+])('uses the confirmed home address with street %s', async (street, line) => {
+  const call = vi.fn().mockResolvedValue({
+    loan_reference: '11111111-1111-4111-8111-111111111111',
+    product_amount: 198000,
+    loan_amount: 148500,
+    equity_percentage: 25,
+    equity_amount: 49500,
+    loan_tenure: 3,
+    status: 'BOOKED',
+  });
+  await bookOxygenPlan(
+    { ...context, address: 'Store Pickup' },
+    structuredClone(state),
+    {
+      action: 'book',
+      equityPercentage: 25,
+      tenure: 3,
+      homeAddress: {
+        street,
+        house_number: '12',
+        lga: 'Ikeja',
+        city: 'Ikeja',
+        state: 'Lagos',
+      },
+    },
+    { call }
+  );
+  expect(call).toHaveBeenCalledWith(
+    'book',
+    expect.objectContaining({
+      address: `${line}, Ikeja, Lagos`,
+    })
+  );
+});

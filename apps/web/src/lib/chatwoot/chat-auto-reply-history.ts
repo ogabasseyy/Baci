@@ -34,6 +34,9 @@ export async function loadChatAutoReplyHistory(
       ...(message.sender === 'assistant' && message.kind === 'product_card'
         ? { productCard: true as const }
         : {}),
+      ...(message.sender === 'assistant' && message.shoppingState
+        ? { shoppingState: message.shoppingState }
+        : {}),
       ...(message.checkoutNameRequested
         ? { checkoutNameRequested: true as const }
         : {}),

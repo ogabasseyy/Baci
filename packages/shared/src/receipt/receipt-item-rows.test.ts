@@ -48,16 +48,16 @@ describe('renderItemRows', () => {
           },
         ],
       }),
-      formatMoney,
-      'receipt'
+      formatMoney
     );
 
-    expect(html).toContain('Samsung Galaxy Fold 5 (Used)');
+    expect(html).toContain('<div>Samsung Galaxy Fold 5</div>');
+    expect(html).toContain('variant-chip--condition">Used</span>');
     expect(html).toContain('Unlocked 512GB device');
     expect(html).toContain('cell-item-description');
   });
 
-  it('honors explicit line extensions and renders SKU/Unit/VAT detail lines', () => {
+  it('honors explicit line extensions and renders SKU and unit details without line VAT', () => {
     const html = renderItemRows(
       createReceiptOrder({
         items: [
@@ -74,8 +74,7 @@ describe('renderItemRows', () => {
           },
         ],
       }),
-      formatMoney,
-      'invoice'
+      formatMoney
     );
 
     // The explicit extension wins over quantity x price like the emailed PDF.
@@ -84,8 +83,34 @@ describe('renderItemRows', () => {
     expect(html).toContain('cell-line-meta');
     expect(html).toContain('SKU: SKU-1');
     expect(html).toContain('Unit: EA');
-    expect(html).toContain('VAT: 7.50%');
-    expect(html).toContain('NGN 112.5');
+    expect(html).not.toContain('VAT: 7.50%');
+    expect(html).not.toContain('NGN 112.5');
+  });
+
+  it('shows storage, colour, and condition below the proforma item name without line VAT', () => {
+    const html = renderItemRows(
+      createReceiptOrder({
+        items: [
+          {
+            price: 1000,
+            product_name: 'Test Phone',
+            quantity: 1,
+            condition: 'open_box',
+            variant_name: '256GB / Blue / Open Box',
+            vat_rate: 7.5,
+            vat_amount: 75,
+          },
+        ],
+      }),
+      formatMoney
+    );
+
+    expect(html).toContain('<div>Test Phone</div>');
+    expect(html).toContain('variant-chip--condition">Open Box</span>');
+    expect(html).toContain('variant-chip--capacity">256GB</span>');
+    expect(html).toContain('variant-chip--option">Blue</span>');
+    expect(html).not.toContain('VAT:');
+    expect(html).not.toContain('NGN 75');
   });
 
   it('falls back to quantity x price without an extension or meta lines', () => {
@@ -93,8 +118,7 @@ describe('renderItemRows', () => {
       createReceiptOrder({
         items: [{ price: 1000, product_name: 'Cable', quantity: 2 }],
       }),
-      formatMoney,
-      'receipt'
+      formatMoney
     );
 
     expect(html).toContain('NGN 2,000');
@@ -106,7 +130,8 @@ describe('renderItemRows', () => {
       createReceiptOrder({
         items: [
           {
-            description: 'Used\nIMEI: 353456789012345 | S/N: SN-123',
+            description:
+              'Used\nIMEI: 353456789012345 | S/N: SN-123\nS/N: SN-123',
             fulfillment_details: {
               imei: '353456789012345',
               serialNumber: 'SN-123',
@@ -118,12 +143,14 @@ describe('renderItemRows', () => {
           },
         ],
       }),
-      formatMoney,
-      'receipt'
+      formatMoney
     );
 
-    expect(html.match(/Samsung Galaxy Fold 5 \(Used\)/g) ?? []).toHaveLength(1);
+    expect(
+      html.match(/variant-chip--condition">Used<\/span>/g) ?? []
+    ).toHaveLength(1);
     expect(html.match(/IMEI: 353456789012345/g) ?? []).toHaveLength(1);
+    expect(html).not.toContain('SN-123');
     expect(html).not.toContain('cell-item-description');
   });
 
@@ -140,31 +167,10 @@ describe('renderItemRows', () => {
           },
         ],
       }),
-      formatMoney,
-      'receipt'
+      formatMoney
     );
 
     expect(html).not.toContain('VAT: 7.50%');
     expect(html).not.toContain('cell-line-meta');
-  });
-
-  it('shows VAT lines on proforma previews like invoices', () => {
-    const html = renderItemRows(
-      createReceiptOrder({
-        items: [
-          {
-            price: 1000,
-            product_name: 'Cable',
-            quantity: 1,
-            vat_rate: 7.5,
-            vat_amount: 75,
-          },
-        ],
-      }),
-      formatMoney,
-      'proforma'
-    );
-
-    expect(html).toContain('VAT: 7.50%');
   });
 });

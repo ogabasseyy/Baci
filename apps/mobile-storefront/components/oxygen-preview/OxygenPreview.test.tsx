@@ -21,6 +21,9 @@ it('books the selected offer, submits synthetic proof, and displays the confirme
   fireEvent.press(
     screen.getByRole('button', { name: 'See payment breakdown' })
   );
+  fireEvent.press(
+    await screen.findByRole('button', { name: 'Confirm home address' })
+  );
 
   expect(await screen.findByText('12 Example Street')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));

@@ -1,4 +1,6 @@
 import { render, screen } from '@testing-library/react';
+import { use } from 'react';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 const imports = vi.hoisted(() => ({ core: vi.fn(), blog: vi.fn() }));
@@ -14,6 +16,21 @@ vi.mock('@/app/(storefront)/storefront-blog.css', () => {
 import Layout, { unstable_instant } from './layout';
 
 describe('blog initial styles', () => {
+  it('contains a route that suspends before producing its page content', () => {
+    const requestData = new Promise<string>(() => {});
+    function ColdRoute() {
+      return <main>{use(requestData)}</main>;
+    }
+
+    expect(() =>
+      renderToString(
+        <Layout>
+          <ColdRoute />
+        </Layout>
+      )
+    ).not.toThrow();
+  });
+
   it('loads chrome and listing styles before rendering or user input', () => {
     expect(imports.core).toHaveBeenCalledOnce();
     expect(imports.blog).toHaveBeenCalledOnce();

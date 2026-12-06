@@ -8,6 +8,19 @@ const action = <T extends string>(value: T) =>
 export const oxygenActionNotDispatchedCode = 'OXYGEN_ACTION_NOT_DISPATCHED';
 export const oxygenRuntimeUnavailableCode = 'OXYGEN_RUNTIME_UNAVAILABLE';
 
+export const oxygenBookingHomeAddressSchema = z
+  .object({
+    street: field,
+    city: field,
+    state: field,
+    lga: field,
+    house_number: field,
+  })
+  .strict();
+export type OxygenBookingHomeAddress = z.infer<
+  typeof oxygenBookingHomeAddressSchema
+>;
+
 export const oxygenRuntimeActionSchema = z.discriminatedUnion('action', [
   action('refresh_eligibility'),
   action('refresh_kyc'),
@@ -39,6 +52,7 @@ export const oxygenRuntimeActionSchema = z.discriminatedUnion('action', [
         .max(90)
         .refine((n) => /^\d+(?:\.\d{1,2})?$/.test(String(n))),
       tenure: z.number().int().min(1).max(12),
+      homeAddress: oxygenBookingHomeAddressSchema.optional(),
     })
     .strict(),
   z

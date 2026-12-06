@@ -2,10 +2,14 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, Text, View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
 import { getTranslucentColor } from '@/lib/colors/sanitize-css-color';
+import { OrderDetailsRefundSummary } from './OrderDetailsRefundSummary';
+import type { OrderAmendmentPayment } from './order-details.types';
 import { orderDetailsItemsStyles as styles } from './order-details-items.styles';
 
 interface OrderDetailsPaymentCardProps {
   amountPaid: number;
+  amendmentPayments?: OrderAmendmentPayment[];
+  amountRefunded?: number;
   balance: number;
   colors: ThemeColors;
   discountAmount: number;
@@ -56,6 +60,8 @@ function formatPaymentMethodLabel(paymentMethod: string | null | undefined) {
 
 export function OrderDetailsPaymentCard({
   amountPaid,
+  amendmentPayments = [],
+  amountRefunded = 0,
   balance,
   colors,
   discountAmount,
@@ -244,6 +250,16 @@ export function OrderDetailsPaymentCard({
           {formatPrice(amountPaid)}
         </Text>
       </View>
+      {amendmentPayments.map((payment) => (
+        <View key={payment.id} style={styles.summaryRow}>
+          <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
+            {payment.method} top-up included
+          </Text>
+          <Text style={[styles.summaryValue, { color: colors.text }]}>
+            {formatPrice(payment.amount)}
+          </Text>
+        </View>
+      ))}
       {walletAmountValue > 0 ? (
         <View style={styles.summaryRow}>
           <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
@@ -254,6 +270,12 @@ export function OrderDetailsPaymentCard({
           </Text>
         </View>
       ) : null}
+      <OrderDetailsRefundSummary
+        amountPaid={amountPaid}
+        amountRefunded={amountRefunded}
+        colors={colors}
+        formatPrice={formatPrice}
+      />
       {balance > 0 ? (
         <View style={styles.summaryRow}>
           <Text

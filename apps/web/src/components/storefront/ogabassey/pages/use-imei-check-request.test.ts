@@ -207,7 +207,7 @@ describe('useImeiCheckRequest', () => {
       );
     });
     expect(result.current.result).toEqual(report);
-    expect(result.current.resultTier?.name).toBe('SIM Lock');
+    expect(result.current.resultTier?.name).toBe('iPhone SIM Lock Check');
     expect(result.current.error).toBe('Insufficient wallet balance');
     expect(result.current.needsWalletFunding).toBe(true);
     expect(result.current.isLoading).toBe(false);

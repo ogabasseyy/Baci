@@ -11,6 +11,10 @@ import {
   type ExperienceContext,
   requireExperienceOwner,
 } from './authorization';
+import {
+  compileVerifiedWorkerCandidate,
+  type WorkerCompilerSettings,
+} from './compile-worker-release-step';
 import { createExperienceRepository } from './repository';
 
 interface RecoveryJob {
@@ -21,6 +25,16 @@ interface RecoveryJob {
   expires_at: string;
 }
 const pending = new Map<string, Promise<void>>();
+function isCompanionMissing(readFn: () => unknown): boolean {
+  try {
+    readFn();
+    return false;
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== 'OUTPUT_NOT_RETAINED')
+      throw error;
+    return true;
+  }
+}
 /** Retry only the missing companion, never the committed build or publication.
  * Existing output must match two fresh independent compilations exactly. */
 export async function recoverFinalizedBuild(
@@ -31,6 +45,7 @@ export async function recoverFinalizedBuild(
     previewOrigin?: string;
     profile?: 'production';
     artifacts?: LocalPrerenderArtifacts;
+    workerCompiler?: WorkerCompilerSettings;
     execute?: typeof runLocalQualification;
   }
 ) {
@@ -58,46 +73,71 @@ export async function recoverFinalizedBuild(
     sourceDigest: job.source_digest,
   };
   const artifacts = deps.artifacts;
-  if (artifacts) {
-    let missing = false;
-    try {
-      artifacts.read(binding);
-    } catch (error) {
-      if (!(error instanceof Error) || error.message !== 'OUTPUT_NOT_RETAINED')
-        throw error;
-      missing = true;
-    }
-    if (missing) {
-      if (
-        !Number.isFinite(Date.parse(job.expires_at)) ||
-        Date.parse(job.expires_at) <= Date.now()
-      )
+  const workerCompiler = deps.workerCompiler;
+  const prerenderMissing = artifacts
+    ? isCompanionMissing(() => artifacts.read(binding))
+    : false;
+  let expectedWorkerDigest: string | undefined;
+  let workerMissing = false;
+  if (
+    workerCompiler &&
+    isCompanionMissing(() => workerCompiler.artifacts.read(binding))
+  ) {
+    const evidence = await ctx.supabase
+      .from('experience_evidence')
+      .select('worker_build_digest')
+      .eq('merchant_id', ctx.merchantId)
+      .eq('job_id', job.id)
+      .eq('attempt_nonce', job.attempt_nonce)
+      .eq('build_digest', binding.buildDigest)
+      .maybeSingle();
+    if (evidence.error || !evidence.data) throw Error('BUILD_FAILED');
+    const recorded = evidence.data.worker_build_digest;
+    if (recorded !== null) {
+      if (typeof recorded !== 'string' || !/^[a-f0-9]{64}$/.test(recorded)) {
         throw Error('BUILD_FAILED');
-      const key = JSON.stringify([
-        ctx.merchantId,
-        job.id,
-        job.attempt_nonce,
-        ctx.actorUserId,
-        ctx.identity?.connectionId,
-        ctx.identity?.grantVersion,
-        binding.buildDigest,
-      ]);
-      let recovery = pending.get(key);
-      if (!recovery) {
-        if (pending.size >= 2) throw Error('QUOTA_EXCEEDED');
-        recovery = (async () => {
-          const source = await ctx.supabase
-            .from('experience_artifacts')
-            .select('manifest')
-            .eq('merchant_id', ctx.merchantId)
-            .eq('id', job.artifact_id)
-            .maybeSingle();
-          if (source.error || !source.data) throw Error('NOT_FOUND');
-          const manifest = parseExperienceManifest(source.data.manifest);
-          if (sourceDigest(manifest) !== job.source_digest)
-            throw Error('BUILD_FAILED');
-          await requireExperienceOwner(ctx);
-          const execute = deps.execute ?? runLocalQualification;
+      }
+      expectedWorkerDigest = recorded;
+      workerMissing = true;
+    }
+  }
+  if (prerenderMissing || workerMissing) {
+    if (
+      !Number.isFinite(Date.parse(job.expires_at)) ||
+      Date.parse(job.expires_at) <= Date.now()
+    )
+      throw Error('BUILD_FAILED');
+    const key = JSON.stringify([
+      ctx.merchantId,
+      job.id,
+      job.attempt_nonce,
+      ctx.actorUserId,
+      ctx.identity?.connectionId,
+      ctx.identity?.grantVersion,
+      binding.buildDigest,
+      prerenderMissing,
+      workerMissing,
+    ]);
+    let recovery = pending.get(key);
+    if (!recovery) {
+      if (pending.size >= 2) throw Error('QUOTA_EXCEEDED');
+      recovery = (async () => {
+        const source = await ctx.supabase
+          .from('experience_artifacts')
+          .select('manifest')
+          .eq('merchant_id', ctx.merchantId)
+          .eq('id', job.artifact_id)
+          .maybeSingle();
+        if (source.error || !source.data) throw Error('NOT_FOUND');
+        const manifest = parseExperienceManifest(source.data.manifest);
+        if (sourceDigest(manifest) !== job.source_digest)
+          throw Error('BUILD_FAILED');
+        await requireExperienceOwner(ctx);
+        const execute = deps.execute ?? runLocalQualification;
+        let recoveredRenderer:
+          | ReturnType<typeof unpackPrerenderBuild>['renderer']
+          | undefined;
+        if (prerenderMissing && artifacts) {
           const payload = packPrivateBuild(
             manifest,
             deps.hostOrigin,
@@ -119,26 +159,49 @@ export async function recoverFinalizedBuild(
             first.renderer.digest !== second.renderer.digest
           )
             throw Error('BUILD_FAILED');
-          await requireExperienceOwner(ctx);
-          const current = await createExperienceRepository(ctx).loadOwnedJob(
-            job.id
-          );
-          if (
-            current.status !== 'finalized' ||
-            current.attempt_nonce !== job.attempt_nonce ||
-            current.source_digest !== job.source_digest
-          )
-            throw Error('BUILD_FAILED');
-          artifacts.retain({ ...binding, renderer: first.renderer });
-        })();
-        pending.set(key, recovery);
-        const clear = () => {
-          if (pending.get(key) === recovery) pending.delete(key);
-        };
-        void recovery.then(clear, clear);
-      }
-      await recovery;
+          recoveredRenderer = first.renderer;
+        }
+        const recoveredWorker =
+          workerMissing && workerCompiler
+            ? await compileVerifiedWorkerCandidate(
+                execute,
+                manifest,
+                workerCompiler
+              )
+            : undefined;
+        if (
+          recoveredWorker &&
+          recoveredWorker.release.buildDigest !== expectedWorkerDigest
+        ) {
+          throw Error('BUILD_FAILED');
+        }
+        await requireExperienceOwner(ctx);
+        const current = await createExperienceRepository(ctx).loadOwnedJob(
+          job.id
+        );
+        if (
+          current.status !== 'finalized' ||
+          current.attempt_nonce !== job.attempt_nonce ||
+          current.source_digest !== job.source_digest
+        )
+          throw Error('BUILD_FAILED');
+        if (recoveredRenderer && artifacts) {
+          artifacts.retain({ ...binding, renderer: recoveredRenderer });
+        }
+        if (recoveredWorker && workerCompiler) {
+          workerCompiler.artifacts.retain({
+            ...binding,
+            release: recoveredWorker.release,
+          });
+        }
+      })();
+      pending.set(key, recovery);
+      const clear = () => {
+        if (pending.get(key) === recovery) pending.delete(key);
+      };
+      void recovery.then(clear, clear);
     }
+    await recovery;
   }
   await requireExperienceOwner(ctx);
   return {

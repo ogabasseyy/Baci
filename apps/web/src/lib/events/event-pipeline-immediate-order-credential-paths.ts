@@ -18,6 +18,8 @@ const reservePath =
   'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts';
 const deliverClaimedPath =
   'apps/web/src/lib/immediate-order/deliver-claimed-notification.ts';
+const piggyvestInvoicePath =
+  'apps/web/src/lib/immediate-order/provision-ogabassey-piggyvest-invoice-account.ts';
 
 /**
  * Audited immediate-order notification edges (invoice funnel): the order
@@ -126,4 +128,17 @@ export const eventPipelineImmediateOrderCredentialPaths = [
     reservePath,
     envPath,
   ],
+  // Ogabassey-only PiggyVest one-time invoice account provisioning reads
+  // getPiggyvestApiConfig() from env.ts; no service-role/admin client used.
+  [
+    ordersRoutePath,
+    deliverClaimedPath,
+    invoiceArtifactsPath,
+    piggyvestInvoicePath,
+    envPath,
+  ],
+  [notificationPath, invoiceArtifactsPath, piggyvestInvoicePath, envPath],
+  [deliverClaimedPath, invoiceArtifactsPath, piggyvestInvoicePath, envPath],
+  [invoiceArtifactsPath, piggyvestInvoicePath, envPath],
+  [piggyvestInvoicePath, envPath],
 ] as const;

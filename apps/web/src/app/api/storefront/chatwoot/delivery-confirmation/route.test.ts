@@ -17,6 +17,7 @@ vi.mock('@/ai/provider', () => ({
 vi.mock('@/app/api/chat/ogabassey-model-providers', () => ({
   getOgabasseyPreferredProviders: () => [{ name: 'openai:fixture' }],
   OGABASSEY_MODEL_PROVIDER_OPTIONS: {},
+  buildOgabasseyOpenAIProviderOptions: () => ({}),
 }));
 vi.mock('@/app/api/places/google-autocomplete', () => ({
   fetchGoogleAutocomplete: fixture.google,

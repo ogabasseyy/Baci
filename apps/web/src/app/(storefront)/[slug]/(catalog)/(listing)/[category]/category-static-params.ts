@@ -1,4 +1,4 @@
-import { PRERENDER_PLACEHOLDER_STORE_SLUG } from '@/app/(storefront)/[slug]/(catalog)/(pdp)/[category]/[productSlug]/product-static-params';
+import { OGABASSEY_STATIC_TENANTS } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { OGABASSEY_DOMAIN, OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { getCachedCategories } from '@/lib/cached-data';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
@@ -24,25 +24,17 @@ const OGABASSEY_PRIORITY_PRERENDER_CATEGORIES = [
  * streams `generateMetadata` into `<body>` (see `product-static-params.ts` and
  * `brand-authority-static-params.ts`).
  *
- * `cacheComponents` requires at least one param, so a failed category lookup
- * falls back to a placeholder that renders notFound; unlisted categories still
- * render on demand.
+ * The monitored routes are always included even if the wider catalog read
+ * fails. Unlisted categories still render on demand.
  */
 export async function resolveCategoryStaticParams(): Promise<
   CategoryStaticParam[]
 > {
-  const placeholder: CategoryStaticParam[] = [
-    {
-      slug: PRERENDER_PLACEHOLDER_STORE_SLUG,
-      category: 'smartphones',
-    },
-  ];
-
   let categories: Awaited<ReturnType<typeof getCachedCategories>> = [];
   try {
     categories = await getCachedCategories(OGABASSEY_MERCHANT_ID);
   } catch {
-    return placeholder;
+    // The monitored routes still render when the wider catalog is unavailable.
   }
 
   const seen = new Set<string>();
@@ -50,7 +42,8 @@ export async function resolveCategoryStaticParams(): Promise<
 
   for (const category of OGABASSEY_PRIORITY_PRERENDER_CATEGORIES) {
     seen.add(category);
-    params.push({ slug: OGABASSEY_DOMAIN, category });
+    for (const slug of OGABASSEY_STATIC_TENANTS)
+      params.push({ slug, category });
   }
 
   for (const category of categories) {
@@ -68,5 +61,5 @@ export async function resolveCategoryStaticParams(): Promise<
     params.push({ slug: OGABASSEY_DOMAIN, category: categorySlug });
   }
 
-  return params.length > 0 ? params : placeholder;
+  return params;
 }

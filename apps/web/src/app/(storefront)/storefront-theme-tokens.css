@@ -29,6 +29,21 @@
   --color-store-accent-text: var(--store-accent-text, #ffffff);
   --color-store-background: var(--store-background, #ffffff);
   --color-store-background-text: var(--store-background-text, #111827);
+  --color-store-menu-surface: color-mix(
+    in srgb,
+    var(--store-background, #ffffff) 97%,
+    #c78257
+  );
+  --color-store-menu-header: color-mix(
+    in srgb,
+    var(--store-background, #ffffff) 90%,
+    #f5ac79
+  );
+  --color-store-menu-sustainability: color-mix(
+    in srgb,
+    #27804b 60%,
+    var(--store-background-text, #111827)
+  );
   --color-store-foreground: var(--store-foreground, #111827);
   --color-store-border: var(--store-border, #e5e7eb);
   --color-store-rating: var(--store-rating, #facc15);
@@ -44,4 +59,15 @@
   --festive-action-hover: #fef9c3;
   --festive-glow-gold: rgb(253 224 71 / 0.22);
   --festive-glow-green: rgb(34 197 94 / 0.28);
+
+  --store-holiday-banner-foreground: #fff;
+  --store-holiday-banner-focus: #be123c;
+  --store-holiday-wishes-glow: #802526;
+  --store-holiday-wishes-background: #351018;
+  --store-holiday-wishes-border: #802526;
+  --store-holiday-savings-glow: #166448;
+  --store-holiday-savings-background: #073a2c;
+  --store-holiday-savings-border: #18684e;
+  --store-holiday-savings-panel-background: oklch(26.2% 0.051 172.552);
+  --store-holiday-savings-panel-accent: oklch(95% 0.052 163.051);
 }

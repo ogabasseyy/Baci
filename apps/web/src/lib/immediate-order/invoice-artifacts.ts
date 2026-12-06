@@ -3,10 +3,7 @@ import { buildImmediateInvoiceMerchant } from '@/lib/build-immediate-invoice-mer
 import { mergeReceiptItemsWithInvoiceMetadata } from '@/lib/invoice-receipt-item-metadata';
 import { logger } from '@/lib/logger';
 import { persistPaystackDvaAssignment } from '@/lib/payments/persist-paystack-dva-assignment';
-import {
-  generatePeppolInvoiceXml,
-  PEPPOL_BIS_BILLING_COMPLIANCE_NOTE,
-} from '@/lib/peppol-ubl-invoice';
+import { generatePeppolInvoiceXml } from '@/lib/peppol-ubl-invoice';
 import { provisionInvoiceMethodDva } from '@/lib/provision-invoice-method-dva';
 import {
   generateReceiptBlob,
@@ -18,6 +15,7 @@ import {
   getImmediateEmailAmountDue,
 } from './invoice-credit';
 import { buildImmediatePeppolInvoiceData } from './invoice-data';
+import { buildImmediateInvoicePdfOptions } from './invoice-pdf-options';
 import type {
   ImmediateInvoiceArtifacts,
   ImmediateOrderNotificationContext,
@@ -28,43 +26,30 @@ import {
   getOrderItemBaseName,
 } from './order-item-primitives';
 import { loadPersistedInvoiceOrderItems } from './persisted-invoice-items';
+import { provisionOgabasseyPiggyvestInvoiceAccount } from './provision-ogabassey-piggyvest-invoice-account';
 import { buildInvoiceReceiptOrder } from './receipt-order';
 
 export async function buildImmediateInvoiceArtifacts(
   ctx: ImmediateOrderNotificationContext
 ): Promise<ImmediateInvoiceArtifacts> {
   const { order, orderNum, merchant } = ctx;
-  // No admin client (AGENTS.md): reads go through the proof-bound
-  // get_invoice_artifact_order_items RPC, DVA persistence through the
-  // proof-bound reserve RPC, and the reminder through the proof-bound
-  // insert_invoice_reminder RPC — all on the request-scoped client.
+  // No admin client (AGENTS.md): all RPCs run on the request-scoped client.
   const requestSupabase = ctx.supabase;
   let attachments:
     | Array<{ name: string; content: string; mime_type: string }>
     | undefined;
   let emailedInvoiceTypeCode: string | undefined;
   let invoiceVirtualAccount: ReceiptOrder['virtual_account'] = null;
-  // Amount already covered, derived BEFORE the fallible invoice work:
-  // if persisted-item loading or DVA provisioning throws, the failure
-  // propagates (claim completes failed, replay retries), and a zero
-  // here would instruct the full price despite credit already applied
-  // (P1 overpayment guard — same rule as the attached PDF).
+  let invoiceAccountExpiresAt: string | undefined;
   const invoiceAmountPaid = getCreditedAmountPaid(
     order,
     ctx.savingsAmountUsed,
     ctx.walletAmountUsed
   );
-  // Outstanding balance for the transfer instructions (same rule as the
-  // attached PDF). Computed before provisioning so fully discounted
-  // orders skip DVA creation entirely.
   const emailAmountDue = getImmediateEmailAmountDue(
     ctx.orderTotal,
     invoiceAmountPaid
   );
-  // Core artifact failures (persisted items, DVA, PDF) propagate: the
-  // caller completes the claim as failed so a replay retries instead of
-  // sending an attachment-less message marked sent. Only auxiliary
-  // sub-steps (Peppol XML, logo, reminder row) degrade locally.
   {
     const invoiceTimingOrder = {
       ...(order as Record<string, unknown>),
@@ -73,10 +58,6 @@ export async function buildImmediateInvoiceArtifacts(
           ? order.created_at
           : new Date().toISOString(),
     };
-    // The customer can send display-only item names/prices, while the
-    // storefront order RPC persists canonical product/variant snapshots.
-    // Render invoice artifacts from those persisted rows after the
-    // validated order exists.
     const persistedInvoiceItems = await loadPersistedInvoiceOrderItems({
       orderId: order.id,
       trackingToken: ctx.trackingToken,
@@ -92,32 +73,46 @@ export async function buildImmediateInvoiceArtifacts(
     }
     const invoiceItems = persistedInvoiceItems;
 
-    // System-owned DVA/reminder records are written after the validated
-    // order exists through proof-bound RPCs on the request-scoped
-    // client (no admin): DVA persistence through the reserve RPC, the
-    // reminder through the insert RPC.
-    // A zero-due order has nothing to transfer: skip provisioning so
-    // the PDF and later receipt lookups carry no virtual account for an
-    // impossible payment.
     if (emailAmountDue > 0) {
-      const invoiceOutcome = await provisionInvoiceMethodDva({
-        persistAssignment: (assignment) =>
-          persistPaystackDvaAssignment(requestSupabase, assignment),
-        customerEmail: ctx.customerEmail,
-        customerName: ctx.customerName,
-        customerPhone: ctx.customerPhone ?? null,
-        merchantPhone: merchant.phone ?? null,
+      const piggyvestOutcome = await provisionOgabasseyPiggyvestInvoiceAccount({
+        supabase: requestSupabase,
+        merchantId: ctx.merchantId,
         orderId: order.id,
-        // Shared invoice timing: the DVA expiry and the PDF due date
-        // derive from the identical instant.
-        expiresAt: getImmediateInvoiceDueDate(invoiceTimingOrder).toISOString(),
-        orderCurrency: ctx.orderCurrency,
-        orderLabel: 'invoice',
+        trackingToken: ctx.trackingToken,
       });
-      invoiceVirtualAccount =
-        invoiceOutcome.outcome === 'provisioned'
-          ? invoiceOutcome.virtualAccount
-          : null;
+      if (piggyvestOutcome.outcome === 'active') {
+        invoiceVirtualAccount = piggyvestOutcome.virtualAccount;
+        invoiceAccountExpiresAt = piggyvestOutcome.expiresAt;
+      } else if (piggyvestOutcome.outcome === 'payment_received') {
+        logger.info({
+          message: 'PiggyVest payment already received; skipping Paystack DVA',
+          orderId: order.id,
+        });
+      } else if (piggyvestOutcome.outcome === 'pending') {
+        logger.warn({
+          message:
+            'PiggyVest account still pending; sending invoice without Paystack DVA',
+          orderId: order.id,
+        });
+      } else {
+        const invoiceOutcome = await provisionInvoiceMethodDva({
+          persistAssignment: (assignment) =>
+            persistPaystackDvaAssignment(requestSupabase, assignment),
+          customerEmail: ctx.customerEmail,
+          customerName: ctx.customerName,
+          customerPhone: ctx.customerPhone ?? null,
+          merchantPhone: merchant.phone ?? null,
+          orderId: order.id,
+          expiresAt:
+            getImmediateInvoiceDueDate(invoiceTimingOrder).toISOString(),
+          orderCurrency: ctx.orderCurrency,
+          orderLabel: 'invoice',
+        });
+        invoiceVirtualAccount =
+          invoiceOutcome.outcome === 'provisioned'
+            ? invoiceOutcome.virtualAccount
+            : null;
+      }
     }
 
     const fulfillment = getOrderFulfillmentDetails(
@@ -167,6 +162,12 @@ export async function buildImmediateInvoiceArtifacts(
       amountPaid,
       shippingAddress: ctx.shippingAddress,
     });
+    const parsedExpiry = invoiceAccountExpiresAt
+      ? new Date(invoiceAccountExpiresAt)
+      : null;
+    if (parsedExpiry && !Number.isNaN(parsedExpiry.getTime())) {
+      peppolInvoiceData.due_date = parsedExpiry;
+    }
     let peppolInvoiceXml: string | null = null;
 
     // Peppol UBL is a commercial-invoice artifact: proforma (325)
@@ -206,25 +207,12 @@ export async function buildImmediateInvoiceArtifacts(
     const pdfBlob = await generateReceiptBlob(
       invoiceReceiptOrder,
       receiptMerchant,
-      {
-        buyerReference: peppolInvoiceData.buyer_reference,
-        complianceNote: peppolInvoiceXml
-          ? PEPPOL_BIS_BILLING_COMPLIANCE_NOTE
-          : undefined,
-        documentDate: peppolInvoiceData.issue_date,
-        documentKind:
-          peppolInvoiceData.invoice_type_code === '325'
-            ? 'proforma_invoice'
-            : 'invoice',
-        dueDate: peppolInvoiceData.due_date,
-        firsCsid: peppolInvoiceData.firs_csid,
-        firsIrn: peppolInvoiceData.firs_irn,
-        invoiceTypeCode: peppolInvoiceData.invoice_type_code,
-        invoiceNotes: peppolInvoiceData.notes,
+      await buildImmediateInvoicePdfOptions(
+        peppolInvoiceData,
+        merchant.slug,
         logoDataUri,
-        paymentTerms: peppolInvoiceData.payment_terms,
-        taxSubtotals: peppolInvoiceData.tax_subtotals,
-      }
+        Boolean(peppolInvoiceXml)
+      )
     );
     const arrayBuffer = await pdfBlob.arrayBuffer();
     const base64Content = Buffer.from(arrayBuffer).toString('base64');

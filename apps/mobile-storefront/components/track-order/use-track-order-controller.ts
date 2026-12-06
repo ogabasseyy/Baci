@@ -17,7 +17,11 @@ function createInitialTrackOrderState(
 ): TrackOrderState {
   return trackingToken
     ? { data: null, error: null, isLoading: true }
-    : { data: null, error: 'No tracking token provided', isLoading: false };
+    : {
+        data: null,
+        error: 'Open the tracking link from your order confirmation.',
+        isLoading: false,
+      };
 }
 
 // Hoisted: `throw` inside try/catch in a hook body blocks React Compiler.

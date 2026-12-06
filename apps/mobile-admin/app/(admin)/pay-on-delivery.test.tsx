@@ -45,6 +45,7 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('react-native', async () => {
   const React = await import('react');
   return {
+    ActivityIndicator: () => React.createElement('span', null, 'Loading...'),
     Alert: { alert: (...args: unknown[]) => hoisted.alert(...args) },
     Modal: ({
       visible,
@@ -188,10 +189,14 @@ const BASE_STATE: PayOnDeliveryManagementState = {
     minimumProductSubtotal: '10000.00',
     maximumProductSubtotal: '1000000.00',
     currency: 'NGN',
+    locationMode: 'all',
     settingsVersion: 3,
     activeAllowRuleCount: 1,
   },
   rules: [ACTIVE_RULE],
+  locations: [],
+  shippingZones: [],
+  merchantCountryCode: 'NG',
 };
 
 describe('PayOnDeliveryScreen (mobile-admin)', () => {
@@ -247,13 +252,13 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
   it('validates subtotal bounds before saving and persists valid settings updates', async () => {
     render(<PayOnDeliveryScreen />);
 
-    const minInput = screen.getByPlaceholderText('Min subtotal');
-    const maxInput = screen.getByPlaceholderText('Max subtotal');
+    const minInput = screen.getByPlaceholderText('Min (NGN)');
+    const maxInput = screen.getByPlaceholderText('Max (NGN)');
 
     // Invalid: min > max triggers validation alert without API call
     fireEvent.change(minInput, { target: { value: '50000' } });
     fireEvent.change(maxInput, { target: { value: '20000' } });
-    fireEvent.click(screen.getByText('Save Settings'));
+    fireEvent.click(screen.getByText('Save Limits'));
 
     expect(hoisted.alert).toHaveBeenCalledWith(
       'Invalid bounds',
@@ -264,7 +269,7 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
     // Valid bounds save cleanly and update query cache
     fireEvent.change(minInput, { target: { value: '15000' } });
     fireEvent.change(maxInput, { target: { value: '800000' } });
-    fireEvent.click(screen.getByText('Save Settings'));
+    fireEvent.click(screen.getByText('Save Limits'));
 
     await waitFor(() => {
       expect(hoisted.saveMobilePodSettings).toHaveBeenCalledWith({
@@ -288,7 +293,10 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
     );
 
     render(<PayOnDeliveryScreen />);
-    fireEvent.click(screen.getByText('Save Settings'));
+    fireEvent.change(screen.getByPlaceholderText('Min (NGN)'), {
+      target: { value: '12000' },
+    });
+    fireEvent.click(screen.getByText('Save Limits'));
 
     await waitFor(() => {
       expect(hoisted.alert).toHaveBeenCalledWith(
@@ -299,7 +307,7 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
     expect(hoisted.refetch).toHaveBeenCalledTimes(1);
   });
 
-  it('renders empty-rules banner with quick Allow all products action when enabled with 0 allow rules', async () => {
+  it('renders empty-rules banner with quick All products action when enabled with 0 allow rules', async () => {
     hoisted.useQuery.mockReturnValue({
       data: {
         settings: { ...BASE_STATE.settings, activeAllowRuleCount: 0 },
@@ -315,7 +323,7 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
       screen.getByText('No products are eligible yet')
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Allow all products'));
+    fireEvent.click(screen.getByRole('button', { name: 'All products' }));
     await waitFor(() => {
       expect(hoisted.upsertMobilePodRule).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -331,7 +339,7 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
     });
   });
 
-  it('updates an existing active all-products deny rule in place on quick Allow all products', async () => {
+  it('updates an existing active all-products deny rule in place on quick All products', async () => {
     hoisted.useQuery.mockReturnValue({
       data: {
         settings: { ...BASE_STATE.settings, activeAllowRuleCount: 0 },
@@ -357,7 +365,7 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
     });
 
     render(<PayOnDeliveryScreen />);
-    fireEvent.click(screen.getByText('Allow all products'));
+    fireEvent.click(screen.getByRole('button', { name: 'All products' }));
 
     await waitFor(() => {
       expect(hoisted.upsertMobilePodRule).toHaveBeenCalledWith({
@@ -378,6 +386,9 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
   it('toggles rule active status and confirms rule deletion', async () => {
     render(<PayOnDeliveryScreen />);
 
+    expect(
+      screen.getByText(/Exceptions & custom rules \(1\)/i)
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Toggle Tecno rule' }));
     await waitFor(() => {
       expect(hoisted.upsertMobilePodRule).toHaveBeenCalledWith(

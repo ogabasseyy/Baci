@@ -3,12 +3,33 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-07-29",
   "compatibility_flags": ["nodejs_compat"],
+  "kv_namespaces": [
+    {
+      "binding": "QUIZ_EDGE_CONFIG_KV",
+      "id": "e3b93faf903a4e4ba6705ebbd6ed3ac8",
+      "preview_id": "396ce4a34770462b83106ebed528d2e3"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "QUIZ_ARCHIVE_R2", "bucket_name": "baci-quiz-archive-stage1" }
+  ],
   "durable_objects": {
     "bindings": [
+      { "name": "QUIZ_READ_REPLICA", "class_name": "QuizReadReplicaDO" },
+      {
+        "name": "QUIZ_PUBLISHED_RANK_REPLICA",
+        "class_name": "PublishedRankReplicaDO"
+      },
       { "name": "QUIZ_ROOM", "class_name": "QuizRoomDO" },
       { "name": "LIVE_RANK_INDEX", "class_name": "LiveRankIndexDO" },
       { "name": "RESULT_SHARD", "class_name": "ResultShardDO" },
       { "name": "EVENT_COORDINATOR", "class_name": "EventCoordinatorDO" },
+      { "name": "CUSTOMER_ADMISSION", "class_name": "CustomerAdmissionDO" },
+      { "name": "EMAIL_ADMISSION", "class_name": "EmailAdmissionDO" },
+      { "name": "DEVICE_CAP", "class_name": "DeviceCapDO" },
+      { "name": "APP_CHECK_JTI", "class_name": "AppCheckJtiDO" },
+      { "name": "ROOM_SLOT", "class_name": "RoomSlotDO" },
+      { "name": "SLOT_ALLOCATOR", "class_name": "SlotAllocatorDO" },
       { "name": "DEMO_STATE", "class_name": "DemoStateDO" }
     ]
   },
@@ -36,6 +57,25 @@
         "EventCoordinatorDO",
         "DemoStateDO"
       ]
+    },
+    {
+      "tag": "v2-edge-admission",
+      "new_sqlite_classes": [
+        "CustomerAdmissionDO",
+        "EmailAdmissionDO",
+        "DeviceCapDO",
+        "AppCheckJtiDO",
+        "RoomSlotDO",
+        "SlotAllocatorDO"
+      ]
+    },
+    {
+      "tag": "v3-quiz-read-replicas",
+      "new_sqlite_classes": ["QuizReadReplicaDO"]
+    },
+    {
+      "tag": "v4-published-rank-replicas",
+      "new_sqlite_classes": ["PublishedRankReplicaDO"]
     }
   ]
 }

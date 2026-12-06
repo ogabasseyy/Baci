@@ -126,3 +126,73 @@ it('binds the SDK to the explicitly trusted local preview parent origin', async 
   expect(result.javascript).toContain('http://127.0.0.1:4102');
   expect(result.javascript).not.toContain('http://127.0.0.1:4100');
 });
+it('compiles Tailwind v4 utilities and defineStorefront entries while blocking banned subpath and JSX asset escapes', async () => {
+  const manifest = {
+    format: 'baci.experience/v2',
+    runtime: 'react-browser-sandbox/v1',
+    sdkVersion: 'commerce-bridge/v1',
+    entry: 'app.tsx',
+    files: [
+      { path: 'styles.css', content: '@import "tailwindcss";' },
+      {
+        path: 'app.tsx',
+        content: `
+          import './styles.css';
+          import { defineSection, defineStorefront } from '@baci/experience-sdk';
+          const Hero = defineSection({
+            type: 'hero',
+            render: () => <section className="p-6 text-xl font-bold"><h1>Orbit Hero</h1></section>,
+          });
+          export default defineStorefront({
+            sections: [Hero],
+            routes: [{ path: '/', view: 'home', sections: [{ type: 'hero', props: {} }] }],
+          });
+        `,
+      },
+    ],
+    packages: [{ name: '@baci/experience-sdk', versionRef: 'platform-pinned' }],
+    routes: [{ path: '/', view: 'home' }],
+    assets: [],
+    capabilities: ['catalog.read'],
+  };
+  const compiled = await bundleSource(manifest as never, {
+    renderMode: 'hydrate',
+  });
+  expect(compiled.css).toContain('.p-6');
+  expect(compiled.javascript).toContain('Orbit Hero');
+
+  const badSubpath = structuredClone(manifest);
+  badSubpath.packages.push({
+    name: 'react-dom',
+    versionRef: 'platform-pinned',
+  });
+  badSubpath.files[1] = {
+    path: 'app.tsx',
+    content:
+      'import { renderToString } from "react-dom/server"; export default () => String(renderToString);',
+  };
+  await expect(bundleSource(badSubpath as never)).rejects.toThrow();
+
+  const badJsxAsset = structuredClone(manifest);
+  badJsxAsset.files[1] = {
+    path: 'app.tsx',
+    content:
+      'export default function Bad(){ return <img src="/assets/escape" alt="Escape" />; }',
+  };
+  await expect(bundleSource(badJsxAsset as never)).rejects.toThrow();
+
+  const spoofedGeneratedPrefix = structuredClone(manifest);
+  spoofedGeneratedPrefix.packages = [
+    { name: 'react', versionRef: 'platform-pinned' },
+    { name: 'react-dom', versionRef: 'platform-pinned' },
+  ];
+  spoofedGeneratedPrefix.entry = '__baci_probe.tsx';
+  spoofedGeneratedPrefix.files[1] = {
+    path: '__baci_probe.tsx',
+    content:
+      'import { createRoot } from "react-dom/client"; export default () => String(createRoot);',
+  };
+  await expect(bundleSource(spoofedGeneratedPrefix as never)).rejects.toThrow(
+    /Reserved runtime entry/
+  );
+});

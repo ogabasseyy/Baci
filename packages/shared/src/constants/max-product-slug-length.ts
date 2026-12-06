@@ -1,0 +1,1 @@
+export const MAX_PRODUCT_SLUG_LENGTH = 255;

@@ -193,6 +193,25 @@ describe('BnplLauncher', () => {
     });
   });
 
+  it('keeps whatever Klump renders into its mount out of a recording', async () => {
+    mockSearchParams.mockReturnValue(
+      new URLSearchParams({
+        orderId: 'order-1',
+        gateway: 'klump',
+        merchant_slug: 'test-store',
+        trackingToken: 'tok-123',
+      })
+    );
+
+    render(<BnplLauncher />);
+
+    await waitFor(() => {
+      expect(document.getElementById('klump__checkout')).toHaveAttribute(
+        'data-ph-block'
+      );
+    });
+  });
+
   it('verifies an in-page Credit Direct success before redirecting', async () => {
     mockOpenCreditDirectCheckout.mockImplementation(({ onSuccess }) => {
       onSuccess({

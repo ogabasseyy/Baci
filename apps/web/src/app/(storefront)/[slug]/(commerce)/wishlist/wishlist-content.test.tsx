@@ -18,6 +18,12 @@ vi.mock('./wishlist-client', () => ({
   },
 }));
 
+vi.mock('@/components/storefront/ogabassey/pages/saved-page', () => ({
+  SavedPage: ({ accountWishlist }: { accountWishlist: React.ReactNode }) => (
+    <section aria-label="Ogabassey wishlist">{accountWishlist}</section>
+  ),
+}));
+
 const { WishListContent } = await import('./wishlist-content');
 
 describe('WishListContent', () => {
@@ -46,6 +52,25 @@ describe('WishListContent', () => {
         merchantPayoutCurrency: 'NGN',
       })
     );
+  });
+
+  it('uses the Ogabassey saved-items page and preserves its account wishlist', async () => {
+    vi.mocked(getMerchantByIdentifier).mockResolvedValue({
+      slug: 'ogabassey',
+      country: 'NG',
+      payout_currency: 'NGN',
+    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
+
+    render(
+      await WishListContent({ params: Promise.resolve({ slug: 'ogabassey' }) })
+    );
+
+    expect(
+      screen.getByRole('region', { name: 'Ogabassey wishlist' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'wish list' })
+    ).toBeInTheDocument();
   });
 
   it('passes null country when merchant is not found', async () => {

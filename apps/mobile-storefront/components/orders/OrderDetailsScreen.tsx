@@ -262,6 +262,7 @@ export function OrderDetailsScreen() {
         visible={receiptPreview.isOpen}
         html={receiptPreview.html}
         isPaid={receiptPreview.isPaid}
+        documentType={receiptPreview.documentKind}
         onClose={receiptPreview.closePreview}
       />
     </>

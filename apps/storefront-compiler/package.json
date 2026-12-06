@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./asset-remap": "./src/compiler/remap-catalog-asset-id.ts",
     "./benchmark": "./src/benchmark/index.ts"
   },
   "scripts": {

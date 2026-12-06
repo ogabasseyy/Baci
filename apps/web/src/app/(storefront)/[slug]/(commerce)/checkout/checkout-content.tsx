@@ -68,10 +68,14 @@ export async function CheckoutContent({
   }
 
   let experience: Awaited<ReturnType<typeof loadPublishedExperience>> = null;
-  try {
-    experience = await loadPublishedExperience(merchant);
-  } catch {
-    /* Native checkout remains available. */
+  // Only the legacy demo template needs a manifest to select its checkout.
+  // Native templates always use the commerce engine, even with an experience.
+  if (merchant.template_id === 'new-template') {
+    try {
+      experience = await loadPublishedExperience(merchant);
+    } catch {
+      /* Native checkout remains available. */
+    }
   }
   if (selectTrustedExperienceCheckout(merchant, experience) === 'legacy-demo') {
     return (

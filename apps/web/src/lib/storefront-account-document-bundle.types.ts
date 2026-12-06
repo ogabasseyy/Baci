@@ -52,7 +52,9 @@ export interface StorefrontAccountDocumentOrderRow {
   total: MoneyValue;
   subtotal: MoneyValue;
   shipping_fee: MoneyValue;
+  gift_wrapping_fee?: MoneyValue;
   tax_amount: MoneyValue;
+  tax_basis?: ReceiptOrder['tax_basis'] | null;
   discount_amount: MoneyValue;
   amount_paid: MoneyValue;
   shipping_address: AddressValue;

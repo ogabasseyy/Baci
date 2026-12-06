@@ -138,6 +138,7 @@ describe('ReceiptsScreen', () => {
     mockUseNetworkState.mockReturnValue({ isOnline: true });
     mockUseReceiptPreview.mockReturnValue({
       closePreview: jest.fn(),
+      documentKind: 'proforma',
       html: '',
       isLoading: false,
       isOpen: false,
@@ -161,6 +162,7 @@ describe('ReceiptsScreen', () => {
 
     const initialViewProps = mockReceiptsView.mock.calls[0]?.[0];
     expect(initialViewProps?.filteredReceipts).toHaveLength(2);
+    expect(initialViewProps).toMatchObject({ previewDocumentKind: 'proforma' });
 
     act(() => {
       initialViewProps?.onChangeSearch('pixel');

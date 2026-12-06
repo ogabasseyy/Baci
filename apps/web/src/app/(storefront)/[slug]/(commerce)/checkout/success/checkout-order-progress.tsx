@@ -22,16 +22,16 @@ export function CheckoutOrderProgress({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.5 }}
-      className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6"
+      className="oga-post-panel bg-white rounded-3xl shadow-sm border border-gray-100 p-6"
     >
       <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-6">
         Order Progress
       </h2>
       <div className="relative">
         {/* Progress Line */}
-        <div className="absolute top-5 left-5 right-5 h-0.5 bg-gray-100 hidden md:block" />
+        <div className="oga-post-progress-track absolute top-5 left-5 right-5 h-0.5 bg-gray-100 hidden md:block" />
         <div
-          className="absolute top-5 left-5 h-0.5 bg-green-500 hidden md:block transition-all duration-500"
+          className="oga-post-progress-fill absolute top-5 left-5 h-0.5 bg-green-500 hidden md:block transition-all duration-500"
           style={{ width: isConfirmed ? 'calc(25% - 10px)' : '0%' }}
         />
 
@@ -55,7 +55,8 @@ export function CheckoutOrderProgress({
                 className="flex flex-col items-center text-center"
               >
                 <div
-                  className={`size-10 rounded-full flex items-center justify-center mb-2 transition-all ${
+                  data-active={isActive}
+                  className={`oga-post-progress-step size-10 rounded-full flex items-center justify-center mb-2 transition-all ${
                     isCompleted
                       ? 'bg-green-500 text-white'
                       : isActive

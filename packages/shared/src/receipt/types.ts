@@ -63,6 +63,7 @@ export interface ReceiptOrder {
   subtotal: number;
   shipping_fee: number;
   gift_wrapping_fee?: number;
+  tax_basis?: 'exclusive' | 'inclusive';
   tax_amount: number;
   discount_amount: number;
   amount_paid: number;
@@ -135,6 +136,7 @@ export interface ReceiptOrder {
   }>;
   transactions?: Array<{
     amount: number;
+    transaction_type?: 'payment' | 'refund';
     created_at: string | null;
     description: string | null;
     metadata: { payment_method?: string } | null;
@@ -152,7 +154,19 @@ export interface ReceiptOrder {
 
 export type ReceiptDocumentKind = 'receipt' | 'invoice' | 'proforma';
 
+export interface ReceiptPolicyLinks {
+  warranty?: string;
+  returns?: string;
+}
+
+export interface ProformaPolicyLinks {
+  terms?: string;
+  returns?: string;
+}
+
 export interface ReceiptOptions {
+  proformaPolicyLinks?: ProformaPolicyLinks;
+  receiptPolicyLinks?: ReceiptPolicyLinks;
   invoiceTypeCode?: string | null;
   complianceNote?: string;
   qrCodeDataUri?: string;

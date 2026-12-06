@@ -129,5 +129,18 @@ describe('worker-manifest schema', () => {
         /not a declaration file/i
       );
     }
+
+    const fullBudget = createOgabasseyStorefrontManifest();
+    while (fullBudget.files.length < 128) {
+      fullBudget.files.push({
+        path: `src/extra-${fullBudget.files.length}.ts`,
+        content: 'export const x = 1;',
+      });
+    }
+    expect(parseWorkerStorefrontManifest(fullBudget).files).toHaveLength(128);
+
+    const overFiles = structuredClone(fullBudget);
+    overFiles.files.push({ path: 'src/extra-129.ts', content: 'export {};' });
+    expect(() => parseWorkerStorefrontManifest(overFiles)).toThrow();
   });
 });

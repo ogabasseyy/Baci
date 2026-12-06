@@ -46,6 +46,7 @@ export interface PublicCatalog {
   revision: string;
 }
 export interface PublicBootstrap {
+  merchantSlug?: string;
   currency?: string;
   /** Server-selected design media only; never private reference screenshots. */
   assets?: Record<string, string>;

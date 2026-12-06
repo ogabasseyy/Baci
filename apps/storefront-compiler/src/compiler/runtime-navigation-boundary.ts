@@ -16,6 +16,10 @@ export function buildRuntimeNavigationBoundarySnippet(
 const SVG_XLINK_NS = 'http://www.w3.org/1999/xlink';
 const COMPILER_TRUSTED_CHECKOUT_ORIGIN = ${JSON.stringify(trustedCheckoutOrigin)};
 const trustedDownloadAnchors = NATIVE_WEAKSET ? new NATIVE_WEAKSET() : null;
+let offlineStandalonePreview = false;
+function enableOfflineStandalonePreview() {
+  offlineStandalonePreview = true;
+}
 
 function readParsedUrlParts(rawUrl, baseUrl) {
   const u = baseUrl ? new NATIVE_URL(rawUrl, baseUrl) : new NATIVE_URL(rawUrl);
@@ -142,7 +146,7 @@ function attachLinkActivationBoundary(isFramed) {
     // Suppress native hyperlink activation unconditionally in this trusted non-passive capture handler
     // so passive listeners calling stopPropagation() or bubble listeners mutating href/target cannot trigger live native navigation.
     if (!cancelNavigationEvent(event)) return;
-    if (isFramed) return;
+    if (isFramed || offlineStandalonePreview) return;
     if (readTrustedProp(GET_MOUSE_ALT, MOUSE_EVENT_PROTO, event, 'altKey') === true) return;
     const evType = asTrustedString(readTrustedProp(GET_EVENT_TYPE, EVENT_PROTO, event, 'type'));
     let normTarget = '';
@@ -232,7 +236,7 @@ function installRuntimeNavigationBoundary() {
     if (wasMerchantPrevented(event)) return;
     if (readTrustedProp(GET_EVENT_CANCELABLE, EVENT_PROTO, event, 'cancelable') !== true) return;
     if (readTrustedProp(GET_NAV_HASH_CHANGE, NAV_EVENT_PROTO, event, 'hashChange') === true) return;
-    if (isFramed) { cancelNavigationEvent(event); return; }
+    if (isFramed || offlineStandalonePreview) { cancelNavigationEvent(event); return; }
     const destObj = readTrustedProp(GET_NAV_DESTINATION, NAV_EVENT_PROTO, event, 'destination');
     const rawUrl = readTrustedProp(GET_NAV_DEST_URL, NAV_DEST_PROTO, destObj, 'url');
     if (!resolveAllowedStandaloneHref(rawUrl, INITIAL_WINDOW_ORIGIN, authorizedStandaloneNavHref, INITIAL_WINDOW_ORIGIN)) {

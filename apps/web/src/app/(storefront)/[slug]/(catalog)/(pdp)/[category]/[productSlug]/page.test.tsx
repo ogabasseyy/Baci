@@ -423,6 +423,32 @@ vi.mock('@/components/storefront/ogabassey/pdp/critical-commerce', () => ({
 }));
 
 vi.mock(
+  '@/components/storefront/ogabassey/pdp/critical-product-image',
+  async () => {
+    const fixtures = await vi.importMock<Record<string, unknown>>(
+      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
+    );
+    return {
+      OgabasseyPdpCriticalProductImage:
+        fixtures.OgabasseyPdpCriticalProductImage,
+    };
+  }
+);
+
+vi.mock(
+  '@/components/storefront/ogabassey/pdp/critical-commerce-condition.client',
+  async () => {
+    const fixtures = await vi.importMock<Record<string, unknown>>(
+      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
+    );
+    return {
+      OgabasseyPdpCriticalConditionBadge:
+        fixtures.OgabasseyPdpCriticalConditionBadge,
+    };
+  }
+);
+
+vi.mock(
   '@/components/storefront/ogabassey/pdp/critical-commerce.client',
   () => ({
     OgabasseyPdpCriticalProductImage: ({
@@ -4360,6 +4386,7 @@ describe('[category]/[productSlug] page render', () => {
       )
     );
 
+    await waitFor(() => expect(mockProductDetailClient).toHaveBeenCalled());
     const lastProductDetailProps = mockProductDetailClient.mock.calls.at(-1);
 
     expect(lastProductDetailProps?.[0]).toEqual(
@@ -4433,6 +4460,7 @@ describe('[category]/[productSlug] page render', () => {
       )
     );
 
+    await waitFor(() => expect(mockProductDetailClient).toHaveBeenCalled());
     expect(mockProductDetailClient.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
         product: expect.objectContaining({

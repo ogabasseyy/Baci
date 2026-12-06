@@ -6,12 +6,14 @@ import { fetchWithCsrf } from '@/lib/api-client';
 const schema = z.object({
   address: z.record(z.string(), z.string().max(200)),
   source: z.enum(['saved', 'checkout']).default('checkout'),
+  pickup: z.boolean().optional(),
 });
 export function useOxygenResidentialContext(workflowId?: string) {
   const [result, setResult] = useState<{
     id?: string;
     address: Record<string, string>;
     source?: 'saved' | 'checkout';
+    pickup?: boolean;
   }>();
   useEffect(() => {
     if (!workflowId) return;
@@ -29,6 +31,7 @@ export function useOxygenResidentialContext(workflowId?: string) {
             id: workflowId,
             address: body.address,
             source: body.source,
+            pickup: body.pickup,
           });
       } catch {
         if (!controller.signal.aborted)
@@ -38,7 +41,8 @@ export function useOxygenResidentialContext(workflowId?: string) {
     return () => controller.abort();
   }, [workflowId]);
   return {
-    fromCheckout: result?.source === 'checkout',
+    fromCheckout: result?.id === workflowId && result?.source === 'checkout',
+    pickup: result?.id === workflowId && result?.pickup === true,
     ready: !workflowId || result?.id === workflowId,
     address: result && result.id === workflowId ? result.address : {},
   };

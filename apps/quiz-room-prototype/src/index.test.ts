@@ -11,8 +11,12 @@ vi.mock('cloudflare:workers', () => ({
   },
 }));
 
+import {
+  createEmptyControlState,
+  QuizControlStateStore,
+} from './control-state';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
-import worker from './index';
+import worker, { EventCoordinatorDO, QuizRoomDO } from './index';
 import { signAdmissionTicket } from './ticket';
 
 const TICKET_SECRET = 'test-ticket-secret-32-chars-minimum!';
@@ -41,6 +45,246 @@ function createMockNamespace(
 }
 
 describe('worker entrypoint (index.ts)', () => {
+  it('routes different events to isolated settlement coordinators', async () => {
+    const coordinatorSecret = 'local-coordinator-secret';
+    const routed = vi.fn(async (request: Request, name: string) => {
+      const body = (await request.json()) as { eventId: string };
+      return Response.json({
+        path: new URL(request.url).pathname,
+        name,
+        ...body,
+      });
+    });
+    const env = {
+      QUIZ_INTERNAL_COORDINATOR_SECRET: coordinatorSecret,
+      EVENT_COORDINATOR: createMockNamespace(routed),
+    } as never;
+
+    for (const eventId of [EVENT_ID, '44444444-4444-4444-8444-444444444444']) {
+      for (const action of ['freeze', 'sweep']) {
+        const response = await worker.fetch(
+          new Request(`https://edge.test/api/quiz/coordinator/${action}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${coordinatorSecret}` },
+            body: JSON.stringify({ eventId }),
+          }),
+          env
+        );
+        expect(await response.json()).toEqual({
+          path: `/internal/${action}`,
+          name: eventId,
+          eventId,
+        });
+      }
+    }
+  });
+
+  it('forwards an archive activation retry only through the authorized event route', async () => {
+    const routed = vi.fn(async (request: Request, name: string) =>
+      Response.json({
+        path: new URL(request.url).pathname,
+        name,
+        body: await request.json(),
+      })
+    );
+    const env = {
+      QUIZ_INTERNAL_COORDINATOR_SECRET: 'local-coordinator-secret',
+      EVENT_COORDINATOR: createMockNamespace(routed),
+    } as never;
+    const body = {
+      eventId: EVENT_ID,
+      snapshot: { sourceConfirmedAtMs: 42, privacyRevision: 42, version: 3 },
+      retryArchiveActivation: true,
+    };
+    const request = (secret: string) =>
+      new Request('https://edge.test/api/quiz/admin/control-state', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${secret}` },
+        body: JSON.stringify(body),
+      });
+    expect((await worker.fetch(request('wrong'), env)).status).toBe(403);
+    expect(routed).not.toHaveBeenCalled();
+    const response = await worker.fetch(
+      request('local-coordinator-secret'),
+      env
+    );
+    expect(await response.json()).toEqual({
+      path: '/internal/control-state',
+      name: EVENT_ID,
+      body: {
+        eventId: EVENT_ID,
+        snapshot: { version: 3 },
+        retryArchiveActivation: true,
+      },
+    });
+  });
+
+  it('refreshes prepared admission source from the committed launch heartbeat', async () => {
+    const refreshed = {
+      confirmedAtMs: 1234,
+      cancelled: false,
+      admissionClosed: false,
+      admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
+      revokedTesterKeys: [],
+      blockedCustomerKeys: [],
+      deletedCustomerIds: [],
+      disqualifiedAttemptIds: [],
+      suppressedAttemptIds: [],
+    };
+    const upstream = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json(refreshed));
+    try {
+      const recordSourceControl = vi.fn();
+      const scheduleEarlier = vi.fn();
+      const coordinator = Object.assign(
+        Object.create(EventCoordinatorDO.prototype),
+        {
+          ctx: { storage: { get: vi.fn().mockResolvedValue(EVENT_ID) } },
+          env: {
+            SUPABASE_URL: 'https://source.example',
+            SUPABASE_ANON_KEY: 'fixture-gateway',
+            QUIZ_BATCH_WORKER_JWT: 'fixture-jwt',
+          },
+          engine: {
+            recordSourceControl,
+            refreshControlStateFreshness: vi
+              .fn()
+              .mockReturnValue({ updatedAtMs: 1234 }),
+          },
+          alarmController: {
+            ensureForEvent: vi.fn(),
+            scheduleEarlier,
+          },
+        }
+      ) as InstanceType<typeof EventCoordinatorDO>;
+      const env = {
+        QUIZ_INTERNAL_COORDINATOR_SECRET: 'fixture-secret',
+        EVENT_COORDINATOR: createMockNamespace((request) =>
+          coordinator.fetch(request)
+        ),
+      } as never;
+      const heartbeat = (refreshAdmissionSource?: boolean) =>
+        worker.fetch(
+          new Request('https://edge.test/api/quiz/admin/heartbeat', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer fixture-secret' },
+            body: JSON.stringify({ eventId: EVENT_ID, refreshAdmissionSource }),
+          }),
+          env
+        );
+      expect((await heartbeat()).status).toBe(200);
+      expect(upstream).not.toHaveBeenCalled();
+      expect((await heartbeat(true)).status).toBe(200);
+      expect(upstream).toHaveBeenCalledTimes(1);
+      expect(recordSourceControl).toHaveBeenCalledWith(EVENT_ID, refreshed);
+      upstream.mockRejectedValueOnce(new Error('temporarily offline'));
+      expect((await heartbeat(true)).status).toBe(503);
+      expect(recordSourceControl).toHaveBeenCalledTimes(1);
+      expect(scheduleEarlier).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Number)
+      );
+    } finally {
+      upstream.mockRestore();
+    }
+  });
+
+  it('checks source-confirmed eligibility before returning room admission context', async () => {
+    const now = Date.now();
+    const config = { eventId: EVENT_ID };
+    const subject = {
+      eventId: EVENT_ID,
+      userId: USER_ID,
+      customerId: 'customer',
+    };
+    const state = {
+      ...createEmptyControlState(now),
+      sourceConfirmedAtMs: now,
+      admissionAgeBlockedCustomerIds: [subject.customerId],
+      admissionEmailRevisionByCustomer: {},
+    };
+    const controlState = new QuizControlStateStore(state);
+    const refreshAdmissionControl = vi.fn();
+    const room = Object.assign(Object.create(QuizRoomDO.prototype), {
+      engine: { getAdmissionConfig: () => config },
+      controlState,
+      refreshAdmissionControl,
+    }) as InstanceType<typeof QuizRoomDO>;
+    const request = () =>
+      new Request('https://room.internal/internal/admission-context', {
+        method: 'POST',
+        body: JSON.stringify(subject),
+      });
+    expect((await room.fetch(request())).status).toBe(403);
+    expect(refreshAdmissionControl).toHaveBeenCalledExactlyOnceWith(EVENT_ID);
+
+    controlState.applySnapshot({
+      ...state,
+      version: state.version + 1,
+      admissionAgeBlockedCustomerIds: [],
+      admissionEmailRevisionByCustomer: {},
+    });
+    expect((await room.fetch(request())).status).toBe(200);
+  });
+
+  it('reports that live edge check-in is disabled before reading an admission pass', async () => {
+    const response = await worker.fetch(
+      new Request(`https://edge.test/api/quiz/events/${EVENT_ID}/check-in`, {
+        method: 'POST',
+      }),
+      {} as never
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      code: 'QUIZ_EDGE_ADMISSION_DISABLED',
+    });
+  });
+
+  it.each([
+    'coordinator',
+    'mirror',
+  ])('sets retry guidance on admin publication 503 from the %s', async (failure) => {
+    const coordinatorSecret = 'local-coordinator-secret';
+    const response = await worker.fetch(
+      new Request('https://edge.test/api/quiz/admin/events-snapshot', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${coordinatorSecret}` },
+        body: JSON.stringify({ merchantId: MERCHANT_ID, events: [] }),
+      }),
+      {
+        QUIZ_INTERNAL_COORDINATOR_SECRET: coordinatorSecret,
+        EVENT_COORDINATOR: createMockNamespace(async () =>
+          failure === 'coordinator'
+            ? Response.json(
+                { code: 'COORDINATOR_UNAVAILABLE' },
+                { status: 503 }
+              )
+            : Response.json({
+                applied: true,
+                mirrored: false,
+                snapshot: {
+                  merchantId: MERCHANT_ID,
+                  updatedAtMs: Date.now(),
+                  events: [],
+                },
+              })
+        ),
+      } as never
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Retry-After')).toBe('60');
+    expect(await response.json()).toMatchObject({
+      code:
+        failure === 'coordinator'
+          ? 'COORDINATOR_UNAVAILABLE'
+          : 'QUIZ_SNAPSHOT_MIRROR_FAILED',
+    });
+  });
+
   it('enforces edge attestation on POST /api/quiz/events/:eventId/start when QUIZ_REQUIRE_EDGE_ATTESTATION=true', async () => {
     const roomFetch = vi.fn(
       async () =>

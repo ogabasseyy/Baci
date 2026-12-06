@@ -78,6 +78,12 @@ describe('ImeiCheckPage', () => {
 
     expect(screen.getByText('IMEI checker UI')).toBeInTheDocument();
     expect(
+      screen.getByRole('link', { name: 'iPhone SIM Lock Check' })
+    ).toHaveAttribute(
+      'href',
+      'https://ogabassey.usebaci.com/imei-check/sim-lock'
+    );
+    expect(
       screen.getByRole('heading', {
         name: 'What to confirm before running an IMEI check',
       })
@@ -85,7 +91,7 @@ describe('ImeiCheckPage', () => {
     expect(
       screen.getByText(/network status, carrier locks/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/NGN 500,000/)).toBeInTheDocument();
+    expect(screen.getByText(/Review the available report/)).toBeInTheDocument();
   });
 
   it('omits in-content IMEI copy because the page already committed the LCP hero', async () => {
@@ -133,7 +139,7 @@ describe('ImeiCheckPage', () => {
     });
 
     expect(metadata.title).toEqual({
-      absolute: 'Free Phone IMEI Check & Verification',
+      absolute: 'Phone IMEI Check & Verification',
     });
   });
 
@@ -152,13 +158,13 @@ describe('ImeiCheckPage', () => {
       canonical: 'https://ogabassey.com/imei-check',
     });
     expect(metadata.openGraph).toMatchObject({
-      title: 'Free Phone IMEI Check & Verification',
+      title: 'Phone IMEI Check & Verification',
       url: 'https://ogabassey.com/imei-check',
       type: 'website',
       images: [
         {
           url: 'https://ogabassey.com/opengraph-image',
-          alt: 'Free Phone IMEI Check & Verification',
+          alt: 'Phone IMEI Check & Verification',
         },
       ],
     });

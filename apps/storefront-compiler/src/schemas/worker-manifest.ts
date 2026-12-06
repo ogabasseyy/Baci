@@ -33,11 +33,18 @@ export {
 const utf8ByteLength = (value: string): number =>
   new TextEncoder().encode(value).length;
 
+/**
+ * Source, bundle, and runsc compile-sandbox budgets (paired with oci-policy.ts:
+ * 2048 MiB memory/swap cap, 1 vCPU quota, 60s hard wall-clock deadline, 26 MiB JSON wire cap).
+ */
 export const WORKER_COMPILER_LIMITS = {
-  maxFiles: 64,
+  maxFiles: 128,
   maxFileBytes: 512 * 1024,
-  maxTotalSourceBytes: 1024 * 1024,
-  maxRoutes: 64,
+  maxTotalSourceBytes: 4 * 1024 * 1024,
+  maxJsonWireBytes: 26 * 1024 * 1024,
+  maxCompileWallClockMs: 60_000,
+  maxCompileMemoryMiB: 2048,
+  maxRoutes: 128,
   maxAssets: 128,
   maxCspOriginsPerDirective: 16,
   maxWorkerGzipBytes: 1024 * 1024,
@@ -90,6 +97,15 @@ export const storefrontRouteViewSchema = z.enum([
 
 export type StorefrontRouteView = z.infer<typeof storefrontRouteViewSchema>;
 
+export function isValidStorefrontRoutePath(p: string): boolean {
+  if (typeof p !== 'string' || p.length === 0 || p.length > 240) return false;
+  if (!/^\/(?:[a-zA-Z0-9_.:\-[\]/]*)$/.test(p)) return false;
+  if (p.includes('//') || (p !== '/' && p.endsWith('/'))) return false;
+  const segs = p.split('/').filter(Boolean);
+  if (segs[0]?.toLowerCase() === '_baci') return false;
+  return !segs.some((seg) => seg === '.' || seg === '..');
+}
+
 export const workerStorefrontManifestSchema = z
   .strictObject({
     format: z.literal('baci.storefront-worker/v1'),
@@ -130,10 +146,13 @@ export const workerStorefrontManifestSchema = z
             .string()
             .min(1)
             .max(240)
-            .regex(/^\/(?:[a-zA-Z0-9_:\-[\]/]*)$/)
+            .regex(/^\/(?:[a-zA-Z0-9_.:\-[\]/]*)$/)
             .refine(
-              (p) => !p.includes('//') && (p === '/' || !p.endsWith('/')),
-              'Route path must not contain repeated or trailing slashes'
+              (p) =>
+                !p.includes('//') &&
+                (p === '/' || !p.endsWith('/')) &&
+                !p.split('/').some((seg) => seg === '.' || seg === '..'),
+              'Route path must not contain repeated or trailing slashes (or dot segments)'
             ),
           view: storefrontRouteViewSchema,
         })
@@ -201,7 +220,7 @@ export const workerStorefrontManifestSchema = z
     if (totalBytes > WORKER_COMPILER_LIMITS.maxTotalSourceBytes) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Total source payload exceeds 1 MiB Worker profile budget',
+        message: 'Total source payload exceeds 4 MiB Worker profile budget',
       });
     }
     const seenNormalizedRoutes = new Set<string>();

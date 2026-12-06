@@ -140,6 +140,238 @@ describe('generatePeppolInvoiceXml', () => {
     );
   });
 
+  it('generates XML when pinned net lines reconcile with the document total', () => {
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        merchantRecordedPricing: true,
+        shipping_fee: 0,
+        tax_exclusive_amount: 500000,
+        tax_inclusive_amount: 537500,
+        total: 537500,
+      })
+    );
+    expect(xml).toContain(
+      '<cbc:TaxExclusiveAmount currencyID="NGN">500000.00</cbc:TaxExclusiveAmount>'
+    );
+  });
+
+  it('rejects pinned charges without a matching tax allocation', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({ merchantRecordedPricing: true })
+      )
+    ).toThrow(
+      'Pinned invoice charges or allowances lack a Peppol tax allocation'
+    );
+  });
+
+  it('rejects a pinned line total that still includes VAT', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({
+          merchantRecordedPricing: true,
+          tax_exclusive_amount: 467500,
+          tax_inclusive_amount: 505000,
+          total: 505000,
+        })
+      )
+    ).toThrow('Pinned invoice amounts do not reconcile as Peppol net lines');
+  });
+
+  it('emits frozen exemption reasons on pinned VAT-exempt breakdowns', () => {
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        merchantRecordedPricing: true,
+        shipping_fee: 0,
+        subtotal: 500000,
+        tax_exclusive_amount: 500000,
+        tax_amount: 0,
+        tax_inclusive_amount: 500000,
+        total: 500000,
+        items: [
+          {
+            line_id: 1,
+            name: 'Exempt textbook',
+            quantity: 1,
+            unit_code: 'EA',
+            price: 500000,
+            line_extension_amount: 500000,
+            vat_category_code: 'E',
+            vat_rate: 0,
+            vat_amount: 0,
+          },
+        ],
+        tax_subtotals: [
+          {
+            vat_category_code: 'E',
+            vat_rate: 0,
+            taxable_amount: 500000,
+            tax_amount: 0,
+            exemption_reason: 'Statutory educational exemption',
+          },
+        ],
+      })
+    );
+
+    expect(xml).toContain('<cbc:ID>E</cbc:ID>');
+    expect(xml).toContain(
+      '<cbc:TaxExemptionReason>Statutory educational exemption</cbc:TaxExemptionReason>'
+    );
+  });
+
+  it.each([
+    ['E', undefined],
+    ['E', '   '],
+    ['AE', undefined],
+    ['K', undefined],
+    ['G', undefined],
+    ['O', undefined],
+  ])('rejects a pinned %s tax subtotal when exemption_reason is missing (%s)', (vatCategoryCode, exemptionReason) => {
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({
+          merchantRecordedPricing: true,
+          shipping_fee: 0,
+          subtotal: 500000,
+          tax_exclusive_amount: 500000,
+          tax_amount: 0,
+          tax_inclusive_amount: 500000,
+          total: 500000,
+          items: [
+            {
+              line_id: 1,
+              name: 'Exempt item',
+              quantity: 1,
+              unit_code: 'EA',
+              price: 500000,
+              line_extension_amount: 500000,
+              vat_category_code: vatCategoryCode,
+              vat_rate: 0,
+              vat_amount: 0,
+            },
+          ],
+          tax_subtotals: [
+            {
+              vat_category_code: vatCategoryCode,
+              vat_rate: 0,
+              taxable_amount: 500000,
+              tax_amount: 0,
+              exemption_reason: exemptionReason,
+            },
+          ],
+        })
+      )
+    ).toThrow(
+      'Pinned exempt tax breakdown is missing a Peppol exemption reason'
+    );
+  });
+
+  it('includes gift wrapping in document-level charges', () => {
+    const invoice = createInvoiceData();
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        gift_wrapping_fee: 500,
+        items: invoice.items.map((item) => ({
+          ...item,
+          vat_category_code: 'O',
+          vat_rate: 0,
+          vat_amount: 0,
+        })),
+        tax_subtotals: [
+          {
+            vat_category_code: 'O',
+            vat_rate: 0,
+            taxable_amount: 500000,
+            tax_amount: 0,
+          },
+        ],
+        tax_amount: 0,
+        tax_exclusive_amount: 505500,
+        tax_inclusive_amount: 505500,
+        total: 505500,
+      })
+    );
+    expect(xml).toContain(
+      '<cbc:AllowanceChargeReason>Gift wrapping</cbc:AllowanceChargeReason>'
+    );
+    expect(xml).toContain(
+      '<cbc:ChargeTotalAmount currencyID="NGN">5500.00</cbc:ChargeTotalAmount>'
+    );
+    expect(xml).toContain(
+      '<cbc:TaxableAmount currencyID="NGN">505500.00</cbc:TaxableAmount>'
+    );
+  });
+
+  it('withholds optional UBL when an untaxed gift-wrap charge would mix with standard VAT', () => {
+    expect(() =>
+      generatePeppolInvoiceXml(createInvoiceData({ gift_wrapping_fee: 500 }))
+    ).toThrow('gift wrapping cannot be combined with other VAT categories');
+  });
+
+  it('does not fabricate a gift-wrap exemption reason for merchant-recorded pricing', () => {
+    const baseInvoice = createInvoiceData();
+    const oItems = baseInvoice.items.map((item) => ({
+      ...item,
+      vat_category_code: 'O',
+      vat_rate: 0,
+      vat_amount: 0,
+    }));
+
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({
+          merchantRecordedPricing: true,
+          gift_wrapping_fee: 500,
+          shipping_fee: 0,
+          discount_amount: 0,
+          subtotal: 500000,
+          tax_amount: 0,
+          tax_exclusive_amount: 500500,
+          tax_inclusive_amount: 500500,
+          total: 500500,
+          items: oItems,
+          tax_subtotals: [
+            {
+              vat_category_code: 'O',
+              vat_rate: 0,
+              taxable_amount: 500500,
+              tax_amount: 0,
+            },
+          ],
+        })
+      )
+    ).toThrow(
+      'Pinned exempt tax breakdown is missing a Peppol exemption reason'
+    );
+
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        merchantRecordedPricing: true,
+        gift_wrapping_fee: 500,
+        shipping_fee: 0,
+        discount_amount: 0,
+        subtotal: 500000,
+        tax_amount: 0,
+        tax_exclusive_amount: 500500,
+        tax_inclusive_amount: 500500,
+        total: 500500,
+        items: oItems,
+        tax_subtotals: [
+          {
+            vat_category_code: 'O',
+            vat_rate: 0,
+            taxable_amount: 500500,
+            tax_amount: 0,
+            exemption_reason: 'Outside scope of VAT',
+          },
+        ],
+      })
+    );
+    expect(xml).toContain(
+      '<cbc:TaxExemptionReason>Outside scope of VAT</cbc:TaxExemptionReason>'
+    );
+  });
+
   it('emits prepaid amounts and leaves only the outstanding balance payable', () => {
     const xml = generatePeppolInvoiceXml(
       createInvoiceData({

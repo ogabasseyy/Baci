@@ -13,6 +13,10 @@ import {
   prerenderRuntimeEntry,
 } from './prerender-runtime-entry';
 import { localPreviewHost } from './preview-origin';
+import {
+  isDisallowedExperienceImport,
+  verifyAndCompileExperienceCssAndAssets,
+} from './storefront-compiler-bridge';
 
 const appRoot = path.resolve(import.meta.dirname, '../..');
 function packageInfo(filename: string): { name: string; version: string } {
@@ -27,6 +31,24 @@ function packageInfo(filename: string): { name: string; version: string } {
     }
   }
   throw new Error('Unowned package file');
+}
+function inferHostMerchantSlug(hostOrigin: string | undefined): string {
+  if (!hostOrigin) return '';
+  try {
+    const parsed = new URL(hostOrigin);
+    const parts = parsed.hostname.split('.');
+    const first = parts[0] ?? '';
+    if (
+      parts.length >= 3 &&
+      /^[a-z0-9][a-z0-9-]{0,99}$/.test(first) &&
+      !['www', 'preview', 'builder', 'mcp', 'api'].includes(first)
+    ) {
+      return first;
+    }
+  } catch {
+    // Validated separately by validateOrigin.
+  }
+  return '';
 }
 /** Compiler only. Never evaluate, import, SSR or run candidate modules here. */
 export async function bundleSource(
@@ -47,11 +69,27 @@ export async function bundleSource(
     ? productionOrigin(options.previewOrigin)
     : undefined;
   const manifest = parseExperienceManifest(input);
+  if (
+    manifest.files.some((f) =>
+      f.path.split('/').some((seg) => seg.startsWith('__baci_'))
+    )
+  ) {
+    throw new Error('Reserved runtime entry');
+  }
   for (const p of manifest.packages) {
     if (!(AUTHORED_PACKAGES as readonly string[]).includes(p.name))
       throw new Error('Unsupported package');
   }
-  const files = new Map(manifest.files.map((f) => [f.path, f.content]));
+  const { normalizedCssByPath, tailwindCss } =
+    await verifyAndCompileExperienceCssAndAssets(manifest);
+  const files = new Map(
+    manifest.files.map((f) => [
+      f.path,
+      normalizedCssByPath.get(f.path) ?? f.content,
+    ])
+  );
+  const generatedEntries = new Set<string>();
+  const hostSlug = inferHostMerchantSlug(options.hostOrigin);
   let entry = manifest.entry;
   if (options.renderMode && options.mountComponent)
     throw Error('Conflicting runtime entries');
@@ -61,14 +99,16 @@ export async function bundleSource(
         ? '__baci_prerender__.tsx'
         : '__baci_hydrate__.tsx';
     if (files.has(entry)) throw Error('Reserved runtime entry');
+    generatedEntries.add(entry);
     files.set(
       entry,
       options.renderMode === 'prerender'
-        ? prerenderRuntimeEntry(manifest.entry)
+        ? prerenderRuntimeEntry(manifest.entry, hostSlug)
         : hydrationRuntimeEntry(
             manifest.entry,
             validateOrigin(options.hostOrigin ?? 'http://127.0.0.1:4100'),
-            previewOrigin
+            previewOrigin,
+            hostSlug
           )
     );
   }
@@ -78,9 +118,10 @@ export async function bundleSource(
     );
     entry = '__baci_runtime__.tsx';
     if (files.has(entry)) throw Error('Reserved runtime entry');
+    generatedEntries.add(entry);
     files.set(
       entry,
-      `import {useState,useEffect,useLayoutEffect} from 'react';import {createRoot} from 'react-dom/client';import {connectExperience,CommerceProvider} from '@baci/experience-sdk';import Experience from './${manifest.entry}';const root=document.getElementById('root');root.inert=true;const bridge=connectExperience(${JSON.stringify(hostOrigin)},${JSON.stringify({ readiness: 'react-commit/v1', ...(previewOrigin ? { previewOrigin } : {}) })});let renderFailed=false;function failRender(){renderFailed=true;root.inert=true;document.documentElement.dataset.baciHydration='failed';bridge.failRenderCommit()}function Runtime(){const[data,setData]=useState(null);const[bridgeReady,setBridgeReady]=useState(false);useEffect(()=>{let active=true;bridge.ready.then(value=>{if(active){setData(value);setBridgeReady(true)}});const off=bridge.onBootstrap(value=>{if(active){setData(value);setBridgeReady(true)}});const offRoute=bridge.onRoute(route=>{if(active)setData(current=>({...current,route}))});return()=>{active=false;off();offRoute()}},[]);useLayoutEffect(()=>{if(!bridgeReady||!data||renderFailed)return;if(bridge.acknowledgeRenderCommit(data.route.epoch)){root.inert=false;document.documentElement.dataset.baciHydration='ready'}},[data,bridgeReady]);if(!data)return null;return <CommerceProvider commerce={bridge.commerce} assets={data.assets??{}}><Experience route={data.route} catalog={data.catalog}/></CommerceProvider>}createRoot(root,{onRecoverableError:failRender,onUncaughtError:failRender}).render(<Runtime/>);`
+      `import {useState,useEffect,useLayoutEffect} from 'react';import {createRoot} from 'react-dom/client';import {connectExperience,CommerceProvider} from '@baci/experience-sdk';import Experience from './${manifest.entry}';const root=document.getElementById('root');root.inert=true;const bridge=connectExperience(${JSON.stringify(hostOrigin)},${JSON.stringify({ readiness: 'react-commit/v1', ...(previewOrigin ? { previewOrigin } : {}) })});let renderFailed=false;function failRender(){renderFailed=true;root.inert=true;document.documentElement.dataset.baciHydration='failed';bridge.failRenderCommit()}function Runtime(){const[data,setData]=useState(null);const[bridgeReady,setBridgeReady]=useState(false);useEffect(()=>{let active=true;bridge.ready.then(value=>{if(active){setData(value);setBridgeReady(true)}});const off=bridge.onBootstrap(value=>{if(active){setData(value);setBridgeReady(true)}});const offRoute=bridge.onRoute(route=>{if(active)setData(current=>({...current,route}))});return()=>{active=false;off();offRoute()}},[]);useLayoutEffect(()=>{if(!bridgeReady||!data||renderFailed)return;if(bridge.acknowledgeRenderCommit(data.route.epoch)){root.inert=false;document.documentElement.dataset.baciHydration='ready'}},[data,bridgeReady]);if(!data)return null;return <CommerceProvider commerce={bridge.commerce} assets={data.assets??{}}><Experience route={data.route} catalog={data.catalog} merchantSlug={data.merchantSlug||${JSON.stringify(hostSlug)}}/></CommerceProvider>}createRoot(root,{onRecoverableError:failRender,onUncaughtError:failRender}).render(<Runtime/>);`
     );
   }
   const packageNames = new Set(manifest.packages.map((p) => p.name));
@@ -110,6 +151,15 @@ export async function bundleSource(
             if (args.pluginData?.platformResolution) return;
             if (args.kind === 'entry-point')
               return { path: args.path, namespace: 'source' };
+            if (
+              args.kind !== 'url-token' &&
+              isDisallowedExperienceImport(
+                args.path,
+                args.namespace === 'source' &&
+                  !generatedEntries.has(args.importer)
+              )
+            )
+              throw new Error('Prohibited runtime import');
             if (args.namespace === 'source' && args.path.startsWith('.')) {
               const base = path.posix.normalize(
                 path.posix.join(path.posix.dirname(args.importer), args.path)
@@ -162,6 +212,8 @@ export async function bundleSource(
             const ext = path.posix.extname(args.path).slice(1);
             if (!['tsx', 'ts', 'jsx', 'js', 'css'].includes(ext))
               throw new Error('Unsupported source file');
+            if (ext === 'css' && tailwindCss !== null)
+              return { contents: '', loader: 'js', resolveDir: appRoot };
             return {
               contents,
               loader: ext as 'tsx' | 'ts' | 'jsx' | 'js' | 'css',
@@ -181,7 +233,9 @@ export async function bundleSource(
   const javascript =
     result.outputFiles.find((f) => f.path.endsWith('.js'))?.text ?? '';
   const css =
-    result.outputFiles.find((f) => f.path.endsWith('.css'))?.text ?? '';
+    tailwindCss ??
+    result.outputFiles.find((f) => f.path.endsWith('.css'))?.text ??
+    '';
   if (!javascript || Buffer.byteLength(javascript + css) > 16 * 1024 * 1024)
     throw new Error('Invalid compiled output budget');
   return {

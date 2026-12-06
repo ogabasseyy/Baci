@@ -7,8 +7,8 @@ import {
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
   type ChatAutoReply,
 } from '@/schemas/chat-auto-reply';
-import { CHAT_SANTA_OFFERS_KEY } from '@/schemas/chat-santa-offer';
 import type { ChatWebhookMessageCreated } from '@/schemas/chat-webhook';
+import { buildAssistantReplyAttributes } from './build-assistant-reply-attributes';
 import {
   getConversationSnapshot,
   postAssistantMessage,
@@ -35,7 +35,6 @@ import {
   normalizeChatEventText,
 } from './chat-event-intake';
 import { alertMerchantOfHandover } from './chat-handover-alert';
-
 import { prepareChatwootProductCards } from './prepare-product-cards';
 
 const HANDOVER_MESSAGE =
@@ -49,6 +48,7 @@ export type ChatAutoReplyOutcome =
 
 const HISTORY_DEADLINE_MS = 6_000;
 const WORK_DEADLINE_MS = 30_000;
+const LATEST_MESSAGE_RESERVE_MS = 2_000;
 // The merchant alert starts at the queue move and runs alongside the customer
 // message and the labels, so this only bounds what is left of it afterwards: a
 // hung alert must not hold the webhook run (and invite a redelivery).
@@ -179,6 +179,8 @@ export async function runChatAutoReply(
   const question = (event.content ?? '')
     .trim()
     .slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH);
+  const generationDeadline =
+    Date.now() + WORK_DEADLINE_MS - LATEST_MESSAGE_RESERVE_MS;
   const work = await withDeadline(
     (async () => {
       const history = await withDeadline(
@@ -191,6 +193,7 @@ export async function runChatAutoReply(
         conversationId,
         question,
         history,
+        deadlineMs: generationDeadline,
       });
       const latest = await isLatestChatMessage(
         binding,
@@ -202,19 +205,15 @@ export async function runChatAutoReply(
     WORK_DEADLINE_MS,
     null
   );
-  if (!work) {
-    return handOver(binding, event, 'the assistant took too long');
-  }
+  if (!work) return handOver(binding, event, 'the assistant took too long');
   const { generated: result, latest } = work;
   // A later customer message has its own run; skip if superseded.
   if (latest === false) return 'skipped';
   // If history could not be read, hand over rather than leaving them pending.
-  if (latest === null) {
+  if (latest === null)
     return handOver(binding, event, 'the chat could not be read');
-  }
-  if (!result.ok) {
+  if (!result.ok)
     return handOver(binding, event, 'the assistant was unavailable');
-  }
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);
 
@@ -223,17 +222,17 @@ export async function runChatAutoReply(
   const sent = await postAssistantMessage(binding, {
     conversationId,
     content: result.reply.reply,
-    ...(result.santaOffers?.length
-      ? { contentAttributes: { [CHAT_SANTA_OFFERS_KEY]: result.santaOffers } }
-      : {}),
-    ...(result.checkoutName
-      ? { checkoutName: { for_message_id: event.id, ...result.checkoutName } }
-      : {}),
-    ...(result.suggestions?.length
-      ? {
-          followUps: { for_message_id: event.id, actions: result.suggestions },
-        }
-      : {}),
+    contentAttributes: buildAssistantReplyAttributes(result),
+    checkoutName: result.checkoutName
+      ? { for_message_id: event.id, ...result.checkoutName }
+      : undefined,
+    followUps: result.suggestions?.length
+      ? { for_message_id: event.id, actions: result.suggestions }
+      : undefined,
+    specHighlights: result.specHighlights?.length
+      ? result.specHighlights
+      : undefined,
+    deliveryQuote: result.deliveryQuote,
   });
   // A rejected reply (an expired bot credential, say) must not leave the
   // customer pending with nobody queued: a person takes it from here.
@@ -249,10 +248,12 @@ export async function runChatAutoReply(
       const cardSent = await postAssistantMessage(binding, {
         conversationId,
         content: cards.map((card) => card.name).join(', '),
+        contentAttributes: { ekaette_shopping_state: result.shoppingState },
         cards,
-        ...(result.cartAction
-          ? { cartAction: { for_message_id: event.id, ...result.cartAction } }
-          : {}),
+        cartAction: result.cartAction
+          ? { for_message_id: event.id, ...result.cartAction }
+          : undefined,
+        comparisonCard: result.comparisonCard,
       });
       if (!cardSent) {
         return handOver(binding, event, 'the product cards could not be sent');

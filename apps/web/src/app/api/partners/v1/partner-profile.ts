@@ -34,6 +34,7 @@ export type PartnerProfile = {
     carrier: 'GIGL';
     validityMs: number;
     settlementBasis: 'base_plus_delivery' | null;
+    shipOnCredit?: boolean;
   };
 };
 

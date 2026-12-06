@@ -9,6 +9,10 @@ import {
   type WorkerStorefrontManifest,
 } from '../schemas/worker-manifest';
 import {
+  assertTrustedBridgeOverlaySource,
+  buildDeclaredAssetsMap,
+} from './bridge-entry-overlay';
+import {
   COMPILER_ROOT,
   createClosedStorefrontGraphPlugin,
   StorefrontCompilerError,
@@ -29,7 +33,6 @@ import {
 } from './worker-runtime-template';
 
 export { StorefrontCompilerError };
-
 export interface CompiledStorefrontRelease {
   buildDigest: string;
   sourceDigest: string;
@@ -37,30 +40,27 @@ export interface CompiledStorefrontRelease {
   clientCode: string;
   cssCode: string;
   assets: { clientAssetPath: string; cssAssetPath: string };
-  metrics: {
-    workerRawBytes: number;
-    workerGzipBytes: number;
-    clientRawBytes: number;
-    clientGzipBytes: number;
-    cssRawBytes: number;
-    cssGzipBytes: number;
-  };
-  /** Enforced zero-binding contract so User Workers cannot bypass Outbound Worker. */
+  metrics: Record<
+    | 'workerRawBytes'
+    | 'workerGzipBytes'
+    | 'clientRawBytes'
+    | 'clientGzipBytes'
+    | 'cssRawBytes'
+    | 'cssGzipBytes',
+    number
+  >;
   bindings: readonly [];
   cspGovernance: CspGovernanceSummary;
 }
-
-/**
- * Compiles a merchant storefront manifest into an isolated Worker + client release.
- *
- * Security is enforced by architectural origin separation and capability boundaries rather than in-realm JS monkey-patching:
- * 1. Closed-graph esbuild + Tailwind v4 resolution (pinned package allowlist, virtual files, declared assets).
- * 2. Zero-binding V8 isolate (`bindings: []`) + Outbound Worker (`merchant_id` bound from dispatch params) + runtime SSR try/catch fallback.
- * 3. Browser origin & CSP isolation: `composable` releases enforce an opaque `null` origin via `<iframe sandbox="allow-scripts">` and HTTP `CSP: sandbox allow-scripts`; `full-code` releases execute exclusively on dedicated cookieless, storage-isolated edge origins (`https://<merchantSlug>.mybaci.store` or `https://<preview>.baci-preview.com`, never `*.usebaci.com` or Next.js app hosts), governed by HTTP CSP (`script-src 'self'`, `connect-src`, `webrtc 'block'`, `worker-src 'none'`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`, `frame-src 'none'`) and fail-closed Navigation API routing.
- */
 export async function compileStorefrontWorker(
-  rawInput: unknown
+  rawInput: unknown,
+  options?: {
+    entryOverlaySource?: string;
+    assetIdAliases?: Readonly<Record<string, string>>;
+  }
 ): Promise<CompiledStorefrontRelease> {
+  if (options?.entryOverlaySource !== undefined)
+    assertTrustedBridgeOverlaySource(options.entryOverlaySource);
   let manifest: WorkerStorefrontManifest;
   try {
     manifest = parseWorkerStorefrontManifest(rawInput);
@@ -70,7 +70,6 @@ export async function compileStorefrontWorker(
       error instanceof Error ? error.message : 'Invalid storefront manifest'
     );
   }
-
   const cspGovernance = summarizeCspGovernance(manifest.cspAllowlist);
   if (cspGovernance.unvettedOrigins.length > 0) {
     throw new StorefrontCompilerError(
@@ -78,34 +77,35 @@ export async function compileStorefrontWorker(
       `Unvetted CSP origins denied: ${cspGovernance.unvettedOrigins.join(', ')}`
     );
   }
-
   let compiledCss: Awaited<ReturnType<typeof compileStorefrontTailwindCss>>;
   try {
     compiledCss = await compileStorefrontTailwindCss(manifest);
   } catch (error) {
     if (error instanceof StorefrontCompilerError) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    const code = message.includes('exceeds')
-      ? 'BUDGET_EXCEEDED'
-      : 'GRAPH_ESCAPE_BLOCKED';
-    throw new StorefrontCompilerError(code, message);
+    throw new StorefrontCompilerError(
+      message.includes('exceeds') ? 'BUDGET_EXCEEDED' : 'GRAPH_ESCAPE_BLOCKED',
+      message
+    );
   }
-  const declaredPackages = new Set<string>(['react', 'react-dom']);
-  for (const pkg of manifest.packages) {
-    if ((ALLOWED_STOREFRONT_PACKAGES as readonly string[]).includes(pkg.name)) {
-      declaredPackages.add(pkg.name);
-    }
-  }
+  const declaredPackages = new Set<string>([
+    'react',
+    'react-dom',
+    ...(options?.entryOverlaySource ? ['@baci/experience-sdk'] : []),
+    ...manifest.packages
+      .map((pkg) => pkg.name)
+      .filter((n) =>
+        (ALLOWED_STOREFRONT_PACKAGES as readonly string[]).includes(n)
+      ),
+  ]);
   const declaredAssetIds = new Set(manifest.assets.map((a) => a.assetId));
-  const assetsMap = Object.fromEntries(
-    manifest.assets.map((a) => [a.assetId, `/assets/${a.assetId}`])
+  const assetsMap = buildDeclaredAssetsMap(
+    declaredAssetIds,
+    options?.assetIdAliases
   );
   const canonicalHostOrigin =
     manifest.hostOrigin ??
-    (manifest.mode === 'full-code'
-      ? `https://${manifest.merchantSlug}.mybaci.store`
-      : `https://${manifest.merchantSlug}.usebaci.com`);
-
+    `https://${manifest.merchantSlug}.${manifest.mode === 'full-code' ? 'mybaci.store' : 'usebaci.com'}`;
   const clientVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])
   );
@@ -119,11 +119,16 @@ export async function compileStorefrontWorker(
       targetRuntime: 'client',
     })
   );
+  const runtimeAppEntry = options?.entryOverlaySource
+    ? '__baci_bridge_entry__.tsx'
+    : PREBUNDLE_VIRTUAL_ENTRY;
+  if (options?.entryOverlaySource)
+    clientVirtualFiles.set(runtimeAppEntry, options.entryOverlaySource);
   const clientEntryName = '__baci_client_entry__.tsx';
   clientVirtualFiles.set(
     clientEntryName,
     buildClientHydrationEntrySource(
-      PREBUNDLE_VIRTUAL_ENTRY,
+      runtimeAppEntry,
       assetsMap,
       manifest.routes,
       manifest.previewOrigin,
@@ -132,20 +137,35 @@ export async function compileStorefrontWorker(
       manifest.merchantSlug
     )
   );
-
-  let clientBuild: Awaited<ReturnType<typeof build>>;
-  try {
-    clientBuild = await build({
+  const runBundle = async (
+    bundleOpts: Parameters<typeof build>[0],
+    fallbackMsg: string
+  ) => {
+    try {
+      return await build(bundleOpts);
+    } catch (error) {
+      if (error instanceof StorefrontCompilerError) throw error;
+      throw new StorefrontCompilerError(
+        'GRAPH_ESCAPE_BLOCKED',
+        error instanceof Error ? error.message : fallbackMsg
+      );
+    }
+  };
+  const sharedBuildOpts = {
+    absWorkingDir: COMPILER_ROOT,
+    bundle: true,
+    jsx: 'automatic' as const,
+    write: false,
+    minify: true,
+    logLevel: 'silent' as const,
+    define: { 'process.env.NODE_ENV': '"production"' },
+  };
+  const clientBuild = await runBundle(
+    {
+      ...sharedBuildOpts,
       entryPoints: [clientEntryName],
-      absWorkingDir: COMPILER_ROOT,
-      bundle: true,
       platform: 'browser',
       format: 'iife',
-      jsx: 'automatic',
-      write: false,
-      minify: true,
-      logLevel: 'silent',
-      define: { 'process.env.NODE_ENV': '"production"' },
       plugins: [
         createClosedStorefrontGraphPlugin({
           virtualFiles: clientVirtualFiles,
@@ -153,15 +173,9 @@ export async function compileStorefrontWorker(
           declaredAssetIds,
         }),
       ],
-    });
-  } catch (error) {
-    if (error instanceof StorefrontCompilerError) throw error;
-    throw new StorefrontCompilerError(
-      'GRAPH_ESCAPE_BLOCKED',
-      error instanceof Error ? error.message : 'Client bundle failed'
-    );
-  }
-
+    },
+    'Client bundle failed'
+  );
   const clientCode = clientBuild.outputFiles?.[0]?.text ?? '';
   const clientRawBytes = Buffer.byteLength(clientCode, 'utf8');
   const clientGzipBytes = gzipSync(Buffer.from(clientCode, 'utf8')).byteLength;
@@ -174,48 +188,41 @@ export async function compileStorefrontWorker(
       `Client JS bundle (${clientGzipBytes} gzipped bytes) exceeds 150 KiB budget`
     );
   }
-
-  const clientHash = sha256Hex([clientCode]).slice(0, 12);
-  const clientAssetPath = `/_baci/assets/client.${clientHash}.js`;
-
+  const clientAssetPath = `/_baci/assets/client.${sha256Hex([clientCode]).slice(0, 12)}.js`;
   const workerVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])
   );
-  const workerPrebundledSource = await prebundleMerchantEntrySource({
-    entry: manifest.entry,
-    virtualFiles: workerVirtualFiles,
-    declaredPackages,
-    declaredAssetIds,
-    targetRuntime: 'worker',
-  });
-  workerVirtualFiles.set(PREBUNDLE_VIRTUAL_ENTRY, workerPrebundledSource);
-
+  workerVirtualFiles.set(
+    PREBUNDLE_VIRTUAL_ENTRY,
+    await prebundleMerchantEntrySource({
+      entry: manifest.entry,
+      virtualFiles: workerVirtualFiles,
+      declaredPackages,
+      declaredAssetIds,
+      targetRuntime: 'worker',
+    })
+  );
+  if (options?.entryOverlaySource)
+    workerVirtualFiles.set(runtimeAppEntry, options.entryOverlaySource);
   const cssPathPlaceholder = '/_baci/assets/styles.__CSSHASH12_.css';
   const workerEntryName = '__baci_worker_entry__.tsx';
   workerVirtualFiles.set(
     workerEntryName,
     buildWorkerSsrEntrySource({
-      manifest: { ...manifest, entry: PREBUNDLE_VIRTUAL_ENTRY },
+      manifest: { ...manifest, entry: runtimeAppEntry },
       cssAssetPath: cssPathPlaceholder,
       clientAssetPath,
+      assetsMap,
     })
   );
-
-  let workerBuild: Awaited<ReturnType<typeof build>>;
-  try {
-    workerBuild = await build({
+  const workerBuild = await runBundle(
+    {
+      ...sharedBuildOpts,
       entryPoints: [workerEntryName],
-      absWorkingDir: COMPILER_ROOT,
-      bundle: true,
       platform: 'neutral',
       format: 'esm',
       conditions: ['workerd', 'worker', 'browser', 'import'],
       mainFields: ['browser', 'module', 'main'],
-      jsx: 'automatic',
-      write: false,
-      minify: true,
-      logLevel: 'silent',
-      define: { 'process.env.NODE_ENV': '"production"' },
       plugins: [
         createClosedStorefrontGraphPlugin({
           virtualFiles: workerVirtualFiles,
@@ -223,22 +230,22 @@ export async function compileStorefrontWorker(
           declaredAssetIds,
         }),
       ],
-    });
-  } catch (error) {
-    if (error instanceof StorefrontCompilerError) throw error;
-    throw new StorefrontCompilerError(
-      'GRAPH_ESCAPE_BLOCKED',
-      error instanceof Error ? error.message : 'Worker bundle failed'
-    );
-  }
+    },
+    'Worker bundle failed'
+  );
 
   const workerTemplateCode = workerBuild.outputFiles?.[0]?.text ?? '';
   const sourceDigest = computeManifestSourceDigest(manifest);
+  const cssTemplate = rewriteCssDeclaredAssetUrls(
+    compiledCss.css,
+    `/published/${manifest.merchantSlug}/__BACI_BUILD_DIGEST__`,
+    declaredAssetIds
+  );
   const buildDigest = sha256Hex([
     sourceDigest,
     workerTemplateCode,
     clientCode,
-    compiledCss.css,
+    cssTemplate,
   ]);
   const cssCode = rewriteCssDeclaredAssetUrls(
     compiledCss.css,
@@ -250,14 +257,12 @@ export async function compileStorefrontWorker(
   if (
     cssRawBytes > WORKER_COMPILER_LIMITS.maxCssRawBytes ||
     cssGzipBytes > WORKER_COMPILER_LIMITS.maxCssGzipBytes
-  ) {
+  )
     throw new StorefrontCompilerError(
       'BUDGET_EXCEEDED',
       `Compiled CSS (${cssRawBytes} raw / ${cssGzipBytes} gzipped bytes) exceeds stylesheet budget`
     );
-  }
-  const cssHash = sha256Hex([cssCode]).slice(0, 12);
-  const cssAssetPath = `/_baci/assets/styles.${cssHash}.css`;
+  const cssAssetPath = `/_baci/assets/styles.${sha256Hex([cssCode]).slice(0, 12)}.css`;
   const workerCode = workerTemplateCode.replaceAll(
     cssPathPlaceholder,
     cssAssetPath
@@ -267,13 +272,11 @@ export async function compileStorefrontWorker(
   if (
     !workerCode ||
     workerGzipBytes > WORKER_COMPILER_LIMITS.maxWorkerGzipBytes
-  ) {
+  )
     throw new StorefrontCompilerError(
       'BUDGET_EXCEEDED',
       `Worker SSR bundle (${workerGzipBytes} gzipped bytes) exceeds 1 MiB budget`
     );
-  }
-
   return {
     buildDigest,
     sourceDigest,
@@ -290,6 +293,6 @@ export async function compileStorefrontWorker(
       cssGzipBytes,
     },
     bindings: [],
-    cspGovernance: summarizeCspGovernance(manifest.cspAllowlist),
+    cspGovernance,
   };
 }

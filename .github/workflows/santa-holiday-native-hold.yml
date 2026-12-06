@@ -1,0 +1,235 @@
+name: Verify Santa holiday native release hold
+
+# The #4682 store-job hold applies to the automatic main-branch squash push.
+# A later release tag or workflow dispatch is a separate operator release
+# request and retains the normal build behavior, even when it selects this SHA.
+on:
+  workflow_call:
+
+jobs:
+  verify:
+    name: Verify the exact #4682 native hold
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Verify the approved squash and its changed files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SANTA_HOLIDAY_NATIVE_HOLD_APPROVAL: ${{ vars.SANTA_HOLIDAY_NATIVE_HOLD_APPROVAL }}
+        run: |
+          set -euo pipefail
+          subject='feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          zero_sha='0000000000000000000000000000000000000000'
+          if [[ ! "${SANTA_HOLIDAY_NATIVE_HOLD_APPROVAL:-}" =~ ^4682:([0-9a-f]{40}):([0-9a-f]{40})$ ]]; then
+            echo '::error::SANTA_HOLIDAY_NATIVE_HOLD_APPROVAL must pin #4682, its reviewed head, and its reviewed main base.'
+            exit 1
+          fi
+          reviewed_head="${BASH_REMATCH[1]}"
+          approved_base="${BASH_REMATCH[2]}"
+          if [[ "$reviewed_head" == "$zero_sha" || "$approved_base" == "$zero_sha" ||
+                "$reviewed_head" == "$approved_base" ]]; then
+            echo '::error::The #4682 approval must contain distinct nonzero head and base SHAs.'
+            exit 1
+          fi
+
+          # The trusted push prev-ref pins the reviewed base even when the
+          # merged PR response reports a later main tip in base.sha.
+          if [[ "${GITHUB_EVENT_NAME:-}" != push || "${GITHUB_REF:-}" != refs/heads/main ||
+                ! "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ || "$GITHUB_SHA" == "$zero_sha" ||
+                "$GITHUB_SHA" == "$approved_base" || "$GITHUB_SHA" == "$reviewed_head" ]] ||
+            ! jq -se --arg base "$approved_base" --arg merge "$GITHUB_SHA" --arg subject "$subject" '
+              length == 1 and (.[0] |
+                .ref == "refs/heads/main" and .before == $base and .after == $merge
+                and .created == false and .deleted == false and .forced == false
+                and (.commits | type == "array" and length == 1)
+                and (.commits[0] | type == "object" and .id == $merge
+                  and (.message | type == "string" and (split("\n")[0] == $subject)))
+                and (.head_commit == null or (
+                  (.head_commit | type == "object")
+                  and .head_commit.id == $merge
+                  and .head_commit.message == .commits[0].message
+                ))
+              )
+            ' "$GITHUB_EVENT_PATH" >/dev/null 2>&1; then
+            echo '::error::Expected one #4682 squash push to main with the exact subject and reviewed parent.'
+            exit 1
+          fi
+
+          # A main push can arrive before GitHub exposes the merged PR.
+          pull_endpoint="repos/$GITHUB_REPOSITORY/pulls/4682"
+          changed_files=''
+          for attempt in 1 2 3; do
+            if receipt="$(timeout 10s gh api "$pull_endpoint" 2>/dev/null)" &&
+              changed_files="$(jq -ser --arg merge "$GITHUB_SHA" --arg head "$reviewed_head" '
+                select(length == 1) | .[0]
+                | select(.number == 4682 and .merged == true and .base.ref == "main"
+                    and .merge_commit_sha == $merge and .head.sha == $head)
+                | .changed_files | select(type == "number" and . > 0 and . <= 102 and . == floor)
+              ' <<<"$receipt" 2>/dev/null)"; then
+              break
+            fi
+            changed_files=''
+            if [[ "$attempt" != 3 ]]; then sleep 2; fi
+          done
+          if [[ -z "$changed_files" ]]; then
+            echo '::error::GitHub did not confirm the approved merged #4682 head and changed-file count.'
+            exit 1
+          fi
+
+          # The PR file list describes the reviewed branch. The Git trees
+          # independently prove that the actual squash has that same content.
+          get_commit_tree() {
+            local sha="$1" parent="$2" commit
+            commit="$(timeout 10s gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" 2>/dev/null)" || return 1
+            jq -ser --arg sha "$sha" --arg parent "$parent" --arg zero "$zero_sha" '
+              select(length == 1) | .[0]
+              | select(.sha == $sha and ($parent == "" or (
+                  .parents | type == "array" and length == 1 and .[0].sha == $parent
+                )))
+              | .tree.sha
+              | select(type == "string" and test("\\A[0-9a-f]{40}\\z") and . != $zero)
+            ' <<<"$commit" 2>/dev/null
+          }
+          if ! squash_tree="$(get_commit_tree "$GITHUB_SHA" "$approved_base")" ||
+            ! reviewed_tree="$(get_commit_tree "$reviewed_head" "")" ||
+            [[ "$squash_tree" != "$reviewed_tree" ]]; then
+            echo '::error::Could not confirm the #4682 squash has the reviewed Git tree and approved sole parent.'
+            exit 1
+          fi
+
+          allowed_files="$(cat <<'FILES'
+          .github/scripts/admin-native-release-gate-workflow.test.mjs
+          .github/scripts/santa-holiday-native-hold-verifier.test.mjs
+          .github/scripts/storefront-release-gate-santa-classifier.test.mjs
+          .github/scripts/storefront-release-gate-santa-holiday-callers.test.mjs
+          .github/scripts/storefront-release-gate-steps.mjs
+          .github/scripts/vps-build-resource-queue.test.mjs
+          .github/workflows/android-release.yml
+          .github/workflows/android-storefront-release.yml
+          .github/workflows/ci.yml
+          .github/workflows/ios-release.yml
+          .github/workflows/ios-storefront-release.yml
+          .github/workflows/santa-holiday-native-hold.yml
+          apps/mobile-admin/__tests__/config/fastlane-catch-up-workflow.test.ts
+          apps/mobile-storefront/__tests__/app/route-shell-safety.test-utils.ts
+          apps/mobile-storefront/__tests__/app/route-tree-safety.test.ts
+          apps/mobile-storefront/__tests__/app/santa.test.tsx
+          apps/mobile-storefront/app/santa.tsx
+          apps/mobile-storefront/app/wallet/savings/santa.tsx
+          apps/mobile-storefront/components/chat/ChatConversation.test.tsx
+          apps/mobile-storefront/components/chat/ChatConversation.tsx
+          apps/mobile-storefront/components/chat/ChatWidget.route.test.tsx
+          apps/mobile-storefront/components/chat/ChatWidget.test.tsx
+          apps/mobile-storefront/components/chat/ChatWidget.tsx
+          apps/mobile-storefront/components/chat/types.ts
+          apps/mobile-storefront/components/chat/use-chat.ts
+          apps/mobile-storefront/components/chat/use-chat.wish-window.test.ts
+          apps/mobile-storefront/components/home/HomeFeedList.tsx
+          apps/mobile-storefront/components/home/HomeSantaBanners.test.tsx
+          apps/mobile-storefront/components/home/HomeSantaBanners.tsx
+          apps/mobile-storefront/components/wallet/savings/SantaSavingsGuestDetails.test.tsx
+          apps/mobile-storefront/components/wallet/savings/SantaSavingsGuestDetails.tsx
+          apps/mobile-storefront/components/wallet/savings/SantaSavingsScreen.entry.test.tsx
+          apps/mobile-storefront/components/wallet/savings/SantaSavingsScreen.guest.test.tsx
+          apps/mobile-storefront/components/wallet/savings/SantaSavingsScreen.tsx
+          apps/mobile-storefront/hooks/use-santa-holiday.test.ts
+          apps/mobile-storefront/hooks/use-santa-holiday.ts
+          apps/mobile-storefront/stores/ui-store.ts
+          apps/web/public/campaigns/santa-savings-illustration.webp
+          apps/web/src/ai/chat-auto-reply.santa.test.ts
+          apps/web/src/app/(storefront)/[slug]/black-friday/page.test.ts
+          apps/web/src/app/(storefront)/[slug]/black-friday/page.tsx
+          apps/web/src/app/(storefront)/[slug]/santa-savings/page.test.tsx
+          apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx
+          apps/web/src/app/(storefront)/ogabassey/black-friday-countdown.test.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-black-friday-page.test.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-black-friday-page.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday-home-banners.module.css
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday-home-banners.test.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-holiday-home-banners.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-home-dynamic-content.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-details.test.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-details.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-enrollment.test.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-savings-enrollment.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-wish-info.test.tsx
+          apps/web/src/app/(storefront)/ogabassey/ogabassey-santa-wish-info.tsx
+          apps/web/src/app/(storefront)/storefront-chat.css
+          apps/web/src/app/(storefront)/storefront-theme-tokens.css
+          apps/web/src/app/api/chat/santa/route-campaign.test.ts
+          apps/web/src/app/api/chat/santa/route.test-support.ts
+          apps/web/src/app/api/chat/santa/route.test.ts
+          apps/web/src/app/api/chat/santa/route.ts
+          apps/web/src/components/storefront/chatwoot-widget.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/ChatWidget.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/DeferredChatWidget.test.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/DeferredChatWidget.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/chat-launcher-button.test.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/chat-launcher-button.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/holiday-chat-link.test.tsx
+          apps/web/src/components/storefront/ogabassey/components/chat/holiday-chat-link.tsx
+          apps/web/src/components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx
+          apps/web/src/components/storefront/ogabassey/subscribe-to-santa-holiday-clock.test.ts
+          apps/web/src/components/storefront/ogabassey/subscribe-to-santa-holiday-clock.ts
+          apps/web/src/components/storefront/ogabassey/use-santa-holiday-state.test.ts
+          apps/web/src/components/storefront/ogabassey/use-santa-holiday-state.ts
+          apps/web/src/components/storefront/santa-chat/chat-input.test.tsx
+          apps/web/src/components/storefront/santa-chat/chat-input.tsx
+          apps/web/src/components/storefront/santa-chat/santa-chat-dialog.tsx
+          apps/web/src/components/storefront/santa-chat/stream-santa-reply.test.ts
+          apps/web/src/components/storefront/santa-chat/stream-santa-reply.ts
+          apps/web/src/components/storefront/santa-chat/use-santa-chat.test.ts
+          apps/web/src/components/storefront/santa-chat/use-santa-chat.ts
+          apps/web/src/config/storefront-route-segments.ts
+          apps/web/src/lib/chatwoot/santa-cart-offer.test.ts
+          apps/web/src/lib/chatwoot/santa-cart-offer.ts
+          apps/web/src/lib/chatwoot/santa-mode.test.ts
+          apps/web/src/lib/chatwoot/santa-mode.ts
+          apps/web/src/proxy-route-collision.test.ts
+          apps/web/tools/cost/create-storefront-edge-inventory-cli.test.ts
+          apps/web/tools/cost/storefront-edge-entrypoint-classifications.ts
+          apps/web/tools/cost/storefront-edge-inventory-snapshot.repository.test.ts
+          apps/web/tools/cost/storefront-edge-source-authority.test.ts
+          apps/web/tools/cost/validate-storefront-edge-inventory.squash-ancestry.test.ts
+          apps/web/tools/cost/validate-storefront-edge-inventory.test.ts
+          docs/superpowers/evidence/storefront-edge/task-1a-inventory.json
+          packages/shared/package.json
+          packages/shared/src/lib/santa-holiday-midnight.test.ts
+          packages/shared/src/lib/santa-holiday-midnight.ts
+          packages/shared/src/lib/santa-holiday.test.ts
+          packages/shared/src/lib/santa-holiday.ts
+          packages/shared/src/lib/santa-wish-window-notice.test.ts
+          packages/shared/src/lib/santa-wish-window-notice.ts
+          FILES
+          )"
+
+          # gh --slurp emits one JSON document containing the REST pages.
+          # The reviewed count fixes each page size before checking the full list.
+          if ! pages="$(timeout 25s gh api --paginate --slurp "$pull_endpoint/files?per_page=100" 2>/dev/null)" ||
+            ! jq -ne --argjson count "$changed_files" --arg allowed "$allowed_files" '
+              def shared_export_only:
+                .status == "modified" and .additions == 1 and .deletions == 0
+                and (.patch | type == "string" and (
+                  split("\n") | map(select(startswith("+") or startswith("-")))
+                  == ["+    \"./lib/santa-holiday\": \"./src/lib/santa-holiday.ts\","]
+                ));
+              def approved_file:
+                type == "object" and (.status | IN("added", "modified"))
+                and (has("previous_filename") | not)
+                and (.filename | IN($allowed | split("\n")[]))
+                and (if .filename == "packages/shared/package.json" then shared_export_only else true end);
+              input as $pages
+              | isempty(inputs) and ($pages | type == "array"
+                  and map(if type == "array" then length else null end)
+                    == (if $count > 100 then [100, $count - 100] else [$count] end))
+                and ([$pages[][]] | all(.[]; approved_file)
+                  and (map(.filename) | unique | length) == $count)
+            ' <<<"$pages" >/dev/null 2>&1; then
+            echo '::error::Could not confirm the complete approved #4682 file list.'
+            exit 1
+          fi
+          echo 'Verified the exact #4682 native release hold.'

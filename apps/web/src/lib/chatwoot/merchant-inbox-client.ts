@@ -16,11 +16,13 @@ import {
 } from './merchant-inbox-projection';
 import { PROVIDER_MESSAGE_PAGE_SIZE } from './merchant-inbox-provider-limits';
 import {
+  MERCHANT_INBOX_REQUEST_TIMEOUT_MS,
+  readMerchantInboxProvider,
+} from './merchant-inbox-provider-read';
+import {
   type MerchantInboxView,
   providerQueryForView,
 } from './merchant-inbox-views';
-
-const REQUEST_TIMEOUT_MS = 8_000;
 
 export type MerchantInboxFailure = {
   ok: false;
@@ -31,7 +33,7 @@ type ProviderResponse =
   | { ok: true; body: unknown }
   | { ok: false; status: number | null };
 
-export async function providerGet(
+export function providerGet(
   binding: MerchantInboxBinding,
   path: string,
   query?: Record<string, string>
@@ -43,32 +45,7 @@ export async function providerGet(
   for (const [key, value] of Object.entries(query ?? {})) {
     url.searchParams.set(key, value);
   }
-  try {
-    const response = await fetch(url, {
-      cache: 'no-store',
-      headers: {
-        accept: 'application/json',
-        api_access_token: binding.apiAccessToken,
-      },
-      redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      // Status only: never the token, URL query or response body.
-      console.error('[merchant-inbox] provider request failed', {
-        status: response.status,
-        path,
-      });
-      return { ok: false, status: response.status };
-    }
-    return { ok: true, body: await response.json() };
-  } catch {
-    console.error('[merchant-inbox] provider request failed', {
-      status: null,
-      path,
-    });
-    return { ok: false, status: null };
-  }
+  return readMerchantInboxProvider(url, path, binding.apiAccessToken);
 }
 
 export function failure(response: {
@@ -269,7 +246,7 @@ export async function sendMerchantInboxReply(
         private: false,
       }),
       redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(MERCHANT_INBOX_REQUEST_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, code: 'delivery_unknown' };

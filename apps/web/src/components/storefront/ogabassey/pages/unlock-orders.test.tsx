@@ -73,6 +73,15 @@ describe('OgabasseyUnlockOrders', () => {
     );
   });
 
+  it('reports an unavailable history when the request fails', async () => {
+    mocks.list.mockRejectedValue(new Error('Network unavailable'));
+    render(<OgabasseyUnlockOrders />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unlock order history is temporarily unavailable.'
+    );
+  });
+
   it('explains when there are no unlock orders', async () => {
     mocks.list.mockResolvedValue([]);
     render(<OgabasseyUnlockOrders />);

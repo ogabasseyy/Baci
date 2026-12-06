@@ -69,9 +69,18 @@ function resolveAppVersion(environment = process.env) {
   return rawAppVersion;
 }
 
+function storeVersionMatchesBuildNumber(version, buildNumber) {
+  return (
+    /^\d+\.\d+\.\d+$/.test(version ?? '') &&
+    /^[1-9][0-9]*$/.test(buildNumber ?? '') &&
+    version.endsWith(`.${buildNumber}`)
+  );
+}
+
 module.exports = {
   DEFAULT_APP_VERSION,
   resolveAndroidVersionCode,
   resolveAppVersion,
   resolveIosBuildNumber,
+  storeVersionMatchesBuildNumber,
 };

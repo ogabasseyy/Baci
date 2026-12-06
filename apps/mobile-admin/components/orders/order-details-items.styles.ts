@@ -7,10 +7,17 @@ export const orderDetailsItemsStyles = StyleSheet.create({
     marginBottom: 16,
     padding: 16,
   },
+  cardHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
   cardTitle: {
+    flexShrink: 1,
     fontSize: 18,
     fontWeight: '700',
-    marginBottom: 16,
   },
   divider: {
     height: 1,

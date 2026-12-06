@@ -67,6 +67,7 @@ export function buildChatMessages(
   model: string,
   options: {
     checkoutEnabled?: boolean;
+    cartCardsEnabled?: boolean;
     merchantName?: string;
     toolsEnabled?: boolean;
     currency?: CurrencyConfig;
@@ -80,10 +81,14 @@ export function buildChatMessages(
     currency
   );
 
+  const cartGuidance =
+    options.cartCardsEnabled === false
+      ? ' Ask shoppers to open the product page to add items. Never claim an item was added in chat.'
+      : '';
   return [
     {
       role: 'system' as const,
-      content: `${systemPrompt}
+      content: `${systemPrompt}${cartGuidance}
 
 You are currently powered by VPS-hosted ${model}.`,
     },

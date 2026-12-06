@@ -19,7 +19,7 @@ describe('useHomeSearchControls', () => {
     const onSearchOpen = jest.fn();
     const utils = renderHook(
       (props: { isFocused: boolean; onSearchOpen: () => void }) =>
-        useHomeSearchControls(props),
+        useHomeSearchControls({ ...props, useSearchComposer: false }),
       { initialProps: { isFocused, onSearchOpen } }
     );
     return { onSearchOpen, ...utils };
@@ -181,13 +181,12 @@ describe('useHomeSearchControls', () => {
     expect(mockRouterPush).toHaveBeenCalledTimes(2);
   });
 });
-it('opens the experimental composer once directly from the home search tap', () => {
+it('opens the bottom composer once directly from the home search tap by default', () => {
   mockRouterPush.mockClear();
   const { result } = renderHook(() =>
     useHomeSearchControls({
       isFocused: true,
       onSearchOpen: jest.fn(),
-      useSearchComposer: true,
     })
   );
   act(() => {

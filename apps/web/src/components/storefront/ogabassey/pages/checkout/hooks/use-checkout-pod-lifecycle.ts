@@ -1,6 +1,43 @@
 'use client';
 
+import type { PayOnDeliveryDestinationInput } from '@baci/shared/contracts';
 import { useRef } from 'react';
+
+export function resolvePodCheckoutDestination(
+  delivery: {
+    method: { selected?: string | null };
+    quotes?: {
+      selected?: {
+        provider?: string | null;
+        serviceTier?: string | null;
+      } | null;
+    };
+    address: {
+      isNewMode: boolean;
+      selectedId?: string | number | null;
+      addresses: readonly { id: string | number; state?: string | null }[];
+    };
+  },
+  formState: {
+    values: { newAddressState?: string | null };
+  },
+  merchantCountry: string
+): PayOnDeliveryDestinationInput {
+  const newState = formState.values.newAddressState;
+  const state = delivery.address.isNewMode
+    ? newState
+    : delivery.address.addresses.find((a) => a.id === delivery.address.selectedId)
+        ?.state || newState;
+  const isMerchantPickupQuote =
+    delivery.method.selected === 'pickup_station' &&
+    delivery.quotes?.selected?.provider === 'MERCHANT' &&
+    delivery.quotes?.selected?.serviceTier === 'pickup';
+  return {
+    deliveryMethod: isMerchantPickupQuote ? 'pickup' : delivery.method.selected,
+    country: merchantCountry,
+    state: state || undefined,
+  };
+}
 import type { CartItem } from '@/hooks/cart';
 import { sanitizeCartItems } from '@/lib/checkout/cart-entitlement-sanitizer';
 import { deriveCheckoutCartModel } from '../derive-checkout-cart-model';
@@ -58,6 +95,7 @@ export function useCheckoutPodLifecycle({
   checkoutCart,
   clearCart,
   currencyCode,
+  destination,
   discountAmount,
   merchantId,
   merchantSlug,
@@ -70,6 +108,7 @@ export function useCheckoutPodLifecycle({
   checkoutCart: CartItem[];
   clearCart: () => void;
   currencyCode: string;
+  destination?: PayOnDeliveryDestinationInput | null;
   discountAmount: number;
   merchantId?: string | null;
   merchantSlug?: string | null;
@@ -85,6 +124,7 @@ export function useCheckoutPodLifecycle({
     checkoutGroup: podScope.checkoutGroup,
     checkoutCart,
     discountAmount,
+    destination,
     merchantId,
     merchantSlug,
     podMasterEnabled,

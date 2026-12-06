@@ -2,6 +2,9 @@ import { normalizeVariantAttributes } from '@/lib/product-picker-variant-rows';
 import { getJoinedRecord } from '@/lib/supabase-utils';
 
 interface OrderItemRow {
+  assurance_fee?: number | null;
+  line_extension_amount?: number | null;
+  sellers_item_id?: string | null;
   offer_id?: string | null;
   product_offer_id?: string | null;
   offer_id_snapshot?: string | null;
@@ -66,6 +69,9 @@ export function mapOrderItems(items: OrderItemRow[] | null | undefined) {
       productCategory?.name ?? product?.category ?? undefined;
 
     return {
+      assurance_fee: item.assurance_fee ?? undefined,
+      line_extension_amount: item.line_extension_amount ?? undefined,
+      sellers_item_id: item.sellers_item_id ?? undefined,
       category: categoryName,
       category_slug: productCategory?.slug ?? undefined,
       condition: item.condition ?? undefined,

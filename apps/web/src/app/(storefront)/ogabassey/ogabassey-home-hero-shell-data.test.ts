@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 
 const mockGetCachedMerchant = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/cached-data', () => ({
   getCachedMerchant: (...args: unknown[]) => mockGetCachedMerchant(...args),
 }));
 
+const mockLoadLaunchRows = vi.hoisted(() => vi.fn());
+const mockSelectLaunchProducts = vi.hoisted(() => vi.fn());
 const mockLoadLaunchProducts = vi.hoisted(() => vi.fn());
 vi.mock('./ogabassey-home-launch-products', () => ({
+  loadOgabasseyLaunchRows: (...args: unknown[]) => mockLoadLaunchRows(...args),
+  selectOgabasseyLaunchProducts: (...args: unknown[]) =>
+    mockSelectLaunchProducts(...args),
   loadOgabasseyLaunchProducts: (...args: unknown[]) =>
     mockLoadLaunchProducts(...args),
 }));
@@ -71,6 +77,11 @@ describe('resolveOgabasseyHomeHeroShell', () => {
       slug: 'ogabassey',
     });
     mockLoadLaunchProducts.mockResolvedValue([{ id: 'p1' }]);
+    mockLoadLaunchRows.mockResolvedValue({
+      launchCandidateRows: [],
+      pinnedProductRows: [],
+    });
+    mockSelectLaunchProducts.mockReturnValue([{ id: 'p1' }]);
     mockBuildLaunchSlides.mockReturnValue([SLIDE]);
   });
 
@@ -81,6 +92,7 @@ describe('resolveOgabasseyHomeHeroShell', () => {
     expect(mockGetCachedMerchant).toHaveBeenCalledWith('ogabassey');
     // Hero prices format in the merchant's resolved currency (NGN for the
     // ogabassey merchant), keeping them consistent with the grid feed.
+    expect(mockSelectLaunchProducts).not.toHaveBeenCalled();
     expect(mockLoadLaunchProducts).toHaveBeenCalledWith(
       'merchant-1',
       expect.objectContaining({ code: 'NGN' })
@@ -94,6 +106,37 @@ describe('resolveOgabasseyHomeHeroShell', () => {
       merchantId: 'merchant-1',
       slides: [SLIDE],
     });
+  });
+
+  it('starts the known catalog read before the merchant resolves', async () => {
+    const resolveOgabasseyHomeHeroShell = await loadResolver();
+    const merchant = Promise.withResolvers<{
+      custom_domain: string;
+      id: string;
+      is_published: boolean;
+      payout_currency: string;
+      slug: string;
+    }>();
+    mockGetCachedMerchant.mockReturnValue(merchant.promise);
+
+    const shell = resolveOgabasseyHomeHeroShell();
+    expect(mockLoadLaunchRows).toHaveBeenCalledWith(OGABASSEY_MERCHANT_ID);
+    expect(mockSelectLaunchProducts).not.toHaveBeenCalled();
+    merchant.resolve({
+      custom_domain: 'ogabassey.com',
+      id: OGABASSEY_MERCHANT_ID,
+      is_published: true,
+      payout_currency: 'USD',
+      slug: 'ogabassey',
+    });
+
+    await expect(shell).resolves.toMatchObject({ slides: [SLIDE] });
+    expect(mockSelectLaunchProducts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currency: expect.objectContaining({ code: 'USD' }),
+      })
+    );
+    expect(mockLoadLaunchProducts).not.toHaveBeenCalled();
   });
 
   it('returns null when the merchant is missing', async () => {
@@ -115,12 +158,13 @@ describe('resolveOgabasseyHomeHeroShell', () => {
       status: 'unpublished',
     });
     expect(mockLoadLaunchProducts).not.toHaveBeenCalled();
+    expect(mockSelectLaunchProducts).not.toHaveBeenCalled();
   });
 
   it('returns an unpublished result when the merchant is unpublished', async () => {
     const resolveOgabasseyHomeHeroShell = await loadResolver();
     mockGetCachedMerchant.mockResolvedValue({
-      id: 'merchant-1',
+      id: OGABASSEY_MERCHANT_ID,
       is_published: false,
     });
 
@@ -128,6 +172,7 @@ describe('resolveOgabasseyHomeHeroShell', () => {
       status: 'unpublished',
     });
     expect(mockLoadLaunchProducts).not.toHaveBeenCalled();
+    expect(mockSelectLaunchProducts).not.toHaveBeenCalled();
   });
 
   it('keeps a published empty state when no launch slides can be built', async () => {

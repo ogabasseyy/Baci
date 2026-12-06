@@ -73,6 +73,7 @@ mobile_storefront:
   - '.npmrc'
   - 'pnpm-workspace.yaml'
 quiz_db:
+  - 'apps/quiz-room-prototype/**'
   - '.semgrepignore'
   - '.github/scripts/semgrep-sarif-pg-diagnostic.py'
   - '.github/scripts/semgrep-sarif-pg-diagnostic.test.py'

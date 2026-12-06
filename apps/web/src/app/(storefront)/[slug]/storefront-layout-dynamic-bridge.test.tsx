@@ -108,6 +108,7 @@ describe('StorefrontLayoutDynamicBridge', () => {
     mockResolveStorefrontLayoutTenant.mockResolvedValue({
       kind: 'ready',
       appearance: { mode: 'system', variant: 'ogabassey' },
+      isCanonicalHome: false,
       shellSnapshot,
     });
     mockResolveBridgeExperienceState.mockResolvedValue(experienceState);

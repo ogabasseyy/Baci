@@ -2,12 +2,14 @@ import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { router } from 'expo-router';
 import type React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrderDetailsScreenContent } from './OrderDetailsScreenContent';
 import { createController } from './OrderDetailsScreenContent.test-support';
 import { formatOrderDetailsDate } from './order-details.formatters';
 
 const auditTrailCardMock = vi.hoisted(() => vi.fn());
+const changeItemsMock = vi.hoisted(() => vi.fn());
+const merchantState = vi.hoisted(() => ({ id: 'merchant-1' as string | null }));
 
 vi.mock('expo-router', () => ({
   router: {
@@ -32,7 +34,9 @@ vi.mock('@react-native-vector-icons/ionicons', () => ({
 // OrderDetailsScreenContent reads the merchant for VAT-breakdown display.
 // Mock it so the real hook's native import graph never loads under vitest.
 vi.mock('@/hooks/useMerchant', () => ({
-  useMerchant: () => ({ merchant: { country: 'NG' } }),
+  useMerchant: () => ({
+    merchant: merchantState.id ? { country: 'NG', id: merchantState.id } : null,
+  }),
 }));
 
 vi.mock('react-native', async () =>
@@ -70,7 +74,14 @@ vi.mock('./OrderDetailsFooterBar', () => ({
   OrderDetailsFooterBar: () => null,
 }));
 vi.mock('./OrderDetailsItemsAndPaymentSection', () => ({
-  OrderDetailsItemsAndPaymentSection: () => null,
+  OrderDetailsItemsAndPaymentSection: ({
+    amendment,
+  }: {
+    amendment?: { deferWorkspace: boolean };
+  }) => {
+    if (amendment) changeItemsMock(amendment.deferWorkspace);
+    return null;
+  },
 }));
 vi.mock('./OrderDetailsOverviewSection', () => ({
   OrderDetailsOverviewSection: ({
@@ -97,6 +108,43 @@ vi.mock('./OrderAuditTrailCard', () => ({
 }));
 
 describe('OrderDetailsScreenContent', () => {
+  beforeEach(() => {
+    merchantState.id = 'merchant-1';
+    changeItemsMock.mockClear();
+  });
+
+  it.each([
+    ['unpaid', 0, 'pending', true],
+    ['unpaid', '0', 'pending', true],
+    ['pending', 0, 'pending', true],
+    ['pending', 100, 'pending', false],
+    ['paid', 100, 'pending', false],
+    ['refunded', 0, 'pending', false],
+    ['unpaid', 0, 'cancelled', false],
+    ['unpaid', null, 'pending', true],
+    ['unpaid', 0, 'pending', true, false, true, true],
+    ['unpaid', 0, 'pending', false, false, false, true],
+    ['unpaid', 0, 'pending', false, false, true, false],
+  ] as const)('defers the amendment read for %s with amount %s and shipping %s = %s', (paymentStatus, amountPaid, shippingStatus, deferWorkspace, cancelled = false, ngn = true, merchantAvailable = true) => {
+    const controller = createController();
+    if (!controller.order) throw new Error('Order fixture missing');
+    Object.assign(controller.order, {
+      currency: ngn ? 'NGN' : 'USD',
+      payment_status: paymentStatus,
+      amount_paid: amountPaid,
+      shipping_status: shippingStatus,
+      cancelled_at: cancelled ? '2026-11-30T00:00:00.000Z' : null,
+    });
+    merchantState.id = merchantAvailable ? 'merchant-1' : null;
+    render(<OrderDetailsScreenContent controller={controller} />);
+
+    if (!merchantAvailable || !ngn) {
+      expect(changeItemsMock).not.toHaveBeenCalled();
+    } else {
+      expect(changeItemsMock).toHaveBeenLastCalledWith(deferWorkspace);
+    }
+  });
+
   it('navigates to order edit and renders header share plus audit actions', () => {
     render(<OrderDetailsScreenContent controller={createController()} />);
 

@@ -288,4 +288,37 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
     );
     expect(result.current.state).toBe('ready');
   });
+
+  it('canonicalizes address_line1 into shipping_address.address before automatic bound quote requests', async () => {
+    const { result } = renderBoundQuote({
+      source: 'physical',
+      customer_name: 'Ada',
+      customer_phone: '08012345678',
+      shipping_address: {
+        address_line1: '1 Allen Avenue',
+        city: 'Ikeja',
+        name: 'Ada',
+        phone: '08012345678',
+        state: 'Lagos',
+      },
+    });
+    await flushPromises();
+
+    expect(server.patch).toHaveBeenCalledWith({
+      shipping_address: {
+        address: '1 Allen Avenue',
+        address_line1: '1 Allen Avenue',
+        city: 'Ikeja',
+        name: 'Ada',
+        phone: '08012345678',
+        state: 'Lagos',
+      },
+    });
+    expect(server.getQuote).toHaveBeenCalledWith(
+      'order-1',
+      undefined,
+      expect.any(AbortSignal)
+    );
+    expect(result.current.state).toBe('ready');
+  });
 });

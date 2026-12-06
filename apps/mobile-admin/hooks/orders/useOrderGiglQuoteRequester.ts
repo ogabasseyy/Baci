@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type RefObject, useRef } from 'react';
+import { canEditOrderGiglAddress } from '@/lib/can-edit-order-gigl-address';
 import type { OrderGiglStoredAddressSource } from '@/lib/order-gigl-address-save-plan';
 import { getOrderGiglPreviewQueryKey } from '@/lib/order-gigl-preview-cache';
 import {
@@ -10,6 +11,7 @@ import type { OrderGiglReceiver } from '@/lib/order-gigl-shipping';
 import {
   getOrderGiglAddressSignature,
   toCompleteOrderGiglReceiver,
+  toOrderGiglAddressDraft,
 } from '@/lib/order-gigl-shipping-state';
 import { getOrderGiglInitialAddress } from '@/lib/order-shipment';
 
@@ -26,6 +28,24 @@ interface UseOrderGiglQuoteRequesterParams {
 }
 
 type InitialAddressOrder = Parameters<typeof getOrderGiglInitialAddress>[0];
+
+function trimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function needsCanonicalStreetSave(
+  order?: OrderGiglStoredAddressSource
+): boolean {
+  if (!order || !canEditOrderGiglAddress(order)) return false;
+  const raw = order.shipping_address;
+  if (typeof raw === 'string') return Boolean(raw.trim());
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const record = raw as Record<string, unknown>;
+  if (trimmedString(record.address)) return false;
+  return Boolean(
+    trimmedString(record.street) || trimmedString(record.address_line1)
+  );
+}
 
 function addressBasis(order?: OrderGiglStoredAddressSource) {
   // The bound quote is scoped to these semantic destination fields. Using
@@ -83,7 +103,18 @@ export function useOrderGiglQuoteRequester({
     try {
       const result = await requestOrderGiglQuote({
         cacheScope: previewCacheScope,
-        draft: preview || saveAddress ? addressRef.current : {},
+        draft:
+          preview || saveAddress
+            ? addressRef.current
+            : needsCanonicalStreetSave(order)
+              ? toOrderGiglAddressDraft(
+                  getOrderGiglInitialAddress({
+                    customer_phone: order?.customer_phone,
+                    shipping_address:
+                      order?.shipping_address as InitialAddressOrder['shipping_address'],
+                  })
+                )
+              : {},
         onAddressSaved: (shippingAddress) => {
           addressSaved = true;
           if (signal.aborted) return;

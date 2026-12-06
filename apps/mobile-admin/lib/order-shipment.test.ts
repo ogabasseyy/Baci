@@ -277,14 +277,14 @@ describe('order-shipment', () => {
     });
   });
 
-  it('ignores non-string country, postalCode, and phone metadata instead of throwing', () => {
+  it('ignores non-string city, state, country, postalCode, and phone metadata instead of throwing', () => {
     expect(
       getOrderGiglInitialAddress({
         customer_phone: '08010000000',
         shipping_address: {
           address: '10 Oxford Street',
-          city: 'Accra',
-          state: 'Greater Accra',
+          city: 123,
+          state: { name: 'Greater Accra' },
           country: 44,
           countryCode: { code: 'GH' },
           country_code: true,
@@ -295,8 +295,6 @@ describe('order-shipment', () => {
       })
     ).toEqual({
       address: '10 Oxford Street',
-      city: 'Accra',
-      state: 'Greater Accra',
       phone: '08010000000',
     });
   });

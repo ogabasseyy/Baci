@@ -46,11 +46,15 @@ export interface OrderGiglCountryFields {
   state?: string | null;
 }
 
+function trimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 export function hasConflictingOrderGiglCountry(
   address?: Pick<OrderGiglCountryFields, 'country' | 'countryCode'>
 ): boolean {
-  const country = address?.country?.trim() ?? '';
-  const countryCode = address?.countryCode?.trim() ?? '';
+  const country = trimmedString(address?.country);
+  const countryCode = trimmedString(address?.countryCode);
   if (!country || !countryCode) return false;
 
   const countryIsNg = isNigeriaToken(country);
@@ -69,11 +73,9 @@ export function needsOrderGiglCountryConfirmation(
   if (countryUnconfirmed || hasConflictingOrderGiglCountry(address)) {
     return true;
   }
-  const missingCountry =
-    !address?.country?.trim() && !address?.countryCode?.trim();
-  return (
-    missingCountry &&
-    Boolean(address?.state?.trim()) &&
-    !isNigerianState(address?.state)
-  );
+  const country = trimmedString(address?.country);
+  const countryCode = trimmedString(address?.countryCode);
+  const state = trimmedString(address?.state);
+  const missingCountry = !country && !countryCode;
+  return missingCountry && Boolean(state) && !isNigerianState(state);
 }

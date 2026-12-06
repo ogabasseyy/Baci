@@ -114,6 +114,14 @@ export function getOrderGiglInitialAddress(order: {
         ]
           .find((value) => typeof value === 'string' && value.trim())
           ?.trim();
+  const city =
+    typeof coordinateAddress?.city === 'string'
+      ? coordinateAddress.city.trim() || undefined
+      : undefined;
+  const state =
+    typeof coordinateAddress?.state === 'string'
+      ? coordinateAddress.state.trim() || undefined
+      : undefined;
   const country =
     typeof coordinateAddress?.country === 'string'
       ? coordinateAddress.country.trim() || undefined
@@ -153,8 +161,8 @@ export function getOrderGiglInitialAddress(order: {
   const recipientPhone = rawRecipientPhone || customerPhone || undefined;
   return {
     ...(streetAddress ? { address: streetAddress } : {}),
-    ...(coordinateAddress?.city ? { city: coordinateAddress.city } : {}),
-    ...(coordinateAddress?.state ? { state: coordinateAddress.state } : {}),
+    ...(city ? { city } : {}),
+    ...(state ? { state } : {}),
     ...(country ? { country } : {}),
     ...(countryCode ? { countryCode } : {}),
     ...(postalCode ? { postalCode } : {}),

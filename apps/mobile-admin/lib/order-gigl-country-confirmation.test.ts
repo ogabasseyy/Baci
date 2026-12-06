@@ -71,4 +71,14 @@ describe('order-gigl-country-confirmation', () => {
       })
     ).toBe(false);
   });
+
+  it('ignores malformed non-string country and state runtime fields without throwing', () => {
+    expect(
+      needsOrderGiglCountryConfirmation({
+        country: 44,
+        countryCode: { code: 'GB' },
+        state: { name: 'Lagos' },
+      } as never)
+    ).toBe(false);
+  });
 });

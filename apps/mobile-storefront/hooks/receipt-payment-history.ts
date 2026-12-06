@@ -4,8 +4,12 @@ import type { ReceiptDetail } from '@/types/receipt';
 export function mapReceiptPaymentHistory(
   transactions: ReceiptDetail['transactions']
 ): NonNullable<ReceiptOrder['transactions']> {
-  return transactions.map(
-    ({ amount, created_at, description, metadata, transaction_type }) => ({
+  return transactions
+    .filter(
+      ({ transaction_type, status }) =>
+        transaction_type !== 'refund' || status === 'completed'
+    )
+    .map(({ amount, created_at, description, metadata, transaction_type }) => ({
       amount,
       created_at,
       description,
@@ -13,6 +17,5 @@ export function mapReceiptPaymentHistory(
       ...((transaction_type === 'payment' || transaction_type === 'refund') && {
         transaction_type,
       }),
-    })
-  );
+    }));
 }

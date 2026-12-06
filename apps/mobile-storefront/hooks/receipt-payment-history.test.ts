@@ -32,6 +32,27 @@ describe('mapReceiptPaymentHistory', () => {
     ]);
   });
 
+  it.each([
+    'pending',
+    'processing',
+    'failed',
+    null,
+    undefined,
+  ])('omits uncompleted refunds with status %s', (status) => {
+    expect(
+      mapReceiptPaymentHistory([
+        {
+          amount: 1200,
+          created_at: null,
+          description: null,
+          metadata: null,
+          transaction_type: 'refund',
+          status,
+        },
+      ])
+    ).toEqual([]);
+  });
+
   it('returns no entries for empty payment history', () => {
     expect(mapReceiptPaymentHistory([])).toEqual([]);
   });

@@ -1,4 +1,5 @@
 import type {
+  CartCommand,
   CartErrorCode,
   CartInputLine,
   CartLine,
@@ -68,6 +69,15 @@ export interface SharedCartSantaCleanup {
   refenced?: true;
 }
 
+export interface SharedCartSantaSent {
+  before: CartSnapshot;
+  envelope: {
+    command: CartCommand;
+    expectedVersion: number;
+    operationId: string;
+  };
+}
+
 export interface SharedCartPendingEntry {
   operationId: string;
   intent: SharedCartIntent;
@@ -75,6 +85,8 @@ export interface SharedCartPendingEntry {
   state: SharedCartEntryState;
   /** A confirmed add awaiting removal, retained across cleanup retries. */
   santaCleanup?: SharedCartSantaCleanup;
+  /** Transmitted Santa add awaiting receipt recovery across retries. */
+  santaSent?: SharedCartSantaSent;
   /**
    * Silent entries send through the same queue but never alter the
    * display: the legacy import's effect is already visible via the
@@ -172,6 +184,7 @@ export type SharedCartAction =
       code: CartErrorCode;
       retryable: boolean;
       santaCleanup?: SharedCartSantaCleanup;
+      santaSent?: SharedCartSantaSent;
     }
   | { type: 'command/retry'; generation: number; operationId: string }
   | { type: 'snapshot/polled'; generation: number; snapshot: CartSnapshot }

@@ -1,11 +1,6 @@
-import {
-  type CartLine,
-  type CartSnapshot,
-  findUnchangedCartLine,
-} from '@baci/shared/cart';
-import { santaMinorUnits } from '@/lib/chatwoot/santa-price-terms';
+import { type CartSnapshot, findUnchangedCartLine } from '@baci/shared/cart';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
-import type { AddToCartOptions } from './cart-types';
+import { confirmedSantaPrice } from './santa-offer-add';
 import {
   fetchSharedCartSnapshot,
   sendSharedCartCommand,
@@ -17,8 +12,6 @@ import type {
   SharedCartSantaCleanup,
 } from './shared-cart-state';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
-
-type SantaOffer = NonNullable<AddToCartOptions['santaOffer']>;
 
 type ReconcileContext = Pick<
   SharedCartRuntime,
@@ -40,34 +33,6 @@ function santaOfferOf(entry: SharedCartPendingEntry) {
 async function readConfirmedCart(merchantSlug: string | null) {
   const fresh = await fetchSharedCartSnapshot(undefined, merchantSlug);
   return fresh.ok ? fresh.snapshot : null;
-}
-
-function confirmedSantaPrice(
-  snapshot: CartSnapshot,
-  line: CartLine | undefined,
-  offer: SantaOffer
-) {
-  const offeredMinor = santaMinorUnits(offer.grantedPrice);
-  const isFullPrice = offer.grantedPrice === offer.catalogPrice;
-  const withoutNegotiation =
-    line?.negotiationStatus === undefined &&
-    line?.negotiatedUnitPriceMinor === undefined;
-  const catalogMinor =
-    line?.catalogUnitPriceMinor ??
-    (isFullPrice && withoutNegotiation ? line?.unitPriceMinor : undefined);
-  return (
-    snapshot.currency === offer.currency &&
-    catalogMinor === santaMinorUnits(offer.catalogPrice) &&
-    line?.quantity === 1 &&
-    line.voucherToken === undefined &&
-    line.voucherAwardId === undefined &&
-    line.unitPriceMinor === offeredMinor &&
-    line.lineTotalMinor === offeredMinor &&
-    (isFullPrice
-      ? withoutNegotiation
-      : line.negotiationStatus === 'accepted' &&
-        line.negotiatedUnitPriceMinor === offeredMinor)
-  );
 }
 
 function rejectSantaAdd(
@@ -270,12 +235,23 @@ export async function reconcileSharedCartCommand(
       added &&
       snapshot.lines.filter((line) => line.id === added.id).length === 1 &&
       !before.lines.some((line) => line.id === added.id);
+    const priceOk = confirmedSantaPrice(snapshot, added, offer);
     const superseded =
       latest &&
       (!sameCart(before, latest) ||
         (sameCart(before, snapshot) && latest.version > snapshot.version));
-    if (!ownAdd || superseded || !confirmedSantaPrice(snapshot, added, offer)) {
-      if (ownAdd && !superseded) {
+    const keptInLatest =
+      ownAdd &&
+      priceOk &&
+      Boolean(
+        latest &&
+          sameCart(latest, snapshot) &&
+          latest.state === 'active' &&
+          latest.version > snapshot.version &&
+          findUnchangedCartLine(latest, snapshot, added)
+      );
+    if (!ownAdd || !priceOk || (superseded && !keptInLatest)) {
+      if (ownAdd && !priceOk) {
         return cleanUpSantaAdd(context, generation, entry, {
           operationId: crypto.randomUUID(),
           cookieEpoch,

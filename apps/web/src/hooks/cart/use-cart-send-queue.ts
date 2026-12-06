@@ -9,6 +9,7 @@ import {
   reconcileSharedCartCommand,
   resumeSantaCartCleanup,
 } from './reconcile-shared-cart-command';
+import { createSentSantaRecovery } from './santa-offer-add';
 import {
   fetchSharedCartSnapshot,
   sendSharedCartCommand,
@@ -22,7 +23,7 @@ import {
   RETRY_BASE_MS,
 } from './shared-cart-hook-support';
 import type { createCartProvisioning } from './shared-cart-provisioning';
-import { isTerminalCart } from './shared-cart-queue';
+import { isTerminalCart, settleDroppedImportOps } from './shared-cart-queue';
 import type { createCartSnapshotActions } from './shared-cart-snapshots';
 import { useCartDisplayCache } from './use-cart-display-cache';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
@@ -55,24 +56,7 @@ export function useCartSendQueue(
     if (!enabled || bindingPending || linkPhase !== 'ready') return;
     const generation = sessionGeneration;
     // Settle import operations already removed by the reducer.
-    if (importOpIdsRef.current.size > 0) {
-      const queued = new Set(state.queue.map((entry) => entry.operationId));
-      for (const operationId of [...importOpIdsRef.current]) {
-        if (!queued.has(operationId)) {
-          importOpIdsRef.current.delete(operationId);
-        }
-      }
-      if (
-        importOpIdsRef.current.size === 0 &&
-        state.importStatus === 'pending'
-      ) {
-        dispatch({
-          code: state.syncError ?? 'version_conflict',
-          generation,
-          type: 'import/failed',
-        });
-      }
-    }
+    settleDroppedImportOps(importOpIdsRef.current, state, generation, dispatch);
     const head = state.queue[0];
     if (head?.state !== 'queued' || head?.blockedOnTempId) return;
     const cookieEpoch = context.cookieEpochRef.current?.value;
@@ -96,24 +80,32 @@ export function useCartSendQueue(
       if (pending?.state !== 'queued') return;
       const cleanup = resumeSantaCartCleanup(context, generation, pending);
       if (cleanup) return cleanup;
-      const rejectSanta = () => {
-        if (
-          pending.intent.kind === 'add' &&
-          generationRef.current === generation &&
-          isCartCookieEpochCurrent(cookieEpoch, context.merchantSlug)
-        )
-          pending.intent.options?.santaOffer?.onSettled?.('rejected');
-      };
-      const failCommand = (code: CartErrorCode, retryable: boolean) => {
+      const fetchSnapshot = () =>
+        fetchSharedCartSnapshot(undefined, optionsRef.current.merchantSlug);
+      const santa = createSentSantaRecovery({
+        cookieEpoch,
+        dispatch,
+        entry: pending,
+        fetchSnapshot,
+        generation,
+        generationRef,
+        merchantSlug: context.merchantSlug,
+      });
+      const failCommand = (
+        code: CartErrorCode,
+        retryable: boolean,
+        santaSent?: ReturnType<typeof santa.getSent>
+      ) => {
         dispatch({
           code,
           generation,
           operationId: pending.operationId,
           retryable,
+          santaSent,
           type: 'command/failed',
         });
         if (!retryable) {
-          rejectSanta();
+          santa.reject();
           finishImportOp(pending.operationId, { code, ok: false });
         }
       };
@@ -124,7 +116,7 @@ export function useCartSendQueue(
           snapshot,
           type: 'command/conflict',
         });
-        if (pending.attempts + 1 > MAX_CONFLICT_ATTEMPTS) rejectSanta();
+        if (pending.attempts + 1 > MAX_CONFLICT_ATTEMPTS) santa.reject();
       };
       const experience = experienceEntriesRef?.current.get(pending.operationId);
       const observer = createExperienceQueueObserver(experience, {
@@ -145,7 +137,7 @@ export function useCartSendQueue(
         if (!ensured.ok) {
           if (!ensured.retryable) {
             experience?.deny();
-            rejectSanta();
+            santa.reject();
           }
           dispatch({
             code: ensured.code,
@@ -159,8 +151,11 @@ export function useCartSendQueue(
         return;
       }
       if (experience && !(await observer.prepare(current.confirmed))) return;
+      const sentSanta = santa.getSent(current.confirmed);
       const command =
-        experience?.envelope?.command ?? buildCommand(pending.intent, current);
+        sentSanta?.envelope.command ??
+        experience?.envelope?.command ??
+        buildCommand(pending.intent, current);
       if (!command) {
         if (
           (pending.intent.kind === 'set_quantity' ||
@@ -200,14 +195,21 @@ export function useCartSendQueue(
         if (experience) observer.cancel?.();
         return;
       }
-      const envelope = experience?.envelope ?? {
-        command,
-        expectedVersion:
-          pending.intent.kind === 'replace'
-            ? pending.intent.expectedVersion
-            : current.confirmed.version,
-        operationId: pending.operationId,
-      };
+      if (
+        sentSanta &&
+        !(await santa.prepareReplay(sentSanta, current.confirmed, failCommand))
+      )
+        return;
+      const before = sentSanta?.before ?? current.confirmed;
+      const envelope = sentSanta?.envelope ??
+        experience?.envelope ?? {
+          command,
+          expectedVersion:
+            pending.intent.kind === 'replace'
+              ? pending.intent.expectedVersion
+              : current.confirmed.version,
+          operationId: pending.operationId,
+        };
       const result = await (experience
         ? sendSharedCartCommand(
             envelope,
@@ -223,7 +225,7 @@ export function useCartSendQueue(
           generation,
           cookieEpoch,
           pending,
-          current.confirmed,
+          before,
           result.snapshot
         );
         return;
@@ -256,7 +258,11 @@ export function useCartSendQueue(
         }
         return;
       }
-      failCommand(result.code, result.retryable);
+      failCommand(
+        result.code,
+        result.retryable,
+        santa.retain(before, envelope, result.retryable, Boolean(experience))
+      );
     }
     void send();
   }, [bindingPending, enabled, linkPhase, sessionGeneration, state]);

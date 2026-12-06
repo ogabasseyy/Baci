@@ -4,7 +4,7 @@ import {
   cartLineIdentity,
   SHARED_CART_MAX_QUANTITY_PER_LINE,
 } from '@baci/shared/cart';
-import { santaMinorUnits } from '@/lib/chatwoot/santa-price-terms';
+import { santaMinorUnits } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
 
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';

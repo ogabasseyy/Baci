@@ -6,6 +6,34 @@ import {
 
 describe('catalog budget conversation topics', () => {
   it.each([
+    'Samsung S24',
+    'Poco F6',
+  ])('keeps a phone budget for the recognized model %s', (model) => {
+    const turns = [
+      { role: 'user', content: 'Show me phones under ₦400,000' },
+      { role: 'user', content: `Show me ${model} within my budget` },
+    ] as const;
+    expect(hasInvalidLatestBudget([...turns], 'NGN')).toBe(false);
+    expect(resolveConversationBudgetLimit([...turns], 'NGN', 'phone')).toEqual({
+      amount: 400_000,
+      exclusive: true,
+    });
+  });
+
+  it('keeps the strict limit on a later same-budget follow-up', () => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show phones with a budget of ₦400,000' },
+          { role: 'user', content: 'Show phones under my budget' },
+          { role: 'user', content: 'Show me more phones, same budget' },
+        ],
+        'NGN'
+      )
+    ).toEqual({ amount: 400_000, exclusive: true });
+  });
+
+  it.each([
     'What printers can I get within my budget?',
     'Which projectors could we buy within our budget?',
     'Show me printers within my budget',

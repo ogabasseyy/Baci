@@ -108,13 +108,14 @@ export function analyzeFastCatalogBudget(
   searchText: string;
   hasBudget: boolean;
   referencesPriorBudget: boolean;
+  exclusivePriorBudget: boolean;
   invalid: boolean;
   ambiguousMax: boolean;
   ambiguousCurrency: boolean;
   unsupportedCurrency: boolean;
 } {
   const { cues, referenceSpans } = getFastCatalogBudgetCues(text);
-  const spans = [...referenceSpans];
+  const spans: { start: number; end: number }[] = [...referenceSpans];
   let price: { amount: number; exclusive: boolean } | undefined;
   let hasBudget = false;
   let invalid = false;
@@ -235,6 +236,7 @@ export function analyzeFastCatalogBudget(
     searchText: fragments.join(''),
     hasBudget,
     referencesPriorBudget: referenceSpans.length > 0,
+    exclusivePriorBudget: referenceSpans.some(({ exclusive }) => exclusive),
     invalid: invalid || hasRange,
     ambiguousMax,
     ambiguousCurrency,

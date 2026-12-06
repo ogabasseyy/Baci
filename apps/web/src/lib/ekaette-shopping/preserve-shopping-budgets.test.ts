@@ -51,6 +51,22 @@ it('drops the shared ceiling when the shopper names a different phone', () => {
   ).toMatchObject({ budget: null, targets: [{ budget: undefined }] });
 });
 
+it.each([
+  ['Show me Samsung S24 within my budget', false],
+  ['Show me Samsung S24 under my budget', true],
+  ['Is it still available below my budget?', true],
+] as const)('honors a saved ceiling for %s', (question, exclusive) => {
+  const inclusiveBudget = { ...budget, exclusive: false };
+  const prior = { version: 1 as const, targets, budget: inclusiveBudget };
+  const nextPlan = question.includes('Samsung')
+    ? { ...plan, targets: [{ ...targets[0], model: 'galaxy s24' }] }
+    : plan;
+
+  expect(
+    preserveShoppingBudgets(nextPlan, question, 'NGN', undefined, prior)?.budget
+  ).toEqual({ ...inclusiveBudget, exclusive });
+});
+
 it('keeps the old ceiling on the retained phone when a comparison adds a model', () => {
   const existing = { ...targets[0], model: 'iphone 15', budget: undefined };
   const galaxy = { ...targets[0], model: 'Galaxy S24', budget: undefined };

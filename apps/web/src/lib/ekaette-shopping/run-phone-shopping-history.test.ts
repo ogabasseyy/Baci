@@ -54,6 +54,25 @@ it('retains a catalog budget from safe transcript history', async () => {
   expect(turn?.reply.events).toEqual([]);
 });
 
+it('uses the saved ceiling when a shopper switches to a named model', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [{ ...plan.targets[0], model: 'galaxy s24' }],
+  });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [
+      user('Show me an iPhone 15 under ₦400,000'),
+      user('Show me Samsung S24 within my budget'),
+    ],
+  });
+  expect(turn?.state?.budget).toEqual({
+    amount: 400_000,
+    currency: 'NGN',
+    exclusive: true,
+  });
+});
+
 it.each([
   'denied',
   'planner unavailable',

@@ -157,11 +157,11 @@ export async function runPhoneShoppingTurn(input: {
     (prior && !latestModels.length
       ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null);
-  const historyIntent = plan
-    ? (resolvePhoneIntent(messages) ?? undefined)
-    : undefined;
+  const historyIntent = (plan && resolvePhoneIntent(messages)) ?? undefined;
   const transcriptBudget =
-    !prior && !localBudget.price && historyIntent?.inheritedRequests.length
+    !prior &&
+    (localBudget.referencesPriorBudget ||
+      historyIntent?.inheritedRequests.length)
       ? resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
       : undefined;
   const validatedPlan =

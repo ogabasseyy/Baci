@@ -66,7 +66,7 @@ function detectProductTopicGroup(text: string): string | undefined {
   ) {
     return 'accessory';
   }
-  return undefined;
+  return matchOgabasseyPhoneModels(text).length ? 'phone' : undefined;
 }
 
 export function hasInvalidLatestBudget(
@@ -123,6 +123,7 @@ export function resolveConversationBudgetLimit(
     latestBudget.referencesPriorBudget;
 
   let activeGroup = latestGroup;
+  let exclusiveReference = latestBudget.exclusivePriorBudget;
   for (let i = userMessages.length - 2; i >= 0; i -= 1) {
     const priorContent = userMessages[i].content;
     if (
@@ -131,12 +132,7 @@ export function resolveConversationBudgetLimit(
       (latestBudget.referencesPriorBudget && isCatalogBoundary(priorContent))
     )
       return undefined;
-    const detectedGroup =
-      detectProductTopicGroup(priorContent) ??
-      (knownTopicGroup === 'phone' &&
-      matchOgabasseyPhoneModels(priorContent).length
-        ? 'phone'
-        : undefined);
+    const detectedGroup = detectProductTopicGroup(priorContent);
     const priorGroup =
       detectedGroup === 'camera' &&
       !requestsPhoneListingFacts(priorContent) &&
@@ -149,25 +145,13 @@ export function resolveConversationBudgetLimit(
     if (!activeGroup && priorGroup) {
       activeGroup = priorGroup;
     }
-    if (
-      BUDGET_OVERRIDE_CUE.test(priorContent) ||
-      CLEAR_SHOPPING_BUDGET.test(priorContent)
-    ) {
-      const overrideTurnBudget = analyzeFastCatalogBudget(
-        priorContent,
-        currencyCode
-      );
-      if (!overrideTurnBudget.hasBudget) return undefined;
-      if (overrideTurnBudget.invalid || !overrideTurnBudget.price) {
-        return undefined;
-      }
-      return hasContinuationCue || (latestGroup && latestGroup === priorGroup)
-        ? overrideTurnBudget.price
-        : undefined;
-    }
-
     const budget = analyzeFastCatalogBudget(priorContent, currencyCode);
     if (!budget.hasBudget) {
+      if (
+        BUDGET_OVERRIDE_CUE.test(priorContent) ||
+        CLEAR_SHOPPING_BUDGET.test(priorContent)
+      )
+        return undefined;
       if (
         !priorGroup &&
         latestBudget.referencesPriorBudget &&
@@ -181,12 +165,16 @@ export function resolveConversationBudgetLimit(
         !resolvePhoneIntent(userMessages.slice(0, i + 1))?.targets.length
       )
         return undefined;
+      exclusiveReference ||= budget.exclusivePriorBudget;
       continue;
     }
     if (budget.invalid || !budget.price) return undefined;
 
     if (hasContinuationCue || (latestGroup && latestGroup === priorGroup)) {
-      return budget.price;
+      return {
+        ...budget.price,
+        exclusive: budget.price.exclusive || exclusiveReference,
+      };
     }
 
     return undefined;

@@ -8,6 +8,27 @@ const categories = [
 ];
 
 describe('pending complete search after a more-options product switch', () => {
+  it.each([
+    'under',
+    'below',
+    'less than',
+  ])('uses a strict price limit for %s my budget', (comparator) => {
+    expect(
+      interpretFastCatalogIntent(
+        [
+          'Show me phones with a budget of ₦400,000',
+          `Show me phones ${comparator} my budget`,
+        ],
+        categories,
+        'NGN'
+      )
+    ).toMatchObject({
+      kind: 'search',
+      maxPrice: 400_000,
+      exclusiveMaxPrice: true,
+    });
+  });
+
   it('recognizes the saved ceiling for a request for more phones', () => {
     expect(
       interpretFastCatalogIntent(

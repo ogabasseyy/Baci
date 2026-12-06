@@ -214,7 +214,9 @@ export function interpretFastCatalogIntent(
   )
     return { kind: 'clarify', reason: 'product-type' };
   const priceLimit =
-    latestBudget.price ?? contextualBudget.price ?? priorBudgetLimit;
+    latestBudget.price ?? priorBudgetLimit ?? contextualBudget.price;
+  if (latestBudget.referencesPriorBudget && !priorBudgetLimit)
+    return { kind: 'clarify' };
   if (contextualBudget.referencesPriorBudget && !priceLimit)
     return { kind: 'clarify' };
   const wirelessEarbudsOnly =
@@ -225,9 +227,8 @@ export function interpretFastCatalogIntent(
     /(?:\b(?:not|no|without|avoid|exclude|except|never|non|don['’]?t|doesn['’]?t|isn['’]?t|aren['’]?t|instead\s+of|rather\s+than|other\s+than)\b|\bnon[\s-]*(?:wireless|bluetooth)\b)/i.test(
       text
     )
-  ) {
+  )
     return { kind: 'clarify', reason: 'options' };
-  }
   const searchInput = wirelessEarbudsOnly
     ? text.replace(/\b(?:true\s+)?(?:wireless|bluetooth)\b/gi, ' ')
     : text;
@@ -272,9 +273,8 @@ export function interpretFastCatalogIntent(
       ['smartphones', 'mobile-phones', 'phones'].includes(slug.toLowerCase())
     )
     .map((candidate) => candidate.id);
-  if (!category && categories.length > 0 && phoneCategoryIds.length === 0) {
+  if (!category && categories.length > 0 && phoneCategoryIds.length === 0)
     return { kind: 'clarify', reason: 'options' };
-  }
   const preference = preferences.values().next().value;
   return {
     kind: 'search',

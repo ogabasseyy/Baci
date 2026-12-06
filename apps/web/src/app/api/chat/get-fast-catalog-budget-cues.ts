@@ -54,7 +54,13 @@ export function getFastCatalogBudgetCues(text: string) {
         ((intro && !APPOSITIVE_SEPARATOR.test(intro)) ||
           startsBudgetAmount(amount))
         ? []
-        : [{ start, end }];
+        : [
+            {
+              start,
+              end,
+              exclusive: /^(?:under|below|less\s+than)\b/i.test(reference),
+            },
+          ];
     }
   );
   const cues = [...text.matchAll(BUDGET_CUE)].flatMap((match) => {

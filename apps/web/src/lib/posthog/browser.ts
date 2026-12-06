@@ -14,6 +14,7 @@ import {
 } from '@/lib/posthog/checkout-replay-lifecycle';
 import { buildPostHogClientConfig } from '@/lib/posthog/client-config';
 import type { PostHogEnv } from '@/lib/posthog/config';
+import { disablePostHogScrollContextReflow } from '@/lib/posthog/disable-scroll-reflow';
 import { pendingClientExceptionQueue } from '@/lib/posthog/pending-client-exception-queue';
 import {
   clearPendingPostHogWebVitals,
@@ -143,6 +144,7 @@ export function initializePostHogBrowser(
       const previousLightweight = lastConfiguredPostHogLightweight;
       const previousSessionRecording = getActiveCheckoutSessionRecording();
       posthog.set_config(runtimeConfig);
+      disablePostHogScrollContextReflow(posthog, runtimeConfig);
       lastConfiguredPostHogLightweight = lightweight;
       if (previousSessionRecording === true && sessionRecording === false) {
         stopCheckoutSessionRecording(posthog);
@@ -175,6 +177,7 @@ export function initializePostHogBrowser(
     posthog.init(projectToken, {
       ...initConfig,
       loaded(posthogInstance) {
+        disablePostHogScrollContextReflow(posthogInstance, initConfig);
         applyPostHogFlagDisableConfig(
           posthogInstance,
           advancedDisableFlags,
@@ -192,6 +195,7 @@ export function initializePostHogBrowser(
         markPostHogReadyAndFlush();
       },
     });
+    disablePostHogScrollContextReflow(posthog, initConfig);
     hasInitializedPostHogBrowser = true;
     markPostHogBrowserInitialized();
     connectCheckoutRecorder({

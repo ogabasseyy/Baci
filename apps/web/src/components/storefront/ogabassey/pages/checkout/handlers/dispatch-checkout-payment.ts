@@ -1,8 +1,7 @@
-// Static import persists fresh local-cart Oxygen snapshots before any deferred
-// payment-rail chunk load can fail and drop `freshOrder` on retry.
+// Keep Oxygen snapshot eager so retries without freshOrder do not drop cart cleanup;
+// reuse checkout-idempotency already statically imported by submitPreparedCheckout.
 import { captureOxygenCheckoutSnapshot } from '@/components/payments/oxygen/oxygen-checkout-snapshot';
 import { toast } from '@/hooks/use-toast';
-// Static import reuses the chunk already loaded by submit-prepared-checkout.
 import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
 import { loadCheckoutModule } from '../hooks/load-checkout-module';
 import type { CheckoutPaymentDispatchContext } from './checkout-payment-dispatch-context';
@@ -207,15 +206,18 @@ export async function dispatchCheckoutPayment(
     });
     return;
   } else if (paymentMethod === 'credpal') {
-    const [
-      { openCheckoutCredpal },
-      { captureCheckoutPaymentCompleted },
-      { captureCheckoutPaymentFailed },
-    ] = await Promise.all([
-      loadCheckoutModule(() => import('./open-checkout-credpal')),
-      loadCheckoutModule(() => import('../capture-checkout-payment-completed')),
-      loadCheckoutModule(() => import('../capture-checkout-payment-failed')),
-    ]);
+    const [{ openCheckoutCredpal }, [completedResult, failedResult]] =
+      await Promise.all([
+        loadCheckoutModule(() => import('./open-checkout-credpal')),
+        Promise.allSettled([
+          import('../capture-checkout-payment-completed'),
+          import('../capture-checkout-payment-failed'),
+        ]),
+      ]);
+    const { captureCheckoutPaymentCompleted } =
+      completedResult.status === 'fulfilled' ? completedResult.value : {};
+    const { captureCheckoutPaymentFailed } =
+      failedResult.status === 'fulfilled' ? failedResult.value : {};
     await openCheckoutCredpal({
       key: undefined,
       amount: paymentAmount,
@@ -228,7 +230,7 @@ export async function dispatchCheckoutPayment(
       onPaymentStarted: () => capturePaymentStarted(),
       paymentStarted: hasPaymentStarted,
       onPaymentCompleted: (reference) => {
-        captureCheckoutPaymentCompleted({
+        captureCheckoutPaymentCompleted?.({
           currency: orderChargeCurrency,
           orderId: order.id,
           orderNumber: createdOrderNumber,
@@ -238,7 +240,7 @@ export async function dispatchCheckoutPayment(
         });
       },
       onPaymentFailed: () => {
-        captureCheckoutPaymentFailed({
+        captureCheckoutPaymentFailed?.({
           currency: orderChargeCurrency,
           orderId: order.id,
           orderNumber: createdOrderNumber,

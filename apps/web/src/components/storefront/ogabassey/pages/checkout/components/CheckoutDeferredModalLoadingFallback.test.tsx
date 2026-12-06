@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
 
 describe('bugfix: block checkout while a deferred dialog chunk loads', () => {
@@ -17,5 +17,24 @@ describe('bugfix: block checkout while a deferred dialog chunk loads', () => {
     expect(status).toHaveTextContent('Loading dialog…');
     expect(status.className).toContain('bg-[var(--store-background');
     expect(status.className).toContain('text-[var(--store-background-text');
+  });
+
+  it('traps focus on Cancel and dismisses on Escape when onDismiss is provided', () => {
+    const onDismiss = vi.fn();
+    render(
+      <CheckoutDeferredModalLoadingFallback
+        label="Loading bank transfer details…"
+        onDismiss={onDismiss}
+      />
+    );
+
+    const cancelButton = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancelButton).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(cancelButton).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onDismiss).toHaveBeenCalledOnce();
   });
 });

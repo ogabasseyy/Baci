@@ -1,6 +1,8 @@
 import { requiresProductSelection } from '@baci/shared/lib';
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { isStorefrontProductSlugSegment } from '@/lib/serialize-storefront-product-path-segment';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
+import { isValidMerchantSlug } from '@/lib/validation';
 import type { ChatAutoReplyProduct } from './chat-auto-reply';
 
 export function projectChatProductCard(
@@ -9,7 +11,8 @@ export function projectChatProductCard(
   currency: string
 ): ChatAutoReplyProduct | null {
   const { slug, image_url, brand } = product;
-  if (!slug || !/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/i.test(slug)) return null;
+  if (!slug || !isStorefrontProductSlugSegment(slug)) return null;
+  const inlineSlug = /^[a-z0-9_]+(?:-[a-z0-9_]+)*$/i.test(slug);
   const price = new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency,
@@ -24,7 +27,7 @@ export function projectChatProductCard(
     ...(image_url && URL.parse(image_url)?.protocol === 'https:'
       ? { imageUrl: image_url }
       : {}),
-    ...(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(storeSlug)
+    ...(isValidMerchantSlug(storeSlug)
       ? {
           storeSlug,
           productPath: getStorefrontProductHref(
@@ -39,7 +42,9 @@ export function projectChatProductCard(
         }
       : {}),
     ...(brand ? { brand } : {}),
-    ...(product.has_condition_offers ? { storefrontOnly: true } : {}),
+    ...(product.has_condition_offers || !inlineSlug
+      ? { storefrontOnly: true }
+      : {}),
     ...(Number.isFinite(product.price)
       ? { priceLabel: options ? `From ${price}` : price }
       : {}),

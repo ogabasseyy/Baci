@@ -19,7 +19,13 @@ afterEach(() => {
 
 it.each([
   ['/savings-synthetic/smartphones/iphone-13', true],
+  ['/savings--synthetic/smartphones/iphone-13', true],
   ['/savings-synthetic/smartphones/iphone-13?arm=pilot', true],
+  ['/savings-synthetic/electron%C3%ADca/caf%C3%A9-phone', true],
+  ['/savings-synthetic/smartphones/%2e%2e', false],
+  ['/savings-synthetic/smartphones/%2Fanother-store', false],
+  ['/savings-synthetic/%252Fanother-store/iphone-13', false],
+  ['/savings-synthetic/smartphones/%E9', false],
   [
     getStorefrontProductHref(
       { id: 'iphone-13', name: 'iPhone 13', category: null },
@@ -32,6 +38,9 @@ it.each([
   ['/savings-synthetic/smartphones/apple/iphone-13', false],
 ] as const)('posts the standard Options link only for a verified storefront route %s', async (productPath, verified) => {
   const fetchMock = stubFetch(() => ({ body: {} }));
+  const storeSlug = productPath.startsWith('/savings--synthetic/')
+    ? 'savings--synthetic'
+    : 'savings-synthetic';
   const sent = await postAssistantMessage(binding, {
     conversationId: 7,
     content: 'iPhone 13',
@@ -39,7 +48,7 @@ it.each([
       {
         name: 'iPhone 13',
         slug: 'iphone-13',
-        storeSlug: 'savings-synthetic',
+        storeSlug,
         productPath,
         storefrontOnly: true,
       },

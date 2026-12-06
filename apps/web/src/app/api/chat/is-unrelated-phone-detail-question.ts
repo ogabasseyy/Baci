@@ -4,7 +4,7 @@ import { parseRequestedPhoneOptions } from './parse-requested-phone-options';
 const PRICE_SUBJECT =
   /^(?:please\s+)?(?:how\s+much\s+(?:(?:is|are|was|were)\s+|does\s+)|(?:(?:what(?:['’]s|\s+is)\s+)?(?:the\s+)?)?(?:price|cost)\s+(?:of|for)\s+)(.+)$/i;
 const PHONE_REFERENT =
-  /^(?:(?:the\s+)?(?:first|second|former|latter|cheaper)\b|(?:it|they|both|one)\b|(?:this|that|those|these)(?=\s*(?:$|[?.!,])|\s+(?:ones?|phones?|handsets?)\b)|(?:the\s+)?(?:(?:used|new|open[ -]box|unlocked)\s+)?(?:phones?|handsets?|ones?)\b|(?:the\s+)?\d+\s*[gt]b\b)/i;
+  /^(?:(?:the\s+)?(?:first|second|former|latter|cheaper)\b|(?:it|they|both|one)\b|(?:this|that|those|these)(?=\s*(?:$|[?.!,])|\s+(?:ones?|phones?|handsets?)\b|\s+(?:(?:currently|still)\s+)?(?:in stock|available|sold out)\s*[?!.]*$)|(?:the\s+)?(?:(?:used|new|open[ -]box|unlocked)\s+)?(?:phones?|handsets?|ones?)\b|(?:the\s+)?\d+\s*[gt]b\b)/i;
 
 const AVAILABILITY_SUBJECT =
   /^(?:please\s+)?(?:(?:is|are|was|were)\s+(.+?)\s+(?:available|in stock|sold out)\b|(?:do you (?:have|carry|sell|stock)|can i (?:get|buy))\s+(.+))/i;

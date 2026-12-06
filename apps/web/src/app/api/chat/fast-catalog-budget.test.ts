@@ -129,6 +129,16 @@ it.each([
   });
 });
 
+it('resolves a supported currency suffix as the new ceiling', () => {
+  expect(
+    analyzeFastCatalogBudget('Show phones within my budget, 500 GBP', 'GBP')
+  ).toMatchObject({
+    referencesPriorBudget: false,
+    invalid: false,
+    price: { amount: 500, exclusive: false },
+  });
+});
+
 it.each([
   'Show me laptops within my budget 2024 models',
   'Show me laptops within my budget, 2024 models',
@@ -160,12 +170,27 @@ it.each([
   'Show me laptops within my budget, 4K display',
   'Show me laptops within my budget, 2.8K screen',
   'Show me laptops within my budget, 1440p panel',
+  'Show laptops within my budget, 8-core processors',
+  'Show laptops within my budget, 16 threads',
 ])('keeps a display resolution in the product request: %s', (question) => {
   const result = analyzeFastCatalogBudget(question, 'NGN');
 
   expect(result).toMatchObject({ referencesPriorBudget: true, invalid: false });
   expect(result.price).toBeUndefined();
   expect(result.searchText.trim()).toContain(question.split(', ')[1]);
+});
+
+it('keeps a CPU core specification after an unpunctuated budget reference', () => {
+  const result = analyzeFastCatalogBudget(
+    'Show laptops within my budget 8-core processors',
+    'NGN'
+  );
+  expect(result).toMatchObject({
+    referencesPriorBudget: true,
+    invalid: false,
+    price: undefined,
+  });
+  expect(result.searchText).toContain('8-core processors');
 });
 
 it('recognizes thousands as money when the shopper supplies a currency', () => {

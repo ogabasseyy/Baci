@@ -22,6 +22,9 @@ it('attaches storage to a qualified reference to the selected phone', () => {
     parseRequestedPhoneOptions('Do you have that in 128GB?').storage
   ).toEqual([128]);
   expect(
+    parseRequestedPhoneOptions('Is that still available in 128GB?').storage
+  ).toEqual([128]);
+  expect(
     parseRequestedPhoneOptions('Do you have that external drive in 128GB?')
       .storage
   ).toEqual([]);

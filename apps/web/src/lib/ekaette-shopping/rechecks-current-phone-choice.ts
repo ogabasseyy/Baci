@@ -5,14 +5,14 @@ import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
 
 const CURRENT_CHOICE =
-  '(?:it|they|both|that one|this one|the (?:first|second) one)';
+  '(?:it|they|both|(?:that|this)(?: one)?|the (?:first|second) one)';
+const AVAILABILITY = '(?:(?:currently|still) )?(?:in stock|available)';
 const CURRENT_STATUS = new RegExp(
-  `^(?:how much (?:is|are) ${CURRENT_CHOICE}|(?:is|are) ${CURRENT_CHOICE} (?:in stock|available)|what(?:'s| is) (?:its|their|the) price)[.!?\\s]*$`,
+  `^(?:how much (?:is|are) ${CURRENT_CHOICE}|(?:is|are|do you have) ${CURRENT_CHOICE} ${AVAILABILITY}|what(?:'s| is) (?:its|their|the) price)[.!?\\s]*$`,
   'i'
 );
 
-const CHOICE_WITH_OPTIONS =
-  '(?:it|(?:this|that)(?: (?:one|phone))?) (?:in|with)';
+const CHOICE_WITH_OPTIONS = `(?:it|(?:this|that)(?: (?:one|phone))?)(?: ${AVAILABILITY})? (?:in|with)`;
 const OPTION_QUESTION_WORDS =
   'a|an|any|the|of|in|with|and|or|only|storage|capacity|colou?rs?|conditions?|version|variant|finish|please|in stock|available';
 const CONFIGURED_STATUS = new RegExp(

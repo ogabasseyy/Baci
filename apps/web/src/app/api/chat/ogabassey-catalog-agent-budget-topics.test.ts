@@ -34,6 +34,23 @@ describe('catalog budget conversation topics', () => {
   });
 
   it.each([
+    '500 USD',
+    '500 dollars',
+    '500 Canadian dollars',
+    '500€',
+    '500USD',
+  ])('does not use an old naira ceiling after a restatement in %s', (amount) => {
+    const messages = [
+      { role: 'user', content: 'Show phones under ₦400,000' },
+      { role: 'user', content: `Show phones within my budget, ${amount}` },
+    ] as const;
+    expect(hasInvalidLatestBudget([...messages], 'NGN')).toBe(true);
+    expect(
+      resolveConversationBudgetLimit([...messages], 'NGN')
+    ).toBeUndefined();
+  });
+
+  it.each([
     false,
     true,
   ])('uses the original ceiling when the shopper returns to within my budget (original strict %s)', (exclusive) => {

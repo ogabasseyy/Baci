@@ -1,15 +1,18 @@
 import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
-import { readFastCatalogCurrencyToken } from './read-fast-catalog-currency-token';
+import {
+  FAST_CATALOG_AMOUNT,
+  readFastCatalogCurrencySuffix,
+  readFastCatalogCurrencyToken,
+} from './read-fast-catalog-currency-token';
 
 const RELATIVE_BUDGET_AMOUNT = String.raw`(?:\s*[,;]\s*|\s+)(?:which|that)\s+is\b`;
-const APPOSITIVE_BUDGET_AMOUNT = String.raw`\s*[,–—(-](?=\s*(?:\p{Sc}|[a-z]{1,3}\s*\d|\d{1,3}(?:,\d{3})+|\d{4,}|\d+(?:\.\d+)?\s*(?:[km]|thousand|million|naira|ngn)\b))`;
-const BUDGET_AMOUNT_INTRO = String.raw`(?:\s+(?:of|is|at(?!\s+most\b))\b|\s*[:=]|${RELATIVE_BUDGET_AMOUNT}|${APPOSITIVE_BUDGET_AMOUNT})`;
+const BUDGET_AMOUNT_INTRO = String.raw`(?:\s+(?:of|is|at(?!\s+most\b))\b|\s*[:=]|${RELATIVE_BUDGET_AMOUNT})`;
 const BUDGET_CUE = new RegExp(
   String.raw`\bbudget(?:\s+(?:limit|cap|ceiling))?\b${BUDGET_AMOUNT_INTRO}?|\b(?:under|below|within|less\s+than|(?:no|not)\s+more\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)|\b(?:will|would|can|could)(?:\s+(?:my|our))?(?=\s+(?:(?:\p{Sc}|[a-z]{1,3})\s*)?\d[\d,.]*(?:\s*(?:million|thousand|[km]))?(?:\s*(?:naira|[a-z]{3}))?\s+cover\b)`,
   'giu'
 );
 const NON_MONETARY_LIMIT =
-  /^\s*(?:all\s+)?(?:top\s+\d{1,3}\s+(?:models?|options?|products?|phones?|laptops?|tablets?|choices?|results?|picks?)\b|[2-5]g\b|(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|(?:battery\s+)?cycles?)\b))/i;
+  /^\s*(?:all\s+)?(?:top\s+\d{1,3}\s+(?:models?|options?|products?|phones?|laptops?|tablets?|choices?|results?|picks?)\b|[2-5]g\b|(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|cores?|threads?|(?:battery\s+)?cycles?)\b))/i;
 const BUDGET_DETERMINER = String.raw`(?:my|our|your|that|this|the(?:\s+same)?)\s+`;
 const ORIGINAL_REFERENCE_FORMS = String.raw`(?:within|in|fits?|meets?|up\s+to|at\s+most|(?:no|not)\s+more\s+than)`;
 const ORIGINAL_REFERENCE = new RegExp(`^${ORIGINAL_REFERENCE_FORMS}\\b`, 'i');
@@ -24,7 +27,10 @@ const STRICT_REFERENCE_PREFIX = new RegExp(
   'i'
 );
 const LEADING_BUDGET_INTRO = new RegExp(`^${BUDGET_AMOUNT_INTRO}`, 'iu');
-const APPOSITIVE_SEPARATOR = /^\s*[,–—(-]$/u;
+const APPOSITIVE_SEPARATOR = /^\s*[,–—(-]/u;
+const APPOSITIVE_MARKED_AMOUNT =
+  /^\s*(?:\p{Sc}|[a-z]{1,3}\s*\d|\d{1,3}(?:,\d{3})+|\d{4,}|\d+(?:\.\d+)?\s*(?:[km]|thousand|million|naira|ngn)\b)/iu;
+const BARE_BUDGET_CUE = /^budget(?:\s+(?:limit|cap|ceiling))?$/i;
 const BARE_MODEL_YEAR = /^\s*(?:19|20)\d{2}[)\s.!?]*$/;
 
 function startsBudgetAmount(text: string) {
@@ -33,6 +39,20 @@ function startsBudgetAmount(text: string) {
     /^\s*\p{Sc}/u.test(text) ||
     /^\s*(?:n(?=\d))?\d/iu.test(text.slice(currency?.length ?? 0))
   );
+}
+
+function readAppositiveBudgetIntro(text: string) {
+  const separator = APPOSITIVE_SEPARATOR.exec(text)?.[0];
+  if (!separator) return '';
+  const amountText = text.slice(separator.length);
+  if (APPOSITIVE_MARKED_AMOUNT.test(amountText)) return separator;
+  const amount =
+    FAST_CATALOG_AMOUNT.exec(amountText) ?? /^\s*\d[\d.,]*/u.exec(amountText);
+  return amount &&
+    readFastCatalogCurrencySuffix(amountText.slice(amount[0].length)).tokens
+      .length
+    ? separator
+    : '';
 }
 
 export function getFastCatalogBudgetCues(text: string) {
@@ -55,9 +75,9 @@ export function getFastCatalogBudgetCues(text: string) {
         return [];
       const end = start + reference.length;
       const tail = text.slice(end);
-      const intro = LEADING_BUDGET_INTRO.exec(tail)?.[0];
-      const amount = tail.slice(intro?.length ?? 0);
-      const explicitAmount = intro && !APPOSITIVE_SEPARATOR.test(intro);
+      const explicitAmount = LEADING_BUDGET_INTRO.exec(tail)?.[0];
+      const intro = explicitAmount ?? readAppositiveBudgetIntro(tail);
+      const amount = tail.slice(intro.length);
       return !NON_MONETARY_LIMIT.test(amount) &&
         (explicitAmount ||
           (!BARE_MODEL_YEAR.test(amount) && startsBudgetAmount(amount)))
@@ -76,8 +96,11 @@ export function getFastCatalogBudgetCues(text: string) {
     }
   );
   const cues = [...text.matchAll(BUDGET_CUE)].flatMap((match) => {
-    const [phrase] = match;
+    const [cue] = match;
     const start = match.index;
+    const phrase = BARE_BUDGET_CUE.test(cue)
+      ? cue + readAppositiveBudgetIntro(text.slice(start + cue.length))
+      : cue;
     const amountStart = start + phrase.length;
     if (
       referenceSpans.some(

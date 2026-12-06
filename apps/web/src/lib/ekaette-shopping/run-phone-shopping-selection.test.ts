@@ -77,6 +77,7 @@ it.each([
 it.each([
   ['Do you have that in 128GB?', false],
   ['Is that in 128GB in stock?', false],
+  ['Is that available in 128GB?', false],
   ['The first one, is the 128GB in stock?', true],
 ] as const)('rechecks the verified phone and requested storage when asked %s', async (latest, comparison) => {
   mock.plan.mockResolvedValue({ ...plan, intent: 'clarify', targets: [] });
@@ -102,6 +103,22 @@ it.each([
   expect(turn?.reply.text).toContain('₦420,000');
   expect(turn?.reply.text).toMatch(/in stock/i);
   expect(turn?.reply.events[0]?.products).toMatchObject([{ id: item.id }]);
+  expect(mock.admit).not.toHaveBeenCalled();
+  expect(mock.plan).not.toHaveBeenCalled();
+});
+
+it('checks a saved selection for stock without using paid planning', async () => {
+  mock128GbInStock();
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], model: 'iphone 15', storage: [128] }],
+      budget: null,
+    },
+    messages: [user('Do you have that in stock?')],
+  });
+  expect(turn?.reply.text).toMatch(/iPhone 15 \(128 GB\).*in stock.*₦420,000/i);
   expect(mock.admit).not.toHaveBeenCalled();
   expect(mock.plan).not.toHaveBeenCalled();
 });

@@ -87,10 +87,14 @@ export function preserveShoppingBudgets(
               matchOgabasseyPhoneModels(target.model)[0]?.model === model
           )
       );
+    const canUseTranscriptBudget =
+      !prior ||
+      (budgetReference.referencesPriorBudget &&
+        !prior.targets.some((target) => target.budget));
     const priorBudget =
       prior?.budget?.currency === currency
         ? prior.budget
-        : transcriptBudget && (!prior || budgetReference.referencesPriorBudget)
+        : transcriptBudget && canUseTranscriptBudget
           ? { ...transcriptBudget, currency }
           : null;
     const expandsComparison =

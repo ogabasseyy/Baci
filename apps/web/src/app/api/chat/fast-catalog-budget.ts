@@ -1,67 +1,11 @@
 import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
-import { readFastCatalogCurrencyToken as currencyToken } from './read-fast-catalog-currency-token';
+import {
+  readFastCatalogCurrencyToken as currencyToken,
+  FAST_CATALOG_AMOUNT,
+  readFastCatalogCurrencySuffix,
+} from './read-fast-catalog-currency-token';
 
-const AMOUNT =
-  /^\s*(?:(₦|ngn\s*|n(?=\d))\s*)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(million|thousand|[km]))?(?:\s*(naira|ngn|₦))?(?![\p{L}\p{N}_]|[,.]\d)/iu;
 type CurrencyToken = NonNullable<ReturnType<typeof currencyToken>>;
-
-/** Read adjacent currency qualifiers without consuming product preferences. */
-function suffixCurrencies(text: string): {
-  length: number;
-  tokens: CurrencyToken[];
-  boundaries: number[];
-} {
-  let length = 0;
-  const tokens: CurrencyToken[] = [];
-  const boundaries = [0];
-  for (let count = 0; count <= 4; count++) {
-    const tail = text.slice(length);
-    if (
-      /^\s{0,64}(?:(?:converted|convert)\s{1,32}(?:to|into)|(?:denominated|priced|payable|charged|quoted|listed)\s{1,32}in)\b/iu.test(
-        tail
-      )
-    ) {
-      tokens.push({ length: 0, ambiguous: true });
-      break;
-    }
-    const prefix =
-      /^(?:\s{0,64})(?:[-,;:./–—]{1,3}\s{0,64})?(?:in\s{1,64})?(?:([([])\s{0,64})?/iu.exec(
-        tail
-      );
-    if (!prefix) break;
-    const rest = tail.slice(prefix[0].length);
-    if (/^\s/u.test(rest)) {
-      tokens.push({ length: 0, ambiguous: true });
-      break;
-    }
-    const qualifiedDollar =
-      /^(?:(?:[\p{L}.]{1,20}\s{1,32}){1,3}dollars?\b|[a-z]{1,4}\$)/iu.exec(
-        rest
-      );
-    const token = qualifiedDollar
-      ? { length: qualifiedDollar[0].length }
-      : currencyToken(rest, true);
-    if (!token) break;
-    if (count === 4) {
-      tokens.push({ length: 0, ambiguous: true });
-      break;
-    }
-    let consumed = prefix[0].length + token.length;
-    if (prefix[1]) {
-      const closer = prefix[1] === '(' ? ')' : ']';
-      const closing = /^\s{0,64}[)\]]/u.exec(tail.slice(consumed));
-      if (!closing?.[0].endsWith(closer)) {
-        tokens.push({ length: 0, ambiguous: true });
-        break;
-      }
-      consumed += closing[0].length;
-    }
-    tokens.push(token);
-    length += consumed;
-    boundaries.push(length);
-  }
-  return { length, tokens, boundaries };
-}
 
 function startsBudgetRange(text: string): boolean {
   const separator = /^\s{0,64}(?:[-–—]|to\b)\s{0,64}/iu.exec(text);
@@ -128,9 +72,11 @@ export function analyzeFastCatalogBudget(
     const tail = text.slice(start + phrase.length);
     const prefixCurrency = currencyToken(tail);
     const amountTail = tail.slice(prefixCurrency?.length ?? 0);
-    const amount = AMOUNT.exec(amountTail);
+    const amount = FAST_CATALOG_AMOUNT.exec(amountTail);
     const afterAmount = amount ? amountTail.slice(amount[0].length) : '';
-    const suffix = amount ? suffixCurrencies(afterAmount) : undefined;
+    const suffix = amount
+      ? readFastCatalogCurrencySuffix(afterAmount)
+      : undefined;
     const range = (suffix?.boundaries ?? [0]).some((boundary) =>
       startsBudgetRange(afterAmount.slice(boundary))
     );

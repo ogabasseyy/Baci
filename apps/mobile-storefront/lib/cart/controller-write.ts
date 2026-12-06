@@ -12,8 +12,10 @@ import {
   buildExclusiveOfferRecoveryMeta,
   createExclusiveAddTracker,
   extractPersistedExclusiveAdd,
+  extractPersistedSantaCleanup,
   isTransientCleanupError,
   MAX_TRANSIENT_CLEANUP_RETRIES,
+  resumeSantaCleanupAfterConflict,
 } from './exclusive-santa-add';
 import { planNativeLegacyMerge } from './legacy-merge';
 import type { PendingCartRequest } from './pending-request';
@@ -77,6 +79,32 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
       }
     }
     await fallbackAccept(recovered);
+  }
+
+  async function recoverPending(
+    pending: Pick<PendingCartRequest, 'operationId' | 'body'>,
+    fallbackAccept: (next: CartSnapshot) => Promise<void>
+  ): Promise<boolean> {
+    let recovered: CartSnapshot | null;
+    try {
+      recovered = await deps.coordinator.recover();
+    } catch (error) {
+      if (
+        error instanceof NativeCartError &&
+        !error.indeterminate &&
+        error.code === 'version_conflict'
+      ) {
+        const persistedCleanup = extractPersistedSantaCleanup(pending.body);
+        if (persistedCleanup) {
+          await resumeSantaCleanupAfterConflict(deps, persistedCleanup, error);
+          return true;
+        }
+      }
+      throw error;
+    }
+    if (!recovered) return false;
+    await acceptRecovered(pending, recovered, fallbackAccept);
+    return true;
   }
 
   async function write(action: SharedCartWrite): Promise<void> {
@@ -165,11 +193,9 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
             command: nextCommand,
           };
           next = recoveryMeta
-            ? await deps.coordinator.command(
-                current.cartId,
-                payload,
-                recoveryMeta
-              )
+            ? await deps.coordinator.command(current.cartId, payload, {
+                exclusiveOffer: recoveryMeta,
+              })
             : await deps.coordinator.command(current.cartId, payload);
           if (!exclusiveAdd) await deps.accept(next);
         }
@@ -256,5 +282,5 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
     deps.onMergeConflicts?.([], undefined);
   }
 
-  return { acceptRecovered, chooseLegacy, write };
+  return { acceptRecovered, chooseLegacy, recoverPending, write };
 }

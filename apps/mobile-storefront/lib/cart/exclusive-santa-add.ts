@@ -1,31 +1,43 @@
-import { type CartSnapshot, findUnchangedCartLine } from '@baci/shared/cart';
-import { exactSantaMinorUnits } from '@baci/shared/lib';
 import {
-  type ExclusiveOfferRecoveryMeta,
-  pendingCartBodySchema,
-} from '@/schemas/cart-pending-request';
-import type { CartItem } from '@/stores/cart-store.types';
+  type CartLine,
+  type CartSnapshot,
+  findUnchangedCartLine,
+} from '@baci/shared/cart';
+import type { ExclusiveOfferRecoveryMeta } from '@/schemas/cart-pending-request';
 import type { createCartCommandCoordinator } from './command-coordinator';
+import {
+  buildExclusiveOfferRecoveryMeta,
+  buildSantaCleanupRecoveryMeta,
+  type ExclusiveSantaAddOffer,
+  type ExclusiveSantaBeforeFence,
+  extractPersistedExclusiveAdd,
+  extractPersistedSantaCleanup,
+  type PersistedSantaCleanup,
+} from './exclusive-santa-recovery';
 import { NativeCartError } from './shared-cart-client';
 
+export {
+  buildExclusiveOfferRecoveryMeta,
+  buildSantaCleanupRecoveryMeta,
+  type ExclusiveSantaAddOffer,
+  type ExclusiveSantaBeforeFence,
+  extractPersistedExclusiveAdd,
+  extractPersistedSantaCleanup,
+  type PersistedSantaCleanup,
+};
+
 export const MAX_TRANSIENT_CLEANUP_RETRIES = 2;
-
-export interface ExclusiveSantaAddOffer {
-  item: Omit<CartItem, 'id'>;
-  currency: string;
-}
-
-export interface ExclusiveSantaBeforeFence {
-  cartId: string;
-  merchantId: string;
-  version: number;
-  lineIds: readonly string[];
-  hasProduct: boolean;
-}
+export const MAX_CLEANUP_CONFLICT_RETRIES = 3;
 
 export interface ExclusiveSantaAddDeps {
   accept(next: CartSnapshot): Promise<void>;
-  coordinator: ReturnType<typeof createCartCommandCoordinator>;
+  coordinator: Pick<
+    ReturnType<typeof createCartCommandCoordinator>,
+    'command' | 'recover'
+  > &
+    Partial<
+      Pick<ReturnType<typeof createCartCommandCoordinator>, 'stageCommand'>
+    >;
   getSnapshot(): CartSnapshot | null;
   newOperationId(): string;
   refresh(): Promise<void>;
@@ -39,56 +51,6 @@ export function isTransientCleanupError(error: unknown): boolean {
       error.code === 'temporarily_unavailable' ||
       error.code === 'rate_limited')
   );
-}
-
-/** Builds durable recovery metadata persisted alongside an exclusive Santa add command. */
-export function buildExclusiveOfferRecoveryMeta(
-  offer: ExclusiveSantaAddOffer,
-  before: CartSnapshot
-): ExclusiveOfferRecoveryMeta | null {
-  const catalogUnitPriceMinor = exactSantaMinorUnits(offer.item.price);
-  const offeredUnitPriceMinor = exactSantaMinorUnits(
-    offer.item.negotiatedPrice ?? offer.item.price
-  );
-  if (catalogUnitPriceMinor === null || offeredUnitPriceMinor === null) {
-    return null;
-  }
-  return {
-    productId: offer.item.product_id,
-    currency: offer.currency,
-    catalogUnitPriceMinor,
-    offeredUnitPriceMinor,
-    discounted: offer.item.negotiatedPrice !== undefined,
-    beforeLineIds: before.lines.map((line) => line.id),
-  };
-}
-
-/** Extracts durable exclusive-add metadata and before-fence from a persisted pending body. */
-export function extractPersistedExclusiveAdd(
-  pendingBody: unknown,
-  merchantId: string
-): {
-  meta: ExclusiveOfferRecoveryMeta;
-  before: ExclusiveSantaBeforeFence;
-} | null {
-  const parsed = pendingCartBodySchema.safeParse(pendingBody);
-  if (
-    !parsed.success ||
-    parsed.data.kind !== 'command' ||
-    !parsed.data.exclusiveOffer
-  ) {
-    return null;
-  }
-  return {
-    meta: parsed.data.exclusiveOffer,
-    before: {
-      cartId: parsed.data.cartId,
-      merchantId,
-      version: parsed.data.input.expectedVersion,
-      lineIds: parsed.data.exclusiveOffer.beforeLineIds,
-      hasProduct: false,
-    },
-  };
 }
 
 /** Tracks in-flight exclusive Santa adds so deferred recovery still enforces offer terms. */
@@ -161,41 +123,40 @@ function receiptMatchesExclusiveMeta(
   return { added, ownAdd: true, priceOk };
 }
 
-/** Verifies an exclusive Santa add receipt against durable or in-memory offer terms. */
-export async function acceptExclusiveSantaReceipt(
+async function runSantaCleanupLoop(
   deps: ExclusiveSantaAddDeps,
-  meta: ExclusiveOfferRecoveryMeta,
-  before: ExclusiveSantaBeforeFence,
-  next: CartSnapshot
+  cartId: string,
+  initialReceipt: CartSnapshot,
+  initialLine: CartLine,
+  rejectWithInvalidItem: boolean
 ): Promise<void> {
-  const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
-    next,
-    meta,
-    before
-  );
-  if (!ownAdd || !added) {
-    await deps.refresh();
-    throw new NativeCartError('invalid_item');
-  }
-  if (priceOk) {
-    await deps.accept(next);
-    return;
-  }
-
-  let expectedVersion = next.version;
+  let currentReceipt = initialReceipt;
+  let currentLine = initialLine;
+  let expectedVersion = initialReceipt.version;
   let conflictAttempt = 0;
   let transientAttempt = 0;
   let recoveringPending = false;
   for (;;) {
     let restored: CartSnapshot | null;
     try {
-      restored = recoveringPending
-        ? await deps.coordinator.recover()
-        : await deps.coordinator.command(before.cartId, {
-            operationId: deps.newOperationId(),
-            expectedVersion,
-            command: { type: 'remove', lineId: added.id },
-          });
+      if (recoveringPending) {
+        restored = await deps.coordinator.recover();
+      } else {
+        const cleanupMeta = buildSantaCleanupRecoveryMeta(
+          currentReceipt,
+          currentLine
+        );
+        const payload = {
+          operationId: deps.newOperationId(),
+          expectedVersion,
+          command: { type: 'remove' as const, lineId: currentLine.id },
+        };
+        restored = cleanupMeta
+          ? await deps.coordinator.command(cartId, payload, {
+              santaCleanup: cleanupMeta,
+            })
+          : await deps.coordinator.command(cartId, payload);
+      }
     } catch (error) {
       if (
         isTransientCleanupError(error) &&
@@ -216,27 +177,95 @@ export async function acceptExclusiveSantaReceipt(
       recoveringPending = false;
       await deps.refresh();
       const latest = deps.getSnapshot();
-      // A shopper may have edited or moved the line while the remove was
-      // in flight. Only retry once, from a newer confirmed cart.
-      if (
-        conflictAttempt > 0 ||
-        !latest ||
-        latest.version <= expectedVersion ||
-        !findUnchangedCartLine(latest, next, added)
-      ) {
+      const hasAdvancingVersion = Boolean(
+        latest && latest.version > expectedVersion
+      );
+      const unchanged =
+        latest && latest.version > expectedVersion
+          ? findUnchangedCartLine(latest, currentReceipt, currentLine)
+          : undefined;
+      if (!latest || latest.version <= expectedVersion || !unchanged) {
+        if (!rejectWithInvalidItem && hasAdvancingVersion) {
+          return;
+        }
         throw error;
       }
+      currentReceipt = latest;
+      currentLine = unchanged;
       expectedVersion = latest.version;
-      conflictAttempt += 1;
-      continue;
+      if (conflictAttempt < MAX_CLEANUP_CONFLICT_RETRIES) {
+        conflictAttempt += 1;
+        continue;
+      }
+      const stagedMeta = buildSantaCleanupRecoveryMeta(latest, unchanged);
+      if (stagedMeta && typeof deps.coordinator.stageCommand === 'function') {
+        await deps.coordinator.stageCommand(
+          cartId,
+          {
+            operationId: deps.newOperationId(),
+            expectedVersion: latest.version,
+            command: { type: 'remove', lineId: unchanged.id },
+          },
+          { santaCleanup: stagedMeta }
+        );
+      }
+      throw error;
     }
     if (restored) {
       await deps.accept(restored);
     } else {
       await deps.refresh();
     }
+    if (rejectWithInvalidItem) {
+      throw new NativeCartError('invalid_item');
+    }
+    return;
+  }
+}
+
+/** Resumes persisted Santa compensating removal after recovery hit version_conflict. */
+export async function resumeSantaCleanupAfterConflict(
+  deps: ExclusiveSantaAddDeps,
+  persisted: PersistedSantaCleanup,
+  conflictError: NativeCartError
+): Promise<void> {
+  await deps.refresh();
+  const latest = deps.getSnapshot();
+  if (!latest || latest.version <= persisted.expectedVersion) {
+    throw conflictError;
+  }
+  const unchanged = findUnchangedCartLine(
+    latest,
+    persisted.receipt,
+    persisted.line
+  );
+  if (!unchanged) {
+    return;
+  }
+  await runSantaCleanupLoop(deps, persisted.cartId, latest, unchanged, false);
+}
+
+/** Verifies an exclusive Santa add receipt against durable or in-memory offer terms. */
+export async function acceptExclusiveSantaReceipt(
+  deps: ExclusiveSantaAddDeps,
+  meta: ExclusiveOfferRecoveryMeta,
+  before: ExclusiveSantaBeforeFence,
+  next: CartSnapshot
+): Promise<void> {
+  const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
+    next,
+    meta,
+    before
+  );
+  if (!ownAdd || !added) {
+    await deps.refresh();
     throw new NativeCartError('invalid_item');
   }
+  if (priceOk) {
+    await deps.accept(next);
+    return;
+  }
+  await runSantaCleanupLoop(deps, before.cartId, next, added, true);
 }
 
 /** Verifies an exclusive Santa add receipt against offer terms or runs compensating removal. */

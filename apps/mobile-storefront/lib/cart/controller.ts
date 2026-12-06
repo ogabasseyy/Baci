@@ -139,9 +139,8 @@ export function createNativeCartController(
     }
     assertCurrent();
     if (pending) {
-      const recovered = await coordinator.recover();
+      const recovered = await recoverPending(pending, accept);
       if (recovered) {
-        await acceptRecovered(pending, recovered, accept);
         // Idempotency receipts can describe an older version than another device now sees.
         const current = await options.client.context();
         assertCurrent();
@@ -232,7 +231,7 @@ export function createNativeCartController(
     serial,
   });
   const transmission = trackTransmission(coordinator);
-  const { acceptRecovered, chooseLegacy, write } = createNativeCartWrite({
+  const { chooseLegacy, recoverPending, write } = createNativeCartWrite({
     accept: (next) => accept(next, true),
     coordinator: transmission.coordinator,
     ensureCart,

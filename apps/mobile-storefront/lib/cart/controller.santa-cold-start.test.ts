@@ -1,5 +1,6 @@
 import type { CartItem } from '@/stores/cart-store.types';
 import { createNativeCartController } from './controller';
+import { NativeCartError } from './shared-cart-client';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 jest.mock('expo-secure-store', () => ({
@@ -35,12 +36,10 @@ const baseSnapshot = {
   expiresAt: '2099-01-01T00:00:00Z',
 };
 
-function makeColdStartController(pendingBody: unknown) {
-  let pending: { actor: string; operationId: string; body: unknown } | null = {
-    actor: 'guest',
-    operationId: 'cold-santa-add',
-    body: pendingBody,
-  };
+function makeColdStartController(
+  initialPending: { actor: string; operationId: string; body: unknown } | null
+) {
+  let pending = initialPending;
   const client = {
     bootstrap: jest.fn(),
     context: jest.fn(async () => ({ actor: 'guest', cartId })),
@@ -122,9 +121,11 @@ it('removes a normalized exclusive Santa add recovered after cold-start restart'
     ],
   };
   const cleanedSnapshot = { ...baseSnapshot, version: 5, lines: [baseLine] };
-  const { client, controller, publish } = makeColdStartController(
-    persistedBody()
-  );
+  const { client, controller, publish } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody(),
+  });
   client.command
     .mockResolvedValueOnce({ cart: normalizedSnapshot })
     .mockResolvedValueOnce({ cart: cleanedSnapshot });
@@ -164,9 +165,11 @@ it('adopts a verified exclusive Santa add recovered after cold-start restart', a
       },
     ],
   };
-  const { client, controller, publish } = makeColdStartController(
-    persistedBody()
-  );
+  const { client, controller, publish } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody(),
+  });
   client.command.mockResolvedValueOnce({ cart: acceptedSnapshot });
   client.read.mockResolvedValueOnce({ cart: acceptedSnapshot });
 
@@ -179,6 +182,194 @@ it('adopts a verified exclusive Santa add recovered after cold-start restart', a
       items: expect.arrayContaining([
         expect.objectContaining({ id: 'offer-line', negotiatedPrice: 98_000 }),
       ]),
+    })
+  );
+});
+
+it('re-fences a persisted santaCleanup remove receipt when refresh recovery hits an unrelated version_conflict', async () => {
+  const rejectedLine = {
+    id: 'offer-line',
+    item: { productId: offeredProductId },
+    quantity: 1,
+    catalogUnitPriceMinor: 10_000_000,
+    unitPriceMinor: 10_000_000,
+    lineTotalMinor: 10_000_000,
+    negotiatedUnitPriceMinor: 9_800_000,
+    negotiationStatus: 'pending' as const,
+  };
+  const unrelatedV5 = { ...baseLine, quantity: 2 };
+  const conflictedSnapshot = {
+    ...baseSnapshot,
+    version: 5,
+    lines: [unrelatedV5, rejectedLine],
+  };
+  const cleanedSnapshot = {
+    ...baseSnapshot,
+    version: 6,
+    lines: [unrelatedV5],
+  };
+  const stagedRemoveBody = {
+    kind: 'command' as const,
+    cartId,
+    input: {
+      operationId: 'staged-remove-v4',
+      expectedVersion: 4,
+      command: { type: 'remove' as const, lineId: 'offer-line' },
+    },
+    santaCleanup: {
+      merchantId: merchant,
+      currency: 'NGN',
+      line: rejectedLine,
+    },
+  };
+  const { client, controller, publish } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'staged-remove-v4',
+    body: stagedRemoveBody,
+  });
+  client.command
+    .mockRejectedValueOnce(new NativeCartError('version_conflict'))
+    .mockResolvedValueOnce({ cart: cleanedSnapshot });
+  client.read
+    .mockResolvedValueOnce({ cart: conflictedSnapshot })
+    .mockResolvedValueOnce({ cart: cleanedSnapshot });
+
+  await controller.refresh();
+
+  expect(client.command).toHaveBeenCalledTimes(2);
+  expect(client.command.mock.calls[1]?.[0]).toMatchObject({
+    expectedVersion: 5,
+    command: { type: 'remove', lineId: 'offer-line' },
+  });
+  expect(publish).toHaveBeenLastCalledWith(
+    cleanedSnapshot,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1', quantity: 2 })],
+    })
+  );
+});
+
+it('finishes cleanly on refresh if a conflicted santaCleanup line was already removed on another device', async () => {
+  const rejectedLine = {
+    id: 'offer-line',
+    item: { productId: offeredProductId },
+    quantity: 1,
+    catalogUnitPriceMinor: 10_000_000,
+    unitPriceMinor: 10_000_000,
+    lineTotalMinor: 10_000_000,
+    negotiatedUnitPriceMinor: 9_800_000,
+    negotiationStatus: 'pending' as const,
+  };
+  const alreadyCleaned = {
+    ...baseSnapshot,
+    version: 5,
+    lines: [{ ...baseLine, quantity: 3 }],
+  };
+  const stagedRemoveBody = {
+    kind: 'command' as const,
+    cartId,
+    input: {
+      operationId: 'staged-remove-v4',
+      expectedVersion: 4,
+      command: { type: 'remove' as const, lineId: 'offer-line' },
+    },
+    santaCleanup: {
+      merchantId: merchant,
+      currency: 'NGN',
+      line: rejectedLine,
+    },
+  };
+  const { client, controller, publish } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'staged-remove-v4',
+    body: stagedRemoveBody,
+  });
+  client.command.mockRejectedValueOnce(new NativeCartError('version_conflict'));
+  client.read.mockResolvedValue({ cart: alreadyCleaned });
+
+  await controller.refresh();
+
+  expect(client.command).toHaveBeenCalledTimes(1);
+  expect(publish).toHaveBeenLastCalledWith(
+    alreadyCleaned,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1', quantity: 3 })],
+    })
+  );
+});
+
+it('retains retryable cleanup across >3 conflicts during exclusive add and settles cleanly', async () => {
+  const rejectedLine = {
+    id: 'offer-line',
+    item: { productId: offeredProductId },
+    quantity: 1,
+    catalogUnitPriceMinor: 10_000_000,
+    unitPriceMinor: 10_000_000,
+    lineTotalMinor: 10_000_000,
+    negotiatedUnitPriceMinor: 9_800_000,
+    negotiationStatus: 'pending' as const,
+  };
+  const normalizedV4 = {
+    ...baseSnapshot,
+    version: 4,
+    lines: [baseLine, rejectedLine],
+  };
+  const conflictVersions = [5, 6, 7, 8].map((version, index) => ({
+    ...baseSnapshot,
+    version,
+    lines: [{ ...baseLine, quantity: index + 2 }, rejectedLine],
+  }));
+  const cleanedV9 = {
+    ...baseSnapshot,
+    version: 9,
+    lines: [{ ...baseLine, quantity: 5 }],
+  };
+  const conflict = new NativeCartError('version_conflict');
+  const { client, controller, publish } = makeColdStartController(null);
+  client.read
+    .mockResolvedValueOnce({ cart: baseSnapshot })
+    .mockResolvedValueOnce({ cart: conflictVersions[0] })
+    .mockResolvedValueOnce({ cart: conflictVersions[1] })
+    .mockResolvedValueOnce({ cart: conflictVersions[2] })
+    .mockResolvedValueOnce({ cart: conflictVersions[3] })
+    .mockResolvedValueOnce({ cart: cleanedV9 });
+  client.command
+    .mockResolvedValueOnce({ cart: normalizedV4 })
+    .mockRejectedValueOnce(conflict)
+    .mockRejectedValueOnce(conflict)
+    .mockRejectedValueOnce(conflict)
+    .mockRejectedValueOnce(conflict)
+    .mockResolvedValueOnce({ cart: cleanedV9 });
+
+  await controller.refresh();
+  await expect(
+    controller.write({
+      type: 'add',
+      exclusiveOffer: {
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+      item: {
+        product_id: offeredProductId,
+        slug: 'phone',
+        name: 'Phone',
+        price: 100_000,
+        quantity: 1,
+        negotiatedPrice: 98_000,
+        negotiationStatus: 'accepted',
+      },
+    })
+  ).rejects.toMatchObject({ code: 'version_conflict' });
+
+  expect(client.command).toHaveBeenCalledTimes(6);
+  expect(client.command.mock.calls[5]?.[0]).toMatchObject({
+    expectedVersion: 8,
+    command: { type: 'remove', lineId: 'offer-line' },
+  });
+  expect(publish).toHaveBeenLastCalledWith(
+    cleanedV9,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1', quantity: 5 })],
     })
   );
 });

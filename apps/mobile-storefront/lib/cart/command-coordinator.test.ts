@@ -475,3 +475,44 @@ it('commits a keep_existing handoff with no destination cart without a snapshot'
   expect(s.receipts.clear).toHaveBeenCalledWith(merchantId, 'pair-keep-1');
   expect(s.onSnapshot).not.toHaveBeenCalled();
 });
+it('stages a remove command with santaCleanup metadata without transmitting', async () => {
+  const s = setup();
+  const productId = '44444444-4444-4444-8444-444444444444';
+  const cleanupInput = {
+    operationId: 'staged-cleanup',
+    expectedVersion: 4,
+    command: { type: 'remove' as const, lineId: 'offer-line' },
+  };
+  const santaCleanup = {
+    merchantId,
+    currency: 'NGN',
+    line: {
+      id: 'offer-line',
+      item: { productId },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiatedUnitPriceMinor: 9_800_000,
+      negotiationStatus: 'pending' as const,
+    },
+  };
+  await createCartCommandCoordinator(s.options).stageCommand(
+    cartId,
+    cleanupInput,
+    { santaCleanup }
+  );
+  expect(s.client.command).not.toHaveBeenCalled();
+  expect(s.receipts.save).toHaveBeenCalledWith(
+    merchantId,
+    expect.objectContaining({
+      operationId: 'staged-cleanup',
+      body: {
+        kind: 'command',
+        cartId,
+        input: cleanupInput,
+        santaCleanup,
+      },
+    })
+  );
+});

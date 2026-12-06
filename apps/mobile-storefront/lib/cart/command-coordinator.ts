@@ -7,7 +7,14 @@ import {
   type ExclusiveOfferRecoveryMeta,
   type PendingCartBody,
   pendingCartBodySchema,
+  type SantaCleanupRecoveryMeta,
 } from '@/schemas/cart-pending-request';
+
+export interface CommandRecoveryMeta {
+  exclusiveOffer?: ExclusiveOfferRecoveryMeta;
+  santaCleanup?: SantaCleanupRecoveryMeta;
+}
+
 import { type PendingCartRequest, pendingCartRequest } from './pending-request';
 import { type NativeCartClient, NativeCartError } from './shared-cart-client';
 
@@ -198,7 +205,9 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
     options.onSnapshot(result.cart);
     return result.cart;
   }
-  async function execute(body: PendingCartBody): Promise<CartSnapshot | null> {
+  async function persistRequest(
+    body: PendingCartBody
+  ): Promise<{ request: PendingCartRequest; alreadyPending: boolean }> {
     const actor = await assertActor();
     const parsed = pendingCartBodySchema.safeParse(body);
     if (!parsed.success) throw new NativeCartError('invalid_request');
@@ -210,7 +219,7 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
         existing.success &&
         JSON.stringify(existing.data) === JSON.stringify(parsed.data)
       )
-        return transmit(pending);
+        return { request: pending, alreadyPending: true };
       throw new NativeCartError('pending_operation');
     }
     const request = {
@@ -220,6 +229,10 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
       body: parsed.data,
     };
     await receipts.save(options.merchantId, request);
+    return { request, alreadyPending: false };
+  }
+  async function execute(body: PendingCartBody): Promise<CartSnapshot | null> {
+    const { request } = await persistRequest(body);
     return transmit(request);
   }
   // Only handoff redemption may commit without a snapshot (see
@@ -229,22 +242,35 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
     if (!snapshot) throw new NativeCartError('invalid_cart_reply', true);
     return snapshot;
   }
+  function buildCommandBody(
+    cartId: string,
+    input: CartMutationInput,
+    meta?: CommandRecoveryMeta
+  ): PendingCartBody {
+    return {
+      kind: 'command',
+      cartId,
+      input,
+      ...(meta?.exclusiveOffer ? { exclusiveOffer: meta.exclusiveOffer } : {}),
+      ...(meta?.santaCleanup ? { santaCleanup: meta.santaCleanup } : {}),
+    };
+  }
   return {
     create: (input: CreateCartInput) =>
       serial(() => executeCart({ kind: 'create', input })),
     command: (
       cartId: string,
       input: CartMutationInput,
-      exclusiveOffer?: ExclusiveOfferRecoveryMeta
+      meta?: CommandRecoveryMeta
+    ) => serial(() => executeCart(buildCommandBody(cartId, input, meta))),
+    stageCommand: (
+      cartId: string,
+      input: CartMutationInput,
+      meta?: CommandRecoveryMeta
     ) =>
-      serial(() =>
-        executeCart({
-          kind: 'command',
-          cartId,
-          input,
-          ...(exclusiveOffer ? { exclusiveOffer } : {}),
-        })
-      ),
+      serial(async () => {
+        await persistRequest(buildCommandBody(cartId, input, meta));
+      }),
     redeem: (input: Extract<PendingCartBody, { kind: 'handoff' }>['input']) =>
       serial(() => execute({ kind: 'handoff', input })),
     linkAccount: (

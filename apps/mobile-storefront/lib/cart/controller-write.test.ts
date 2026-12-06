@@ -164,7 +164,7 @@ describe('createNativeCartWrite', () => {
   it.each([
     ['an unrelated edit', false, false],
     ['an edit to the Santa line', true, false],
-    ['a second conflict', false, true],
+    ['a non-advancing second conflict', false, true],
   ])('retries version-fenced Santa cleanup only for an unchanged line after %s', async (_reason, editedLine, secondConflict) => {
     const before = { ...snapshot, currency: 'NGN' };
     const added = {
@@ -472,12 +472,14 @@ describe('createNativeCartWrite', () => {
         },
       }),
       {
-        productId: 'p-1',
-        currency: 'NGN',
-        catalogUnitPriceMinor: 10_000_000,
-        offeredUnitPriceMinor: 9_800_001,
-        discounted: true,
-        beforeLineIds: [],
+        exclusiveOffer: {
+          productId: 'p-1',
+          currency: 'NGN',
+          catalogUnitPriceMinor: 10_000_000,
+          offeredUnitPriceMinor: 9_800_001,
+          discounted: true,
+          beforeLineIds: [],
+        },
       }
     );
   });

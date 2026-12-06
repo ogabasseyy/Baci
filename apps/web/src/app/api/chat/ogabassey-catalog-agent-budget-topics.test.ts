@@ -95,6 +95,8 @@ describe('catalog budget conversation topics', () => {
     'Do you carry printers?',
     'Do you stock printers?',
     'Can I get printers?',
+    'Can you show me printers?',
+    'Could you find me printers?',
   ])('treats %s as a fresh category request', (question) => {
     expect(
       resolveConversationBudgetLimit(
@@ -103,7 +105,7 @@ describe('catalog budget conversation topics', () => {
           { role: 'user', content: question },
           {
             role: 'user',
-            content: 'What printers can I get within my budget?',
+            content: 'Does it fit within my budget?',
           },
         ],
         'NGN'

@@ -1,7 +1,7 @@
 import { parseCatalogContinuation } from './fast-catalog-continuation';
 
 const SEARCH_SUBJECT =
-  /^\s*(?:please\s+)?(?:show(?:\s+me)?|find(?:\s+me)?|suggest|recommend|do\s+you\s+(?:(?:currently|still)\s+)?(?:have|carry|stock|sell)|(?:can|could)\s+i\s+(?:get|buy)|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\s+(.+)/i;
+  /^\s*(?:please\s+)?(?:(?:(?:can|could|would)\s+you\s+)?(?:show(?:\s+me)?|find(?:\s+me)?|suggest|recommend)|do\s+you\s+(?:(?:currently|still)\s+)?(?:have|carry|stock|sell)|(?:can|could)\s+i\s+(?:get|buy)|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\s+(.+)/i;
 const QUESTION_SUBJECT =
   /^\s*(?:what|which)\s+(.{1,96}?)\s+(?:can|could)\s+(?:i|we)\s+(?:get|buy)\b/i;
 const ALTERNATIVE_SUBJECT = /^\s*(?:how|what)\s+about\s+([a-z][^.!?]*)/i;

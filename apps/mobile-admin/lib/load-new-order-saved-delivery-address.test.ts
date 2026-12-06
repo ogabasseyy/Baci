@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SelectableCustomer } from '@/components/orders/new-order.types';
-import { fetchCustomerSavedAddresses } from '@/hooks/customers-data';
+import { fetchCustomerSavedAddresses } from '@/hooks/fetch-customer-saved-addresses';
 import { loadNewOrderSavedDeliveryAddress } from './load-new-order-saved-delivery-address';
 
-vi.mock('@/hooks/customers-data', () => ({
+vi.mock('@/hooks/fetch-customer-saved-addresses', () => ({
   fetchCustomerSavedAddresses: vi.fn(),
 }));
 

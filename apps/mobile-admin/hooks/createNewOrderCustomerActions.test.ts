@@ -5,7 +5,7 @@ import {
   createEmptyNewCustomerDraft,
 } from '@/components/orders/new-order.defaults';
 import { createNewOrderCustomerActions } from './createNewOrderCustomerActions';
-import { fetchCustomerSavedAddresses } from './customers-data';
+import { fetchCustomerSavedAddresses } from './fetch-customer-saved-addresses';
 
 vi.mock('react-native', () => ({
   StatusBar: () => null,
@@ -18,7 +18,9 @@ vi.mock('@/lib/supabase', () => ({
   },
 }));
 
-vi.mock('./customers-data', () => ({ fetchCustomerSavedAddresses: vi.fn() }));
+vi.mock('./fetch-customer-saved-addresses', () => ({
+  fetchCustomerSavedAddresses: vi.fn(),
+}));
 
 type CustomerActionsParams = Parameters<
   typeof createNewOrderCustomerActions

@@ -93,7 +93,9 @@ vi.mock('./useQuickAddProductMatches', () => ({
 }));
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }));
-vi.mock('./customers-data', () => ({ fetchCustomerSavedAddresses: vi.fn() }));
+vi.mock('./fetch-customer-saved-addresses', () => ({
+  fetchCustomerSavedAddresses: vi.fn(),
+}));
 
 vi.mock('./createNewOrderProductActions', () => ({
   createNewOrderProductActions: () => ({
@@ -127,7 +129,7 @@ vi.mock('expo-router', () => ({
 
 vi.mock('react-native-country-picker-modal', () => ({}));
 
-import { fetchCustomerSavedAddresses } from './customers-data';
+import { fetchCustomerSavedAddresses } from './fetch-customer-saved-addresses';
 import { submitNewOrder } from './submitNewOrder';
 import { useNewOrderController } from './useNewOrderController';
 

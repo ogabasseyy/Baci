@@ -1,5 +1,5 @@
 import type { SelectableCustomer } from '@/components/orders/new-order.types';
-import { fetchCustomerSavedAddresses } from '@/hooks/customers-data';
+import { fetchCustomerSavedAddresses } from '@/hooks/fetch-customer-saved-addresses';
 import { resolveNewOrderCustomerAddress } from '@/lib/resolve-new-order-customer-address';
 
 export async function loadNewOrderSavedDeliveryAddress(

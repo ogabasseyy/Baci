@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  fetchCustomerSavedAddresses,
-  fetchCustomerStats,
-  fetchCustomers,
-} from './customers-data';
+import { fetchCustomerStats, fetchCustomers } from './customers-data';
 
 const mocks = vi.hoisted(() => ({
   calls: [] as Array<{ method: string; args: unknown[] }>,
@@ -108,18 +104,6 @@ describe('customers-data', () => {
         method: 'customers.select',
         args: ['id, merchant_id, full_name', { count: 'exact' }],
       },
-    ]);
-  });
-
-  it('scopes the saved-address lookup to the selected active customer', async () => {
-    await expect(
-      fetchCustomerSavedAddresses('merchant-1', 'customer-1')
-    ).resolves.toEqual([{ address: 'Plot 14' }]);
-    expect(mocks.calls).toEqual([
-      { method: 'customers.select', args: ['saved_addresses'] },
-      { method: 'customers.eq', args: ['merchant_id', 'merchant-1'] },
-      { method: 'customers.eq', args: ['id', 'customer-1'] },
-      { method: 'customers.is', args: ['deleted_at', null] },
     ]);
   });
 

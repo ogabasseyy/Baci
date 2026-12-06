@@ -243,4 +243,71 @@ describe('useGiglSavedDeliveryAddress', () => {
     await waitFor(() => expect(result.current.hasError).toBe(true));
     expect(result.current.address).toBeUndefined();
   });
+
+  it('withholds stale cached saved address until background refresh settles', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    function Wrapper({ children }: PropsWithChildren) {
+      return (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      );
+    }
+
+    db.maybeSingle.mockResolvedValueOnce({
+      data: {
+        saved_addresses: [
+          {
+            is_default: true,
+            address: 'Old Saved Road',
+            city: 'Ikeja',
+            state: 'Lagos',
+            country: 'Nigeria',
+            country_code: 'NG',
+          },
+        ],
+      },
+      error: null,
+    });
+
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useGiglSavedDeliveryAddress({ ...params, enabled }),
+      { initialProps: { enabled: true }, wrapper: Wrapper }
+    );
+    await waitFor(() =>
+      expect(result.current.address?.address).toBe('Old Saved Road')
+    );
+
+    rerender({ enabled: false });
+    let resolveRefresh!: (value: unknown) => void;
+    db.maybeSingle.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        })
+    );
+
+    rerender({ enabled: true });
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.address).toBeUndefined();
+
+    resolveRefresh({
+      data: {
+        saved_addresses: [
+          {
+            is_default: true,
+            address: 'Updated Saved Road',
+            city: 'Ikeja',
+            state: 'Lagos',
+            country: 'Nigeria',
+            country_code: 'NG',
+          },
+        ],
+      },
+      error: null,
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.address?.address).toBe('Updated Saved Road');
+  });
 });

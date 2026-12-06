@@ -1,6 +1,6 @@
 import { getLocationStateAliasCandidates, NIGERIAN_STATES } from '@baci/shared';
 import { useQuery } from '@tanstack/react-query';
-import { fetchCustomerSavedAddresses } from '@/hooks/customers-data';
+import { fetchCustomerSavedAddresses } from '@/hooks/fetch-customer-saved-addresses';
 import { findDefaultSavedDeliveryAddress } from '@/lib/find-default-saved-delivery-address';
 import type { OrderGiglSelectedPlace } from '@/lib/order-gigl-shipping';
 
@@ -20,6 +20,7 @@ export function useGiglSavedDeliveryAddress({
   const query = useQuery({
     queryKey: ['gigl-saved-delivery-address', merchantId, customerId, userId],
     enabled: enabled && Boolean(merchantId && customerId && userId),
+    staleTime: 0,
     queryFn: async (): Promise<{
       address: OrderGiglSelectedPlace;
       countryNeedsReview: boolean;
@@ -72,11 +73,13 @@ export function useGiglSavedDeliveryAddress({
     },
   });
 
-  const saved = enabled ? query.data : undefined;
+  const isLoading = enabled && (query.isLoading || query.isFetching);
+  const hasError = enabled && !isLoading && query.isError;
+  const saved = enabled && !isLoading && !hasError ? query.data : undefined;
   return {
     address: saved === null ? null : saved?.address,
     countryNeedsReview: saved?.countryNeedsReview ?? false,
-    hasError: enabled && query.isError,
-    isLoading: enabled && query.isLoading,
+    hasError,
+    isLoading,
   };
 }

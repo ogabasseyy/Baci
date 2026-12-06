@@ -228,7 +228,10 @@ export function ShipmentFlowGiglAddress({
           countryCode={addressDraft.countryCode}
           countryUnconfirmed={countryUnconfirmed}
           disabled={loading}
-          onSelect={onCountrySelect}
+          onSelect={(country) => {
+            setKeepPostalFieldOpen(false);
+            onCountrySelect(country);
+          }}
         />
       ) : null}
       {showPostalCodeField ? (

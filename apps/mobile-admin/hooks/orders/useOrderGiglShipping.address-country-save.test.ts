@@ -219,4 +219,44 @@ describe('useOrderGiglShipping country and postal save handling', () => {
     );
     expect(result.current.state).toBe('ready');
   });
+
+  it('persists an explicitly cleared postalCode without requiring other destination changes', async () => {
+    const { result } = renderBoundQuote({
+      source: 'physical',
+      customer_name: 'Ada',
+      customer_phone: '08012345678',
+      shipping_address: {
+        address: '10 Downing St',
+        city: 'London',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        name: 'Ada',
+        phone: '08012345678',
+        postalCode: 'SW1A 2AA',
+        postal_code: 'SW1A 2AA',
+        state: 'Greater London',
+      },
+    });
+    await flushPromises();
+    server.patch.mockClear();
+
+    act(() => {
+      result.current.beginAddressEdit?.();
+      result.current.updateAddressField('postalCode', '');
+    });
+    await act(() => result.current.saveAddressAndRequestQuote());
+
+    expect(server.patch).toHaveBeenCalledWith({
+      shipping_address: {
+        address: '10 Downing St',
+        city: 'London',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        name: 'Ada',
+        phone: '08012345678',
+        state: 'Greater London',
+      },
+    });
+    expect(result.current.state).toBe('ready');
+  });
 });

@@ -221,6 +221,47 @@ describe('useGiglSavedDeliveryAddress', () => {
     const { result } = renderAddressHook();
     await waitFor(() => expect(result.current.address).toBeTruthy());
     expect(result.current.countryNeedsReview).toBe(true);
+    expect(result.current.address).toMatchObject({
+      address: 'Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      country: 'Nigeria',
+      countryCode: 'NG',
+      postalCode: '012345',
+    });
+  });
+
+  it('preserves saved postal_code on the suggested address and omits blank postcodes', async () => {
+    db.maybeSingle.mockResolvedValueOnce({
+      data: {
+        saved_addresses: [
+          {
+            address: '12 Allen Avenue',
+            city: 'Ikeja',
+            state: 'Lagos',
+            country: 'Nigeria',
+            country_code: 'NG',
+            postal_code: '100271',
+            full_name: 'Ada Obi',
+            phone: '08012345678',
+            is_default: true,
+          },
+        ],
+      },
+      error: null,
+    });
+    const { result } = renderAddressHook();
+    await waitFor(() => expect(result.current.address).toBeTruthy());
+    expect(result.current.address).toEqual({
+      address: '12 Allen Avenue',
+      city: 'Ikeja',
+      state: 'Lagos',
+      country: 'Nigeria',
+      countryCode: 'NG',
+      postalCode: '100271',
+      name: 'Ada Obi',
+      phone: '08012345678',
+    });
   });
 
   it('skips customer lookup when the order is outside the recovery flow', () => {

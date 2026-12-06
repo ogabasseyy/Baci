@@ -129,7 +129,7 @@ export function toCompleteOrderGiglReceiver(
     ...(draft.state ? { state: draft.state } : {}),
     ...(draft.country ? { country: draft.country } : {}),
     ...(draft.countryCode ? { countryCode: draft.countryCode } : {}),
-    ...(draft.postalCode?.trim()
+    ...(draft.postalCode !== undefined
       ? { postalCode: draft.postalCode.trim() }
       : {}),
     phone,

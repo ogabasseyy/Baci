@@ -187,6 +187,7 @@ export function planOrderGiglAddressSave(
     nextCode
   );
   const storedPostalCode = trimmed(stored.postalCode ?? stored.postal_code);
+  const hasExplicitPostalCode = receiver.postalCode !== undefined;
   const nextPostalCode = sanitizeText(receiver.postalCode ?? '', 30);
   if (nextPostalCode) {
     if (nextPostalCode !== storedPostalCode || 'postal_code' in next) {
@@ -194,7 +195,7 @@ export function planOrderGiglAddressSave(
       delete next.postal_code;
       changed = true;
     }
-  } else if (destinationChanged || countryChanged) {
+  } else if (hasExplicitPostalCode || destinationChanged || countryChanged) {
     if ('postalCode' in next) {
       delete next.postalCode;
       changed = true;

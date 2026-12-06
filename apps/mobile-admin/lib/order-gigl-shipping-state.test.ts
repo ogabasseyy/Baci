@@ -164,6 +164,9 @@ describe('order GIG shipping state', () => {
     expect(
       toCompleteOrderGiglReceiver({ ...draft, postalCode: ' M5X 1A9 ' })
     ).toEqual({ ...draft, postalCode: 'M5X 1A9' });
+    expect(
+      toCompleteOrderGiglReceiver({ ...draft, postalCode: '   ' })
+    ).toEqual({ ...draft, postalCode: '' });
   });
 
   it('rejects incomplete or non-finite coordinate pairs', () => {

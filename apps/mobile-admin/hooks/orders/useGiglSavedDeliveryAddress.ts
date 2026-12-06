@@ -65,6 +65,7 @@ export function useGiglSavedDeliveryAddress({
           // normalize to Nigeria so reusing them clears any stale foreign draft country.
           country: 'Nigeria',
           countryCode: 'NG',
+          ...(saved.postal_code ? { postalCode: saved.postal_code } : {}),
           ...(saved.full_name ? { name: saved.full_name } : {}),
           ...(saved.phone ? { phone: saved.phone } : {}),
         },

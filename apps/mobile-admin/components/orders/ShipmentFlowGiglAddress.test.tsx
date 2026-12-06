@@ -15,12 +15,20 @@ vi.mock('@/components/ui/CountryPickerModal', () => ({
     onSelect: (country: { code: string; name: string }) => void;
   }) =>
     visible ? (
-      <button
-        type="button"
-        onClick={() => onSelect({ code: 'GB', name: 'United Kingdom' })}
-      >
-        Select United Kingdom
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={() => onSelect({ code: 'GB', name: 'United Kingdom' })}
+        >
+          Select United Kingdom
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelect({ code: 'NG', name: 'Nigeria' })}
+        >
+          Select Nigeria
+        </button>
+      </>
     ) : null,
 }));
 
@@ -142,4 +150,56 @@ it('keeps the Postal code input visible during an edit session after clearing a 
   );
 
   expect(screen.getByLabelText('Postal code')).toBeTruthy();
+});
+
+it('resets the postal field latch when switching from a foreign country to Nigeria', () => {
+  const onCountrySelect = vi.fn();
+  const { rerender } = render(
+    <ShipmentFlowGiglAddress
+      addressDraft={{
+        address: '10 Downing St',
+        city: 'London',
+        state: 'Greater London',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        postalCode: 'SW1A 1AA',
+      }}
+      loading={false}
+      missingFields={['city', 'state']}
+      onAddressFieldChange={vi.fn()}
+      onCountrySelect={onCountrySelect}
+      onPlaceSelect={vi.fn()}
+      onRetryQuote={vi.fn()}
+      selected
+    />
+  );
+
+  expect(screen.getByLabelText('Postal code')).toBeTruthy();
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Shipping country, United Kingdom' })
+  );
+  fireEvent.click(screen.getByText('Select Nigeria'));
+  expect(onCountrySelect).toHaveBeenCalledWith({ code: 'NG', name: 'Nigeria' });
+
+  rerender(
+    <ShipmentFlowGiglAddress
+      addressDraft={{
+        address: '10 Downing St',
+        city: 'London',
+        state: 'Greater London',
+        country: 'Nigeria',
+        countryCode: 'NG',
+      }}
+      loading={false}
+      missingFields={['city', 'state']}
+      onAddressFieldChange={vi.fn()}
+      onCountrySelect={onCountrySelect}
+      onPlaceSelect={vi.fn()}
+      onRetryQuote={vi.fn()}
+      selected
+    />
+  );
+
+  expect(screen.queryByLabelText('Postal code')).toBeNull();
 });

@@ -3107,8 +3107,8 @@ BEGIN
       AND p.inspection_link IS NOT NULL
       AND p.activation_reminder_sent_at IS NULL
       AND p.status = 'active'
-      AND COALESCE(pg_catalog.lower(p.claim_status), '') NOT IN (
-        'paid', 'settled', 'approved', 'declined', 'rejected', 'closed', 'cancelled'
+      AND pg_catalog.btrim(pg_catalog.lower(COALESCE(p.claim_status, ''))) NOT IN (
+        'declined', 'disapproved', 'offer_rejected', 'paid', 'rejected'
       )
     RETURNING p.id
   )

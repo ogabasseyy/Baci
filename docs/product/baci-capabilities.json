@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T01:10:00Z",
-  "source_revision": "d57b2c7dfea4dde7a9cc3c814e1962ff3b5c7f14",
-  "evidence_digest": "292031d60e5dc84cfdabe2d50b575fe32dab884209ac65ebbc76d573a06814fa",
-  "claims_digest": "4fcfb83f9bd1d005829e3b46b417051bc8b0027ef7420c8ff7ac0c4be999af39",
-  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after the merchant-recorded difference path. No production capability promotion.",
+  "reviewed_at": "2026-12-06T09:56:00Z",
+  "source_revision": "6e8c5b22b80fff58e0e442c053af340094a794b8",
+  "evidence_digest": "342987237f1dd9186968c55e43b6f221dfda728912127107986c6b565e7677c0",
+  "claims_digest": "f5685bf45bcfdf39815effe9601397c52d0ec006529239fc84f0b4e3cc7069b6",
+  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after converting to an async Server Component with parallel settings/brands preload, guard preservation, and background revalidation, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

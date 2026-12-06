@@ -34,6 +34,7 @@ import { searchPodTargets } from './pod-api';
 interface PodQuickCatalogCardProps {
   merchantId?: string;
   state: PayOnDeliveryManagementState;
+  initialBrands?: PayOnDeliverySelectorItem[];
   busy: boolean;
   onAllowAllProducts: () => void;
   onSwitchToSelectedOnly: (allowAllRule: PayOnDeliveryRule) => void;
@@ -51,6 +52,7 @@ const PRESSABLE_CLASS =
 export function PodQuickCatalogCard({
   merchantId,
   state,
+  initialBrands,
   busy,
   onAllowAllProducts,
   onSwitchToSelectedOnly,
@@ -60,17 +62,22 @@ export function PodQuickCatalogCard({
 }: PodQuickCatalogCardProps) {
   const mode = getPodCatalogMode(state.rules);
   const activeAllowAllRule = findActiveAllowAllRule(state.rules);
-  const [brands, setBrands] = useState<PayOnDeliverySelectorItem[]>([]);
+  const [brands, setBrands] = useState(initialBrands ?? []);
   const [loadingBrands, setLoadingBrands] = useState(false);
   const [brandLoadError, setBrandLoadError] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [brandSearch, setBrandSearch] = useState('');
 
   useEffect(() => {
-    void reloadTick;
     if (!merchantId) return;
-    let cancelled = false;
     const trimmed = brandSearch.trim();
+    if (initialBrands !== undefined && !trimmed && reloadTick === 0) {
+      setBrands(initialBrands);
+      setBrandLoadError(false);
+      setLoadingBrands(false);
+      return;
+    }
+    let cancelled = false;
     const run = () => {
       setLoadingBrands(true);
       setBrandLoadError(false);
@@ -81,10 +88,9 @@ export function PodQuickCatalogCard({
       })
         .then((items) => !cancelled && setBrands(items))
         .catch(() => {
-          if (!cancelled) {
-            setBrands([]);
-            setBrandLoadError(true);
-          }
+          if (cancelled) return;
+          setBrands([]);
+          setBrandLoadError(true);
         })
         .finally(() => !cancelled && setLoadingBrands(false));
     };
@@ -94,7 +100,7 @@ export function PodQuickCatalogCard({
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [merchantId, brandSearch, reloadTick]);
+  }, [merchantId, brandSearch, reloadTick, initialBrands]);
 
   const showEmptyBanner =
     state.settings.masterEnabled && state.settings.activeAllowRuleCount === 0;
@@ -221,7 +227,7 @@ export function PodQuickCatalogCard({
                   onClick={() => setReloadTick((prev) => prev + 1)}
                   className={`h-7 px-2.5 text-xs ${PRESSABLE_CLASS}`}
                 >
-                  <RefreshCw className="size-3 mr-1" aria-hidden="true" />
+                  <RefreshCw className="size-3 mr-1" aria-hidden />
                   Retry
                 </Button>
               </div>
@@ -229,7 +235,7 @@ export function PodQuickCatalogCard({
 
             {loadingBrands && visibleBrands.length === 0 ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
                 Loading brands...
               </div>
             ) : visibleBrands.length === 0 ? (
@@ -266,9 +272,7 @@ export function PodQuickCatalogCard({
                           : 'border-border bg-background text-foreground hover:bg-muted/60'
                       }`}
                     >
-                      {isAllowed && (
-                        <Check className="size-3.5" aria-hidden="true" />
-                      )}
+                      {isAllowed && <Check className="size-3.5" aria-hidden />}
                       <span>{brand.label}</span>
                     </button>
                   );
@@ -276,19 +280,17 @@ export function PodQuickCatalogCard({
               </fieldset>
             )}
 
-            <div className="pt-1 flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={onOpenRuleEditor}
-                className={PRESSABLE_CLASS}
-              >
-                <Plus className="size-3.5 mr-1.5" aria-hidden="true" />
-                Add category, product, or exception
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onOpenRuleEditor}
+              className={`mt-1 ${PRESSABLE_CLASS}`}
+            >
+              <Plus className="size-3.5 mr-1.5" aria-hidden />
+              Add category, product, or exception
+            </Button>
           </div>
         )}
       </CardContent>

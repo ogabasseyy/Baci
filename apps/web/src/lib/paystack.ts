@@ -12,6 +12,7 @@
 
 import z from 'zod';
 import { logger } from './logger';
+import { isValidChannel, type PaymentChannel } from './paystack-channels';
 import { paystackRequest } from './paystack-request';
 
 // =============================================================================
@@ -37,16 +38,7 @@ const PAYMENT_STATUSES = [
   'reversed',
 ] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
-
-const PAYMENT_CHANNELS = [
-  'card',
-  'bank',
-  'ussd',
-  'qr',
-  'mobile_money',
-  'bank_transfer',
-] as const;
-export type PaymentChannel = (typeof PAYMENT_CHANNELS)[number];
+export { isValidChannel, type PaymentChannel };
 
 // =============================================================================
 // Zod Schemas
@@ -1189,13 +1181,6 @@ export function getPublicKey(): string {
  */
 export function isPaystackConfigured(): boolean {
   return Boolean(process.env.PAYSTACK_SECRET_KEY || '');
-}
-
-/**
- * Validate payment channel
- */
-export function isValidChannel(channel: string): channel is PaymentChannel {
-  return PAYMENT_CHANNELS.includes(channel as PaymentChannel);
 }
 
 export { PLATFORM_FEE_PERCENTAGE };

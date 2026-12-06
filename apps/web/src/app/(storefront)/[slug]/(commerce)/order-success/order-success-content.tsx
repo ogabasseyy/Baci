@@ -128,7 +128,7 @@ export function OrderSuccessContent() {
   // artifact delivery (never optimistically at creation): the hook
   // captures an already-delivered lookup immediately and otherwise
   // refreshes on a bounded lane until the flag lands.
-  useInvoiceGeneratedCapture({
+  const { isPreparationExhausted } = useInvoiceGeneratedCapture({
     isProforma: isInvoice,
     lookupEmail,
     merchantSlug: merchant?.slug,
@@ -229,6 +229,7 @@ export function OrderSuccessContent() {
                   isAuthed={customerSession.isAuthenticated}
                   isDelivered={order?.notification_delivered ?? false}
                   isInvoice={isInvoice}
+                  isPreparationExhausted={isPreparationExhausted}
                   merchantSlug={merchant?.slug}
                   order={order}
                 />

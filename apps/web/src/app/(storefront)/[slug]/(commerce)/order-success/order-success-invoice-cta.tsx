@@ -1,4 +1,4 @@
-import { Download, Mail } from 'lucide-react';
+import { Download, Loader2, Mail } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import type { StorefrontOrderData as OrderData } from './fetch-storefront-order';
@@ -19,6 +19,7 @@ export function OrderSuccessInvoiceCta({
   isAuthed,
   isDelivered,
   isInvoice,
+  isPreparationExhausted = false,
   merchantSlug,
   order,
 }: {
@@ -33,6 +34,12 @@ export function OrderSuccessInvoiceCta({
    */
   isDelivered: boolean;
   isInvoice: boolean;
+  /**
+   * True once the bounded order-refresh loop finishes without observing
+   * terminal delivery, so a stalled email never permanently blocks access
+   * to the fallback proforma PDF.
+   */
+  isPreparationExhausted?: boolean;
   merchantSlug?: string | null;
   order: OrderData | null;
 }) {
@@ -46,16 +53,37 @@ export function OrderSuccessInvoiceCta({
       proformaHref = `/api/storefront/orders/${order.id}/invoice?merchant_slug=${encodeURIComponent(merchantSlug)}&token=${encodeURIComponent(order.tracking_token)}`;
     }
   }
+  // Hold the direct proforma PDF download while the background worker is
+  // still provisioning the Paystack DVA / invoice artifacts in after(). Once
+  // delivery lands, a virtual account is attached, or the bounded poll
+  // budget exhausts, unlock the download link so the PDF matches the email.
+  const isWaitingForProformaArtifacts =
+    isInvoice &&
+    !isDelivered &&
+    !order?.virtual_account &&
+    !isPreparationExhausted;
   const proformaDownload = proformaHref ? (
-    <a
-      href={proformaHref}
-      rel="noreferrer"
-      referrerPolicy="no-referrer"
-      className={PRIMARY_CTA_CLASS}
-    >
-      <Download size={18} />
-      Download Proforma Invoice PDF
-    </a>
+    isWaitingForProformaArtifacts ? (
+      <button
+        type="button"
+        disabled
+        aria-busy="true"
+        className={`${PRIMARY_CTA_CLASS} cursor-not-allowed opacity-70`}
+      >
+        <Loader2 size={18} className="animate-spin" />
+        Preparing Proforma Invoice PDF…
+      </button>
+    ) : (
+      <a
+        href={proformaHref}
+        rel="noreferrer"
+        referrerPolicy="no-referrer"
+        className={PRIMARY_CTA_CLASS}
+      >
+        <Download size={18} />
+        Download Proforma Invoice PDF
+      </a>
+    )
   ) : null;
 
   if (!canUseAccountDocument) {

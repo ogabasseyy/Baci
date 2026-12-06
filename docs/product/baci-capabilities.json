@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T12:14:00Z",
-  "source_revision": "6aa39eb9389dfb05c3de4b57df9773e7dc7af0f2",
-  "evidence_digest": "0bdcae13940808d61a198e6c8e8e0d5a3beeb36c4adab1a78eb9e010ab5f77f0",
-  "claims_digest": "79f726d04cac84b359a02f5a2ab4326ff108d7b1675761e61bb2635e6969fa50",
-  "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate from buyer contacts, cleared stale recipient overrides and stale pins/postcodes on edits, preserved and normalized postal codes and manual country selection (requiring country selection for manual non-Nigerian states too), and kept imported street fallbacks and Step 1 receipt identifiers. Preserves paid-order item changes after default enablement, invoice/receipt rendering, Pay on Delivery preload, and storefront auth/receipt updates from main. Existing capability claims retained. Create Order awaits saved-address lookup when used; Edit Order skips automatic replacement; failed lookups leave manual entry available.",
+  "reviewed_at": "2026-12-06T12:42:00Z",
+  "source_revision": "d2918161be99a4163605aa7576bf1fdf99e9934a",
+  "evidence_digest": "fe8efa95e3d2cf86b0aa66ffb7acfbe84fb95479b950456b6b2d99434bf95b3d",
+  "claims_digest": "851e477032f4e1b8ae33419dba2b95d8a73ead9eefcf9a30c1bd5c9973c15c0a",
+  "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate from buyer contacts, cleared stale recipient overrides and stale pins/postcodes on edits, preserved and normalized postal codes and manual country selection (requiring country selection for manual non-Nigerian states too), hid quote refresh during wallet funding/polling/edits, and kept imported street fallbacks and Step 1 receipt identifiers. Preserves paid-order item changes, Paystack Apple Pay, invoice download readiness, Pay on Delivery polish, and storefront auth/receipt updates from main. Create Order awaits saved-address lookup when used; Edit Order skips automatic replacement; failed lookups leave manual entry available.",
   "capabilities": [
     {
       "id": "payments",

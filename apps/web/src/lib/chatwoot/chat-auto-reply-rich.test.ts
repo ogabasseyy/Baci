@@ -223,7 +223,10 @@ describe('runChatAutoReply rich payload forwarding', () => {
     }
   });
 
-  it('forwards rich comparisonCard, specHighlights, and deliveryQuote payloads to Chatwoot', async () => {
+  it.each([
+    false,
+    true,
+  ])('forwards only usable rich payloads to Chatwoot (partial cards: %s)', async (partial) => {
     const specHighlights = [
       {
         productName: 'iPhone 13',
@@ -267,13 +270,20 @@ describe('runChatAutoReply rich payload forwarding', () => {
       deliveryQuote,
       shoppingState,
     });
-
+    if (partial)
+      mocks.prepareCards.mockImplementationOnce(async (_merchant, cards) =>
+        cards.slice(0, 1)
+      );
     expect(await runChatAutoReply(binding, event)).toBe('replied');
     expect(mocks.post).toHaveBeenNthCalledWith(
       1,
       binding,
       expect.objectContaining({
-        conversationId: 7,
+        content: partial
+          ? expect.stringContaining(
+              'I could only link the product options shown below.'
+            )
+          : 'Here is how they compare.',
         specHighlights,
         deliveryQuote,
       })
@@ -282,8 +292,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
       2,
       binding,
       expect.objectContaining({
-        conversationId: 7,
-        comparisonCard,
+        comparisonCard: partial ? undefined : comparisonCard,
         contentAttributes: { ekaette_shopping_state: shoppingState },
       })
     );

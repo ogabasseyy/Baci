@@ -224,11 +224,14 @@ export async function runChatAutoReply(
   if (reason) return handOver(binding, event, reason);
   if (result.cards?.length && !cards.length)
     return handOver(binding, event, 'the product options were unavailable');
+  const partialCards = cards.length < (result.cards?.length ?? 0);
   // Recheck right before sending in case a person replied meanwhile.
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
   const sent = await postAssistantMessage(binding, {
     conversationId,
-    content: result.reply.reply,
+    content: partialCards
+      ? `${result.reply.reply}\n\nI could only link the product options shown below.`
+      : result.reply.reply,
     contentAttributes: buildAssistantReplyAttributes(result),
     checkoutName: result.checkoutName
       ? { for_message_id: event.id, ...result.checkoutName }
@@ -251,10 +254,7 @@ export async function runChatAutoReply(
       cartAction: result.cartAction
         ? { for_message_id: event.id, ...result.cartAction }
         : undefined,
-      comparisonCard:
-        cards.length === result.cards?.length
-          ? result.comparisonCard
-          : undefined,
+      comparisonCard: partialCards ? undefined : result.comparisonCard,
     });
     if (!cardSent)
       return handOver(binding, event, 'the product cards could not be sent');

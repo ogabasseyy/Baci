@@ -1,9 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  SEARCH_RESULTS_CARD_IMAGE_SIZES,
-  SearchResultsGrid,
-} from './search-results-grid';
+import { SEARCH_RESULTS_CARD_IMAGE_SIZES } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
+import { SearchResultsGrid } from './search-results-grid';
 
 vi.mock('../products/product-index-card', () => ({
   ProductIndexCard: ({

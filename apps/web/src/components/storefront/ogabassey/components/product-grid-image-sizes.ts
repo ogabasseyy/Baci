@@ -30,6 +30,13 @@ export const STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION = 280;
 export const STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH = 750;
 
 /**
+ * Calibrated for `SearchResultsGrid` (`grid-cols-2 xl:grid-cols-3`), which
+ * stays two columns wide up to the `xl` (`1280px`) breakpoint.
+ */
+export const SEARCH_RESULTS_CARD_IMAGE_SIZES =
+  '(max-width: 1279px) calc(50vw - 24px), 280px';
+
+/**
  * Responsive sizing, intrinsic dimensions (`col-span-2` of 5 up to 1400px
  * container width x `lg:h-64`), and upper `srcSet` width cap for the category
  * launch carousel product slide image (`1920w` preserves 2x/3x high-DPR

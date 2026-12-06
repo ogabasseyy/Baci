@@ -43,6 +43,12 @@ describe('AccessHeroStyle', () => {
     expect(css).toMatch(
       /@media\(max-width:767px\)\{[^}]*\[data-ogabassey-access-hero\]\{background:var\(--oa-peach\)\}/
     );
-    expect(css).not.toContain('light-dark(#fff1d7,#2e211e)');
+    expect(css).toContain(
+      '.oa-service-slot{--oa-service-height:75px;min-height:calc(var(--oa-service-height) + 16px);padding:8px;background:color-mix(in srgb,var(--oa-red) 35%,color-mix(in srgb,var(--oa-paper) 20%,var(--store-hero-service-slot-tint,#2b1416)))'
+    );
+    expect(css).toContain(
+      '--oa-tile-fill:color-mix(in srgb,var(--oa-paper) 96%,var(--store-hero-accent-tint,#f5ac79))'
+    );
+    expect(css).not.toContain('light-dark(');
   });
 });

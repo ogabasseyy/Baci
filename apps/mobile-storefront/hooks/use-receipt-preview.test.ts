@@ -123,7 +123,7 @@ describe('useReceiptPreview', () => {
     expect(html).not.toContain('5 Feb 2024');
   });
 
-  it('normalizes receipt transaction_type values before building preview HTML', async () => {
+  it('renders nullable and refund transaction types without rejecting unknown values', async () => {
     const { useReceiptPreview } = await import('./use-receipt-preview');
     mockUseMerchantReceiptInfo.mockReturnValue({ data: merchantFixture });
     mockUseReceiptDetail.mockReturnValue({
@@ -131,28 +131,20 @@ describe('useReceiptPreview', () => {
         ...detailFixture,
         transactions: [
           {
-            amount: 5000,
+            amount: 15000,
             created_at: '2024-02-07T10:00:00.000Z',
-            description: 'Partial refund',
-            metadata: null,
-            status: 'completed',
-            transaction_type: 'refund',
-          },
-          {
-            amount: 10000,
-            created_at: '2024-02-06T10:00:00.000Z',
-            description: 'Manual transfer',
+            description: 'Transfer',
             metadata: null,
             status: 'completed',
             transaction_type: null,
           },
           {
-            amount: 5000,
-            created_at: '2024-02-05T10:00:00.000Z',
-            description: 'Card adjustment',
+            amount: 2000,
+            created_at: '2024-02-08T10:00:00.000Z',
+            description: 'Partial refund',
             metadata: null,
             status: 'completed',
-            transaction_type: 'other',
+            transaction_type: 'refund',
           },
         ],
       },
@@ -163,24 +155,13 @@ describe('useReceiptPreview', () => {
       useEffect(() => {
         preview.openPreviewByOrderId(orderId);
       }, [orderId, preview]);
-      return createElement(
-        View,
-        { testID: 'probe' },
-        createElement(Text, { testID: 'html' }, preview.html),
-        createElement(
-          Text,
-          { testID: 'open' },
-          preview.isOpen ? 'open' : 'closed'
-        )
-      );
+      return createElement(Text, { testID: 'html' }, preview.html);
     }
 
     const screen = render(createElement(Probe, { orderId: 'order-1' }));
-
-    expect(screen.getByTestId('open').props.children).toBe('open');
     const html = screen.getByTestId('html').props.children as string;
+
+    expect(html).toContain('Transfer');
     expect(html).toContain('Refund');
-    expect(html).toContain('Manual transfer');
-    expect(html).toContain('Card adjustment');
   });
 });

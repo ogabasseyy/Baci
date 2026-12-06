@@ -17,6 +17,7 @@ import {
 } from '@baci/shared/receipt';
 import { useState } from 'react';
 import type { ReceiptListItem } from '@/types/receipt';
+import { normalizeReceiptTransactions } from './normalize-receipt-transactions';
 import { selectReceiptCompletionDate } from './receipt-completion-date';
 import { isPromotedManualReceipt } from './receipt-promotion-gates';
 import { useMerchantReceiptInfo, useReceiptDetail } from './use-receipts';
@@ -215,9 +216,12 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
           undefined,
       },
       virtual_account: showBankDetails ? receiptDetail.virtual_account : null,
-      // Null entries are dropped so corrupt rows degrade cleanly instead of
-      // crashing, and assurance is itemized like the PDF/web previews (shared
-      // ASSURANCE_LINE_NAME; mobile cannot import apps/web).
+      // Null entries are dropped before generation: the generator
+      // dereferences every item, so a corrupt row must degrade to fewer
+      // lines, never crash the render. Then itemize the premium like the
+      // emailed PDF, web preview, and download so the receipt lines
+      // reconcile with the displayed total. (ASSURANCE_LINE_NAME is the
+      // shared canonical name; mobile cannot import apps/web.)
       items: itemizeReceiptAssurance(
         (Array.isArray(receiptDetail.items) ? receiptDetail.items : [])
           .filter((item) => item != null && typeof item === 'object')
@@ -227,13 +231,7 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
             line_extension_amount: item.line_extension_amount ?? undefined,
           }))
       ),
-      transactions: receiptDetail.transactions?.map((tx) => ({
-        ...tx,
-        transaction_type:
-          tx.transaction_type === 'payment' || tx.transaction_type === 'refund'
-            ? tx.transaction_type
-            : undefined,
-      })),
+      transactions: normalizeReceiptTransactions(receiptDetail.transactions),
     };
 
     const merchant: ReceiptMerchant = {

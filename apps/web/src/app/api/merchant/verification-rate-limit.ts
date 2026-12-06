@@ -8,11 +8,18 @@ export async function getVerificationRateLimitError(
   supabase: SupabaseClient,
   userId: string,
   endpoint: string,
-  maxRequests: number
+  maxRequests: number,
+  windowMinutes = 1
 ): Promise<NextResponse | null> {
   let allowed: boolean;
   try {
-    allowed = await checkRateLimit(supabase, userId, endpoint, maxRequests, 1);
+    allowed = await checkRateLimit(
+      supabase,
+      userId,
+      endpoint,
+      maxRequests,
+      windowMinutes
+    );
   } catch (error) {
     console.error('Verification rate limit check failed:', error);
     return NextResponse.json(

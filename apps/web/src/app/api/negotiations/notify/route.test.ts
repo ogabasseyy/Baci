@@ -397,6 +397,29 @@ describe('POST /api/negotiations/notify', () => {
     }
   });
 
+  it('offers manual contact when a counter retry has only a phone number', async () => {
+    await setupAuth({
+      authenticated: true,
+      hasAccess: true,
+      merchantId: 'merchant-123',
+    });
+    mockSupabaseQuery({
+      id: validBody.negotiationId,
+      merchant_id: 'merchant-123',
+      customer_phone: '+2348012345678',
+      type: 'total',
+      status: 'countered',
+      counter_offer: 6000.5,
+    });
+    const response = await POST(createRequest(validBody));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      notified: false,
+      reason: 'no_customer_email',
+      manualContactAvailable: true,
+    });
+  });
+
   it('falls back to captured email when authenticated customer push reaches no devices', async () => {
     await setupAuth({
       authenticated: true,

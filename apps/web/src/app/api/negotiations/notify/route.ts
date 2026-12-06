@@ -1,3 +1,4 @@
+import { buildTelLink } from '@baci/shared/lib';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -17,6 +18,7 @@ const bodySchema = z.object({
 type NegotiationNotificationRow = {
   customer_email: string | null;
   customer_id: string | null;
+  customer_phone: string | null;
   id: string;
   item_info: { name?: string | null; product_slug?: string | null } | null;
   merchant_id: string;
@@ -78,7 +80,7 @@ export async function POST(request: NextRequest) {
   const { data: negotiation, error: fetchError } = await supabase
     .from('negotiation_requests')
     .select(
-      'id, merchant_id, customer_id, customer_email, type, item_info, offered_price, counter_offer, status, merchant:merchants(payout_currency)'
+      'id, merchant_id, customer_id, customer_email, customer_phone, type, item_info, offered_price, counter_offer, status, merchant:merchants(payout_currency)'
     )
     .eq('id', negotiationId)
     .eq('merchant_id', access.merchantId)
@@ -149,7 +151,12 @@ export async function POST(request: NextRequest) {
       productSlug,
       status: negotiationStatus,
     });
-    return NextResponse.json(result);
+    return NextResponse.json({
+      ...result,
+      ...(buildTelLink(negotiation.customer_phone)
+        ? { manualContactAvailable: true }
+        : {}),
+    });
   } catch (error) {
     // Use structured logging for production observability
     const { logger } = await import('@/lib/logger');

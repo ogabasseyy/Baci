@@ -7,24 +7,33 @@ import {
 
 const MAX_POLL_ATTEMPTS = 24;
 const POLL_INTERVAL_MS = 5000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 export function useMobilePayForMePolling(params: {
   token: string;
   merchantSlug: string;
   enabled: boolean;
   verifyingReference?: string | null;
+  dvaExpiresAt?: string | null;
+  pollCycle?: number;
   onUpdate: (next: MobilePayForMeRequest) => void;
   onVerificationFailed?: (message: string) => void;
   onVerificationTimeout?: (message: string) => void;
+  onPollingPaused?: (paused: boolean) => void;
+  onDvaExpired?: () => void;
 }) {
   const {
     token,
     merchantSlug,
     enabled,
     verifyingReference,
+    dvaExpiresAt = null,
+    pollCycle = 0,
     onUpdate,
     onVerificationFailed,
     onVerificationTimeout,
+    onPollingPaused,
+    onDvaExpired,
   } = params;
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
@@ -32,10 +41,15 @@ export function useMobilePayForMePolling(params: {
   onVerificationFailedRef.current = onVerificationFailed;
   const onVerificationTimeoutRef = useRef(onVerificationTimeout);
   onVerificationTimeoutRef.current = onVerificationTimeout;
+  const onPollingPausedRef = useRef(onPollingPaused);
+  onPollingPausedRef.current = onPollingPaused;
+  const onDvaExpiredRef = useRef(onDvaExpired);
+  onDvaExpiredRef.current = onDvaExpired;
 
   useEffect(() => {
     if (!enabled) return;
 
+    onPollingPausedRef.current?.(false);
     let cancelled = false;
     let attempts = 0;
 
@@ -71,6 +85,8 @@ export function useMobilePayForMePolling(params: {
           onVerificationTimeoutRef.current?.(
             'Payment confirmation is taking longer than expected. Pull to refresh or check your bank/card before trying again.'
           );
+        } else if (!settled) {
+          onPollingPausedRef.current?.(true);
         }
       }
     }
@@ -78,10 +94,54 @@ export function useMobilePayForMePolling(params: {
     const timer = setInterval(() => {
       void poll();
     }, POLL_INTERVAL_MS);
+    if (pollCycle > 0) {
+      void poll();
+    }
 
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [enabled, merchantSlug, token, verifyingReference]);
+  }, [enabled, merchantSlug, pollCycle, token, verifyingReference]);
+
+  useEffect(() => {
+    if (!enabled || !dvaExpiresAt) return;
+    const expiryMs = Date.parse(dvaExpiresAt);
+    if (!Number.isFinite(expiryMs)) return;
+    const delayMs = Math.min(
+      Math.max(0, expiryMs - Date.now()),
+      MAX_TIMEOUT_MS
+    );
+    let cancelled = false;
+
+    const timeoutId = setTimeout(async () => {
+      if (cancelled) return;
+      try {
+        const next = await fetchMobilePayForMeRequest(token, { merchantSlug });
+        if (!cancelled && next && typeof next.currency === 'string') {
+          onUpdateRef.current(next);
+          const nextExp = next.virtual_account?.expires_at
+            ? Date.parse(next.virtual_account.expires_at)
+            : Number.NaN;
+          if (
+            !next.virtual_account ||
+            (Number.isFinite(nextExp) && nextExp <= Date.now())
+          ) {
+            onDvaExpiredRef.current?.();
+          }
+          return;
+        }
+      } catch {
+        // Fall through to clear expired local instructions.
+      }
+      if (!cancelled) {
+        onDvaExpiredRef.current?.();
+      }
+    }, delayMs);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [dvaExpiresAt, enabled, merchantSlug, token]);
 }

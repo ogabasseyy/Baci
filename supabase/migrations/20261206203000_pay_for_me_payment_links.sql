@@ -783,6 +783,7 @@ RETURNS TABLE (
   is_expired boolean,
   is_cancelled boolean,
   oxygen_claimed boolean,
+  has_gateway_attempt boolean,
   paystack_enabled boolean,
   korapay_enabled boolean,
   wallet_paystack_dva_enabled boolean,
@@ -842,6 +843,13 @@ BEGIN
       OR pg_catalog.lower(COALESCE(o.payment_status, '')) IN ('cancelled', 'canceled', 'refunded')
     ) AS is_cancelled,
     (l.claimed_for_oxygen_at IS NOT NULL) AS oxygen_claimed,
+    EXISTS (
+      SELECT 1
+      FROM public.transactions t
+      WHERE t.order_id = o.id
+        AND t.transaction_type = 'payment'
+        AND t.status IN ('pending', 'completed')
+    ) AS has_gateway_attempt,
     COALESCE(s.paystack_enabled, true) AS paystack_enabled,
     COALESCE(s.korapay_enabled, false) AS korapay_enabled,
     COALESCE(s.wallet_paystack_dva_enabled, false) AS wallet_paystack_dva_enabled,
@@ -969,7 +977,7 @@ BEGIN
     RAISE EXCEPTION 'amount_invalid';
   END IF;
 
-  SELECT l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at
+  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at
   INTO v_link
   FROM public.pay_for_me_links l
   JOIN public.merchants m ON m.id = l.merchant_id
@@ -1036,6 +1044,18 @@ BEGIN
     RAISE EXCEPTION 'pay_for_me_not_found';
   END IF;
 
+  -- Re-read and lock the link row under the order payment lock so concurrent
+  -- Oxygen claims and DVA provisioning leases serialize cleanly.
+  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at
+  INTO v_link
+  FROM public.pay_for_me_links l
+  WHERE l.id = v_link.id
+  FOR UPDATE;
+
+  IF v_link.expires_at <= pg_catalog.now() THEN
+    RAISE EXCEPTION 'pay_for_me_expired';
+  END IF;
+
   IF v_order.cancelled_at IS NOT NULL
      OR pg_catalog.lower(COALESCE(v_order.shipping_status, '')) IN ('cancelled', 'canceled')
      OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) IN (
@@ -1061,9 +1081,12 @@ BEGIN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
 
-  -- Block any new payment rail while a live bank-transfer DVA or pending
-  -- crypto deposit address is active on this order.
-  IF EXISTS (
+  -- Block any new payment rail while an active DVA provisioning lease, a live
+  -- bank-transfer DVA, or a pending crypto deposit address exists on this order.
+  IF (
+    v_link.dva_provisioning_started_at IS NOT NULL
+    AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
+  ) OR EXISTS (
     SELECT 1
     FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_order.id
@@ -1299,9 +1322,7 @@ BEGIN
        FROM public.transactions t
        WHERE t.order_id = v_link.order_id
          AND t.transaction_type = 'payment'
-         AND t.gateway = 'juicyway'
-         AND t.status = 'pending'
-         AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
+         AND t.status IN ('pending', 'completed')
      ) THEN
     status := 'ineligible';
     RETURN NEXT;
@@ -1441,9 +1462,7 @@ BEGIN
        FROM public.transactions t
        WHERE t.order_id = v_link.order_id
          AND t.transaction_type = 'payment'
-         AND t.gateway = 'juicyway'
-         AND t.status = 'pending'
-         AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
+         AND t.status IN ('pending', 'completed')
      ) THEN
     UPDATE public.pay_for_me_links l
     SET

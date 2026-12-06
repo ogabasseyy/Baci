@@ -20,6 +20,7 @@ DECLARE
   v_order_crypto_id uuid := 'c9000000-0000-4000-8000-000000000034';
   v_order_cancelled_dva_id uuid := 'c9000000-0000-4000-8000-000000000035';
   v_order_cd_race_id uuid := 'c9000000-0000-4000-8000-000000000036';
+  v_order_dva_id uuid := 'c9000000-0000-4000-8000-000000000037';
   v_slug text := 'pfm-test-store';
   v_tracking_full text := 'trk_pfm_full_000000000000000001';
   v_tracking_oxygen text := 'trk_pfm_oxy_000000000000000002';
@@ -27,6 +28,7 @@ DECLARE
   v_tracking_crypto text := 'trk_pfm_cry_00000000000000004';
   v_tracking_cancelled text := 'trk_pfm_can_00000000000000005';
   v_tracking_cd_race text := 'trk_pfm_cdr_00000000000000006';
+  v_tracking_dva text := 'trk_pfm_dva_00000000000000007';
   v_link_full record;
   v_link_replay record;
   v_link_oxygen record;
@@ -34,6 +36,7 @@ DECLARE
   v_link_crypto record;
   v_link_cancelled record;
   v_link_cd_race record;
+  v_link_dva record;
   v_cd_race_token record;
   v_race_method text;
   v_rls_count integer;
@@ -164,7 +167,8 @@ BEGIN
     (v_order_cd_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-004', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 180000, 0, 180000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd),
     (v_order_crypto_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-005', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 160000, 0, 160000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_crypto),
     (v_order_cancelled_dva_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-006', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 140000, 0, 140000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cancelled),
-    (v_order_cd_race_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-007', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 175000, 0, 175000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd_race);
+    (v_order_cd_race_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-007', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 175000, 0, 175000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd_race),
+    (v_order_dva_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-008', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 150000, 0, 150000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_dva);
 
   -- 1. Creating link for non-payforme order returns no rows.
   IF EXISTS (
@@ -297,16 +301,7 @@ BEGIN
       RAISE EXCEPTION 'Expected first confirmation flag to return true';
     END IF;
 
-    -- DVA provisioning claim rejects forged proof, serializes concurrent claims, and returns existing DVA after insert.
-    BEGIN
-      PERFORM * FROM public.claim_pay_for_me_dva_provisioning(
-        v_slug, v_link_full.token, v_dva_claim_id_1, false, '{}'::jsonb
-      );
-      RAISE EXCEPTION 'Forged DVA claim proof was accepted';
-    EXCEPTION WHEN insufficient_privilege THEN
-      IF SQLERRM <> 'invalid_dva_claim_proof' THEN RAISE; END IF;
-    END;
-
+    -- Reverse-order mutual exclusion: an order with an existing pending card tx MUST reject DVA claim & reservation.
     v_dva_claim_sig := encode(
       extensions.hmac(
         'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
@@ -327,36 +322,10 @@ BEGIN
     FROM public.claim_pay_for_me_dva_provisioning(
       v_slug, v_link_full.token, v_dva_claim_id_1, false, v_dva_claim_proof
     );
-    IF v_dva_claim_res.status <> 'claimed' THEN
-      RAISE EXCEPTION 'Expected claimed DVA lease, got %', v_dva_claim_res.status;
+    IF v_dva_claim_res.status <> 'ineligible' THEN
+      RAISE EXCEPTION 'Expected ineligible DVA claim while pending card tx exists, got %', v_dva_claim_res.status;
     END IF;
 
-    -- Concurrent second caller gets in_progress while lease is active.
-    v_dva_claim_sig := encode(
-      extensions.hmac(
-        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
-        || E'\n' || v_link_full.token || E'\n' || v_dva_claim_id_2::text
-        || E'\n' || 'false' || E'\n' || v_issued_at,
-        v_secret,
-        'sha256'
-      ),
-      'hex'
-    );
-    v_dva_claim_proof := jsonb_build_object(
-      'version', 'pay-for-me-dva-claim:v1',
-      'scope', 'pay_for_me_dva_claim',
-      'issued_at', v_issued_at,
-      'signature', v_dva_claim_sig
-    );
-    SELECT * INTO v_dva_claim_res
-    FROM public.claim_pay_for_me_dva_provisioning(
-      v_slug, v_link_full.token, v_dva_claim_id_2, false, v_dva_claim_proof
-    );
-    IF v_dva_claim_res.status <> 'in_progress' THEN
-      RAISE EXCEPTION 'Expected in_progress DVA lease for concurrent caller, got %', v_dva_claim_res.status;
-    END IF;
-
-    -- Valid DVA proof reserves paystack DVA.
     v_dva_sig := encode(
       extensions.hmac(
         'paystack-dva-reservation:v1' || E'\n' || 'paystack_dva_reservation'
@@ -386,6 +355,134 @@ BEGIN
       v_slug, v_link_full.token, 'payer@pfm.test', '9900112233', 'Wema Bank',
       'PFM Test / Tunde', v_assigned_at, v_expires_at, v_dva_proof
     );
+    IF v_dva_status <> 'ineligible' THEN
+      RAISE EXCEPTION 'Expected ineligible DVA reservation while pending card tx exists, got %', v_dva_status;
+    END IF;
+
+    -- Clean Pay for Me order: DVA provisioning claim rejects forged proof, blocks concurrent card tx during lease, serializes concurrent claims, and returns existing DVA after insert.
+    SELECT * INTO v_link_dva
+    FROM public.create_storefront_pay_for_me_link(
+      v_order_dva_id, v_merchant_id, v_tracking_dva, 'DVA Friend', NULL, NULL
+    );
+
+    BEGIN
+      PERFORM * FROM public.claim_pay_for_me_dva_provisioning(
+        v_slug, v_link_dva.token, v_dva_claim_id_1, false, '{}'::jsonb
+      );
+      RAISE EXCEPTION 'Forged DVA claim proof was accepted';
+    EXCEPTION WHEN insufficient_privilege THEN
+      IF SQLERRM <> 'invalid_dva_claim_proof' THEN RAISE; END IF;
+    END;
+
+    v_dva_claim_sig := encode(
+      extensions.hmac(
+        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
+        || E'\n' || v_link_dva.token || E'\n' || v_dva_claim_id_1::text
+        || E'\n' || 'false' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_claim_proof := jsonb_build_object(
+      'version', 'pay-for-me-dva-claim:v1',
+      'scope', 'pay_for_me_dva_claim',
+      'issued_at', v_issued_at,
+      'signature', v_dva_claim_sig
+    );
+    SELECT * INTO v_dva_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_dva.token, v_dva_claim_id_1, false, v_dva_claim_proof
+    );
+    IF v_dva_claim_res.status <> 'claimed' THEN
+      RAISE EXCEPTION 'Expected claimed DVA lease, got %', v_dva_claim_res.status;
+    END IF;
+
+    -- While a DVA provisioning lease is in progress, gateway card tx creation MUST reject.
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_dva_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'paystack' || E'\n' || 'BAC-PFM-DVA-LEASE-BLOCK-001'
+        || E'\n' || '150000.00' || E'\n' || 'NGN'
+        || E'\n' || '2050.00' || E'\n' || '147950.00'
+        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+    BEGIN
+      PERFORM public.create_pay_for_me_payment_transaction(
+        v_slug, v_link_dva.token, 150000, 'NGN', 'paystack', 'BAC-PFM-DVA-LEASE-BLOCK-001',
+        2050, 147950, 'payer@pfm.test', 'Tunde', NULL, '{}'::jsonb, v_tx_proof
+      );
+      RAISE EXCEPTION 'Card transaction was accepted while a DVA provisioning lease was active';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'transfer_instructions_active' THEN RAISE; END IF;
+    END;
+
+    -- Concurrent second caller gets in_progress while lease is active.
+    v_dva_claim_sig := encode(
+      extensions.hmac(
+        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
+        || E'\n' || v_link_dva.token || E'\n' || v_dva_claim_id_2::text
+        || E'\n' || 'false' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_claim_proof := jsonb_build_object(
+      'version', 'pay-for-me-dva-claim:v1',
+      'scope', 'pay_for_me_dva_claim',
+      'issued_at', v_issued_at,
+      'signature', v_dva_claim_sig
+    );
+    SELECT * INTO v_dva_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_dva.token, v_dva_claim_id_2, false, v_dva_claim_proof
+    );
+    IF v_dva_claim_res.status <> 'in_progress' THEN
+      RAISE EXCEPTION 'Expected in_progress DVA lease for concurrent caller, got %', v_dva_claim_res.status;
+    END IF;
+
+    -- Valid DVA proof reserves paystack DVA.
+    v_dva_sig := encode(
+      extensions.hmac(
+        'paystack-dva-reservation:v1' || E'\n' || 'paystack_dva_reservation'
+        || E'\n' || v_order_dva_id::text || E'\n' || 'payer@pfm.test'
+        || E'\n' || '9900112233' || E'\n' || 'Wema Bank'
+        || E'\n' || 'PFM Test / Tunde' || E'\n' || v_assigned_at_text
+        || E'\n' || v_expires_at_text || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_proof := jsonb_build_object(
+      'version', 'paystack-dva-reservation:v1',
+      'scope', 'paystack_dva_reservation',
+      'order_id', v_order_dva_id::text,
+      'customer_email', 'payer@pfm.test',
+      'account_number', '9900112233',
+      'bank_name', 'Wema Bank',
+      'account_name', 'PFM Test / Tunde',
+      'assigned_at', v_assigned_at_text,
+      'expires_at', v_expires_at_text,
+      'issued_at', v_issued_at,
+      'signature', v_dva_sig
+    );
+    v_dva_status := public.reserve_pay_for_me_paystack_dva(
+      v_slug, v_link_dva.token, 'payer@pfm.test', '9900112233', 'Wema Bank',
+      'PFM Test / Tunde', v_assigned_at, v_expires_at, v_dva_proof
+    );
     IF v_dva_status <> 'inserted' THEN
       RAISE EXCEPTION 'Expected inserted DVA reservation, got %', v_dva_status;
     END IF;
@@ -393,7 +490,7 @@ BEGIN
     -- Subsequent claim immediately returns the single persisted account.
     SELECT * INTO v_dva_claim_res
     FROM public.claim_pay_for_me_dva_provisioning(
-      v_slug, v_link_full.token, v_dva_claim_id_2, false, v_dva_claim_proof
+      v_slug, v_link_dva.token, v_dva_claim_id_2, false, v_dva_claim_proof
     );
     IF v_dva_claim_res.status <> 'existing' OR v_dva_claim_res.account_number <> '9900112233' THEN
       RAISE EXCEPTION 'Expected existing DVA account 9900112233, got % / %', v_dva_claim_res.status, v_dva_claim_res.account_number;
@@ -403,7 +500,7 @@ BEGIN
     v_dva_sig := encode(
       extensions.hmac(
         'paystack-dva-reservation:v1' || E'\n' || 'paystack_dva_reservation'
-        || E'\n' || v_order_full_id::text || E'\n' || 'payer2@pfm.test'
+        || E'\n' || v_order_dva_id::text || E'\n' || 'payer2@pfm.test'
         || E'\n' || '8877665544' || E'\n' || 'Wema Bank'
         || E'\n' || 'PFM Test / Second' || E'\n' || v_assigned_at_text
         || E'\n' || v_expires_at_text || E'\n' || v_issued_at,
@@ -415,7 +512,7 @@ BEGIN
     v_dva_proof := jsonb_build_object(
       'version', 'paystack-dva-reservation:v1',
       'scope', 'paystack_dva_reservation',
-      'order_id', v_order_full_id::text,
+      'order_id', v_order_dva_id::text,
       'customer_email', 'payer2@pfm.test',
       'account_number', '8877665544',
       'bank_name', 'Wema Bank',
@@ -426,7 +523,7 @@ BEGIN
       'signature', v_dva_sig
     );
     v_dva_status := public.reserve_pay_for_me_paystack_dva(
-      v_slug, v_link_full.token, 'payer2@pfm.test', '8877665544', 'Wema Bank',
+      v_slug, v_link_dva.token, 'payer2@pfm.test', '8877665544', 'Wema Bank',
       'PFM Test / Second', v_assigned_at, v_expires_at, v_dva_proof
     );
     IF v_dva_status <> 'existing_other' THEN
@@ -437,7 +534,7 @@ BEGIN
     v_tx_sig := encode(
       extensions.hmac(
         'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
-        || E'\n' || v_order_full_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || v_order_dva_id::text || E'\n' || v_merchant_id::text
         || E'\n' || 'paystack' || E'\n' || 'BAC-PFM-DVA-BLOCK-001'
         || E'\n' || '150000.00' || E'\n' || 'NGN'
         || E'\n' || '2050.00' || E'\n' || '147950.00'
@@ -455,7 +552,7 @@ BEGIN
     );
     BEGIN
       PERFORM public.create_pay_for_me_payment_transaction(
-        v_slug, v_link_full.token, 150000, 'NGN', 'paystack', 'BAC-PFM-DVA-BLOCK-001',
+        v_slug, v_link_dva.token, 150000, 'NGN', 'paystack', 'BAC-PFM-DVA-BLOCK-001',
         2050, 147950, 'payer@pfm.test', 'Tunde', NULL, '{}'::jsonb, v_tx_proof
       );
       RAISE EXCEPTION 'Card transaction was accepted while an active DVA existed';

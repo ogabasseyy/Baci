@@ -51,6 +51,14 @@ export function PayForMePayerView({
   const [verifyingReference, setVerifyingReference] = useState<string | null>(
     null
   );
+  const [payerName, setPayerName] = useState(liveData.payer_name ?? '');
+  const [payerEmail, setPayerEmail] = useState('');
+  const [payerPhone, setPayerPhone] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pollingPaused, setPollingPaused] = useState(false);
+  const [pollCycle, setPollCycle] = useState(0);
 
   useEffect(() => {
     setLiveData(data);
@@ -72,12 +80,6 @@ export function PayForMePayerView({
         ? 'juicyway'
         : (options.fullMethods[0] ?? options.installmentMethods[0] ?? '')
   );
-  const [payerName, setPayerName] = useState(liveData.payer_name ?? '');
-  const [payerEmail, setPayerEmail] = useState('');
-  const [payerPhone, setPayerPhone] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const amountText = formatPayForMeAmount(
     liveData.outstanding_balance,
@@ -99,6 +101,8 @@ export function PayForMePayerView({
         liveData.payment_status === 'bnpl_pending' ||
         isVerifyingPayment),
     verifyingReference,
+    dvaExpiresAt: activeDva?.expires_at ?? null,
+    pollCycle,
     onUpdate: (next) => {
       setLiveData(next);
       setActiveDva(next.virtual_account);
@@ -107,6 +111,7 @@ export function PayForMePayerView({
       }
       if (next.is_paid || next.is_cancelled || next.is_expired) {
         setVerifyingReference(null);
+        setPollingPaused(false);
       }
       const nextOptions = resolveMobilePayForMeOptions(next);
       const nextMethods: MobilePayForMeMethod[] = [
@@ -122,13 +127,18 @@ export function PayForMePayerView({
         );
       }
     },
-    onVerificationFailed: (message) => {
+    onVerificationFailed: (msg) => {
       setVerifyingReference(null);
-      setErrorMessage(message);
+      setErrorMessage(msg);
     },
-    onVerificationTimeout: (message) => {
+    onVerificationTimeout: (msg) => {
       setVerifyingReference(null);
-      setErrorMessage(message);
+      setErrorMessage(msg);
+    },
+    onPollingPaused: setPollingPaused,
+    onDvaExpired: () => {
+      setActiveDva(null);
+      setPollingPaused(false);
     },
   });
 
@@ -152,6 +162,11 @@ export function PayForMePayerView({
     }
   };
 
+  const handleCheckStatus = () => {
+    setPollingPaused(false);
+    setPollCycle((c) => c + 1);
+  };
+
   const handleContinue = async () => {
     setErrorMessage(null);
     if (!selectedMethod || hasTransferInstructions) return;
@@ -166,20 +181,16 @@ export function PayForMePayerView({
         payerPhone,
         onRefresh,
       });
-      if (outcome.kind === 'dva') {
-        setActiveDva(outcome.dva);
-      } else if (outcome.kind === 'crypto') {
-        setActiveCrypto(outcome.crypto);
-      } else if (outcome.kind === 'verifying') {
+      if (outcome.kind === 'dva') setActiveDva(outcome.dva);
+      else if (outcome.kind === 'crypto') setActiveCrypto(outcome.crypto);
+      else if (outcome.kind === 'verifying')
         setVerifyingReference(outcome.reference);
-      } else if (
+      else if (
         outcome.kind === 'refreshed' &&
         selectedMethod === 'credit_direct'
       ) {
         setPollAfterCreditDirect(true);
-      } else if (outcome.kind === 'error') {
-        setErrorMessage(outcome.message);
-      }
+      } else if (outcome.kind === 'error') setErrorMessage(outcome.message);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Unable to start payment.'
@@ -248,7 +259,9 @@ export function PayForMePayerView({
             activeCrypto={activeCrypto}
             amountText={amountText}
             copied={copied}
+            pollingPaused={pollingPaused}
             onCopy={(v) => void handleCopy(v)}
+            onCheckStatus={handleCheckStatus}
           />
           {errorMessage ? (
             <Text
@@ -264,10 +277,7 @@ export function PayForMePayerView({
             onPress={() => void handleContinue()}
             style={[
               styles.ctaButton,
-              {
-                backgroundColor: BRAND.primary,
-                opacity: isDisabled ? 0.6 : 1,
-              },
+              { backgroundColor: BRAND.primary, opacity: isDisabled ? 0.6 : 1 },
             ]}
             testID="pfm-submit-button"
           >

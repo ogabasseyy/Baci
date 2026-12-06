@@ -57,6 +57,13 @@ export function checkPayForMePreProviderGuards(
         409
       );
     }
+    if (context.has_gateway_attempt && !context.existing_dva) {
+      return errorJson(
+        'A card payment attempt is already in progress for this order. Complete it instead of generating a bank transfer account.',
+        'TRANSFER_INSTRUCTIONS_ACTIVE',
+        409
+      );
+    }
     return null;
   }
 

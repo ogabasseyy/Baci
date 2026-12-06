@@ -159,7 +159,9 @@ export function PayForMePayerInputsAndTransfers({
   activeCrypto,
   amountText,
   copied,
+  pollingPaused = false,
   onCopy,
+  onCheckStatus,
 }: {
   colors: ThemeColors;
   showPayerInputs: boolean;
@@ -178,7 +180,9 @@ export function PayForMePayerInputsAndTransfers({
   } | null;
   amountText: string;
   copied: boolean;
+  pollingPaused?: boolean;
   onCopy: (value: string) => void;
+  onCheckStatus?: () => void;
 }) {
   const inputStyle = [
     styles.input,
@@ -188,6 +192,14 @@ export function PayForMePayerInputsAndTransfers({
       backgroundColor: colors.background,
     },
   ];
+
+  const statusCheck = onCheckStatus ? (
+    <Pressable onPress={onCheckStatus} testID="pfm-check-status">
+      <Text style={{ color: BRAND.primary, fontSize: 13, fontWeight: '600' }}>
+        {pollingPaused ? 'Resume status check' : 'Check status now'}
+      </Text>
+    </Pressable>
+  ) : null;
 
   return (
     <>
@@ -244,6 +256,7 @@ export function PayForMePayerInputsAndTransfers({
               {copied ? 'Copied' : 'Copy'}
             </Text>
           </Pressable>
+          {statusCheck}
         </View>
       ) : null}
 
@@ -272,6 +285,7 @@ export function PayForMePayerInputsAndTransfers({
               {copied ? 'Copied' : 'Copy'}
             </Text>
           </Pressable>
+          {statusCheck}
         </View>
       ) : null}
     </>

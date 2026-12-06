@@ -47,7 +47,8 @@ export function resolvePayForMeOptions(
       capabilities.paystack_enabled &&
       capabilities.paystack_subaccount_configured &&
       capabilities.wallet_paystack_dva_enabled &&
-      data.retained_shipping_kobo === 0
+      data.retained_shipping_kobo === 0 &&
+      (!data.has_gateway_attempt || Boolean(data.virtual_account))
     ) {
       fullMethods.push('bank_transfer');
     }

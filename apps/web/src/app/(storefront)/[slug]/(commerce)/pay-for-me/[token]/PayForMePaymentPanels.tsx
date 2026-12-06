@@ -39,6 +39,8 @@ interface PayForMePaymentPanelsProps {
   activeCrypto: ActiveCryptoState | null;
   copiedField: string | null;
   onCopyText: (label: string, value: string) => void;
+  pollingPaused?: boolean;
+  onCheckStatus?: () => void;
   showOxygenSignIn: boolean;
   onOxygenSignedIn: () => void;
   amountText: string;
@@ -253,6 +255,8 @@ export function PayForMePaymentPanels(props: PayForMePaymentPanelsProps) {
         merchantName={data.merchant.business_name}
         copiedField={props.copiedField}
         onCopyText={props.onCopyText}
+        pollingPaused={props.pollingPaused}
+        onCheckStatus={props.onCheckStatus}
       />
     </div>
   );

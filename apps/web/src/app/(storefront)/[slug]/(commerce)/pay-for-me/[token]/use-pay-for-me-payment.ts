@@ -59,6 +59,8 @@ export function usePayForMePayment({
   >(initialReference && !initialData.is_paid ? 'verifying' : 'idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [pollingPaused, setPollingPaused] = useState(false);
+  const [pollCycle, setPollCycle] = useState(0);
 
   usePayForMePolling({
     data,
@@ -66,6 +68,7 @@ export function usePayForMePayment({
     verifyingStatus,
     activeDva,
     activeCrypto,
+    pollCycle,
     onRefresh: (next) => {
       setData(next);
       setActiveDva(next.virtual_account);
@@ -74,6 +77,7 @@ export function usePayForMePayment({
       }
       if (next.is_paid || next.is_cancelled || next.is_expired) {
         setVerifyingStatus('idle');
+        setPollingPaused(false);
       }
       const nextOpts = resolvePayForMeOptions(next);
       const validNext: PayForMeMethod[] = [
@@ -95,7 +99,17 @@ export function usePayForMePayment({
       setVerifyingStatus('idle');
       setErrorMessage(message);
     },
+    onPollingPaused: setPollingPaused,
+    onDvaExpired: () => {
+      setActiveDva(null);
+      setPollingPaused(false);
+    },
   });
+
+  const resumeStatusCheck = () => {
+    setPollingPaused(false);
+    setPollCycle((prev) => prev + 1);
+  };
 
   const selectSchedule = (next: PayForMeSchedule) => {
     setSchedule(next);
@@ -121,7 +135,7 @@ export function usePayForMePayment({
       setCopiedField(label);
       setTimeout(() => setCopiedField(null), 2500);
     } catch {
-      // Clipboard API may be unavailable in restricted contexts.
+      // Clipboard unavailable.
     }
   };
 
@@ -150,9 +164,8 @@ export function usePayForMePayment({
         setIsSubmitting(false);
         return;
       }
-      if (!res.ok || !orderId) {
+      if (!res.ok || !orderId)
         throw new Error(errText || 'Could not start Oxygen financing.');
-      }
       const prefix = basePath && basePath !== '/' ? basePath : '';
       window.location.assign(
         `${prefix}/checkout?oxygenOrderId=${encodeURIComponent(orderId)}`
@@ -172,19 +185,15 @@ export function usePayForMePayment({
       isSubmitting ||
       activeDva ||
       activeCrypto
-    ) {
+    )
       return;
-    }
     setErrorMessage(null);
 
     if (!selectedMethod) {
       setErrorMessage('Please select a payment option to continue.');
       return;
     }
-    if (selectedMethod === 'oxygen') {
-      await claimOxygenOrder();
-      return;
-    }
+    if (selectedMethod === 'oxygen') return void claimOxygenOrder();
     if (!payerName.trim() || !payerEmail.trim() || !payerPhone.trim()) {
       setErrorMessage(
         'Please enter your name, email address, and phone number for your payment receipt.'
@@ -280,9 +289,11 @@ export function usePayForMePayment({
     verifyingStatus,
     errorMessage,
     copiedField,
+    pollingPaused,
     selectSchedule,
     selectMethod,
     copyText,
+    resumeStatusCheck,
     claimOxygenOrder,
     submitPayment,
   };

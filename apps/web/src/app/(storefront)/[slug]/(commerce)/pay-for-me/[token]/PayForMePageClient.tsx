@@ -151,6 +151,8 @@ export function PayForMePageClient({
                   activeCrypto={state.activeCrypto}
                   copiedField={state.copiedField}
                   onCopyText={state.copyText}
+                  pollingPaused={state.pollingPaused}
+                  onCheckStatus={state.resumeStatusCheck}
                   showOxygenSignIn={state.showOxygenSignIn}
                   onOxygenSignedIn={() => {
                     state.setShowOxygenSignIn(false);

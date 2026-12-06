@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Check, Copy, Loader2, RefreshCw } from 'lucide-react';
 
 export interface ActiveDvaState {
   bank_name: string | null;
@@ -25,6 +25,8 @@ interface PayForMeTransferDetailsProps {
   merchantName: string;
   copiedField: string | null;
   onCopyText: (label: string, value: string) => void;
+  pollingPaused?: boolean;
+  onCheckStatus?: () => void;
 }
 
 export function PayForMeTransferDetails({
@@ -34,6 +36,8 @@ export function PayForMeTransferDetails({
   merchantName,
   copiedField,
   onCopyText,
+  pollingPaused = false,
+  onCheckStatus,
 }: PayForMeTransferDetailsProps) {
   return (
     <>
@@ -47,8 +51,17 @@ export function PayForMeTransferDetails({
               Transfer {amountText} to this account
             </p>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-store-primary">
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              Waiting for transfer…
+              {pollingPaused ? (
+                'Auto-check paused'
+              ) : (
+                <>
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Waiting for transfer…
+                </>
+              )}
             </span>
           </div>
           <dl className="space-y-1.5 rounded-xl border border-store-border bg-store-background p-3 text-sm">
@@ -83,9 +96,21 @@ export function PayForMeTransferDetails({
               </dd>
             </div>
           </dl>
-          <p className="text-xs text-store-background-text/60">
-            Payment confirms automatically as soon as your transfer arrives.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-store-background-text/60">
+              Payment confirms automatically as soon as your transfer arrives.
+            </p>
+            {onCheckStatus && (
+              <button
+                type="button"
+                onClick={onCheckStatus}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-store-primary/30 bg-store-background px-2.5 py-1 text-xs font-semibold text-store-primary hover:bg-store-primary/5"
+              >
+                <RefreshCw className="size-3" aria-hidden="true" />
+                {pollingPaused ? 'Resume status check' : 'Check status now'}
+              </button>
+            )}
+          </div>
         </section>
       )}
 
@@ -117,10 +142,22 @@ export function PayForMeTransferDetails({
               </button>
             )}
           </div>
-          <p className="text-xs text-store-background-text/60">
-            Estimated confirmation: {activeCrypto.confirmation_time}. This page
-            updates automatically once confirmed.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-store-background-text/60">
+              Estimated confirmation: {activeCrypto.confirmation_time}. This
+              page updates automatically once confirmed.
+            </p>
+            {onCheckStatus && (
+              <button
+                type="button"
+                onClick={onCheckStatus}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-store-primary/30 bg-store-background px-2.5 py-1 text-xs font-semibold text-store-primary hover:bg-store-primary/5"
+              >
+                <RefreshCw className="size-3" aria-hidden="true" />
+                {pollingPaused ? 'Resume status check' : 'Check status now'}
+              </button>
+            )}
+          </div>
         </section>
       )}
     </>

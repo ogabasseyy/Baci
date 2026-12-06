@@ -188,6 +188,7 @@ describe('resolvePayForMeOptions', () => {
       makePayload({ has_gateway_attempt: true })
     );
     expect(withGatewayAttempt.installmentMethods).toEqual([]);
+    expect(withGatewayAttempt.fullMethods).not.toContain('bank_transfer');
   });
 });
 

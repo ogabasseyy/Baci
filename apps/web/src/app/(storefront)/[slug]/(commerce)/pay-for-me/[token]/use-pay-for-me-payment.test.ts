@@ -360,4 +360,74 @@ describe('usePayForMePayment', () => {
     expect(result.current.errorMessage).toMatch(/taking longer than expected/i);
     vi.useRealTimers();
   });
+
+  it('expires DVA instructions independently after bounded polling pauses and supports resuming status checks', async () => {
+    vi.useFakeTimers();
+    const now = new Date('2026-12-07T00:00:00.000Z');
+    vi.setSystemTime(now);
+    const expiresAt = new Date(now.getTime() + 90 * 60 * 1000).toISOString();
+
+    const activeDvaPayload = {
+      ...baseData,
+      virtual_account: {
+        bank_name: 'Wema Bank',
+        account_number: '1122334455',
+        account_name: 'Ogabassey',
+        expires_at: expiresAt,
+      },
+    };
+    const fetchMock = vi.fn().mockImplementation(() => {
+      const expired = Date.now() >= Date.parse(expiresAt);
+      return Promise.resolve({
+        ok: true,
+        json: async () =>
+          expired ? { ...baseData, virtual_account: null } : activeDvaPayload,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() =>
+      usePayForMePayment({
+        initialData: activeDvaPayload,
+        initialReference: null,
+        basePath: '',
+      })
+    );
+
+    // Exhaust 24 * 5s = 2 minutes of bounded polling.
+    for (let i = 0; i < 24; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(24);
+    expect(result.current.pollingPaused).toBe(true);
+    expect(result.current.activeDva?.account_number).toBe('1122334455');
+
+    // Manual resumeStatusCheck immediately polls again and unpauses.
+    await act(async () => {
+      result.current.resumeStatusCheck();
+      await Promise.resolve();
+    });
+    expect(result.current.pollingPaused).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(25);
+
+    // Exhaust the resumed polling cycle (23 more ticks) so polling stops again.
+    for (let i = 0; i < 24; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+    }
+    expect(result.current.pollingPaused).toBe(true);
+    const callsBeforeExpiry = fetchMock.mock.calls.length;
+
+    // Advance past the 90-minute DVA expiry while polling is paused:
+    // the independent expiry timer MUST refresh and clear activeDva.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90 * 60 * 1000);
+    });
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(callsBeforeExpiry);
+    expect(result.current.activeDva).toBeNull();
+    vi.useRealTimers();
+  });
 });

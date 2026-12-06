@@ -33,6 +33,15 @@ it('reuses the previous buying criterion for a short why follow-up', () => {
   ).toMatchObject({ priority: 'camera', budget: selected.budget });
 });
 
+it.each([
+  'Should I get the iPhone 15 for photography?',
+  'Is the iPhone 15 best for photography?',
+])('reuses the criterion from direct buying advice in %s', (previous) => {
+  expect(
+    planShoppingExplanation('Why did you recommend it?', previous, selected)
+  ).toMatchObject({ priority: 'camera', budget: selected.budget });
+});
+
 it('does not assume a price lookup was a recommendation', () => {
   expect(
     planShoppingExplanation(

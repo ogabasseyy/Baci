@@ -8,7 +8,7 @@ import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 const ASK_FOR_REASON =
   /^why(?:\s+(?:is that|so)|\s+did\s+you\s+(?:recommend|pick|suggest|choose|favou?r(?:ite)?)\b[^.!?]*)?[.!?\s]*$/i;
 const ASKS_FOR_BUYING_ADVICE =
-  /\b(?:recommend|suggest)\b|\b(?:which|what)\b[^.!?]{0,80}\b(?:should i|would you)\s+(?:buy|pick|choose|get)\b/i;
+  /\b(?:recommend|suggest)\b|\b(?:which|what)\b[^.!?]{0,80}\b(?:should i|would you)\s+(?:buy|pick|choose|get)\b|^\s*(?:please\s+)?(?:should (?:i|we)\s+(?:buy|pick|choose|get)\b|(?:is|are)\s+[^.!?]{0,80}\b(?:best|better)\b)/i;
 
 export function planShoppingExplanation(
   current: string,

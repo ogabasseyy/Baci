@@ -1,7 +1,7 @@
 import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
 
 const RELATIVE_BUDGET_AMOUNT = String.raw`(?:\s*[,;]\s*|\s+)(?:which|that)\s+is\b`;
-const BUDGET_AMOUNT_INTRO = String.raw`(?:\s+(?:of|is|at)\b|\s*[:=]|${RELATIVE_BUDGET_AMOUNT})`;
+const BUDGET_AMOUNT_INTRO = String.raw`(?:\s+(?:of|is|at(?!\s+most\b))\b|\s*[:=]|${RELATIVE_BUDGET_AMOUNT})`;
 const BUDGET_CUE = new RegExp(
   String.raw`\bbudget(?:\s+(?:limit|cap|ceiling))?\b${BUDGET_AMOUNT_INTRO}?|\b(?:under|below|within|less\s+than|(?:no|not)\s+more\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)|\b(?:will|would|can|could)(?:\s+(?:my|our))?(?=\s+(?:(?:\p{Sc}|[a-z]{1,3})\s*)?\d[\d,.]*(?:\s*(?:million|thousand|[km]))?(?:\s*(?:naira|[a-z]{3}))?\s+cover\b)`,
   'giu'

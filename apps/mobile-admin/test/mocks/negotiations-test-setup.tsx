@@ -56,7 +56,7 @@ function makeQueryChain() {
       return chain;
     };
 
-  for (const method of ['select', 'order', 'update', 'eq', 'in']) {
+  for (const method of ['select', 'order', 'update', 'eq', 'in', 'or']) {
     chain[method] = passthrough(method);
   }
 

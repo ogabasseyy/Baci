@@ -30,6 +30,17 @@ async function loadCustomerBatches<T>(
   );
 }
 
+function guestEmailFilter(emails: string[]): string {
+  return emails
+    .map((email) => {
+      // Match the whole email literally, then quote it for PostgREST OR syntax.
+      const escapedEmail = email.replace(/[.*+?^\x24{}()|[\]\\]/g, '\\$&');
+      const pattern = `^${escapedEmail}$`.replace(/[\\"]/g, '\\$&');
+      return `email.imatch."${pattern}"`;
+    })
+    .join(',');
+}
+
 // Module-scope helpers keep try/throw out of the component body so React
 // Compiler can memoize the screen (try/finally + throw-in-try are bailouts).
 export async function loadNegotiationRequests(
@@ -74,7 +85,7 @@ export async function loadNegotiationRequests(
         .from('customers')
         .select('email, full_name, first_name, last_name')
         .eq('merchant_id', merchantId)
-        .in('email', batch)
+        .or(guestEmailFilter(batch))
     ),
   ]);
   const guestNames = new Map(

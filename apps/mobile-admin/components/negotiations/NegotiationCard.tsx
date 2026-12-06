@@ -3,7 +3,6 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, Text, View } from 'react-native';
 import { palette } from '@/constants/Colors';
 import { formatCurrency } from '@/lib/utils';
-import { formatCurrency as formatPrice } from '@/utils/format';
 import { formatNegotiationItemMeta } from './format-negotiation-item-meta';
 import { negotiationCardStyles as styles } from './NegotiationCard.styles';
 import { NegotiationCartSnapshot } from './NegotiationCartSnapshot';
@@ -132,7 +131,7 @@ export function NegotiationCard({
               Current
             </Text>
             <Text style={[styles.oldPrice, { color: colors.textSecondary }]}>
-              {formatPrice(item.current_price)}
+              {formatCurrency(item.current_price)}
             </Text>
           </View>
         )}
@@ -148,7 +147,7 @@ export function NegotiationCard({
             Offered
           </Text>
           <Text style={[styles.newPrice, { color: colors.primary }]}>
-            {formatPrice(item.offered_price)}
+            {formatCurrency(item.offered_price)}
           </Text>
         </View>
         {item.current_price != null &&

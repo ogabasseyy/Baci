@@ -165,9 +165,14 @@ export function assertLiveCheckoutSendOwner(
   }
 
   if (resolvedUserIds.includes(expectedOwner)) {
-    if (input.storageUserId && input.storageUserId !== expectedOwner) {
+    if (
+      !input.storageReadInconclusive &&
+      input.storageUserId !== expectedOwner
+    ) {
       throw new OrderError(
-        'Your account session changed. Please sign in again.',
+        input.storageUserId
+          ? 'Your account session changed. Please sign in again.'
+          : 'Session expired. Please sign in again.',
         'AUTH_ERROR'
       );
     }

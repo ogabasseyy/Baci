@@ -69,6 +69,8 @@ function checkoutAuthResult(
   };
 }
 
+const TRANSIENT_TYPE_ERROR_PATTERN = /fetch|network|offline|timed?\s*out/i;
+
 function classifyRefreshFailure(error: unknown): CheckoutAuthFailureReason {
   if (
     error instanceof Error &&
@@ -76,7 +78,11 @@ function classifyRefreshFailure(error: unknown): CheckoutAuthFailureReason {
   ) {
     return 'refresh_timeout';
   }
-  if (isAuthRetryableFetchError(error) || error instanceof TypeError) {
+  if (
+    isAuthRetryableFetchError(error) ||
+    (error instanceof TypeError &&
+      TRANSIENT_TYPE_ERROR_PATTERN.test(error.message))
+  ) {
     return 'refresh_transient';
   }
   if (error && typeof error === 'object') {

@@ -172,6 +172,33 @@ describe('resolveCheckoutOrderAuth', () => {
     expect(outcome.result.session).toBeNull();
     expect(outcome.failureReason).toBe('refresh_transient');
   });
+
+  it('classifies only network-like TypeErrors as refresh_transient and JS TypeErrors as refresh_rejected', async () => {
+    const stored = makeSession('access-1', 'refresh-1');
+    const networkReject = await resolveCheckoutOrderAuth({
+      auth: {
+        refreshSession: jest.fn(async () => {
+          throw new TypeError('Network request failed');
+        }),
+      },
+      expectedOwner: accountA,
+      initialStoredSession: stored,
+      readCurrentStoredSession: async () => stored,
+    });
+    const bugReject = await resolveCheckoutOrderAuth({
+      auth: {
+        refreshSession: jest.fn(async () => {
+          throw new TypeError('Cannot read properties of undefined');
+        }),
+      },
+      expectedOwner: accountA,
+      initialStoredSession: stored,
+      readCurrentStoredSession: async () => stored,
+    });
+
+    expect(networkReject.outcome.failureReason).toBe('refresh_transient');
+    expect(bugReject.outcome.failureReason).toBe('refresh_rejected');
+  });
 });
 
 describe('assertLiveCheckoutSendOwner', () => {
@@ -235,5 +262,23 @@ describe('assertLiveCheckoutSendOwner', () => {
         storageUserId: undefined,
       })
     ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
+  });
+
+  it('throws AUTH_ERROR when storage read conclusively sees sign-out after owner resolved, but allows inconclusive timeout', () => {
+    expect(() =>
+      assertLiveCheckoutSendOwner(accountA, {
+        resolvedUserIds: [accountA],
+        storageReadInconclusive: false,
+        storageUserId: undefined,
+      })
+    ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
+
+    expect(() =>
+      assertLiveCheckoutSendOwner(accountA, {
+        resolvedUserIds: [accountA],
+        storageReadInconclusive: true,
+        storageUserId: undefined,
+      })
+    ).not.toThrow();
   });
 });

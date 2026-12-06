@@ -30,15 +30,11 @@ async function loadCustomerBatches<T>(
   );
 }
 
-function guestEmailFilter(emails: string[]): string {
-  return emails
-    .map((email) => {
-      // Match the whole email literally, then quote it for PostgREST OR syntax.
-      const escapedEmail = email.replace(/[.*+?^\x24{}()|[\]\\]/g, '\\$&');
-      const pattern = `^${escapedEmail}$`.replace(/[\\"]/g, '\\$&');
-      return `email.imatch."${pattern}"`;
-    })
-    .join(',');
+function guestEmailPattern(emails: string[]): string {
+  const escaped = emails.map((email) =>
+    email.replace(/[.*+?^\x24{}()|[\]\\]/g, '\\$&')
+  );
+  return `^(${escaped.join('|')})$`;
 }
 
 // Module-scope helpers keep try/throw out of the component body so React
@@ -85,7 +81,7 @@ export async function loadNegotiationRequests(
         .from('customers')
         .select('email, full_name, first_name, last_name')
         .eq('merchant_id', merchantId)
-        .or(guestEmailFilter(batch))
+        .filter('email', 'imatch', guestEmailPattern(batch))
     ),
   ]);
   const guestNames = new Map(

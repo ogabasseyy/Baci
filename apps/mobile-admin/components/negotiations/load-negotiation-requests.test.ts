@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadNegotiationRequests } from './load-negotiation-requests';
 
-const { from, eq, inFilter, orFilter, results } = vi.hoisted(() => ({
+const { from, eq, inFilter, emailFilter, results } = vi.hoisted(() => ({
   from: vi.fn(),
   eq: vi.fn(),
   inFilter: vi.fn(),
-  orFilter: vi.fn(),
+  emailFilter: vi.fn(),
   results: [] as unknown[],
 }));
 vi.mock('@/lib/supabase', () => ({ supabase: { from } }));
@@ -25,8 +25,8 @@ beforeEach(() => {
         inFilter(...args);
         return Promise.resolve(result);
       }),
-      or: vi.fn((filter) => {
-        orFilter(filter);
+      filter: vi.fn((...args) => {
+        emailFilter(...args);
         return Promise.resolve(result);
       }),
       order: vi.fn(() => Promise.resolve(result)),
@@ -89,21 +89,25 @@ describe('loadNegotiationRequests', () => {
           {
             id: 'n1',
             customer_id: null,
-            customer_email: ' Guest+Sales@Example.com ',
+            customer_email: ' Gue,"st+Sales@Example.com ',
           },
         ],
         error: null,
       },
       {
-        data: [{ email: 'GUEST+Sales@EXAMPLE.COM', full_name: 'Chidi Okeke' }],
+        data: [
+          { email: 'GUE,"ST+Sales@EXAMPLE.COM', full_name: 'Chidi Okeke' },
+        ],
         error: null,
       }
     );
     expect((await loadNegotiationRequests('merchant-1'))[0].customer_name).toBe(
       'Chidi Okeke'
     );
-    expect(orFilter).toHaveBeenCalledWith(
-      'email.imatch."^guest\\\\+sales@example\\\\.com$"'
+    expect(emailFilter).toHaveBeenCalledWith(
+      'email',
+      'imatch',
+      '^(gue,"st\\+sales@example\\.com)$'
     );
     expect(eq).toHaveBeenNthCalledWith(2, 'merchant_id', 'merchant-1');
   });

@@ -62,6 +62,12 @@ interface NegotiationCardProps {
   onToggleCart: (id: string) => void;
 }
 
+function formatNegotiationPrice(amount: number): string {
+  return formatCurrency(amount, {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+  });
+}
+
 export function NegotiationCard({
   actionLoading,
   actionsDisabled,
@@ -131,7 +137,7 @@ export function NegotiationCard({
               Current
             </Text>
             <Text style={[styles.oldPrice, { color: colors.textSecondary }]}>
-              {formatCurrency(item.current_price)}
+              {formatNegotiationPrice(item.current_price)}
             </Text>
           </View>
         )}
@@ -147,7 +153,7 @@ export function NegotiationCard({
             Offered
           </Text>
           <Text style={[styles.newPrice, { color: colors.primary }]}>
-            {formatCurrency(item.offered_price)}
+            {formatNegotiationPrice(item.offered_price)}
           </Text>
         </View>
         {item.current_price != null &&
@@ -202,7 +208,7 @@ export function NegotiationCard({
       ) : null}
       {item.status === 'countered' && item.counter_offer != null ? (
         <Text style={[styles.newPrice, { color: colors.primary }]}>
-          Your counter offer: {formatCurrency(item.counter_offer)}
+          Your counter offer: {formatNegotiationPrice(item.counter_offer)}
         </Text>
       ) : null}
       <NegotiationContactActions

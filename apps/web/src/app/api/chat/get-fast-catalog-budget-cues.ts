@@ -19,7 +19,7 @@ const ORIGINAL_REFERENCE = new RegExp(`^${ORIGINAL_REFERENCE_FORMS}\\b`, 'i');
 const NEGATED_PREFIX =
   /\b(?:not|no|never|without|avoid|don['’]?t)\s{1,32}(?:the\s{1,32})?$/i;
 const EXISTING_BUDGET_REFERENCE = new RegExp(
-  String.raw`\b(?:(?:${ORIGINAL_REFERENCE_FORMS}|under|below|less\s+than)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER}|(?:the\s+)?same\s+)budget(?:\s+(?:limit|cap|ceiling))?\b`,
+  String.raw`\b(?:(?:${ORIGINAL_REFERENCE_FORMS}|under|below|less\s+than)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER}|(?:the\s+)?same\s+)budget(?:\s+(?:limit|cap|ceiling))?\b(?:\s+as\s+(?:before|earlier|previously(?:\s+(?:shared|mentioned|discussed|stated))?|(?:the\s+)?last\s+time)\b)?`,
   'gi'
 );
 const STRICT_REFERENCE_PREFIX = new RegExp(

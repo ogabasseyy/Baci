@@ -79,6 +79,23 @@ describe('pending complete search after a more-options product switch', () => {
     ).toMatchObject({ kind: 'clarify', reason: 'more-needs-search' });
   });
 
+  it.each([
+    'as before',
+    'as earlier',
+    'as last time',
+  ])('keeps the ceiling for more laptops on the same budget %s', (qualifier) => {
+    expect(
+      interpretFastCatalogIntent(
+        [
+          'Show laptops under ₦1m',
+          `Show me more laptops, same budget ${qualifier}`,
+        ],
+        [...categories, { id: 'laptops', name: 'Laptops', slug: 'laptops' }],
+        'NGN'
+      )
+    ).toMatchObject({ kind: 'clarify', reason: 'more-results' });
+  });
+
   it('does not request more results when the previous turn references an unavailable category budget', () => {
     expect(
       interpretFastCatalogIntent(

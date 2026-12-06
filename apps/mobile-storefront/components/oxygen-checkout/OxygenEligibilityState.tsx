@@ -1,4 +1,5 @@
 import {
+  isOxygenBankLinkingPending,
   type OxygenRuntimeSnapshot,
   oxygenEligibilityProgressLabels,
   oxygenPendingBankLinkingCopy,
@@ -39,12 +40,13 @@ export function OxygenEligibilityState({
     status === 'pending' && progress
       ? oxygenEligibilityProgressLabels[progress]
       : undefined;
-  const bankLinkingPending =
-    identityComplete &&
-    status === 'pending' &&
-    !progress &&
-    bankStatus === 'NOT_DONE' &&
-    !eligible;
+  const bankLinkingPending = isOxygenBankLinkingPending({
+    identityComplete,
+    eligible,
+    eligibilityStatus: status,
+    eligibilityProgress: progress,
+    bankStatus,
+  });
   if (disabled || (status === 'pending' && !delayed)) {
     return (
       <OxygenVerificationProgress

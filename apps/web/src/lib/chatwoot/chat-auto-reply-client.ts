@@ -96,8 +96,16 @@ export function postAssistantMessage(
     const actions = buildChatwootProductCardActions(card);
     return actions.length ? [{ card, actions }] : [];
   });
-  const filteredCards = cardsWithActions.length !== (input.cards?.length ?? 0);
-  if (filteredCards && !cardsWithActions.length) return Promise.resolve(false);
+  const requestedCards = input.cards?.length ?? 0;
+  const omittedCards = requestedCards - cardsWithActions.length;
+  const filteredCards = omittedCards > 0;
+  if (filteredCards) {
+    console.warn('[chat-auto-reply] product cards omitted', {
+      requested: requestedCards,
+      omitted: omittedCards,
+    });
+    if (!cardsWithActions.length) return Promise.resolve(false);
+  }
   const content = filteredCards
     ? cardsWithActions.map(({ card }) => card.name).join(', ')
     : input.content;

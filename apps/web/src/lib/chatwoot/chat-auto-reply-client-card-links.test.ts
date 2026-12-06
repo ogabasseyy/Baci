@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { postAssistantMessage } from './chat-auto-reply-client';
 import { stubFetch } from './merchant-inbox-client.test-support';
 
@@ -11,11 +12,21 @@ const binding = {
   apiOrigin: 'https://chat.example.test',
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 it.each([
   ['/savings-synthetic/smartphones/iphone-13', true],
   ['/savings-synthetic/smartphones/iphone-13?arm=pilot', true],
+  [
+    getStorefrontProductHref(
+      { id: 'iphone-13', name: 'iPhone 13', category: null },
+      '/savings-synthetic'
+    ),
+    true,
+  ],
   ['/smartphones/iphone-13', false],
   ['/other-shop/smartphones/iphone-13', false],
   ['/savings-synthetic/smartphones/apple/iphone-13', false],
@@ -59,6 +70,7 @@ it.each([
 
 it('posts an actionable card when a different storefront-only card is rejected', async () => {
   const fetchMock = stubFetch(() => ({ body: {} }));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const validCard = { name: 'iPhone 13', slug: 'iphone-13' };
   const invalidCard = {
     name: 'Unverified product',
@@ -83,4 +95,8 @@ it('posts an actionable card when a different storefront-only card is rejected',
     { title: validCard.name, actions: [{ text: 'Options' }] },
   ]);
   expect(payload.content_attributes).not.toHaveProperty('ekaette_cart_action');
+  expect(warn).toHaveBeenCalledWith('[chat-auto-reply] product cards omitted', {
+    requested: 2,
+    omitted: 1,
+  });
 });

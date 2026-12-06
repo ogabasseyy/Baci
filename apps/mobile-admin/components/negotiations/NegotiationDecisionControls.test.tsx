@@ -96,6 +96,14 @@ describe('NegotiationDecisionControls', () => {
     expect(
       screen.getByRole('button', { name: 'Send Counter Offer' })
     ).toBeDisabled();
+    fireEvent.change(input, { target: { value: '1,234' } });
+    expect(
+      screen.getByRole('button', { name: 'Send Counter Offer' })
+    ).toBeDisabled();
+    expect(
+      screen.getByText('For whole amounts, enter the digits without commas.')
+    ).toBeInTheDocument();
+    expect(onCounterOffer).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: validInput } });
     fireEvent.click(screen.getByRole('button', { name: 'Send Counter Offer' }));
     expect(onCounterOffer).toHaveBeenCalledWith('negotiation-1', 850000.5);

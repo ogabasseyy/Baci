@@ -41,8 +41,9 @@ export function NegotiationDecisionControls({
   const [counterAmount, setCounterAmount] = useState('');
   const [showCounter, setShowCounter] = useState(false);
   const amountText = counterAmount.trim();
-  // A final comma followed by one or two digits is a decimal separator.
-  // Three-digit comma groups retain their existing thousands meaning.
+  // A single comma before three digits may be a group separator or an
+  // over-precision decimal. Require the merchant to disambiguate it.
+  const ambiguousComma = /^[\d ]+,\d{3}$/.test(amountText);
   const decimalComma =
     amountText.length - amountText.lastIndexOf(',') - 1 <=
       negotiationCounterAmountLimits.fractionDigits &&
@@ -56,6 +57,7 @@ export function NegotiationDecisionControls({
   );
   const fractionLength = amountText.split('.')[1]?.length ?? 0;
   const validAmount =
+    !ambiguousComma &&
     (decimalComma ||
       (decimalPoint &&
         fractionLength <= negotiationCounterAmountLimits.fractionDigits)) &&
@@ -144,12 +146,9 @@ export function NegotiationDecisionControls({
                   accessibilityLiveRegion="polite"
                   style={{ color: colors.error }}
                 >
-                  Enter a positive amount up to {currency}{' '}
-                  {negotiationCounterAmountLimits.maxAmount.toLocaleString(
-                    'en-US'
-                  )}{' '}
-                  with at most {negotiationCounterAmountLimits.fractionDigits}{' '}
-                  decimal places.
+                  {ambiguousComma
+                    ? 'For whole amounts, enter the digits without commas.'
+                    : `Enter a positive amount up to ${currency} ${negotiationCounterAmountLimits.maxAmount.toLocaleString('en-US')} with at most ${negotiationCounterAmountLimits.fractionDigits} decimal places.`}
                 </Text>
               ) : null}
               <Text style={{ color: colors.textSecondary }}>

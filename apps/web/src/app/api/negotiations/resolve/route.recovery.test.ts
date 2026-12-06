@@ -9,7 +9,7 @@ import {
   setupAuth,
   updateCalls,
   validBody,
-} from './route-test-setup';
+} from './route.test-support';
 
 const { POST } = await import('./route');
 

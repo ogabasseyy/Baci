@@ -11,7 +11,7 @@ import {
   mockSupabaseUpdates,
   setupAuth,
   validBody,
-} from './route-test-setup';
+} from './route.test-support';
 
 const { POST } = await import('./route');
 

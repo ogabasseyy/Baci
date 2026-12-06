@@ -5,7 +5,7 @@ import {
   mockNotifyCustomer,
   mockNotifyMerchant,
   mockSendEmail,
-} from './negotiation-notifications-test-setup';
+} from './negotiation-notifications.test-support';
 
 const {
   notifyGuestNegotiationResponseByEmail,

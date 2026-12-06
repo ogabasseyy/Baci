@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   mockNotifyCustomer,
   mockSendEmail,
-} from './negotiation-notifications-test-setup';
+} from './negotiation-notifications.test-support';
 
 const { notifyGuestNegotiationResponseByEmail, notifyNegotiationResponse } =
   await import('./negotiation-notifications');

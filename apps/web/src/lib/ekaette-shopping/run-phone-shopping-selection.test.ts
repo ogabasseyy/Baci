@@ -49,23 +49,27 @@ it.each([
   'Why did you recommend it for photography?',
   'Why do you recommend it for photography?',
   'Why would you choose it?',
-])('defers %s when paid research is unavailable', async (question) => {
+])('rechecks the catalog for %s when paid research is unavailable', async (question) => {
   mock.admit.mockResolvedValue('denied');
-  await expect(
-    runPhoneShoppingTurn({
-      ...options(),
-      prior: {
-        version: 1,
-        targets: plan.targets,
-        budget: { amount: 500000, currency: 'NGN', exclusive: true },
-      },
-      messages: [
-        user('Should I get the iPhone 15 for photography?'),
-        user(question),
-      ],
-    })
-  ).resolves.toBeNull();
-  expect(mock.snapshot).not.toHaveBeenCalled();
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+      budget: null,
+    },
+    messages: [
+      user('Should I get the iPhone 15 for photography?'),
+      user(question),
+    ],
+  });
+  expect(turn?.reply.text).toContain('₦450,000');
+  expect(turn?.reply.text).toContain(
+    'I couldn’t verify camera specifications for iPhone 15.'
+  );
+  expect(turn?.reply.verifiedSources).toEqual([]);
+  expect(mock.snapshot).toHaveBeenCalled();
+  expect(mock.plan).not.toHaveBeenCalled();
 });
 
 it.each([

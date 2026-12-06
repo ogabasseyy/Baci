@@ -106,14 +106,6 @@ export async function runPhoneShoppingTurn(input: {
         role === 'user' && matchOgabasseyPhoneModels(content).length > 0
     );
   if (!hasContext && !input.legacyFallback) return null;
-  if (
-    hasContext &&
-    !latestModels.length &&
-    !localBudget.price &&
-    withoutBudgetRemoval === latest.content &&
-    !hasPhoneShoppingFollowUp(latest.content)
-  )
-    return null;
   const previousQuestion = messages
     .slice(0, -1)
     .findLast(
@@ -123,6 +115,15 @@ export async function runPhoneShoppingTurn(input: {
     prior && budgetChange === undefined
       ? planShoppingExplanation(latest.content, previousQuestion, prior)
       : null;
+  if (
+    hasContext &&
+    !latestModels.length &&
+    !localBudget.price &&
+    withoutBudgetRemoval === latest.content &&
+    !explanationPlan &&
+    !hasPhoneShoppingFollowUp(latest.content)
+  )
+    return null;
   const lookupPlan =
     prior &&
     budgetChange === undefined &&
@@ -135,7 +136,7 @@ export async function runPhoneShoppingTurn(input: {
       !lookupPlan &&
       (await admitPaidPhoneShopping(tenant.merchantId))
   );
-  if (signal.aborted || (explanationPlan && !paidBudget)) return null;
+  if (signal.aborted) return null;
   const selectedPlan = explanationPlan ?? lookupPlan;
   const providerPlan =
     paidBudget && !selectedPlan
@@ -208,6 +209,7 @@ export async function runPhoneShoppingTurn(input: {
   if (!plannedIntent && !input.legacyFallback && paidBudget) return null;
   if (
     !paidBudget &&
+    !explanationPlan &&
     getOgabasseyPhoneSpecTopic(latest.content) &&
     !requestsPhoneListingFacts(latest.content) &&
     !prior?.budget &&
@@ -233,8 +235,6 @@ export async function runPhoneShoppingTurn(input: {
       if (signal.aborted) return null;
       const client = createPublicClient({
         clientInfo: 'baci-chat-phone-facts',
-        // The snapshot reader retries transient failures. Bound each fetch
-        // while keeping the parent deadline across both attempts.
         timeoutMs: 2500,
         signal,
       });

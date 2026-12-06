@@ -15,9 +15,11 @@ export async function prepareChatwootProductCards(
   cards: readonly ChatAutoReplyProduct[],
   verifiedStoreSlug?: string
 ): Promise<ChatAutoReplyProduct[]> {
+  if (!verifiedStoreSlug) return [];
+  const storeSlug = verifiedStoreSlug.toLowerCase();
   const renderableCards = cards.filter(
     (card) =>
-      card.storeSlug?.toLowerCase() === verifiedStoreSlug?.toLowerCase() &&
+      card.storeSlug?.toLowerCase() === storeSlug &&
       (!card.storefrontOnly || resolveChatwootProductDestination(card))
   );
   try {

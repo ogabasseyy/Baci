@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T00:30:00Z",
-  "source_revision": "be3dd04acf21e9c9a5f2779060cc812341cfda13",
-  "evidence_digest": "e59262980e5014cd9b42f8ccc6ddcbaf4bad2ed841a71dd0386b6a3aab2d8d88",
-  "claims_digest": "b763b072a15b9c9921e28caea74087e56dc4820570d50681c6f530e0c4f10785",
+  "reviewed_at": "2026-12-06T01:10:00Z",
+  "source_revision": "d57b2c7dfea4dde7a9cc3c814e1962ff3b5c7f14",
+  "evidence_digest": "292031d60e5dc84cfdabe2d50b575fe32dab884209ac65ebbc76d573a06814fa",
+  "claims_digest": "4fcfb83f9bd1d005829e3b46b417051bc8b0027ef7420c8ff7ac0c4be999af39",
   "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after the merchant-recorded difference path. No production capability promotion.",
   "capabilities": [
     {
@@ -113,7 +113,9 @@
         "supabase/migrations/20261205221600_reject_inconsistent_paid_order_amendment_vat.sql",
         "supabase/migrations/20261205224000_preserve_exemption_reasons_in_pinned_amendment_tax.sql",
         "supabase/migrations/20261205233500_harden_merchant_recorded_amendment_guards.sql",
-        "supabase/migrations/20261205233600_harden_merchant_recorded_amendment_vat_and_documents.sql"
+        "supabase/migrations/20261205233600_harden_merchant_recorded_amendment_vat_and_documents.sql",
+        "supabase/migrations/20261206005000_restore_paystack_fee_guard_in_amendment_replacements.sql",
+        "supabase/migrations/20261206005100_harden_ambiguous_tax_basis_and_paid_document_reads.sql"
       ]
     },
     {

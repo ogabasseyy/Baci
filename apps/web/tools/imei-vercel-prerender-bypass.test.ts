@@ -139,40 +139,40 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
     }
   });
 
-  const makeMockHeaders = (
-    url: unknown,
-    options?: RequestInit,
-    override?: Record<string, string>
-  ) => {
-    const signed = hasSessionHeader(options?.headers);
-    const isUtility = utilityUrls.has(String(url));
-    const base: Record<string, string> = {
-      'cache-control': signed
-        ? 'private, no-store'
-        : 'public, max-age=0, must-revalidate',
-      'cf-cache-status': signed || isUtility ? 'DYNAMIC' : 'HIT',
-      'x-vercel-cache': signed ? 'BYPASS' : 'HIT',
-    };
-    if (!signed && isUtility) {
-      base['cdn-cache-control'] = 'max-age=270, stale-while-revalidate=30';
-    }
-    return override ? { ...base, ...override } : base;
-  };
+  const mockDoc = (
+    overrideFor: (
+      url: string,
+      opts?: RequestInit
+    ) => Record<string, string> | undefined
+  ) =>
+    verifyImeiVercelPrerenderBypass(async (url, opts) => {
+      const signed = hasSessionHeader(opts?.headers);
+      const isUtility = utilityUrls.has(String(url));
+      const base: Record<string, string> = {
+        'cache-control': signed
+          ? 'private, no-store'
+          : 'public, max-age=0, must-revalidate',
+        'cf-cache-status': signed || isUtility ? 'DYNAMIC' : 'HIT',
+        'x-vercel-cache': signed ? 'BYPASS' : 'HIT',
+      };
+      if (!signed && isUtility) {
+        base['cdn-cache-control'] = 'max-age=270, stale-while-revalidate=30';
+      }
+      const override = overrideFor(String(url), opts);
+      return new Response(null, {
+        headers: override ? { ...base, ...override } : base,
+      });
+    });
 
   it('rejects Vercel prerender reuse even when both privacy headers pass', async () => {
-    await expect(
-      verifyImeiVercelPrerenderBypass(
-        async (url, opts) =>
-          new Response(null, {
-            headers: makeMockHeaders(url, opts, { 'x-vercel-cache': 'HIT' }),
-          })
-      )
-    ).rejects.toThrow('Vercel HIT');
+    await expect(mockDoc(() => ({ 'x-vercel-cache': 'HIT' }))).rejects.toThrow(
+      'Vercel HIT'
+    );
   });
 
   it('checks anonymous and all three session probes across all nine URLs', async () => {
     const checked: [string, string][] = [];
-    await verifyImeiVercelPrerenderBypass(async (url, opts) => {
+    await mockDoc((url, opts) => {
       const h = new Headers(opts?.headers);
       if (hasSessionHeader(opts?.headers)) {
         const key = h.has('cookie')
@@ -180,9 +180,9 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
           : h.has('authorization')
             ? 'authorization'
             : 'x-supabase-auth-token';
-        checked.push([String(url), key]);
+        checked.push([url, key]);
       }
-      return new Response(null, { headers: makeMockHeaders(url, opts) });
+      return undefined;
     });
     expect(checked).toEqual(
       documents.flatMap((doc) => [
@@ -196,43 +196,36 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
   it('rejects utility documents with private anonymous cache-control or missing CDN header', async () => {
     await expect(
       verifyImeiVercelPrerenderBypass(async (url, opts) => {
-        const headers = makeMockHeaders(url, opts);
-        delete headers['cdn-cache-control'];
-        return new Response(null, { headers });
+        const isUtility = utilityUrls.has(String(url));
+        const signed = hasSessionHeader(opts?.headers);
+        return new Response(null, {
+          headers: {
+            'cache-control': signed
+              ? 'private, no-store'
+              : 'public, max-age=0, must-revalidate',
+            'cf-cache-status': signed || isUtility ? 'DYNAMIC' : 'HIT',
+            'x-vercel-cache': signed ? 'BYPASS' : 'HIT',
+          },
+        });
       })
     ).rejects.toThrow('/swap: anonymous CDN-Cache-Control null');
 
     await expect(
-      verifyImeiVercelPrerenderBypass(
-        async (url, opts) =>
-          new Response(null, {
-            headers: makeMockHeaders(
-              url,
-              opts,
-              !hasSessionHeader(opts?.headers) && utilityUrls.has(String(url))
-                ? {
-                    'cache-control':
-                      'private, no-store, max-age=0, must-revalidate',
-                  }
-                : undefined
-            ),
-          })
+      mockDoc((url, opts) =>
+        !hasSessionHeader(opts?.headers) && utilityUrls.has(url)
+          ? { 'cache-control': 'private, no-store, max-age=0, must-revalidate' }
+          : undefined
       )
     ).rejects.toThrow('/swap: anonymous Cache-Control');
   });
 
   it('rejects header-authenticated Vercel HIT on utility documents even with private headers', async () => {
     await expect(
-      verifyImeiVercelPrerenderBypass(async (url, opts) => {
-        const hitOverride =
-          utilityUrls.has(String(url)) &&
-          new Headers(opts?.headers).has('authorization')
-            ? { 'x-vercel-cache': 'HIT' }
-            : undefined;
-        return new Response(null, {
-          headers: makeMockHeaders(url, opts, hitOverride),
-        });
-      })
+      mockDoc((url, opts) =>
+        utilityUrls.has(url) && new Headers(opts?.headers).has('authorization')
+          ? { 'x-vercel-cache': 'HIT' }
+          : undefined
+      )
     ).rejects.toThrow(
       '/swap: authorization header returned Cloudflare DYNAMIC, Vercel HIT'
     );
@@ -240,45 +233,31 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
 
   it('checks privacy headers before retrying cold-prerender session responses', async () => {
     const counts = new Map<string, number>();
-    const hitIndex = (url: string) => {
+    const bump = (url: string) => {
       const next = (counts.get(url) ?? 0) + 1;
       counts.set(url, next);
       return next;
     };
-    await verifyImeiVercelPrerenderBypass(async (url, opts) => {
-      const signed = hasSessionHeader(opts?.headers);
-      const cold =
-        signed && String(url).endsWith('/swap') && hitIndex(String(url)) === 1;
-      return new Response(null, {
-        headers: makeMockHeaders(
-          url,
-          opts,
-          cold ? { 'x-vercel-cache': 'PRERENDER' } : undefined
-        ),
-      });
-    });
+    await mockDoc((url, opts) =>
+      hasSessionHeader(opts?.headers) &&
+      url.endsWith('/swap') &&
+      bump(url) === 1
+        ? { 'x-vercel-cache': 'PRERENDER' }
+        : undefined
+    );
     expect(counts.get('https://ogabassey.com/swap')).toBe(4);
     counts.clear();
     await expect(
-      verifyImeiVercelPrerenderBypass(async (url, opts) => {
-        const signed = hasSessionHeader(opts?.headers);
-        const bad =
-          signed &&
-          String(url).endsWith('/swap') &&
-          hitIndex(String(url)) === 1;
-        return new Response(null, {
-          headers: makeMockHeaders(
-            url,
-            opts,
-            bad
-              ? {
-                  'cache-control': 'public, max-age=0, must-revalidate',
-                  'x-vercel-cache': 'MISS',
-                }
-              : undefined
-          ),
-        });
-      })
+      mockDoc((url, opts) =>
+        hasSessionHeader(opts?.headers) &&
+        url.endsWith('/swap') &&
+        bump(url) === 1
+          ? {
+              'cache-control': 'public, max-age=0, must-revalidate',
+              'x-vercel-cache': 'MISS',
+            }
+          : undefined
+      )
     ).rejects.toThrow(
       '/swap: session cookie returned Cloudflare DYNAMIC, Vercel MISS'
     );
@@ -286,20 +265,13 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
 
   it('requires exact privacy directive names on signed-in responses', async () => {
     await expect(
-      verifyImeiVercelPrerenderBypass(
-        async (url, opts) =>
-          new Response(null, {
-            headers: makeMockHeaders(
-              url,
-              opts,
-              hasSessionHeader(opts?.headers)
-                ? {
-                    'cache-control':
-                      'public, max-age=3600, x-private=1, x-no-store=1',
-                  }
-                : undefined
-            ),
-          })
+      mockDoc((_url, opts) =>
+        hasSessionHeader(opts?.headers)
+          ? {
+              'cache-control':
+                'public, max-age=3600, x-private=1, x-no-store=1',
+            }
+          : undefined
       )
     ).rejects.toThrow('x-private=1, x-no-store=1');
   });

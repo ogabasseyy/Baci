@@ -46,11 +46,14 @@ async function loadInitialBrands(
 }
 
 export default async function PayOnDeliverySettingsPage() {
-  const { merchant, user } = await getMerchantForUser();
-  if (!user || !merchant) {
+  const { merchant, merchantLookupStatus, user } = await getMerchantForUser();
+  if (merchantLookupStatus === 'unauthenticated') {
     redirect(
       '/login?redirect=%2Fdashboard%2Fsettings%2Fpayments%2Fpay-on-delivery'
     );
+  }
+  if (!user || !merchant) {
+    return null;
   }
 
   const cookieStore = await cookies();

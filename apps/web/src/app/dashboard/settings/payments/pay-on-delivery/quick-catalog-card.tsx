@@ -73,6 +73,8 @@ export function PodQuickCatalogCard({
     const trimmed = brandSearch.trim();
     if (initialBrands !== undefined && !trimmed && reloadTick === 0) {
       setBrands(initialBrands);
+      setBrandLoadError(false);
+      setLoadingBrands(false);
       return;
     }
     let cancelled = false;

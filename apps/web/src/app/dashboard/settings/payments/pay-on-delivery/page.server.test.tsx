@@ -85,6 +85,7 @@ describe('PayOnDeliverySettingsPage (Server Component)', () => {
     mocks.getMerchantForUser.mockResolvedValue({
       user: { id: 'user-1' },
       merchant: { id: 'merchant-1' },
+      merchantLookupStatus: 'found',
     });
     mocks.resolveFeatureSettingsAccess.mockResolvedValue({
       access: { merchantId: 'merchant-1' },
@@ -103,12 +104,34 @@ describe('PayOnDeliverySettingsPage (Server Component)', () => {
     mocks.getMerchantForUser.mockResolvedValueOnce({
       user: null,
       merchant: null,
+      merchantLookupStatus: 'unauthenticated',
     });
 
     await expect(PayOnDeliverySettingsPage()).rejects.toThrow(
       'NEXT_REDIRECT:/login?redirect=%2Fdashboard%2Fsettings%2Fpayments%2Fpay-on-delivery'
     );
     expect(mocks.loadMerchantPayOnDeliveryState).not.toHaveBeenCalled();
+  });
+
+  it('returns null for authenticated no-merchant or lookup-error states so DashboardAuthGuard handles them', async () => {
+    mocks.getMerchantForUser.mockResolvedValueOnce({
+      user: { id: 'user-1' },
+      merchant: null,
+      merchantLookupStatus: 'not_found',
+    });
+
+    await expect(PayOnDeliverySettingsPage()).resolves.toBeNull();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.loadMerchantPayOnDeliveryState).not.toHaveBeenCalled();
+
+    mocks.getMerchantForUser.mockResolvedValueOnce({
+      user: null,
+      merchant: null,
+      merchantLookupStatus: 'error',
+    });
+
+    await expect(PayOnDeliverySettingsPage()).resolves.toBeNull();
+    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
   it('passes access-denied error state when feature settings access fails', async () => {

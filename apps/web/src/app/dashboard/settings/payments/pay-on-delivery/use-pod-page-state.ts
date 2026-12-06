@@ -11,7 +11,7 @@ import {
   type PayOnDeliverySelectorItem,
   resolvePodUpsertInputForExistingTarget,
 } from '@baci/shared/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import {
   deletePodRule,
@@ -29,8 +29,12 @@ export function usePodPageState(
   }
 ) {
   const { toast } = useToast();
-  const hasInitialData =
-    options?.initialState !== undefined || options?.initialError !== undefined;
+  const hasInitialState =
+    options?.initialState !== undefined && options.initialState !== null;
+  const hasInitialError =
+    options?.initialError !== undefined && options.initialError !== null;
+  const hasInitialData = hasInitialState || hasInitialError;
+  const mutationEpochRef = useRef(0);
   const [state, setState] = useState<PayOnDeliveryManagementState | null>(
     options?.initialState ?? null
   );
@@ -63,16 +67,21 @@ export function usePodPageState(
   };
 
   useEffect(() => {
-    if (!merchantId || hasInitialData) return;
+    if (!merchantId || hasInitialError) return;
     let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
+    const startEpoch = mutationEpochRef.current;
+    if (!hasInitialState) {
+      setLoading(true);
+      setLoadError(null);
+    }
     void fetchPodManagementState(merchantId)
       .then((next) => {
-        if (!cancelled) setState(next);
+        if (!cancelled && mutationEpochRef.current === startEpoch) {
+          setState(next);
+        }
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !hasInitialState) {
           setLoadError(
             error instanceof Error
               ? error.message
@@ -81,12 +90,12 @@ export function usePodPageState(
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !hasInitialState) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [merchantId, hasInitialData]);
+  }, [merchantId, hasInitialState, hasInitialError]);
 
   const handleMutationError = (error: unknown, fallbackTitle: string) => {
     if (error instanceof PodApiConflictError) {
@@ -124,6 +133,7 @@ export function usePodPageState(
   };
 
   const withBusy = async (task: () => Promise<void>, fallbackTitle: string) => {
+    mutationEpochRef.current += 1;
     setBusy(true);
     try {
       await task();

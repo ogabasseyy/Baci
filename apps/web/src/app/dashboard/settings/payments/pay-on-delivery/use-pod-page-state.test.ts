@@ -85,15 +85,27 @@ describe('usePodPageState', () => {
     mocks.deletePodRule.mockResolvedValue({ ...BASE_STATE, rules: [] });
   });
 
-  it('skips mount fetch when server-preloaded initialState or initialError is provided', () => {
+  it('renders server-preloaded initialState immediately, silently revalidates, and skips fetch on initialError', async () => {
+    const fresherState: PayOnDeliveryManagementState = {
+      ...BASE_STATE,
+      settings: { ...BASE_STATE.settings, settingsVersion: 9 },
+    };
+    mocks.fetchPodManagementState.mockResolvedValueOnce(fresherState);
+
     const { result: withState } = renderHook(() =>
       usePodPageState('merchant-1', { initialState: BASE_STATE })
     );
     expect(withState.current.loading).toBe(false);
     expect(withState.current.state).toEqual(BASE_STATE);
     expect(withState.current.loadError).toBeNull();
-    expect(mocks.fetchPodManagementState).not.toHaveBeenCalled();
 
+    await waitFor(() =>
+      expect(withState.current.state?.settings.settingsVersion).toBe(9)
+    );
+    expect(withState.current.loading).toBe(false);
+    expect(mocks.fetchPodManagementState).toHaveBeenCalledTimes(1);
+
+    mocks.fetchPodManagementState.mockClear();
     const { result: withError } = renderHook(() =>
       usePodPageState('merchant-1', {
         initialState: null,

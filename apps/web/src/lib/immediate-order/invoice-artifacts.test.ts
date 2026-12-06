@@ -15,8 +15,9 @@ vi.mock('@/lib/receipt-html-to-pdf', () => ({
   renderHtmlToPdf: vi.fn(async () => new TextEncoder().encode('%PDF-TEST')),
 }));
 vi.mock('@/lib/receipt-pdf-generator', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@/lib/receipt-pdf-generator')>();
+  const actual = (await importOriginal()) as Record<string, unknown> & {
+    generateReceiptBlob: typeof generateReceiptBlob;
+  };
   return {
     ...actual,
     generateReceiptBlob: vi.fn(actual.generateReceiptBlob),

@@ -191,6 +191,10 @@ export async function GET(
         mapTrackingPaymentAccounts(order.payment_accounts),
         new Date()
       ) || null;
+    // `order.payment_due_date` is the canonical commercial due date across all
+    // invoice surfaces (guest PDF, emailed PDF, account PDF, admin PDF, mobile);
+    // `selectPreferredOrderPaymentAccount(..., new Date())` already excludes
+    // expired one-time accounts so an expired transfer account is never rendered.
     const persistedDueDate =
       typeof order.payment_due_date === 'string' &&
       parseCalendarDateString(order.payment_due_date)

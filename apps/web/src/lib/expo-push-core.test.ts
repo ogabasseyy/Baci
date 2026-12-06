@@ -52,7 +52,9 @@ describe('notifyCustomerWithStore delivery outcome', () => {
     };
     const store = delivery({
       fetchCustomerTokens: vi.fn(async () => ({
-        data: [{ token: 'ExponentPushToken[abcdefghijklmnop]' }],
+        data: [
+          { token: 'ExponentPushToken[abcdefghijklmnop]', platform: 'ios' },
+        ],
         error: null,
       })),
       getExpo: () => expo as unknown as ReturnType<PushDelivery['getExpo']>,

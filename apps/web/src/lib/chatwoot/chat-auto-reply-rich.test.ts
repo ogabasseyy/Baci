@@ -64,6 +64,24 @@ beforeEach(() => {
   mocks.prepareCards.mockImplementation(async (_merchantId, cards) => cards);
 });
 
+const comparisonCard = {
+  title: 'Compare options',
+  items: [
+    {
+      slug: 'iphone-13',
+      name: 'iPhone 13',
+      priceLabel: 'From ₦385,000',
+      availability: 'in_stock' as const,
+    },
+    {
+      slug: 'samsung-galaxy-s24',
+      name: 'Samsung Galaxy S24',
+      priceLabel: '₦690,000',
+      availability: 'in_stock' as const,
+    },
+  ],
+};
+
 describe('runChatAutoReply rich payload forwarding', () => {
   it('keeps the reply and shopping state when no card has a usable action', async () => {
     const shoppingState = { version: 1, targets: [], budget: null };
@@ -77,6 +95,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
       },
       shoppingState,
       cards: [{ name: 'iPhone 13', slug: 'iphone-13', storefrontOnly: true }],
+      comparisonCard,
     });
     mocks.prepareCards.mockResolvedValueOnce([]);
     expect(await runChatAutoReply(binding, event)).toBe('replied');
@@ -92,26 +111,10 @@ describe('runChatAutoReply rich payload forwarding', () => {
         contentAttributes: { ekaette_shopping_state: shoppingState },
       })
     );
+    expect(mocks.post.mock.calls[0][1]).not.toHaveProperty('comparisonCard');
   });
 
   it('forwards rich comparisonCard, specHighlights, and deliveryQuote payloads to Chatwoot', async () => {
-    const comparisonCard = {
-      title: 'Compare options',
-      items: [
-        {
-          slug: 'iphone-13',
-          name: 'iPhone 13',
-          priceLabel: 'From ₦385,000',
-          availability: 'in_stock' as const,
-        },
-        {
-          slug: 'samsung-galaxy-s24',
-          name: 'Samsung Galaxy S24',
-          priceLabel: '₦690,000',
-          availability: 'in_stock' as const,
-        },
-      ],
-    };
     const specHighlights = [
       {
         productName: 'iPhone 13',

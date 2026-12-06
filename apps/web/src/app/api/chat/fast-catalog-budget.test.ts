@@ -133,16 +133,19 @@ it.each([
   'Show me laptops within my budget 2024 models',
   'Show me laptops within my budget, 2024 models',
   'Show me laptops within my budget (2024 model)',
+  'Show me laptops within my budget 2024',
+  'Show me laptops within my budget, 2024',
 ])('keeps the saved budget and retains the model year: %s', (question) => {
   const result = analyzeFastCatalogBudget(question, 'NGN');
 
   expect(result).toMatchObject({ referencesPriorBudget: true, invalid: false });
   expect(result.price).toBeUndefined();
-  expect(result.searchText).toContain('2024 model');
+  expect(result.searchText).toContain('2024');
 });
 
 it.each([
-  'Show me laptops within my budget 2024',
+  'Show me laptops within my budget, which is 2024',
+  'Show me laptops with a budget of 2024',
   'Show me laptops within my budget ₦2024',
   'Show me laptops within my budget 2024 naira',
 ])('still accepts a four-digit budget: %s', (question) => {
@@ -169,4 +172,22 @@ it('recognizes thousands as money when the shopper supplies a currency', () => {
   expect(
     analyzeFastCatalogBudget('Show me a display under ₦4K', 'NGN').price
   ).toEqual({ amount: 4000, exclusive: true });
+});
+
+it.each([
+  'Show phones within my budget, all 5G models',
+  'Show phones within my budget, all 128 GB models',
+])('keeps the numeric specification outside the saved budget in %s', (text) => {
+  expect(analyzeFastCatalogBudget(text, 'NGN')).toMatchObject({
+    referencesPriorBudget: true,
+    invalid: false,
+    ambiguousCurrency: false,
+    price: undefined,
+  });
+});
+
+it('still identifies an explicit ALL currency instead of reusing naira', () => {
+  expect(
+    analyzeFastCatalogBudget('Show phones within my budget, ALL 5000', 'NGN')
+  ).toMatchObject({ invalid: true, unsupportedCurrency: true });
 });

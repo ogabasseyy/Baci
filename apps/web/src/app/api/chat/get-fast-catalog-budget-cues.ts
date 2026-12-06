@@ -9,7 +9,7 @@ const BUDGET_CUE = new RegExp(
   'giu'
 );
 const NON_MONETARY_LIMIT =
-  /^\s*(?:(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|(?:battery\s+)?cycles?)\b))/i;
+  /^\s*(?:all\s+)?(?:[2-5]g\b|(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|(?:battery\s+)?cycles?)\b))/i;
 const BUDGET_DETERMINER = String.raw`(?:my|our|your|that|this|the(?:\s+same)?)\s+`;
 const NON_NEGATED = String.raw`(?<!\b(?:not|no|never|without|avoid|don['’]?t)\s{1,32}(?:the\s{1,32})?)`;
 const EXISTING_BUDGET_REFERENCE = new RegExp(
@@ -22,6 +22,7 @@ const STRICT_REFERENCE_PREFIX = new RegExp(
 );
 const LEADING_BUDGET_INTRO = new RegExp(`^${BUDGET_AMOUNT_INTRO}`, 'iu');
 const APPOSITIVE_SEPARATOR = /^\s*[,–—(-]$/u;
+const BARE_MODEL_YEAR = /^\s*(?:19|20)\d{2}[)\s.!?]*$/;
 
 function startsBudgetAmount(text: string) {
   const currency = readFastCatalogCurrencyToken(text, true);
@@ -51,9 +52,10 @@ export function getFastCatalogBudgetCues(text: string) {
       const tail = text.slice(end);
       const intro = LEADING_BUDGET_INTRO.exec(tail)?.[0];
       const amount = tail.slice(intro?.length ?? 0);
+      const explicitAmount = intro && !APPOSITIVE_SEPARATOR.test(intro);
       return !NON_MONETARY_LIMIT.test(amount) &&
-        ((intro && !APPOSITIVE_SEPARATOR.test(intro)) ||
-          startsBudgetAmount(amount))
+        (explicitAmount ||
+          (!BARE_MODEL_YEAR.test(amount) && startsBudgetAmount(amount)))
         ? []
         : [
             {

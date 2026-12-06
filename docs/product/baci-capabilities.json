@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T11:03:00Z",
-  "source_revision": "77d777b8bce77b78ef54aaa0052c2a56c6b1d27f",
-  "evidence_digest": "853eb1c5ec659bc7ce570c8c0156f66f83be0a8c6be282565d3698f2c00c9b30",
-  "claims_digest": "87109488a4b83760458393c396fe8b49db5a35155b1527de7a5cf94064a15690",
+  "reviewed_at": "2026-12-06T11:20:00Z",
+  "source_revision": "b579ce91b46316bf02e4ac019b976cdd02454ac0",
+  "evidence_digest": "6ba75a207be9b047ee6b879520136b3cf43d8a121a082384f25d707d2cb3fe5f",
+  "claims_digest": "503e4706a543362c837febbcff0518f90a23b8a9484e1aac796a0b33fe6d014e",
   "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after keeping saved delivery recipient names and phones separate from buyer contact fields, clearing saved recipient overrides on locality edits, persisting Nigerian saved-address country metadata while excluding it and saved names from strict quote overrides, and supporting imported address_line1/street fallbacks. Order identifiers can be saved in Step 1 before shipment and are available to the receipt flow. Preserves Pay on Delivery dashboard server-component preload evidence from main. Existing capability claims and evidence levels are retained. Create Order waits for the selected customer's saved-address lookup when the order uses that address, while Edit Order skips automatic saved-address replacement so existing destination metadata is not partially overwritten. Failed lookups are visible and separately entered delivery addresses remain available.",
   "capabilities": [
     {

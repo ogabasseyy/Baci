@@ -92,6 +92,12 @@ export function postAssistantMessage(
     deliveryQuote?: ChatDeliveryQuote;
   }
 ): Promise<boolean> {
+  const cardsWithActions = (input.cards ?? []).map((card) => ({
+    card,
+    actions: buildChatwootProductCardActions(card),
+  }));
+  if (cardsWithActions.some(({ actions }) => !actions.length))
+    return Promise.resolve(false);
   return providerPost(
     binding,
     `/conversations/${input.conversationId}/messages`,
@@ -137,7 +143,7 @@ export function postAssistantMessage(
                     },
                   }
                 : {}),
-              items: input.cards.map((card) => ({
+              items: cardsWithActions.map(({ card, actions }) => ({
                 title: card.name,
                 ...(card.imageUrl ? { media_url: card.imageUrl } : {}),
                 description: formatEkaetteReplyText(
@@ -147,7 +153,7 @@ export function postAssistantMessage(
                     ...(card.highlight ? [card.highlight] : []),
                   ].join('\n')
                 ),
-                actions: buildChatwootProductCardActions(card),
+                actions,
               })),
             },
           }

@@ -87,11 +87,14 @@ export function parseCatalogContinuation(
     refinement
   );
   const budget = analyzeFastCatalogBudget(refinement);
+  const productType = budget.searchText.replace(/[,;:.!?]+/g, ' ').trim();
   if (
     budget.referencesPriorBudget &&
-    isShortProductType(budget.searchText.replace(/[,;:.!?]+/g, ' ').trim())
+    !budget.hasBudget &&
+    (isShortProductType(productType) ||
+      /^(?:laptops?|macbooks?|notebooks?|tablets?|ipads?)$/i.test(productType))
   )
-    return { kind: 'more-results', refinement };
+    return { kind: 'more-results' };
   if (startsBudget || startsPreference) {
     const remainder = budget.searchText.replace(/[?!.]+/g, ' ').trim();
     if (

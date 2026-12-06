@@ -21,7 +21,7 @@ it.each([
   ['/savings-synthetic/smartphones/apple/iphone-13', false],
 ] as const)('posts the standard Options link only for a verified storefront route %s', async (productPath, verified) => {
   const fetchMock = stubFetch(() => ({ body: {} }));
-  await postAssistantMessage(binding, {
+  const sent = await postAssistantMessage(binding, {
     conversationId: 7,
     content: 'iPhone 13',
     cards: [
@@ -34,23 +34,25 @@ it.each([
       },
     ],
   });
+  if (!verified) {
+    expect(sent).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    return;
+  }
   const [item] = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
     .content_attributes.items;
-  expect(item.actions).toEqual(
-    verified
-      ? [
-          {
-            type: 'link',
-            text: 'View product',
-            uri: productPath,
-            payload: 'baci-storefront-product',
-          },
-          {
-            type: 'link',
-            text: 'Options',
-            uri: `https://usebaci.com${productPath}`,
-          },
-        ]
-      : []
-  );
+  expect(sent).toBe(true);
+  expect(item.actions).toEqual([
+    {
+      type: 'link',
+      text: 'View product',
+      uri: productPath,
+      payload: 'baci-storefront-product',
+    },
+    {
+      type: 'link',
+      text: 'Options',
+      uri: `https://usebaci.com${productPath}`,
+    },
+  ]);
 });

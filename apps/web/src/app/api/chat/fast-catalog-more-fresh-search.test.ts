@@ -29,10 +29,18 @@ describe('pending complete search after a more-options product switch', () => {
     });
   });
 
-  it('recognizes the saved ceiling for a request for more phones', () => {
+  it.each([
+    'phones',
+    'laptops',
+    'tablets',
+    'earbuds',
+  ])('recognizes the saved ceiling for a request for more %s', (productType) => {
     expect(
       interpretFastCatalogIntent(
-        ['Show me phones under ₦400,000', 'Show me more phones, same budget'],
+        [
+          `Show me ${productType} under ₦400,000`,
+          `Show me more ${productType}, same budget`,
+        ],
         categories,
         'NGN'
       )

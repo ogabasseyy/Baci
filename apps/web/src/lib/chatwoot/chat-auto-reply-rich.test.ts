@@ -125,7 +125,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
     });
   });
 
-  it('keeps the reply and shopping state when no card has a usable action', async () => {
+  it('keeps the reply and shopping state and hands over when no card has a usable action', async () => {
     const shoppingState = { version: 1, targets: [], budget: null };
     mocks.generate.mockResolvedValueOnce({
       ok: true,
@@ -140,20 +140,28 @@ describe('runChatAutoReply rich payload forwarding', () => {
       comparisonCard,
     });
     mocks.prepareCards.mockResolvedValueOnce([]);
-    expect(await runChatAutoReply(binding, event)).toBe('replied');
+    expect(await runChatAutoReply(binding, event)).toBe('handed_over');
     expect(mocks.prepareCards).toHaveBeenCalledWith(
       binding.merchantId,
       expect.any(Array),
       'ogabassey'
     );
-    expect(mocks.post).toHaveBeenCalledExactlyOnceWith(
+    expect(mocks.post).toHaveBeenNthCalledWith(
+      1,
       binding,
       expect.objectContaining({
         content: 'The available option is the iPhone 13.',
         contentAttributes: { ekaette_shopping_state: shoppingState },
       })
     );
-    expect(mocks.post.mock.calls[0][1]).not.toHaveProperty('comparisonCard');
+    for (const [, message] of mocks.post.mock.calls) {
+      expect(message).not.toHaveProperty('cards');
+      expect(message).not.toHaveProperty('comparisonCard');
+    }
+    expect(mocks.status).toHaveBeenCalledWith(binding, {
+      conversationId: 7,
+      status: 'open',
+    });
   });
 
   it('forwards rich comparisonCard, specHighlights, and deliveryQuote payloads to Chatwoot', async () => {

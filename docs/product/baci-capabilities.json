@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T09:53:53Z",
-  "source_revision": "a406b8f7ad87d36b2ad6f15bc80b04a27bf84fa6",
-  "evidence_digest": "394815171580e6f39e5380da038f18a9853dcc548ba635dddbc01784cd992e56",
-  "claims_digest": "da09d4083950e8ca4d9cc3598daef6fd02d5e463c5fbec104f629d53c216db36",
+  "reviewed_at": "2026-12-06T09:56:00Z",
+  "source_revision": "6e8c5b22b80fff58e0e442c053af340094a794b8",
+  "evidence_digest": "342987237f1dd9186968c55e43b6f221dfda728912127107986c6b565e7677c0",
+  "claims_digest": "f5685bf45bcfdf39815effe9601397c52d0ec006529239fc84f0b4e3cc7069b6",
   "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after converting to an async Server Component with parallel settings/brands preload, guard preservation, and background revalidation, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

@@ -1,3 +1,4 @@
+import { hasOgabasseyTransactionalIntent } from '@/app/api/chat/has-ogabassey-transactional-intent';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
@@ -22,6 +23,7 @@ export function rechecksCurrentPhoneChoice(text: string): boolean {
     return true;
   if (
     !CONFIGURED_STATUS.test(question) ||
+    hasOgabasseyTransactionalIntent(question) ||
     shouldDeferPhoneIntent(question, false)
   )
     return false;

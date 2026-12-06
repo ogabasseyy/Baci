@@ -3,8 +3,8 @@ import 'server-only';
 import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
-import { getPublicProductOptionsUrl } from './chatwoot-product-card-actions';
 import { projectChatwootProductCard } from './product-card-projection';
+import { resolveChatwootProductDestination } from './resolve-chatwoot-product-destination';
 
 const PUBLIC_READ_BUDGET_MS = 3_000;
 const MAX_SNAPSHOT_BYTES = 24_000;
@@ -40,7 +40,7 @@ export async function prepareChatwootProductCards(
           });
           if (!projected.ok) {
             return projected.code === 'unsupported_condition_offers' &&
-              getPublicProductOptionsUrl(card)
+              resolveChatwootProductDestination(card)?.publicOptionsUrl
               ? { ...card, storefrontOnly: true }
               : card;
           }

@@ -8,6 +8,9 @@ it.each([
   ['The first one, is the 128GB in stock?', true],
   ['Do you have that external drive in 128GB?', false],
   ['Do you have that in a bundle with a red case?', false],
+  ['Do you have that in 128GB and can you deliver to Lagos?', false],
+  ['Do you have that in 128GB and what are the shipping fees?', false],
+  ['Do you have that in 128GB, and can I pay on delivery?', false],
   ['Try again please', true],
   ['Show me a Galaxy S24 instead', false],
 ])('recognizes when to recheck the selected phone in %s', (text, recheck) => {

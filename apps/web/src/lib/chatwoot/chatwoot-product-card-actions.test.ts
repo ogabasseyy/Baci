@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  buildChatwootProductCardActions,
-  getPublicProductOptionsUrl,
-} from './chatwoot-product-card-actions';
+import { buildChatwootProductCardActions } from './chatwoot-product-card-actions';
 
 const phone = {
   name: 'iPhone 13',
@@ -33,22 +30,4 @@ it.each([
     { payload: 'baci-storefront-product' },
     { type: 'link', text: 'Options', uri: `${expected}${phone.productPath}` },
   ]);
-});
-
-it.each([
-  '/other-store/smartphones/iphone-13',
-  '/smartphones/iphone-13',
-  '/sample-store/iphone-13',
-  '//unexpected.example/iphone-13',
-  '/sample-store/smartphones/../iphone-13',
-  '/sample-store/smartphones/iphone-13?preview=unrecognized',
-])('refuses a public fallback for an unverified route: %s', (productPath) => {
-  expect(getPublicProductOptionsUrl({ ...phone, productPath })).toBeNull();
-});
-
-it('preserves a valid path when the store slug differs in case', () => {
-  const productPath = '/Sample-Store/smartphones/iphone-13?arm=pilot';
-  expect(getPublicProductOptionsUrl({ ...phone, productPath })).toBe(
-    `https://usebaci.com${productPath}`
-  );
 });

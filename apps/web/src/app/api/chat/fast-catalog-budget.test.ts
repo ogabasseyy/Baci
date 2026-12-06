@@ -85,6 +85,19 @@ describe('fast catalog budget analysis', () => {
     });
   });
 
+  it('retains the budget when the next sentence begins with a currency-like word', () => {
+    const result = analyzeFastCatalogBudget(
+      'Show phones under ₦400,000. Try Samsung models',
+      'NGN'
+    );
+    expect(result).toMatchObject({
+      price: { amount: 400_000, exclusive: true },
+      ambiguousCurrency: false,
+      invalid: false,
+    });
+    expect(result.searchText).toContain('. Try Samsung models');
+  });
+
   it('bounds work when many Max words appear in a customer message', () => {
     const text = 'max '.repeat(2_000);
     const result = analyzeFastCatalogBudget(text, 'NGN');

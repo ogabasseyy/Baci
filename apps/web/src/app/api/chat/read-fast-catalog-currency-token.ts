@@ -79,7 +79,7 @@ export function readFastCatalogCurrencySuffix(text: string): {
       break;
     }
     const prefix =
-      /^(?:\s{0,64})(?:[-,;:./–—]{1,3}\s{0,64})?(?:in\s{1,64})?(?:([([])\s{0,64})?/iu.exec(
+      /^(?:\s{0,64})(?:[-,;:/–—]{1,3}\s{0,64})?(?:in\s{1,64})?(?:([([])\s{0,64})?/iu.exec(
         tail
       );
     if (!prefix) break;

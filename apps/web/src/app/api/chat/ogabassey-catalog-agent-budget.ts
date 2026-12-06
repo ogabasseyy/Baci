@@ -22,8 +22,10 @@ const BUDGET_OVERRIDE_CUE =
 
 const CONTINUATION_FOLLOW_UP_CUE =
   /\b(?:it|its|their|this|that|these|those|one|ones|same|still|instead|cheaper|less|more|better|over-ear|wireless|options?|another|what\s+about|how\s+about)\b/i;
+const POSSESSIVE_PRODUCT_ATTRIBUTE =
+  /\b(?:its|their)\s+(?:[\p{L}-]+\s+){0,2}(?:cameras?|speakers?|audio)\b/iu;
 const CONTEXTUAL_CAMERA_QUESTION =
-  /\b(?:its|their)\s+(?:[\p{L}-]+\s+){0,2}cameras?\b|^\s*(?:(?:how|what|which|does|is|can)\b[^.!?]{0,80}\bthe\s+(?:(?:front|rear|main|selfie)\s+)?|which\s+(?:(?:one|phone|model)\s+)?has\s+(?:the\s+)?(?:better|best)\s+)cameras?\b(?!\s+(?:from|by)\b)/iu;
+  /^\s*(?:(?:how|what|which|does|is|can)\b[^.!?]{0,80}\bthe\s+(?:(?:front|rear|main|selfie)\s+)?|which\s+(?:(?:one|phone|model)\s+)?has\s+(?:the\s+)?(?:better|best)\s+)cameras?\b(?!\s+(?:from|by)\b)/iu;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 
 function detectProductTopicGroup(text: string): string | undefined {
@@ -135,10 +137,13 @@ export function resolveConversationBudgetLimit(
     )
       return undefined;
     const detectedGroup = detectProductTopicGroup(priorContent);
+    const asksAboutCurrentProduct =
+      ((detectedGroup === 'camera' || detectedGroup === 'audio') &&
+        POSSESSIVE_PRODUCT_ATTRIBUTE.test(priorContent)) ||
+      (detectedGroup === 'camera' &&
+        CONTEXTUAL_CAMERA_QUESTION.test(priorContent));
     const priorGroup =
-      detectedGroup === 'camera' &&
-      !requestsPhoneListingFacts(priorContent) &&
-      CONTEXTUAL_CAMERA_QUESTION.test(priorContent)
+      asksAboutCurrentProduct && !requestsPhoneListingFacts(priorContent)
         ? activeGroup
         : detectedGroup;
     if (activeGroup && priorGroup && activeGroup !== priorGroup) {

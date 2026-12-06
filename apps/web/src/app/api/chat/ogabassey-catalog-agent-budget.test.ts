@@ -16,6 +16,8 @@ describe('ogabassey-catalog-agent-budget', () => {
     ['How is the camera?', undefined],
     ['How is the camera?', 'phone'],
     ['Which one has the better camera?', 'phone'],
+    ['How are its speakers?', undefined],
+    ['How is its audio?', 'phone'],
   ] as const)('preserves the phone ceiling through %s with context %s', (question, topic) => {
     expect(
       resolveConversationBudgetLimit(
@@ -34,6 +36,8 @@ describe('ogabassey-catalog-agent-budget', () => {
     'How is the Sony camera?',
     'How is the camera from Sony?',
     'What is the best camera?',
+    'What are the best speakers?',
+    'Show me its speakers for sale',
   ])('ends the phone budget when the shopper asks %s', (question) => {
     expect(
       resolveConversationBudgetLimit(

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { captureCheckoutInvoiceGenerated } from '@/components/storefront/ogabassey/pages/checkout/capture-checkout-invoice-generated';
 import {
   fetchStorefrontOrderData,
@@ -20,6 +20,10 @@ import {
 // a later visit) to a single capture.
 const INVOICE_GENERATED_CAPTURE_INTERVAL_MS = 5000;
 const INVOICE_GENERATED_CAPTURE_MAX_ATTEMPTS = 12;
+const INVOICE_REFRESH_TIMEOUT_MS = 10_000;
+const INVOICE_PREPARATION_DEADLINE_MS =
+  INVOICE_GENERATED_CAPTURE_INTERVAL_MS *
+  INVOICE_GENERATED_CAPTURE_MAX_ATTEMPTS;
 
 function isUnpaidInvoiceOrder(order: StorefrontOrderData): boolean {
   return order.payment_method === 'invoice' && order.payment_status !== 'paid';
@@ -76,7 +80,8 @@ export function useInvoiceGeneratedCapture({
   order: StorefrontOrderData | null;
   orderId: string | null;
   orderToken: string | null;
-}): void {
+}): { isPreparationExhausted: boolean } {
+  const [exhaustedOrderId, setExhaustedOrderId] = useState<string | null>(null);
   // Attempt budget retained across effect restarts: onOrder refreshes
   // replace the order object (new identity), which must not reset the
   // 12-attempt bound — otherwise the lane never expires. Keyed by
@@ -106,17 +111,38 @@ export function useInvoiceGeneratedCapture({
     }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let activeController: AbortController | null = null;
+    const deadlineTimer = setTimeout(() => {
+      if (!cancelled) {
+        setExhaustedOrderId(orderId);
+      }
+    }, INVOICE_PREPARATION_DEADLINE_MS);
     const poll = async () => {
       if (cancelled) {
         return;
       }
       attemptsRef.current += 1;
-      const data = await fetchStorefrontOrderData(
-        orderId,
-        merchantSlug,
-        orderToken,
-        lookupEmail
-      ).catch(() => null);
+      const controller = new AbortController();
+      activeController = controller;
+      const requestTimeout = setTimeout(
+        () => controller.abort(),
+        INVOICE_REFRESH_TIMEOUT_MS
+      );
+      let data: StorefrontOrderData | null = null;
+      try {
+        data = await fetchStorefrontOrderData(
+          orderId,
+          merchantSlug,
+          orderToken,
+          lookupEmail,
+          controller.signal
+        ).catch(() => null);
+      } finally {
+        clearTimeout(requestTimeout);
+        if (activeController === controller) {
+          activeController = null;
+        }
+      }
       if (cancelled) {
         return;
       }
@@ -126,12 +152,14 @@ export function useInvoiceGeneratedCapture({
         // proforma conversion is real — capture and stop. Re-check the
         // row evidence: credit can first appear on a refresh.
         if (isProformaRow(data) && data.notification_delivered) {
+          clearTimeout(deadlineTimer);
           captureFor(data);
           return;
         }
         // Paid orders need no proforma event; stop instead of burning
         // the lane waiting for a flag that no longer matters.
         if (data.payment_status === 'paid') {
+          clearTimeout(deadlineTimer);
           return;
         }
       }
@@ -140,6 +168,9 @@ export function useInvoiceGeneratedCapture({
           () => void poll(),
           INVOICE_GENERATED_CAPTURE_INTERVAL_MS
         );
+      } else {
+        clearTimeout(deadlineTimer);
+        setExhaustedOrderId(orderId);
       }
     };
     timer = setTimeout(
@@ -148,6 +179,8 @@ export function useInvoiceGeneratedCapture({
     );
     return () => {
       cancelled = true;
+      activeController?.abort();
+      clearTimeout(deadlineTimer);
       if (timer) {
         clearTimeout(timer);
       }
@@ -167,4 +200,8 @@ export function useInvoiceGeneratedCapture({
     orderId,
     orderToken,
   ]);
+
+  return {
+    isPreparationExhausted: Boolean(orderId && exhaustedOrderId === orderId),
+  };
 }

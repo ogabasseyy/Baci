@@ -84,4 +84,53 @@ describe('prepareAgentRequestBody', () => {
       })
     ).toThrow(AgentPayloadTooLargeError);
   });
+
+  it('prunes historical messages exceeding 16 parts or 8,000-char parts so subsequent short prompts succeed', () => {
+    const oversizedAssistant: UIMessage = {
+      id: 'assistant-oversized',
+      role: 'assistant',
+      parts: [{ type: 'text', text: 'a'.repeat(8_001) }],
+    };
+    const manyPartsAssistant: UIMessage = {
+      id: 'assistant-17-parts',
+      role: 'assistant',
+      parts: Array.from({ length: 17 }, (_, i) => ({
+        type: 'text' as const,
+        text: `part-${i}`,
+      })),
+    };
+    const latest = makeUserText('latest-short', 'Show my orders');
+
+    const result = prepareAgentRequestBody({
+      messages: [oversizedAssistant, manyPartsAssistant, latest],
+      screenContext: null,
+    });
+
+    expect(result.messages.map((m) => m.id)).toEqual(['latest-short']);
+  });
+
+  it('rejects oversized latest prompts exceeding 8,000 chars or 16 parts locally', () => {
+    expect(() =>
+      prepareAgentRequestBody({
+        messages: [makeUserText('too-long', 'x'.repeat(8_001))],
+        screenContext: null,
+      })
+    ).toThrow(AgentPayloadTooLargeError);
+
+    expect(() =>
+      prepareAgentRequestBody({
+        messages: [
+          {
+            id: 'too-many-parts',
+            role: 'user',
+            parts: Array.from({ length: 17 }, (_, i) => ({
+              type: 'text' as const,
+              text: `p-${i}`,
+            })),
+          },
+        ],
+        screenContext: null,
+      })
+    ).toThrow(AgentPayloadTooLargeError);
+  });
 });

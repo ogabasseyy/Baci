@@ -2,26 +2,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   afterMock,
-  notifyOrderStatusChangeMock,
-  maybeNotifyActivateProtectionMock,
+  notifyCustomerWithStoreMock,
   shouldDeferMock,
   loggerWarnMock,
 } = vi.hoisted(() => ({
   afterMock: vi.fn((fn: () => Promise<void>) => {
     void fn();
   }),
-  notifyOrderStatusChangeMock: vi.fn(),
-  maybeNotifyActivateProtectionMock: vi.fn(),
+  notifyCustomerWithStoreMock: vi.fn(),
   shouldDeferMock: vi.fn(),
   loggerWarnMock: vi.fn(),
 }));
 
 vi.mock('next/server', () => ({ after: afterMock }));
-vi.mock('@/lib/expo-push', () => ({
-  notifyOrderStatusChange: notifyOrderStatusChangeMock,
-}));
-vi.mock('@/lib/insurance/notify-activate-protection', () => ({
-  maybeNotifyActivateProtection: maybeNotifyActivateProtectionMock,
+vi.mock('@/lib/expo-push-core', () => ({
+  notifyCustomerWithStore: notifyCustomerWithStoreMock,
 }));
 vi.mock('@/lib/shipping/gigl-shipment-pickup-state', () => ({
   shouldDeferShippedNotificationToGigPickup: shouldDeferMock,
@@ -40,7 +35,21 @@ function makeCtx(options: {
     shipping_provider: string | null;
   } | null;
   customerUserId?: string | null;
-}): MerchantAgentAuthContext {
+  claimedPolicyIds?: string[];
+}) {
+  const rpc = vi.fn(async (fn: string) => {
+    if (fn === 'merchant_agent_claim_activation_reminder_policies') {
+      return { data: options.claimedPolicyIds ?? [], error: null };
+    }
+    if (fn === 'merchant_agent_fetch_order_customer_push_tokens') {
+      return {
+        data: [{ token: 'ExponentPushToken[abc]', platform: 'ios' }],
+        error: null,
+      };
+    }
+    return { data: null, error: null };
+  });
+
   const from = vi.fn((table: string) => ({
     select: () => ({
       eq: () => ({
@@ -62,25 +71,31 @@ function makeCtx(options: {
   }));
 
   return {
-    supabase: { from } as unknown as MerchantAgentAuthContext['supabase'],
-    userId: 'u-1',
-    merchantId: 'm-1',
-    merchantSlug: 'pilot',
-    businessName: 'Pilot',
-    access: {
+    rpc,
+    ctx: {
+      supabase: {
+        from,
+        rpc,
+      } as unknown as MerchantAgentAuthContext['supabase'],
+      userId: 'u-1',
       merchantId: 'm-1',
-      role: 'owner',
-      isOwner: true,
-      isStaff: false,
-      permissions: { full_access: { all: true } },
-    },
-    merchantMeta: {
-      currency: 'NGN',
-      supportEmail: null,
-      emailSenderName: null,
-      taxIdentificationNumber: null,
-      cacRcNumber: null,
-    },
+      merchantSlug: 'pilot',
+      businessName: 'Pilot',
+      access: {
+        merchantId: 'm-1',
+        role: 'owner',
+        isOwner: true,
+        isStaff: false,
+        permissions: { full_access: { all: true } },
+      },
+      merchantMeta: {
+        currency: 'NGN',
+        supportEmail: null,
+        emailSenderName: null,
+        taxIdentificationNumber: null,
+        cacRcNumber: null,
+      },
+    } satisfies MerchantAgentAuthContext,
   };
 }
 
@@ -88,12 +103,16 @@ describe('scheduleMerchantAgentOrderNotifications', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     shouldDeferMock.mockResolvedValue(false);
-    notifyOrderStatusChangeMock.mockResolvedValue(undefined);
-    maybeNotifyActivateProtectionMock.mockResolvedValue(undefined);
+    notifyCustomerWithStoreMock.mockResolvedValue({
+      sent: 1,
+      failed: 0,
+      errors: [],
+    });
   });
 
   it('skips scheduling when status did not change', () => {
-    scheduleMerchantAgentOrderNotifications(makeCtx({}), {
+    const { ctx } = makeCtx({});
+    scheduleMerchantAgentOrderNotifications(ctx, {
       orderId: 'o-1',
       previousStatus: 'delivered',
       newStatus: 'delivered',
@@ -101,14 +120,15 @@ describe('scheduleMerchantAgentOrderNotifications', () => {
     expect(afterMock).not.toHaveBeenCalled();
   });
 
-  it('sends status push and protection activation reminder on delivered transitions', async () => {
-    const ctx = makeCtx({
+  it('sends status push and merchant-scoped protection activation reminder on delivered transitions', async () => {
+    const { ctx, rpc } = makeCtx({
       orderRow: {
         customer_id: 'c-1',
         order_number: 'ORD-100',
         shipping_provider: 'SELF',
       },
       customerUserId: 'cu-1',
+      claimedPolicyIds: ['pol-1'],
     });
 
     scheduleMerchantAgentOrderNotifications(ctx, {
@@ -118,19 +138,77 @@ describe('scheduleMerchantAgentOrderNotifications', () => {
     });
 
     await vi.waitFor(() => {
-      expect(notifyOrderStatusChangeMock).toHaveBeenCalledWith(
-        'cu-1',
-        'o-1',
-        'ORD-100',
-        'delivered'
+      expect(notifyCustomerWithStoreMock).toHaveBeenCalledTimes(2);
+    });
+
+    expect(notifyCustomerWithStoreMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        fetchCustomerTokens: expect.any(Function),
+      }),
+      'cu-1',
+      '🎉 Order Delivered!',
+      'Your order #ORD-100 has been delivered. Enjoy!',
+      {
+        type: 'order_update',
+        orderId: 'o-1',
+        orderNumber: 'ORD-100',
+        status: 'delivered',
+      },
+      'orders',
+      { merchantId: 'm-1' }
+    );
+
+    expect(rpc).toHaveBeenCalledWith(
+      'merchant_agent_claim_activation_reminder_policies',
+      { p_merchant_id: 'm-1', p_order_id: 'o-1' }
+    );
+    expect(notifyCustomerWithStoreMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        fetchCustomerTokens: expect.any(Function),
+      }),
+      'cu-1',
+      expect.any(String),
+      expect.any(String),
+      expect.objectContaining({ orderId: 'o-1' }),
+      'orders',
+      { merchantId: 'm-1' }
+    );
+  });
+
+  it('releases claimed policies when protection activation push sends zero tokens', async () => {
+    notifyCustomerWithStoreMock
+      .mockResolvedValueOnce({ sent: 1, failed: 0, errors: [] })
+      .mockResolvedValueOnce({ sent: 0, failed: 0, errors: [] });
+
+    const { ctx, rpc } = makeCtx({
+      orderRow: {
+        customer_id: 'c-1',
+        order_number: 'ORD-100',
+        shipping_provider: 'SELF',
+      },
+      customerUserId: 'cu-1',
+      claimedPolicyIds: ['pol-1'],
+    });
+
+    scheduleMerchantAgentOrderNotifications(ctx, {
+      orderId: 'o-1',
+      previousStatus: 'shipped',
+      newStatus: 'delivered',
+    });
+
+    await vi.waitFor(() => {
+      expect(rpc).toHaveBeenCalledWith(
+        'merchant_agent_release_activation_reminder_policies',
+        { p_merchant_id: 'm-1', p_order_id: 'o-1', p_policy_ids: ['pol-1'] }
       );
-      expect(maybeNotifyActivateProtectionMock).toHaveBeenCalledWith('o-1');
     });
   });
 
   it('defers shipped push when GIGL pickup deferral applies and logs errors without throwing', async () => {
     shouldDeferMock.mockResolvedValue(true);
-    const ctx = makeCtx({
+    const { ctx } = makeCtx({
       orderRow: {
         customer_id: 'c-1',
         order_number: 'ORD-101',
@@ -148,8 +226,7 @@ describe('scheduleMerchantAgentOrderNotifications', () => {
     await vi.waitFor(() => {
       expect(shouldDeferMock).toHaveBeenCalled();
     });
-    expect(notifyOrderStatusChangeMock).not.toHaveBeenCalled();
-    expect(maybeNotifyActivateProtectionMock).not.toHaveBeenCalled();
+    expect(notifyCustomerWithStoreMock).not.toHaveBeenCalled();
 
     shouldDeferMock.mockRejectedValueOnce(new Error('network blip'));
     scheduleMerchantAgentOrderNotifications(ctx, {

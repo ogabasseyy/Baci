@@ -2599,12 +2599,6 @@ BEGIN
       RAISE EXCEPTION 'product_not_owned' USING ERRCODE = '42501';
     END IF;
 
-    -- Fail closed on serialized inventory lines (parent, selected variant, or hidden anchor)
-    -- until IMEI unit selection is supported in the assistant flow.
-    IF COALESCE(v_prod.inventory_tracking_policy, 'off') <> 'off' THEN
-      RAISE EXCEPTION 'serialized_item_requires_manual_order_screen' USING ERRCODE = '22023';
-    END IF;
-
     IF v_stock_item.variant_id IS NOT NULL THEN
       SELECT pv.id, pv.stock_quantity, pv.inventory_tracking_policy
       INTO v_variant
@@ -2619,7 +2613,13 @@ BEGIN
         RAISE EXCEPTION 'variant_not_owned' USING ERRCODE = '42501';
       END IF;
 
-      IF COALESCE(v_variant.inventory_tracking_policy, 'off') <> 'off' THEN
+      -- Fail closed on serialized effective tracking policy until IMEI unit selection
+      -- is supported in the assistant flow; resolve 'inherit' against parent policy.
+      IF private.resolve_merchant_agent_effective_tracking(
+        v_prod.inventory_tracking_policy,
+        v_variant.inventory_tracking_policy,
+        v_prod.manage_stock
+      ) IN ('serialized_strict', 'serialized_then_unlimited') THEN
         RAISE EXCEPTION 'serialized_item_requires_manual_order_screen' USING ERRCODE = '22023';
       END IF;
 
@@ -2668,7 +2668,11 @@ BEGIN
         AND COALESCE(pv.is_inventory_anchor, false) IS TRUE
       FOR UPDATE;
 
-      IF FOUND AND COALESCE(v_variant.inventory_tracking_policy, 'off') <> 'off' THEN
+      IF private.resolve_merchant_agent_effective_tracking(
+        v_prod.inventory_tracking_policy,
+        CASE WHEN FOUND THEN v_variant.inventory_tracking_policy ELSE NULL END,
+        v_prod.manage_stock
+      ) IN ('serialized_strict', 'serialized_then_unlimited') THEN
         RAISE EXCEPTION 'serialized_item_requires_manual_order_screen' USING ERRCODE = '22023';
       END IF;
 
@@ -2934,6 +2938,229 @@ ALTER FUNCTION public.create_merchant_product_idempotent(uuid, text, jsonb, json
 REVOKE ALL ON FUNCTION public.create_merchant_product_idempotent(uuid, text, jsonb, jsonb, text, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.create_merchant_product_idempotent(uuid, text, jsonb, jsonb, text, jsonb)
+  TO authenticated;
+
+-- ============================================================================
+-- 9. MERCHANT-SCOPED POST-TRANSITION NOTIFICATION RPCS (NO SERVICE ROLE)
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.merchant_agent_fetch_order_customer_push_tokens(
+  p_merchant_id uuid,
+  p_order_id uuid
+) RETURNS TABLE(token text, platform text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_customer_user_id uuid;
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT (
+    public.check_staff_permission(v_actor, p_merchant_id, 'orders', 'edit')
+    OR public.check_staff_permission(v_actor, p_merchant_id, 'orders', 'fulfill')
+  ) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT c.user_id
+  INTO v_customer_user_id
+  FROM public.orders AS o
+  JOIN public.customers AS c ON c.id = o.customer_id
+  WHERE o.id = p_order_id
+    AND o.merchant_id = p_merchant_id
+  LIMIT 1;
+
+  IF v_customer_user_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+  SELECT pt.token, pt.platform
+  FROM public.push_tokens AS pt
+  WHERE pt.user_id = v_customer_user_id
+    AND pt.app_type = 'storefront'
+    AND pt.is_active IS TRUE
+    AND (pt.merchant_id = p_merchant_id OR pt.merchant_id IS NULL);
+END;
+$$;
+ALTER FUNCTION public.merchant_agent_fetch_order_customer_push_tokens(uuid, uuid)
+  OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.merchant_agent_fetch_order_customer_push_tokens(uuid, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.merchant_agent_fetch_order_customer_push_tokens(uuid, uuid)
+  TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.merchant_agent_deactivate_order_push_tokens(
+  p_merchant_id uuid,
+  p_order_id uuid,
+  p_reason text,
+  p_tokens text[]
+) RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_customer_user_id uuid;
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT (
+    public.check_staff_permission(v_actor, p_merchant_id, 'orders', 'edit')
+    OR public.check_staff_permission(v_actor, p_merchant_id, 'orders', 'fulfill')
+  ) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_tokens IS NULL OR pg_catalog.array_length(p_tokens, 1) IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT c.user_id
+  INTO v_customer_user_id
+  FROM public.orders AS o
+  JOIN public.customers AS c ON c.id = o.customer_id
+  WHERE o.id = p_order_id
+    AND o.merchant_id = p_merchant_id
+  LIMIT 1;
+
+  IF v_customer_user_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  UPDATE public.push_tokens
+  SET is_active = false,
+      deactivation_reason = p_reason,
+      deactivated_at = pg_catalog.now()
+  WHERE token = ANY(p_tokens)
+    AND user_id = v_customer_user_id
+    AND app_type = 'storefront'
+    AND (merchant_id = p_merchant_id OR merchant_id IS NULL);
+END;
+$$;
+ALTER FUNCTION public.merchant_agent_deactivate_order_push_tokens(uuid, uuid, text, text[])
+  OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.merchant_agent_deactivate_order_push_tokens(uuid, uuid, text, text[])
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.merchant_agent_deactivate_order_push_tokens(uuid, uuid, text, text[])
+  TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.merchant_agent_claim_activation_reminder_policies(
+  p_merchant_id uuid,
+  p_order_id uuid
+) RETURNS uuid[]
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_claimed uuid[];
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT (
+    public.check_staff_permission(v_actor, p_merchant_id, 'orders', 'edit')
+    OR public.check_staff_permission(v_actor, p_merchant_id, 'orders', 'fulfill')
+  ) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.orders AS o
+    WHERE o.id = p_order_id
+      AND o.merchant_id = p_merchant_id
+      AND o.shipping_status IN ('delivered', 'completed')
+      AND o.customer_id IS NOT NULL
+  ) THEN
+    RETURN '{}'::uuid[];
+  END IF;
+
+  WITH claimed AS (
+    UPDATE public.order_insurance_policies AS p
+    SET activation_reminder_sent_at = pg_catalog.now()
+    WHERE p.order_id = p_order_id
+      AND p.inspection_status = 'pending'
+      AND p.inspection_link IS NOT NULL
+      AND p.activation_reminder_sent_at IS NULL
+      AND p.status = 'active'
+      AND COALESCE(pg_catalog.lower(p.claim_status), '') NOT IN (
+        'paid', 'settled', 'approved', 'declined', 'rejected', 'closed', 'cancelled'
+      )
+    RETURNING p.id
+  )
+  SELECT COALESCE(pg_catalog.array_agg(id), '{}'::uuid[])
+  INTO v_claimed
+  FROM claimed;
+
+  RETURN v_claimed;
+END;
+$$;
+ALTER FUNCTION public.merchant_agent_claim_activation_reminder_policies(uuid, uuid)
+  OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.merchant_agent_claim_activation_reminder_policies(uuid, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.merchant_agent_claim_activation_reminder_policies(uuid, uuid)
+  TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.merchant_agent_release_activation_reminder_policies(
+  p_merchant_id uuid,
+  p_order_id uuid,
+  p_policy_ids uuid[]
+) RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT (
+    public.check_staff_permission(v_actor, p_merchant_id, 'orders', 'edit')
+    OR public.check_staff_permission(v_actor, p_merchant_id, 'orders', 'fulfill')
+  ) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_policy_ids IS NULL OR pg_catalog.array_length(p_policy_ids, 1) IS NULL THEN
+    RETURN;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.orders AS o
+    WHERE o.id = p_order_id
+      AND o.merchant_id = p_merchant_id
+  ) THEN
+    RETURN;
+  END IF;
+
+  UPDATE public.order_insurance_policies
+  SET activation_reminder_sent_at = NULL
+  WHERE id = ANY(p_policy_ids)
+    AND order_id = p_order_id;
+END;
+$$;
+ALTER FUNCTION public.merchant_agent_release_activation_reminder_policies(uuid, uuid, uuid[])
+  OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.merchant_agent_release_activation_reminder_policies(uuid, uuid, uuid[])
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.merchant_agent_release_activation_reminder_policies(uuid, uuid, uuid[])
   TO authenticated;
 
 NOTIFY pgrst, 'reload schema';

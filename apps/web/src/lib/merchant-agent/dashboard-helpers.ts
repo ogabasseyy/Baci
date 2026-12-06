@@ -180,18 +180,30 @@ export async function getMerchantDailyBriefing(
   };
 
   if (canViewOrders) {
-    const [countsResult, failedSummaryResult] = await Promise.all([
-      ctx.supabase.rpc('get_mobile_admin_order_counts', {
-        p_merchant_id: ctx.merchantId,
-        p_branch_id: branchId,
-      }),
-      ctx.supabase.rpc('get_merchant_agent_failed_checkout_summary', {
-        p_merchant_id: ctx.merchantId,
-        p_branch_id: branchId,
-      }),
-    ]);
+    let unpaidQuery = ctx.supabase
+      .from('orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('merchant_id', ctx.merchantId)
+      .in('payment_status', ['unpaid', 'pending', 'partially_paid'])
+      .neq('shipping_status', 'cancelled');
+    if (branchId) {
+      unpaidQuery = unpaidQuery.eq('branch_id', branchId);
+    }
 
-    if (countsResult.error || !countsResult.data) {
+    const [countsResult, unpaidCountResult, failedSummaryResult] =
+      await Promise.all([
+        ctx.supabase.rpc('get_mobile_admin_order_counts', {
+          p_merchant_id: ctx.merchantId,
+          p_branch_id: branchId,
+        }),
+        unpaidQuery,
+        ctx.supabase.rpc('get_merchant_agent_failed_checkout_summary', {
+          p_merchant_id: ctx.merchantId,
+          p_branch_id: branchId,
+        }),
+      ]);
+
+    if (countsResult.error || !countsResult.data || unpaidCountResult.error) {
       ordersSection = {
         authorized: true,
         unavailable: true,
@@ -201,13 +213,12 @@ export async function getMerchantDailyBriefing(
     } else {
       const counts = countsResult.data as Record<string, number>;
       const allCount = Number(counts.all ?? 0);
-      const paidCount = Number(counts.paid ?? 0);
       ordersSection = {
         authorized: true,
         scope: effectiveScope,
         branchName,
         totalCount: allCount,
-        unpaidCount: Math.max(0, allCount - paidCount),
+        unpaidCount: Number(unpaidCountResult.count ?? 0),
         pendingCount: Number(counts.pending ?? 0),
         processingCount: Number(counts.processing ?? 0),
         shippedCount: Number(counts.shipped ?? 0),

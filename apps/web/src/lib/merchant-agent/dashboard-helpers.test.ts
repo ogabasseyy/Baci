@@ -17,6 +17,7 @@ interface MockDashboardOptions {
   revenueError?: { message: string } | null;
   lowStockError?: { message: string } | null;
   lowStockCount?: number;
+  unpaidCount?: number;
   failedOrderRows?: Record<string, unknown>[];
 }
 
@@ -142,6 +143,14 @@ function createDashboardMockCtx(
           }) => void
         ) => {
           if (table === 'orders') {
+            if (cols === 'id') {
+              resolve({
+                data: null,
+                count: options.unpaidCount ?? 3,
+                error: null,
+              });
+              return;
+            }
             const rows =
               appliedLimit === null
                 ? defaultFailedRows

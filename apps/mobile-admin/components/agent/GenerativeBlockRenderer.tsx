@@ -27,6 +27,7 @@ import { ProductListCard } from './cards/ProductListCard';
 
 export interface ToolPartLike {
   type: string;
+  toolCallId?: string;
   toolName?: string;
   state?: string;
   input?: unknown;
@@ -169,6 +170,10 @@ export function GenerativeBlockRenderer({
       return (
         <EditableDraftOrderCard
           draft={parsed.data}
+          draftKey={
+            part.toolCallId ??
+            `order:${parsed.data.customerName}:${parsed.data.items.length}`
+          }
           merchantId={merchantId}
           onDismissSheet={onDismissSheet}
         />
@@ -183,6 +188,10 @@ export function GenerativeBlockRenderer({
         <EditableDraftProductCard
           attachedPhoto={attachedPhoto}
           draft={parsed.data}
+          draftKey={
+            part.toolCallId ??
+            `product:${parsed.data.name}:${parsed.data.price}`
+          }
           merchantId={merchantId}
           onDismissSheet={onDismissSheet}
         />

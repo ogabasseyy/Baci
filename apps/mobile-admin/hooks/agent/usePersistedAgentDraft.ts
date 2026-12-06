@@ -1,0 +1,90 @@
+import * as Crypto from 'expo-crypto';
+import { useRef, useState } from 'react';
+import {
+  loadOrCreateAgentDraftState,
+  saveAgentDraftState,
+} from '@/lib/agent-draft-storage';
+import { apiClient } from '@/lib/api-client';
+
+export type AgentDraftPhase = 'editing' | 'submitting' | 'created' | 'error';
+
+interface UsePersistedAgentDraftOptions<TResult> {
+  merchantId: string;
+  draftKey: string;
+  endpoint: string;
+  onSuccess?: (result: TResult) => void;
+}
+
+export function usePersistedAgentDraft<TResult>({
+  merchantId,
+  draftKey,
+  endpoint,
+  onSuccess,
+}: UsePersistedAgentDraftOptions<TResult>) {
+  const initialDraft = useRef(
+    loadOrCreateAgentDraftState<TResult>(merchantId, draftKey, () =>
+      Crypto.randomUUID()
+    )
+  );
+  const idempotencyKeyRef = useRef<string>(initialDraft.current.idempotencyKey);
+  const submittedPayloadRef = useRef<string | undefined>(
+    initialDraft.current.submittedPayload
+  );
+
+  const [phase, setPhase] = useState<AgentDraftPhase>(
+    initialDraft.current.result ? 'created' : 'editing'
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [result, setResult] = useState<TResult | null>(
+    initialDraft.current.result ?? null
+  );
+
+  const submit = async (
+    buildPayload: (
+      idempotencyKey: string
+    ) => Promise<Record<string, unknown>> | Record<string, unknown>,
+    fallbackError: string
+  ): Promise<void> => {
+    if (phase === 'submitting' || phase === 'created') return;
+    setPhase('submitting');
+    setErrorMsg(null);
+
+    try {
+      const payloadBody =
+        submittedPayloadRef.current ??
+        JSON.stringify(await buildPayload(idempotencyKeyRef.current));
+      submittedPayloadRef.current = payloadBody;
+      saveAgentDraftState<TResult>(merchantId, draftKey, {
+        idempotencyKey: idempotencyKeyRef.current,
+        submittedPayload: payloadBody,
+      });
+
+      const response = await apiClient<TResult>(endpoint, {
+        method: 'POST',
+        headers: { 'x-merchant-id': merchantId },
+        body: payloadBody,
+      });
+
+      saveAgentDraftState<TResult>(merchantId, draftKey, {
+        idempotencyKey: idempotencyKeyRef.current,
+        submittedPayload: payloadBody,
+        result: response,
+      });
+      setResult(response);
+      setPhase('created');
+      onSuccess?.(response);
+    } catch (err) {
+      setPhase('error');
+      setErrorMsg(err instanceof Error ? err.message : fallbackError);
+    }
+  };
+
+  return {
+    idempotencyKey: idempotencyKeyRef.current,
+    phase,
+    errorMsg,
+    setErrorMsg,
+    result,
+    submit,
+  };
+}

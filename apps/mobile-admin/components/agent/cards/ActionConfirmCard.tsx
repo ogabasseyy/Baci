@@ -42,6 +42,7 @@ export function ActionConfirmCard({
     | 'rejected'
     | 'stale'
     | 'delivery_uncertain'
+    | 'manual_share_only'
     | 'error'
   >('pending');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -108,13 +109,28 @@ export function ActionConfirmCard({
       setPhase('error');
       setStatusMessage(response.message || 'Could not apply this change.');
     } catch (err) {
-      if (
-        err instanceof NetworkError &&
-        (err.statusCode === 409 || err.statusCode === 410)
-      ) {
-        setPhase('stale');
-        setStatusMessage(err.message);
-        return;
+      if (err instanceof NetworkError) {
+        const body =
+          err.data && typeof err.data === 'object'
+            ? (err.data as Partial<ExecuteApprovalResponse>)
+            : null;
+        if (
+          body?.errorCode === 'WHATSAPP_MANUAL_SHARE_ONLY' &&
+          typeof body.whatsappShareUrl === 'string'
+        ) {
+          setWhatsappUrl(body.whatsappShareUrl);
+          setPhase('manual_share_only');
+          setStatusMessage(
+            body.message ||
+              'No customer email on file. Share the payment link via WhatsApp below.'
+          );
+          return;
+        }
+        if (err.statusCode === 409 || err.statusCode === 410) {
+          setPhase('stale');
+          setStatusMessage(err.message);
+          return;
+        }
       }
       setPhase('error');
       setStatusMessage(
@@ -195,7 +211,9 @@ export function ActionConfirmCard({
               color:
                 phase === 'executed'
                   ? colors.success
-                  : phase === 'stale' || phase === 'delivery_uncertain'
+                  : phase === 'stale' ||
+                      phase === 'delivery_uncertain' ||
+                      phase === 'manual_share_only'
                     ? colors.warning
                     : phase === 'error'
                       ? colors.error
@@ -259,7 +277,9 @@ export function ActionConfirmCard({
       )}
 
       {whatsappUrl &&
-        (phase === 'executed' || phase === 'delivery_uncertain') && (
+        (phase === 'executed' ||
+          phase === 'delivery_uncertain' ||
+          phase === 'manual_share_only') && (
           <Pressable
             accessibilityRole="button"
             onPress={() => void Linking.openURL(whatsappUrl)}

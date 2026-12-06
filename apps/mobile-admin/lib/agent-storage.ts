@@ -1,5 +1,11 @@
 import type { UIMessage } from 'ai';
+import {
+  clearPersistedAgentDrafts,
+  registerAgentDraftStorageBackend,
+} from '@/lib/agent-draft-storage';
 import { storage } from '@/lib/storage';
+
+registerAgentDraftStorageBackend(storage);
 
 const AGENT_STORAGE_PREFIX = 'baci-merchant-agent-history:';
 const MAX_PERSISTED_MESSAGES = 24;
@@ -105,6 +111,7 @@ export function clearPersistedAgentMessages(scopeKey?: string | null): void {
       storage.remove(`${AGENT_STORAGE_PREFIX}${scopeKey}`);
       return;
     }
+    clearPersistedAgentDrafts();
     const keys = storage.getAllKeys();
     for (const key of keys) {
       if (key.startsWith(AGENT_STORAGE_PREFIX)) {

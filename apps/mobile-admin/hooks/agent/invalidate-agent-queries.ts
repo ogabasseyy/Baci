@@ -8,7 +8,7 @@ export function invalidateMerchantAgentOrderQueries(
   void queryClient.invalidateQueries({ queryKey: ['order-counts'] });
   void queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
   if (orderId) {
-    void queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+    void queryClient.invalidateQueries({ queryKey: ['order'] });
   }
 }
 
@@ -19,6 +19,7 @@ export function invalidateMerchantAgentProductQueries(
   void queryClient.invalidateQueries({ queryKey: ['products'] });
   void queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
   if (productId) {
-    void queryClient.invalidateQueries({ queryKey: ['product', productId] });
+    // Product detail queries use ['product', merchantId, productId].
+    void queryClient.invalidateQueries({ queryKey: ['product'] });
   }
 }

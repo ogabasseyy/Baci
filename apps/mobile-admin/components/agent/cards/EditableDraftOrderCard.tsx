@@ -3,9 +3,8 @@ import type {
   ManualOrderDraft,
 } from '@baci/shared/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,12 +13,13 @@ import {
   View,
 } from 'react-native';
 import { invalidateMerchantAgentOrderQueries } from '@/hooks/agent/invalidate-agent-queries';
+import { usePersistedAgentDraft } from '@/hooks/agent/usePersistedAgentDraft';
 import { useTheme } from '@/hooks/useTheme';
-import { apiClient } from '@/lib/api-client';
 import { agentCardStyles as styles } from './agent-card-styles';
 
 interface EditableDraftOrderCardProps {
   draft: ManualOrderDraft;
+  draftKey?: string;
   merchantId: string;
   onDismissSheet: () => void;
 }
@@ -28,12 +28,27 @@ const PAYMENT_STATUSES = ['unpaid', 'partially_paid', 'paid'] as const;
 
 export function EditableDraftOrderCard({
   draft,
+  draftKey,
   merchantId,
   onDismissSheet,
 }: EditableDraftOrderCardProps) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const idempotencyKeyRef = useRef<string>(Crypto.randomUUID());
+  const stableKey =
+    draftKey ?? `order:${draft.customerName}:${draft.items.length}`;
+  const {
+    phase,
+    errorMsg,
+    setErrorMsg,
+    result: createdOrder,
+    submit,
+  } = usePersistedAgentDraft<CreateManualOrderResponse>({
+    merchantId,
+    draftKey: stableKey,
+    endpoint: '/api/merchant/agent/actions/create-order',
+    onSuccess: (response) =>
+      invalidateMerchantAgentOrderQueries(queryClient, response.orderId),
+  });
 
   const [customerName, setCustomerName] = useState(draft.customerName);
   const [customerPhone, setCustomerPhone] = useState(draft.customerPhone ?? '');
@@ -44,12 +59,6 @@ export function EditableDraftOrderCard({
     draft.partialAmount !== undefined ? String(draft.partialAmount) : ''
   );
   const [notes, setNotes] = useState(draft.notes ?? '');
-  const [phase, setPhase] = useState<
-    'editing' | 'submitting' | 'created' | 'error'
-  >('editing');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [createdOrder, setCreatedOrder] =
-    useState<CreateManualOrderResponse | null>(null);
 
   const subtotal = draft.items.reduce(
     (sum, item) => sum + item.price * item.quantity,
@@ -83,47 +92,29 @@ export function EditableDraftOrderCard({
       partialAmount = parsedPartial;
     }
 
-    setPhase('submitting');
-    setErrorMsg(null);
-
-    try {
-      const response = await apiClient<CreateManualOrderResponse>(
-        '/api/merchant/agent/actions/create-order',
-        {
-          method: 'POST',
-          headers: { 'x-merchant-id': merchantId },
-          body: JSON.stringify({
-            idempotencyKey: idempotencyKeyRef.current,
-            customerId: draft.customerId ?? null,
-            customerName: customerName.trim(),
-            customerEmail: draft.customerEmail ?? null,
-            customerPhone: customerPhone.trim() || null,
-            branchId: draft.branchId ?? null,
-            currency: draft.currency,
-            paymentStatus,
-            partialAmount,
-            paymentMethod:
-              paymentStatus === 'unpaid'
-                ? null
-                : (draft.paymentMethod ?? 'bank_transfer'),
-            discountAmount: draft.discountAmount,
-            shippingFee: draft.shippingFee,
-            taxAmount: draft.taxAmount,
-            notes: notes.trim() || null,
-            items: draft.items,
-          }),
-        }
-      );
-
-      setCreatedOrder(response);
-      setPhase('created');
-      invalidateMerchantAgentOrderQueries(queryClient, response.orderId);
-    } catch (err) {
-      setPhase('error');
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Order creation failed. Tap Retry.'
-      );
-    }
+    await submit(
+      (idempotencyKey) => ({
+        idempotencyKey,
+        customerId: draft.customerId ?? null,
+        customerName: customerName.trim(),
+        customerEmail: draft.customerEmail ?? null,
+        customerPhone: customerPhone.trim() || null,
+        branchId: draft.branchId ?? null,
+        currency: draft.currency,
+        paymentStatus,
+        partialAmount,
+        paymentMethod:
+          paymentStatus === 'unpaid'
+            ? null
+            : (draft.paymentMethod ?? 'bank_transfer'),
+        discountAmount: draft.discountAmount,
+        shippingFee: draft.shippingFee,
+        taxAmount: draft.taxAmount,
+        notes: notes.trim() || null,
+        items: draft.items,
+      }),
+      'Order creation failed. Tap Retry.'
+    );
   };
 
   return (

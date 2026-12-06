@@ -4,6 +4,7 @@ import type {
 } from '@baci/shared/contracts';
 import type { MerchantAgentAuthContext } from './auth-context';
 import { reissueMerchantAgentProductCachePurge } from './cache-purge';
+import { scheduleMerchantAgentOrderNotifications } from './order-status-notifications';
 import { executeReminderApprovalDispatch } from './reminder-dispatch';
 import { signMerchantAgentServerProof } from './server-proof';
 
@@ -83,6 +84,41 @@ export async function executeMerchantAgentApproval(
             ? receipt.productName
             : 'Product',
       });
+    }
+
+    // Preserve customer push & protection-activation notifications on freshly
+    // executed order status transitions (not on idempotent replays).
+    if (result.outcome === 'executed' && receipt) {
+      if (
+        receipt.toolName === 'updateOrderStatus' &&
+        typeof receipt.orderId === 'string' &&
+        typeof receipt.newStatus === 'string'
+      ) {
+        scheduleMerchantAgentOrderNotifications(ctx, {
+          orderId: receipt.orderId,
+          orderNumber:
+            typeof receipt.orderNumber === 'string'
+              ? receipt.orderNumber
+              : undefined,
+          previousStatus:
+            typeof receipt.previousStatus === 'string'
+              ? receipt.previousStatus
+              : undefined,
+          newStatus: receipt.newStatus,
+        });
+      } else if (
+        receipt.toolName === 'selfFulfillOrder' &&
+        typeof receipt.orderId === 'string'
+      ) {
+        scheduleMerchantAgentOrderNotifications(ctx, {
+          orderId: receipt.orderId,
+          orderNumber:
+            typeof receipt.orderNumber === 'string'
+              ? receipt.orderNumber
+              : undefined,
+          newStatus: 'shipped',
+        });
+      }
     }
 
     return {

@@ -31,6 +31,7 @@ vi.mock('expo-router', () => ({
   router: { push: vi.fn() },
 }));
 
+import { clearPersistedAgentDrafts } from '@/lib/agent-draft-storage';
 import { EditableDraftOrderCard } from './EditableDraftOrderCard';
 
 const DRAFT: ManualOrderDraft = {
@@ -48,6 +49,7 @@ const DRAFT: ManualOrderDraft = {
 describe('EditableDraftOrderCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearPersistedAgentDrafts();
   });
 
   it('submits manual order and reuses idempotencyKey cleanly on retry', async () => {
@@ -139,5 +141,47 @@ describe('EditableDraftOrderCard', () => {
     );
     expect(submitted.paymentStatus).toBe('partially_paid');
     expect(submitted.partialAmount).toBe(10000);
+  });
+
+  it('preserves submitted draft state across unmount and remount so historical drafts cannot create duplicate orders', async () => {
+    apiClientMock.mockResolvedValueOnce({
+      outcome: 'created',
+      orderId: '10000003-1111-4111-8111-111111111111',
+      orderNumber: 'ORD-503',
+      total: 51500,
+      amountPaid: 0,
+      paymentStatus: 'unpaid',
+      shippingStatus: 'pending',
+    });
+
+    const firstRender = render(
+      <EditableDraftOrderCard
+        draft={DRAFT}
+        draftKey="tool-call-order-1"
+        merchantId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        onDismissSheet={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Order' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Order #ORD-503 created/)).toBeTruthy();
+    });
+
+    firstRender.unmount();
+
+    render(
+      <EditableDraftOrderCard
+        draft={DRAFT}
+        draftKey="tool-call-order-1"
+        merchantId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        onDismissSheet={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Order #ORD-503 created/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create Order' })).toBeNull();
+    expect(apiClientMock).toHaveBeenCalledTimes(1);
   });
 });

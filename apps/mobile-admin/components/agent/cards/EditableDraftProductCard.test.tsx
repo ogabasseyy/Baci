@@ -56,6 +56,7 @@ vi.mock('expo-router', () => ({
   router: { push: vi.fn() },
 }));
 
+import { clearPersistedAgentDrafts } from '@/lib/agent-draft-storage';
 import { EditableDraftProductCard } from './EditableDraftProductCard';
 
 const DRAFT: ProductDraft = {
@@ -76,6 +77,7 @@ const DRAFT: ProductDraft = {
 describe('EditableDraftProductCard deterministic photo reuse', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearPersistedAgentDrafts();
     storageUploadMock.mockResolvedValue({ error: null });
     getPublicUrlMock.mockReturnValue({
       data: {

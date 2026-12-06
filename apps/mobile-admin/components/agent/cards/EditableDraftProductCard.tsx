@@ -3,7 +3,6 @@ import type {
   ProductDraft,
 } from '@baci/shared/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
@@ -18,13 +17,14 @@ import {
   uploadAgentProductPhotoOnce,
 } from '@/hooks/agent/agent-photo-attach';
 import { invalidateMerchantAgentProductQueries } from '@/hooks/agent/invalidate-agent-queries';
+import { usePersistedAgentDraft } from '@/hooks/agent/usePersistedAgentDraft';
 import { useTheme } from '@/hooks/useTheme';
-import { apiClient } from '@/lib/api-client';
 import type { AttachedAgentPhoto } from '@/stores/agent-store';
 import { agentCardStyles as styles } from './agent-card-styles';
 
 interface EditableDraftProductCardProps {
   draft: ProductDraft;
+  draftKey?: string;
   merchantId: string;
   attachedPhoto: AttachedAgentPhoto | null;
   onDismissSheet: () => void;
@@ -32,28 +32,34 @@ interface EditableDraftProductCardProps {
 
 export function EditableDraftProductCard({
   draft,
+  draftKey,
   merchantId,
   attachedPhoto,
   onDismissSheet,
 }: EditableDraftProductCardProps) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  // Stable per-card idempotencyKey + cached deterministic upload ensure lost-response
-  // retries reuse the exact same Storage object and SQL request_hash (1 upload total!).
-  const idempotencyKeyRef = useRef<string>(Crypto.randomUUID());
+  const stableKey = draftKey ?? `product:${draft.name}:${draft.price}`;
   const uploadedImageRef = useRef<UploadedAgentImageRef | null>(null);
+  const {
+    phase,
+    errorMsg,
+    setErrorMsg,
+    result: createdProduct,
+    submit,
+  } = usePersistedAgentDraft<CreateAgentProductResponse>({
+    merchantId,
+    draftKey: stableKey,
+    endpoint: '/api/merchant/agent/actions/create-product',
+    onSuccess: (response) =>
+      invalidateMerchantAgentProductQueries(queryClient, response.productId),
+  });
 
   const [name, setName] = useState(draft.name);
   const [priceText, setPriceText] = useState(String(draft.price));
   const [stockText, setStockText] = useState(String(draft.stockQuantity));
   const [description, setDescription] = useState(draft.description);
   const [status, setStatus] = useState<'draft' | 'active'>(draft.status);
-  const [phase, setPhase] = useState<
-    'editing' | 'submitting' | 'created' | 'error'
-  >('editing');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [createdProduct, setCreatedProduct] =
-    useState<CreateAgentProductResponse | null>(null);
 
   const handleCreate = async () => {
     const trimmedPrice = priceText.trim();
@@ -75,15 +81,12 @@ export function EditableDraftProductCard({
       return;
     }
 
-    setPhase('submitting');
-    setErrorMsg(null);
-
-    try {
+    await submit(async (idempotencyKey) => {
       const imageUrls: string[] = [];
       if (attachedPhoto) {
         const uploaded = await uploadAgentProductPhotoOnce({
           merchantId,
-          idempotencyKey: idempotencyKeyRef.current,
+          idempotencyKey,
           photo: attachedPhoto,
           cachedRef: uploadedImageRef.current,
         });
@@ -91,42 +94,24 @@ export function EditableDraftProductCard({
         imageUrls.push(uploaded.publicUrl);
       }
 
-      const response = await apiClient<CreateAgentProductResponse>(
-        '/api/merchant/agent/actions/create-product',
-        {
-          method: 'POST',
-          headers: { 'x-merchant-id': merchantId },
-          body: JSON.stringify({
-            idempotencyKey: idempotencyKeyRef.current,
-            name: name.trim(),
-            description: description.trim(),
-            price: parsedPrice,
-            compareAtPrice: draft.compareAtPrice ?? null,
-            costPrice: draft.costPrice ?? null,
-            stockQuantity: parsedStock,
-            manageStock: draft.manageStock,
-            lowStockThreshold: draft.lowStockThreshold,
-            sku: draft.sku ?? null,
-            brand: draft.brand ?? null,
-            categoryId: draft.categoryId ?? null,
-            condition: draft.condition,
-            status,
-            imageUrls,
-          }),
-        }
-      );
-
-      setCreatedProduct(response);
-      setPhase('created');
-      invalidateMerchantAgentProductQueries(queryClient, response.productId);
-    } catch (err) {
-      setPhase('error');
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Product creation failed. Tap Retry.'
-      );
-    }
+      return {
+        idempotencyKey,
+        name: name.trim(),
+        description: description.trim(),
+        price: parsedPrice,
+        compareAtPrice: draft.compareAtPrice ?? null,
+        costPrice: draft.costPrice ?? null,
+        stockQuantity: parsedStock,
+        manageStock: draft.manageStock,
+        lowStockThreshold: draft.lowStockThreshold,
+        sku: draft.sku ?? null,
+        brand: draft.brand ?? null,
+        categoryId: draft.categoryId ?? null,
+        condition: draft.condition,
+        status,
+        imageUrls,
+      };
+    }, 'Product creation failed. Tap Retry.');
   };
 
   return (

@@ -22,9 +22,14 @@ vi.mock('@/hooks/useTheme', () => ({
 vi.mock('@/lib/api-client', () => {
   class NetworkError extends Error {
     statusCode?: number;
-    constructor(message: string, opts?: { statusCode?: number }) {
+    data?: unknown;
+    constructor(
+      message: string,
+      opts?: { statusCode?: number; data?: unknown }
+    ) {
       super(message);
       this.statusCode = opts?.statusCode;
+      this.data = opts?.data;
     }
   }
   return {
@@ -93,7 +98,44 @@ describe('ActionConfirmCard', () => {
     expect(apiClientMock.mock.calls[1]?.[1]?.body).toBe(
       apiClientMock.mock.calls[0]?.[1]?.body
     );
-    expect(invalidateQueriesMock).toHaveBeenCalled();
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({
+      queryKey: ['product'],
+    });
+  });
+
+  it('exposes WhatsApp manual share without Retry when reminder order has no customer email', async () => {
+    const { NetworkError } = await import('@/lib/api-client');
+    apiClientMock.mockRejectedValueOnce(
+      new NetworkError('No customer email on file.', {
+        statusCode: 400,
+        data: {
+          outcome: 'invalid_operation',
+          errorCode: 'WHATSAPP_MANUAL_SHARE_ONLY',
+          message: 'No customer email on file. Share via WhatsApp instead.',
+          whatsappShareUrl: 'https://wa.me/2348011111111?text=Pay',
+        },
+      })
+    );
+
+    render(
+      <ActionConfirmCard
+        merchantId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        onRefreshProposal={vi.fn()}
+        proposal={{
+          ...PROPOSAL,
+          toolName: 'sendPaymentReminder',
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Share Payment Link on WhatsApp' })
+      ).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: 'Retry Approve' })).toBeNull();
   });
 
   it('surfaces HTTP 410 expired approvals as Refresh & Re-Propose instead of Retry Approve', async () => {

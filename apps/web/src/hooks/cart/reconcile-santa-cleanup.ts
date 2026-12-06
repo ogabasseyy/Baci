@@ -113,9 +113,9 @@ export async function cleanUpSantaAdd(
           !ownsCleanupLine(latest, cleanup)))
     );
   };
-  const refenceCleanup = (
+  const buildRefencedCleanup = (
     snapshot: CartSnapshot | null
-  ): Promise<void> | null => {
+  ): SharedCartSantaCleanup | null => {
     const latest = context.stateRef.current.confirmed;
     if (
       !snapshot ||
@@ -128,20 +128,26 @@ export async function cleanUpSantaAdd(
       return null;
     const unchanged = findUnchangedCartLine(snapshot, receipt, line);
     if (!unchanged) return null;
-    const nextCleanup: SharedCartSantaCleanup = {
+    return {
       ...cleanup,
       line: unchanged,
       operationId: crypto.randomUUID(),
       receipt: snapshot,
     };
+  };
+  const refenceCleanup = (
+    snapshot: CartSnapshot | null
+  ): Promise<void> | null => {
+    const nextCleanup = buildRefencedCleanup(snapshot);
+    if (!nextCleanup) return null;
     persistSantaCleanupState(merchantSlug, nextCleanup, cleanup.operationId);
     if (refenceCount >= MAX_CONFLICT_ATTEMPTS) {
       rejectSantaAdd(
         context,
         generation,
         entry,
-        snapshot,
-        snapshot,
+        nextCleanup.receipt,
+        nextCleanup.receipt,
         nextCleanup
       );
       return Promise.resolve();
@@ -210,6 +216,23 @@ export async function cleanUpSantaAdd(
   }
   if (!removed.ok && removed.code === 'version_conflict')
     return refenceCleanup(current) ?? finish(current);
+  if (!removed.ok && removed.retryable) {
+    const refenced =
+      buildRefencedCleanup(current) ??
+      buildRefencedCleanup(context.stateRef.current.confirmed);
+    if (refenced) {
+      persistSantaCleanupState(merchantSlug, refenced, cleanup.operationId);
+      rejectSantaAdd(
+        context,
+        generation,
+        entry,
+        receipt,
+        refenced.receipt,
+        refenced
+      );
+      return;
+    }
+  }
   finish(
     current,
     !removed.ok &&

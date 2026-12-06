@@ -99,16 +99,80 @@ describe('reconcilePersistedWebSantaRecoveries', () => {
     expect(sendSharedCartCommand).not.toHaveBeenCalled();
   });
 
-  it('clears sent recovery without mutating when reload sees no commit', async () => {
+  it('retains sent recovery on unchanged version while in-flight add may commit, then cleans up a normalized line at n+1', async () => {
     saveSent();
     const unchanged = makeProviderSnapshot({ cartId, version: 3, lines: [] });
-    const result = await reconcilePersistedWebSantaRecoveries(
+    const first = await reconcilePersistedWebSantaRecoveries(
       PROVIDER_SLUG,
       unchanged,
       () => true,
       null
     );
-    expect(result).toBe(unchanged);
+    expect(first).toBe(unchanged);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(true);
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+
+    const committedNormalized = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [normalizedLine],
+    });
+    const cleaned = makeProviderSnapshot({ cartId, version: 5, lines: [] });
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      snapshot: cleaned,
+      warnings: [],
+    });
+
+    const second = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      committedNormalized,
+      () => true,
+      null
+    );
+    expect(second).toBe(cleaned);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+    expect(sendSharedCartCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedVersion: 4,
+        command: { type: 'remove', lineId: normalizedLine.id },
+      }),
+      PROVIDER_SLUG
+    );
+  });
+
+  it('clears retained sent recovery without deleting an ordinary shopper add at n+1', async () => {
+    saveSent();
+    const unchanged = makeProviderSnapshot({ cartId, version: 3, lines: [] });
+    await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      unchanged,
+      () => true,
+      null
+    );
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(true);
+
+    const ordinaryAtNextVersion = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [
+        makeProviderCartLine({
+          id: 'ordinary-prod-1',
+          item: { productId: 'prod-1' },
+          catalogUnitPriceMinor: 10_000,
+          unitPriceMinor: 10_000,
+          lineTotalMinor: 10_000,
+        }),
+      ],
+    });
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      ordinaryAtNextVersion,
+      () => true,
+      null
+    );
+    expect(result).toBe(ordinaryAtNextVersion);
     expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
     expect(sendSharedCartCommand).not.toHaveBeenCalled();
   });
@@ -325,5 +389,55 @@ describe('reconcilePersistedWebSantaRecoveries', () => {
     expect(result).toBe(stale);
     expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(true);
     expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
+
+  it('re-fences persisted cleanup to the fallback snapshot version on retryable non-conflict failure', async () => {
+    const otherLine = makeProviderCartLine({
+      id: 'other-line',
+      item: { productId: 'p-2' },
+    });
+    const receipt = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [normalizedLine],
+    });
+    const fallbackAdvanced = makeProviderSnapshot({
+      cartId,
+      version: 5,
+      lines: [otherLine, normalizedLine],
+    });
+    persistSantaCleanupState(PROVIDER_SLUG, {
+      operationId: 'op-clean-retryable',
+      cookieEpoch: null,
+      receipt,
+      line: normalizedLine,
+    });
+
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      code: 'temporarily_unavailable',
+      ok: false,
+      retryable: true,
+      snapshot: null,
+    });
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
+      ok: true,
+      warnings: [],
+      snapshot: fallbackAdvanced,
+    });
+
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      receipt,
+      () => true,
+      null
+    );
+    expect(result).toBe(fallbackAdvanced);
+    const retained = loadPersistedWebSantaRecoveries(PROVIDER_SLUG);
+    expect(retained).toHaveLength(1);
+    expect(retained[0]).toMatchObject({
+      kind: 'cleanup',
+      receipt: { version: 5 },
+    });
+    expect(retained[0]?.operationId).not.toBe('op-clean-retryable');
   });
 });

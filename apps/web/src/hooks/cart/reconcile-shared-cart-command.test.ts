@@ -298,4 +298,83 @@ describe('reconcileSharedCartCommand', () => {
     expect(context.dispatch).not.toHaveBeenCalled();
     expect(onSettled).not.toHaveBeenCalled();
   });
+
+  it('re-fences retryable cleanup failures when fallback read sees an advanced version with the unchanged line', async () => {
+    const { context, entry, onSettled } = setup();
+    const sibling = makeProviderCartLine({
+      id: 'sibling-line',
+      item: { productId: 'other-product' },
+    });
+    const advancedWithRejected = makeProviderSnapshot({
+      lines: [sibling, added],
+      version: 5,
+    });
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      code: 'temporarily_unavailable',
+      ok: false,
+      retryable: true,
+      snapshot: null,
+    });
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
+      ok: true,
+      warnings: [],
+      snapshot: advancedWithRejected,
+    });
+
+    await reconcileSharedCartCommand(context, 1, 'epoch', entry, before, after);
+
+    expect(fetchSharedCartSnapshot).toHaveBeenCalledOnce();
+    expect(context.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'snapshot/polled',
+        snapshot: advancedWithRejected,
+      })
+    );
+    expect(context.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'command/failed',
+        retryable: true,
+        santaCleanup: expect.objectContaining({
+          line: added,
+          receipt: advancedWithRejected,
+        }),
+      })
+    );
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it('settles rejected without retrying when fallback read at advanced version shows the line was already removed', async () => {
+    const { context, entry, onSettled } = setup();
+    const sibling = makeProviderCartLine({
+      id: 'sibling-line',
+      item: { productId: 'other-product' },
+    });
+    const advancedRemoved = makeProviderSnapshot({
+      lines: [sibling],
+      version: 5,
+    });
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      code: 'temporarily_unavailable',
+      ok: false,
+      retryable: true,
+      snapshot: null,
+    });
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
+      ok: true,
+      warnings: [],
+      snapshot: advancedRemoved,
+    });
+
+    await reconcileSharedCartCommand(context, 1, 'epoch', entry, before, after);
+
+    expect(fetchSharedCartSnapshot).toHaveBeenCalledOnce();
+    expect(context.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'command/failed',
+        retryable: false,
+        santaCleanup: undefined,
+      })
+    );
+    expect(onSettled).toHaveBeenCalledWith('rejected');
+  });
 });

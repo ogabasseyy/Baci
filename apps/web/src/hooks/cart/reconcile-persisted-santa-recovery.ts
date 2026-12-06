@@ -115,9 +115,35 @@ async function runPersistedCleanup(
       if (refenceCount >= MAX_CONFLICT_ATTEMPTS) return current;
       continue;
     }
-    if (!removed.retryable) {
-      clearPersistedWebSantaRecovery(merchantSlug, cleanup.operationId);
+    if (removed.retryable) {
+      if (
+        nextSnapshot &&
+        sameCart(nextSnapshot, cleanup.receipt) &&
+        nextSnapshot.version > cleanup.receipt.version
+      ) {
+        const nextUnchanged = findUnchangedCartLine(
+          nextSnapshot,
+          cleanup.receipt,
+          cleanup.line
+        );
+        if (!nextUnchanged) {
+          clearPersistedWebSantaRecovery(merchantSlug, cleanup.operationId);
+          return current;
+        }
+        savePersistedWebSantaCleanup(
+          merchantSlug,
+          {
+            ...cleanup,
+            line: nextUnchanged,
+            operationId: crypto.randomUUID(),
+            receipt: nextSnapshot,
+          },
+          cleanup.operationId
+        );
+      }
+      return current;
     }
+    clearPersistedWebSantaRecovery(merchantSlug, cleanup.operationId);
     return current;
   }
 }
@@ -145,21 +171,22 @@ function findOwnAddedLine(
 }
 
 function isProvenSentSantaLine(
-  snapshot: CartSnapshot,
   added: CartLine,
   record: PersistedWebSantaSent
 ): boolean {
-  if (snapshot.version === record.before.version + 1) return true;
-  if (added.isSantaOffer === true) return true;
+  if (
+    added.quantity !== 1 ||
+    added.voucherToken !== undefined ||
+    added.voucherAwardId !== undefined
+  ) {
+    return false;
+  }
   const isDiscounted = record.offer.grantedPrice < record.offer.catalogPrice;
-  return (
-    isDiscounted &&
-    added.quantity === 1 &&
-    added.voucherToken === undefined &&
-    added.voucherAwardId === undefined &&
-    added.negotiatedUnitPriceMinor ===
-      santaMinorUnits(record.offer.grantedPrice)
-  );
+  return isDiscounted
+    ? added.negotiatedUnitPriceMinor ===
+        santaMinorUnits(record.offer.grantedPrice)
+    : added.isSantaOffer === true &&
+        added.negotiatedUnitPriceMinor === undefined;
 }
 
 /** Resumes persisted Santa verification/cleanup after reload or refresh. */
@@ -190,18 +217,14 @@ export async function reconcilePersistedWebSantaRecoveries(
       continue;
     }
     if (record.kind === 'sent') {
-      if (current.version < record.before.version) continue;
-      if (current.version === record.before.version) {
-        clearPersistedWebSantaRecovery(merchantSlug, record.operationId);
-        continue;
-      }
+      if (current.version <= record.before.version) continue;
       const added = findOwnAddedLine(
         current,
         record.offer.productId,
         record.before.lineIds,
         record.before.hasProduct
       );
-      if (!added || !isProvenSentSantaLine(current, added, record)) {
+      if (!added || !isProvenSentSantaLine(added, record)) {
         clearPersistedWebSantaRecovery(merchantSlug, record.operationId);
         continue;
       }

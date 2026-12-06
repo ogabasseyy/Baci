@@ -15,7 +15,7 @@ export type ShipmentFlowGiglShipping = Omit<
   refreshSavedAddressQuote?: () => Promise<unknown>;
   isRefreshingSavedAddressQuote?: boolean;
   confirmSavedAddress?: () => Promise<unknown>;
-  isConfirmingSavedAddress?: boolean;
+  isSavingAddress?: boolean;
 };
 
 interface Props {

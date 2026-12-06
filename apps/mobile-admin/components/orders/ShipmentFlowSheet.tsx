@@ -71,7 +71,7 @@ export function ShipmentFlowSheet({
     isSubmitting ||
     recoveryBusy ||
     confirmingSavedAddress ||
-    Boolean(giglShipping?.isConfirmingSavedAddress) ||
+    Boolean(giglShipping?.isSavingAddress) ||
     (selectedMode === 'provider' &&
       Boolean(giglShipping?.confirmSavedAddress) &&
       giglShipping?.state === 'loading') ||

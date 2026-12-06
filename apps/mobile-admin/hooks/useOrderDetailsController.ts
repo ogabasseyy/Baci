@@ -100,8 +100,7 @@ export function useOrderDetailsController() {
   useOrderDetailsBackHandler({
     fulfillmentItemIndex: uiState.fulfillmentItemIndex,
     isShipmentSubmitting:
-      uiState.isShipmentSubmitting ||
-      Boolean(giglShipping?.isConfirmingSavedAddress),
+      uiState.isShipmentSubmitting || Boolean(giglShipping?.isSavingAddress),
     requiresShipmentDetails,
     selectedOrderItemOpen: uiState.selectedOrderItem !== null,
     setFulfillmentItemIndex: uiState.setFulfillmentItemIndex,

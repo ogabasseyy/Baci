@@ -280,7 +280,7 @@ describe('useOrderDetailsGiglShipping', () => {
     expect(shipping.saveAddressAndRequestQuote).not.toHaveBeenCalled();
   });
 
-  it('tracks isConfirmingSavedAddress while confirmSavedAddress awaits quote save', async () => {
+  it('tracks isSavingAddress while confirmSavedAddress and manual saveAddressAndRequestQuote await quote save', async () => {
     let resolveSave!: () => void;
     const savedAddress = {
       address: '12 Example Road',
@@ -328,7 +328,7 @@ describe('useOrderDetailsGiglShipping', () => {
       })
     );
 
-    expect(result.current.giglShipping?.isConfirmingSavedAddress).toBe(false);
+    expect(result.current.giglShipping?.isSavingAddress).toBe(false);
     const confirmSavedAddress =
       result.current.giglShipping?.confirmSavedAddress;
     if (!confirmSavedAddress) throw new Error('Expected confirmSavedAddress');
@@ -336,12 +336,27 @@ describe('useOrderDetailsGiglShipping', () => {
     await act(async () => {
       pending = confirmSavedAddress();
     });
-    expect(result.current.giglShipping?.isConfirmingSavedAddress).toBe(true);
+    expect(result.current.giglShipping?.isSavingAddress).toBe(true);
     await act(async () => {
       resolveSave();
       await pending;
     });
-    expect(result.current.giglShipping?.isConfirmingSavedAddress).toBe(false);
+    expect(result.current.giglShipping?.isSavingAddress).toBe(false);
+
+    const saveManualAddress =
+      result.current.giglShipping?.saveAddressAndRequestQuote;
+    if (!saveManualAddress)
+      throw new Error('Expected saveAddressAndRequestQuote');
+    let pendingManual: Promise<unknown> | undefined;
+    await act(async () => {
+      pendingManual = saveManualAddress();
+    });
+    expect(result.current.giglShipping?.isSavingAddress).toBe(true);
+    await act(async () => {
+      resolveSave();
+      await pendingManual;
+    });
+    expect(result.current.giglShipping?.isSavingAddress).toBe(false);
   });
 
   it('shows the read-only saved-address price even when Self Fulfill is selected', () => {

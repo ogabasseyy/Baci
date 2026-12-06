@@ -805,4 +805,48 @@ describe('ShipmentFlowSheet', () => {
     );
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('blocks closing and stepping back while a manual address save is in flight', () => {
+    const onClose = vi.fn();
+    const onStepBack = vi.fn();
+    render(
+      <ShipmentFlowSheet
+        {...defaultProps}
+        step="method"
+        selectedMode="provider"
+        onClose={onClose}
+        onStepBack={onStepBack}
+        giglShipping={{
+          addressDraft: {},
+          missingFields: [],
+          state: 'loading',
+          quote: null,
+          quoteIsPreview: false,
+          error: null,
+          fundingAccount: null,
+          wallet: null,
+          isSavingAddress: true,
+          beginAddressEdit: undefined,
+          confirmSavedAddress: undefined,
+          ensureFreshQuoteForConfirmation: vi.fn().mockResolvedValue(true),
+          saveAddressAndRequestQuote: vi.fn(),
+          refreshBalance: vi.fn(),
+          refreshFundingAccount: vi.fn(),
+          requestQuote: vi.fn(),
+          reset: vi.fn(),
+          startFunding: vi.fn(),
+          startTransferPoll: vi.fn(),
+          updateAddressField: vi.fn(),
+          selectAddressPlace: vi.fn(),
+        }}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cancel shipment flow' })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onStepBack).not.toHaveBeenCalled();
+  });
 });

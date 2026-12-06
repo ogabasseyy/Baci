@@ -48,8 +48,7 @@ export function useOrderDetailsGiglShipping({
     order,
     userId,
   });
-  const [isConfirmingSavedAddress, setIsConfirmingSavedAddress] =
-    useState(false);
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
   const walletFlowApplicable =
     isMerchantOwner &&
     giglEligible &&
@@ -66,7 +65,7 @@ export function useOrderDetailsGiglShipping({
   const giglShippingState = useOrderGiglShipping({
     enabled:
       walletFlowApplicable &&
-      (showShipmentFlow || isConfirmingSavedAddress) &&
+      (showShipmentFlow || isSavingAddress) &&
       shipmentFlowStep === 'method',
     initialAddress,
     orderId: order?.id ?? '',
@@ -147,11 +146,20 @@ export function useOrderDetailsGiglShipping({
         ? 'Could not refresh the GIG price. Showing the previous estimate.'
         : 'Could not refresh the GIG price.'
       : null;
+  const runAddressSave = async () => {
+    setIsSavingAddress(true);
+    try {
+      return await giglShippingState.saveAddressAndRequestQuote();
+    } finally {
+      setIsSavingAddress(false);
+    }
+  };
   const giglShipping: ShipmentFlowGiglShipping | undefined =
     walletFlowApplicable
       ? {
           ...giglShippingState,
-          isConfirmingSavedAddress,
+          isSavingAddress,
+          saveAddressAndRequestQuote: runAddressSave,
           error:
             giglShippingState.error ?? savedPreviewError ?? savedAddressError,
           canEditPreviewAddress:
@@ -168,13 +176,8 @@ export function useOrderDetailsGiglShipping({
                 isRefreshingSavedAddressQuote: savedPreview.isRefreshing,
                 confirmSavedAddress: editingSuggestedAddress
                   ? async () => {
-                      setIsConfirmingSavedAddress(true);
-                      try {
-                        editingSuggestedAddress();
-                        return await giglShippingState.saveAddressAndRequestQuote();
-                      } finally {
-                        setIsConfirmingSavedAddress(false);
-                      }
+                      editingSuggestedAddress();
+                      return await runAddressSave();
                     }
                   : undefined,
               }

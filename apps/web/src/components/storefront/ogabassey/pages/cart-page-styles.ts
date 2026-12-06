@@ -8,7 +8,7 @@ export const cartPageStyles = `
   --cart-on-primary: var(--store-primary-text, #fff);
   --cart-muted: color-mix(in srgb, var(--cart-ink) 72%, var(--cart-surface));
   --cart-border: color-mix(in srgb, var(--cart-ink) 15%, var(--cart-surface));
-  --cart-warm: color-mix(in srgb, #a27347 8%, var(--cart-surface));
+  --cart-warm: color-mix(in srgb, var(--cart-surface) 94%, var(--cart-ink));
   --cart-tint: color-mix(in srgb, var(--cart-primary) 8%, var(--cart-surface));
   --cart-accent: color-mix(in srgb, var(--cart-primary) 66%, var(--cart-ink));
   background: var(--cart-warm);

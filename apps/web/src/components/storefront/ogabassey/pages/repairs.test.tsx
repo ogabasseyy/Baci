@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { OgabasseyV2Repairs } from './repairs';
+import { repairsPageStyles } from './repairs-page-styles';
 
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: { children: ReactNode; href: string }) => (
@@ -153,5 +154,25 @@ describe('OgabasseyV2Repairs', () => {
 
     expect(screen.getByTestId('device-picker')).toBeInTheDocument();
     expect(screen.queryByText('Screen Renewal')).not.toBeInTheDocument();
+  });
+
+  it('derives repair accents, warm surface, and wizard theme primary from storefront tokens', () => {
+    expect(repairsPageStyles).toContain(
+      '--repair-surface: var(--store-surface, var(--store-background, var(--store-surface-paper-default, #faf8f5)))'
+    );
+    expect(repairsPageStyles).toContain(
+      '--repair-ink: var(--store-background-text, var(--store-surface-ink-default, #231f1c))'
+    );
+    expect(repairsPageStyles).toContain(
+      '--repair-border: var(--store-border, color-mix(in srgb, var(--repair-ink) 15%, var(--repair-surface)))'
+    );
+    expect(repairsPageStyles).toContain(
+      '--repair-accent: color-mix(in srgb, var(--store-accent, var(--store-primary, var(--store-swap-primary-default, #c82b30))) 76%, var(--repair-ink))'
+    );
+    expect(repairsPageStyles).toContain(
+      '--theme-primary: var(--store-primary, var(--repair-accent));'
+    );
+    expect(repairsPageStyles).not.toContain('#a27347');
+    expect(repairsPageStyles).not.toContain('light-dark(');
   });
 });

@@ -5,7 +5,7 @@ export const checkoutScreenStyles = `
   --checkout-ink: var(--store-background-text, #1e1916);
   --checkout-muted: color-mix(in srgb, var(--checkout-ink) 72%, var(--checkout-surface));
   --checkout-border: color-mix(in srgb, var(--checkout-ink) 15%, var(--checkout-surface));
-  --checkout-warm: color-mix(in srgb, #a27347 8%, var(--checkout-surface));
+  --checkout-warm: color-mix(in srgb, var(--checkout-surface) 94%, var(--checkout-ink));
   --checkout-accent: color-mix(in srgb, var(--store-primary, #d62027) 66%, var(--checkout-ink));
   background: var(--checkout-warm);
   color: var(--checkout-ink);

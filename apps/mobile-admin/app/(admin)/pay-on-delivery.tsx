@@ -144,15 +144,21 @@ export default function PayOnDeliveryScreen() {
                   style={({ pressed }) => [
                     styles.addBtn,
                     {
-                      backgroundColor: colors.primary,
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                      borderWidth: 1,
                       transform: [{ scale: pressed ? 0.97 : 1 }],
                     },
                   ]}
                   accessibilityRole="button"
                 >
-                  <Ionicons name="add" size={18} color={colors.textOnPrimary} />
+                  <Ionicons name="add" size={16} color={colors.text} />
                   <Text
-                    style={{ color: colors.textOnPrimary, fontWeight: '600' }}
+                    style={{
+                      color: colors.text,
+                      fontWeight: '600',
+                      fontSize: 13,
+                    }}
                   >
                     Add Exception
                   </Text>

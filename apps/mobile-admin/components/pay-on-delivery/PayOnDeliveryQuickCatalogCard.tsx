@@ -9,7 +9,6 @@ import {
   type PayOnDeliverySelectorItem,
 } from '@baci/shared/contracts';
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -19,7 +18,7 @@ import {
 } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { payOnDeliveryScreenStyles as styles } from './pay-on-delivery-screen.styles';
-import { searchMobilePodTargets } from './pod-admin-api';
+import { usePodBrandTargets } from './usePodBrandTargets';
 
 interface PayOnDeliveryQuickCatalogCardProps {
   merchantId: string;
@@ -48,50 +47,21 @@ export function PayOnDeliveryQuickCatalogCard({
   const { colors, shadows } = useTheme();
   const mode = getPodCatalogMode(state.rules);
   const activeAllowAllRule = findActiveAllowAllRule(state.rules);
-  const [brands, setBrands] = useState<PayOnDeliverySelectorItem[]>([]);
-  const [loadingBrands, setLoadingBrands] = useState(false);
-  const [brandLoadError, setBrandLoadError] = useState(false);
-  const [reloadTick, setReloadTick] = useState(0);
-  const [brandSearch, setBrandSearch] = useState('');
-
-  useEffect(() => {
-    void reloadTick;
-    if (!merchantId) return;
-    let cancelled = false;
-    const trimmed = brandSearch.trim();
-    const run = () => {
-      setLoadingBrands(true);
-      setBrandLoadError(false);
-      void searchMobilePodTargets({
-        merchantId,
-        targetType: 'brand',
-        search: trimmed,
-      })
-        .then((items) => !cancelled && setBrands(items))
-        .catch(() => {
-          if (!cancelled) {
-            setBrands([]);
-            setBrandLoadError(true);
-          }
-        })
-        .finally(() => !cancelled && setLoadingBrands(false));
-    };
-    const timer = trimmed ? setTimeout(run, 250) : null;
-    if (!trimmed) run();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [merchantId, brandSearch, reloadTick]);
+  const {
+    brands,
+    loadingBrands,
+    brandLoadError,
+    brandSearch,
+    setBrandSearch,
+    retryBrands,
+  } = usePodBrandTargets(merchantId);
 
   const visibleBrands = mergeVisibleBrandTargets(brands, state.rules);
+  const selectedBrandCount = state.rules.filter(
+    (r) => r.targetType === 'brand' && r.active && r.effect === 'allow'
+  ).length;
   const showEmptyBanner =
     state.settings.masterEnabled && state.settings.activeAllowRuleCount === 0;
-  const boxStyle = [
-    styles.card,
-    { backgroundColor: colors.card, borderColor: colors.border },
-    shadows.sm,
-  ];
   const outlineStyle = [styles.outlineBtn, { borderColor: colors.border }];
   const btnTextStyle = {
     color: colors.text,
@@ -100,11 +70,37 @@ export function PayOnDeliveryQuickCatalogCard({
   };
 
   return (
-    <View style={boxStyle}>
-      <View>
-        <Text style={[styles.cardTitle, { color: colors.text }]}>
-          Which products qualify?
-        </Text>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.card, borderColor: colors.border },
+        shadows.sm,
+      ]}
+    >
+      <View style={{ gap: 2 }}>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>
+            Which products qualify?
+          </Text>
+          {mode === 'selected' && selectedBrandCount > 0 && (
+            <View
+              style={[
+                styles.statusPill,
+                { backgroundColor: colors.successLight },
+              ]}
+            >
+              <Text
+                style={{
+                  color: colors.success,
+                  fontSize: 11,
+                  fontWeight: '700',
+                }}
+              >
+                {selectedBrandCount} selected
+              </Text>
+            </View>
+          )}
+        </View>
         <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
           Tap brands to allow Pay on Delivery—changes save immediately.
         </Text>
@@ -215,7 +211,7 @@ export function PayOnDeliveryQuickCatalogCard({
                 Couldn&apos;t load brands.
               </Text>
               <Pressable
-                onPress={() => setReloadTick((prev) => prev + 1)}
+                onPress={retryBrands}
                 accessibilityRole="button"
                 style={outlineStyle}
               >
@@ -248,13 +244,14 @@ export function PayOnDeliveryQuickCatalogCard({
                     accessibilityRole="button"
                     accessibilityState={{ selected: isAllowed }}
                     onPress={() => onToggleBrandAllow(brand, existingRule)}
-                    style={[
+                    style={({ pressed }) => [
                       styles.brandChip,
                       {
                         backgroundColor: isAllowed
                           ? colors.successLight
                           : colors.background,
                         borderColor: isAllowed ? colors.success : colors.border,
+                        transform: [{ scale: pressed ? 0.97 : 1 }],
                       },
                     ]}
                   >
@@ -284,7 +281,13 @@ export function PayOnDeliveryQuickCatalogCard({
             onPress={onOpenRuleEditor}
             disabled={busy}
             accessibilityRole="button"
-            style={outlineStyle}
+            style={({ pressed }) => [
+              ...outlineStyle,
+              {
+                alignSelf: 'stretch',
+                transform: [{ scale: pressed ? 0.98 : 1 }],
+              },
+            ]}
           >
             <Text style={btnTextStyle}>
               + Add category, product, or exception

@@ -57,6 +57,11 @@ export function PayOnDeliveryLocationsCard({
 
   const activeZones = shippingZones.filter((z) => z.active);
   const subdivisions = getPayOnDeliverySubdivisions(merchantCountryCode);
+  const isDirty =
+    mode !== locationMode ||
+    selectedCountries.join(',') !== countriesKey ||
+    selectedZoneIds.join(',') !== zoneIdsKey ||
+    selectedSubdivisions.join(',') !== subdivisionsKey;
   const normalizedSearch = search.trim().toLowerCase();
   const filteredSubdivisions = normalizedSearch
     ? subdivisions.filter((sub) =>
@@ -71,6 +76,19 @@ export function PayOnDeliveryLocationsCard({
     setter((prev) =>
       prev.includes(value) ? prev.filter((i) => i !== value) : [...prev, value]
     );
+
+  const chipStyle = (active: boolean) => [
+    styles.chip,
+    {
+      borderColor: active ? colors.primary : colors.border,
+      backgroundColor: active ? colors.primary : colors.background,
+    },
+  ];
+  const chipTextStyle = (active: boolean) => ({
+    color: active ? colors.textOnPrimary : colors.text,
+    fontSize: 12,
+    fontWeight: active ? ('700' as const) : ('500' as const),
+  });
 
   const handleSave = () => {
     void onSaveLocations({
@@ -98,11 +116,16 @@ export function PayOnDeliveryLocationsCard({
         Store Pickup always allows Pay on Delivery when catalog rules match.
       </Text>
 
-      <View style={styles.modeRow}>
+      <View
+        style={[
+          styles.modeRow,
+          { backgroundColor: colors.background, borderColor: colors.border },
+        ]}
+      >
         {(
           [
             { key: 'all', label: 'All locations' },
-            { key: 'selected', label: 'Selected states & zones' },
+            { key: 'selected', label: 'Specific areas' },
           ] as const
         ).map((option) => {
           const active = mode === option.key;
@@ -115,19 +138,15 @@ export function PayOnDeliveryLocationsCard({
               accessibilityState={{ checked: active }}
               style={[
                 styles.modeBtn,
-                {
-                  borderColor: active ? colors.primary : colors.border,
-                  backgroundColor: active
-                    ? colors.primaryLight
-                    : colors.background,
-                },
+                active && { backgroundColor: colors.card },
               ]}
             >
               <Text
                 style={{
-                  color: active ? colors.primary : colors.text,
+                  color: active ? colors.text : colors.textSecondary,
                   fontWeight: active ? '700' : '500',
                   fontSize: 13,
+                  textAlign: 'center',
                 }}
               >
                 {option.label}
@@ -189,25 +208,9 @@ export function PayOnDeliveryLocationsCard({
                       onPress={() => toggle(setSelectedZoneIds, zone.id)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
-                      style={[
-                        styles.chip,
-                        {
-                          borderColor: active ? colors.primary : colors.border,
-                          backgroundColor: active
-                            ? colors.primary
-                            : colors.background,
-                        },
-                      ]}
+                      style={chipStyle(active)}
                     >
-                      <Text
-                        style={{
-                          color: active ? colors.textOnPrimary : colors.text,
-                          fontSize: 12,
-                          fontWeight: active ? '700' : '500',
-                        }}
-                      >
-                        {zone.name}
-                      </Text>
+                      <Text style={chipTextStyle(active)}>{zone.name}</Text>
                     </Pressable>
                   );
                 })}
@@ -244,25 +247,9 @@ export function PayOnDeliveryLocationsCard({
                       onPress={() => toggle(setSelectedSubdivisions, sub.code)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
-                      style={[
-                        styles.chip,
-                        {
-                          borderColor: active ? colors.primary : colors.border,
-                          backgroundColor: active
-                            ? colors.primary
-                            : colors.background,
-                        },
-                      ]}
+                      style={chipStyle(active)}
                     >
-                      <Text
-                        style={{
-                          color: active ? colors.textOnPrimary : colors.text,
-                          fontSize: 12,
-                          fontWeight: active ? '700' : '500',
-                        }}
-                      >
-                        {sub.name}
-                      </Text>
+                      <Text style={chipTextStyle(active)}>{sub.name}</Text>
                     </Pressable>
                   );
                 })}
@@ -272,23 +259,25 @@ export function PayOnDeliveryLocationsCard({
         </View>
       )}
 
-      <Pressable
-        onPress={handleSave}
-        disabled={busy}
-        accessibilityRole="button"
-        style={({ pressed }) => [
-          styles.saveBtn,
-          {
-            backgroundColor: colors.primary,
-            opacity: busy ? 0.6 : 1,
-            transform: [{ scale: pressed ? 0.97 : 1 }],
-          },
-        ]}
-      >
-        <Text style={{ color: colors.textOnPrimary, fontWeight: '700' }}>
-          Save Locations
-        </Text>
-      </Pressable>
+      {isDirty && (
+        <Pressable
+          onPress={handleSave}
+          disabled={busy}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.saveBtn,
+            {
+              backgroundColor: colors.primary,
+              opacity: busy ? 0.6 : 1,
+              transform: [{ scale: pressed ? 0.97 : 1 }],
+            },
+          ]}
+        >
+          <Text style={{ color: colors.textOnPrimary, fontWeight: '700' }}>
+            Save Locations
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }

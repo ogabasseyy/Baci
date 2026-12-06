@@ -109,8 +109,9 @@ describe('PayOnDeliveryLocationsCard', () => {
     );
 
     expect(screen.queryByText('Lagos Metro')).toBeNull();
+    expect(screen.queryByText('Save Locations')).toBeNull();
 
-    fireEvent.click(screen.getByText('Selected states & zones'));
+    fireEvent.click(screen.getByText('Specific areas'));
     expect(screen.getByText('Lagos Metro')).toBeTruthy();
     expect(screen.queryByText('Paused Zone')).toBeNull();
 
@@ -218,8 +219,8 @@ describe('PayOnDeliveryLocationsCard', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('Selected states & zones'));
-    fireEvent.click(screen.getByText('Save Locations'));
+    fireEvent.click(screen.getByText('Specific areas'));
+    expect(screen.queryByText('Save Locations')).toBeNull();
 
     expect(onSaveLocations).not.toHaveBeenCalled();
   });

@@ -93,4 +93,59 @@ describe('disablePostHogScrollContextReflow', () => {
       )
     ).toBe(false);
   });
+
+  it('restores original scrollManager methods when runtime config re-enables heatmaps or scroll properties', () => {
+    const resetContext = vi.fn(() => ({ maxScrollY: 80 }));
+    const startMeasuringScrollPosition = vi.fn();
+    const instance = {
+      scrollManager: {
+        resetContext,
+        startMeasuringScrollPosition,
+      },
+    };
+
+    expect(
+      disablePostHogScrollContextReflow(instance, {
+        disable_scroll_properties: true,
+        capture_heatmaps: false,
+      })
+    ).toBe(true);
+    expect(instance.scrollManager.resetContext).not.toBe(resetContext);
+
+    // Calling again while still disabled must not lose the original reference.
+    expect(
+      disablePostHogScrollContextReflow(instance, {
+        disable_scroll_properties: true,
+        capture_heatmaps: false,
+      })
+    ).toBe(true);
+
+    expect(
+      disablePostHogScrollContextReflow(instance, {
+        disable_scroll_properties: true,
+        capture_heatmaps: true,
+      })
+    ).toBe(false);
+    expect(instance.scrollManager.resetContext).toBe(resetContext);
+    expect(instance.scrollManager.startMeasuringScrollPosition).toBe(
+      startMeasuringScrollPosition
+    );
+  });
+
+  it('returns false without throwing if scrollManager properties are frozen', () => {
+    const frozenManager = Object.freeze({
+      resetContext: vi.fn(),
+      startMeasuringScrollPosition: vi.fn(),
+    });
+
+    expect(
+      disablePostHogScrollContextReflow(
+        { scrollManager: frozenManager },
+        {
+          disable_scroll_properties: true,
+          capture_heatmaps: false,
+        }
+      )
+    ).toBe(false);
+  });
 });

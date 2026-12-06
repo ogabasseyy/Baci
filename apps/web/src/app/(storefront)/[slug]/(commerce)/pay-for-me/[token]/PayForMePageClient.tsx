@@ -120,19 +120,36 @@ export function PayForMePageClient({
                   </p>
                 </div>
 
-                {state.verifyingStatus === 'verifying' && (
+                {(state.verifyingStatus === 'verifying' ||
+                  data.payment_status === 'bnpl_pending') && (
                   <div
                     role="status"
-                    className="flex items-center gap-3 rounded-2xl border border-store-primary/30 bg-store-primary/5 px-4 py-3 text-sm text-store-background-text"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-store-primary/30 bg-store-primary/5 px-4 py-3 text-sm text-store-background-text"
                   >
-                    <Loader2
-                      className="size-4 shrink-0 animate-spin text-store-primary"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      Confirming your payment with the provider… this page will
-                      update automatically.
-                    </span>
+                    <div className="flex items-center gap-3">
+                      {!state.pollingPaused && (
+                        <Loader2
+                          className="size-4 shrink-0 animate-spin text-store-primary"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>
+                        {data.payment_status === 'bnpl_pending'
+                          ? 'Confirming your Credit Direct application… this page updates automatically once approved.'
+                          : 'Confirming your payment with the provider… this page will update automatically.'}
+                      </span>
+                    </div>
+                    {data.payment_status === 'bnpl_pending' && (
+                      <button
+                        type="button"
+                        onClick={state.resumeStatusCheck}
+                        className="rounded-lg border border-store-primary/30 bg-store-background px-2.5 py-1 text-xs font-semibold text-store-primary hover:bg-store-primary/5"
+                      >
+                        {state.pollingPaused
+                          ? 'Resume status check'
+                          : 'Check status now'}
+                      </button>
+                    )}
                   </div>
                 )}
 

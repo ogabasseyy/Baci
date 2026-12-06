@@ -430,4 +430,40 @@ describe('usePayForMePayment', () => {
     expect(result.current.activeDva).toBeNull();
     vi.useRealTimers();
   });
+
+  it('polls persisted bnpl_pending Credit Direct applications on reopen until webhook settles', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...baseData,
+        payment_method: 'credit_direct',
+        payment_status: 'paid',
+        is_paid: true,
+        amount_paid: 125000,
+        outstanding_balance: 0,
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() =>
+      usePayForMePayment({
+        initialData: {
+          ...baseData,
+          payment_method: 'credit_direct',
+          payment_status: 'bnpl_pending',
+        },
+        initialReference: null,
+        basePath: '',
+      })
+    );
+
+    expect(result.current.data.is_paid).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.current.data.is_paid).toBe(true);
+    vi.useRealTimers();
+  });
 });

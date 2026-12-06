@@ -47,12 +47,16 @@ export function usePayForMePolling({
 
   const hasActiveDva = Boolean(activeDva);
   const hasActiveCrypto = Boolean(activeCrypto);
+  const isBnplPending = data.payment_status === 'bnpl_pending';
   const dvaExpiresAt = activeDva?.expires_at ?? null;
 
   useEffect(() => {
     if (data.is_paid || data.is_cancelled || data.is_expired) return;
     const shouldPoll =
-      verifyingStatus === 'verifying' || hasActiveDva || hasActiveCrypto;
+      verifyingStatus === 'verifying' ||
+      hasActiveDva ||
+      hasActiveCrypto ||
+      isBnplPending;
     if (!shouldPoll) return;
 
     onPollingPausedRef.current?.(false);
@@ -100,7 +104,10 @@ export function usePayForMePolling({
           onVerificationTimeoutRef.current?.(
             'Payment confirmation is taking longer than expected. Refresh this page or check your bank/card before trying again.'
           );
-        } else if (!settled && (hasActiveDva || hasActiveCrypto)) {
+        } else if (
+          !settled &&
+          (hasActiveDva || hasActiveCrypto || isBnplPending)
+        ) {
           onPollingPausedRef.current?.(true);
         }
       }
@@ -123,6 +130,7 @@ export function usePayForMePolling({
     hasActiveCrypto,
     hasActiveDva,
     initialReference,
+    isBnplPending,
     pollCycle,
     verifyingStatus,
   ]);

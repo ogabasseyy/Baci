@@ -123,13 +123,19 @@ export async function runPhoneShoppingTurn(input: {
     .findLast(
       ({ role, content }) => role === 'user' && !isPhoneShoppingRetry(content)
     )?.content;
-  const selectedPlan =
+  const explanationPlan =
     prior && budgetChange === undefined
-      ? (planShoppingExplanation(latest.content, previousQuestion, prior) ??
-        (!latestModels.length && rechecksCurrentPhoneChoice(latest.content)
-          ? planShoppingFallback(latest.content, prior, previousQuestion)
-          : null))
+      ? planShoppingExplanation(latest.content, previousQuestion, prior)
       : null;
+  if (explanationPlan && !paidBudget) return null;
+  const selectedPlan =
+    explanationPlan ??
+    (prior &&
+    budgetChange === undefined &&
+    !latestModels.length &&
+    rechecksCurrentPhoneChoice(latest.content)
+      ? planShoppingFallback(latest.content, prior, previousQuestion)
+      : null);
   const providerPlan =
     paidBudget && !selectedPlan
       ? await planShoppingTurn({

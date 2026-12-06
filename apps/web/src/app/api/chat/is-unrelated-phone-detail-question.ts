@@ -39,6 +39,7 @@ export function isUnrelatedPhoneDetailQuestion(text: string) {
       !qualifiedReference?.storage.length &&
       !qualifiedReference?.colors.length &&
       !qualifiedReference?.conditions.length &&
+      !qualifiedReference?.cleared?.length &&
       !PHONE_REFERENT.test(subject) &&
       !BARE_CONFIGURATION.test(subject) &&
       !(postfix && PRICE_REFINEMENT.test(postfix)) &&

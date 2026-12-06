@@ -4,6 +4,9 @@ import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-ques
 it.each([
   ['Is the blue shirt available?', true],
   ['Is it available?', false],
+  ['Do you have that in any color?', false],
+  ['Do you have that in any storage?', false],
+  ['Do you have that in any condition?', false],
   ['Do you have blue?', false],
   ['How much is rent?', true],
   ['How much does food cost?', true],

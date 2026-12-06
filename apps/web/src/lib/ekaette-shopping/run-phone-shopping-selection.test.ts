@@ -45,6 +45,25 @@ it('keeps the saved budget when the planner handles an unspecified explanation',
   expect(mock.plan).toHaveBeenCalledWith(expect.objectContaining({ prior }));
 });
 
+it('defers a research explanation when paid shopping admission is denied', async () => {
+  mock.admit.mockResolvedValue('denied');
+  await expect(
+    runPhoneShoppingTurn({
+      ...options(),
+      prior: {
+        version: 1,
+        targets: plan.targets,
+        budget: { amount: 500000, currency: 'NGN', exclusive: true },
+      },
+      messages: [
+        user('Should I get the iPhone 15 for photography?'),
+        user('Why did you recommend it for photography?'),
+      ],
+    })
+  ).resolves.toBeNull();
+  expect(mock.snapshot).not.toHaveBeenCalled();
+});
+
 it.each([
   ['Do you have that in 128GB?', false],
   ['Is that in 128GB in stock?', false],

@@ -1,7 +1,8 @@
 import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
 
 const RELATIVE_BUDGET_AMOUNT = String.raw`(?:\s*[,;]\s*|\s+)(?:which|that)\s+is\b`;
-const BUDGET_AMOUNT_INTRO = String.raw`(?:\s+(?:of|is|at(?!\s+most\b))\b|\s*[:=]|${RELATIVE_BUDGET_AMOUNT})`;
+const APPOSITIVE_BUDGET_AMOUNT = String.raw`\s*[,–—(-](?=\s*(?:\p{Sc}|[a-z]{1,3}\s*\d|\d{1,3}(?:,\d{3})+|\d{4,}|\d+(?:\.\d+)?\s*(?:[km]|thousand|million|naira|ngn)\b))`;
+const BUDGET_AMOUNT_INTRO = String.raw`(?:\s+(?:of|is|at(?!\s+most\b))\b|\s*[:=]|${RELATIVE_BUDGET_AMOUNT}|${APPOSITIVE_BUDGET_AMOUNT})`;
 const BUDGET_CUE = new RegExp(
   String.raw`\bbudget(?:\s+(?:limit|cap|ceiling))?\b${BUDGET_AMOUNT_INTRO}?|\b(?:under|below|within|less\s+than|(?:no|not)\s+more\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)|\b(?:will|would|can|could)(?:\s+(?:my|our))?(?=\s+(?:(?:\p{Sc}|[a-z]{1,3})\s*)?\d[\d,.]*(?:\s*(?:million|thousand|[km]))?(?:\s*(?:naira|[a-z]{3}))?\s+cover\b)`,
   'giu'
@@ -51,10 +52,12 @@ export function getFastCatalogBudgetCues(text: string) {
         start,
         amountSpan(consumed: number) {
           const end = amountStart + consumed;
-          const verb = /^(?:will|would|can|could)\b/i.test(phrase)
+          const suffix = /^(?:will|would|can|could)\b/i.test(phrase)
             ? /^\s+cover\b/i.exec(text.slice(end))?.[0]
-            : undefined;
-          return { start, end: end + (verb?.length ?? 0) };
+            : phrase.endsWith('(')
+              ? /^\s*\)/.exec(text.slice(end))?.[0]
+              : undefined;
+          return { start, end: end + (suffix?.length ?? 0) };
         },
       },
     ];

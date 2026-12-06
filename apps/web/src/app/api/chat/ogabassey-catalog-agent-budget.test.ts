@@ -10,6 +10,23 @@ import {
 } from './ogabassey-catalog-agent-budget';
 
 describe('ogabassey-catalog-agent-budget', () => {
+  it.each([
+    undefined,
+    'phone',
+  ])('preserves the phone ceiling through a possessive spec question with context %s', (topic) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show me an iPhone 15 under ₦500,000' },
+          { role: 'user', content: 'How is its camera?' },
+          { role: 'user', content: 'Does it fit within my budget?' },
+        ],
+        'NGN',
+        topic
+      )
+    ).toEqual({ amount: 500_000, exclusive: true });
+  });
+
   it('requires a known ceiling for references and stops at a topic change', () => {
     const first = {
       role: 'user',

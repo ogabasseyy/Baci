@@ -19,7 +19,9 @@ const BUDGET_OVERRIDE_CUE =
   /\b(?:ignore\s+(?:the\s+|my\s+)?budget|no\s+budget|any\s+price|higher\s+budget|over\s+(?:my\s+|the\s+)?budget|above\s+(?:my\s+|the\s+)?budget|(?:over|above)\s+(?:(?:₦|ngn\s*)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*(?:million|thousand|[km])\b)?|(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:million|thousand|[km]|naira|ngn)\b|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?=\s|$|[.,!?])))/i;
 
 const CONTINUATION_FOLLOW_UP_CUE =
-  /\b(?:it|this|that|these|those|one|ones|same|still|instead|cheaper|less|more|better|over-ear|wireless|options?|another|what\s+about|how\s+about)\b/i;
+  /\b(?:it|its|their|this|that|these|those|one|ones|same|still|instead|cheaper|less|more|better|over-ear|wireless|options?|another|what\s+about|how\s+about)\b/i;
+const POSSESSIVE_CAMERA_QUESTION =
+  /\b(?:its|their)\s+(?:[\p{L}-]+\s+){0,2}cameras?\b/iu;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 
 function detectProductTopicGroup(text: string): string | undefined {
@@ -128,10 +130,11 @@ export function resolveConversationBudgetLimit(
         ? 'phone'
         : undefined);
     const priorGroup =
-      knownTopicGroup === 'phone' &&
       detectedGroup === 'camera' &&
-      CONTINUATION_FOLLOW_UP_CUE.test(priorContent)
-        ? knownTopicGroup
+      (POSSESSIVE_CAMERA_QUESTION.test(priorContent) ||
+        (knownTopicGroup === 'phone' &&
+          CONTINUATION_FOLLOW_UP_CUE.test(priorContent)))
+        ? activeGroup
         : detectedGroup;
     if (activeGroup && priorGroup && activeGroup !== priorGroup) {
       return undefined;

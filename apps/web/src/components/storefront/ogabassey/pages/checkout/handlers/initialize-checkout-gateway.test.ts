@@ -38,7 +38,7 @@ describe('initializeCheckoutGateway', () => {
       (request as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]
         ?.body as string
     );
-    expect(body.channels).toEqual(['card', 'apple_pay']);
+    expect(body.channels).toEqual(['card', 'apple_pay', 'google_pay']);
   });
 
   it('omits Paystack card-only channels for non-Paystack gateways', async () => {

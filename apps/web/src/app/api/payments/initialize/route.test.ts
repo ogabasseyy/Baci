@@ -1314,7 +1314,7 @@ describe('POST /api/payments/initialize', () => {
       expect(json.success).toBe(true);
       expect(mockInitializePaystack).toHaveBeenCalledWith(
         expect.objectContaining({
-          channels: ['card', 'apple_pay'],
+          channels: ['card', 'apple_pay', 'google_pay'],
           phone: '+919876543210',
         })
       );
@@ -1343,7 +1343,7 @@ describe('POST /api/payments/initialize', () => {
       expect(json.success).toBe(true);
       expect(mockInitializePaystack).toHaveBeenCalledWith(
         expect.objectContaining({
-          channels: ['card', 'apple_pay'],
+          channels: ['card', 'apple_pay', 'google_pay'],
           phone: '+2348012345678',
         })
       );
@@ -1368,7 +1368,7 @@ describe('POST /api/payments/initialize', () => {
       expect(json.success).toBe(true);
       expect(mockInitializePaystack).toHaveBeenCalledWith(
         expect.objectContaining({
-          channels: ['card', 'apple_pay'],
+          channels: ['card', 'apple_pay', 'google_pay'],
           phone: '+2348012345678',
         })
       );
@@ -1441,7 +1441,7 @@ describe('POST /api/payments/initialize', () => {
       expect(json.success).toBe(true);
       expect(mockInitializePaystack).toHaveBeenCalledWith(
         expect.objectContaining({
-          channels: ['card', 'apple_pay', 'bank', 'ussd'],
+          channels: ['card', 'apple_pay', 'google_pay', 'bank', 'ussd'],
         })
       );
     });
@@ -1465,7 +1465,7 @@ describe('POST /api/payments/initialize', () => {
       expect(json.success).toBe(true);
       expect(mockInitializePaystack).toHaveBeenCalledWith(
         expect.objectContaining({
-          channels: ['card', 'apple_pay', 'bank', 'ussd'],
+          channels: ['card', 'apple_pay', 'google_pay', 'bank', 'ussd'],
         })
       );
     });

@@ -6,7 +6,7 @@ import {
 } from './paystack-channels';
 
 describe('getPaystackChannelsForCustomer', () => {
-  it('returns card and apple_pay for international customers regardless of requested channels', () => {
+  it('returns card, apple_pay, and google_pay for international customers regardless of requested channels', () => {
     expect(
       getPaystackChannelsForCustomer(
         {
@@ -18,25 +18,43 @@ describe('getPaystackChannelsForCustomer', () => {
     ).toEqual([...PAYSTACK_INTERNATIONAL_CHANNELS]);
   });
 
-  it('returns card and apple_pay when billing country is missing even with a Nigerian phone', () => {
+  it('returns card, apple_pay, and google_pay when billing country is missing even with a Nigerian phone', () => {
     expect(
       getPaystackChannelsForCustomer({ channels: ['card'] }, '+2348012345678')
-    ).toEqual(['card', 'apple_pay']);
+    ).toEqual(['card', 'apple_pay', 'google_pay']);
   });
 
-  it('preserves card and apple_pay for Nigerian Pay with Card checkouts while stripping bank_transfer', () => {
+  it('preserves card, apple_pay, and google_pay for Nigerian Pay with Card checkouts while stripping bank_transfer', () => {
     expect(
       getPaystackChannelsForCustomer(
         {
           billing_address: { country: 'NG' },
-          channels: ['card', 'apple_pay', 'bank_transfer', 'mobile_money'],
+          channels: [
+            'card',
+            'apple_pay',
+            'google_pay',
+            'bank_transfer',
+            'mobile_money',
+          ],
         },
         '+2348012345678'
       )
-    ).toEqual(['card', 'apple_pay']);
+    ).toEqual(['card', 'apple_pay', 'google_pay']);
   });
 
-  it('falls back to Nigerian defaults (including apple_pay, excluding bank_transfer) when channels is omitted or empty', () => {
+  it('prepends card when google_pay is requested without card to satisfy Paystack API requirements', () => {
+    expect(
+      getPaystackChannelsForCustomer(
+        {
+          billing_address: { country: 'NG' },
+          channels: ['google_pay'],
+        },
+        '+2348012345678'
+      )
+    ).toEqual(['card', 'google_pay']);
+  });
+
+  it('falls back to Nigerian defaults (including apple_pay and google_pay, excluding bank_transfer) when channels is omitted or empty', () => {
     expect(
       getPaystackChannelsForCustomer(
         { billing_address: { country: 'Nigeria' }, channels: [] },

@@ -143,13 +143,13 @@ export function planOrderGiglAddressSave(
   const destinationChanged = (['address', 'city', 'state'] as const).some(
     (field) => trimmed(next[field]) !== trimmed(stored[field])
   );
-  // The GIGL address editor has no country input and only edits domestic
-  // Nigerian destinations; clearing stale foreign country metadata when staff
-  // edits a destination to a Nigerian state is intentional recovery behavior.
+  // Only clear stale foreign country metadata when staff explicitly edits
+  // state to a Nigerian state (preserve it when only street/city changes).
+  const stateChanged = trimmed(next.state) !== trimmed(stored.state);
   if (
     !country &&
     !nextCountryCode &&
-    destinationChanged &&
+    stateChanged &&
     hasExplicitForeignCountry(stored) &&
     isNigerianState(next.state)
   ) {

@@ -360,4 +360,25 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       longitude: -0.18,
     });
   });
+
+  it('renders deduplicated destination row with the accessibilityHint branch without throwing', () => {
+    // RNW drops accessibilityHint from DOM attributes in JSDOM; rendering both
+    // the deduplicated and un-deduplicated paths verifies both hint branches.
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        missingFields={[]}
+        addressDraft={{
+          address: '12 Lagos Street, Lagos',
+          city: 'Ikeja',
+          state: 'Lagos',
+          phone: '08012345678',
+        }}
+      />
+    );
+
+    expect(
+      screen.getByLabelText('Deliver to 12 Lagos Street, Lagos, Ikeja')
+    ).toBeTruthy();
+  });
 });

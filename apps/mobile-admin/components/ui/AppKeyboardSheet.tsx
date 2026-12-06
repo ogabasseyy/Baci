@@ -80,6 +80,7 @@ export function AppKeyboardSheet({
   fitContent?: boolean;
   footer: ReactNode;
   header?: ReactNode;
+  /** iOS-only KeyboardExtender slot for numeric keypads; on Android, KeyboardAwareModalContainer already lifts `footer` above the keyboard. */
   keyboardFooter?: ReactNode;
   snapPoints?: (string | number)[];
 }) {
@@ -193,7 +194,8 @@ export function AppKeyboardSheet({
   }
 
   // Native inputs need the keyboard-aware modal on Android, without Gorhom.
-  // Android keeps footer inside KeyboardAwareModalContainer; keyboardFooter is intentionally iOS-only for numeric keypads.
+  // Android already lifts `{footer}` (with the same primary action) above the
+  // keyboard inside KeyboardAwareModalContainer; `keyboardFooter` is iOS-only.
   return (
     <KeyboardAwareModalContainer contentContainerStyle={styles.keyboardContent}>
       {backdrop}

@@ -51,11 +51,11 @@ export function NewOrderFooterBar({ controller }: NewOrderFooterBarProps) {
     setPaymentStatus,
     total,
   } = controller;
+  // Payment/delivery inputs stay interactive during lookup; stale results drop cleanly.
   const loadingAddress = sameAsCustomer && isLoadingCustomerAddress;
   const saveBusy = isSubmitting || loadingAddress;
   const saveDisabled = saveBusy || orderItems.length === 0;
   const saveLabel = loadingAddress ? 'Loading address…' : 'Save Order';
-
   return (
     <View
       style={[

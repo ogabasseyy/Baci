@@ -378,4 +378,49 @@ describe('planOrderGiglAddressSave', () => {
       )
     ).toEqual({ kind: 'locked' });
   });
+
+  it('preserves explicit foreign country metadata when only street changes on a colliding state name', () => {
+    expect(
+      planOrderGiglAddressSave(
+        {
+          shipping_address: {
+            ...storedAddress,
+            country: 'Ghana',
+            countryCode: 'GH',
+            state: 'Lagos',
+          },
+        },
+        { ...receiver, address: '22 Oxford Street' }
+      )
+    ).toEqual({
+      kind: 'save',
+      shippingAddress: {
+        ...storedAddress,
+        address: '22 Oxford Street',
+        country: 'Ghana',
+        countryCode: 'GH',
+        state: 'Lagos',
+      },
+    });
+  });
+
+  it('clears stale foreign country metadata when state changes to a Nigerian state without explicit country', () => {
+    const { country: _country, ...expected } = storedAddress;
+    expect(
+      planOrderGiglAddressSave(
+        {
+          shipping_address: {
+            ...storedAddress,
+            country: 'Ghana',
+            countryCode: 'GH',
+            state: 'Greater Accra',
+          },
+        },
+        { ...receiver, state: 'Lagos' }
+      )
+    ).toEqual({
+      kind: 'save',
+      shippingAddress: expected,
+    });
+  });
 });

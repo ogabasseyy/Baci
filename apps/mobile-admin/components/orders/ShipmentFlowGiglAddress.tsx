@@ -91,6 +91,7 @@ export function ShipmentFlowGiglAddress({
   ]
     .filter(Boolean)
     .join(', ');
+  const fullDestination = [address, city, state].filter(Boolean).join(', ');
   const showSummary =
     (selected || showDestination) && missingFields.length === 0 && address;
   const showEdit =
@@ -111,6 +112,11 @@ export function ShipmentFlowGiglAddress({
                 size={18}
               />
               <Text
+                accessibilityHint={
+                  fullDestination !== destination
+                    ? `Full address: ${fullDestination}`
+                    : undefined
+                }
                 accessibilityLabel={`Deliver to ${destination}`}
                 ellipsizeMode="tail"
                 numberOfLines={1}

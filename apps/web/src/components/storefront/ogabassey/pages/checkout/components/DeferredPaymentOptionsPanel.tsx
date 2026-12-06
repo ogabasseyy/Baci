@@ -1,12 +1,16 @@
 'use client';
 
-import { type ComponentProps, lazy, Suspense } from 'react';
+import { type ComponentProps, lazy, useState } from 'react';
+import { CheckoutDeferredChunkBoundary } from './CheckoutDeferredChunkBoundary';
+import type { PaymentOptionsPanel } from './PaymentOptionsPanel';
 
-const LazyPaymentOptionsPanel = lazy(() =>
-  import('./PaymentOptionsPanel').then((module) => ({
-    default: module.PaymentOptionsPanel,
-  }))
-);
+function createLazyPaymentOptionsPanel() {
+  return lazy(() =>
+    import('./PaymentOptionsPanel').then((module) => ({
+      default: module.PaymentOptionsPanel,
+    }))
+  );
+}
 
 function PaymentOptionsPanelSkeleton() {
   return (
@@ -22,13 +26,23 @@ function PaymentOptionsPanelSkeleton() {
   );
 }
 
-/** Lazily loads the payment-method selector chunk once Step 3 opens. */
+const InitialLazyPaymentOptionsPanel = createLazyPaymentOptionsPanel();
+
+/** Lazily loads the payment-method selector chunk once Step 3 opens, with retryable chunk recovery. */
 export function DeferredPaymentOptionsPanel(
-  props: ComponentProps<typeof LazyPaymentOptionsPanel>
+  props: ComponentProps<typeof PaymentOptionsPanel>
 ) {
+  const [LazyPanel, setLazyPanel] = useState(
+    () => InitialLazyPaymentOptionsPanel
+  );
+
   return (
-    <Suspense fallback={<PaymentOptionsPanelSkeleton />}>
-      <LazyPaymentOptionsPanel {...props} />
-    </Suspense>
+    <CheckoutDeferredChunkBoundary
+      errorTitle="Unable to load payment options"
+      onRetry={() => setLazyPanel(() => createLazyPaymentOptionsPanel())}
+      loadingFallback={<PaymentOptionsPanelSkeleton />}
+    >
+      <LazyPanel {...props} />
+    </CheckoutDeferredChunkBoundary>
   );
 }

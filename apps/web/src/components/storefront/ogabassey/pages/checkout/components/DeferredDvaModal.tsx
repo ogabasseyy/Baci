@@ -1,23 +1,35 @@
 'use client';
 
-import { type ComponentProps, lazy, Suspense } from 'react';
+import { type ComponentProps, lazy, useState } from 'react';
+import { CheckoutDeferredChunkBoundary } from './CheckoutDeferredChunkBoundary';
 import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
+import type { DvaModal } from './DvaModal';
 
-const LazyModal = lazy(() =>
-  import('./DvaModal').then((module) => ({
-    default: module.DvaModal,
-  }))
-);
+function createLazyDvaModal() {
+  return lazy(() =>
+    import('./DvaModal').then((module) => ({
+      default: module.DvaModal,
+    }))
+  );
+}
 
-/** Lazily loads the bank-transfer DVA modal only when opened. */
-export function DeferredDvaModal(props: ComponentProps<typeof LazyModal>) {
+const InitialLazyModal = createLazyDvaModal();
+
+/** Lazily loads the bank-transfer DVA modal only when opened, with retryable chunk recovery. */
+export function DeferredDvaModal(props: ComponentProps<typeof DvaModal>) {
+  const [LazyModal, setLazyModal] = useState(() => InitialLazyModal);
+
   return (
-    <Suspense
-      fallback={
+    <CheckoutDeferredChunkBoundary
+      modal
+      errorTitle="Unable to load bank transfer details"
+      onDismiss={props.onClose}
+      onRetry={() => setLazyModal(() => createLazyDvaModal())}
+      loadingFallback={
         <CheckoutDeferredModalLoadingFallback label="Loading bank transfer details…" />
       }
     >
       <LazyModal {...props} />
-    </Suspense>
+    </CheckoutDeferredChunkBoundary>
   );
 }

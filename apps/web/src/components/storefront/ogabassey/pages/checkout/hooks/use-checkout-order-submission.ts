@@ -9,16 +9,17 @@ import { beginCheckoutOrderSubmission } from './begin-checkout-order-submission'
 import { buildCheckoutOrderSubmissionOptions } from './build-checkout-order-submission-options';
 import type { CheckoutOrderSubmissionContext } from './checkout-order-submission-types';
 import { podCheckoutGuards } from './guard-pod-checkout-subset';
+import {
+  CheckoutChunkLoadError,
+  loadCheckoutModule,
+  notifyCheckoutChunkLoadError,
+} from './load-checkout-module';
 
 const UNAVAILABLE_GATEWAY_MESSAGES: Partial<Record<string, string>> = {
-  'bank-transfer-unavailable':
-    'Bank transfer is not available for this store yet. Please choose a different payment method.',
-  'paystack-unavailable':
-    'Paystack is not available for this store yet. Please choose a different payment method.',
-  'korapay-unavailable':
-    'Korapay is not available for this store yet. Please choose a different payment method.',
-  'redvault-unavailable':
-    'Pay with UBA is not available right now. Please choose a different payment method.',
+  'bank-transfer-unavailable': 'Bank transfer is not available for this store yet. Please choose a different payment method.',
+  'paystack-unavailable': 'Paystack is not available for this store yet. Please choose a different payment method.',
+  'korapay-unavailable': 'Korapay is not available for this store yet. Please choose a different payment method.',
+  'redvault-unavailable': 'Pay with UBA is not available right now. Please choose a different payment method.',
 };
 
 /** Own submit validation, resume dispatch, issue recovery, and fresh-order handoff. */
@@ -33,8 +34,8 @@ export function useCheckoutOrderSubmission(
     try {
       if (podCheckoutGuards.blockIfScopedGroupUnresolved(context)) return;
 
-      const { guardOxygenOrderSubmission } = await import(
-        './guard-oxygen-order-submission'
+      const { guardOxygenOrderSubmission } = await loadCheckoutModule(
+        () => import('./guard-oxygen-order-submission')
       );
       if (await guardOxygenOrderSubmission(context, merchant.id)) return;
       const submissionOptions = buildCheckoutOrderSubmissionOptions(
@@ -44,8 +45,8 @@ export function useCheckoutOrderSubmission(
       const prepared = prepareCheckoutOrderSubmission(submissionOptions);
 
     if (prepared.kind === 'issue') {
-      const { handleTerminalRedvaultDeliveryIssue } = await import(
-        './handle-terminal-redvault-delivery-issue'
+      const { handleTerminalRedvaultDeliveryIssue } = await loadCheckoutModule(
+        () => import('./handle-terminal-redvault-delivery-issue')
       );
       if (
         await handleTerminalRedvaultDeliveryIssue(
@@ -101,8 +102,8 @@ export function useCheckoutOrderSubmission(
       return;
     }
 
-    const { handleSharedRedvaultReview } = await import(
-      '../handlers/handle-shared-redvault-review'
+    const { handleSharedRedvaultReview } = await loadCheckoutModule(
+      () => import('../handlers/handle-shared-redvault-review')
     );
     if (await handleSharedRedvaultReview(context, merchant, prepared)) return;
     // Review the authoritative version first and bind submission to it; a
@@ -110,9 +111,7 @@ export function useCheckoutOrderSubmission(
     let sharedCartBinding: SharedCartOrderBinding | null = null;
     let sharedCartSessionExpiresAtMonotonicMs: number | null = null;
     let sharedCartSessionExpiresAtEpochMs: number | null = null;
-    let reviewedCheckoutItemsResult: ReturnType<
-      typeof buildCheckoutOrderItems
-    > | null = null;
+    let reviewedCheckoutItemsResult: ReturnType<typeof buildCheckoutOrderItems> | null = null;
     if (cart.sharedCartEnabled && !cart.sharedCartRef) {
       toast({
         title: 'Cart Syncing',
@@ -148,10 +147,14 @@ export function useCheckoutOrderSubmission(
         { calculateCartItemSubtotal },
         { buildCheckoutOrderItems },
       ] = await Promise.all([
-        import('@/hooks/cart/shared-cart-checkout-client'),
-        import('./build-shared-cart-prepare-input'),
-        import('@/lib/checkout/cart-entitlement-sanitizer'),
-        import('@/lib/checkout/build-order-items'),
+        loadCheckoutModule(
+          () => import('@/hooks/cart/shared-cart-checkout-client')
+        ),
+        loadCheckoutModule(() => import('./build-shared-cart-prepare-input')),
+        loadCheckoutModule(
+          () => import('@/lib/checkout/cart-entitlement-sanitizer')
+        ),
+        loadCheckoutModule(() => import('@/lib/checkout/build-order-items')),
       ]);
       const review = await prepareSharedCartCheckout(
         buildSharedCartPrepareInput(
@@ -162,16 +165,13 @@ export function useCheckoutOrderSubmission(
         merchant?.slug
       );
       if (!review.ok) {
-        await (review.code === 'refresh_required' ? cart.refreshSharedCart?.() : undefined);
+        const isRefresh = review.code === 'refresh_required';
+        if (isRefresh) await cart.refreshSharedCart?.();
         toast({
-          title:
-            review.code === 'refresh_required'
-              ? 'Cart Changed'
-              : 'Checkout Unavailable',
-          description:
-            review.code === 'refresh_required'
-              ? 'Your cart changed during checkout. Review the updated cart and submit again.'
-              : 'We could not review your cart. Please try again.',
+          title: isRefresh ? 'Cart Changed' : 'Checkout Unavailable',
+          description: isRefresh
+            ? 'Your cart changed during checkout. Review the updated cart and submit again.'
+            : 'We could not review your cart. Please try again.',
           variant: 'destructive',
         });
         processing.isOrderInFlightRef.current = false;
@@ -217,18 +217,10 @@ export function useCheckoutOrderSubmission(
         processing.isOrderInFlightRef.current = false;
         return;
       }
-      const reviewedItems = reviewedCheckoutItems(
-        cart.checkoutCart,
-        review.review
-      );
+      const reviewedItems = reviewedCheckoutItems(cart.checkoutCart, review.review);
       if (!reviewedItems) {
         await cart.refreshSharedCart?.();
-        toast({
-          title: 'Cart Changed',
-          description:
-            'Your cart changed during checkout. Review the updated cart and submit again.',
-          variant: 'destructive',
-        });
+        toast({ title: 'Cart Changed', description: 'Your cart changed during checkout. Review the updated cart and submit again.', variant: 'destructive' });
         processing.isOrderInFlightRef.current = false;
         return;
       }
@@ -245,8 +237,8 @@ export function useCheckoutOrderSubmission(
     }
 
     if (sharedCartBinding) {
-      const { isSharedCartCheckoutDeadlineExpired } = await import(
-        '@/hooks/cart/shared-cart-checkout-deadline'
+      const { isSharedCartCheckoutDeadlineExpired } = await loadCheckoutModule(
+        () => import('@/hooks/cart/shared-cart-checkout-deadline')
       );
       if (
         isSharedCartCheckoutDeadlineExpired(
@@ -265,8 +257,8 @@ export function useCheckoutOrderSubmission(
       }
     }
 
-      const { submitPreparedCheckout } = await import(
-        '../handlers/submit-prepared-checkout'
+      const { submitPreparedCheckout } = await loadCheckoutModule(
+        () => import('../handlers/submit-prepared-checkout')
       );
       await submitPreparedCheckout(
         { ...context, merchant },
@@ -284,14 +276,8 @@ export function useCheckoutOrderSubmission(
           : prepared
       );
     } catch (error) {
-      console.error('Checkout submission failed:', error);
-      toast({
-        title: 'Checkout Failed',
-        description:
-          'Could not load checkout payment handler. Please check your connection and try again.',
-        variant: 'destructive',
-      });
-      processing.releaseSubmission();
+      if (!(error instanceof CheckoutChunkLoadError)) throw error;
+      notifyCheckoutChunkLoadError(error, processing.releaseSubmission, 'Checkout submission chunk load failed:');
     }
   };
 

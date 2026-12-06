@@ -1,7 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '@/hooks/use-toast';
+import { dispatchCheckoutPayment } from '../handlers/dispatch-checkout-payment';
+import type { CheckoutPaymentDispatchContext } from '../handlers/checkout-payment-dispatch-context';
 import { createContext } from './checkout-order-submission.test-support';
+import * as loadCheckoutModuleNs from './load-checkout-module';
 import { useCheckoutOrderSubmission } from './use-checkout-order-submission';
 
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
@@ -17,57 +20,119 @@ vi.mock('../handlers/handle-shared-redvault-review', () => ({
 vi.mock('./guard-oxygen-order-submission', () => ({
   guardOxygenOrderSubmission: vi.fn().mockResolvedValue(false),
 }));
+const submitPreparedCheckoutMock = vi.fn();
 vi.mock('../handlers/submit-prepared-checkout', () => ({
-  submitPreparedCheckout: vi
-    .fn()
-    .mockRejectedValue(new Error('Failed to fetch dynamically imported module')),
-}));
-vi.mock('../handlers/direct-payment', () => ({
-  executeResumedDirectPayment: vi
-    .fn()
-    .mockRejectedValue(new Error('Failed to fetch resumed chunk')),
+  submitPreparedCheckout: (...args: unknown[]) =>
+    submitPreparedCheckoutMock(...args),
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => vi.restoreAllMocks());
 
 describe('useCheckoutOrderSubmission chunk-load recovery', () => {
-  it('releases the submit lock and notifies the shopper if post-fence submission fails', async () => {
+  it('releases the submit lock and shows chunk-load copy when a dynamic import rejects', async () => {
     const context = createContext();
     context.resumed.order = null;
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const { result } = renderHook(() => useCheckoutOrderSubmission(context));
-      await act(async () => result.current.handlePlaceOrder());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(loadCheckoutModuleNs, 'loadCheckoutModule').mockRejectedValueOnce(
+      new loadCheckoutModuleNs.CheckoutChunkLoadError(
+        new Error('Failed to fetch dynamically imported module')
+      )
+    );
 
-      expect(context.processing.releaseSubmission).toHaveBeenCalledOnce();
-      expect(toast).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: 'Checkout Failed',
-          variant: 'destructive',
-        })
-      );
-    } finally {
-      consoleError.mockRestore();
-    }
+    const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+    await act(async () => result.current.handlePlaceOrder());
+
+    expect(context.processing.releaseSubmission).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Checkout Failed',
+        description:
+          'Could not load checkout payment handler. Please check your connection and try again.',
+        variant: 'destructive',
+      })
+    );
   });
 
-  it('releases processing and lock state if resumed direct payment rejects', async () => {
+  it('does not mask operational errors as chunk-load failures', async () => {
     const context = createContext();
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const { result } = renderHook(() => useCheckoutOrderSubmission(context));
-      await act(async () => result.current.handlePlaceOrder());
+    context.resumed.order = null;
+    submitPreparedCheckoutMock.mockRejectedValueOnce(
+      new Error('Payment declined by gateway')
+    );
 
-      expect(context.processing.releaseSubmission).toHaveBeenCalledOnce();
-      expect(context.processing.isOrderInFlightRef.current).toBe(false);
-      expect(toast).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: 'Checkout Failed',
-          variant: 'destructive',
-        })
-      );
-    } finally {
-      consoleError.mockRestore();
-    }
+    const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+    await expect(
+      act(async () => result.current.handlePlaceOrder())
+    ).rejects.toThrow('Payment declined by gateway');
+    expect(context.processing.releaseSubmission).not.toHaveBeenCalled();
+  });
+
+  it('releases processing and lock state if resumed direct-payment chunk load rejects', async () => {
+    const context = createContext();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(loadCheckoutModuleNs, 'loadCheckoutModule').mockRejectedValueOnce(
+      new loadCheckoutModuleNs.CheckoutChunkLoadError(
+        new Error('Failed to fetch resumed chunk')
+      )
+    );
+
+    const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+    await act(async () => result.current.handlePlaceOrder());
+
+    expect(context.processing.releaseSubmission).toHaveBeenCalledOnce();
+    expect(context.processing.isOrderInFlightRef.current).toBe(false);
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Checkout Failed',
+        description:
+          'Could not load checkout payment handler. Please check your connection and try again.',
+        variant: 'destructive',
+      })
+    );
+  });
+
+  it('surfaces friendly CheckoutChunkLoadError copy when payment rail chunk load fails', async () => {
+    vi.spyOn(loadCheckoutModuleNs, 'loadCheckoutModule').mockRejectedValueOnce(
+      new loadCheckoutModuleNs.CheckoutChunkLoadError(
+        new Error('Failed to fetch dynamically imported module')
+      )
+    );
+
+    const dispatchContext = {
+      merchant: { id: 'merchant-1', slug: 'ogabassey' },
+      order: { id: 'order-1', payment_method: 'bank_transfer' },
+      paymentMethod: 'bank_transfer',
+      total: 1000,
+      paymentAmount: 1000,
+      createdOrderNumber: 'ORD-1',
+      orderChargeCurrency: 'NGN',
+      firstName: 'Ada',
+      lastName: 'Buyer',
+      customerEmail: 'ada@example.com',
+      customerPhone: '08000000000',
+      billingAddress: { address: '1 Main', city: 'Lagos', state: 'Lagos' },
+      checkoutFingerprint: 'fp',
+      checkoutCart: [],
+      cart: [],
+      orderItems: [],
+      setIsProcessing: vi.fn(),
+      isOrderInFlightRef: { current: true },
+      setPendingCryptoOrder: vi.fn(),
+      setShowCryptoSelector: vi.fn(),
+      setCryptoPaymentData: vi.fn(),
+      capturePaymentStarted: vi.fn(),
+      hasPaymentStarted: false,
+      setInitializedReference: vi.fn(),
+      clearPendingCheckoutOrder: vi.fn(),
+      clearCheckoutSession: vi.fn(),
+      clearCart: vi.fn(),
+      navigate: vi.fn(),
+      redirect: vi.fn(),
+      payForMeDetails: { name: '', note: '', phone: '' },
+    } as unknown as CheckoutPaymentDispatchContext;
+
+    await expect(dispatchCheckoutPayment(dispatchContext)).rejects.toThrow(
+      'Could not load checkout payment handler. Please check your connection and try again.'
+    );
   });
 });

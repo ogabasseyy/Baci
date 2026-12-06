@@ -3,6 +3,11 @@ import { isResumedDirectPayment } from '../is-resumed-direct-payment';
 import { isTerminalRedvaultReview } from '../is-terminal-redvault-review';
 import { readRedvaultUncertainAttempt } from '../redvault-uncertain-attempt';
 import type { CheckoutOrderSubmissionContext } from './checkout-order-submission-types';
+import {
+  CheckoutChunkLoadError,
+  loadCheckoutModule,
+  notifyCheckoutChunkLoadError,
+} from './load-checkout-module';
 
 /** Enter fresh submission only after identity, resumed-payment and delivery checks. */
 export async function beginCheckoutOrderSubmission(
@@ -51,8 +56,8 @@ export async function beginCheckoutOrderSubmission(
           >
         | { kind: 'unavailable' } = { kind: 'unavailable' };
       if (uncertain.kind === 'pending') {
-        const { recoverRedvaultUncertainAttempt } = await import(
-          '../handlers/recover-redvault-uncertain-attempt'
+        const { recoverRedvaultUncertainAttempt } = await loadCheckoutModule(
+          () => import('../handlers/recover-redvault-uncertain-attempt')
         );
         result = await recoverRedvaultUncertainAttempt({
           merchantId: merchant.id,
@@ -85,7 +90,9 @@ export async function beginCheckoutOrderSubmission(
       toast({
         title: 'Checkout Failed',
         description:
-          'Could not check your previous payment. Please try again.',
+          error instanceof CheckoutChunkLoadError
+            ? error.message
+            : 'Could not check your previous payment. Please try again.',
         variant: 'destructive',
       });
     } finally {
@@ -112,8 +119,8 @@ export async function beginCheckoutOrderSubmission(
   ) {
     processing.setIsProcessing(true);
     try {
-      const { executeResumedDirectPayment } = await import(
-        '../handlers/direct-payment'
+      const { executeResumedDirectPayment } = await loadCheckoutModule(
+        () => import('../handlers/direct-payment')
       );
       await executeResumedDirectPayment({
         resumedOrder: resumed.order,
@@ -128,14 +135,11 @@ export async function beginCheckoutOrderSubmission(
         getHref: navigation.getHref,
       });
     } catch (error) {
-      console.error('Failed to resume direct payment:', error);
-      toast({
-        title: 'Checkout Failed',
-        description:
-          'Could not load payment handler. Please check your connection and try again.',
-        variant: 'destructive',
-      });
-      processing.releaseSubmission();
+      if (error instanceof CheckoutChunkLoadError) {
+        notifyCheckoutChunkLoadError(error, processing.releaseSubmission, 'Failed to resume direct payment chunk:');
+        return;
+      }
+      throw error;
     } finally {
       processing.isOrderInFlightRef.current = false;
     }

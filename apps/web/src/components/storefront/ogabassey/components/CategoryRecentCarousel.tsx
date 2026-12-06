@@ -37,6 +37,7 @@ interface CategoryRecentCarouselProps {
   /** Category artwork, used as a banner fallback when no products have images. */
   categoryImage?: string | null;
   prioritizeLeadImage?: boolean;
+  preloadLeadImage?: boolean;
 }
 
 /**
@@ -61,6 +62,7 @@ export function CategoryRecentCarousel({
   categoryName,
   categoryImage,
   prioritizeLeadImage = true,
+  preloadLeadImage = prioritizeLeadImage,
   products,
 }: CategoryRecentCarouselProps) {
   const merchant = useMerchantSafe();
@@ -124,6 +126,7 @@ export function CategoryRecentCarousel({
             className="object-cover"
             loading="eager"
             fetchPriority={prioritizeLeadImage ? 'high' : undefined}
+            preload={preloadLeadImage}
           />
         </div>
       </section>
@@ -159,6 +162,7 @@ export function CategoryRecentCarousel({
     // LaunchCarousel region below carries the accessible name.
     <section className="mx-auto mb-4 px-4 md:px-6">
       <LaunchCarousel
+        preloadFirstSlide={preloadLeadImage}
         prioritizeFirstSlide={prioritizeLeadImage}
         regionLabel={`Just in: ${categoryName}`}
         slides={slides}

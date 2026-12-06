@@ -10,6 +10,8 @@ interface LaunchSlideItemProps {
   isCurrent: boolean;
   /** Eager/high-priority this slide's image (the LCP candidate). */
   prioritizeImage: boolean;
+  /** Emit a `<link rel="preload">` hint for this slide's image. */
+  preloadImage?: boolean;
 }
 
 /** One carousel slide: the kind-specific body plus a full-bleed PDP link
@@ -19,6 +21,7 @@ export function LaunchSlideItem({
   index,
   isCurrent,
   prioritizeImage,
+  preloadImage = prioritizeImage,
 }: LaunchSlideItemProps) {
   const slideTitle =
     slide.kind === 'product'
@@ -44,7 +47,11 @@ export function LaunchSlideItem({
       role="group"
     >
       {slide.kind === 'product' ? (
-        <ProductSlideBody priority={prioritizeImage} slide={slide} />
+        <ProductSlideBody
+          preload={preloadImage}
+          priority={prioritizeImage}
+          slide={slide}
+        />
       ) : slide.kind === 'promo' ? (
         <PromoSlideBody slide={slide} />
       ) : (

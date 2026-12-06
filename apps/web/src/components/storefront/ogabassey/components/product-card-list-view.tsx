@@ -19,6 +19,7 @@ export interface ProductCardListViewProps {
   descriptionPreview: string;
   handleCartClick: (e: React.MouseEvent) => void;
   imagePriority?: boolean;
+  preloadImage?: boolean;
   /** True for a beat after a quick add, so the tap is visibly confirmed. */
   isAdded?: boolean;
   isComparing: boolean;
@@ -44,6 +45,7 @@ export const ProductCardListView: React.FC<ProductCardListViewProps> = ({
   descriptionPreview,
   handleCartClick,
   imagePriority = false,
+  preloadImage = false,
   isAdded = false,
   isComparing,
   isLiked,
@@ -81,6 +83,7 @@ export const ProductCardListView: React.FC<ProductCardListViewProps> = ({
           product={product}
           sizes="(max-width: 768px) 112px, 192px"
           imagePriority={imagePriority}
+          preloadImage={preloadImage}
           className={
             category
               ? categoryStyles.photo

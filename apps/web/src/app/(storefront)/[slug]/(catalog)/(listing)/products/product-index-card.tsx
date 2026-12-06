@@ -13,8 +13,15 @@ import type { NormalizedProduct } from '@/lib/normalize-product';
 import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
 
+/**
+ * Calibrated for 2-col (<768px), 3-col (768–1023px), and 4-col (1024px+)
+ * index and discovery grids (`grid-cols-2 md:grid-cols-3 lg:grid-cols-4`).
+ * Retains `calc(50vw - 24px)` on mobile to avoid 3x-DPR softness while
+ * narrowing tablet and `lg` viewports. Grids with wider breakpoints (such as
+ * `SearchResultsGrid`'s `grid-cols-2 xl:grid-cols-3`) override via `imageSizes`.
+ */
 export const PRODUCT_INDEX_CARD_IMAGE_SIZES =
-  '(max-width: 1279px) calc(50vw - 24px), 280px';
+  '(max-width: 767px) calc(50vw - 24px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 280px';
 
 interface ProductIndexCardProps {
   formattedPrice: string;
@@ -26,6 +33,8 @@ interface ProductIndexCardProps {
   imagePriority?: boolean;
   /** Override image loading strategy without elevating `fetchPriority` (e.g. above-the-fold non-LCP cards). */
   imageLoading?: 'eager' | 'lazy';
+  /** Override responsive `sizes` when the enclosing grid uses non-default column breakpoints. */
+  imageSizes?: string;
   headingLevel?: 'h2' | 'h3';
   posInSet?: number;
   setSize?: number;
@@ -101,6 +110,7 @@ export function ProductIndexCard({
   footer,
   imagePriority = false,
   imageLoading,
+  imageSizes = PRODUCT_INDEX_CARD_IMAGE_SIZES,
   headingLevel = 'h3',
   posInSet,
   setSize,
@@ -181,7 +191,7 @@ export function ProductIndexCard({
               height={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
               loading={imagePriority ? 'eager' : (imageLoading ?? 'lazy')}
               fetchPriority={imagePriority ? 'high' : 'auto'}
-              sizes={PRODUCT_INDEX_CARD_IMAGE_SIZES}
+              sizes={imageSizes}
               maxSrcSetWidth={STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH}
               src={product.image}
             />

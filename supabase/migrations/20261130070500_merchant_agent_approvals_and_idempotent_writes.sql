@@ -2588,7 +2588,7 @@ BEGIN
     GROUP BY 1, 2
     ORDER BY 1 ASC, 2 ASC NULLS FIRST
   LOOP
-    SELECT p.id, p.manage_stock, p.stock_quantity, p.stock, p.inventory_tracking_policy
+    SELECT p.id, p.manage_stock, p.stock_quantity, p.stock, p.inventory_tracking_policy, p.has_variants
     INTO v_prod
     FROM public.products AS p
     WHERE p.id = v_stock_item.product_id
@@ -2599,8 +2599,25 @@ BEGIN
       RAISE EXCEPTION 'product_not_owned' USING ERRCODE = '42501';
     END IF;
 
-    IF COALESCE(v_prod.manage_stock, true) IS TRUE
-       AND COALESCE(v_prod.inventory_tracking_policy, 'off') = 'off' THEN
+    -- Fail closed on serialized inventory lines until IMEI unit selection is supported
+    IF COALESCE(v_prod.inventory_tracking_policy, 'off') <> 'off' THEN
+      RAISE EXCEPTION 'serialized_item_requires_manual_order_screen' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_stock_item.variant_id IS NULL AND (
+      COALESCE(v_prod.has_variants, false) IS TRUE
+      OR EXISTS (
+        SELECT 1
+        FROM public.product_variants AS pv
+        WHERE pv.product_id = v_prod.id
+          AND pv.merchant_id = p_merchant_id
+          AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+      )
+    ) THEN
+      RAISE EXCEPTION 'variant_required_for_product' USING ERRCODE = '22023';
+    END IF;
+
+    IF COALESCE(v_prod.manage_stock, true) IS TRUE THEN
       IF v_stock_item.variant_id IS NOT NULL THEN
         SELECT pv.id, pv.stock_quantity
         INTO v_variant

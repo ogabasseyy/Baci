@@ -66,17 +66,21 @@ export async function notifyNegotiationRequest(
   );
 }
 
-function formatCounterAmount(
-  amount: number | null | undefined,
-  currency: string
-) {
-  if (amount == null || !Number.isFinite(amount) || amount <= 0) {
-    throw new Error('A positive counter offer amount is required');
-  }
+function formatResponseAmount(amount: number, currency: string): string {
   return formatMoney(amount, currency, {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2,
   });
+}
+
+function formatCounterAmount(
+  amount: number | null | undefined,
+  currency: string
+): string {
+  if (amount == null || !Number.isFinite(amount) || amount <= 0) {
+    throw new Error('A positive counter offer amount is required');
+  }
+  return formatResponseAmount(amount, currency);
 }
 
 /**
@@ -110,7 +114,7 @@ export function notifyNegotiationResponse(
       : 'Your cart offer was declined. Try a new offer or buy at the listed price.';
   } else {
     const formattedPrice =
-      offeredPrice != null ? formatCurrency(offeredPrice, currency) : '';
+      offeredPrice != null ? formatResponseAmount(offeredPrice, currency) : '';
 
     body = isAccepted
       ? `Your offer${formattedPrice ? ` of ${formattedPrice}` : ''} for ${itemName} has been accepted!`
@@ -162,7 +166,9 @@ export async function notifyGuestNegotiationResponseByEmail({
 }: NotifyGuestNegotiationResponseEmailParams): Promise<void> {
   const isAccepted = status === 'accepted';
   const formattedPrice =
-    acceptedPrice != null ? formatCurrency(acceptedPrice, currency) : null;
+    acceptedPrice != null
+      ? formatResponseAmount(acceptedPrice, currency)
+      : null;
   const subject =
     status === 'countered'
       ? 'You received a counter offer'

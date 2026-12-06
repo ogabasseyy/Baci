@@ -88,6 +88,10 @@ describe('NegotiationDecisionControls', () => {
       screen.getByRole('button', { name: 'Send Counter Offer' })
     ).toBeDisabled();
     expect(screen.getByText(/Enter a positive amount/)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: '12.' } });
+    expect(
+      screen.getByRole('button', { name: 'Send Counter Offer' })
+    ).toBeDisabled();
     fireEvent.change(input, { target: { value: ' 850,000.50 ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send Counter Offer' }));
     expect(onCounterOffer).toHaveBeenCalledWith('negotiation-1', 850000.5);

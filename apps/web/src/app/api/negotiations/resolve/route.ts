@@ -84,9 +84,12 @@ function notifyResolvedNegotiation({
     throw new Error('Missing or invalid saved counter offer amount');
   }
   const itemName = negotiation.item_info?.name ?? null;
+  const savedOfferedPrice = Number(negotiation.offered_price);
   const acceptedPrice =
-    negotiationStatus === 'accepted' && negotiation.offered_price != null
-      ? Number(negotiation.offered_price)
+    negotiationStatus === 'accepted' &&
+    negotiation.offered_price != null &&
+    Number.isFinite(savedOfferedPrice)
+      ? savedOfferedPrice
       : negotiationStatus === 'countered'
         ? savedCounterAmount
         : null;

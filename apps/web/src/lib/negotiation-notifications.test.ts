@@ -102,14 +102,14 @@ describe('notifyNegotiationResponse', () => {
       'accepted',
       'n1',
       'Laptop Stand',
-      8000
+      8000.5
     );
 
     expect(mockNotifyCustomer).toHaveBeenCalledOnce();
     const [, title, body, data, channel] = mockNotifyCustomer.mock.calls[0];
     expect(title).toContain('Accepted');
     expect(body).toContain('Laptop Stand');
-    expect(body).toContain('₦8,000');
+    expect(body).toContain('₦8,000.50');
     expect(data.type).toBe('negotiation_response');
     expect(data.status).toBe('accepted');
     expect(channel).toBe('orders');

@@ -42,7 +42,7 @@ export function NegotiationDecisionControls({
   const amountText = counterAmount.trim();
   const amount = Number(amountText.replace(/[ ,]/g, ''));
   const validAmount =
-    /^(?:(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})$/.test(
+    /^(?:(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.\d{1,2})?|\.\d{1,2})$/.test(
       amountText
     ) &&
     amount > 0 &&

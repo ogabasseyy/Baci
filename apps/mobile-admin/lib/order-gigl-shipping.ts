@@ -130,8 +130,10 @@ export async function getOrderGiglQuote(
   signal?: AbortSignal,
   preview = false
 ) {
-  // A saved recipient name and country are written to the order before binding.
-  // The preview API accepts only routing fields in its strict override.
+  // Preview runs only for domestic Nigerian quotes (foreign orders suppress
+  // auto-preview), while international/bound quotes save the destination first
+  // and quote without a receiver override; the server's strict receiver
+  // override schema accepts only routing fields.
   const {
     name: _name,
     country: _country,

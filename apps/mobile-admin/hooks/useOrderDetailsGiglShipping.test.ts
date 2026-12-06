@@ -139,7 +139,12 @@ describe('useOrderDetailsGiglShipping', () => {
     ['08012345678', true],
     ['+1 2025550100', false],
   ])('requires a local phone to auto-price a saved address with only state evidence (%s)', (phone, autoPrice) => {
-    const address = { address: 'Example Road', city: 'Ikeja', state: 'Lagos' };
+    const address = {
+      address: 'Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+      phone,
+    };
     savedAddressHook.mockReturnValue({ address, countryNeedsReview: true });
     shippingHook.mockReturnValue({
       addressDraft: { phone },
@@ -154,7 +159,7 @@ describe('useOrderDetailsGiglShipping', () => {
         order: buildOrder({
           merchant_id: 'merchant-1',
           shipping_status: 'processing',
-          customer_phone: phone,
+          customer_phone: '08099999999',
         }),
         pendingShipmentMode: 'provider',
         providerLabel: null,
@@ -165,7 +170,7 @@ describe('useOrderDetailsGiglShipping', () => {
     );
     expect(savedPreviewHook).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        receiver: autoPrice ? { ...address, phone } : undefined,
+        receiver: autoPrice ? address : undefined,
       })
     );
     expect(result.current.giglShipping?.useSavedAddress).toBeTypeOf('function');
@@ -613,6 +618,43 @@ describe('useOrderDetailsGiglShipping', () => {
             country: 'United Kingdom',
             countryCode: 'GB',
           } as HookOrder['shipping_address'],
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: null,
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(savedPreviewHook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ receiver: undefined })
+    );
+    expect(result.current.giglShipping?.useSavedAddress).toBeTypeOf('function');
+  });
+
+  it('does not let buyer customer_phone satisfy countryNeedsReview auto-preview when saved address omits phone', () => {
+    const address = {
+      address: 'Example Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+    };
+    savedAddressHook.mockReturnValue({ address, countryNeedsReview: true });
+    shippingHook.mockReturnValue({
+      addressDraft: { phone: '08012345678' },
+      beginAddressEdit: vi.fn(),
+      quote: null,
+      selectAddressPlace: vi.fn(),
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          shipping_status: 'processing',
+          customer_phone: '08012345678',
+          shipping_address: null,
         }),
         pendingShipmentMode: 'provider',
         providerLabel: null,

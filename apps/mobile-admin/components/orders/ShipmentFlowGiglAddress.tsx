@@ -161,12 +161,15 @@ export function ShipmentFlowGiglAddress({
               const hasPin =
                 Number.isFinite(latitude) && Number.isFinite(longitude);
               const countryCode = place.countryCode?.trim().toUpperCase() ?? '';
+              const country =
+                place.country?.trim() ||
+                (countryCode === 'NG' ? 'Nigeria' : '');
               onPlaceSelect({
                 address: place.address,
                 city: place.city,
                 state: place.state,
                 ...(countryCode ? { countryCode } : {}),
-                ...(countryCode === 'NG' ? { country: 'Nigeria' } : {}),
+                ...(country ? { country } : {}),
                 latitude: hasPin ? latitude : undefined,
                 longitude: hasPin ? longitude : undefined,
               });

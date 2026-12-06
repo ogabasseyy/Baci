@@ -21,6 +21,7 @@ export function CheckoutRecoveryAddressInput({
     address: string;
     city: string;
     state: string;
+    country?: string;
     countryCode: string;
     latitude: string;
     longitude: string;
@@ -72,6 +73,7 @@ export function CheckoutRecoveryAddressInput({
           address: data.description,
           city: parsed?.city ?? '',
           state: parsed?.state ?? '',
+          country: parsed?.country ?? '',
           countryCode: parsed?.countryCode ?? '',
           latitude: parsed?.latitude?.toString() ?? '',
           longitude: parsed?.longitude?.toString() ?? '',

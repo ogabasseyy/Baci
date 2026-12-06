@@ -119,15 +119,14 @@ export function useOrderDetailsGiglShipping({
       })
     : undefined;
   // State-only matches can still prefill the editor. Automatic pricing needs
-  // explicit domestic country metadata or a local recipient phone, and must
-  // not run while the stored order still carries an explicit foreign country
-  // (the strict preview override omits country). Preview never mutates the
-  // order; confirmation saves the destination first, and initialAddress?.phone
-  // is an intentional fallback when a legacy saved address omits phone.
+  // explicit domestic country metadata or a local phone on the saved address
+  // itself (never a fallback to the buyer/order phone), and must not run while
+  // the stored order still carries an explicit foreign country. Preview never
+  // mutates the order; confirmation saves the destination first.
   const previewReceiver =
     suggestedReceiver &&
     !hasExplicitForeignShippingCountry(order?.shipping_address) &&
-    (!countryNeedsReview || isValidNigerianPhone(suggestedReceiver.phone))
+    (!countryNeedsReview || isValidNigerianPhone(savedAddress?.phone ?? ''))
       ? suggestedReceiver
       : undefined;
   const savedPreview = useGiglSavedAddressPreview({

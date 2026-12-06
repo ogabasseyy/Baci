@@ -55,6 +55,32 @@ vi.mock('react-native-google-places-autocomplete', () => ({
       >
         Pick place
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          onPress(
+            { description: '10 Oxford St, Accra' },
+            {
+              address_components: [
+                {
+                  long_name: 'Accra',
+                  short_name: 'Accra',
+                  types: ['locality'],
+                },
+                {
+                  long_name: 'Greater Accra',
+                  short_name: 'AA',
+                  types: ['administrative_area_level_1'],
+                },
+                { long_name: 'Ghana', short_name: 'GH', types: ['country'] },
+              ],
+              geometry: { location: { lat: 5.56, lng: -0.18 } },
+            }
+          )
+        }
+      >
+        Pick foreign place
+      </button>
     </>
   ),
 }));
@@ -318,5 +344,20 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
     render(<ShipmentFlowGiglPanel {...props} missingFields={['city']} />);
     expect(screen.queryByText('Pick place')).toBeNull();
+  });
+
+  it('preserves non-Nigerian country metadata selected from Places', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
+    render(<ShipmentFlowGiglPanel {...props} />);
+    fireEvent.click(screen.getByText('Pick foreign place'));
+    expect(props.onPlaceSelect).toHaveBeenCalledWith({
+      address: '10 Oxford St, Accra',
+      city: 'Accra',
+      state: 'Greater Accra',
+      country: 'Ghana',
+      countryCode: 'GH',
+      latitude: 5.56,
+      longitude: -0.18,
+    });
   });
 });

@@ -129,6 +129,9 @@ export function ShipmentFlowSheet({
         ? externalWaybill.link()
         : externalWaybill.check();
     }
+    // Saved-address confirmation only saves the destination and requests a
+    // fresh bound quote; booking still runs ensureFreshQuoteForConfirmation()
+    // on the next press of the primary button.
     if (selectedMode === 'provider' && giglShipping?.confirmSavedAddress) {
       await giglShipping.confirmSavedAddress();
       return;

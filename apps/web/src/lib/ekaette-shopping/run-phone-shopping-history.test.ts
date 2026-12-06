@@ -1,11 +1,8 @@
 import { expect, it } from 'vitest';
-import {
-  mock,
-  options,
-  plan,
-  user,
-} from './run-phone-shopping-history.test-support';
+import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
+
+const { mock, options, plan, user } = phoneShoppingFixture;
 
 it.each([
   'Show me a factory-sealed iPhone 15',

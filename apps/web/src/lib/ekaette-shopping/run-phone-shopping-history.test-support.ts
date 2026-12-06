@@ -19,7 +19,7 @@ vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
 vi.mock('@/lib/supabase/public', () => ({ createPublicClient: vi.fn() }));
 
 const merchantId = '11111111-1111-4111-8111-111111111111';
-export const item = {
+const item = {
   id: '22222222-2222-4222-8222-222222222222',
   name: 'iPhone 15',
   slug: 'iphone-15',
@@ -42,13 +42,13 @@ const tenant = {
   merchantSlug: 'ogabassey',
   currencyCode: 'NGN',
 } as AgenticChatTenant;
-export const options = () => ({
+const options = () => ({
   tenant,
   deadlineMs: Date.now() + 12000,
   signal: new AbortController().signal,
 });
-export const user = (content: string) => ({ role: 'user' as const, content });
-export const plan = {
+const user = (content: string) => ({ role: 'user' as const, content });
+const plan = {
   intent: 'lookup',
   targets: [{ model: 'iPhone 15', storage: [], colors: [], conditions: [] }],
   priority: 'price',
@@ -65,4 +65,4 @@ beforeEach(() => {
   });
 });
 
-export { mock };
+export const phoneShoppingFixture = { item, mock, options, plan, user };

@@ -21,13 +21,28 @@ it('opens supported product options inline', () => {
 });
 
 it.each([
-  ['https://store.example.test', 'https://store.example.test'],
-  [null, 'https://usebaci.com'],
-])('opens the product page for a storefront-only card using %s', (origin, expected) => {
+  [
+    'https://store.example.test',
+    'https://store.example.test/smartphones/iphone-13',
+  ],
+  [
+    'https://sample-store.usebaci.com',
+    'https://sample-store.usebaci.com/smartphones/iphone-13',
+  ],
+  [
+    'https://usebaci.com',
+    'https://usebaci.com/sample-store/smartphones/iphone-13',
+  ],
+  [
+    'https://www.usebaci.com',
+    'https://www.usebaci.com/sample-store/smartphones/iphone-13',
+  ],
+  [null, 'https://usebaci.com/sample-store/smartphones/iphone-13'],
+])('opens the product page for a storefront-only card using %s', (origin, uri) => {
   expect(
     buildChatwootProductCardActions({ ...phone, storefrontOnly: true }, origin)
   ).toMatchObject([
     { payload: 'baci-storefront-product' },
-    { type: 'link', text: 'Options', uri: `${expected}${phone.productPath}` },
+    { type: 'link', text: 'Options', uri },
   ]);
 });

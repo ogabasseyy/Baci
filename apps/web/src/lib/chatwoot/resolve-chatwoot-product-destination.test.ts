@@ -7,6 +7,7 @@ it.each([
   '/other-store/smartphones/iphone-13',
   '/smartphones/iphone-13',
   '/sample-store/iphone-13',
+  '/sample-store/smartphones/apple/iphone-13?arm=pilot',
   '//unexpected.example/iphone-13',
   '/sample-store/smartphones/../iphone-13',
   '/sample-store/smartphones/iphone-13?preview=unrecognized',

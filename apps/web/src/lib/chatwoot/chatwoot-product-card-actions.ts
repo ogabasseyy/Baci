@@ -6,7 +6,7 @@ export function buildChatwootProductCardActions(
   card: ChatAutoReplyProduct,
   storefrontOrigin: string | null
 ) {
-  const product = resolveChatwootProductDestination(card);
+  const product = resolveChatwootProductDestination(card, storefrontOrigin);
   const path = product?.path;
   // The marked link formats the card's display fields. Chatwoot hides that
   // action, so storefront-only cards need a standard HTTPS link as well.
@@ -27,8 +27,8 @@ export function buildChatwootProductCardActions(
     ];
   }
   if (!product?.publicOptionsUrl) return details;
-  const uri = storefrontOrigin
-    ? `${storefrontOrigin}${product.path}`
-    : product.publicOptionsUrl;
-  return [...details, { type: 'link', text: 'Options', uri }];
+  return [
+    ...details,
+    { type: 'link', text: 'Options', uri: product.publicOptionsUrl },
+  ];
 }

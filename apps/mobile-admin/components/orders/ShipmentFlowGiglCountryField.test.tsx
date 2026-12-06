@@ -77,4 +77,20 @@ describe('ShipmentFlowGiglCountryField', () => {
     }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
   });
+
+  it('prompts explicit selection when country and countryCode conflict', () => {
+    render(
+      <ShipmentFlowGiglCountryField
+        country="Nigeria"
+        countryCode="GB"
+        onSelect={vi.fn()}
+      />
+    );
+    const button = screen.getByRole('button', {
+      name: 'Shipping country, Select country',
+    });
+    expect(button).toBeTruthy();
+    fireEvent.click(button);
+    expect(screen.getByText('Pick United Kingdom')).toBeTruthy();
+  });
 });

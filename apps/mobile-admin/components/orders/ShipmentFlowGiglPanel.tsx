@@ -5,6 +5,7 @@ import type { OrderGiglShippingState } from '@/hooks/orders/useOrderGiglShipping
 import { useTheme } from '@/hooks/useTheme';
 import type { OrderGiglSelectedCountry } from '@/lib/apply-address-country';
 import { formatMerchantPrice } from '@/lib/format-merchant-currency';
+import type { OrderGiglEditableField } from '@/lib/order-gigl-address-draft';
 import type {
   MerchantWalletFundingAccount,
   OrderGiglMissingField,
@@ -52,7 +53,7 @@ interface Props {
   error: string | null;
   fundingAccount: MerchantWalletFundingAccount | null;
   missingFields: OrderGiglMissingField[];
-  onAddressFieldChange: (field: OrderGiglMissingField, value: string) => void;
+  onAddressFieldChange: (field: OrderGiglEditableField, value: string) => void;
   onCountrySelect?: (country: OrderGiglSelectedCountry) => void;
   onEditAddress?: () => void;
   onEnterAddressManually?: () => void;

@@ -90,4 +90,19 @@ describe('getOrderGiglAddressSaveError', () => {
       })
     ).toBeNull();
   });
+
+  it('rejects conflicting country and countryCode metadata', () => {
+    expect(
+      getOrderGiglAddressSaveError({
+        address: '10 Downing St',
+        city: 'London',
+        state: 'Greater London',
+        country: 'Nigeria',
+        countryCode: 'GB',
+        phone: '08012345678',
+      })
+    ).toBe(
+      'Select a shipping country or pick a place with a country to get a quote.'
+    );
+  });
 });

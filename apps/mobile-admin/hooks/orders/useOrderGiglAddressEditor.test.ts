@@ -236,3 +236,37 @@ it('flags an existing countryless non-Nigerian state when begin() opens editing'
     'Select a shipping country or pick a place with a country to get a quote.'
   );
 });
+
+it('flags conflicting country and countryCode metadata until a country is selected', () => {
+  const { result } = renderHook(() =>
+    useOrderGiglAddressEditor({
+      initialAddress: {
+        address: '10 Downing St',
+        city: 'London',
+        state: 'Lagos',
+        country: 'Nigeria',
+        countryCode: 'GB',
+        phone: '08012345678',
+      },
+      orderId: 'order-1',
+      preview: false,
+      invalidateQuote: vi.fn(),
+    })
+  );
+
+  expect(result.current.getCountryError()).toBe(
+    'Select a shipping country or pick a place with a country to get a quote.'
+  );
+  act(() => result.current.begin());
+  expect(result.current.countryUnconfirmed).toBe(true);
+
+  act(() => result.current.updateAddressField('state', 'Lagos'));
+  expect(result.current.countryUnconfirmed).toBe(true);
+
+  act(() =>
+    result.current.selectAddressCountry({ code: 'GB', name: 'United Kingdom' })
+  );
+  expect(result.current.countryUnconfirmed).toBe(false);
+  expect(result.current.getCountryError()).toBeNull();
+  expect(result.current.getSaveError()).toBeNull();
+});

@@ -5,6 +5,7 @@ import { CountryPickerModal } from '@/components/ui/CountryPickerModal';
 import { COUNTRIES } from '@/constants/countries';
 import { useTheme } from '@/hooks/useTheme';
 import type { OrderGiglSelectedCountry } from '@/lib/apply-address-country';
+import { hasConflictingOrderGiglCountry } from '@/lib/order-gigl-country-confirmation';
 
 interface Props {
   country?: string;
@@ -30,16 +31,15 @@ export function ShipmentFlowGiglCountryField({
       (item) =>
         item.name.toLowerCase() === (country?.trim().toLowerCase() ?? '')
     );
-  const displayCountry =
-    country?.trim() ||
-    matched?.name ||
-    normalizedCode ||
-    (countryUnconfirmed ? 'Select country' : 'Nigeria');
-  const selectedCountry =
-    matched?.code ||
-    normalizedCode ||
-    country?.trim() ||
-    (countryUnconfirmed ? '' : 'NG');
+  const requiresSelection =
+    countryUnconfirmed ||
+    hasConflictingOrderGiglCountry({ country, countryCode });
+  const displayCountry = requiresSelection
+    ? 'Select country'
+    : country?.trim() || matched?.name || normalizedCode || 'Nigeria';
+  const selectedCountry = requiresSelection
+    ? ''
+    : matched?.code || normalizedCode || country?.trim() || 'NG';
 
   return (
     <View style={styles.field}>
@@ -59,7 +59,7 @@ export function ShipmentFlowGiglCountryField({
         <Text
           style={{
             color:
-              countryUnconfirmed && !country?.trim() && !normalizedCode
+              requiresSelection || (!country?.trim() && !normalizedCode)
                 ? colors.textSecondary
                 : colors.text,
           }}

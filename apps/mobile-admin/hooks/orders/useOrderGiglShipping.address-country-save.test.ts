@@ -135,4 +135,50 @@ describe('useOrderGiglShipping country and postal save handling', () => {
     });
     expect(result.current.state).toBe('ready');
   });
+
+  it('blocks automatic initial quote requests for a countryless non-Nigerian state until country is confirmed', async () => {
+    const { result } = renderBoundQuote({
+      source: 'physical',
+      customer_name: 'Ada',
+      customer_phone: '08012345678',
+      shipping_address: {
+        address: '1 Market St',
+        city: 'San Francisco',
+        state: 'California',
+        name: 'Ada',
+        phone: '08012345678',
+      },
+    });
+    await flushPromises();
+
+    expect(server.getQuote).not.toHaveBeenCalled();
+    expect(result.current.countryUnconfirmed).toBe(true);
+    expect(result.current.state).toBe('missing_address');
+    expect(result.current.error).toBe(
+      'Select a shipping country or pick a place with a country to get a quote.'
+    );
+
+    act(() => {
+      result.current.selectAddressCountry({
+        code: 'US',
+        name: 'United States',
+      });
+      result.current.updateAddressField('postalCode', '94105');
+    });
+    await act(() => result.current.saveAddressAndRequestQuote());
+
+    expect(server.patch).toHaveBeenCalledWith({
+      shipping_address: {
+        address: '1 Market St',
+        city: 'San Francisco',
+        country: 'United States',
+        countryCode: 'US',
+        name: 'Ada',
+        phone: '08012345678',
+        postalCode: '94105',
+        state: 'California',
+      },
+    });
+    expect(result.current.state).toBe('ready');
+  });
 });

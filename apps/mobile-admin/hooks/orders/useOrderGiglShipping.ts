@@ -106,9 +106,16 @@ export function useOrderGiglShipping({
   ) => {
     if (!enabledRef.current || !orderId) return null;
     if (editingAddressRef.current && !saveAddress) return null;
-    const addressError = saveAddress && addressEditor.getSaveError();
+    const addressError = saveAddress
+      ? addressEditor.getSaveError()
+      : addressEditor.getCountryError();
     if (addressError) {
-      setError(addressError);
+      if (!saveAddress) {
+        invalidateQuote();
+        addressEditor.promptCountryConfirmation();
+        setState('missing_address');
+      }
+      if (saveAddress || !previewRef.current) setError(addressError);
       return null;
     }
     if (saveAddress) editingAddressRef.current = true;
@@ -217,24 +224,20 @@ export function useOrderGiglShipping({
   };
   const reset = () => {
     resetFunding();
-    controllerRef.current?.abort();
     stopPolling();
     setError(null);
     setMissingFields([]);
     addressEditor.reset();
     setState('idle');
   };
-  const clearOrderScopedState = () => {
-    reset();
-    invalidateQuote();
-    requester.clear();
-    resetConfirmation();
-  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: orderId boundary
   useLayoutEffect(() => {
     if (orderIdRef.current === orderId) return;
     orderIdRef.current = orderId;
-    clearOrderScopedState();
+    reset();
+    invalidateQuote();
+    requester.clear();
+    resetConfirmation();
   }, [orderId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: cancel work when the panel scope changes
   useEffect(() => () => stopPolling(), [enabled, orderId, preview]);
@@ -250,8 +253,9 @@ export function useOrderGiglShipping({
       resetFunding();
       // A fresh background preview shows the price at once, with no request.
       const cached = preview ? requester.readCachedPreview(orderId) : null;
-      if (cached) applyQuoteResult(cached, null);
-      else void requestQuote();
+      if (cached && !addressEditor.getCountryError()) {
+        applyQuoteResult(cached, null);
+      } else void requestQuote();
     }
   }, [enabled, initialAddressSignature, orderId, preview]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: stable stopPolling

@@ -51,6 +51,26 @@ describe('order-gigl-address-draft', () => {
     );
   });
 
+  it('updates postalCode without clearing locality or country metadata', () => {
+    const next = applyAddressField(
+      {
+        ...picked,
+        country: 'United Kingdom',
+        countryCode: 'GB',
+      },
+      'postalCode',
+      'SW1A 2AA'
+    );
+    expect(next).toMatchObject({
+      address: '12 Allen',
+      city: 'Ikeja',
+      state: 'Lagos',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+      postalCode: 'SW1A 2AA',
+    });
+  });
+
   it('replaces stale city, state and pin while preserving draft country when a place omits it', () => {
     const next = applySelectedPlace(
       { ...picked, country: 'United Kingdom', countryCode: 'GB' },

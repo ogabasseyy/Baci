@@ -501,4 +501,32 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       longitude: -79.38,
     });
   });
+
+  it('reveals country and postal code when expanding an international destination', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        missingFields={[]}
+        addressDraft={{
+          address: '10 Downing St',
+          city: 'London',
+          state: 'Greater London',
+          countryCode: 'GB',
+          postalCode: 'SW1A 2AA',
+          phone: '08012345678',
+        }}
+      />
+    );
+
+    const collapsed = screen.getByRole('button', {
+      name: 'Deliver to 10 Downing St, London, Greater London',
+    });
+    fireEvent.click(collapsed);
+    const expanded = screen.getByRole('button', {
+      name: 'Deliver to 10 Downing St, London, Greater London, SW1A 2AA, United Kingdom',
+    });
+    expect(expanded.textContent).toBe(
+      '10 Downing St, London, Greater London, SW1A 2AA, United Kingdom'
+    );
+  });
 });

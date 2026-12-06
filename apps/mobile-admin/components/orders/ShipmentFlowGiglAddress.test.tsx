@@ -69,3 +69,77 @@ it('lets staff pick a country during manual destination edits', () => {
     name: 'United Kingdom',
   });
 });
+
+it('renders a Postal code input for manual international edits', () => {
+  const onAddressFieldChange = vi.fn();
+  render(
+    <ShipmentFlowGiglAddress
+      addressDraft={{
+        address: '10 Downing St',
+        city: 'London',
+        state: 'Greater London',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        postalCode: 'SW1A 1AA',
+      }}
+      loading={false}
+      missingFields={['city', 'state']}
+      onAddressFieldChange={onAddressFieldChange}
+      onCountrySelect={vi.fn()}
+      onPlaceSelect={vi.fn()}
+      onRetryQuote={vi.fn()}
+      selected
+    />
+  );
+
+  const postalInput = screen.getByLabelText('Postal code') as HTMLInputElement;
+  expect(postalInput.value).toBe('SW1A 1AA');
+  fireEvent.change(postalInput, { target: { value: 'SW1A 2AA' } });
+  expect(onAddressFieldChange).toHaveBeenCalledWith('postalCode', 'SW1A 2AA');
+});
+
+it('keeps the Postal code input visible during an edit session after clearing a domestic postcode', () => {
+  const { rerender } = render(
+    <ShipmentFlowGiglAddress
+      addressDraft={{
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 'Nigeria',
+        countryCode: 'NG',
+        postalCode: '100001',
+      }}
+      loading={false}
+      missingFields={['city', 'state']}
+      onAddressFieldChange={vi.fn()}
+      onCountrySelect={vi.fn()}
+      onPlaceSelect={vi.fn()}
+      onRetryQuote={vi.fn()}
+      selected
+    />
+  );
+
+  expect(screen.getByLabelText('Postal code')).toBeTruthy();
+
+  rerender(
+    <ShipmentFlowGiglAddress
+      addressDraft={{
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 'Nigeria',
+        countryCode: 'NG',
+        postalCode: '',
+      }}
+      loading={false}
+      missingFields={['city', 'state']}
+      onAddressFieldChange={vi.fn()}
+      onCountrySelect={vi.fn()}
+      onPlaceSelect={vi.fn()}
+      onRetryQuote={vi.fn()}
+      selected
+    />
+  );
+
+  expect(screen.getByLabelText('Postal code')).toBeTruthy();
+});

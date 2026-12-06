@@ -5,7 +5,13 @@ import type {
   OrderGiglSelectedPlace,
 } from './order-gigl-shipping';
 
-const PIN_FIELDS: OrderGiglMissingField[] = ['address', 'city', 'state'];
+export type OrderGiglEditableField = OrderGiglMissingField | 'postalCode';
+
+const PIN_FIELDS: readonly OrderGiglEditableField[] = [
+  'address',
+  'city',
+  'state',
+];
 
 type Draft = Partial<OrderGiglReceiver>;
 export type DraftEdit = (draft: Draft) => Draft;
@@ -13,7 +19,7 @@ export type DraftEdit = (draft: Draft) => Draft;
 // Editing the street, city or state by hand invalidates the old pin.
 export function applyAddressField(
   draft: Draft,
-  field: OrderGiglMissingField,
+  field: OrderGiglEditableField,
   value: string
 ): Draft {
   if (!PIN_FIELDS.includes(field)) return { ...draft, [field]: value };

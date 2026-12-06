@@ -4,6 +4,9 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useTheme } from '@/hooks/useTheme';
 import type { OrderGiglSelectedCountry } from '@/lib/apply-address-country';
+import { formatOrderGiglDestination } from '@/lib/format-order-gigl-destination';
+import { hasExplicitForeignCountry } from '@/lib/has-explicit-foreign-country';
+import type { OrderGiglEditableField } from '@/lib/order-gigl-address-draft';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,
@@ -18,7 +21,7 @@ interface Props {
   countryUnconfirmed?: boolean;
   loading: boolean;
   missingFields: OrderGiglMissingField[];
-  onAddressFieldChange: (field: OrderGiglMissingField, value: string) => void;
+  onAddressFieldChange: (field: OrderGiglEditableField, value: string) => void;
   onCountrySelect?: (country: OrderGiglSelectedCountry) => void;
   onEditAddress?: () => void;
   onPlaceSelect: (place: OrderGiglSelectedPlace) => void;
@@ -35,19 +38,6 @@ const FIELD_LABELS: Record<OrderGiglMissingField, string> = {
   phone: 'Recipient phone',
 };
 
-function normalizeAddressPhrase(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/[,\s]+/g, ' ')
-    .trim();
-}
-
-function endsWithLocality(street: string, locality: string) {
-  return Boolean(
-    locality && (street === locality || street.endsWith(` ${locality}`))
-  );
-}
-
 export function ShipmentFlowGiglAddress({
   addressDraft,
   countryUnconfirmed = false,
@@ -63,6 +53,7 @@ export function ShipmentFlowGiglAddress({
   showDestination,
 }: Props) {
   const [showFullDestination, setShowFullDestination] = useState(false);
+  const [keepPostalFieldOpen, setKeepPostalFieldOpen] = useState(false);
   const { colors } = useTheme();
   const Input = useContext(KeyboardSheetInputContext) ?? TextInput;
   const showPlacesSearch =
@@ -83,27 +74,22 @@ export function ShipmentFlowGiglAddress({
     (countryUnconfirmed ||
       editableFields.includes('city') ||
       editableFields.includes('state'));
-  const city = addressDraft.city?.trim();
-  const state = addressDraft.state?.trim();
-  const streetPhrase = normalizeAddressPhrase(address);
-  const cityPhrase = normalizeAddressPhrase(city ?? '');
-  const statePhrase = normalizeAddressPhrase(state ?? '');
-  const hasTrailingState = endsWithLocality(streetPhrase, statePhrase);
-  const streetBeforeState = hasTrailingState
-    ? streetPhrase.slice(0, -statePhrase.length).trim()
-    : streetPhrase;
-  // Show one truncated destination line without the phone; staff inspect or
-  // edit the recipient phone via the pencil edit action.
-  const destination = [
-    address,
-    cityPhrase !== statePhrase &&
-      !endsWithLocality(streetBeforeState, cityPhrase) &&
-      city,
-    !hasTrailingState && state,
-  ]
-    .filter(Boolean)
-    .join(', ');
-  const fullDestination = [address, city, state].filter(Boolean).join(', ');
+  if (!showCountryField && keepPostalFieldOpen) {
+    setKeepPostalFieldOpen(false);
+  } else if (
+    showCountryField &&
+    !keepPostalFieldOpen &&
+    addressDraft.postalCode?.trim()
+  ) {
+    setKeepPostalFieldOpen(true);
+  }
+  const showPostalCodeField =
+    showCountryField &&
+    (hasExplicitForeignCountry(addressDraft) ||
+      Boolean(addressDraft.postalCode?.trim()) ||
+      keepPostalFieldOpen);
+  const { collapsed: destination, expanded: fullDestination } =
+    formatOrderGiglDestination(addressDraft);
   const displayedDestination = showFullDestination
     ? fullDestination
     : destination;
@@ -246,6 +232,22 @@ export function ShipmentFlowGiglAddress({
           disabled={loading}
           onSelect={onCountrySelect}
         />
+      ) : null}
+      {showPostalCodeField ? (
+        <View style={panelStyles.field}>
+          <Text style={{ color: colors.text }}>Postal code</Text>
+          <Input
+            accessibilityLabel="Postal code"
+            editable={!loading}
+            keyboardType="default"
+            onChangeText={(value) => onAddressFieldChange('postalCode', value)}
+            style={[
+              panelStyles.input,
+              { borderColor: colors.border, color: colors.text },
+            ]}
+            value={addressDraft.postalCode ?? ''}
+          />
+        </View>
       ) : null}
       {missingFields.length > 0 ? (
         <ShipmentFlowActionButton

@@ -11,7 +11,13 @@ import {
   applyAddressField,
   applySelectedPlace,
   type DraftEdit,
+  type OrderGiglEditableField,
 } from '@/lib/order-gigl-address-draft';
+import {
+  hasConflictingOrderGiglCountry,
+  needsOrderGiglCountryConfirmation,
+  ORDER_GIGL_COUNTRY_ERROR,
+} from '@/lib/order-gigl-country-confirmation';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,
@@ -28,18 +34,6 @@ const DELIVERY_FIELDS: OrderGiglMissingField[] = [
   'state',
   'phone',
 ];
-
-function hasUnconfirmedForeignState(
-  address?: Pick<OrderGiglInitialAddress, 'country' | 'countryCode' | 'state'>
-) {
-  const missingCountry =
-    !address?.country?.trim() && !address?.countryCode?.trim();
-  return (
-    missingCountry &&
-    Boolean(address?.state?.trim()) &&
-    !isNigerianState(address?.state)
-  );
-}
 
 interface Props {
   initialAddress?: OrderGiglInitialAddress;
@@ -84,9 +78,15 @@ export function useOrderGiglAddressEditor({
     editingAddressRef.current = true;
     invalidateQuote();
     setMissingFields(DELIVERY_FIELDS);
-    if (hasUnconfirmedForeignState(addressRef.current)) {
+    if (needsOrderGiglCountryConfirmation(addressRef.current)) {
       setUnconfirmedCountry(true);
     }
+  };
+  const promptCountryConfirmation = () => {
+    setUnconfirmedCountry(true);
+    setMissingFields((previous) =>
+      previous.length > 0 ? previous : DELIVERY_FIELDS
+    );
   };
   const editDraft = (edit: DraftEdit) => {
     editingAddressRef.current = true;
@@ -103,7 +103,7 @@ export function useOrderGiglAddressEditor({
       ...new Set([...previous, ...missingLocality]),
     ]);
   };
-  const updateAddressField = (field: OrderGiglMissingField, value: string) => {
+  const updateAddressField = (field: OrderGiglEditableField, value: string) => {
     if (field === 'state') {
       const trimmedState = value.trim();
       const missingCountry =
@@ -111,7 +111,11 @@ export function useOrderGiglAddressEditor({
         !addressRef.current.countryCode?.trim();
       if (trimmedState && !isNigerianState(trimmedState) && missingCountry) {
         setUnconfirmedCountry(true);
-      } else if (isNigerianState(trimmedState) && !hasForeignContext()) {
+      } else if (
+        isNigerianState(trimmedState) &&
+        !hasForeignContext() &&
+        !hasConflictingOrderGiglCountry(addressRef.current)
+      ) {
         setUnconfirmedCountry(false);
       }
     }
@@ -127,7 +131,9 @@ export function useOrderGiglAddressEditor({
   const selectAddressPlace = (place: OrderGiglSelectedPlace) => {
     const missingCountry = !place.country?.trim() && !place.countryCode?.trim();
     const unconfirmed =
-      missingCountry && (hasForeignContext() || !isNigerianState(place.state));
+      hasConflictingOrderGiglCountry(place) ||
+      (missingCountry &&
+        (hasForeignContext() || !isNigerianState(place.state)));
     setUnconfirmedCountry(unconfirmed);
     editDraft((draft) => applySelectedPlace(draft, place));
     if (!unconfirmed && getOrderGiglReceiverPin(addressRef.current)) {
@@ -173,12 +179,20 @@ export function useOrderGiglAddressEditor({
     countryUnconfirmed,
     countryUnconfirmedRef,
     editingAddressRef,
+    getCountryError: () =>
+      needsOrderGiglCountryConfirmation(
+        addressRef.current,
+        countryUnconfirmedRef.current
+      )
+        ? ORDER_GIGL_COUNTRY_ERROR
+        : null,
     getSaveError: () =>
       getOrderGiglAddressSaveError(
         addressRef.current,
         countryUnconfirmedRef.current
       ),
     missingFields,
+    promptCountryConfirmation,
     reset,
     selectAddressCountry,
     selectAddressPlace,

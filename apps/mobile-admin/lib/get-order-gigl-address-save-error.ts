@@ -1,4 +1,7 @@
-import { isNigerianState } from './is-nigerian-state';
+import {
+  needsOrderGiglCountryConfirmation,
+  ORDER_GIGL_COUNTRY_ERROR,
+} from './order-gigl-country-confirmation';
 import type { OrderGiglReceiver } from './order-gigl-shipping';
 import { toCompleteOrderGiglReceiver } from './order-gigl-shipping-state';
 import { sanitizeDeliveryPhone } from './sanitize';
@@ -7,11 +10,8 @@ export function getOrderGiglAddressSaveError(
   draft: Partial<OrderGiglReceiver>,
   countryUnconfirmed = false
 ) {
-  const missingCountry = !draft.country?.trim() && !draft.countryCode?.trim();
-  const hasNonNigerianState =
-    Boolean(draft.state?.trim()) && !isNigerianState(draft.state);
-  if (countryUnconfirmed || (missingCountry && hasNonNigerianState)) {
-    return 'Select a shipping country or pick a place with a country to get a quote.';
+  if (needsOrderGiglCountryConfirmation(draft, countryUnconfirmed)) {
+    return ORDER_GIGL_COUNTRY_ERROR;
   }
   if (toCompleteOrderGiglReceiver(draft)) return null;
 

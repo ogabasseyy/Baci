@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "abd277bbd1fdd9c4d230128b2b730d1b54e5fe30",
+  "originMainSha": "33f9a1006d372f3dd7598ca0f28eb0af23b102e3",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "be93b13eafc1589ce18867e6a219a653986abec92eeb7f35aa8370b7e0295b50",
-  "routingProxyInputSha256": "a869ab7192018a2dd092dca3a28bc874a5fcd0bde7de0fe50581857c58dc9f36",
+  "routeTreeSha256": "f45afc6cd26cc8ed2dc6c7af5bcbc4f34a5e3af1b8c9f5ba8a181b6d3deb0ba1",
+  "routingProxyInputSha256": "6a85ef026b9aed942b287892945e0f7a56a2d0f518cd054a454f4652cac2dd36",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -6602,6 +6602,18 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/pay-for-me-web/[token]/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/pay-for-me-web/{token}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/pay-for-me-web/[token]/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(commerce)/pay-for-me/[token]/page.tsx",
       "methods": [
         "GET",
@@ -8390,6 +8402,22 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/pay-for-me-web/[token]/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/pay-for-me-web/{token}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/pay-for-me-web/[token]/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(commerce)/pay-for-me/[token]/page.tsx:slug-prefixed",
       "methods": [
         "GET",
@@ -9825,5 +9853,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "3e8b12c7ed4166b81caecd3bdce7160425f329c55092f65446be358afe935ddc"
+  "inventorySha256": "1e6f9d40082efa5530f4383bf88ec2f779364b02f0c1f85e00e189dd967774fc"
 }

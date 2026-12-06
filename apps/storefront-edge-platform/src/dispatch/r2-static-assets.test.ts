@@ -106,5 +106,15 @@ describe('r2-static-assets', () => {
         )
       ).status
     ).toBe(404);
+    const postRes = await serveR2StaticAsset(
+      bucket,
+      TENANT,
+      'client.a1b2c3d4e5f6.js',
+      undefined,
+      'POST',
+      false
+    );
+    expect(postRes.status).toBe(405);
+    expect(postRes.headers.get('allow')).toBe('GET, HEAD');
   });
 });

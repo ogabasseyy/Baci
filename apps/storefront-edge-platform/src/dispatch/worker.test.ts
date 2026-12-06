@@ -13,6 +13,29 @@ async function bundleDispatchHarness(): Promise<string> {
     stdin: {
       contents: `
         import dispatchWorker from './worker.ts';
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = async (input, init) => {
+          const req = new Request(input, init);
+          const u = new URL(req.url);
+          if (u.hostname === 'orbit-gadgets.usebaci.com') {
+            return Response.json(
+              {
+                proxiedUrl: req.url,
+                cookie: req.headers.get('cookie'),
+                auth: req.headers.get('authorization'),
+                proxyToken: req.headers.get('x-baci-edge-proxy-token'),
+              },
+              {
+                status: 200,
+                headers: {
+                  'content-security-policy': "default-src *",
+                  'set-cookie': 'origin=1',
+                },
+              }
+            );
+          }
+          return realFetch(req);
+        };
         export default {
           async fetch(request, env, ctx) {
             if (new URL(request.url).pathname === '/__test_seed_r2') {
@@ -114,6 +137,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         BACI_ISOLATED_STORE_DOMAIN: 'mybaci.store',
         BACI_PREVIEW_DOMAIN: 'baci-preview.com',
         SUPABASE_URL: 'https://placeholder.supabase.co',
+        EDGE_PROXY_SHARED_SECRET: 's'.repeat(32),
         TENANT_MANIFEST_JSON: tenantManifest,
       },
     });
@@ -224,6 +248,34 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'https://unlisted-tenant.mybaci.store/'
       );
       expect(unknownTenant.status).toBe(404);
+
+      // Row 7 proxy-origin routes to https://<slug>.usebaci.com, strips Cookie/Authorization, and overwrites CSP
+      const blogRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/blog/iphone-17',
+        {
+          headers: {
+            cookie: 'session=secret',
+            authorization: 'Bearer caller-token',
+          },
+        }
+      );
+      expect(blogRes.status).toBe(200);
+      expect(blogRes.headers.get('set-cookie')).toBeNull();
+      expect(blogRes.headers.get('content-security-policy')).toContain(
+        "default-src 'none'"
+      );
+      const blogJson = (await blogRes.json()) as {
+        proxiedUrl: string;
+        cookie: string | null;
+        auth: string | null;
+        proxyToken: string | null;
+      };
+      expect(blogJson).toEqual({
+        proxiedUrl: 'https://orbit-gadgets.usebaci.com/blog/iphone-17',
+        cookie: null,
+        auth: null,
+        proxyToken: 's'.repeat(32),
+      });
     } finally {
       await mf.dispose();
     }

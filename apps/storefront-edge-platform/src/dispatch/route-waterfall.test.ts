@@ -127,7 +127,18 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
       ).toEqual({ row: 4, action: 'redirect-platform', targetPath: path });
     }
 
-    // Row 5: /cart -> User Worker if claimed, else 307 to /cart
+    expect(
+      classifyDispatchWaterfall({
+        method: 'GET',
+        pathname: '//checkout/payment/',
+        hostKind: 'custom-domain',
+        claimedRoutes: [],
+      })
+    ).toEqual({
+      row: 4,
+      action: 'redirect-platform',
+      targetPath: '/checkout/payment',
+    });
     expect(
       classifyDispatchWaterfall({
         method: 'GET',

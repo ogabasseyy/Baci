@@ -13,6 +13,7 @@ export interface TenantEdgeDescriptor {
   scriptName: string;
   buildDigest: string;
   claimedRoutes: readonly string[];
+  customDomain?: string | null;
   cspAllowlist?: EdgeCspAllowlist;
   edgeSwitchedAtMs: number | null;
 }
@@ -159,12 +160,18 @@ export function validateTenantEdgeDescriptor(
         }
       : undefined;
 
+  const customDomain =
+    typeof rec.customDomain === 'string' && rec.customDomain.trim()
+      ? rec.customDomain.trim().toLowerCase()
+      : null;
+
   return {
     merchantId,
     merchantSlug,
     scriptName,
     buildDigest,
     claimedRoutes,
+    customDomain,
     cspAllowlist,
     edgeSwitchedAtMs,
   };

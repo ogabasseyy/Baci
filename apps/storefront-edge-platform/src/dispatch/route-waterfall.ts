@@ -239,7 +239,7 @@ export function classifyDispatchWaterfall(input: {
 
   // Row 4: Commerce, account, repair, swap, quiz, wallet -> 307 to <slug>.usebaci.com
   if (firstSegLower && ROW4_COMMERCE_SEGMENTS.has(firstSegLower)) {
-    return { row: 4, action: 'redirect-platform', targetPath: input.pathname };
+    return { row: 4, action: 'redirect-platform', targetPath: normPath };
   }
 
   // Row 5: /cart -> User Worker if claimed, else 307 to <slug>.usebaci.com/cart

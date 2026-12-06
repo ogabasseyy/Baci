@@ -98,6 +98,23 @@ describe('edge-storefront-routing', () => {
         isMachineOrSitemapPath: false,
       })
     ).toBeNull();
+    // Edge-delegated Row 4 utility/commerce paths (/quiz, /repairs, /imei-check) never loop back to edge
+    for (const utilityPath of ['/quiz/live', '/repairs', '/imei-check']) {
+      const utilReq = new NextRequest(
+        `https://orbit.usebaci.com${utilityPath}`
+      );
+      expect(
+        buildReversibleEdgeStorefrontRedirect({
+          request: utilReq,
+          subdomain: 'orbit',
+          pathname: utilityPath,
+          customDomain: 'orbit.example',
+          edgeEnabled: true,
+          isMachineOrSitemapPath: false,
+        })
+      ).toBeNull();
+    }
+
     expect(
       buildReversibleEdgeStorefrontRedirect({
         request: req,

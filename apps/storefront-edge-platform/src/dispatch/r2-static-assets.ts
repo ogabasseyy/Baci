@@ -46,6 +46,9 @@ export async function serveR2StaticAsset(
   method: string,
   isPreview: boolean
 ): Promise<Response> {
+  if (method !== 'GET' && method !== 'HEAD') {
+    return terminalResponse(405, isPreview, 'GET, HEAD');
+  }
   if (
     assetSubpath.includes('..') ||
     assetSubpath.startsWith('/') ||

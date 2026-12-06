@@ -35,6 +35,36 @@ async function readDescriptorKey(
   }
 }
 
+function matchesHostBinding(
+  desc: TenantEdgeDescriptor | null,
+  lookup:
+    | { hostKind: 'isolated'; slug: string }
+    | {
+        hostKind: 'preview';
+        slug: string;
+        previewBuildPrefix: string | null;
+        previewHostLabel: string;
+      }
+    | { hostKind: 'custom-domain'; hostname: string }
+): TenantEdgeDescriptor | null {
+  if (!desc) return null;
+  if (lookup.hostKind === 'isolated') {
+    return desc.merchantSlug === lookup.slug ? desc : null;
+  }
+  if (lookup.hostKind === 'preview') {
+    if (lookup.previewBuildPrefix) {
+      return desc.buildDigest.startsWith(lookup.previewBuildPrefix)
+        ? desc
+        : null;
+    }
+    return desc.merchantSlug === lookup.slug ? desc : null;
+  }
+  if (desc.customDomain && desc.customDomain !== lookup.hostname) {
+    return null;
+  }
+  return desc;
+}
+
 async function resolveTenantDescriptor(
   env: DispatchExtendedEnv,
   lookup:
@@ -55,7 +85,10 @@ async function resolveTenantDescriptor(
       >;
       const key =
         lookup.hostKind === 'custom-domain' ? lookup.hostname : lookup.slug;
-      return validateTenantEdgeDescriptor(parsed[key]);
+      return matchesHostBinding(
+        validateTenantEdgeDescriptor(parsed[key]),
+        lookup
+      );
     } catch {
       return null;
     }
@@ -66,10 +99,13 @@ async function resolveTenantDescriptor(
       env.RELEASE_ASSETS,
       `routing/previews/hosts/${lookup.previewHostLabel}.json`
     );
-    if (byHost) return byHost;
-    return readDescriptorKey(
-      env.RELEASE_ASSETS,
-      `routing/previews/${lookup.slug}/${lookup.previewBuildPrefix}.json`
+    if (byHost) return matchesHostBinding(byHost, lookup);
+    return matchesHostBinding(
+      await readDescriptorKey(
+        env.RELEASE_ASSETS,
+        `routing/previews/${lookup.slug}/${lookup.previewBuildPrefix}.json`
+      ),
+      lookup
     );
   }
   const r2Key =
@@ -78,7 +114,10 @@ async function resolveTenantDescriptor(
       : lookup.hostKind === 'preview'
         ? `routing/previews/${lookup.slug}/latest.json`
         : `routing/slugs/${lookup.slug}.json`;
-  return readDescriptorKey(env.RELEASE_ASSETS, r2Key);
+  return matchesHostBinding(
+    await readDescriptorKey(env.RELEASE_ASSETS, r2Key),
+    lookup
+  );
 }
 
 export default {
@@ -156,9 +195,22 @@ export default {
       return new Response(null, { status: 307, headers });
     }
 
+    const cspHeader = buildEdgeStorefrontCsp({
+      merchantSlug: tenant.merchantSlug,
+      platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
+      isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
+      requestOrigin: url.origin,
+      cspAllowlist: tenant.cspAllowlist,
+    });
+
     if (decision.action === 'proxy-origin') {
-      const targetUrl = new URL(url.pathname + url.search, env.BACI_ORIGIN_URL);
+      const originBase = new URL(env.BACI_ORIGIN_URL);
+      const portPart = originBase.port ? `:${originBase.port}` : '';
+      const targetUrl = new URL(
+        `${originBase.protocol}//${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${portPart}${url.pathname}${url.search}`
+      );
       const fwdHeaders = new Headers(request.headers);
+      fwdHeaders.delete('host');
       fwdHeaders.delete('cookie');
       fwdHeaders.delete('authorization');
       fwdHeaders.delete('x-baci-edge-proxy');
@@ -167,7 +219,6 @@ export default {
         fwdHeaders.set('x-baci-edge-proxy-token', env.EDGE_PROXY_SHARED_SECRET);
       }
       fwdHeaders.set('x-forwarded-host', url.hostname);
-      fwdHeaders.set('x-merchant-slug', tenant.merchantSlug);
       const originRes = await fetch(
         new Request(targetUrl.toString(), {
           method: request.method,
@@ -179,12 +230,9 @@ export default {
           redirect: 'manual',
         })
       );
-      const outHeaders = new Headers(originRes.headers);
-      outHeaders.delete('set-cookie');
-      outHeaders.delete('service-worker-allowed');
-      return new Response(originRes.body, {
-        status: originRes.status,
-        headers: outHeaders,
+      return applyGovernedWorkerResponseHeaders(originRes, {
+        cspHeader,
+        isPreview,
       });
     }
 
@@ -196,17 +244,11 @@ export default {
     const cleanHeaders = new Headers(request.headers);
     cleanHeaders.delete('cookie');
     cleanHeaders.delete('authorization');
+    cleanHeaders.delete('x-baci-edge-proxy');
+    cleanHeaders.delete('x-baci-edge-proxy-token');
     const workerReq = new Request(url.toString(), {
       method: request.method,
       headers: cleanHeaders,
-    });
-
-    const cspHeader = buildEdgeStorefrontCsp({
-      merchantSlug: tenant.merchantSlug,
-      platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
-      isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
-      requestOrigin: url.origin,
-      cspAllowlist: tenant.cspAllowlist,
     });
 
     try {

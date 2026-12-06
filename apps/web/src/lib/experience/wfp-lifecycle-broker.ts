@@ -76,21 +76,39 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
     );
   };
 
-  const resolveExistingCustomDomain = async (
+  const normalizeIsoTimestamp = (val: unknown): string | null => {
+    if (typeof val !== 'string' || !val.trim()) return null;
+    const ms = Date.parse(val);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  };
+
+  const resolveExistingRoutingContext = async (
     slugKey: string,
     merchantSlug: string,
     supabase: SupabaseClient
-  ): Promise<string | null> => {
+  ): Promise<{
+    customDomain: string | null;
+    edgeSwitchedAt: string | null;
+  }> => {
+    let r2Context: {
+      customDomain: string | null;
+      edgeSwitchedAt: string | null;
+    } | null = null;
     if (deps.getR2Object) {
       const existingBytes = await deps.getR2Object(slugKey);
       if (existingBytes) {
         try {
           const parsed = JSON.parse(dec.decode(existingBytes)) as {
             customDomain?: unknown;
+            edgeSwitchedAt?: unknown;
           };
-          if (typeof parsed.customDomain === 'string' && parsed.customDomain) {
-            return parsed.customDomain.trim().toLowerCase();
-          }
+          r2Context = {
+            customDomain:
+              typeof parsed.customDomain === 'string' && parsed.customDomain
+                ? parsed.customDomain.trim().toLowerCase()
+                : null,
+            edgeSwitchedAt: normalizeIsoTimestamp(parsed.edgeSwitchedAt),
+          };
         } catch {
           // Fall through to Supabase lookup
         }
@@ -102,6 +120,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         { p_slug: merchantSlug }
       );
       if (error) {
+        if (r2Context) return r2Context;
         throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
       }
       const row = Array.isArray(data) ? data[0] : data;
@@ -109,11 +128,20 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         row && typeof row === 'object'
           ? (row as { custom_domain?: unknown }).custom_domain
           : null;
-      if (typeof dom === 'string' && dom.trim()) {
-        return dom.trim().toLowerCase();
-      }
-      return null;
+      const switched =
+        row && typeof row === 'object'
+          ? (row as { edge_switched_at?: unknown }).edge_switched_at
+          : null;
+      return {
+        customDomain:
+          typeof dom === 'string' && dom.trim()
+            ? dom.trim().toLowerCase()
+            : (r2Context?.customDomain ?? null),
+        edgeSwitchedAt:
+          normalizeIsoTimestamp(switched) ?? r2Context?.edgeSwitchedAt ?? null,
+      };
     }
+    if (r2Context) return r2Context;
     throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_UNAVAILABLE');
   };
 
@@ -180,14 +208,26 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       supabase: SupabaseClient;
     }): Promise<WfpProductionPromotionResult> {
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
-      const effectiveDomain =
-        input.customDomain !== undefined
-          ? input.customDomain?.trim().toLowerCase() || null
-          : await resolveExistingCustomDomain(
+      const existingCtx =
+        input.customDomain === undefined ||
+        typeof input.supabase.rpc === 'function' ||
+        deps.getR2Object
+          ? await resolveExistingRoutingContext(
               slugKey,
               input.merchantSlug,
               input.supabase
-            );
+            ).catch((err) => {
+              if (input.customDomain === undefined) throw err;
+              return { customDomain: null, edgeSwitchedAt: null };
+            })
+          : { customDomain: null, edgeSwitchedAt: null };
+      const effectiveDomain =
+        input.customDomain !== undefined
+          ? input.customDomain?.trim().toLowerCase() || null
+          : existingCtx.customDomain;
+      const effectiveSwitchedAt =
+        existingCtx.edgeSwitchedAt ??
+        normalizeIsoTimestamp(input.edgeSwitchedAt);
 
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
@@ -212,7 +252,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         claimedRoutes: input.claimedRoutes,
         customDomain: effectiveDomain,
         cspAllowlist: input.release.cspGovernance.allowlist,
-        edgeSwitchedAt: input.edgeSwitchedAt ?? null,
+        edgeSwitchedAt: effectiveSwitchedAt,
       };
 
       const routingKeys = [slugKey];

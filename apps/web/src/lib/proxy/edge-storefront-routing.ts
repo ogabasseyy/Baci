@@ -21,6 +21,36 @@ const MAX_EDGE_ROUTING_CACHE = 1000;
 const ISOLATED_STORE_ROOT =
   process.env.NEXT_PUBLIC_ISOLATED_STORE_DOMAIN || 'mybaci.store';
 
+// Must match Dispatch Worker ROW4_COMMERCE_SEGMENTS so platform-delegated routes never 307-loop.
+const EDGE_DELEGATED_PLATFORM_SEGMENTS = new Set([
+  'checkout',
+  'order-success',
+  'track-order',
+  'gift-cards',
+  'wallet',
+  'wishlist',
+  'account',
+  'my-account',
+  'delete-account',
+  'receipts',
+  'imei-check',
+  'member-status',
+  'quiz',
+  'repair',
+  'repairs',
+  'reviews',
+  'swap',
+  'unlock-orders',
+  'storefront',
+]);
+
+function isEdgeDelegatedPlatformPath(pathname: string): boolean {
+  const firstSegment = pathname.split('/').filter(Boolean)[0]?.toLowerCase();
+  return Boolean(
+    firstSegment && EDGE_DELEGATED_PLATFORM_SEGMENTS.has(firstSegment)
+  );
+}
+
 const edgeRoutingCache = new Map<string, RoutingCacheEntry>();
 const edgeRoutingInFlight = new SingleFlight<EdgeStorefrontRoutingState>();
 
@@ -150,8 +180,12 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     );
   }
 
-  // Never redirect machine-readable endpoints or verified edge-proxied requests into a loop.
-  if (isMachineOrSitemapPath || hasVerifiedEdgeProxyToken(request)) {
+  // Never redirect Row 4 platform-delegated paths, machine-readable endpoints, or verified edge proxies into a loop.
+  if (
+    isEdgeDelegatedPlatformPath(pathname) ||
+    isMachineOrSitemapPath ||
+    hasVerifiedEdgeProxyToken(request)
+  ) {
     return null;
   }
 

@@ -93,4 +93,36 @@ describe('provisionStorefrontEdgeResources', () => {
       })
     ).rejects.toThrow(/WFP_SUBSCRIPTION_REQUIRED/);
   });
+
+  it('treats HTTP 409 namespace creation conflict as idempotent exists', async () => {
+    const mockFetch = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
+          return Response.json({
+            success: true,
+            result: { name: 'baci-storefront-releases' },
+          });
+        }
+        if (method === 'GET' && url.endsWith('/workers/dispatch/namespaces')) {
+          return Response.json({ success: true, result: [] });
+        }
+        return Response.json(
+          { success: false, errors: [{ code: 10026, message: 'already exists' }] },
+          { status: 409 }
+        );
+      }
+    );
+
+    const res = await provisionStorefrontEdgeResources({
+      accountId: ACCOUNT_ID,
+      apiToken: 'cf-test-token',
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(res.namespaces).toEqual({
+      'baci-storefront-preview': 'exists',
+      'baci-storefront-prod': 'exists',
+    });
+  });
 });

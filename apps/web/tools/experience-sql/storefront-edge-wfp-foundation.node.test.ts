@@ -153,6 +153,10 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
         ),
       /append-only/
     );
+    await assert.rejects(
+      () => f.pool.query(`TRUNCATE TABLE public.audit_logs`),
+      /append-only/
+    );
   } finally {
     await f.close();
   }

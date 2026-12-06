@@ -103,15 +103,34 @@ export async function provisionStorefrontEdgeResources(options: {
       namespaces[nsName] = 'exists';
     } else {
       // Untrusted execution mode isolates Cache API and hides request.cf across tenant Workers.
-      await cfRequest(
-        'POST',
-        `/accounts/${accountId}/workers/dispatch/namespaces`,
+      const nsPath = `/accounts/${accountId}/workers/dispatch/namespaces`;
+      const nsRes = await fetchImpl(
+        `https://api.cloudflare.com/client/v4${nsPath}`,
         {
-          name: nsName,
-          trusted_workers: false,
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${apiToken}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ name: nsName, trusted_workers: false }),
         }
       );
-      namespaces[nsName] = 'created';
+      const nsParsed = (await nsRes.json()) as CfEnvelope<unknown>;
+      if (nsRes.status === 409) {
+        namespaces[nsName] = 'exists';
+      } else if (!nsRes.ok || !nsParsed.success) {
+        const firstErr = nsParsed.errors?.[0];
+        if (firstErr?.code === 10121) {
+          throw new Error(
+            `[WFP_SUBSCRIPTION_REQUIRED] Enable Workers for Platforms on account ${accountId}: https://dash.cloudflare.com/${accountId}/workers-for-platforms`
+          );
+        }
+        throw new Error(
+          `Cloudflare API POST ${nsPath} failed (${nsRes.status}): ${firstErr?.message ?? 'unknown error'}`
+        );
+      } else {
+        namespaces[nsName] = 'created';
+      }
     }
   }
 

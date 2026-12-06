@@ -118,11 +118,16 @@ export async function serveR2StaticAsset(
   const match = ASSET_KEY_PATTERN.exec(assetSubpath);
   if (!match) return terminalResponse(404, isPreview);
   const relPath = match[2] ?? '';
+  const explicitDigest = match[1]?.toLowerCase();
   const isContentAddressed =
-    match[1] !== undefined ||
+    explicitDigest !== undefined ||
     /^(?:client|styles)\.[a-f0-9]{12}\.(?:js|css)$/i.test(relPath);
-  const digest = (match[1] ?? tenant.buildDigest).toLowerCase();
-  if (digest !== tenant.buildDigest) {
+  // Explicitly 64-hex versioned URLs (/_baci/assets/<digest>/... and
+  // /published/<slug>/<digest>/assets/<id>) remain addressable under the same
+  // tenant's R2 prefix on production hosts so tabs open across a release
+  // promotion do not 404 on immutable assets; preview hosts stay pinned.
+  const digest = explicitDigest ?? tenant.buildDigest;
+  if (isPreview && digest !== tenant.buildDigest) {
     return terminalResponse(404, isPreview);
   }
   const cacheControl = isPreview

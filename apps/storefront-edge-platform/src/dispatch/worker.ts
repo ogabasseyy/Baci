@@ -182,6 +182,12 @@ export default {
     });
 
     if (decision.action === 'proxy-origin') {
+      const proxySecret = env.EDGE_PROXY_SHARED_SECRET?.trim() ?? '';
+      if (proxySecret.length < 32) {
+        return terminalResponse(500, isPreview);
+      }
+      const ingressVisitorIp =
+        request.headers.get('cf-connecting-ip')?.trim() ?? '';
       const originBase = new URL(env.BACI_ORIGIN_URL);
       const portPart = originBase.port ? `:${originBase.port}` : '';
       const targetUrl = new URL(
@@ -193,8 +199,10 @@ export default {
       fwdHeaders.delete('authorization');
       fwdHeaders.delete('x-baci-edge-proxy');
       fwdHeaders.delete('x-baci-edge-proxy-token');
-      if (env.EDGE_PROXY_SHARED_SECRET) {
-        fwdHeaders.set('x-baci-edge-proxy-token', env.EDGE_PROXY_SHARED_SECRET);
+      fwdHeaders.delete('x-baci-edge-visitor-ip');
+      fwdHeaders.set('x-baci-edge-proxy-token', proxySecret);
+      if (ingressVisitorIp) {
+        fwdHeaders.set('x-baci-edge-visitor-ip', ingressVisitorIp);
       }
       fwdHeaders.set('x-forwarded-host', url.hostname);
       const isBodyless =
@@ -231,6 +239,7 @@ export default {
     cleanHeaders.delete('authorization');
     cleanHeaders.delete('x-baci-edge-proxy');
     cleanHeaders.delete('x-baci-edge-proxy-token');
+    cleanHeaders.delete('x-baci-edge-visitor-ip');
     const workerReq = new Request(url.toString(), {
       method: request.method,
       headers: cleanHeaders,

@@ -1,5 +1,9 @@
 import {
+  DECLARED_ROOT_ASSET_RE,
+  FRAME_ERROR_ASSET_RE,
+  isOriginNextAssetPath,
   METADATA_ICON_PATTERN,
+  PUBLISHED_DECLARED_ASSET_RE,
   ROW4_COMMERCE_SEGMENTS,
   ROW6_API_METHODS,
   ROW7_CATEGORY_HUB_SEGMENTS,
@@ -116,12 +120,6 @@ function isRow8StorefrontPath(segments: readonly string[]): boolean {
   if (segments.length === 1 || segments.length === 2) return true;
   return ROW8_MULTI_SEGMENT_PREFIXES.has(first);
 }
-
-const FRAME_ERROR_ASSET_RE =
-  /^\/_baci\/assets\/frame-error\.[a-f0-9]{12}\.js$/i;
-const DECLARED_ROOT_ASSET_RE = /^\/assets\/([a-z0-9-]{1,80})$/;
-const PUBLISHED_DECLARED_ASSET_RE =
-  /^\/published\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/([a-f0-9]{64})\/assets\/([a-z0-9-]{1,80})$/i;
 
 function classifyGovernedBridgeOrAsset(
   normPath: string,
@@ -268,7 +266,12 @@ export function classifyDispatchWaterfall(input: {
         };
   }
 
-  // Row 7: Blog, legal, and comparison/brand authority hubs
+  // Row 7: Next.js static chunks/images needed by unclaimed origin fallback pages + blog/legal/authority hubs
+  if (isOriginNextAssetPath(normPath)) {
+    return isReadMethod
+      ? { row: 7, action: 'proxy-origin' }
+      : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
+  }
   if (isRow7AuthorityOrContentPath(segments)) {
     if (!isReadMethod) {
       return { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };

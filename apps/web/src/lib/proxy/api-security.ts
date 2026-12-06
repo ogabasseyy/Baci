@@ -14,6 +14,7 @@ import {
   isAllowedEdgeCartOriginShape,
 } from '@/lib/proxy/edge-cart-origin';
 import { decorateEdgeCartRateLimitResponse } from '@/lib/proxy/edge-cart-rate-limit-cors';
+import { isAllowedVerifiedEdgeProxiedOrigin } from '@/lib/proxy/edge-proxied-origin';
 import {
   getSlugForOriginCustomDomain,
   isLocalhost,
@@ -169,7 +170,8 @@ export async function runApiSecurityStage(
     originHostname.endsWith(`.${normalizedRoot}`) ||
     isLocalhost(originHostname) ||
     isVercelPreview(originHostname) ||
-    isAllowedEdgeCartOriginShape(origin, apiSecurityPathname);
+    isAllowedEdgeCartOriginShape(origin, apiSecurityPathname) ||
+    isAllowedVerifiedEdgeProxiedOrigin(request, origin, apiSecurityPathname);
   if (isAllowed) return null;
   const customSlug = await getSlugForOriginCustomDomain(originHostname);
   if (customSlug) {
@@ -231,7 +233,8 @@ function checkKnownBadOrigin(
     originHostname.endsWith(`.${normalizedRoot}`) ||
     isLocalhost(originHostname) ||
     isVercelPreview(originHostname) ||
-    isAllowedEdgeCartOriginShape(origin, pathname);
+    isAllowedEdgeCartOriginShape(origin, pathname) ||
+    isAllowedVerifiedEdgeProxiedOrigin(request, origin, pathname);
   if (isAllowed) return null;
   return isRecentlyUnmappedCustomDomain(originHostname)
     ? NextResponse.json(

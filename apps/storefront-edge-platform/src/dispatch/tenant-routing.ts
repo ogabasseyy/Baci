@@ -208,8 +208,5 @@ export function verifyDescriptorMatchesHost(
     }
     return desc.merchantSlug === lookup.slug ? desc : null;
   }
-  if (desc.customDomain && desc.customDomain !== lookup.hostname) {
-    return null;
-  }
-  return desc;
+  return desc.customDomain === lookup.hostname ? desc : null;
 }

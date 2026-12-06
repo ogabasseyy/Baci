@@ -22,6 +22,7 @@ describe('csp-policy and unconditional header sanitization', () => {
       },
     });
     expect(csp).toContain("script-src 'self' https://www.googletagmanager.com");
+    expect(csp).toContain("connect-src 'self' https://api.usebaci.com");
     expect(csp).not.toContain('evil.example.com');
     expect(csp).not.toContain('/gtag/js');
     expect(csp).toContain("worker-src 'none'");

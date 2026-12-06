@@ -100,6 +100,24 @@ describe('provisionStorefrontEdgeResources', () => {
         fetchImpl: mockFetch as typeof fetch,
       })
     ).rejects.toThrow(/WFP_SUBSCRIPTION_REQUIRED/);
+
+    // Also maps code 10121 if returned during the initial R2 bucket check
+    const bucket10121Fetch = vi.fn(async () =>
+      Response.json(
+        {
+          success: false,
+          errors: [{ code: 10121, message: 'Subscription required' }],
+        },
+        { status: 403 }
+      )
+    );
+    await expect(
+      provisionStorefrontEdgeResources({
+        accountId: ACCOUNT_ID,
+        apiToken: 'cf-test-token',
+        fetchImpl: bucket10121Fetch as typeof fetch,
+      })
+    ).rejects.toThrow(/WFP_SUBSCRIPTION_REQUIRED/);
   });
 
   it('treats HTTP 409 namespace creation conflict as idempotent exists', async () => {

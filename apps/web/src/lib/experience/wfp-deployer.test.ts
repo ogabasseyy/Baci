@@ -94,6 +94,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     });
 
     expect(deployed.namespace).toBe('baci-storefront-prod');
+    expect(deployed.scriptName).toMatch(/^sf_[a-f0-9]{12}_[a-f0-9]{32}$/);
     expect(capturedAuth).toBe('Bearer prod-ns-placeholder');
     expect(capturedUrl).toContain(
       '/workers/dispatch/namespaces/baci-storefront-prod/scripts/sf_'

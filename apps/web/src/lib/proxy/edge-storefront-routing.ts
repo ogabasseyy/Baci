@@ -1,7 +1,7 @@
-import { timingSafeEqual } from 'node:crypto';
 import { type NextRequest, NextResponse } from 'next/server';
 import { SingleFlight } from '@/lib/single-flight';
 import { createPublicClient } from '@/lib/supabase/public';
+import { hasVerifiedEdgeProxyToken } from './edge-proxy-auth';
 
 export interface EdgeStorefrontRoutingState {
   edgeEnabled: boolean;
@@ -22,7 +22,7 @@ const ISOLATED_STORE_ROOT =
   process.env.NEXT_PUBLIC_ISOLATED_STORE_DOMAIN || 'mybaci.store';
 
 // Must match Dispatch Worker ROW4_COMMERCE_SEGMENTS so platform-delegated routes never 307-loop.
-const EDGE_DELEGATED_PLATFORM_SEGMENTS = new Set([
+export const EDGE_DELEGATED_PLATFORM_SEGMENTS: ReadonlySet<string> = new Set([
   'checkout',
   'order-success',
   'track-order',
@@ -39,6 +39,7 @@ const EDGE_DELEGATED_PLATFORM_SEGMENTS = new Set([
   'repair',
   'repairs',
   'reviews',
+  'santa-savings',
   'swap',
   'unlock-orders',
   'storefront',
@@ -142,15 +143,6 @@ export async function getEdgeStorefrontRoutingForSlug(
       );
     }
   });
-}
-
-function hasVerifiedEdgeProxyToken(request: NextRequest): boolean {
-  const secret = process.env.STOREFRONT_EDGE_PROXY_SECRET?.trim() ?? '';
-  if (secret.length < 32) return false;
-  const provided = request.headers.get('x-baci-edge-proxy-token') ?? '';
-  const a = Buffer.from(provided, 'utf8');
-  const b = Buffer.from(secret, 'utf8');
-  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export function buildReversibleEdgeStorefrontRedirect(options: {

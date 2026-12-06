@@ -15,6 +15,7 @@ export const ROW4_COMMERCE_SEGMENTS = new Set([
   'repair',
   'repairs',
   'reviews',
+  'santa-savings',
   'swap',
   'unlock-orders',
   'storefront',
@@ -55,3 +56,18 @@ export const ROW8_MULTI_SEGMENT_PREFIXES = new Set([
 
 export const METADATA_ICON_PATTERN =
   /^\/(?:icon|apple-icon|apple-touch-icon|apple-touch-icon-precomposed)(?:\d+)?(?:-\d+x\d+)?(?:\.(?:ico|png|svg|jpg|jpeg|webp|avif))?$/i;
+
+export const FRAME_ERROR_ASSET_RE =
+  /^\/_baci\/assets\/frame-error\.[a-f0-9]{12}\.js$/i;
+export const DECLARED_ROOT_ASSET_RE = /^\/assets\/([a-z0-9-]{1,80})$/;
+export const PUBLISHED_DECLARED_ASSET_RE =
+  /^\/published\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/([a-f0-9]{64})\/assets\/([a-z0-9-]{1,80})$/i;
+
+export function isOriginNextAssetPath(normPath: string): boolean {
+  if (normPath.includes('..') || /%2e/i.test(normPath)) return false;
+  return (
+    normPath === '/_next/image' ||
+    (normPath.startsWith('/_next/static/') &&
+      normPath.length > '/_next/static/'.length)
+  );
+}

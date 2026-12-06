@@ -77,6 +77,11 @@ export async function provisionStorefrontEdgeResources(options: {
     if (res.ok && parsed.success) return true;
     const firstErr = parsed.errors?.[0];
     if (res.status === 404 && firstErr?.code === 10006) return false;
+    if (firstErr?.code === 10121) {
+      throw new Error(
+        `[WFP_SUBSCRIPTION_REQUIRED] Enable Workers for Platforms on account ${accountId}: https://dash.cloudflare.com/${accountId}/workers-for-platforms`
+      );
+    }
     throw new Error(
       `Cloudflare API GET ${bucketPath} failed (${res.status}): ${firstErr?.message ?? 'unknown error'}`
     );

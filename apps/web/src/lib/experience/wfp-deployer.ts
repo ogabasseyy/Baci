@@ -76,7 +76,7 @@ export function deriveWfpScriptName(
   buildDigest: string
 ): string {
   const cleanMerchant = merchantId.replace(/-/g, '').toLowerCase().slice(0, 12);
-  const cleanDigest = buildDigest.toLowerCase().slice(0, 16);
+  const cleanDigest = buildDigest.toLowerCase().slice(0, 32);
   const name = `sf_${cleanMerchant}_${cleanDigest}`;
   if (!/^[a-z0-9_][a-z0-9-_]{0,62}$/.test(name)) {
     throw new Error('WFP_INVALID_SCRIPT_NAME');

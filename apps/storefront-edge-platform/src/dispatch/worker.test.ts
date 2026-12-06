@@ -26,6 +26,7 @@ async function bundleDispatchHarness(): Promise<string> {
                 cookie: req.headers.get('cookie'),
                 auth: req.headers.get('authorization'),
                 proxyToken: req.headers.get('x-baci-edge-proxy-token'),
+                edgeVisitorIp: req.headers.get('x-baci-edge-visitor-ip'),
               },
               {
                 status: 200,
@@ -149,7 +150,6 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'https://orbit-gadgets.mybaci.store/__test_seed_r2'
       );
       expect(seedRes.status).toBe(200);
-
       // Row 1: Service Worker tombstone
       const swRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/sw.js'
@@ -157,7 +157,6 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(swRes.status).toBe(200);
       expect(swRes.headers.get('cache-control')).toBe('no-store');
       expect(await swRes.text()).toContain('self.registration.unregister()');
-
       // Row 2: Digest-addressed R2 static asset is immutable; digestless alias revalidates
       const assetRes = await mf.dispatchFetch(
         `https://orbit-gadgets.mybaci.store/_baci/assets/${DIGEST}/client.js`
@@ -167,7 +166,6 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'public, max-age=31536000, immutable'
       );
       expect(await assetRes.text()).toBe('console.log("hydrated");');
-
       const aliasAssetRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/_baci/assets/client.js'
       );
@@ -175,7 +173,6 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(aliasAssetRes.headers.get('cache-control')).toBe(
         'public, max-age=0, must-revalidate'
       );
-
       // Row 4: /checkout -> 307 to <slug>.usebaci.com + 7-day Clear-Site-Data
       const checkoutRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/checkout?step=shipping',
@@ -258,6 +255,8 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
           headers: {
             cookie: 'session=secret',
             authorization: 'Bearer caller-token',
+            'cf-connecting-ip': '203.0.113.42',
+            'x-baci-edge-visitor-ip': '198.51.100.99',
           },
         }
       );
@@ -271,6 +270,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         cookie: string | null;
         auth: string | null;
         proxyToken: string | null;
+        edgeVisitorIp: string | null;
       };
       expect(blogJson).toEqual({
         proxiedUrl: 'https://orbit-gadgets.usebaci.com/blog/iphone-17',
@@ -279,6 +279,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         cookie: null,
         auth: null,
         proxyToken: 's'.repeat(32),
+        edgeVisitorIp: '203.0.113.42',
       });
 
       // Row 6 POST proxy-origin forwards bounded body cleanly in workerd without duplex error

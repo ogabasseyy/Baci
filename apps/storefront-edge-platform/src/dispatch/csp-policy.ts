@@ -82,6 +82,7 @@ export function buildEdgeStorefrontCsp(options: {
   const reqOriginCatalog = `${new URL(options.requestOrigin).origin}/_baci/catalog`;
   const connectSrc = Array.from(
     new Set([
+      "'self'",
       `https://api.${options.platformRootDomain}`,
       isolatedCatalog,
       reqOriginCatalog,
@@ -103,6 +104,9 @@ export function buildEdgeStorefrontCsp(options: {
     ])
   ).join(' ');
 
+  // style-src 'unsafe-inline' is intentionally aligned with @baci/storefront-compiler
+  // (apps/storefront-compiler/src/compiler/csp-header.ts) so merchant CSS custom-property
+  // tokens (var(--theme-primary), etc.) render safely while script-src/worker-src stay locked.
   return [
     "default-src 'none'",
     `script-src ${scriptSrc}`,

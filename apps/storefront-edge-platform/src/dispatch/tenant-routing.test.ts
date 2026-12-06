@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseIncomingStorefrontHost,
   validateTenantEdgeDescriptor,
+  verifyDescriptorMatchesHost,
 } from './tenant-routing';
 
 const DOMAINS = {
@@ -51,6 +52,22 @@ describe('tenant-routing', () => {
     });
     expect(valid?.merchantSlug).toBe('orbit-gadgets');
     expect(typeof valid?.edgeSwitchedAtMs).toBe('number');
+    // Custom-domain lookup requires explicit customDomain match (rejects null)
+    expect(
+      verifyDescriptorMatchesHost(valid, {
+        hostKind: 'custom-domain',
+        hostname: 'orbit.example',
+      })
+    ).toBeNull();
+    expect(
+      verifyDescriptorMatchesHost(
+        {
+          ...(valid as NonNullable<typeof valid>),
+          customDomain: 'orbit.example',
+        },
+        { hostKind: 'custom-domain', hostname: 'orbit.example' }
+      )?.customDomain
+    ).toBe('orbit.example');
 
     expect(
       validateTenantEdgeDescriptor({

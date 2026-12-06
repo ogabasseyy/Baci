@@ -87,7 +87,11 @@ export default {
   ): Promise<Response> {
     const method = request.method.toUpperCase();
     const trustedMerchantId = env.merchantId?.trim() ?? '';
-    if (!isValidTenantUuid(trustedMerchantId)) {
+    const trustedMerchantSlug = env.merchantSlug?.trim() ?? '';
+    if (
+      !isValidTenantUuid(trustedMerchantId) ||
+      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(trustedMerchantSlug)
+    ) {
       return jsonResponse(method, { error: 'Invalid tenant binding' }, 500);
     }
 

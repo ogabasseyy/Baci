@@ -6,8 +6,10 @@ vi.mock('@/lib/supabase/public', () => ({
 }));
 
 import { createPublicClient } from '@/lib/supabase/public';
+import { ROW4_COMMERCE_SEGMENTS } from '../../../../storefront-edge-platform/src/dispatch/waterfall-patterns';
 import {
   buildReversibleEdgeStorefrontRedirect,
+  EDGE_DELEGATED_PLATFORM_SEGMENTS,
   getEdgeStorefrontRoutingForSlug,
   resetEdgeStorefrontRoutingCacheForTests,
 } from './edge-storefront-routing';
@@ -98,8 +100,16 @@ describe('edge-storefront-routing', () => {
         isMachineOrSitemapPath: false,
       })
     ).toBeNull();
-    // Edge-delegated Row 4 utility/commerce paths (/quiz, /repairs, /imei-check) never loop back to edge
-    for (const utilityPath of ['/quiz/live', '/repairs', '/imei-check']) {
+    // Edge-delegated Row 4 utility/commerce paths (/quiz, /repairs, /imei-check, /santa-savings) never loop back to edge
+    expect([...EDGE_DELEGATED_PLATFORM_SEGMENTS].sort()).toEqual(
+      [...ROW4_COMMERCE_SEGMENTS].sort()
+    );
+    for (const utilityPath of [
+      '/quiz/live',
+      '/repairs',
+      '/imei-check',
+      '/santa-savings',
+    ]) {
       const utilReq = new NextRequest(
         `https://orbit.usebaci.com${utilityPath}`
       );

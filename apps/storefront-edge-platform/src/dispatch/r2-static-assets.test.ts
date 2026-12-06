@@ -35,12 +35,22 @@ describe('r2-static-assets', () => {
       },
       async get(key: string) {
         seenKeys.push(`GET:${key}`);
-        return key.endsWith('/client.a1b2c3d4e5f6.js')
-          ? {
-              body: 'console.log(1)',
-              httpMetadata: { contentType: 'application/javascript' },
-            }
-          : null;
+        if (key.endsWith('/client.a1b2c3d4e5f6.js')) {
+          return {
+            body: 'console.log(1)',
+            httpMetadata: { contentType: 'application/javascript' },
+          };
+        }
+        if (
+          key ===
+          `releases/${TENANT.merchantId}/${'b'.repeat(64)}/assets/declared/hero`
+        ) {
+          return {
+            body: 'superseded-release-image',
+            httpMetadata: { contentType: 'image/webp' },
+          };
+        }
+        return null;
       },
     };
 
@@ -73,7 +83,21 @@ describe('r2-static-assets', () => {
     expect(headPreview.headers.get('cache-control')).toBe('private, no-store');
     expect(headPreview.headers.get('x-robots-tag')).toBe('noindex, nofollow');
 
-    // Mismatched expectedSlug, wrong digest, and missing object all fail closed with 404
+    // Explicitly 64-hex versioned asset from a superseded production release remains 200 immutable for the same tenant
+    const supersededProd = await serveR2StaticAsset(
+      bucket,
+      TENANT,
+      `${'b'.repeat(64)}/declared/hero`,
+      'orbit-gadgets',
+      'GET',
+      false
+    );
+    expect(supersededProd.status).toBe(200);
+    expect(supersededProd.headers.get('cache-control')).toBe(
+      'public, max-age=31536000, immutable'
+    );
+
+    // Mismatched expectedSlug, preview build-digest mismatch, and missing object all fail closed with 404
     expect(
       (
         await serveR2StaticAsset(
@@ -92,6 +116,18 @@ describe('r2-static-assets', () => {
           bucket,
           TENANT,
           `${'b'.repeat(64)}/declared/hero`,
+          'orbit-gadgets',
+          'GET',
+          true
+        )
+      ).status
+    ).toBe(404);
+    expect(
+      (
+        await serveR2StaticAsset(
+          bucket,
+          TENANT,
+          `${'c'.repeat(64)}/declared/hero`,
           'orbit-gadgets',
           'GET',
           false

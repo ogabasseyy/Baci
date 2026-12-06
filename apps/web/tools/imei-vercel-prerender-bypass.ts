@@ -4,6 +4,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { IMEI_DOCUMENT_CACHE_POLICY } from '../src/config/imei-document-cache-policy';
+import { OGABASSEY_UTILITY_DOCUMENT_CACHE_POLICY } from '../src/config/ogabassey-utility-document-cache-policy';
+
+const PRERENDER_BYPASS_POLICIES = [
+  IMEI_DOCUMENT_CACHE_POLICY,
+  OGABASSEY_UTILITY_DOCUMENT_CACHE_POLICY,
+] as const;
 
 // Target browser sign-ins, which use lowercase Supabase cookie names and
 // numeric chunks. The origin still handles its wider set of auth hints.
@@ -52,19 +58,20 @@ function withSessionBypass(config: Record<string, unknown>, path: string) {
 }
 
 export function configureImeiVercelPrerenderBypass(outputDir: string) {
-  const { hostname, paths } = IMEI_DOCUMENT_CACHE_POLICY;
   // Target the HTML documents. Flight and segment prerenders have separate
   // cache keys and are already outside Cloudflare's document cache policy.
-  const configs = [...paths].map((path) => {
-    const configPath = join(
-      outputDir,
-      'functions',
-      hostname,
-      `${path.slice(1)}.prerender-config.json`
-    );
-    const config = JSON.parse(readFileSync(configPath, 'utf8'));
-    return [configPath, withSessionBypass(config, path)] as const;
-  });
+  const configs = PRERENDER_BYPASS_POLICIES.flatMap(({ hostname, paths }) =>
+    [...paths].map((path) => {
+      const configPath = join(
+        outputDir,
+        'functions',
+        hostname,
+        `${path.slice(1)}.prerender-config.json`
+      );
+      const config = JSON.parse(readFileSync(configPath, 'utf8'));
+      return [configPath, withSessionBypass(config, path)] as const;
+    })
+  );
   for (const [configPath, config] of configs) {
     const staged = `${configPath}.staged-${process.pid}`;
     try {
@@ -82,13 +89,28 @@ export function configureImeiVercelPrerenderBypass(outputDir: string) {
 }
 
 export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
-  const { hostname, paths } = IMEI_DOCUMENT_CACHE_POLICY;
   const documentHeaders = {
     accept: 'text/html',
     'sec-fetch-dest': 'document',
     'sec-fetch-mode': 'navigate',
   };
-  for (const path of paths) {
+  const targets = [
+    ...[...IMEI_DOCUMENT_CACHE_POLICY.paths].map((path) => ({
+      hostname: IMEI_DOCUMENT_CACHE_POLICY.hostname,
+      path,
+      requireCloudflareHit: true,
+    })),
+    ...[...OGABASSEY_UTILITY_DOCUMENT_CACHE_POLICY.paths].map((path) => ({
+      hostname: OGABASSEY_UTILITY_DOCUMENT_CACHE_POLICY.hostname,
+      path,
+      // Live Cloudflare edge caching for /swap and /repairs is gated behind a
+      // separate Cloudflare ruleset rollout; still verify anonymous headers and
+      // signed-in Vercel BYPASS after warming the anonymous prerender cache.
+      requireCloudflareHit: false,
+    })),
+  ];
+
+  for (const { hostname, path, requireCloudflareHit } of targets) {
     const read = async (headers: Record<string, string>) => {
       const response = await fetchDocument(`https://${hostname}${path}`, {
         headers,
@@ -102,16 +124,30 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
       return response.headers;
     };
 
-    let cloudflare: string | null = null;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      if (attempt > 0) await delay(2_000 * attempt);
-      cloudflare = (await read(documentHeaders)).get('cf-cache-status');
-      if (cloudflare === 'HIT') break;
-    }
-    if (cloudflare !== 'HIT') {
-      throw new Error(
-        `${path}: anonymous Cloudflare ${cloudflare}, expected HIT`
-      );
+    let anonymousHeaders: Headers;
+    if (requireCloudflareHit) {
+      let cloudflare: string | null = null;
+      let latestHeaders: Headers | null = null;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (attempt > 0) await delay(2_000 * attempt);
+        latestHeaders = await read(documentHeaders);
+        cloudflare = latestHeaders.get('cf-cache-status');
+        if (cloudflare === 'HIT') break;
+      }
+      if (!latestHeaders || cloudflare !== 'HIT') {
+        throw new Error(
+          `${path}: anonymous Cloudflare ${cloudflare}, expected HIT`
+        );
+      }
+      anonymousHeaders = latestHeaders;
+    } else {
+      anonymousHeaders = await read(documentHeaders);
+      const cdnCacheControl = anonymousHeaders.get('cdn-cache-control');
+      if (cdnCacheControl !== 'max-age=270, stale-while-revalidate=30') {
+        throw new Error(
+          `${path}: anonymous CDN-Cache-Control ${cdnCacheControl}, expected max-age=270, stale-while-revalidate=30`
+        );
+      }
     }
 
     const sessionHeaders = {
@@ -144,7 +180,7 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
       );
     }
     console.log(
-      `${path}: anonymous Cloudflare HIT; session Cloudflare ${signedCloudflare}, Vercel BYPASS`
+      `${path}: anonymous Cloudflare ${anonymousHeaders.get('cf-cache-status')}; session Cloudflare ${signedCloudflare}, Vercel BYPASS`
     );
   }
 }

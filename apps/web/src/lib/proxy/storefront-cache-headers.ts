@@ -175,23 +175,12 @@ export function applyResponseCacheHeaders({
       OGABASSEY_UTILITY_DOCUMENT_CACHE_POLICY.routerHeaders
     );
     let cacheKind: StorefrontDocumentCacheKind = 'non-cacheable';
-    let publicationCacheTag: string | null = null;
     if (cacheable) {
-      if (isMetadataBlockingBot) {
-        cacheKind = 'metadata-blocking-bot';
-      } else {
-        cacheKind = 'cacheable-self-healing';
-        publicationCacheTag = getStorefrontPublicationResponseCacheTag(
-          pathname,
-          hostname
-        );
-      }
+      cacheKind = isMetadataBlockingBot
+        ? 'metadata-blocking-bot'
+        : 'cacheable-utility-document';
     }
-    applyStorefrontDocumentCacheHeaders(
-      response,
-      cacheKind,
-      publicationCacheTag
-    );
+    applyStorefrontDocumentCacheHeaders(response, cacheKind, null);
     if (hasAuthSessionHint) {
       appendVaryHeader(response, 'Cookie');
     }

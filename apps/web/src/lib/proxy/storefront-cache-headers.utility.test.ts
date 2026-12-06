@@ -18,7 +18,7 @@ describe('Ogabassey utility document cache (/swap, /repairs)', () => {
   it.each([
     '/swap',
     '/repairs',
-  ])('caches anonymous human document HTML for %s with publication tag', (path) => {
+  ])('keeps anonymous human document HTML for %s private on Vercel while exposing downstream CDN freshness', (path) => {
     const headers = getCacheHeaders(`https://ogabassey.com${path}`, {
       'sec-fetch-dest': 'document',
     });
@@ -27,12 +27,10 @@ describe('Ogabassey utility document cache (/swap, /repairs)', () => {
       'public, max-age=0, must-revalidate'
     );
     expect(headers.get('CDN-Cache-Control')).toBe(
-      'max-age=300, stale-while-revalidate=86400, stale-if-error=86400'
+      'max-age=270, stale-while-revalidate=30'
     );
-    expect(headers.get('Vercel-CDN-Cache-Control')).toBe(
-      'max-age=300, stale-while-revalidate=86400'
-    );
-    expect(headers.get('Vercel-Cache-Tag')).toBe('ph:ogabassey.com');
+    expect(headers.get('Vercel-CDN-Cache-Control')).toBe('private, no-store');
+    expect(headers.get('Vercel-Cache-Tag')).toBeNull();
     expect(headers.get('Vary')).toBeNull();
   });
 

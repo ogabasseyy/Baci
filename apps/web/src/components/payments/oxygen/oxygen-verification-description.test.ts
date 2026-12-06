@@ -30,6 +30,9 @@ it('keeps checking and review descriptions when bank linking is not pending', ()
   expect(oxygenVerificationDescription({ ...base, checking: true })).toBe(
     'We’re checking your available payment options with Oxygen.'
   );
+  expect(oxygenVerificationDescription({ ...base })).toBe(
+    'We’re checking your available payment options with Oxygen.'
+  );
   expect(oxygenVerificationDescription({ ...base, review: true })).toBe(
     'Oxygen is still processing your check. Your details are saved, and you can check again when you’re ready.'
   );

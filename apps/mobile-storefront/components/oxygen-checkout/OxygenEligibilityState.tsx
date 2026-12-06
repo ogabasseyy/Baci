@@ -13,6 +13,7 @@ export function OxygenEligibilityState({
   eligible,
   failureReason,
   progress,
+  identityComplete = true,
   bankStatus,
   delayed,
   disabled,
@@ -24,6 +25,7 @@ export function OxygenEligibilityState({
   eligible?: boolean;
   failureReason?: OxygenRuntimeSnapshot['state']['eligibilityFailureReason'];
   progress?: OxygenRuntimeSnapshot['state']['eligibilityProgress'];
+  identityComplete?: boolean;
   bankStatus?: NonNullable<
     OxygenRuntimeSnapshot['state']['kyc']
   >['bank_status'];
@@ -38,7 +40,11 @@ export function OxygenEligibilityState({
       ? oxygenEligibilityProgressLabels[progress]
       : undefined;
   const bankLinkingPending =
-    status === 'pending' && !progress && bankStatus === 'NOT_DONE' && !eligible;
+    identityComplete &&
+    status === 'pending' &&
+    !progress &&
+    bankStatus === 'NOT_DONE' &&
+    !eligible;
   if (disabled || (status === 'pending' && !delayed)) {
     return (
       <OxygenVerificationProgress

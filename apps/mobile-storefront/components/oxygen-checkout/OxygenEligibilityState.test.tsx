@@ -133,3 +133,20 @@ it('preserves specific eligibilityProgress copy even when bankStatus is NOT_DONE
   ).toBeTruthy();
   expect(screen.queryByText(/spam or junk/i)).toBeNull();
 });
+
+it('hides bank-linking email guidance when identity prerequisites are not complete', () => {
+  render(
+    <OxygenEligibilityState
+      status="pending"
+      identityComplete={false}
+      bankStatus="NOT_DONE"
+      delayed={false}
+      disabled={false}
+      hasError={false}
+      onRetry={jest.fn()}
+      onViewOrders={jest.fn()}
+    />
+  );
+  expect(screen.getByText('Checking your payment options')).toBeTruthy();
+  expect(screen.queryByText('Check your email from Oxygen')).toBeNull();
+});

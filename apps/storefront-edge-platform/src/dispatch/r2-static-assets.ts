@@ -25,6 +25,7 @@ export function terminalResponse(
   const headers = new Headers({
     'content-type': 'text/plain; charset=utf-8',
     'cache-control': 'no-store',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
     'x-content-type-options': 'nosniff',
   });
   if (allow) headers.set('allow', allow);

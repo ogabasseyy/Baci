@@ -2,6 +2,12 @@
   "name": "baci-storefront-dispatch",
   "main": "src/dispatch/worker.ts",
   "compatibility_date": "2026-07-29",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "*.mybaci.store/*", "zone_name": "mybaci.store" },
+    { "pattern": "*/*", "zone_name": "mybaci.store" },
+    { "pattern": "*.baci-preview.com/*", "zone_name": "baci-preview.com" }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
@@ -38,7 +44,6 @@
     "BACI_ORIGIN_URL": "https://usebaci.com",
     "BACI_PLATFORM_ROOT_DOMAIN": "usebaci.com",
     "BACI_ISOLATED_STORE_DOMAIN": "mybaci.store",
-    "BACI_PREVIEW_DOMAIN": "baci-preview.com",
-    "SUPABASE_URL": "https://placeholder.supabase.co"
+    "BACI_PREVIEW_DOMAIN": "baci-preview.com"
   }
 }

@@ -61,11 +61,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          STOREFRONT_EDGE_PROXY_SECRET: ${{ secrets.STOREFRONT_EDGE_PROXY_SECRET }}
         run: |
-          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_ANON_KEY}" ]; then
-            echo "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY in production-storefront-edge environment" >&2
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_ANON_KEY}" ] || [ "${#STOREFRONT_EDGE_PROXY_SECRET}" -lt 32 ]; then
+            echo "Missing NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, or >=32-char STOREFRONT_EDGE_PROXY_SECRET in production-storefront-edge environment" >&2
             exit 1
           fi
           pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.outbound.jsonc --var "SUPABASE_URL:${SUPABASE_URL}"
           printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.outbound.jsonc
-          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.dispatch.jsonc --var "SUPABASE_URL:${SUPABASE_URL}"
+          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.dispatch.jsonc
+          printf '%s' "${STOREFRONT_EDGE_PROXY_SECRET}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put EDGE_PROXY_SHARED_SECRET --config wrangler.dispatch.jsonc

@@ -173,13 +173,14 @@ export async function deployStorefrontWorkerToWfp(
     );
     if (input.declaredAssets) {
       for (const item of input.declaredAssets) {
-        if (/^[a-z0-9-]{1,80}$/.test(item.assetId)) {
-          await input.uploadReleaseAsset(
-            `releases/${input.merchantId}/${verified.buildDigest}/assets/declared/${item.assetId}`,
-            item.bytes,
-            item.contentType
-          );
+        if (!/^[a-z0-9-]{1,80}$/.test(item.assetId)) {
+          throw new Error('WFP_INVALID_ASSET_ID');
         }
+        await input.uploadReleaseAsset(
+          `releases/${input.merchantId}/${verified.buildDigest}/assets/declared/${item.assetId}`,
+          item.bytes,
+          item.contentType
+        );
       }
     }
   }
@@ -213,7 +214,7 @@ export async function deployStorefrontWorkerToWfp(
         : 'storefront_worker_preview_deploy';
 
   if (!cfRes.ok) {
-    await input.supabase.from('audit_logs').insert({
+    const failAudit = await input.supabase.from('audit_logs').insert({
       user_id: input.actorUserId,
       merchant_id: input.merchantId,
       action: auditAction,
@@ -227,6 +228,9 @@ export async function deployStorefrontWorkerToWfp(
       status: 'failure',
       error_message: `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
     });
+    if (failAudit.error) {
+      throw new Error(`WFP_UPLOAD_AND_AUDIT_FAILED_${cfRes.status}`);
+    }
     throw new Error(`WFP_UPLOAD_FAILED_${cfRes.status}`);
   }
 

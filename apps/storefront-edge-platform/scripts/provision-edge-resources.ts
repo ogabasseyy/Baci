@@ -5,6 +5,11 @@ export const BACI_WFP_NAMESPACES = [
 
 export const BACI_RELEASES_R2_BUCKET = 'baci-storefront-releases';
 
+export const BACI_REQUIRED_EDGE_ZONES = [
+  'mybaci.store',
+  'baci-preview.com',
+] as const;
+
 export interface ProvisionCloudflareResult {
   accountId: string;
   r2Bucket: 'exists' | 'created';
@@ -12,6 +17,7 @@ export interface ProvisionCloudflareResult {
     (typeof BACI_WFP_NAMESPACES)[number],
     'exists' | 'created'
   >;
+  verifiedZones: readonly string[];
 }
 
 interface CfEnvelope<T> {
@@ -134,9 +140,27 @@ export async function provisionStorefrontEdgeResources(options: {
     }
   }
 
+  const verifiedZones: string[] = [];
+  for (const zoneName of BACI_REQUIRED_EDGE_ZONES) {
+    const zones = await cfRequest<Array<{ name?: string; status?: string }>>(
+      'GET',
+      `/zones?account.id=${accountId}&name=${encodeURIComponent(zoneName)}&status=active`
+    );
+    const active = (zones ?? []).some(
+      (z) => z.name === zoneName && z.status === 'active'
+    );
+    if (!active) {
+      throw new Error(
+        `[EDGE_ZONES_REQUIRED] Active Cloudflare zone "${zoneName}" is required on account ${accountId} before attaching baci-storefront-dispatch routes`
+      );
+    }
+    verifiedZones.push(zoneName);
+  }
+
   return {
     accountId,
     r2Bucket: hasBucket ? 'exists' : 'created',
     namespaces,
+    verifiedZones,
   };
 }

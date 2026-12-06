@@ -59,6 +59,7 @@ export function buildEdgeStorefrontCsp(options: {
   isolatedStoreDomain: string;
   requestOrigin: string;
   cspAllowlist?: EdgeCspAllowlist;
+  frameAncestorOrigins?: readonly string[];
 }): string {
   const scriptAllowed = filterVettedOrigins(
     options.cspAllowlist?.scriptOrigins,
@@ -88,6 +89,20 @@ export function buildEdgeStorefrontCsp(options: {
     ])
   ).join(' ');
 
+  const frameAncestors = Array.from(
+    new Set([
+      `https://${options.platformRootDomain}`,
+      ...(options.frameAncestorOrigins ?? []).flatMap((raw) => {
+        try {
+          const u = new URL(raw);
+          return u.protocol === 'https:' ? [u.origin.toLowerCase()] : [];
+        } catch {
+          return [];
+        }
+      }),
+    ])
+  ).join(' ');
+
   return [
     "default-src 'none'",
     `script-src ${scriptSrc}`,
@@ -96,7 +111,7 @@ export function buildEdgeStorefrontCsp(options: {
     "font-src 'self'",
     `connect-src ${connectSrc}`,
     `form-action 'self' https://*.${options.platformRootDomain}`,
-    `frame-ancestors https://${options.platformRootDomain}`,
+    `frame-ancestors ${frameAncestors}`,
     "worker-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",

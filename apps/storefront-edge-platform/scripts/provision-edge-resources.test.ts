@@ -40,6 +40,13 @@ describe('provisionStorefrontEdgeResources', () => {
             result: { namespace_name: body.name },
           });
         }
+        if (method === 'GET' && url.includes('/zones?')) {
+          const z = new URL(url).searchParams.get('name') ?? '';
+          return Response.json({
+            success: true,
+            result: [{ name: z, status: 'active' }],
+          });
+        }
         return Response.json({ success: false }, { status: 404 });
       }
     );
@@ -57,6 +64,7 @@ describe('provisionStorefrontEdgeResources', () => {
         'baci-storefront-preview': 'exists',
         'baci-storefront-prod': 'created',
       },
+      verifiedZones: ['mybaci.store', 'baci-preview.com'],
     });
     const nsPostCall = calls.find(
       (c) => c.method === 'POST' && c.url.endsWith('/workers/dispatch/namespaces')
@@ -107,6 +115,13 @@ describe('provisionStorefrontEdgeResources', () => {
         }
         if (method === 'GET' && url.endsWith('/workers/dispatch/namespaces')) {
           return Response.json({ success: true, result: [] });
+        }
+        if (method === 'GET' && url.includes('/zones?')) {
+          const z = new URL(url).searchParams.get('name') ?? '';
+          return Response.json({
+            success: true,
+            result: [{ name: z, status: 'active' }],
+          });
         }
         return Response.json(
           { success: false, errors: [{ code: 10026, message: 'already exists' }] },

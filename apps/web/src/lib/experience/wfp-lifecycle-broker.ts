@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { VerifiedWorkerRelease } from './verify-worker-release';
 import {
   deployStorefrontWorkerToWfp,
+  type WfpDeployRequest,
   type WfpDeployResult,
 } from './wfp-deployer';
 
@@ -34,6 +35,7 @@ export interface WfpLifecycleBrokerDeps {
     contentType: string
   ) => Promise<void>;
   getR2Object?: (key: string) => Promise<Uint8Array | null>;
+  deleteR2Object?: (key: string) => Promise<void>;
 }
 
 export interface WfpPreviewPromotionResult extends WfpDeployResult {
@@ -120,7 +122,6 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         { p_slug: merchantSlug }
       );
       if (error) {
-        if (r2Context) return r2Context;
         throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
       }
       const row = Array.isArray(data) ? data[0] : data;
@@ -152,6 +153,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       merchantSlug: string;
       release: VerifiedWorkerRelease;
       claimedRoutes: readonly string[];
+      declaredAssets?: WfpDeployRequest['declaredAssets'];
       supabase: SupabaseClient;
     }): Promise<WfpPreviewPromotionResult> {
       const deployed = await deployStorefrontWorkerToWfp({
@@ -167,6 +169,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         supabase: input.supabase,
         fetchImpl: deps.fetchImpl,
         uploadReleaseAsset: deps.putR2Object,
+        declaredAssets: input.declaredAssets,
       });
 
       const previewLabel = buildVersionedPreviewHostLabel(
@@ -205,6 +208,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       edgeSwitchedAt?: string | null;
       release: VerifiedWorkerRelease;
       claimedRoutes: readonly string[];
+      declaredAssets?: WfpDeployRequest['declaredAssets'];
       supabase: SupabaseClient;
     }): Promise<WfpProductionPromotionResult> {
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
@@ -225,9 +229,17 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         input.customDomain !== undefined
           ? input.customDomain?.trim().toLowerCase() || null
           : existingCtx.customDomain;
+      if (
+        existingCtx.customDomain &&
+        existingCtx.customDomain !== effectiveDomain &&
+        !deps.deleteR2Object
+      ) {
+        throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
+      }
       const effectiveSwitchedAt =
-        existingCtx.edgeSwitchedAt ??
-        normalizeIsoTimestamp(input.edgeSwitchedAt);
+        input.edgeSwitchedAt !== undefined
+          ? normalizeIsoTimestamp(input.edgeSwitchedAt)
+          : existingCtx.edgeSwitchedAt;
 
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
@@ -242,6 +254,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         supabase: input.supabase,
         fetchImpl: deps.fetchImpl,
         uploadReleaseAsset: deps.putR2Object,
+        declaredAssets: input.declaredAssets,
       });
 
       const descriptor: WfpTenantDescriptorPayload = {
@@ -258,6 +271,15 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const routingKeys = [slugKey];
       await writeJsonObject(slugKey, descriptor);
 
+      if (
+        existingCtx.customDomain &&
+        existingCtx.customDomain !== effectiveDomain &&
+        deps.deleteR2Object
+      ) {
+        await deps.deleteR2Object(
+          `routing/domains/${existingCtx.customDomain}.json`
+        );
+      }
       if (effectiveDomain) {
         const domainKey = `routing/domains/${effectiveDomain}.json`;
         await writeJsonObject(domainKey, descriptor);

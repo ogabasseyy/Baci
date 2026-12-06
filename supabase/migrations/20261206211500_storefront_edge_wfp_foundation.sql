@@ -36,22 +36,7 @@ CREATE TRIGGER trg_audit_logs_storefront_worker_append_only
   FOR EACH ROW
   EXECUTE FUNCTION public.prevent_storefront_worker_audit_log_mutation();
 
-CREATE OR REPLACE FUNCTION public.prevent_storefront_worker_audit_log_truncate()
-RETURNS trigger
-LANGUAGE plpgsql
-SET search_path TO ''
-AS $$
-BEGIN
-  RAISE EXCEPTION 'storefront_worker audit_logs records are append-only and cannot be truncated'
-    USING ERRCODE = '55000';
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_audit_logs_storefront_worker_no_truncate ON public.audit_logs;
-CREATE TRIGGER trg_audit_logs_storefront_worker_no_truncate
-  BEFORE TRUNCATE ON public.audit_logs
-  FOR EACH STATEMENT
-  EXECUTE FUNCTION public.prevent_storefront_worker_audit_log_truncate();
+REVOKE TRUNCATE ON TABLE public.audit_logs FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.resolve_storefront_edge_routing(
   p_slug text
@@ -99,6 +84,7 @@ AS $$
     FROM eligible_domains AS ed
     WHERE ed.is_primary
        OR ed.eligible_count = 1
+    ORDER BY ed.is_primary DESC, ed.domain ASC
     LIMIT 1
   )
   SELECT

@@ -160,6 +160,8 @@ export default {
           headers: {
             'content-type': 'application/javascript; charset=utf-8',
             'cache-control': 'no-store',
+            'content-security-policy':
+              "default-src 'none'; frame-ancestors 'none'",
             'x-content-type-options': 'nosniff',
           },
         }
@@ -182,6 +184,7 @@ export default {
       const headers = new Headers({
         location: dest,
         'cache-control': 'private, no-store',
+        'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
         'x-content-type-options': 'nosniff',
       });
       const nowMs = Date.now();

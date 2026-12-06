@@ -60,6 +60,9 @@ describe('createWfpExperienceBroker', () => {
         const val = r2Objects.get(key);
         return val !== undefined ? new TextEncoder().encode(val) : null;
       },
+      deleteR2Object: async (key) => {
+        r2Objects.delete(key);
+      },
     });
 
     const preview = await broker.deployPreviewBuild({
@@ -108,13 +111,46 @@ describe('createWfpExperienceBroker', () => {
     ]);
     const domainDescriptor = JSON.parse(
       r2Objects.get('routing/domains/orbit.example.json') ?? '{}'
-    ) as { claimedRoutes: string[] };
+    ) as { claimedRoutes: string[]; edgeSwitchedAt: string | null };
     expect(domainDescriptor.claimedRoutes).toEqual(['/']);
+    expect(domainDescriptor.edgeSwitchedAt).toBe('2026-12-06T00:00:00.000Z');
+
+    // Switching custom domain deletes the superseded domain descriptor and honors renewed edgeSwitchedAt
+    await broker.promoteConfirmedRelease({
+      action: 'publish',
+      actorUserId: ACTOR_ID,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      customDomain: 'orbit-next.example',
+      edgeSwitchedAt: '2026-12-15T00:00:00Z',
+      declaredAssets: [
+        {
+          assetId: 'hero-banner',
+          bytes: new Uint8Array([1, 2, 3]),
+          contentType: 'image/webp',
+        },
+      ],
+      release,
+      claimedRoutes: ['/'],
+      supabase: mockSupabase,
+    });
+    expect(r2Objects.has('routing/domains/orbit.example.json')).toBe(false);
+    expect(r2Objects.has('routing/domains/orbit-next.example.json')).toBe(true);
+    expect(
+      Array.from(r2Objects.keys()).some((k) =>
+        k.endsWith('/assets/declared/hero-banner')
+      )
+    ).toBe(true);
+    const nextDesc = JSON.parse(
+      r2Objects.get('routing/domains/orbit-next.example.json') ?? '{}'
+    ) as { edgeSwitchedAt: string | null };
+    expect(nextDesc.edgeSwitchedAt).toBe('2026-12-15T00:00:00.000Z');
 
     expect(auditActions).toEqual([
       'storefront_worker_preview_deploy',
       'storefront_worker_prod_deploy',
       'storefront_worker_rollback',
+      'storefront_worker_prod_deploy',
     ]);
 
     // Failed custom-domain lookup aborts rollback before mutating routing descriptors

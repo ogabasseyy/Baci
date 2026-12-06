@@ -153,10 +153,18 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
         ),
       /append-only/
     );
-    await assert.rejects(
-      () => f.pool.query(`TRUNCATE TABLE public.audit_logs`),
-      /append-only/
-    );
+    const anonTrunc = await f.pool.connect();
+    try {
+      await anonTrunc.query('BEGIN');
+      await anonTrunc.query('SET LOCAL ROLE authenticated');
+      await assert.rejects(
+        () => anonTrunc.query(`TRUNCATE TABLE public.audit_logs`),
+        /permission denied/
+      );
+      await anonTrunc.query('ROLLBACK');
+    } finally {
+      anonTrunc.release();
+    }
   } finally {
     await f.close();
   }

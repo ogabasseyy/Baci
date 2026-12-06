@@ -55,6 +55,9 @@ export function usePersistedAgentDraft<TResult>({
   const [result, setResult] = useState<TResult | null>(
     initialDraft.current.result ?? null
   );
+  const [hasFrozenSubmission, setHasFrozenSubmission] = useState<boolean>(
+    Boolean(initialDraft.current.submittedPayload)
+  );
 
   const submit = async (
     buildPayload: (
@@ -71,6 +74,7 @@ export function usePersistedAgentDraft<TResult>({
         submittedPayloadRef.current ??
         JSON.stringify(await buildPayload(idempotencyKeyRef.current));
       submittedPayloadRef.current = payloadBody;
+      setHasFrozenSubmission(true);
       saveAgentDraftState<TResult>(merchantId, draftKey, {
         idempotencyKey: idempotencyKeyRef.current,
         submittedPayload: payloadBody,
@@ -93,6 +97,7 @@ export function usePersistedAgentDraft<TResult>({
     } catch (err) {
       if (isDefinitiveClientRejection(err)) {
         submittedPayloadRef.current = undefined;
+        setHasFrozenSubmission(false);
         idempotencyKeyRef.current = Crypto.randomUUID();
         saveAgentDraftState<TResult>(merchantId, draftKey, {
           idempotencyKey: idempotencyKeyRef.current,
@@ -109,6 +114,7 @@ export function usePersistedAgentDraft<TResult>({
     errorMsg,
     setErrorMsg,
     result,
+    hasFrozenSubmission,
     submit,
   };
 }

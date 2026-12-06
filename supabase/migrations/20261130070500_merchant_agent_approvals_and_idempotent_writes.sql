@@ -2599,6 +2599,18 @@ BEGIN
       RAISE EXCEPTION 'product_not_owned' USING ERRCODE = '42501';
     END IF;
 
+    -- Fail closed on products with active condition-specific offers until the
+    -- assistant flow supports selecting condition offers and deducting their stock pool.
+    IF EXISTS (
+      SELECT 1
+      FROM public.product_offers AS po
+      WHERE po.product_id = v_prod.id
+        AND po.merchant_id = p_merchant_id
+        AND po.status = 'active'
+    ) THEN
+      RAISE EXCEPTION 'condition_offer_requires_manual_order_screen' USING ERRCODE = '22023';
+    END IF;
+
     IF v_stock_item.variant_id IS NOT NULL THEN
       SELECT pv.id, pv.stock_quantity, pv.inventory_tracking_policy
       INTO v_variant

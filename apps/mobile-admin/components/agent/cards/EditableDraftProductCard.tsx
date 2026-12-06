@@ -47,6 +47,7 @@ export function EditableDraftProductCard({
     errorMsg,
     setErrorMsg,
     result: createdProduct,
+    hasFrozenSubmission,
     submit,
   } = usePersistedAgentDraft<CreateAgentProductResponse>({
     merchantId,
@@ -60,7 +61,10 @@ export function EditableDraftProductCard({
     useState<AttachedAgentPhoto | null>(null);
   const effectivePhoto = attachedPhoto ?? reattachedPhoto;
   const requiresPhotoReattach = Boolean(
-    draft.hasPhotoAttached && !effectivePhoto && phase !== 'created'
+    draft.hasPhotoAttached &&
+      !effectivePhoto &&
+      !hasFrozenSubmission &&
+      phase !== 'created'
   );
   const [name, setName] = useState(draft.name);
   const [priceText, setPriceText] = useState(String(draft.price));

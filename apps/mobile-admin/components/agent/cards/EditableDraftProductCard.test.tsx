@@ -161,4 +161,63 @@ describe('EditableDraftProductCard deterministic photo reuse', () => {
       screen.getByText('Enter a valid product name, price, and stock quantity.')
     ).toBeTruthy();
   });
+
+  it('allows an already-frozen photo submission to retry after remount without reattaching the photo', async () => {
+    const { saveAgentDraftState } = await import('@/lib/agent-draft-storage');
+    const draftKey = 'product:frozen-photo-retry';
+    const frozenPayload = JSON.stringify({
+      idempotencyKey: 'idem-frozen-1',
+      name: 'Frozen Photo Item',
+      description: 'Desc',
+      price: 5000,
+      compareAtPrice: null,
+      costPrice: null,
+      stockQuantity: 2,
+      manageStock: true,
+      lowStockThreshold: 1,
+      sku: null,
+      brand: null,
+      status: 'draft',
+      imageUrls: ['https://cdn.example.com/frozen.jpg'],
+    });
+    saveAgentDraftState('merchant-1', draftKey, {
+      idempotencyKey: 'idem-frozen-1',
+      submittedPayload: frozenPayload,
+    });
+    apiClientMock.mockResolvedValueOnce({
+      productId: 'prod-frozen',
+      name: 'Frozen Photo Item',
+      slug: 'frozen-photo-item',
+      status: 'draft',
+      price: 5000,
+      stock: 2,
+    });
+
+    render(
+      <EditableDraftProductCard
+        draft={{
+          ...DRAFT,
+          name: 'Frozen Photo Item',
+          hasPhotoAttached: true,
+        }}
+        draftKey={draftKey}
+        merchantId="merchant-1"
+        attachedPhoto={null}
+        onDismissSheet={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Product' }));
+
+    await waitFor(() => {
+      expect(apiClientMock).toHaveBeenCalledWith(
+        '/api/merchant/agent/actions/create-product',
+        expect.objectContaining({
+          method: 'POST',
+          body: frozenPayload,
+        })
+      );
+    });
+    expect(storageUploadMock).not.toHaveBeenCalled();
+  });
 });

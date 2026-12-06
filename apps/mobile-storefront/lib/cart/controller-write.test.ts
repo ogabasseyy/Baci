@@ -712,4 +712,126 @@ describe('createNativeCartWrite', () => {
       NativeCartError
     );
   });
+
+  it('validates and cleans up a recovered Santa add receipt after an indeterminate add failure', async () => {
+    const before = { ...snapshot, currency: 'NGN' };
+    const normalizedLine = {
+      id: 'offer-line',
+      item: { productId: 'offered' },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiatedUnitPriceMinor: 9_800_000,
+      negotiationStatus: 'pending' as const,
+    };
+    const recoveredAdd = {
+      ...before,
+      version: 4,
+      lines: [...before.lines, normalizedLine],
+    };
+    const restored = { ...before, version: 5 };
+    const command = jest
+      .fn()
+      .mockRejectedValueOnce(new NativeCartError('invalid_cart_reply', true))
+      .mockResolvedValueOnce(restored);
+    const recover = jest.fn().mockResolvedValueOnce(recoveredAdd);
+    const { deps, write } = makeWrite({
+      coordinator: { command, recover },
+      ensureCart: jest.fn(async () => before),
+      newOperationId: jest
+        .fn()
+        .mockReturnValueOnce('offer-add')
+        .mockReturnValueOnce('offer-remove'),
+    });
+
+    await expect(
+      write.write({
+        type: 'add',
+        exclusiveOffer: {
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+        item: {
+          product_id: 'offered',
+          slug: 'phone',
+          name: 'Phone',
+          price: 100_000,
+          quantity: 1,
+          negotiatedPrice: 98_000,
+          negotiationStatus: 'accepted',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledTimes(2);
+    expect(deps.accept).toHaveBeenCalledTimes(1);
+    expect(deps.accept).toHaveBeenCalledWith(restored);
+  });
+
+  it('validates deferred refresh recovery of a tracked Santa add via acceptRecovered', async () => {
+    const before = { ...snapshot, currency: 'NGN' };
+    const normalizedLine = {
+      id: 'offer-line',
+      item: { productId: 'offered' },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiatedUnitPriceMinor: 9_800_000,
+      negotiationStatus: 'pending' as const,
+    };
+    const recoveredAdd = {
+      ...before,
+      version: 4,
+      lines: [...before.lines, normalizedLine],
+    };
+    const restored = { ...before, version: 5 };
+    const indeterminate = new NativeCartError('invalid_cart_reply', true);
+    const command = jest
+      .fn()
+      .mockRejectedValueOnce(indeterminate)
+      .mockResolvedValueOnce(restored);
+    const recover = jest.fn().mockRejectedValue(indeterminate);
+    const fallbackAccept = jest.fn(async () => {});
+    const { deps, write } = makeWrite({
+      coordinator: { command, recover },
+      ensureCart: jest.fn(async () => before),
+      newOperationId: jest
+        .fn()
+        .mockReturnValueOnce('offer-add')
+        .mockReturnValueOnce('offer-remove'),
+    });
+
+    await expect(
+      write.write({
+        type: 'add',
+        exclusiveOffer: {
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+        item: {
+          product_id: 'offered',
+          slug: 'phone',
+          name: 'Phone',
+          price: 100_000,
+          quantity: 1,
+          negotiatedPrice: 98_000,
+          negotiationStatus: 'accepted',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'invalid_cart_reply' });
+
+    await expect(
+      write.acceptRecovered('offer-add', recoveredAdd as never, fallbackAccept)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+
+    expect(fallbackAccept).not.toHaveBeenCalled();
+    expect(deps.accept).toHaveBeenCalledTimes(1);
+    expect(deps.accept).toHaveBeenCalledWith(restored);
+
+    await write.acceptRecovered('unrelated-op', before, fallbackAccept);
+    expect(fallbackAccept).toHaveBeenCalledWith(before);
+  });
 });

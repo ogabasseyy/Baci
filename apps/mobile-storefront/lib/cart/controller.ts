@@ -141,7 +141,7 @@ export function createNativeCartController(
     if (pending) {
       const recovered = await coordinator.recover();
       if (recovered) {
-        await accept(recovered);
+        await acceptRecovered(pending.operationId, recovered, accept);
         // Idempotency receipts can describe an older version than another device now sees.
         const current = await options.client.context();
         assertCurrent();
@@ -232,7 +232,7 @@ export function createNativeCartController(
     serial,
   });
   const transmission = trackTransmission(coordinator);
-  const operations = createNativeCartWrite({
+  const { acceptRecovered, chooseLegacy, write } = createNativeCartWrite({
     accept: (next) => accept(next, true),
     coordinator: transmission.coordinator,
     ensureCart,
@@ -255,7 +255,7 @@ export function createNativeCartController(
     serial,
     refresh,
     transmission,
-    write: (action) => operations.write(action),
+    write: (action) => write(action),
     state: () => ({ snapshot, terminal, incoming }),
   });
   return {
@@ -294,6 +294,6 @@ export function createNativeCartController(
     chooseLegacy: (
       choice: 'keep_server' | 'merge',
       resolutions: CartMergeResolution[] = []
-    ) => serial(() => operations.chooseLegacy(choice, resolutions)),
+    ) => serial(() => chooseLegacy(choice, resolutions)),
   };
 }

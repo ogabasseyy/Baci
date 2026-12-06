@@ -29,6 +29,22 @@ describe('ogabassey-catalog-agent-budget', () => {
     ).toEqual({ amount: 500_000, exclusive: true });
   });
 
+  it.each([
+    'How is the Sony camera?',
+    'How is the camera from Sony?',
+  ])('ends the phone budget when the shopper asks %s', (question) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show me an iPhone 15 under ₦500,000' },
+          { role: 'user', content: question },
+          { role: 'user', content: 'Does it fit within my budget?' },
+        ],
+        'NGN'
+      )
+    ).toBeUndefined();
+  });
+
   it('requires a known ceiling for references and stops at a topic change', () => {
     const first = {
       role: 'user',

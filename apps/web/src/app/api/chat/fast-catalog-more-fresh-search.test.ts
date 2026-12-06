@@ -9,6 +9,28 @@ const categories = [
 
 describe('pending complete search after a more-options product switch', () => {
   it.each([
+    'up to',
+    'at most',
+    'no more than',
+    'not more than',
+  ])('uses the saved inclusive ceiling for %s my budget', (comparator) => {
+    expect(
+      interpretFastCatalogIntent(
+        [
+          'Show me phones with a budget of ₦400,000',
+          `Show me phones ${comparator} my budget`,
+        ],
+        categories,
+        'NGN'
+      )
+    ).toMatchObject({
+      kind: 'search',
+      maxPrice: 400_000,
+      exclusiveMaxPrice: false,
+    });
+  });
+
+  it.each([
     'under',
     'below',
     'less than',

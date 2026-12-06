@@ -56,7 +56,7 @@ const event = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.history.mockResolvedValue([]);
-  mocks.latest.mockResolvedValue(true);
+  mocks.latest.mockReset().mockResolvedValue(true);
   mocks.post.mockResolvedValue(true);
   mocks.status.mockResolvedValue(true);
   mocks.labels.mockResolvedValue(true);
@@ -125,7 +125,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
     });
   });
 
-  it('keeps the reply and shopping state and hands over when no card has a usable action', async () => {
+  it('hands over before posting the product reply when no card has a usable action', async () => {
     const shoppingState = { version: 1, targets: [], budget: null };
     mocks.generate.mockResolvedValueOnce({
       ok: true,
@@ -146,12 +146,10 @@ describe('runChatAutoReply rich payload forwarding', () => {
       expect.any(Array),
       'ogabassey'
     );
-    expect(mocks.post).toHaveBeenNthCalledWith(
-      1,
+    expect(mocks.post).not.toHaveBeenCalledWith(
       binding,
       expect.objectContaining({
         content: 'The available option is the iPhone 13.',
-        contentAttributes: { ekaette_shopping_state: shoppingState },
       })
     );
     for (const [, message] of mocks.post.mock.calls) {
@@ -162,6 +160,26 @@ describe('runChatAutoReply rich payload forwarding', () => {
       conversationId: 7,
       status: 'open',
     });
+  });
+
+  it('stays quiet when the shopper writes again while cards are prepared', async () => {
+    mocks.generate.mockResolvedValueOnce({
+      ok: true,
+      storeSlug: 'ogabassey',
+      reply: {
+        reply: 'The iPhone is available.',
+        confidence: 0.9,
+        needsHuman: false,
+      },
+      cards: [{ name: 'iPhone 13', slug: 'iphone-13' }],
+    });
+    mocks.prepareCards.mockImplementationOnce(async (_merchantId, cards) => {
+      mocks.latest.mockResolvedValueOnce(false);
+      return cards;
+    });
+
+    expect(await runChatAutoReply(binding, event)).toBe('skipped');
+    expect(mocks.post).not.toHaveBeenCalled();
   });
 
   it('forwards rich comparisonCard, specHighlights, and deliveryQuote payloads to Chatwoot', async () => {

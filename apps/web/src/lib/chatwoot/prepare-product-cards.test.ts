@@ -127,6 +127,24 @@ describe('prepareChatwootProductCards', () => {
     expect(mocks.createPublicClient).not.toHaveBeenCalled();
   });
 
+  it('keeps the verified card when other cards have missing or different stores', async () => {
+    const verified = { ...baseCard, storeSlug: 'EXAMPLE' };
+    mocks.readSnapshot.mockResolvedValueOnce({ status: 'not_found' });
+
+    await expect(
+      prepareChatwootProductCards(
+        'merchant-1',
+        [
+          verified,
+          { ...baseCard, slug: 'unscoped', storeSlug: undefined },
+          { ...baseCard, slug: 'foreign', storeSlug: 'another-store' },
+        ],
+        'example'
+      )
+    ).resolves.toEqual([verified]);
+    expect(mocks.readSnapshot).toHaveBeenCalledTimes(1);
+  });
+
   it('offers a product page when condition-specific options require the storefront', async () => {
     mocks.readSnapshot.mockResolvedValueOnce({
       status: 'found',

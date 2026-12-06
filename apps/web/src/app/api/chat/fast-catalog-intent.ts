@@ -155,7 +155,10 @@ export function interpretFastCatalogIntent(
   if (continuation?.kind === 'product-details')
     return { kind: 'clarify', reason: 'product-details' };
   const { text, priceFollowUp } = context;
-  const { wifiOnly, otherNegation } = catalogLanguage.resolveWifiOnly(text);
+  const contextualBudget = analyzeFastCatalogBudget(text, currencyCode);
+  const { searchText: constraints } = contextualBudget;
+  const { wifiOnly, otherNegation } =
+    catalogLanguage.resolveWifiOnly(constraints);
   if (
     otherNegation ||
     catalogLanguage.hasUnsupportedStockRequest(text) ||
@@ -164,13 +167,10 @@ export function interpretFastCatalogIntent(
   )
     return { kind: 'clarify', reason: 'options' };
   const latestBudget = analyzeFastCatalogBudget(latest, currencyCode);
-  const contextualBudget = analyzeFastCatalogBudget(text, currencyCode);
   const unverifiedTopBrands = [...text.matchAll(/\b(top)\s+brands?\b/gi)].some(
     (match) => match[1] !== 'TOP'
   );
-  const unconsumedUppercaseTop = /\bTOP\s+brands?\b/i.test(
-    contextualBudget.searchText
-  );
+  const unconsumedUppercaseTop = /\bTOP\s+brands?\b/i.test(constraints);
   if (unverifiedTopBrands || unconsumedUppercaseTop)
     return { kind: 'clarify', reason: 'options' };
   if (latestBudget.ambiguousCurrency || contextualBudget.ambiguousCurrency)
@@ -225,7 +225,7 @@ export function interpretFastCatalogIntent(
   if (
     wirelessEarbudsOnly &&
     /(?:\b(?:not|no|without|avoid|exclude|except|never|non|don['’]?t|doesn['’]?t|isn['’]?t|aren['’]?t|instead\s+of|rather\s+than|other\s+than)\b|\bnon[\s-]*(?:wireless|bluetooth)\b)/i.test(
-      text
+      constraints
     )
   )
     return { kind: 'clarify', reason: 'options' };
@@ -247,7 +247,7 @@ export function interpretFastCatalogIntent(
     [PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL].filter((signal) =>
       signal.test(text)
     ).length > 1 ||
-    /\b(?:between|over|above|at least|more than)\b/i.test(text) ||
+    /\b(?:between|over|above|at least|more than)\b/i.test(constraints) ||
     (priceLimit === undefined && contextualBudget.hasBudget)
   ) {
     return { kind: 'clarify' };
@@ -262,8 +262,7 @@ export function interpretFastCatalogIntent(
   if (
     catalogLanguage.uncheckedOption.test(text) ||
     preferences.size > 1 ||
-    (preferences.size > 0 &&
-      /\b(?:not|no|without|avoid|exclude|except|never|don'?t)\b/i.test(text))
+    (preferences.size > 0 && catalogLanguage.optionNegation.test(constraints))
   )
     return { kind: 'clarify', reason: 'options' };
   if (wifiOnly && !PHONE_SIGNAL.test(text))

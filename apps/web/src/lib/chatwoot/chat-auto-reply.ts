@@ -195,27 +195,36 @@ export async function runChatAutoReply(
         history,
         deadlineMs: generationDeadline,
       });
+      const cards =
+        generated.ok && generated.storeSlug && generated.cards?.length
+          ? await prepareChatwootProductCards(
+              binding.merchantId,
+              generated.cards,
+              generated.storeSlug
+            )
+          : [];
       const latest = await isLatestChatMessage(
         binding,
         conversationId,
         event.id
       );
-      return { generated, latest };
+      return { generated, latest, cards };
     })().catch(() => null),
     WORK_DEADLINE_MS,
     null
   );
   if (!work) return handOver(binding, event, 'the assistant took too long');
-  const { generated: result, latest } = work;
+  const { generated: result, latest, cards } = work;
   // A later customer message has its own run; skip if superseded.
   if (latest === false) return 'skipped';
-  // If history could not be read, hand over rather than leaving them pending.
   if (latest === null)
     return handOver(binding, event, 'the chat could not be read');
   if (!result.ok || (result.cards?.length && !result.storeSlug))
     return handOver(binding, event, 'the assistant was unavailable');
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);
+  if (result.cards?.length && !cards.length)
+    return handOver(binding, event, 'the product options were unavailable');
   // Recheck right before sending in case a person replied meanwhile.
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
   const sent = await postAssistantMessage(binding, {
@@ -234,31 +243,22 @@ export async function runChatAutoReply(
     deliveryQuote: result.deliveryQuote,
   });
   if (!sent) return handOver(binding, event, 'the reply could not be sent');
-  if (result.cards?.length) {
-    const cards = await prepareChatwootProductCards(
-      binding.merchantId,
-      result.cards,
-      result.storeSlug
-    );
-    if (!cards.length)
-      return handOver(binding, event, 'the product options were unavailable');
-    if (await isStillPending(binding, conversationId)) {
-      const cardSent = await postAssistantMessage(binding, {
-        conversationId,
-        content: cards.map((card) => card.name).join(', '),
-        contentAttributes: { ekaette_shopping_state: result.shoppingState },
-        cards,
-        cartAction: result.cartAction
-          ? { for_message_id: event.id, ...result.cartAction }
+  if (cards.length && (await isStillPending(binding, conversationId))) {
+    const cardSent = await postAssistantMessage(binding, {
+      conversationId,
+      content: cards.map((card) => card.name).join(', '),
+      contentAttributes: { ekaette_shopping_state: result.shoppingState },
+      cards,
+      cartAction: result.cartAction
+        ? { for_message_id: event.id, ...result.cartAction }
+        : undefined,
+      comparisonCard:
+        cards.length === result.cards?.length
+          ? result.comparisonCard
           : undefined,
-        comparisonCard:
-          cards.length === result.cards.length
-            ? result.comparisonCard
-            : undefined,
-      });
-      if (!cardSent)
-        return handOver(binding, event, 'the product cards could not be sent');
-    }
+    });
+    if (!cardSent)
+      return handOver(binding, event, 'the product cards could not be sent');
   }
   await updateLabels(
     binding,

@@ -1,11 +1,20 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { render } from '@testing-library/react-native';
+import { act, render, renderHook } from '@testing-library/react-native';
 import { createElement, useEffect } from 'react';
 import { Text, View } from 'react-native';
 import type { MerchantReceiptInfo, ReceiptDetail } from '@/types/receipt';
 
 const mockUseMerchantReceiptInfo = jest.fn();
 const mockUseReceiptDetail = jest.fn();
+
+jest.mock('@baci/shared', () => {
+  const actual =
+    jest.requireActual<typeof import('@baci/shared')>('@baci/shared');
+  return {
+    ...actual,
+    generateReceiptHtml: jest.fn(actual.generateReceiptHtml),
+  };
+});
 
 jest.mock('./use-receipts', () => ({
   useMerchantReceiptInfo: (...args: unknown[]) =>
@@ -70,6 +79,39 @@ const detailFixture: ReceiptDetail = {
 };
 
 describe('useReceiptPreview', () => {
+  it('passes supported transaction kinds to the receipt renderer', async () => {
+    const { generateReceiptHtml } = await import('@baci/shared');
+    const { useReceiptPreview } = await import('./use-receipt-preview');
+    const row = {
+      amount: 1000,
+      created_at: null,
+      description: 'Item change',
+      metadata: null,
+      status: 'completed',
+    };
+    mockUseMerchantReceiptInfo.mockReturnValue({ data: merchantFixture });
+    mockUseReceiptDetail.mockReturnValue({
+      data: {
+        ...detailFixture,
+        transactions: [
+          { ...row, transaction_type: 'payment' },
+          { ...row, transaction_type: 'refund' },
+          { ...row, transaction_type: null },
+          { ...row, transaction_type: 'legacy' },
+        ],
+      },
+    });
+
+    const { result } = renderHook(() => useReceiptPreview());
+    act(() => result.current.openPreviewByOrderId(detailFixture.id));
+
+    const renderedOrder = jest.mocked(generateReceiptHtml).mock.lastCall?.[0];
+    expect(
+      renderedOrder?.transactions?.map((tx) => tx.transaction_type)
+    ).toEqual(['payment', 'refund', undefined, undefined]);
+    expect(result.current.html).toContain('Refund · Item change');
+  });
+
   it('dates a paid receipt from the completing payment, not the issue date', async () => {
     const { useReceiptPreview } = await import('./use-receipt-preview');
     mockUseMerchantReceiptInfo.mockReturnValue({ data: merchantFixture });

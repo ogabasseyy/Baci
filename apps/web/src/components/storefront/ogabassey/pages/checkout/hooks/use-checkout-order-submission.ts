@@ -1,25 +1,25 @@
 'use client';
 
-import {
-  prepareSharedCartCheckout,
-  reviewedCheckoutItems,
-} from '@/hooks/cart/shared-cart-checkout-client';
-import { isSharedCartCheckoutDeadlineExpired } from '@/hooks/cart/shared-cart-checkout-deadline';
 import { toast } from '@/hooks/use-toast';
-import { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';
-import { calculateCartItemSubtotal } from '@/lib/checkout/cart-entitlement-sanitizer';
-import { handleSharedRedvaultReview } from '../handlers/handle-shared-redvault-review';
-import { submitPreparedCheckout } from '../handlers/submit-prepared-checkout';
+import type { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';
 import { prepareCheckoutOrderSubmission } from '../prepare-checkout-order-submission';
 import type { SharedCartOrderBinding } from '../types';
 import { KLUMP_WALLET_CREDIT_UNAVAILABLE_TOAST } from '../utils';
 import { beginCheckoutOrderSubmission } from './begin-checkout-order-submission';
 import { buildCheckoutOrderSubmissionOptions } from './build-checkout-order-submission-options';
-import { buildSharedCartPrepareInput } from './build-shared-cart-prepare-input';
 import type { CheckoutOrderSubmissionContext } from './checkout-order-submission-types';
-import { guardOxygenOrderSubmission } from './guard-oxygen-order-submission';
 import { podCheckoutGuards } from './guard-pod-checkout-subset';
-import { handleTerminalRedvaultDeliveryIssue } from './handle-terminal-redvault-delivery-issue';
+
+const UNAVAILABLE_GATEWAY_MESSAGES: Partial<Record<string, string>> = {
+  'bank-transfer-unavailable':
+    'Bank transfer is not available for this store yet. Please choose a different payment method.',
+  'paystack-unavailable':
+    'Paystack is not available for this store yet. Please choose a different payment method.',
+  'korapay-unavailable':
+    'Korapay is not available for this store yet. Please choose a different payment method.',
+  'redvault-unavailable':
+    'Pay with UBA is not available right now. Please choose a different payment method.',
+};
 
 /** Own submit validation, resume dispatch, issue recovery, and fresh-order handoff. */
 export function useCheckoutOrderSubmission(
@@ -33,6 +33,9 @@ export function useCheckoutOrderSubmission(
 
     if (podCheckoutGuards.blockIfScopedGroupUnresolved(context)) return;
 
+    const { guardOxygenOrderSubmission } = await import(
+      './guard-oxygen-order-submission'
+    );
     if (await guardOxygenOrderSubmission(context, merchant.id)) return;
     const submissionOptions = buildCheckoutOrderSubmissionOptions(
       context,
@@ -41,6 +44,9 @@ export function useCheckoutOrderSubmission(
     const prepared = prepareCheckoutOrderSubmission(submissionOptions);
 
     if (prepared.kind === 'issue') {
+      const { handleTerminalRedvaultDeliveryIssue } = await import(
+        './handle-terminal-redvault-delivery-issue'
+      );
       if (
         await handleTerminalRedvaultDeliveryIssue(
           context,
@@ -51,41 +57,15 @@ export function useCheckoutOrderSubmission(
       )
         return;
       if (prepared.issue === 'delivery-option') {
-        toast({
-          title: 'Select Delivery Option',
-          description:
-            'Please select a delivery option before placing your order.',
-          variant: 'destructive',
-        });
+        toast({ title: 'Select Delivery Option', description: 'Please select a delivery option before placing your order.', variant: 'destructive' });
         navigation.setCurrentStep('delivery');
-        navigation.setCompletedSteps((previous) => ({
-          ...previous,
-          delivery: false,
-        }));
+        navigation.setCompletedSteps((p) => ({ ...p, delivery: false }));
         processing.isOrderInFlightRef.current = false;
         return;
       }
-      if (
-        prepared.issue === 'bank-transfer-unavailable' ||
-        prepared.issue === 'paystack-unavailable' ||
-        prepared.issue === 'korapay-unavailable' ||
-        prepared.issue === 'redvault-unavailable'
-      ) {
-        const message = {
-          'bank-transfer-unavailable':
-            'Bank transfer is not available for this store yet. Please choose a different payment method.',
-          'paystack-unavailable':
-            'Paystack is not available for this store yet. Please choose a different payment method.',
-          'korapay-unavailable':
-            'Korapay is not available for this store yet. Please choose a different payment method.',
-          'redvault-unavailable':
-            'Pay with UBA is not available right now. Please choose a different payment method.',
-        }[prepared.issue];
-        toast({
-          title: 'Payment Unavailable',
-          description: message,
-          variant: 'destructive',
-        });
+      const gatewayMsg = UNAVAILABLE_GATEWAY_MESSAGES[prepared.issue];
+      if (gatewayMsg) {
+        toast({ title: 'Payment Unavailable', description: gatewayMsg, variant: 'destructive' });
         processing.isOrderInFlightRef.current = false;
         return;
       }
@@ -101,32 +81,29 @@ export function useCheckoutOrderSubmission(
           variant: 'destructive',
         });
         processing.setIsProcessing(false);
-        navigation.setCompletedSteps((previous) => ({
-          ...previous,
-          delivery: false,
-        }));
+        navigation.setCompletedSteps((p) => ({ ...p, delivery: false }));
         processing.isOrderInFlightRef.current = false;
         navigation.setCurrentStep('delivery');
         return;
       }
-      if (prepared.issue === 'delivery-required') {
-        toast({
-          title: 'Delivery option required',
-          description: 'Please select a delivery option to continue.',
-          variant: 'destructive',
-        });
-        processing.releaseSubmission();
-        return;
-      }
       toast({
-        title: 'Shipping rate expired',
-        description: 'Please select a delivery option again.',
+        title:
+          prepared.issue === 'delivery-required'
+            ? 'Delivery option required'
+            : 'Shipping rate expired',
+        description:
+          prepared.issue === 'delivery-required'
+            ? 'Please select a delivery option to continue.'
+            : 'Please select a delivery option again.',
         variant: 'destructive',
       });
       processing.releaseSubmission();
       return;
     }
 
+    const { handleSharedRedvaultReview } = await import(
+      '../handlers/handle-shared-redvault-review'
+    );
     if (await handleSharedRedvaultReview(context, merchant, prepared)) return;
     // Review the authoritative version first and bind submission to it; a
     // stale review stops so the shopper confirms changed lines before retry.
@@ -151,24 +128,31 @@ export function useCheckoutOrderSubmission(
         return;
       // Wait for clean sync so order items match the pinned reviewed version.
       if (cart.sharedCartSyncStatus !== 'synced') {
-        if (cart.sharedCartSyncStatus === 'error') {
-          toast({
-            title: 'Cart Sync Failed',
-            description:
-              'Your cart could not sync. Retry the sync and submit again.',
-            variant: 'destructive',
-          });
-        } else {
-          toast({
-            title: 'Cart Syncing',
-            description:
-              'Your cart is still syncing. Wait a moment and submit again.',
-            variant: 'destructive',
-          });
-        }
+        toast({
+          title:
+            cart.sharedCartSyncStatus === 'error'
+              ? 'Cart Sync Failed'
+              : 'Cart Syncing',
+          description:
+            cart.sharedCartSyncStatus === 'error'
+              ? 'Your cart could not sync. Retry the sync and submit again.'
+              : 'Your cart is still syncing. Wait a moment and submit again.',
+          variant: 'destructive',
+        });
         processing.isOrderInFlightRef.current = false;
         return;
       }
+      const [
+        { prepareSharedCartCheckout, reviewedCheckoutItems },
+        { buildSharedCartPrepareInput },
+        { calculateCartItemSubtotal },
+        { buildCheckoutOrderItems },
+      ] = await Promise.all([
+        import('@/hooks/cart/shared-cart-checkout-client'),
+        import('./build-shared-cart-prepare-input'),
+        import('@/lib/checkout/cart-entitlement-sanitizer'),
+        import('@/lib/checkout/build-order-items'),
+      ]);
       const review = await prepareSharedCartCheckout(
         buildSharedCartPrepareInput(
           cart.sharedCartRef,
@@ -263,22 +247,30 @@ export function useCheckoutOrderSubmission(
       sharedCartSessionExpiresAtEpochMs = review.sessionExpiresAtEpochMs;
     }
 
-    if (
-      sharedCartBinding &&
-      isSharedCartCheckoutDeadlineExpired(
-        sharedCartSessionExpiresAtMonotonicMs,
-        sharedCartSessionExpiresAtEpochMs
-      )
-    ) {
-      toast({
-        title: 'Checkout Unavailable',
-        description: 'Your checkout review expired. Please review your cart again.',
-        variant: 'destructive',
-      });
-      processing.releaseSubmission();
-      return;
+    if (sharedCartBinding) {
+      const { isSharedCartCheckoutDeadlineExpired } = await import(
+        '@/hooks/cart/shared-cart-checkout-deadline'
+      );
+      if (
+        isSharedCartCheckoutDeadlineExpired(
+          sharedCartSessionExpiresAtMonotonicMs,
+          sharedCartSessionExpiresAtEpochMs
+        )
+      ) {
+        toast({
+          title: 'Checkout Unavailable',
+          description:
+            'Your checkout review expired. Please review your cart again.',
+          variant: 'destructive',
+        });
+        processing.releaseSubmission();
+        return;
+      }
     }
 
+    const { submitPreparedCheckout } = await import(
+      '../handlers/submit-prepared-checkout'
+    );
     await submitPreparedCheckout(
       { ...context, merchant },
       sharedCartBinding

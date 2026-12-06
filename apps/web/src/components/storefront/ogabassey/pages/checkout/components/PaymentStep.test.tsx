@@ -1,7 +1,14 @@
 import { useState } from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { captureClientEvent } from '@/lib/posthog/capture-client-event';
 import { PaymentStep } from './PaymentStep';
 import type { PaymentMethod, PaymentTab } from '../types';
@@ -67,6 +74,17 @@ describe('PaymentStep', () => {
     redvaultSummary: null,
     redvaultOrderReady: false,
   };
+
+  beforeAll(async () => {
+    await import('./PaymentOptionsPanel');
+    const view = render(<PaymentStep {...defaultProps} />);
+    await screen.findByRole(
+      'group',
+      { name: 'Payment schedule' },
+      { timeout: 5000 }
+    );
+    view.unmount();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();

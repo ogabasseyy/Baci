@@ -1,6 +1,4 @@
 import { toast } from '@/hooks/use-toast';
-import { executeResumedDirectPayment } from '../handlers/direct-payment';
-import { recoverRedvaultUncertainAttempt } from '../handlers/recover-redvault-uncertain-attempt';
 import { isResumedDirectPayment } from '../is-resumed-direct-payment';
 import { isTerminalRedvaultReview } from '../is-terminal-redvault-review';
 import { readRedvaultUncertainAttempt } from '../redvault-uncertain-attempt';
@@ -44,35 +42,47 @@ export async function beginCheckoutOrderSubmission(
   const uncertain = readRedvaultUncertainAttempt(merchant.id);
   if (uncertain.kind !== 'none') {
     processing.setIsProcessing(true);
-    const result =
-      uncertain.kind === 'pending'
-        ? await recoverRedvaultUncertainAttempt({
-            merchantId: merchant.id,
-            merchantSlug: merchant.slug,
-            pendingOrder: order.pending,
-          })
-        : { kind: 'unavailable' as const };
-    if (result.kind === 'recovered') {
-      order.setPending(result.snapshot);
-      navigation.setCurrentStep('payment');
-      toast({
-        title: 'Previous UBA review restored',
-        description: 'Please review it before continuing.',
-      });
-    } else if (result.kind === 'retired') {
-      toast({
-        title: 'Previous checkout closed',
-        description: 'Please review your cart and try checkout again.',
-      });
-    } else {
-      toast({
-        title: 'Previous UBA checkout needs attention',
-        description:
-          'We could not confirm your previous checkout. Please try again or contact the store.',
-        variant: 'destructive',
-      });
+    try {
+      let result:
+        | Awaited<
+            ReturnType<
+              typeof import('../handlers/recover-redvault-uncertain-attempt').recoverRedvaultUncertainAttempt
+            >
+          >
+        | { kind: 'unavailable' } = { kind: 'unavailable' };
+      if (uncertain.kind === 'pending') {
+        const { recoverRedvaultUncertainAttempt } = await import(
+          '../handlers/recover-redvault-uncertain-attempt'
+        );
+        result = await recoverRedvaultUncertainAttempt({
+          merchantId: merchant.id,
+          merchantSlug: merchant.slug,
+          pendingOrder: order.pending,
+        });
+      }
+      if (result.kind === 'recovered') {
+        order.setPending(result.snapshot);
+        navigation.setCurrentStep('payment');
+        toast({
+          title: 'Previous UBA review restored',
+          description: 'Please review it before continuing.',
+        });
+      } else if (result.kind === 'retired') {
+        toast({
+          title: 'Previous checkout closed',
+          description: 'Please review your cart and try checkout again.',
+        });
+      } else {
+        toast({
+          title: 'Previous UBA checkout needs attention',
+          description:
+            'We could not confirm your previous checkout. Please try again or contact the store.',
+          variant: 'destructive',
+        });
+      }
+    } finally {
+      processing.releaseSubmission();
     }
-    processing.releaseSubmission();
     return;
   }
   if (!contact.customerEmail || !contact.firstName || !contact.lastName) {
@@ -93,20 +103,25 @@ export async function beginCheckoutOrderSubmission(
     })
   ) {
     processing.setIsProcessing(true);
-    await executeResumedDirectPayment({
-      resumedOrder: resumed.order,
-      preferredGateway: resumed.preferredGateway,
-      merchantSlug: merchant.slug,
-      merchantChargeCurrency: payment.currencyCode,
-      resumeTrackingToken: resumed.trackingToken,
-      resumeMerchantSlug: resumed.merchantSlugFromResume,
-      setIsProcessing: processing.setIsProcessing,
-      clearCheckoutSession: order.clearCheckoutSession,
-      routerPush: (url) => navigation.pushSuccessRoute(url),
-      getHref: navigation.getHref,
-    }).finally(() => {
+    try {
+      const { executeResumedDirectPayment } = await import(
+        '../handlers/direct-payment'
+      );
+      await executeResumedDirectPayment({
+        resumedOrder: resumed.order,
+        preferredGateway: resumed.preferredGateway,
+        merchantSlug: merchant.slug,
+        merchantChargeCurrency: payment.currencyCode,
+        resumeTrackingToken: resumed.trackingToken,
+        resumeMerchantSlug: resumed.merchantSlugFromResume,
+        setIsProcessing: processing.setIsProcessing,
+        clearCheckoutSession: order.clearCheckoutSession,
+        routerPush: (url) => navigation.pushSuccessRoute(url),
+        getHref: navigation.getHref,
+      });
+    } finally {
       processing.isOrderInFlightRef.current = false;
-    });
+    }
     return;
   }
 

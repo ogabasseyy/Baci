@@ -1,17 +1,5 @@
-import { captureOxygenCheckoutSnapshot } from '@/components/payments/oxygen/oxygen-checkout-snapshot';
 import { toast } from '@/hooks/use-toast';
-import { bankOfferCheckoutReferenceStorage } from '../bank-offer-checkout-reference-storage';
-import { captureCheckoutPaymentCompleted } from '../capture-checkout-payment-completed';
-import { captureCheckoutPaymentFailed } from '../capture-checkout-payment-failed';
-import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
-import { oxygenLocalAttempt } from '../oxygen-local-attempt';
 import type { CheckoutPaymentDispatchContext } from './checkout-payment-dispatch-context';
-import { completeCheckoutOrder } from './complete-checkout-order';
-import { initializeCheckoutGateway } from './initialize-checkout-gateway';
-import { openCheckoutCreditDirect } from './open-checkout-credit-direct';
-import { openCheckoutCredpal } from './open-checkout-credpal';
-import { startCheckoutBankTransfer } from './start-checkout-bank-transfer';
-import { startCheckoutRedvault } from './start-checkout-redvault';
 
 export async function dispatchCheckoutPayment(
   context: CheckoutPaymentDispatchContext
@@ -56,8 +44,13 @@ export async function dispatchCheckoutPayment(
     if (
       context.freshOrder === true &&
       !orderItems.some((item) => item.cart_line_id)
-    )
+    ) {
+      const { captureOxygenCheckoutSnapshot } = await import(
+        '@/components/payments/oxygen/oxygen-checkout-snapshot'
+      );
       captureOxygenCheckoutSnapshot(order.id, merchant.id, checkoutCart);
+    }
+    const { oxygenLocalAttempt } = await import('../oxygen-local-attempt');
     const query = new URLSearchParams({ oxygenOrderId: order.id });
     const attempt = oxygenLocalAttempt(
       new URLSearchParams(window.location.search)
@@ -71,9 +64,16 @@ export async function dispatchCheckoutPayment(
     isOrderInFlightRef.current = false;
     return;
   }
-  if (paymentMethod === 'bank_transfer')
+  if (paymentMethod === 'bank_transfer') {
+    const { startCheckoutBankTransfer } = await import(
+      './start-checkout-bank-transfer'
+    );
     return startCheckoutBankTransfer(context);
-  if (paymentMethod === 'uba_redvault') return startCheckoutRedvault(context);
+  }
+  if (paymentMethod === 'uba_redvault') {
+    const { startCheckoutRedvault } = await import('./start-checkout-redvault');
+    return startCheckoutRedvault(context);
+  }
   if (
     paymentMethod === 'paystack' ||
     paymentMethod === 'korapay' ||
@@ -106,6 +106,9 @@ export async function dispatchCheckoutPayment(
 
     // Provider initialization stays in its handler; screen callbacks own
     // redirect and crypto UI effects.
+    const { initializeCheckoutGateway } = await import(
+      './initialize-checkout-gateway'
+    );
     const paymentResult = await initializeCheckoutGateway({
       merchantId: merchant.id,
       order,
@@ -138,6 +141,9 @@ export async function dispatchCheckoutPayment(
       return;
     } else if (paymentResult.success && paymentResult.authorization_url) {
       if (order.payment_method === 'bank_card_offer') {
+        const { bankOfferCheckoutReferenceStorage } = await import(
+          '../bank-offer-checkout-reference-storage'
+        );
         bankOfferCheckoutReferenceStorage.write(
           merchant.id,
           order.id,
@@ -167,6 +173,9 @@ export async function dispatchCheckoutPayment(
       throw new Error('Payment initialization failed: No auth URL returned');
     }
   } else if (paymentMethod === 'credit_direct') {
+    const { openCheckoutCreditDirect } = await import(
+      './open-checkout-credit-direct'
+    );
     await openCheckoutCreditDirect({
       merchantSlug: merchant.slug || '',
       order,
@@ -192,6 +201,17 @@ export async function dispatchCheckoutPayment(
     });
     return;
   } else if (paymentMethod === 'credpal') {
+    const [
+      { openCheckoutCredpal },
+      { captureCheckoutPaymentCompleted },
+      { captureCheckoutPaymentFailed },
+      { clearCheckoutIdempotencyKey },
+    ] = await Promise.all([
+      import('./open-checkout-credpal'),
+      import('../capture-checkout-payment-completed'),
+      import('../capture-checkout-payment-failed'),
+      import('../checkout-idempotency'),
+    ]);
     await openCheckoutCredpal({
       key: undefined,
       amount: paymentAmount,
@@ -253,31 +273,18 @@ export async function dispatchCheckoutPayment(
       },
     });
     return;
-  } else if (paymentMethod === 'invoice') {
-    await completeCheckoutOrder({
-      order,
-      checkoutFingerprint,
-      completion: { kind: 'invoice' },
-      clearPendingCheckoutOrder,
-      clearCheckoutSession,
-      clearCart,
-      pushSuccessRoute: (path) => navigate(path),
-    });
-  } else if (paymentMethod === 'payforme') {
-    await completeCheckoutOrder({
-      order,
-      checkoutFingerprint,
-      completion: { kind: 'payforme', payerName: payForMeDetails.name },
-      clearPendingCheckoutOrder,
-      clearCheckoutSession,
-      clearCart,
-      pushSuccessRoute: (path) => navigate(path),
-    });
   } else {
+    const { completeCheckoutOrder } = await import('./complete-checkout-order');
+    const completion =
+      paymentMethod === 'invoice'
+        ? { kind: 'invoice' as const }
+        : paymentMethod === 'payforme'
+          ? { kind: 'payforme' as const, payerName: payForMeDetails.name }
+          : { kind: 'standard' as const };
     await completeCheckoutOrder({
       order,
       checkoutFingerprint,
-      completion: { kind: 'standard' },
+      completion,
       clearPendingCheckoutOrder,
       clearCheckoutSession,
       clearCart,

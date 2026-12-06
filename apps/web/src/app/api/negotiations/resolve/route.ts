@@ -11,20 +11,7 @@ import { notifyNegotiationResponseWithFallback } from '@/lib/negotiation-respons
 import { resolvePayoutOnlyCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { negotiationCounterAmount } from '@/schemas/negotiation-counter-amount';
 
-const bodySchema = z
-  .object({
-    negotiationId: z.uuid(),
-    status: z.enum(['accepted', 'rejected', 'countered']),
-    counterOffer: negotiationCounterAmount.optional(),
-  })
-  .refine((body) => body.status !== 'countered' || body.counterOffer != null, {
-    message: 'A positive counter offer is required',
-    path: ['counterOffer'],
-  })
-  .refine((body) => body.status === 'countered' || body.counterOffer == null, {
-    message: 'A counter offer amount is only allowed for countered requests',
-    path: ['counterOffer'],
-  });
+import { negotiationResolveSchema } from '@/schemas/negotiation-resolve';
 
 const NEGOTIATION_RESPONSE_SELECT =
   'id, merchant_id, customer_id, customer_email, customer_phone, type, item_info, offered_price, counter_offer, status, merchant:merchants(payout_currency)';
@@ -135,7 +122,7 @@ export async function POST(request: NextRequest) {
     return jsonError('Invalid JSON payload', 400);
   }
 
-  const parsed = bodySchema.safeParse(body);
+  const parsed = negotiationResolveSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: 'Invalid request', details: z.flattenError(parsed.error) },

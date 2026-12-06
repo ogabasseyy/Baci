@@ -1,9 +1,12 @@
+import {
+  MAX_NEGOTIATION_COUNTER_AMOUNT,
+  NEGOTIATION_COUNTER_FRACTION_DIGITS,
+} from '@baci/shared/constants';
 import { z } from 'zod';
 
-// Matches negotiation_requests.counter_offer (numeric(12,2)).
 export const negotiationCounterAmount = z
   .number()
   .finite()
   .positive()
-  .max(9999999999.99)
-  .multipleOf(0.01);
+  .max(MAX_NEGOTIATION_COUNTER_AMOUNT)
+  .multipleOf(10 ** -NEGOTIATION_COUNTER_FRACTION_DIGITS);

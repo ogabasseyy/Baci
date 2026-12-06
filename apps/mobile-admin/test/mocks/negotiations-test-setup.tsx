@@ -206,6 +206,24 @@ vi.mock('react-native', () => {
     RefreshControl: () => null,
     StyleSheet: { create: <T,>(styles: T) => styles },
     Text: MockText,
+    TextInput: ({
+      accessibilityLabel,
+      editable,
+      onChangeText,
+      value,
+    }: {
+      accessibilityLabel: string;
+      editable?: boolean;
+      onChangeText: (text: string) => void;
+      value: string;
+    }) => (
+      <input
+        aria-label={accessibilityLabel}
+        disabled={editable === false}
+        onChange={(event) => onChangeText(event.currentTarget.value)}
+        value={value}
+      />
+    ),
     View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
     useColorScheme: () => 'light',
   };

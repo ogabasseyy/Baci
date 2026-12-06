@@ -1,3 +1,7 @@
+import {
+  MAX_NEGOTIATION_COUNTER_AMOUNT,
+  NEGOTIATION_COUNTER_FRACTION_DIGITS,
+} from '@baci/shared';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -43,18 +47,23 @@ export function NegotiationDecisionControls({
   // A final comma followed by one or two digits is a decimal separator.
   // Three-digit comma groups retain their existing thousands meaning.
   const decimalComma =
-    /^(?:(?:\d+|\d{1,3}(?:[. ]\d{3})+),\d{1,2}|,\d{1,2})$/.test(amountText);
+    amountText.length - amountText.lastIndexOf(',') - 1 <=
+      NEGOTIATION_COUNTER_FRACTION_DIGITS &&
+    /^(?:(?:\d+|\d{1,3}(?:[. ]\d{3})+),\d+|,\d+)$/.test(amountText);
   const decimalPoint =
-    /^(?:(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.\d{1,2})?|\.\d{1,2})$/.test(
-      amountText
-    );
+    /^(?:(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.\d+)?|\.\d+)$/.test(amountText);
   const amount = Number(
     decimalComma
       ? amountText.replace(/[. ]/g, '').replace(',', '.')
       : amountText.replace(/[ ,]/g, '')
   );
+  const fractionLength = amountText.split('.')[1]?.length ?? 0;
   const validAmount =
-    (decimalComma || decimalPoint) && amount > 0 && amount <= 9999999999.99;
+    (decimalComma ||
+      (decimalPoint &&
+        fractionLength <= NEGOTIATION_COUNTER_FRACTION_DIGITS)) &&
+    amount > 0 &&
+    amount <= MAX_NEGOTIATION_COUNTER_AMOUNT;
   if (status !== 'pending') {
     return (
       <View style={{ gap: 8 }}>
@@ -138,8 +147,9 @@ export function NegotiationDecisionControls({
                   accessibilityLiveRegion="polite"
                   style={{ color: colors.error }}
                 >
-                  Enter a positive amount up to {currency} 9,999,999,999.99 with
-                  at most two decimal places.
+                  Enter a positive amount up to {currency}{' '}
+                  {MAX_NEGOTIATION_COUNTER_AMOUNT.toLocaleString('en-US')} with
+                  at most {NEGOTIATION_COUNTER_FRACTION_DIGITS} decimal places.
                 </Text>
               ) : null}
               <Text style={{ color: colors.textSecondary }}>

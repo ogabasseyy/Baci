@@ -65,6 +65,38 @@ describe('NegotiationsScreen', () => {
     });
   });
 
+  it('sends the entered counter offer to the server', async () => {
+    vi.mocked(apiClient).mockResolvedValueOnce({
+      notified: true,
+      status: 'countered',
+    });
+    render(<NegotiationsScreen />);
+
+    fireEvent.click(await screen.findByText('Counter Offer'));
+    fireEvent.change(
+      screen.getByRole('textbox', { name: /counter offer amount/i }),
+      {
+        target: { value: '9,250.50' },
+      }
+    );
+    fireEvent.click(screen.getByText('Send Counter Offer'));
+
+    await waitFor(() => {
+      expect(apiClient).toHaveBeenCalledWith('/api/negotiations/resolve', {
+        method: 'POST',
+        body: JSON.stringify({
+          negotiationId: 'negotiation-1',
+          status: 'countered',
+          counterOffer: 9250.5,
+        }),
+      });
+      expect(Alert.alert).toHaveBeenCalledWith(
+        'Customer notified',
+        'The counter offer notification was sent.'
+      );
+    });
+  });
+
   it('surfaces resolve failures instead of treating notification failure as success', async () => {
     vi.mocked(apiClient).mockRejectedValueOnce(
       new Error('Failed to notify the customer. Please try again.')

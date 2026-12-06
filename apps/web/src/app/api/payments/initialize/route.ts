@@ -60,12 +60,15 @@ import {
   calculatePlatformFee as calculatePaystackFee,
   initializeTransaction as initializePaystackPayment,
   isPaystackConfigured,
-  type PaymentChannel,
 } from '@/lib/paystack';
 import { sanitizeForLog } from '@/lib/sanitize-core';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
 import { initializeBankCardOfferRequest } from './initialize-bank-card-offer-request';
+import {
+  getPaystackChannelsForCustomer,
+  isNigerianPaystackCustomer,
+} from './paystack-channels';
 import { readOrderPayableState } from './read-order-payable-state';
 import { resolveJuicywaySessionAmount } from './resolve-juicyway-session-amount';
 import { retiredGatewayResponse } from './retired-gateway';
@@ -83,21 +86,6 @@ const PAYMENT_GATEWAYS = [
 type PaymentGateway = (typeof PAYMENT_GATEWAYS)[number];
 
 type PreferredGateway = 'paystack' | 'korapay';
-
-// 'bank_transfer' is deliberately excluded: Paystack's hosted pay-with-transfer
-// channel bills at 1.5% + ₦100 (capped ₦2,000). Bank transfers are only offered
-// through the dedicated-virtual-account branch (payment_type === 'dva'), which
-// bills at 1% capped ₦300.
-const PAYSTACK_NIGERIAN_CHANNELS = [
-  'card',
-  'bank',
-  'ussd',
-] as const satisfies readonly PaymentChannel[];
-const PAYSTACK_INTERNATIONAL_CHANNELS = [
-  'card',
-] as const satisfies readonly PaymentChannel[];
-
-type NigerianPaystackChannel = (typeof PAYSTACK_NIGERIAN_CHANNELS)[number];
 
 interface GatewaySettings {
   paystack_enabled: boolean;
@@ -360,45 +348,6 @@ function parseCustomerName(fullName: string): {
     firstName: parts[0] || 'Customer',
     lastName: parts.slice(1).join(' ') || 'User',
   };
-}
-
-function isNigerianCheckoutCountry(
-  country: string | null | undefined
-): boolean {
-  const normalizedCountry = country?.trim().toUpperCase();
-  return normalizedCountry === 'NG' || normalizedCountry === 'NIGERIA';
-}
-
-function isNigerianPaystackCustomer(
-  data: PaymentInitRequest,
-  formattedCustomerPhone: string
-): boolean {
-  return (
-    isNigerianCheckoutCountry(data.billing_address?.country) &&
-    formattedCustomerPhone.startsWith('+234')
-  );
-}
-
-function getPaystackChannelsForCustomer(
-  data: PaymentInitRequest,
-  formattedCustomerPhone: string,
-  _gatewaySettings: GatewaySettings
-): PaymentChannel[] {
-  if (!isNigerianPaystackCustomer(data, formattedCustomerPhone)) {
-    return [...PAYSTACK_INTERNATIONAL_CHANNELS];
-  }
-
-  const allowedNigerianChannels = [...PAYSTACK_NIGERIAN_CHANNELS];
-
-  if (!data.channels?.length) {
-    return allowedNigerianChannels;
-  }
-
-  const channels = data.channels.filter((channel): channel is PaymentChannel =>
-    allowedNigerianChannels.includes(channel as NigerianPaystackChannel)
-  );
-
-  return channels.length ? channels : allowedNigerianChannels;
 }
 
 function getBillingAddressForGateway(
@@ -936,7 +885,7 @@ async function preparePaystackPayment(
 async function initializePaystack(
   data: AuthorizedPaymentInitRequest,
   merchant: { paystack_subaccount_code: string | null },
-  gatewaySettings: GatewaySettings,
+  _gatewaySettings: GatewaySettings,
   redirectUrl: string,
   reference: string,
   merchantId: string,
@@ -966,7 +915,7 @@ async function initializePaystack(
         }),
     channels: cardOnly
       ? ['card']
-      : getPaystackChannelsForCustomer(data, customerPhone, gatewaySettings),
+      : getPaystackChannelsForCustomer(data, customerPhone),
     metadata: {
       merchant_id: merchantId,
       order_id: data.order_id,

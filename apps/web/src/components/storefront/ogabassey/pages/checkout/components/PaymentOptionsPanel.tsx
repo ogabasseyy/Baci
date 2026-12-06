@@ -95,7 +95,7 @@ export function PaymentOptionsPanel({
                 paymentMethod={bankOfferModel?.selectedId || bankOfferModel?.recovery?.active ? '' : paymentMethod}
                 setPaymentMethod={setPaymentMethod}
                 title="Pay with Card"
-                description="Visa, Mastercard, Verve via Paystack"
+                description="Visa, Mastercard, Verve, Apple Pay & Google Pay via Paystack"
                 badge={{
                   label: 'Popular',
                   className: 'bg-store-primary/10 text-store-primary',

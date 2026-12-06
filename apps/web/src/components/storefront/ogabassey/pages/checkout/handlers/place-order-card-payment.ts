@@ -26,7 +26,7 @@ export async function initializeCardPayment(
       customer_name: name,
       customer_phone: phone,
       gateway,
-      ...(gateway === 'paystack' && { channels: ['card'] }),
+      ...(gateway === 'paystack' && { channels: ['card', 'apple_pay'] }),
       billing_address: billingAddress,
     }),
   });

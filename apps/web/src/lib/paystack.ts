@@ -40,6 +40,7 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 const PAYMENT_CHANNELS = [
   'card',
+  'apple_pay',
   'bank',
   'ussd',
   'qr',

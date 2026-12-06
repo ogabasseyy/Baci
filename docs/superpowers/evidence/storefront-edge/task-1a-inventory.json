@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "7c17181eaa0050d10abe06258c5d7145f72610ff",
+  "originMainSha": "8d5a4c3cfe1c8a6b5c611b1233c4c9b805050f75",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "0860c4e168d45e6c98d5a7168e3729c7c5750146855ca5d97930e04c0ef2bd2a",
-  "routingProxyInputSha256": "1b6eb735a05e42c9226b7b65ab4a3a771a922281f5668170a800fa0b288cac47",
+  "routeTreeSha256": "994a71707f7a98ffc164b1f2716066316d44e1746e8cab0f6934056a043f2823",
+  "routingProxyInputSha256": "bbb01f9871d4ca4f2c578649a49b142206603baf46ca522e8795013ed31f1dd2",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -2341,6 +2341,68 @@
       "routePattern": "/api/storefront/orders/{id}/tracking",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/orders/[id]/tracking/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/pay-for-me/[token]/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/pay-for-me/{token}",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/pay-for-me/[token]/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/pay-for-me/[token]/credit-direct/sign/route.ts",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/pay-for-me/{token}/credit-direct/sign",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/pay-for-me/[token]/credit-direct/sign/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/pay-for-me/[token]/initialize/route.ts",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/pay-for-me/{token}/initialize",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/pay-for-me/[token]/initialize/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/pay-for-me/[token]/oxygen/claim/route.ts",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/pay-for-me/{token}/oxygen/claim",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/pay-for-me/[token]/oxygen/claim/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/pay-for-me/[token]/verify/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/pay-for-me/{token}/verify",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/pay-for-me/[token]/verify/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -6528,6 +6590,18 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/pay-for-me/[token]/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/pay-for-me/{token}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/pay-for-me/[token]/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(utility)/imei-check/[serviceSlug]/page.tsx",
       "methods": [
         "GET",
@@ -8304,6 +8378,22 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/pay-for-me/[token]/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/pay-for-me/{token}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/pay-for-me/[token]/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(utility)/imei-check/[serviceSlug]/page.tsx:slug-prefixed",
       "methods": [
         "GET",
@@ -9723,5 +9813,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "4ed0dc2d7a27a81028066832d1770043bd4d8210e9c91759e9fd9d8563e65501"
+  "inventorySha256": "03da77bcf0220dfe016261904c208a7a76f455a185f603e80633ee13c842f37f"
 }

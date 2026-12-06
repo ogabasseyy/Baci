@@ -40,7 +40,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
           },
         };
       },
-    } as unknown as SupabaseClient;
+    } as never as SupabaseClient;
 
     // Identical preview and prod tokens must fail closed
     await expect(
@@ -84,8 +84,8 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       merchantId: MERCHANT_ID,
       merchantSlug: 'orbit-gadgets',
       release,
-      previewToken: 'cf-preview-scoped-token',
-      prodToken: 'cf-prod-scoped-token',
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
       supabase: mockSupabase,
       fetchImpl: mockFetch as typeof fetch,
       uploadReleaseAsset: async (key) => {
@@ -94,7 +94,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     });
 
     expect(deployed.namespace).toBe('baci-storefront-prod');
-    expect(capturedAuth).toBe('Bearer cf-prod-scoped-token');
+    expect(capturedAuth).toBe('Bearer prod-ns-placeholder');
     expect(capturedUrl).toContain(
       '/workers/dispatch/namespaces/baci-storefront-prod/scripts/sf_'
     );
@@ -106,7 +106,18 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     expect(parsedMeta.bindings).toEqual([]);
     expect(parsedMeta.compatibility_flags).toEqual([]);
     expect(parsedMeta.main_module).toBe('worker.mjs');
-    expect(uploadedAssets.some((k) => k.endsWith('/assets/client.js'))).toBe(
+    const expectedClientSuffix = release.assets.clientAssetPath.replace(
+      '/_baci/assets/',
+      '/assets/'
+    );
+    const expectedCssSuffix = release.assets.cssAssetPath.replace(
+      '/_baci/assets/',
+      '/assets/'
+    );
+    expect(uploadedAssets.some((k) => k.endsWith(expectedClientSuffix))).toBe(
+      true
+    );
+    expect(uploadedAssets.some((k) => k.endsWith(expectedCssSuffix))).toBe(
       true
     );
     expect(auditRows).toHaveLength(1);

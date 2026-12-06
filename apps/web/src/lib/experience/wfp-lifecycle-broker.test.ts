@@ -6,14 +6,25 @@ import {
   createOrbitInitialAppSource,
 } from '../../../tools/experience-runner/milestone1-orbit-fixture';
 import { compileExperienceWorkerRelease } from '../../../tools/experience-runner/storefront-compiler-bridge';
-import { createWfpExperienceBroker } from './wfp-lifecycle-broker';
+import {
+  buildVersionedPreviewHostLabel,
+  createWfpExperienceBroker,
+} from './wfp-lifecycle-broker';
 
 const ACCOUNT_ID = '17f9bcc57406cccc35f867a0545fa5ed';
 const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
 const ACTOR_ID = '22222222-2222-4222-8222-222222222222';
 
 describe('createWfpExperienceBroker', () => {
-  it('promotes preview, publish, and rollback releases with scoped tokens, R2 routing descriptors, and audit actions', async () => {
+  it('promotes preview, publish, and rollback releases with scoped tokens, custom-domain rollback sync, and <=63-char DNS labels', async () => {
+    const longSlug = 'a'.repeat(63);
+    const boundedLabel = buildVersionedPreviewHostLabel(
+      longSlug,
+      'f'.repeat(64)
+    );
+    expect(boundedLabel.length).toBeLessThanOrEqual(63);
+    expect(boundedLabel).toMatch(/--f{12}$/);
+
     const release = await compileExperienceWorkerRelease({
       manifest: createOrbitExperienceManifest(createOrbitInitialAppSource()),
       merchantSlug: 'orbit-gadgets',
@@ -31,7 +42,7 @@ describe('createWfpExperienceBroker', () => {
           return { error: null };
         },
       }),
-    } as unknown as SupabaseClient;
+    } as never as SupabaseClient;
 
     const mockFetch = vi.fn(async () =>
       Response.json({ success: true, result: {} })
@@ -39,11 +50,15 @@ describe('createWfpExperienceBroker', () => {
 
     const broker = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
-      previewToken: 'preview-token-1',
-      prodToken: 'prod-token-2',
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
       fetchImpl: mockFetch as typeof fetch,
       putR2Object: async (key, bytes) => {
         r2Objects.set(key, new TextDecoder().decode(bytes));
+      },
+      getR2Object: async (key) => {
+        const val = r2Objects.get(key);
+        return val !== undefined ? new TextEncoder().encode(val) : null;
       },
     });
 
@@ -78,7 +93,7 @@ describe('createWfpExperienceBroker', () => {
       'routing/domains/orbit.example.json',
     ]);
 
-    await broker.promoteConfirmedRelease({
+    const rolledBack = await broker.promoteConfirmedRelease({
       action: 'rollback',
       actorUserId: ACTOR_ID,
       merchantId: MERCHANT_ID,
@@ -87,11 +102,43 @@ describe('createWfpExperienceBroker', () => {
       claimedRoutes: ['/'],
       supabase: mockSupabase,
     });
+    expect(rolledBack.routingKeys).toEqual([
+      'routing/slugs/orbit-gadgets.json',
+      'routing/domains/orbit.example.json',
+    ]);
+    const domainDescriptor = JSON.parse(
+      r2Objects.get('routing/domains/orbit.example.json') ?? '{}'
+    ) as { claimedRoutes: string[] };
+    expect(domainDescriptor.claimedRoutes).toEqual(['/']);
 
     expect(auditActions).toEqual([
       'storefront_worker_preview_deploy',
       'storefront_worker_prod_deploy',
       'storefront_worker_rollback',
     ]);
+
+    // Failed custom-domain lookup aborts rollback before mutating routing descriptors
+    const brokerWithoutR2Read = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: mockFetch as typeof fetch,
+      putR2Object: async () => {},
+    });
+    const failingRpcSupabase = {
+      rpc: async () => ({ data: null, error: { message: 'rpc down' } }),
+      from: () => ({ insert: async () => ({ error: null }) }),
+    } as never as SupabaseClient;
+    await expect(
+      brokerWithoutR2Read.promoteConfirmedRelease({
+        action: 'rollback',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        claimedRoutes: ['/'],
+        supabase: failingRpcSupabase,
+      })
+    ).rejects.toThrow('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
   });
 });

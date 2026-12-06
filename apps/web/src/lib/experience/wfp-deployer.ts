@@ -42,6 +42,11 @@ export interface WfpDeployRequest {
     bytes: Uint8Array,
     contentType: string
   ) => Promise<void>;
+  declaredAssets?: ReadonlyArray<{
+    assetId: string;
+    bytes: Uint8Array;
+    contentType: string;
+  }>;
 }
 
 export interface WfpDeployResult {
@@ -148,17 +153,34 @@ export async function deployStorefrontWorkerToWfp(
 
   if (input.uploadReleaseAsset) {
     const enc = new TextEncoder();
+    const clientRel = verified.assets.clientAssetPath.replace(
+      /^\/_baci\/assets\//,
+      ''
+    );
+    const cssRel = verified.assets.cssAssetPath.replace(
+      /^\/_baci\/assets\//,
+      ''
+    );
     await input.uploadReleaseAsset(
-      `releases/${input.merchantId}/${verified.buildDigest}/assets/client.js`,
+      `releases/${input.merchantId}/${verified.buildDigest}/assets/${clientRel}`,
       enc.encode(verified.clientCode),
       'application/javascript; charset=utf-8'
     );
-    if (verified.cssCode) {
-      await input.uploadReleaseAsset(
-        `releases/${input.merchantId}/${verified.buildDigest}/assets/styles.css`,
-        enc.encode(verified.cssCode),
-        'text/css; charset=utf-8'
-      );
+    await input.uploadReleaseAsset(
+      `releases/${input.merchantId}/${verified.buildDigest}/assets/${cssRel}`,
+      enc.encode(verified.cssCode),
+      'text/css; charset=utf-8'
+    );
+    if (input.declaredAssets) {
+      for (const item of input.declaredAssets) {
+        if (/^[a-z0-9-]{1,80}$/.test(item.assetId)) {
+          await input.uploadReleaseAsset(
+            `releases/${input.merchantId}/${verified.buildDigest}/assets/declared/${item.assetId}`,
+            item.bytes,
+            item.contentType
+          );
+        }
+      }
     }
   }
 

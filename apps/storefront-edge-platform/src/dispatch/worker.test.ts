@@ -218,6 +218,12 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'https://orbit-gadgets.baci-preview.com/checkout'
       );
       expect(prevCheckout.status).toBe(404);
+
+      // Unknown tenant host fails closed with 404 (no manifest default fallback)
+      const unknownTenant = await mf.dispatchFetch(
+        'https://unlisted-tenant.mybaci.store/'
+      );
+      expect(unknownTenant.status).toBe(404);
     } finally {
       await mf.dispose();
     }

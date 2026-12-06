@@ -1,67 +1,26 @@
+import {
+  METADATA_ICON_PATTERN,
+  ROW4_COMMERCE_SEGMENTS,
+  ROW6_API_METHODS,
+  ROW7_CATEGORY_HUB_SEGMENTS,
+  ROW7_EXACT_PATHS,
+  ROW8_MULTI_SEGMENT_PREFIXES,
+} from './waterfall-patterns';
+
 export type HostKind = 'isolated' | 'preview' | 'custom-domain';
 
 export type WaterfallDecision =
   | { row: 1; action: 'sw-tombstone' }
-  | { row: 2; action: 'r2-asset'; assetSubpath: string }
+  | {
+      row: 2;
+      action: 'r2-asset';
+      assetSubpath: string;
+      expectedSlug?: string;
+    }
   | { row: 3 | 6 | 7; action: 'proxy-origin' }
   | { row: 4 | 5; action: 'redirect-platform'; targetPath: string }
   | { row: 3 | 5 | 7 | 8; action: 'user-worker' }
   | { row: 9; action: 'terminal'; status: 404 | 405; allow?: string };
-
-const ROW4_COMMERCE_SEGMENTS = new Set([
-  'checkout',
-  'order-success',
-  'track-order',
-  'gift-cards',
-  'wallet',
-  'wishlist',
-  'account',
-  'my-account',
-  'delete-account',
-  'receipts',
-  'imei-check',
-  'member-status',
-  'quiz',
-  'repair',
-  'repairs',
-  'reviews',
-  'swap',
-  'unlock-orders',
-  'storefront',
-]);
-
-const ROW6_API_METHODS: Readonly<Record<string, readonly string[]>> = {
-  '/api/forms/submit': ['POST', 'OPTIONS'],
-  '/api/newsletter/subscribe': ['POST', 'OPTIONS'],
-  '/api/platform/events': ['POST', 'OPTIONS'],
-  '/api/events': ['POST', 'OPTIONS'],
-  '/api/storefront/product-requests': ['POST', 'OPTIONS'],
-  '/api/storefront/social-proof': ['GET', 'HEAD', 'OPTIONS'],
-};
-
-const ROW7_EXACT_PATHS = new Set([
-  '/about',
-  '/contact',
-  '/faq',
-  '/returns',
-  '/shipping',
-  '/warranty',
-  '/black-friday',
-]);
-
-const ROW7_CATEGORY_HUB_SEGMENTS = new Set([
-  'best-under',
-  'brands',
-  'compare',
-  'graphics',
-]);
-
-const ROW8_MULTI_SEGMENT_PREFIXES = new Set([
-  'products',
-  'product',
-  'collections',
-  'pages',
-]);
 
 function normalizePathname(rawPathname: string): string {
   if (!rawPathname || rawPathname === '/') return '/';
@@ -107,9 +66,6 @@ export function doesManifestClaimPath(
   return false;
 }
 
-const METADATA_ICON_PATTERN =
-  /^\/(?:icon|apple-icon|apple-touch-icon|apple-touch-icon-precomposed)(?:\d+)?(?:-\d+x\d+)?(?:\.(?:ico|png|svg|jpg|jpeg|webp|avif))?$/i;
-
 function isRow3MachineOrMetadataPath(pathname: string): boolean {
   if (
     pathname === '/apple-app-site-association' ||
@@ -128,6 +84,7 @@ function isRow3MachineOrMetadataPath(pathname: string): boolean {
     pathname.startsWith('/opengraph-image') ||
     pathname.startsWith('/feeds/') ||
     pathname === '/feeds' ||
+    pathname === '/sitemap' ||
     pathname.startsWith('/sitemap/')
   );
 }
@@ -160,6 +117,54 @@ function isRow8StorefrontPath(segments: readonly string[]): boolean {
   return ROW8_MULTI_SEGMENT_PREFIXES.has(first);
 }
 
+const FRAME_ERROR_ASSET_RE =
+  /^\/_baci\/assets\/frame-error\.[a-f0-9]{12}\.js$/i;
+const DECLARED_ROOT_ASSET_RE = /^\/assets\/([a-z0-9-]{1,80})$/;
+const PUBLISHED_DECLARED_ASSET_RE =
+  /^\/published\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/([a-f0-9]{64})\/assets\/([a-z0-9-]{1,80})$/i;
+
+function classifyGovernedBridgeOrAsset(
+  normPath: string,
+  method: string,
+  isReadMethod: boolean
+): WaterfallDecision | null {
+  if (normPath === '/_baci/catalog' || FRAME_ERROR_ASSET_RE.test(normPath)) {
+    return isReadMethod || method === 'OPTIONS'
+      ? { row: 8, action: 'user-worker' }
+      : {
+          row: 9,
+          action: 'terminal',
+          status: 405,
+          allow: 'GET, HEAD, OPTIONS',
+        };
+  }
+  if (normPath.startsWith('/_baci/assets/')) {
+    const sub = normPath.slice('/_baci/assets/'.length);
+    if (!sub) return { row: 9, action: 'terminal', status: 404 };
+    return isReadMethod
+      ? { row: 2, action: 'r2-asset', assetSubpath: sub }
+      : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
+  }
+  const rootAsset = DECLARED_ROOT_ASSET_RE.exec(normPath);
+  if (rootAsset) {
+    return isReadMethod
+      ? { row: 2, action: 'r2-asset', assetSubpath: `declared/${rootAsset[1]}` }
+      : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
+  }
+  const pubAsset = PUBLISHED_DECLARED_ASSET_RE.exec(normPath);
+  if (pubAsset) {
+    return isReadMethod
+      ? {
+          row: 2,
+          action: 'r2-asset',
+          assetSubpath: `${(pubAsset[2] ?? '').toLowerCase()}/declared/${pubAsset[3]}`,
+          expectedSlug: (pubAsset[1] ?? '').toLowerCase(),
+        }
+      : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
+  }
+  return null;
+}
+
 export function classifyDispatchWaterfall(input: {
   method: string;
   pathname: string;
@@ -171,16 +176,15 @@ export function classifyDispatchWaterfall(input: {
   const normPath = normalizePathname(input.pathname);
   const segments = normPath === '/' ? [] : normPath.slice(1).split('/');
   const firstSegLower = (segments[0] ?? '').toLowerCase();
+  const bridgeOrAsset = classifyGovernedBridgeOrAsset(
+    normPath,
+    method,
+    isReadMethod
+  );
 
   // Preview hosts (*.baci-preview.com) serve ONLY static R2 assets, /__studio-frame, and User Worker routes.
   if (input.hostKind === 'preview') {
-    if (normPath.startsWith('/_baci/assets/')) {
-      const sub = normPath.slice('/_baci/assets/'.length);
-      if (!sub) return { row: 9, action: 'terminal', status: 404 };
-      return isReadMethod
-        ? { row: 2, action: 'r2-asset', assetSubpath: sub }
-        : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
-    }
+    if (bridgeOrAsset) return bridgeOrAsset;
     if (
       normPath === '/__studio-frame' ||
       doesManifestClaimPath(normPath, input.claimedRoutes) ||
@@ -203,14 +207,8 @@ export function classifyDispatchWaterfall(input: {
       : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
   }
 
-  // Row 2: /_baci/assets/** -> Edge Static Assets / R2
-  if (normPath.startsWith('/_baci/assets/')) {
-    const sub = normPath.slice('/_baci/assets/'.length);
-    if (!sub) return { row: 9, action: 'terminal', status: 404 };
-    return isReadMethod
-      ? { row: 2, action: 'r2-asset', assetSubpath: sub }
-      : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
-  }
+  // Row 2 & governed catalog bridge: /_baci/catalog, /_baci/assets/**, /assets/<id>, /published/<slug>/<digest>/assets/<id>
+  if (bridgeOrAsset) return bridgeOrAsset;
 
   // Row 3: /.well-known/**, sitemaps, feeds, icons, root /opengraph-image*
   if (isRow3MachineOrMetadataPath(normPath)) {

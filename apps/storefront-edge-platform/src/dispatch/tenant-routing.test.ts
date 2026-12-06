@@ -17,14 +17,19 @@ describe('tenant-routing', () => {
 
     expect(
       parseIncomingStorefrontHost(
-        'orbit-gadgets--a1b2c3d4.baci-preview.com',
+        'foo--bar--a1b2c3d4e5f6.baci-preview.com',
         DOMAINS
       )
     ).toEqual({
       hostKind: 'preview',
-      slug: 'orbit-gadgets',
-      previewBuildPrefix: 'a1b2c3d4',
+      slug: 'foo--bar',
+      previewBuildPrefix: 'a1b2c3d4e5f6',
+      previewHostLabel: 'foo--bar--a1b2c3d4e5f6',
     });
+
+    expect(
+      parseIncomingStorefrontHost(`${'a'.repeat(64)}.baci-preview.com`, DOMAINS)
+    ).toBeNull();
 
     expect(parseIncomingStorefrontHost('ogabassey.com', DOMAINS)).toEqual({
       hostKind: 'custom-domain',

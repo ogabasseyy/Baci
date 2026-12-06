@@ -2,6 +2,7 @@ import {
   applyGovernedWorkerResponseHeaders,
   buildEdgeStorefrontCsp,
 } from './csp-policy';
+import { serveR2StaticAsset, terminalResponse } from './r2-static-assets';
 import { classifyDispatchWaterfall } from './route-waterfall';
 import {
   parseIncomingStorefrontHost,
@@ -10,29 +11,40 @@ import {
 } from './tenant-routing';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-const ASSET_KEY_PATTERN =
-  /^(?:([a-f0-9]{64})\/)?([a-z0-9][a-z0-9._/-]{0,120})$/i;
 
-const SW_TOMBSTONE_JS = [
-  "self.addEventListener('install', () => self.skipWaiting());",
-  "self.addEventListener('activate', (event) => {",
-  '  event.waitUntil(',
-  '    self.registration.unregister()',
-  "      .then(() => self.clients.matchAll({ type: 'window' }))",
-  '      .then((clients) => { for (const c of clients) c.navigate(c.url); })',
-  '  );',
-  '});',
-].join('\n');
+const SW_TOMBSTONE_JS =
+  "self.addEventListener('install',()=>self.skipWaiting());\n" +
+  "self.addEventListener('activate',(e)=>e.waitUntil(self.registration.unregister()" +
+  ".then(()=>self.clients.matchAll({type:'window'})).then((cs)=>{for(const c of cs)c.navigate(c.url);})));";
 
 export interface DispatchExtendedEnv extends Env {
   TENANT_MANIFEST_JSON?: string;
+  EDGE_PROXY_SHARED_SECRET?: string;
+}
+
+async function readDescriptorKey(
+  bucket: R2Bucket,
+  key: string
+): Promise<TenantEdgeDescriptor | null> {
+  const obj = await bucket.get(key);
+  if (!obj || obj.size > 65_536) return null;
+  try {
+    return validateTenantEdgeDescriptor(await obj.json());
+  } catch {
+    return null;
+  }
 }
 
 async function resolveTenantDescriptor(
   env: DispatchExtendedEnv,
   lookup:
     | { hostKind: 'isolated'; slug: string }
-    | { hostKind: 'preview'; slug: string; previewBuildPrefix: string | null }
+    | {
+        hostKind: 'preview';
+        slug: string;
+        previewBuildPrefix: string | null;
+        previewHostLabel: string;
+      }
     | { hostKind: 'custom-domain'; hostname: string }
 ): Promise<TenantEdgeDescriptor | null> {
   if (env.TENANT_MANIFEST_JSON) {
@@ -43,99 +55,30 @@ async function resolveTenantDescriptor(
       >;
       const key =
         lookup.hostKind === 'custom-domain' ? lookup.hostname : lookup.slug;
-      const entry = validateTenantEdgeDescriptor(parsed[key] ?? parsed.default);
-      if (entry) return entry;
+      return validateTenantEdgeDescriptor(parsed[key]);
     } catch {
       return null;
     }
   }
 
+  if (lookup.hostKind === 'preview' && lookup.previewBuildPrefix) {
+    const byHost = await readDescriptorKey(
+      env.RELEASE_ASSETS,
+      `routing/previews/hosts/${lookup.previewHostLabel}.json`
+    );
+    if (byHost) return byHost;
+    return readDescriptorKey(
+      env.RELEASE_ASSETS,
+      `routing/previews/${lookup.slug}/${lookup.previewBuildPrefix}.json`
+    );
+  }
   const r2Key =
     lookup.hostKind === 'custom-domain'
       ? `routing/domains/${lookup.hostname}.json`
-      : lookup.hostKind === 'preview' && lookup.previewBuildPrefix
-        ? `routing/previews/${lookup.slug}/${lookup.previewBuildPrefix}.json`
-        : lookup.hostKind === 'preview'
-          ? `routing/previews/${lookup.slug}/latest.json`
-          : `routing/slugs/${lookup.slug}.json`;
-  const obj = await env.RELEASE_ASSETS.get(r2Key);
-  if (!obj) return null;
-  if (obj.size > 65_536) return null;
-  try {
-    const json = await obj.json();
-    return validateTenantEdgeDescriptor(json);
-  } catch {
-    return null;
-  }
-}
-
-function terminalResponse(
-  status: 404 | 405,
-  isPreview: boolean,
-  allow?: string
-): Response {
-  const headers = new Headers({
-    'content-type': 'text/plain; charset=utf-8',
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
-  });
-  if (allow) headers.set('allow', allow);
-  if (isPreview) headers.set('x-robots-tag', 'noindex, nofollow');
-  return new Response(status === 405 ? 'Method Not Allowed' : 'Not Found', {
-    status,
-    headers,
-  });
-}
-
-async function serveR2StaticAsset(
-  env: DispatchExtendedEnv,
-  tenant: TenantEdgeDescriptor,
-  assetSubpath: string,
-  method: string,
-  isPreview: boolean
-): Promise<Response> {
-  if (assetSubpath.includes('..') || assetSubpath.startsWith('/')) {
-    return terminalResponse(404, isPreview);
-  }
-  const match = ASSET_KEY_PATTERN.exec(assetSubpath);
-  if (!match) return terminalResponse(404, isPreview);
-  const hasExplicitDigest = match[1] !== undefined;
-  const digest = (match[1] ?? tenant.buildDigest).toLowerCase();
-  if (digest !== tenant.buildDigest) {
-    return terminalResponse(404, isPreview);
-  }
-  const cacheControl = isPreview
-    ? 'private, no-store'
-    : hasExplicitDigest
-      ? 'public, max-age=31536000, immutable'
-      : 'public, max-age=0, must-revalidate';
-  const relPath = match[2] ?? '';
-  const r2Key = `releases/${tenant.merchantId}/${digest}/assets/${relPath}`;
-  if (method === 'HEAD') {
-    const head = await env.RELEASE_ASSETS.head(r2Key);
-    if (!head) return terminalResponse(404, isPreview);
-    const headers = new Headers({
-      'cache-control': cacheControl,
-      'x-content-type-options': 'nosniff',
-      'content-length': String(head.size),
-    });
-    if (head.httpMetadata?.contentType) {
-      headers.set('content-type', head.httpMetadata.contentType);
-    }
-    if (isPreview) headers.set('x-robots-tag', 'noindex, nofollow');
-    return new Response(null, { status: 200, headers });
-  }
-  const obj = await env.RELEASE_ASSETS.get(r2Key);
-  if (!obj) return terminalResponse(404, isPreview);
-  const headers = new Headers({
-    'cache-control': cacheControl,
-    'x-content-type-options': 'nosniff',
-  });
-  if (obj.httpMetadata?.contentType) {
-    headers.set('content-type', obj.httpMetadata.contentType);
-  }
-  if (isPreview) headers.set('x-robots-tag', 'noindex, nofollow');
-  return new Response(obj.body, { status: 200, headers });
+      : lookup.hostKind === 'preview'
+        ? `routing/previews/${lookup.slug}/latest.json`
+        : `routing/slugs/${lookup.slug}.json`;
+  return readDescriptorKey(env.RELEASE_ASSETS, r2Key);
 }
 
 export default {
@@ -144,6 +87,14 @@ export default {
     env: DispatchExtendedEnv,
     _ctx: ExecutionContext
   ): Promise<Response> {
+    if (
+      !env.BACI_ORIGIN_URL ||
+      !env.BACI_PLATFORM_ROOT_DOMAIN ||
+      !env.BACI_ISOLATED_STORE_DOMAIN ||
+      !env.BACI_PREVIEW_DOMAIN
+    ) {
+      return terminalResponse(500, false);
+    }
     const url = new URL(request.url);
     const hostParsed = parseIncomingStorefrontHost(url.host, {
       isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
@@ -178,9 +129,10 @@ export default {
 
     if (decision.action === 'r2-asset') {
       return serveR2StaticAsset(
-        env,
+        env.RELEASE_ASSETS,
         tenant,
         decision.assetSubpath,
+        decision.expectedSlug,
         request.method.toUpperCase(),
         isPreview
       );
@@ -207,12 +159,16 @@ export default {
     if (decision.action === 'proxy-origin') {
       const targetUrl = new URL(url.pathname + url.search, env.BACI_ORIGIN_URL);
       const fwdHeaders = new Headers(request.headers);
-      if (hostParsed.hostKind === 'isolated') {
-        fwdHeaders.delete('cookie');
+      fwdHeaders.delete('cookie');
+      fwdHeaders.delete('authorization');
+      fwdHeaders.delete('x-baci-edge-proxy');
+      fwdHeaders.delete('x-baci-edge-proxy-token');
+      if (env.EDGE_PROXY_SHARED_SECRET) {
+        fwdHeaders.set('x-baci-edge-proxy-token', env.EDGE_PROXY_SHARED_SECRET);
       }
       fwdHeaders.set('x-forwarded-host', url.hostname);
       fwdHeaders.set('x-merchant-slug', tenant.merchantSlug);
-      return fetch(
+      const originRes = await fetch(
         new Request(targetUrl.toString(), {
           method: request.method,
           headers: fwdHeaders,
@@ -223,6 +179,13 @@ export default {
           redirect: 'manual',
         })
       );
+      const outHeaders = new Headers(originRes.headers);
+      outHeaders.delete('set-cookie');
+      outHeaders.delete('service-worker-allowed');
+      return new Response(originRes.body, {
+        status: originRes.status,
+        headers: outHeaders,
+      });
     }
 
     if (decision.action === 'terminal') {

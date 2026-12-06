@@ -29,7 +29,12 @@ export function parseIncomingStorefrontHost(
   }
 ):
   | { hostKind: 'isolated'; slug: string }
-  | { hostKind: 'preview'; slug: string; previewBuildPrefix: string | null }
+  | {
+      hostKind: 'preview';
+      slug: string;
+      previewBuildPrefix: string | null;
+      previewHostLabel: string;
+    }
   | { hostKind: 'custom-domain'; hostname: string }
   | null {
   const host = rawHost.trim().toLowerCase().replace(/:\d+$/, '');
@@ -38,25 +43,38 @@ export function parseIncomingStorefrontHost(
   const isoSuffix = `.${domains.isolatedStoreDomain.toLowerCase()}`;
   if (host.endsWith(isoSuffix)) {
     const label = host.slice(0, -isoSuffix.length);
-    if (!label || label.includes('.') || !SLUG_PATTERN.test(label)) return null;
+    if (
+      !label ||
+      label.length > 63 ||
+      label.includes('.') ||
+      !SLUG_PATTERN.test(label)
+    ) {
+      return null;
+    }
     return { hostKind: 'isolated', slug: label };
   }
 
   const prevSuffix = `.${domains.previewDomain.toLowerCase()}`;
   if (host.endsWith(prevSuffix)) {
     const label = host.slice(0, -prevSuffix.length);
-    if (!label || label.includes('.')) return null;
-    const sepIdx = label.indexOf('--');
-    if (sepIdx !== -1) {
-      const slug = label.slice(0, sepIdx);
-      const prefix = label.slice(sepIdx + 2);
-      if (!SLUG_PATTERN.test(slug) || !/^[a-f0-9]{8,64}$/.test(prefix)) {
-        return null;
-      }
-      return { hostKind: 'preview', slug, previewBuildPrefix: prefix };
+    if (!label || label.length > 63 || label.includes('.')) return null;
+    const versioned =
+      /^([a-z0-9](?:[a-z0-9-]{0,47}[a-z0-9])?)--([a-f0-9]{8,16})$/.exec(label);
+    if (versioned) {
+      return {
+        hostKind: 'preview',
+        slug: versioned[1] ?? '',
+        previewBuildPrefix: versioned[2] ?? '',
+        previewHostLabel: label,
+      };
     }
     if (!SLUG_PATTERN.test(label)) return null;
-    return { hostKind: 'preview', slug: label, previewBuildPrefix: null };
+    return {
+      hostKind: 'preview',
+      slug: label,
+      previewBuildPrefix: null,
+      previewHostLabel: label,
+    };
   }
 
   if (

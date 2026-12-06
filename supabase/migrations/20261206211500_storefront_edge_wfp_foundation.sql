@@ -14,10 +14,10 @@ SET search_path TO ''
 AS $$
 BEGIN
   IF OLD.resource_type = 'storefront_worker'
-     OR OLD.action LIKE 'storefront_worker_%'
+     OR pg_catalog.starts_with(OLD.action, 'storefront_worker_')
      OR (TG_OP = 'UPDATE' AND (
        NEW.resource_type = 'storefront_worker'
-       OR NEW.action LIKE 'storefront_worker_%'
+       OR pg_catalog.starts_with(NEW.action, 'storefront_worker_')
      )) THEN
     RAISE EXCEPTION 'storefront_worker audit_logs records are append-only and cannot be modified or deleted'
       USING ERRCODE = '55000';

@@ -24,7 +24,7 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
       })
     ).toMatchObject({ row: 9, action: 'terminal', status: 405 });
 
-    // Row 2: R2 static assets
+    // Row 2 & governed catalog bridge: R2 static assets, declared CSS assets, and /_baci/catalog
     expect(
       classifyDispatchWaterfall({
         method: 'GET',
@@ -33,12 +33,41 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
         claimedRoutes: [],
       })
     ).toEqual({ row: 2, action: 'r2-asset', assetSubpath: 'client.js' });
+    expect(
+      classifyDispatchWaterfall({
+        method: 'OPTIONS',
+        pathname: '/_baci/catalog',
+        hostKind: 'custom-domain',
+        claimedRoutes: [],
+      })
+    ).toEqual({ row: 8, action: 'user-worker' });
+    expect(
+      classifyDispatchWaterfall({
+        method: 'GET',
+        pathname: `/published/orbit-gadgets/${'a'.repeat(64)}/assets/hero-banner`,
+        hostKind: 'custom-domain',
+        claimedRoutes: [],
+      })
+    ).toEqual({
+      row: 2,
+      action: 'r2-asset',
+      assetSubpath: `${'a'.repeat(64)}/declared/hero-banner`,
+      expectedSlug: 'orbit-gadgets',
+    });
 
     // Row 3: .well-known, feeds, sitemaps, icons, and root /opengraph-image override
     expect(
       classifyDispatchWaterfall({
         method: 'GET',
         pathname: '/icon.png',
+        hostKind: 'custom-domain',
+        claimedRoutes: [],
+      })
+    ).toEqual({ row: 3, action: 'proxy-origin' });
+    expect(
+      classifyDispatchWaterfall({
+        method: 'GET',
+        pathname: '/sitemap',
         hostKind: 'custom-domain',
         claimedRoutes: [],
       })

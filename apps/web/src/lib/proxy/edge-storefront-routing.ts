@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { type NextRequest, NextResponse } from 'next/server';
 import { SingleFlight } from '@/lib/single-flight';
 import { createPublicClient } from '@/lib/supabase/public';
@@ -15,6 +16,7 @@ interface RoutingCacheEntry {
 }
 
 const EDGE_ROUTING_CACHE_TTL_MS = 60_000;
+const EDGE_ROUTING_FAILURE_TTL_MS = 5_000;
 const MAX_EDGE_ROUTING_CACHE = 1000;
 const ISOLATED_STORE_ROOT =
   process.env.NEXT_PUBLIC_ISOLATED_STORE_DOMAIN || 'mybaci.store';
@@ -34,6 +36,19 @@ const LOOKUP_FAILED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeSwitchedAt: null,
   lookupFailed: true,
 });
+
+function setCachedRoutingState(
+  slug: string,
+  value: EdgeStorefrontRoutingState,
+  ttlMs: number
+): EdgeStorefrontRoutingState {
+  if (edgeRoutingCache.size >= MAX_EDGE_ROUTING_CACHE) {
+    const oldest = edgeRoutingCache.keys().next().value;
+    if (oldest !== undefined) edgeRoutingCache.delete(oldest);
+  }
+  edgeRoutingCache.set(slug, { value, expiresAt: Date.now() + ttlMs });
+  return value;
+}
 
 export function resetEdgeStorefrontRoutingCacheForTests(): void {
   edgeRoutingCache.clear();
@@ -61,7 +76,11 @@ export async function getEdgeStorefrontRoutingForSlug(
       }).rpc('resolve_storefront_edge_routing', { p_slug: slug });
 
       if (error) {
-        return LOOKUP_FAILED_STATE;
+        return setCachedRoutingState(
+          slug,
+          LOOKUP_FAILED_STATE,
+          EDGE_ROUTING_FAILURE_TTL_MS
+        );
       }
 
       const row = Array.isArray(data) ? data[0] : data;
@@ -84,19 +103,24 @@ export async function getEdgeStorefrontRoutingForSlug(
             }
           : DEFAULT_DISABLED_STATE;
 
-      if (edgeRoutingCache.size >= MAX_EDGE_ROUTING_CACHE) {
-        const oldest = edgeRoutingCache.keys().next().value;
-        if (oldest !== undefined) edgeRoutingCache.delete(oldest);
-      }
-      edgeRoutingCache.set(slug, {
-        value,
-        expiresAt: Date.now() + EDGE_ROUTING_CACHE_TTL_MS,
-      });
-      return value;
+      return setCachedRoutingState(slug, value, EDGE_ROUTING_CACHE_TTL_MS);
     } catch {
-      return LOOKUP_FAILED_STATE;
+      return setCachedRoutingState(
+        slug,
+        LOOKUP_FAILED_STATE,
+        EDGE_ROUTING_FAILURE_TTL_MS
+      );
     }
   });
+}
+
+function hasVerifiedEdgeProxyToken(request: NextRequest): boolean {
+  const secret = process.env.STOREFRONT_EDGE_PROXY_SECRET?.trim() ?? '';
+  if (secret.length < 32) return false;
+  const provided = request.headers.get('x-baci-edge-proxy-token') ?? '';
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(secret, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export function buildReversibleEdgeStorefrontRedirect(options: {
@@ -126,11 +150,8 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     );
   }
 
-  // Never redirect Dispatch Worker proxy-forwarded or machine-readable requests into a loop.
-  if (
-    isMachineOrSitemapPath ||
-    request.headers.get('x-baci-edge-proxy') === '1'
-  ) {
+  // Never redirect machine-readable endpoints or verified edge-proxied requests into a loop.
+  if (isMachineOrSitemapPath || hasVerifiedEdgeProxyToken(request)) {
     return null;
   }
 

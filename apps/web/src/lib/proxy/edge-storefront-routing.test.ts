@@ -14,7 +14,9 @@ import {
 
 describe('edge-storefront-routing', () => {
   afterEach(() => {
+    vi.useRealTimers();
     delete process.env.STOREFRONT_EDGE_ROUTING_ENABLED;
+    delete process.env.STOREFRONT_EDGE_PROXY_SECRET;
     resetEdgeStorefrontRoutingCacheForTests();
     vi.restoreAllMocks();
   });
@@ -62,7 +64,40 @@ describe('edge-storefront-routing', () => {
       'https://orbit.mybaci.store/products/pro?v=1'
     );
 
-    // Machine-readable / sitemap / edge-proxied requests never loop back
+    // Unauthenticated x-baci-edge-proxy header cannot bypass 307 cutover; only verified shared secret can
+    const spoofedReq = new NextRequest(
+      'https://orbit.usebaci.com/products/pro',
+      {
+        headers: { 'x-baci-edge-proxy': '1', 'x-baci-edge-proxy-token': 'bad' },
+      }
+    );
+    expect(
+      buildReversibleEdgeStorefrontRedirect({
+        request: spoofedReq,
+        subdomain: 'orbit',
+        pathname: '/products/pro',
+        customDomain: 'orbit.example',
+        edgeEnabled: true,
+        isMachineOrSitemapPath: false,
+      })?.status
+    ).toBe(307);
+
+    const sharedSecret = 's'.repeat(32);
+    process.env.STOREFRONT_EDGE_PROXY_SECRET = sharedSecret;
+    const verifiedProxyReq = new NextRequest(
+      'https://orbit.usebaci.com/blog/post',
+      { headers: { 'x-baci-edge-proxy-token': sharedSecret } }
+    );
+    expect(
+      buildReversibleEdgeStorefrontRedirect({
+        request: verifiedProxyReq,
+        subdomain: 'orbit',
+        pathname: '/blog/post',
+        customDomain: 'orbit.example',
+        edgeEnabled: true,
+        isMachineOrSitemapPath: false,
+      })
+    ).toBeNull();
     expect(
       buildReversibleEdgeStorefrontRedirect({
         request: req,
@@ -104,7 +139,8 @@ describe('edge-storefront-routing', () => {
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 
-  it('marks transient RPC failure as lookupFailed without caching or emitting permanent 301', async () => {
+  it('short-caches transient RPC failure (5s) and emits reversible 307 instead of permanent 301', async () => {
+    vi.useFakeTimers();
     process.env.STOREFRONT_EDGE_ROUTING_ENABLED = 'true';
     const rpc = vi
       .fn()
@@ -122,7 +158,10 @@ describe('edge-storefront-routing', () => {
     vi.mocked(createPublicClient).mockReturnValue({ rpc } as never);
 
     const failed = await getEdgeStorefrontRoutingForSlug('orbit');
+    const cachedFailure = await getEdgeStorefrontRoutingForSlug('orbit');
     expect(failed.lookupFailed).toBe(true);
+    expect(cachedFailure.lookupFailed).toBe(true);
+    expect(rpc).toHaveBeenCalledTimes(1);
 
     const req = new NextRequest('https://orbit.usebaci.com/products/pro');
     const fallbackRedirect = buildReversibleEdgeStorefrontRedirect({
@@ -139,6 +178,7 @@ describe('edge-storefront-routing', () => {
       'private, no-store'
     );
 
+    vi.advanceTimersByTime(5_001);
     const recovered = await getEdgeStorefrontRoutingForSlug('orbit');
     expect(recovered.edgeEnabled).toBe(true);
     expect(rpc).toHaveBeenCalledTimes(2);

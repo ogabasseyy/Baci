@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { VerifiedWorkerRelease } from './verify-worker-release';
 import {
@@ -11,6 +12,7 @@ export interface WfpTenantDescriptorPayload {
   scriptName: string;
   buildDigest: string;
   claimedRoutes: readonly string[];
+  customDomain?: string | null;
   cspAllowlist?: {
     scriptOrigins: readonly string[];
     connectOrigins: readonly string[];
@@ -31,6 +33,7 @@ export interface WfpLifecycleBrokerDeps {
     bytes: Uint8Array,
     contentType: string
   ) => Promise<void>;
+  getR2Object?: (key: string) => Promise<Uint8Array | null>;
 }
 
 export interface WfpPreviewPromotionResult extends WfpDeployResult {
@@ -43,10 +46,27 @@ export interface WfpProductionPromotionResult extends WfpDeployResult {
   routingKeys: string[];
 }
 
+export function buildVersionedPreviewHostLabel(
+  merchantSlug: string,
+  buildDigest: string
+): string {
+  const prefix = buildDigest.slice(0, 12).toLowerCase();
+  if (merchantSlug.length <= 49) {
+    return `${merchantSlug}--${prefix}`;
+  }
+  const slugHash = createHash('sha256')
+    .update(merchantSlug)
+    .digest('hex')
+    .slice(0, 8);
+  const head = merchantSlug.slice(0, 39).replace(/-+$/, '') || 'store';
+  return `${head}-${slugHash}--${prefix}`;
+}
+
 export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
   const previewDomain = deps.previewDomain ?? 'baci-preview.com';
   const isolatedStoreDomain = deps.isolatedStoreDomain ?? 'mybaci.store';
   const enc = new TextEncoder();
+  const dec = new TextDecoder();
 
   const writeJsonObject = async (key: string, value: unknown) => {
     await deps.putR2Object(
@@ -54,6 +74,47 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       enc.encode(JSON.stringify(value)),
       'application/json; charset=utf-8'
     );
+  };
+
+  const resolveExistingCustomDomain = async (
+    slugKey: string,
+    merchantSlug: string,
+    supabase: SupabaseClient
+  ): Promise<string | null> => {
+    if (deps.getR2Object) {
+      const existingBytes = await deps.getR2Object(slugKey);
+      if (existingBytes) {
+        try {
+          const parsed = JSON.parse(dec.decode(existingBytes)) as {
+            customDomain?: unknown;
+          };
+          if (typeof parsed.customDomain === 'string' && parsed.customDomain) {
+            return parsed.customDomain.trim().toLowerCase();
+          }
+        } catch {
+          // Fall through to Supabase lookup
+        }
+      }
+    }
+    if (typeof supabase.rpc === 'function') {
+      const { data, error } = await supabase.rpc(
+        'resolve_storefront_edge_routing',
+        { p_slug: merchantSlug }
+      );
+      if (error) {
+        throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
+      }
+      const row = Array.isArray(data) ? data[0] : data;
+      const dom =
+        row && typeof row === 'object'
+          ? (row as { custom_domain?: unknown }).custom_domain
+          : null;
+      if (typeof dom === 'string' && dom.trim()) {
+        return dom.trim().toLowerCase();
+      }
+      return null;
+    }
+    throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_UNAVAILABLE');
   };
 
   return {
@@ -80,7 +141,10 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         uploadReleaseAsset: deps.putR2Object,
       });
 
-      const prefix = deployed.buildDigest.slice(0, 12);
+      const previewLabel = buildVersionedPreviewHostLabel(
+        input.merchantSlug,
+        deployed.buildDigest
+      );
       const descriptor: WfpTenantDescriptorPayload = {
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
@@ -90,7 +154,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         cspAllowlist: input.release.cspGovernance.allowlist,
         edgeSwitchedAt: null,
       };
-      const routingKey = `routing/previews/${input.merchantSlug}/${prefix}.json`;
+      const routingKey = `routing/previews/hosts/${previewLabel}.json`;
       await writeJsonObject(routingKey, descriptor);
       await writeJsonObject(
         `routing/previews/${input.merchantSlug}/latest.json`,
@@ -99,7 +163,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
 
       return {
         ...deployed,
-        previewOrigin: `https://${input.merchantSlug}--${prefix}.${previewDomain}`,
+        previewOrigin: `https://${previewLabel}.${previewDomain}`,
         routingKey,
       };
     },
@@ -115,6 +179,16 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       claimedRoutes: readonly string[];
       supabase: SupabaseClient;
     }): Promise<WfpProductionPromotionResult> {
+      const slugKey = `routing/slugs/${input.merchantSlug}.json`;
+      const effectiveDomain =
+        input.customDomain !== undefined
+          ? input.customDomain?.trim().toLowerCase() || null
+          : await resolveExistingCustomDomain(
+              slugKey,
+              input.merchantSlug,
+              input.supabase
+            );
+
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
         environment: 'production',
@@ -136,17 +210,16 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         scriptName: deployed.scriptName,
         buildDigest: deployed.buildDigest,
         claimedRoutes: input.claimedRoutes,
+        customDomain: effectiveDomain,
         cspAllowlist: input.release.cspGovernance.allowlist,
         edgeSwitchedAt: input.edgeSwitchedAt ?? null,
       };
 
-      const slugKey = `routing/slugs/${input.merchantSlug}.json`;
       const routingKeys = [slugKey];
       await writeJsonObject(slugKey, descriptor);
 
-      const cleanDomain = input.customDomain?.trim().toLowerCase() ?? '';
-      if (cleanDomain) {
-        const domainKey = `routing/domains/${cleanDomain}.json`;
+      if (effectiveDomain) {
+        const domainKey = `routing/domains/${effectiveDomain}.json`;
         await writeJsonObject(domainKey, descriptor);
         routingKeys.push(domainKey);
       }

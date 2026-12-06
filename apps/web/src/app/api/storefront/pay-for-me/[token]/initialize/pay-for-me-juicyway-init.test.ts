@@ -104,7 +104,10 @@ describe('initializePayForMeJuicyway', () => {
         outstanding_balance: 150000,
         retained_shipping_kobo: 0,
         payment_status: 'unpaid',
+        shipping_status: 'pending',
         payment_method: 'payforme',
+        preferred_local_gateway: 'paystack',
+        preferred_international_gateway: 'paystack',
         is_expired: false,
         is_cancelled: false,
         oxygen_claimed: false,
@@ -113,6 +116,7 @@ describe('initializePayForMeJuicyway', () => {
         wallet_paystack_dva_enabled: true,
         juicyway_enabled: true,
         items: [],
+        existing_dva: null,
       },
       input: {
         merchant_slug: 'ogabassey',

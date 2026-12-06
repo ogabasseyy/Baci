@@ -7,6 +7,10 @@ export function invalidateMerchantAgentOrderQueries(
   void queryClient.invalidateQueries({ queryKey: ['orders'] });
   void queryClient.invalidateQueries({ queryKey: ['order-counts'] });
   void queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+  // Linked manual-order creation and order cancellation modify catalog stock.
+  void queryClient.invalidateQueries({ queryKey: ['products'] });
+  void queryClient.invalidateQueries({ queryKey: ['product'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-stats'] });
   if (orderId) {
     void queryClient.invalidateQueries({ queryKey: ['order'] });
   }
@@ -17,6 +21,7 @@ export function invalidateMerchantAgentProductQueries(
   productId?: string
 ): void {
   void queryClient.invalidateQueries({ queryKey: ['products'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-stats'] });
   void queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
   if (productId) {
     // Product detail queries use ['product', merchantId, productId].

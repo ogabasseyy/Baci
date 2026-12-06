@@ -49,10 +49,16 @@ export function useRegisterAgentScreenContext(
         AgentScreenContext,
         'contractVersion' | 'surface'
       >;
+      const boundedLabel =
+        typeof parsed.entityLabel === 'string' &&
+        parsed.entityLabel.length > 160
+          ? `${parsed.entityLabel.slice(0, 159).trimEnd()}…`
+          : parsed.entityLabel;
       const nextContext: AgentScreenContext = {
         contractVersion: MERCHANT_AGENT_CONTRACT_VERSION,
         surface: 'mobile-admin',
         ...parsed,
+        ...(boundedLabel !== undefined ? { entityLabel: boundedLabel } : {}),
       };
       registeredRef.current = nextContext;
       useAgentStore.getState().setScreenContext(nextContext);

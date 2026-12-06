@@ -216,7 +216,7 @@ describe('PaywallFooter', () => {
     expect(onPurchase).not.toHaveBeenCalled();
   });
 
-  it('offers a working Try again action when no package is available', () => {
+  it('shows Plans are temporarily unavailable with Try again and no purchase button when no package is available', () => {
     const onPurchase = vi.fn();
     const onReload = vi.fn();
     const onManageSubscription = vi.fn();
@@ -236,9 +236,6 @@ describe('PaywallFooter', () => {
       />
     );
 
-    // The primary CTA must never be a dead, disabled "Continue with Pro" when
-    // the offering is empty — that is exactly the Play "Broken Functionality"
-    // violation. It becomes an enabled "Try again" that reloads the offering.
     const retryButton = screen.getByRole('button', {
       name: /reload subscription options/i,
     });
@@ -246,11 +243,57 @@ describe('PaywallFooter', () => {
     expect(retryButton).not.toBeDisabled();
     expect(screen.getByText('Try again')).toBeInTheDocument();
     expect(screen.queryByText(/Continue with/i)).toBeNull();
-    expect(screen.getByText(/couldn't load/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /subscribe to/i })).toBeNull();
+    expect(
+      screen.getByText('Plans are temporarily unavailable')
+    ).toBeInTheDocument();
 
     fireEvent.click(retryButton);
     expect(onReload).toHaveBeenCalledTimes(1);
     expect(onPurchase).not.toHaveBeenCalled();
     expect(onManageSubscription).not.toHaveBeenCalled();
+  });
+
+  it('shows Plans are temporarily unavailable with Try again and no purchase button when package price is missing', () => {
+    const onPurchase = vi.fn();
+    const onReload = vi.fn();
+    const unpricedPackage = {
+      identifier: 'monthly',
+      packageType: 'MONTHLY',
+      product: {
+        priceString: '  ',
+        title: 'Monthly',
+      },
+    } as PurchasesPackage;
+
+    render(
+      <PaywallFooter
+        colors={colors}
+        isLoading={false}
+        isPro={false}
+        isSubscriptionStatusLoading={false}
+        onManageSubscription={() => undefined}
+        onPurchase={onPurchase}
+        onReload={onReload}
+        onRestore={() => undefined}
+        selectedPackage={unpricedPackage}
+        stickyFooterPaddingBottom={24}
+      />
+    );
+
+    const retryButton = screen.getByRole('button', {
+      name: /reload subscription options/i,
+    });
+
+    expect(retryButton).not.toBeDisabled();
+    expect(screen.getByText('Try again')).toBeInTheDocument();
+    expect(screen.queryByText(/Continue with/i)).toBeNull();
+    expect(
+      screen.getByText('Plans are temporarily unavailable')
+    ).toBeInTheDocument();
+
+    fireEvent.click(retryButton);
+    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(onPurchase).not.toHaveBeenCalled();
   });
 });

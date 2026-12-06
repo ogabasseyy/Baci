@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -200,5 +202,25 @@ describe('Ogabassey help support contacts', () => {
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/Old 7-day policy/i)).not.toBeInTheDocument();
+  });
+
+  it('derives support surfaces and text from storefront theme tokens without light-dark overrides', () => {
+    const css = readFileSync(
+      resolve(__dirname, 'help-support.css'),
+      'utf8'
+    );
+    expect(css).toContain(
+      '--support-paper: var(--store-background, var(--store-surface-paper-default, #faf8f5))'
+    );
+    expect(css).toContain(
+      '--support-ink: var(--store-background-text, var(--store-surface-ink-default, #231f1c))'
+    );
+    expect(css).toContain(
+      '--support-line: var(--store-border, color-mix(in srgb, var(--support-ink) 16%, var(--support-paper)))'
+    );
+    expect(css).toContain(
+      '--support-accent: color-mix(in srgb, var(--store-accent, var(--store-primary, var(--store-swap-primary-default, #c82b30))) 76%, var(--support-ink))'
+    );
+    expect(css).not.toContain('light-dark(');
   });
 });

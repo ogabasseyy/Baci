@@ -2,33 +2,29 @@
 // merchant action colors; the committed hero keeps its measured typography.
 export const imeiCheckerPageStyles = `
 .ogabassey-imei-page {
-  --imei-paper: light-dark(#fcfbf9,#141414);
-  --imei-card: light-dark(#ffffff,#1d1d1d);
-  --imei-soft: light-dark(#f5f3f0,#252525);
-  --imei-ink: light-dark(#25211e,#f6f3f0);
-  --imei-muted: light-dark(#69635d,#c4bdb6);
-  --imei-line: light-dark(#e7e2dc,#3a3835);
-  --imei-accent: light-dark(#a22125,#ffb0a8);
-  --store-background: var(--imei-card);
-  --store-surface: var(--imei-card);
-  --store-text: var(--imei-ink);
-  --store-foreground: var(--imei-ink);
-  --store-background-text: var(--imei-ink);
+  --imei-paper: var(--store-background, var(--store-surface-paper-default, #faf8f5));
+  --imei-ink: var(--store-background-text, var(--store-surface-ink-default, #231f1c));
+  --imei-card: color-mix(in srgb, var(--imei-paper) 97%, var(--imei-ink));
+  --imei-soft: color-mix(in srgb, var(--imei-paper) 92%, var(--imei-ink));
+  --imei-muted: color-mix(in srgb, var(--imei-ink) 74%, var(--imei-paper));
+  --imei-line: var(--store-border, color-mix(in srgb, var(--imei-ink) 16%, var(--imei-paper)));
+  --imei-primary: var(--store-primary, var(--store-swap-primary-default, #c82b30));
+  --imei-primary-text: var(--store-primary-text, var(--store-swap-primary-text-default, #ffffff));
+  --imei-primary-hover: color-mix(in srgb, var(--imei-primary) 86%, var(--imei-ink));
+  --imei-accent: color-mix(in srgb, var(--store-accent, var(--imei-primary)) 76%, var(--imei-ink));
   --store-muted-text: var(--imei-muted);
   --store-icon-muted: var(--imei-muted);
   --store-muted-surface: var(--imei-soft);
-  --store-border: var(--imei-line);
-  --store-success-text: light-dark(#245934,#b0e4b4);
-  --store-success-bg: light-dark(#eaf0e5,#263329);
-  --store-success-border: light-dark(#cddfc6,#455f46);
-  --store-danger-text: light-dark(#a22125,#ffb0a8);
-  --store-danger-bg: light-dark(#fff0ec,#40251f);
-  --store-danger-border: light-dark(#e9bfb8,#7c4b43);
-  --store-warning-text: light-dark(#745316,#f1d18f);
-  --store-warning-bg: light-dark(#faf0d9,#3b3020);
-  --store-warning-border: light-dark(#e2c990,#75613a);
-  --store-accent-bg: light-dark(#eaf0f5,#253440);
-  --store-accent: light-dark(#285679,#b2d8f4);
+  --store-success-text: color-mix(in srgb, var(--store-hero-tone-green, #27804b) 62%, var(--imei-ink));
+  --store-success-bg: color-mix(in srgb, var(--imei-paper) 90%, var(--store-hero-tone-green, #27804b));
+  --store-success-border: color-mix(in srgb, var(--imei-paper) 78%, var(--store-hero-tone-green, #27804b));
+  --store-danger-text: color-mix(in srgb, var(--store-swap-primary-default, #c82b30) 68%, var(--imei-ink));
+  --store-danger-bg: color-mix(in srgb, var(--imei-paper) 90%, var(--store-swap-primary-default, #c82b30));
+  --store-danger-border: color-mix(in srgb, var(--imei-paper) 76%, var(--store-swap-primary-default, #c82b30));
+  --store-warning-text: color-mix(in srgb, var(--store-hero-tone-amber, #b86214) 62%, var(--imei-ink));
+  --store-warning-bg: color-mix(in srgb, var(--imei-paper) 90%, var(--store-hero-tone-amber, #b86214));
+  --store-warning-border: color-mix(in srgb, var(--imei-paper) 76%, var(--store-hero-tone-amber, #b86214));
+  --store-accent-bg: color-mix(in srgb, var(--imei-paper) 90%, var(--store-hero-tone-blue, #2f64bd));
   background:var(--imei-paper);
   color:var(--imei-ink);
 }
@@ -50,8 +46,8 @@ export const imeiCheckerPageStyles = `
 .imei-checker-identifier-panel form { align-items:stretch; }
 .imei-checker-identifier-panel form input { min-width:0; font-size:1.1rem; background:var(--imei-soft); color:var(--imei-ink); letter-spacing:.07em; }
 .imei-checker-identifier-panel form input::placeholder { color:var(--imei-muted); font-size:.9rem; }
-.imei-checker-identifier-panel form button { min-height:52px; background:#c82b30; color:#fff; border-radius:12px; box-shadow:none; }
-.imei-checker-identifier-panel form button:hover { background:#aa2026; }
+.imei-checker-identifier-panel form button { min-height:52px; background:var(--imei-primary); color:var(--imei-primary-text); border-radius:12px; box-shadow:none; }
+.imei-checker-identifier-panel form button:hover { background:var(--imei-primary-hover); }
 .imei-checker-identifier-panel form button:disabled { opacity:.55; }
 .imei-checker-find-help { margin-top:14px; font-size:.8rem; color:var(--imei-muted); }
 .imei-checker-find-help summary { cursor:pointer; padding-block:8px; width:fit-content; }
@@ -77,7 +73,7 @@ export const imeiCheckerPageStyles = `
 .ogabassey-imei-page [role="radiogroup"][aria-label="Service tier"] button[role="radio"]>p:nth-of-type(2) { grid-column:1; grid-row:2; }
 .ogabassey-imei-page [role="radiogroup"][aria-label="Service tier"] button[role="radio"]>p:last-child { grid-column:2; grid-row:1 / span 2; align-self:center; }
 .ogabassey-imei-page [role="radiogroup"][aria-label="Service tier"] button[aria-checked="true"] { border-color:var(--imei-accent); box-shadow:inset 0 0 0 1px var(--imei-accent); background:var(--imei-soft); }
-.ogabassey-imei-page [role="radiogroup"][aria-label="Service tier"] button[role="radio"]>span { background:#a22125; color:#fff; font-size:9px; }
+.ogabassey-imei-page [role="radiogroup"][aria-label="Service tier"] button[role="radio"]>span { background:var(--imei-primary); color:var(--imei-primary-text); font-size:9px; }
 .ogabassey-imei-page [role="radiogroup"][aria-label="Service tier"]>div>div[aria-hidden="true"] { display:none; }
 .imei-checker-proof { max-width:none; margin-top:40px; }
 .imei-checker-proof>h2 { text-align:left; font-size:1.5rem; letter-spacing:-.025em; margin-bottom:20px; }

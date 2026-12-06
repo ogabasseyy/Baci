@@ -1,11 +1,45 @@
 .oga-policy {
-  --policy-paper: light-dark(#faf8f5, #141414);
-  --policy-card: light-dark(#fff, #1e1e1e);
-  --policy-ink: light-dark(#231f1c, #f8f4ef);
-  --policy-muted: light-dark(#625a53, #c9c0b9);
-  --policy-line: light-dark(#e7ded7, #48403a);
-  --policy-soft: light-dark(#f4efea, #292623);
-  --policy-accent: light-dark(#a12127, #ffaaa5);
+  --policy-paper: var(
+    --store-background,
+    var(--store-surface-paper-default, #faf8f5)
+  );
+  --policy-ink: var(
+    --store-background-text,
+    var(--store-surface-ink-default, #231f1c)
+  );
+  --policy-card: color-mix(in srgb, var(--policy-paper) 97%, var(--policy-ink));
+  --policy-muted: color-mix(
+    in srgb,
+    var(--policy-ink) 74%,
+    var(--policy-paper)
+  );
+  --policy-line: var(
+    --store-border,
+    color-mix(in srgb, var(--policy-ink) 16%, var(--policy-paper))
+  );
+  --policy-soft: color-mix(in srgb, var(--policy-paper) 92%, var(--policy-ink));
+  --policy-primary: var(
+    --store-primary,
+    var(--store-swap-primary-default, #c82b30)
+  );
+  --policy-primary-text: var(
+    --store-primary-text,
+    var(--store-swap-primary-text-default, #ffffff)
+  );
+  --policy-primary-hover: color-mix(
+    in srgb,
+    var(--policy-primary) 86%,
+    var(--policy-ink)
+  );
+  --policy-accent: color-mix(
+    in srgb,
+    var(
+        --store-accent,
+        var(--store-primary, var(--store-swap-primary-default, #c82b30))
+      )
+      76%,
+    var(--policy-ink)
+  );
   padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem)
     clamp(3rem, 6vw, 6rem);
   color: var(--policy-ink);
@@ -139,14 +173,14 @@
 .oga-policy .oga-policy-support a {
   min-height: 2.75rem;
   padding-inline: 1.125rem;
-  border-color: #a12127;
-  background: #a12127;
-  color: #fff;
+  border-color: var(--policy-primary);
+  background: var(--policy-primary);
+  color: var(--policy-primary-text);
   font-weight: 650;
 }
 
 .oga-policy .oga-policy-support a:hover {
-  background: #881a1f;
+  background: var(--policy-primary-hover);
 }
 
 .oga-policy a:focus-visible {

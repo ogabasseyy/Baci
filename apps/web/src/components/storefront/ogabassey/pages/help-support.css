@@ -1,11 +1,11 @@
 .ogabassey-support {
-  --support-paper: light-dark(#faf8f5, #141414);
-  --support-card: light-dark(#fff, #1e1e1e);
-  --support-ink: light-dark(#231f1c, #f8f4ef);
-  --support-muted: light-dark(#625a53, #c9c0b9);
-  --support-line: light-dark(#e7ded7, #48403a);
-  --support-soft: light-dark(#f4efea, #292623);
-  --support-accent: light-dark(#a12127, #ffaaa5);
+  --support-paper: var(--store-background, var(--store-surface-paper-default, #faf8f5));
+  --support-ink: var(--store-background-text, var(--store-surface-ink-default, #231f1c));
+  --support-card: color-mix(in srgb, var(--support-paper) 97%, var(--support-ink));
+  --support-muted: color-mix(in srgb, var(--support-ink) 74%, var(--support-paper));
+  --support-line: var(--store-border, color-mix(in srgb, var(--support-ink) 16%, var(--support-paper)));
+  --support-soft: color-mix(in srgb, var(--support-paper) 92%, var(--support-ink));
+  --support-accent: color-mix(in srgb, var(--store-accent, var(--store-primary, var(--store-swap-primary-default, #c82b30))) 76%, var(--support-ink));
   background: var(--support-paper);
   color: var(--support-ink);
 }

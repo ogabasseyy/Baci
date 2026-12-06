@@ -7,36 +7,14 @@ import { getMonnifyToken } from '@/lib/monnify';
 import { getMonnifyBaseUrl } from '@/lib/monnify-provider-config';
 import { bvnVerifySchema } from '@/schemas/verification';
 import { getVerificationRateLimitError } from '../verification-rate-limit';
-import normalizeBvnMatchResult from './normalize-bvn-match-result';
+import {
+  formatDateOfBirthForMonnify,
+  isMerchantBvnAlreadyVerified,
+  mapMonnifyBvnErrorResponse,
+} from './monnify-bvn-helpers';
+import { analyzeBvnMatchResult } from './normalize-bvn-match-result';
 
 const MOBILE_REGEX = /^0\d{10}$/;
-const MONNIFY_MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(
-  ' '
-);
-
-const SAFE_MONNIFY_VALIDATION_MESSAGES = new Set([
-  'Invalid date format supplied. Accepted date format - dd-MMM-yyyy',
-]);
-
-function getSafeMonnifyValidationMessage(message: string) {
-  return SAFE_MONNIFY_VALIDATION_MESSAGES.has(message)
-    ? message
-    : 'Invalid BVN verification details provided.';
-}
-
-function formatDateOfBirthForMonnify(dateOfBirth: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
-    throw new Error('Invalid date of birth format');
-  }
-
-  const [year, month, day] = dateOfBirth.split('-').map(Number);
-  if (!year || month < 1 || month > 12 || day < 1 || day > 31) {
-    throw new Error('Invalid date of birth format');
-  }
-
-  const monthLabel = MONNIFY_MONTHS[month - 1];
-  return `${String(day).padStart(2, '0')}-${monthLabel}-${year}`;
-}
 
 export async function POST(request: NextRequest) {
   const auth = await authenticateApiRequest(request);
@@ -73,8 +51,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { bvn, firstName, lastName, dateOfBirth, mobileNo, merchantId } =
-    parsed.data;
+  const {
+    bvn,
+    firstName,
+    middleName,
+    lastName,
+    dateOfBirth,
+    mobileNo,
+    merchantId,
+  } = parsed.data;
   const merchantContext = await getMerchantForApiRequest(
     auth.supabase,
     auth.user.id,
@@ -120,7 +105,21 @@ export async function POST(request: NextRequest) {
   );
   if (preflightRateLimitError) return preflightRateLimitError;
 
-  const monnifyDateOfBirth = formatDateOfBirthForMonnify(dateOfBirth);
+  const { data: verificationFlags, error: flagsError } =
+    await auth.supabase.rpc('get_merchant_verification_flags', {
+      p_merchant_id: merchantContext.merchantId,
+    });
+  if (flagsError) {
+    console.error('verify-bvn: failed to load verification flags', flagsError);
+    return NextResponse.json(
+      { error: 'Unable to check BVN verification status' },
+      { status: 500 }
+    );
+  }
+  if (isMerchantBvnAlreadyVerified(verificationFlags)) {
+    return NextResponse.json({ verified: true, alreadyVerified: true });
+  }
+
   let effectiveMobileNo = mobileNo?.trim() ?? '';
 
   if (!effectiveMobileNo) {
@@ -134,12 +133,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ');
+
   try {
+    const monnifyDateOfBirth = formatDateOfBirthForMonnify(dateOfBirth);
+
     const providerRateLimitError = await getVerificationRateLimitError(
       auth.supabase,
       auth.user.id,
       'verify-bvn',
-      3
+      3,
+      60
     );
     if (providerRateLimitError) return providerRateLimitError;
 
@@ -160,7 +164,7 @@ export async function POST(request: NextRequest) {
           },
           body: JSON.stringify({
             bvn,
-            name: `${firstName} ${lastName}`,
+            name: fullName,
             dateOfBirth: monnifyDateOfBirth,
             mobileNo: effectiveMobileNo,
           }),
@@ -172,71 +176,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (!monnifyRes.ok) {
-      let upstreamMessage = `Monnify BVN check failed: ${monnifyRes.status}`;
-
-      try {
-        const errorPayload = (await monnifyRes.json()) as {
-          message?: string;
-          responseMessage?: string;
-        };
-        upstreamMessage =
-          errorPayload.responseMessage?.trim() ||
-          errorPayload.message?.trim() ||
-          upstreamMessage;
-      } catch {
-        // Ignore parse failures and fall back to the HTTP status message.
-      }
-
-      if (upstreamMessage.toLowerCase().includes('restricted account')) {
-        return NextResponse.json(
-          {
-            error:
-              'BVN verification is temporarily unavailable because the Monnify account is restricted.',
-            code: 'bvn_verification_provider_restricted',
-          },
-          { status: 503 }
-        );
-      }
-
-      if (monnifyRes.status === 400 || monnifyRes.status === 422) {
-        return NextResponse.json(
-          { error: getSafeMonnifyValidationMessage(upstreamMessage) },
-          { status: 400 }
-        );
-      }
-
-      if (monnifyRes.status === 401 || monnifyRes.status === 403) {
-        return NextResponse.json(
-          {
-            error: 'BVN verification provider authentication failed.',
-            code: 'bvn_verification_provider_auth_failed',
-          },
-          { status: 502 }
-        );
-      }
-
-      if (monnifyRes.status === 429) {
-        return NextResponse.json(
-          {
-            error: 'BVN verification is temporarily unavailable.',
-            code: 'bvn_verification_provider_rate_limited',
-          },
-          { status: 503 }
-        );
-      }
-
-      return NextResponse.json(
-        {
-          error: 'BVN verification is temporarily unavailable.',
-          code: 'bvn_verification_provider_unavailable',
-        },
-        { status: 502 }
-      );
+      return mapMonnifyBvnErrorResponse(monnifyRes);
     }
 
-    const matchResult = normalizeBvnMatchResult(await monnifyRes.json());
+    const analyzed = analyzeBvnMatchResult(await monnifyRes.json());
 
-    if (!matchResult) {
+    if (!analyzed) {
       console.error('verify-bvn: unexpected Monnify response structure');
       return NextResponse.json(
         { error: 'BVN verification service returned invalid data' },
@@ -244,7 +189,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const { result: matchResult, diagnostics } = analyzed;
+
     if (matchResult.verified) {
+      if (diagnostics?.nameStatus === 'PARTIAL_MATCH') {
+        console.info('verify-bvn: accepted partial name match', {
+          merchantId: merchantContext.merchantId,
+          nameMatchPercentage: diagnostics.nameMatchPercentage ?? null,
+        });
+      }
+
       const { error: rpcError } = await auth.supabase.rpc(
         'record_bvn_verification',
         {
@@ -263,6 +217,15 @@ export async function POST(request: NextRequest) {
           { status: 500 }
         );
       }
+    } else {
+      console.warn('verify-bvn: provider mismatch', {
+        merchantId: merchantContext.merchantId,
+        mismatchFields: matchResult.mismatchFields ?? [],
+        nameStatus: diagnostics?.nameStatus ?? null,
+        nameMatchPercentage: diagnostics?.nameMatchPercentage ?? null,
+        dateOfBirthStatus: diagnostics?.dateOfBirthStatus ?? null,
+        mobileNumberStatus: diagnostics?.mobileNumberStatus ?? null,
+      });
     }
 
     return NextResponse.json(matchResult);

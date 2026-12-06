@@ -152,8 +152,9 @@ describe('chat auto-reply provider client', () => {
     [20, '/savings-synthetic/smartphones/iphone-13', true],
     [20, '/smartphones/iphone-13', true],
     [20, '/savings-synthetic/smartphones/apple/iphone-13?arm=pilot', true],
-    [99, '/savings-synthetic/smartphones/iphone-13', false],
-    [null, '/savings-synthetic/smartphones/iphone-13', false],
+    [99, '/savings-synthetic/smartphones/iphone-13', true],
+    [null, '/savings-synthetic/smartphones/iphone-13', true],
+    [null, '/smartphones/iphone-13', false],
     [20, '//unexpected.example/iphone-13', false],
   ] as const)('shows a first-party Options link for storefront-only cards (inbox %s, path %s)', async (inboxId, productPath, showLink) => {
     vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
@@ -181,6 +182,7 @@ describe('chat auto-reply provider client', () => {
           name: 'iPhone 13',
           slug: 'iphone-13',
           productPath,
+          storeSlug: 'savings-synthetic',
           priceLabel: '₦385,000',
           storefrontOnly: true,
         },
@@ -205,7 +207,7 @@ describe('chat auto-reply provider client', () => {
             {
               type: 'link',
               text: 'Options',
-              uri: `https://store.example.test${productPath}`,
+              uri: `${inboxId === 20 ? 'https://store.example.test' : 'https://usebaci.com'}${productPath}`,
             },
           ]
         : []

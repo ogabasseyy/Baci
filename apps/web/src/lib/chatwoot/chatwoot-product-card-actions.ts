@@ -2,6 +2,21 @@ import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
 
 const PRODUCT_ROUTE =
   /^\/(?:[a-z0-9_-]+\/){1,3}[a-z0-9_-]+(?:\?arm=(?:pilot|control))?$/i;
+const STOREFRONT_ROUTE = /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/[^/]+\//i;
+
+/** Server-produced card paths carry the store slug on Baci's public host. */
+export function getPublicProductOptionsUrl({
+  productPath: path,
+  storeSlug,
+}: ChatAutoReplyProduct) {
+  return path &&
+    storeSlug &&
+    path.startsWith(`/${storeSlug}/`) &&
+    PRODUCT_ROUTE.test(path) &&
+    STOREFRONT_ROUTE.test(path)
+    ? `https://usebaci.com${path}`
+    : null;
+}
 
 export function buildChatwootProductCardActions(
   card: ChatAutoReplyProduct,
@@ -29,10 +44,11 @@ export function buildChatwootProductCardActions(
       { type: 'postback', text: 'Options', payload: `product:${card.slug}` },
     ];
   }
-  return path && storefrontOrigin
-    ? [
-        ...details,
-        { type: 'link', text: 'Options', uri: `${storefrontOrigin}${path}` },
-      ]
+  const destination =
+    path && storefrontOrigin
+      ? `${storefrontOrigin}${path}`
+      : getPublicProductOptionsUrl(card);
+  return destination
+    ? [...details, { type: 'link', text: 'Options', uri: destination }]
     : details;
 }

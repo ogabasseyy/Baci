@@ -95,6 +95,7 @@ export async function tryChatwootPhoneShopping(input: {
           product.imageUrl && /^https:\/\//i.test(product.imageUrl)
             ? product.imageUrl
             : undefined,
+        storeSlug: input.tenant.merchantSlug,
         productPath: getStorefrontProductHref(
           {
             id: product.id,

@@ -79,9 +79,32 @@ describe('prepareChatwootProductCards', () => {
       ok: false,
       code: 'unsupported_condition_offers',
     });
-    const card = { ...baseCard, productPath: '/example/smartphones/iphone-13' };
+    const card = {
+      ...baseCard,
+      storeSlug: 'example',
+      productPath: '/example/smartphones/iphone-13',
+    };
     expect(await prepareChatwootProductCards('merchant-1', [card])).toEqual([
       { ...card, storefrontOnly: true },
+    ]);
+  });
+
+  it('retains the action when the product has no verified storefront destination', async () => {
+    mocks.readSnapshot.mockResolvedValueOnce({
+      status: 'found',
+      value: { kind: 'product', product: { id: 'p-1' } },
+    });
+    mocks.projectCard.mockReturnValueOnce({
+      ok: false,
+      code: 'unsupported_condition_offers',
+    });
+    const card = {
+      ...baseCard,
+      storeSlug: 'example',
+      productPath: '/another-shop/smartphones/iphone-13',
+    };
+    expect(await prepareChatwootProductCards('merchant-1', [card])).toEqual([
+      card,
     ]);
   });
 

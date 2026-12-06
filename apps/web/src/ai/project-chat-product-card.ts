@@ -26,6 +26,7 @@ export function projectChatProductCard(
       : {}),
     ...(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(storeSlug)
       ? {
+          storeSlug,
           productPath: getStorefrontProductHref(
             {
               id: product.id,

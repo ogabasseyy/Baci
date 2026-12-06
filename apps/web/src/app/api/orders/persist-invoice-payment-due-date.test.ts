@@ -69,6 +69,77 @@ describe('persistInvoicePaymentDueDate', () => {
     });
   });
 
+  it('normalizes Date objects and ISO timestamp strings returned by SQL drivers for DATE columns', async () => {
+    const dateOrder: Record<string, unknown> & {
+      id: string;
+      tracking_token: string;
+    } = {
+      id: 'order-date',
+      tracking_token: 'track-date',
+    };
+    const dateRpc = vi.fn().mockResolvedValue({
+      data: new Date('2026-12-09T00:00:00.000Z'),
+      error: null,
+    });
+
+    await expect(
+      persistInvoicePaymentDueDate({
+        supabase: { rpc: dateRpc },
+        order: dateOrder,
+        merchantId: 'merchant-1',
+        effectivePaymentMethod: 'invoice',
+        invoiceDueDays: 3,
+      })
+    ).resolves.toBe('2026-12-09');
+    expect(dateOrder.payment_due_date).toBe('2026-12-09');
+
+    const timestampOrder: Record<string, unknown> & {
+      id: string;
+      tracking_token: string;
+    } = {
+      id: 'order-ts',
+      tracking_token: 'track-ts',
+    };
+    const timestampRpc = vi.fn().mockResolvedValue({
+      data: '2026-12-13T00:00:00.000Z',
+      error: null,
+    });
+
+    await expect(
+      persistInvoicePaymentDueDate({
+        supabase: { rpc: timestampRpc },
+        order: timestampOrder,
+        merchantId: 'merchant-1',
+        effectivePaymentMethod: 'invoice',
+        invoiceDueDays: 7,
+      })
+    ).resolves.toBe('2026-12-13');
+    expect(timestampOrder.payment_due_date).toBe('2026-12-13');
+
+    const invalidDateOrder: Record<string, unknown> & {
+      id: string;
+      tracking_token: string;
+    } = {
+      id: 'order-bad-date',
+      tracking_token: 'track-bad-date',
+    };
+    const invalidDateRpc = vi.fn().mockResolvedValue({
+      data: new Date('invalid'),
+      error: null,
+    });
+
+    await expect(
+      persistInvoicePaymentDueDate({
+        supabase: { rpc: invalidDateRpc },
+        order: invalidDateOrder,
+        merchantId: 'merchant-1',
+        effectivePaymentMethod: 'invoice',
+        invoiceDueDays: 7,
+      })
+    ).resolves.toBeNull();
+    expect(invalidDateOrder.payment_due_date).toBeUndefined();
+  });
+
   it('does not mutate the order when the RPC errors or returns an invalid date', async () => {
     const errorOrder: Record<string, unknown> & {
       id: string;

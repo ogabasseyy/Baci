@@ -1,5 +1,5 @@
 import {
-  ONE_TIME_ORDER_ACCOUNT_PROVIDER,
+  parseCalendarDateString,
   type ReceiptOrder,
   selectPreferredOrderPaymentAccount,
 } from '@baci/shared';
@@ -191,12 +191,13 @@ export async function GET(
         mapTrackingPaymentAccounts(order.payment_accounts),
         new Date()
       ) || null;
-    const isOneTimeAccount =
-      virtualAccount?.provider === ONE_TIME_ORDER_ACCOUNT_PROVIDER ||
-      virtualAccount?.provider === 'piggyvest';
-    const dueDate =
-      (isOneTimeAccount ? virtualAccount?.expires_at : null) ||
-      order.payment_due_date ||
+    const persistedDueDate =
+      typeof order.payment_due_date === 'string' &&
+      parseCalendarDateString(order.payment_due_date)
+        ? order.payment_due_date.trim()
+        : null;
+    const canonicalDueDate =
+      persistedDueDate ||
       virtualAccount?.expires_at ||
       getImmediateInvoiceDueDate({
         created_at: order.created_at,
@@ -218,7 +219,7 @@ export async function GET(
       payment_status: order.payment_status || 'unpaid',
       payment_method: order.payment_method || 'invoice',
       billing_company_name: order.billing_company_name ?? null,
-      payment_due_date: order.payment_due_date ?? null,
+      payment_due_date: canonicalDueDate,
       customer_name: order.customer_name || 'Customer',
       customer_email: order.customer_email || '',
       customer_phone: order.customer_phone ?? null,
@@ -241,7 +242,7 @@ export async function GET(
     const blob = await generateReceiptBlob(receiptOrder, receiptMerchant, {
       proformaPolicyLinks: await loadPublicProformaPolicyLinks(merchantSlug),
       documentKind: 'proforma_invoice',
-      dueDate,
+      dueDate: canonicalDueDate,
       logoDataUri,
     });
 

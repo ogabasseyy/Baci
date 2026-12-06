@@ -76,3 +76,35 @@ it('keeps Redvault identities fenced from card methods for the same checkout dat
     `uba_redvault:${ordinary.checkoutFingerprint}`
   );
 });
+
+it('binds invoiceDueDays into the fingerprint only for proforma invoice orders', () => {
+  const paystackWithout = prepareCheckoutOrderIdentity({
+    ...identityInput,
+    paymentMethod: 'paystack',
+  });
+  const paystackWithStalePreset = prepareCheckoutOrderIdentity({
+    ...identityInput,
+    paymentMethod: 'paystack',
+    invoiceDueDays: 3,
+  });
+  const invoiceThree = prepareCheckoutOrderIdentity({
+    ...identityInput,
+    paymentMethod: 'invoice',
+    invoiceDueDays: 3,
+  });
+  const invoiceFourteen = prepareCheckoutOrderIdentity({
+    ...identityInput,
+    paymentMethod: 'invoice',
+    invoiceDueDays: 14,
+  });
+
+  expect(paystackWithStalePreset.checkoutFingerprint).toBe(
+    paystackWithout.checkoutFingerprint
+  );
+  expect(invoiceThree.checkoutFingerprint).not.toBe(
+    paystackWithout.checkoutFingerprint
+  );
+  expect(invoiceThree.checkoutFingerprint).not.toBe(
+    invoiceFourteen.checkoutFingerprint
+  );
+});

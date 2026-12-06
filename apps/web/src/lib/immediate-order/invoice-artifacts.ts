@@ -1,4 +1,8 @@
-import { isDeviceReceiptItemName, type ReceiptOrder } from '@baci/shared';
+import {
+  isDeviceReceiptItemName,
+  parseCalendarDateString,
+  type ReceiptOrder,
+} from '@baci/shared';
 import { buildImmediateInvoiceMerchant } from '@/lib/build-immediate-invoice-merchant';
 import { mergeReceiptItemsWithInvoiceMetadata } from '@/lib/invoice-receipt-item-metadata';
 import { logger } from '@/lib/logger';
@@ -162,9 +166,13 @@ export async function buildImmediateInvoiceArtifacts(
       amountPaid,
       shippingAddress: ctx.shippingAddress,
     });
-    const parsedExpiry = invoiceAccountExpiresAt
-      ? new Date(invoiceAccountExpiresAt)
-      : null;
+    const hasPersistedDueDate =
+      typeof order.payment_due_date === 'string' &&
+      parseCalendarDateString(order.payment_due_date) !== null;
+    const parsedExpiry =
+      !hasPersistedDueDate && invoiceAccountExpiresAt
+        ? new Date(invoiceAccountExpiresAt)
+        : null;
     if (parsedExpiry && !Number.isNaN(parsedExpiry.getTime())) {
       peppolInvoiceData.due_date = parsedExpiry;
     }
@@ -199,6 +207,10 @@ export async function buildImmediateInvoiceArtifacts(
 
     const invoiceReceiptOrder: ReceiptOrder = {
       ...receiptOrder,
+      payment_due_date:
+        receiptOrder.payment_due_date ??
+        peppolInvoiceData.due_date?.toISOString() ??
+        null,
       items: mergeReceiptItemsWithInvoiceMetadata(
         receiptOrder.items,
         peppolInvoiceData.items

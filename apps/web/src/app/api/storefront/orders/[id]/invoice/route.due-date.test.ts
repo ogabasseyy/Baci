@@ -104,7 +104,7 @@ describe('GET /api/storefront/orders/[id]/invoice — payment due date', () => {
     );
   });
 
-  it('prefers one-time account expires_at over stored payment_due_date', async () => {
+  it('keeps persisted payment_due_date as the single canonical due date even when an active one-time account exists', async () => {
     const oneTimeExpiry = new Date(
       Date.now() + 72 * 60 * 60 * 1000
     ).toISOString();
@@ -136,6 +136,43 @@ describe('GET /api/storefront/orders/[id]/invoice — payment due date', () => {
     expect(response.status).toBe(200);
     expect(mockGenerateReceiptBlob).toHaveBeenCalledWith(
       expect.objectContaining({ payment_due_date: '2026-12-20' }),
+      expect.anything(),
+      expect.objectContaining({ dueDate: '2026-12-20' })
+    );
+  });
+
+  it('falls back to one-time account expires_at consistently across receiptOrder and dueDate when payment_due_date is absent', async () => {
+    const oneTimeExpiry = new Date(
+      Date.now() + 72 * 60 * 60 * 1000
+    ).toISOString();
+    const baseTracking = guestTrackingResult(ORDER_ID, MERCHANT_ID);
+    mockRpc.mockResolvedValue({
+      data: [
+        {
+          ...baseTracking.data[0],
+          payment_due_date: null,
+          payment_accounts: [
+            {
+              account_number: '1000000201',
+              bank_name: 'Pocket',
+              account_name: 'Ogabassey/Store',
+              provider: 'one_time',
+              created_at: new Date().toISOString(),
+              expires_at: oneTimeExpiry,
+            },
+          ],
+        },
+      ],
+      error: null,
+    });
+
+    const response = await GET(makeRequest(), {
+      params: Promise.resolve({ id: ORDER_ID }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(mockGenerateReceiptBlob).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_due_date: oneTimeExpiry }),
       expect.anything(),
       expect.objectContaining({ dueDate: oneTimeExpiry })
     );

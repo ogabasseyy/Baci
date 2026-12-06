@@ -2056,6 +2056,10 @@ export async function POST(request: NextRequest) {
             discount_code: requestedDiscountCode,
             delivery_method: canonicalDeliveryMethod,
             gift_wrapping_fee: giftWrappingFeeValue,
+            invoice_due_days:
+              effectivePaymentMethod === 'invoice'
+                ? invoice_due_days
+                : undefined,
             airport_type: canonicalAirportType,
             items: orderItemsPayload,
             shipping_fee: shippingFeeValue,

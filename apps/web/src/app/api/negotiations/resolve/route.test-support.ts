@@ -37,6 +37,7 @@ const mockSupabase = {
 };
 const updateCalls: { payload: unknown; eq: unknown[][] }[] = [];
 const updateQueue: QueryResult[] = [];
+const mockPendingCounter = vi.fn<() => Promise<QueryResult>>();
 
 type QueryResult = {
   data: unknown;
@@ -68,6 +69,7 @@ function createUpdateChain(result: QueryResult, payload: unknown) {
     return chain;
   };
   chain.maybeSingle = vi.fn().mockResolvedValue(result);
+  chain.is = vi.fn().mockReturnValue(chain);
   chain.select = vi.fn().mockReturnValue(chain);
   chain.single = vi.fn().mockResolvedValue(result);
   // biome-ignore lint/suspicious/noThenProperty: Supabase query builders are thenable.
@@ -86,7 +88,10 @@ function mockSupabaseUpdates(...results: QueryResult[]) {
     if (table !== 'negotiation_requests') {
       throw new Error(`Unexpected table ${table}`);
     }
+    const pendingQuery = { eq: vi.fn(), maybeSingle: mockPendingCounter };
+    pendingQuery.eq.mockReturnValue(pendingQuery);
     return {
+      select: vi.fn().mockReturnValue(pendingQuery),
       update: vi.fn((payload: unknown) =>
         createUpdateChain(
           updateQueue.shift() ?? { data: null, error: null },
@@ -143,6 +148,10 @@ beforeEach(() => {
   mockNotifyGuestNegotiationResponseByEmail.mockResolvedValue(undefined);
   updateCalls.length = 0;
   updateQueue.length = 0;
+  mockPendingCounter.mockReset().mockResolvedValue({
+    data: { counter_offer: null },
+    error: null,
+  });
   mockCheckCsrfProtection.mockResolvedValue({ valid: true });
 });
 
@@ -152,6 +161,7 @@ export {
   mockLoggerError,
   mockNotifyGuestNegotiationResponseByEmail,
   mockNotifyNegotiationResponse,
+  mockPendingCounter,
   mockSupabase,
   mockSupabaseUpdates,
   setupAuth,

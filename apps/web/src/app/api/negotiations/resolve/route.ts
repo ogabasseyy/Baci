@@ -131,16 +131,50 @@ export async function POST(request: NextRequest) {
   }
 
   const { negotiationId, status, counterOffer } = parsed.data;
+  let previousCounterOffer: number | null = null;
+  if (status === 'countered') {
+    const { data: pending, error } = await supabase
+      .from('negotiation_requests')
+      .select('counter_offer')
+      .eq('id', negotiationId)
+      .eq('merchant_id', access.merchantId)
+      .eq('status', 'pending')
+      .maybeSingle<{ counter_offer: number | null }>();
+    if (error) {
+      return jsonError(
+        'Failed to resolve. Please try again.',
+        502,
+        'update_failed'
+      );
+    }
+    if (!pending) {
+      return jsonError(
+        'This request was already handled. Pull to refresh.',
+        409,
+        'already_resolved'
+      );
+    }
+    previousCounterOffer = pending.counter_offer;
+  }
+
   // A counter closes this request. A new round starts with a new customer offer.
-  const { data: negotiation, error: updateError } = await supabase
+  const update = supabase
     .from('negotiation_requests')
     .update({
       status,
-      counter_offer: status === 'countered' ? counterOffer : null,
+      ...(status === 'countered' ? { counter_offer: counterOffer } : {}),
     })
     .eq('id', negotiationId)
     .eq('merchant_id', access.merchantId)
-    .eq('status', 'pending')
+    .eq('status', 'pending');
+  if (status === 'countered') {
+    if (previousCounterOffer === null) {
+      update.is('counter_offer', null);
+    } else {
+      update.eq('counter_offer', previousCounterOffer);
+    }
+  }
+  const { data: negotiation, error: updateError } = await update
     .select(NEGOTIATION_RESPONSE_SELECT)
     .single<ResolvedNegotiation>();
 
@@ -172,15 +206,25 @@ export async function POST(request: NextRequest) {
       ...(hasManualContact ? { manualContactAvailable: true } : {}),
     });
   } catch (error) {
-    const { data: rolledBack, error: rollbackError } = await supabase
+    const rollback = supabase
       .from('negotiation_requests')
       .update({
         status: 'pending',
-        counter_offer: null,
+        ...(status === 'countered'
+          ? { counter_offer: previousCounterOffer }
+          : {}),
       })
       .eq('id', negotiationId)
       .eq('merchant_id', access.merchantId)
-      .eq('status', status)
+      .eq('status', status);
+    if (status === 'countered') {
+      if (negotiation.counter_offer == null) {
+        rollback.is('counter_offer', null);
+      } else {
+        rollback.eq('counter_offer', negotiation.counter_offer);
+      }
+    }
+    const { data: rolledBack, error: rollbackError } = await rollback
       .select('id')
       .maybeSingle<{ id: string }>();
 

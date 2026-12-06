@@ -44,7 +44,7 @@ describe('POST /api/negotiations/resolve notification', () => {
       channel: 'email',
     });
     expect(updateCalls[0]).toMatchObject({
-      payload: { status: 'accepted', counter_offer: null },
+      payload: { status: 'accepted' },
     });
     expect(updateCalls[0]?.eq).toEqual([
       ['id', validBody.negotiationId],
@@ -158,7 +158,7 @@ describe('POST /api/negotiations/resolve notification', () => {
 
     expect(response.status).toBe(200);
     expect(updateCalls[0]).toMatchObject({
-      payload: { status: 'rejected', counter_offer: null },
+      payload: { status: 'rejected' },
     });
     expect(mockNotifyNegotiationResponse).toHaveBeenCalledWith(
       'customer-456',

@@ -5,6 +5,7 @@ import {
   createRequest,
   mockNotifyGuestNegotiationResponseByEmail,
   mockNotifyNegotiationResponse,
+  mockPendingCounter,
   mockSupabase,
   mockSupabaseUpdates,
   setupAuth,
@@ -40,6 +41,24 @@ describe('POST /api/negotiations/resolve counter', () => {
     );
     expect(response.status).toBe(400);
     expect(mockSupabase.from).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, 409],
+    [{ message: 'Read failed' }, 502],
+  ] as const)('returns %s without writing a counter when the pending state cannot be read', async (error, status) => {
+    await setupAuth({ authenticated: true, hasAccess: true });
+    mockSupabaseUpdates();
+    mockPendingCounter.mockResolvedValueOnce({ data: null, error });
+
+    const response = await POST(
+      createRequest({ ...validBody, status: 'countered', counterOffer: 6000 })
+    );
+
+    expect(response.status).toBe(status);
+    expect(updateCalls).toHaveLength(0);
+    expect(mockNotifyNegotiationResponse).not.toHaveBeenCalled();
+    expect(mockNotifyGuestNegotiationResponseByEmail).not.toHaveBeenCalled();
   });
 
   it('saves a merchant-scoped counter offer and notifies the customer with its amount', async () => {
@@ -165,7 +184,10 @@ describe('POST /api/negotiations/resolve counter', () => {
     expect(updateCalls).toHaveLength(1);
   });
 
-  it('restores pending state and clears the counter amount if delivery fails', async () => {
+  it.each([
+    null,
+    5500,
+  ])('restores pending state and the previous counter amount %s if delivery fails', async (previousCounterOffer) => {
     await setupAuth({
       authenticated: true,
       hasAccess: true,
@@ -188,6 +210,10 @@ describe('POST /api/negotiations/resolve counter', () => {
       },
       { data: { id: validBody.negotiationId }, error: null }
     );
+    mockPendingCounter.mockResolvedValueOnce({
+      data: { counter_offer: previousCounterOffer },
+      error: null,
+    });
     mockNotifyGuestNegotiationResponseByEmail.mockRejectedValueOnce(
       new Error('Delivery failed')
     );
@@ -197,8 +223,9 @@ describe('POST /api/negotiations/resolve counter', () => {
     expect(response.status).toBe(502);
     expect(updateCalls[1].payload).toEqual({
       status: 'pending',
-      counter_offer: null,
+      counter_offer: previousCounterOffer,
     });
+    expect(updateCalls[1].eq).toContainEqual(['counter_offer', 6000]);
   });
 
   it('rolls back and skips notifications if the saved counter amount is missing', async () => {

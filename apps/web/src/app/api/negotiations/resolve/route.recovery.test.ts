@@ -49,7 +49,7 @@ describe('POST /api/negotiations/resolve recovery', () => {
       code: 'notification_failed',
     });
     expect(updateCalls[1]).toMatchObject({
-      payload: { status: 'pending', counter_offer: null },
+      payload: { status: 'pending' },
     });
     expect(updateCalls[1]?.eq).toEqual([
       ['id', validBody.negotiationId],
@@ -100,7 +100,7 @@ describe('POST /api/negotiations/resolve recovery', () => {
       code: 'rollback_failed',
     });
     expect(updateCalls[1]).toMatchObject({
-      payload: { status: 'pending', counter_offer: null },
+      payload: { status: 'pending' },
     });
     expect(mockLoggerError).toHaveBeenCalledWith(
       expect.objectContaining({

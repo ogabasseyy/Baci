@@ -537,4 +537,58 @@ describe('approval-engine', () => {
       })
     );
   });
+
+  it('dispatches reminder emails with skipAudit: true and without service-role merchantId/auditContext', async () => {
+    sendEmailMock.mockImplementation(
+      async (params: { beforeTransportDispatch?: () => Promise<void> }) => {
+        await params.beforeTransportDispatch?.();
+        return { success: true, messageId: 'zepto-msg-1' };
+      }
+    );
+
+    const ctx = makeCtx(async (fn) => {
+      if (fn === 'execute_merchant_agent_db_approval') {
+        return {
+          data: { outcome: 'requires_reminder_dispatch', order_id: ORDER_ID },
+          error: null,
+        };
+      }
+      if (fn === 'begin_merchant_agent_reminder_dispatch') {
+        return {
+          data: {
+            outcome: 'claimed',
+            attempt_id: '55555555-5555-4555-8555-555555555555',
+            client_reference: `agent-reminder:${APPROVAL_ID}`,
+            recipient_email: 'ada@example.com',
+          },
+          error: null,
+        };
+      }
+      if (fn === 'mark_merchant_agent_reminder_dispatched') {
+        return { data: { admitted: true }, error: null };
+      }
+      if (fn === 'complete_merchant_agent_reminder_dispatch') {
+        return {
+          data: { outcome: 'executed', receipt: { orderId: ORDER_ID } },
+          error: null,
+        };
+      }
+      return { data: {}, error: null };
+    });
+
+    const res = await executeMerchantAgentApproval(ctx, {
+      approvalId: APPROVAL_ID,
+      idempotencyKey: IDEM_KEY,
+    });
+
+    expect(res.status).toBe(200);
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    const sendArgs = sendEmailMock.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(sendArgs.skipAudit).toBe(true);
+    expect(sendArgs).not.toHaveProperty('merchantId');
+    expect(sendArgs).not.toHaveProperty('auditContext');
+  });
 });

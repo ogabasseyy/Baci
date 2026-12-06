@@ -326,16 +326,12 @@ export async function executeReminderApprovalDispatch(
       replyTo: ctx.merchantMeta.supportEmail ?? undefined,
       emailType: 'orders',
       fromName: ctx.merchantMeta.emailSenderName || ctx.businessName,
-      merchantId: ctx.merchantId,
       clientReference: begin.client_reference,
       maxAttemptsPerSender: 1,
       beforeTransportDispatch: admitTransportDispatch,
-      auditContext: {
-        merchantId: ctx.merchantId,
-        orderId: orderCtx.orderId,
-        customerId: orderCtx.customerId,
-        metadata: { trigger: 'merchant_agent_payment_reminder' },
-      },
+      // Delivery attempts are durably recorded under the authenticated RLS
+      // merchant-agent approval boundary; skip service-role audit/domain lookups.
+      skipAudit: true,
     });
     // sendEmail catches throws from beforeTransportDispatch and returns a failure object;
     // rethrow the captured typed admission error so 409 stale_state / RPC reconciliation run.

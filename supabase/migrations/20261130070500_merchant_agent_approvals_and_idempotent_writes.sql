@@ -2728,20 +2728,21 @@ BEGIN
   IF v_post_tax_amount IS DISTINCT FROM v_tax_amount THEN
     v_tax_amount := v_post_tax_amount;
     v_total := GREATEST(0, pg_catalog.round(v_subtotal - v_discount + v_shipping_fee + v_tax_amount, 2));
-    IF v_payment_status = 'paid' THEN
+    -- Preserve the merchant's confirmed payment amount; never silently inflate
+    -- amount_paid for trigger-added VAT. Leave any unpaid delta outstanding.
+    IF v_amount_paid > v_total THEN
       v_amount_paid := v_total;
-    ELSIF v_payment_status = 'partially_paid' THEN
-      IF v_partial_amount <= 0 OR v_partial_amount >= v_total THEN
-        RAISE EXCEPTION 'invalid_partial_amount' USING ERRCODE = '22023';
-      END IF;
-      v_amount_paid := pg_catalog.round(v_partial_amount, 2);
-    ELSE
-      v_amount_paid := 0;
+    END IF;
+    IF v_payment_status = 'paid' AND v_amount_paid < v_total THEN
+      v_payment_status := CASE WHEN v_amount_paid > 0 THEN 'partially_paid' ELSE 'unpaid' END;
+    ELSIF v_payment_status = 'partially_paid' AND v_amount_paid >= v_total AND v_total > 0 THEN
+      v_payment_status := 'paid';
     END IF;
 
     UPDATE public.orders
     SET total = v_total,
         amount_paid = v_amount_paid,
+        payment_status = v_payment_status,
         updated_at = pg_catalog.now()
     WHERE id = v_order_id
       AND merchant_id = p_merchant_id;

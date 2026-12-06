@@ -195,7 +195,10 @@ export function handleCheckoutSubmitError(
         'Please sign in again to complete your order.',
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Sign In', onPress: () => router.push('/auth/login') },
+          {
+            text: 'Sign In',
+            onPress: () => router.push('/auth/login?reauth=1'),
+          },
         ]
       );
       return;

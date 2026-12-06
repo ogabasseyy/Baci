@@ -22,6 +22,7 @@ import {
   reloadCartHandoffDocument,
 } from '../../cart/cart-handoff-support';
 import { CartImportConflicts } from '../../cart/cart-import-conflicts';
+import { CartLoadingShell } from './cart-loading-shell';
 import { CartPage } from './cart-page';
 
 interface CartPageWrapperProps {
@@ -218,14 +219,13 @@ export function CartPageWrapper({ merchantId, merchantSlug, vatEnabled = false, 
   // overwrite the cart-bound proof with a cart-less one.
   if (!pairingChecked || waitingForLocalImport || !isHydrated || isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-store-background">
-        <div className="text-center" role="status">
-          <div className="mx-auto mb-4 size-12 animate-spin rounded-full border-4 border-store-background-text/18 border-t-(--store-primary)" />
-          <p className="text-store-background-text/65">
-            {isHydrated && !waitingForLocalImport ? 'Adding items to cart…' : 'Loading your cart…'}
-          </p>
-        </div>
-      </div>
+      <CartLoadingShell
+        statusText={
+          isHydrated && !waitingForLocalImport
+            ? 'Adding items to cart…'
+            : 'Loading your cart…'
+        }
+      />
     );
   }
 

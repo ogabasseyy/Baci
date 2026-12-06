@@ -1,6 +1,7 @@
 import { normalizeRegisteredAddress, SOCIAL_MEDIA_KEYS } from '@baci/shared';
 import { type NextRequest, NextResponse } from 'next/server';
 import { authenticateApiRequest, hasPermission } from '@/lib/api-auth';
+import { revalidateMerchant } from '@/lib/cache-revalidation';
 import { checkCsrfProtection } from '@/lib/csrf';
 import {
   getMerchantForApiRequest,
@@ -173,6 +174,18 @@ export async function PATCH(request: NextRequest) {
 
       console.error('Merchant settings update failed:', error);
       return merchantSettingsUpdateFailureResponse();
+    }
+
+    try {
+      revalidateMerchant(
+        merchantContext.merchantId,
+        typeof merchant.slug === 'string' ? merchant.slug : undefined
+      );
+    } catch (revalidationError) {
+      console.warn('Merchant settings cache revalidation failed:', {
+        error: revalidationError,
+        merchantId: merchantContext.merchantId,
+      });
     }
 
     return NextResponse.json({ merchant });

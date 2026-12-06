@@ -173,7 +173,7 @@ export async function provisionStorefrontEdgeResources(options: {
   for (const zoneName of BACI_REQUIRED_EDGE_ZONES) {
     const zones = await cfRequest<Array<{ name?: string; status?: string }>>(
       'GET',
-      `/zones?account.id=${accountId}&name=${encodeURIComponent(zoneName)}&status=active`
+      `/zones?account.id=${accountId}&name=${encodeURIComponent(zoneName)}&status=active&per_page=50`
     );
     const active = (zones ?? []).some(
       (z) => z.name === zoneName && z.status === 'active'

@@ -18,6 +18,7 @@ async function bundleDispatchHarness(): Promise<string> {
           const req = new Request(input, init);
           const u = new URL(req.url);
           if (u.hostname === 'orbit-gadgets.usebaci.com') {
+            if (u.pathname === '/blog/origin-down') throw new Error('DNS timeout');
             return Response.json(
               {
                 proxiedUrl: req.url,
@@ -236,18 +237,15 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       );
       expect(prevRes.status).toBe(200);
       expect(prevRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-
       const prevCheckout = await mf.dispatchFetch(
         'https://orbit-gadgets.baci-preview.com/checkout'
       );
       expect(prevCheckout.status).toBe(404);
-
       // Unknown tenant host fails closed with 404 (no manifest default fallback)
       const unknownTenant = await mf.dispatchFetch(
         'https://unlisted-tenant.mybaci.store/'
       );
       expect(unknownTenant.status).toBe(404);
-
       // Row 7 proxy-origin routes to https://<slug>.usebaci.com, strips Cookie/Authorization, and overwrites CSP
       const blogRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/blog/iphone-17',
@@ -265,14 +263,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(blogRes.headers.get('content-security-policy')).toContain(
         "default-src 'none'"
       );
-      const blogJson = (await blogRes.json()) as {
-        proxiedUrl: string;
-        cookie: string | null;
-        auth: string | null;
-        proxyToken: string | null;
-        edgeVisitorIp: string | null;
-      };
-      expect(blogJson).toEqual({
+      expect(await blogRes.json()).toEqual({
         proxiedUrl: 'https://orbit-gadgets.usebaci.com/blog/iphone-17',
         method: 'GET',
         bodyText: null,
@@ -281,7 +272,6 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         proxyToken: 's'.repeat(32),
         edgeVisitorIp: '203.0.113.42',
       });
-
       // Row 6 POST proxy-origin forwards bounded body cleanly in workerd without duplex error
       const formRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/api/forms/submit',
@@ -290,6 +280,13 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(formRes.status).toBe(200);
       expect(((await formRes.json()) as { bodyText: string }).bodyText).toBe(
         '{"email":"a@b.com"}'
+      );
+      const downRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/blog/origin-down'
+      );
+      expect(downRes.status).toBe(502);
+      expect(downRes.headers.get('content-security-policy')).toContain(
+        "default-src 'none'"
       );
     } finally {
       await mf.dispose();

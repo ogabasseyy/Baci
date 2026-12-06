@@ -126,14 +126,14 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
     ).toEqual({ row: 5, action: 'user-worker' });
 
     // Row 6: Public form/newsletter/events/social-proof endpoints
-    expect(
-      classifyDispatchWaterfall({
-        method: 'POST',
-        pathname: '/api/forms/submit',
-        hostKind: 'custom-domain',
-        claimedRoutes: [],
-      })
-    ).toEqual({ row: 6, action: 'proxy-origin' });
+    expect(cw('POST', '/api/forms/submit', 'custom-domain')).toEqual({
+      row: 6,
+      action: 'proxy-origin',
+    });
+    expect(cw('DELETE', '/api/newsletter/subscribe', 'custom-domain')).toEqual({
+      row: 6,
+      action: 'proxy-origin',
+    });
     expect(
       classifyDispatchWaterfall({
         method: 'GET',

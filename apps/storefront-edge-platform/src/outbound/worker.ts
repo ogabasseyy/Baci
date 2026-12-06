@@ -193,34 +193,28 @@ export default {
           });
         }
         const productIds = extractEnvelopeProductIds(cachedEnvelope);
-        if (productIds.length === 0) {
-          return jsonResponse(
-            method,
-            { ...cachedEnvelope, availabilityGeneration: liveAvailGen },
-            200,
-            { 'x-baci-edge-cache': 'HIT' }
-          );
-        }
-        const overlayRaw = (await rpc('get_edge_storefront_availability', {
-          p_merchant_id: trustedMerchantId,
-          p_product_ids: productIds,
-        })) as { generation?: unknown } | null;
-        const cachedStructGen =
-          typeof cachedEnvelope.generation === 'number'
-            ? cachedEnvelope.generation
-            : structureGen;
-        const overlayStructGen =
-          typeof overlayRaw?.generation === 'number'
-            ? overlayRaw.generation
-            : cachedStructGen;
-        if (overlayStructGen === cachedStructGen) {
-          const overlaid = sanitizePublicCatalogEnvelope(
-            applyAvailabilityOverlayToEnvelope(cachedEnvelope, overlayRaw),
-            isSearch ? 'search' : 'product'
-          );
-          return jsonResponse(method, overlaid, 200, {
-            'x-baci-edge-cache': 'OVERLAY',
-          });
+        if (productIds.length > 0) {
+          const overlayRaw = (await rpc('get_edge_storefront_availability', {
+            p_merchant_id: trustedMerchantId,
+            p_product_ids: productIds,
+          })) as { generation?: unknown } | null;
+          const cachedStructGen =
+            typeof cachedEnvelope.generation === 'number'
+              ? cachedEnvelope.generation
+              : structureGen;
+          const overlayStructGen =
+            typeof overlayRaw?.generation === 'number'
+              ? overlayRaw.generation
+              : cachedStructGen;
+          if (overlayStructGen === cachedStructGen) {
+            const overlaid = sanitizePublicCatalogEnvelope(
+              applyAvailabilityOverlayToEnvelope(cachedEnvelope, overlayRaw),
+              isSearch ? 'search' : 'product'
+            );
+            return jsonResponse(method, overlaid, 200, {
+              'x-baci-edge-cache': 'OVERLAY',
+            });
+          }
         }
       }
 

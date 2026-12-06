@@ -1,4 +1,5 @@
 export const MAX_OUTBOUND_RESPONSE_BYTES = 262_144;
+export const MAX_OUTBOUND_RPC_RAW_BYTES = 2 * 1024 * 1024;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -64,5 +65,5 @@ export async function callAnonSupabaseRpc(
     await res.body?.cancel();
     throw new Error(`RPC_${rpcName}_HTTP_${res.status}`);
   }
-  return readBoundedResponseJson(res);
+  return readBoundedResponseJson(res, MAX_OUTBOUND_RPC_RAW_BYTES);
 }

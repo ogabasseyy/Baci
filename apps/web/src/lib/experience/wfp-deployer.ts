@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  extractVerifiedReleaseIdentity,
   type VerifiedWorkerRelease,
   verifyCompiledWorkerRelease,
 } from './verify-worker-release';
@@ -151,6 +152,14 @@ export async function deployStorefrontWorkerToWfp(
     input.prodToken
   );
   const verified = verifyCompiledWorkerRelease(input.release);
+  const releaseIdentity = extractVerifiedReleaseIdentity(verified);
+  if (
+    !releaseIdentity?.merchantId ||
+    releaseIdentity.merchantId !== input.merchantId.toLowerCase() ||
+    releaseIdentity.merchantSlug !== input.merchantSlug
+  ) {
+    throw new Error('WFP_RELEASE_TENANT_MISMATCH');
+  }
   const namespace = WFP_NAMESPACE_BY_ENV[input.environment];
   const scriptName = deriveWfpScriptName(
     input.merchantId,
@@ -161,6 +170,53 @@ export async function deployStorefrontWorkerToWfp(
     verified.buildDigest
   );
 
+  const form = new FormData();
+  form.append(
+    'metadata',
+    new Blob([JSON.stringify(metadata)], { type: 'application/json' })
+  );
+  form.append(
+    'worker.mjs',
+    new Blob([verified.workerCode], {
+      type: 'application/javascript+module',
+    }),
+    'worker.mjs'
+  );
+
+  const fetchFn = input.fetchImpl ?? fetch;
+  const uploadUrl = `https://api.cloudflare.com/client/v4/accounts/${input.accountId}/workers/dispatch/namespaces/${encodeURIComponent(namespace)}/scripts/${encodeURIComponent(scriptName)}`;
+  const cfRes = await fetchFn(uploadUrl, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${token}` },
+    body: form,
+  });
+
+  const auditAction =
+    input.action === 'rollback'
+      ? 'storefront_worker_rollback'
+      : input.environment === 'production'
+        ? 'storefront_worker_prod_deploy'
+        : 'storefront_worker_preview_deploy';
+
+  if (!cfRes.ok) {
+    await input.supabase.from('audit_logs').insert({
+      user_id: input.actorUserId,
+      merchant_id: input.merchantId,
+      action: auditAction,
+      resource_type: 'storefront_worker',
+      resource_id: scriptName,
+      changes: {
+        environment: input.environment,
+        namespace,
+        buildDigest: verified.buildDigest,
+      },
+      status: 'failure',
+      error_message: `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
+    });
+    throw new Error(`WFP_UPLOAD_FAILED_${cfRes.status}`);
+  }
+
+  // Upload R2 release assets only after Cloudflare WfP script upload succeeds so failed uploads leave no R2 orphans.
   if (input.uploadReleaseAsset) {
     const enc = new TextEncoder();
     const clientRel = verified.assets.clientAssetPath.replace(
@@ -198,55 +254,6 @@ export async function deployStorefrontWorkerToWfp(
         );
       }
     }
-  }
-
-  const form = new FormData();
-  form.append(
-    'metadata',
-    new Blob([JSON.stringify(metadata)], { type: 'application/json' })
-  );
-  form.append(
-    'worker.mjs',
-    new Blob([verified.workerCode], {
-      type: 'application/javascript+module',
-    }),
-    'worker.mjs'
-  );
-
-  const fetchFn = input.fetchImpl ?? fetch;
-  const uploadUrl = `https://api.cloudflare.com/client/v4/accounts/${input.accountId}/workers/dispatch/namespaces/${encodeURIComponent(namespace)}/scripts/${encodeURIComponent(scriptName)}`;
-  const cfRes = await fetchFn(uploadUrl, {
-    method: 'PUT',
-    headers: { authorization: `Bearer ${token}` },
-    body: form,
-  });
-
-  const auditAction =
-    input.action === 'rollback'
-      ? 'storefront_worker_rollback'
-      : input.environment === 'production'
-        ? 'storefront_worker_prod_deploy'
-        : 'storefront_worker_preview_deploy';
-
-  if (!cfRes.ok) {
-    const failAudit = await input.supabase.from('audit_logs').insert({
-      user_id: input.actorUserId,
-      merchant_id: input.merchantId,
-      action: auditAction,
-      resource_type: 'storefront_worker',
-      resource_id: scriptName,
-      changes: {
-        environment: input.environment,
-        namespace,
-        buildDigest: verified.buildDigest,
-      },
-      status: 'failure',
-      error_message: `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
-    });
-    if (failAudit.error) {
-      throw new Error(`WFP_UPLOAD_AND_AUDIT_FAILED_${cfRes.status}`);
-    }
-    throw new Error(`WFP_UPLOAD_FAILED_${cfRes.status}`);
   }
 
   const auditInsert = await input.supabase.from('audit_logs').insert({

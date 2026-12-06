@@ -142,6 +142,7 @@ export async function serveR2StaticAsset(
   ): Headers => {
     const h = new Headers({
       'cache-control': cacheControl,
+      'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
       'x-content-type-options': 'nosniff',
     });
     if (size !== undefined) h.set('content-length', String(size));

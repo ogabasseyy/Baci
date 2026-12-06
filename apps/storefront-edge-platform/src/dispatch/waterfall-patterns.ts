@@ -23,7 +23,7 @@ export const ROW4_COMMERCE_SEGMENTS = new Set([
 
 export const ROW6_API_METHODS: Readonly<Record<string, readonly string[]>> = {
   '/api/forms/submit': ['POST', 'OPTIONS'],
-  '/api/newsletter/subscribe': ['POST', 'OPTIONS'],
+  '/api/newsletter/subscribe': ['POST', 'DELETE', 'OPTIONS'],
   '/api/platform/events': ['POST', 'OPTIONS'],
   '/api/events': ['POST', 'OPTIONS'],
   '/api/storefront/product-requests': ['POST', 'OPTIONS'],

@@ -10,6 +10,7 @@ import {
 import { classifyDispatchWaterfall } from './route-waterfall';
 import {
   parseIncomingStorefrontHost,
+  type StorefrontHostLookup,
   type TenantEdgeDescriptor,
   validateTenantEdgeDescriptor,
   verifyDescriptorMatchesHost,
@@ -27,6 +28,19 @@ export interface DispatchExtendedEnv extends Env {
   EDGE_PROXY_SHARED_SECRET?: string;
 }
 
+function governedBadGatewayResponse(
+  cspHeader: string,
+  isPreview: boolean
+): Response {
+  return applyGovernedWorkerResponseHeaders(
+    new Response('Bad Gateway', {
+      status: 502,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    }),
+    { cspHeader, isPreview }
+  );
+}
+
 async function readDescriptorKey(
   bucket: R2Bucket,
   key: string
@@ -42,15 +56,7 @@ async function readDescriptorKey(
 
 async function resolveTenantDescriptor(
   env: DispatchExtendedEnv,
-  lookup:
-    | { hostKind: 'isolated'; slug: string }
-    | {
-        hostKind: 'preview';
-        slug: string;
-        previewBuildPrefix: string | null;
-        previewHostLabel: string;
-      }
-    | { hostKind: 'custom-domain'; hostname: string }
+  lookup: StorefrontHostLookup
 ): Promise<TenantEdgeDescriptor | null> {
   if (env.TENANT_MANIFEST_JSON) {
     try {
@@ -215,18 +221,30 @@ export default {
       if (!bodyResult.ok) {
         return terminalResponse(413, isPreview);
       }
-      const originRes = await fetch(
-        new Request(targetUrl.toString(), {
-          method: request.method,
-          headers: fwdHeaders,
-          body: bodyResult.bytes ? bodyResult.bytes.slice().buffer : null,
-          redirect: 'manual',
-        })
-      );
-      return applyGovernedWorkerResponseHeaders(originRes, {
-        cspHeader,
-        isPreview,
-      });
+      try {
+        const originRes = await fetch(
+          new Request(targetUrl.toString(), {
+            method: request.method,
+            headers: fwdHeaders,
+            body: bodyResult.bytes ? bodyResult.bytes.slice().buffer : null,
+            redirect: 'manual',
+          })
+        );
+        return applyGovernedWorkerResponseHeaders(originRes, {
+          cspHeader,
+          isPreview,
+        });
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            event: 'origin_proxy_fetch_failed',
+            merchantId: tenant.merchantId,
+            pathname: url.pathname,
+            error: err instanceof Error ? err.message : 'unknown_error',
+          })
+        );
+        return governedBadGatewayResponse(cspHeader, isPreview);
+      }
     }
 
     if (decision.action === 'terminal') {
@@ -273,13 +291,7 @@ export default {
           error: err instanceof Error ? err.message : 'unknown_error',
         })
       );
-      return applyGovernedWorkerResponseHeaders(
-        new Response('Bad Gateway', {
-          status: 502,
-          headers: { 'content-type': 'text/plain; charset=utf-8' },
-        }),
-        { cspHeader, isPreview }
-      );
+      return governedBadGatewayResponse(cspHeader, isPreview);
     }
   },
 } satisfies ExportedHandler<DispatchExtendedEnv>;

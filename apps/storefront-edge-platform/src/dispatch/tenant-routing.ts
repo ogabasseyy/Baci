@@ -22,13 +22,7 @@ export interface ResolvedTenantHost extends TenantEdgeDescriptor {
   hostKind: HostKind;
 }
 
-export function parseIncomingStorefrontHost(
-  rawHost: string,
-  domains: {
-    isolatedStoreDomain: string;
-    previewDomain: string;
-  }
-):
+export type StorefrontHostLookup =
   | { hostKind: 'isolated'; slug: string }
   | {
       hostKind: 'preview';
@@ -36,8 +30,15 @@ export function parseIncomingStorefrontHost(
       previewBuildPrefix: string | null;
       previewHostLabel: string;
     }
-  | { hostKind: 'custom-domain'; hostname: string }
-  | null {
+  | { hostKind: 'custom-domain'; hostname: string };
+
+export function parseIncomingStorefrontHost(
+  rawHost: string,
+  domains: {
+    isolatedStoreDomain: string;
+    previewDomain: string;
+  }
+): StorefrontHostLookup | null {
   const host = rawHost.trim().toLowerCase().replace(/:\d+$/, '');
   if (!host || host.length > 253) return null;
 

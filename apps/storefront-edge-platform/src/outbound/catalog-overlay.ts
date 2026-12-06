@@ -96,18 +96,21 @@ function selectBoundedVariants(
     .filter((v): v is Record<string, unknown> => v !== null);
   if (sanitized.length <= 100) return sanitized;
   const pinned: Record<string, unknown>[] = [];
-  const rest: Record<string, unknown>[] = [];
+  const purchasable: Record<string, unknown>[] = [];
+  const unavailable: Record<string, unknown>[] = [];
   for (const v of sanitized) {
     if (
       (preferredVariantId && v.id === preferredVariantId) ||
       (preferredSku && v.sku === preferredSku)
     ) {
       pinned.push(v);
+    } else if (v.available ?? v.inStock) {
+      purchasable.push(v);
     } else {
-      rest.push(v);
+      unavailable.push(v);
     }
   }
-  return [...pinned.slice(0, 2), ...rest].slice(0, 100);
+  return [...pinned.slice(0, 2), ...purchasable, ...unavailable].slice(0, 100);
 }
 
 function sanitizeProductRecord(

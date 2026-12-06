@@ -36,7 +36,7 @@ CREATE TRIGGER trg_audit_logs_storefront_worker_append_only
   FOR EACH ROW
   EXECUTE FUNCTION public.prevent_storefront_worker_audit_log_mutation();
 
-REVOKE TRUNCATE ON TABLE public.audit_logs FROM PUBLIC, anon, authenticated;
+REVOKE TRUNCATE ON TABLE public.audit_logs FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.resolve_storefront_edge_routing(
   p_slug text

@@ -51,6 +51,7 @@ const TAILWIND_IMPORT_RE =
 
 export interface ExperienceWorkerCompileInput {
   manifest: ExperienceManifest;
+  merchantId?: string;
   merchantSlug: string;
   mode?: 'composable' | 'full-code';
   hostOrigin?: string;
@@ -160,6 +161,7 @@ export function toWorkerStorefrontManifest(
   return {
     format: 'baci.storefront-worker/v1',
     mode,
+    ...(input.merchantId ? { merchantId: input.merchantId } : {}),
     merchantSlug: input.merchantSlug,
     entry: parsed.entry,
     files,

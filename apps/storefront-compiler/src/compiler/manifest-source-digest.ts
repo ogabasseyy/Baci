@@ -7,6 +7,19 @@ export function sha256Hex(chunks: readonly string[]): string {
   return hash.digest('hex');
 }
 
+export function formatReleaseIdentityBanner(
+  manifest: WorkerStorefrontManifest
+): string {
+  const meta = JSON.stringify({
+    ...(manifest.merchantId
+      ? { merchantId: manifest.merchantId.toLowerCase() }
+      : {}),
+    merchantSlug: manifest.merchantSlug,
+    claimedRoutes: manifest.routes.map((r) => r.path),
+  });
+  return `/*@baci-release:${meta}*/\n`;
+}
+
 export function computeManifestSourceDigest(
   manifest: WorkerStorefrontManifest
 ): string {
@@ -14,6 +27,9 @@ export function computeManifestSourceDigest(
   const canonicalManifest = {
     format: manifest.format,
     mode: manifest.mode,
+    ...(manifest.merchantId
+      ? { merchantId: manifest.merchantId.toLowerCase() }
+      : {}),
     merchantSlug: manifest.merchantSlug,
     entry: manifest.entry,
     routes: manifest.routes.map((r) => ({ path: r.path, view: r.view })),

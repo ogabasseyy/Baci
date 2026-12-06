@@ -20,6 +20,7 @@ import {
 import { rewriteCssDeclaredAssetUrls } from './css-asset-rewriter';
 import {
   computeManifestSourceDigest,
+  formatReleaseIdentityBanner,
   sha256Hex,
 } from './manifest-source-digest';
 import {
@@ -182,12 +183,11 @@ export async function compileStorefrontWorker(
   if (
     !clientCode ||
     clientGzipBytes > WORKER_COMPILER_LIMITS.maxClientGzipBytes
-  ) {
+  )
     throw new StorefrontCompilerError(
       'BUDGET_EXCEEDED',
       `Client JS bundle (${clientGzipBytes} gzipped bytes) exceeds 150 KiB budget`
     );
-  }
   const clientAssetPath = `/_baci/assets/client.${sha256Hex([clientCode]).slice(0, 12)}.js`;
   const workerVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])
@@ -234,7 +234,7 @@ export async function compileStorefrontWorker(
     'Worker bundle failed'
   );
 
-  const workerTemplateCode = workerBuild.outputFiles?.[0]?.text ?? '';
+  const workerTemplateCode = `${formatReleaseIdentityBanner(manifest)}${workerBuild.outputFiles?.[0]?.text ?? ''}`;
   const sourceDigest = computeManifestSourceDigest(manifest);
   const cssTemplate = rewriteCssDeclaredAssetUrls(
     compiledCss.css,

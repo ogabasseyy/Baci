@@ -27,6 +27,18 @@ describe('createWfpExperienceBroker', () => {
 
     const release = await compileExperienceWorkerRelease({
       manifest: createOrbitExperienceManifest(createOrbitInitialAppSource()),
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+    const homeOnlyManifest = createOrbitExperienceManifest(
+      createOrbitInitialAppSource()
+    );
+    homeOnlyManifest.routes = [{ path: '/', view: 'home' }];
+    const homeOnlyRelease = await compileExperienceWorkerRelease({
+      manifest: homeOnlyManifest,
+      merchantId: MERCHANT_ID,
       merchantSlug: 'orbit-gadgets',
       mode: 'full-code',
       hostOrigin: 'https://orbit-gadgets.mybaci.store',
@@ -70,7 +82,7 @@ describe('createWfpExperienceBroker', () => {
       merchantId: MERCHANT_ID,
       merchantSlug: 'orbit-gadgets',
       release,
-      claimedRoutes: ['/', '/products/:slug'],
+      claimedRoutes: ['/', '/collections/:category', '/products/:slug'],
       supabase: mockSupabase,
     });
     expect(preview.namespace).toBe('baci-storefront-preview');
@@ -78,6 +90,18 @@ describe('createWfpExperienceBroker', () => {
       /^https:\/\/orbit-gadgets--[a-f0-9]{12}\.baci-preview\.com$/
     );
     expect(r2Objects.has(preview.routingKey)).toBe(true);
+
+    // Mismatched claimedRoutes vs compiled release fails closed
+    await expect(
+      broker.deployPreviewBuild({
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        claimedRoutes: ['/'],
+        supabase: mockSupabase,
+      })
+    ).rejects.toThrow('WFP_RELEASE_ROUTES_MISMATCH');
 
     const published = await broker.promoteConfirmedRelease({
       action: 'publish',
@@ -87,7 +111,7 @@ describe('createWfpExperienceBroker', () => {
       customDomain: 'orbit.example',
       edgeSwitchedAt: '2026-12-06T00:00:00Z',
       release,
-      claimedRoutes: ['/', '/products/:slug'],
+      claimedRoutes: ['/', '/collections/:category', '/products/:slug'],
       supabase: mockSupabase,
     });
     expect(published.namespace).toBe('baci-storefront-prod');
@@ -101,7 +125,7 @@ describe('createWfpExperienceBroker', () => {
       actorUserId: ACTOR_ID,
       merchantId: MERCHANT_ID,
       merchantSlug: 'orbit-gadgets',
-      release,
+      release: homeOnlyRelease,
       claimedRoutes: ['/'],
       supabase: mockSupabase,
     });
@@ -130,7 +154,7 @@ describe('createWfpExperienceBroker', () => {
           contentType: 'image/webp',
         },
       ],
-      release,
+      release: homeOnlyRelease,
       claimedRoutes: ['/'],
       supabase: mockSupabase,
     });
@@ -171,7 +195,7 @@ describe('createWfpExperienceBroker', () => {
         actorUserId: ACTOR_ID,
         merchantId: MERCHANT_ID,
         merchantSlug: 'orbit-gadgets',
-        release,
+        release: homeOnlyRelease,
         claimedRoutes: ['/'],
         supabase: failingRpcSupabase,
       })

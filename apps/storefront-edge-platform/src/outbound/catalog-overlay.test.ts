@@ -47,6 +47,32 @@ describe('catalog-overlay', () => {
     expect(prod.variants).toHaveLength(100);
     expect(prod.variants.some((v) => v.id === 'var-115')).toBe(true);
 
+    // Without preferredVariantId, purchasable variants past index 100 are preserved ahead of unavailable ones
+    const mostlySoldOut = sanitizePublicCatalogEnvelope(
+      {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        generation: 3,
+        availabilityGeneration: 5,
+        product: {
+          ...raw.product,
+          variants: Array.from({ length: 105 }, (_, idx) => ({
+            id: `v-${idx}`,
+            sku: `S-${idx}`,
+            label: `Opt ${idx}`,
+            price: 100,
+            available: idx === 104,
+            inStock: idx === 104,
+            internalPadding: 'p'.repeat(3_500),
+          })),
+        },
+      },
+      'product'
+    );
+    const compactedVars = (
+      mostlySoldOut.product as { variants: Array<{ id: string }> }
+    ).variants;
+    expect(compactedVars[0]?.id).toBe('v-104');
+
     const overlaid = applyAvailabilityOverlayToEnvelope(clean, {
       generation: 3,
       availabilityGeneration: 6,

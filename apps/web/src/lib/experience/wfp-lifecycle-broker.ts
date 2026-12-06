@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { VerifiedWorkerRelease } from './verify-worker-release';
+import {
+  resolveVerifiedClaimedRoutes,
+  type VerifiedWorkerRelease,
+} from './verify-worker-release';
 import {
   deployStorefrontWorkerToWfp,
   type WfpDeployRequest,
@@ -42,7 +45,6 @@ export interface WfpPreviewPromotionResult extends WfpDeployResult {
   previewOrigin: string;
   routingKey: string;
 }
-
 export interface WfpProductionPromotionResult extends WfpDeployResult {
   isolatedOrigin: string;
   routingKeys: string[];
@@ -53,9 +55,7 @@ export function buildVersionedPreviewHostLabel(
   buildDigest: string
 ): string {
   const prefix = buildDigest.slice(0, 12).toLowerCase();
-  if (merchantSlug.length <= 49) {
-    return `${merchantSlug}--${prefix}`;
-  }
+  if (merchantSlug.length <= 49) return `${merchantSlug}--${prefix}`;
   const slugHash = createHash('sha256')
     .update(merchantSlug)
     .digest('hex')
@@ -69,21 +69,18 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
   const isolatedStoreDomain = deps.isolatedStoreDomain ?? 'mybaci.store';
   const enc = new TextEncoder();
   const dec = new TextDecoder();
-
-  const writeJsonObject = async (key: string, value: unknown) => {
-    await deps.putR2Object(
+  const writeJsonObject = (key: string, value: unknown) =>
+    deps.putR2Object(
       key,
       enc.encode(JSON.stringify(value)),
       'application/json; charset=utf-8'
     );
-  };
 
   const normalizeIsoTimestamp = (val: unknown): string | null => {
     if (typeof val !== 'string' || !val.trim()) return null;
     const ms = Date.parse(val);
     return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
   };
-
   const resolveExistingRoutingContext = async (
     slugKey: string,
     merchantSlug: string,
@@ -111,11 +108,12 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           throw new Error('WFP_CORRUPT_R2_ROUTING_DESCRIPTOR');
         }
         const rec = root as Record<string, unknown>;
+        const rawDom =
+          typeof rec.customDomain === 'string'
+            ? rec.customDomain.trim().toLowerCase()
+            : '';
         r2Ctx = {
-          customDomain:
-            typeof rec.customDomain === 'string' && rec.customDomain
-              ? rec.customDomain.trim().toLowerCase()
-              : null,
+          customDomain: rawDom || null,
           edgeSwitchedAt: normalizeIsoTimestamp(rec.edgeSwitchedAt),
         };
       }
@@ -130,11 +128,12 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         string,
         unknown
       > | null;
+      const rpcDom =
+        typeof row?.custom_domain === 'string'
+          ? row.custom_domain.trim().toLowerCase()
+          : '';
       return {
-        customDomain:
-          typeof row?.custom_domain === 'string' && row.custom_domain.trim()
-            ? row.custom_domain.trim().toLowerCase()
-            : (r2Ctx?.customDomain ?? null),
+        customDomain: rpcDom || r2Ctx?.customDomain || null,
         edgeSwitchedAt:
           normalizeIsoTimestamp(row?.edge_switched_at) ??
           r2Ctx?.edgeSwitchedAt ??
@@ -151,10 +150,14 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       merchantId: string;
       merchantSlug: string;
       release: VerifiedWorkerRelease;
-      claimedRoutes: readonly string[];
+      claimedRoutes?: readonly string[];
       declaredAssets?: WfpDeployRequest['declaredAssets'];
       supabase: SupabaseClient;
     }): Promise<WfpPreviewPromotionResult> {
+      const claimedRoutes = resolveVerifiedClaimedRoutes(
+        input.release,
+        input.claimedRoutes
+      );
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
         environment: 'preview',
@@ -180,7 +183,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         merchantSlug: input.merchantSlug,
         scriptName: deployed.scriptName,
         buildDigest: deployed.buildDigest,
-        claimedRoutes: input.claimedRoutes,
+        claimedRoutes,
         cspAllowlist: input.release.cspGovernance.allowlist,
         edgeSwitchedAt: null,
       };
@@ -206,10 +209,14 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       customDomain?: string | null;
       edgeSwitchedAt?: string | null;
       release: VerifiedWorkerRelease;
-      claimedRoutes: readonly string[];
+      claimedRoutes?: readonly string[];
       declaredAssets?: WfpDeployRequest['declaredAssets'];
       supabase: SupabaseClient;
     }): Promise<WfpProductionPromotionResult> {
+      const claimedRoutes = resolveVerifiedClaimedRoutes(
+        input.release,
+        input.claimedRoutes
+      );
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
       const existingCtx =
         input.customDomain === undefined ||
@@ -258,7 +265,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         merchantSlug: input.merchantSlug,
         scriptName: deployed.scriptName,
         buildDigest: deployed.buildDigest,
-        claimedRoutes: input.claimedRoutes,
+        claimedRoutes,
         customDomain: effectiveDomain,
         cspAllowlist: input.release.cspGovernance.allowlist,
         edgeSwitchedAt: effectiveSwitchedAt,

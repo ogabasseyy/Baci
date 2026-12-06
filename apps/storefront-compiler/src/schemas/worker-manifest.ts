@@ -110,6 +110,7 @@ export const workerStorefrontManifestSchema = z
   .strictObject({
     format: z.literal('baci.storefront-worker/v1'),
     mode: z.enum(['composable', 'full-code']),
+    merchantId: z.string().uuid().optional(),
     merchantSlug: z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/),
     entry: relativeSourcePathSchema.refine(
       (p) => /\.(?:tsx|ts|jsx|js)$/.test(p) && !/\.d\.[cm]?ts$/i.test(p),

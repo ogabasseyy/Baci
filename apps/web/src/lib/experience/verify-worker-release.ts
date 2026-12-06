@@ -7,6 +7,81 @@ import {
 
 export type { VerifiedWorkerRelease };
 
+export interface VerifiedWorkerReleaseIdentity {
+  merchantId?: string;
+  merchantSlug: string;
+  claimedRoutes: readonly string[];
+}
+
+const RELEASE_BANNER_RE = /^\/\*@baci-release:(\{[^\n]*?\})\*\/\n/;
+
+export function extractVerifiedReleaseIdentity(
+  release: VerifiedWorkerRelease
+): VerifiedWorkerReleaseIdentity | null {
+  const match = RELEASE_BANNER_RE.exec(release.workerCode);
+  if (!match?.[1]) return null;
+  try {
+    const parsed = JSON.parse(match[1]) as {
+      merchantId?: unknown;
+      merchantSlug?: unknown;
+      claimedRoutes?: unknown;
+    };
+    if (
+      typeof parsed.merchantSlug !== 'string' ||
+      !Array.isArray(parsed.claimedRoutes) ||
+      !parsed.claimedRoutes.every((r) => typeof r === 'string')
+    ) {
+      return null;
+    }
+    return {
+      ...(typeof parsed.merchantId === 'string'
+        ? { merchantId: parsed.merchantId.toLowerCase() }
+        : {}),
+      merchantSlug: parsed.merchantSlug,
+      claimedRoutes: parsed.claimedRoutes,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeRouteShape(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed === '/') return '/';
+  const segs = trimmed
+    .replace(/\/{2,}/g, '/')
+    .replace(/\/$/, '')
+    .slice(1)
+    .split('/');
+  return `/${segs
+    .map((s) =>
+      s.startsWith(':') || (s.startsWith('[') && s.endsWith(']')) ? ':*' : s
+    )
+    .join('/')}`;
+}
+
+export function resolveVerifiedClaimedRoutes(
+  release: VerifiedWorkerRelease,
+  requestedRoutes?: readonly string[]
+): readonly string[] {
+  const identity = extractVerifiedReleaseIdentity(release);
+  if (!identity) {
+    throw new Error('WFP_RELEASE_TENANT_MISMATCH');
+  }
+  if (!requestedRoutes) {
+    return identity.claimedRoutes;
+  }
+  const expected = identity.claimedRoutes.map(normalizeRouteShape).sort();
+  const actual = requestedRoutes.map(normalizeRouteShape).sort();
+  if (
+    expected.length !== actual.length ||
+    expected.some((val, idx) => val !== actual[idx])
+  ) {
+    throw new Error('WFP_RELEASE_ROUTES_MISMATCH');
+  }
+  return requestedRoutes;
+}
+
 const MAX_WORKER_GZIP_BYTES = 1024 * 1024;
 const MAX_CLIENT_GZIP_BYTES = 150 * 1024;
 const MAX_CSS_RAW_BYTES = 256 * 1024;

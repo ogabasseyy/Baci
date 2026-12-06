@@ -66,6 +66,9 @@ describe('r2-static-assets', () => {
     expect(getRes.headers.get('cache-control')).toBe(
       'public, max-age=31536000, immutable'
     );
+    expect(getRes.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'"
+    );
     expect(seenKeys[0]).toBe(
       `GET:releases/${TENANT.merchantId}/${DIGEST}/assets/client.a1b2c3d4e5f6.js`
     );

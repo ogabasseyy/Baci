@@ -24,6 +24,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
 
     const release = await compileExperienceWorkerRelease({
       manifest: createOrbitExperienceManifest(createOrbitInitialAppSource()),
+      merchantId: MERCHANT_ID,
       merchantSlug: 'orbit-gadgets',
       mode: 'full-code',
       hostOrigin: 'https://orbit-gadgets.mybaci.store',
@@ -56,6 +57,34 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         supabase: mockSupabase,
       })
     ).rejects.toThrow('WFP_TOKEN_REUSE_FORBIDDEN');
+
+    // Cross-tenant promotion fails closed independently on wrong merchantId OR wrong merchantSlug
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: '99999999-9999-4999-8999-999999999999',
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: mockSupabase,
+      })
+    ).rejects.toThrow('WFP_RELEASE_TENANT_MISMATCH');
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'other-store',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: mockSupabase,
+      })
+    ).rejects.toThrow('WFP_RELEASE_TENANT_MISMATCH');
 
     let capturedUrl = '';
     let capturedAuth = '';

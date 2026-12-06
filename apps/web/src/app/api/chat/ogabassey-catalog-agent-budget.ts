@@ -4,6 +4,7 @@ import { isCatalogBoundary } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
+import { requestsPhoneListingFacts } from './requests-phone-listing-facts';
 
 export interface CatalogBudgetLimit {
   amount: number;
@@ -20,8 +21,8 @@ const BUDGET_OVERRIDE_CUE =
 
 const CONTINUATION_FOLLOW_UP_CUE =
   /\b(?:it|its|their|this|that|these|those|one|ones|same|still|instead|cheaper|less|more|better|over-ear|wireless|options?|another|what\s+about|how\s+about)\b/i;
-const POSSESSIVE_CAMERA_QUESTION =
-  /\b(?:its|their)\s+(?:[\p{L}-]+\s+){0,2}cameras?\b/iu;
+const CONTEXTUAL_CAMERA_QUESTION =
+  /\b(?:its|their)\s+(?:[\p{L}-]+\s+){0,2}cameras?\b|^\s*(?:how|what|does|is|can)\b[^.!?]{0,80}\bthe\s+(?:[\p{L}-]+\s+){0,2}cameras?\b/iu;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 
 function detectProductTopicGroup(text: string): string | undefined {
@@ -131,7 +132,8 @@ export function resolveConversationBudgetLimit(
         : undefined);
     const priorGroup =
       detectedGroup === 'camera' &&
-      (POSSESSIVE_CAMERA_QUESTION.test(priorContent) ||
+      !requestsPhoneListingFacts(priorContent) &&
+      (CONTEXTUAL_CAMERA_QUESTION.test(priorContent) ||
         (knownTopicGroup === 'phone' &&
           CONTINUATION_FOLLOW_UP_CUE.test(priorContent)))
         ? activeGroup

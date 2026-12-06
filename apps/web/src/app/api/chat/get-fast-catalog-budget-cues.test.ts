@@ -52,6 +52,9 @@ it.each([
   'Which fits within my budget limit?',
   'Which fits under my budget ceiling and has a good camera?',
   'Which fits under my budget cap and 128GB is in stock?',
+  'Show me a phone within my budget 128GB',
+  'Show me a phone with my budget, 256 GB',
+  'Show me a phone within my budget 5000 mAh',
 ])('retains the existing budget across additional wording: %s', (question) => {
   expect(getFastCatalogBudgetCues(question)).toMatchObject({
     cues: [],

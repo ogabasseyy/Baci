@@ -11,14 +11,16 @@ import {
 
 describe('ogabassey-catalog-agent-budget', () => {
   it.each([
-    undefined,
-    'phone',
-  ])('preserves the phone ceiling through a possessive spec question with context %s', (topic) => {
+    ['How is its camera?', undefined],
+    ['How is its camera?', 'phone'],
+    ['How is the camera?', undefined],
+    ['How is the camera?', 'phone'],
+  ] as const)('preserves the phone ceiling through %s with context %s', (question, topic) => {
     expect(
       resolveConversationBudgetLimit(
         [
           { role: 'user', content: 'Show me an iPhone 15 under ₦500,000' },
-          { role: 'user', content: 'How is its camera?' },
+          { role: 'user', content: question },
           { role: 'user', content: 'Does it fit within my budget?' },
         ],
         'NGN',

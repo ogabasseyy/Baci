@@ -8,13 +8,12 @@ const BUDGET_CUE = new RegExp(
   'giu'
 );
 const NON_MONETARY_LIMIT =
-  /^\s*\d+(?:\.\d+)?\s*(?:%|percent\b|(?:[gt]i?b|gigabytes?|terabytes?|(?:battery\s+)?cycles?)\b)/i;
+  /^\s*\d+(?:\.\d+)?\s*(?:%|percent\b|(?:[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|(?:battery\s+)?cycles?)\b)/i;
 const EXISTING_BUDGET_REFERENCE =
   /\b(?:for|within|under|below|in|about|with|on|using|given|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?:\s+(?:limit|cap|ceiling))?\b/gi;
-const BUDGET_RESTATEMENT = new RegExp(
-  String.raw`^(?:${BUDGET_AMOUNT_INTRO}|\s*(?:\p{Sc}|(?:(?!(?:and|or|but|for|with)\b)[a-z]{1,5}\s*)?\d))`,
-  'iu'
-);
+const LEADING_BUDGET_INTRO = new RegExp(`^${BUDGET_AMOUNT_INTRO}`, 'iu');
+const BARE_BUDGET_AMOUNT =
+  /^\s*(?:\p{Sc}|(?:(?!(?:and|or|but|for|with)\b)[a-z]{1,5}\s*)?\d)/iu;
 
 export function getFastCatalogBudgetCues(text: string) {
   if (isStandaloneNairaBudget(text)) {
@@ -32,7 +31,13 @@ export function getFastCatalogBudgetCues(text: string) {
   const referenceSpans = [...text.matchAll(EXISTING_BUDGET_REFERENCE)].flatMap(
     ({ 0: reference, index: start }) => {
       const end = start + reference.length;
-      return BUDGET_RESTATEMENT.test(text.slice(end)) ? [] : [{ start, end }];
+      const tail = text.slice(end);
+      const intro = LEADING_BUDGET_INTRO.exec(tail)?.[0];
+      const amount = tail.slice(intro?.length ?? 0);
+      return !NON_MONETARY_LIMIT.test(amount) &&
+        (intro || BARE_BUDGET_AMOUNT.test(amount))
+        ? []
+        : [{ start, end }];
     }
   );
   const cues = [...text.matchAll(BUDGET_CUE)].flatMap((match) => {

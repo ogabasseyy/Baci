@@ -1,32 +1,11 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const mockNotifyMerchant = vi
-  .fn()
-  .mockResolvedValue({ sent: 1, failed: 0, errors: [] });
-const mockNotifyCustomer = vi
-  .fn()
-  .mockResolvedValue({ sent: 1, failed: 0, errors: [] });
-const mockSendEmail = vi.fn().mockResolvedValue({
-  success: true,
-  messageId: 'email-1',
-});
-
-vi.mock('@/lib/expo-push', () => ({
-  formatCurrency: (amount: number, currency = 'NGN') =>
-    new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 0,
-    }).format(amount),
-  notifyMerchant: (...args: unknown[]) => mockNotifyMerchant(...args),
-  notifyCustomer: (...args: unknown[]) => mockNotifyCustomer(...args),
-}));
-
-vi.mock('@/lib/zeptomail', () => ({
-  sendEmail: (...args: unknown[]) => mockSendEmail(...args),
-}));
+import {
+  mockNotifyCustomer,
+  mockNotifyMerchant,
+  mockSendEmail,
+} from './negotiation-notifications.test-support';
 
 const {
   notifyGuestNegotiationResponseByEmail,
@@ -97,18 +76,19 @@ describe('notifyNegotiationResponse', () => {
   it('sends accepted notification for single item with price', async () => {
     await notifyNegotiationResponse(
       'u1',
+      'm1',
       'single',
       'accepted',
       'n1',
       'Laptop Stand',
-      8000
+      8000.5
     );
 
     expect(mockNotifyCustomer).toHaveBeenCalledOnce();
     const [, title, body, data, channel] = mockNotifyCustomer.mock.calls[0];
     expect(title).toContain('Accepted');
     expect(body).toContain('Laptop Stand');
-    expect(body).toContain('₦8,000');
+    expect(body).toContain('₦8,000.50');
     expect(data.type).toBe('negotiation_response');
     expect(data.status).toBe('accepted');
     expect(channel).toBe('orders');
@@ -117,6 +97,7 @@ describe('notifyNegotiationResponse', () => {
   it('sends rejected notification for cart-level negotiation', async () => {
     await notifyNegotiationResponse(
       'u1',
+      'm1',
       'total',
       'rejected',
       'n2',
@@ -133,6 +114,7 @@ describe('notifyNegotiationResponse', () => {
   it('sends accepted notification without price when offeredPrice is null', async () => {
     await notifyNegotiationResponse(
       'u1',
+      'm1',
       'single',
       'accepted',
       'n3',

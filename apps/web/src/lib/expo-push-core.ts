@@ -244,12 +244,15 @@ export async function notifyCustomerWithStore(
   }));
 
   let result: NotificationSendResult;
+  const deliveryBoundary = createDeliveryStartBoundary(
+    options?.onDeliveryStart
+  );
   try {
     const { deliveryUncertain, tickets } = await sendPushNotificationsWith(
       store.getExpo(),
       messages,
       {
-        onDeliveryStart: options?.onDeliveryStart,
+        onDeliveryStart: deliveryBoundary.markDeliveryStarted,
         onDeliveryRejected: options?.onDeliveryRejected,
       }
     );
@@ -266,6 +269,7 @@ export async function notifyCustomerWithStore(
     result = {
       sent: 0,
       failed: tokens.length,
+      ...unknownDeliveryOutcome(deliveryBoundary.wasDeliveryStarted()),
       errors: [
         error instanceof Error ? error.message : 'Unknown push send error',
       ],
@@ -283,6 +287,8 @@ export async function notifyCustomerWithStore(
     payload,
     tokenCount: tokens.length,
     result,
+  }).catch((error: unknown) => {
+    console.error('Failed to record storefront push attempt:', error);
   });
   return result;
 }

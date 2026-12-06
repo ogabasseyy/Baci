@@ -122,4 +122,46 @@ describe('useReceiptPreview', () => {
     expect(html).toContain(expected);
     expect(html).not.toContain('5 Feb 2024');
   });
+
+  it('renders nullable and refund transaction types without rejecting unknown values', async () => {
+    const { useReceiptPreview } = await import('./use-receipt-preview');
+    mockUseMerchantReceiptInfo.mockReturnValue({ data: merchantFixture });
+    mockUseReceiptDetail.mockReturnValue({
+      data: {
+        ...detailFixture,
+        transactions: [
+          {
+            amount: 15000,
+            created_at: '2024-02-07T10:00:00.000Z',
+            description: 'Transfer',
+            metadata: null,
+            status: 'completed',
+            transaction_type: null,
+          },
+          {
+            amount: 2000,
+            created_at: '2024-02-08T10:00:00.000Z',
+            description: 'Partial refund',
+            metadata: null,
+            status: 'completed',
+            transaction_type: 'refund',
+          },
+        ],
+      },
+    });
+
+    function Probe({ orderId }: { orderId: string }) {
+      const preview = useReceiptPreview();
+      useEffect(() => {
+        preview.openPreviewByOrderId(orderId);
+      }, [orderId, preview]);
+      return createElement(Text, { testID: 'html' }, preview.html);
+    }
+
+    const screen = render(createElement(Probe, { orderId: 'order-1' }));
+    const html = screen.getByTestId('html').props.children as string;
+
+    expect(html).toContain('Transfer');
+    expect(html).toContain('Refund');
+  });
 });

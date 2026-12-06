@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T14:17:00Z",
-  "source_revision": "fb460e3934a1836cf26744ab1b1c6c393766a72f",
-  "evidence_digest": "6da3065007be55ae116ca117478730bd6239723a996d36ba191f0c9f0ffefc78",
-  "claims_digest": "6e94bc6ba445cbda0d1da90a763873881dc39a661626e45c6b3d295ea1d3d2cb",
-  "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate, cleared stale overrides and pins/postcodes on edits, validated country/code conflicts, narrowed non-string locality fields, canonicalized legacy address_line1/street and snake-case postal_code/country_code keys before binding, guarded missing-country non-Nigerian states on manual/auto quotes, added manual postcodes and country/postcode destination review, hid quote refresh during wallet funding/polling/edits, and kept Step 1 receipt identifiers. Preserves main updates. Create Order awaits saved-address lookup; Edit Order skips automatic replacement.",
+  "reviewed_at": "2026-12-06T14:36:00Z",
+  "source_revision": "63811c49bbe136bde00c3b8e2c48af6fab9d0ddb",
+  "evidence_digest": "17194d21a4cdf4590cdf2369520aa32e4b56b3277f8e4c8363fd34f2e828e099",
+  "claims_digest": "3a3332e0376fb34741eadb4ca11976f0350add430d6afa5245507420938fc309",
+  "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate, preserved saved postal_code, cleared stale overrides/pins and explicitly cleared postcodes on edits, validated country/code conflicts, narrowed non-string locality fields, canonicalized legacy address_line1/street and snake-case postal_code/country_code keys before binding, guarded missing-country non-Nigerian states on manual/auto quotes, added manual postcodes and country/postcode destination review, hid quote refresh during wallet funding/polling/edits, and kept Step 1 receipt identifiers. Preserves main updates. Create Order awaits saved-address lookup; Edit Order skips automatic replacement.",
   "capabilities": [
     {
       "id": "payments",

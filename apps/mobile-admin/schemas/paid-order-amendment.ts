@@ -1,4 +1,4 @@
-import { staffTopUpSchema } from '@baci/shared';
+import { merchantRecordedDeltaSchema, staffTopUpSchema } from '@baci/shared';
 import { z } from 'zod';
 
 const replacementKind = z.enum(['product', 'variant', 'condition_offer']);
@@ -68,6 +68,7 @@ export const previewSchema = z.object({
   beforeTotalMinor: moneyMinor,
   afterTotalMinor: moneyMinor,
   adjustmentMinor: moneyMinor,
+  canRecordMerchantDelta: z.boolean().optional(),
   canRecordStaffTopUp: z.boolean().optional(),
   bankEvidence: z
     .array(
@@ -89,8 +90,12 @@ export const amendmentConfirmationSchema = z
     customerAgreed: z.literal(true),
     bankEvidenceId: z.uuid().optional(),
     staffTopUp: staffTopUpSchema.optional(),
+    recordedDelta: merchantRecordedDeltaSchema.optional(),
   })
-  .refine((value) => !(value.bankEvidenceId && value.staffTopUp));
+  .refine(
+    ({ bankEvidenceId, staffTopUp, recordedDelta }) =>
+      [bankEvidenceId, staffTopUp, recordedDelta].filter(Boolean).length <= 1
+  );
 export const verifiedSettlementActionSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('record_verified_lender_refund'),

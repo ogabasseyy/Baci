@@ -12,6 +12,7 @@ DECLARE
   v_metadata jsonb;
   v_candidates jsonb;
   v_verdict text;
+  v_amendment private.paid_order_amendments%ROWTYPE;
 BEGIN
   PERFORM set_config('request.jwt.claim.role','service_role',true);
   INSERT INTO auth.users(id,instance_id,aud,role,email,created_at,updated_at)
@@ -75,6 +76,24 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'integration-wallet settlement did not use the order principal';
   END IF;
+  -- An attested merchant delta is separate from a provider refund of the
+  -- fee-bearing capture. Roll it back before the ordinary cancellation tests.
+  BEGIN
+    PERFORM set_config('request.jwt.claim.sub',v_owner::text,true);
+    INSERT INTO private.paid_order_amendments(merchant_id,order_id,actor_id,idempotency_key,request_payload,
+      config_version,settlement_route,state,hold_fulfillment,balance_due_minor,refund_owed_minor)
+    VALUES (v_merchant,v_order,v_owner,'surcharge-merchant-delta','{}',1,'merchant_recorded','settled',false,0,0)
+    RETURNING * INTO v_amendment;
+    PERFORM private.record_paid_order_merchant_delta(v_amendment,-2000,
+      '{"method":"bank_transfer","receiptReference":"STAGE-FEE-REFUND"}');
+    IF NOT EXISTS (SELECT 1 FROM public.transactions t WHERE t.order_id = v_order
+      AND t.transaction_type = 'refund' AND t.gateway = 'manual' AND t.amount = 20
+      AND private.matches_paid_order_merchant_delta(t)) THEN
+      RAISE EXCEPTION 'Merchant refund difference was not recorded independently';
+    END IF;
+    RAISE EXCEPTION 'rollback synthetic difference' USING ERRCODE = 'P5101';
+  EXCEPTION WHEN SQLSTATE 'P5101' THEN NULL;
+  END;
   PERFORM set_config('request.jwt.claim.sub',v_owner::text,true);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM public.cancel_order_as_merchant(v_order,'fixture cancellation','automatic');

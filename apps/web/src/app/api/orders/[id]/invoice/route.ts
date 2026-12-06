@@ -24,6 +24,7 @@ import { resolveInvoicePaymentAccount } from '@/lib/invoice-payment-account';
 import { deriveTaxSubtotalsFromInvoiceItems } from '@/lib/invoice-tax-subtotals';
 import { ORDER_COLUMNS } from '@/lib/order-queries';
 import { loadPaidOrderDocument } from '@/lib/orders/paid-order-amendment-document';
+import { resolvePinnedReceiptTaxBasis } from '@/lib/orders/resolve-pinned-receipt-tax-basis';
 import { checkRateLimit } from '@/lib/rate-limiter';
 import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
 import { resolveInvoiceTypeCode } from '@/lib/resolve-invoice-type-code';
@@ -249,12 +250,14 @@ export async function GET(
       }
     }
 
-    const projection =
-      order.source === 'online_store' || revisionValue
-        ? await loadPaidOrderDocument(supabase, orderId, version.data)
-        : { data: null, error: null };
+    const projection = await loadPaidOrderDocument(
+      supabase,
+      orderId,
+      version.data
+    );
     const checkUnamendedFallback =
-      projection.error === 'unavailable' && version.data === 'original';
+      version.data === 'original' &&
+      (projection.error === 'unavailable' || projection.error === 'invalid');
     if (projection.error && !checkUnamendedFallback) {
       return NextResponse.json(
         { error: 'Unable to load invoice revision' },
@@ -264,7 +267,24 @@ export async function GET(
     // The document reader validates money and strips fields outside the
     // invoice snapshot before applying historical values.
     if (projection.data) Object.assign(order, projection.data.inputs.order);
-    const sellerTax = projection.data?.inputs.sellerTax;
+    const documentInputs = projection.data?.inputs;
+    const sellerTax = documentInputs?.sellerTax;
+    const merchantRecordedPricing =
+      documentInputs?.merchantRecordedPricing === true;
+    const giftWrappingFee = merchantRecordedPricing
+      ? (projection.data?.inputs.order.gift_wrapping_fee ?? 0)
+      : 0;
+    const taxBasis = merchantRecordedPricing
+      ? resolvePinnedReceiptTaxBasis({
+          taxBasis: projection.data?.inputs.order.tax_basis,
+          total: Number(order.total || 0),
+          subtotal: Number(order.subtotal || 0),
+          shippingFee: Number(order.shipping_fee || 0),
+          giftWrappingFee,
+          discountAmount: Number(order.discount_amount || 0),
+          taxAmount: Number(order.tax_amount || 0),
+        })
+      : undefined;
     if (sellerTax) {
       merchant.vat_registration_status = sellerTax.registrationStatus;
       merchant.vat_rate = sellerTax.rate;
@@ -427,6 +447,7 @@ export async function GET(
       const hasPositiveVatRate =
         typeof vatRate === 'number' && Number.isFinite(vatRate) && vatRate > 0;
       const shouldAllocateOrderVat =
+        !merchantRecordedPricing &&
         orderTaxAmount > 0 &&
         hasPositiveVatRate &&
         (typeof item.vat_amount !== 'number' ||
@@ -550,8 +571,9 @@ export async function GET(
     // from subtotal keeps lines, subtotals and totals consistent on both paths
     // (it equals the stored value for the api/orders path).
     const taxAmountValue = Number(order.tax_amount || 0);
-    const taxExclusiveValue =
-      assuranceTotal > 0
+    const taxExclusiveValue = merchantRecordedPricing
+      ? Number((Number(order.total) - taxAmountValue).toFixed(2))
+      : assuranceTotal > 0
         ? Number(
             (
               Number(order.subtotal || 0) +
@@ -560,8 +582,9 @@ export async function GET(
             ).toFixed(2)
           )
         : Number(order.tax_exclusive_amount || order.subtotal || 0);
-    const taxInclusiveValue =
-      assuranceTotal > 0
+    const taxInclusiveValue = merchantRecordedPricing
+      ? Number(order.total)
+      : assuranceTotal > 0
         ? Number((taxExclusiveValue + taxAmountValue).toFixed(2))
         : Number(
             order.tax_inclusive_amount || (order.subtotal || 0) + taxAmountValue
@@ -681,11 +704,13 @@ export async function GET(
       tax_subtotals: invoiceTaxSubtotals,
 
       // Totals
+      ...(merchantRecordedPricing && { merchantRecordedPricing }),
       subtotal: Number(order.subtotal || 0),
       tax_exclusive_amount: taxExclusiveValue,
       tax_amount: taxAmountValue,
       tax_inclusive_amount: taxInclusiveValue,
       shipping_fee: Number(order.shipping_fee || 0),
+      ...(giftWrappingFee ? { gift_wrapping_fee: giftWrappingFee } : {}),
       discount_amount: Number(order.discount_amount || 0),
       total: Number(order.total || 0),
       amount_paid: amountPaid,
@@ -727,6 +752,8 @@ export async function GET(
       shippingAddress: shippingAddr,
       paymentAccount,
       fulfillmentDetails: orderFulfillment,
+      taxBasis,
+      payments: merchantRecordedPricing ? documentInputs.payments : undefined,
       items,
       sourceItems: typedOrderItems,
     });

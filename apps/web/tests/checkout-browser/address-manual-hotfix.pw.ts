@@ -83,7 +83,7 @@ for (const width of [390, 1440]) {
     ).toBeVisible();
     await expect(page.getByLabel('Delivery Address')).toBeHidden();
     await expect(
-      page.getByRole('radio', { name: /Paystack Popular/ })
+      page.getByRole('radio', { name: /Pay with Card Popular/ })
     ).toBeVisible();
   });
 }
@@ -100,10 +100,10 @@ test('a restored payment step cannot submit pickup while its rate check fails', 
     })
   );
   await page.goto('/checkout');
-  await page.getByRole('radio', { name: /Paystack Popular/ }).focus();
+  await page.getByRole('radio', { name: /Pay with Card Popular/ }).focus();
   await page.keyboard.press('Space');
   await expect(
-    page.getByRole('radio', { name: /Paystack Popular/ })
+    page.getByRole('radio', { name: /Pay with Card Popular/ })
   ).toBeChecked();
   await expect(
     page.getByRole('button', { name: 'Place Order', exact: true })

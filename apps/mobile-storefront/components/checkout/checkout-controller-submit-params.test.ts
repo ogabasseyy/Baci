@@ -3,7 +3,7 @@ import { checkoutControllerSubmitParams } from './checkout-controller-submit-par
 describe('checkoutControllerSubmitParams', () => {
   it('combines wallet-transfer and deferred invoice/pay-for-me fields', () => {
     const isHeld = jest.fn(() => false);
-    const fallbackReason = jest.fn(() => undefined);
+    const fallbackReason = jest.fn(() => 'unconfirmed' as const);
 
     expect(
       checkoutControllerSubmitParams({

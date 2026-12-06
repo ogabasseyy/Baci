@@ -6,9 +6,9 @@ import {
   hasPermission,
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
-import { negotiationCounterAmount } from '@/lib/negotiation-counter-amount';
 import { notifyNegotiationResponseWithFallback } from '@/lib/negotiation-response-notifier';
 import { resolvePayoutOnlyCurrencyConfig } from '@/lib/resolve-merchant-currency';
+import { negotiationCounterAmount } from '@/schemas/negotiation-counter-amount';
 
 const bodySchema = z.object({
   negotiationId: z.uuid(),
